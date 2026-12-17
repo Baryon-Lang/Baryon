@@ -1,6 +1,7 @@
-//! Uses of a narrowed optional beside a field move that takes its whole value (roadmap 1.9.1095
-//! to 1.9.1098, 1.9.1100 and 1.9.1176, Neon's issues #1510 to #1513, #1515 and #1609), which
-//! the checker once missed. Each built a program that freed a value twice or read freed memory.
+//! Uses of a narrowed optional beside a field move that takes its whole value (roadmap 1.9.1095 to
+//! 1.9.1098, 1.9.1100, 1.9.1176 and 1.9.1181, Neon's issues #1510 to #1513, #1515, #1609 and
+//! #1616), which the checker once missed. Each built a program that freed a value twice or read
+//! freed memory.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -260,4 +261,84 @@ error: `ob` is moved by an earlier argument of this call, so this one cannot use
    = note: a field of a variable narrowed from `None` moves all of it where it stands; compute \
 this argument before the call"
     );
+}
+
+/// `d.get(key, default)` and `d.pop(key, default)` compute the default before they look the
+/// key up, so a default that moves a field of a narrowed optional may not sit beside a key
+/// that reads another part of it (roadmap 1.9.1181, Neon's issue #1616): the move freed the
+/// value before the lookup read the key. `setdefault` copies its key first, and fields of a
+/// variable that was never optional do not overlap, so those still build.
+#[test]
+fn a_dict_default_that_moves_what_the_key_reads_is_refused() {
+    let program = r#"class Node(Struct):
+    name: str
+    tag: str
+    sub: dict[str, str]
+
+
+def fresh() -> Node | None:
+    return Node("head", "tag", {"k": "tag"})
+
+
+def get_default(d: dict[str, str]):
+    n = fresh()
+    if n is not None:
+        print(d.get(n.tag, n.name))
+
+
+def pop_default(d: InOut[dict[str, str]]):
+    n = fresh()
+    if n is not None:
+        print(d.pop(n.tag, n.name))
+
+
+def nested_key(d: dict[str, str]):
+    n = fresh()
+    if n is not None:
+        print(d.get(n.sub["k"], n.name))
+
+
+def still_built(d: InOut[dict[str, str]]):
+    n = fresh()
+    if n is not None:
+        print(d.setdefault(n.tag, n.name))
+    m = Node("a", "b", {})
+    print(d.get(m.tag, m.name))
+    k = Node("a", "b", {})
+    print(d.pop(k.tag, k.name))
+
+"#;
+    let expected = r#"error: `n.name` is moved by this call and also passed to it
+  --> main.byn:14:21
+   |
+14 |         print(d.get(n.tag, n.name))
+   |                     ^^^^^ `n.tag` is in `n`, which moving `n.name` takes whole
+  ::: main.byn:14:28
+   |
+14 |         print(d.get(n.tag, n.name))
+   |                            ------ `n.name` is passed as `Owned`
+   = note: a value this call moves cannot also be read through another argument; pass a copy: `n.tag.copy()`
+
+error: `n.name` is moved by this call and also passed to it
+  --> main.byn:20:21
+   |
+20 |         print(d.pop(n.tag, n.name))
+   |                     ^^^^^ `n.tag` is in `n`, which moving `n.name` takes whole
+  ::: main.byn:20:28
+   |
+20 |         print(d.pop(n.tag, n.name))
+   |                            ------ `n.name` is passed as `Owned`
+   = note: a value this call moves cannot also be read through another argument; pass a copy: `n.tag.copy()`
+
+error: `n.name` is moved by this call and also passed to it
+  --> main.byn:26:21
+   |
+26 |         print(d.get(n.sub["k"], n.name))
+   |                     ^^^^^^^^^^ `n.sub["k"]` is in `n`, which moving `n.name` takes whole
+  ::: main.byn:26:33
+   |
+26 |         print(d.get(n.sub["k"], n.name))
+   |                                 ------ `n.name` is passed as `Owned`
+   = note: a value this call moves cannot also be read through another argument; pass a copy: `n.sub["k"].copy()`"#;
+    assert_eq!(check_one(program), expected);
 }

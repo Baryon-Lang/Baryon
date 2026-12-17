@@ -271,6 +271,19 @@ impl<'db> Body<'db> {
             body.consume(argument, found);
             body.expect(argument, value, found, "the dict's values are");
         };
+        // `get` and `pop` compute the default before they look the key up, so the default may
+        // not move what the key reads: `d.get(n.tag, n.name)` on a narrowed `n` frees `n`
+        // (roadmap 1.9.1181, Neon's issue #1616). The two are passed as one call's arguments.
+        let key_and_default = |body: &mut Self, argument: NodeId, fallback: NodeId| {
+            key_argument(body, argument);
+            let found = body.expression(fallback, Some(value));
+            body.expect(fallback, value, found, "the dict's values are");
+            let passed = |node, mode, ty| Passed { node, mode, ty };
+            body.pass(&[
+                passed(argument, Mode::Borrow, key),
+                passed(fallback, Mode::Owned, found),
+            ]);
+        };
         match (name, positional) {
             ("get", [k]) => {
                 key_argument(self, *k);
@@ -280,8 +293,7 @@ impl<'db> Body<'db> {
                 Type::new(self.db, TypeKind::Optional(value))
             }
             ("get", [k, fallback]) => {
-                key_argument(self, *k);
-                default(self, *fallback);
+                key_and_default(self, *k, *fallback);
                 self.copied_out(node, "`get`", value).unwrap_or(value)
             }
             ("setdefault", [k, fallback]) => {
@@ -313,9 +325,9 @@ impl<'db> Body<'db> {
                 Type::new(self.db, TypeKind::None)
             }
             ("pop", [k, rest @ ..]) if rest.len() <= 1 => {
-                key_argument(self, *k);
-                if let Some(fallback) = rest.first() {
-                    default(self, *fallback);
+                match rest.first() {
+                    Some(fallback) => key_and_default(self, *k, *fallback),
+                    None => key_argument(self, *k),
                 }
                 self.change(receiver);
                 value

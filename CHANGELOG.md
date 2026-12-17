@@ -10,6 +10,10 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: `d.get(key, default)` and `d.pop(key, default)` check the key and the default as one
+  call's arguments, so a default that moves a field of a narrowed variable the key reads,
+  `d.get(n.tag, n.name)`, is a compile error; it freed the value before the lookup read the key
+  (roadmap 1.9.1181).
 - Fixed: a library's subscript that raises, such as `f["missing"]` on an HDF5 file or
   `hdr["KEY"]` on a FITS header, runs in its place among a built-in's arguments, before a
   later argument that moves a value, so the handler no longer frees that value twice (roadmap
