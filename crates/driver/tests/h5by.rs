@@ -229,3 +229,40 @@ error: an HDF5 file is written through the `File` a variable holds, one name dee
    = note: for example `f["runs"].create_group(...)` (decision 0052)"#
     );
 }
+
+/// The value an attribute or a FITS card is set to is checked once, so a value moved into a
+/// call there is moved once, not read again after its move (roadmap 1.9.1166, Neon's issue
+/// #1594).
+#[test]
+fn a_value_moved_into_a_store_is_moved_once() {
+    let program = r#"
+import fits
+import h5by
+
+
+def take_str(s: Owned[str]) -> str:
+    return s + "-ok"
+
+
+def take_arr(a: Owned[Array[f64, 1]]) -> Array[f64, 1]:
+    return a
+
+
+def attributes(
+    f: InOut[h5by.File], s: Owned[str], t: Owned[str], a: Owned[Array[f64, 1]]
+) -> Raises[None, OSError | ValueError | KeyError]:
+    f.attrs["k"] = take_str(s)
+    f["g"].attrs["k"] = take_str(t)
+    f.attrs["ka"] = take_arr(a)
+
+
+def card(h: InOut[fits.Header], s: Owned[str], t: Owned[str]):
+    h["KEY"] = take_str(s)
+    h["NOTE"] = (take_str(t), "a comment")
+
+
+def main():
+    print("ok")
+"#;
+    assert_eq!(check_one(program), "");
+}

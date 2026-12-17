@@ -314,7 +314,9 @@ impl<'db> Body<'db> {
             self.through_the_file(target, "attrs");
             return true;
         }
-        let found = self.expression(value, None);
+        // Checked once, ahead of the call that takes it, which reads the type found here: a
+        // second check would see a value the first one moved (roadmap 1.9.1166).
+        let found = self.check_early(value, None);
         let kind = match found.kind(self.db) {
             TypeKind::Str => Some("str"),
             TypeKind::Primitive(Primitive::Integer(Integer::I64)) => Some("int"),
@@ -346,13 +348,16 @@ impl<'db> Body<'db> {
                 );
                 self.lowerer
                     .error(value, &message, "not an attribute's type", None);
+                self.forget_early(&[value]);
                 return true;
             }
             if !self.numbers_array(value, "an attribute") {
+                self.forget_early(&[value]);
                 return true;
             }
             self.h5by_array_attribute(target, file, path, (name, value))
         };
+        self.forget_early(&[value]);
         self.raised_value(target, ty, "writing an HDF5 attribute can fail with");
         true
     }

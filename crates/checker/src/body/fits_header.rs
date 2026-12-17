@@ -163,8 +163,11 @@ impl<'db> Body<'db> {
             (SyntaxKind::Tuple, &[written, comment]) => (written, Some(comment)),
             _ => (value, None),
         };
-        let found = self.expression(written, None);
+        // Checked once, ahead of the call that takes it, which reads the type found here: a
+        // second check would see a value the first one moved (roadmap 1.9.1166).
+        let found = self.check_early(written, None);
         let Some(kind) = self.card_kind(found) else {
+            self.forget_early(&[written]);
             let message = format!(
                 "a header value is a `str`, an `int`, a `float` or a `bool`, found `{}`",
                 self.show(found)
@@ -189,6 +192,7 @@ impl<'db> Body<'db> {
             keywords: Vec::new(),
         };
         self.header_call(target, &function, (header, base), &arguments);
+        self.forget_early(&[written]);
         true
     }
 

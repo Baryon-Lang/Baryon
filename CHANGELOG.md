@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: `var[:] = values` on a NetCDF variable passed the checks every other store gets: it
+  wrote through a read-only `Variable` or `Dataset` parameter, and every iteration of a
+  `prange` loop could write the same file. Both are now compile errors (roadmap 1.9.1165).
+- Fixed: `f.attrs[name] = take(s)` and a FITS `header[key] = take(s)` checked the value twice
+  and reported `s` as read after its own move; the value is checked once (roadmap 1.9.1166).
 - Fixed: a property read, `b.key`, counts as a use of all of `b`, as a method call does, so a
   statement or a `prange` body that also moves, changes or writes a field of `b` is an error,
   and a conditional argument with a property branch is built where it stands. Before, the

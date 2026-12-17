@@ -244,6 +244,10 @@ impl<'db> Body<'db> {
             return false;
         }
         self.expression(variable, None);
+        // The write changes the variable's file, as any store changes its target: a borrowed
+        // `Variable` or `Dataset` cannot be written, nor one a `prange` body shares, nor one
+        // the same statement reads (roadmap 1.9.1165).
+        self.change(target);
         let Some(items) = self.netcdf_items(index) else {
             self.expression(value, None);
             return true;
