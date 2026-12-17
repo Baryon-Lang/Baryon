@@ -275,3 +275,45 @@ def wider() -> None:
     );
     assert_eq!(found.matches("error:").count(), 1, "{found}");
 }
+
+/// A `with` block may not bind its value to an `InOut` parameter when the block's end consumes
+/// it: a manager whose `__exit__` takes `Owned[Self]`, or a file, which the block closes
+/// (roadmap 1.9.1170, Neon's issue #1599). The end of the block freed the value, and the
+/// caller then read and freed it again. A manager that only borrows is still allowed.
+#[test]
+fn a_with_block_does_not_consume_an_in_out_parameter() {
+    let program = format!(
+        "{PRELUDE}{}",
+        r#"
+
+def taken(probe: InOut[Probe]) -> None:
+    with Probe(f"p{1}") as probe:
+        print(probe.label)
+
+
+def closed(f: InOut[File]) -> Raises[None, OSError]:
+    with open("main.byn") as f:
+        pass
+
+
+def kept(keeper: InOut[Keeper]) -> None:
+    with Keeper(f"k{1}") as keeper:
+        print(keeper.label)
+"#
+    );
+    let error = |name: &str, line: usize, column: usize, statement: &str| {
+        let pad = " ".repeat(column - 1);
+        let marks = "^".repeat(name.len());
+        format!(
+            "error: `{name}` is borrowed from the caller as `InOut`, so the end of the `with` \
+             block cannot consume it\n  --> main.byn:{line}:{column}\n   |\n{line} | \
+             {statement}\n   | {pad}{marks} consumed when the block ends\n   = note: bind the \
+             block's value to a name of its own: `with ... as other:`"
+        )
+    };
+    let expected = [
+        error("probe", 40, 28, r#"    with Probe(f"p{1}") as probe:"#),
+        error("f", 45, 30, r#"    with open("main.byn") as f:"#),
+    ];
+    assert_eq!(check_one(&program), expected.join("\n\n"));
+}

@@ -192,3 +192,82 @@ def main():
 "#;
     assert_eq!(check_one(program), "");
 }
+
+/// A bare `raise` inside a loop, re-raising the error of an `except` around the loop that a
+/// `try` inside the loop catches, would raise the moved error again on the next pass (roadmap
+/// 1.9.1174, Neon's issue #1605): with a named and an unnamed `except`, in `for` and `while`.
+/// A `break` after it, a `raise` that leaves the loop, and an `except` inside the loop, which
+/// catches a new error on each pass, stay fine.
+#[test]
+fn a_bare_raise_caught_inside_a_loop_is_refused() {
+    let program = r"class MyErr(Exception):
+    xs: list[i64]
+
+def fail() -> Raises[None, MyErr]:
+    raise MyErr([10, 20, 30])
+
+def unnamed() -> None:
+    try:
+        fail()
+    except MyErr:
+        for i in range(2):
+            try:
+                raise
+            except MyErr as inner:
+                print(i, len(inner.xs))
+
+def named() -> None:
+    try:
+        fail()
+    except MyErr as e:
+        n = 0
+        while n < 2:
+            try:
+                raise
+            except MyErr as inner:
+                print(n, len(inner.xs))
+            n += 1
+
+def fine() -> Raises[None, MyErr]:
+    try:
+        fail()
+    except MyErr as e:
+        for i in range(2):
+            try:
+                raise
+            except MyErr as inner:
+                print(i, len(inner.xs))
+            break
+    for i in range(3):
+        try:
+            fail()
+        except MyErr:
+            try:
+                raise
+            except MyErr as again:
+                print(len(again.xs))
+    try:
+        fail()
+    except MyErr:
+        for i in range(2):
+            if i == 1:
+                raise
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: a bare `raise` in a loop raises the error this `except` caught again on the next pass
+  --> main.byn:13:17
+   |
+13 |                 raise
+   |                 ^^^^^ moved here, and a `try` inside the loop catches it
+   = note: a bare `raise` moves the error caught, so it can run once; raise a new error
+
+error: a bare `raise` in a loop raises the error `e` holds again on the next pass
+  --> main.byn:24:17
+   |
+24 |                 raise
+   |                 ^^^^^ moved here, and a `try` inside the loop catches it
+   = note: a bare `raise` moves the error caught, so it can run once; raise a new error"
+    );
+}

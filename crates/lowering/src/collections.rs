@@ -21,11 +21,11 @@ use crate::loops::Pass;
 use database::Definition;
 use diagnostics::Diagnostic;
 use mir::{
-    Argument, BinaryOperator, BlockId, Builtin, Constant, Local, Operand, Piece, Place, Projection,
-    Rvalue, TerminatorKind,
+    Argument, BinaryOperator, BlockId, Builtin, Constant, Local, LocalKind, Operand, Piece, Place,
+    Projection, Rvalue, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{FormatSpec, Type, TypeKind};
+use types::{FormatSpec, Mode, Type, TypeKind};
 
 /// How a collection loop reaches its elements.
 pub(crate) enum Elements {
@@ -210,8 +210,12 @@ impl<'db> Builder<'db> {
                 // computed for the loop, `a + b`, frees when the loop ends. The checker keeps a
                 // variable that borrows it inside the loop, but an element or a field, `xs[0]`,
                 // outlives it, so it gets a copy of its own (roadmap 1.9.1103, Neon's issue
-                // #1519). Before, `print(xs[0])` after the loop read freed memory.
-                let character = if self.tree.kind(target) == SyntaxKind::Name {
+                // #1519). Before, `print(xs[0])` after the loop read freed memory. An `InOut`
+                // parameter outlives the loop in its caller the same way, so it gets a copy too
+                // (roadmap 1.9.1171, Neon's issue #1600).
+                let character = if self.tree.kind(target) == SyntaxKind::Name
+                    && !self.names_in_out_parameter(target)
+                {
                     character
                 } else {
                     let copy = self.temporary(element, target);
@@ -267,6 +271,20 @@ impl<'db> Builder<'db> {
                 );
             }
         }
+    }
+
+    /// Whether the name `target` is an `InOut` parameter, whose value the caller reads after
+    /// the call, so it must not keep pointing into text the function frees.
+    fn names_in_out_parameter(&self, target: NodeId) -> bool {
+        self.target_variable(target).is_some_and(|local| {
+            matches!(
+                self.body.locals[local.index()].kind,
+                LocalKind::Parameter {
+                    mode: Mode::InOut,
+                    ..
+                }
+            )
+        })
     }
 
     /// Runs `write` on item number `counter` of the tuple at `tuple`, which has `count` items,
