@@ -126,17 +126,17 @@ impl<'db> Body<'db> {
     /// same statement would replace a value the display still holds (roadmap 1.9.417).
     fn inner_moves_overlap(&mut self, passed: &[Passed<'db>]) {
         for (index, argument) in passed.iter().enumerate() {
-            if argument.mode == Mode::Borrow {
+            let moved: Vec<NodeId> = (self.inner_moves(argument.node).into_iter())
+                .flat_map(|node| self.branches(node))
+                .collect();
+            let borrowed = argument.mode == Mode::Borrow;
+            if borrowed {
                 // What the display holds is still read through it during the call.
                 for node in self.lend(argument.node) {
                     let read = Passed { node, ..*argument };
                     self.overlaps_a_claim(passed, index, &read);
                 }
-                continue;
             }
-            let moved: Vec<NodeId> = (self.inner_moves(argument.node).into_iter())
-                .flat_map(|node| self.branches(node))
-                .collect();
             for moved in moved {
                 let claimed = Passed {
                     node: moved,
@@ -152,6 +152,12 @@ impl<'db> Body<'db> {
                         continue;
                     }
                     for node in self.branches(other.node) {
+                        // A read-only display frees what it holds at the statement's end,
+                        // unless the move took a narrowed variable whole, `two(n.tag,
+                        // [n.name][0])` (roadmap 1.9.1182, Neon's issue #1617).
+                        if borrowed && !self.takes_whole(moved, node) {
+                            continue;
+                        }
                         if self.overlap(&claimed, &Passed { node, ..*other }, Some(&label)) {
                             break 'pairs;
                         }

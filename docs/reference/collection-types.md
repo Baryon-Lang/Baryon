@@ -227,7 +227,9 @@ The compiler follows the program's branches to know where a variable has been ch
   `take_two(p.a, p.b)` on a plain struct is not, and `take_two(x.b + "!", x.a)` computes its
   value before the move (roadmap 1.9.1176). Nor can a statement that moves `x.b` store into
   `x.a`, change it or use it at all: `x.a = take(x.b)`, `x.xs.append(x.a)`, `push(x.xs, x.a)`
-  and `take_two(x.a, take(x.b))` are errors. To keep `x`, move a copy:
+  and `take_two(x.a, take(x.b))` are errors. So is moving it into a display passed beside
+  another field, `show(x.a, [x.b][0])`, `d.get(x.a, x.b)` or `df.fillna({"a": x.a, "b":
+  [x.b][0]})` (roadmap 1.9.1181, 1.9.1182). To keep `x`, move a copy:
   `x.a = take(x.b.copy())`.
 - Moving a narrowed `x`, or a field of it, frees what `x` held, so a statement that moves it
   reads its target's keys and indices first when the statement holds no call: `d[x.name] = x`

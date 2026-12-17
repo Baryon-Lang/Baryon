@@ -7,9 +7,10 @@
 //! `None`.
 
 use super::calls::Arguments;
+use super::exclusive::Passed;
 use super::{Body, relations};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Column, Type, TypeKind};
+use types::{Column, Mode, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// `values.dropna()` or `values.fillna(value)` on an array with missing values whose
@@ -178,6 +179,7 @@ impl<'db> Body<'db> {
         let mut filled = vec![false; columns.len()];
         let mut complete = true;
         let entries: Vec<NodeId> = self.tree.children_with(value, Role::Item).collect();
+        let mut given_values = Vec::with_capacity(entries.len());
         for entry in entries {
             let key = self.tree.child(entry, Role::Key);
             let given = self.tree.child(entry, Role::Value);
@@ -196,6 +198,11 @@ impl<'db> Body<'db> {
                 .and_then(|name| columns.iter().position(|column| column.name == name));
             let element = position.and_then(|position| optional(self, &columns[position]));
             let found = self.expression(given, element);
+            given_values.push(Passed {
+                node: given,
+                mode: Mode::Borrow,
+                ty: found,
+            });
             match (position, element) {
                 (Some(position), Some(element)) => {
                     self.expect(given, element, found, "the column holds");
@@ -211,6 +218,10 @@ impl<'db> Body<'db> {
                 (None, _) => complete = false,
             }
         }
+        // Lowering reads the values column by column, not as written, so they are one call's
+        // arguments: none may move a narrowed variable another reads (roadmap 1.9.1182,
+        // Neon's issue #1617).
+        self.pass(&given_values);
         complete.then_some(filled)
     }
 }
