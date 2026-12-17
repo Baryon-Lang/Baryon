@@ -1,6 +1,7 @@
 //! Left to right, as the reference promises and Python computes (roadmap 1.9.169, issue #838):
 //! keyword arguments in the order they are written, not the parameters' order, and the value
-//! of an element store before the element's index.
+//! of an element store before the element's index, and of a store a library function writes
+//! before its key.
 
 use super::examples::prints;
 use std::process::Command;
@@ -103,5 +104,95 @@ fn dict_defaults_are_always_computed() {
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
         "evaluated 4\n1\nevaluated 2\n1\nevaluated 3\n3\nkept\nlabel 5\ngone\nlabel 6\nnone 6\n"
+    );
+}
+
+/// A FITS header card or an HDF5 attribute written with an assignment computes the value
+/// before the key, the name or the path, as Python does and the checker follows (roadmap
+/// 1.9.1179, Neon's issue #1613). These stores call a library function, which computed its
+/// arguments in source order, key first: a key that moved `s` ran before a value that raised,
+/// so the handler freed `s` a second time. The program writes `out.h5` in its directory.
+const STORES: &str = r#"import fits
+import h5by
+
+
+class Boom(Exception):
+    pass
+
+
+def take(s: Owned[str]) -> str:
+    return s + "_k"
+
+
+def fail() -> Raises[str, Boom]:
+    raise Boom()
+
+
+def header() -> None:
+    hdr = fits.Header([])
+    s = "card_" + "heap_payload_12345"
+    try:
+        hdr[take(s)] = fail()
+    except Boom:
+        print("card", len(take(s)))
+    s = "comment_" + "heap_payload_12345"
+    try:
+        hdr[take(s)] = (fail(), "comment")
+    except Boom:
+        print("comment", len(take(s)))
+
+
+def attributes(f: InOut[h5by.File]) -> Raises[None, OSError | ValueError | KeyError]:
+    s = "attr_" + "heap_payload_12345"
+    try:
+        f.attrs[take(s)] = fail()
+    except Boom:
+        print("attrs", len(take(s)))
+    s = "name_" + "heap_payload_12345"
+    try:
+        f["grp"].attrs[take(s)] = fail()
+    except Boom:
+        print("object attrs", len(take(s)))
+    s = "grp"
+    try:
+        f[f"{take(s)}"].attrs["k"] = fail()
+    except Boom:
+        print("path", len(take(s)))
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    header()
+    with h5by.File("out.h5", "w") as f:
+        f.create_group("grp")
+        attributes(f)
+"#;
+
+#[test]
+fn a_store_computes_its_value_before_its_key() {
+    let directory = super::package("store_order", &[("main.byn", STORES)]).unwrap();
+    let (output, program) = super::baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", super::stderr(&output));
+    let there = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let mut command = if there {
+        let mut command = Command::new("valgrind");
+        command.args([
+            "--quiet",
+            "--error-exitcode=99",
+            "--leak-check=full",
+            "--errors-for-leak-kinds=definite",
+        ]);
+        command.arg(&program);
+        command
+    } else {
+        Command::new(&program)
+    };
+    let ran = command.current_dir(&directory).output().unwrap();
+    assert_eq!(super::stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "card 25\ncomment 28\nattrs 25\nobject attrs 25\npath 5\n"
     );
 }

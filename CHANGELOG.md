@@ -10,6 +10,9 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: `header[take(s)] = value()` on a FITS header and `f.attrs[take(s)] = value()` on an
+  HDF5 file computed the key before the value, so when the value raised, the handler freed
+  `s` a second time. The value is now computed first, as Python does (roadmap 1.9.1179).
 - Fixed: a `with` block binding its value to an `InOut` parameter, `with open(path) as f:` in a
   function taking `f: InOut[File]`, freed the caller's value at the block's end when the end
   consumes it, and the caller freed it again. It is now a compile error; a manager whose
