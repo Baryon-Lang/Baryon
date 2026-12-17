@@ -21,11 +21,11 @@ use crate::loops::Pass;
 use database::Definition;
 use diagnostics::Diagnostic;
 use mir::{
-    Argument, BinaryOperator, BlockId, Builtin, Constant, Local, Operand, Place, Projection,
+    Argument, BinaryOperator, BlockId, Builtin, Constant, Local, Operand, Piece, Place, Projection,
     Rvalue, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Type, TypeKind};
+use types::{FormatSpec, Type, TypeKind};
 
 /// How a collection loop reaches its elements.
 pub(crate) enum Elements {
@@ -206,6 +206,19 @@ impl<'db> Builder<'db> {
                 // Each character is a new `str`, so the variable owns it, as the checker
                 // lets it (roadmap 1.9.1062): it may be changed, moved or assigned, and is
                 // dropped when assigned again or when it goes out of scope.
+                // A character points into the text it was read from, which a loop over a value
+                // computed for the loop, `a + b`, frees when the loop ends. The checker keeps a
+                // variable that borrows it inside the loop, but an element or a field, `xs[0]`,
+                // outlives it, so it gets a copy of its own (roadmap 1.9.1103, Neon's issue
+                // #1519). Before, `print(xs[0])` after the loop read freed memory.
+                let character = if self.tree.kind(target) == SyntaxKind::Name {
+                    character
+                } else {
+                    let copy = self.temporary(element, target);
+                    let piece = Piece::Value(Place::from(character), FormatSpec::default());
+                    self.assign(Place::from(copy), Rvalue::Format(vec![piece]), target);
+                    copy
+                };
                 match self.target(target) {
                     Some((place, ty)) if ty == element => {
                         self.replace(place, Operand::Move(Place::from(character)), target);

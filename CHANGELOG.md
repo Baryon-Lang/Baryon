@@ -10,6 +10,14 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a property read, `b.key`, counts as a use of all of `b`, as a method call does, so a
+  statement or a `prange` body that also moves, changes or writes a field of `b` is an error,
+  and a conditional argument with a property branch is built where it stands. Before, the
+  getter could read memory a move had freed, or race with the loop (roadmap 1.9.1099, 1.9.1101,
+  1.9.1102).
+- Fixed: an element or a field as the target of a loop over computed text, `for xs[0] in
+  a + b:`, kept a character pointing into text the loop freed; it now gets a copy (roadmap
+  1.9.1103).
 - Fixed: built-in calls, methods, slices, comparisons and keyword arguments compute their
   arguments left to right, as written and as Python does; an assignment computes its value
   before its target. Before, lowering and the checker each kept their own order in places, so

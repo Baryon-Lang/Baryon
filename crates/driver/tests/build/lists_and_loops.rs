@@ -405,3 +405,44 @@ inout: y_more_than_sixteen_bytes
 "
     );
 }
+
+/// An element or a field as the target of a loop over text computed for the loop, `for xs[0]
+/// in a + b:`, gets a copy of each character (roadmap 1.9.1103, Neon's issue #1519). It stored
+/// a character pointing into `a + b`, which the loop frees when it ends, so `print(xs[0])` read
+/// freed memory. Valgrind, where it runs, fails the test on an invalid read or a lost block.
+#[test]
+fn a_place_target_of_a_text_loop_owns_its_character() {
+    let program = r#"class Pair(Struct):
+    s: str
+
+
+def main():
+    a = "abc_" + "0123456789"
+    b = "def"
+    xs = ["init"]
+    for xs[0] in a + b:
+        pass
+    p = Pair("x")
+    for p.s in b + a:
+        pass
+    print(xs[0], p.s)
+"#;
+    let directory = package("a-place-target-of-a-text-loop", &[("main.byn", program)]).unwrap();
+    let (output, built) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let valgrind = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let ran = if valgrind {
+        Command::new("valgrind")
+            .args(["--quiet", "--error-exitcode=99", "--leak-check=full"])
+            .arg(&built)
+            .output()
+    } else {
+        Command::new(&built).output()
+    }
+    .unwrap();
+    assert_eq!((ran.status.code(), stderr(&ran).as_str()), (Some(0), ""));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "f 9\n");
+}

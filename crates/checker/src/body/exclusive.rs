@@ -305,6 +305,11 @@ impl<'db> Body<'db> {
             SyntaxKind::Attribute if self.is_unchecked(node) => {
                 self.place(self.tree.child(node, Role::Value)?)
             }
+            // A property, `b.key`, calls a getter that reads the whole receiver: it is no place
+            // of its own, and its receiver is a use (roadmap 1.9.1101, Neon's issue #1516).
+            // As a field step it overlapped nothing, and `d[b.key] = take(b.s)` read `b.s`
+            // after the move freed it.
+            SyntaxKind::Attribute if self.is_property_read(node) => None,
             SyntaxKind::Attribute => {
                 let value = self.tree.child(node, Role::Value)?;
                 let (root, mut steps) = self.place(value)?;
