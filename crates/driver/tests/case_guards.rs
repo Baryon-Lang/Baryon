@@ -90,3 +90,89 @@ error: `h` is moved into a value a `case` guard holds, and the `match` reads it 
    = note: the guard's value is dropped when the guard ends, and `h` with it, before the next case reads `h.n`; give the guard a copy made before the `match`"
     );
 }
+
+/// A narrowed field moved takes its whole variable, so a guard that moves `opt.b` into a
+/// display drops all of `opt`, the subject `opt.a` included (roadmap 1.9.1163, Neon's issue
+/// #1591, a regression from 1.9.1158, which looked only at places that overlap the subject).
+#[test]
+fn a_case_guard_cannot_move_a_narrowed_field_beside_the_subject() {
+    let program = r#"class Inner(Struct):
+    tag: i64
+    s: str
+
+
+class Pair(Struct):
+    a: Inner
+    b: str
+    next: Pair | None
+
+
+def probe_narrowed_guard(opt: Owned[Pair | None]):
+    if opt is not None:
+        match opt.a:
+            case Inner(tag=1) if len([opt.b]) == 0:
+                print("first")
+            case Inner(tag=1):
+                print("second")
+            case _:
+                print("other")
+
+
+def main():
+    probe_narrowed_guard(Pair(Inner(1, "heap-allocated-inner-string"), "heap-b", None))
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `opt.b` is moved into a value a `case` guard holds, and the `match` reads it again
+  --> main.byn:15:39
+   |
+15 |             case Inner(tag=1) if len([opt.b]) == 0:
+   |                                       ^^^^^ `opt.b` is moved here
+  ::: main.byn:14:15
+   |
+14 |         match opt.a:
+   |               ----- `opt.a` is read by every later case
+   = note: the guard's value is dropped when the guard ends, and all of `opt` with it, before the next case reads `opt.a`; give the guard a copy made before the `match`"
+    );
+}
+
+/// A guard that moves the subject into a value outside every call, `(n, 1)[1] == 0`, drops it
+/// when the guard ends too (roadmap 1.9.1164, Neon's issue #1592). Before, neither the
+/// statement rule nor the guard check saw a move that no call makes.
+#[test]
+fn a_case_guard_cannot_move_the_subject_outside_a_call() {
+    let program = r#"class Node(Struct):
+    tag: i64
+    name: str
+    next: Node | None
+
+
+def probe_subscript_guard(n: Owned[Node | None]):
+    match n:
+        case Node(tag=1) if (n, 1)[1] == 0:
+            print("first")
+        case Node(tag=1):
+            print("second")
+        case _:
+            print("other")
+
+
+def main():
+    probe_subscript_guard(Node(1, "hello-world-long-string-heap-allocated", None))
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `n` is moved into a value a `case` guard holds, and the `match` reads it again
+ --> main.byn:9:30
+  |
+9 |         case Node(tag=1) if (n, 1)[1] == 0:
+  |                              ^ `n` is moved here
+ ::: main.byn:8:11
+  |
+8 |     match n:
+  |           - `n` is read by every later case
+  = note: the guard's value is dropped when the guard ends, and `n` with it, before the next case reads `n`; give the guard a copy made before the `match`"
+    );
+}
