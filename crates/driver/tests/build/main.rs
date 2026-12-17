@@ -249,6 +249,7 @@ mod streams;
 mod struct_operators;
 mod structs;
 mod subprocess;
+mod tabbed_names;
 mod temporaries;
 mod testing;
 mod text;

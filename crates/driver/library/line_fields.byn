@@ -1,0 +1,46 @@
+"""The fields of the lines that describe an HDF5 or a classic NetCDF file, shared by the
+`h5by` and `netCDF4` modules (decisions 0052 and 0047); a program cannot import this file.
+
+The runtime describes a file, and the modules send it changes, as lines of a tag and fields
+separated by tabs, some fields lists separated by commas. A name or a text may hold a tab or a
+comma, so each such field is escaped: `%` as `%25`, a tab as `%09` and a comma as `%2C`, as
+the runtime's `files::fields` escapes them. An escaped field holds no tab and no comma, so a
+line splits where it was joined, and a name holding a tab cannot add a field (roadmap
+1.9.1162, Neon's issue #1589).
+"""
+
+
+def escaped(text: str) -> str:
+    """`text` with `%`, tabs and commas escaped, to stand as one field or one item of a list."""
+    return text.replace("%", "%25").replace("\t", "%09").replace(",", "%2C")
+
+
+def unescaped(text: str) -> str:
+    """The text the escaped field `text` holds. Every `%` in an escaped field starts one of the
+    three escapes, so `%09` and `%2C` are never part of `%25` followed by digits, and `%25` is
+    undone last."""
+    return text.replace("%09", "\t").replace("%2C", ",").replace("%25", "%")
+
+
+def piece(line: str, index: int) -> str:
+    """Field `index` of `line` as it is written, still escaped, counting the tag as 0; the last
+    field, from 5 on, is the rest of the line, with the tabs between its values."""
+    rest = line.copy()
+    count = 0
+    while count < index:
+        found = rest.find("\t")
+        if found < 0:
+            return ""
+        rest = rest[found + 1 :].copy()
+        count += 1
+    if index < 5:
+        found = rest.find("\t")
+        if found >= 0:
+            return rest[:found].copy()
+    return rest
+
+
+def field(line: str, index: int) -> str:
+    """Field `index` of `line`, unescaped, counting the tag as 0. The rest of the line, field 5
+    on, keeps the tabs between its values, each value unescaped."""
+    return unescaped(piece(line, index))

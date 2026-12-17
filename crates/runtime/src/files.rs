@@ -25,6 +25,7 @@ use crate::parallel::pthread::{Mutex, MutexGuard};
 use std::sync::{Mutex, MutexGuard};
 
 pub(crate) mod arrays;
+pub(crate) mod fields;
 pub(crate) mod fits;
 pub(crate) mod hdf5;
 pub(crate) mod netcdf;

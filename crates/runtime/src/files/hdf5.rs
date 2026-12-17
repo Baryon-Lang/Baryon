@@ -20,6 +20,7 @@
 #[cfg(test)]
 use super::ErrorKind;
 use super::OsFailure;
+use super::fields::escaped;
 use cursor::{Failure, Source, UNDEFINED};
 use messages::{DATASPACE, DATATYPE, FILL, FILL_OLD, FILTERS, LAYOUT};
 use walk::Walk;
@@ -416,7 +417,7 @@ fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
 }
 
 /// The lines that describe `file` to the standard library, one per object and one per
-/// attribute, fields separated by tabs:
+/// attribute, fields separated by tabs, each path, name and text escaped (`files::fields`):
 ///
 /// - `G`, the group's path;
 /// - `D`, the dataset's path, its `NumPy` type string and its shape, lengths separated by commas
@@ -434,11 +435,11 @@ pub(crate) fn describe(file: &Hdf5) -> Vec<String> {
         let line = match &object.dataset {
             Some(dataset) => format!(
                 "D\t{}\t{}\t{}",
-                object.path,
+                escaped(&object.path),
                 dataset.datatype.name(),
                 joined(&dataset.shape)
             ),
-            None => format!("G\t{}", object.path),
+            None => format!("G\t{}", escaped(&object.path)),
         };
         lines.push(line);
         for attribute in &object.attributes {
@@ -448,12 +449,12 @@ pub(crate) fn describe(file: &Hdf5) -> Vec<String> {
     lines.extend(
         file.soft
             .iter()
-            .map(|(path, target)| format!("S\t{path}\t{target}")),
+            .map(|(path, target)| format!("S\t{}\t{}", escaped(path), escaped(target))),
     );
     lines.extend(
         file.dangling
             .iter()
-            .map(|(path, reason)| format!("L\t{path}\t{reason}")),
+            .map(|(path, reason)| format!("L\t{}\t{}", escaped(path), escaped(reason))),
     );
     lines
 }

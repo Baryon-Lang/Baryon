@@ -4,6 +4,7 @@
 
 use super::Value;
 use super::encode::Element;
+use crate::files::fields::escaped;
 use crate::files::hdf5::walk::parts;
 use crate::files::netcdf::python_float;
 
@@ -33,13 +34,18 @@ pub(super) fn groups(path: &str, count: usize) -> Vec<String> {
     let names: Vec<&str> = parts(path).collect();
     let first = names.len().saturating_sub(count);
     (first..names.len())
-        .map(|last| format!("G\t/{}", names[..=last].join("/")))
+        .map(|last| format!("G\t{}", escaped(&format!("/{}", names[..=last].join("/")))))
         .collect()
 }
 
 /// The `D` line of a dataset at `path`, its `element` type and its `shape`.
 pub(super) fn dataset(path: &str, element: Element, shape: &[u64]) -> String {
-    format!("D\t{}\t{}\t{}", rooted(path), element.name(), joined(shape))
+    format!(
+        "D\t{}\t{}\t{}",
+        escaped(&rooted(path)),
+        element.name(),
+        joined(shape)
+    )
 }
 
 /// The `A` line of the attribute `name` of the object at `owner`, now `value`: its kind, `str`,
@@ -62,10 +68,14 @@ pub(super) fn attribute(owner: &str, name: &str, value: &Value) -> String {
             (kind, joined(shape), values)
         }
     };
-    let mut line = format!("A\t{}\t{kind}\t{shape}\t{name}", rooted(owner));
+    let mut line = format!(
+        "A\t{}\t{kind}\t{shape}\t{}",
+        escaped(&rooted(owner)),
+        escaped(name)
+    );
     for value in values {
         line.push('\t');
-        line.push_str(&value);
+        line.push_str(&escaped(&value));
     }
     line
 }

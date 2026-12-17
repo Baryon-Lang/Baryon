@@ -118,6 +118,9 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
   block. A program that ends without closing the file loses nothing.
 - **The file reads as it is written.** `f.keys()`, `f[path]`, `name in f` and `attrs` see every
   change at once.
+- **Any name or text is kept whole.** A group, dataset or attribute name, or a `str`
+  attribute, may hold a tab, a comma or a `%`, as `f.attrs["a\tb"] = "x,y"`; it is written to
+  the file as it is and reads back the same.
 - **A path is read as HDF5 reads it.** An empty part and a `.` part name the group they are
   in, so `create_dataset("./temp")` and `create_group("run/./x")` make `temp` and `run/x`, which
   h5py and every HDF5 reader reach. A path whose last part is `.` names a group that is there

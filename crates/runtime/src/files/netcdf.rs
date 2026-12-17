@@ -19,7 +19,9 @@
 //! big-endian as they are copied into the array, with one seek for each stretch of them that
 //! lies together in the file.
 
+use super::fields::escaped;
 use super::fits::Pixel;
+use std::borrow::Cow;
 
 mod encoding;
 mod header;
@@ -244,7 +246,7 @@ fn number(bytes: &[u8], kind: Kind) -> f64 {
 }
 
 /// The header as lines of text the standard library's `netCDF4` module parses, each a tag and
-/// fields separated by tabs, in the file's order:
+/// fields separated by tabs, each name and text escaped (`files::fields`), in the file's order:
 ///
 /// - `D`, a dimension's name, its length (the number of records for the unlimited one), and
 ///   `1` when it is unlimited or `0`;
@@ -257,20 +259,24 @@ pub(crate) fn describe(header: &Header) -> Vec<String> {
     let mut lines = Vec::new();
     for (index, (name, length)) in header.dimensions.iter().enumerate() {
         let unlimited = u8::from(*length == 0);
-        lines.push(format!("D\t{name}\t{}\t{unlimited}", header.length(index)));
+        lines.push(format!(
+            "D\t{}\t{}\t{unlimited}",
+            escaped(name),
+            header.length(index)
+        ));
     }
     for attribute in &header.attributes {
         lines.push(attribute_line("", attribute));
     }
     for variable in &header.variables {
-        let spans: Vec<&str> = variable
+        let spans: Vec<Cow<'_, str>> = variable
             .dimensions
             .iter()
-            .map(|&dimension| header.dimensions[dimension].0.as_str())
+            .map(|&dimension| escaped(&header.dimensions[dimension].0))
             .collect();
         lines.push(format!(
             "V\t{}\t{}\t{}",
-            variable.name,
+            escaped(&variable.name),
             variable.kind.name(),
             spans.join(",")
         ));
@@ -284,7 +290,7 @@ pub(crate) fn describe(header: &Header) -> Vec<String> {
 /// The `A` line of `attribute`, of the variable named `owner` or of the file when it is empty.
 fn attribute_line(owner: &str, attribute: &Attribute) -> String {
     let (kind, count, text) = match &attribute.values {
-        Values::Text(text) => ("str", 1, text.clone()),
+        Values::Text(text) => ("str", 1, escaped(text).into_owned()),
         Values::Numbers(numbers) => {
             let integer = matches!(attribute.kind, Kind::Byte | Kind::Short | Kind::Int);
             let shown: Vec<String> = numbers
@@ -306,7 +312,11 @@ fn attribute_line(owner: &str, attribute: &Attribute) -> String {
             (kind, numbers.len(), shown.join(","))
         }
     };
-    format!("A\t{owner}\t{kind}\t{count}\t{}\t{text}", attribute.name)
+    format!(
+        "A\t{}\t{kind}\t{count}\t{}\t{text}",
+        escaped(owner),
+        escaped(&attribute.name)
+    )
 }
 
 /// `value` as Python's `repr` prints a `float`: the shortest text that reads back to it, with a

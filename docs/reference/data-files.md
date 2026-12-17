@@ -299,6 +299,9 @@ as the same lines would in Python.
   value times an `f4` factor is a `float32`, rounded before an `f8` offset is added in
   `float64`; an `i4` or `f8` value, or an `f8` factor, makes the step `float64`. Reading a
   packed variable into an integer array raises `OSError`.
+- **Any name or text is kept whole.** A dimension, variable or attribute name, or a text
+  attribute, may hold a tab, a comma or a `%`; it is written to the file as it is and reads back
+  the same.
 - **An attribute's type comes from where it goes**: `units: str = var.getncattr("units")`,
   `version: int = ds.getncattr("version")`. A `float` reads an integer attribute too. Where
   nothing gives a type, as in `print(ds.getncattr("title"))`, the checker asks for one.
