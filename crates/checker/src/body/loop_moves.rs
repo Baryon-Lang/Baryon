@@ -191,9 +191,13 @@ impl<'db> Body<'db> {
             moved.entry(binding).or_insert(site);
         }
         for (binding, site) in moved {
-            if entry.moved.contains_key(&binding)
-                || !entry.assigned.contains(&binding)
-                || self.pass_use(statement, binding) != Use::Read
+            if entry.moved.contains_key(&binding) {
+                continue;
+            }
+            if self.raised_again_in_loop(statement, binding, site) {
+                continue;
+            }
+            if !entry.assigned.contains(&binding) || self.pass_use(statement, binding) != Use::Read
             {
                 continue;
             }
@@ -209,6 +213,35 @@ impl<'db> Body<'db> {
                 ),
             );
         }
+    }
+
+    /// Reports a bare `raise` at `site`, inside the loop `statement`, that moved the error of
+    /// an `except` block around the loop, `binding` (its variable, or the block itself when
+    /// it names none), when a `try` inside the loop caught it so the loop goes on: the next
+    /// pass would raise the moved error again, which frees it twice (roadmap 1.9.1174, Neon's
+    /// issue #1605). The `raise` names nothing, so the walk of a pass sees no read of it.
+    /// Returns whether `site` is such a `raise`, reported or not.
+    fn raised_again_in_loop(&mut self, statement: NodeId, binding: NodeId, site: NodeId) -> bool {
+        let bare = self.tree.kind(site) == SyntaxKind::Raise
+            && self.tree.child(site, Role::Value).is_none();
+        let (around, caught) = (self.tree.span(statement), self.tree.span(binding));
+        let inside = around.start() <= caught.start() && caught.end() <= around.end();
+        if !bare || inside {
+            return false;
+        }
+        let error = if self.tree.kind(binding) == SyntaxKind::Name {
+            format!("the error `{}` holds", self.tree.text(binding, self.text))
+        } else {
+            "the error this `except` caught".to_owned()
+        };
+        let message = format!("a bare `raise` in a loop raises {error} again on the next pass");
+        self.lowerer.error(
+            site,
+            &message,
+            "moved here, and a `try` inside the loop catches it",
+            Some("a bare `raise` moves the error caught, so it can run once; raise a new error"),
+        );
+        true
     }
 
     /// What one pass of the loop `statement` does first with the variable `binding`: a `for`

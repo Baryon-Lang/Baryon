@@ -29,6 +29,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: setting a field of `self` again inside `__init__` while a loop goes over it,
   `for ch in self.text: self.text = "z"`, is a compile error, as on any variable; it freed what
   the loop was reading (roadmap 1.9.1161).
+- Fixed: a bare `raise` inside a loop, re-raising the error of an `except` around the loop
+  that a `try` inside the loop caught, raised the freed error again on the next pass. It is now
+  a compile error (roadmap 1.9.1174).
 - Fixed: a tab in an HDF5 or NetCDF name or text, as `f.attrs["k\tstr\tx"] = 42`, split it
   into extra fields between the module and the runtime: the file stored the wrong attribute, a
   dataset of the wrong type, or failed to write, and a file holding such a name read wrongly.
