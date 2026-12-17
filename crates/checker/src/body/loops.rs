@@ -423,4 +423,29 @@ impl<'db> Body<'db> {
             Some(TypeKind::Dict { .. })
         )
     }
+
+    /// The checks every change of the place `node` gets, whoever owns it: the statement's
+    /// claim, a parallel loop's write, and a loop or capture that borrows it. `true` when one
+    /// was reported or `node` is no place, so nothing more is checked. A field store on
+    /// `self` inside `__init__` gets these alone (roadmap 1.9.1161), since `self` is being
+    /// built there and is no read-only parameter.
+    pub(super) fn change_unlent(&mut self, node: NodeId) -> bool {
+        self.claimed.push((node, true));
+        // Changing a conditional is reported by lowering as not built yet (roadmap 1.9.24),
+        // which says more than the lending error of the `conditionals` module would.
+        if self.tree.kind(node) == SyntaxKind::Conditional {
+            self.kept.insert(node);
+        }
+        if self.environ_changed(node) || self.loop_variable_changed(node) {
+            return true;
+        }
+        // A `simd` loop inside a `prange` loop: the write counts for both.
+        for parallel in &mut self.parallel {
+            parallel.writes.insert(node);
+        }
+        if self.place_root(node).is_none() {
+            return true;
+        }
+        self.borrowed_by_loop(node, "changed") || self.borrowed_by_capture(node, "changed")
+    }
 }
