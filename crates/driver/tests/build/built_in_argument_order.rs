@@ -1,6 +1,6 @@
 //! Built-in calls compute their arguments left to right, as the reference promises and Python does
-//! (roadmap 1.9.1135 to 1.9.1145 and 1.9.1154). Before, lowering computed some arguments of
-//! built-in methods, slices, comparisons and keyword calls out of source order: a later argument
+//! (roadmap 1.9.1135 to 1.9.1145, 1.9.1154 and 1.9.1175). Before, lowering computed some arguments
+//! of built-in methods, slices, comparisons and keyword calls out of source order: a later argument
 //! that moves a value ran before an earlier one that raises, so the handler read or dropped a value
 //! that was already gone. This sweep puts every such form through one program: in each, a call that
 //! raises comes first and a call that moves `s` second, and the handler moves `s` again. An
@@ -316,6 +316,14 @@ def read_csv() -> Raises[None, OSError | ValueError]:
         print(len(frame))
     except Boom:
         print("read_csv", len(take(s)))
+    s = owned()
+    try:
+        later: DataFrame[Point] = DataFrame.read_csv(
+            "in.csv", nrows=fail_int(), skiprows=take_int(s)
+        )
+        print(len(later))
+    except Boom:
+        print("read_csv keywords", len(take(s)))
 
 
 def to_csv() -> Raises[None, OSError]:
@@ -457,6 +465,7 @@ array slice 36
 run 36
 makedirs 36
 read_csv 36
+read_csv keywords 36
 to_csv 36
 getdata 36
 writeto table 36
