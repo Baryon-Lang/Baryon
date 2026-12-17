@@ -73,9 +73,16 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         };
         let str = Type::new(self.db, TypeKind::Str);
+        // The array is checked first when it is written first, `arr=` before `file=`, as the
+        // call computes it first (roadmap 1.9.1173).
+        let array_first = self.tree.span(array).start() < self.tree.span(path).start();
+        if array_first {
+            self.check_early(array, None);
+        }
         let found = self.expression(path, Some(str));
         self.expect(path, str, found, "a path is");
         let found = self.expression(array, None);
+        self.forget_early(&[array]);
         match found.kind(self.db) {
             TypeKind::Array { element, .. } if self.is_npy_element(*element) => {}
             TypeKind::Unknown => return self.lowerer.unknown(),

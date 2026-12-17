@@ -68,11 +68,20 @@ impl<'db> Body<'db> {
                     .error(node, &message, "missing an argument", Some(&hint)),
             );
         }
+        // The call computes its arguments in the order they are written, so they are checked
+        // in that order, as `builtin` would check each, before it reads them by parameter
+        // (roadmap 1.9.1172, Neon's issue #1601).
+        let given: Vec<NodeId> = slots.into_iter().flatten().collect();
+        let early: Vec<Option<NodeId>> = given.iter().copied().map(Some).collect();
+        for position in self.source_order(&early) {
+            self.check_early(given[position], None);
+        }
         let ordered = Arguments {
-            positional: slots.into_iter().flatten().collect(),
+            positional: given,
             keywords: Vec::new(),
         };
         let ty = self.builtin(node, name, &ordered);
+        self.forget_early(&ordered.positional);
         if let Some(function) = self.tree.child(node, Role::Function)
             && !self.typed.calls.contains_key(&Key(node))
         {

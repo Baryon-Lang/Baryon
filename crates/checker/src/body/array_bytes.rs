@@ -74,14 +74,13 @@ impl<'db> Body<'db> {
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
         );
-        for (argument, what) in [
-            (count, "a count is"),
-            (offset, "an offset is"),
-            (stride, "a stride is"),
-        ] {
-            if let Some(argument) = argument {
+        // In the order the call computes them, as written (roadmap 1.9.1173).
+        let whats = ["a count is", "an offset is", "a stride is"];
+        let given = [count, offset, stride];
+        for position in self.source_order(&given) {
+            if let Some(argument) = given[position] {
                 let found = self.expression(argument, Some(int));
-                self.expect(argument, int, found, what);
+                self.expect(argument, int, found, whats[position]);
             }
         }
         let context = match expected.map(|ty| ty.kind(self.db)) {
