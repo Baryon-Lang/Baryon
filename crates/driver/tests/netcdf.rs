@@ -234,3 +234,68 @@ error: `ds.createDimension` can fail with `OSError`, which is not handled here
    = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`"#
     );
 }
+
+/// `var[:] = values` changes the variable's file, as any store changes its target, so it is
+/// checked as one: a borrowed `Variable` or `Dataset` cannot be written, and the iterations of
+/// a `prange` loop cannot all write one (roadmap 1.9.1165, Neon's issue #1593). Before, the
+/// write went through a read-only parameter, and parallel iterations wrote the same file.
+#[test]
+fn a_variable_written_is_changed() {
+    let program = r#"
+import netCDF4
+
+
+def through_variable(v: netCDF4.Variable, data: Array[f64, 1]) -> Raises[None, OSError]:
+    v[:] = data
+
+
+def through_dataset(ds: netCDF4.Dataset, data: Array[f64, 1]) -> Raises[None, OSError | KeyError]:
+    ds.variables["x"][:] = data
+
+
+def main() -> Raises[None, OSError]:
+    ds = netCDF4.Dataset("out.nc", "w", format="NETCDF3_CLASSIC")
+    ds.createDimension("n", 0)
+    v = ds.createVariable("x", "f8", ("n",))
+    for i in prange(4):
+        try:
+            v[i : i + 1] = Array([1.0])
+        except OSError:
+            pass
+        except IndexError:
+            pass
+        except ValueError:
+            pass
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `v` is a read-only parameter, so it cannot be changed
+ --> main.byn:5:5
+  |
+5 |     v[:] = data
+  |     ^^^^ changed here
+  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = v.copy()`
+
+error: `ds` is a read-only parameter, so it cannot be changed
+ --> main.byn:9:5
+  |
+9 |     ds.variables[\"x\"][:] = data
+  |     ^^^^^^^^^^^^^^^^^^^^ changed here
+  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = \
+ds.copy()`
+
+error: iterations of this parallel loop all write `v[i : i + 1]`
+  --> main.byn:18:13
+   |
+18 |             v[i : i + 1] = Array([1.0])
+   |             ^^^^^^^^^^^^ not a reduction
+  ::: main.byn:16:14
+   |
+16 |     for i in prange(4):
+   |              --------- iterations run in parallel
+   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= \
+e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop"
+    );
+}
