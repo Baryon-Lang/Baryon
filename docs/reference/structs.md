@@ -121,8 +121,7 @@ print(line.slope, line.offset, line.side)   # 2.0 1.0 right
 - Inside it, `self` is the struct being built. `self.slope = v` sets a field, and `self.slope`
   reads one already set on every path to that point. A field changes in place once set:
   `self.points[0] = x0` and `self.count += 1` work. Setting a field twice drops its first
-  value, so setting it again follows the rules of any change: inside `for p in self.points:`,
-  `self.points = []` is an error, as it is on any variable a loop goes over.
+  value, and follows the rules of any change: `self.points = []` inside a loop over it errs.
 - `self` is used only through its fields: `self.method()`, `f(self)`, `print(self)` and
   `return self` are errors, because the struct is not whole until `__init__` ends. Compute what
   a method would give from the arguments first. Moving a field back out, `kept = self.points`,
