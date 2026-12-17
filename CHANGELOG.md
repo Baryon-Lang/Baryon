@@ -10,6 +10,10 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a tab in an HDF5 or NetCDF name or text, as `f.attrs["k\tstr\tx"] = 42`, split it
+  into extra fields between the module and the runtime: the file stored the wrong attribute, a
+  dataset of the wrong type, or failed to write, and a file holding such a name read wrongly.
+  Every name and text now stays whole, commas and `%` included (roadmap 1.9.1162).
 - Fixed: a property read, `b.key`, counts as a use of all of `b`, as a method call does, so a
   statement or a `prange` body that also moves, changes or writes a field of `b` is an error,
   and a conditional argument with a property branch is built where it stands. Before, the

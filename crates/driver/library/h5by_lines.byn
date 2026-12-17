@@ -3,26 +3,12 @@ line's fields, paths joined and split, and h5py's `KeyError` for an object that 
 
 The compiler's `<std>/h5by.byn`, which reads a file, and `<std>/h5by_writing.byn`, which
 writes one, share these; a program cannot import this file. The lines are described in
-`<std>/h5by.byn`.
+`<std>/h5by.byn`; their fields are escaped as `<std>/line_fields.byn` says, and `field` reads
+one unescaped.
 """
 
-
-def field(line: str, index: int) -> str:
-    """Field `index` of a description `line`, counting the tag as 0; the last field of an `A`
-    line, its values, is the rest of the line, tabs and all."""
-    rest = line.copy()
-    count = 0
-    while count < index:
-        found = rest.find("\t")
-        if found < 0:
-            return ""
-        rest = rest[found + 1 :].copy()
-        count += 1
-    if index < 5:
-        found = rest.find("\t")
-        if found >= 0:
-            return rest[:found].copy()
-    return rest
+from line_fields import escaped as escaped
+from line_fields import field as field
 
 
 def whole(text: str) -> int:
