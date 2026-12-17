@@ -57,7 +57,9 @@ fn shape<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Result<(Item<'db>, bool),
     let [only] = signature.parameters.as_slice() else {
         return Err(());
     };
-    if only.mode != Mode::InOut || !signature.type_parameters.is_empty() {
+    // The parameter must be named `self`: the check that `__del__` never assigns it a new
+    // value looks for that name (roadmap 1.9.1159, Neon's issue #1585).
+    if only.name != "self" || only.mode != Mode::InOut || !signature.type_parameters.is_empty() {
         return Err(());
     }
     match signature.returns.kind(db) {

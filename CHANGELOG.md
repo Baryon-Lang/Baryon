@@ -37,6 +37,8 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   metadata no longer makes the reader loop without reading (roadmap 1.9.1157).
 - Fixed: `with ... as self:` inside `__del__` compiled and recursed until the stack
   overflowed; it is now the same compile error as assigning `self` there (roadmap 1.9.1056).
+  A `__del__` whose parameter has another name, `def __del__(me: InOut[Self])`, is now an
+  error too, so `me = ...` cannot slip past that check (roadmap 1.9.1159).
 - Fixed: a `for` loop over a class's iterator leaked the value `__next__` gave, or the parts of
   it not yet assigned, when its target raised, as `for xs[index()] in it:` (roadmap 1.9.855).
 - Fixed: a `match` capture of a variable a `prange` body shares passed the check and stopped

@@ -52,8 +52,8 @@ class Buffered(Struct):
 ```
 
 - **The method is `def __del__(self: InOut[Self])`**, returning `None`, or `Raises[None, E]`
-  when it can fail. `self` is the whole value, still owning every field. Any other signature is
-  an error that shows this one.
+  when it can fail. `self` is the whole value, still owning every field. Any other signature,
+  one that names the parameter something else included, is an error that shows this one.
 - **It runs exactly once for each value, where the value is dropped:** at the end of the function
   that owns it, last declared first, on every path out, `return` and `raise` included; at the end of
   the `except E as e:` block that caught it, where Python deletes `e`; when the variable, field or

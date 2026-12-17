@@ -219,3 +219,32 @@ error: `__del__` cannot assign `self` a new value
 (decision 0063)"
     );
 }
+
+/// A `__del__` whose parameter is not named `self` has the wrong shape, so it cannot slip past
+/// the check that refuses a new value for `self` and recurse until the stack runs out (Neon's
+/// issue #1585).
+#[test]
+fn del_must_name_its_parameter_self() {
+    let program = r"
+class Thing(Struct):
+    n: int
+
+    def __del__(me: InOut[Self]):
+        me = Thing(0)
+
+
+def main():
+    t = Thing(1)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `Thing.__del__` must take only `self: InOut[Self]` and return `None`
+ --> main.byn:4:9
+  |
+4 |     def __del__(me: InOut[Self]):
+  |         ^^^^^^^ runs when the value is dropped
+  = note: write `def __del__(self: InOut[Self]):`, or `-> Raises[None, E]` when it can fail; an \
+error it raises panics, since a drop cannot raise (decision 0063)"
+    );
+}
