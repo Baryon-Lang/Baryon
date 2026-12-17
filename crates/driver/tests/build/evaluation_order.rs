@@ -105,3 +105,102 @@ fn dict_defaults_are_always_computed() {
         "evaluated 4\n1\nevaluated 2\n1\nevaluated 3\n3\nkept\nlabel 5\ngone\nlabel 6\nnone 6\n"
     );
 }
+
+/// A struct's operator that raises, written before an argument that moves `s`, in each form
+/// a built-in reads out of order (roadmap 1.9.1177, Neon's issue #1610). Each handler moves `s`
+/// again, so a move that ran too early frees it twice.
+const OPERATORS: &str = "\
+class Boom(Exception):
+    pass
+
+
+class Raiser(Struct):
+    value: i64
+
+    def __add__(self, other: Raiser) -> Raises[i64, Boom]:
+        raise Boom()
+
+    def __sub__(self, other: Raiser) -> Raises[list[i64], Boom]:
+        raise Boom()
+
+    def __neg__(self) -> Raises[i64, Boom]:
+        raise Boom()
+
+
+def fresh() -> str:
+    return \"hello_\" + \"world_heap_string\"
+
+
+def take(s: Owned[str]) -> i64:
+    return len(s)
+
+
+def take_text(s: Owned[str]) -> str:
+    return s
+
+
+def eat(name: str, s: Owned[str]):
+    print(name, len(s))
+
+
+def main():
+    r1 = Raiser(1)
+    r2 = Raiser(2)
+    xs = [1, 2, 3]
+    s = fresh()
+    try:
+        print(r1 + r2, take(s))
+    except Boom:
+        eat(\"binary\", s)
+    s = fresh()
+    try:
+        print(-r1, take(s))
+    except Boom:
+        eat(\"unary\", s)
+    s = fresh()
+    try:
+        print((r1 + r2) in [take(s)])
+    except Boom:
+        eat(\"compare\", s)
+    s = fresh()
+    try:
+        print(xs[r1 + r2 : take(s)])
+    except Boom:
+        eat(\"slice\", s)
+    s = fresh()
+    try:
+        (r1 - r2).append(take(s))
+    except Boom:
+        eat(\"receiver\", s)
+    s = fresh()
+    try:
+        print(r1 + r2, sep=take_text(s))
+    except Boom:
+        eat(\"keyword\", s)
+";
+
+#[test]
+fn a_raising_struct_operator_runs_before_a_later_move() {
+    let directory = super::package("struct_operator_order", &[("main.byn", OPERATORS)]).unwrap();
+    let (output, program) = super::baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", super::stderr(&output));
+    let there = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let mut command = if there {
+        let mut command = Command::new("valgrind");
+        command.args(["--quiet", "--error-exitcode=99", "--leak-check=full"]);
+        command.arg(&program);
+        command
+    } else {
+        Command::new(&program)
+    };
+    let ran = command.output().unwrap();
+    assert_eq!(super::stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "binary 23\nunary 23\ncompare 23\nslice 23\nreceiver 23\nkeyword 23\n"
+    );
+}

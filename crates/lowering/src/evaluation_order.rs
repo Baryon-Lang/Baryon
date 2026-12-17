@@ -9,8 +9,9 @@
 //! one read later raised, the handler of that error saw the variable alive, as the checker
 //! does, and freed it a second time (roadmap 1.9.1135 to 1.9.1145).
 //!
-//! So before a built-in's call is lowered, every part of its arguments that runs code, a call
-//! or an element or slice that calls one, is computed first, in source order: an element or
+//! So before a built-in's call is lowered, every part of its arguments that runs code, a call,
+//! a struct's operator (which calls its method, roadmap 1.9.1177) or an element or slice that
+//! calls one, is computed first, in source order: an element or
 //! field into the place it names, anything else into a temporary. The lowering then reads
 //! those parts as it would read any expression, and finds them computed. A part that runs no
 //! code, a variable or a constant, moves where the built-in uses it, later than its place in
@@ -162,6 +163,9 @@ impl<'db> Builder<'db> {
         match self.tree.kind(node) {
             SyntaxKind::Lambda | SyntaxKind::Generator => {}
             _ if !self.runs_code(node) => {}
+            // A struct's operator is a call of its method, so it runs whole, in its place
+            // (roadmap 1.9.1177, Neon's issue #1610).
+            _ if self.is_struct_operator(node) => parts.push(node),
             SyntaxKind::Compare if self.tree.children(node).count() > 2 => parts.push(node),
             SyntaxKind::List
             | SyntaxKind::Tuple
@@ -190,11 +194,13 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether computing `node` runs code: it holds a call, outside a lambda or a generator,
-    /// whose code runs later.
+    /// whose code runs later. A struct's operator or property read counts as a call, since
+    /// it calls the struct's method.
     fn runs_code(&self, node: NodeId) -> bool {
         match self.tree.kind(node) {
             SyntaxKind::Lambda | SyntaxKind::Generator => false,
             SyntaxKind::Call => true,
+            _ if self.is_struct_operator(node) => true,
             _ => self.tree.children(node).any(|child| self.runs_code(child)),
         }
     }
