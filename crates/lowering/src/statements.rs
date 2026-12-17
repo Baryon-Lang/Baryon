@@ -213,7 +213,7 @@ impl<'db> Builder<'db> {
         if self.is_column(target) {
             return self.column_store(target, value);
         }
-        if self.calls_within(target) && !self.is_array(self.ty(target)) {
+        if self.calls_within(target) {
             return self.store_value_first(target, value);
         }
         let Some((place, ty)) = self.target(target) else {
@@ -237,8 +237,11 @@ impl<'db> Builder<'db> {
 
     /// `target = value` where computing the target's place calls a function, as
     /// `xs[d.take()] = d.take()`: the value first, then the place, as Python computes them
-    /// (roadmap 1.9.169).
+    /// (roadmap 1.9.169). A view is written in place (`view_value_first`).
     fn store_value_first(&mut self, target: NodeId, value: NodeId) {
+        if self.is_array(self.ty(target)) {
+            return self.view_value_first(target, value);
+        }
         let ty = self.ty(target);
         let temporary = self.temporary(ty, value);
         let owns = self.needs_drop(ty);
@@ -259,15 +262,6 @@ impl<'db> Builder<'db> {
                 target,
             );
         }
-    }
-
-    /// Whether `node` holds a call anywhere inside it.
-    pub(crate) fn calls_within(&self, node: NodeId) -> bool {
-        self.tree.kind(node) == SyntaxKind::Call
-            || self
-                .tree
-                .children(node)
-                .any(|child| self.calls_within(child))
     }
 
     /// The place the assignment target `target` names, and the type it holds: a variable, a

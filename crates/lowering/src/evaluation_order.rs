@@ -192,6 +192,15 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// Whether `node` holds a call anywhere inside it.
+    pub(crate) fn calls_within(&self, node: NodeId) -> bool {
+        self.tree.kind(node) == SyntaxKind::Call
+            || self
+                .tree
+                .children(node)
+                .any(|child| self.calls_within(child))
+    }
+
     /// Whether computing `node` runs code: it holds a call, outside a lambda or a generator,
     /// whose code runs later.
     fn runs_code(&self, node: NodeId) -> bool {

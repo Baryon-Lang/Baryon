@@ -196,3 +196,60 @@ fn a_store_computes_its_value_before_its_key() {
         "card 25\ncomment 28\nattrs 25\nobject attrs 25\npath 5\n"
     );
 }
+
+/// A store into an array slice or a row computes its value before its bounds or indices, as
+/// Python does (roadmap 1.9.468, issue #1620): the bounds ran first, so a bound that raised
+/// left the value uncomputed, and a value that raised followed calls Python never makes.
+const VIEWS: &str = "\
+class Bad(Exception):
+    what: str
+
+
+def start(k: i64) -> Raises[i64, Bad]:
+    print(\"start\")
+    if k > 5:
+        raise Bad(f\"start {k}\")
+    return k
+
+
+def stop(k: i64) -> i64:
+    print(\"stop\")
+    return k
+
+
+def value(v: f64) -> Raises[f64, Bad]:
+    print(\"value\")
+    if v < 0.0:
+        raise Bad(f\"value {v}\")
+    return v
+
+
+def main():
+    a = Array.zeros(6)
+    g = Array.zeros((2, 3))
+    try:
+        a[start(1):stop(3)] = value(7.0)
+        g[stop(1), :] = value(2.0)
+        a[start(9):stop(3)] = value(-1.0)
+    except Bad as e:
+        print(\"caught\", e.what)
+    print(a)
+    print(g)
+";
+
+#[test]
+fn a_view_store_computes_its_value_before_its_bounds() {
+    let expected = "\
+value
+start
+stop
+value
+stop
+value
+caught value -1.0
+[0. 7. 7. 0. 0. 0.]
+[[0. 0. 0.]
+ [2. 2. 2.]]
+";
+    prints("view_store_order", VIEWS, expected).unwrap();
+}

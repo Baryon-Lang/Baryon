@@ -78,6 +78,20 @@ impl<'db> Builder<'db> {
                     writes.push((binding, Use::Write));
                 }
             }
+            // A loop's target is written on every pass, `for f[i] in values:`, as an
+            // assignment's is (roadmap 1.9.469, issue #1621): before, an element of a shared
+            // array written there was not marked, and every write was lost. `del d[k]` changes
+            // its dictionary too, which was passed to the loop's body as read-only (roadmap
+            // 1.9.1033, issue #1428).
+            SyntaxKind::For | SyntaxKind::Delete => {
+                let mut targets = Vec::new();
+                if let Some(target) = self.tree.child(node, Role::Target) {
+                    self.target_leaves(target, &mut targets);
+                }
+                for target in targets {
+                    writes.extend(self.root(target).map(|binding| (binding, Use::Write)));
+                }
+            }
             SyntaxKind::Call => {
                 let Some(call) = self.typed.call(node) else {
                     return Some(writes);

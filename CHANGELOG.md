@@ -10,6 +10,13 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a store into an array slice or row, `a[start():stop()] = value()`, computed its bounds
+  before its value; the value now comes first, as Python computes it (roadmap 1.9.468).
+- Fixed: a `for` target in a `prange` body that writes an element of a shared array, `for
+  f[i] in values:`, lost every write (roadmap 1.9.469).
+- Fixed: a function that changes a `Copy` parameter it borrows, beside enough checks, or a
+  `prange` body that changes a shared value, could stop the build with clang's "'%c1' is not a
+  basic block": the parameter's copy and a block shared a name (roadmap 1.9.860, 1.9.1033).
 - Fixed: after an `Owned` argument moved a field of a narrowed optional, `foo(n.name, ...)`, a
   later argument that read the variable in a key, index, slice or view argument, `d[n.name]`,
   read freed memory; and a field moved into a display, `[n.name, "x"][1]`, beside another use
