@@ -384,28 +384,12 @@ impl<'db> Body<'db> {
     /// an `InOut` argument or receiver. Reports it when an enclosing loop borrows it (the
     /// `loops` module), or when it is part of a read-only parameter.
     pub(super) fn change(&mut self, node: NodeId) {
-        self.claimed.push((node, true));
-        // Changing a conditional is reported by lowering as not built yet (roadmap 1.9.24),
-        // which says more than the lending error of the `conditionals` module would.
-        if self.tree.kind(node) == SyntaxKind::Conditional {
-            self.kept.insert(node);
-        }
-        if self.environ_changed(node) {
+        if self.change_unlent(node) {
             return;
-        }
-        if self.loop_variable_changed(node) {
-            return;
-        }
-        // A `simd` loop inside a `prange` loop: the write counts for both.
-        for parallel in &mut self.parallel {
-            parallel.writes.insert(node);
         }
         let Some(root) = self.place_root(node) else {
             return;
         };
-        if self.borrowed_by_loop(node, "changed") || self.borrowed_by_capture(node, "changed") {
-            return;
-        }
         let Some(&Definition::Local(binding)) = self.lowerer.definition(root) else {
             return;
         };

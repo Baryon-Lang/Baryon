@@ -10,6 +10,12 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a `case` guard may not move the `match` subject into a tuple it only indexes,
+  `case 1 if (n, 1)[1] == 0:`, nor move another field of a narrowed variable the subject is
+  in; both freed the subject before the later cases read it (roadmap 1.9.1163, 1.9.1164).
+- Fixed: setting a field of `self` again inside `__init__` while a loop goes over it,
+  `for ch in self.text: self.text = "z"`, is a compile error, as on any variable; it freed what
+  the loop was reading (roadmap 1.9.1161).
 - Fixed: a tab in an HDF5 or NetCDF name or text, as `f.attrs["k\tstr\tx"] = 42`, split it
   into extra fields between the module and the runtime: the file stored the wrong attribute, a
   dataset of the wrong type, or failed to write, and a file holding such a name read wrongly.
