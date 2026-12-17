@@ -150,8 +150,8 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
 }
 
 /// A target in the body of `definition`, a `__del__`, that assigns the name `self`
-/// whole: by `=`, an annotated or augmented assignment, or a `for` loop, alone or inside a
-/// tuple or list of targets. Assigning `self` drops its old value, which runs `__del__` again
+/// whole: by `=`, an annotated or augmented assignment, a `for` loop or `with ... as self`
+/// (roadmap 1.9.1056), alone or inside a tuple or list of targets. Assigning `self` drops its old value, which runs `__del__` again
 /// and recurses until the stack overflows (roadmap 1.9.153). A function or class nested in the
 /// body has a `self` of its own and is not looked into.
 fn assigns_self(tree: &SyntaxTree, text: &str, definition: NodeId) -> Option<NodeId> {
@@ -164,7 +164,8 @@ fn assigns_self(tree: &SyntaxTree, text: &str, definition: NodeId) -> Option<Nod
             SyntaxKind::Assign
             | SyntaxKind::AnnotatedAssign
             | SyntaxKind::AugmentedAssign
-            | SyntaxKind::For => {
+            | SyntaxKind::For
+            | SyntaxKind::WithItem => {
                 let found = tree
                     .children_with(node, Role::Target)
                     .find_map(|target| names_self(tree, text, target));

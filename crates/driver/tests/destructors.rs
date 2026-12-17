@@ -180,3 +180,42 @@ error: `__del__` cannot assign `self` a new value
    = note: the old value would be dropped and run `__del__` again; change `self`'s fields instead (decision 0063)"#
     );
 }
+
+/// `with ... as self:` inside `__del__` assigns `self` too, so it is the same error (roadmap
+/// 1.9.1056, Neon's issue #1456): before, the check did not look at a `with` target, and the
+/// program recursed through `__del__` until the stack overflowed.
+#[test]
+fn del_cannot_bind_self_in_a_with() {
+    let program = r"
+class Ctx(Struct):
+    arr: Array[f64, 1]
+    flag: int
+
+    def __enter__(self: Owned[Self]) -> Self:
+        return self
+
+    def __exit__(self: InOut[Self]):
+        self.arr[0] = -1.0
+
+    def __del__(self: InOut[Self]):
+        if self.flag > 0:
+            with Ctx(Array([2.0, 3.0]), 0) as self:
+                pass
+
+
+def main():
+    c = Ctx(Array([10.0, 20.0]), 1)
+    print(c.arr)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `__del__` cannot assign `self` a new value
+  --> main.byn:13:47
+   |
+13 |             with Ctx(Array([2.0, 3.0]), 0) as self:
+   |                                               ^^^^ assigned here
+   = note: the old value would be dropped and run `__del__` again; change `self`'s fields instead \
+(decision 0063)"
+    );
+}

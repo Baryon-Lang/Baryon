@@ -35,6 +35,8 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   overflowed the reader's cursor, panicking in a debug build and read as a frame in a release
   build; it now raises `ValueError` (roadmap 1.9.1155). A map of `bool` keys and values in the
   metadata no longer makes the reader loop without reading (roadmap 1.9.1157).
+- Fixed: `with ... as self:` inside `__del__` compiled and recursed until the stack
+  overflowed; it is now the same compile error as assigning `self` there (roadmap 1.9.1056).
 - Fixed: a `for` loop over a class's iterator leaked the value `__next__` gave, or the parts of
   it not yet assigned, when its target raised, as `for xs[index()] in it:` (roadmap 1.9.855).
 - Fixed: a `match` capture of a variable a `prange` body shares passed the check and stopped
