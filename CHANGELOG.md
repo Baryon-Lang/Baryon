@@ -14,14 +14,18 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   before its value; the value now comes first, as Python computes it (roadmap 1.9.468).
 - Fixed: a `for` target in a `prange` body that writes an element of a shared array, `for
   f[i] in values:`, lost every write (roadmap 1.9.469).
+- Fixed: a `prange` body that changed a shared value with a built-in method, `xss[i].pop()`,
+  `ds[i].clear()` or `ds[i].setdefault(k, v)`, received it read-only and wrote through it,
+  which optimisation may miscompile; it now receives it to change (roadmap 1.9.470).
 - Fixed: a function that changes a `Copy` parameter it borrows, beside enough checks, or a
   `prange` body that changes a shared value, could stop the build with clang's "'%c1' is not a
   basic block": the parameter's copy and a block shared a name (roadmap 1.9.860, 1.9.1033).
 - Fixed: after an `Owned` argument moved a field of a narrowed optional, `foo(n.name, ...)`, a
   later argument that read the variable in a key, index, slice or view argument, `d[n.name]`,
   read freed memory; and a field moved into a display, `[n.name, "x"][1]`, beside another use
-  of the variable in the statement, `foo(n.tag, ...)`, freed it before that use. Both are now
-  compile errors (roadmap 1.9.1180, 1.9.1183).
+  of the variable in the statement, `foo(n.tag, ...)`, freed it before that use, also when a
+  conditional picks the field, `xs[n.i:n.j] = [n.name if flag else "x"]`. Both are now
+  compile errors (roadmap 1.9.1180, 1.9.1183, 1.9.1185).
 - Fixed: `header[take(s)] = value()` on a FITS header and `f.attrs[take(s)] = value()` on an
   HDF5 file computed the key before the value, so when the value raised, the handler freed
   `s` a second time. The value is now computed first, as Python does (roadmap 1.9.1179).

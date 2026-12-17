@@ -12,6 +12,22 @@ use std::collections::BTreeSet;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Mode, TypeKind};
 
+/// The built-in methods that change their receiver, by the name the checker gives the call:
+/// the methods lowering passes their receiver `InOut`. A new one belongs here too, or a
+/// `prange` body that calls it on a shared value gets that value read-only.
+const CHANGES_RECEIVER: &[&str] = &[
+    "list.append",
+    "list.pop",
+    "dict.pop",
+    "dict.setdefault",
+    "dict.update",
+    "dict.clear",
+    "Array.fill",
+    "Fixed.fill",
+    "Philox.uniform",
+    "h5by.create_dataset",
+];
+
 impl<'db> Builder<'db> {
     /// The variables, by binding, that the statement or call `node` writes, and how: an
     /// in-place operator on a number variable reduces into it; any other assignment, in-place
@@ -96,8 +112,17 @@ impl<'db> Builder<'db> {
                 let Some(call) = self.typed.call(node) else {
                     return Some(writes);
                 };
-                let Some(modes) = self.call_modes(&call.callee, node) else {
-                    return Some(writes);
+                // A built-in has no signature to read modes from: one that changes its
+                // receiver writes it (roadmap 1.9.470, issue #1624). Before, the receiver's
+                // variable was passed to the body read-only, and the body wrote through it.
+                let modes = match &call.callee {
+                    types::Callee::Builtin(name) if CHANGES_RECEIVER.contains(&name.as_str()) => {
+                        vec![Mode::InOut]
+                    }
+                    callee => match self.call_modes(callee, node) {
+                        Some(modes) => modes,
+                        None => return Some(writes),
+                    },
                 };
                 for (argument, mode) in call.arguments.iter().zip::<Vec<Mode>>(modes) {
                     if mode == Mode::InOut

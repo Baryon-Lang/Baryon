@@ -342,3 +342,75 @@ statement also uses
 move a copy: `n.name.copy()`"
     );
 }
+
+/// A display item that picks the moved field in a conditional, `[n.name if flag else "x"]`,
+/// moves it as surely as `[n.name]` when the condition holds, here before the slice's bounds
+/// read `n` (roadmap 1.9.1185, Neon's issue #1623); a nested conditional is the same. A slice
+/// with bounds of their own still builds.
+#[test]
+fn a_narrowed_field_picked_in_a_display_conditional_is_refused() {
+    let program = r#"class Node(Struct):
+    name: str
+    i: i64
+    j: i64
+
+def main():
+    xs: list[str] = ["a", "b"]
+    flag = True
+    n: Node | None = Node("head_" + "heap1", 0, 1)
+    if n is not None:
+        xs[n.i:n.j] = [n.name if flag else "x"]
+    m: Node | None = Node("head_" + "heap2", 0, 1)
+    if m is not None:
+        xs[m.i:m.j] = ["x" if flag else ("y" if flag else m.name)]
+    k: Node | None = Node("head_" + "heap3", 0, 1)
+    if k is not None:
+        xs[k.i:k.j] = [k.name]
+    ok: Node | None = Node("head_" + "heap4", 0, 1)
+    if ok is not None:
+        xs[0:1] = [ok.name if flag else "x"]
+    print(xs[0])
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `n.name` is moved into a display in this statement, and with it all of `n`, which the \
+statement also uses
+  --> main.byn:11:12
+   |
+11 |         xs[n.i:n.j] = [n.name if flag else \"x\"]
+   |            ^^^ `n.i` is used here
+  ::: main.byn:11:24
+   |
+11 |         xs[n.i:n.j] = [n.name if flag else \"x\"]
+   |                        ------ this moves all of `n`
+   = note: moving a field out of `n` after a check for `None` takes the whole value; to keep `n`, \
+move a copy: `n.name.copy()`
+
+error: `m.name` is moved into a display in this statement, and with it all of `m`, which the \
+statement also uses
+  --> main.byn:14:12
+   |
+14 |         xs[m.i:m.j] = [\"x\" if flag else (\"y\" if flag else m.name)]
+   |            ^^^ `m.i` is used here
+  ::: main.byn:14:59
+   |
+14 |         xs[m.i:m.j] = [\"x\" if flag else (\"y\" if flag else m.name)]
+   |                                                           ------ this moves all of `m`
+   = note: moving a field out of `m` after a check for `None` takes the whole value; to keep `m`, \
+move a copy: `m.name.copy()`
+
+error: `k.name` is moved into a display in this statement, and with it all of `k`, which the \
+statement also uses
+  --> main.byn:17:12
+   |
+17 |         xs[k.i:k.j] = [k.name]
+   |            ^^^ `k.i` is used here
+  ::: main.byn:17:24
+   |
+17 |         xs[k.i:k.j] = [k.name]
+   |                        ------ this moves all of `k`
+   = note: moving a field out of `k` after a check for `None` takes the whole value; to keep `k`, \
+move a copy: `k.name.copy()`"
+    );
+}

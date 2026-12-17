@@ -290,11 +290,30 @@ impl Body<'_> {
                     | SyntaxKind::Set
                     | SyntaxKind::DictionaryEntry
             );
-            if display && self.tree.children(parent).any(|child| child == node) {
+            if display
+                && self
+                    .tree
+                    .children(parent)
+                    .any(|child| self.item_is(child, node))
+            {
                 return true;
             }
             stack.extend(self.tree.children(parent));
         }
         false
+    }
+
+    /// Whether `item`, a display item, is `node` or picks it: `[n.name if flag else "x"]`
+    /// moves `n.name` into the display as surely as `[n.name]` when the condition holds.
+    fn item_is(&self, item: NodeId, node: NodeId) -> bool {
+        if item == node {
+            return true;
+        }
+        self.tree.kind(item) == SyntaxKind::Conditional
+            && [Role::Value, Role::Else].into_iter().any(|role| {
+                self.tree
+                    .children_with(item, role)
+                    .any(|branch| self.item_is(branch, node))
+            })
     }
 }
