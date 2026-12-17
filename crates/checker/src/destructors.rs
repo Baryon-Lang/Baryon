@@ -151,11 +151,11 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
     diagnostics
 }
 
-/// A target in the body of `definition`, a `__del__`, that assigns the name `self`
-/// whole: by `=`, an annotated or augmented assignment, a `for` loop or `with ... as self`
-/// (roadmap 1.9.1056), alone or inside a tuple or list of targets. Assigning `self` drops its old value, which runs `__del__` again
-/// and recurses until the stack overflows (roadmap 1.9.153). A function or class nested in the
-/// body has a `self` of its own and is not looked into.
+/// A target in the body of `definition`, a `__del__`, that assigns the name `self` whole: by
+/// `=`, an annotated or augmented assignment, a `for` loop or `with ... as self` (roadmap
+/// 1.9.1056), alone or inside a tuple or list of targets. Assigning `self` drops its old value,
+/// which runs `__del__` again and recurses until the stack overflows (roadmap 1.9.153). A
+/// function or class nested in the body has a `self` of its own and is not looked into.
 fn assigns_self(tree: &SyntaxTree, text: &str, definition: NodeId) -> Option<NodeId> {
     let mut stack: Vec<NodeId> = tree.children_with(definition, Role::Body).collect();
     while let Some(node) = stack.pop() {

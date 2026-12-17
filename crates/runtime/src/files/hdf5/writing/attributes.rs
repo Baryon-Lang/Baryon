@@ -237,7 +237,10 @@ pub(super) fn set(
 /// The message `Unable to synchronously create object (object header message is too large)`.
 pub(super) fn fits(name: &str, value: &Value) -> Result<(), String> {
     let (kind, shape, size) = described(value);
-    if message(name, &kind, &shape, &vec![0; size]).len() > MESSAGE_MAXIMUM {
+    // The size `message` gives, worked out without building the values.
+    let padded = |length: usize| length.next_multiple_of(8);
+    let body = 8 + padded(name.len() + 1) + padded(kind.len()) + padded(shape.len());
+    if size > MESSAGE_MAXIMUM || body + size > MESSAGE_MAXIMUM {
         return Err(
             "Unable to synchronously create object (object header message is too large)".to_owned(),
         );
