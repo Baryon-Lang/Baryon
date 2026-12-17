@@ -10,6 +10,9 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: `append` on an element or a dict entry finds its list before it moves the value, as
+  Python computes the receiver first; `xs[n.idx].append(n.name)` on a narrowed `n` read `n.idx`
+  after the move had freed `n` (roadmap 1.9.1184).
 - Fixed: moving a field of a narrowed variable into a display passed read-only beside another
   field of it, `show(n.tag, [n.name][0])` or `df.fillna({"b": n.tag, "a": [n.name, "x"][1]})`,
   is a compile error; the move freed the value before the other field was read (roadmap

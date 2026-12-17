@@ -261,6 +261,47 @@ fn a_raising_library_subscript_runs_before_a_later_move() {
     );
 }
 
+/// `append` on an element or a dict entry finds its list before it moves the value: moving
+/// `n.name` frees a narrowed `n`, whose `n.idx` or `n.tag` picks the list (roadmap 1.9.1184,
+/// Neon's issue #1622). `Node` refers to itself, so a `Node | None` is boxed and the move frees
+/// the box.
+const APPENDS: &str = "\
+class Node(Struct):
+    name: str
+    idx: i64
+    tag: str
+    next: Node | None
+
+
+def fresh() -> Node | None:
+    return Node(\"head_\" + \"heap1\", 0, \"t_\" + \"key\", None)
+
+
+def main():
+    xs: list[list[str]] = [[\"init\"]]
+    n = fresh()
+    if n is not None:
+        xs[n.idx].append(n.name)
+    print(xs[0][1])
+    d: dict[str, list[str]] = {\"t_key\": []}
+    m = fresh()
+    if m is not None:
+        d[m.tag].append(m.name)
+    print(d[\"t_key\"][0])
+    k = fresh()
+    if k is not None:
+        xs[k.idx if True else 0].append(k.name)
+    print(len(xs[0]))
+";
+
+#[test]
+fn append_finds_its_list_before_it_moves_the_value() {
+    assert_eq!(
+        run_checked("append_order", APPENDS).unwrap(),
+        "head_heap1\nhead_heap1\n3\n"
+    );
+}
+
 /// Builds `program` as the package `name` and runs it in its directory, under Valgrind where
 /// there is one, and gives what it printed once it ran clean.
 ///

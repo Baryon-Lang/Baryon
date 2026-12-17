@@ -58,14 +58,17 @@ impl<'db> Builder<'db> {
 
     /// `xs.append(value)`, its `None` result written into `place`: a call of
     /// [`Builtin::Append`] with the list `InOut` and the value, as the element type, `Owned`.
+    /// The list's place comes first, as Python computes the receiver first: moving the value,
+    /// `n.name` in `xs[n.idx].append(n.name)` on a narrowed `n`, may free what the place's
+    /// index or key reads (roadmap 1.9.1184, Neon's issue #1622).
     pub(crate) fn list_append(&mut self, place: Place, list: NodeId, value: NodeId, node: NodeId) {
         let Some(element) = self.list_element(self.ty(list), node) else {
             return;
         };
-        let value = self.operand_as(value, element);
         let Some(list) = self.changed_place(list) else {
             return;
         };
+        let value = self.operand_as(value, element);
         let next = self.new_block();
         self.terminate(
             TerminatorKind::Call {
