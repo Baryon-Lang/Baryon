@@ -25,8 +25,8 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: the integer part of a float array expression was computed in floats, so `half + (big
   - k)` lost bits, `half + c % 2` took a float remainder and `half + 5 // zero` gave `inf`
   instead of panicking, in arrays, views, `Fixed` matrices, frame columns, in-place operators
-  and arrays with missing values alike; and `math.sqrt(math.floor(values))` lost the panic on NaN when its
-  reader had no elements (roadmap 1.9.471, 1.9.472).
+  and arrays with missing values alike; and `math.sqrt(math.floor(values))` lost the panic on
+  NaN when its reader had no elements (roadmap 1.9.471, 1.9.472).
 - Fixed: a `prange` body that changed a shared value with a built-in method, `xss[i].pop()`,
   `ds[i].clear()` or `ds[i].setdefault(k, v)`, received it read-only and wrote through it,
   which optimisation may miscompile; it now receives it to change (roadmap 1.9.470).
@@ -42,6 +42,16 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: `header[take(s)] = value()` on a FITS header and `f.attrs[take(s)] = value()` on an
   HDF5 file computed the key before the value, so when the value raised, the handler freed
   `s` a second time. The value is now computed first, as Python does (roadmap 1.9.1179).
+- Fixed: a library's subscript that raises, such as `f["missing"]` on an HDF5 file or
+  `hdr["KEY"]` on a FITS header, runs in its place among a built-in's arguments, before a
+  later argument that moves a value, so the handler no longer frees that value twice (roadmap
+  1.9.1178).
+- Fixed: a struct's operator that raises, such as `r1 + r2` calling `__add__`, runs in its
+  place among a built-in's arguments, before a later argument that moves a value, so the
+  handler no longer frees that value twice (roadmap 1.9.1177).
+- Fixed: arguments given by keyword to `DataFrame.read_csv` (`na_values`, `skiprows`, `nrows`)
+  are computed in the order they are written, so a handler of one's error no longer frees a
+  value that a later one moved (roadmap 1.9.1175).
 - Fixed: arguments given by keyword to `complex`, `round`, `Array.clip`, `create_dataset`,
   `Array.savetxt`, `Array.save`, `Array.fromfile` and `Array.frombuffer` are checked in the
   order they are written, the order the call computes them, so a variable moved by one is moved

@@ -107,6 +107,189 @@ fn dict_defaults_are_always_computed() {
     );
 }
 
+/// A struct's operator that raises, written before an argument that moves `s`, in each form
+/// a built-in reads out of order (roadmap 1.9.1177, Neon's issue #1610). Each handler moves `s`
+/// again, so a move that ran too early frees it twice.
+const OPERATORS: &str = "\
+class Boom(Exception):
+    pass
+
+
+class Raiser(Struct):
+    value: i64
+
+    def __add__(self, other: Raiser) -> Raises[i64, Boom]:
+        raise Boom()
+
+    def __sub__(self, other: Raiser) -> Raises[list[i64], Boom]:
+        raise Boom()
+
+    def __neg__(self) -> Raises[i64, Boom]:
+        raise Boom()
+
+
+def fresh() -> str:
+    return \"hello_\" + \"world_heap_string\"
+
+
+def take(s: Owned[str]) -> i64:
+    return len(s)
+
+
+def take_text(s: Owned[str]) -> str:
+    return s
+
+
+def eat(name: str, s: Owned[str]):
+    print(name, len(s))
+
+
+def main():
+    r1 = Raiser(1)
+    r2 = Raiser(2)
+    xs = [1, 2, 3]
+    s = fresh()
+    try:
+        print(r1 + r2, take(s))
+    except Boom:
+        eat(\"binary\", s)
+    s = fresh()
+    try:
+        print(-r1, take(s))
+    except Boom:
+        eat(\"unary\", s)
+    s = fresh()
+    try:
+        print((r1 + r2) in [take(s)])
+    except Boom:
+        eat(\"compare\", s)
+    s = fresh()
+    try:
+        print(xs[r1 + r2 : take(s)])
+    except Boom:
+        eat(\"slice\", s)
+    s = fresh()
+    try:
+        (r1 - r2).append(take(s))
+    except Boom:
+        eat(\"receiver\", s)
+    s = fresh()
+    try:
+        print(r1 + r2, sep=take_text(s))
+    except Boom:
+        eat(\"keyword\", s)
+";
+
+#[test]
+fn a_raising_struct_operator_runs_before_a_later_move() {
+    assert_eq!(
+        run_checked("struct_operator_order", OPERATORS).unwrap(),
+        "binary 23\nunary 23\ncompare 23\nslice 23\nreceiver 23\nkeyword 23\n"
+    );
+}
+
+/// A library's subscript that raises, an HDF5 file's, an attribute's or a dataset's, a FITS
+/// header's or a `NetCDF` dataset's variables', written before an argument that moves `s`
+/// (roadmap 1.9.1178, Neon's issue #1612). Each handler moves `s` again.
+const LIBRARIES: &str = "\
+import fits
+import h5by
+from netCDF4 import Dataset
+
+
+def fresh() -> str:
+    return \"hello_\" + \"world_heap_string\"
+
+
+def take(s: Owned[str]) -> int:
+    return len(s)
+
+
+def take_text(s: Owned[str]) -> str:
+    return s
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    xs = [1, 2, 3]
+    f = h5by.File(\"out.h5\", \"w\")
+    f.create_dataset(\"d\", data=Array([1.0, 2.0, 3.0]))
+    s = fresh()
+    try:
+        print(f[\"missing\"], take(s))
+    except KeyError:
+        print(\"file\", take(s))
+    s = fresh()
+    try:
+        print(\"units\" in f[\"missing\"].attrs, take(s))
+    except KeyError:
+        print(\"field\", take(s))
+    s = fresh()
+    try:
+        print(xs[f.attrs[\"missing\"] : take(s)])
+    except KeyError:
+        print(\"attrs\", take(s))
+    d = f[\"d\"]
+    s = fresh()
+    try:
+        print(d[999], take(s))
+    except IndexError:
+        print(\"dataset\", take(s))
+    s = fresh()
+    try:
+        print([f[\"missing\"] for _ in [0]], take(s))
+    except KeyError:
+        print(\"comprehension\", take(s))
+    fits.writeto(\"image.fits\", Array([1.0]), overwrite=True)
+    hdr = fits.getheader(\"image.fits\")
+    s = fresh()
+    try:
+        print(xs[hdr[\"MISSING\"] : take(s)])
+    except KeyError:
+        print(\"header\", take(s))
+    ds = Dataset(\"out.nc\", \"w\", format=\"NETCDF3_CLASSIC\")
+    s = fresh()
+    try:
+        print(ds.variables[\"missing\"].name, take_text(s))
+    except KeyError:
+        print(\"netcdf\", take(s))
+";
+
+#[test]
+fn a_raising_library_subscript_runs_before_a_later_move() {
+    assert_eq!(
+        run_checked("library_subscript_order", LIBRARIES).unwrap(),
+        "file 23\nfield 23\nattrs 23\ndataset 23\ncomprehension 23\nheader 23\nnetcdf 23\n"
+    );
+}
+
+/// Builds `program` as the package `name` and runs it in its directory, under Valgrind where
+/// there is one, and gives what it printed once it ran clean.
+///
+/// # Errors
+///
+/// Any error writing the package, building it or starting the program.
+fn run_checked(name: &str, program: &str) -> std::io::Result<String> {
+    let directory = super::package(name, &[("main.byn", program)])?;
+    let (output, executable) = super::baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", super::stderr(&output));
+    let there = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let mut command = if there {
+        let mut command = Command::new("valgrind");
+        command.args(["--quiet", "--error-exitcode=99", "--leak-check=full"]);
+        command.arg(&executable);
+        command
+    } else {
+        Command::new(&executable)
+    };
+    let ran = command.current_dir(&directory).output()?;
+    assert_eq!(super::stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
 /// A FITS header card or an HDF5 attribute written with an assignment computes the value
 /// before the key, the name or the path, as Python does and the checker follows (roadmap
 /// 1.9.1179, Neon's issue #1613). These stores call a library function, which computed its
