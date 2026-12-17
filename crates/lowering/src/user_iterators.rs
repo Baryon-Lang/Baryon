@@ -104,7 +104,17 @@ impl<'db> Builder<'db> {
             self.dispatch_except(&edge, &errors, statement, Some((stop, end)));
         }
         self.start(body);
-        self.assign_part(target, Place::from(value), element);
+        // A target that can raise, `for xs[i()] in it:` or a tuple holding one, is assigned
+        // with the value marked for dropping, so its error drops what `__next__` gave and the
+        // targets have not taken (roadmap 1.9.855, Neon's issue #1308), as unpacking does.
+        if self.raises_while_built(target) {
+            self.enter();
+            self.drop_later(value);
+            self.assign_part(target, Place::from(value), element);
+            self.leave(target);
+        } else {
+            self.assign_part(target, Place::from(value), element);
+        }
         pass(self, header, end);
         self.start(end);
         true
