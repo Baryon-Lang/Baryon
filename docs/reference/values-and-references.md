@@ -52,8 +52,8 @@ class Buffered(Struct):
 ```
 
 - **The method is `def __del__(self: InOut[Self])`**, returning `None`, or `Raises[None, E]`
-  when it can fail. `self` is the whole value, still owning every field. Any other signature is
-  an error that shows this one.
+  when it can fail. `self` is the whole value, still owning every field. Any other signature,
+  one that names the parameter something else included, is an error that shows this one.
 - **It runs exactly once for each value, where the value is dropped:** at the end of the function
   that owns it, last declared first, on every path out, `return` and `raise` included; at the end of
   the `except E as e:` block that caught it, where Python deletes `e`; when the variable, field or
@@ -78,9 +78,10 @@ class Buffered(Struct):
 - **The compiler forbids** calling `__del__` by name, since it would then run twice; moving a
   field out of a value whose class has it, at any depth, `kept = log.lines` or
   `kept = log.inner.lines`, since it needs the whole value (take a copy with `.copy()`);
-  assigning `self` a new value inside `__del__`, `self = ...`, since dropping the old value
-  would run `__del__` again without end (change the fields instead); `__del__` on a class
-  declared `Copy`, which is copied and never dropped; and, for now, `__del__` on a generic class.
+  assigning `self` a new value inside `__del__`, `self = ...` or `with ... as self:`, since
+  dropping the old value would run `__del__` again without end (change the fields instead);
+  `__del__` on a class declared `Copy`, which is copied and never dropped; and, for now,
+  `__del__` on a generic class.
   Passing `self` from `__del__` to a function that assigns its `InOut` parameter whole recurses
   the same way, and the compiler does not catch it: such a helper should change fields too.
 

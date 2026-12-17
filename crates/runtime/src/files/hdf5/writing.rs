@@ -12,7 +12,8 @@
 //! the library closes a file, with the new dataset's values. After each change the file on disk
 //! is complete and closed, so nothing is lost when a program ends without closing it.
 //!
-//! A change is a line, fields separated by tabs:
+//! A change is a line, fields separated by tabs, each path, name and text escaped as
+//! `files::fields` escapes them, so a tab or a comma in one stays in its field:
 //!
 //! - `G`, a path: `create_group(path)`;
 //! - `D`, a path, the element type as `NumPy` names it (`<f8`), and the lengths separated by
@@ -46,12 +47,14 @@
 //! structures and as the bytes last written, a few hundred bytes per object each.
 
 use super::OsFailure;
+use crate::files::fields::unescaped;
 use attributes::Value;
 use chunked::Chunked;
 use encode::Element;
 use filters::Filters;
 pub(super) use filters::fletcher32;
 use objects::Writer;
+use std::borrow::Cow;
 
 mod attributes;
 mod btree;
@@ -149,7 +152,7 @@ impl WritingFile {
         };
         // What the change will add, described before it is applied, which takes it.
         let (groups, line) = match &change {
-            Change::Group(path) => ((*path).to_owned(), None),
+            Change::Group(path) => (path.to_string(), None),
             Change::Dataset(path, element, shape, _) => {
                 let parent = path.trim_end_matches('/').rsplit_once('/');
                 let parent = parent.map_or("", |(parent, _)| parent).to_owned();
@@ -201,15 +204,15 @@ pub(crate) enum ChangeFailure {
 /// A change, parsed and checked as far as it can be without the file.
 enum Change<'a> {
     /// `create_group(path)`.
-    Group(&'a str),
+    Group(Cow<'a, str>),
     /// `create_dataset`: its path, element type and shape, and its chunked storage if it has
     /// one.
-    Dataset(&'a str, Element, Vec<u64>, Option<Chunked>),
+    Dataset(Cow<'a, str>, Element, Vec<u64>, Option<Chunked>),
     /// `attrs[name] = value` on the object at the path.
-    Attribute(&'a str, &'a str, Value),
+    Attribute(Cow<'a, str>, Cow<'a, str>, Value),
     /// `attrs[name] = value` for numbers of the element type in the shape, whose bytes are the
     /// change's values rather than the line's.
-    Numbers(&'a str, &'a str, Element, Vec<u64>),
+    Numbers(Cow<'a, str>, Cow<'a, str>, Element, Vec<u64>),
 }
 
 impl Change<'_> {
@@ -236,31 +239,37 @@ impl Change<'_> {
     }
 }
 
-/// The change `line` spells.
+/// The change `line` spells, its paths, names and text unescaped (`files::fields`).
 fn parse(line: &str) -> Result<Change<'_>, String> {
     let fields: Vec<&str> = line.splitn(5, '\t').collect();
+    let (path, name) = (
+        unescaped(fields.get(1).copied().unwrap_or_default()),
+        unescaped(fields.get(2).copied().unwrap_or_default()),
+    );
     match fields[..] {
-        ["G", path] => Ok(Change::Group(path)),
-        ["D", path, element, shape] => dataset(path, element, shape, None),
-        ["D", path, element, shape, rest] => dataset(path, element, shape, Some(rest)),
-        ["A", path, name, "str", text] => {
-            Ok(Change::Attribute(path, name, Value::Text(text.to_owned())))
-        }
-        ["A", path, name, "int", number] => {
+        ["G", _] => Ok(Change::Group(path)),
+        ["D", _, element, shape] => dataset(path, element, shape, None),
+        ["D", _, element, shape, rest] => dataset(path, element, shape, Some(rest)),
+        ["A", _, _, "str", text] => Ok(Change::Attribute(
+            path,
+            name,
+            Value::Text(unescaped(text).into_owned()),
+        )),
+        ["A", _, _, "int", number] => {
             let number: i64 = number
                 .parse()
                 .map_err(|_| format!("not an int: {number:?}"))?;
             let value = Value::Numbers(Element::Signed(8), Vec::new(), number.to_le_bytes().into());
             Ok(Change::Attribute(path, name, value))
         }
-        ["A", path, name, "float", number] => {
+        ["A", _, _, "float", number] => {
             let number: f64 = number
                 .parse()
                 .map_err(|_| format!("not a float: {number:?}"))?;
             let value = Value::Numbers(Element::Float(8), Vec::new(), number.to_le_bytes().into());
             Ok(Change::Attribute(path, name, value))
         }
-        ["A", path, name, element, rest] => {
+        ["A", _, _, element, rest] => {
             let element = Element::parse(element).ok_or("an element type")?;
             Ok(match rest.split_once('\t') {
                 Some((shape, hex)) => {
@@ -277,12 +286,12 @@ fn parse(line: &str) -> Result<Change<'_>, String> {
 /// Applies `change` to `writer`. Returns a new dataset's index.
 fn apply(writer: &mut Writer, change: Change<'_>) -> Result<Option<usize>, String> {
     match change {
-        Change::Group(path) => writer.create_group(path).map(|()| None),
+        Change::Group(path) => writer.create_group(&path).map(|()| None),
         Change::Dataset(path, element, shape, chunked) => writer
-            .create_dataset(path, element, &shape, chunked)
+            .create_dataset(&path, element, &shape, chunked)
             .map(|(index, _)| Some(index)),
         Change::Attribute(path, name, value) => {
-            writer.set_attribute(path, name, &value).map(|()| None)
+            writer.set_attribute(&path, &name, &value).map(|()| None)
         }
         Change::Numbers(..) => Err("an attribute's numbers are not given".to_owned()),
     }
@@ -293,7 +302,7 @@ fn apply(writer: &mut Writer, change: Change<'_>) -> Result<Option<usize>, Strin
 /// guess pick them, the filters, and for a deflated dataset the deflated chunks' sizes.
 /// Refuses what h5py refuses, with its messages.
 fn dataset<'a>(
-    path: &'a str,
+    path: Cow<'a, str>,
     element: &str,
     shape: &str,
     chunked: Option<&str>,

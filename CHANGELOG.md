@@ -17,6 +17,10 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   and reported `s` as read after its own move; the value is checked once (roadmap 1.9.1166).
   So are the arguments of `header.get(key, take(s))` and `setncattr(name, take(s))`, in the
   order the call computes them (roadmap 1.9.1169).
+- Fixed: a tab in an HDF5 or NetCDF name or text, as `f.attrs["k\tstr\tx"] = 42`, split it
+  into extra fields between the module and the runtime: the file stored the wrong attribute, a
+  dataset of the wrong type, or failed to write, and a file holding such a name read wrongly.
+  Every name and text now stays whole, commas and `%` included (roadmap 1.9.1162).
 - Fixed: a property read, `b.key`, counts as a use of all of `b`, as a method call does, so a
   statement or a `prange` body that also moves, changes or writes a field of `b` is an error,
   and a conditional argument with a property branch is built where it stands. Before, the
@@ -66,6 +70,25 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
   analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
   3.20.7).
+- Fixed: `complex(imag=2.0, real=1.0)` built `2+1j`: the keywords of `complex(...)` and
+  `round(...)` now take their parameters' places, computed in the order written, and a keyword
+  a built-in has no parameter for, such as `float(x=1.0)`, is an error (roadmap 1.9.1156).
+- Fixed: a damaged Parquet file whose metadata gives a length near the largest integer
+  overflowed the reader's cursor, panicking in a debug build and read as a frame in a release
+  build; it now raises `ValueError` (roadmap 1.9.1155). A map of `bool` keys and values in the
+  metadata no longer makes the reader loop without reading (roadmap 1.9.1157).
+- Fixed: `with ... as self:` inside `__del__` compiled and recursed until the stack
+  overflowed; it is now the same compile error as assigning `self` there (roadmap 1.9.1056).
+  A `__del__` whose parameter has another name, `def __del__(me: InOut[Self])`, is now an
+  error too, so `me = ...` cannot slip past that check (roadmap 1.9.1159).
+- Fixed: an HDF5 attribute too large for its object header, such as `f.attrs["big"] =
+  Array.zeros(8192)`, was written with its size cut short, and the file no longer read; it now
+  raises `ValueError` with h5py's message and leaves the file as it was (roadmap 1.9.1160).
+- Fixed: a `for` loop over a class's iterator leaked the value `__next__` gave, or the parts of
+  it not yet assigned, when its target raised, as `for xs[index()] in it:` (roadmap 1.9.855).
+- Fixed: a `match` capture of a variable a `prange` body shares passed the check and stopped
+  the build with a compiler bug; the capture now borrows the variable, so it cannot be moved
+  (roadmap 1.9.1153).
 - Fixed: a function generic in `S: VectorSpace` that indexed a state held in a `T | None`, a
   struct's field or a `dict` entry, `opt[0]` after `if opt is not None:`, stopped the build
   in clang at a `Fixed` state. Such a state is now read at its instance's type (roadmap

@@ -115,3 +115,38 @@ def main():
     )
     .unwrap();
 }
+
+/// `complex(...)` and `round(...)` with keywords put each in its parameter's place and compute
+/// them in the order written (roadmap 1.9.1156, Neon's issue #1577): `complex(imag=2.0,
+/// real=1.0)` is `1+2j`, where before it was `2+1j`, and `complex(imag=f(4.0), real=f(5.0))`
+/// calls `f(4.0)` first, as Python does.
+#[test]
+fn keyword_arguments_of_complex_and_round_take_their_places() {
+    let program = "\
+def f(x: f64) -> f64:
+    print(\"f\", x)
+    return x
+
+
+def g(n: int) -> int:
+    print(\"g\", n)
+    return n
+
+
+def main():
+    z = complex(imag=2.0, real=1.0)
+    print(z.real, z.imag)
+    w = complex(1.5, imag=f(3.0))
+    print(w.real, w.imag)
+    v = complex(imag=f(4.0), real=f(5.0))
+    print(v.real, v.imag)
+    print(round(ndigits=g(1), number=f(2.345)))
+    print(round(2.345, ndigits=2))
+";
+    super::examples::prints(
+        "complex-keywords",
+        program,
+        "1.0 2.0\nf 3.0\n1.5 3.0\nf 4.0\nf 5.0\n5.0 4.0\ng 1\nf 2.345\n2.3\n2.35\n",
+    )
+    .unwrap();
+}

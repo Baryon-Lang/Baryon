@@ -1,8 +1,9 @@
-//! Captures that borrow their part of a `match` subject in place (decision 0032), built and
-//! run under Valgrind: a capture of a loop variable over a read-only parameter's list and over
-//! a list the function owns, a capture of another capture, and a capture of a read-only
-//! parameter itself (roadmap 1.9.357). The checker decides which captures borrow and lowering
-//! reads that decision, so each is named in place and freed once, by the subject's owner.
+//! Captures that borrow their part of a `match` subject in place (decision 0032), built and run
+//! under Valgrind: a capture of a loop variable over a read-only parameter's list and over a list
+//! the function owns, a capture of another capture, a capture of a read-only parameter itself
+//! (roadmap 1.9.357), and a capture of a variable a `prange` body shares (roadmap 1.9.1153). The
+//! checker decides which captures borrow and lowering reads that decision, so each is named in
+//! place and freed once, by the subject's owner.
 
 use super::{BARYON, build_runtime, package, stderr};
 use std::process::Command;
@@ -94,29 +95,68 @@ fn valgrind() -> Option<Command> {
 /// read, no double free and no leak, and the caller's values are whole after.
 #[test]
 fn borrowing_captures_read_their_part_in_place() {
+    runs_clean(
+        "borrowing_captures",
+        BORROWING,
+        "['Tom1', 'Kit2']\nTom1 Kit2\ndog Rex3 one1\nTom1Rex2\nTom4\n",
+    )
+    .unwrap();
+}
+
+/// A capture of a variable a `prange` body shares and only reads borrows it in place
+/// (roadmap 1.9.1153, Neon's issue #1572): the body receives the variable as a read-only
+/// parameter. Before, the checker did not record the capture as a borrow, and the build
+/// stopped with "the checker did not record this capture", a compiler bug.
+#[test]
+fn a_capture_of_a_variable_a_prange_body_shares_borrows_it() {
+    let program = "\
+class Wrap(Struct):
+    arr: Array[f64, 1]
+
+
+class Other(Struct):
+    arr: Array[f64, 1]
+
+
+def main():
+    u: Wrap | Other = Other(arr=Array([6.0, 7.0]))
+    out = Array.zeros((4,))
+    for i in prange(4):
+        match u:
+            case Wrap() as ww:
+                out[i] = ww.arr[0]
+            case Other() as oo:
+                out[i] = oo.arr[1]
+    print(out.sum())
+";
+    runs_clean("prange_captures", program, "28.0\n").unwrap();
+}
+
+/// Builds `program` in debug and `--release`, runs each under Valgrind where there is one, and
+/// checks it prints `printed`, with no invalid read, no double free and no leak.
+///
+/// # Errors
+///
+/// Returns the error of writing the package or of starting a build or a run.
+fn runs_clean(name: &str, program: &str, printed: &str) -> std::io::Result<()> {
     build_runtime();
-    let directory = package("borrowing_captures", &[("main.byn", BORROWING)]).unwrap();
-    for (mode, name) in [(&[][..], "debug"), (&["--release"][..], "release")] {
-        let executable = directory.join(name);
+    let directory = package(name, &[("main.byn", program)])?;
+    for (mode, build) in [(&[][..], "debug"), (&["--release"][..], "release")] {
+        let executable = directory.join(build);
         let output = Command::new(BARYON)
             .arg("build")
             .args(mode)
             .arg(directory.join("package"))
             .arg(&executable)
-            .output()
-            .unwrap();
+            .output()?;
         assert!(output.status.success(), "{}", stderr(&output));
         let ran = match valgrind() {
             Some(mut valgrind) => valgrind.arg(&executable).output(),
             None => Command::new(&executable).output(),
-        }
-        .unwrap();
-        assert_eq!(stderr(&ran), "", "{name}");
-        assert!(ran.status.success(), "{name}");
-        assert_eq!(
-            String::from_utf8_lossy(&ran.stdout),
-            "['Tom1', 'Kit2']\nTom1 Kit2\ndog Rex3 one1\nTom1Rex2\nTom4\n",
-            "{name}"
-        );
+        }?;
+        assert_eq!(stderr(&ran), "", "{build}");
+        assert!(ran.status.success(), "{build}");
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), printed, "{build}");
     }
+    Ok(())
 }

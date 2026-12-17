@@ -403,9 +403,9 @@ An alias of a generic struct with its type arguments, `PI = Pair[i64]`, names th
 those arguments, so `case PI(a=x):` picks the `Pair[i64]` member of a union (roadmap 1.9.366).
 A capture binds the field's value. A field of a copy type is copied; any other field is borrowed
 when the subject is borrowed, such as a read-only parameter or `self`, a loop variable that
-borrows its element (`for cat in cats: match cat:`) or another such capture, so the capture can
-be read in its case but not moved or changed, and `name.copy()` keeps it (decision 0032, roadmap
-1.9.357). Its name is
+borrows its element (`for cat in cats: match cat:`), a variable a `prange` body shares
+(roadmap 1.9.1153) or another such capture, so the capture can be read in its case but not moved
+or changed, and `name.copy()` keeps it (decision 0032, roadmap 1.9.357). Its name is
 not stored in the variable yet, so using that name anywhere outside the cases that capture it,
 before or after the `match`, is a compile error, also for a variable declared with a wider type,
 `last: Cat | None` (roadmap 1.9.329, 1.9.358). A capture from

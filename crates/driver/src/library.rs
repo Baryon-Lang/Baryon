@@ -218,6 +218,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "linalg_schur",
     "linalg_svd",
     "linalg_symmetric",
+    "line_fields",
     "lzma",
     "lzma_common",
     "lzma_container",

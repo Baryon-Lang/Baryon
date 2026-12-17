@@ -227,6 +227,15 @@ impl Body<'_> {
         self.reductions(&parallel, &accesses, &elements);
     }
 
+    /// Whether `binding` is a variable a `prange` loop being checked shares: its body is
+    /// compiled as a function of its own, which receives each shared variable the body only
+    /// reads as a read-only parameter (roadmap 1.9.1153).
+    pub(super) fn shared_by_prange(&self, binding: NodeId) -> bool {
+        self.parallel
+            .iter()
+            .any(|parallel| parallel.kind == Kind::Parallel && parallel.shared.contains(&binding))
+    }
+
     /// Reports `sys.exit`, the call `node`, when it stands in the body of a `prange` or `simd`
     /// loop: it would end the program while other iterations run and write their files, which
     /// it writes out (roadmap 1.13.17). An exit reached through a call panics instead, in the

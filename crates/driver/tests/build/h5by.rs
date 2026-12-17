@@ -222,6 +222,38 @@ def main() -> Raises[None, OSError | KeyError]:
     );
 }
 
+/// An attribute too large for an object header raises h5py's error and leaves the file as it
+/// was, so the next attribute is set and the file reads back, where before its size was cut
+/// to 65,535 and the file no longer read (roadmap 1.9.1160, Neon's issue #1587).
+#[test]
+fn h5by_an_attribute_too_large_for_its_header_is_refused() {
+    let program = "\
+import h5by
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    f = h5by.File(\"big.h5\", \"w\")
+    try:
+        f.attrs[\"big\"] = Array.zeros(8192)
+    except ValueError as large:
+        print(large.message)
+    f.attrs[\"edge\"] = Array.zeros(8183)
+    f.attrs[\"after\"] = 42
+    f.close()
+    back = h5by.File(\"big.h5\")
+    edge: Array[f64, 1] = back.attrs[\"edge\"]
+    after: int = back.attrs[\"after\"]
+    print(back.attrs.keys(), len(edge), after)
+";
+    let (output, _) = run("h5by_big_attribute", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "Unable to synchronously create attribute (object header message is too large)\n\
+         ['after', 'edge'] 8183 42\n"
+    );
+}
+
 /// The 64-bit FNV-1a digest of `bytes`, as `writes.txt` records each file h5py wrote.
 fn digest(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {

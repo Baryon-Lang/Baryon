@@ -118,6 +118,9 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
   block. A program that ends without closing the file loses nothing.
 - **The file reads as it is written.** `f.keys()`, `f[path]`, `name in f` and `attrs` see every
   change at once.
+- **Any name or text is kept whole.** A group, dataset or attribute name, or a `str`
+  attribute, may hold a tab, a comma or a `%`, as `f.attrs["a\tb"] = "x,y"`; it is written to
+  the file as it is and reads back the same.
 - **A path is read as HDF5 reads it.** An empty part and a `.` part name the group they are
   in, so `create_dataset("./temp")` and `create_group("run/./x")` make `temp` and `run/x`, which
   h5py and every HDF5 reader reach. A path whose last part is `.` names a group that is there
@@ -132,6 +135,12 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
   file)`, where h5py's says `(invalid identifier type to function)` and an attribute's is a
   `KeyError`, and an attribute set in a file opened to read raises `ValueError`, where h5py
   raises `OSError`.
+- **An attribute must fit in its object's header.** A header stores each message's size in 2
+  bytes, so an attribute whose name, type, shape and values take more than 65,528 bytes, such
+  as 8,184 or more `f64` values, raises `ValueError`, `Unable to synchronously create attribute
+  (object header message is too large)`, and the file is as it was. h5py raises the same
+  message as `OSError`, and up to 7 bytes past that size writes a file that HDF5 no longer
+  opens (`message not aligned`); Baryon refuses those too. Store large values as a dataset.
 - **Cost.** Each change costs work in proportion to what it touches, not to the file's size:
   in a release build, 10,000 datasets made in one group take about 1.8 s, and in groups of 100,
   each with an attribute, about 2 s. The open file keeps its metadata in memory, a few hundred
