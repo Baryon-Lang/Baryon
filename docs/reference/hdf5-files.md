@@ -132,6 +132,12 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
   file)`, where h5py's says `(invalid identifier type to function)` and an attribute's is a
   `KeyError`, and an attribute set in a file opened to read raises `ValueError`, where h5py
   raises `OSError`.
+- **An attribute must fit in its object's header.** A header stores each message's size in 2
+  bytes, so an attribute whose name, type, shape and values take more than 65,528 bytes, such
+  as 8,184 or more `f64` values, raises `ValueError`, `Unable to synchronously create attribute
+  (object header message is too large)`, and the file is as it was. h5py raises the same
+  message as `OSError`, and up to 7 bytes past that size writes a file that HDF5 no longer
+  opens (`message not aligned`); Baryon refuses those too. Store large values as a dataset.
 - **Cost.** Each change costs work in proportion to what it touches, not to the file's size:
   in a release build, 10,000 datasets made in one group take about 1.8 s, and in groups of 100,
   each with an attribute, about 2 s. The open file keeps its metadata in memory, a few hundred

@@ -1,7 +1,7 @@
 //! A file being written as its objects: groups and datasets, each with an object header and
 //! attributes, built in the order h5py's calls build them.
 
-use super::attributes::{GlobalHeap, Value, set};
+use super::attributes::{GlobalHeap, Value, fits, set};
 use super::chunked::Chunked;
 use super::encode::{Element, dataspace, datatype, pad8};
 use super::groups::{Entry, SymbolTable};
@@ -334,6 +334,7 @@ impl Writer {
         value: &Value,
     ) -> Result<(), String> {
         let index = self.find(path)?;
+        fits(name, value)?;
         self.touch(index);
         let object = &mut self.objects[index];
         let old = object

@@ -25,6 +25,9 @@ const COLLECTION_MAXIMUM: u64 = 65536;
 const REMEMBERED: usize = 16;
 /// The type number of an attribute message.
 const ATTRIBUTE: u16 = 0x0C;
+/// The largest body an attribute message may have: the largest multiple of 8 that a version 1
+/// header's 2-byte message size holds.
+const MESSAGE_MAXIMUM: usize = 65_528;
 /// The datatype h5py gives a `str`: variable-length text, null-terminated, UTF-8, whose base
 /// type is an unsigned byte.
 const VARIABLE_TEXT: [u8; 20] = [
@@ -198,11 +201,7 @@ pub(super) fn set(
     if let Some(old) = old {
         header.remove(space, old);
     }
-    let (kind, shape, size) = match value {
-        Value::Text(_) => (VARIABLE_TEXT.to_vec(), Vec::new(), 16),
-        Value::Numbers(element, shape, bytes) => (datatype(*element), shape.clone(), bytes.len()),
-    };
-    let shape = dataspace(&shape);
+    let (kind, shape, size) = described(value);
     let id = header.add(
         space,
         ATTRIBUTE,
@@ -226,6 +225,36 @@ pub(super) fn set(
     id
 }
 
+/// Refuses the attribute `name` set to `value` when its message is too large for an object
+/// header, with h5py's message, before anything changes: 8,184 or more `f64` values under a
+/// short name, or a name of about 65,500 bytes (roadmap 1.9.1160). A version 1 header stores
+/// a message's size, a multiple of 8, in 2 bytes, so a body over 65,528 bytes does not fit.
+/// HDF5 2.0 refuses one of 65,536 bytes or more, and writes one of 65,529 to 65,535 bytes with
+/// its size as 0, a file that no reader opens; Baryon refuses those too.
+///
+/// # Errors
+///
+/// The message `Unable to synchronously create object (object header message is too large)`.
+pub(super) fn fits(name: &str, value: &Value) -> Result<(), String> {
+    let (kind, shape, size) = described(value);
+    if message(name, &kind, &shape, &vec![0; size]).len() > MESSAGE_MAXIMUM {
+        return Err(
+            "Unable to synchronously create object (object header message is too large)".to_owned(),
+        );
+    }
+    Ok(())
+}
+
+/// The encoded datatype and dataspace of an attribute holding `value`, and its data's size.
+fn described(value: &Value) -> (Vec<u8>, Vec<u8>, usize) {
+    match value {
+        Value::Text(_) => (VARIABLE_TEXT.to_vec(), dataspace(&[]), 16),
+        Value::Numbers(element, shape, bytes) => {
+            (datatype(*element), dataspace(shape), bytes.len())
+        }
+    }
+}
+
 /// A version 1 attribute message: version, a reserved byte, the sizes of the name (with its
 /// terminating zero), datatype and dataspace, then each padded to 8 bytes, then the data.
 fn message(name: &str, kind: &[u8], shape: &[u8], data: &[u8]) -> Vec<u8> {
@@ -241,4 +270,34 @@ fn message(name: &str, kind: &[u8], shape: &[u8], data: &[u8]) -> Vec<u8> {
     body.extend_from_slice(&pad8(shape));
     body.extend_from_slice(data);
     body
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether h5py 3.16 (HDF5 2.0) can set the attribute `name` to `count` bytes.
+    fn bytes_fit(name: &str, count: usize) -> bool {
+        let value = Value::Numbers(Element::Unsigned(1), vec![count as u64], vec![0; count]);
+        fits(name, &value).is_ok()
+    }
+
+    /// The largest attributes whose message fits: 65,472 bytes named `a`, 65,464 named
+    /// `abcdefgh`, and a single `int` named with 65,487 bytes, as h5py 3.16 finds for the
+    /// name. h5py sets up to 7 bytes more, as 65,479 named `a`, but the file it writes then
+    /// does not open (`message not aligned`) (roadmap 1.9.1160, Neon's issue #1587).
+    #[test]
+    fn attributes_fit_while_their_message_does() {
+        assert!(bytes_fit("a", 65_472) && !bytes_fit("a", 65_473));
+        assert!(bytes_fit("abcdefgh", 65_464) && !bytes_fit("abcdefgh", 65_465));
+        let number = Value::Numbers(Element::Signed(8), Vec::new(), vec![0; 8]);
+        assert!(fits(&"x".repeat(65_487), &number).is_ok());
+        assert_eq!(
+            fits(&"x".repeat(65_488), &number),
+            Err(
+                "Unable to synchronously create object (object header message is too large)"
+                    .to_owned()
+            )
+        );
+    }
 }
