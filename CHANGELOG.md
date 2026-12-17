@@ -10,6 +10,14 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a property read, `b.key`, counts as a use of all of `b`, as a method call does, so a
+  statement or a `prange` body that also moves, changes or writes a field of `b` is an error,
+  and a conditional argument with a property branch is built where it stands. Before, the
+  getter could read memory a move had freed, or race with the loop (roadmap 1.9.1099, 1.9.1101,
+  1.9.1102).
+- Fixed: an element or a field as the target of a loop over computed text, `for xs[0] in
+  a + b:`, kept a character pointing into text the loop freed; it now gets a copy (roadmap
+  1.9.1103).
 - Fixed: built-in calls, methods, slices, comparisons and keyword arguments compute their
   arguments left to right, as written and as Python does; an assignment computes its value
   before its target. Before, lowering and the checker each kept their own order in places, so
@@ -29,6 +37,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: `d[n.name] = n` after `if n is not None:` read the key from freed memory. A
   statement with no call reads the key first; with a call, a key or index that reads the moved
   narrowed variable is now an error (roadmap 1.9.1152).
+- Fixed: a `case` guard that moved the `match` subject into a list a read-only call takes,
+  `if len([u]) == 0:`, freed it before the later cases read it; it is now an error (roadmap
+  1.9.1158).
 
 - Added: `optimize.least_squares` now defaults to SciPy's Trust Region Reflective solver
   (`method="trf"`) with optional box `bounds=(lb, ub)` (including `-inf`/`inf` and length-1

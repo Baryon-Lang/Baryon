@@ -81,10 +81,12 @@ impl<'db> Body<'db> {
             })
     }
 
-    /// Whether `node` reads a value and runs nothing: a name, a field of one, or a literal.
+    /// Whether `node` reads a value and runs nothing: a name, a field of one, or a literal. A
+    /// property runs its getter, so it is not plain (roadmap 1.9.1102, Neon's issue #1517).
     fn plain_branch(&self, node: NodeId) -> bool {
         match self.tree.kind(node) {
             SyntaxKind::Name => true,
+            SyntaxKind::Attribute if self.is_property_read(node) => false,
             SyntaxKind::Attribute => self
                 .tree
                 .child(node, Role::Value)
@@ -102,10 +104,14 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The variables the branches of the conditional `node` name, through any field.
+    /// The variables the branches of the conditional `node` name, through any field. A
+    /// property's getter gives a value of its own and moves nothing, so its branch names none.
     fn branch_roots(&self, node: NodeId) -> Vec<NodeId> {
         let mut roots = Vec::new();
         for mut branch in self.branches(node) {
+            if self.is_property_read(branch) {
+                continue;
+            }
             while self.tree.kind(branch) == SyntaxKind::Attribute {
                 let Some(value) = self.tree.child(branch, Role::Value) else {
                     break;

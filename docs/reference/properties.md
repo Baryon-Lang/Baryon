@@ -35,6 +35,10 @@ def main():
 - **Read-only.** `t.jd = 2.0` and `t.jd += 1.0` are errors: assign the fields the property is
   computed from. Python's setters, `@jd.setter`, are an error too.
 - **Not a call.** `t.jd()` is an error that says to drop the parentheses.
+- **A use of the whole struct.** The method reads all of `self`, so the ownership rules count
+  `b.key` as a use of `b`, as they count `b.method()`: a statement that also moves or changes a
+  field of `b`, `d[b.key] = take(b.s)`, is an error, and so is a read in a `prange` body that
+  writes elements of one of `b`'s fields.
 - **Any struct.** A plain struct, a `Copy` struct, a generic struct and an error type may all
   define properties, and one property may read another.
 - **One per receiver type.** A generic struct may define a property once for each receiver

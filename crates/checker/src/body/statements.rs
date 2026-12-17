@@ -30,7 +30,9 @@ impl Body<'_> {
         let claimed = std::mem::replace(&mut self.claimed, outer);
         let held = std::mem::replace(&mut self.read_held, outer_held);
         let passed = std::mem::replace(&mut self.passed_arguments, outer_passed);
-        self.exclusive_statement(statement, &claimed, (&held, &passed));
+        if !self.guard_lends_subject(statement, &held) {
+            self.exclusive_statement(statement, &claimed, (&held, &passed));
+        }
         falls
     }
 

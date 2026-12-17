@@ -97,6 +97,12 @@ impl Body<'_> {
                 SyntaxKind::Name => break,
                 // `a.unchecked[i]` is the element `a[i]` (roadmap 1.9.143).
                 SyntaxKind::Attribute if self.is_unchecked(current) => {}
+                // A property, `box.scan`, runs a getter that reads all of its receiver, so it
+                // counts as a use of the receiver whole (roadmap 1.9.1099, Neon's issue #1514).
+                SyntaxKind::Attribute if self.is_property_read(current) => {
+                    path.clear();
+                    whole = true;
+                }
                 SyntaxKind::Attribute => {
                     let field = self.tree.child(current, Role::Attribute)?;
                     path.push(Some(self.tree.text(field, self.text).to_owned()));
