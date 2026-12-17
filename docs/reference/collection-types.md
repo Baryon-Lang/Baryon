@@ -225,12 +225,14 @@ The compiler follows the program's branches to know where a variable has been ch
   cannot move one field and also be passed another, or a value computed from it after the
   move: `take_two(x.a, x.b)` and `take_two(x.a, x.b + "!")` are errors, while
   `take_two(p.a, p.b)` on a plain struct is not, and `take_two(x.b + "!", x.a)` computes its
-  value before the move (roadmap 1.9.1176). Nor can a statement that moves `x.b` store into
-  `x.a`, change it or use it at all: `x.a = take(x.b)`, `x.xs.append(x.a)`, `push(x.xs, x.a)`
-  and `take_two(x.a, take(x.b))` are errors. So is moving it into a display passed beside
-  another field, `show(x.a, [x.b][0])`, `d.get(x.a, x.b)` or `df.fillna({"a": x.a, "b":
-  [x.b][0]})` (roadmap 1.9.1181, 1.9.1182). To keep `x`, move a copy:
-  `x.a = take(x.b.copy())`.
+  value before the move (roadmap 1.9.1176). The same holds for a later key, index or view
+  argument that reads `x`, `take_two(x.a, d[x.b])` (roadmap 1.9.1180), and for a field moved
+  into a display beside another use of `x` in the statement, `show(x.b, [x.a, "y"][1])`, since
+  the display takes the whole value where it stands (roadmap 1.9.1183), and for a read-only
+  argument that takes `x` whole, `d.get(x.a, x.b)` or `df.fillna({"a": x.a, "b": [x.b][0]})`
+  (roadmap 1.9.1181, 1.9.1182). Nor can a statement that moves `x.b` store into `x.a`, change
+  it or use it at all: `x.a = take(x.b)`, `x.xs.append(x.a)`, `push(x.xs, x.a)` and
+  `take_two(x.a, take(x.b))` are errors. To keep `x`, move a copy: `x.a = take(x.b.copy())`.
 - Moving a narrowed `x`, or a field of it, frees what `x` held, so a statement that moves it
   reads its target's keys and indices first when the statement holds no call: `d[x.name] = x`
   works. A statement with a call computes its value first, as Python does, so

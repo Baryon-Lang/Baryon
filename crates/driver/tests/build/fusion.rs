@@ -189,3 +189,75 @@ def main():
         "panic: integer division by zero\n  --> main.byn:8:9\n"
     );
 }
+
+/// `math.floor` of a float array gives integers, and converting a NaN panics; nested in a
+/// float call, the temporary stays its own statement, so it panics even when the reader has no
+/// elements (roadmap 1.9.471, issue #1625). Fused, it never ran.
+#[test]
+fn a_float_to_integer_call_inside_a_float_expression_is_not_fused() {
+    let program = "\
+import math
+
+
+def main():
+    values = Array([math.nan])
+    none = Array.zeros(0)
+    roots = math.sqrt(math.floor(values))
+    total = roots + none
+    print(total)
+";
+    let (code, stdout, report) = run("fusion-floor-inside", program).unwrap();
+    assert_eq!((code, stdout.as_str()), (Some(101), ""));
+    assert_eq!(
+        report,
+        "panic: the value does not fit in `i64`\n  --> main.byn:7:13\n"
+    );
+}
+
+/// The integer part of a float array expression is computed in integers (roadmap 1.9.472,
+/// issue #1626): `big - k` keeps every bit, `c % 2` is an integer remainder, and `5 // zero`
+/// panics; in a `Fixed` matrix, a view, an in-place operator, a frame's columns and an array
+/// with missing values too. Before, each took the outer float type.
+#[test]
+fn the_integer_part_of_a_float_expression_stays_integer() {
+    let program = "\
+IMat2 = Fixed[i64, (2, 2)]
+Mat2 = Fixed[f64, (2, 2)]
+
+
+def main():
+    half = Array([0.5])
+    big = Array([9007199254740993])
+    zero = Array([0])
+    print(half + (big - 9007199254740992))
+    print(half + (big % 2))
+    print(half * -(big - 9007199254740994))
+    k = IMat2.zeros()
+    k[0, 0] = 9007199254740993
+    m = Mat2.zeros() + (k - 9007199254740992)
+    print(m[0, 0])
+    c = Array([9007199254740993, 3, 9007199254740995])
+    print(Array([0.5, 0.5]) + (c[::2] - 9007199254740992))
+    a = Array([0.5])
+    a += big - 9007199254740992
+    print(a)
+    df = DataFrame({\"half\": half.copy(), \"big\": big.copy()})
+    print(df.half + (df.big % 2))
+    gaps: Array[f64 | None, 1] = Array([0.5, None])
+    held: Array[i64 | None, 1] = Array([9007199254740993, 3])
+    print(gaps + (held - 9007199254740992))
+    print(half + (5 // zero))
+";
+    let (code, stdout, report) = run("fusion-integer-part", program).unwrap();
+    assert_eq!(
+        (code, stdout.as_str()),
+        (
+            Some(101),
+            "[1.5]\n[1.5]\n[0.5]\n1.0\n[1.5 3.5]\n[1.5]\n[1.5]\n[1.5 None]\n"
+        )
+    );
+    assert_eq!(
+        report,
+        "panic: integer division by zero\n  --> main.byn:26:11\n"
+    );
+}

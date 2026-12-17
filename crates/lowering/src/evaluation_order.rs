@@ -42,24 +42,27 @@ impl<'db> Builder<'db> {
     /// the assigned value first where `node` is an assignment's target, and gives the nodes
     /// computed, for [`forget_evaluated`](Self::forget_evaluated) once the
     /// call is lowered. A call of a user function, a constructor or a value computes its
-    /// arguments in order itself, and gets nothing here.
+    /// arguments in order itself, and gets nothing here, unless it is an assignment's target,
+    /// whose assigned value comes first.
     pub(crate) fn evaluate_arguments(&mut self, node: NodeId) -> Vec<NodeId> {
         let Some(call) = self.typed.call(node) else {
             return Vec::new();
         };
-        if !matches!(call.callee, Callee::Builtin(_)) {
-            return Vec::new();
-        }
         let arguments: Vec<NodeId> = call.arguments.iter().flatten().map(|key| key.0).collect();
-        // An assignment the checker records as a built-in's call at its target subscript,
-        // `f.attrs[name] = values` or `header[key] = value`, has the assigned value outside the
-        // target. Python computes that value first, then the target (roadmap 1.9.1143).
+        // An assignment the checker records as a call at its target subscript, a built-in's,
+        // `f.attrs[name] = values`, or a library function's, `header[key] = value`, has the
+        // assigned value outside the target. Python computes that value first, then the
+        // target (roadmap 1.9.1143, 1.9.1179): a library function would compute its
+        // arguments in source order, the target's first, and the checker follows Python.
         let span = self.tree.span(node);
         let (target, value): (Vec<NodeId>, Vec<NodeId>) =
             arguments.into_iter().partition(|&argument| {
                 let inner = self.tree.span(argument);
                 span.start() <= inner.start() && inner.end() <= span.end()
             });
+        if !matches!(call.callee, Callee::Builtin(_)) && value.is_empty() {
+            return Vec::new();
+        }
         let mut evaluated = self.evaluate_in_order(&value);
         evaluated.extend(self.evaluate_in_order(&target));
         evaluated
@@ -196,6 +199,15 @@ impl<'db> Builder<'db> {
             }
             _ => parts.push(node),
         }
+    }
+
+    /// Whether `node` holds a call anywhere inside it.
+    pub(crate) fn calls_within(&self, node: NodeId) -> bool {
+        self.tree.kind(node) == SyntaxKind::Call
+            || self
+                .tree
+                .children(node)
+                .any(|child| self.calls_within(child))
     }
 
     /// Whether computing `node` runs code: it holds a call, outside a lambda or a generator,

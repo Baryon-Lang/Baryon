@@ -3,7 +3,7 @@
 
 use crate::builder::Builder;
 use database::Definition;
-use mir::{Constant, ConstantValue};
+use mir::{Constant, ConstantValue, Operand, Place, Rvalue};
 use syntax::{NodeId, Operator, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Primitive, Type, TypeKind, Value};
 
@@ -228,7 +228,13 @@ impl<'db> Builder<'db> {
         if !(number && fits) {
             return None;
         }
+        // An integer is written as an `int`, which the call converts to `ty` with a check, as
+        // it converts `T(300)` (roadmap 1.9.475, issue #1629): at `u8`, `300` panics.
         let value = self.number(literal, ty);
+        let ty = match value {
+            ConstantValue::Integer(_) => self.int_type(),
+            _ => ty,
+        };
         Some(Constant { ty, value })
     }
 
@@ -260,6 +266,30 @@ impl<'db> Builder<'db> {
             }
             _ => false,
         }
+    }
+
+    /// The literal `node` as an operand: its constant, or, for an integer literal of a type
+    /// parameter's type, `300` in `value + 300` for `T: Number`, the conversion `T(300)` of
+    /// the `int`, which each instance checks: at `u8` it panics, "the value does not fit in
+    /// `u8`" (roadmap 1.9.475, issue #1629). Before, the literal was written at the instance's
+    /// type unchecked, and `u8` kept its low bits, `45`.
+    pub(crate) fn literal_operand(&mut self, node: NodeId) -> Operand<'db> {
+        let constant = self.literal(node);
+        let ConstantValue::Integer(_) = constant.value else {
+            return Operand::Constant(constant);
+        };
+        if !matches!(constant.ty.kind(self.db), TypeKind::Parameter { .. }) {
+            return Operand::Constant(constant);
+        }
+        let ty = constant.ty;
+        let integer = Constant {
+            ty: self.int_type(),
+            value: constant.value,
+        };
+        let converted = self.temporary(ty, node);
+        let rvalue = Rvalue::Convert(Operand::Constant(integer), ty);
+        self.assign(Place::from(converted), rvalue, node);
+        Operand::Copy(Place::from(converted))
     }
 
     /// The constant a literal writes, at the type the checker gave it: `2` is a float constant
@@ -335,7 +365,14 @@ impl<'db> Builder<'db> {
         };
         match (primitive, value) {
             (Primitive::Integer(_), Some(value)) => ConstantValue::Integer(value),
-            (Primitive::Complex(_), _) => ConstantValue::Complex {
+            // An integer literal in any base, `0x10`, is the integer's value (roadmap 1.9.474,
+            // issue #1628); before, its text was read as a decimal float, and `0x10` was `0`.
+            #[expect(clippy::cast_precision_loss, reason = "an integer literal as a float")]
+            (Primitive::Complex(_), Some(value)) => ConstantValue::Complex {
+                real: (value as f64).to_bits(),
+                imaginary: 0.0_f64.to_bits(),
+            },
+            (Primitive::Complex(_), None) => ConstantValue::Complex {
                 real: (sign * written.parse::<f64>().unwrap_or(0.0)).to_bits(),
                 imaginary: 0.0_f64.to_bits(),
             },

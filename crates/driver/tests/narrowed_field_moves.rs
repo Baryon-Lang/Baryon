@@ -1,7 +1,7 @@
-//! Uses of a narrowed optional beside a field move that takes its whole value (roadmap 1.9.1095 to
-//! 1.9.1098, 1.9.1100, 1.9.1176, 1.9.1181 and 1.9.1182, Neon's issues #1510 to #1513, #1515, #1609,
-//! #1616 and #1617), which the checker once missed. Each built a program that freed a value twice
-//! or read freed memory.
+//! Uses of a narrowed optional beside a field move that takes its whole value (roadmap 1.9.1095
+//! to 1.9.1098, 1.9.1100, 1.9.1176, 1.9.1181 and 1.9.1182, Neon's issues #1510 to #1513, #1515,
+//! #1609, #1616 and #1617), which the checker once missed. Each built a program that freed a
+//! value twice or read freed memory. Keys, indices and displays are in `narrowed_field_reads.rs`.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -345,10 +345,10 @@ error: `n.name` is moved by this call and also passed to it
 
 /// A read-only argument that moves a field of a narrowed optional into a display takes the
 /// whole value, so no other argument may read another part of it (roadmap 1.9.1182, Neon's
-/// issue #1617): the move freed the value before the call read the other argument. The values
-/// of `fillna`'s dict are checked as one call's arguments, since it reads them column by
-/// column, not as written. A move of a plain variable into such a display still builds: the
-/// display holds it to the statement's end.
+/// issue #1617): the move freed the value before the call read the other argument, and
+/// `fillna` reads its dict's values column by column, not as written. The display check of
+/// roadmap 1.9.1183 refuses both. A move of a plain variable into such a display still builds:
+/// the display holds it to the statement's end.
 #[test]
 fn a_read_only_display_that_takes_a_narrowed_value_whole_is_refused() {
     let program = r#"class Row(Struct):
@@ -387,26 +387,26 @@ def still_built(df: DataFrame[Row]):
     t = "y"
     two(t, [t, "x"][1])
 "#;
-    let expected = r#"error: `n.name` is moved by this call and also passed to it
+    let expected = r#"error: `n.name` is moved into a display in this statement, and with it all of `n`, which the statement also uses
   --> main.byn:22:35
    |
 22 |         print(len(df.fillna({"b": n.tag, "a": [n.name, "x"][1]})))
-   |                                   ^^^^^ `n.tag` is in `n`, which moving `n.name` takes whole
+   |                                   ^^^^^ `n.tag` is used here
   ::: main.byn:22:48
    |
 22 |         print(len(df.fillna({"b": n.tag, "a": [n.name, "x"][1]})))
-   |                                                ------ `n.name` is moved into this argument
-   = note: a value this call moves cannot also be read through another argument; pass a copy: `n.tag.copy()`
+   |                                                ------ this moves all of `n`
+   = note: moving a field out of `n` after a check for `None` takes the whole value; to keep `n`, move a copy: `n.name.copy()`
 
-error: `n.name` is moved by this call and also passed to it
+error: `n.name` is moved into a display in this statement, and with it all of `n`, which the statement also uses
   --> main.byn:28:13
    |
 28 |         two(n.tag, [n.name, "x"][1])
-   |             ^^^^^ `n.tag` is in `n`, which moving `n.name` takes whole
+   |             ^^^^^ `n.tag` is used here
   ::: main.byn:28:21
    |
 28 |         two(n.tag, [n.name, "x"][1])
-   |                     ------ `n.name` is moved into this argument
-   = note: a value this call moves cannot also be read through another argument; pass a copy: `n.tag.copy()`"#;
+   |                     ------ this moves all of `n`
+   = note: moving a field out of `n` after a check for `None` takes the whole value; to keep `n`, move a copy: `n.name.copy()`"#;
     assert_eq!(check_one(program), expected);
 }
