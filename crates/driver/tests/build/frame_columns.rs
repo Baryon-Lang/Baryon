@@ -244,3 +244,39 @@ def main():
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(stdout, expected.concat());
 }
+
+/// `columns` of a frame a call gives runs the call, and its error is raised (roadmap 1.9.1146,
+/// Neon's issue #1564): the names are known when compiling, so the call was skipped.
+#[test]
+fn the_columns_of_a_computed_frame_run_its_call() {
+    let program = "\
+class Row(Struct):
+    a: i64
+    b: i64
+
+
+class Boom(Exception):
+    pass
+
+
+def fail_df() -> Raises[DataFrame[Row], Boom]:
+    print(\"ran\")
+    raise Boom()
+
+
+def made() -> DataFrame[Row]:
+    print(\"made\")
+    return DataFrame([Row(1, 2)])
+
+
+def main():
+    print(made().columns)
+    try:
+        print(fail_df().columns)
+    except Boom:
+        print(\"caught\")
+";
+    let (code, output, report) = run("frame_columns_computed", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(output, "made\n['a', 'b']\nran\ncaught\n");
+}

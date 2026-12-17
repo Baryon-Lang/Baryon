@@ -415,3 +415,33 @@ def main():
     );
     Ok(())
 }
+
+/// An in-place operator on a column of a frame found by a call, `dfs[take(s)].col += 2.0`,
+/// computes the frame once (roadmap 1.9.1127, Neon's issue #1545): the arithmetic read the
+/// target again, so `take` ran twice, and its moved argument was freed twice.
+#[test]
+fn an_in_place_column_target_is_computed_once() -> io::Result<()> {
+    let program = r#"
+class Row(Struct):
+    col: f64 | None
+    ok: bool | None
+
+
+def take(s: Owned[str]) -> int:
+    print("take", s)
+    return 0
+
+
+def main():
+    dfs = [DataFrame([Row(1.0, True), Row(None, False)])]
+    s = "first_" + "text"
+    dfs[take(s)].col += 2.0
+    t = "second_" + "text"
+    dfs[take(t)]["ok"] &= Array([True, True])
+    print(dfs[0].col[0], dfs[0].ok[1])
+"#;
+    let (code, output, report) = run("optional_arithmetic_target_once", program)?;
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(output, "take first_text\ntake second_text\n3.0 False\n");
+    Ok(())
+}

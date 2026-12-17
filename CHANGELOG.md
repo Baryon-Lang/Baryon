@@ -48,6 +48,25 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
   analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
   3.20.7).
+- Fixed: `ob.f.close()` on a field of a narrowed `T | None` leaked its other fields;
+  `df_call().columns` skipped the call and its errors; and an in-place operator on a column
+  of a frame found by a call, `dfs[take(s)].col += 2.0`, ran the call twice and freed its moved
+  argument twice. Each now runs once and frees what it holds (roadmap 1.9.1151, 1.9.1146 and
+  1.9.1127).
+- Fixed: `gzip.open(path, "x")` on a file that exists raised `FileExistsError` but then wrote
+  an empty gzip member over the file. The file now writes only once it is open (roadmap
+  1.9.1150).
+- Fixed: a generic function called with both `A | B | None` and a `T | None` whose `T` is
+  `A | B` built two functions of one name, and clang stopped the build. Each now has its own
+  name (roadmap 1.9.1148).
+- Fixed: assigning to a `Callable` parameter, `f = g`, compiled, but the call `f(x)` still
+  called the function passed for `f`. It is now a compile error (roadmap 1.9.1134).
+- Fixed: a float array expression holding integer arithmetic, `t = math.sin(a // b)`, read by
+  an expression with no elements, `t + Array.zeros(0)`, skipped the division by zero's panic.
+  Such an expression is no longer fused into its reader (roadmap 1.9.1133).
+- Fixed: a counted loop indexing a dimension near `i64::MAX` of an empty array could drop a
+  debug build's overflow panic in the index's steps. Those checks now stay unless the
+  dimension is below 2^62 (roadmap 1.9.1132).
 - Fixed: padding bytes could still be uninitialized, and show in `a.tobytes()` and
   `a.tofile(path)`, after a generic `x.copy()` of an array, `pop`, a removed `dict` value, a
   list display or `append`, a parameter's own copy, a boxed `T | None` or a union member, and

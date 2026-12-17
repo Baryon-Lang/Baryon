@@ -4,7 +4,7 @@
 //! whose type is a type parameter (1.9.326), a union of 256 members and `None` (1.9.327), a
 //! capture name bound again in a later `case` of a `match` on a union (1.9.328), a copy capture
 //! stored in a variable of a wider type (1.9.330) and a capture name bound again by a later
-//! `match` (1.9.338).
+//! `match` (1.9.338), and one generic built at both kinds of union with `None` (1.9.1148).
 
 use super::none_checks::run;
 
@@ -137,6 +137,43 @@ def main():
         err.contains("`v` has type `Cat | Dog | None`, found `(Cat | Dog) | None`"),
         "{err}"
     );
+}
+
+/// One generic function called with `A | B | None` and with a `T | None` whose `T` is `A | B`
+/// builds two instances of two layouts, each with its own name (roadmap 1.9.1148, Neon's issue
+/// #1566): both were named `inspect[main.A | main.B | None]`, and clang refused the second.
+#[test]
+fn a_generic_optional_of_a_union_has_its_own_instance() {
+    let program = "\
+class A(Struct):
+    s: str
+
+
+class B(Struct):
+    x: i64
+
+
+def wrap[T](x: Owned[T]) -> T | None:
+    return x
+
+
+def inspect[T](x: T) -> bool:
+    return x is None
+
+
+def check_opt[U](u: Owned[U]) -> bool:
+    w: U | None = wrap(u)
+    return inspect(w)
+
+
+def main():
+    u1: A | B | None = None
+    print(inspect(u1))
+    u2: A | B = A(\"heap \" + \"text\")
+    print(check_opt(u2))
+";
+    let (out, err) = run("generic-optional-of-union-instance", program).unwrap();
+    assert_eq!((out.as_str(), err.as_str()), ("True\nFalse\n", ""));
 }
 
 /// `is None` and `is not None` on a value whose type is a type parameter are decided by the

@@ -150,7 +150,7 @@ def _open_binary(
         [],
         0,
         [],
-        kind != "r",
+        False,
         False,
         False,
         False,
@@ -165,6 +165,9 @@ def _open_binary(
         file._members.append(Array.fromfile(filename, u8))
     else:
         empty.tofile(filename)
+    # The file writes only once it is open: dropped while still reading in `"a"` or refused in
+    # `"x"`, it would have written an empty member over the file (roadmap 1.9.1150).
+    file._writing = kind != "r"
     return file
 
 

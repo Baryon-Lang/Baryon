@@ -164,3 +164,28 @@ def main():
         "panic: array lengths differ in dimension 0: 4 and 3\n  --> main.byn:4:9\n"
     );
 }
+
+/// A float array expression that holds integer arithmetic stays its own statement, so its
+/// division by zero panics even when the reader has no elements (roadmap 1.9.1133, Neon's
+/// issue #1551). Fused, it ran once for each element of `t + d`, which is none.
+#[test]
+fn integer_arithmetic_inside_a_float_expression_is_not_fused() {
+    let program = "\
+import math
+
+
+def main():
+    a = Array([10])
+    b = Array([0])
+    d = Array.zeros(0)
+    t = math.sin(a // b)
+    c = t + d
+    print(c)
+";
+    let (code, stdout, report) = run("fusion-integer-inside", program).unwrap();
+    assert_eq!((code, stdout.as_str()), (Some(101), ""));
+    assert_eq!(
+        report,
+        "panic: integer division by zero\n  --> main.byn:8:9\n"
+    );
+}
