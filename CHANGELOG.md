@@ -10,6 +10,14 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: arguments given by keyword to `complex`, `round`, `Array.clip`, `create_dataset`,
+  `Array.savetxt`, `Array.save`, `Array.fromfile` and `Array.frombuffer` are checked in the
+  order they are written, the order the call computes them, so a variable moved by one is moved
+  for a handler of a later one's error (roadmap 1.9.1172, 1.9.1173).
+- Fixed: moving another field of a variable narrowed from `None` inside a loop over one of its
+  fields, `z = ob.ys` in `for v in ob.xs:`, is a compile error; it freed the list the loop
+  walked. A move in a `while` condition now counts after the loop even when the body always
+  returns (roadmap 1.9.1167, 1.9.1168).
 - Fixed: a `with` block binding its value to an `InOut` parameter, `with open(path) as f:` in a
   function taking `f: InOut[File]`, freed the caller's value at the block's end when the end
   consumes it, and the caller freed it again. It is now a compile error; a manager whose

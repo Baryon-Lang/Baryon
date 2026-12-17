@@ -144,11 +144,20 @@ impl<'db> Body<'db> {
                 &problem.2,
             );
         }
-        // The file name is checked first, as the call computes it first, though the array
-        // decides which function writes it (roadmap 1.9.1145).
-        let early: Vec<NodeId> = arguments.positional.first().copied().into_iter().collect();
-        for &fname in &early {
-            self.check_early(fname, Some(Type::new(self.db, TypeKind::Str)));
+        // What is written before the array is checked first, as the call computes it first,
+        // though the array decides which function writes it: the file name (roadmap
+        // 1.9.1145) and any keyword, `delimiter=` or `header=` (roadmap 1.9.1173).
+        let start = self.tree.span(array).start();
+        let fname = arguments.positional.first().copied();
+        let mut early: Vec<NodeId> = fname
+            .into_iter()
+            .chain(keywords.iter().map(|&(_, value)| value))
+            .filter(|&value| self.tree.span(value).start() < start)
+            .collect();
+        early.sort_by_key(|&value| self.tree.span(value).start());
+        for &value in &early {
+            let text = (Some(value) == fname).then(|| Type::new(self.db, TypeKind::Str));
+            self.check_early(value, text);
         }
         let ty = self.savetxt_of(node, arguments, array, keywords);
         self.forget_early(&early);

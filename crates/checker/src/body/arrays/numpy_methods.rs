@@ -76,7 +76,11 @@ impl<'db> Body<'db> {
             );
         };
         let mut float_bound = false;
-        for bound in bounds.into_iter().flatten() {
+        // In the order the call computes them, as written (roadmap 1.9.1173).
+        for position in self.source_order(&bounds) {
+            let Some(bound) = bounds[position] else {
+                continue;
+            };
             if self.tree.kind(bound) == SyntaxKind::None {
                 self.expression(bound, None);
                 continue;
