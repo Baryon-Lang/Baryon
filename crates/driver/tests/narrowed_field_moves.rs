@@ -1,0 +1,156 @@
+//! Uses of a narrowed optional beside a field move that takes its whole value (roadmap 1.9.1095
+//! to 1.9.1098 and 1.9.1100, Neon's issues #1510 to #1513 and #1515), which the checker once
+//! missed. Each built a program that freed a value twice.
+//!
+//! These tests live in the driver because they need several implementations, and only an
+//! application crate may depend on more than one (decision 0001).
+
+use driver::Session;
+
+/// Checks `main.byn` and returns every diagnostic, rendered and joined by blank lines.
+fn check_one(text: &str) -> String {
+    let mut session = Session::new();
+    if let Err(error) = session.add_file("main.byn", text) {
+        return error.to_string();
+    }
+    session
+        .check()
+        .iter()
+        .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// A field moved out of a narrowed optional takes the whole value, so every other part of the
+/// variable used in the same statement is refused, wherever the checker meets it (roadmap
+/// 1.9.1095 to 1.9.1098 and 1.9.1100, Neon's issues #1510 to #1513 and #1515): a change while
+/// the field is held in a display, a nested move beside a direct argument, an `InOut`
+/// argument before the move, a changed receiver, and an `InOut` argument before a nested
+/// move. Each built a program that freed a value twice. A borrow beside a change, with no
+/// move, still builds.
+#[test]
+fn every_use_beside_a_narrowed_field_move_is_refused() {
+    let program = r#"class Pair(Struct):
+    a: str
+    b: str
+
+
+class Holder(Struct):
+    a: str
+    xs: list[str]
+
+
+def look(xs: list[str]) -> str:
+    return xs[0] + "_new"
+
+
+def take(x: Owned[str]) -> str:
+    return x + "!"
+
+
+def take_two(x: Owned[str], y: Owned[str]):
+    print(x, y)
+
+
+def push(xs: InOut[list[str]], s: Owned[str]):
+    xs.append(s)
+
+
+def change(x: InOut[str], y: i64) -> i64:
+    x = "new"
+    return y
+
+
+def grow(x: InOut[str], y: str):
+    x = x + y
+
+
+def held(p: Owned[Pair | None]):
+    if p is not None:
+        p.b = look([p.a])
+
+
+def nested(p: Owned[Pair | None]):
+    if p is not None:
+        take_two(p.a, take(p.b))
+
+
+def changed_first(h: Owned[Holder | None]):
+    if h is not None:
+        push(h.xs, h.a)
+
+
+def receiver(h: Owned[Holder | None]):
+    if h is not None:
+        h.xs.append(h.a)
+
+
+def changed_before_nested(p: Owned[Pair | None]):
+    if p is not None:
+        print(change(p.a, len(take(p.b))))
+
+
+def borrowed(p: Owned[Pair | None]):
+    if p is not None:
+        grow(p.a, p.b)
+        print(take(p.a))
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `p.b` is changed in this statement while a value made from it is held
+  --> main.byn:38:9
+   |
+38 |         p.b = look([p.a])
+   |         ^^^ `p.b` is changed here
+  ::: main.byn:38:21
+   |
+38 |         p.b = look([p.a])
+   |                     --- `p.a` is moved into a value held to the end of the statement
+   = note: the change would replace what that value still holds; compute it in a statement of its own: `value = look([p.a])`
+
+error: `p.b` is moved by a call in this statement, and with it all of `p`, which the statement also uses
+  --> main.byn:43:18
+   |
+43 |         take_two(p.a, take(p.b))
+   |                  ^^^ `p.a` is used here
+  ::: main.byn:43:23
+   |
+43 |         take_two(p.a, take(p.b))
+   |                       --------- this call moves all of `p`
+   = note: moving a field out of `p` after a check for `None` takes the whole value; to keep `p`, move a copy: `p.b.copy()`
+
+error: `h.a` is moved by this call and also passed to it
+  --> main.byn:48:14
+   |
+48 |         push(h.xs, h.a)
+   |              ^^^^ `h.xs` is in `h`, which moving `h.a` takes whole
+  ::: main.byn:48:20
+   |
+48 |         push(h.xs, h.a)
+   |                    --- `h.a` is passed as `Owned`
+   = note: moving a field out of `h` after a check for `None` takes the whole value; to keep `h`, move a copy: `h.a.copy()`
+
+error: `h.xs` is changed by this call and also passed to it
+  --> main.byn:53:21
+   |
+53 |         h.xs.append(h.a)
+   |                     ^^^ `h.a` is moved here
+  ::: main.byn:53:9
+   |
+53 |         h.xs.append(h.a)
+   |         ---- `h.xs` is changed here
+   = note: the call would change a value it also takes; pass a copy: `h.a.copy()`
+
+error: `p.b` is moved by a call in this statement, and with it all of `p`, which the statement also uses
+  --> main.byn:58:22
+   |
+58 |         print(change(p.a, len(take(p.b))))
+   |                      ^^^ `p.a` is used here
+  ::: main.byn:58:31
+   |
+58 |         print(change(p.a, len(take(p.b))))
+   |                               --------- this call moves all of `p`
+   = note: moving a field out of `p` after a check for `None` takes the whole value; to keep `p`, move a copy: `p.b.copy()`"
+    );
+}

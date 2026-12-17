@@ -71,7 +71,9 @@ and the call costs nothing ([decision 0026](../decisions/0026-functions-as-argum
   `f: Callable[[f64], f64] = sq` checks `sq`'s signature, and `f` is still `sq`, so `f(2.0)` is
   a direct call of `sq`, and a function that raises raises through it.
 - **Which function a name holds must be known when compiling**, so a local that holds one of
-  two different functions depending on a branch is reported when building.
+  two different functions depending on a branch is reported when building, and so is any
+  assignment to a `Callable` parameter, `f = g`: the parameter holds the function passed for
+  the whole call.
 - **In a `prange` loop**, a `Callable` parameter or such a local may be called; each iteration
   calls the function directly.
 

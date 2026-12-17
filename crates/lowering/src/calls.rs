@@ -12,8 +12,17 @@ use types::{Declaration, Item, Mode, Type, TypeKind};
 /// `Philox`, `sys`, `os`, `time`, `File` and `Path`.
 const STANDARD_OWNERS: [&str; 7] = ["random", "Philox", "sys", "os", "time", "File", "Path"];
 impl<'db> Builder<'db> {
-    /// The call `node`, its result written into `place`.
+    /// The call `node`, its result written into `place`. A built-in's arguments are computed
+    /// first, in source order (the `evaluation_order` module).
     pub(crate) fn call(&mut self, place: Place, node: NodeId) {
+        let evaluated = self.evaluate_arguments(node);
+        self.call_in_order(place, node);
+        self.forget_evaluated(&evaluated);
+    }
+
+    /// The call `node`, its result written into `place`, once [`call`](Self::call) computed a
+    /// built-in's arguments.
+    fn call_in_order(&mut self, place: Place, node: NodeId) {
         let Some(call) = self.typed.call(node) else {
             return self.unsupported(node, "this call");
         };

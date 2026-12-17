@@ -310,6 +310,7 @@ mod defaults;
 mod dicts;
 mod errors;
 mod escapes;
+mod evaluation_order;
 mod expressions;
 mod facts;
 mod files;

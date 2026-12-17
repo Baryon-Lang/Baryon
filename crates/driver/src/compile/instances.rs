@@ -166,6 +166,7 @@ pub(crate) fn ready<'db>(
             ]);
         }
         body = monomorphize::instantiate(db, &body, &parameters, &instance.arguments);
+        monomorphize::read_states(db, &mut body, declared);
         monomorphize::forward_callables(db, &mut body, &|item| callable_positions(db, item));
         monomorphize::trait_calls(db, &mut body, implementation);
         monomorphize::own_copies(&mut body, copy_method);

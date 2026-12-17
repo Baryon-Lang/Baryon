@@ -461,9 +461,9 @@ branch on the member the union holds, never a table of functions:
   parameters, modes, defaults written alike and return type, `Raises` included, and it runs the
   member's `m`. A member without `m`, or with a different one, is an error that names it.
 - **A shared trait.** A union satisfies a bound `[T: Body]` when every member names `Body` as a
-  base and no method of `Body` takes `Self` past its receiver or returns it, since that `Self` could
-  be another member. The generic function is compiled once for the union, and each `body.energy()`
-  inside it calls the method of the member each value holds.
+  base and no method of `Body`, or of a trait `Body` requires, takes `Self` past its receiver or
+  returns it, since that `Self` could be another member. The function is compiled once for the
+  union, and each `body.energy()` inside it calls the method of the member each value holds.
 
 ```python
 class Atom(Struct, Copy, Body):

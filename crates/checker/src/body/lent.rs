@@ -6,8 +6,12 @@
 //! display still holds, and the display would free it again. A built-in that only reads its
 //! arguments, such as `len` or `sorted`, lends them the same way, so `print(len(xs),
 //! len([xs, ys]))` is checked exactly as `print(len(xs), look([xs, ys]))` is.
+//!
+//! A `match` guard is the exception: its display is dropped when the guard ends, before the
+//! next case reads the subject, so a guard may not lend the subject (roadmap 1.9.1158).
 
 use super::Body;
+use diagnostics::Diagnostic;
 use syntax::{NodeId, Role, SyntaxKind};
 
 impl Body<'_> {
@@ -93,5 +97,52 @@ impl Body<'_> {
             stack.extend(self.tree.children(node));
         }
         moved
+    }
+
+    /// Reports a place in `held`, moved into a display that a `case` guard of the `match`
+    /// statement lends to a call, that overlaps the statement's subject, `if len([u]) == 0:`
+    /// in `match u:`, and returns whether it did. The display is dropped when the guard ends,
+    /// so a false guard leaves the later cases reading a subject that was freed (roadmap
+    /// 1.9.1158, Neon's issue #1583). A guard that moves the subject into a call is refused
+    /// as a use beside a move already.
+    pub(super) fn guard_lends_subject(&mut self, statement: NodeId, held: &[NodeId]) -> bool {
+        if self.tree.kind(statement) != SyntaxKind::Match {
+            return false;
+        }
+        let Some(subject) = self.tree.child(statement, Role::Value) else {
+            return false;
+        };
+        let guards: Vec<_> = self
+            .tree
+            .children_with(statement, Role::Case)
+            .filter_map(|case| self.tree.child(case, Role::Condition))
+            .map(|guard| self.tree.span(guard))
+            .collect();
+        let lent = held.iter().copied().find(|&kept| {
+            let span = self.tree.span(kept);
+            guards
+                .iter()
+                .any(|guard| guard.start() <= span.start() && span.end() <= guard.end())
+                && self.overlaps(kept, subject)
+        });
+        let Some(kept) = lent else {
+            return false;
+        };
+        let name = self.tree.text(kept, self.text);
+        let subject_name = self.tree.text(subject, self.text);
+        let diagnostic = Diagnostic::error(format!(
+            "`{name}` is moved into a value a `case` guard holds, and the `match` reads it again"
+        ))
+        .with_primary(self.tree.span(kept), format!("`{name}` is moved here"))
+        .with_secondary(
+            self.tree.span(subject),
+            format!("`{subject_name}` is read by every later case"),
+        )
+        .with_note(format!(
+            "the guard's value is dropped when the guard ends, and `{name}` with it, before \
+             the next case reads `{subject_name}`; give the guard a copy made before the `match`"
+        ));
+        self.lowerer.diagnostics.push(diagnostic);
+        true
     }
 }

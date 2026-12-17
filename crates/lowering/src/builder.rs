@@ -84,6 +84,9 @@ pub(crate) struct Builder<'db> {
     /// A node read as a given place instead of what it names: the value inside a `T | None`
     /// checked present (the `optional_containment` module).
     pub(crate) substituted: Option<(NodeId, Place)>,
+    /// The parts of a built-in's arguments computed before it, in source order, and where each
+    /// is now (the `evaluation_order` module).
+    pub(crate) evaluated: BTreeMap<NodeId, crate::evaluation_order::Evaluated>,
 }
 
 /// One `try` statement whose body is being lowered.
@@ -203,6 +206,7 @@ impl<'db> Builder<'db> {
             retyped: None,
             converting: None,
             substituted: None,
+            evaluated: BTreeMap::new(),
         };
         if let (true, Some(class), Some(receiver)) = (
             initializer,
@@ -303,6 +307,7 @@ impl<'db> Builder<'db> {
             retyped: None,
             converting: None,
             substituted: None,
+            evaluated: BTreeMap::new(),
         }
     }
 

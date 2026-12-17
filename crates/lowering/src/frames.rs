@@ -149,6 +149,9 @@ impl<'db> Builder<'db> {
             return;
         };
         if self.text_of(name) == "columns" {
+            // The names are known when compiling, but the frame is still computed, so a call
+            // that gives it runs, and its errors are raised (roadmap 1.9.1146).
+            self.borrow(value);
             let text = Type::new(self.db, TypeKind::Str);
             let names = columns
                 .iter()

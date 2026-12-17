@@ -303,7 +303,7 @@ pub(crate) fn matching_overload<'db>(
             };
             let defined =
                 relations::substitute_signature(db, defined, owner.file, &parameters, &arguments);
-            crate::conformance::signature_matches(db, required, &defined)
+            crate::conformance::signature_matches(db, required, (&defined, owner))
                 .then_some((item, Some(defined)))
         })
         .unwrap_or((first, None))

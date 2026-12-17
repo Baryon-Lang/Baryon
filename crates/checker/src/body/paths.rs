@@ -292,16 +292,10 @@ impl<'db> Body<'db> {
             "getcwd" => (0..=0, str, "os.getcwd()"),
             _ => return None,
         };
-        let mut wrong = !paths.contains(&arguments.positional.len());
-        for &(name, value) in &arguments.keywords {
-            if member == "makedirs" && self.tree.text(name, self.text) == "exist_ok" {
-                let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
-                let found = self.expression(value, Some(bool));
-                self.expect(value, bool, found, "`exist_ok` is");
-            } else {
-                wrong = true;
-            }
-        }
+        let wrong = !paths.contains(&arguments.positional.len())
+            || arguments.keywords.iter().any(|&(name, _)| {
+                member != "makedirs" || self.tree.text(name, self.text) != "exist_ok"
+            });
         if wrong {
             self.untyped(arguments);
             let message = format!("`os.{member}` does not take these arguments");
@@ -311,8 +305,15 @@ impl<'db> Body<'db> {
                     .error(node, &message, "wrong arguments", Some(&hint)),
             );
         }
+        // The paths are checked before `exist_ok=`, as the call computes them first (roadmap
+        // 1.9.1143).
         for &path in &arguments.positional {
             self.path_like(path);
+        }
+        for &(_, value) in &arguments.keywords {
+            let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
+            let found = self.expression(value, Some(bool));
+            self.expect(value, bool, found, "`exist_ok` is");
         }
         Some(self.raises_os_error(node, result))
     }

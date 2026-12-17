@@ -82,6 +82,9 @@ impl Body<'_> {
             self.whole_taken(argument, call, target);
             return;
         }
+        if self.key_after_narrowed_move((statement, &calls), &claims, &targets, &uses) {
+            return;
+        }
         // One report for each variable is enough to point at the statement to split.
         let mut reported = Vec::new();
         for used in uses {
@@ -122,7 +125,10 @@ impl Body<'_> {
                     span.start() <= used_span.start() && used_span.end() <= span.end()
                 };
                 let side_by_side = shared && changed && !moved_part(argument);
-                !inside && !side_by_side && self.overlaps(argument, used)
+                // A narrowed field moved takes all its variable (roadmap 1.9.1096, 1.9.1100).
+                let overlap =
+                    self.overlaps(argument, used) || !changed && self.takes_whole(argument, used);
+                !inside && !side_by_side && overlap
             });
             if let Some(&(argument, call, changed)) = claim {
                 let root = self.place(argument).map(|(root, _)| root);
@@ -132,8 +138,10 @@ impl Body<'_> {
                 reported.push(root);
                 if call == statement {
                     self.stored_into_itself(argument, used);
-                } else {
+                } else if self.overlaps(argument, used) {
                     self.shared_in_statement(argument, call, changed, used);
+                } else {
+                    self.whole_taken(argument, call, used);
                 }
             }
         }
@@ -157,10 +165,8 @@ impl Body<'_> {
                 let overlap = changed
                     && !self.copy_element_store(statement, node)
                     && !self.rebound_name(statement, node)
-                    && self
-                        .branches(node)
-                        .into_iter()
-                        .any(|branch| self.overlaps(branch, kept));
+                    // A narrowed field held takes all its variable (roadmap 1.9.1095).
+                    && self.branches(node).into_iter().any(|branch| self.reaches(kept, branch));
                 if !overlap {
                     continue;
                 }
@@ -263,6 +269,7 @@ impl Body<'_> {
                 continue;
             }
             for &(moved, is_change) in claimed {
+                // A narrowed field moved takes the receiver too (roadmap 1.9.1098).
                 let same_call = !is_change
                     && moved != changed_node
                     && self.innermost_call(moved, calls) == Some(call);
@@ -270,7 +277,7 @@ impl Body<'_> {
                     && self
                         .branches(moved)
                         .into_iter()
-                        .any(|branch| self.overlaps(branch, changed_node));
+                        .any(|branch| self.reaches(branch, changed_node));
                 if !overlap {
                     continue;
                 }

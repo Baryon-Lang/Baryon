@@ -71,11 +71,13 @@ impl<'db> Builder<'db> {
         };
         // A file that is not a variable, as in `open(path).read()`, is computed into a
         // temporary that the statement's end drops, which closes it.
-        let file = self.borrow(arguments[0]);
+        // `close` takes the file as any moved value is taken, so a field of a narrowed
+        // `T | None`, `ob.f.close()`, moves the whole value out and the other fields are
+        // dropped (roadmap 1.9.1151): a move of the field alone left them unfreed.
         let file = if method == FileMethod::Close {
-            Argument::Owned(Operand::Move(file))
+            Argument::Owned(self.operand(arguments[0]))
         } else {
-            Argument::Borrow(file)
+            Argument::Borrow(self.borrow(arguments[0]))
         };
         let mut passed = vec![file];
         if let [_, text] = arguments {

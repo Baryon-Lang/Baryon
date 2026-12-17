@@ -10,6 +10,37 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a property read, `b.key`, counts as a use of all of `b`, as a method call does, so a
+  statement or a `prange` body that also moves, changes or writes a field of `b` is an error,
+  and a conditional argument with a property branch is built where it stands. Before, the
+  getter could read memory a move had freed, or race with the loop (roadmap 1.9.1099, 1.9.1101,
+  1.9.1102).
+- Fixed: an element or a field as the target of a loop over computed text, `for xs[0] in
+  a + b:`, kept a character pointing into text the loop freed; it now gets a copy (roadmap
+  1.9.1103).
+- Fixed: built-in calls, methods, slices, comparisons and keyword arguments compute their
+  arguments left to right, as written and as Python does; an assignment computes its value
+  before its target. Before, lowering and the checker each kept their own order in places, so
+  a value moved by a later argument could be read or freed again after an earlier one raised.
+  A Valgrind sweep runs every such form (roadmap 1.9.1135 to 1.9.1143, 1.9.1145).
+- Changed: `os.getenv(name, default)` and `os.environ.get(name, default)` move their default,
+  as `dict.get` does; pass `s.copy()` to keep using `s` (roadmap 1.9.1144).
+- Fixed: `createVariable` given `datatype=` before `varname=` swapped the two (roadmap
+  1.9.1145).
+- Fixed: a union met a trait bound whose required trait has a method taking or returning
+  `Self`, and the program read one member as another; it is now an error (roadmap 1.9.1147).
+- Fixed: `h5by.File(path, "w")` computed its path twice (roadmap 1.9.867).
+- Fixed: `fillna` with a text read from a field of a narrowed optional struct freed the text
+  twice (roadmap 1.9.1149).
+- Fixed: `str.replace` given `new=` before `old=` computed `old` first; a value it moved was
+  freed again when `new` raised (roadmap 1.9.1154).
+- Fixed: `d[n.name] = n` after `if n is not None:` read the key from freed memory. A
+  statement with no call reads the key first; with a call, a key or index that reads the moved
+  narrowed variable is now an error (roadmap 1.9.1152).
+- Fixed: a `case` guard that moved the `match` subject into a list a read-only call takes,
+  `if len([u]) == 0:`, freed it before the later cases read it; it is now an error (roadmap
+  1.9.1158).
+
 - Added: `optimize.least_squares` now defaults to SciPy's Trust Region Reflective solver
   (`method="trf"`) with optional box `bounds=(lb, ub)` (including `-inf`/`inf` and length-1
   broadcast), `x_scale` scaling, `loss` functions (`"linear"`, `"soft_l1"`, `"huber"`,
@@ -47,6 +78,50 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: a `match` capture of a variable a `prange` body shares passed the check and stopped
   the build with a compiler bug; the capture now borrows the variable, so it cannot be moved
   (roadmap 1.9.1153).
+- Fixed: a function generic in `S: VectorSpace` that indexed a state held in a `T | None`, a
+  struct's field or a `dict` entry, `opt[0]` after `if opt is not None:`, stopped the build
+  in clang at a `Fixed` state. Such a state is now read at its instance's type (roadmap
+  1.9.1034).
+- Fixed: a second bare `raise` on one path in an `except` that names no variable, after a
+  `try` inside the block caught the first, raised the freed error again. It is now a compile
+  error, as it is with a named error (roadmap 1.9.1129).
+- Fixed: `q.unchecked[0]` or `q.value[0]` on a quantity array passed `InOut` beside `q` to one
+  call gave it two `noalias` pointers to one element, which release builds miscompiled. Each
+  is now the element `q[0]` to the exclusivity check (roadmap 1.9.1106).
+- Fixed: a trait method or a `copy` whose first parameter was another type than its class,
+  `def deref(this: list[i64])`, was called through a trait bound or as `x.copy()` on a type
+  parameter and read the struct as that type. Such a method no longer implements the trait or
+  serves a copy through a type parameter, and each use is a compile error (roadmap 1.9.1104 and
+  1.9.1105).
+- Fixed: a statement that moved a field out of a narrowed `T | None`, which takes the whole
+  value, could still change or use another field of it, as in `x.xs.append(x.a)`,
+  `push(x.xs, x.a)`, `take_two(x.a, take(x.b))` and `x.b = look([x.a])`, and freed a value
+  twice. Each is now a compile error that suggests moving a copy (roadmap 1.9.1095 to 1.9.1098
+  and 1.9.1100).
+- Fixed: `ob.f.close()` on a field of a narrowed `T | None` leaked its other fields;
+  `df_call().columns` skipped the call and its errors; and an in-place operator on a column
+  of a frame found by a call, `dfs[take(s)].col += 2.0`, ran the call twice and freed its moved
+  argument twice. Each now runs once and frees what it holds (roadmap 1.9.1151, 1.9.1146 and
+  1.9.1127).
+- Fixed: `gzip.open(path, "x")` on a file that exists raised `FileExistsError` but then wrote
+  an empty gzip member over the file. The file now writes only once it is open (roadmap
+  1.9.1150).
+- Fixed: a generic function called with both `A | B | None` and a `T | None` whose `T` is
+  `A | B` built two functions of one name, and clang stopped the build. Each now has its own
+  name (roadmap 1.9.1148).
+- Fixed: assigning to a `Callable` parameter, `f = g`, compiled, but the call `f(x)` still
+  called the function passed for `f`. It is now a compile error (roadmap 1.9.1134).
+- Fixed: a float array expression holding integer arithmetic, `t = math.sin(a // b)`, read by
+  an expression with no elements, `t + Array.zeros(0)`, skipped the division by zero's panic.
+  Such an expression is no longer fused into its reader (roadmap 1.9.1133).
+- Fixed: a counted loop indexing a dimension near `i64::MAX` of an empty array could drop a
+  debug build's overflow panic in the index's steps. Those checks now stay unless the
+  dimension is below 2^62 (roadmap 1.9.1132).
+- Fixed: padding bytes could still be uninitialized, and show in `a.tobytes()` and
+  `a.tofile(path)`, after a generic `x.copy()` of an array, `pop`, a removed `dict` value, a
+  list display or `append`, a parameter's own copy, a boxed `T | None` or a union member, and
+  inside a tuple or `T | None` holding padded values. Every whole-value store now sets its
+  padding to zero (roadmap 1.9.1126, 1.9.1128, 1.9.1130 and 1.9.1131).
 - Fixed: a frame passed as an `InOut` argument of an optional frame, `InOut[DataFrame[Row] |
   None]`, or of a struct holding one compiled, and storing `None` freed the caller's frame. It
   is now the compile error any other such argument gets (roadmap 1.9.1093).

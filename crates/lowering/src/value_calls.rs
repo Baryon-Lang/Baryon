@@ -120,10 +120,13 @@ impl<'db> Builder<'db> {
         Argument::Owned(self.operand(argument))
     }
 
-    /// Whether `node` reads a value and runs nothing: a name, a field of one, or a literal.
+    /// Whether `node` reads a value and runs nothing: a name, a field of one, or a literal. A
+    /// property, `b.prop`, runs its getter, so it is built where it stands, before a later
+    /// argument can move what it reads (roadmap 1.9.1102, Neon's issue #1517).
     fn plain_branch(&self, node: NodeId) -> bool {
         match self.tree.kind(node) {
             SyntaxKind::Name => true,
+            SyntaxKind::Attribute if self.is_struct_operator(node) => false,
             SyntaxKind::Attribute => self
                 .tree
                 .child(node, Role::Value)

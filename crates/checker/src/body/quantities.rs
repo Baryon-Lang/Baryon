@@ -11,7 +11,7 @@ use super::Body;
 use super::operator_methods::Operand;
 use super::units::Side;
 use crate::units::holds_floats;
-use syntax::{NodeId, Operator};
+use syntax::{NodeId, Operator, Role};
 use types::{Declaration, Integer, Item, Key, Primitive, Type, TypeKind, Unit, UnitStep};
 
 /// The array methods whose result is in the array's own unit.
@@ -51,6 +51,20 @@ impl<'db> Body<'db> {
             }
             _ => (ty, None),
         }
+    }
+
+    /// Whether `node` is `q.value` on a quantity: its number, stored where `q` is, so the
+    /// same place as `q` (roadmap 1.9.1106). As a field step it overlapped nothing, and a call
+    /// given `q.value` and `q[0]` got two `noalias` pointers to one element.
+    pub(super) fn is_quantity_value(&self, node: NodeId) -> bool {
+        self.tree
+            .child(node, Role::Attribute)
+            .is_some_and(|name| self.tree.text(name, self.text) == "value")
+            && self
+                .tree
+                .child(node, Role::Value)
+                .and_then(|value| self.typed.expression(value))
+                .is_some_and(|ty| self.quantity_parts(ty).is_some())
     }
 
     /// `result` in `unit` when it is a float or an array of floats, as an element or a sum

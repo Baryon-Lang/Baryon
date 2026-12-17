@@ -2,7 +2,7 @@
 //! is a `Fixed` vector, an `f64` or an `Array`.
 
 use super::{Database, named, span};
-use crate::instantiate;
+use crate::{instantiate, read_states};
 use mir::{
     Body, Constant, Local, LocalKind, Operand, Place, Projection, Rvalue, Statement, StatementKind,
     Terminator, TerminatorKind,
@@ -65,7 +65,10 @@ fn states_are_read_at_each_instance_type() {
     ];
 
     let shown = |state| {
-        let instance = instantiate(&database, &body, &[s], &[state]);
+        let mut instance = instantiate(&database, &body, &[s], &[state]);
+        read_states(&database, &mut instance, &|_| {
+            types::Declared::Struct(Vec::new())
+        });
         let text = instance.display(&database).to_string();
         let reads: Vec<&str> = text.lines().filter(|line| line.contains(" = ")).collect();
         reads.join("\n")

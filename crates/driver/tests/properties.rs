@@ -273,3 +273,98 @@ error: `@property` is for a method of a struct
   = note: a trait lists methods, and an enum has members only"
     );
 }
+
+/// A property runs a getter that reads its whole receiver, so it is no field of its own (roadmap
+/// 1.9.1099, 1.9.1101 and 1.9.1102, Neon's issues #1514, #1516 and #1517). It overlaps a field
+/// another call moves, in a dict key or a conditional argument, as a method call does, and a
+/// parallel loop that writes a field's elements cannot read the property. Before, each was
+/// taken for a field disjoint from the others, and the getter read freed memory or raced.
+#[test]
+fn a_property_reads_its_whole_receiver() {
+    let program = r#"class Box(Struct):
+    s: str
+    items: list[list[int]]
+
+    @property
+    def key(self) -> str:
+        return self.s.copy()
+
+    @property
+    def scan(self) -> int:
+        return len(self.items[0])
+
+
+def take_str(s: Owned[str]) -> int:
+    return len(s)
+
+
+def take_two(a: Owned[str], b: int):
+    print(a, b)
+
+
+def keyed(b: Box):
+    d: dict[str, int] = {}
+    d[b.key] = take_str(b.s.copy())
+    print(len(d))
+
+
+def stored(b: Owned[Box]):
+    d: dict[str, int] = {}
+    d[b.key] = take_str(b.s)
+
+
+def chosen(b: Owned[Box], flag: bool):
+    take_two(b.key if flag else "fallback", take_str(b.s))
+
+
+def parallel(b: InOut[Box]):
+    out = Array.zeros((4,), i64)
+    for i in prange(4):
+        if i < 2:
+            out[i] = b.scan
+        else:
+            b.items[i] = [i]
+    print(out.sum())
+
+
+def main():
+    b = Box("k_" + "0123456789", [[1], [2], [3], [4]])
+    keyed(b)
+"#;
+    assert_eq!(
+        check(program),
+        "\
+error: `b.s` is moved by a call in this statement and is also used in it
+  --> main.byn:30:7
+   |
+30 |     d[b.key] = take_str(b.s)
+   |       ^ `b` is used here
+  ::: main.byn:30:16
+   |
+30 |     d[b.key] = take_str(b.s)
+   |                ------------- this call moves `b.s`
+   = note: the rest of the statement may see `b.s` before or after the call; compute one of them in a statement of its own: `value = take_str(b.s)`
+
+error: `b.s` is moved by a call in this statement and is also used in it
+  --> main.byn:34:14
+   |
+34 |     take_two(b.key if flag else \"fallback\", take_str(b.s))
+   |              ^ `b` is used here
+  ::: main.byn:34:45
+   |
+34 |     take_two(b.key if flag else \"fallback\", take_str(b.s))
+   |                                             ------------- this call moves `b.s`
+   = note: the rest of the statement may see `b.s` before or after the call; compute one of them in a statement of its own: `value = take_str(b.s)`
+
+error: `b.items` is written element by element in this parallel loop, so the body cannot use it whole
+  --> main.byn:41:22
+   |
+41 |             out[i] = b.scan
+   |                      ^^^^^^ used whole here
+  ::: main.byn:39:14
+   |
+39 |     for i in prange(4):
+   |              --------- iterations run in parallel
+   = note: use single elements at the loop variable's index, or use `range` for this loop"
+    );
+}

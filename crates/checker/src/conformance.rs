@@ -90,7 +90,7 @@ impl<'db> Classes<'db> {
                             .is_some_and(|receiver| receiver.mode == Mode::Owned);
                     if promoted_owned {
                         diagnostics.push(self.owned_promotion(base, written, &name, &owner));
-                    } else if !signature_matches(self.db, &required, &defined) {
+                    } else if !signature_matches(self.db, &required, (&defined, &owner)) {
                         let owner_name = self.class_name(&owner);
                         let tree = self.db.parse(item.file(self.db)).tree();
                         diagnostics.push(
@@ -192,7 +192,13 @@ impl<'db> Classes<'db> {
                     Mode::InOut => format!("InOut[{ty}]"),
                     Mode::Owned => format!("Owned[{ty}]"),
                 };
+                // A first parameter of a type no struct is, `this: list[i64]`, is shown with
+                // it, since that type is why the method does not match (roadmap 1.9.1104).
+                let receiver = position == 0
+                    && (matches!(parameter.ty.kind(self.db), TypeKind::Struct(_))
+                        || relations::is_unknown(self.db, parameter.ty));
                 match (position, parameter.mode) {
+                    (0, _) if !receiver => format!("{}: {ty}", parameter.name),
                     (0, Mode::Borrow) => parameter.name.clone(),
                     (0, Mode::InOut) => format!("{}: InOut[Self]", parameter.name),
                     (0, Mode::Owned) => format!("{}: Owned[Self]", parameter.name),
@@ -208,18 +214,22 @@ impl<'db> Classes<'db> {
     }
 }
 
-/// Whether the defined method matches the required one: the same number of parameters, the
-/// same modes, the same types after the receiver, the same return type, and no type
-/// parameters. A type unknown from an earlier error matches anything.
+/// Whether the method `defined`, which the struct `owner` declares, matches the required one:
+/// the same number of parameters, the same modes, a receiver of `owner` itself, the same types
+/// after it, the same return type, and no type parameters. A type unknown from an earlier
+/// error matches anything. A first parameter of another type, `def deref(this: list[i64])`,
+/// is a function of the class, not a method, and a call through a trait would pass the struct
+/// as that type (roadmap 1.9.1104, Neon's issue #1520).
 pub(crate) fn signature_matches<'db>(
     db: &'db dyn TypeDb,
     required: &Signature<'db>,
-    defined: &Signature<'db>,
+    (defined, owner): (&Signature<'db>, &Nominal<'db>),
 ) -> bool {
     let same = |a: Type<'db>, b: Type<'db>| {
         a == b || relations::is_unknown(db, a) || relations::is_unknown(db, b)
     };
     defined.type_parameters.is_empty()
+        && takes_owner(db, defined, owner)
         && required.parameters.len() == defined.parameters.len()
         && required
             .parameters
@@ -230,4 +240,22 @@ pub(crate) fn signature_matches<'db>(
                 wanted.mode == found.mode && (position == 0 || same(wanted.ty, found.ty))
             })
         && same(required.returns, defined.returns)
+}
+
+/// Whether the first parameter of `signature`, a method the struct `owner` declares, takes a
+/// value of `owner` itself, as `self` does, or a type unknown from an earlier error. A call
+/// through a value or a type parameter passes the struct there, so any other type would read
+/// the struct's bytes as something else (roadmap 1.9.1104 and 1.9.1105).
+pub(crate) fn takes_owner<'db>(
+    db: &'db dyn TypeDb,
+    signature: &Signature<'db>,
+    owner: &Nominal<'db>,
+) -> bool {
+    signature.parameters.first().is_some_and(|first| {
+        relations::is_unknown(db, first.ty)
+            || matches!(
+                first.ty.kind(db),
+                TypeKind::Struct(own) if (own.file, own.name) == (owner.file, owner.name)
+            )
+    })
 }

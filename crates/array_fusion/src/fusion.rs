@@ -2,7 +2,7 @@
 
 use mir::{
     BasicBlock, Body, Elementwise, Local, LocalKind, Operand, Place, Rvalue, Statement,
-    StatementKind,
+    StatementKind, UnaryOperator,
 };
 use source::Span;
 use types::{Primitive, TypeKind};
@@ -66,9 +66,9 @@ fn whole_leaves(tree: &Elementwise<'_>) -> Vec<Local> {
 /// The definition of `temporary`, read by the statement at `use_at` of `block`, when it can be
 /// fused there:
 ///
-/// 1. it is a variable or an unnamed temporary of a `float` or `complex` array type, so no
-///    operation in its expression can panic, and computing its elements later, between the
-///    reader's, changes nothing anyone can see;
+/// 1. it is a variable or an unnamed temporary of a `float` or `complex` array type, and no
+///    operation in its expression works on integers (`can_panic`), so none can panic, and
+///    computing its elements later, between the reader's, changes nothing anyone can see;
 /// 2. it is assigned once in the whole body, earlier in the same block, a whole-array
 ///    expression either directly or through an unnamed temporary that holds nothing else;
 /// 3. apart from that assignment and its drops, it is named once in the whole body, by the
@@ -119,6 +119,9 @@ fn definition<'db>(
         }
         _ => return None,
     };
+    if can_panic(db, body, tree) {
+        return None;
+    }
     let drops = count_drops(body, temporary);
     if mentions.get(temporary.index()) != Some(&(drops + 2)) {
         return None;
@@ -154,6 +157,55 @@ fn has_float_elements(db: &dyn salsa::Database, ty: types::Type<'_>) -> bool {
         element.kind(db),
         TypeKind::Primitive(Primitive::Float(_) | Primitive::Complex(_))
     )
+}
+
+/// Whether an operation in `tree` may panic: a `+`, `-`, `*`, `//`, `%`, `**` or another
+/// operation on integers, or `-x` on one, which can divide by zero or overflow. A float
+/// result can hold such a part, `math.sin(a // b)`, and fused it would run only for the
+/// reader's elements, never when the reader has none (roadmap 1.9.1133, Neon's issue #1551).
+/// An operand whose type is not known here counts as an integer.
+fn can_panic<'db>(db: &dyn salsa::Database, body: &Body<'db>, tree: &Elementwise<'db>) -> bool {
+    let on_integers = |operand: &Elementwise<'db>| {
+        !element_type(body, operand).is_some_and(|ty| {
+            has_float_elements(db, ty)
+                || matches!(
+                    ty.kind(db),
+                    TypeKind::Primitive(Primitive::Float(_) | Primitive::Complex(_))
+                )
+        })
+    };
+    match tree {
+        Elementwise::Leaf(_) => false,
+        Elementwise::Unary(operator, operand) => {
+            *operator == UnaryOperator::Negate && on_integers(operand)
+                || can_panic(db, body, operand)
+        }
+        Elementwise::Binary(_, left, right) => {
+            on_integers(left) || can_panic(db, body, left) || can_panic(db, body, right)
+        }
+        Elementwise::Fused(inner, _) => can_panic(db, body, inner),
+        Elementwise::Call(call) => call
+            .arguments
+            .iter()
+            .any(|argument| can_panic(db, body, argument)),
+    }
+}
+
+/// The type of the values `tree` works on, an array type or a number type: its first leaf's,
+/// or a call's result. `None` for a leaf that reads part of a local.
+fn element_type<'db>(body: &Body<'db>, tree: &Elementwise<'db>) -> Option<types::Type<'db>> {
+    match tree {
+        Elementwise::Leaf(Operand::Constant(constant)) => Some(constant.ty),
+        Elementwise::Leaf(Operand::Copy(place) | Operand::Move(place)) => place
+            .projections
+            .is_empty()
+            .then(|| body.locals.get(place.local.index()).map(|local| local.ty))
+            .flatten(),
+        Elementwise::Unary(_, operand) => element_type(body, operand),
+        Elementwise::Binary(_, left, _) => element_type(body, left),
+        Elementwise::Fused(inner, _) => element_type(body, inner),
+        Elementwise::Call(call) => Some(call.result),
+    }
 }
 
 /// Whether `statement` assigns the whole of `local`.

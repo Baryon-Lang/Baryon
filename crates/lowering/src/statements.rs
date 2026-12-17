@@ -262,7 +262,7 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether `node` holds a call anywhere inside it.
-    fn calls_within(&self, node: NodeId) -> bool {
+    pub(crate) fn calls_within(&self, node: NodeId) -> bool {
         self.tree.kind(node) == SyntaxKind::Call
             || self
                 .tree

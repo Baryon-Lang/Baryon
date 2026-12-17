@@ -1,0 +1,250 @@
+//! The order the parts of an expression are computed in: left to right, as Python computes
+//! them and as the checker follows a move or an error through them (the reference's "Errors":
+//! "a call computes its arguments left to right").
+//!
+//! A user function's call computes its arguments in source order (the `calls` module). The
+//! lowering of a built-in, though, reads its arguments in whatever order it needs them:
+//! `list.append` computes the value before the list it changes, a slice its step before its
+//! start, `print` its `flush=` after the rest. When an argument read early moved a variable and
+//! one read later raised, the handler of that error saw the variable alive, as the checker
+//! does, and freed it a second time (roadmap 1.9.1135 to 1.9.1145).
+//!
+//! So before a built-in's call is lowered, every part of its arguments that runs code, a call
+//! or an element or slice that calls one, is computed first, in source order: an element or
+//! field into the place it names, anything else into a temporary. The lowering then reads
+//! those parts as it would read any expression, and finds them computed. A part that runs no
+//! code, a variable or a constant, moves where the built-in uses it, later than its place in
+//! the source, which is safe: the checker takes it as moved from where it is written.
+//!
+//! Displays, arithmetic and element-wise calls are not computed whole: built-ins read into
+//! them, `DataFrame({"a": f()})` takes the dictionary's entries one by one and `sqrt(a + g())`
+//! fuses the arithmetic, so their own parts are computed in their place instead. A lambda or a
+//! generator is not computed at all, since its code runs later, and neither is a chain of
+//! comparisons or `and` or `or` inside out, since each may stop before its last part.
+
+use crate::builder::Builder;
+use mir::{Local, Place};
+use syntax::{NodeId, SyntaxKind};
+use types::{Callee, Type};
+
+/// A part of an expression computed before the lowering that reads it.
+#[derive(Clone, Debug)]
+pub(crate) enum Evaluated {
+    /// An element or field, by the place it names, its indices computed and checked.
+    Place(Place),
+    /// A value, by the temporary that holds it; a read moves or copies it from there.
+    Value(Local),
+}
+
+impl<'db> Builder<'db> {
+    /// Computes the arguments of the built-in call `node` in source order, as the module says,
+    /// the assigned value first where `node` is an assignment's target, and gives the nodes
+    /// computed, for [`forget_evaluated`](Self::forget_evaluated) once the
+    /// call is lowered. A call of a user function, a constructor or a value computes its
+    /// arguments in order itself, and gets nothing here.
+    pub(crate) fn evaluate_arguments(&mut self, node: NodeId) -> Vec<NodeId> {
+        let Some(call) = self.typed.call(node) else {
+            return Vec::new();
+        };
+        if !matches!(call.callee, Callee::Builtin(_)) {
+            return Vec::new();
+        }
+        let arguments: Vec<NodeId> = call.arguments.iter().flatten().map(|key| key.0).collect();
+        // An assignment the checker records as a built-in's call at its target subscript,
+        // `f.attrs[name] = values` or `header[key] = value`, has the assigned value outside the
+        // target. Python computes that value first, then the target (roadmap 1.9.1143).
+        let span = self.tree.span(node);
+        let (target, value): (Vec<NodeId>, Vec<NodeId>) =
+            arguments.into_iter().partition(|&argument| {
+                let inner = self.tree.span(argument);
+                span.start() <= inner.start() && inner.end() <= span.end()
+            });
+        let mut evaluated = self.evaluate_in_order(&value);
+        evaluated.extend(self.evaluate_in_order(&target));
+        evaluated
+    }
+
+    /// Computes the parts of `nodes` that run code in source order, as the module says, and
+    /// gives the nodes computed.
+    pub(crate) fn evaluate_in_order(&mut self, nodes: &[NodeId]) -> Vec<NodeId> {
+        let mut parts = Vec::new();
+        for &node in nodes {
+            self.code_parts(node, &mut parts);
+        }
+        parts.sort_by_key(|&part| self.tree.span(part).start());
+        parts.dedup();
+        parts.retain(|part| !self.evaluated.contains_key(part));
+        for &part in &parts {
+            self.evaluate_early(part);
+        }
+        parts
+    }
+
+    /// Forgets the parts [`evaluate_in_order`](Self::evaluate_in_order) computed, once the
+    /// expression that reads them is lowered: lowering may build the same node again on
+    /// another path, as a `finally` body is built once for each way out of its `try`.
+    pub(crate) fn forget_evaluated(&mut self, parts: &[NodeId]) {
+        for part in parts {
+            self.evaluated.remove(part);
+        }
+    }
+
+    /// The place a computed part `node` is read from: the element it names, or its temporary.
+    /// A part read through a substitution, the value inside `x` in `x in xs` where `x` may be
+    /// `None`, is read from that substitute instead.
+    pub(crate) fn evaluated_place(&self, node: NodeId) -> Option<Place> {
+        if self.substitutes(node) {
+            return None;
+        }
+        match self.evaluated.get(&node)? {
+            Evaluated::Place(place) => Some(place.clone()),
+            &Evaluated::Value(local) => Some(Place::from(local)),
+        }
+    }
+
+    /// Writes `node` into `place`, converted to `to`, where it was or must be computed in
+    /// order first, and gives `false` where [`write`](Self::write) is to lower it as usual. A
+    /// part computed early is moved or copied from its temporary. A comparison, `key in table`
+    /// or `name == texts`, an element-wise call and arithmetic on arrays have their operands
+    /// computed left to right first (roadmap 1.9.1136, 1.9.1139, 1.9.1141).
+    pub(crate) fn write_early(&mut self, place: &Place, to: Type<'db>, node: NodeId) -> bool {
+        if let Some(&Evaluated::Value(local)) = self.evaluated.get(&node)
+            && !self.substitutes(node)
+        {
+            let ty = self.local_type(local);
+            let operand = self.take(Place::from(local), ty);
+            let (operand, ty) = self.through_union(operand, ty, to, node);
+            let rvalue = self.coerce(operand, ty, to);
+            self.assign(place.clone(), rvalue, node);
+            return true;
+        }
+        if !self.reads_operands_out_of_order(node) {
+            return false;
+        }
+        let operands: Vec<NodeId> = self.tree.children(node).collect();
+        let evaluated = self.evaluate_in_order(&operands);
+        if evaluated.is_empty() {
+            return false;
+        }
+        self.write(place.clone(), to, node);
+        self.forget_evaluated(&evaluated);
+        true
+    }
+
+    /// Whether reads of `node` are substituted for now: `optional_containment` reads the value
+    /// inside a `T | None` operand, which may have been computed early, after checking it is
+    /// present.
+    fn substitutes(&self, node: NodeId) -> bool {
+        self.substituted
+            .as_ref()
+            .is_some_and(|(substituted, _)| *substituted == node)
+    }
+
+    /// Whether the lowering of `node` may read its operands in another order than the source's,
+    /// so they are computed first: a comparison, whose lowering may read the right operand
+    /// first, and an element-wise call or arithmetic on arrays, which is built as one tree and
+    /// reads its arguments in the order of the parameters (roadmap 1.9.1141). A chain, `a < b <
+    /// c`, stops at its first false link, so its operands are not all computed first.
+    fn reads_operands_out_of_order(&self, node: NodeId) -> bool {
+        match self.tree.kind(node) {
+            SyntaxKind::Compare => self.tree.children(node).count() == 2,
+            SyntaxKind::Call => self.is_element_call(node),
+            SyntaxKind::BinaryOperation | SyntaxKind::UnaryOperation => {
+                self.is_array(self.ty(node))
+            }
+            _ => false,
+        }
+    }
+
+    /// Adds to `parts` the parts of `node` to compute early: `node` itself when it runs code
+    /// and is read whole, or else its own parts, as the module says.
+    fn code_parts(&self, node: NodeId, parts: &mut Vec<NodeId>) {
+        match self.tree.kind(node) {
+            SyntaxKind::Lambda | SyntaxKind::Generator => {}
+            _ if !self.runs_code(node) => {}
+            SyntaxKind::Compare if self.tree.children(node).count() > 2 => parts.push(node),
+            SyntaxKind::List
+            | SyntaxKind::Tuple
+            | SyntaxKind::Set
+            | SyntaxKind::Dictionary
+            | SyntaxKind::DictionaryEntry
+            | SyntaxKind::Keyword
+            | SyntaxKind::Starred
+            | SyntaxKind::DoubleStarred
+            | SyntaxKind::Arguments
+            | SyntaxKind::Comparator
+            | SyntaxKind::Compare
+            | SyntaxKind::BinaryOperation
+            | SyntaxKind::UnaryOperation => {
+                for child in self.tree.children(node) {
+                    self.code_parts(child, parts);
+                }
+            }
+            SyntaxKind::Call if self.is_element_call(node) => {
+                for child in self.tree.children(node) {
+                    self.code_parts(child, parts);
+                }
+            }
+            _ => parts.push(node),
+        }
+    }
+
+    /// Whether computing `node` runs code: it holds a call, outside a lambda or a generator,
+    /// whose code runs later.
+    fn runs_code(&self, node: NodeId) -> bool {
+        match self.tree.kind(node) {
+            SyntaxKind::Lambda | SyntaxKind::Generator => false,
+            SyntaxKind::Call => true,
+            _ => self.tree.children(node).any(|child| self.runs_code(child)),
+        }
+    }
+
+    /// Computes the part `node` now and records where it is: an element, field or view by its
+    /// place, anything else into a temporary that the statement drops unless a read moves it.
+    fn evaluate_early(&mut self, node: NodeId) {
+        let ty = self.ty(node);
+        // A view, `a.T` or `a.reshape(...)`, is a place too, never a value of its own.
+        if self.is_array_view(node) || self.names_place(node) {
+            let before = self.reported();
+            if let Some(place) = self.place(node) {
+                self.evaluated.insert(node, Evaluated::Place(place));
+                return;
+            }
+            // A place lowering cannot reach yet, `V(1.0).x`, is reported once: an empty
+            // temporary stands for it, so no later read computes it and reports it again.
+            if self.reported() > before {
+                let temporary = self.temporary(ty, node);
+                self.evaluated.insert(node, Evaluated::Value(temporary));
+                return;
+            }
+        }
+        let temporary = self.temporary(ty, node);
+        self.build_temporary(temporary, ty, node);
+        self.evaluated.insert(node, Evaluated::Value(temporary));
+    }
+
+    /// Whether `node` is an element or field that [`write`](Self::write) reads from the place
+    /// it names, rather than one it computes in a way of its own, such as a list slice or a
+    /// frame's row.
+    fn names_place(&mut self, node: NodeId) -> bool {
+        matches!(
+            self.tree.kind(node),
+            SyntaxKind::Attribute | SyntaxKind::Subscript
+        ) && self.named_constant(node).is_none()
+            && self.unit_step(node).is_none()
+            && !self.is_struct_operator(node)
+            && !self.is_library_access(node)
+            && !self.is_array_attribute(node)
+            && !self.is_list_slice(node)
+            && !self.is_selection(node)
+            && !self.is_argv(node)
+            && self.standard_stream(node).is_none()
+            && !self.is_path_part(node)
+            && !self.is_frame_attribute(node)
+            && !self.is_frame_row(node)
+            && !self.is_environ_item(node)
+            && !self.is_optional_text_item(node)
+            && !self.is_text_subscript(node)
+            && !self.is_computed(node)
+    }
+}
