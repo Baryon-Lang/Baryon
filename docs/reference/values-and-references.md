@@ -148,7 +148,8 @@ a loop, `for` or `while`, is an error at the move when the next pass may read it
 again: the pass starting after the end of the body, or after a `continue`, reads the moved value
 unless every path through it, a `while` loop's condition first, assigns the variable first. An
 assignment under an `if`, or one that a `continue` skips, does not count. After the loop, a move
-before a `break` counts too.
+before a `break` counts too, and so does a move in a `while` condition, even when the body always
+returns: `while (x, 1)[1] == 0: return` moves `x` before the loop ends.
 
 A call or `raise` inside a `try` body can fail after the body moved a value, so the `except` that
 catches the failure starts with the moves made before it, and so does the code after the `try`
@@ -410,7 +411,10 @@ copy. For a `list` of a non-copy type, `v` is a read-only borrow of the element 
 
 The collection is borrowed for the whole loop, so neither the body nor the loop's own target,
 `for d[k] in d:` or `[0 for d[k] in d]`, can change it: no `append`, no assignment to its
-elements. To change elements, loop over the indices: `for i in range(len(values)):`. A loop over
+elements. Nor can it move another field of a variable narrowed from `None` whose field the loop
+walks, `z = ob.ys` in `for v in ob.xs:`, since moving a field of a narrowed variable takes all of
+it; move a copy, `ob.ys.copy()`. To change elements, loop over the indices:
+`for i in range(len(values)):`. A loop over
 `enumerate`, `zip` or `reversed` borrows each collection it wraps the same way, however the calls
 nest: `for i, (x, s) in enumerate(zip(xs, reversed(ss))):` borrows `xs` and `ss`.
 

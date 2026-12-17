@@ -409,7 +409,8 @@ impl<'db> Body<'db> {
     /// first assigned in the loop is skipped by the path that runs the body zero times, which
     /// starts at `header`. `check` returns whether the body can fall through to its end; when
     /// it cannot, as `eat(s); break` cannot, what it moved reaches the next pass and the code
-    /// after the loop only through its `continue`s and `break`s (roadmap 1.9.127).
+    /// after the loop only through its `continue`s and `break`s (roadmap 1.9.127), and through
+    /// what `header` moved, which every way out passes.
     pub(super) fn repeated(
         &mut self,
         statement: NodeId,
@@ -422,10 +423,28 @@ impl<'db> Body<'db> {
         let falls = check(self);
         let jumps = self.jumps.pop().unwrap_or_default();
         let mut inside = std::mem::replace(&mut self.state, entry);
+        let mut header_moves = Vec::new();
         if !falls {
-            // The end of the body is never reached. Only the marks a `for` loop leaves on its
-            // borrowed variable, which hold for every way out of the loop, stay.
+            // The end of the body is never reached. Only what holds for every way out of the
+            // loop stays: the marks a `for` loop leaves on its borrowed variable, and a move in
+            // `header`, a `while` condition or a `for` loop's iterable, which runs before the
+            // loop can end, `while (x, 1)[1] == 0:` (roadmap 1.9.1168). The header's moves
+            // reach only the code after the loop: no pass runs after a body that cannot end.
             let ends = &self.loop_ends;
+            let header_span = (header != statement).then(|| self.tree.span(header));
+            let in_header = |site: NodeId| {
+                header_span.is_some_and(|outer| {
+                    let span = self.tree.span(site);
+                    outer.start() <= span.start() && span.end() <= outer.end()
+                })
+            };
+            header_moves.extend(
+                inside
+                    .moved
+                    .iter()
+                    .filter(|&(_, &site)| in_header(site))
+                    .map(|(&binding, &site)| (binding, site)),
+            );
             inside.moved.retain(|_, site| ends.contains(site));
         }
         self.moved_in_loop(statement, &self.state.clone(), &inside, &jumps.continues);
@@ -437,6 +456,7 @@ impl<'db> Body<'db> {
             .iter()
             .chain(&jumps.continues)
             .chain(&jumps.breaks)
+            .chain(header_moves.iter().map(|(binding, site)| (binding, site)))
         {
             self.state.moved.entry(binding).or_insert(site);
         }

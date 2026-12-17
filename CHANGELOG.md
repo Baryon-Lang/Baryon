@@ -10,6 +10,10 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: moving another field of a variable narrowed from `None` inside a loop over one of its
+  fields, `z = ob.ys` in `for v in ob.xs:`, is a compile error; it freed the list the loop
+  walked. A move in a `while` condition now counts after the loop even when the body always
+  returns (roadmap 1.9.1167, 1.9.1168).
 - Fixed: a `case` guard may not move the `match` subject into a tuple it only indexes,
   `case 1 if (n, 1)[1] == 0:`, nor move another field of a narrowed variable the subject is
   in; both freed the subject before the later cases read it (roadmap 1.9.1163, 1.9.1164).
