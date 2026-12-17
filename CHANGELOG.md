@@ -10,6 +10,9 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: setting a field of `self` again inside `__init__` while a loop goes over it,
+  `for ch in self.text: self.text = "z"`, is a compile error, as on any variable; it freed what
+  the loop was reading (roadmap 1.9.1161).
 - Fixed: a property read, `b.key`, counts as a use of all of `b`, as a method call does, so a
   statement or a `prange` body that also moves, changes or writes a field of `b` is an error,
   and a conditional argument with a property branch is built where it stands. Before, the

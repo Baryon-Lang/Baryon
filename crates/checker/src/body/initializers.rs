@@ -171,10 +171,16 @@ impl<'db> Body<'db> {
 
     /// `self.field = value` inside `__init__`, the target `target`: checks the value against
     /// the field's type and marks the field set on this path. `false` when `target` is not on
-    /// `self` there, for the usual assignment.
+    /// `self` there, for the usual assignment. The store is a change of the field like any
+    /// other, so a loop over the field or a statement that holds it refuses it (roadmap
+    /// 1.9.1161).
     pub(super) fn initializer_store(&mut self, target: NodeId, value: NodeId) -> bool {
         if !self.on_receiver(target) {
             return false;
+        }
+        if self.change_unlent(target) {
+            self.expression(value, None);
+            return true;
         }
         let Some((_, declared, ty)) = self.initialized_field(target) else {
             self.expression(value, None);

@@ -335,3 +335,61 @@ error: `m.T` cannot be changed while a loop goes over it
 29 |     for i, row in enumerate(m.T):
    |                             --- the loop goes over `m.T` here
    = note: loop over the indices instead: `for i in range(len(m.T)):`"#;
+
+/// Setting a field of `self` inside `__init__` is a change like any other, so a loop over the
+/// field refuses it (roadmap 1.9.1161, Neon's issue #1588). Before, the store skipped the
+/// loop's borrow: the loop went on over freed text and a freed list. Setting a field that no
+/// loop walks, and reading a field to set it again, stay clean.
+#[test]
+fn a_field_set_again_in_init_while_a_loop_goes_over_it_is_reported() {
+    let program = r#"
+class Holder(Struct):
+    text: str
+    xs: list[str]
+    n: i64
+
+    def __init__(self) -> None:
+        self.text = "hello " + "heap_text"
+        for ch in self.text:
+            self.text = "z"
+            print("text ch:", ch)
+        self.xs = ["first " + "heap_1"]
+        self.n = 0
+        for x in self.xs:
+            self.n = self.n + len(x)
+        for elem in self.xs:
+            self.xs = ["only " + "heap_3"]
+            print("list elem:", elem)
+        self.text = self.text + "!"
+
+
+def main() -> None:
+    h = Holder()
+    print(len(h.text), len(h.xs), h.n)
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `self.text` cannot be changed while a loop goes over it
+ --> main.byn:9:13
+  |
+9 |             self.text = \"z\"
+  |             ^^^^^^^^^ changed here
+ ::: main.byn:8:19
+  |
+8 |         for ch in self.text:
+  |                   --------- the loop goes over `self.text` here
+  = note: loop over the indices instead: `for i in range(len(self.text)):`
+
+error: `self.xs` cannot be changed while a loop goes over it
+  --> main.byn:16:13
+   |
+16 |             self.xs = [\"only \" + \"heap_3\"]
+   |             ^^^^^^^ changed here
+  ::: main.byn:15:21
+   |
+15 |         for elem in self.xs:
+   |                     ------- the loop goes over `self.xs` here
+   = note: loop over the indices instead: `for i in range(len(self.xs)):`"
+    );
+}
