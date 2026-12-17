@@ -15,6 +15,8 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   `prange` loop could write the same file. Both are now compile errors (roadmap 1.9.1165).
 - Fixed: `f.attrs[name] = take(s)` and a FITS `header[key] = take(s)` checked the value twice
   and reported `s` as read after its own move; the value is checked once (roadmap 1.9.1166).
+  So are the arguments of `header.get(key, take(s))` and `setncattr(name, take(s))`, in the
+  order the call computes them (roadmap 1.9.1169).
 - Fixed: a property read, `b.key`, counts as a use of all of `b`, as a method call does, so a
   statement or a `prange` body that also moves, changes or writes a field of `b` is an error,
   and a conditional argument with a property branch is built where it stands. Before, the

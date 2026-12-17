@@ -266,3 +266,55 @@ def main():
 "#;
     assert_eq!(check_one(program), "");
 }
+
+/// The value `Header.get` and `setncattr` are given is checked once too, with the arguments
+/// before it, as the call computes them, so a value moved there is moved once; a name that the
+/// same call moves is the error of any call that uses and moves one value (roadmap 1.9.1169,
+/// Neon's issue #1598).
+#[test]
+fn a_value_moved_into_get_or_setncattr_is_moved_once() {
+    let program = r#"
+import fits
+import netCDF4
+
+
+def take(s: Owned[str]) -> str:
+    return s
+
+
+def card(h: fits.Header) -> Raises[str, KeyError]:
+    s = "default"
+    return h.get("KEY", take(s))
+
+
+def attributes(ds: InOut[netCDF4.Dataset], v: InOut[netCDF4.Variable]) -> Raises[None, OSError]:
+    s = "title"
+    ds.setncattr("title", take(s))
+    t = "K"
+    v.setncattr("units", value=take(t))
+
+
+def both(ds: InOut[netCDF4.Dataset]) -> Raises[None, OSError]:
+    s = "title"
+    ds.setncattr(s, take(s))
+
+
+def main():
+    print("ok")
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `s` is moved by a call in this statement and is also used in it
+  --> main.byn:23:18
+   |
+23 |     ds.setncattr(s, take(s))
+   |                  ^ `s` is used here
+  ::: main.byn:23:21
+   |
+23 |     ds.setncattr(s, take(s))
+   |                     ------- this call moves `s`
+   = note: the rest of the statement may see `s` before or after the call; compute one of them in \
+a statement of its own: `value = take(s)`"
+    );
+}
