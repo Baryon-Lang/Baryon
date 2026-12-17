@@ -157,14 +157,21 @@ fn what_the_format_refuses_is_refused() {
     );
 }
 
+/// A text holding a tab or a comma comes escaped, is stored as it is, and is described escaped
+/// again (`files::fields`, roadmap 1.9.1162).
 #[test]
 fn an_attributes_text_may_hold_tabs() {
     let path = file("tabs");
-    apply(&path, &["C\t1", "A\t\tstr\tnote\ta\tb"]);
+    apply(&path, &["C\t1", "A\t\tstr\tnote%091\ta%09b%2Cc"]);
     let header = read_header(&path).unwrap();
+    assert!(matches!(
+        &header.attributes[0].values,
+        Values::Text(text) if text == "a\tb,c"
+    ));
+    assert_eq!(header.attributes[0].name, "note\t1");
     assert_eq!(
         crate::files::netcdf::describe(&header),
-        ["A\t\tstr\t1\tnote\ta\tb"]
+        ["A\t\tstr\t1\tnote%091\ta%09b%2Cc"]
     );
 }
 

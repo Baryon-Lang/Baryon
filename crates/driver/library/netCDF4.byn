@@ -29,7 +29,15 @@ The lines, each a tag and fields separated by tabs, are these (the runtime write
 A change's lines are the same but for these: `C` and the format's version, `1` or `2`, makes a
 new file; a `D` line's length is 0 for the unlimited dimension, with no third field; and an `A`
 line has no number of values, its one value written as Python writes it.
+
+Every name and text in a field is escaped, so a tab or a comma in one stays in its field:
+`<std>/line_fields.byn` escapes them, and `_field` reads a field unescaped.
 """
+
+from line_fields import escaped as _escaped
+from line_fields import field as _field
+from line_fields import piece as _piece
+from line_fields import unescaped as _unescaped
 
 
 class Dataset(Struct):
@@ -64,24 +72,6 @@ class Variable(Struct):
     _attributes: list[str]  # the `A` lines of its attributes
 
 
-def _field(line: str, index: int) -> str:
-    """Field `index` of a description `line`, counting the tag as 0; the last field is the rest
-    of the line, tabs and all, since an attribute's text may hold one."""
-    rest = line.copy()
-    count = 0
-    while count < index:
-        found = rest.find("\t")
-        if found < 0:
-            return ""
-        rest = rest[found + 1 :].copy()
-        count += 1
-    if index < 5:
-        found = rest.find("\t")
-        if found >= 0:
-            return rest[:found].copy()
-    return rest
-
-
 def _whole(text: str) -> int:
     """The integer the runtime wrote as `text`."""
     try:
@@ -100,8 +90,11 @@ def _variable(dataset: Dataset, name: str) -> Raises[Variable, KeyError]:
     name quoted as Python quotes a missing key."""
     for line in dataset._lines:
         if line.startswith("V\t") and _field(line, 1) == name:
-            spans = _field(line, 3)
-            dimensions: list[str] = [] if spans == "" else spans.split(",")
+            dimensions: list[str] = []
+            spans = _piece(line, 3)
+            if spans != "":
+                for span in spans.split(","):
+                    dimensions.append(_unescaped(span))
             attributes: list[str] = []
             for attribute in dataset._lines:
                 if attribute.startswith("A\t") and _field(attribute, 1) == name:
@@ -235,7 +228,7 @@ def _create_dimension(
 ) -> Raises[Dimension, OSError]:
     """`ds.createDimension(dimname, size)`: a new dimension of `size`, the unlimited (record)
     one when `size` is 0, as in `netCDF4`."""
-    _define(dataset, f"D\t{dimname}\t{size}")
+    _define(dataset, f"D\t{_escaped(dimname)}\t{size}")
     return Dimension(dimname.copy(), size, size == 0)
 
 
@@ -267,8 +260,11 @@ def _create_variable(
 ) -> Raises[Variable, OSError]:
     """`ds.createVariable(varname, datatype, dimensions)`: a new variable over `dimensions`,
     slowest first, filled with its type's fill value until values are written."""
-    spans = ",".join(dimensions)
-    _define(dataset, f"V\t{varname}\t{_type_code(datatype)}\t{spans}")
+    spans: list[str] = []
+    for dimension in dimensions:
+        spans.append(_escaped(dimension))
+    kind = _type_code(datatype)
+    _define(dataset, f"V\t{_escaped(varname)}\t{_escaped(kind)}\t{','.join(spans)}")
     return Variable(varname.copy(), dimensions, _path(dataset), [])
 
 
@@ -317,19 +313,19 @@ def _create_variable_4(
 
 def _set_str(dataset: InOut[Dataset], name: str, value: str) -> Raises[None, OSError]:
     """`ds.setncattr(name, value)` of a `str`: a text attribute of the file."""
-    _define(dataset, f"A\t\tstr\t{name}\t{value}")
+    _define(dataset, f"A\t\tstr\t{_escaped(name)}\t{_escaped(value)}")
 
 
 def _set_int(dataset: InOut[Dataset], name: str, value: int) -> Raises[None, OSError]:
     """`ds.setncattr(name, value)` of an `int`, stored as `netCDF4` stores a Python `int`: one
     32-bit integer, which the runtime refuses when the value does not fit."""
-    _define(dataset, f"A\t\tint\t{name}\t{value}")
+    _define(dataset, f"A\t\tint\t{_escaped(name)}\t{value}")
 
 
 def _set_float(dataset: InOut[Dataset], name: str, value: float) -> Raises[None, OSError]:
     """`ds.setncattr(name, value)` of a `float`: one 64-bit float, as `netCDF4` stores a Python
     `float`."""
-    _define(dataset, f"A\t\tfloat\t{name}\t{value}")
+    _define(dataset, f"A\t\tfloat\t{_escaped(name)}\t{value}")
 
 
 def _variable_define(variable: InOut[Variable], line: str) -> Raises[None, OSError]:
@@ -345,12 +341,13 @@ def _variable_define(variable: InOut[Variable], line: str) -> Raises[None, OSErr
 
 def _variable_set_str(variable: InOut[Variable], name: str, value: str) -> Raises[None, OSError]:
     """`var.setncattr(name, value)` of a `str`, such as its `units`."""
-    _variable_define(variable, f"A\t{variable.name}\tstr\t{name}\t{value}")
+    owner = _escaped(variable.name)
+    _variable_define(variable, f"A\t{owner}\tstr\t{_escaped(name)}\t{_escaped(value)}")
 
 
 def _variable_set_int(variable: InOut[Variable], name: str, value: int) -> Raises[None, OSError]:
     """`var.setncattr(name, value)` of an `int`: one 32-bit integer."""
-    _variable_define(variable, f"A\t{variable.name}\tint\t{name}\t{value}")
+    _variable_define(variable, f"A\t{_escaped(variable.name)}\tint\t{_escaped(name)}\t{value}")
 
 
 def _variable_set_float(
@@ -358,4 +355,5 @@ def _variable_set_float(
 ) -> Raises[None, OSError]:
     """`var.setncattr(name, value)` of a `float`: one 64-bit float, as `netCDF4` stores a
     Python `float`, such as a `scale_factor`."""
-    _variable_define(variable, f"A\t{variable.name}\tfloat\t{name}\t{value}")
+    owner = _escaped(variable.name)
+    _variable_define(variable, f"A\t{owner}\tfloat\t{_escaped(name)}\t{value}")

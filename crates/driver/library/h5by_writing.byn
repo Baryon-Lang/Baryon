@@ -20,11 +20,12 @@ The runtime's change lines, fields separated by tabs, are `G` and a group's path
 dataset's path, its element type and its lengths, then, when it is stored in chunks, the
 chunk's lengths (empty for h5py's guess) and its filters separated by commas; and `A`, the
 owner's path (empty for the root group), the attribute's name, then `str` and the text, `int`
-or `float` and one number, or the element type and the lengths of an array.
+or `float` and one number, or the element type and the lengths of an array. Each path, name
+and text is escaped (`<std>/line_fields.byn`), so a tab or a comma in one stays in its field.
 """
 
 from h5by import File
-from h5by_lines import field, joined, object_line, quoted
+from h5by_lines import escaped, field, joined, object_line, quoted
 
 
 def _created(path: str, writer: Owned[_Writer]) -> File:
@@ -77,7 +78,7 @@ def _owner(file: File, path: str) -> Raises[str, KeyError]:
 
 def _create_group(file: InOut[File], name: str) -> Raises[None, OSError | ValueError]:
     """`f.create_group(name)`: a new group, with any groups on the way to it."""
-    _apply(file, f"G\t{name}")
+    _apply(file, f"G\t{escaped(name)}")
 
 
 def _group_create_group(
@@ -85,7 +86,7 @@ def _group_create_group(
 ) -> Raises[None, OSError | ValueError | KeyError]:
     """`f[group].create_group(name)`."""
     path = _member(file, group, name)
-    _apply(file, f"G\t{path}")
+    _apply(file, f"G\t{escaped(path)}")
 
 
 def _dataset_line(name: str, chunks: str, shuffle: bool, fletcher32: bool) -> str:
@@ -94,7 +95,7 @@ def _dataset_line(name: str, chunks: str, shuffle: bool, fletcher32: bool) -> st
     dataset with no chunks and no filters is stored in one block; `shuffle` or `fletcher32`
     stores it in chunks, h5py's guess when none are given, as h5py does."""
     if chunks == "" and not shuffle and not fletcher32:
-        return f"D\t{name}\t\t"
+        return f"D\t{escaped(name)}\t\t"
     filters: list[str] = []
     if shuffle:
         filters.append("shuffle")
@@ -103,7 +104,7 @@ def _dataset_line(name: str, chunks: str, shuffle: bool, fletcher32: bool) -> st
     chunk = chunks.copy()
     if chunks == "True":
         chunk = ""
-    return f"D\t{name}\t\t\t{chunk}\t{','.join(filters)}"
+    return f"D\t{escaped(name)}\t\t\t{chunk}\t{','.join(filters)}"
 
 
 def _group_dataset_line(
@@ -118,7 +119,7 @@ def _group_dataset_line(
 
 def _array_line(name: str) -> str:
     """The change `f.attrs[name] = values` makes for an array of numbers."""
-    return f"A\t\t{name}\t\t"
+    return f"A\t\t{escaped(name)}\t\t"
 
 
 def _object_array_line(
@@ -127,22 +128,22 @@ def _object_array_line(
     """The change `f[owner].attrs[name] = values` makes for an array of numbers. It raises
     only h5py's `KeyError`, as `_group_dataset_line` does."""
     path = _owner(file, owner)
-    return f"A\t{path}\t{name}\t\t"
+    return f"A\t{escaped(path)}\t{escaped(name)}\t\t"
 
 
 def _set_str(file: InOut[File], name: str, value: str) -> Raises[None, OSError | ValueError]:
     """`f.attrs[name] = value` of a `str`, stored as h5py stores one: variable-length UTF-8."""
-    _apply(file, f"A\t\t{name}\tstr\t{value}")
+    _apply(file, f"A\t\t{escaped(name)}\tstr\t{escaped(value)}")
 
 
 def _set_int(file: InOut[File], name: str, value: int) -> Raises[None, OSError | ValueError]:
     """`f.attrs[name] = value` of an `int`, stored as h5py stores a Python `int`: `<i8`."""
-    _apply(file, f"A\t\t{name}\tint\t{value}")
+    _apply(file, f"A\t\t{escaped(name)}\tint\t{value}")
 
 
 def _set_float(file: InOut[File], name: str, value: float) -> Raises[None, OSError | ValueError]:
     """`f.attrs[name] = value` of a `float`, stored as h5py stores a Python `float`: `<f8`."""
-    _apply(file, f"A\t\t{name}\tfloat\t{value}")
+    _apply(file, f"A\t\t{escaped(name)}\tfloat\t{value}")
 
 
 def _object_set_str(
@@ -150,7 +151,7 @@ def _object_set_str(
 ) -> Raises[None, OSError | ValueError | KeyError]:
     """`f[path].attrs[name] = value` of a `str`."""
     owner = _owner(file, path)
-    _apply(file, f"A\t{owner}\t{name}\tstr\t{value}")
+    _apply(file, f"A\t{escaped(owner)}\t{escaped(name)}\tstr\t{escaped(value)}")
 
 
 def _object_set_int(
@@ -158,7 +159,7 @@ def _object_set_int(
 ) -> Raises[None, OSError | ValueError | KeyError]:
     """`f[path].attrs[name] = value` of an `int`."""
     owner = _owner(file, path)
-    _apply(file, f"A\t{owner}\t{name}\tint\t{value}")
+    _apply(file, f"A\t{escaped(owner)}\t{escaped(name)}\tint\t{value}")
 
 
 def _object_set_float(
@@ -166,4 +167,4 @@ def _object_set_float(
 ) -> Raises[None, OSError | ValueError | KeyError]:
     """`f[path].attrs[name] = value` of a `float`."""
     owner = _owner(file, path)
-    _apply(file, f"A\t{owner}\t{name}\tfloat\t{value}")
+    _apply(file, f"A\t{escaped(owner)}\t{escaped(name)}\tfloat\t{value}")

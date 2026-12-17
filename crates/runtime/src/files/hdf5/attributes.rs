@@ -10,6 +10,7 @@ use super::cursor::{Failure, Source, UNDEFINED};
 use super::header::Message;
 use super::messages::{ATTRIBUTE, ATTRIBUTE_INFO, attribute, dense as dense_info};
 use super::{Attribute, Datatype, Values, dense, joined};
+use crate::files::fields::escaped;
 use crate::files::netcdf::python_float;
 
 /// The attributes of the object whose header holds `messages`, those in the header first.
@@ -184,13 +185,14 @@ pub(super) fn line(owner: &str, attribute: &Attribute) -> String {
         Values::Unread => ("other", Vec::new()),
     };
     let mut line = format!(
-        "A\t{owner}\t{kind}\t{}\t{}",
+        "A\t{}\t{kind}\t{}\t{}",
+        escaped(owner),
         joined(&attribute.shape),
-        attribute.name
+        escaped(&attribute.name)
     );
     for value in values {
         line.push('\t');
-        line.push_str(&value);
+        line.push_str(&escaped(&value));
     }
     line
 }

@@ -24,13 +24,15 @@ use super::{
     Attribute, Header, Item, Kind, SubscriptFailure, Values, Variable, is_whole, read_header,
     scaling, select,
 };
+use crate::files::fields::unescaped;
 use crate::files::fits::Pixel;
 use crate::files::{ErrorKind, OsFailure};
 use std::fs;
 use std::io::{self, Seek, SeekFrom, Write};
 
 /// One change to a file, as a line of text the standard library's `netCDF4` module writes,
-/// a tag and fields separated by tabs.
+/// a tag and fields separated by tabs, each name and text escaped (`files::fields`), so a
+/// name or a text holding a tab or a comma stays one field (roadmap 1.9.1162).
 ///
 /// - `C`, then `1` or `2`: make a new, empty file of that version, replacing any there;
 /// - `D`, a dimension's name and its length, `0` for the unlimited one;
@@ -68,14 +70,18 @@ pub(crate) fn define(path: &str, line: &str) -> Result<(), OsFailure> {
             let length: u64 = length
                 .parse()
                 .map_err(|_| invalid("a dimension's length"))?;
-            add_dimension(&mut header, name, length).map_err(|message| invalid(&message))?;
+            add_dimension(&mut header, &unescaped(name), length)
+                .map_err(|message| invalid(&message))?;
         }
         ["V", name, kind, spans] => {
-            add_variable(&mut header, name, kind, spans).map_err(|message| invalid(&message))?;
+            add_variable(&mut header, &unescaped(name), &unescaped(kind), spans)
+                .map_err(|message| invalid(&message))?;
         }
         ["A", owner, kind, name, value] => {
-            let attribute = attribute(kind, name, value).map_err(|message| invalid(&message))?;
-            set_attribute(&mut header, owner, attribute).map_err(|message| invalid(&message))?;
+            let attribute = attribute(kind, &unescaped(name), &unescaped(value))
+                .map_err(|message| invalid(&message))?;
+            set_attribute(&mut header, &unescaped(owner), attribute)
+                .map_err(|message| invalid(&message))?;
         }
         _ => return Err(invalid("not a change to a NetCDF file")),
     }
@@ -366,10 +372,11 @@ fn add_variable(header: &mut Header, name: &str, kind: &str, spans: &str) -> Res
     };
     let mut dimensions = Vec::new();
     for span in spans.split(',').filter(|span| !span.is_empty()) {
+        let span = unescaped(span);
         let Some(index) = header
             .dimensions
             .iter()
-            .position(|(known, _)| known == span)
+            .position(|(known, _)| *known == span)
         else {
             return Err(format!("the NetCDF file has no dimension {span}"));
         };
