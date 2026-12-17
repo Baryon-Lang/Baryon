@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: after an `Owned` argument moved a field of a narrowed optional, `foo(n.name, ...)`, a
+  later argument that read the variable in a key, index, slice or view argument, `d[n.name]`,
+  read freed memory; and a field moved into a display, `[n.name, "x"][1]`, beside another use
+  of the variable in the statement, `foo(n.tag, ...)`, freed it before that use. Both are now
+  compile errors (roadmap 1.9.1180, 1.9.1183).
 - Fixed: `header[take(s)] = value()` on a FITS header and `f.attrs[take(s)] = value()` on an
   HDF5 file computed the key before the value, so when the value raised, the handler freed
   `s` a second time. The value is now computed first, as Python does (roadmap 1.9.1179).

@@ -50,10 +50,14 @@ impl<'db> Body<'db> {
                 // "x"`, has no place for that rule, so its uses are reported here (roadmap
                 // 1.9.1176, Neon's issue #1609): before, it read the freed value. A call inside
                 // it that moves part of the variable, `take(ob.b)`, is the statement rule's.
+                // A place of another variable, `d[ob.b]` or a view `xs.reshape((ob.i, 2))`,
+                // reads the variable in its keys, indices or arguments, which that rule does not
+                // look at (roadmap 1.9.1180, Neon's issue #1615).
                 let conditional = self.tree.kind(first.node) == SyntaxKind::Conditional;
-                if conditional
-                    || self.place(later.node).is_none() && !self.moves_inside(later.node, &roots)
-                {
+                let other_place = self
+                    .place(later.node)
+                    .is_none_or(|(root, _)| !roots.contains(&root));
+                if conditional || other_place && !self.moves_inside(later.node, &roots) {
                     self.report_uses(later.node, &roots, conditional);
                 }
             }
