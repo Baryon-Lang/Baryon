@@ -175,10 +175,33 @@ impl<'db> Body<'db> {
         self.block_ends.pop();
         self.held.truncate(held);
         for (binding, target) in consumed {
-            self.state.moved.insert(binding, target);
-            self.with_ends.insert(target);
+            self.consumed_by_with(binding, target);
         }
         reachable
+    }
+
+    /// Records that the end of a `with` block consumed the value its `as` target `target`, the
+    /// variable `binding`, holds: a file it closed or a manager whose `__exit__` takes
+    /// `Owned[Self]`. An `InOut` parameter cannot be left consumed, since the caller still owns
+    /// the place and would read or free it again, so binding one there is an error (roadmap
+    /// 1.9.1170, Neon's issue #1599).
+    fn consumed_by_with(&mut self, binding: NodeId, target: NodeId) {
+        if self.modes.get(&binding) == Some(&Mode::InOut) {
+            let text = self.tree.text(target, self.text);
+            let message = format!(
+                "`{text}` is borrowed from the caller as `InOut`, so the end of the `with` block \
+                 cannot consume it"
+            );
+            self.lowerer.error(
+                target,
+                &message,
+                "consumed when the block ends",
+                Some("bind the block's value to a name of its own: `with ... as other:`"),
+            );
+            return;
+        }
+        self.state.moved.insert(binding, target);
+        self.with_ends.insert(target);
     }
 
     /// The context manager methods of the class of `ty`, the type of the `with` item `value`,

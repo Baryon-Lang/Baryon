@@ -10,6 +10,12 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a `with` block binding its value to an `InOut` parameter, `with open(path) as f:` in a
+  function taking `f: InOut[File]`, freed the caller's value at the block's end when the end
+  consumes it, and the caller freed it again. It is now a compile error; a manager whose
+  `__exit__` leaves the value is still allowed (roadmap 1.9.1170).
+- Fixed: an `InOut` parameter as the target of a loop over computed text, `for c in "a" + s:`,
+  kept a character pointing into text the loop freed; it now gets a copy (roadmap 1.9.1171).
 - Fixed: a tab in an HDF5 or NetCDF name or text, as `f.attrs["k\tstr\tx"] = 42`, split it
   into extra fields between the module and the runtime: the file stored the wrong attribute, a
   dataset of the wrong type, or failed to write, and a file holding such a name read wrongly.
