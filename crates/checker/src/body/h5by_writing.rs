@@ -176,6 +176,13 @@ impl<'db> Body<'db> {
         }
         let found = self.expression(name, Some(text));
         self.expect(name, text, found, "a name is");
+        // The keywords are computed in the order they are written, so they are checked in
+        // that order before each is read for its meaning (roadmap 1.9.1173).
+        let keywords: Vec<NodeId> = arguments.keywords.iter().map(|&(_, value)| value).collect();
+        for &value in &keywords {
+            let flag = [shuffle, fletcher32].contains(&Some(value));
+            self.check_early(value, flag.then_some(boolean));
+        }
         self.numbers_array(data, "a dataset");
         if let Some(chunks) = chunks {
             self.chunks(chunks);
@@ -185,6 +192,7 @@ impl<'db> Body<'db> {
             self.expect(flag, boolean, found, "a filter is");
         }
         self.compression(compression, level);
+        self.forget_early(&keywords);
         let call = Call {
             callee: Callee::Builtin("h5by.create_dataset".to_owned()),
             type_arguments: Vec::new(),

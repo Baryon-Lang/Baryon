@@ -393,3 +393,38 @@ error: `self.xs` cannot be changed while a loop goes over it
    = note: loop over the indices instead: `for i in range(len(self.xs)):`"
     );
 }
+
+/// A narrowed field moved takes its whole variable, so moving `ob.ys` inside a loop over
+/// `ob.xs` frees the list the loop walks (roadmap 1.9.1167, Neon's issue #1596). Before, the
+/// loop's borrow was checked against overlapping places only, and the loop read freed text.
+#[test]
+fn a_narrowed_field_moved_in_a_loop_over_another_is_reported() {
+    let program = r#"
+class Box(Struct):
+    xs: list[str]
+    ys: list[i64]
+
+
+def main():
+    ob: Box | None = Box(["hello world 12345678901234567890", "second"], [1, 2, 3])
+    if ob is not None:
+        for v in ob.xs:
+            z = ob.ys
+            print(v, len(z))
+            break
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `ob.ys` cannot be moved while a loop goes over `ob.xs`
+  --> main.byn:10:17
+   |
+10 |             z = ob.ys
+   |                 ^^^^^ moved here
+  ::: main.byn:9:18
+   |
+ 9 |         for v in ob.xs:
+   |                  ----- the loop goes over `ob.xs` here
+   = note: `ob` was narrowed from `None`, so moving a field of it takes all of `ob`; move a copy instead: `ob.ys.copy()`"
+    );
+}

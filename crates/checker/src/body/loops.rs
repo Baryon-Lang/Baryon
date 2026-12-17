@@ -311,7 +311,12 @@ impl<'db> Body<'db> {
             found
                 .collections
                 .iter()
-                .find(|&&collection| self.overlaps(node, collection))
+                // A narrowed field moved takes its whole variable, so it frees a collection
+                // in another field of it (roadmap 1.9.1167, Neon's issue #1596).
+                .find(|&&collection| {
+                    self.overlaps(node, collection)
+                        || verb == "moved" && self.takes_whole(node, collection)
+                })
                 .map(|&collection| (collection, false))
         });
         let Some((collection, element)) = found else {
@@ -319,7 +324,21 @@ impl<'db> Body<'db> {
         };
         let name = self.tree.text(root, self.text);
         let collection_name = self.tree.text(collection, self.text);
-        let diagnostic = if element {
+        let diagnostic = if !element && !self.overlaps(node, collection) {
+            let moved = self.tree.text(node, self.text);
+            Diagnostic::error(format!(
+                "`{moved}` cannot be moved while a loop goes over `{collection_name}`"
+            ))
+            .with_primary(self.tree.span(node), "moved here")
+            .with_secondary(
+                self.tree.span(collection),
+                format!("the loop goes over `{collection_name}` here"),
+            )
+            .with_note(format!(
+                "`{name}` was narrowed from `None`, so moving a field of it takes all of `{name}`; \
+                 move a copy instead: `{moved}.copy()`"
+            ))
+        } else if element {
             Diagnostic::error(format!(
                 "`{name}` borrows an element of `{collection_name}`, so it cannot be {verb}"
             ))

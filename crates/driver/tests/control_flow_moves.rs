@@ -355,3 +355,31 @@ def guards(n: i64):
 ";
     assert_eq!(check_one(program), "");
 }
+
+/// A `while` condition runs before the loop can end, so what it moves stays moved after the
+/// loop even when the body never falls through (roadmap 1.9.1168, Neon's issue #1597). Before,
+/// the move was dropped with the body's, and the read after the loop saw freed memory.
+#[test]
+fn a_move_in_a_while_condition_counts_after_a_body_that_returns() {
+    let program = r"
+def main():
+    x = [10, 20, 30]
+    while (x, 1)[1] == 999:
+        return
+    print(x[0])
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `x` was moved
+ --> main.byn:5:11
+  |
+5 |     print(x[0])
+  |           ^ read after the move
+ ::: main.byn:3:12
+  |
+3 |     while (x, 1)[1] == 999:
+  |            - `x` moved here
+  = note: to keep both, move a copy: `x.copy()`"
+    );
+}
