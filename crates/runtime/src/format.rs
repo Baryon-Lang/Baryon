@@ -150,12 +150,14 @@ pub(crate) fn float(value: f64, single: bool, spec: &FormatSpec) -> String {
                 clippy::cast_possible_truncation,
                 reason = "an `f32` value widened to `f64` narrows back exactly"
             )]
-            let shortest = if single {
-                shortest(magnitude as f32)
+            // An `f32` places its digits as `print` does, `2.1474836e+09` (roadmap 1.9.477,
+            // issue #1631); before, it took the `f64` rule and wrote `2147483600.0`.
+            let mut body = if single {
+                let value = magnitude as f32;
+                print::float32(value, &shortest(value))
             } else {
-                shortest(magnitude)
+                print::float(&shortest(magnitude))
             };
-            let mut body = print::float(&shortest);
             // `#` keeps a point in every form, as Python writes `1.e+16` (roadmap 1.9.106).
             if alternate && !body.contains('.') {
                 let at = body.find('e').unwrap_or(body.len());
@@ -221,12 +223,12 @@ pub(crate) fn complex(real: f64, imaginary: f64, single: bool, spec: &FormatSpec
             clippy::cast_possible_truncation,
             reason = "an `f32` part widened to `f64` narrows back exactly"
         )]
-        let shortest = if single {
-            shortest(value.abs() as f32)
+        let body = if single {
+            let value = value.abs() as f32;
+            complex::part32(value, &shortest(value))
         } else {
-            shortest(value.abs())
+            complex::part(&shortest(value.abs()))
         };
-        let body = complex::part(&shortest);
         let sign = sign(value.is_sign_negative() && !value.is_nan(), part_spec);
         let split = body
             .find(|character: char| !character.is_ascii_digit())

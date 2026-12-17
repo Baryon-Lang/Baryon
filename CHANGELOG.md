@@ -10,6 +10,10 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: an `f32` in an f-string with no presentation letter, `f"{x}"` or `f"{x:>14}"`, and
+  each part of a `complex64` in `print` or an f-string, were placed by the `f64` rule, so
+  `f32(2147483648.0)` wrote `2147483600.0`, with digits the value does not hold; they are now
+  placed as `print` places an `f32`, `2.1474836e+09` (roadmap 1.9.477).
 - Fixed: a library's subscript that raises, such as `f["missing"]` on an HDF5 file or
   `hdr["KEY"]` on a FITS header, runs in its place among a built-in's arguments, before a
   later argument that moves a value, so the handler no longer frees that value twice (roadmap

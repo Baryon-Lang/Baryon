@@ -150,3 +150,30 @@ def main():
     )
     .unwrap();
 }
+
+/// An `f32` in an f-string with no presentation letter, and each part of a `complex64`, places
+/// its digits as `print` does, in exponent form below `1e-4` and from `1e6` up (roadmap
+/// 1.9.477, issue #1631). Before, both took the `f64` rule, and `f"{f32(2147483648.0)}"` wrote
+/// `2147483600.0`, with digits the value does not hold.
+#[test]
+fn an_f32_in_an_f_string_places_its_digits_as_print_does() {
+    let program = "\
+def main():
+    big = f32(2147483648.0)
+    small = f32(0.0001)
+    print(big, small)
+    print(f\"{big} {small} {-big}|{big:>14}|{small:<8}|{big:+}\")
+    print(f\"{f32(1000000.0)} {f32(999999.0)} {f32(0.5)}\")
+    z = complex64(big, small)
+    print(z, f\"{z}\", complex64(1.0, 2.0), f\"{complex64(0.1, 0.2)}\")
+";
+    super::examples::prints(
+        "f32-f-strings",
+        program,
+        "2.1474836e+09 1e-04\n\
+         2.1474836e+09 1e-04 -2.1474836e+09| 2.1474836e+09|1e-04   |+2.1474836e+09\n\
+         1e+06 999999.0 0.5\n\
+         (2.1474836e+09+1e-04j) (2.1474836e+09+1e-04j) (1+2j) (0.1+0.2j)\n",
+    )
+    .unwrap();
+}

@@ -17,12 +17,16 @@ use crate::{complex, print};
 #[unsafe(no_mangle)]
 pub extern "C" fn baryon_rt_print_complex128(stream: i32, real: f64, imaginary: f64) {
     let positive_zero = real == 0.0 && real.is_sign_positive();
-    let text = complex::repr(&shortest(real), &shortest(imaginary), positive_zero);
-    print::write(stream, &text);
+    let (real, imaginary) = (
+        complex::part(&shortest(real)),
+        complex::part(&shortest(imaginary)),
+    );
+    print::write(stream, &complex::repr(&real, &imaginary, positive_zero));
 }
 
 /// Prints a `complex64` as `NumPy`'s `repr` writes one: Python's form, with each part's fewest
-/// digits that read back as the same `f32`, so `0.1` prints `0.1`.
+/// digits that read back as the same `f32`, so `0.1` prints `0.1`, placed as `print` places an
+/// `f32`, so `2.1474836e+09`.
 ///
 /// # Example
 ///
@@ -33,8 +37,9 @@ pub extern "C" fn baryon_rt_print_complex128(stream: i32, real: f64, imaginary: 
 #[unsafe(no_mangle)]
 pub extern "C" fn baryon_rt_print_complex64(stream: i32, real: f32, imaginary: f32) {
     let positive_zero = real == 0.0 && real.is_sign_positive();
-    let text = complex::repr(&shortest(real), &shortest(imaginary), positive_zero);
-    print::write(stream, &text);
+    let real = complex::part32(real, &shortest(real));
+    let imaginary = complex::part32(imaginary, &shortest(imaginary));
+    print::write(stream, &complex::repr(&real, &imaginary, positive_zero));
 }
 
 /// Writes `(base_real + base_imaginary j) ** (exponent_real + exponent_imaginary j)` to
