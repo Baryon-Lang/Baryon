@@ -2,9 +2,7 @@
 //! are in the `loops` module.
 
 use crate::builder::{Builder, Loop};
-use crate::constants::integer;
 use crate::operators::arithmetic;
-use database::Definition;
 use mir::{
     Check, Constant, ConstantValue, Local, Operand, Place, Rvalue, StatementKind, TerminatorKind,
 };
@@ -454,46 +452,5 @@ impl<'db> Builder<'db> {
             self.start(otherwise);
         }
         self.join(join);
-    }
-
-    /// The value of an integer literal, possibly negative, of a `Final` integer constant, or of
-    /// `+`, `-` and `*` over them, as the checker evaluates an index (roadmap 1.9.1014).
-    pub(crate) fn constant_integer(&self, node: NodeId) -> Option<i128> {
-        match self.tree.kind(node) {
-            SyntaxKind::UnaryOperation if self.tree.node(node).operator() == Operator::Plus => {
-                self.constant_integer(self.tree.child(node, Role::Value)?)
-            }
-            SyntaxKind::BinaryOperation => {
-                let left = self.constant_integer(self.tree.child(node, Role::Left)?)?;
-                let right = self.constant_integer(self.tree.child(node, Role::Right)?)?;
-                match self.tree.node(node).operator() {
-                    Operator::Add => left.checked_add(right),
-                    Operator::Subtract => left.checked_sub(right),
-                    Operator::Multiply => left.checked_mul(right),
-                    _ => None,
-                }
-            }
-            SyntaxKind::Integer => {
-                integer(&self.text_of(node).replace('_', "").to_ascii_lowercase())
-            }
-            SyntaxKind::UnaryOperation if self.tree.node(node).operator() == Operator::Negate => {
-                self.constant_integer(self.tree.child(node, Role::Value)?)
-                    .map(|value| -value)
-            }
-            SyntaxKind::Name => {
-                let &Definition::Item(file, name) = self.definition(node)? else {
-                    return None;
-                };
-                let item = types::Item::new(self.db, self.package, file, name);
-                match &self.db.declaration(item).declaration {
-                    types::Declaration::Constant {
-                        value: Some(types::Value::Integer(value)),
-                        ..
-                    } => Some(i128::from(*value)),
-                    _ => None,
-                }
-            }
-            _ => None,
-        }
     }
 }

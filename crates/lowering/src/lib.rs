@@ -304,6 +304,7 @@ mod collections;
 mod complex;
 mod comprehensions;
 mod conditionals;
+mod constant_integers;
 mod constants;
 mod creation;
 mod defaults;

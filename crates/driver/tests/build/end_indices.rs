@@ -1,4 +1,4 @@
-//! Indices that count from the end, built and run (roadmap 1.9.1012, 1.9.1013 and 1.9.1014):
+//! Indices that count from the end, built and run (roadmap 1.9.1012 to 1.9.1014 and 1.9.473):
 //! `-0` is the first element, as in Python, wherever an index or a bound is written, and a
 //! negative constant, a `Final` or an expression of constants, counts from the end in
 //! `a.shape[k]`, in indexes checked or not and in slice bounds. Each program prints what it
@@ -117,5 +117,63 @@ def main():
     assert_eq!(
         printed,
         "30.0 30.0 30.0 20.0 30.0 20.0\n30.0 30.0 654321.0 999.0 777.0 20.0 777.0\n"
+    );
+}
+
+/// A negative constant index written with `//`, `%` or `**`, or a `Final` named through its
+/// module, `consts.NEG`, counts from the end too (roadmap 1.9.473, the hunt's issue #1627):
+/// lowering folded only `+`, `-` and `*` and plain names, so a checked index panicked and an
+/// unchecked one read and wrote before the array. Lowering now folds every form the checker
+/// does.
+#[test]
+fn every_constant_the_checker_folds_counts_from_the_end() {
+    let consts = "NEG: Final = -2\nTWO: Final = 2\n";
+    let program = r#"import consts
+from consts import NEG, TWO
+
+Vec3 = Fixed[f64, (3,)]
+
+
+def main():
+    xs = [1, 2, 3, 4, 5]
+    print(xs[-7 // 2], xs[-(5 % 3)], xs[-2 ** 1], xs[NEG // TWO], xs[consts.NEG])
+    t = (1, "a", 2.5)
+    print(t[-5 // 2], t[consts.NEG])
+    text = "hello"
+    print(text[-7 // 2], text[consts.NEG])
+    print(xs[-7 // 2 :], xs[: consts.NEG])
+    v = Vec3(10.0, 20.0, 30.0)
+    a = Array([10.0, 20.0, 30.0, 40.0, 50.0])
+    print(v[-5 // 2], v[consts.NEG], a[-7 // 2], a[consts.NEG])
+    with unsafe:
+        x = a.unchecked[-7 // 2]
+        a.unchecked[-(5 % 3)] = 0.5
+        y = v.unchecked[consts.NEG]
+        v.unchecked[-2 ** 1] = 7.0
+    print(x, a[3], y, v[1])
+    g = Array.zeros((2, 3))
+    print(g.shape[-3 // 2], g.shape[consts.NEG])
+"#;
+    let directory = package(
+        "every-constant-counts-from-the-end",
+        &[("consts.byn", consts), ("main.byn", program)],
+    )
+    .unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output().unwrap();
+    assert_eq!(panic_report(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "\
+2 4 4 5 4
+1 a
+e l
+[2, 3, 4, 5] [1, 2, 3]
+10.0 20.0 20.0 40.0
+20.0 0.5 20.0 7.0
+2 2
+"
     );
 }
