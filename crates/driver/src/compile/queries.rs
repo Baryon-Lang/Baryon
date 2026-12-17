@@ -260,6 +260,12 @@ fn shown<'db>(db: &'db dyn TypeDb, package: Package, ty: types::Type<'db>) -> St
         TypeKind::Tuple(items) => format!("tuple[{}]", list(items)),
         TypeKind::List(item) => format!("list[{}]", show(*item)),
         TypeKind::Dict { key, value } => format!("dict[{}, {}]", show(*key), show(*value)),
+        // A `T | None` with `T` fixed to a union is another type than the union with `None`,
+        // with another layout, so it gets another name, as `types` shows it (roadmap
+        // 1.9.1148, Neon's issue #1566): both once named one LLVM function.
+        TypeKind::Optional(value) if matches!(value.kind(db), TypeKind::Union(_)) => {
+            format!("({}) | None", show(*value))
+        }
         TypeKind::Optional(value) => format!("{} | None", show(*value)),
         TypeKind::Union(members) => joined(members, " | "),
         TypeKind::Array { element, rank } => format!("Array[{}, {rank}]", show(*element)),

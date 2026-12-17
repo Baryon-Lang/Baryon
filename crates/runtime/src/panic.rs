@@ -190,10 +190,14 @@ pub(crate) fn panic(failure: Failure<'_>, location: Option<&Location>) -> ! {
     // What the program printed before the panic comes first, its unended line included.
     crate::print::flush();
     let text = report(failure, location) + &backtrace::capture();
-    #[cfg(feature = "race-check")]
-    let _streams = crate::streams::standard_streams();
-    // A failed write cannot be reported anywhere; the exit status still says what happened.
-    let _ = std::io::stderr().lock().write_all(text.as_bytes());
+    {
+        // The race check's stream lock is released before the exit, which Helgrind would
+        // otherwise report as a thread exiting while it holds a lock.
+        #[cfg(feature = "race-check")]
+        let _streams = crate::streams::standard_streams();
+        // A failed write cannot be reported anywhere; the exit status still says what happened.
+        let _ = std::io::stderr().lock().write_all(text.as_bytes());
+    }
     std::process::exit(EXIT_STATUS)
 }
 

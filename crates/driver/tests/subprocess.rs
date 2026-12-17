@@ -187,3 +187,46 @@ def main() -> Raises[None, OSError]:
 "#;
     assert_eq!(check_one(program), "");
 }
+
+/// The command is computed before the keywords, as written and as Python computes it (roadmap
+/// 1.9.1142, Neon's issue #1561): the checker took the keywords first, so it missed that `take`
+/// had moved `s` when `fail` raised, and the handler read freed text.
+#[test]
+fn the_command_is_computed_before_the_keywords() {
+    let program = r#"import subprocess
+
+
+class Boom(Exception):
+    pass
+
+
+def fail() -> Raises[str, Boom]:
+    raise Boom()
+
+
+def take(s: Owned[str]) -> list[str]:
+    return [s]
+
+
+def main() -> Raises[None, OSError]:
+    s = f"true{1}"
+    try:
+        subprocess.run(take(s), input=fail())
+    except Boom:
+        print(s)
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `s` was moved
+  --> main.byn:21:15
+   |
+21 |         print(s)
+   |               ^ read after the move
+  ::: main.byn:19:29
+   |
+19 |         subprocess.run(take(s), input=fail())
+   |                             - `s` moved here
+   = note: to keep both, move a copy: `s.copy()`"
+    );
+}

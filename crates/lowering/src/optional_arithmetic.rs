@@ -126,15 +126,19 @@ impl<'db> Builder<'db> {
             return self.unsupported(statement, "this in-place operator on missing values");
         }
         let result = self.temporary(ty, statement);
+        // The target is read where it was just found, not computed again: a frame it is a
+        // column of, `dfs[take(s)].col`, would run its calls twice (roadmap 1.9.1127).
+        let substituted = self.substituted.replace((target, place.clone()));
         if element == self.boolean_type() {
             // Masks combine by their own rules, where `False & None` is `False`.
             self.optional_mask_operation(Place::from(result), statement);
-        } else {
-            let Some(whole) = self.optional_arithmetic_value(statement, element) else {
-                return;
-            };
+        } else if let Some(whole) = self.optional_arithmetic_value(statement, element) {
             self.assign(Place::from(result), Rvalue::Use(whole), statement);
+        } else {
+            self.substituted = substituted;
+            return;
         }
+        self.substituted = substituted;
         self.replace(place, Operand::Move(Place::from(result)), target);
     }
 

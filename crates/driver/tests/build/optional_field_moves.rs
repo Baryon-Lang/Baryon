@@ -1,7 +1,9 @@
 //! Moving one field out of a `T | None` variable narrowed to `T` (roadmap 1.9.105): the move
 //! consumes the whole optional, and the fields left behind are freed when the statement ends.
 //! Before, `if ob is not None: lb = ob.label` leaked `ob.tag`. The program runs under Valgrind,
-//! where there is one, with nothing read after it is freed and nothing lost.
+//! where there is one, with nothing read after it is freed and nothing lost. A key read from the
+//! narrowed value a statement stores, `d[n.name] = n`, is computed before the move (roadmap
+//! 1.9.1152).
 use super::{baryon_build, package, stderr};
 use std::process::Command;
 
@@ -92,3 +94,64 @@ def main():
     if of is not None:
         print(of.tag.upper())
 ";
+
+/// `d[n.name] = n` after `if n is not None:` reads its key before the move frees the narrowed
+/// box (roadmap 1.9.1152, Neon's issue #1571), for a value moved whole, inside a list, in a
+/// loop and from a variable that is not narrowed. Under Valgrind, where there is one, nothing
+/// is read after it is freed, freed twice or lost.
+#[test]
+fn a_key_read_from_the_stored_narrowed_value_comes_first() {
+    let directory = package("narrowed-dict-keys", &[("main.byn", KEYED)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let there = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let ran = if there {
+        Command::new("valgrind")
+            .args(["--quiet", "--error-exitcode=99", "--leak-check=full"])
+            .arg(&executable)
+            .output()
+            .unwrap()
+    } else {
+        Command::new(&executable).output().unwrap()
+    };
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "node_1 node_1\nnode_3 node_3\nnode_4 node_4\nplain_5 plain_5\nnode_2 1\n"
+    );
+}
+
+/// The program of [`a_key_read_from_the_stored_narrowed_value_comes_first`].
+const KEYED: &str = r#"class Node(Struct):
+    name: str
+    next: Node | None
+
+
+def node(k: int) -> Node | None:
+    return Node(f"node_{k}", None)
+
+
+def main():
+    by_name: dict[str, Node] = {}
+    first = node(1)
+    if first is not None:
+        by_name[first.name] = first
+    lists: dict[str, list[Node]] = {}
+    second = node(2)
+    if second is not None:
+        lists[second.name] = [second]
+    for k in range(3, 5):
+        each = node(k)
+        if each is not None:
+            by_name[each.name] = each
+    plain = Node(f"plain_{5}", None)
+    by_name[plain.name] = plain
+    for name in by_name:
+        print(name, by_name[name].name)
+    for name in lists:
+        print(name, len(lists[name]))
+"#;

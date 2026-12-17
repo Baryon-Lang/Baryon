@@ -227,6 +227,10 @@ The compiler follows the program's branches to know where a variable has been ch
   `x.a`, change it or use it at all: `x.a = take(x.b)`, `x.xs.append(x.a)`, `push(x.xs, x.a)`
   and `take_two(x.a, take(x.b))` are errors. To keep `x`, move a copy:
   `x.a = take(x.b.copy())`.
+- Moving a narrowed `x`, or a field of it, frees what `x` held, so a statement that moves it
+  reads its target's keys and indices first when the statement holds no call: `d[x.name] = x`
+  works. A statement with a call computes its value first, as Python does, so
+  `d[x.name.upper()] = x` is an error; read the key in a statement of its own first.
 - In a `match`, the cases after `case None:` see a `T`, and so does the subject variable: a
   capture `case w:` is a `T`, and `case _:` may use `x` as one. A class pattern matches the `T`
   of a `Cat | None` before `case None:` too, as `case Cat() as c:`.

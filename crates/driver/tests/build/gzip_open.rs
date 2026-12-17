@@ -208,3 +208,31 @@ def main() -> Raises[None, OSError | ValueError]:
         "dropped, not closed\ntext too\n"
     );
 }
+
+/// `gzip.open(path, "x")` on a file that exists raises Python's `FileExistsError` and leaves
+/// the file as it was (roadmap 1.9.1150, Neon's issue #1568): the refused file was already set
+/// to write, and dropping it wrote an empty gzip member over the file.
+#[test]
+fn an_exclusive_open_of_a_file_that_exists_leaves_it() {
+    let program = "\
+import gzip
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open(\"kept.txt\", \"w\") as f:
+        f.write(\"keep\")
+    try:
+        g = gzip.open(\"kept.txt\", \"x\")
+        g.close()
+    except OSError as e:
+        print(\"caught:\", e.kind)
+    with open(\"kept.txt\") as f:
+        print(f.read())
+";
+    let (output, _) = run("gzip_exclusive_exists", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "caught: ErrorKind.FILE_EXISTS\nkeep\n"
+    );
+}

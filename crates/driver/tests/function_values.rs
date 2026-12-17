@@ -1,6 +1,7 @@
 //! Function values that cannot be shown or compared yet (issue #928): `print(f)`, `str(f)` and
 //! `f"{f}"` with `f` a function, or a tuple that holds one, and `f == sq`. A function's text is
-//! not built, so printing one printed `None`, and the backend could not build `==` on two.
+//! not built, so printing one printed `None`, and the backend could not build `==` on two. And
+//! a `Callable` parameter, which cannot be given another function (issue #1552).
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -113,3 +114,52 @@ error: a function cannot be shown yet
 20 |     print(t)
    |           ^ a function
    = note: a function has no text yet (decision 0026); show what it computes, or its name as text"#;
+
+/// A `Callable` parameter holds the function passed for it, so assigning it another function
+/// or `Callable` is an error (roadmap 1.9.1134, Neon's issue #1552): each instance calls the
+/// function passed, so `f(3.0)` after `f = g` still called it. A local that copies the
+/// parameter may be read as before.
+#[test]
+fn a_callable_parameter_is_not_reassigned() {
+    let program = r"
+def sq(x: f64) -> f64:
+    return x * x
+
+
+def cube(x: f64) -> f64:
+    return x * x * x
+
+
+def pick(f: Callable[[f64], f64], g: Callable[[f64], f64], flag: bool) -> f64:
+    if flag:
+        f = g
+    h = f
+    return h(3.0)
+
+
+def other(f: Callable[[f64], f64]) -> f64:
+    f = cube
+    return f(2.0)
+
+
+def main():
+    print(pick(sq, cube, True), other(sq))
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `f` is a `Callable` parameter, so it cannot be reassigned
+  --> main.byn:11:13
+   |
+11 |         f = g
+   |             ^ another function
+   = note: a `Callable` parameter holds the function passed for it for the whole call, compiled into the code that calls it (decision 0026); give the new value another name
+
+error: `f` is a `Callable` parameter, so it cannot be reassigned
+  --> main.byn:17:9
+   |
+17 |     f = cube
+   |         ^^^^ another function
+   = note: a `Callable` parameter holds the function passed for it for the whole call, compiled into the code that calls it (decision 0026); give the new value another name"
+    );
+}

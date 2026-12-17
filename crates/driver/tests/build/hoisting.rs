@@ -154,3 +154,29 @@ def main():
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(stdout, "654321.0\n503010.0\n123456.0\n642.0\n[2. 4. 6.]\n");
 }
+
+/// An empty array may have a dimension near `i64::MAX`, so the checks before the loop pass
+/// for an index whose steps overflow; those steps keep their overflow checks unless the
+/// dimension is far below the limit (roadmap 1.9.1132, Neon's issue #1550). Before, the debug
+/// build dropped the panic of `i + 100` and printed wrapped numbers.
+#[test]
+fn a_huge_dimension_keeps_the_overflow_checks_of_index_steps() {
+    let program = "\
+def main():
+    a = Array.zeros((0, 9223372036854775800))
+    flag = False
+    start = 9223372036854775750
+    for i in range(start, start + 3):
+        k = i + 100
+        j = k - 100
+        if flag:
+            print(len(a[:, j]))
+        print(k)
+";
+    let (code, stdout, report) = run("hoisting-huge-dimension", program).unwrap();
+    assert_eq!((code, stdout.as_str()), (Some(101), ""));
+    assert_eq!(
+        report,
+        "panic: integer overflow in `+`\n  --> main.byn:6:13\n"
+    );
+}

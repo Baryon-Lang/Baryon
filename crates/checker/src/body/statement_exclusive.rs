@@ -82,6 +82,9 @@ impl Body<'_> {
             self.whole_taken(argument, call, target);
             return;
         }
+        if self.key_after_narrowed_move((statement, &calls), &claims, &targets, &uses) {
+            return;
+        }
         // One report for each variable is enough to point at the statement to split.
         let mut reported = Vec::new();
         for used in uses {
@@ -162,10 +165,8 @@ impl Body<'_> {
                 let overlap = changed
                     && !self.copy_element_store(statement, node)
                     && !self.rebound_name(statement, node)
-                    && self.branches(node).into_iter().any(|branch| {
-                        // A narrowed field held takes all its variable (roadmap 1.9.1095).
-                        self.overlaps(branch, kept) || self.takes_whole(kept, branch)
-                    });
+                    // A narrowed field held takes all its variable (roadmap 1.9.1095).
+                    && self.branches(node).into_iter().any(|branch| self.reaches(kept, branch));
                 if !overlap {
                     continue;
                 }
@@ -268,15 +269,15 @@ impl Body<'_> {
                 continue;
             }
             for &(moved, is_change) in claimed {
+                // A narrowed field moved takes the receiver too (roadmap 1.9.1098).
                 let same_call = !is_change
                     && moved != changed_node
                     && self.innermost_call(moved, calls) == Some(call);
-                // A narrowed field moved takes the receiver too (roadmap 1.9.1098).
                 let overlap = same_call
-                    && self.branches(moved).into_iter().any(|branch| {
-                        self.overlaps(branch, changed_node)
-                            || self.takes_whole(branch, changed_node)
-                    });
+                    && self
+                        .branches(moved)
+                        .into_iter()
+                        .any(|branch| self.reaches(branch, changed_node));
                 if !overlap {
                     continue;
                 }

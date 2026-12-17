@@ -261,6 +261,11 @@ impl<'db> Body<'db> {
             let found = self.expression(argument, Some(str));
             self.expect(argument, str, found, "a variable's name and default are");
         }
+        // The default is the result when the variable is not set, so it moves into the call
+        // (roadmap 1.9.1144): a borrowed or later-used `str` given as one is an error.
+        if let [_, default] = arguments.positional[..] {
+            self.consume(default, str);
+        }
         if arguments.positional.len() == 2 {
             str
         } else {

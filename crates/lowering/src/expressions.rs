@@ -12,6 +12,9 @@ impl<'db> Builder<'db> {
     /// Writes the value of the expression `node` into `place`, which has type `to`, converting
     /// it where the types differ: a `T` into a `T | None`, or one number type into another.
     pub(crate) fn write(&mut self, place: Place, to: Type<'db>, node: NodeId) {
+        if self.write_early(&place, to, node) {
+            return;
+        }
         if let Some(step) = self.unit_step(node) {
             return self.unit_write(place, to, node, step);
         }
@@ -189,7 +192,7 @@ impl<'db> Builder<'db> {
     /// `T | None` with `T` fixed to `U` and `from` is one of its members, as a `Cat` stored in
     /// a `Box[Cat | Dog]`'s `T | None` field (roadmap 1.9.314): the member goes into the union,
     /// and [`coerce`](Self::coerce) puts the union into the optional. Unchanged otherwise.
-    fn through_union(
+    pub(crate) fn through_union(
         &mut self,
         operand: Operand<'db>,
         from: Type<'db>,
@@ -262,6 +265,9 @@ impl<'db> Builder<'db> {
     /// `T | None` variable the checker narrowed to `T` reads the value inside, and a loop
     /// variable that borrows an element reads the element.
     pub(crate) fn place(&mut self, node: NodeId) -> Option<Place> {
+        if let Some(place) = self.evaluated_place(node) {
+            return Some(place);
+        }
         if let Some((substituted, place)) = &self.substituted
             && *substituted == node
         {

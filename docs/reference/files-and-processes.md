@@ -55,7 +55,9 @@ reached the end of `main`, and 101 is a [panic](errors.md#panics).
 
 `os.getenv(name)` gives the value of the environment variable `name` as a `str | None`: `None`
 when it is not set. `os.getenv(name, default)` gives a `str`, `default` when it is not set.
-`os.environ.get(name)` and `os.environ.get(name, default)` mean the same.
+`os.environ.get(name)` and `os.environ.get(name, default)` mean the same. The default moves into
+the call, as the default of a `dict`'s `get` does: to use a variable after passing it as the
+default, pass a copy, `os.getenv(name, s.copy())`.
 
 `os.environ[name]` gives the value as a `str` and panics when the variable is not set, as reading
 a missing key of a `dict` does; Python raises `KeyError` there. `name in os.environ` and

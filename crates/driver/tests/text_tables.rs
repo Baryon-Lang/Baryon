@@ -120,3 +120,43 @@ error: `Array.loadtxt` can fail with `ValueError`, which is not handled here
    = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`"##
     );
 }
+
+/// `Array.savetxt` computes its path before its array, as written (roadmap 1.9.1145, Neon's
+/// issue #1563): the checker took the array first, so it missed that `take` had moved `s` when
+/// `fail` raised, and the handler read freed text.
+#[test]
+fn the_path_of_savetxt_is_computed_first() {
+    let program = r#"class Boom(Exception):
+    pass
+
+
+def fail() -> Raises[Array[f64, 1], Boom]:
+    raise Boom()
+
+
+def take(s: Owned[str]) -> str:
+    return s
+
+
+def main() -> Raises[None, OSError]:
+    s = f"out{1}.txt"
+    try:
+        Array.savetxt(take(s), fail())
+    except Boom:
+        print(s)
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `s` was moved
+  --> main.byn:18:15
+   |
+18 |         print(s)
+   |               ^ read after the move
+  ::: main.byn:16:28
+   |
+16 |         Array.savetxt(take(s), fail())
+   |                            - `s` moved here
+   = note: to keep both, move a copy: `s.copy()`"
+    );
+}

@@ -9,17 +9,12 @@ use syntax::{Flags, NodeId, Operator, Role, SyntaxKind};
 use types::{Complex, Declaration, Float, Integer, Item, Primitive, Type, TypeKind, Value};
 
 impl<'db> Body<'db> {
-    /// The type of `node`. `expected` is the type the context needs, which gives a number
-    /// literal its type (decision 0014): in `x: f32 = 0.5`, the `0.5` is an `f32`. The type is
-    /// recorded for the stages after the checker (`types::TypedBody`).
-    pub(super) fn expression(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
-        let ty = self.untracked_expression(node, expected);
-        self.typed.expressions.insert(types::Key(node), ty);
-        ty
-    }
-
-    /// `expression` without recording the result.
-    fn untracked_expression(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
+    /// [`expression`](Self::expression) without recording the result.
+    pub(super) fn untracked_expression(
+        &mut self,
+        node: NodeId,
+        expected: Option<Type<'db>>,
+    ) -> Type<'db> {
         let primitive = |kind| Type::new(self.db, TypeKind::Primitive(kind));
         match self.tree.kind(node) {
             _ if self.is_number_literal(node) => self.literal(node, expected),
