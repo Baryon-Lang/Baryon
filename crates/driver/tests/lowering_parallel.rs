@@ -350,3 +350,29 @@ def integers(n: i64) -> i64:
     assert!(floats.contains(&identity), "{text}");
     assert!(!integers.contains("Fixed"), "{text}");
 }
+
+/// A built-in method that changes its receiver, such as `pop`, `append`, `setdefault` or
+/// `clear`, writes the shared value it starts from, so the body takes `xss` and `ds` `InOut`
+/// (roadmap 1.9.470, issue #1624). Before, they arrived read-only, and the backend marked the
+/// pointer `readonly` while the body wrote through it, which optimisation may miscompile.
+#[test]
+fn a_changing_built_in_method_writes_its_receiver() {
+    let program = "
+def change(xss: InOut[list[list[int]]], ds: InOut[list[dict[int, int]]]):
+    for i in prange(len(xss)):
+        xss[i].pop()
+        xss[i].append(9)
+        ds[i].setdefault(7, 7)
+        ds[i].clear()
+";
+    let lowered = lower(program, &["change"]);
+    let body = lowered.lines().find(|line| line.starts_with("body0:"));
+    assert_eq!(
+        body,
+        Some(
+            "body0: fn(_1: Owned[i64], _2: InOut[list[list[i64]]], \
+             _3: InOut[list[dict[i64, i64]]]) -> None {"
+        ),
+        "{lowered}"
+    );
+}

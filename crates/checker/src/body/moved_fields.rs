@@ -211,4 +211,109 @@ impl Body<'_> {
             ));
         self.lowerer.diagnostics.push(diagnostic);
     }
+
+    /// Reports a field of a narrowed variable moved into a list, tuple, set or dict display,
+    /// `[n.name, "x"][1]`, in a statement that also uses another part of that variable,
+    /// `foo(n.tag, [n.name, "x"][1])`, and returns whether it did. The move takes and frees
+    /// the whole value where the display stands, so the other use read freed memory, or
+    /// reused memory that printed the wrong text (roadmap 1.9.1183, Neon's issue #1618). A
+    /// display passed to a read-only parameter, or computed outside any call, is no claim for
+    /// the statement rule, which checked only changes beside it.
+    pub(super) fn display_takes_whole(
+        &mut self,
+        statement: NodeId,
+        claimed: &[(NodeId, bool)],
+        held: &[NodeId],
+    ) -> bool {
+        let moved = claimed
+            .iter()
+            .filter(|&&(_, changed)| !changed)
+            .map(|&(node, _)| node)
+            .chain(held.iter().copied());
+        let displayed: Vec<NodeId> = moved
+            .filter(|&node| self.displayed(statement, node))
+            .collect();
+        for node in displayed {
+            let Some((root, steps)) = self.place(node) else {
+                continue;
+            };
+            if steps.is_empty() || !self.state.narrowed.contains_key(&root) {
+                continue;
+            }
+            let (mut calls, mut places) = (Vec::new(), Vec::new());
+            self.statement_parts(statement, true, &mut calls, &mut places);
+            // A store into the variable, `p.b = look([p.a])`, is the store rules' to report.
+            let targets: Vec<NodeId> = self.tree.children_with(statement, Role::Target).collect();
+            let span = self.tree.span(node);
+            let used = places.into_iter().find(|&used| {
+                let inner = self.tree.span(used);
+                let inside = span.start() <= inner.start() && inner.end() <= span.end();
+                !inside
+                    && !targets.contains(&used)
+                    && self.place(used).is_some_and(|(other, _)| other == root)
+            });
+            let Some(used) = used else {
+                continue;
+            };
+            let name = self.tree.text(node, self.text);
+            let used_name = self.tree.text(used, self.text);
+            let root = name.split('.').next().unwrap_or(name);
+            let diagnostic = Diagnostic::error(format!(
+                "`{name}` is moved into a display in this statement, and with it all of \
+                 `{root}`, which the statement also uses"
+            ))
+            .with_primary(self.tree.span(used), format!("`{used_name}` is used here"))
+            .with_secondary(span, format!("this moves all of `{root}`"))
+            .with_note(format!(
+                "moving a field out of `{root}` after a check for `None` takes the whole value; \
+                 to keep `{root}`, move a copy: `{name}.copy()`"
+            ));
+            self.lowerer.diagnostics.push(diagnostic);
+            return true;
+        }
+        false
+    }
+
+    /// Whether `node` is an item of a list, tuple or set display, or a key or value of a dict
+    /// display, inside `within`, a statement; nested statements are their own.
+    fn displayed(&self, within: NodeId, node: NodeId) -> bool {
+        let mut stack = vec![within];
+        while let Some(parent) = stack.pop() {
+            let kind = self.tree.kind(parent);
+            if parent != within && kind.is_statement() {
+                continue;
+            }
+            let display = matches!(
+                kind,
+                SyntaxKind::List
+                    | SyntaxKind::Tuple
+                    | SyntaxKind::Set
+                    | SyntaxKind::DictionaryEntry
+            );
+            if display
+                && self
+                    .tree
+                    .children(parent)
+                    .any(|child| self.item_is(child, node))
+            {
+                return true;
+            }
+            stack.extend(self.tree.children(parent));
+        }
+        false
+    }
+
+    /// Whether `item`, a display item, is `node` or picks it: `[n.name if flag else "x"]`
+    /// moves `n.name` into the display as surely as `[n.name]` when the condition holds.
+    fn item_is(&self, item: NodeId, node: NodeId) -> bool {
+        if item == node {
+            return true;
+        }
+        self.tree.kind(item) == SyntaxKind::Conditional
+            && [Role::Value, Role::Else].into_iter().any(|role| {
+                self.tree
+                    .children_with(item, role)
+                    .any(|branch| self.item_is(branch, node))
+            })
+    }
 }

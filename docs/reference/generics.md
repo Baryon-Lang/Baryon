@@ -144,8 +144,13 @@ def main():
 
 A number literal
 takes the type `T` under `Float`; under `Number` only an integer literal does, since `T` may be an
-integer type, so `x * 0.5` needs `[T: Float]`. Under `VectorSpace` a literal is an `f64`, which
-is what scales a vector.
+integer type, so `x * 0.5` needs `[T: Float]`. An integer literal of type `T` is converted as
+`T(300)` is, with the same check at each instance: `value + 300` at `u8` panics, "the value does
+not fit in `u8`". Under `VectorSpace` a literal is an `f64`, which is what scales a vector.
+
+`//`, `%` and their in-place forms `//=` and `%=` wait for checking per instance (roadmap item
+1.7.32), since an integer instance checks its divisor and a float one does not; so does `/`
+under `Number`, which gives an `f64` for integers. Under `Float`, `/` and `/=` build.
 
 A `VectorSpace` state is also read by position. `len(y)` is its number of elements and `y[i]` reads
 element `i` as an `f64`, with the bounds check an `Array` has. An `f64` state has length 1, and

@@ -233,7 +233,8 @@ impl<'db> Builder<'db> {
     }
 
     /// Reads every operand of the arithmetic at `node` once, in the order written, into
-    /// `leaves`. A single number converts to `element`, the result's element type.
+    /// `leaves`. A single number converts to the element type of the operator it is an
+    /// operand of; `element` is `node`'s.
     fn gather_leaves(&mut self, node: NodeId, element: Type<'db>, leaves: &mut Leaves<'db>) {
         if self.tree.kind(node) == SyntaxKind::AugmentedAssign {
             // `target += value` reads its target, then the leaves of its value.
@@ -247,9 +248,13 @@ impl<'db> Builder<'db> {
             return;
         }
         if self.is_optional_arithmetic(node) {
+            // A number converts to the element type of the operator it is an operand of, so
+            // the integer part of a float expression, `half + (big - k)`, stays integer
+            // (roadmap 1.9.472, issue #1626).
+            let own = self.optional_array_element(node).unwrap_or(element);
             for role in [Role::Left, Role::Right, Role::Value] {
                 if let Some(child) = self.tree.child(node, role) {
-                    self.gather_leaves(child, element, leaves);
+                    self.gather_leaves(child, own, leaves);
                 }
             }
             return;

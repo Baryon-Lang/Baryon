@@ -435,6 +435,18 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// `target = value` where `target` is a view whose bounds or indices call a function,
+    /// `a[start():stop()] = value()`. The value is built in place, element by element, so the
+    /// parts of it that run code are computed first, as Python computes the value before the
+    /// target (roadmap 1.9.468, issue #1620). Before, the bounds ran first.
+    pub(crate) fn view_value_first(&mut self, target: NodeId, value: NodeId) {
+        let early = self.evaluate_in_order(&[value]);
+        if let Some((place, ty)) = self.target(target) {
+            self.store_view(place, ty, value);
+        }
+        self.forget_evaluated(&early);
+    }
+
     /// `view op= value`: `view = view op value`, written in place.
     pub(crate) fn augmented_view(
         &mut self,

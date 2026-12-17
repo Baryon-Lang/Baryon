@@ -10,6 +10,38 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a store into an array slice or row, `a[start():stop()] = value()`, computed its bounds
+  before its value; the value now comes first, as Python computes it (roadmap 1.9.468).
+- Fixed: a `for` target in a `prange` body that writes an element of a shared array, `for
+  f[i] in values:`, lost every write (roadmap 1.9.469).
+- Fixed: an integer literal in a generic function, `value + 300` or a default `k: T = 300`,
+  kept only its low bits at a narrow instance, so `value + 300` at `u8` gave `45`; it now
+  converts as `T(300)` does and panics, "the value does not fit in `u8`" (roadmap 1.9.475).
+- Fixed: `//=` and `%=` on a type parameter divided without the divisor check, so a zero
+  divisor killed the program with SIGFPE; they are now refused, as `//` and `%` are, and so is
+  `/=` under `Number` (roadmap 1.9.476).
+- Fixed: a hexadecimal, octal or binary literal used as a complex number, `z + 0x10`, was `0`
+  (roadmap 1.9.474).
+- Fixed: the integer part of a float array expression was computed in floats, so `half + (big
+  - k)` lost bits, `half + c % 2` took a float remainder and `half + 5 // zero` gave `inf`
+  instead of panicking, in arrays, views, `Fixed` matrices, frame columns, in-place operators
+  and arrays with missing values alike; and `math.sqrt(math.floor(values))` lost the panic on
+  NaN when its reader had no elements (roadmap 1.9.471, 1.9.472).
+- Fixed: a `prange` body that changed a shared value with a built-in method, `xss[i].pop()`,
+  `ds[i].clear()` or `ds[i].setdefault(k, v)`, received it read-only and wrote through it,
+  which optimisation may miscompile; it now receives it to change (roadmap 1.9.470).
+- Fixed: a function that changes a `Copy` parameter it borrows, beside enough checks, or a
+  `prange` body that changes a shared value, could stop the build with clang's "'%c1' is not a
+  basic block": the parameter's copy and a block shared a name (roadmap 1.9.860, 1.9.1033).
+- Fixed: after an `Owned` argument moved a field of a narrowed optional, `foo(n.name, ...)`, a
+  later argument that read the variable in a key, index, slice or view argument, `d[n.name]`,
+  read freed memory; and a field moved into a display, `[n.name, "x"][1]`, beside another use
+  of the variable in the statement, `foo(n.tag, ...)`, freed it before that use, also when a
+  conditional picks the field, `xs[n.i:n.j] = [n.name if flag else "x"]`. Both are now
+  compile errors (roadmap 1.9.1180, 1.9.1183, 1.9.1185).
+- Fixed: `header[take(s)] = value()` on a FITS header and `f.attrs[take(s)] = value()` on an
+  HDF5 file computed the key before the value, so when the value raised, the handler freed
+  `s` a second time. The value is now computed first, as Python does (roadmap 1.9.1179).
 - Fixed: a library's subscript that raises, such as `f["missing"]` on an HDF5 file or
   `hdr["KEY"]` on a FITS header, runs in its place among a built-in's arguments, before a
   later argument that moves a value, so the handler no longer frees that value twice (roadmap
