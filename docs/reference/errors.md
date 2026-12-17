@@ -138,6 +138,9 @@ def main():
   as it was before the change (roadmap 1.9.414). A conditional with a branch that calls something,
   `Cat(name) if fresh else cat`, is built where it stands, since that call runs in its place: its
   variables move there, and a later argument that uses one is a compile error for now.
+- An assignment computes its value before its target, as Python does: in `d[key(s)] = load()`,
+  `header[take(s)] = value()` or `f.attrs[take(s)] = value()`, an error from the value reaches
+  the handler before the key has moved `s` (roadmap 1.9.1179).
 - Errors do not chain: `raise ... from` is an error. An error that needs the one that led to it
   keeps it in a field, `raise LoadError(path, cause=error)`, where a handler can read it
   ([decision 0034](../decisions/0034-no-error-chaining.md)).

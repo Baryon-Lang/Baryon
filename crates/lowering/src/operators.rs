@@ -34,10 +34,7 @@ impl<'db> Builder<'db> {
             return self.math_call(place, MathFunction::Power, operands, node);
         }
         let generic = matches!(ty.kind(self.db), TypeKind::Parameter { .. })
-            && (matches!(
-                syntax,
-                Operator::Add | Operator::Subtract | Operator::Multiply
-            ) || (syntax == Operator::Divide && self.is_float_parameter(ty)));
+            && self.is_generic_operator(syntax, ty);
         if !generic && matches!(ty.kind(self.db), TypeKind::Parameter { .. }) {
             let what = format!("`{}` on a type parameter", syntax.symbol());
             return self.unsupported(node, &what);
@@ -88,6 +85,17 @@ impl<'db> Builder<'db> {
             return self.assign(place, Rvalue::Use(result), node);
         }
         self.arithmetic(place, operator, (left, right), ty, node);
+    }
+
+    /// Whether `syntax`, between values of the type parameter `ty`, is one lowering writes as
+    /// the instance's arithmetic: `+`, `-` and `*`, and `/` under `Float`. The others, `//`,
+    /// `%` and `/` under `Number`, depend on whether the instance is an integer, and so do
+    /// their in-place forms.
+    pub(crate) fn is_generic_operator(&self, syntax: Operator, ty: Type<'db>) -> bool {
+        matches!(
+            syntax,
+            Operator::Add | Operator::Subtract | Operator::Multiply
+        ) || syntax == Operator::Divide && self.is_float_parameter(ty)
     }
 
     /// An operand of a type parameter's arithmetic that reads `node` without taking it. A

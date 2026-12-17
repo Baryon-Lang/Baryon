@@ -218,3 +218,42 @@ def main():
          [     1][     1][****1****] [     3][     3][****3****]\n"
     );
 }
+
+/// An integer literal in a generic body, `value + 300`, or a generic default, `k: T = 300`,
+/// is the conversion `T(300)` at each instance: it fits a wider type and panics where it does
+/// not, "the value does not fit in `u8`" (roadmap 1.9.475, issue #1629). Before, `u8` kept the
+/// literal's low bits, so `bump(u8(1))` gave `45` and `below(u8(200))` was `False`.
+#[test]
+fn a_generic_literal_converts_with_a_check_at_each_instance() {
+    let program = "\
+def bump[T: Number](value: T) -> T:
+    return value + 300
+
+
+def below[T: Number](value: T) -> bool:
+    return value < 300
+
+
+def add[T: Number](value: T, k: T = 300) -> T:
+    return value + k
+
+
+def main():
+    print(bump(5), below(5), bump(1.5), bump(i16(1)), add(1), add(2.5), add(2j))
+    print(add(u8(1), u8(2)))
+    print(below(u8(200)))
+";
+    let directory = package("generic_literals", &[("main.byn", program)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&program).output().unwrap();
+    assert_eq!(ran.status.code(), Some(101), "{ran:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "305 True 301.5 301 301 302.5 (300+2j)\n3\n"
+    );
+    assert_eq!(
+        panic_report(&ran),
+        "panic: the value does not fit in `u8`\n  --> main.byn:6:20\n"
+    );
+}

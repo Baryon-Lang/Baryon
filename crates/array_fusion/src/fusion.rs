@@ -147,32 +147,33 @@ fn definition<'db>(
     })
 }
 
+/// Whether `ty` is a float or complex number.
+fn is_float(db: &dyn salsa::Database, ty: types::Type<'_>) -> bool {
+    matches!(
+        ty.kind(db),
+        TypeKind::Primitive(Primitive::Float(_) | Primitive::Complex(_))
+    )
+}
+
 /// Whether `ty` is an array of floats or complex numbers.
 fn has_float_elements(db: &dyn salsa::Database, ty: types::Type<'_>) -> bool {
     let element = match ty.kind(db) {
         TypeKind::Array { element, .. } | TypeKind::Fixed { element, .. } => *element,
         _ => return false,
     };
-    matches!(
-        element.kind(db),
-        TypeKind::Primitive(Primitive::Float(_) | Primitive::Complex(_))
-    )
+    is_float(db, element)
 }
 
 /// Whether an operation in `tree` may panic: a `+`, `-`, `*`, `//`, `%`, `**` or another
-/// operation on integers, or `-x` on one, which can divide by zero or overflow. A float
+/// operation on integers, or `-x` on one, which can divide by zero or overflow, or a call
+/// that converts its float result to an integer, `math.floor(a)`. A float
 /// result can hold such a part, `math.sin(a // b)`, and fused it would run only for the
 /// reader's elements, never when the reader has none (roadmap 1.9.1133, Neon's issue #1551).
 /// An operand whose type is not known here counts as an integer.
 fn can_panic<'db>(db: &dyn salsa::Database, body: &Body<'db>, tree: &Elementwise<'db>) -> bool {
     let on_integers = |operand: &Elementwise<'db>| {
-        !element_type(body, operand).is_some_and(|ty| {
-            has_float_elements(db, ty)
-                || matches!(
-                    ty.kind(db),
-                    TypeKind::Primitive(Primitive::Float(_) | Primitive::Complex(_))
-                )
-        })
+        !element_type(body, operand)
+            .is_some_and(|ty| has_float_elements(db, ty) || is_float(db, ty))
     };
     match tree {
         Elementwise::Leaf(_) => false,
@@ -184,10 +185,15 @@ fn can_panic<'db>(db: &dyn salsa::Database, body: &Body<'db>, tree: &Elementwise
             on_integers(left) || can_panic(db, body, left) || can_panic(db, body, right)
         }
         Elementwise::Fused(inner, _) => can_panic(db, body, inner),
-        Elementwise::Call(call) => call
-            .arguments
-            .iter()
-            .any(|argument| can_panic(db, body, argument)),
+        // `math.floor(a)` converts each float it computes to an integer, which panics on a NaN,
+        // an infinity or a value past the integer's range (roadmap 1.9.471, issue #1625).
+        Elementwise::Call(call) => {
+            !is_float(db, call.result)
+                || call
+                    .arguments
+                    .iter()
+                    .any(|argument| can_panic(db, body, argument))
+        }
     }
 }
 

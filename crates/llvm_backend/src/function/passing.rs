@@ -72,9 +72,11 @@ impl Function<'_, '_, '_> {
                     let pointee = self.types.pointee(local.ty);
                     parameters.push(format!("ptr noalias readonly{pointee} {argument}"));
                     self.passing[index] = if changed[index] {
+                        // `%copied`, not `%c`: blocks are labelled `c0`, `c1`, ... and share
+                        // the namespace (roadmap 1.9.1033, issues #1428 and #1313).
                         let _ = writeln!(entry, "  {slot} = alloca {ty}");
-                        let _ = writeln!(entry, "  %c{index} = load {ty}, ptr {argument}");
-                        let _ = writeln!(entry, "  store {ty} %c{index}, ptr {slot}");
+                        let _ = writeln!(entry, "  %copied{index} = load {ty}, ptr {argument}");
+                        let _ = writeln!(entry, "  store {ty} %copied{index}, ptr {slot}");
                         stored.push((slot.clone(), local.ty));
                         Passing::Copied
                     } else {
