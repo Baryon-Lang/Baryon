@@ -212,8 +212,15 @@ impl<'db> Builder<'db> {
         if !self.is_float(ty) && !self.is_integer(ty) {
             return self.unsupported(node, "`round` with digits of this type");
         }
-        let number = self.operand_as(value, through);
-        let digits = self.operand_as(digits, int);
+        // The two are computed in the order written, which keywords may reverse:
+        // `round(ndigits=f(), number=g())` calls `f` first (roadmap 1.9.1156).
+        let (number, digits) = if self.tree.span(digits).start() < self.tree.span(value).start() {
+            let digits = self.operand_as(digits, int);
+            (self.operand_as(value, through), digits)
+        } else {
+            let number = self.operand_as(value, through);
+            (number, self.operand_as(digits, int))
+        };
         let rounded = self.temporary(through, node);
         self.then(node, |next| TerminatorKind::Call {
             callee: Callee::Builtin(Builtin::RoundDigits),

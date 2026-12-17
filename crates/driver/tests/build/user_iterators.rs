@@ -5,6 +5,8 @@
 //! `managers` sites run the same paths under Valgrind for every kind of value.
 
 use super::examples::prints;
+use super::{BARYON, build_runtime, package, stderr};
+use std::process::Command;
 
 /// An iterator over a temporary and over a variable, a `break` and a second loop that goes on
 /// where it stopped, a `return` from inside the loop, tuple targets and an error other than
@@ -132,4 +134,105 @@ y 2
 ",
     )
     .unwrap();
+}
+
+/// A loop target that can raise, `for xs[index()] in it:` or a tuple target holding one, drops
+/// what `__next__` gave and the targets have not taken when its index raises (roadmap 1.9.855,
+/// Neon's issue #1308): before, the string or the tuple's last two strings leaked on each
+/// raised pass. A pass whose target does not raise moves each part into its target, freed once.
+#[test]
+fn a_raising_loop_target_drops_what_next_gave() {
+    let program = "\
+class Boom(Exception):
+    pass
+
+
+class Triples(Struct):
+    left: int
+
+    def __iter__(self: Owned[Self]) -> Triples:
+        return self
+
+    def __next__(self: InOut[Self]) -> Raises[tuple[str, str, str], StopIteration]:
+        if self.left == 0:
+            raise StopIteration()
+        self.left -= 1
+        return (f\"a{self.left}\", f\"mid{self.left}\", f\"tail{self.left}\")
+
+
+class Words(Struct):
+    left: int
+
+    def __iter__(self: Owned[Self]) -> Words:
+        return self
+
+    def __next__(self: InOut[Self]) -> Raises[str, StopIteration]:
+        if self.left == 0:
+            raise StopIteration()
+        self.left -= 1
+        return f\"word{self.left}\"
+
+
+def index(n: int) -> Raises[int, Boom]:
+    if n > 5:
+        raise Boom()
+    return n
+
+
+def main():
+    xs = [f\"init{0}\", f\"init{1}\"]
+    try:
+        for a, xs[index(1)], c in Triples(left=2):
+            print(a, xs[1], c)
+        for xs[index(0)] in Words(left=2):
+            print(xs[0])
+    except Boom:
+        print(\"not raised\")
+    try:
+        for xs[index(9)] in Words(left=1):
+            pass
+    except Boom:
+        print(\"caught one\")
+    try:
+        for a, xs[index(9)], c in Triples(left=1):
+            print(a, c)
+    except Boom:
+        print(\"caught three\")
+    print(xs)
+";
+    build_runtime();
+    let directory = package("user_iterator_raising_targets", &[("main.byn", program)]).unwrap();
+    let valgrind = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    for mode in [&[][..], &["--release"][..]] {
+        let executable = directory.join("program");
+        let output = Command::new(BARYON)
+            .arg("build")
+            .args(mode)
+            .arg(directory.join("package"))
+            .arg(&executable)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", stderr(&output));
+        let ran = if valgrind {
+            Command::new("valgrind")
+                .args(["--quiet", "--error-exitcode=99", "--leak-check=full"])
+                .args(["--errors-for-leak-kinds=definite"])
+                .arg(&executable)
+                .output()
+                .unwrap()
+        } else {
+            Command::new(&executable).output().unwrap()
+        };
+        assert_eq!(stderr(&ran), "", "{mode:?}");
+        assert_eq!(ran.status.code(), Some(0), "{mode:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stdout),
+            "a1 mid1 tail1\na0 mid0 tail0\nword1\nword0\ncaught one\ncaught three\n\
+             ['word0', 'mid0']\n",
+            "{mode:?}"
+        );
+    }
 }

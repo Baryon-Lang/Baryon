@@ -84,7 +84,10 @@ Python: `round(2.5)` is `2`. `round(x, digits)` keeps `x`'s type and gives the m
 `10 ** -digits` nearest `x`, also with ties to even; a negative `digits` rounds to tens, hundreds
 and so on. A float rounds its exact binary value, as Python does, not the shorter text `print`
 shows: `2.675` is stored a little below 2.675, so `round(2.675, 2)` is `2.67`, while `0.125` is
-exact and rounds to the even `0.12`. An integer with zero or more digits is itself.
+exact and rounds to the even `0.12`. An integer with zero or more digits is itself. Python's
+keywords work too, `round(number=x, ndigits=2)` in either order (roadmap 1.9.1156); a keyword a
+built-in has no parameter for, such as `float(x=1.0)`, whose argument Python takes only by
+position, is an error.
 
 ```python
 def main():
@@ -152,7 +155,7 @@ source drives through it, and the power it draws.
 | `z.real`, `z.imag` | The part, a float of the parts' width: `f64` for a `complex128` |
 | `z.conjugate()` | The same number with its imaginary part negated |
 | `abs(z)` | The modulus, `math.hypot(z.real, z.imag)`, a float |
-| `complex(re, im)`, `complex64(re, im)` | A complex number of that type from two real numbers, each converted to the parts' type |
+| `complex(re, im)`, `complex64(re, im)` | A complex number of that type from two real numbers, each converted to the parts' type; Python's keywords work too, `complex(real=re, imag=im)` in either order, the parts computed in the order written (roadmap 1.9.1156) |
 | `complex(x)` | `x` as a complex number with imaginary part `0.0`, as for any [conversion](#conversions) |
 
 A real number mixes with a complex number by [rule 3](#number-mixing): `2 * z` converts `2` to

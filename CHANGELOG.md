@@ -59,6 +59,25 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
   analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
   3.20.7).
+- Fixed: `complex(imag=2.0, real=1.0)` built `2+1j`: the keywords of `complex(...)` and
+  `round(...)` now take their parameters' places, computed in the order written, and a keyword
+  a built-in has no parameter for, such as `float(x=1.0)`, is an error (roadmap 1.9.1156).
+- Fixed: a damaged Parquet file whose metadata gives a length near the largest integer
+  overflowed the reader's cursor, panicking in a debug build and read as a frame in a release
+  build; it now raises `ValueError` (roadmap 1.9.1155). A map of `bool` keys and values in the
+  metadata no longer makes the reader loop without reading (roadmap 1.9.1157).
+- Fixed: `with ... as self:` inside `__del__` compiled and recursed until the stack
+  overflowed; it is now the same compile error as assigning `self` there (roadmap 1.9.1056).
+  A `__del__` whose parameter has another name, `def __del__(me: InOut[Self])`, is now an
+  error too, so `me = ...` cannot slip past that check (roadmap 1.9.1159).
+- Fixed: an HDF5 attribute too large for its object header, such as `f.attrs["big"] =
+  Array.zeros(8192)`, was written with its size cut short, and the file no longer read; it now
+  raises `ValueError` with h5py's message and leaves the file as it was (roadmap 1.9.1160).
+- Fixed: a `for` loop over a class's iterator leaked the value `__next__` gave, or the parts of
+  it not yet assigned, when its target raised, as `for xs[index()] in it:` (roadmap 1.9.855).
+- Fixed: a `match` capture of a variable a `prange` body shares passed the check and stopped
+  the build with a compiler bug; the capture now borrows the variable, so it cannot be moved
+  (roadmap 1.9.1153).
 - Fixed: a function generic in `S: VectorSpace` that indexed a state held in a `T | None`, a
   struct's field or a `dict` entry, `opt[0]` after `if opt is not None:`, stopped the build
   in clang at a `Fixed` state. Such a state is now read at its instance's type (roadmap
