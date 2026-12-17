@@ -108,10 +108,15 @@ impl<'db> Body<'db> {
                 );
             }
         }
+        // The keywords are recorded too, so lowering computes every argument in the order it
+        // is written before it reads them by name (roadmap 1.9.1175, Neon's issue #1606).
         let call = Call {
             callee: Callee::Builtin("DataFrame.read_csv".to_owned()),
             type_arguments: Vec::new(),
-            arguments: vec![Some(Key(path))],
+            arguments: std::iter::once(path)
+                .chain(arguments.keywords.iter().map(|&(_, value)| value))
+                .map(|node| Some(Key(node)))
+                .collect(),
         };
         self.typed.calls.insert(Key(node), call);
         self.raises_library_errors(node, frame, &["OSError", "ValueError"])

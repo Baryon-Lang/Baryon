@@ -9,12 +9,13 @@
 //! one read later raised, the handler of that error saw the variable alive, as the checker
 //! does, and freed it a second time (roadmap 1.9.1135 to 1.9.1145).
 //!
-//! So before a built-in's call is lowered, every part of its arguments that runs code, a call
-//! or an element or slice that calls one, is computed first, in source order: an element or
-//! field into the place it names, anything else into a temporary. The lowering then reads
-//! those parts as it would read any expression, and finds them computed. A part that runs no
-//! code, a variable or a constant, moves where the built-in uses it, later than its place in
-//! the source, which is safe: the checker takes it as moved from where it is written.
+//! So before a built-in's call is lowered, every part of its arguments that runs code, a call, a
+//! struct's operator or a library's subscript (each of which calls a function), or an element or
+//! slice that calls one, is computed first, in source order: an element or field into the place it
+//! names, anything else into a temporary. The lowering then reads those parts as it would read any
+//! expression, and finds them computed. A part that runs no code, a variable or a constant, moves
+//! where the built-in uses it, later than its place in the source, which is safe: the checker takes
+//! it as moved from where it is written.
 //!
 //! Displays, arithmetic and element-wise calls are not computed whole: built-ins read into
 //! them, `DataFrame({"a": f()})` takes the dictionary's entries one by one and `sqrt(a + g())`
@@ -162,6 +163,14 @@ impl<'db> Builder<'db> {
         match self.tree.kind(node) {
             SyntaxKind::Lambda | SyntaxKind::Generator => {}
             _ if !self.runs_code(node) => {}
+            _ if self.is_hidden_call(node) => parts.push(node),
+            // A field of a library's subscript, `f["x"].attrs`, is read where it is used, as
+            // a library's handle has no value of its own: only the subscript runs early.
+            SyntaxKind::Attribute if self.reads_hidden_call(node) => {
+                for child in self.tree.children(node) {
+                    self.code_parts(child, parts);
+                }
+            }
             SyntaxKind::Compare if self.tree.children(node).count() > 2 => parts.push(node),
             SyntaxKind::List
             | SyntaxKind::Tuple
@@ -190,13 +199,32 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether computing `node` runs code: it holds a call, outside a lambda or a generator,
-    /// whose code runs later.
+    /// whose code runs later, or a [hidden call](Self::is_hidden_call).
     fn runs_code(&self, node: NodeId) -> bool {
         match self.tree.kind(node) {
             SyntaxKind::Lambda | SyntaxKind::Generator => false,
             SyntaxKind::Call => true,
+            _ if self.is_hidden_call(node) => true,
             _ => self.tree.children(node).any(|child| self.runs_code(child)),
         }
+    }
+
+    /// Whether `node` calls a function though it is not written as a call, so it is computed
+    /// whole, in its place: a struct's operator or property read, which calls the struct's
+    /// method (roadmap 1.9.1177, Neon's issue #1610), and a read through a library's subscript,
+    /// `f["name"]` on an HDF5 file, `hdr["KEY"]` on a FITS header or `ds.variables["v"]`, which
+    /// calls the library and may raise (roadmap 1.9.1178, Neon's issue #1612).
+    fn is_hidden_call(&self, node: NodeId) -> bool {
+        self.is_struct_operator(node) || self.is_library_access(node)
+    }
+
+    /// Whether the field read `node` reads a field of a [hidden call](Self::is_hidden_call)'s
+    /// result, such as `f["x"].attrs`.
+    fn reads_hidden_call(&self, node: NodeId) -> bool {
+        self.tree
+            .children(node)
+            .next()
+            .is_some_and(|object| self.is_hidden_call(object))
     }
 
     /// Computes the part `node` now and records where it is: an element, field or view by its
