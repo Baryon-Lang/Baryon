@@ -94,22 +94,19 @@ pub unsafe extern "C" fn baryon_rt_array_load(
     let path = unsafe { text(path, length) };
     // SAFETY: and `descr_length` at `descr`.
     let descr = unsafe { text(descr, descr_length) };
+    // SAFETY: the caller guarantees a readable layout at `element`.
+    let size = unsafe { (*element).size };
     let header = npy::read_header(path).and_then(|header| {
         npy::check(&header, descr, rank)
-            .map(|()| header)
+            .and_then(|()| npy::element_count(&header.shape, size))
+            .map(|count| (header, count))
             .map_err(|message| OsFailure::new(ErrorKind::InvalidData, message, path))
     });
-    let header = match header {
+    let (header, count) = match header {
         Ok(header) => header,
         // SAFETY: the caller guarantees `error` is writable.
         Err(failure) => return unsafe { finish(Err::<(), _>(failure), |()| {}, error) },
     };
-    let count = header
-        .shape
-        .iter()
-        .try_fold(1_usize, |count, &length| count.checked_mul(length))
-        .and_then(|count| i64::try_from(count).ok())
-        .unwrap_or(i64::MAX);
     let offset = i64::try_from(header.offset).unwrap_or(i64::MAX);
     // SAFETY: the caller's promise about `element`, passed on.
     let (result, data) = unsafe { read_elements(path, element, count, offset) };

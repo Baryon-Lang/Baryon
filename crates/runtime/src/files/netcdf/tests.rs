@@ -164,7 +164,12 @@ fn a_type_that_cannot_hold_the_values_is_refused() {
 fn files_that_are_not_classic_netcdf_are_refused() {
     let mut streaming = CLASSIC.to_vec();
     streaming[4..8].copy_from_slice(&[0xFF; 4]);
-    let cases: [(&str, &[u8], &str); 5] = [
+    // Neon's 28-byte file, whose first dimension's name is a billion bytes long: the reader
+    // asked for a gigabyte before it found the file's end (roadmap 1.9.1075, issue #1478).
+    let mut named = b"CDF\x01\0\0\0\0\0\0\0\x0a\0\0\0\x01".to_vec();
+    named.extend(1_000_000_000_u32.to_be_bytes());
+    named.extend(b"badname\0");
+    let cases: [(&str, &[u8], &str); 6] = [
         (
             "text",
             &b"hello"[..],
@@ -183,6 +188,11 @@ fn files_that_are_not_classic_netcdf_are_refused() {
         (
             "short",
             &CLASSIC[..100],
+            "the file ends inside a NetCDF header",
+        ),
+        (
+            "long-name",
+            &named[..],
             "the file ends inside a NetCDF header",
         ),
         (

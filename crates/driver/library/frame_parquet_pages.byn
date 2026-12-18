@@ -15,7 +15,7 @@ with a Thrift header that says what it is and how many bytes follow:
   version 2 keeps the levels outside and says how many bytes they take.
 
 Levels and dictionary positions are in Parquet's hybrid of runs and bit-packed groups, which
-`_hybrid` decodes. The delta encodings and the split byte streams are decoded by
+`parquet_hybrid` of `<std>/frame_parquet_delta.byn` decodes. The delta encodings and the split byte streams are decoded by
 `<std>/frame_parquet_delta.byn`. Values written plainly are their bytes, lowest first: 4 for
 `INT32` and `FLOAT`, 8 for `INT64` and `DOUBLE`, a bit for a `BOOLEAN`, and a length in 4
 bytes and then the bytes for a `BYTE_ARRAY`.
@@ -33,8 +33,10 @@ from frame_parquet import parquet_load, thrift_field, thrift_skip, thrift_zigzag
 from frame_parquet_delta import (
     parquet_copy,
     parquet_delta,
+    parquet_counts_agree,
     parquet_delta_text,
     parquet_fixed,
+    parquet_hybrid,
     parquet_ones,
     parquet_reserve,
     parquet_width,
@@ -58,76 +60,6 @@ class Column(Struct):
     ends: Array[i64, 1]
     valid: Array[u8, 1]
     present: int
-
-
-def _hybrid(
-    data: Array[u8, 1], start: int, end: int, width: int, out: InOut[Array[i32, 1]]
-) -> bool:
-    """Decodes `len(out)` numbers of `width` bits each from the bytes of `data` from `start`
-    to `end`, in Parquet's mix of runs of one value and groups of eight packed values.
-    False when the bytes end before the numbers do."""
-    count = len(out)
-    at = start
-    done = 0
-    mask = (1 << width) - 1
-    while done < count:
-        head = 0
-        shift = 0
-        while True:
-            if at >= end or shift > 28:
-                return False
-            byte = int(data[at])
-            at += 1
-            head = head | ((byte & 127) << shift)
-            if byte < 128:
-                break
-            shift += 7
-        if head & 1 == 1:
-            packed = (head >> 1) * 8
-            take = min(packed, count - done)
-            if width == 1:
-                for k in range(take):
-                    spot = at + (k >> 3)
-                    if spot >= end:
-                        return False
-                    out[done + k] = i32((int(data[spot]) >> (k & 7)) & 1)
-            else:
-                # A value of up to 25 bits lies in four bytes from the one it starts in, so
-                # it is read from them at once wherever four are left before `end`.
-                fast = 0
-                if width >= 2 and width <= 25:
-                    fast = max(0, min(take, ((end - at - 3) * 8) // width))
-                for k in range(fast):
-                    low = k * width
-                    spot = at + (low >> 3)
-                    four = int(data[spot]) | (int(data[spot + 1]) << 8)
-                    four = four | (int(data[spot + 2]) << 16) | (int(data[spot + 3]) << 24)
-                    out[done + k] = i32((four >> (low & 7)) & mask)
-                for k in range(fast, take):
-                    low = k * width
-                    spot = at + (low >> 3)
-                    shift = low & 7
-                    value = 0
-                    for part in range((shift + width + 7) >> 3):
-                        if spot + part >= end:
-                            return False
-                        value = value | (int(data[spot + part]) << (8 * part))
-                    out[done + k] = i32((value >> shift) & mask)
-            at += (packed * width + 7) >> 3
-            done += take
-        else:
-            run = head >> 1
-            value = 0
-            for part in range((width + 7) >> 3):
-                if at >= end:
-                    return False
-                value = value | (int(data[at]) << (8 * part))
-                at += 1
-            take = min(run, count - done)
-            for k in range(take):
-                out[done + k] = i32(value & mask)
-            done += take
-    return True
 
 
 def _inflate(
@@ -186,7 +118,7 @@ def _present(
     `start` to `end`, sets the bit in `valid` of each row from `row` whose value is there,
     and gives how many are, or -1 when the bytes end before the levels do.
 
-    The levels are one bit each in Parquet's mix of runs and packed groups, as `_hybrid`
+    The levels are one bit each in Parquet's mix of runs and packed groups, as `parquet_hybrid`
     reads. They go straight into the bitmap: a run of ones through `_mark_run`, and packed
     bits a byte at a time when the row they start at is a multiple of 8, which it is unless
     a page before held a number of rows that is not, since both keep the lowest bit first.
@@ -310,13 +242,15 @@ def parquet_column(
     width = parquet_width(physical, plan[6 + 4 * column])
     if width < 0:
         raise ValueError(f"{path}: the column '{name}' is of a type that is not read yet")
+    damaged = f"{path}: the pages of the column '{name}' are damaged"
+    if not parquet_counts_agree(plan, column, width):
+        raise ValueError(damaged)
     valid = Array.zeros((rows + 7) // 8, u8)
     raw = Array.zeros(rows * width, u8)
     ends = Array.zeros(rows + 1 if width == 0 else 0, i64)
     present = 0
     used = 0
     row = 0
-    damaged = f"{path}: the pages of the column '{name}' are damaged"
     for group in range(plan[1]):
         base = 3 + 4 * columns + 5 * (columns * group + column)
         codec = plan[base]
@@ -347,9 +281,11 @@ def parquet_column(
                 encoding = 8 if kind != 2 else 0
             if kind == 2:
                 page = _inflate(data[body:at], codec, size, path)
-                if encoding != 0:
-                    raise ValueError(damaged)
                 entries = values
+                # Each entry takes four bytes or more, so a page holds that many at most
+                # (roadmap 1.9.907, Neon's issue #1251).
+                if encoding != 0 or entries > len(page) // (width if width > 0 else 4):
+                    raise ValueError(damaged)
                 if width == 0:
                     table = Array.zeros(len(page), u8)
                     table_ends = Array.zeros(entries + 1, i64)
@@ -367,7 +303,7 @@ def parquet_column(
                         kept += length
                         table_ends[entry + 1] = kept
                 else:
-                    if entries * width > len(page) or physical == 0:
+                    if physical == 0:
                         raise ValueError(damaged)
                     table = page.copy()
                 continue
@@ -436,7 +372,7 @@ def parquet_column(
                 used += there * width
             elif encoding == 3 and physical == 0:
                 bits = Array.zeros(there, i32)
-                if spot + 4 > stop or not _hybrid(page, spot + 4, stop, 1, bits):
+                if spot + 4 > stop or not parquet_hybrid(page, spot + 4, stop, 1, bits):
                     raise ValueError(damaged)
                 for k in range(there):
                     raw[used + k] = u8(bits[k])
@@ -446,7 +382,7 @@ def parquet_column(
                 if there > 0:
                     if spot >= stop or int(page[spot]) > 32:
                         raise ValueError(damaged)
-                    if not _hybrid(page, spot + 1, stop, int(page[spot]), picks):
+                    if not parquet_hybrid(page, spot + 1, stop, int(page[spot]), picks):
                         raise ValueError(damaged)
                 if width != 0:
                     for k in range(there):

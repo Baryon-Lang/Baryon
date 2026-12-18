@@ -188,3 +188,23 @@ fn a_count_past_an_arrays_length_is_refused() {
     // Three of them, 2^48 values, can be counted; reading them is a matter of memory.
     assert!(select("v", &[], (&names[..3], &[65536; 3]), false, None).is_ok());
 }
+
+#[test]
+fn a_read_that_picks_nothing_lists_no_position() {
+    // `v[:]` of a variable of shape (0, 2 * 10**9) listed two billion positions along its
+    // second axis before it read no value (roadmap 1.9.906, Neon's issue #1250). A write lists
+    // its positions still, since a write of no values may add records.
+    let lengths = [0, 2_000_000_000];
+    let read = select("v", &[], (&["t", "x"], &lengths), true, None).unwrap();
+    assert_eq!(read.shape(), [0, 2_000_000_000]);
+    assert_eq!(read.count(), 0);
+    assert!(read.axes.iter().all(|axis| axis.positions.is_empty()));
+    let picked = select(
+        "v",
+        &[slice(Some(1), Some(3), None)],
+        (&NAMES, &[4, 0]),
+        false,
+        None,
+    );
+    assert_eq!(picked.unwrap().shape(), [2, 0]);
+}

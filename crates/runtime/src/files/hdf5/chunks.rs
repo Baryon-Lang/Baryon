@@ -7,7 +7,7 @@
 //! a version 2 B-tree when several can. An array lists the chunks in order: the dimension that
 //! can grow slowest, then the others in the dataset's order.
 
-use super::cursor::{Cursor, Failure, Source, UNDEFINED, checked};
+use super::cursor::{Cursor, Failure, Source, UNDEFINED, Visited, checked};
 use super::groups::node;
 use super::{Chunk, Index, btree2};
 
@@ -95,7 +95,13 @@ pub(super) fn chunks(
     match *index {
         Index::Tree(address) => {
             let mut found = Vec::new();
-            tree(source, address, grid, &mut found, 0)?;
+            tree(
+                source,
+                address,
+                grid,
+                &mut found,
+                (0, &mut Visited::default()),
+            )?;
             Ok(found)
         }
         Index::Single { address, filtered } => {
@@ -160,20 +166,22 @@ pub(super) fn chunks(
     }
 }
 
-/// Adds the chunks under the version 1 B-tree node at `address` to `found`.
+/// Adds the chunks under the version 1 B-tree node at `address` to `found`. `visited` holds
+/// the nodes read so far, each of which may be read once.
 fn tree(
     source: &mut Source,
     address: u64,
     grid: &Grid,
     found: &mut Vec<Chunk>,
-    depth: usize,
+    (depth, visited): (usize, &mut Visited),
 ) -> Result<(), Failure> {
+    visited.first(address, "B-tree node")?;
     let rank = grid.shape.len();
     let key = 8 + 8 * (rank as u64 + 1);
     let (level, children) = node(source, address, key, depth)?;
     for child in children {
         if level > 0 {
-            tree(source, child.address, grid, found, depth + 1)?;
+            tree(source, child.address, grid, found, (depth + 1, visited))?;
             continue;
         }
         let mut cursor = Cursor::plain(&child.key);

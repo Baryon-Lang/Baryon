@@ -7,6 +7,8 @@ use super::*;
 use crate::files::fits::Pixel;
 use crate::files::netcdf::{Item, SubscriptFailure};
 
+mod loops;
+
 /// The path of the fixture `name`.
 fn fixture(name: &str) -> String {
     format!(
@@ -447,5 +449,45 @@ fn a_version_two_header_whose_size_wraps_is_refused() {
         let failure = read_file(path.to_str().unwrap()).unwrap_err();
         std::fs::remove_file(&path).unwrap();
         assert_eq!(failure.kind, ErrorKind::InvalidData, "{}", failure.strerror);
+    }
+}
+
+#[test]
+fn a_compact_dataset_shorter_than_its_shape_is_refused() {
+    // `compact` of `earliest.h5` keeps its four `i2`s, 1 to 4, in its header, after a
+    // dataspace of length 4, largest length 4. Lengths of 5 ask for 10 bytes of the 8 there:
+    // the two missing read as zeros, and a length of 10**11 asked for 800 GB (roadmap 1.9.869,
+    // Neon's issue #1322).
+    let fixture = std::fs::read(fixture("earliest.h5")).unwrap();
+    let values: Vec<u8> = [1_i16, 2, 3, 4]
+        .iter()
+        .flat_map(|n| n.to_le_bytes())
+        .collect();
+    let stored = fixture
+        .windows(8)
+        .position(|window| window == values)
+        .unwrap();
+    let lengths: Vec<u8> = [4_u64, 4].iter().flat_map(|n| n.to_le_bytes()).collect();
+    let at = fixture[..stored]
+        .windows(16)
+        .rposition(|window| window == lengths)
+        .unwrap();
+    for length in [5_u64, 100_000_000_000] {
+        let mut bytes = fixture.clone();
+        bytes[at..at + 8].copy_from_slice(&length.to_le_bytes());
+        bytes[at + 8..at + 16].copy_from_slice(&length.to_le_bytes());
+        let path = std::env::temp_dir().join(format!(
+            "baryon-hdf5-compact-{length}-{}.h5",
+            std::process::id()
+        ));
+        std::fs::write(&path, bytes).unwrap();
+        let failure = read_file(path.to_str().unwrap()).unwrap_err();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(failure.kind, ErrorKind::InvalidData);
+        assert_eq!(
+            failure.strerror,
+            "the dataset needs more bytes than its header holds for it, so the file is damaged, \
+             in the HDF5 object /compact"
+        );
     }
 }

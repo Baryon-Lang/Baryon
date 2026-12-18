@@ -12,6 +12,14 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: damaged or hostile files hung or ended the program instead of raising an error: HDF5
+  headers and B-trees that loop or share nodes, an HDF5 compact dataset shorter than its
+  shape, FITS images larger than their file, NetCDF headers and records that claim gigabytes,
+  Parquet footers and dictionary pages that cannot be true, Zstandard sequences past their bit
+  stream, and `.npy` headers with a shape `NumPy` refuses or a type that starts with a letter
+  of two bytes; each now raises `OSError` or `ValueError` (roadmap 1.9.997, 1.9.998, 1.9.919,
+  1.9.869, 1.9.999, 1.9.906, 1.9.868, 1.9.1074, 1.9.1075, 1.9.907, 1.9.920, 1.9.936,
+  1.9.986, 1.9.863).
 - Fixed: a value returned from inside a `with` block, or a nested list stored into a mask or
   position selection, leaked what it held when building it raised part way (roadmap 1.9.1001,
   1.9.1073).

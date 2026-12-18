@@ -1,7 +1,9 @@
 //! `read_parquet` of a file whose metadata cannot be true, built and run: the counts its row
 //! groups give must add up to the file's own count without overflowing (roadmap 1.9.1061), and
 //! a length near the largest integer must not overflow the reader's cursor (roadmap 1.9.1155),
-//! and a map of booleans must move it (roadmap 1.9.1157).
+//! a map of booleans must move it (roadmap 1.9.1157), the footer's rows must be the values the
+//! row groups hold before memory is asked for them (roadmap 1.9.907), and a dictionary
+//! position of 32 bits must not panic (roadmap 1.9.920).
 
 use super::package;
 use std::fs;
@@ -28,6 +30,25 @@ ffff7f004300000050415231";
 /// Neon's issue #1581.
 const BOOLEAN_MAP: &str = "504152311b808080808080800211000b00000050415231";
 
+/// An 87-byte file whose footer says 2^61 rows of an `i64` column over a row group of none,
+/// from Neon's issue #1251.
+const HUGE_ROWS: &str = "\
+504152311502192c4806736368656d61150200150425001801780016808080808080808040191c191c26081c\
+15041915001918017815001600160016002600000016001680808080808080804000004b00000050415231";
+
+/// A 113-byte file of one `i32` row whose dictionary page is 42 and whose data page picks
+/// position 2^31 in 32 bits, from Neon's issue #1265.
+const HIGH_POSITION: &str = "\
+504152311504150815084c1502150000002a0000001500150c150c2c15021510150015000000200200000080\
+1504192c4806736368656d6115020015022500180178001602191c191c26081c191801781502191500150016\
+0216501650262a260800001650160200003d00000050415231";
+
+/// What a program prints for a file whose metadata cannot be true.
+const METADATA: &str = "damaged.parquet: the metadata of the file is damaged\n";
+
+/// What a program prints for a file whose pages cannot be true.
+const PAGES: &str = "damaged.parquet: the pages of the column 'x' are damaged\n";
+
 /// The bytes a string of hexadecimal digits stands for.
 fn bytes(hexadecimal: &str) -> Vec<u8> {
     (0..hexadecimal.len())
@@ -41,7 +62,12 @@ fn bytes(hexadecimal: &str) -> Vec<u8> {
 /// release one, wrapped to the file's count and read the file as if it were whole.
 #[test]
 fn row_group_counts_that_overflow_are_damage() {
-    reads_as_damaged("frame_parquet_wrapped_rows", WRAPPED_ROWS).unwrap();
+    reads_as_damaged(
+        "frame_parquet_wrapped_rows",
+        WRAPPED_ROWS,
+        ("i64", METADATA),
+    )
+    .unwrap();
 }
 
 /// A text length near the largest integer in the metadata is a damaged file (Neon's issue
@@ -49,7 +75,7 @@ fn row_group_counts_that_overflow_are_damage() {
 /// release one, wrapped the cursor below zero, so the file was read as a frame.
 #[test]
 fn a_huge_length_in_the_metadata_is_damage() {
-    reads_as_damaged("frame_parquet_huge_length", HUGE_LENGTH).unwrap();
+    reads_as_damaged("frame_parquet_huge_length", HUGE_LENGTH, ("i64", METADATA)).unwrap();
 }
 
 /// A map whose keys and values are `bool`s moves the cursor a byte for each, so a map that
@@ -57,19 +83,39 @@ fn a_huge_length_in_the_metadata_is_damage() {
 /// skipping such a map never moved the cursor and looped 2^50 times.
 #[test]
 fn a_map_of_booleans_moves_past_its_items() {
-    reads_as_damaged("frame_parquet_boolean_map", BOOLEAN_MAP).unwrap();
+    reads_as_damaged("frame_parquet_boolean_map", BOOLEAN_MAP, ("i64", METADATA)).unwrap();
 }
 
-/// Builds a program that reads the Parquet file `hexadecimal` stands for, in a debug and a
-/// release build, and checks each prints that its metadata is damaged.
+/// A footer that counts more rows than the row groups hold is damage, found before memory for
+/// the rows is asked for (Neon's issue #1251): 2^61 rows asked for 2^58 bytes and ended the
+/// program.
+#[test]
+fn rows_the_row_groups_do_not_hold_are_damage() {
+    reads_as_damaged("frame_parquet_huge_rows", HUGE_ROWS, ("i64", PAGES)).unwrap();
+}
+
+/// A dictionary position of 32 bits with its highest bit set is no position, so the page is
+/// damaged (Neon's issue #1265): it panicked as a number that does not fit in `i32`.
+#[test]
+fn a_dictionary_position_past_i32_is_damage() {
+    reads_as_damaged("frame_parquet_high_position", HIGH_POSITION, ("i32", PAGES)).unwrap();
+}
+
+/// Builds a program that reads the Parquet file `hexadecimal` stands for as a frame of one
+/// field `x` of the type `field`, in a debug and a release build, and checks each prints
+/// `printed`.
 ///
 /// # Errors
 ///
 /// Returns the error of writing the package or the file, or of starting a build or a run.
-fn reads_as_damaged(name: &str, hexadecimal: &str) -> std::io::Result<()> {
+fn reads_as_damaged(
+    name: &str,
+    hexadecimal: &str,
+    (field, printed): (&str, &str),
+) -> std::io::Result<()> {
     let program = r#"
 class R(Struct):
-    x: i64
+    x: FIELD
 
 
 def main() -> None:
@@ -80,9 +126,10 @@ def main() -> None:
         print(error.message)
     except OSError as error:
         print(error)
-"#;
+"#
+    .replace("FIELD", field);
     super::build_runtime();
-    let directory = package(name, &[("main.byn", program)])?;
+    let directory = package(name, &[("main.byn", &program)])?;
     fs::write(directory.join("damaged.parquet"), bytes(hexadecimal))?;
     for mode in [&[][..], &["--release"][..]] {
         let executable = directory.join("program");
@@ -97,11 +144,7 @@ def main() -> None:
             .current_dir(&*directory)
             .output()?;
         assert_eq!(String::from_utf8_lossy(&ran.stderr), "", "{mode:?}");
-        assert_eq!(
-            String::from_utf8_lossy(&ran.stdout),
-            "damaged.parquet: the metadata of the file is damaged\n",
-            "{mode:?}"
-        );
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), printed, "{mode:?}");
     }
     Ok(())
 }

@@ -228,8 +228,33 @@ pub(crate) fn check(header: &Header, descr: &str, rank: usize) -> Result<(), Str
 }
 
 /// Whether `descr` names a one-byte type, such as `|u1` or `|b1`, whose byte order is moot.
+/// Its first byte is looked at as a byte: a `descr` of three bytes starting with `é` cut that
+/// letter in two and panicked (roadmap 1.9.863, Neon's issue #1316).
 fn one_byte(descr: &str) -> bool {
-    descr.len() == 3 && matches!(&descr[..1], "|" | "<" | "=") && descr.ends_with('1')
+    descr.len() == 3
+        && matches!(descr.as_bytes().first(), Some(b'|' | b'<' | b'='))
+        && descr.ends_with('1')
+}
+
+/// The number of elements of `shape`, each `size` bytes, after checking that the array fits
+/// memory as `NumPy` checks it: the lengths other than 0, times the element's size, fit in an
+/// `i64`. A shape of `(0, 2**32, 2**32)` is refused as `NumPy` refuses it, and one of
+/// `(2**32, 2**32, 0)` too, where before it asked to read `i64::MAX` elements (roadmap 1.9.986,
+/// Neon's issue #1236). The error is the message of the `INVALID_DATA` failure.
+pub(crate) fn element_count(shape: &[usize], size: usize) -> Result<i64, String> {
+    let fits = shape
+        .iter()
+        .filter(|&&length| length != 0)
+        .try_fold(size.max(1), |bytes, &length| bytes.checked_mul(length))
+        .is_some_and(|bytes| i64::try_from(bytes).is_ok());
+    if !fits {
+        return Err(
+            "the .npy file holds an array larger than memory can hold, as NumPy refuses it"
+                .to_owned(),
+        );
+    }
+    let count: usize = shape.iter().product();
+    Ok(i64::try_from(count).unwrap_or(i64::MAX))
 }
 
 #[cfg(test)]
