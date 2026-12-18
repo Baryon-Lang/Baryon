@@ -296,7 +296,8 @@ the same `f32`, so `f32(0.1)` prints `0.1`. When two strings of that length both
 one nearer the value wins, and a value halfway between them takes the even last digit, as in
 Python and NumPy: `f32(45635.3125)` prints `45635.312`. As NumPy prints a `float32`, an `f32`
 takes an exponent from `1e6` up, not `1e16`, so `f32(-2147483648)` prints `-2.1474836e+09`
-rather than digits it does not hold, and below `1e-4`. A `bool` prints `True` or `False`.
+rather than digits it does not hold, and below `1e-4`. An f-string with no presentation letter,
+`f"{x}"` or `f"{x:>14}"`, writes an `f32` the same way. A `bool` prints `True` or `False`.
 
 ```python
 def main():

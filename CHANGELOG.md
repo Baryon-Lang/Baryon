@@ -20,6 +20,13 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   call's arguments, so a default that moves a field of a narrowed variable the key reads,
   `d.get(n.tag, n.name)`, is a compile error; it freed the value before the lookup read the key
   (roadmap 1.9.1181).
+- Fixed: an HDF5 file whose version 2 object header gives a size near the largest address
+  stopped the program with SIGABRT, even inside `try ... except OSError`; it now raises
+  `OSError`, as other damaged files do (roadmap 1.9.1186).
+- Fixed: an `f32` in an f-string with no presentation letter, `f"{x}"` or `f"{x:>14}"`, and
+  each part of a `complex64` in `print` or an f-string, were placed by the `f64` rule, so
+  `f32(2147483648.0)` wrote `2147483600.0`, with digits the value does not hold; they are now
+  placed as `print` places an `f32`, `2.1474836e+09` (roadmap 1.9.477).
 - Fixed: a store into an array slice or row, `a[start():stop()] = value()`, computed its bounds
   before its value; the value now comes first, as Python computes it (roadmap 1.9.468).
 - Fixed: a `for` target in a `prange` body that writes an element of a shared array, `for

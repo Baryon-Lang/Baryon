@@ -415,3 +415,37 @@ fn a_paged_fixed_array_of_chunks_is_read() {
     assert_eq!(gaps[2097..], [-1.0, 8.0, 9.0]);
     assert_eq!(gaps.iter().filter(|&&value| value < 0.0).count(), 2095);
 }
+
+#[test]
+fn a_version_two_header_whose_size_wraps_is_refused() {
+    // Neon's 78-byte file (roadmap 1.9.1186, issue #1634): a superblock of version 2 whose root
+    // is a version 2 object header with times, an 8-byte size field and a size of 2**64 - 22,
+    // so `size + 4` wrapped to 12 bytes in a release build. A checksum of the first 8 bytes,
+    // placed in those 12, passed, and slicing the header's body past them panicked.
+    for (flags, sum_at) in [(0x23_u8, 8), (0x33, 12)] {
+        let mut header = vec![0_u8; 30];
+        header[..4].copy_from_slice(b"OHDR");
+        header[4] = 2;
+        header[5] = flags;
+        let sum = cursor::checksum(&header[..sum_at]);
+        header[sum_at..sum_at + 4].copy_from_slice(&sum.to_le_bytes());
+        let start = if flags & 0x10 != 0 { 26 } else { 22 };
+        header.resize(start + 8, 0);
+        header[start..start + 8].copy_from_slice(&(u64::MAX - 21).to_le_bytes());
+        let mut file = b"\x89HDF\r\n\x1a\n\x02\x08\x08\x00".to_vec();
+        for address in [0, u64::MAX, 48 + header.len() as u64, 48] {
+            file.extend_from_slice(&address.to_le_bytes());
+        }
+        let sum = cursor::checksum(&file);
+        file.extend_from_slice(&sum.to_le_bytes());
+        file.extend_from_slice(&header);
+        let path = std::env::temp_dir().join(format!(
+            "baryon-hdf5-wrap-{flags}-{}.h5",
+            std::process::id()
+        ));
+        std::fs::write(&path, file).unwrap();
+        let failure = read_file(path.to_str().unwrap()).unwrap_err();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(failure.kind, ErrorKind::InvalidData, "{}", failure.strerror);
+    }
+}

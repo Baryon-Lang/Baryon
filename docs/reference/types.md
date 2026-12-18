@@ -179,7 +179,8 @@ without the `.0` of a whole number, the imaginary part always with its sign, all
 parentheses, as `(1.5-2j)`;
 a number whose real part is `+0.0` is written as its imaginary part alone, `2j`. `-2j` prints
 `(-0-2j)`, as in Python, since negating `2j` negates its real part `0.0` too. A `complex64`
-prints its parts' fewest `f32` digits, `(0.1+0.2j)`, as NumPy does.
+prints its parts' fewest `f32` digits, `(0.1+0.2j)`, each placed as an `f32` prints,
+`(2.1474836e+09+1e-04j)`, as NumPy does.
 
 In an f-string, `f"{z}"` writes what `print(z)` writes, and a format specification works as
 Python's does for a complex number: a type letter formats each part with it and drops the

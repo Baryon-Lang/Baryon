@@ -22,16 +22,14 @@ use std::fmt::Write as _;
 /// A complex number as its real and imaginary parts.
 pub(crate) type Parts = (f64, f64);
 
-/// The text Python's `repr` writes for the complex number whose parts, written in `{:e}` form
-/// by [`shortest`](crate::shortest::shortest) with the fewest digits that read back as the same
-/// value at their own width, are `real` and `imaginary`; `positive_zero` says whether the real
-/// part is `+0.0`.
+/// The text Python's `repr` writes for the complex number whose parts, each already written by
+/// [`part`] or [`part32`], are `real` and `imaginary`; `positive_zero` says whether the real part
+/// is `+0.0`.
 pub(crate) fn repr(real: &str, imaginary: &str, positive_zero: bool) -> String {
-    let imaginary = part(imaginary);
     if positive_zero {
         return format!("{imaginary}j");
     }
-    let mut text = format!("({}", part(real));
+    let mut text = format!("({real}");
     if !imaginary.starts_with('-') {
         text.push('+');
     }
@@ -42,7 +40,18 @@ pub(crate) fn repr(real: &str, imaginary: &str, positive_zero: bool) -> String {
 /// One part as Python writes it in a complex number: as a float's `repr`, without the `.0` of a
 /// whole number.
 pub(crate) fn part(shortest: &str) -> String {
-    let text = print::float(shortest);
+    whole(print::float(shortest))
+}
+
+/// One part of a `complex64`, `value`, whose `{:e}` form is `shortest`, as `NumPy` writes it:
+/// placed as `print` places an `f32`, so `2.1474836e+09`, not `2147483600` with digits the
+/// value does not hold (roadmap 1.9.477, issue #1631).
+pub(crate) fn part32(value: f32, shortest: &str) -> String {
+    whole(print::float32(value, shortest))
+}
+
+/// `text`, a float as `print` writes it, without the `.0` of a whole number.
+fn whole(text: String) -> String {
     match text.strip_suffix(".0") {
         Some(whole) => whole.to_owned(),
         None => text,
@@ -143,14 +152,14 @@ fn quotient(a: Parts, b: Parts) -> Option<Parts> {
 
 #[cfg(test)]
 mod tests {
-    use super::{power, repr};
+    use super::{part, part32, power, repr};
 
     /// Python's `repr` of `complex(real, imaginary)`.
     fn python(real: f64, imaginary: f64) -> String {
         let positive_zero = real == 0.0 && real.is_sign_positive();
         repr(
-            &format!("{real:e}"),
-            &format!("{imaginary:e}"),
+            &part(&format!("{real:e}")),
+            &part(&format!("{imaginary:e}")),
             positive_zero,
         )
     }
@@ -173,8 +182,21 @@ mod tests {
     #[test]
     fn complex64_parts_print_their_own_shortest_digits() {
         assert_eq!(
-            repr(&format!("{:e}", 0.1_f32), &format!("{:e}", 0.2_f32), false),
+            repr(
+                &part32(0.1, &format!("{:e}", 0.1_f32)),
+                &part32(0.2, &format!("{:e}", 0.2_f32)),
+                false
+            ),
             "(0.1+0.2j)"
+        );
+        let big = 2_147_483_648.0_f32;
+        assert_eq!(
+            repr(
+                &part32(big, &format!("{big:e}")),
+                &part32(1e-4, &format!("{:e}", 1e-4_f32)),
+                false
+            ),
+            "(2.1474836e+09+1e-04j)"
         );
     }
 
