@@ -777,7 +777,7 @@ New since 0.4.0. Each is tested and documented, and each may still change before
 
 Each fix names its issue, with its labels: the kind of bug and who found it.
 
-#### Memory safety (122)
+#### Memory safety (123)
 
 - [#1228](https://github.com/Baryon-Lang/Baryon/issues/1228) [1.9.983] Body::is_array_view ignores
   TypeKind::Quantity, allowing Owned use-after-free, InOut aliasing, and prange races on Quantity
@@ -1175,6 +1175,9 @@ Each fix names its issue, with its labels: the kind of bug and who found it.
 - [#1646](https://github.com/Baryon-Lang/Baryon/issues/1646) [1.9.480] Comprehension before a call
   in a built-in's arguments reads its loop variable before the loop sets it `memory-safety`
   `found-by: claude`
+- [#1652](https://github.com/Baryon-Lang/Baryon/issues/1652) [1.9.1195] Deferred Owned call
+  argument + later read-only display move bypasses changed_while_held, causing double-free, double
+  __del__, and dict heap UAF/SIGSEGV `memory-safety` `found-by: neon`
 
 #### Wrong results (41)
 
