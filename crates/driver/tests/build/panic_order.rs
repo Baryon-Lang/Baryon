@@ -254,3 +254,48 @@ fn a_guarded_part_runs_only_where_its_guard_allows() {
         "saved step 1\n-1 1\nsaved step 2\nFalse 2\nsaved step 3\n[] 3\nsaved step 4\n0 4\n"
     );
 }
+
+/// A comprehension before a later call is computed whole, loop and all (roadmap 1.9.480, the
+/// hunt's issue #1646): since #1632 its element's division or subscript was computed alone,
+/// once, before the loop set its variable, so `[7 // x for x in xs]` gave `[0, 0, 0]` in a
+/// debug build and stopped the program in a release build.
+const COMPREHENSIONS: &str = r#"def save(step: i64) -> i64:
+    print("saved step", step)
+    return step
+
+
+def main():
+    xs = [1, 2, 3]
+    print([7 // x for x in xs], save(1))
+    print({x: xs[x - 1] for x in xs}, save(2))
+"#;
+
+#[test]
+fn a_comprehension_before_a_later_call_runs_its_loop() {
+    let directory = super::package(
+        "comprehensions_before_calls",
+        &[("main.byn", COMPREHENSIONS)],
+    );
+    let directory = directory.unwrap();
+    let (output, debug) = super::baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", super::stderr(&output));
+    let release = directory.join("release");
+    let output = Command::new(super::BARYON)
+        .arg("build")
+        .arg("--release")
+        .arg(directory.join("package"))
+        .arg(&release)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", super::stderr(&output));
+    for executable in [debug, release] {
+        let ran = Command::new(&executable).output().unwrap();
+        assert_eq!(super::panic_report(&ran), "", "{}", executable.display());
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stdout),
+            "saved step 1\n[7, 3, 2] 1\nsaved step 2\n{1: 1, 2: 2, 3: 3} 2\n",
+            "{}",
+            executable.display()
+        );
+    }
+}

@@ -10,6 +10,9 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a comprehension among a built-in's arguments before a later call runs its loop,
+  `print([7 // x for x in xs], save(1))`; its element was computed once, before the loop, giving
+  `[0, 0, 0]` in a debug build and stopping a release build (roadmap 1.9.480).
 - Fixed: every operation and comparison among a built-in's arguments panics before a call
   written after it runs, as in Python and in 0.4.0: whole-array `//` and `%` by zero, arrays of
   different lengths, a negative integer exponent, and overflow in a debug build;
