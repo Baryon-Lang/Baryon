@@ -898,8 +898,8 @@ Each fix names its issue, with its labels: the kind of bug and who found it.
   moves locked pthread::Mutex out of Box onto stack under --features race-check (#1390)
   `memory-safety` `found-by: neon`
 - [#1427](https://github.com/Baryon-Lang/Baryon/issues/1427) [1.9.1032] Checker Body::collect in
-  body/parallel.rs skips non-Attribute Role::Function callees (fns[k](i)), allowing concurrent data
-  races, heap UAF, and SIGSEGV in prange and simd `memory-safety` `found-by: neon`
+  body/parallel.rs skips non-Attribute Role::Function callees (`fns[k](i)`), allowing concurrent
+  data races, heap UAF, and SIGSEGV in prange and simd `memory-safety` `found-by: neon`
 - [#1429](https://github.com/Baryon-Lang/Baryon/issues/1429) [1.9.1034]
   monomorphize::states::projected ignores Optional/Struct/Dict projections on VectorSpace
   parameters, causing Clang invalid getelementptr ICE (EXIT=2) `memory-safety` `crash-or-leak`
@@ -1178,7 +1178,7 @@ Each fix names its issue, with its labels: the kind of bug and who found it.
 - [#1218](https://github.com/Baryon-Lang/Baryon/issues/1218) [1.9.454] A composite unit's scale is 1
   ULP off AstroPy: scales are divided where AstroPy multiplies by a negative power `wrong-result`
   `found-by: claude`
-- [#1231](https://github.com/Baryon-Lang/Baryon/issues/1231) [1.9.455] Box[f64](1.0) drops the
+- [#1231](https://github.com/Baryon-Lang/Baryon/issues/1231) [1.9.455] `Box[f64](1.0)` drops the
   errors its raising __init__ declares `wrong-result` `found-by: claude`
 - [#1349](https://github.com/Baryon-Lang/Baryon/issues/1349) [1.9.891] Union method call with
   omitted default argument evaluates the first union member's default expression instead of the
