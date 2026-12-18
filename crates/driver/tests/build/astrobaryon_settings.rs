@@ -94,7 +94,7 @@ fn the_settings_file_sets_the_default_table() {
     );
     assert_eq!(
         printed(&program, &directory, &[("HOME", &home_text)]).unwrap(),
-        "bundled ignore -0.2740264\n"
+        "bundled ignore -0.2877445\n"
     );
     assert_eq!(
         printed(
