@@ -87,9 +87,9 @@ impl<'db> Body<'db> {
     /// `unwrapped_field` takes out whole where it stands.
     fn narrowed_field(&self, node: NodeId) -> bool {
         self.tree.kind(node) == SyntaxKind::Attribute
-            && self.place(node).is_some_and(|(root, steps)| {
-                !steps.is_empty() && self.state.narrowed.contains_key(&root)
-            })
+            && self
+                .place(node)
+                .is_some_and(|(root, steps)| !steps.is_empty() && self.narrowed_root(node, root))
     }
 
     /// Whether `node` reads a value and runs nothing: a name, a field of one, or a literal. A

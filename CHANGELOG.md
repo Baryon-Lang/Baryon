@@ -14,6 +14,17 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   HDF5 file, `hf.attrs[k] = v` or `hf["g"].create_dataset(...)`, from every iteration built,
   and the iterations corrupted it at once; it is now a compile error, as for any shared write
   (roadmap 1.9.1190).
+- Fixed: a field moved out of an optional narrowed inside one expression, `Pair(m.a if m is not
+  None else "x", m.b if m is not None else "y")`, `take_two(...)` the same way, or a store or
+  display that moves `m.a if ...` beside another read of `m`, is a compile error, as it is
+  after `if m is not None:`; the move took the whole value, which the program then freed twice
+  or read after freeing (roadmap 1.9.1188).
+- Fixed: `d.get(key, default)` and `d.pop(key, default)` also check the dict itself beside the
+  default, so `n.d.get("k", n.name)` on a narrowed `n` is a compile error; the default freed `n`
+  before the lookup read `n.d` (roadmap 1.9.1187).
+- Fixed: an index, a key or an integer division among a built-in's arguments panics before a
+  call written after it runs, as in Python and in 0.4.0; `print(prices["b"], save(1))` ran
+  `save` first (roadmap 1.9.478).
 - Fixed: a negative constant index written with `//`, `%` or `**`, `a[-7 // 2]`, or a `Final`
   named through its module, `a[consts.NEG]`, counts from the end as the checker counts it; an
   unchecked one read and wrote before the array, a checked one panicked (roadmap 1.9.473).
