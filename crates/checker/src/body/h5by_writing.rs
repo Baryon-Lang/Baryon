@@ -64,6 +64,7 @@ impl<'db> Body<'db> {
             self.untyped(arguments);
             return Some(self.through_the_file(node, method));
         }
+        self.written_through(value);
         Some(self.h5by_write_call(node, (file, ty), Some(path), method, arguments))
     }
 
@@ -322,6 +323,7 @@ impl<'db> Body<'db> {
             self.through_the_file(target, "attrs");
             return true;
         }
+        self.written_through(target);
         // Checked once, ahead of the call that takes it, which reads the type found here: a
         // second check would see a value the first one moved (roadmap 1.9.1166).
         let found = self.check_early(value, None);

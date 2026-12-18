@@ -315,6 +315,16 @@ impl Body<'_> {
                     self.collect(value, parallel, out);
                 }
             }
+            // A view written whole, `mut(a.reshape(2, 2))` or `a.reshape(2, 2).fill(x)`,
+            // writes its array whole (roadmap 1.9.1193, Neon's issue #1645).
+            SyntaxKind::Call if parallel.writes.contains(&node) && self.is_array_view(node) => {
+                self.record(node, Usage::Write, parallel, out);
+                for child in self.tree.children(node).collect::<Vec<_>>() {
+                    if self.tree.node(child).role() != Role::Function {
+                        self.collect(child, parallel, out);
+                    }
+                }
+            }
             SyntaxKind::Call => {
                 for child in self.tree.children(node).collect::<Vec<_>>() {
                     // A value whose `__call__` takes `self: InOut[Self]`, `acc(i)`, is changed

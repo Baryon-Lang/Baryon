@@ -443,6 +443,17 @@ impl<'db> Body<'db> {
         )
     }
 
+    /// Records `node`, a place a library function writes through, `hdr[key]` or `f["g"]`, as a
+    /// write of every parallel loop around it. Its root is changed by the call, but the
+    /// parallel-loop rule reads writes off the places it visits, which are these (roadmap
+    /// 1.9.1190, Neon's issue #1640): before, `hdr[f"K{i}"] = v` in a `prange` loop read as a
+    /// read, and every iteration wrote one header at once.
+    pub(super) fn written_through(&mut self, node: NodeId) {
+        for parallel in &mut self.parallel {
+            parallel.writes.insert(node);
+        }
+    }
+
     /// The checks every change of the place `node` gets, whoever owns it: the statement's
     /// claim, a parallel loop's write, and a loop or capture that borrows it. `true` when one
     /// was reported or `node` is no place, so nothing more is checked. A field store on

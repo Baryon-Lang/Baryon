@@ -208,3 +208,246 @@ def main():
     ];
     assert_eq!(check_one(program), expected.concat());
 }
+
+/// The program of [`library_stores_in_a_parallel_loop_write_their_value`].
+const LIBRARY_STORES: &str = r#"import fits
+import h5by
+
+
+def headers() -> None:
+    hdr = fits.Header([])
+    for i in prange(100):
+        hdr[f"K{i}"] = f"val_{i}"
+    for i in simd(range(50)):
+        hdr[f"S{i}"] = f"val_{i}"
+    for i in range(100):
+        hdr[f"R{i}"] = f"val_{i}"
+
+
+def files() -> Raises[None, OSError | ValueError | KeyError]:
+    hf = h5by.File("out.h5", "w")
+    hf.create_group("g")
+    for i in prange(100):
+        try:
+            hf.attrs[f"k{i}"] = f"val_{i}"
+        except OSError:
+            pass
+        except ValueError:
+            pass
+    for i in prange(50):
+        try:
+            hf["g"].attrs[f"k{i}"] = f"val_{i}"
+        except OSError:
+            pass
+        except ValueError:
+            pass
+        except KeyError:
+            pass
+    for i in prange(50):
+        try:
+            hf.attrs[f"a{i}"] = Array.zeros(4)
+        except OSError:
+            pass
+        except ValueError:
+            pass
+    for i in prange(50):
+        try:
+            hf["g"].create_dataset(f"d{i}", data=Array.zeros(4))
+        except OSError:
+            pass
+        except ValueError:
+            pass
+        except KeyError:
+            pass
+    for i in prange(50):
+        try:
+            hf["g"].create_group(f"s{i}")
+        except OSError:
+            pass
+        except ValueError:
+            pass
+        except KeyError:
+            pass
+    for i in range(50):
+        hf["g"].create_group(f"t{i}")
+    hf.close()
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    headers()
+    files()
+"#;
+
+/// A FITS header card or an HDF5 attribute stored in a parallel loop, `hdr[f"K{i}"] = v` or
+/// `hf.attrs[k] = v`, and a group made or a dataset written through a lookup,
+/// `hf["g"].create_dataset(...)`, write the shared header or file, so iterations race (roadmap
+/// 1.9.1190, Neon's issue #1640). Before, each read as a read, and every worker wrote one
+/// header or file at once. A sequential loop still builds.
+#[test]
+fn library_stores_in_a_parallel_loop_write_their_value() {
+    assert_eq!(
+        check_one(LIBRARY_STORES),
+        "\
+error: iterations of this parallel loop all write `hdr[f\"K{i}\"]`
+ --> main.byn:8:9
+  |
+8 |         hdr[f\"K{i}\"] = f\"val_{i}\"
+  |         ^^^^^^^^^^^^ not a reduction
+ ::: main.byn:7:14
+  |
+7 |     for i in prange(100):
+  |              ----------- iterations run in parallel
+  = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= \
+e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+  = note: to keep a value for one iteration, assign a new variable inside the loop
+
+error: iterations of this vector loop all write `hdr[f\"S{i}\"]`
+  --> main.byn:10:9
+   |
+10 |         hdr[f\"S{i}\"] = f\"val_{i}\"
+   |         ^^^^^^^^^^^^ not a reduction
+  ::: main.byn:9:14
+   |
+ 9 |     for i in simd(range(50)):
+   |              --------------- iterations run several at a time
+   = note: a shared variable is written in a vector loop only as a reduction: `x += e`, `x -= e`, \
+`x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+
+error: iterations of this parallel loop all write `hf.attrs[f\"k{i}\"]`
+  --> main.byn:20:13
+   |
+20 |             hf.attrs[f\"k{i}\"] = f\"val_{i}\"
+   |             ^^^^^^^^^^^^^^^^^ not a reduction
+  ::: main.byn:18:14
+   |
+18 |     for i in prange(100):
+   |              ----------- iterations run in parallel
+   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= \
+e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+
+error: iterations of this parallel loop all write `hf[\"g\"].attrs[f\"k{i}\"]`
+  --> main.byn:27:13
+   |
+27 |             hf[\"g\"].attrs[f\"k{i}\"] = f\"val_{i}\"
+   |             ^^^^^^^^^^^^^^^^^^^^^^ not a reduction
+  ::: main.byn:25:14
+   |
+25 |     for i in prange(50):
+   |              ---------- iterations run in parallel
+   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= \
+e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+
+error: iterations of this parallel loop all write `hf.attrs[f\"a{i}\"]`
+  --> main.byn:36:13
+   |
+36 |             hf.attrs[f\"a{i}\"] = Array.zeros(4)
+   |             ^^^^^^^^^^^^^^^^^ not a reduction
+  ::: main.byn:34:14
+   |
+34 |     for i in prange(50):
+   |              ---------- iterations run in parallel
+   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= \
+e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+
+error: iterations of this parallel loop all write `hf[\"g\"]`
+  --> main.byn:43:13
+   |
+43 |             hf[\"g\"].create_dataset(f\"d{i}\", data=Array.zeros(4))
+   |             ^^^^^^^ not a reduction
+  ::: main.byn:41:14
+   |
+41 |     for i in prange(50):
+   |              ---------- iterations run in parallel
+   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= \
+e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+
+error: iterations of this parallel loop all write `hf[\"g\"]`
+  --> main.byn:52:13
+   |
+52 |             hf[\"g\"].create_group(f\"s{i}\")
+   |             ^^^^^^^ not a reduction
+  ::: main.byn:50:14
+   |
+50 |     for i in prange(50):
+   |              ---------- iterations run in parallel
+   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= \
+e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop"
+    );
+}
+
+/// Views of shared arrays written whole in parallel loops: passed to an `InOut` parameter and
+/// filled, in `prange` and `simd` (roadmap 1.9.1193, Neon's issue #1645). Before, each read as
+/// a read of the array: an `Array` raced and a `Fixed` array lost every write.
+const VIEW_WRITES: &str = "
+Mat = Fixed[f64, (2, 2)]
+
+
+def change(x: InOut[Array[f64, 2]]):
+    x[0, 0] = 99.0
+
+
+def main():
+    f = Mat((1.0, 2.0), (3.0, 4.0))
+    a = Array.zeros((10, 10), f64)
+    for i in prange(4):
+        change(f.reshape(2, 2))
+    for i in prange(100):
+        a.reshape(10, 10).fill(f64(i))
+    for i in simd(range(4)):
+        f.reshape(2, 2).fill(99.0)
+    for i in range(4):
+        change(a.reshape(10, 10))
+";
+
+#[test]
+fn a_view_written_whole_in_a_parallel_loop_writes_its_array() {
+    let program = VIEW_WRITES;
+    assert_eq!(
+        check_one(program),
+        "\
+error: iterations of this parallel loop all write `f.reshape(2, 2)`
+  --> main.byn:13:16
+   |
+13 |         change(f.reshape(2, 2))
+   |                ^^^^^^^^^^^^^^^ not a reduction
+  ::: main.byn:12:14
+   |
+12 |     for i in prange(4):
+   |              --------- iterations run in parallel
+   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= \
+e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+
+error: iterations of this parallel loop all write `a.reshape(10, 10)`
+  --> main.byn:15:9
+   |
+15 |         a.reshape(10, 10).fill(f64(i))
+   |         ^^^^^^^^^^^^^^^^^ not a reduction
+  ::: main.byn:14:14
+   |
+14 |     for i in prange(100):
+   |              ----------- iterations run in parallel
+   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= \
+e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+
+error: iterations of this vector loop all write `f.reshape(2, 2)`
+  --> main.byn:17:9
+   |
+17 |         f.reshape(2, 2).fill(99.0)
+   |         ^^^^^^^^^^^^^^^ not a reduction
+  ::: main.byn:16:14
+   |
+16 |     for i in simd(range(4)):
+   |              -------------- iterations run several at a time
+   = note: a shared variable is written in a vector loop only as a reduction: `x += e`, `x -= e`, \
+`x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop"
+    );
+}
