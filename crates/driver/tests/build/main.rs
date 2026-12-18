@@ -64,6 +64,7 @@ mod erfa_tranche_two;
 mod errors;
 mod evaluation_order;
 mod examples;
+mod extreme_arguments;
 mod fft;
 mod files;
 mod fitpack_splines;

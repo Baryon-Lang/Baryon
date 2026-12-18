@@ -42,7 +42,9 @@ def compress(data: Array[u8, 1], level: int = -1, wbits: int = 15) -> Raises[Arr
     """
     if level < -1 or level > 9:
         raise OSError(ErrorKind.INVALID_DATA, i32(0), "Bad compression level", "")
-    window = wbits if wbits >= 0 else -wbits
+    # Below -15 is refused either way; -16 stands in, so negating it cannot overflow (roadmap
+    # 1.9.1076).
+    window = wbits if wbits >= 0 else -max(wbits, -16)
     if window > 16:
         window -= 16
     if window == 8 and wbits == 8:
@@ -265,7 +267,9 @@ def decompressobj(wbits: int = 15) -> Raises[Decompress, OSError]:
     window = wbits
     container = 0
     if wbits < 0:
-        window = -wbits
+        # Below -15 is refused either way; -16 stands in, so negating it cannot overflow
+        # (roadmap 1.9.1076).
+        window = -max(wbits, -16)
         container = 2
     elif wbits >= 32:
         window = wbits - 32

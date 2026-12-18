@@ -12,6 +12,21 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: a value returned from inside a `with` block, or a nested list stored into a mask or
+  position selection, leaked what it held when building it raised part way (roadmap 1.9.1001,
+  1.9.1073).
+- Fixed: a `range` whose next value would pass the largest `int`, as with a huge step, wrapped
+  around and looped for ever; it stops (roadmap 1.9.909).
+- Fixed: library calls given arguments at the edge of their type hung or crashed on an
+  overflow: `Array.round` with huge `decimals`, `zlib` with the smallest `wbits`, `a85encode`
+  with a huge `wrapcol`, `perm` past 2^53, `zeta` far below zero, `quad` with an infinite or
+  huge frequency or `maxp1`, and spheroidal and complex Bessel functions far out; they answer
+  as NumPy, Python and SciPy do, or give NaN (roadmap 1.9.874, 1.9.1076, 1.9.1087, 1.9.939,
+  1.9.940, 1.9.1059, 1.9.1060, 1.9.937, 1.9.938).
+- Changed: `solve_ivp` with an infinite or NaN time, a plot whose data is wider than the largest
+  `f64`, a spline of the largest degree and a derivative of the smallest or largest order
+  panic with a message, where they hung, crashed or overflowed (roadmap 1.9.918, 1.9.913,
+  1.9.1069, 1.9.1068).
 - Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, on a NaN objective, a NaN
   line-search step or a NaN trial point, where SciPy reports success; an objective that falls
   to `-inf` ends as in SciPy. `least_squares(method="trf")` stops with status -3 when residuals

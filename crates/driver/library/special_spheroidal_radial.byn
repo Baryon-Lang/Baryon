@@ -41,7 +41,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 from math import cos, inf, nan, pow, sin, sqrt
 from special_bessel_spherical import spherical_jn
 from special_common import is_integer
-from special_spheroidal import obl_cv, pro_cv, spheroidal_coefficients
+from special_spheroidal import LARGEST_C, obl_cv, pro_cv, spheroidal_coefficients
 
 
 def _second_ladder(top: int, z: f64) -> Array[f64, 1]:
@@ -269,9 +269,9 @@ def _wronskian_error(m: f64, n: f64, c: f64, sign: f64, coefficients: Array[f64,
 
 def _valid(m: f64, n: f64, c: f64) -> bool:
     """Whether m and n are whole numbers with 0 ≤ m ≤ n and n − m at most 198, as for the
-    characteristic values, and c is finite and above 0, as the radial functions need: the
-    Bessel series are in cξ."""
-    if not (m >= 0.0 and n >= m and n - m <= 198.0 and c > 0.0 and c < inf):
+    characteristic values, and c is above 0 and at most `LARGEST_C`, as the radial functions
+    need: the Bessel series are in cξ."""
+    if not (m >= 0.0 and n >= m and n - m <= 198.0 and c > 0.0 and c <= LARGEST_C):
         return False
     return is_integer(m) and is_integer(n) and m < 1.0e6
 
