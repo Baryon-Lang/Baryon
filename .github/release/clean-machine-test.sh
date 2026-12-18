@@ -62,6 +62,10 @@ for example in "$repository"/docs/examples/*.byn; do
     mkdir -p "$package"
     cp "$example" "$package/main.byn"
 done
+# observing_list reads a FITS table and the OpenNGC extract from the directory it runs in, as
+# the driver's test `observing_list_builds_and_runs` gives them.
+cp "$repository/crates/driver/tests/fixtures/catalogs/bright.fits" \
+    "$repository/data/openngc/openngc.tsv" "$packages/observing_list/"
 mkdir -p "$packages/hello" "$packages/tests"
 cat >"$packages/hello/main.byn" <<'EOF'
 def main():
@@ -88,10 +92,11 @@ for mode in "" --release; do
         [ "$(basename "$package")" = tests ] && continue
         executable="$scratch/program"
         "$baryon" build $mode "$package" "$executable" || fail "baryon build $mode $package"
-        output=$("$executable") || fail "running the build of $package"
+        output=$(cd "$package" && "$executable") || fail "running the build of $package"
         [ -n "$output" ] || fail "the build of $package printed nothing"
         rm -rf "$executable" "$executable.dSYM"
-        output=$("$baryon" run $mode "$package") || fail "baryon run $mode $package"
+        output=$(cd "$package" && "$baryon" run $mode "$package") ||
+            fail "baryon run $mode $package"
         [ -n "$output" ] || fail "baryon run $mode $package printed nothing"
         echo "ok $(basename "$package")"
     done

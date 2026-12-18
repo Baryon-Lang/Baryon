@@ -38,6 +38,9 @@ of 2026-12-14 ([Earth orientation data](docs/reference/earth-orientation.md)).
 
 Each fix, as merged. The list of bug issues closed comes after it.
 
+- Fixed: the release's clean-machine test gives the `observing_list` example the FITS table and
+  the OpenNGC extract it reads, and runs each example from its own directory; the 0.4.1 dry run
+  failed without them (roadmap 1.9.482).
 - Fixed: a value moved in a statement while a display made from it is held, as in
   `eat(xs, look([xs]))` or `df.assign(a=arr, b=f([arr]))`, is a compile error; both owned the
   same value and freed it twice (roadmap 1.9.1195).
@@ -1356,10 +1359,12 @@ Each fix names its issue, with its labels: the kind of bug and who found it.
   a narrowed variable from its own field (cur = cur.next) is refused `found-by: claude`
   `compile-error`
 
-#### Tests and tools (1)
+#### Tests and tools (2)
 
 - [#1570](https://github.com/Baryon-Lang/Baryon/issues/1570) Nightly race check found races
   `found-by: claude` `tooling`
+- [#1656](https://github.com/Baryon-Lang/Baryon/issues/1656) [1.9.482] Release dry run fails: the
+  clean-machine test runs observing_list without its data files `found-by: claude` `tooling`
 
 ### Known issues
 
