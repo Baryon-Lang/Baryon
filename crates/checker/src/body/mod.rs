@@ -85,6 +85,7 @@ mod h5by;
 mod h5by_membership;
 mod h5by_storage;
 mod h5by_writing;
+mod held_values;
 mod in_out_parts;
 mod indices;
 mod initializer_calls;
