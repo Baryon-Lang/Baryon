@@ -145,8 +145,8 @@ def main():
 | `d[k] = v` | Sets the value, adding the key last when it is missing |
 | `k in d`, `k not in d` | Whether the key is there |
 | `len(d)` | The number of entries |
-| `d.get(k)`, `d.get(k, default)` | A copy of the value, or `None` or the default when the key is missing. Values must copy or be `str`, or tuples of them; a `list` or an array would be a hidden large copy, so ask with `in` and read `d[k]`. The default is computed first, as in Python |
-| `d.pop(k)`, `d.pop(k, default)` | Takes the entry out and gives its value; a missing key panics, or gives the default. The default is computed first, as in Python |
+| `d.get(k)`, `d.get(k, default)` | A copy of the value, or `None` or the default when the key is missing. Values must copy or be `str`, or tuples of them; a `list` or an array would be a hidden large copy, so ask with `in` and read `d[k]`. The default is computed first, as in Python, and is passed with the key as one call's arguments: on a variable `n` narrowed from `None`, `d.get(n.tag, n.name)` is an error, since moving `n.name` takes all of `n`, the key's too |
+| `d.pop(k)`, `d.pop(k, default)` | Takes the entry out and gives its value; a missing key panics, or gives the default. The default is computed first, as in Python, with the key, as for `get` |
 | `d.setdefault(k, default)` | A copy of the value for `k`, after adding `k` with `default` when it is missing. Values must copy or be `str`, as for `get` |
 | `d.update(other)` | Sets each entry of `other`, a dict of the same type, in `other`'s order |
 | `d.clear()` | Removes every entry |
@@ -228,10 +228,11 @@ The compiler follows the program's branches to know where a variable has been ch
   value before the move (roadmap 1.9.1176). The same holds for a later key, index or view
   argument that reads `x`, `take_two(x.a, d[x.b])` (roadmap 1.9.1180), and for a field moved
   into a display beside another use of `x` in the statement, `show(x.b, [x.a, "y"][1])`, since
-  the display takes the whole value where it stands (roadmap 1.9.1183). Nor can a statement
-  that moves `x.b` store into `x.a`, change it or use it at all: `x.a = take(x.b)`,
-  `x.xs.append(x.a)`, `push(x.xs, x.a)` and `take_two(x.a, take(x.b))` are errors. To keep `x`,
-  move a copy: `x.a = take(x.b.copy())`.
+  the display takes the whole value where it stands (roadmap 1.9.1183), and for a read-only
+  argument that takes `x` whole, `d.get(x.a, x.b)` or `df.fillna({"a": x.a, "b": [x.b][0]})`
+  (roadmap 1.9.1181, 1.9.1182). Nor can a statement that moves `x.b` store into `x.a`, change
+  it or use it at all: `x.a = take(x.b)`, `x.xs.append(x.a)`, `push(x.xs, x.a)` and
+  `take_two(x.a, take(x.b))` are errors. To keep `x`, move a copy: `x.a = take(x.b.copy())`.
 - Moving a narrowed `x`, or a field of it, frees what `x` held, so a statement that moves it
   reads its target's keys and indices first when the statement holds no call: `d[x.name] = x`
   works. A statement with a call computes its value first, as Python does, so

@@ -10,6 +10,16 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a negative constant index written with `//`, `%` or `**`, `a[-7 // 2]`, or a `Final`
+  named through its module, `a[consts.NEG]`, counts from the end as the checker counts it; an
+  unchecked one read and wrote before the array, a checked one panicked (roadmap 1.9.473).
+- Fixed: `append` on an element or a dict entry finds its list before it moves the value, as
+  Python computes the receiver first; `xs[n.idx].append(n.name)` on a narrowed `n` read `n.idx`
+  after the move had freed `n` (roadmap 1.9.1184).
+- Fixed: `d.get(key, default)` and `d.pop(key, default)` check the key and the default as one
+  call's arguments, so a default that moves a field of a narrowed variable the key reads,
+  `d.get(n.tag, n.name)`, is a compile error; it freed the value before the lookup read the key
+  (roadmap 1.9.1181).
 - Fixed: an HDF5 file whose version 2 object header gives a size near the largest address
   stopped the program with SIGABRT, even inside `try ... except OSError`; it now raises
   `OSError`, as other damaged files do (roadmap 1.9.1186).
@@ -43,9 +53,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: after an `Owned` argument moved a field of a narrowed optional, `foo(n.name, ...)`, a
   later argument that read the variable in a key, index, slice or view argument, `d[n.name]`,
   read freed memory; and a field moved into a display, `[n.name, "x"][1]`, beside another use
-  of the variable in the statement, `foo(n.tag, ...)`, freed it before that use, also when a
-  conditional picks the field, `xs[n.i:n.j] = [n.name if flag else "x"]`. Both are now
-  compile errors (roadmap 1.9.1180, 1.9.1183, 1.9.1185).
+  of the variable in the statement, `foo(n.tag, ...)` or `df.fillna({"b": n.tag, "a": ...})`,
+  freed it before that use, also when a conditional picks the field, `xs[n.i:n.j] = [n.name if
+  flag else "x"]`. Both are now compile errors (roadmap 1.9.1180, 1.9.1182, 1.9.1183, 1.9.1185).
 - Fixed: `header[take(s)] = value()` on a FITS header and `f.attrs[take(s)] = value()` on an
   HDF5 file computed the key before the value, so when the value raised, the handler freed
   `s` a second time. The value is now computed first, as Python does (roadmap 1.9.1179).

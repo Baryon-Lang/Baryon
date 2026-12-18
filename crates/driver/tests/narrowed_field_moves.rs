@@ -1,7 +1,7 @@
 //! Uses of a narrowed optional beside a field move that takes its whole value (roadmap 1.9.1095
-//! to 1.9.1098, 1.9.1100 and 1.9.1176, Neon's issues #1510 to #1513, #1515 and #1609), which
-//! the checker once missed. Each built a program that freed a value twice or read freed memory.
-//! Keys, indices and displays are in `narrowed_field_reads.rs`.
+//! to 1.9.1098, 1.9.1100, 1.9.1176, 1.9.1181 and 1.9.1182, Neon's issues #1510 to #1513, #1515,
+//! #1609, #1616 and #1617), which the checker once missed. Each built a program that freed a
+//! value twice or read freed memory. Keys, indices and displays are in `narrowed_field_reads.rs`.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -261,4 +261,152 @@ error: `ob` is moved by an earlier argument of this call, so this one cannot use
    = note: a field of a variable narrowed from `None` moves all of it where it stands; compute \
 this argument before the call"
     );
+}
+
+/// `d.get(key, default)` and `d.pop(key, default)` compute the default before they look the
+/// key up, so a default that moves a field of a narrowed optional may not sit beside a key
+/// that reads another part of it (roadmap 1.9.1181, Neon's issue #1616): the move freed the
+/// value before the lookup read the key. `setdefault` copies its key first, and fields of a
+/// variable that was never optional do not overlap, so those still build.
+#[test]
+fn a_dict_default_that_moves_what_the_key_reads_is_refused() {
+    let program = r#"class Node(Struct):
+    name: str
+    tag: str
+    sub: dict[str, str]
+
+
+def fresh() -> Node | None:
+    return Node("head", "tag", {"k": "tag"})
+
+
+def get_default(d: dict[str, str]):
+    n = fresh()
+    if n is not None:
+        print(d.get(n.tag, n.name))
+
+
+def pop_default(d: InOut[dict[str, str]]):
+    n = fresh()
+    if n is not None:
+        print(d.pop(n.tag, n.name))
+
+
+def nested_key(d: dict[str, str]):
+    n = fresh()
+    if n is not None:
+        print(d.get(n.sub["k"], n.name))
+
+
+def still_built(d: InOut[dict[str, str]]):
+    n = fresh()
+    if n is not None:
+        print(d.setdefault(n.tag, n.name))
+    m = Node("a", "b", {})
+    print(d.get(m.tag, m.name))
+    k = Node("a", "b", {})
+    print(d.pop(k.tag, k.name))
+
+"#;
+    let expected = r#"error: `n.name` is moved by this call and also passed to it
+  --> main.byn:14:21
+   |
+14 |         print(d.get(n.tag, n.name))
+   |                     ^^^^^ `n.tag` is in `n`, which moving `n.name` takes whole
+  ::: main.byn:14:28
+   |
+14 |         print(d.get(n.tag, n.name))
+   |                            ------ `n.name` is passed as `Owned`
+   = note: a value this call moves cannot also be read through another argument; pass a copy: `n.tag.copy()`
+
+error: `n.name` is moved by this call and also passed to it
+  --> main.byn:20:21
+   |
+20 |         print(d.pop(n.tag, n.name))
+   |                     ^^^^^ `n.tag` is in `n`, which moving `n.name` takes whole
+  ::: main.byn:20:28
+   |
+20 |         print(d.pop(n.tag, n.name))
+   |                            ------ `n.name` is passed as `Owned`
+   = note: a value this call moves cannot also be read through another argument; pass a copy: `n.tag.copy()`
+
+error: `n.name` is moved by this call and also passed to it
+  --> main.byn:26:21
+   |
+26 |         print(d.get(n.sub["k"], n.name))
+   |                     ^^^^^^^^^^ `n.sub["k"]` is in `n`, which moving `n.name` takes whole
+  ::: main.byn:26:33
+   |
+26 |         print(d.get(n.sub["k"], n.name))
+   |                                 ------ `n.name` is passed as `Owned`
+   = note: a value this call moves cannot also be read through another argument; pass a copy: `n.sub["k"].copy()`"#;
+    assert_eq!(check_one(program), expected);
+}
+
+/// A read-only argument that moves a field of a narrowed optional into a display takes the
+/// whole value, so no other argument may read another part of it (roadmap 1.9.1182, Neon's
+/// issue #1617): the move freed the value before the call read the other argument, and
+/// `fillna` reads its dict's values column by column, not as written. The display check of
+/// roadmap 1.9.1183 refuses both. A move of a plain variable into such a display still builds:
+/// the display holds it to the statement's end.
+#[test]
+fn a_read_only_display_that_takes_a_narrowed_value_whole_is_refused() {
+    let program = r#"class Row(Struct):
+    a: str | None
+    b: str | None
+
+
+class Node(Struct):
+    name: str
+    tag: str
+
+
+def fresh() -> Node | None:
+    return Node("head", "tag")
+
+
+def two(x: str, y: str):
+    print(x, y)
+
+
+def fill(df: DataFrame[Row]):
+    n = fresh()
+    if n is not None:
+        print(len(df.fillna({"b": n.tag, "a": [n.name, "x"][1]})))
+
+
+def read_only(df: DataFrame[Row]):
+    n = fresh()
+    if n is not None:
+        two(n.tag, [n.name, "x"][1])
+
+
+def still_built(df: DataFrame[Row]):
+    s = "x"
+    print(len(df.fillna({"b": s, "a": [s, "x"][1]})))
+    t = "y"
+    two(t, [t, "x"][1])
+"#;
+    let expected = r#"error: `n.name` is moved into a display in this statement, and with it all of `n`, which the statement also uses
+  --> main.byn:22:35
+   |
+22 |         print(len(df.fillna({"b": n.tag, "a": [n.name, "x"][1]})))
+   |                                   ^^^^^ `n.tag` is used here
+  ::: main.byn:22:48
+   |
+22 |         print(len(df.fillna({"b": n.tag, "a": [n.name, "x"][1]})))
+   |                                                ------ this moves all of `n`
+   = note: moving a field out of `n` after a check for `None` takes the whole value; to keep `n`, move a copy: `n.name.copy()`
+
+error: `n.name` is moved into a display in this statement, and with it all of `n`, which the statement also uses
+  --> main.byn:28:13
+   |
+28 |         two(n.tag, [n.name, "x"][1])
+   |             ^^^^^ `n.tag` is used here
+  ::: main.byn:28:21
+   |
+28 |         two(n.tag, [n.name, "x"][1])
+   |                     ------ this moves all of `n`
+   = note: moving a field out of `n` after a check for `None` takes the whole value; to keep `n`, move a copy: `n.name.copy()`"#;
+    assert_eq!(check_one(program), expected);
 }
