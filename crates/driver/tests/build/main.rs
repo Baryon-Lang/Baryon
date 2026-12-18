@@ -119,6 +119,7 @@ mod integer_edges;
 mod integrate;
 mod integrate_validation;
 mod interpolation;
+mod ir_agreement;
 mod kernels;
 mod least_squares;
 mod least_squares_edges;

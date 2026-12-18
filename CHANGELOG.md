@@ -12,6 +12,17 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: programs that clang refused, or that hung `baryon build`, now build or get a clear
+  error: a generic constructor storing a `T` in a `T | None` field, a union member unpacked
+  into a `T | None` of the union, an `InOut[T | None]` argument with `T` fixed to `None`, an
+  error left unhandled by `main` or a test that holds an array, a generic struct holding a
+  frame or text array as a union member, a method defined once per signature called through
+  an embedded field, and a generic struct holding itself with a larger type argument, which
+  is now an error (roadmap 1.9.865, 1.9.881, 1.9.889, 1.9.1089, 1.9.1090, 1.9.988, 1.9.888).
+- Fixed: a target of unpacking or of a `for` loop gets an assignment's checks, so an element
+  of a text array, a property and a frame's `shape` are refused instead of losing the write,
+  and a dict's entry stored while the dict is held, `d["b"] = len([d])`, is refused instead
+  of leaking its table (roadmap 1.9.882, 1.9.886).
 - Fixed: damaged or hostile files hung or ended the program instead of raising an error: HDF5
   headers and B-trees that loop or share nodes, an HDF5 compact dataset shorter than its
   shape, FITS images larger than their file, NetCDF headers and records that claim gigabytes,

@@ -19,6 +19,10 @@
 //!            instead
 //! ```
 //!
+//! A generic struct that holds itself with a type argument built from its parameters,
+//! `Node[list[T]]` inside `Node[T]`, is reported too: each instance would hold a new one
+//! without end.
+//!
 //! Embedding itself, `Embed[Node]`, is reported by the embedding checks instead, and the check
 //! here is skipped for a struct that does.
 //!
@@ -48,6 +52,9 @@ impl<'db> Classes<'db> {
             return;
         };
         let declared = |nominal: &Nominal<'db>| crate::declared(self.db, self.package, nominal);
+        if self.holds_another_instance(entry, nominal, fields, &declared, diagnostics) {
+            return;
+        }
         let held = |ty: Type<'db>| match ty.kind(self.db) {
             TypeKind::Struct(inner) => match declared(inner) {
                 types::Declared::Struct(fields) => fields,
@@ -113,6 +120,92 @@ impl<'db> Classes<'db> {
                 ),
             );
         }
+    }
+
+    /// Reports the generic struct `entry`, the class `nominal` names, when its fields hold the
+    /// same class with a type argument built from its type parameters, as `class Node[T](Struct)`
+    /// with a field `next: Node[list[T]] | None`, and returns whether it did. `Node[i64]` would then hold a
+    /// `Node[list[i64]]`, which holds a `Node[list[list[i64]]]`, a new type at every step, so
+    /// no stage could finish laying them out (roadmap 1.9.888, Neon's issue #1345). Fields are
+    /// followed through containers, optionals and other structs, each other class once.
+    fn holds_another_instance(
+        &self,
+        entry: &Entry,
+        nominal: &Nominal<'db>,
+        fields: &[types::Field<'db>],
+        declared: &dyn Fn(&Nominal<'db>) -> types::Declared<'db>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> bool {
+        if nominal.arguments.is_empty() {
+            return false;
+        }
+        let mut seen = Vec::new();
+        for field in fields {
+            let mut pending = vec![field.ty];
+            while let Some(ty) = pending.pop() {
+                match ty.kind(self.db) {
+                    TypeKind::Struct(inner)
+                        if (inner.file, inner.name) == (nominal.file, nominal.name) =>
+                    {
+                        // A type parameter inside a larger argument, `list[T]`, grows at
+                        // every step; a concrete instance, `Node[i64]`, or the parameters in
+                        // another order are a finite set of types.
+                        let grows = inner.arguments.iter().any(|&argument| {
+                            !matches!(argument.kind(self.db), TypeKind::Parameter { .. })
+                                && crate::body::relations::is_open(self.db, argument)
+                        });
+                        if !grows {
+                            continue;
+                        }
+                        let written = self.text(entry.name);
+                        diagnostics.push(
+                            Diagnostic::error(format!(
+                                "`{written}` holds itself with a larger type argument, which \
+                                 would make a new type at every step"
+                            ))
+                            .with_primary(self.tree.span(entry.name), "")
+                            .with_note(format!(
+                                "through the field `{}`; hold `{written}[{}]` there instead",
+                                field.name,
+                                self.parameter_names(nominal)
+                            )),
+                        );
+                        return true;
+                    }
+                    TypeKind::Struct(inner) => {
+                        if seen.contains(&(inner.file, inner.name)) {
+                            continue;
+                        }
+                        seen.push((inner.file, inner.name));
+                        if let types::Declared::Struct(inner_fields) = declared(inner) {
+                            pending.extend(inner_fields);
+                        }
+                    }
+                    TypeKind::Tuple(items) | TypeKind::Union(items) => pending.extend(items),
+                    TypeKind::List(element)
+                    | TypeKind::Optional(element)
+                    | TypeKind::OptionalArray(element)
+                    | TypeKind::Array { element, .. }
+                    | TypeKind::Fixed { element, .. } => pending.push(*element),
+                    TypeKind::Dict { key, value } => pending.extend([*key, *value]),
+                    _ => {}
+                }
+            }
+        }
+        false
+    }
+
+    /// The type parameters of the class `nominal` names, as written, joined by commas: `T, U`.
+    fn parameter_names(&self, nominal: &Nominal<'db>) -> String {
+        let names: Vec<String> = nominal
+            .arguments
+            .iter()
+            .filter_map(|argument| match argument.kind(self.db) {
+                TypeKind::Parameter { name, .. } => Some(self.text(*name).to_owned()),
+                _ => None,
+            })
+            .collect();
+        names.join(", ")
     }
 
     /// Whether any type the fields `fields` hold, followed through fields, elements, keys,

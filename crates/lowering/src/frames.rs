@@ -22,8 +22,10 @@ use types::{Column, Float, FormatSpec, Nominal, Primitive, Type, TypeDb, TypeKin
 /// by its number type and every unit by `f64` (decision 0078). A type with none of them in it
 /// comes back unchanged.
 ///
-/// A union is not looked into: its members cannot be frames (the checker rejects them), and
-/// rebuilding its list could break the order `types::union` keeps.
+/// A union's members are erased in place, in the order they have: a member cannot be a frame
+/// (the checker rejects it), but it can hold one, as `Box[DataFrame[Row]]` does, and its
+/// erased value must then match the erased member it is stored as (roadmap 1.9.1090). The
+/// list is not sorted again, so a member keeps the position, and the tag, the checker gave it.
 pub(crate) fn erase<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Type<'db> {
     let map = |ty: Type<'db>| erase(db, ty);
     let all = |types: &[Type<'db>]| types.iter().map(|&ty| map(ty)).collect::<Vec<_>>();
@@ -44,7 +46,6 @@ pub(crate) fn erase<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Type<'db> {
         TypeKind::Primitive(_)
         | TypeKind::Str
         | TypeKind::None
-        | TypeKind::Union(_)
         | TypeKind::Array { .. }
         | TypeKind::Fixed { .. }
         | TypeKind::Function { .. }
@@ -52,6 +53,7 @@ pub(crate) fn erase<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Type<'db> {
         | TypeKind::Parameter { .. }
         | TypeKind::Unknown => return ty,
         TypeKind::Tuple(items) => TypeKind::Tuple(all(items)),
+        TypeKind::Union(members) => TypeKind::Union(all(members)),
         TypeKind::Unpacked(pack) => TypeKind::Unpacked(map(*pack)),
         TypeKind::List(item) => TypeKind::List(map(*item)),
         TypeKind::Dict { key, value } => TypeKind::Dict {

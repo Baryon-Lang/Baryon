@@ -174,6 +174,7 @@ impl<'db> Body<'db> {
                 item,
                 parameters,
                 arguments: type_arguments,
+                owner,
             }) => {
                 let Declaration::Function(signature) = &self.db.declaration(item).declaration
                 else {
@@ -182,8 +183,11 @@ impl<'db> Body<'db> {
                 if is_property(self.db, item) {
                     return self.property_called(node, &callee, arguments);
                 }
-                // A method defined more than once is picked by its arguments (decision 0086).
-                let overloads = self.operator_methods(base, &callee);
+                // A method defined more than once is picked by its arguments (decision 0086),
+                // among those of the struct that defines it, which may be one `base` embeds
+                // (roadmap 1.9.988).
+                let defines = Type::new(self.db, TypeKind::Struct(owner));
+                let overloads = self.operator_methods(defines, &callee);
                 let (item, signature) = if overloads.len() > 1 {
                     match self.choose_method(node, &callee, &overloads, 1, arguments) {
                         Ok(chosen) => chosen,
@@ -332,6 +336,7 @@ impl<'db> Body<'db> {
                     item,
                     parameters,
                     arguments,
+                    ..
                 }) if self.typed.promotion(attribute).is_empty() => (item, parameters, arguments),
                 Some(Member::Method { .. } | Member::Field(_) | Member::Copy) => {
                     self.untyped(arguments);

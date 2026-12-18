@@ -183,7 +183,9 @@ pub(crate) fn fields<'db>(
         .collect()
 }
 
-/// Every name the struct `nominal` declares itself: its fields, then its methods.
+/// Every name the struct `nominal` declares itself: its fields, then its methods, each name
+/// once. A method defined once per signature (decision 0086) is one name, so embedding its
+/// struct does not make the name look ambiguous (roadmap 1.9.988, Neon's issue #1238).
 pub(crate) fn own_names(db: &dyn TypeDb, package: Package, nominal: &Nominal<'_>) -> Vec<String> {
     let item = Item::new(db, package, nominal.file, nominal.name);
     let Declaration::Struct {
@@ -194,15 +196,18 @@ pub(crate) fn own_names(db: &dyn TypeDb, package: Package, nominal: &Nominal<'_>
     };
     let tree = db.parse(nominal.file).tree();
     let text = nominal.file.source(db).text();
-    fields
-        .iter()
-        .map(|field| field.name.clone())
-        .chain(
-            methods
-                .iter()
-                .map(|method| tree.text(method.name(db), text).to_owned()),
-        )
-        .collect()
+    let mut names: Vec<String> = Vec::new();
+    let declared = fields.iter().map(|field| field.name.clone()).chain(
+        methods
+            .iter()
+            .map(|method| tree.text(method.name(db), text).to_owned()),
+    );
+    for name in declared {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
 }
 
 /// The embedded fields of the struct `nominal`, each with its position among the fields and
