@@ -113,7 +113,9 @@ def double(n: i64) -> i64:
 function called with an integer type, element by element in whole-array arithmetic such as `a + b`
 on integer arrays, and inside integer `a.sum()` and `v.dot(w)`. `abs` of the type's minimum,
 `abs(-9223372036854775808)`, does not fit either and panics with ``integer overflow in `-` ``, as
-`x // -1` of that minimum does with ``integer overflow in `//` ``. `-x` of an unsigned integer
+`x // -1` of that minimum does with ``integer overflow in `//` ``, and as `-MIN` of a `Final`
+`MIN` holding it does where it is computed. `x % -1` is `0` for every `x`, the minimum too, as in
+Python, also as a constant (roadmap 1.9.1189). `-x` of an unsigned integer
 overflows for every value but zero: `-b` of a `u8` holding 200 panics in a debug build and is 56 in
 a release build. `x << n` of a signed integer overflows when it shifts set bits out of the type, as
 the `x * 2 ** n` it equals would: `3 << 62` of an `i64`, or a count of the type's width or more on

@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: `-MIN` of a `Final` holding `i64`'s smallest value is computed where it stands, so a
+  debug build panics with ``integer overflow in `-` ``; it was folded to `2**63` and built as
+  `MIN`, so `xs[::(-MIN)]` read past an empty list, `a[2:2:(-MIN)] = 1.0` wrote past an array
+  and `range(0, 10, -MIN)` never ended. A constant `MIN % -1` is `0`, as in Python, so an
+  `unchecked` index written with it is checked like any other (roadmap 1.9.1189).
 - Fixed: a field moved out of an optional narrowed inside one expression, `Pair(m.a if m is not
   None else "x", m.b if m is not None else "y")`, `take_two(...)` the same way, or a store or
   display that moves `m.a if ...` beside another read of `m`, is a compile error, as it is

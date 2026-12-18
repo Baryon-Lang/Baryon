@@ -132,3 +132,27 @@ def main():
 ";
     assert_eq!(check_one(program), "");
 }
+
+/// `MIN % -1` is 0, as in Python and in the built program, so a constant index written with it
+/// is checked like any other (roadmap 1.9.1189, Neon's issue #1639). As an overflow it left the
+/// index unchecked, and `v.unchecked[...]` read before the array.
+#[test]
+fn the_remainder_of_the_smallest_integer_by_minus_one_is_checked() {
+    let program = r"Vec3 = Fixed[f64, (3,)]
+
+
+def main():
+    v = Vec3(10.0, 20.0, 30.0)
+    with unsafe:
+        print(v.unchecked[((-9223372036854775808) % -1) - 4])
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: index -4 is out of range for dimension 0 of length 3
+ --> main.byn:7:27
+  |
+7 |         print(v.unchecked[((-9223372036854775808) % -1) - 4])
+  |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ an index from -3 to 2 fits"
+    );
+}

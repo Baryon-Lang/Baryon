@@ -243,8 +243,11 @@ fn integers(operator: Operator, left: i64, right: i64) -> Result<Value, Failure>
                 quotient - i64::from(inexact && (left < 0) != (right < 0)),
             ))
         }
+        // `MIN % -1` is 0, as in Python and in the built program, though `i64`'s remainder
+        // overflows there: as an overflow it left a constant index unchecked that lowering
+        // folds (roadmap 1.9.1189, Neon's issue #1639).
         Operator::Modulo => {
-            let remainder = left.checked_rem(right).ok_or(Failure::Overflow)?;
+            let remainder = left.checked_rem(right).unwrap_or(0);
             let adjust = remainder != 0 && (remainder < 0) != (right < 0);
             integer(Some(if adjust { remainder + right } else { remainder }))
         }

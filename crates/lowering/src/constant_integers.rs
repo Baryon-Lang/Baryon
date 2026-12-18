@@ -23,7 +23,10 @@ impl Builder<'_> {
                 let value = self.constant_integer(self.tree.child(node, Role::Value)?)?;
                 match self.tree.node(node).operator() {
                     Operator::Plus => Some(value),
-                    Operator::Negate => value.checked_neg(),
+                    // `-MIN` is past `i64`, as the checker finds: folded, it read as `2**63`
+                    // while the code built wrapped it back to `MIN` (roadmap 1.9.1189, Neon's
+                    // issue #1639).
+                    Operator::Negate => value.checked_neg().filter(|&value| fits(value)),
                     _ => None,
                 }
             }
@@ -75,5 +78,10 @@ fn fold(operator: Operator, left: i128, right: i128) -> Option<i128> {
         Operator::Power => left.checked_pow(u32::try_from(right).ok()?),
         _ => None,
     }?;
-    i64::try_from(value).is_ok().then_some(value)
+    fits(value).then_some(value)
+}
+
+/// Whether `value` fits in `i64`, the type of every integer constant the checker folds.
+fn fits(value: i128) -> bool {
+    i64::try_from(value).is_ok()
 }
