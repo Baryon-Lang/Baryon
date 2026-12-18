@@ -12,6 +12,15 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: plots, frames, printing and formatting given inputs at the edge finish instead of
+  hanging or stopping: an empty array with a long dimension prints `[]`, frame keys at
+  plus or minus 2**62 or a tiny float spread sort and group, a hair-thin dashed line, a huge
+  marker and points at 1e20 or NaN draw in PNG output, a mathtext-like title that is not a
+  power of ten is drawn as written, a format precision past 65535 and a huge zero-padded
+  width are written as Python writes them, and Nelder-Mead with an empty `x0` and a
+  `Polygon` without two columns panic with their library's message (roadmap 1.9.985,
+  1.9.987, 1.9.996, 1.9.910, 1.9.911, 1.9.912, 1.9.1088, 1.9.921, 1.9.922, 1.9.917,
+  1.9.1021).
 - Fixed: programs that clang refused, or that hung `baryon build`, now build or get a clear
   error: a generic constructor storing a `T` in a `T | None` field, a union member unpacked
   into a `T | None` of the union, an `InOut[T | None]` argument with `T` fixed to `None`, an

@@ -88,7 +88,9 @@ def Polygon(
     edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
 ) -> Patch:
     """The polygon through the rows `(x, y)` of `xy`, back to the first when `closed`, as
-    matplotlib's `Polygon`; painted as `Circle` says."""
+    matplotlib's `Polygon`; painted as `Circle` says. Panics with matplotlib's message when
+    `xy` does not have two columns (roadmap 1.9.1021)."""
+    assert xy.shape[1] == 2, "'vertices' must be 2D with shape (N, 2)"
     xs: list[f64] = []
     ys: list[f64] = []
     for k in range(xy.shape[0]):
