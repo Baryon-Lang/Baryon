@@ -233,7 +233,9 @@ The compiler follows the program's branches to know where a variable has been ch
   `df.fillna({"a": x.a, "b": [x.b][0]})` (roadmap 1.9.1181, 1.9.1182, 1.9.1187). Nor can a
   statement that moves `x.b` store into `x.a`, change it or use it at all: `x.a = take(x.b)`,
   `x.xs.append(x.a)`, `push(x.xs, x.a)` and `take_two(x.a, take(x.b))` are errors. To keep
-  `x`, move a copy: `x.a = take(x.b.copy())`.
+  `x`, move a copy: `x.a = take(x.b.copy())`. A field narrowed inside one expression is the
+  same: `Pair(x.a if x is not None else "", x.b if x is not None else "")` is an error too
+  (roadmap 1.9.1188).
 - Moving a narrowed `x`, or a field of it, frees what `x` held, so a statement that moves it
   reads its target's keys and indices first when the statement holds no call: `d[x.name] = x`
   works. A statement with a call computes its value first, as Python does, so

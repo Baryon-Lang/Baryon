@@ -86,7 +86,32 @@ impl Body<'_> {
         else {
             return false;
         };
-        !steps.is_empty() && root == other_root && self.state.narrowed.contains_key(&root)
+        !steps.is_empty() && root == other_root && self.narrowed_root(moved, root)
+    }
+
+    /// Whether the place `node`, in the variable `root`, reads a value narrowed from `T | None`
+    /// to `T`, so moving a field of it takes the whole value: after `if x is not None:`, or
+    /// inside `x.a if x is not None else ...` or `x is not None and ...`. Such an expression
+    /// ends its own narrowing, but lowering's `unwrapped_field` still takes the field out of
+    /// the optional, by the type recorded for `x` there (roadmap 1.9.1188, Neon's issue #1637).
+    pub(super) fn narrowed_root(&self, node: NodeId, root: NodeId) -> bool {
+        if self.state.narrowed.contains_key(&root) {
+            return true;
+        }
+        let mut name = node;
+        while self.tree.kind(name) == SyntaxKind::Attribute {
+            let Some(value) = self.tree.child(name, Role::Value) else {
+                return false;
+            };
+            name = value;
+        }
+        let (Some(&read), Some(&held)) = (
+            self.typed.expressions.get(&Key(name)),
+            self.locals.get(&root),
+        ) else {
+            return false;
+        };
+        matches!(held.kind(self.db), &TypeKind::Optional(value) if value == read)
     }
 
     /// Whether `moved` overlaps `other`, or moves a narrowed field and so takes the whole
@@ -165,7 +190,7 @@ impl Body<'_> {
             let Some((root, _)) = self.place(argument) else {
                 continue;
             };
-            if call != statement || changed || !self.state.narrowed.contains_key(&root) {
+            if call != statement || changed || !self.narrowed_root(argument, root) {
                 continue;
             }
             let read = uses.iter().copied().find(|&used| {
@@ -237,7 +262,7 @@ impl Body<'_> {
             let Some((root, steps)) = self.place(node) else {
                 continue;
             };
-            if steps.is_empty() || !self.state.narrowed.contains_key(&root) {
+            if steps.is_empty() || !self.narrowed_root(node, root) {
                 continue;
             }
             let (mut calls, mut places) = (Vec::new(), Vec::new());

@@ -215,10 +215,11 @@ impl<'db> Body<'db> {
         };
         // A field moved out of a narrowed variable, `ob.a` after `if ob is not None`, takes
         // the whole value out of the variable, so it overlaps every other place in it
-        // (roadmap 1.9.931): `take_two(ob.a, ob.b)` moved `ob`'s value twice.
+        // (roadmap 1.9.931): `take_two(ob.a, ob.b)` moved `ob`'s value twice. So does one
+        // narrowed inside the argument itself, `ob.a if ob is not None else ""` (1.9.1188).
         let whole = claimed.mode == Mode::Owned
             && !steps.is_empty()
-            && self.state.narrowed.contains_key(&root);
+            && self.narrowed_root(claimed.node, root);
         if !(self.overlaps(claimed.node, other.node) || whole && root == other_root) {
             return false;
         }

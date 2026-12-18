@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a field moved out of an optional narrowed inside one expression, `Pair(m.a if m is not
+  None else "x", m.b if m is not None else "y")`, `take_two(...)` the same way, or a store or
+  display that moves `m.a if ...` beside another read of `m`, is a compile error, as it is
+  after `if m is not None:`; the move took the whole value, which the program then freed twice
+  or read after freeing (roadmap 1.9.1188).
 - Fixed: `d.get(key, default)` and `d.pop(key, default)` also check the dict itself beside the
   default, so `n.d.get("k", n.name)` on a narrowed `n` is a compile error; the default freed `n`
   before the lookup read `n.d` (roadmap 1.9.1187).
