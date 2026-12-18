@@ -10,6 +10,24 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: `d.setdefault`, `os.getenv`, `os.environ.get` and `df.assign` check their arguments as
+  one call's, so a default or a column value that moves a field of a narrowed `n` beside
+  another argument reading `n`, `d.setdefault(n.tag, n.name if flag() else "x")`, is a compile
+  error; the default freed `n` before the key was read (roadmap 1.9.1191).
+- Fixed: a comprehension among a built-in's arguments before a later call runs its loop,
+  `print([7 // x for x in xs], save(1))`; its element was computed once, before the loop, giving
+  `[0, 0, 0]` in a debug build and stopping a release build (roadmap 1.9.480).
+- Fixed: every operation and comparison among a built-in's arguments panics before a call
+  written after it runs, as in Python and in 0.4.0: whole-array `//` and `%` by zero, arrays of
+  different lengths, a negative integer exponent, and overflow in a debug build;
+  `print(ia // iz, save(1))` ran `save` first. A conditional, `and`, `or` or comprehension
+  there keeps its guard: `print(7 // zero if zero != 0 else 0, save(1))` panicked (roadmap
+  1.9.479).
+- Fixed: `-MIN` of a `Final` holding `i64`'s smallest value is computed where it stands, so a
+  debug build panics with ``integer overflow in `-` ``; it was folded to `2**63` and built as
+  `MIN`, so `xs[::(-MIN)]` read past an empty list, `a[2:2:(-MIN)] = 1.0` wrote past an array
+  and `range(0, 10, -MIN)` never ended. A constant `MIN % -1` is `0`, as in Python, so an
+  `unchecked` index written with it is checked like any other (roadmap 1.9.1189).
 - Fixed: a `prange` or `simd` loop that wrote one FITS header, `hdr[f"K{i}"] = v`, or one
   HDF5 file, `hf.attrs[k] = v` or `hf["g"].create_dataset(...)`, from every iteration built,
   and the iterations corrupted it at once; it is now a compile error, as for any shared write

@@ -15,9 +15,10 @@
 //! names, anything else into a temporary. The lowering then reads those parts as it would read any
 //! expression, and finds them computed. A part that runs no code, a variable or a constant, moves
 //! where the built-in uses it, later than its place in the source, which is safe: the checker takes
-//! it as moved from where it is written. A part that runs no code but may panic, an index, a key or
-//! an integer division, is computed in its place too when a call comes after it, so it panics
-//! before that call runs, as in Python (roadmap 1.9.478).
+//! it as moved from where it is written. A part that runs no code but may panic, an index, a key,
+//! an operation or a comparison, is computed in its place too when a call comes after it, so it
+//! panics before that call runs, as in Python (roadmap 1.9.478 and 1.9.479). A conditional, an
+//! `and`, an `or` or a comprehension is computed whole, so its guards still guard.
 //!
 //! Displays, arithmetic and element-wise calls are not computed whole: built-ins read into
 //! them, `DataFrame({"a": f()})` takes the dictionary's entries one by one and `sqrt(a + g())`
@@ -27,7 +28,7 @@
 
 use crate::builder::Builder;
 use mir::{Local, Place};
-use syntax::{NodeId, Operator, SyntaxKind};
+use syntax::{NodeId, SyntaxKind};
 use types::{Callee, Type};
 
 /// A part of an expression computed before the lowering that reads it.
@@ -171,9 +172,9 @@ impl<'db> Builder<'db> {
     fn code_parts(&self, node: NodeId, parts: &mut Vec<NodeId>) {
         match self.tree.kind(node) {
             SyntaxKind::Lambda | SyntaxKind::Generator => {}
-            // An index, a key or a division that may panic is computed in its place too, so
-            // it panics before a later call runs, as in Python (roadmap 1.9.478, the hunt's
-            // issue #1632).
+            // An index, a key or an operation that may panic is computed in its place too,
+            // so it panics before a later call runs, as in Python (roadmap 1.9.478 and
+            // 1.9.479, the hunt's issues #1632 and #1641).
             _ if !self.runs_code(node) => self.panic_parts(node, parts),
             _ if self.is_hidden_call(node) => parts.push(node),
             // A field of a library's subscript, `f["x"].attrs`, is read where it is used, as
@@ -230,22 +231,25 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// Adds to `parts` the parts of `node`, which runs no code, that may panic: each
-    /// subscript, whose index or key may be missing, and each integer `//` or `%`, whose
-    /// divisor may be zero, outside a lambda or a generator. Only those parts are computed,
-    /// not what holds them, such as a shape's tuple.
+    /// Adds to `parts` the parts of `node`, which runs no code, that may panic, outside a
+    /// lambda or a generator: each subscript, whose index or key may be missing, each
+    /// operation and comparison, which may divide by zero, overflow or meet arrays of
+    /// different lengths, and each conditional, `and`, `or` and comprehension, whose guards
+    /// must run with what they guard (roadmap 1.9.478 and 1.9.479, issues #1632 and #1641).
+    /// Only those parts are computed, not a display or a tuple that holds them, such as a
+    /// shape's tuple.
     fn panic_parts(&self, node: NodeId, parts: &mut Vec<NodeId>) {
         match self.tree.kind(node) {
             SyntaxKind::Lambda | SyntaxKind::Generator => {}
-            SyntaxKind::Subscript => parts.push(node),
-            SyntaxKind::BinaryOperation
-                if matches!(
-                    self.tree.node(node).operator(),
-                    Operator::FloorDivide | Operator::Modulo
-                ) && self.is_integer(self.ty(node)) =>
-            {
-                parts.push(node);
-            }
+            SyntaxKind::Subscript
+            | SyntaxKind::BinaryOperation
+            | SyntaxKind::UnaryOperation
+            | SyntaxKind::Compare
+            | SyntaxKind::Conditional
+            | SyntaxKind::BooleanOperation
+            | SyntaxKind::ListComprehension
+            | SyntaxKind::SetComprehension
+            | SyntaxKind::DictionaryComprehension => parts.push(node),
             _ => {
                 for child in self.tree.children(node) {
                     self.panic_parts(child, parts);

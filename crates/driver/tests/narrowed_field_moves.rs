@@ -302,7 +302,7 @@ def nested_key(d: dict[str, str]):
 def still_built(d: InOut[dict[str, str]]):
     n = fresh()
     if n is not None:
-        print(d.setdefault(n.tag, n.name))
+        print(d.setdefault(n.tag.copy(), n.name))
     m = Node("a", "b", {})
     print(d.get(m.tag, m.name))
     k = Node("a", "b", {})

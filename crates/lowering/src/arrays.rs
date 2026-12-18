@@ -231,9 +231,12 @@ impl<'db> Builder<'db> {
     /// it gives `None`, so callers index from the start rather than at the length, one past the
     /// end (roadmap 1.9.1012, Neon's issue #1385).
     pub(crate) fn negative_literal(&self, node: NodeId) -> Option<i128> {
+        // `-MIN` is past `i64`, so the index `MIN` is left to the bounds check (roadmap
+        // 1.9.1189, Neon's issue #1639).
         self.constant_integer(node)
             .filter(|&value| value < 0)
             .and_then(i128::checked_neg)
+            .filter(|&value| i64::try_from(value).is_ok())
     }
 
     /// The number of dimensions of an array type, or 0 for anything else.

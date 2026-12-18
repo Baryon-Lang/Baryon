@@ -177,3 +177,52 @@ e l
 "
     );
 }
+
+/// `-MIN` is past `i64`, so lowering leaves it to the program, as the checker does, and a debug
+/// build panics at the overflow (roadmap 1.9.1189, Neon's issue #1639): folded, it read as
+/// `2**63` and was built as `MIN`, so a slice stepped the wrong way through an empty list and
+/// read past it, or wrote past an array. `MIN % -1` is 0, as in Python. The program takes its
+/// case from the number of its arguments.
+#[test]
+fn minus_the_smallest_integer_is_left_to_the_program() {
+    let program = r"import sys
+
+MIN: Final = -9223372036854775808
+
+
+def main():
+    which = len(sys.argv)
+    xs: list[str] = []
+    a = Array([1.0, 2.0])
+    if which == 1:
+        print([1, 2, 3][MIN % -1])
+    elif which == 2:
+        ys = xs[::(-MIN)]
+        print(len(ys))
+    else:
+        a[2:2:(-MIN)] = 99.0
+        print(a[0])
+";
+    let directory = package("minus-the-smallest-integer", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "1\n");
+    for (arguments, place) in [(1, "13:20"), (2, "16:16")] {
+        let ran = Command::new(&executable)
+            .args(std::iter::repeat_n("x", arguments))
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stdout),
+            "",
+            "{arguments} arguments"
+        );
+        assert!(
+            panic_report(&ran).starts_with("panic: integer overflow in `-`")
+                && panic_report(&ran).contains(place),
+            "{}",
+            panic_report(&ran)
+        );
+    }
+}

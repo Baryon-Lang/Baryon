@@ -229,8 +229,9 @@ The compiler follows the program's branches to know where a variable has been ch
   argument that reads `x`, `take_two(x.a, d[x.b])` (roadmap 1.9.1180), and for a field moved
   into a display beside another use of `x` in the statement, `show(x.b, [x.a, "y"][1])`, since
   the display takes the whole value where it stands (roadmap 1.9.1183), and for a read-only
-  argument that takes `x` whole, `d.get(x.a, x.b)`, `x.d.get("k", x.b)` or
-  `df.fillna({"a": x.a, "b": [x.b][0]})` (roadmap 1.9.1181, 1.9.1182, 1.9.1187). Nor can a
+  argument that takes `x` whole, `d.get(x.a, x.b)`, `d.setdefault(x.a, x.b)`,
+  `x.d.get("k", x.b)`, `os.getenv(x.a, x.b)`, `df.assign(p=x.n, q=x.b)` or
+  `df.fillna({"a": x.a, "b": [x.b][0]})` (roadmap 1.9.1181, 1.9.1182, 1.9.1187, 1.9.1191). Nor can a
   statement that moves `x.b` store into `x.a`, change it or use it at all: `x.a = take(x.b)`,
   `x.xs.append(x.a)`, `push(x.xs, x.a)` and `take_two(x.a, take(x.b))` are errors. To keep
   `x`, move a copy: `x.a = take(x.b.copy())`. A field narrowed inside one expression is the
