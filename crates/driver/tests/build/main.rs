@@ -270,6 +270,7 @@ mod union_with_none;
 mod unions;
 mod units;
 mod univariate_splines;
+mod unwind_leaks;
 mod user_iterators;
 mod utf8_text;
 mod variadic;
