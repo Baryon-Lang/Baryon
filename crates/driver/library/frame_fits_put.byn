@@ -283,7 +283,7 @@ def fits_put_optional_bool(
     return (_logicals(values, bits, True), ["L", "", "", "1"])
 
 
-def _not_ascii(text: Array[u8, 1]) -> str:
+def not_ascii(text: Array[u8, 1]) -> str:
     """Python's message for the UTF-8 text `text` that is not ASCII: the first character past
     127, written as Python writes it, `'\\xe9'`, and its place in the text."""
     first = 0
@@ -321,7 +321,7 @@ def _texts(
         text = values[row].encode()
         for part in range(len(text)):
             if text[part] > u8(127):
-                raise ValueError(_not_ascii(text))
+                raise ValueError(not_ascii(text))
         if len(text) > width:
             width = len(text)
     out = Array.zeros(rows * width, u8)

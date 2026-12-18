@@ -49,7 +49,8 @@ Every form takes `scale=`, one of `"utc"` (the default), `"ut1"`, `"tai"`, `"tt"
 fraction, and in UTC a leap second, `23:59:60`, is accepted on the days that had one.
 
 The constructor raises `ValueError` with AstroPy's message for text in neither form, a date
-that does not exist, an unknown scale or format and a precision outside 0 to 9.
+that does not exist, a Julian or modified Julian date that is NaN or infinite, an unknown scale
+or format and a precision outside 0 to 9.
 
 ## Reading a time
 

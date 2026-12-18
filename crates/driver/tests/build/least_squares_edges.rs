@@ -1,0 +1,231 @@
+//! `least_squares(method="trf")` where `SciPy` itself overflows or stalls, each kept finite here
+//! by a guard that acts only when the overflow happens, so every other case keeps `SciPy`'s
+//! bits ([the differences page](../../../../docs/reference/optimize-differences.md)).
+
+use super::examples::prints;
+
+/// A start on bounds near the largest `f64` stays finite and inside them (roadmap 1.9.1114,
+/// Neon's issue #1532): the midpoint `0.5 * (lb + ub)` overflowed to `inf`, and the shift
+/// `ub - 1e-10 * |ub|` at `ub = -f64::MAX` to `-inf`, so `SciPy` and this port both answered
+/// at an infinity, outside finite bounds.
+#[test]
+fn starts_near_the_largest_float_stay_finite() {
+    prints(
+        "least-squares-huge-bounds",
+        r#"from optimize import least_squares
+from math import inf
+
+
+def f_bounded(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([1.0 / (1.0 + abs(x[0]))])
+
+
+def j_bounded(x: Array[f64, 1]) -> Array[f64, 2]:
+    return Array([[-1.0 / ((1.0 + abs(x[0])) * (1.0 + abs(x[0])))]])
+
+
+def main() -> Raises[None, ValueError]:
+    # 1. Finite tight bounds near f64::MAX: 0.5 * (lb + ub) overflows to +inf > ub
+    r1 = least_squares(
+        f_bounded,
+        Array([1.0e308]),
+        jac=j_bounded,
+        bounds=(Array([1.0e308]), Array([1.000000000000001e308])),
+        max_nfev=10,
+    )
+    print("tight_jac:", r1.status, r1.success, r1.x, r1.active_mask)
+
+    # 2. One-sided (-inf, -f64::MAX] with x0 = ub: ub - rstep*|ub| overflows to -inf
+    r2 = least_squares(
+        f_bounded,
+        Array([-1.7976931348623157e308]),
+        jac=j_bounded,
+        bounds=(Array([-inf]), Array([-1.7976931348623157e308])),
+        max_nfev=10,
+    )
+    print("onesided_jac:", r2.status, r2.success, r2.x, r2.active_mask)
+
+    # 3. Finite-difference mode probes at +/-inf -> spurious SVD ValueError
+    try:
+        r3 = least_squares(
+            f_bounded,
+            Array([1.0e308]),
+            bounds=(Array([1.0e308]), Array([1.000000000000001e308])),
+            max_nfev=10,
+        )
+        print("tight_fd:", r3.status, r3.success, r3.x)
+    except ValueError as e:
+        print("tight_fd ValueError:", e)
+"#,
+        "tight_jac: 1 True [1.e+308] [-1]\nonesided_jac: 1 True [-1.79769313e+308] [1]\n\
+         tight_fd: 1 True [1.e+308]\n",
+    )
+    .unwrap();
+}
+
+/// A singular value past about 5.6e51 converges (roadmap 1.9.1115, Neon's issue #1533):
+/// `denom ** 3` in Moré's secular derivative overflowed, the derivative became 0 and the
+/// radius NaN, and `SciPy` and this port both stalled at the start for every evaluation.
+#[test]
+fn huge_singular_values_converge() {
+    prints(
+        "least-squares-huge-singular-values",
+        r"from optimize import least_squares
+
+
+def f_52(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([1e52 * (x[0] - 1.0), 1e52 * (x[1] + 2.0)])
+
+
+def j_52(x: Array[f64, 1]) -> Array[f64, 2]:
+    return Array([[1e52, 0.0], [0.0, 1e52]])
+
+
+def main() -> Raises[None, ValueError]:
+    r = least_squares(f_52, Array([0.0, 0.0]), jac=j_52, max_nfev=20)
+    print(r.status, r.success, r.nfev, r.njev, r.cost, r.x)
+",
+        "1 True 3 3 0.0 [ 1. -2.]\n",
+    )
+    .unwrap();
+}
+
+/// A robust loss that is not finite for finite residuals raises `ValueError` (roadmap
+/// 1.9.1117, Neon's issue #1535): `f_scale = 1e300` squared overflows, and `soft_l1` of a
+/// residual of 1e200 squares it past `f64`, and `f_scale = 1e-300` squared underflows to 0 and
+/// divides by it. `SciPy` raises for each too; this port went on with a NaN or infinite cost and
+/// returned a status, or failed in the SVD of a NaN Jacobian.
+#[test]
+fn a_loss_that_overflows_raises() {
+    prints(
+        "least-squares-loss-overflow",
+        r#"from optimize import least_squares
+
+
+def f_lin(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([x[0] - 1.0, x[1] + 2.0])
+
+
+def j_lin(x: Array[f64, 1]) -> Array[f64, 2]:
+    return Array([[1.0, 0.0], [0.0, 1.0]])
+
+
+def f_big(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([1e200 * (x[0] - 1.0), x[1] + 2.0])
+
+
+def j_big(x: Array[f64, 1]) -> Array[f64, 2]:
+    return Array([[1e200, 0.0], [0.0, 1.0]])
+
+
+def fit(case: int) -> Raises[None, ValueError]:
+    if case == 0:
+        r = least_squares(f_lin, Array([0.0, 0.0]), jac=j_lin, loss="soft_l1", f_scale=1e300)
+        print(r.status)
+    elif case == 1:
+        s = least_squares(f_lin, Array([0.0, 0.0]), jac=j_lin, loss="soft_l1", f_scale=1e-300)
+        print(s.status)
+    else:
+        t = least_squares(f_big, Array([0.0, 0.0]), jac=j_big, loss="soft_l1")
+        print(t.status)
+
+
+def main():
+    for case in range(3):
+        try:
+            fit(case)
+        except ValueError as error:
+            print(error.message)
+"#,
+        "The robust loss of the residuals is not finite.\n"
+            .repeat(3)
+            .as_str(),
+    )
+    .unwrap();
+}
+
+/// Residuals that stay NaN after a finite start shrink the radius until the step is nothing,
+/// and `trf` then stops at `x0` with status -3, where `SciPy` calls `fun` with a NaN `x` and
+/// reports success (roadmap 1.9.1116, Neon's issue #1534).
+#[test]
+fn residuals_that_stay_nan_end_in_failure() {
+    prints(
+        "least-squares-nan-residuals",
+        r#"import math
+from optimize import least_squares
+
+
+def f_guard_nan(x: Array[f64, 1]) -> Array[f64, 1]:
+    if x[0] == 0.0 and x[1] == 0.0:
+        return Array([-1.0, -2.0])
+    if math.isnan(x[0]) or math.isnan(x[1]):
+        print("fun invoked with NaN:", x)
+        return Array([0.0, 0.0])
+    return Array([math.nan, math.nan])
+
+
+def j_id(x: Array[f64, 1]) -> Array[f64, 2]:
+    return Array([[1.0, 0.0], [0.0, 1.0]])
+
+
+def main() -> Raises[None, ValueError]:
+    r = least_squares(f_guard_nan, Array([0.0, 0.0]), jac=j_id)
+    print("result:", r.status, r.success, r.nfev, r.njev, r.cost, r.optimality, r.x)
+"#,
+        "result: -3 False 180 1 2.5 2.0 [0. 0.]\n",
+    )
+    .unwrap();
+}
+
+/// A step into a region where the residuals are NaN is retried smaller, as in `SciPy`, which
+/// gives the same status, `nfev` and `x` (roadmap 1.9.1116).
+#[test]
+fn a_step_into_nan_residuals_is_retried() {
+    prints(
+        "least-squares-nan-retry",
+        r"import math
+from optimize import least_squares
+
+
+def guarded(x: Array[f64, 1]) -> Array[f64, 1]:
+    if x[0] > 1.2:
+        return Array([math.nan])
+    return Array([math.exp(x[0]) - math.e])
+
+
+def main() -> Raises[None, ValueError]:
+    r = least_squares(guarded, Array([-1.0]))
+    print(r.status, r.success, r.nfev, round(r.x[0], 12))
+",
+        "1 True 9 1.0\n",
+    )
+    .unwrap();
+}
+
+/// A trial point holding a NaN is called as `SciPy` calls it. Here the giant scale overflows
+/// the first step into NaN and `fun` answers zeros there, which `SciPy` accepts as a success
+/// at a NaN `x` before its SVD fails; `trf` stops at `x0` with status -3 instead (roadmap
+/// 1.9.1116). NaN residuals at such a point run out the evaluations with status 0, as in
+/// `SciPy`; the oracle case `trf.scale_giant` checks that.
+#[test]
+fn finite_residuals_at_a_nan_trial_point_end_in_failure() {
+    prints(
+        "least-squares-nan-point",
+        r"import math
+from optimize import least_squares
+
+
+def giant(x: Array[f64, 1]) -> Array[f64, 1]:
+    if math.isnan(x[0]) or math.isnan(x[1]):
+        return Array([0.0, 0.0, 0.0])
+    return Array([1e120 * (x[0] - 2.0), 1e120 * (x[1] + 3.0), 1e120 * (x[0] + x[1])])
+
+
+def main() -> Raises[None, ValueError]:
+    r = least_squares(giant, Array([0.0, 0.0]))
+    print(r.status, r.success, r.nfev, r.x)
+",
+        "-3 False 2 [0. 0.]\n",
+    )
+    .unwrap();
+}
