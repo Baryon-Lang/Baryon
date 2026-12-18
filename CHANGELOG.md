@@ -1338,7 +1338,7 @@ Each fix names its issue, with its labels: the kind of bug and who found it.
   parser unchecked u64 addition wraps in release and panics at slice bounds across FFI (uncatchable
   SIGABRT in debug and release; leftover of #805) `crash-or-leak` `found-by: neon`
 
-#### Compile errors and messages (2)
+#### Compile errors and messages (3)
 
 - [#1594](https://github.com/Baryon-Lang/Baryon/issues/1594) [1.9.1166] Body::h5by_store and
   Body::header_store type-check RHS value twice, falsely rejecting valid moves with self-referential
@@ -1346,6 +1346,9 @@ Each fix names its issue, with its labels: the kind of bug and who found it.
 - [#1598](https://github.com/Baryon-Lang/Baryon/issues/1598) [1.9.1169] Body::header_get
   (fits.Header.get) and Body::attribute_function (netCDF4.setncattr) check argument twice and out of
   order (missed sibling sites of #1594 / PR #1595) `found-by: neon` `compile-error`
+- [#1650](https://github.com/Baryon-Lang/Baryon/issues/1650) [1.9.481] Walking a list by reassigning
+  a narrowed variable from its own field (cur = cur.next) is refused `found-by: claude`
+  `compile-error`
 
 #### Tests and tools (1)
 
