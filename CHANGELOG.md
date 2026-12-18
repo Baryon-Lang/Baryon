@@ -448,6 +448,9 @@ Each fix, as merged. The list of bug issues closed comes after it.
 
 - Changed: `os.getenv(name, default)` and `os.environ.get(name, default)` move their default,
   as `dict.get` does; pass `s.copy()` to keep using `s` (roadmap 1.9.1144).
+- Changed: one text variable as both the key and the default of `d.get(s, s)`, `d.pop(s, s)`
+  or `d.setdefault(s, s)` is a compile error, since the default moves `s` while the key still
+  reads it; pass `s.copy()` as the default (roadmap 1.9.1187, 1.9.1191).
 - Changed: a column given twice to `df.assign` is a compile error; it crashed or leaked
   (roadmap 1.9.1086).
 - Changed: a function raises at most 256 error types; more is a compile error, where the
