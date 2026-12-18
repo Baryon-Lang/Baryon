@@ -147,98 +147,6 @@ impl Body<'_> {
         }
     }
 
-    /// Reports a place in `claimed` as changed, by a call's `InOut` argument or receiver or
-    /// by an assignment, that overlaps one of `held`, moved into a temporary that a call reads
-    /// and that holds the value to the end of the statement, and returns whether it did.
-    /// `xs.append(len_of([xs]))` would grow the list the display still holds, which then frees
-    /// it again (roadmap 1.9.417). The change may be the call around the temporary: unlike a
-    /// use, it is not the call's own business.
-    fn changed_while_held(
-        &mut self,
-        statement: NodeId,
-        claimed: &[(NodeId, bool)],
-        held: &[NodeId],
-        calls: &[NodeId],
-    ) -> bool {
-        for &kept in held {
-            for &(node, changed) in claimed {
-                let overlap = changed
-                    && !self.copy_element_store(statement, node)
-                    && !self.rebound_name(statement, node)
-                    // A narrowed field held takes all its variable (roadmap 1.9.1095).
-                    && self.branches(node).into_iter().any(|branch| self.reaches(kept, branch));
-                if !overlap {
-                    continue;
-                }
-                let name = self.tree.text(node, self.text);
-                let kept_name = self.tree.text(kept, self.text);
-                let reader = self.innermost_call(kept, calls).map_or_else(
-                    || kept_name.to_owned(),
-                    |call| self.tree.text(call, self.text).to_owned(),
-                );
-                let diagnostic = Diagnostic::error(format!(
-                    "`{name}` is changed in this statement while a value made from it is held"
-                ))
-                .with_primary(self.tree.span(node), format!("`{name}` is changed here"))
-                .with_secondary(
-                    self.tree.span(kept),
-                    format!("`{kept_name}` is moved into a value held to the end of the statement"),
-                )
-                .with_note(format!(
-                    "the change would replace what that value still holds; compute it in a \
-                     statement of its own: `value = {reader}`"
-                ));
-                self.lowerer.diagnostics.push(diagnostic);
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Whether `node` is an element that `statement` stores a copy value into, `xs[0] = n` or
-    /// `cat.lives[0] += n`: the store writes inside the buffer the held display shares, frees
-    /// nothing and moves no buffer, so the display still holds what it held (roadmap 1.9.417).
-    fn copy_element_store(&self, statement: NodeId, node: NodeId) -> bool {
-        if self.tree.kind(node) != SyntaxKind::Subscript
-            || !self
-                .tree
-                .children_with(statement, Role::Target)
-                .any(|target| target == node)
-        {
-            return false;
-        }
-        let ty = (self.typed.expressions.get(&types::Key(node)).copied()).or_else(|| {
-            let value = self.tree.child(statement, Role::Value)?;
-            self.typed.expressions.get(&types::Key(value)).copied()
-        });
-        ty.is_some_and(|ty| !self.moves(ty))
-    }
-
-    /// Whether `node` is a plain variable that `statement` binds to its value, alone or in a
-    /// tuple of targets, `best = longest([best, name])` or `for x in look([x]):`: the variable
-    /// is bound after the value is made and changes nothing the display holds, which owns the
-    /// old value (roadmap 1.9.422). An augmented assignment, `s += ...`, changes the value in
-    /// place and is not a binding. A `with` item's `as` name is bound the same way, `with
-    /// gate([name, g.label]) as g:` (roadmap 1.9.433).
-    fn rebound_name(&self, statement: NodeId, node: NodeId) -> bool {
-        if self.tree.kind(node) != SyntaxKind::Name {
-            return false;
-        }
-        let holders: Vec<NodeId> = match self.tree.kind(statement) {
-            SyntaxKind::Assign | SyntaxKind::AnnotatedAssign | SyntaxKind::For => vec![statement],
-            SyntaxKind::With => self.tree.children_with(statement, Role::Item).collect(),
-            _ => return false,
-        };
-        let mut targets = Vec::new();
-        for target in holders
-            .into_iter()
-            .flat_map(|holder| self.tree.children_with(holder, Role::Target))
-        {
-            self.target_places(target, &mut targets);
-        }
-        targets.contains(&node)
-    }
-
     /// Reports a place in `claimed` as changed by a call that skipped the one-call check, a
     /// built-in method such as `append` (its receiver is not in `passed`), when the same call
     /// also moves an overlapping place, as its argument or into a display inside it, and
@@ -401,7 +309,7 @@ impl Body<'_> {
 
     /// Collects the places the assignment target `node` stores into, through tuples and lists
     /// of targets.
-    fn target_places(&self, node: NodeId, places: &mut Vec<NodeId>) {
+    pub(super) fn target_places(&self, node: NodeId, places: &mut Vec<NodeId>) {
         match self.tree.kind(node) {
             SyntaxKind::Tuple | SyntaxKind::List => {
                 for item in self.tree.children(node) {
