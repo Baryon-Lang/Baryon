@@ -162,6 +162,7 @@ impl<'db> Body<'db> {
             return false;
         };
         self.change(header);
+        self.written_through(target);
         let base = self.expression(header, None);
         let items: Vec<NodeId> = self.tree.children_with(value, Role::Item).collect();
         let (written, comment) = match (self.tree.kind(value), &items[..]) {
