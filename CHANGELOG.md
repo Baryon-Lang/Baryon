@@ -10,6 +10,37 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.1. They become the notes of the next release.
 
+### Fixed
+
+- Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, on a NaN objective, a NaN
+  line-search step or a NaN trial point, where SciPy reports success; an objective that falls
+  to `-inf` ends as in SciPy. `least_squares(method="trf")` stops with status -3 when residuals
+  that are not finite shrink its step to nothing, or when a trial point holding a NaN gives
+  finite residuals, where SciPy may report success (roadmap 1.9.1108, 1.9.1116).
+- Changed: `least_squares(method="trf")` raises `ValueError` when a robust loss overflows for
+  finite residuals, where it returned a status computed from a NaN or infinite cost (roadmap
+  1.9.1117).
+- Changed: `minimize(method="L-BFGS-B")` raises `ValueError` for an `eps` that is NaN or
+  infinite; SciPy reports a false success at `x0` (roadmap 1.9.1109).
+- Fixed: `least_squares(method="trf")` stalled at the start when a singular value passed about
+  5.6e51, as SciPy does; it converges (roadmap 1.9.1115).
+- Fixed: `least_squares(method="trf")` with a start on bounds near the largest `f64` answered at
+  an infinity, as SciPy does; it stays finite and inside the bounds (roadmap 1.9.1114).
+- Changed: `minimize(method="L-BFGS-B")` raises `ValueError` for a lower bound of `inf` or an
+  upper bound of `-inf`; before, the finite-difference path moved a fixed coordinate off its
+  bound (roadmap 1.9.1107).
+- Fixed: `fits.writeto` of a frame with a column name past 68 characters ran until memory ran
+  out or wrote a corrupt file, and one with a name that is not ASCII wrote a corrupt file; both
+  raise `ValueError` (roadmap 1.9.1111, 1.9.1112).
+- Changed: `Angle("nan", "deg")` and `Angle("inf", "deg")`, a `Time` of a NaN or infinite
+  Julian date, and a catalog cell with minutes or seconds outside [0, 60] raise `ValueError`,
+  as AstroPy does; they were read as NaN, infinity or carried minutes (roadmap 1.9.1122,
+  1.9.1124, 1.9.1125).
+- Fixed: a convolution kernel sampled at one oversampled point was NaN; it is `[1.]`, as in
+  AstroPy (roadmap 1.9.1118).
+- Changed: a convolution kernel of width, standard deviation or radius 0 raises `ValueError`
+  instead of giving weights of NaN or 0 (roadmap 1.9.1119).
+
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
 Everything merged since 0.4.0. Most of it is fixes: the bug hunts by Claude threads and by Neon, a
@@ -179,34 +210,6 @@ Each fix, as merged. The list of bug issues closed comes after it.
   into extra fields between the module and the runtime: the file stored the wrong attribute, a
   dataset of the wrong type, or failed to write, and a file holding such a name read wrongly.
   Every name and text now stays whole, commas and `%` included (roadmap 1.9.1162).
-- Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, on a NaN objective, a NaN
-  line-search step or a NaN trial point, where SciPy reports success; an objective that falls
-  to `-inf` ends as in SciPy. `least_squares(method="trf")` stops with status -3 when residuals
-  that are not finite shrink its step to nothing, or when a trial point holding a NaN gives
-  finite residuals, where SciPy may report success (roadmap 1.9.1108, 1.9.1116).
-- Changed: `least_squares(method="trf")` raises `ValueError` when a robust loss overflows for
-  finite residuals, where it returned a status computed from a NaN or infinite cost (roadmap
-  1.9.1117).
-- Changed: `minimize(method="L-BFGS-B")` raises `ValueError` for an `eps` that is NaN or
-  infinite; SciPy reports a false success at `x0` (roadmap 1.9.1109).
-- Fixed: `least_squares(method="trf")` stalled at the start when a singular value passed about
-  5.6e51, as SciPy does; it converges (roadmap 1.9.1115).
-- Fixed: `least_squares(method="trf")` with a start on bounds near the largest `f64` answered at
-  an infinity, as SciPy does; it stays finite and inside the bounds (roadmap 1.9.1114).
-- Changed: `minimize(method="L-BFGS-B")` raises `ValueError` for a lower bound of `inf` or an
-  upper bound of `-inf`; before, the finite-difference path moved a fixed coordinate off its
-  bound (roadmap 1.9.1107).
-- Fixed: `fits.writeto` of a frame with a column name past 68 characters ran until memory ran
-  out or wrote a corrupt file, and one with a name that is not ASCII wrote a corrupt file; both
-  raise `ValueError` (roadmap 1.9.1111, 1.9.1112).
-- Changed: `Angle("nan", "deg")` and `Angle("inf", "deg")`, a `Time` of a NaN or infinite
-  Julian date, and a catalog cell with minutes or seconds outside [0, 60] raise `ValueError`,
-  as AstroPy does; they were read as NaN, infinity or carried minutes (roadmap 1.9.1122,
-  1.9.1124, 1.9.1125).
-- Fixed: a convolution kernel sampled at one oversampled point was NaN; it is `[1.]`, as in
-  AstroPy (roadmap 1.9.1118).
-- Changed: a convolution kernel of width, standard deviation or radius 0 raises `ValueError`
-  instead of giving weights of NaN or 0 (roadmap 1.9.1119).
 - Fixed: a property read, `b.key`, counts as a use of all of `b`, as a method call does, so a
   statement or a `prange` body that also moves, changes or writes a field of `b` is an error,
   and a conditional argument with a property branch is built where it stands. Before, the
