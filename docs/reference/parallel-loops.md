@@ -66,7 +66,11 @@ variable was assigned before the loop on every path.
    [adding into shared arrays](#adding-into-shared-arrays) explains.
 
    A view is its array: a write through `a.T[i, :]` or `a.reshape(m, k)[i, 0]` counts as a write
-   to the whole of `a`, since the view's index does not name the same element as the array's. A
+   to the whole of `a`, since the view's index does not name the same element as the array's, and
+   so does a view written whole, `change(a.reshape(m, k))` to an `InOut` parameter or
+   `a.reshape(m, k).fill(x)`. A loop over a value of the program's own class whose `__next__`
+   it calls, or whose `__iter__` takes `self` as `InOut`, changes that value: `for x in
+   iters[i]:` writes `iters[i]`, which is allowed, as `iters[i] = ...` is. A
    dict is never written in the body, not even at `d[i]`: adding a key can move every entry.
    `del d[k]` writes the dict as an assignment does, and calling a struct whose `__call__` takes
    `self` as `InOut`, `counter(i)`, writes the struct. So does a write into a file or header:

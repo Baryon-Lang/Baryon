@@ -380,3 +380,74 @@ e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
    = note: to keep a value for one iteration, assign a new variable inside the loop"
     );
 }
+
+/// Views of shared arrays written whole in parallel loops: passed to an `InOut` parameter and
+/// filled, in `prange` and `simd` (roadmap 1.9.1193, Neon's issue #1645). Before, each read as
+/// a read of the array: an `Array` raced and a `Fixed` array lost every write.
+const VIEW_WRITES: &str = "
+Mat = Fixed[f64, (2, 2)]
+
+
+def change(x: InOut[Array[f64, 2]]):
+    x[0, 0] = 99.0
+
+
+def main():
+    f = Mat((1.0, 2.0), (3.0, 4.0))
+    a = Array.zeros((10, 10), f64)
+    for i in prange(4):
+        change(f.reshape(2, 2))
+    for i in prange(100):
+        a.reshape(10, 10).fill(f64(i))
+    for i in simd(range(4)):
+        f.reshape(2, 2).fill(99.0)
+    for i in range(4):
+        change(a.reshape(10, 10))
+";
+
+#[test]
+fn a_view_written_whole_in_a_parallel_loop_writes_its_array() {
+    let program = VIEW_WRITES;
+    assert_eq!(
+        check_one(program),
+        "\
+error: iterations of this parallel loop all write `f.reshape(2, 2)`
+  --> main.byn:13:16
+   |
+13 |         change(f.reshape(2, 2))
+   |                ^^^^^^^^^^^^^^^ not a reduction
+  ::: main.byn:12:14
+   |
+12 |     for i in prange(4):
+   |              --------- iterations run in parallel
+   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= \
+e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+
+error: iterations of this parallel loop all write `a.reshape(10, 10)`
+  --> main.byn:15:9
+   |
+15 |         a.reshape(10, 10).fill(f64(i))
+   |         ^^^^^^^^^^^^^^^^^ not a reduction
+  ::: main.byn:14:14
+   |
+14 |     for i in prange(100):
+   |              ----------- iterations run in parallel
+   = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= \
+e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+
+error: iterations of this vector loop all write `f.reshape(2, 2)`
+  --> main.byn:17:9
+   |
+17 |         f.reshape(2, 2).fill(99.0)
+   |         ^^^^^^^^^^^^^^^ not a reduction
+  ::: main.byn:16:14
+   |
+16 |     for i in simd(range(4)):
+   |              -------------- iterations run several at a time
+   = note: a shared variable is written in a vector loop only as a reduction: `x += e`, `x -= e`, \
+`x *= e`, `x = min(x, e)` or `x = max(x, e)`
+   = note: to keep a value for one iteration, assign a new variable inside the loop"
+    );
+}

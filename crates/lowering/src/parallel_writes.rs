@@ -107,6 +107,11 @@ impl<'db> Builder<'db> {
                 for target in targets {
                     writes.extend(self.root(target).map(|binding| (binding, Use::Write)));
                 }
+                if let Some(iterator) = self.tree.child(node, Role::Iterator)
+                    && self.iteration_changes(node, iterator)
+                {
+                    writes.extend(self.root(iterator).map(|binding| (binding, Use::Write)));
+                }
             }
             SyntaxKind::Call => {
                 let Some(call) = self.typed.call(node) else {
@@ -135,6 +140,29 @@ impl<'db> Builder<'db> {
             _ => {}
         }
         Some(writes)
+    }
+
+    /// Whether the loop `statement` changes the value it iterates, `iterator`: a value of the
+    /// program's own class whose `__next__` the loop calls on it, or whose `__iter__` takes it
+    /// `InOut`. `for x in iters[i]:` then writes `iters` (roadmap 1.9.1192, Neon's issue
+    /// #1644): before, `iters` was passed to a `prange` body read-only, and every change the
+    /// iterator made to itself was lost or written through a read-only pointer.
+    fn iteration_changes(&self, statement: NodeId, iterator: NodeId) -> bool {
+        let ty = self.ty(iterator);
+        let iterable = matches!(
+            self.typed.call(statement).map(|call| &call.callee),
+            Some(types::Callee::Method(_))
+        );
+        if iterable {
+            self.dunder(ty, "__iter__").is_some_and(|(_, signature)| {
+                signature
+                    .parameters
+                    .first()
+                    .is_some_and(|parameter| parameter.mode == Mode::InOut)
+            })
+        } else {
+            self.dunder(ty, "__next__").is_some()
+        }
     }
 
     /// The targets an assignment's target `target` writes, onto `leaves`: each item of a
