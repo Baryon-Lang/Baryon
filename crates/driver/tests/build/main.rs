@@ -170,6 +170,7 @@ mod optional_text_comparisons;
 mod overflow;
 mod owned_arguments;
 mod ownership;
+mod panic_order;
 mod parallel;
 mod parallel_targets;
 mod parameter_copies;
