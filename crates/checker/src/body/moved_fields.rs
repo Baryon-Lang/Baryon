@@ -124,7 +124,10 @@ impl Body<'_> {
     /// field that takes its whole narrowed variable (`takes_whole`), with its call and a
     /// target of the same statement in that variable. A field moved out of a narrowed variable
     /// takes its whole value, so an assignment into another part of it, `p.a = take(p.b)`,
-    /// would store into the value the move took (roadmap 1.9.1009).
+    /// would store into the value the move took (roadmap 1.9.1009). A target that is the
+    /// whole variable, `cur = cur.next`, stores into no part of the value the move took: it
+    /// binds the variable afresh, as walking a linked list does (roadmap 1.9.481, Neon's
+    /// issue #1650).
     pub(super) fn store_after_whole_move(
         &self,
         claims: &[(NodeId, NodeId, bool)],
@@ -134,9 +137,11 @@ impl Body<'_> {
             .iter()
             .filter(|claim| !claim.2)
             .find_map(|&(argument, call, _)| {
-                let target = targets
-                    .iter()
-                    .find(|&&target| self.takes_whole(argument, target))?;
+                let target = targets.iter().find(|&&target| {
+                    self.place(target)
+                        .is_some_and(|(_, steps)| !steps.is_empty())
+                        && self.takes_whole(argument, target)
+                })?;
                 Some((argument, call, *target))
             })
     }

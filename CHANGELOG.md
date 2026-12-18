@@ -38,6 +38,9 @@ of 2026-12-14 ([Earth orientation data](docs/reference/earth-orientation.md)).
 
 Each fix, as merged. The list of bug issues closed comes after it.
 
+- Fixed: a variable checked for `None` can be bound to its own field again, `cur = cur.next`,
+  so walking a linked list with `while cur is not None:` builds; it was refused as a use of
+  `cur` after the move of `cur.next` took all of it (roadmap 1.9.481).
 - Fixed: `d.setdefault`, `os.getenv`, `os.environ.get` and `df.assign` check their arguments as
   one call's, so a default or a column value that moves a field of a narrowed `n` beside
   another argument reading `n`, `d.setdefault(n.tag, n.name if flag() else "x")`, is a compile
