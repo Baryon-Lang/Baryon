@@ -45,7 +45,7 @@ pub(super) fn read_header(source: &mut Source, address: u64) -> Result<Vec<Messa
     let count = cursor.u16()?;
     cursor.skip(4)?;
     let size = cursor.u32()?;
-    let mut blocks = vec![(address + 16, u64::from(size))];
+    let mut blocks = vec![(past(address, 16)?, u64::from(size))];
     let mut messages = Vec::new();
     let mut seen = 0;
     while !blocks.is_empty() {
@@ -71,6 +71,13 @@ pub(super) fn read_header(source: &mut Source, address: u64) -> Result<Vec<Messa
     Ok(messages)
 }
 
+/// `address + offset`, or the error for a damaged file when it passes the largest address.
+fn past(address: u64, offset: u64) -> Result<u64, Failure> {
+    address
+        .checked_add(offset)
+        .ok_or_else(|| format!("the HDF5 file has an address past its end, {address}"))
+}
+
 /// A version 2 header at `address`, whose first 16 bytes are `prefix`.
 fn late(source: &mut Source, address: u64, prefix: &[u8]) -> Result<Vec<Message>, Failure> {
     let flags = prefix[5];
@@ -80,12 +87,18 @@ fn late(source: &mut Source, address: u64, prefix: &[u8]) -> Result<Vec<Message>
         6 + if flags & 0x20 != 0 { 16 } else { 0 } + if flags & 0x10 != 0 { 4 } else { 0 };
     let width = 1_usize << (flags & 3);
     let size = {
-        let bytes = source.bytes(address + start as u64, width as u64)?;
+        let bytes = source.bytes(past(address, start as u64)?, width as u64)?;
         source.cursor(&bytes).sized(width)?
     };
-    let whole = source.bytes(address, (start + width) as u64 + size + 4)?;
-    checked(&whole, "object header")?;
     let body = start + width;
+    // A damaged size is refused, not wrapped: before, `size + 4` past the largest `u64` read a
+    // few bytes, which passed the checksum, and the slice below panicked (roadmap 1.9.1186,
+    // Neon's issue #1634).
+    let whole = past(size, body as u64 + 4).and_then(|length| source.bytes(address, length))?;
+    if whole.len() < body + 4 {
+        return Err("the HDF5 file has an object header cut short".to_owned());
+    }
+    checked(&whole, "object header")?;
     let mut blocks = Vec::new();
     let mut messages = Vec::new();
     let order = flags & 0x04 != 0;
