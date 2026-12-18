@@ -10,6 +10,12 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: every operation and comparison among a built-in's arguments panics before a call
+  written after it runs, as in Python and in 0.4.0: whole-array `//` and `%` by zero, arrays of
+  different lengths, a negative integer exponent, and overflow in a debug build;
+  `print(ia // iz, save(1))` ran `save` first. A conditional, `and`, `or` or comprehension
+  there keeps its guard: `print(7 // zero if zero != 0 else 0, save(1))` panicked (roadmap
+  1.9.479).
 - Fixed: `-MIN` of a `Final` holding `i64`'s smallest value is computed where it stands, so a
   debug build panics with ``integer overflow in `-` ``; it was folded to `2**63` and built as
   `MIN`, so `xs[::(-MIN)]` read past an empty list, `a[2:2:(-MIN)] = 1.0` wrote past an array

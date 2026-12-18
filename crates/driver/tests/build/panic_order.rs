@@ -116,3 +116,141 @@ const REPORTS: [(usize, &str); 13] = [
         "panic: index 7 is out of range for dimension 0 of length 1\n  --> main.byn:42:32\n",
     ),
 ];
+
+/// Every other operation that may panic is computed before a later call too: integer `**` by a
+/// negative exponent, whole-array `//` and `%` by zero, arrays of different lengths in an
+/// operator, a comparison or `@`, and, in a debug build, checked `+`, `-`, `*`, `<<` and unary
+/// minus that overflow (roadmap 1.9.479, the hunt's issue #1641). Each ran the call first.
+const OPERATIONS: &str = r#"import sys
+
+
+def save(step: i64) -> i64:
+    print("saved step", step)
+    return step
+
+
+def main():
+    counts = [1, 2, 3]
+    zero = len("")
+    big = 9223372036854775807 - zero
+    ia = Array([1, 2, 3])
+    iz = Array([0, 0, 0])
+    short = Array([1, 2])
+    fa = Array([1.0, 2.0, 3.0])
+    m = Array([[1.0, 2.0], [3.0, 4.0]])
+    small = u8(200 + zero)
+    which = len(sys.argv)
+    if which == 1:
+        print(big + 1, save(1))
+    if which == 2:
+        print(2 ** (zero - 1), save(2))
+    if which == 3:
+        print(ia // iz, save(3))
+    if which == 4:
+        print(ia + short, save(4))
+    if which == 5:
+        print(m @ fa, save(5))
+    if which == 6:
+        print(-(-big - 1), save(6))
+    if which == 7:
+        print(max(big * 2, save(7)))
+    if which == 8:
+        print(small + small, save(8))
+    if which == 9:
+        print(ia % iz, save(9))
+    if which == 10:
+        print(1 << (zero + 70), save(10))
+    if which == 11:
+        print(fa[zero:2] + fa, save(11))
+    if which == 12:
+        print(7 // zero + save(12))
+    if which == 13:
+        print(ia < short, save(13))
+    if which == 14:
+        print(big + 1 < save(14))
+"#;
+
+#[test]
+fn an_operation_that_panics_runs_before_a_later_call() {
+    let directory = super::package("operations_before_calls", &[("main.byn", OPERATIONS)]);
+    let directory = directory.unwrap();
+    let (output, executable) = super::baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", super::stderr(&output));
+    for (case, report) in OPERATION_REPORTS {
+        let ran = Command::new(&executable)
+            .args(std::iter::repeat_n("x", case - 1))
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), "", "case {case}");
+        assert_eq!(super::panic_report(&ran), report, "case {case}");
+    }
+}
+
+/// Each case of [`OPERATIONS`] and the panic it reports.
+const OPERATION_REPORTS: [(usize, &str); 14] = [
+    (1, "panic: integer overflow in `+`\n  --> main.byn:21:15\n"),
+    (
+        2,
+        "panic: negative exponent -1 in integer `**`\n  --> main.byn:23:15\n",
+    ),
+    (3, "panic: integer division by zero\n  --> main.byn:25:15\n"),
+    (
+        4,
+        "panic: array lengths differ in dimension 0: 3 and 2\n  --> main.byn:27:15\n",
+    ),
+    (
+        5,
+        "panic: array lengths differ in dimension 1: 2 and 3\n  --> main.byn:29:15\n",
+    ),
+    (6, "panic: integer overflow in `-`\n  --> main.byn:31:15\n"),
+    (7, "panic: integer overflow in `*`\n  --> main.byn:33:19\n"),
+    (8, "panic: integer overflow in `+`\n  --> main.byn:35:15\n"),
+    (9, "panic: integer division by zero\n  --> main.byn:37:15\n"),
+    (
+        10,
+        "panic: integer overflow in `<<`\n  --> main.byn:39:15\n",
+    ),
+    (
+        11,
+        "panic: array lengths differ in dimension 0: 2 and 3\n  --> main.byn:41:15\n",
+    ),
+    (
+        12,
+        "panic: integer division by zero\n  --> main.byn:43:15\n",
+    ),
+    (
+        13,
+        "panic: array lengths differ in dimension 0: 3 and 2\n  --> main.byn:45:15\n",
+    ),
+    (14, "panic: integer overflow in `+`\n  --> main.byn:47:15\n"),
+];
+
+/// A part computed before a later call keeps its guard: a conditional, an `and` and a
+/// comprehension are computed whole, so `7 // zero if zero != 0 else 0` divides only when the
+/// condition allows (roadmap 1.9.479). Since #1632 the division ran on its own, and panicked.
+const GUARDS: &str = r#"def save(step: i64) -> i64:
+    print("saved step", step)
+    return step
+
+
+def main():
+    xs: list[i64] = []
+    zero = len("")
+    print(xs[0] if len(xs) > 0 else -1, save(1))
+    print(len(xs) > 0 and xs[0] > 0, save(2))
+    print([xs[i] for i in range(len(xs))], save(3))
+    print(7 // zero if zero != 0 else 0, save(4))
+"#;
+
+#[test]
+fn a_guarded_part_runs_only_where_its_guard_allows() {
+    let directory = super::package("guards_before_calls", &[("main.byn", GUARDS)]).unwrap();
+    let (output, executable) = super::baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", super::stderr(&output));
+    let ran = Command::new(&executable).output().unwrap();
+    assert_eq!(super::panic_report(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "saved step 1\n-1 1\nsaved step 2\nFalse 2\nsaved step 3\n[] 3\nsaved step 4\n0 4\n"
+    );
+}
