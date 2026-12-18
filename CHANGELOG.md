@@ -10,6 +10,10 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: `d.setdefault`, `os.getenv`, `os.environ.get` and `df.assign` check their arguments as
+  one call's, so a default or a column value that moves a field of a narrowed `n` beside
+  another argument reading `n`, `d.setdefault(n.tag, n.name if flag() else "x")`, is a compile
+  error; the default freed `n` before the key was read (roadmap 1.9.1191).
 - Fixed: a comprehension among a built-in's arguments before a later call runs its loop,
   `print([7 // x for x in xs], save(1))`; its element was computed once, before the loop, giving
   `[0, 0, 0]` in a debug build and stopping a release build (roadmap 1.9.480).

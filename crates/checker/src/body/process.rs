@@ -11,9 +11,10 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::exclusive::Passed;
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
+use types::{Call, Callee, Integer, Key, Mode, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// The type of `sys.argv`: a `list[str]`, a new list of the arguments at each read.
@@ -262,9 +263,17 @@ impl<'db> Body<'db> {
             self.expect(argument, str, found, "a variable's name and default are");
         }
         // The default is the result when the variable is not set, so it moves into the call
-        // (roadmap 1.9.1144): a borrowed or later-used `str` given as one is an error.
-        if let [_, default] = arguments.positional[..] {
-            self.consume(default, str);
+        // (roadmap 1.9.1144): a borrowed or later-used `str` given as one is an error. The
+        // name and the default are one call's arguments, so the default may not move a
+        // narrowed variable the name reads, `os.getenv(n.tag, n.name)` (roadmap 1.9.1191,
+        // Neon's issue #1643).
+        if let [name, default] = arguments.positional[..] {
+            let passed = |node, mode| Passed {
+                node,
+                mode,
+                ty: str,
+            };
+            self.pass(&[passed(name, Mode::Borrow), passed(default, Mode::Owned)]);
         }
         if arguments.positional.len() == 2 {
             str

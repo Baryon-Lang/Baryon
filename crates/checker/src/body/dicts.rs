@@ -266,15 +266,11 @@ impl<'db> Body<'db> {
             let found = body.expression(argument, Some(key));
             body.expect(argument, key, found, "the dict's keys are");
         };
-        let default = |body: &mut Self, argument: NodeId| {
-            let found = body.expression(argument, Some(value));
-            body.consume(argument, found);
-            body.expect(argument, value, found, "the dict's values are");
-        };
-        // `get` and `pop` compute the default before they look the key up in the dict, so the
-        // default may move neither what the key reads nor the dict: `d.get(n.tag, n.name)` and
-        // `n.d.get("k", n.name)` on a narrowed `n` free `n` first (roadmap 1.9.1181 and
-        // 1.9.1187, Neon's issues #1616 and #1636). The three are passed as one call's arguments.
+        // `get`, `pop` and `setdefault` compute the default before they look the key up in
+        // the dict, so the default may move neither what the key reads nor the dict:
+        // `d.get(n.tag, n.name)` and `n.d.get("k", n.name)` on a narrowed `n` free `n` first
+        // (roadmap 1.9.1181, 1.9.1187 and 1.9.1191, Neon's issues #1616, #1636 and #1643).
+        // The three are passed as one call's arguments.
         let key_and_default = |body: &mut Self, argument: NodeId, fallback: NodeId| {
             key_argument(body, argument);
             let found = body.expression(fallback, Some(value));
@@ -299,8 +295,7 @@ impl<'db> Body<'db> {
                 self.copied_out(node, "`get`", value).unwrap_or(value)
             }
             ("setdefault", [k, fallback]) => {
-                key_argument(self, *k);
-                default(self, *fallback);
+                key_and_default(self, *k, *fallback);
                 self.change(receiver);
                 self.copied_out(node, "`setdefault`", value)
                     .unwrap_or(value)

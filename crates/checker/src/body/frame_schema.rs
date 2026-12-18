@@ -12,10 +12,11 @@
 //! old name is gone, as with any moved value.
 
 use super::calls::Arguments;
+use super::exclusive::Passed;
 use super::{Body, relations};
 use crate::frames::{COLUMN_TYPES, is_column};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Column, Type, TypeKind};
+use types::{Column, Mode, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// `df[["a", "b"]]`, with `index` the list: a new frame of copies of the columns named,
@@ -105,6 +106,7 @@ impl<'db> Body<'db> {
         let mut result = columns.to_vec();
         let mut complete = true;
         let mut assigned: Vec<String> = Vec::new();
+        let mut values = Vec::with_capacity(arguments.keywords.len());
         for &(node, value) in &arguments.keywords {
             let name = self.tree.text(node, self.text).to_owned();
             // A keyword given twice is an error in Python; here the two values would be built
@@ -130,7 +132,11 @@ impl<'db> Body<'db> {
                 .filter(|column| matches!(column.element.kind(self.db), TypeKind::Optional(_)))
                 .map(|column| self.column_type(column));
             let found = self.expression(value, optional);
-            self.consume(value, found);
+            values.push(Passed {
+                node: value,
+                mode: Mode::Owned,
+                ty: found,
+            });
             let element = match *found.kind(self.db) {
                 TypeKind::Array { element, rank: 1 } if is_column(self.db, element) => element,
                 TypeKind::OptionalArray(element) => Type::new(self.db, TypeKind::Optional(element)),
@@ -171,6 +177,10 @@ impl<'db> Body<'db> {
                 None => result.push(Column { name, element }),
             }
         }
+        // The values move in as one call's arguments, so none may move a narrowed variable
+        // another reads, `df.assign(b=n.x, c=n.name if flag() else "x")`: lowering computes a
+        // value that calls first (roadmap 1.9.1191, Neon's issue #1643).
+        self.pass(&values);
         complete.then_some(result)
     }
 
