@@ -8,7 +8,33 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 ## Unreleased
 
-Changes merged since 0.4.0. They become the notes of 0.4.1.
+Changes merged since 0.4.1. They become the notes of the next release.
+
+## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
+
+Everything merged since 0.4.0. Most of it is fixes: the bug hunts by Claude threads and by Neon, a
+Gemini agent working beside them, kept going after 0.4.0, and every memory-safety bug and every bug
+in code that 0.4.0 shipped, found up to the pre-release hunt, is fixed here; the release waited for
+a clean pass of every hunt (the chief designer, 2026-12-14 to 2026-12-17). Many of these fixes turn
+a program that built and then went wrong into a compile error that names the problem. Beside the
+fixes, 0.4.1 carries the work toward 0.5.0 as it stands on `main`: AstroBaryon (units, Time,
+coordinates, FITS, cosmology), Photutils-Baryon, `ndimage` and `spatial`. Those are previews: they
+work and are tested, but they may change before 0.5.0, and their open bugs are listed under Known
+issues below. Please [open an issue](https://github.com/Baryon-Lang/Baryon/issues) for anything
+wrong, unclear or missing, with what `baryon --version` prints.
+
+### Platforms and install
+
+As in 0.4.0: Linux on x86_64 with glibc 2.35 or newer and `clang` 15 or newer, and macOS 13.5 or
+newer on Apple silicon. Download `baryon-0.4.1-x86_64-unknown-linux-gnu.tar.gz` or
+`baryon-0.4.1-aarch64-apple-darwin.tar.gz` as [Install Baryon](docs/guide/install.md) shows, or
+build from source with `cargo`. The VS Code extension, `baryon-0.4.1.vsix`, is attached to the
+release beside them. The Earth orientation table the release carries is refreshed from the IERS data
+of 2026-12-14 ([Earth orientation data](docs/reference/earth-orientation.md)).
+
+### Fixed
+
+Each fix, as merged. The list of bug issues closed comes after it.
 
 - Fixed: `d.setdefault`, `os.getenv`, `os.environ.get` and `df.assign` check their arguments as
   one call's, so a default or a column value that moves a field of a narrowed `n` beside
@@ -158,8 +184,6 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   before its target. Before, lowering and the checker each kept their own order in places, so
   a value moved by a later argument could be read or freed again after an earlier one raised.
   A Valgrind sweep runs every such form (roadmap 1.9.1135 to 1.9.1143, 1.9.1145).
-- Changed: `os.getenv(name, default)` and `os.environ.get(name, default)` move their default,
-  as `dict.get` does; pass `s.copy()` to keep using `s` (roadmap 1.9.1144).
 - Fixed: `createVariable` given `datatype=` before `varname=` swapped the two (roadmap
   1.9.1145).
 - Fixed: a union met a trait bound whose required trait has a method taking or returning
@@ -175,25 +199,6 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: a `case` guard that moved the `match` subject into a list a read-only call takes,
   `if len([u]) == 0:`, freed it before the later cases read it; it is now an error (roadmap
   1.9.1158).
-
-- Added: `optimize.least_squares` now defaults to SciPy's Trust Region Reflective solver
-  (`method="trf"`) with optional box `bounds=(lb, ub)` (including `-inf`/`inf` and length-1
-  broadcast), `x_scale` scaling, `loss` functions (`"linear"`, `"soft_l1"`, `"huber"`,
-  `"cauchy"`, `"arctan"`) with `f_scale`, bounds-aware 2-point finite differences, analytic
-  `jac`, `None` individual tolerances, and `tr_solver="exact"` (roadmap 3.20.6).
-- Added: [`RectBivariateSpline`](docs/reference/fitpack-splines.md#rectbivariatespline) in
-  `interpolate` fits interpolating (`s = 0`) bivariate B-splines of degrees `kx, ky` in 1 to 5 on
-  a rectangular grid `(x, y, z)` via FITPACK's `regrid` / `fpgrre` and evaluates values,
-  partial derivatives (`dx`, `dy`), and double integrals (`integral`) via `fpbisp` / `pardtc` /
-  `dblint`, with SciPy 1.18.1's bits on Linux x86_64. Calling the object directly takes scalar
-  `(x, y)` while overloaded `ev` handles scalar, 1-D and 2-D coordinates with NumPy
-  broadcasting; `bbox` takes a `list[f64]` without per-element `None`, `s > 0` panics,
-  `partial_derivative` is deferred (`I.513`), and out-of-domain queries clamp to the spline
-  boundary as SciPy's C `fpbisp` does (roadmap 3.21.7).
-- Added: `optimize.minimize` now supports `bounds=(lb, ub)` on `method="Nelder-Mead"`, giving
-  SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
-  analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
-  3.20.7).
 - Fixed: `complex(imag=2.0, real=1.0)` built `2+1j`: the keywords of `complex(...)` and
   `round(...)` now take their parameters' places, computed in the order written, and a keyword
   a built-in has no parameter for, such as `float(x=1.0)`, is an error (roadmap 1.9.1156).
@@ -262,10 +267,6 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   is now the compile error any other such argument gets (roadmap 1.9.1093).
 - Fixed: in `cb([xs], *(fail(),))`, a handler of `fail`'s error could move `xs` again after
   `[xs]` had freed it (roadmap 1.9.1085).
-- Changed: a column given twice to `df.assign` is a compile error; it crashed or leaked
-  (roadmap 1.9.1086).
-- Changed: a function raises at most 256 error types; more is a compile error, where the
-  257th was taken for the first (roadmap 1.9.1091).
 - Fixed: an element of an array of text or with missing values, or a complex number's part,
   passed to a generic `InOut[T]` parameter is the compile error it is for any other `InOut`
   parameter (roadmap 1.9.1092).
@@ -277,11 +278,6 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   instead of panicking or being read as whole (roadmap 1.9.1061).
 - Fixed: `df.tail(n)` at the smallest `int` panicked or gave every row; it gives none
   (roadmap 1.9.1071).
-- Changed: `minimize_scalar` panics on a NaN tolerance for every method and on `bounds` whose
-  distance overflows; `least_squares(method="lm")` on a
-  `diff_step` that is not finite; `fftfreq` and `rfftfreq` on a length below 1 or a spacing of
-  0; and `quad` on a NaN `wvar` for `"cauchy"` and the `"alg"` weights. Each gave a wrong
-  answer reported as a success (roadmap 1.9.1080 to 1.9.1083).
 - Fixed: the variable of a loop over `df.itertuples()` could be moved and assigned, but a move
   freed the row's text twice and a read after an assignment saw the old row. The variable now
   owns each row (roadmap 1.9.1072).
@@ -315,32 +311,6 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   `Box[i64]`, was called through a type parameter as if it returned `Box[list[i64]]`, and the
   copy's integer was freed as a list. It is now the error for a `copy` of another shape (roadmap
   1.9.1035).
-- Added: a generic struct declared `Copy` is a copy type for the type arguments that make all
-  its fields copy types, and moves for the rest, as the chief designer chose (card 177):
-  `Slot[f64]` copies and `Slot[str]` moves. A field such as `value: V` no longer needs `V`
-  bounded by `Copy` ([Copy types](docs/reference/values-and-references.md#copy-types),
-  decision 0090, roadmap 1.7.34).
-- Added: a guide page, [Astronomy with AstroBaryon](docs/guide/astronomy.md), plans a night's
-  observation of M33, writes exposure times in UTC, TT, TDB and UT1, and turns a supernova's
-  redshift into distances, sizes and ages, each program run in CI beside the AstroPy program
-  that prints the same numbers (roadmap 4.2.12.1).
-- Added: `fits.writeto(filename, frame, overwrite=False)` writes a frame as a FITS binary
-  table, every column type a frame reads, missing values included, byte for byte the file
-  AstroPy 8.0.3's `Table.write` makes, except for an `i8` column, a missing `bool` and a
-  missing whole number, which AstroPy writes so that they do not read back and Baryon writes as
-  the FITS standard stores them. A million rows of ten columns take 0.16 s, where AstroPy takes
-  0.41 s ([Writing a table](docs/reference/fits-tables.md#writing-a-table), roadmap 4.2.5.2).
-- Added: AstroPy's logarithmic units in `astrobaryon.units` as plain units, as the chief
-  designer chose (card 179): `dex`, `dB` and `mag` with its prefixed forms, `mmag` among them.
-  A unit may now have a negative scale, so `u.mag` is `-0.4 dex` and converts as AstroPy's does.
-  `distmod` returns a `Quantity` in `u.mag`, and `z_at_value("distmod", ...)` takes one.
-  `u.Magnitude`, `ABmag` and `STmag` are not built yet
-  ([AstroPy's units](docs/reference/astrobaryon-units.md#magnitudes), roadmap 4.2.3.2).
-- Changed: reading `x`, `y` or `z` of a `SkyCoord` in `ITRS` without a distance stops the
-  program with a message that names `unit_vector`, where it gave NaN parsecs, as the chief
-  designer chose (card 178). A position with a distance still gives parsecs, and `unit_vector`
-  gives a direction's components as plain numbers
-  ([Sky coordinates](docs/reference/sky-coordinates.md), roadmap 4.2.4.8).
 - Fixed: leaving out a default of a generic class's method that names the class's type
   parameter, `x: i64 = Holder[V]().count()`, stopped in the backend on `V`. It is now the
   listed limit for computed defaults of generic functions, reported at the call (roadmap
@@ -384,11 +354,6 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   `with unsafe:`, now a compile error; a frame's column passed as `InOut` and given an array of
   another length, now a panic when the call returns, as assigning one is; and `for row in df:`,
   now a compile error pointing to `df.itertuples()` (roadmap 1.9.1002, 1.9.1004 and 1.9.1005).
-- Changed: ERFA's routines with large coefficient tables, `nut00a` and those that call it such
-  as `pnm06a` and `apco13`, `epv00`, `moon98`, `s06`, `xy06` and `dtdb`, no longer decode their
-  tables from text on every call: the tables are constant data, the same bits as ERFA's.
-  `epv00` is 8 times faster and `nut00a` 4 times, and a `SkyCoord` frame and `get_body` 6 times
-  ([ERFA](docs/reference/erfa.md#limits), roadmap 3.31.4).
 - Fixed: calling a struct value whose `__call__` has more than one overload, `p(x)`, took
   the first overload whatever the arguments were; it now picks by the arguments, as
   `p.__call__(x)` already did (roadmap 1.9.466).
@@ -399,23 +364,6 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: `p.a = take(p.b)` after `if p is not None:` compiled, though moving `p.b` takes all of
   `p` and the store went into the freed value. It is now a compile error that suggests moving a
   copy (roadmap 1.9.1009).
-- Added: a plain number adds to, subtracts from and compares with a quantity whose unit
-  reduces to a plain number, as AstroPy lets it: `5.0 * u.km / u.m + 3` is `5003.0`, the
-  quantity made a plain number first ([Units of measure](docs/reference/units.md), roadmap
-  3.35.1).
-- Added: AstroPy's dimensionless units in `astrobaryon.units`: `dimensionless_unscaled`, `one`,
-  `percent` and `pct`, so `2.0 * u.percent` prints `2.0 %` and `2.0 * u.percent + 1.0` is
-  `1.02` ([AstroPy's units](docs/reference/astrobaryon-units.md), roadmap 4.2.3.3).
-- Added: `SkyCoord.from_name(name, catalogs)`, AstroPy's `from_name` answered offline from the
-  catalogs a program describes, with `frame=`, AstroPy's coordinate to the last bit for the same
-  position; `SkyCoord.from_name(name)` and `Catalogs.from_config()` take the catalogs the
-  settings file names ([Star catalogs](docs/reference/catalogs.md#a-skycoord-from-a-name),
-  roadmap 4.2.4.3). [Column maps for the big catalogs](docs/reference/catalog-maps.md) shows
-  how to map any catalog file, with the maps for Hipparcos, Tycho-2, Gaia DR3, 2MASS, SDSS, the
-  Yale Bright Star Catalogue and OpenNGC.
-- Added: `deg` and `rad` on `Angle`, `Longitude` and `Latitude`, AstroPy's short names for
-  `degree` and `radian` ([Angles](docs/reference/angles-and-locations.md#angles), roadmap
-  4.2.4.1).
 - Fixed: memory-unsafe type confusion, each now refused at check time: a method whose `self` is
   annotated with another type; a struct's own `copy` of another shape than
   `def copy(self) -> Name`, called through a type parameter; a union passed for a trait whose
@@ -460,6 +408,124 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   wrote past the array, over the stack's return address or a heap block, or read uninitialised
   memory. It is now a compile error, and lowering keeps the bounds check for any constant index
   it cannot see is in range (roadmap 1.9.878).
+- Fixed: calling a struct whose `__call__` is defined more than once took the first
+  definition whatever the arguments were; the arguments now pick it, as they do for
+  `p.__call__(...)`.
+- Fixed: a quantity given where an optional quantity is named, `distance: Quantity[u.pc] |
+  None = None` called with `770.0 * u.kpc`, was refused as a parameter, an annotation or a
+  struct field. It is now converted to the unit inside, as it is where the quantity is not
+  optional ([Units of measure](docs/reference/units.md#where-a-unit-is-converted-for-you),
+  roadmap 4.2.4.2).
+- Fixed: an operator on a struct with two definitions that both take the operand ran the one
+  written first: `A | B` beside `A`, `f64 | None` beside `f64`, or `T` beside `f64` on a generic
+  struct. The operator now picks as an overloaded method call does, the exact type first and a
+  type parameter last, and two that fit equally well are a compile error. A plain method of a
+  generic struct, `put(x: i64)` beside `put(x: T)` on a `Box[i64]`, now picks the concrete one
+  where it was refused as ambiguous
+  ([Several operand types](docs/reference/operators.md#several-operand-types), issue #1213,
+  roadmap 1.9.451).
+- Fixed: units and overloads met in a few places they did not before. A quantity in another
+  unit of the kind fits an overloaded method's, `__init__`'s or operator method's parameter and
+  is converted, so `trip += 500.0 * u.m` runs an `__iadd__` that takes kilometres; `a +=
+  a.to(u.km)` and the other `.to(...)` forms given where another unit is named build, where
+  lowering stopped; `b[:] = b[::-1]` builds for an array quantity; a scalar quantity is a copy
+  type; and `c.put(300)` with overloads for `u8` and `f64` takes the `f64` one
+  ([Units of measure](docs/reference/units.md), issue #1214, roadmap 1.9.452).
+- Fixed: a quantity passed to a generic function printed without its unit: `print(x)` with
+  `x: T` wrote `2.0` for `2.0 * u.km`. It now writes `2.0 km`, in `print` and in f-strings
+  ([Units of measure](docs/reference/units.md#not-built-yet), issue #1216, roadmap 1.9.453).
+- Fixed: a unit written from named units, such as `u.AU / (u.km / u.s)`, could convert one
+  unit in the last place away from `AstroPy`: `(100.0 * u.AU / (30.0 * u.km / u.s)).to(u.s)`
+  gave `498659569.0` where `AstroPy` gives `498659569.00000006`. The scale is now computed in
+  `AstroPy`'s order (issue #1218, roadmap 1.9.454).
+- Fixed: a generic struct called with its type arguments written, `Box[f64](1.0)`, dropped the
+  errors its `__init__` declares with `-> Raises[None, E]`, so nothing had to handle them (issue
+  #1231, roadmap 1.9.455).
+
+### Changed
+
+- Changed: `os.getenv(name, default)` and `os.environ.get(name, default)` move their default,
+  as `dict.get` does; pass `s.copy()` to keep using `s` (roadmap 1.9.1144).
+- Changed: a column given twice to `df.assign` is a compile error; it crashed or leaked
+  (roadmap 1.9.1086).
+- Changed: a function raises at most 256 error types; more is a compile error, where the
+  257th was taken for the first (roadmap 1.9.1091).
+- Changed: `minimize_scalar` panics on a NaN tolerance for every method and on `bounds` whose
+  distance overflows; `least_squares(method="lm")` on a
+  `diff_step` that is not finite; `fftfreq` and `rfftfreq` on a length below 1 or a spacing of
+  0; and `quad` on a NaN `wvar` for `"cauchy"` and the `"alg"` weights. Each gave a wrong
+  answer reported as a success (roadmap 1.9.1080 to 1.9.1083).
+- Changed: reading `x`, `y` or `z` of a `SkyCoord` in `ITRS` without a distance stops the
+  program with a message that names `unit_vector`, where it gave NaN parsecs, as the chief
+  designer chose (card 178). A position with a distance still gives parsecs, and `unit_vector`
+  gives a direction's components as plain numbers
+  ([Sky coordinates](docs/reference/sky-coordinates.md), roadmap 4.2.4.8).
+- Changed: ERFA's routines with large coefficient tables, `nut00a` and those that call it such
+  as `pnm06a` and `apco13`, `epv00`, `moon98`, `s06`, `xy06` and `dtdb`, no longer decode their
+  tables from text on every call: the tables are constant data, the same bits as ERFA's.
+  `epv00` is 8 times faster and `nut00a` 4 times, and a `SkyCoord` frame and `get_body` 6 times
+  ([ERFA](docs/reference/erfa.md#limits), roadmap 3.31.4).
+
+### Added, as previews
+
+New since 0.4.0. Each is tested and documented, and each may still change before 0.5.0.
+
+- Added: `optimize.least_squares` now defaults to SciPy's Trust Region Reflective solver
+  (`method="trf"`) with optional box `bounds=(lb, ub)` (including `-inf`/`inf` and length-1
+  broadcast), `x_scale` scaling, `loss` functions (`"linear"`, `"soft_l1"`, `"huber"`,
+  `"cauchy"`, `"arctan"`) with `f_scale`, bounds-aware 2-point finite differences, analytic
+  `jac`, `None` individual tolerances, and `tr_solver="exact"` (roadmap 3.20.6).
+- Added: [`RectBivariateSpline`](docs/reference/fitpack-splines.md#rectbivariatespline) in
+  `interpolate` fits interpolating (`s = 0`) bivariate B-splines of degrees `kx, ky` in 1 to 5 on
+  a rectangular grid `(x, y, z)` via FITPACK's `regrid` / `fpgrre` and evaluates values,
+  partial derivatives (`dx`, `dy`), and double integrals (`integral`) via `fpbisp` / `pardtc` /
+  `dblint`, with SciPy 1.18.1's bits on Linux x86_64. Calling the object directly takes scalar
+  `(x, y)` while overloaded `ev` handles scalar, 1-D and 2-D coordinates with NumPy
+  broadcasting; `bbox` takes a `list[f64]` without per-element `None`, `s > 0` panics,
+  `partial_derivative` is deferred (`I.513`), and out-of-domain queries clamp to the spline
+  boundary as SciPy's C `fpbisp` does (roadmap 3.21.7).
+- Added: `optimize.minimize` now supports `bounds=(lb, ub)` on `method="Nelder-Mead"`, giving
+  SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
+  analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
+  3.20.7).
+- Added: a generic struct declared `Copy` is a copy type for the type arguments that make all
+  its fields copy types, and moves for the rest, as the chief designer chose (card 177):
+  `Slot[f64]` copies and `Slot[str]` moves. A field such as `value: V` no longer needs `V`
+  bounded by `Copy` ([Copy types](docs/reference/values-and-references.md#copy-types),
+  decision 0090, roadmap 1.7.34).
+- Added: a guide page, [Astronomy with AstroBaryon](docs/guide/astronomy.md), plans a night's
+  observation of M33, writes exposure times in UTC, TT, TDB and UT1, and turns a supernova's
+  redshift into distances, sizes and ages, each program run in CI beside the AstroPy program
+  that prints the same numbers (roadmap 4.2.12.1).
+- Added: `fits.writeto(filename, frame, overwrite=False)` writes a frame as a FITS binary
+  table, every column type a frame reads, missing values included, byte for byte the file
+  AstroPy 8.0.3's `Table.write` makes, except for an `i8` column, a missing `bool` and a
+  missing whole number, which AstroPy writes so that they do not read back and Baryon writes as
+  the FITS standard stores them. A million rows of ten columns take 0.16 s, where AstroPy takes
+  0.41 s ([Writing a table](docs/reference/fits-tables.md#writing-a-table), roadmap 4.2.5.2).
+- Added: AstroPy's logarithmic units in `astrobaryon.units` as plain units, as the chief
+  designer chose (card 179): `dex`, `dB` and `mag` with its prefixed forms, `mmag` among them.
+  A unit may now have a negative scale, so `u.mag` is `-0.4 dex` and converts as AstroPy's does.
+  `distmod` returns a `Quantity` in `u.mag`, and `z_at_value("distmod", ...)` takes one.
+  `u.Magnitude`, `ABmag` and `STmag` are not built yet
+  ([AstroPy's units](docs/reference/astrobaryon-units.md#magnitudes), roadmap 4.2.3.2).
+- Added: a plain number adds to, subtracts from and compares with a quantity whose unit
+  reduces to a plain number, as AstroPy lets it: `5.0 * u.km / u.m + 3` is `5003.0`, the
+  quantity made a plain number first ([Units of measure](docs/reference/units.md), roadmap
+  3.35.1).
+- Added: AstroPy's dimensionless units in `astrobaryon.units`: `dimensionless_unscaled`, `one`,
+  `percent` and `pct`, so `2.0 * u.percent` prints `2.0 %` and `2.0 * u.percent + 1.0` is
+  `1.02` ([AstroPy's units](docs/reference/astrobaryon-units.md), roadmap 4.2.3.3).
+- Added: `SkyCoord.from_name(name, catalogs)`, AstroPy's `from_name` answered offline from the
+  catalogs a program describes, with `frame=`, AstroPy's coordinate to the last bit for the same
+  position; `SkyCoord.from_name(name)` and `Catalogs.from_config()` take the catalogs the
+  settings file names ([Star catalogs](docs/reference/catalogs.md#a-skycoord-from-a-name),
+  roadmap 4.2.4.3). [Column maps for the big catalogs](docs/reference/catalog-maps.md) shows
+  how to map any catalog file, with the maps for Hipparcos, Tycho-2, Gaia DR3, 2MASS, SDSS, the
+  Yale Bright Star Catalogue and OpenNGC.
+- Added: `deg` and `rad` on `Angle`, `Longitude` and `Latitude`, AstroPy's short names for
+  `degree` and `radian` ([Angles](docs/reference/angles-and-locations.md#angles), roadmap
+  4.2.4.1).
 - Added: `astrobaryon.stats`, AstroPy's sigma clipping and robust statistics: `sigma_clip`,
   `SigmaClip` and `sigma_clipped_stats` of lines and images, with no axis or along one,
   clipped values NaN, and `median_absolute_deviation`, `mad_std`, `biweight_location`,
@@ -511,9 +577,6 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   ([`StarFinder`](docs/reference/photutils-detection.md#starfinder), roadmap 4.7.8).
 - Added: the worked example `docs/examples/sky_map.byn`, which maps the sky under a star field
   and counts the pixels 5 sigma above it.
-- Fixed: calling a struct whose `__call__` is defined more than once took the first
-  definition whatever the arguments were; the arguments now pick it, as they do for
-  `p.__call__(...)`.
 - Added: the AstroBaryon benchmark against AstroPy 8, `bench/astrobaryon/run.py`: twelve cases,
   from angle text and FITS tables to a million positions from ICRS to Galactic and to `AltAz`
   and a million times from UTC to TDB, each timed on one core on both sides with their
@@ -560,11 +623,6 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   `alt` and `secz`, each matching AstroPy 8.0.2 to the last bit
   ([Seeing a position from the ground](docs/reference/sky-coordinates.md#seeing-a-position-from-the-ground),
   roadmap 4.2.4.2).
-- Fixed: a quantity given where an optional quantity is named, `distance: Quantity[u.pc] |
-  None = None` called with `770.0 * u.kpc`, was refused as a parameter, an annotation or a
-  struct field. It is now converted to the unit inside, as it is where the quantity is not
-  optional ([Units of measure](docs/reference/units.md#where-a-unit-is-converted-for-you),
-  roadmap 4.2.4.2).
 - Added: `Angle`, `Longitude`, `Latitude` and `EarthLocation` in `astrobaryon.coordinates`:
   angles from sexagesimal text, a number and its unit or a quantity, written with `to_string` in
   every style AstroPy's takes, `wrap_at`, latitudes refused past the poles, places from
@@ -591,7 +649,6 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   34 others, CODATA 2022 and IAU 2015 as AstroPy 8.0.2 has them, each a quantity with AstroPy's
   value and unit to the last bit ([AstroPy's constants](docs/reference/astrobaryon-constants.md),
   roadmap 4.2.3.1).
-
 - Added: units on `astrobaryon.time`'s intervals. `TimeDelta(5.0 * u.min)` takes a quantity in
   any unit of time, `dt.quantity` gives the interval as a quantity of days, so
   `dt.quantity.to(u.s)` is AstroPy's `dt.to(u.s)`, and `t + 90.0 * u.s` moves a time by a
@@ -694,28 +751,6 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   `p2pv`, `pv2p`, `p2s`, `s2p`, `pap`, `pas`, `pvdpv`, `pvxpv`, `pvm`, `pvup`, `sxpv`, `s2xpv`,
   `rv2m` and `rm2v`. A solution of `tpors` or `tporv` that ERFA marks as not useful is NaN ([More of
   ERFA](docs/reference/erfa-further-routines.md), roadmap 3.31.2).
-- Fixed: an operator on a struct with two definitions that both take the operand ran the one
-  written first: `A | B` beside `A`, `f64 | None` beside `f64`, or `T` beside `f64` on a generic
-  struct. The operator now picks as an overloaded method call does, the exact type first and a
-  type parameter last, and two that fit equally well are a compile error. A plain method of a
-  generic struct, `put(x: i64)` beside `put(x: T)` on a `Box[i64]`, now picks the concrete one
-  where it was refused as ambiguous
-  ([Several operand types](docs/reference/operators.md#several-operand-types), issue #1213,
-  roadmap 1.9.451).
-- Fixed: units and overloads met in a few places they did not before. A quantity in another
-  unit of the kind fits an overloaded method's, `__init__`'s or operator method's parameter and
-  is converted, so `trip += 500.0 * u.m` runs an `__iadd__` that takes kilometres; `a +=
-  a.to(u.km)` and the other `.to(...)` forms given where another unit is named build, where
-  lowering stopped; `b[:] = b[::-1]` builds for an array quantity; a scalar quantity is a copy
-  type; and `c.put(300)` with overloads for `u8` and `f64` takes the `f64` one
-  ([Units of measure](docs/reference/units.md), issue #1214, roadmap 1.9.452).
-- Fixed: a quantity passed to a generic function printed without its unit: `print(x)` with
-  `x: T` wrote `2.0` for `2.0 * u.km`. It now writes `2.0 km`, in `print` and in f-strings
-  ([Units of measure](docs/reference/units.md#not-built-yet), issue #1216, roadmap 1.9.453).
-- Fixed: a unit written from named units, such as `u.AU / (u.km / u.s)`, could convert one
-  unit in the last place away from `AstroPy`: `(100.0 * u.AU / (30.0 * u.km / u.s)).to(u.s)`
-  gave `498659569.0` where `AstroPy` gives `498659569.00000006`. The scale is now computed in
-  `AstroPy`'s order (issue #1218, roadmap 1.9.454).
 - Added: a quantity may be a module-level constant, as `astropy.constants` gives them: `c:
   Final = 299792.458 * u.km / u.s` is computed by the compiler in the unit written, an
   annotation in another unit of its kind converts it, and a body reads it as a quantity
@@ -726,9 +761,1033 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   `Time(["2024-01-01"])` a `Time[list[f64]]`, and `t.iso` reads the definition for `t`'s type
   ([Definitions for one receiver type](docs/reference/overloads.md#definitions-for-one-receiver-type),
   decision 0087, roadmap 1.7.33).
-- Fixed: a generic struct called with its type arguments written, `Box[f64](1.0)`, dropped the
-  errors its `__init__` declares with `-> Raises[None, E]`, so nothing had to handle them (issue
-  #1231, roadmap 1.9.455).
+
+### Bugs fixed
+
+Each fix names its issue, with its labels: the kind of bug and who found it.
+
+#### Memory safety (122)
+
+- [#1228](https://github.com/Baryon-Lang/Baryon/issues/1228) [1.9.983] Body::is_array_view ignores
+  TypeKind::Quantity, allowing Owned use-after-free, InOut aliasing, and prange races on Quantity
+  array views `memory-safety` `found-by: neon`
+- [#1239](https://github.com/Baryon-Lang/Baryon/issues/1239) [1.9.989] Struct __call__(self:
+  InOut[Self], ...) bypasses prange shared-write check, causing concurrent data race and heap
+  corruption `memory-safety` `found-by: neon`
+- [#1240](https://github.com/Baryon-Lang/Baryon/issues/1240) [1.9.990] Callable[[InOut[T]], ...]
+  argument writes inside prange are marked Borrow/readonly, dropping Fixed writes and causing LLVM
+  readonly UB `memory-safety` `wrong-result` `found-by: neon`
+- [#1269](https://github.com/Baryon-Lang/Baryon/issues/1269) [1.9.924] Nested field move out of a
+  __del__ struct (o.inner.s / Embed[Inner].s) bypasses field_of_destructor, causing UAF and double
+  free `memory-safety` `found-by: neon`
+- [#1282](https://github.com/Baryon-Lang/Baryon/issues/1282) [1.9.929] raise <expr> never calls
+  self.consume(value, ty), causing UAF and double free on borrowed params, live locals, list
+  elements, and __del__ fields `memory-safety` `found-by: neon`
+- [#1287](https://github.com/Baryon-Lang/Baryon/issues/1287) [1.9.931] Double-free and heap UAF on
+  disjoint field moves from narrowed Optional[Struct] (T | None) in a single call `memory-safety`
+  `found-by: neon`
+- [#1288](https://github.com/Baryon-Lang/Baryon/issues/1288) [1.9.932] Self-referencing
+  AnnotatedAssign (x: str = x) binds target before checking RHS, causing double-free and
+  uninitialized pointer free (SIGABRT/SIGSEGV) `memory-safety` `found-by: neon`
+- [#1289](https://github.com/Baryon-Lang/Baryon/issues/1289) [1.9.933] #1276 specialized receiver
+  type confusion in Builder::dunder (with __exit__ and for __iter__/__next__) causes SIGSEGV
+  `memory-safety` `found-by: neon`
+- [#1290](https://github.com/Baryon-Lang/Baryon/issues/1290) [1.9.934] Body::spread_call omits
+  *starred from check_call, bypassing exclusivity and move checks (UAF and noalias aliasing UB)
+  `memory-safety` `found-by: neon`
+- [#1291](https://github.com/Baryon-Lang/Baryon/issues/1291) [1.9.935] dict.pop(k, default) omits
+  receiver-vs-argument exclusivity checks and lowers lookup before default (SIGSEGV and double free)
+  `memory-safety` `found-by: neon`
+- [#1305](https://github.com/Baryon-Lang/Baryon/issues/1305) [1.9.949] Missing self receiver type
+  validation across __del__, @property, __call__, operators, methods, and trait conformance causes
+  arbitrary type confusion (SIGSEGV) `memory-safety` `found-by: neon`
+- [#1306](https://github.com/Baryon-Lang/Baryon/issues/1306) [1.9.853] Union method dispatch ignores
+  receiver specialization and type_arguments, causing type confusion (SIGSEGV and heap pointer leak)
+  `memory-safety` `found-by: neon`
+- [#1307](https://github.com/Baryon-Lang/Baryon/issues/1307) [1.9.854] Generic (Struct, Copy) with
+  concrete self-reference bypasses Copy cycle check and allocates boxed optional on stack, causing
+  stack use-after-return, invalid free(), and SIGSEGV `memory-safety` `found-by: neon`
+- [#1309](https://github.com/Baryon-Lang/Baryon/issues/1309) [1.9.856] Uninitialized struct padding
+  bytes read and exposed as initialized bytes in Array.tobytes() and Array.tofile() (Rust &[u8]
+  slice UB and heap memory disclosure) `memory-safety` `found-by: neon`
+- [#1310](https://github.com/Baryon-Lang/Baryon/issues/1310) [1.9.857] Guarded match pattern capture
+  overwrites narrowed T | None local with None before guard runs, causing null-pointer dereference
+  (SIGSEGV) and slice::from_raw_parts UB (SIGABRT) `memory-safety` `found-by: neon`
+- [#1312](https://github.com/Baryon-Lang/Baryon/issues/1312) [1.9.859] Multi-threaded double-free,
+  heap UAF, and uninitialized-memory drop via match pattern capture reusing pre-loop conditionally
+  assigned variable inside prange `memory-safety` `found-by: neon`
+- [#1314](https://github.com/Baryon-Lang/Baryon/issues/1314) [1.9.861] Array.tofile() omits
+  is_plain_data(element) and writes uninitialized union padding and inactive variant payload bytes
+  on Array[Union[...]] `memory-safety` `found-by: neon`
+- [#1317](https://github.com/Baryon-Lang/Baryon/issues/1317) [1.9.864] Generic .copy()
+  specialization rewrites Builtin::Copy to arbitrary Struct.copy without validating signature, self
+  mode, defaults, return type, or Raises (stack Invalid free(), SIGSEGV, Borrow mutation)
+  `memory-safety` `found-by: neon`
+- [#1320](https://github.com/Baryon-Lang/Baryon/issues/1320) [1.9.867] h5by.File(path_expr, "w")
+  (h5by_create) double-evaluates path, corrupting opened filename and leaking Box<WritingFile> and
+  OS file descriptor on unwind `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1323](https://github.com/Baryon-Lang/Baryon/issues/1323) [1.9.870] Trait dispatch on Union
+  causes ABI/layout type confusion and SIGSEGV when Protocol methods use Self in non-receiver
+  parameters or return types `memory-safety` `found-by: neon`
+- [#1324](https://github.com/Baryon-Lang/Baryon/issues/1324) [1.9.871] Zero-length Fixed arrays omit
+  Check::NotEmpty in .min()/.max()/min()/max() and axis reductions, reading uninitialized stack
+  memory past [0 x T] `memory-safety` `found-by: neon`
+- [#1325](https://github.com/Baryon-Lang/Baryon/issues/1325) [1.9.872] lowering::selection
+  misclassifies scalar Fixed[T, Shape] RHS in a[mask] = v and a[positions] = v as an Array, causing
+  type confusion and SIGSEGV `memory-safety` `found-by: neon`
+- [#1326](https://github.com/Baryon-Lang/Baryon/issues/1326) [1.9.873] Chained comparison lowering
+  drops previous across is None and in/not in arms, double-evaluating middle Owned operands (heap
+  UAF and SIGABRT double-free) `memory-safety` `found-by: neon`
+- [#1328](https://github.com/Baryon-Lang/Baryon/issues/1328) [1.9.875] del d[k] and del h.d[k]
+  inside prange and simd bypass parallel-loop write checks, causing concurrent double-free and data
+  races on dict `memory-safety` `found-by: neon`
+- [#1331](https://github.com/Baryon-Lang/Baryon/issues/1331) [1.9.878] Constant out-of-bounds
+  indices into Fixed arrays skip both compile-time and runtime bounds checks, enabling arbitrary
+  stack return-address overwrite, heap buffer overflow, and prange(accumulate=) SIGSEGV
+  `memory-safety` `found-by: neon`
+- [#1336](https://github.com/Baryon-Lang/Baryon/issues/1336) [1.9.879] Unpacking into Array views
+  (slice or .T) drops the backing buffer, causing heap use-after-free, SIGABRT double-free, and
+  memory leak `memory-safety` `found-by: neon`
+- [#1337](https://github.com/Baryon-Lang/Baryon/issues/1337) [1.9.880] Unpacking into a DataFrame
+  column (df["a"], x = ...) bypasses same_length validation, causing heap out-of-bounds read in
+  frame_row `memory-safety` `found-by: neon`
+- [#1340](https://github.com/Baryon-Lang/Baryon/issues/1340) [1.9.883] Unchecked i64 element-count
+  wrap in pairwise-summed broadcasted array expressions causes heap buffer overflow write and
+  SIGSEGV `memory-safety` `found-by: neon`
+- [#1344](https://github.com/Baryon-Lang/Baryon/issues/1344) [1.9.887] Bare raise inside except E as
+  e: omits move tracking in Body::raised_again, causing heap use-after-free and SIGABRT double-free
+  `memory-safety` `found-by: neon`
+- [#1348](https://github.com/Baryon-Lang/Baryon/issues/1348) [1.9.890] Calling a callable struct
+  field through Embed double-projects the receiver in promoted_receiver, causing type confusion and
+  controlled-address SIGSEGV `memory-safety` `found-by: neon`
+- [#1365](https://github.com/Baryon-Lang/Baryon/issues/1365) [1.9.456] Lent conditional expression
+  with Copy first branch and moving second branch bypasses Body::lent_conditionals, causing heap UAF
+  and SIGABRT double-free `memory-safety` `found-by: neon`
+- [#1366](https://github.com/Baryon-Lang/Baryon/issues/1366) [1.9.457] prange(...,
+  accumulate=o.field) through Embed[T] strips the Embed projection in accumulate.rs, causing
+  unsynchronized concurrent data race and LLVM readonly UB `memory-safety` `found-by: neon`
+- [#1367](https://github.com/Baryon-Lang/Baryon/issues/1367) [1.9.458] Body::built_where_it_stands
+  misses narrowed Optional[Struct] field moves (unwrapped_field), causing heap UAF and SIGABRT
+  double-free when a later argument raises `memory-safety` `found-by: neon`
+- [#1368](https://github.com/Baryon-Lang/Baryon/issues/1368) [1.9.802] Body::with_file skips
+  self.consume(value, ty) for h5by.File and netCDF4.Dataset, causing heap UAF, SIGABRT double-free,
+  SIGSEGV, and OwnedFd IO safety abort `memory-safety` `found-by: neon`
+- [#1370](https://github.com/Baryon-Lang/Baryon/issues/1370) [1.9.1000] Body::change exempts
+  SyntaxKind::Conditional from lent_conditionals while user_iterators, files, and streams lower via
+  self.borrow, causing heap UAF, double-free, SIGABRT, and SIGSEGV `memory-safety` `found-by: neon`
+- [#1372](https://github.com/Baryon-Lang/Baryon/issues/1372) [1.9.1002] a.unchecked[...] compiles
+  and skips bounds checks outside with unsafe:, allowing out-of-bounds heap and stack reads/writes
+  in safe code `memory-safety` `found-by: neon`
+- [#1375](https://github.com/Baryon-Lang/Baryon/issues/1375) [1.9.1004] Passing a DataFrame column
+  (df.y or df["name"]) as Mode::InOut bypasses same_length validation, causing heap OOB reads and
+  SIGABRT in frame_row / itertuples `memory-safety` `found-by: neon`
+- [#1376](https://github.com/Baryon-Lang/Baryon/issues/1376) [1.9.1005] for row in df skips checker
+  rejection (returns unknown), causing DataFrame column double-free / UAF and cross-column type
+  confusion in collection_loop `memory-safety` `found-by: neon`
+- [#1381](https://github.com/Baryon-Lang/Baryon/issues/1381) [1.9.1009] Single Owned field move from
+  narrowed Optional[Struct] (T | None) triggers double-free (SIGABRT) and boxed heap UAF/SIGSEGV
+  with same-statement sibling field assignment or Copy read `memory-safety` `found-by: neon`
+- [#1385](https://github.com/Baryon-Lang/Baryon/issues/1385) [1.9.1012] negative_literal accepts -0
+  as from-the-end index dim_len - 0 == dim_len, causing OOB heap/stack corruption in .unchecked[-0],
+  .shape[-0] OOB GEP / ICE, and v[-0] OOB stack read (v0.4.0) `memory-safety` `found-by: neon`
+- [#1386](https://github.com/Baryon-Lang/Baryon/issues/1386) [1.9.1013] Builder::shape_entry
+  silently returns without writing place on out-of-range constant dimension (v.shape[NEG]), leaving
+  destination uninitialized and leaking stack addresses under --release `memory-safety`
+  `found-by: neon`
+- [#1397](https://github.com/Baryon-Lang/Baryon/issues/1397) [1.9.1016] baryon_rt_accumulator_finish
+  moves locked pthread::Mutex out of Box onto stack under --features race-check (#1390)
+  `memory-safety` `found-by: neon`
+- [#1427](https://github.com/Baryon-Lang/Baryon/issues/1427) [1.9.1032] Checker Body::collect in
+  body/parallel.rs skips non-Attribute Role::Function callees (fns[k](i)), allowing concurrent data
+  races, heap UAF, and SIGSEGV in prange and simd `memory-safety` `found-by: neon`
+- [#1429](https://github.com/Baryon-Lang/Baryon/issues/1429) [1.9.1034]
+  monomorphize::states::projected ignores Optional/Struct/Dict projections on VectorSpace
+  parameters, causing Clang invalid getelementptr ICE (EXIT=2) `memory-safety` `crash-or-leak`
+  `found-by: neon`
+- [#1432](https://github.com/Baryon-Lang/Baryon/issues/1432) [1.9.1035] Checker copy_shaped ignores
+  generic type arguments on .copy() return type, enabling type confusion, SIGSEGV, and Invalid
+  free() (#1417 bypass) `memory-safety` `found-by: neon`
+- [#1433](https://github.com/Baryon-Lang/Baryon/issues/1433) [1.9.1036] Checker written_receiver
+  only validates receiver type when first parameter is named self, allowing arbitrary pointer
+  dereference and SIGSEGV (#1417 / #1305 bypass) `memory-safety` `found-by: neon`
+- [#1434](https://github.com/Baryon-Lang/Baryon/issues/1434) [1.9.1037] Whole-aggregate LLVM store
+  after zero_padded_elements exposes uninitialized struct padding bytes in Array.tobytes() /
+  Array.tofile() under --release (#1417 / #1309 bypass) `memory-safety` `found-by: neon`
+- [#1435](https://github.com/Baryon-Lang/Baryon/issues/1435) [1.9.1038] Lowering Builder::writes in
+  parallel.rs omits tuple assignment targets in prange, silently losing all writes to shared Fixed
+  arrays `memory-safety` `wrong-result` `found-by: neon`
+- [#1438](https://github.com/Baryon-Lang/Baryon/issues/1438) [1.9.1040] Lowering
+  Builder::type_parameters omits Protocol Self, causing SIGSEGV, heap buffer over-read, and
+  Owned[Self] LLVM backend failures in generic trait calls `memory-safety` `found-by: neon`
+- [#1444](https://github.com/Baryon-Lang/Baryon/issues/1444) [1.9.1045] Body::reshapes_in_place
+  trusts match-captured locals by name, allowing out-of-bounds heap reads via .reshape() on
+  non-contiguous / negative-stride array parameters `memory-safety` `found-by: neon`
+- [#1455](https://github.com/Baryon-Lang/Baryon/issues/1455) [1.9.1055] Lowering prange capture
+  collection ignores self.aliases, causing heap use-after-free, uninitialized stack reads, and
+  SIGSEGV on for-loop and match-captured bindings `memory-safety` `found-by: neon`
+- [#1462](https://github.com/Baryon-Lang/Baryon/issues/1462) [1.9.1062] Checker treats for c in
+  "<str literal>": as owned while lowering aliases it via self.aliases without drop_later, causing
+  heap UAF/double-free, memory leaks, and stale reads `memory-safety` `found-by: neon`
+- [#1473](https://github.com/Baryon-Lang/Baryon/issues/1473) [1.9.1072] Checker sets owned = true
+  for df.itertuples() while lowering aliases row via self.aliases, causing heap UAF, double-free
+  (SIGABRT), and stale reads `memory-safety` `found-by: neon`
+- [#1494](https://github.com/Baryon-Lang/Baryon/issues/1494) [1.9.1085] Body::spread_call checks
+  *args before pre-star positional arguments, reversing lowering order and allowing use-after-free /
+  double-free on unwind `memory-safety` `found-by: neon`
+- [#1495](https://github.com/Baryon-Lang/Baryon/issues/1495) [1.9.1086] DataFrame.assign accepts
+  duplicate keyword column names, causing MIR ABI/type confusion (SIGSEGV) in Builder::frame_rebuilt
+  `memory-safety` `found-by: neon`
+- [#1500](https://github.com/Baryon-Lang/Baryon/issues/1500) [1.9.1091] TypeKind::Fallible hardcodes
+  a 1-byte i8 error tag, causing tag wraparound, exception type confusion, and SIGSEGV for >256
+  errors `memory-safety` `found-by: neon`
+- [#1503](https://github.com/Baryon-Lang/Baryon/issues/1503) [1.9.1093] Body::changed_exactly skips
+  exact-type checks whenever relations::holds_frame(found) is true, allowing InOut[DataFrame[Row] |
+  None] type confusion, heap UAF, and SIGSEGV `memory-safety` `found-by: neon`
+- [#1510](https://github.com/Baryon-Lang/Baryon/issues/1510) [1.9.1095] Body::lend removes narrowed
+  Optional[Struct] field moves from claimed so store_after_whole_move and changed_while_held miss
+  takes_whole, causing double-free and definite heap leak `memory-safety` `found-by: neon`
+- [#1511](https://github.com/Baryon-Lang/Baryon/issues/1511) [1.9.1096] Body::early_moves skips
+  report_uses for narrowed Optional[Struct] fields and plain-branch conditionals while
+  exclusive::overlap ignores nested calls, causing double-free on take_two(p.a, take(p.b))
+  `memory-safety` `found-by: neon`
+- [#1512](https://github.com/Baryon-Lang/Baryon/issues/1512) [1.9.1097] Body::overlapping only
+  checks narrowed takes-whole on claimed.mode == Mode::Owned, allowing InOut-before-Owned sibling
+  args on Optional[Struct] to cause SIGABRT double-free and SIGSEGV `memory-safety` `found-by: neon`
+- [#1513](https://github.com/Baryon-Lang/Baryon/issues/1513) [1.9.1098]
+  Body::changed_and_moved_unpassed omits takes_whole for list/dict receiver methods on narrowed
+  Optional[Struct], causing SIGSEGV and double-free on p.xs.append(p.a) `memory-safety`
+  `found-by: neon`
+- [#1514](https://github.com/Baryon-Lang/Baryon/issues/1514) [1.9.1099] Body::place_path omits
+  is_property_read for @property accesses inside prange and simd, bypassing the race checker and
+  causing multi-threaded heap UAF `memory-safety` `found-by: neon`
+- [#1515](https://github.com/Baryon-Lang/Baryon/issues/1515) [1.9.1100] Body::exclusive_statement
+  omits takes_whole for narrowed Optional[Struct] move claims, allowing InOut-before-nested-move
+  (io_nested(p.a, take_b(p.b))) to cause SIGABRT double-free and heap leak `memory-safety`
+  `found-by: neon`
+- [#1516](https://github.com/Baryon-Lang/Baryon/issues/1516) [1.9.1101] Body::place and
+  Body::statement_parts omit is_property_read, allowing RHS-before-LHS dict/list/assignment lowering
+  (d[b.key] = take_str(b.s)) to cause UAF inside @property `memory-safety` `found-by: neon`
+- [#1517](https://github.com/Baryon-Lang/Baryon/issues/1517) [1.9.1102] Body::plain_branch and
+  Builder::plain_branch omit is_property_read, deferring @property conditional Owned args (b.prop if
+  flag else "fallback") past later moves and causing UAF `memory-safety` `found-by: neon`
+- [#1519](https://github.com/Baryon-Lang/Baryon/issues/1519) [1.9.1103] Body::borrowed_parts ignores
+  place loop targets (for xs[0] in a + b:), storing a dangling STATIC CharacterStr slice into xs[0]
+  and causing UAF `memory-safety` `found-by: neon`
+- [#1520](https://github.com/Baryon-Lang/Baryon/issues/1520) [1.9.1104]
+  conformance::signature_matches ignores parameter 0's type, allowing non-self trait methods (def
+  deref(this: list[i64])) to bypass #1433/#1506 and cause controlled-address SIGSEGV `memory-safety`
+  `found-by: neon`
+- [#1521](https://github.com/Baryon-Lang/Baryon/issues/1521) [1.9.1105] checker::copy_shaped ignores
+  parameter 0's type, allowing def copy(this: list[i64]) -> BadCopy to bypass #1432/#1433/#1506 in
+  generic T.copy() and cause controlled-address SIGSEGV `memory-safety` `found-by: neon`
+- [#1524](https://github.com/Baryon-Lang/Baryon/issues/1524) [1.9.1106] Body::is_unchecked omits
+  TypeKind::Quantity, allowing q.unchecked[0] to alias q[0] and q[0:2] as LLVM noalias pointers and
+  silently miscompile in --release `memory-safety` `wrong-result` `found-by: neon`
+- [#1544](https://github.com/Baryon-Lang/Baryon/issues/1544) [1.9.1126] llvm_backend
+  copies::copy_array omits zero_padded_elements and zero_padding, exposing uninitialized heap
+  padding bytes on generic Array.copy() (#1309/#1434 bypass) `memory-safety` `found-by: neon`
+- [#1545](https://github.com/Baryon-Lang/Baryon/issues/1545) [1.9.1127] Builder::optional_augmented
+  double-evaluates subscripted DataFrame column target, causing heap UAF and SIGABRT double-free
+  `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1546](https://github.com/Baryon-Lang/Baryon/issues/1546) [1.9.1128] llvm_backend
+  Function::list_pop omits zero_padding on destination store, leaking uninitialized heap bytes /
+  ASLR pointers in Array.tobytes() under --release (#1309/#1434 bypass) `memory-safety`
+  `found-by: neon`
+- [#1547](https://github.com/Baryon-Lang/Baryon/issues/1547) [1.9.1129] Body::raise omits move
+  tracking for unnamed except E: / except (E1, E2): bare raise, bypassing #1344 and causing heap UAF
+  and SIGABRT double-free `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1548](https://github.com/Baryon-Lang/Baryon/issues/1548) [1.9.1130] llvm_backend
+  Function::padding_ranges ignores TypeKind::Optional, TypeKind::Tuple, and TypeKind::Union,
+  exposing uninitialized padding bytes in tobytes()/tofile() (#1309/#1434 bypass) `memory-safety`
+  `found-by: neon`
+- [#1549](https://github.com/Baryon-Lang/Baryon/issues/1549) [1.9.1131] llvm_backend raw aggregate
+  stores in passing.rs, list.rs (store_elements/list_append), rvalue.rs (boxed), and unions.rs
+  (store_union) omit zero_padding, exposing uninitialized heap and stack bytes in Debug and
+  --release (#1309/#1434 bypass) `memory-safety` `found-by: neon`
+- [#1553](https://github.com/Baryon-Lang/Baryon/issues/1553) [1.9.1135] Built-in method lowerings
+  (list.append, array.fill/clip/round, DataFrame head/tail/sort_values/fillna) evaluate arguments
+  before the receiver, causing heap UAF and SIGABRT double-free `memory-safety` `crash-or-leak`
+  `found-by: neon`
+- [#1554](https://github.com/Baryon-Lang/Baryon/issues/1554) [1.9.1136] Builder::dict_contains
+  evaluates RHS dict before LHS key, inverting evaluation order and causing heap UAF and SIGABRT
+  double-free `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1555](https://github.com/Baryon-Lang/Baryon/issues/1555) [1.9.1137] Builder::frame_fillna
+  evaluates dict-literal entries in DataFrame schema column order (and skips earlier duplicate
+  keys), causing heap UAF and SIGABRT double-free `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1556](https://github.com/Baryon-Lang/Baryon/issues/1556) [1.9.1138] Builder::range_within lowers
+  slice step before start/stop across list, Array, and str slices, causing heap UAF and SIGABRT
+  double-free `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1557](https://github.com/Baryon-Lang/Baryon/issues/1557) [1.9.1139]
+  Builder::text_array_comparison and Builder::optional_text_comparison swap RHS before LHS on
+  scalar-left comparisons, causing heap UAF and SIGABRT double-free `memory-safety` `crash-or-leak`
+  `found-by: neon`
+- [#1558](https://github.com/Baryon-Lang/Baryon/issues/1558) [1.9.1140] Builder::print / print_to
+  defers evaluating flush= past later keyword arguments and Print, causing heap UAF, SIGABRT
+  double-free, and spurious output `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1559](https://github.com/Baryon-Lang/Baryon/issues/1559) [1.9.1141] Builder::array_function_tree
+  evaluates @elementwise arguments in parameter declaration order instead of keyword source order,
+  causing heap UAF and SIGABRT double-free `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1560](https://github.com/Baryon-Lang/Baryon/issues/1560) [1.9.1142] Builder::frame_schema
+  evaluates DataFrame.assign keyword column arguments before receiver frame, causing heap UAF and
+  SIGABRT double-free `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1561](https://github.com/Baryon-Lang/Baryon/issues/1561) [1.9.1143] Checker/lowering
+  argument-order inversions across 10 stdlib I/O sites (subprocess.run, os.makedirs,
+  read_csv/to_csv, fits.getdata/writeto, h5by create_dataset/attrs) cause heap UAF and SIGABRT
+  double-free `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1562](https://github.com/Baryon-Lang/Baryon/issues/1562) [1.9.1144] Body::getenv (os.getenv and
+  os.environ.get) omits self.consume(default) while Builder::getenv moves default, causing
+  straight-line heap UAF, borrowed str escape, and SIGABRT double-free `memory-safety`
+  `crash-or-leak` `found-by: neon`
+- [#1563](https://github.com/Baryon-Lang/Baryon/issues/1563) [1.9.1145] Checker-vs-lowering
+  eval-order inversions in Array.savetxt, netCDF4.Dataset.createVariable, and h5by membership (in /
+  not in) cause heap UAF and SIGABRT double-free `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1565](https://github.com/Baryon-Lang/Baryon/issues/1565) [1.9.1147] checker::traits::names_self
+  checks only user.own_methods (omitting supertraits), letting Union satisfy [T: Sub] for inherited
+  Self methods and causing ABI type confusion and SIGSEGV (#1323 bypass) `memory-safety`
+  `crash-or-leak` `found-by: neon`
+- [#1567](https://github.com/Baryon-Lang/Baryon/issues/1567) [1.9.1149] Builder::frame_fillna /
+  optional_array_filled lower borrowed fill value via self.operand -> unwrapped_field +
+  Builder::held, causing straight-line heap UAF and SIGABRT double-free on narrowed Optional[Struct]
+  fields `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1571](https://github.com/Baryon-Lang/Baryon/issues/1571) [1.9.1152] Body::exclusive_statement
+  skips target keys/indices for RHS moves while dict_store and store_value_first evaluate RHS before
+  target, causing heap UAF, SIGABRT, and SIGSEGV `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1575](https://github.com/Baryon-Lang/Baryon/issues/1575) [1.9.1154] Builder::text_method lowers
+  str.replace keyword arguments in parameter order instead of source order, causing heap UAF and
+  SIGABRT double-free on unwind `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1583](https://github.com/Baryon-Lang/Baryon/issues/1583) [1.9.1158] match guard moving subject
+  into read-only display (len([u])) bypasses statement_exclusive and frees subject before next case
+  pattern, causing heap UAF `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1588](https://github.com/Baryon-Lang/Baryon/issues/1588) [1.9.1161] Body::initializer_store
+  omits borrow/exclusivity checks on self.field = ... inside __init__, causing heap UAF, OOB read,
+  SIGSEGV, and SIGABRT during for loops `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1591](https://github.com/Baryon-Lang/Baryon/issues/1591) [1.9.1163] Body::guard_lends_subject
+  checks overlaps instead of reaches/takes_whole (regression from #1586), causing heap UAF on
+  narrowed struct fields `memory-safety` `wrong-result` `found-by: neon`
+- [#1592](https://github.com/Baryon-Lang/Baryon/issues/1592) [1.9.1164] Non-call move in match guard
+  ((n, 1)[1] == 0) bypasses statement_exclusive and guard_lends_subject, causing heap UAF on later
+  case arms `memory-safety` `wrong-result` `found-by: neon`
+- [#1596](https://github.com/Baryon-Lang/Baryon/issues/1596) [1.9.1167] Body::borrowed_by_loop
+  checks overlaps instead of takes_whole on narrowed Optional[Struct], causing heap UAF and SIGSEGV
+  `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1597](https://github.com/Baryon-Lang/Baryon/issues/1597) [1.9.1168] Body::while_statement /
+  Body::repeated discards moves in while condition when body does not fall through, causing heap UAF
+  `memory-safety` `wrong-result` `found-by: neon`
+- [#1599](https://github.com/Baryon-Lang/Baryon/issues/1599) [1.9.1170] with ... as <InOut param>
+  binds and consumes Mode::InOut parameter at block exit, causing heap UAF and SIGABRT double-free
+  `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1600](https://github.com/Baryon-Lang/Baryon/issues/1600) [1.9.1171] for c in <heap_str> with c:
+  InOut[str] writes dangling CharacterStr slice into caller InOut slot without copying, causing heap
+  UAF `memory-safety` `wrong-result` `found-by: neon`
+- [#1601](https://github.com/Baryon-Lang/Baryon/issues/1601) [1.9.1172] Body::keyword_builtin
+  (complex, round) type-checks arguments in parameter order instead of source order (regression from
+  #1582), causing heap UAF and SIGABRT double-free `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1602](https://github.com/Baryon-Lang/Baryon/issues/1602) [1.9.1173] Checker-vs-lowering keyword
+  eval-order inversions across 6 stdlib/array built-ins (Array.clip, h5by.create_dataset,
+  Array.savetxt, Array.save, Array.fromfile, Array.frombuffer) cause heap UAF and SIGABRT
+  double-free `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1605](https://github.com/Baryon-Lang/Baryon/issues/1605) [1.9.1174] Bare raise inside a loop
+  moves the caught exception on every iteration (loop_moves::pass_use returns Use::Exits), causing
+  heap UAF and SIGABRT double-free `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1606](https://github.com/Baryon-Lang/Baryon/issues/1606) [1.9.1175] DataFrame.read_csv omits
+  keyword arguments from Call.arguments so lowering evaluates na_values/skiprows/nrows in fixed
+  parameter order, causing heap UAF and SIGABRT double-free `memory-safety` `crash-or-leak`
+  `found-by: neon`
+- [#1609](https://github.com/Baryon-Lang/Baryon/issues/1609) [1.9.1176] Body::early_moves skips
+  report_uses for narrowed Optional[Struct] fields while exclusive::overlap ignores non-place
+  composite sibling arguments, causing heap UAF `memory-safety` `wrong-result` `found-by: neon`
+- [#1610](https://github.com/Baryon-Lang/Baryon/issues/1610) [1.9.1177] lowering
+  evaluation_order::runs_code and code_parts skip struct operators (__add__, __neg__, etc.), causing
+  heap UAF and SIGABRT double-free `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1612](https://github.com/Baryon-Lang/Baryon/issues/1612) [1.9.1178] lowering
+  evaluation_order::runs_code skips is_library_access subscripts (h5by, fits.Header, netCDF4),
+  causing heap UAF and SIGSEGV/SIGABRT double-free (regression from #1584) `memory-safety`
+  `crash-or-leak` `found-by: neon`
+- [#1613](https://github.com/Baryon-Lang/Baryon/issues/1613) [1.9.1179] Body::header_store and
+  Body::h5by_store check_early RHS before LHS target while lowering::calls evaluates LHS first,
+  causing heap UAF and SIGABRT double-free (regression from #1595) `memory-safety` `crash-or-leak`
+  `found-by: neon`
+- [#1615](https://github.com/Baryon-Lang/Baryon/issues/1615) [1.9.1180] Body::early_moves skips
+  report_uses for Subscript/view arguments because self.place(later.node).is_some(), causing heap
+  UAF and SIGSEGV on narrowed Optional[Struct] (incomplete #1609 fix) `memory-safety`
+  `crash-or-leak` `found-by: neon`
+- [#1616](https://github.com/Baryon-Lang/Baryon/issues/1616) [1.9.1181] Body::dict_method omits
+  self.pass exclusivity checks for dict.get and dict.pop, causing heap UAF when default moves a
+  narrowed Optional[Struct] field before key lookup `memory-safety` `wrong-result` `found-by: neon`
+- [#1617](https://github.com/Baryon-Lang/Baryon/issues/1617) [1.9.1182] Builder::frame_fillna
+  evaluates dict-literal fill entries in schema column order for non-call expressions (incomplete
+  #1555 fix), causing heap UAF `memory-safety` `wrong-result` `found-by: neon`
+- [#1618](https://github.com/Baryon-Lang/Baryon/issues/1618) [1.9.1183] Non-call display moves of
+  narrowed Optional[Struct] fields bypass Body::lend and statement_exclusive, freeing sibling
+  borrows mid-expression and causing heap UAF and silent corruption `memory-safety` `wrong-result`
+  `found-by: neon`
+- [#1622](https://github.com/Baryon-Lang/Baryon/issues/1622) [1.9.1184] list.append moves narrowed
+  Optional[Struct] value before subscripted receiver index/key (xs[n.idx].append(n.name)), bypassing
+  statement exclusivity and causing heap UAF `memory-safety` `wrong-result` `found-by: neon`
+- [#1623](https://github.com/Baryon-Lang/Baryon/issues/1623) [1.9.1185] List slice store with
+  conditional display element (xs[n.i:n.j] = [n.name if flag else "x"]) frees narrowed
+  Optional[Struct] before computing bounds, bypassing key_after_narrowed_move and PR #1614
+  display_takes_whole `memory-safety` `wrong-result` `found-by: neon`
+- [#1624](https://github.com/Baryon-Lang/Baryon/issues/1624) [1.9.470] Mutating built-in calls (pop,
+  clear, setdefault) in a prange body pass the shared receiver read-only in LLVM IR `memory-safety`
+  `found-by: claude`
+- [#1627](https://github.com/Baryon-Lang/Baryon/issues/1627) [1.9.473] Negative constant index
+  written with //, % or ** or through a module Final is not counted from the end (unchecked:
+  out-of-bounds access) `memory-safety` `found-by: claude`
+- [#1636](https://github.com/Baryon-Lang/Baryon/issues/1636) [1.9.1187] Body::dict_method omits
+  receiver from self.pass exclusivity on 2-arg dict.get (n.d.get("k", n.name)), bypassing PR #1633
+  and causing heap UAF `memory-safety` `wrong-result` `found-by: neon`
+- [#1637](https://github.com/Baryon-Lang/Baryon/issues/1637) [1.9.1188] Inline Optional[Struct]
+  narrowing in Body::conditional and Body::boolean restores self.state.narrowed before whole-value
+  move gates, causing SIGABRT double-free and heap UAF `memory-safety` `wrong-result`
+  `found-by: neon`
+- [#1639](https://github.com/Baryon-Lang/Baryon/issues/1639) [1.9.1189] Builder::constant_integer
+  folds out-of-i64 -i64::MIN (+2^63) and i64::MIN % -1 (0) past checker::constant, causing safe
+  empty-slice SIGSEGV/heap OOB write, Fixed.unchecked OOB bypass, and range infinite loop
+  `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1640](https://github.com/Baryon-Lang/Baryon/issues/1640) [1.9.1190] fits.Header and h5by writes
+  (header_store, h5by_store, h5by_create) record root Name instead of Subscript in parallel.writes,
+  bypassing prange/simd safety and causing multi-threaded heap UAF, SIGABRT, SIGILL, and SIGSEGV
+  `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1643](https://github.com/Baryon-Lang/Baryon/issues/1643) [1.9.1191] Built-ins consuming
+  arguments without self.pass (dict.setdefault, os.getenv, os.environ.get, DataFrame.assign) cause
+  heap UAF and SIGSEGV on narrowed Optional[Struct] with call-bearing conditional (0.4.1 regression)
+  `memory-safety` `crash-or-leak` `found-by: neon`
+- [#1644](https://github.com/Baryon-Lang/Baryon/issues/1644) [1.9.1192] Lowering Builder::writes in
+  parallel_writes.rs omits Role::Iterator on for loops over user iterators/iterables in prange,
+  silently losing Fixed writes and passing readonly LLVM IR on mutated list elements `memory-safety`
+  `wrong-result` `found-by: neon`
+- [#1645](https://github.com/Baryon-Lang/Baryon/issues/1645) [1.9.1193] Body::collect ignores
+  parallel.writes on Call (.reshape) and parallel_writes::root drops Call views, bypassing
+  prange/simd safety with multi-threaded Array data races and lost Fixed writes (incomplete #747)
+  `memory-safety` `wrong-result` `found-by: neon`
+- [#1646](https://github.com/Baryon-Lang/Baryon/issues/1646) [1.9.480] Comprehension before a call
+  in a built-in's arguments reads its loop variable before the loop sets it `memory-safety`
+  `found-by: claude`
+
+#### Wrong results (41)
+
+- [#1213](https://github.com/Baryon-Lang/Baryon/issues/1213) [1.9.451] S51: an operator with two
+  definitions that both take the operand runs the first one written `wrong-result`
+  `found-by: claude`
+- [#1214](https://github.com/Baryon-Lang/Baryon/issues/1214) [1.9.452] #991 hunt low notes: overload
+  ranking, units through overloads, f32 quantities, array `.to()` positions `wrong-result`
+  `found-by: claude`
+- [#1216](https://github.com/Baryon-Lang/Baryon/issues/1216) [1.9.453] A quantity printed through a
+  type parameter drops its unit `wrong-result` `found-by: claude`
+- [#1218](https://github.com/Baryon-Lang/Baryon/issues/1218) [1.9.454] A composite unit's scale is 1
+  ULP off AstroPy: scales are divided where AstroPy multiplies by a negative power `wrong-result`
+  `found-by: claude`
+- [#1231](https://github.com/Baryon-Lang/Baryon/issues/1231) [1.9.455] Box[f64](1.0) drops the
+  errors its raising __init__ declares `wrong-result` `found-by: claude`
+- [#1349](https://github.com/Baryon-Lang/Baryon/issues/1349) [1.9.891] Union method call with
+  omitted default argument evaluates the first union member's default expression instead of the
+  runtime variant's default `wrong-result` `found-by: neon`
+- [#1350](https://github.com/Baryon-Lang/Baryon/issues/1350) [1.9.892] Augmented assignment on
+  TextArray element (arr[0] += "!") silently discards update and leaks concatenated str
+  `wrong-result` `found-by: neon`
+- [#1352](https://github.com/Baryon-Lang/Baryon/issues/1352) [1.9.894] Default argument referencing
+  a class type parameter (e.g. x: i64 = Holder[V]().count()) bypasses lowering::constants generic
+  check and fails in LLVM backend `wrong-result` `found-by: neon`
+- [#1355](https://github.com/Baryon-Lang/Baryon/issues/1355) [1.9.897] Subscripting a generic class
+  in value position (mk = Box[f64]) skips checker diagnostics and fails with bogus "lowering does
+  not handle indexing strings yet" `wrong-result` `found-by: neon`
+- [#1373](https://github.com/Baryon-Lang/Baryon/issues/1373) [1.9.1003] Mode::InOut arguments on
+  TextArray (arr[0]) and OptionalArray (osa[0], oia[0]) elements silently discard mutations and leak
+  str writes `wrong-result` `found-by: neon`
+- [#1377](https://github.com/Baryon-Lang/Baryon/issues/1377) [1.9.1006] Passing z.real or z.imag as
+  Mode::InOut omits assigned_complex_part and mutates complex numbers in place `wrong-result`
+  `found-by: neon`
+- [#1378](https://github.com/Baryon-Lang/Baryon/issues/1378) [1.9.1007] Passing a VectorSpace state
+  element y[i] as Mode::InOut omits assigned_state_element and silently discards mutations
+  `wrong-result` `found-by: neon`
+- [#1436](https://github.com/Baryon-Lang/Baryon/issues/1436) [1.9.1039] statement_exclusive accepts
+  move plus nested InOut mutation on the same variable (two(s, mutate(s))), violating Decision 0075
+  point 4 `wrong-result` `found-by: neon`
+- [#1457](https://github.com/Baryon-Lang/Baryon/issues/1457) [1.9.1057] special.factorial, comb, and
+  perm with exact=True overflow signed i64 (panicking in Debug and silently wrapping mod 2^64 in
+  --release for n >= 21) `wrong-result` `found-by: neon`
+- [#1461](https://github.com/Baryon-Lang/Baryon/issues/1461) [1.9.1061] DataFrame.read_parquet
+  parquet_plan row-group sum wraps signed i64 in --release, bypassing num_rows mismatch ValueError
+  (panics in Debug) `wrong-result` `found-by: neon`
+- [#1471](https://github.com/Baryon-Lang/Baryon/issues/1471) [1.9.1071] DataFrame.tail(i64::MIN)
+  wraps -rows in tail_positions under --release, silently returning all rows instead of empty
+  (panics in Debug) `wrong-result` `found-by: neon`
+- [#1483](https://github.com/Baryon-Lang/Baryon/issues/1483) [1.9.1080] optimize.minimize_scalar
+  accepts tol=nan and negative tol in bounded/golden methods and falsely reports success=True on nan
+  tol or overflowing bounds `wrong-result` `found-by: neon`
+- [#1484](https://github.com/Baryon-Lang/Baryon/issues/1484) [1.9.1081] optimize.least_squares
+  accepts diff_step=nan, poisoning Jacobian with NaN and falsely returning status=1, success=True at
+  non-solution x0 `wrong-result` `found-by: neon`
+- [#1485](https://github.com/Baryon-Lang/Baryon/issues/1485) [1.9.1082] fft.fftfreq and fft.rfftfreq
+  fail to validate n and d: rfftfreq(0) and d=0.0 return NaN/Inf, and rfftfreq(-3) panics with
+  negative array length `wrong-result` `found-by: neon`
+- [#1486](https://github.com/Baryon-Lang/Baryon/issues/1486) [1.9.1083] integrate.quad with
+  weight="alg" or "cauchy" accepts NaN wvar, bypassing validation asserts and silently returning
+  (nan, nan) `wrong-result` `found-by: neon`
+- [#1501](https://github.com/Baryon-Lang/Baryon/issues/1501) [1.9.1092] Body::generic_argument calls
+  changed_exactly instead of in_out_argument, bypassing #1476 unchangeable_part checks for
+  TextArray, OptionalArray, and complex parts `wrong-result` `found-by: neon`
+- [#1522](https://github.com/Baryon-Lang/Baryon/issues/1522) [1.9.466] Calling a struct value with
+  an overloaded `__call__` took the first overload `wrong-result` `found-by: claude`
+- [#1550](https://github.com/Baryon-Lang/Baryon/issues/1550) [1.9.1132] bounds_hoisting deletes
+  Debug Assert(NoOverflow) when paired with huge zero-element array dimensions, silently wrapping
+  signed integer overflow in Debug builds `wrong-result` `found-by: neon`
+- [#1551](https://github.com/Baryon-Lang/Baryon/issues/1551) [1.9.1133] array_fusion gates fusion
+  solely on outer float dtype (has_float_elements), eliding mandatory integer panics (div-by-zero,
+  negative exponent, overflow) in Debug and --release `wrong-result` `found-by: neon`
+- [#1552](https://github.com/Baryon-Lang/Baryon/issues/1552) [1.9.1134]
+  monomorphize::callable_parameters pins Callable parameter types to TypeKind::Function, causing
+  callables::copied to silently ignore reassignment and call the wrong function `wrong-result`
+  `found-by: neon`
+- [#1564](https://github.com/Baryon-Lang/Baryon/issues/1564) [1.9.1146] Builder::frame_attribute
+  skips evaluating the receiver expression on DataFrame.columns, silently dropping side effects and
+  declared Raises exceptions `wrong-result` `found-by: neon`
+- [#1568](https://github.com/Baryon-Lang/Baryon/issues/1568) [1.9.1150] gzip.open(..., "x" / "xb" /
+  "xt") initializes GzipFile with _writing=True before checking Path.exists(), so __del__ -> close()
+  silently overwrites the existing file after raising FILE_EXISTS `wrong-result` `crash-or-leak`
+  `found-by: neon`
+- [#1576](https://github.com/Baryon-Lang/Baryon/issues/1576) [1.9.1155] Parquet thrift_skip
+  unchecked cur[0] += length overflows i64 in Debug (panic) and wraps cursor negative in --release,
+  silently accepting corrupt metadata `wrong-result` `crash-or-leak` `found-by: neon`
+- [#1577](https://github.com/Baryon-Lang/Baryon/issues/1577) [1.9.1156] Body::builtin and
+  Body::record_builtin discard keyword names on built-in calls and conversions, silently swapping
+  complex(imag=2.0, real=1.0) to 2.0+1.0j `wrong-result` `found-by: neon`
+- [#1587](https://github.com/Baryon-Lang/Baryon/issues/1587) [1.9.1160] HDF5 writer silently clamps
+  >65,535-byte object-header message and attribute sizes to u16::MAX, writing corrupt .h5 files
+  `wrong-result` `found-by: neon`
+- [#1589](https://github.com/Baryon-Lang/Baryon/issues/1589) [1.9.1162] Unescaped \t protocol
+  delimiter in h5by and netCDF4 read/write paths allows field injection and silent
+  metadata/dtype/shape corruption `wrong-result` `found-by: neon`
+- [#1593](https://github.com/Baryon-Lang/Baryon/issues/1593) [1.9.1165] Body::netcdf_store omits
+  self.change(variable) and returns early from place_assignment, bypassing Borrow,
+  statement_exclusive, and prange write safety `wrong-result` `found-by: neon`
+- [#1620](https://github.com/Baryon-Lang/Baryon/issues/1620) [1.9.468] Array slice store computes
+  target bounds before its value (a[i():j()] = v()) `wrong-result` `found-by: claude`
+- [#1621](https://github.com/Baryon-Lang/Baryon/issues/1621) [1.9.469] for target writing an element
+  of a shared Fixed array in a prange body loses every write `wrong-result` `found-by: claude`
+- [#1625](https://github.com/Baryon-Lang/Baryon/issues/1625) [1.9.471] Array fusion drops the panic
+  of math.floor/ceil/trunc nested in a float call `wrong-result` `found-by: claude`
+- [#1626](https://github.com/Baryon-Lang/Baryon/issues/1626) [1.9.472] Integer part of a float array
+  expression is computed as floats (half + (big - k)) `wrong-result` `found-by: claude`
+- [#1628](https://github.com/Baryon-Lang/Baryon/issues/1628) [1.9.474] Hex, octal or binary literal
+  used as a complex number is 0 (z + 0x10) `wrong-result` `found-by: claude`
+- [#1629](https://github.com/Baryon-Lang/Baryon/issues/1629) [1.9.475] Number literal in generic
+  code is cut to the instance's integer type without a check (u8: value + 300 gives 45)
+  `wrong-result` `found-by: claude`
+- [#1631](https://github.com/Baryon-Lang/Baryon/issues/1631) [1.9.477] An f32 in an f-string, and
+  the parts of a complex64, are not written as print writes an f32 `wrong-result` `found-by: claude`
+- [#1632](https://github.com/Baryon-Lang/Baryon/issues/1632) [1.9.478] In a built-in's call, a later
+  argument's call runs before an earlier argument panics `wrong-result` `found-by: claude`
+- [#1641](https://github.com/Baryon-Lang/Baryon/issues/1641) [1.9.479] A later argument's call still
+  runs before an earlier argument's overflow, negative exponent or array panic in a built-in's call
+  `wrong-result` `found-by: claude`
+
+#### Crashes, hangs and leaks (14)
+
+- [#1308](https://github.com/Baryon-Lang/Baryon/issues/1308) [1.9.855] User iterator for loop leaks
+  yielded owned values when target assignment or tuple unpacking raises `crash-or-leak`
+  `found-by: neon`
+- [#1313](https://github.com/Baryon-Lang/Baryon/issues/1313) [1.9.860] LLVM IR %c{index} register vs
+  c{next_block} basic-block label collision aborts clang on valid prange and match programs
+  `crash-or-leak` `found-by: neon`
+- [#1387](https://github.com/Baryon-Lang/Baryon/issues/1387) [1.9.1014] Checker
+  fixed_constant_indices and lowering negative_literal disagree on negative
+  Final/constant-expression indices (v[NEG], v[1-2]), panicking at runtime on safe code (post-#1347)
+  and corrupting memory on .unchecked[NEG] `crash-or-leak` `found-by: neon`
+- [#1406](https://github.com/Baryon-Lang/Baryon/issues/1406) [1.9.1025] prange(n) with n <= 0
+  triggers Valgrind DRD invalid mutex/condvar destroy errors under --features race-check
+  `crash-or-leak` `found-by: neon`
+- [#1407](https://github.com/Baryon-Lang/Baryon/issues/1407) [1.9.1026] print and
+  sys.stdout/sys.stderr inside prange fail Helgrind and DRD with race errors under --features
+  race-check `crash-or-leak` `found-by: neon`
+- [#1428](https://github.com/Baryon-Lang/Baryon/issues/1428) [1.9.1033] LLVM backend SSA %c{index}
+  collides with fresh_block() basic block label c{next_block} ('%c1'/'%c2' is not a basic block
+  clang ICE) `crash-or-leak` `found-by: neon`
+- [#1456](https://github.com/Baryon-Lang/Baryon/issues/1456) [1.9.1056] Checker assigns_self in
+  destructors.rs omits SyntaxKind::With, allowing with ... as self: inside __del__ to cause
+  unbounded recursion and stack-overflow SIGSEGV (#822 bypass) `crash-or-leak` `found-by: neon`
+- [#1566](https://github.com/Baryon-Lang/Baryon/issues/1566) [1.9.1148]
+  driver::compile::queries::shown formats Optional(Union) without parentheses, colliding with flat
+  Union([..., None]) as the same LLVM symbol and crashing Clang with invalid redefinition
+  `crash-or-leak` `found-by: neon`
+- [#1569](https://github.com/Baryon-Lang/Baryon/issues/1569) [1.9.1151] Builder::file_method wraps
+  self.borrow in Operand::Move for File.close() instead of calling self.operand, bypassing
+  unwrapped_field and leaking sibling fields on narrowed Optional[Struct] `crash-or-leak`
+  `found-by: neon`
+- [#1572](https://github.com/Baryon-Lang/Baryon/issues/1572) [1.9.1153] Body::borrowed_subject
+  ignores prange read-only outer locals, causing match captures inside prange to pass baryon check
+  and abort baryon build with internal compiler bug `crash-or-leak` `found-by: neon`
+- [#1581](https://github.com/Baryon-Lang/Baryon/issues/1581) [1.9.1157] Parquet thrift_skip MAP
+  branch (kind == 11) fails to advance cursor on boolean key/value kinds (1 or 2), causing infinite
+  CPU hang on 23-byte files `crash-or-leak` `found-by: neon`
+- [#1585](https://github.com/Baryon-Lang/Baryon/issues/1585) [1.9.1159] destructors.rs shape() and
+  assigns_self() hardcode "self", letting def __del__(me: InOut[Self]): me = ... bypass #822/#1456
+  and stack-overflow (SIGSEGV) `crash-or-leak` `found-by: neon`
+- [#1630](https://github.com/Baryon-Lang/Baryon/issues/1630) [1.9.476] In generic code, //= and %=
+  by zero kill the process (SIGFPE) instead of panicking `crash-or-leak` `found-by: claude`
+- [#1634](https://github.com/Baryon-Lang/Baryon/issues/1634) [1.9.1186] HDF5 v2 OHDR object header
+  parser unchecked u64 addition wraps in release and panics at slice bounds across FFI (uncatchable
+  SIGABRT in debug and release; leftover of #805) `crash-or-leak` `found-by: neon`
+
+#### Compile errors and messages (2)
+
+- [#1594](https://github.com/Baryon-Lang/Baryon/issues/1594) [1.9.1166] Body::h5by_store and
+  Body::header_store type-check RHS value twice, falsely rejecting valid moves with self-referential
+  "read after the move" errors `found-by: neon` `compile-error`
+- [#1598](https://github.com/Baryon-Lang/Baryon/issues/1598) [1.9.1169] Body::header_get
+  (fits.Header.get) and Body::attribute_function (netCDF4.setncattr) check argument twice and out of
+  order (missed sibling sites of #1594 / PR #1595) `found-by: neon` `compile-error`
+
+#### Tests and tools (1)
+
+- [#1570](https://github.com/Baryon-Lang/Baryon/issues/1570) Nightly race check found races
+  `found-by: claude` `tooling`
+
+### Known issues
+
+Bugs known when 0.4.1 was cut and left for the next release (the chief designer, 2026-12-16 and
+2026-12-17). None of them is a memory-safety bug: each is a wrong result, a crash or a compile error
+that should not be one. Each is open, labelled `release: after-tag`, and is the main work of the
+next patch release.
+
+#### In code that 0.4.0 shipped (89)
+
+Found before the pre-release hunt began.
+
+- [#1211](https://github.com/Baryon-Lang/Baryon/issues/1211) [1.9.450] Type-parameter conversions to
+  complex and width-only format specs on non-scalar instances stop in the backend `compile-error`
+- [#1235](https://github.com/Baryon-Lang/Baryon/issues/1235) [1.9.985] print() on a 0-element Array
+  with a huge non-zero axis aborts with a 32 GiB OOM `crash-or-leak`
+- [#1236](https://github.com/Baryon-Lang/Baryon/issues/1236) [1.9.986] .npy 0-element huge-axis
+  shapes: false INVALID_DATA rejection on (..., 0) and panic on (0, ...) copy/Array.zeros
+  `crash-or-leak`
+- [#1237](https://github.com/Baryon-Lang/Baryon/issues/1237) [1.9.987] DataFrame ordered_integers
+  overflows high - low at [-2^62, 2^62], panicking in sort_values, groupby, drop_duplicates, and
+  value_counts `crash-or-leak`
+- [#1238](https://github.com/Baryon-Lang/Baryon/issues/1238) [1.9.988] Overloaded methods promoted
+  through Embed[T] fail compilation with bogus ambiguity and arity errors `crash-or-leak`
+- [#1241](https://github.com/Baryon-Lang/Baryon/issues/1241) [1.9.991] Zstd 8-byte
+  Frame_Content_Size overflows signed i64 in zstd_tables.word / zstd_decoder.unzstd (debug panic,
+  release silently accepts corrupt frames) `wrong-result`
+- [#1242](https://github.com/Baryon-Lang/Baryon/issues/1242) [1.9.992] optional_containment skips
+  evaluating RHS container expression when LHS is None `wrong-result`
+- [#1243](https://github.com/Baryon-Lang/Baryon/issues/1243) [1.9.993] HDF5 and NetCDF-4 multi-D
+  attribute shape product overflows (SIGABRT across extern "C" in debug, silent 0-element acceptance
+  in --release) `wrong-result`
+- [#1244](https://github.com/Baryon-Lang/Baryon/issues/1244) [1.9.994] Parquet dictionary entries *
+  width overflows i64 in debug and wraps to 0 in --release (silent corrupt read or OOB panic)
+  `wrong-result`
+- [#1245](https://github.com/Baryon-Lang/Baryon/issues/1245) [1.9.995] HDF5 OHDR v2 size wraparound
+  panics across extern "C" (SIGABRT + 56B leak in debug and --release) `crash-or-leak`
+- [#1246](https://github.com/Baryon-Lang/Baryon/issues/1246) [1.9.996] DataFrame ordered_floats
+  overflows scale to +inf on tiny positive spread (>4096 rows), panicking sort_values,
+  drop_duplicates, groupby, value_counts, and merge `crash-or-leak`
+- [#1247](https://github.com/Baryon-Lang/Baryon/issues/1247) [1.9.997] HDF5 OHDR/OCHK continuation
+  (0x10) cycle causes infinite hang `crash-or-leak`
+- [#1248](https://github.com/Baryon-Lang/Baryon/issues/1248) [1.9.998] HDF5 v1 B-tree TREE DAG
+  causes exponential (2^32) hang from a <3 KB file `crash-or-leak`
+- [#1249](https://github.com/Baryon-Lang/Baryon/issues/1249) [1.9.999] FITS image reader allocates
+  directly from unvalidated NAXISk (even with GCOUNT=0/PCOUNT<0), triggering 800 GB OOM from a
+  2880-byte file `crash-or-leak`
+- [#1250](https://github.com/Baryon-Lang/Baryon/issues/1250) [1.9.906] NetCDF classic unvalidated
+  dimension/record allocations OOM on 0-element [0, 2_000_000_000] reads and 1-row appends
+  `crash-or-leak`
+- [#1251](https://github.com/Baryon-Lang/Baryon/issues/1251) [1.9.907] Parquet reader allocates
+  PB-scale buffers from unvalidated num_rows and dictionary entries before bounds checks
+  `crash-or-leak`
+- [#1253](https://github.com/Baryon-Lang/Baryon/issues/1253) [1.9.908] simd/prange Builder::count
+  and laned_for i64 wraparound hangs empty ranges near i64::MIN, runs empty ranges OOB, and skips
+  valid wide ranges `wrong-result`
+- [#1254](https://github.com/Baryon-Lang/Baryon/issues/1254) [1.9.909] range and simd(range(...,
+  step)) loop counter counter + step wraps i64 into an infinite loop `crash-or-leak`
+- [#1255](https://github.com/Baryon-Lang/Baryon/issues/1255) [1.9.910] byplot raster._dash infinite
+  loop and unbounded heap churn on tiny positive linewidth with dashed/dotted linestyle
+  `crash-or-leak`
+- [#1256](https://github.com/Baryon-Lang/Baryon/issues/1256) [1.9.911] byplot raster.circle
+  unbounded polygon tessellation hangs/OOMs on huge markersize `crash-or-leak`
+- [#1257](https://github.com/Baryon-Lang/Baryon/issues/1257) [1.9.912] byplot backend_agg unchecked
+  floor float-to-i64 conversions panic on off-viewport (1e20) or NaN inputs `crash-or-leak`
+- [#1258](https://github.com/Baryon-Lang/Baryon/issues/1258) [1.9.913] byplot ticker._floor panics
+  (the value does not fit in i64) on wide data spans ([-1e308, 1e308]) `crash-or-leak`
+- [#1259](https://github.com/Baryon-Lang/Baryon/issues/1259) [1.9.914] HDF5/NetCDF-4 unshuffle
+  filter hangs in debug on u32::MAX parameter and silently skips unshuffling in --release
+  `wrong-result`
+- [#1260](https://github.com/Baryon-Lang/Baryon/issues/1260) [1.9.915] HDF5 Cursor::sized silently
+  discards upper bytes when size > 8 `wrong-result`
+- [#1261](https://github.com/Baryon-Lang/Baryon/issues/1261) [1.9.916] os.makedirs raises spurious
+  FILE_NOT_FOUND on paths with trailing '/.' `wrong-result`
+- [#1262](https://github.com/Baryon-Lang/Baryon/issues/1262) [1.9.917] optimize.minimize(...,
+  method="Nelder-Mead") panics with OOB index -1 on empty x0 `crash-or-leak`
+- [#1263](https://github.com/Baryon-Lang/Baryon/issues/1263) [1.9.918] integrate.solve_ivp (RK45 and
+  DOP853) hangs infinitely on +-inf or NaN in t_span `crash-or-leak`
+- [#1264](https://github.com/Baryon-Lang/Baryon/issues/1264) [1.9.919] HDF5 v2 BTHD/BTIN/BTLF
+  exponential DAG traversal hangs from a 5.6 KB file `crash-or-leak`
+- [#1265](https://github.com/Baryon-Lang/Baryon/issues/1265) [1.9.920] Parquet RLE_DICTIONARY
+  bit_width == 32 panics in i32(...) when bit 31 is set `crash-or-leak`
+- [#1266](https://github.com/Baryon-Lang/Baryon/issues/1266) [1.9.921] Float and complex format
+  precision > u16::MAX (or <= 65535 with negative exponent in :g) panics in nounwind runtime ABI
+  (SIGABRT) `crash-or-leak`
+- [#1267](https://github.com/Baryon-Lang/Baryon/issues/1267) [1.9.922] Zero-padded formatting in
+  format::number is O(W^2) in CPU time and transient heap allocations `crash-or-leak`
+- [#1268](https://github.com/Baryon-Lang/Baryon/issues/1268) [1.9.923] subprocess.run(...,
+  timeout=t) with t <= 0.0 races child.try_wait() instead of timing out deterministically
+  `wrong-result`
+- [#1270](https://github.com/Baryon-Lang/Baryon/issues/1270) [1.9.925] gzip.open silently skips
+  leading NUL bytes before the first gzip member `wrong-result`
+- [#1271](https://github.com/Baryon-Lang/Baryon/issues/1271) [1.9.926] gzip.open corrupts or rejects
+  valid gzip files with FNAME, FCOMMENT, or FEXTRA headers larger than 64 KiB `wrong-result`
+- [#1272](https://github.com/Baryon-Lang/Baryon/issues/1272) [1.9.927] Calling a non-scalar
+  non-callable value (e.g. OdeSolution | None) skips checker diagnostics in value_calls.rs and fails
+  in lowering `wrong-result`
+- [#1273](https://github.com/Baryon-Lang/Baryon/issues/1273) [1.9.928] Whole-array, in-place (//=),
+  and optional-array signed integer MIN // -1 silently wraps in debug builds instead of panicking
+  `wrong-result`
+- [#1283](https://github.com/Baryon-Lang/Baryon/issues/1283) [1.9.930] GzipTextFile and LZMATextFile
+  readline()/read() return buffered lines or "" after close() instead of raising ValueError
+  `wrong-result`
+- [#1292](https://github.com/Baryon-Lang/Baryon/issues/1292) [1.9.936] compression.zstd: unbounded
+  sequence-count/match-length loop causes OOM panic and timeout before stream bounds check
+  `crash-or-leak`
+- [#1293](https://github.com/Baryon-Lang/Baryon/issues/1293) [1.9.937] special (pro_cv, ob_cv): i64
+  overflow panic and multi-GB array OOM/hang in spheroidal matrix sizing `crash-or-leak`
+- [#1294](https://github.com/Baryon-Lang/Baryon/issues/1294) [1.9.938] special (kv, hankel1,
+  hankel2): i64 overflow panic and O(nu) hang in complex Bessel scaled_ik `crash-or-leak`
+- [#1295](https://github.com/Baryon-Lang/Baryon/issues/1295) [1.9.939] special.perm: infinite loop
+  hang for finite integer n >= 2^53 when k < 1000 `crash-or-leak`
+- [#1296](https://github.com/Baryon-Lang/Baryon/issues/1296) [1.9.940] special.zeta(s, q): unbounded
+  shift loop hang for large negative non-integer q `crash-or-leak`
+- [#1297](https://github.com/Baryon-Lang/Baryon/issues/1297) [1.9.941] interpolate (splev,
+  make_interp_spline, UnivariateSpline, LSQUnivariateSpline): raw out-of-bounds index panics before
+  documented input validation `crash-or-leak`
+- [#1298](https://github.com/Baryon-Lang/Baryon/issues/1298) [1.9.942] special.betainc and
+  special.betaincinv: a * b overflow produces NaN, 1M-iteration Lentz stalls, and wrong
+  betaincinv(1e300, 1e300, 0.5) `wrong-result`
+- [#1299](https://github.com/Baryon-Lang/Baryon/issues/1299) [1.9.943] compression.zstd: missing 128
+  KiB single-block cap for sequences, RLE literals, and Huffman literals `wrong-result`
+- [#1300](https://github.com/Baryon-Lang/Baryon/issues/1300) [1.9.944] compression.zstd: window size
+  > 128 MiB accepted when exponent == 17 and fraction bits > 0 `wrong-result`
+- [#1301](https://github.com/Baryon-Lang/Baryon/issues/1301) [1.9.945] compression.zstd: 4-stream
+  Huffman literals accepts Regenerated_Size < 6 `wrong-result`
+- [#1302](https://github.com/Baryon-Lang/Baryon/issues/1302) [1.9.946] zlib.decompress: negative
+  bufsize silently clamped instead of rejected `wrong-result`
+- [#1303](https://github.com/Baryon-Lang/Baryon/issues/1303) [1.9.947] special.mathieu_modcem2 and
+  mathieu_modcem1: _second_ladder overflow returns (0.0, 0.0) and inf * 0.0 yields nan slope
+  `wrong-result`
+- [#1304](https://github.com/Baryon-Lang/Baryon/issues/1304) [1.9.948]
+  interpolate.UnivariateSpline.derivatives (spalde): accepts x = NaN and returns finite k-th
+  derivative `wrong-result`
+- [#1311](https://github.com/Baryon-Lang/Baryon/issues/1311) [1.9.858] Cross-file
+  Embed[GenericInner[T]] promoted method call passes nominal.file instead of item.file(self.db) to
+  substitute_signature, leaving T unsubstituted `wrong-result`
+- [#1315](https://github.com/Baryon-Lang/Baryon/issues/1315) [1.9.862] Unwind memory leak of
+  evaluated keyword column temporaries in DataFrame.assign(...) `crash-or-leak`
+- [#1316](https://github.com/Baryon-Lang/Baryon/issues/1316) [1.9.863] Array.load() panics and
+  aborts (SIGABRT) on .npy headers whose 3-byte descr starts with a multi-byte UTF-8 character
+  `crash-or-leak`
+- [#1318](https://github.com/Baryon-Lang/Baryon/issues/1318) [1.9.865] Generic struct constructor
+  inside generic function skips T -> T | None wrapping (!self.is_generic(field)), causing clang
+  insertvalue type-mismatch ICE `crash-or-leak`
+- [#1319](https://github.com/Baryon-Lang/Baryon/issues/1319) [1.9.866] monomorphize::trait_calls
+  matches only single-element [receiver_type], dropping trait method calls that carry extra type
+  arguments (e.g. Callable) `wrong-result`
+- [#1321](https://github.com/Baryon-Lang/Baryon/issues/1321) [1.9.868] netcdf::reading::within_file
+  unconditionally skips NetCDF-4 files, causing unbounded Vec<u64> OOM aborts (SIGABRT) even on
+  0-element 2D datasets `crash-or-leak`
+- [#1322](https://github.com/Baryon-Lang/Baryon/issues/1322) [1.9.869] hdf5::whole() omits
+  validation for Layout::Compact, UNDEFINED contiguous, and Chunked dataset sizes (800 GB OOM panic
+  and silent zero-filled reads on truncated Compact datasets) `crash-or-leak`
+- [#1327](https://github.com/Baryon-Lang/Baryon/issues/1327) [1.9.874] Array.round(decimals) hangs
+  indefinitely on large |decimals| (O(|decimals|) multiplication loop), overflows i64::MIN negation,
+  and silently produces NaN for |decimals| > 308 `crash-or-leak`
+- [#1329](https://github.com/Baryon-Lang/Baryon/issues/1329) [1.9.876] Builder::is_none
+  constant-folds non-Optional expressions without evaluating them, skipping moves, __del__, side
+  effects, and raise (checker-vs-lowering move desync) `wrong-result`
+- [#1330](https://github.com/Baryon-Lang/Baryon/issues/1330) [1.9.877] Comparison chain starting
+  with is/is not None on a struct (a is not None == b) bypasses struct-chain rejection and silently
+  skips __eq__ `wrong-result`
+- [#1338](https://github.com/Baryon-Lang/Baryon/issues/1338) [1.9.881] Unpacking a union member into
+  Optional(Union) (T | None field, list, or dict) omits through_union and triggers clang LLVM IR
+  type-mismatch ICE `crash-or-leak`
+- [#1339](https://github.com/Baryon-Lang/Baryon/issues/1339) [1.9.882] Body::bind and
+  Builder::assign_part omit TextArray, selection, OptionalArray, property, and frame-attribute
+  target checks/stores, causing str leaks, clang ICEs, and silently discarded writes `crash-or-leak`
+- [#1341](https://github.com/Baryon-Lang/Baryon/issues/1341) [1.9.884] Negative constant indexing on
+  variadic pack tuples tuple[T0, *Ts] resolves against pre-monomorphization length and reads wrong
+  element `wrong-result`
+- [#1342](https://github.com/Baryon-Lang/Baryon/issues/1342) [1.9.885] Builder::range_walk wraps
+  integer arithmetic on reversed(range(...)), running 56 spurious iterations on empty i8 ranges and
+  0 on wide/u8 ranges `wrong-result`
+- [#1343](https://github.com/Baryon-Lang/Baryon/issues/1343) [1.9.886] copy_element_store exempts
+  dict subscript assignment d[k] = ... from changed_while_held, leaking Table (and owned key) when d
+  starts empty `crash-or-leak`
+- [#1345](https://github.com/Baryon-Lang/Baryon/issues/1345) [1.9.888] Non-uniform recursive generic
+  struct (Node[list[T]] | None) hangs baryon build infinitely in types::recursion::holds_itself
+  `crash-or-leak`
+- [#1346](https://github.com/Baryon-Lang/Baryon/issues/1346) [1.9.889] InOut[T | None] specialized
+  to T = None skips alloca in passing.rs but emits ptr argument in call.rs, causing clang
+  undefined-value ICE `crash-or-leak`
+- [#1351](https://github.com/Baryon-Lang/Baryon/issues/1351) [1.9.893] Embedding two instantiations
+  of the same generic struct (Embed[Box[f64]] and Embed[Box[str]]) skips the second field in
+  embed::lookup and reports false ambiguity on Record 0087 methods `wrong-result`
+- [#1353](https://github.com/Baryon-Lang/Baryon/issues/1353) [1.9.895] @property methods (plain and
+  Record 0087 specialized) can be called with parentheses through their class (Plain.size(p),
+  Box[f64].size(b)) `wrong-result`
+- [#1354](https://github.com/Baryon-Lang/Baryon/issues/1354) [1.9.896] @property on union members
+  can be called as a method (u.f()) even though property access (u.f) is rejected `wrong-result`
+- [#1371](https://github.com/Baryon-Lang/Baryon/issues/1371) [1.9.1001]
+  Builder::return_through_exits writes return expression into held temporary before
+  drop_later(held), leaking partially built containers when returning from inside a with block
+  raises `crash-or-leak`
+- [#1388](https://github.com/Baryon-Lang/Baryon/issues/1388) [1.9.1015] Slice or None-axis subscript
+  on .unchecked (v.unchecked[0:2].copy()) fails with bogus lowering attribute error because
+  subscript dispatches view() before unwrapping unchecked_base() `wrong-result`
+- [#1402](https://github.com/Baryon-Lang/Baryon/issues/1402) [1.9.1021] byplot.Polygon omits
+  xy.shape[1] == 2 check, panicking OOB and leaking xs buffer on --release Valgrind `crash-or-leak`
+- [#1403](https://github.com/Baryon-Lang/Baryon/issues/1403) [1.9.1022] patches accepts alpha=nan
+  (bypassing backend_pdf opacity >= 1.0 check) and emits invalid '/ca nan /CA nan' in PDF output
+  `wrong-result`
+- [#1458](https://github.com/Baryon-Lang/Baryon/issues/1458) [1.9.1058] special.factorial, comb, and
+  perm with exact=True panic (the value does not fit in i64) on n >= 2^63 or inf `crash-or-leak`
+- [#1459](https://github.com/Baryon-Lang/Baryon/issues/1459) [1.9.1059] integrate.quad Fourier tail
+  (weight="cos"/"sin") panics (the value does not fit in i64) on |wvar| >= 2^63, inf, or NaN
+  `crash-or-leak`
+- [#1460](https://github.com/Baryon-Lang/Baryon/issues/1460) [1.9.1060] integrate.quad allocates
+  moments(maxp1) before validating maxp1 >= 1, causing 25 * maxp1 wraparound OOB panic in --release
+  and negative-length panic on maxp1 < 0 `crash-or-leak`
+- [#1468](https://github.com/Baryon-Lang/Baryon/issues/1468) [1.9.1068] interpolate PPoly, BSpline,
+  and UnivariateSpline derivative/antiderivative wrap -i64::MIN in --release, causing stack-overflow
+  SIGSEGV or returning undifferentiated spline `crash-or-leak`
+- [#1469](https://github.com/Baryon-Lang/Baryon/issues/1469) [1.9.1069] interpolate BSpline and
+  make_interp_spline wrap k=i64::MAX in --release (k + 1 / n + k + 1), bypassing validation
+  assertions and panicking out of bounds `crash-or-leak`
+- [#1475](https://github.com/Baryon-Lang/Baryon/issues/1475) [1.9.1073] Builder::stored_values
+  registers drop_later after array_from_list, leaking allocated array buffers when a nested list
+  element raises in selection assignment `crash-or-leak`
+- [#1477](https://github.com/Baryon-Lang/Baryon/issues/1477) [1.9.1074] Unchecked at + size integer
+  overflow in netcdf::writing::add_records panics across extern "C" (SIGABRT and unwind leak in
+  Debug) `crash-or-leak`
+- [#1478](https://github.com/Baryon-Lang/Baryon/issues/1478) [1.9.1075] netcdf::header::Reader::take
+  pre-allocates up to LARGEST_HEADER (1 GiB) from a 28-byte file before reading or checking EOF
+  (SIGABRT OOM) `crash-or-leak`
+- [#1479](https://github.com/Baryon-Lang/Baryon/issues/1479) [1.9.1076] zlib.decompress,
+  zlib.compress, and zlib.decompressobj panic in Debug on wbits = i64::MIN (-9223372036854775808)
+  due to unchecked -wbits `crash-or-leak`
+- [#1482](https://github.com/Baryon-Lang/Baryon/issues/1482) [1.9.1079] Builder::axis_statistic
+  allocates variances via reduce_along before evaluating ddof without drop_later, leaking heap
+  buffer when ddof raises `crash-or-leak`
+- [#1496](https://github.com/Baryon-Lang/Baryon/issues/1496) [1.9.1087] base64.a85encode overflows
+  signed i64 in (len(text) + width - 1) // width when wrapcol is near i64::MAX `crash-or-leak`
+- [#1497](https://github.com/Baryon-Lang/Baryon/issues/1497) [1.9.1088] byplot font.math_layout
+  panics out of bounds on mathtext starting with $\mathdefault{ without ^{...} (e.g.
+  $\mathdefault{}$) `crash-or-leak`
+- [#1498](https://github.com/Baryon-Lang/Baryon/issues/1498) [1.9.1089] Function::entry and
+  Function::tests omit self.slots, self.failures, and self.helpers, causing Clang undefined-value
+  ICEs on unhandled errors `crash-or-leak`
+- [#1499](https://github.com/Baryon-Lang/Baryon/issues/1499) [1.9.1090] lowering::frames::erase
+  skips TypeKind::Union(_), leaving generic DataFrame/TextArray/OptionalArray/Quantity union members
+  unerased and triggering Clang IR type-mismatch ICE `crash-or-leak`
+- [#1508](https://github.com/Baryon-Lang/Baryon/issues/1508) [1.9.1094] Builder::frame_filled pushes
+  copied and filled DataFrame columns into filled without drop_later, leaking column buffers when a
+  dict fillna value raises `crash-or-leak`
+
+#### In the preview features (66)
+
+- [#1229](https://github.com/Baryon-Lang/Baryon/issues/1229) [1.9.984] overloads::given leaks
+  self.typed.units across trial passes, squaring unit conversion factors inside overloaded calls
+  `wrong-result`
+- [#1356](https://github.com/Baryon-Lang/Baryon/issues/1356) [1.9.898] Decision 0087 missing-method
+  note duplicates the same receiver type when overloaded ("defined only for Box[f64] and Box[f64]")
+  `wrong-result`
+- [#1357](https://github.com/Baryon-Lang/Baryon/issues/1357) [1.9.899] AltAz separation,
+  position_angle, and transform_to unconditionally round-trip AltAz -> ICRS -> AltAz on the same or
+  equivalent AltAz frame `wrong-result`
+- [#1358](https://github.com/Baryon-Lang/Baryon/issues/1358) [1.9.459] SkyCoord.apply_space_motion
+  leaves pm_ra_cosdec, pm_dec, and radial_velocity stale at the old obstime `wrong-result`
+- [#1359](https://github.com/Baryon-Lang/Baryon/issues/1359) [1.9.460] SkyCoord.apply_space_motion
+  treats distance = 0.0 * u.pc as no distance (0.0 sentinel collision), flipping position ~180 deg
+  `wrong-result`
+- [#1360](https://github.com/Baryon-Lang/Baryon/issues/1360) [1.9.461] Owned conditional argument
+  with plain branches (a if cond else b) silently drops unit conversion (1000x error) `wrong-result`
+- [#1361](https://github.com/Baryon-Lang/Baryon/issues/1361) [1.9.462] Final quantity constant as
+  parameter default silently drops unit conversion (1000x error) `wrong-result`
+- [#1362](https://github.com/Baryon-Lang/Baryon/issues/1362) [1.9.463] Quantity[Array[f64, 1], u.pc]
+  | None conversion fails codegen in unit_write (whole-array operations not lowered) `crash-or-leak`
+- [#1363](https://github.com/Baryon-Lang/Baryon/issues/1363) [1.9.464] SkyCoord accepts negative
+  distance without raising ValueError and flips transformed positions to the antipode `wrong-result`
+- [#1364](https://github.com/Baryon-Lang/Baryon/issues/1364) [1.9.465] SkyCoord silently accepts
+  conflicting coordinate keywords (ra= + l=) and wrong-frame keywords, discarding earlier inputs
+  `wrong-result`
+- [#1379](https://github.com/Baryon-Lang/Baryon/issues/1379) [1.9.1008] Augmented assignment on a
+  Quantity's .value (q.value += ... and qa.value += ...) omits unit_part_changed in Body::augmented
+  and lowers to a silent no-op `wrong-result`
+- [#1382](https://github.com/Baryon-Lang/Baryon/issues/1382) [1.9.1010] erfa.jd2cal panics (the
+  value does not fit in i64) on NaN Julian dates instead of raising ErfaError `crash-or-leak`
+- [#1383](https://github.com/Baryon-Lang/Baryon/issues/1383) [1.9.1011] Time.to_scale panics via
+  assert False in astrobaryon_time_rules.with_table on ErfaError when iers_degraded_accuracy =
+  "ignore" suppresses IERSRangeError `crash-or-leak`
+- [#1398](https://github.com/Baryon-Lang/Baryon/issues/1398) [1.9.1017] photutils.aperture
+  constructors accept +inf sizes, NaN/inf theta, and huge finite positions (1e19), panicking with
+  'the value does not fit in i64' in _grid `crash-or-leak`
+- [#1399](https://github.com/Baryon-Lang/Baryon/issues/1399) [1.9.1018] photutils.aperture hangs or
+  overflows i64 on large aperture radius (method='center') and unbounded subpixels (O(subpixels^2))
+  `crash-or-leak`
+- [#1400](https://github.com/Baryon-Lang/Baryon/issues/1400) [1.9.1019] photutils.aperture
+  BoundingBox.shape overflows signed i64 subtraction (Debug panic, --release negative wraparound)
+  `crash-or-leak`
+- [#1401](https://github.com/Baryon-Lang/Baryon/issues/1401) [1.9.1020] photutils.aperture
+  BoundingBox._overlaps ignores empty images and zero-extent boxes, returning non-None masks on 0x0
+  images `wrong-result`
+- [#1404](https://github.com/Baryon-Lang/Baryon/issues/1404) [1.9.1023] photutils.datasets panics on
+  negative shape, negative seed, and non-finite or large (1e20) Poisson mean instead of raising
+  ValueError / handling PTRS `crash-or-leak`
+- [#1405](https://github.com/Baryon-Lang/Baryon/issues/1405) [1.9.1024]
+  photutils.datasets.make_noise_image silently accepts negative Poisson mean (-5.0 -> 0.0) and
+  negative or NaN Gaussian stddev instead of raising ValueError `wrong-result`
+- [#1408](https://github.com/Baryon-Lang/Baryon/issues/1408) [1.9.1027] Angle.wrap_at /
+  angle_floor_division panics (the value does not fit in i64) on huge/infinite angles and NaN/inf
+  wrap_angle `crash-or-leak`
+- [#1409](https://github.com/Baryon-Lang/Baryon/issues/1409) [1.9.1028] Angle.to_string()
+  sexagesimal formatter panics (the value does not fit in i64) on huge (>= 2^63) or infinite angles
+  `crash-or-leak`
+- [#1410](https://github.com/Baryon-Lang/Baryon/issues/1410) [1.9.1029] AltAz(obstime=...,
+  table=...) ignores custom table on UT1 obstime and panics via assert False in at_geocentre on
+  out-of-range dates `crash-or-leak`
+- [#1411](https://github.com/Baryon-Lang/Baryon/issues/1411) [1.9.1030]
+  Angle/Longitude/Latitude.to_string(precision=<negative>) silently acts like precision=None instead
+  of raising ValueError `wrong-result`
+- [#1412](https://github.com/Baryon-Lang/Baryon/issues/1412) [1.9.1031] SkyCoord keyword constructor
+  conflates explicit NaN with omitted arguments (angle_given/motion_given NaN sentinel collision)
+  `wrong-result`
+- [#1439](https://github.com/Baryon-Lang/Baryon/issues/1439) [1.9.1041] astrobaryon.convolution
+  oversample mode panics (index OOB / negative length) or silently returns all-NaN when factor <= 0
+  `crash-or-leak`
+- [#1440](https://github.com/Baryon-Lang/Baryon/issues/1440) [1.9.1042] astrobaryon.convolution
+  kernel constructors panic on NaN/inf/huge widths (i64 overflow), negative widths, and zero
+  x_size/y_size `crash-or-leak`
+- [#1441](https://github.com/Baryon-Lang/Baryon/issues/1441) [1.9.1043] astrobaryon.stats.sigma_clip
+  (axis=None) returns unclipped input instead of all-NaN when pass 1 clips all elements and maxiters
+  != 1 `wrong-result`
+- [#1442](https://github.com/Baryon-Lang/Baryon/issues/1442) [1.9.1044] astrobaryon.cosmology FLRW
+  constructors panic on NaN/inf/huge Neff (i64 overflow) and hang/OOM on large finite Neff
+  (range(n_nu) loop) `crash-or-leak`
+- [#1445](https://github.com/Baryon-Lang/Baryon/issues/1445) [1.9.1046] spatial.KDTree negative
+  radius returns matches for even Minkowski p (2.0, 4.0) instead of empty results `wrong-result`
+- [#1446](https://github.com/Baryon-Lang/Baryon/issues/1446) [1.9.1047] spatial.KDTree.query
+  overflows power_of(distance, p) to inf for large finite coordinates, silently dropping valid
+  neighbors `wrong-result`
+- [#1447](https://github.com/Baryon-Lang/Baryon/issues/1447) [1.9.1048] ndimage empty-array boundary
+  padding panics out of range under mode="nearest" and mode="mirror" across filters and
+  interpolation `crash-or-leak`
+- [#1448](https://github.com/Baryon-Lang/Baryon/issues/1448) [1.9.1049] ndimage unchecked
+  float-to-i64 conversions panic on inf/NaN/large values across gaussian_filter, map_coordinates,
+  and zoom (and zoom(-1.0) silently returns empty) `crash-or-leak`
+- [#1449](https://github.com/Baryon-Lang/Baryon/issues/1449) [1.9.1050] ndimage 2D uniform_filter,
+  maximum_filter, minimum_filter, and grey_dilation silently return unmodified input for size <= 0
+  instead of raising RuntimeError `wrong-result`
+- [#1450](https://github.com/Baryon-Lang/Baryon/issues/1450) [1.9.1051] ndimage.affine_transform 1D
+  diagonal shortcut divides offset by 0.0 on zero diagonal entries, silently returning cval=0.0 even
+  under mode="nearest" `wrong-result`
+- [#1451](https://github.com/Baryon-Lang/Baryon/issues/1451) [1.9.1052] FITS binary table reader
+  unchecked i64 overflow in _data_bytes and _columns (NAXIS1 * NAXIS2 and start + row * rows)
+  bypasses truncation check in --release and triggers OOM panic `crash-or-leak`
+- [#1452](https://github.com/Baryon-Lang/Baryon/issues/1452) [1.9.1053] FITS binary table reader
+  hangs unboundedly on tiny files with NAXIS1=0, NAXIS2=i64::MAX (_chunk_rows step=1) or huge
+  NAXIS=2000000000 (_data_bytes loop) `crash-or-leak`
+- [#1453](https://github.com/Baryon-Lang/Baryon/issues/1453) [1.9.1054] FITS binary table reader
+  _width unchecked TFORM repeat multiply wraps to 0 in --release, silently reading wrong column data
+  at offset 0 (panics in Debug) `wrong-result`
+- [#1463](https://github.com/Baryon-Lang/Baryon/issues/1463) [1.9.1063]
+  coordinates_dated_interpolated (#1431) fails to validate resolution, panicking (i64 overflow) on
+  0.0/1e-15/inf and emitting descending support times with ~4.5" GCRS error on negative resolution
+  `crash-or-leak`
+- [#1464](https://github.com/Baryon-Lang/Baryon/issues/1464) [1.9.1064] coordinates_dated_times and
+  coordinates_dated_interpolated (#1431) omit array length checks, silently truncating shorter
+  inputs and panicking out of bounds on longer inputs `crash-or-leak`
+- [#1465](https://github.com/Baryon-Lang/Baryon/issues/1465) [1.9.1065] erfa.d2tf (and
+  d2dtf/a2af/a2tf) unchecked nrs multiplication overflows i64 for ndp >= 19 / <= -20 (panicking in
+  Debug and wrapping silently to negative/zero in --release) `wrong-result`
+- [#1466](https://github.com/Baryon-Lang/Baryon/issues/1466) [1.9.1066] erfa.d2tf (and a2af/a2tf)
+  panics (the value does not fit in i64) on large, infinite, or NaN days/angle inputs
+  `crash-or-leak`
+- [#1467](https://github.com/Baryon-Lang/Baryon/issues/1467) [1.9.1067] erfa.cal2jd and erfa.dat
+  fail to bound large positive years, panicking on i64 overflow in Debug and silently wrapping to
+  bogus MJD / 37.0 in --release `wrong-result`
+- [#1470](https://github.com/Baryon-Lang/Baryon/issues/1470) [1.9.1070] astrobaryon.utils.iers
+  IERS_A.ut1_utc(nan, 0.0) falls through _floor into floor(nan) and panics (the value does not fit
+  in i64) instead of raising IERSRangeError / returning NaN `crash-or-leak`
+- [#1480](https://github.com/Baryon-Lang/Baryon/issues/1480) [1.9.1077]
+  photutils.background.Background2D allocates dense (filter_size[0], filter_size[1]) float footprint
+  in photutils_mesh.filtered_mesh, panicking OOM on large odd filter_size `crash-or-leak`
+- [#1481](https://github.com/Baryon-Lang/Baryon/issues/1481) [1.9.1078]
+  photutils.background.Background2D accepts exclude_percentile=nan, bypassing [0, 100] ValueError
+  guard and keeping heavily-masked boxes `wrong-result`
+- [#1487](https://github.com/Baryon-Lang/Baryon/issues/1487) [1.9.1084] astrobaryon.cosmology
+  FLRW.z_at_value omits finiteness/order validation on zmin and zmax, silently returning NaN or
+  ignoring zmin=nan `wrong-result`
+- [#1525](https://github.com/Baryon-Lang/Baryon/issues/1525) [1.9.1107]
+  optimize.minimize(method="L-BFGS-B") finite-difference packing corrupts fixed coordinate 0 when
+  finite lb == ub coexists with (-inf, -inf) or (+inf, +inf) bounds `wrong-result`
+- [#1526](https://github.com/Baryon-Lang/Baryon/issues/1526) [1.9.1108]
+  optimize.minimize(method="L-BFGS-B") falsely reports status=0, success=True on NaN, -Inf, and +Inf
+  objectives `wrong-result`
+- [#1527](https://github.com/Baryon-Lang/Baryon/issues/1527) [1.9.1109]
+  optimize.minimize(method="L-BFGS-B") with eps=nan and finite bounds silently substitutes ub - x as
+  finite-difference step and falsely converges at x0 `wrong-result`
+- [#1528](https://github.com/Baryon-Lang/Baryon/issues/1528) [1.9.1110]
+  interpolate.RectBivariateSpline._validate_fit_inputs panics out of bounds on x[0] when len(bbox)
+  == 4, len(x) == 0, and kx < 0 `crash-or-leak`
+- [#1529](https://github.com/Baryon-Lang/Baryon/issues/1529) [1.9.1111] fits.writeto hangs
+  infinitely until OOM or emits malformed TTYPE cards for column names exceeding 68 escaped bytes
+  `wrong-result` `crash-or-leak`
+- [#1530](https://github.com/Baryon-Lang/Baryon/issues/1530) [1.9.1112] fits.writeto omits ASCII
+  validation on column names, writing non-2880-aligned corrupt FITS files rejected by AstroPy
+  `wrong-result`
+- [#1531](https://github.com/Baryon-Lang/Baryon/issues/1531) [1.9.1113] Unit::rebuilt rejects
+  fractional powers of positive-scale composite units built from negative-scale units ((1.0 * u.mag
+  / u.mmag) ** 0.5) `compile-error`
+- [#1532](https://github.com/Baryon-Lang/Baryon/issues/1532) [1.9.1114] optimize.least_squares(...,
+  method="trf", bounds=...) shifts initial guess outside bounds to +/-inf via make_strictly_feasible
+  overflow `wrong-result`
+- [#1533](https://github.com/Baryon-Lang/Baryon/issues/1533) [1.9.1115] optimize.least_squares(...,
+  method="trf") _phi_and_deriv overflows denom^3 for s >= 5.65e51, stalling on well-conditioned
+  finite linear problems `wrong-result`
+- [#1534](https://github.com/Baryon-Lang/Baryon/issues/1534) [1.9.1116] optimize.least_squares(...,
+  method="trf") unbounded delta shrinkage on mid-iteration NaN residuals injects [nan, nan] into fun
+  and can falsely return success=True `wrong-result`
+- [#1535](https://github.com/Baryon-Lang/Baryon/issues/1535) [1.9.1117] optimize.least_squares(...,
+  method="trf") robust losses overflow/underflow f_scale^2 and z = (f/f_scale)^2 to NaN/inf, causing
+  redundant SVDs, spurious SVD errors, or false success=True with cost=inf `wrong-result`
+- [#1536](https://github.com/Baryon-Lang/Baryon/issues/1536) [1.9.1118] astrobaryon.convolution
+  _linspace divides by zero when count == 1, returning [nan] for single-point oversampled kernels
+  (x_size=1, factor=1) `wrong-result`
+- [#1537](https://github.com/Baryon-Lang/Baryon/issues/1537) [1.9.1119] astrobaryon.convolution
+  kernel constructors silently return NaN or zero arrays for zero stddev/width/radius (0.0) instead
+  of raising `wrong-result`
+- [#1538](https://github.com/Baryon-Lang/Baryon/issues/1538) [1.9.1120] astrobaryon.coordinates
+  fixed-width Catalog with negative col_starts panics on slice bounds instead of raising ValueError
+  `crash-or-leak`
+- [#1539](https://github.com/Baryon-Lang/Baryon/issues/1539) [1.9.1121] astrobaryon.coordinates
+  Catalog._cell panics (i64 overflow) on f64 name columns containing >= 2^63 or inf `crash-or-leak`
+- [#1540](https://github.com/Baryon-Lang/Baryon/issues/1540) [1.9.1122] astrobaryon.coordinates
+  Catalog sexagesimal parser silently carries out-of-range minutes/seconds (>=60 or <0),
+  contradicting Angle and docs `wrong-result`
+- [#1541](https://github.com/Baryon-Lang/Baryon/issues/1541) [1.9.1123] astrobaryon.coordinates ECSV
+  catalog parser silently coerces unsupported # delimiter: values (e.g. tab) to space instead of
+  raising ECSV delimiter ValueError `wrong-result`
+- [#1542](https://github.com/Baryon-Lang/Baryon/issues/1542) [1.9.1124] astrobaryon.time
+  Time(nan/inf, format="jd") silently accepted instead of raising ValueError, and Time(inf,
+  format="jd").jd becomes nan `wrong-result`
+- [#1543](https://github.com/Baryon-Lang/Baryon/issues/1543) [1.9.1125] astrobaryon.coordinates
+  Angle("nan", "deg") and Angle("inf", "deg") succeed silently instead of raising ValueError
+  `wrong-result`
+- [#1647](https://github.com/Baryon-Lang/Baryon/issues/1647) [1.9.1194] photutils.detection
+  constructors panic on empty StarFinder kernel and non-finite or out-of-i64
+  DAOStarFinder/IRAFStarFinder xycoords instead of raising ValueError `crash-or-leak`
+
+### Known limits
+
+- [What builds today](docs/reference/status.md) lists what is not built yet.
 
 ## 0.4.0: memory safety, `optimize`, `interpolate`, Parquet and writing HDF5
 
