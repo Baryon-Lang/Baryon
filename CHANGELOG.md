@@ -10,6 +10,9 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a value moved in a statement while a display made from it is held, as in
+  `eat(xs, look([xs]))` or `df.assign(a=arr, b=f([arr]))`, is a compile error; both owned the
+  same value and freed it twice (roadmap 1.9.1195).
 - Fixed: a variable checked for `None` can be bound to its own field again, `cur = cur.next`,
   so walking a linked list with `while cur is not None:` builds; it was refused as a use of
   `cur` after the move of `cur.next` took all of it (roadmap 1.9.481).
