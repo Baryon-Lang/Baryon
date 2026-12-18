@@ -1,7 +1,8 @@
 //! Uses of a narrowed optional beside a field move that takes its whole value (roadmap 1.9.1095
 //! to 1.9.1098, 1.9.1100, 1.9.1176, 1.9.1181, 1.9.1182 and 1.9.1187, Neon's issues #1510 to
-//! #1513, #1515, #1609, #1616, #1617 and #1636), which the checker once missed. Each built a program that freed a
-//! value twice or read freed memory. Keys, indices and displays are in `narrowed_field_reads.rs`.
+//! #1513, #1515, #1609, #1616, #1617 and #1636), which the checker once missed. Each built a
+//! program that freed a value twice or read freed memory. Keys, indices and displays are in
+//! `narrowed_field_reads.rs`.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
