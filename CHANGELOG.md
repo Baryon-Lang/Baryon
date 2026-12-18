@@ -13,15 +13,17 @@ Changes merged since 0.4.1. They become the notes of the next release.
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
 Everything merged since 0.4.0. Most of it is fixes: the bug hunts by Claude threads and by Neon, a
-Gemini agent working beside them, kept going after 0.4.0, and every memory-safety bug and every bug
-in code that 0.4.0 shipped, found up to the pre-release hunt, is fixed here; the release waited for
-a clean pass of every hunt (the chief designer, 2026-12-14 to 2026-12-17). Many of these fixes turn
-a program that built and then went wrong into a compile error that names the problem. Beside the
-fixes, 0.4.1 carries the work toward 0.5.0 as it stands on `main`: AstroBaryon (units, Time,
-coordinates, FITS, cosmology), Photutils-Baryon, `ndimage` and `spatial`. Those are previews: they
-work and are tested, but they may change before 0.5.0, and their open bugs are listed under Known
-issues below. Please [open an issue](https://github.com/Baryon-Lang/Baryon/issues) for anything
-wrong, unclear or missing, with what `baryon --version` prints.
+Gemini agent working beside them, kept going after 0.4.0. Every memory-safety bug found is fixed
+here, and so is every other bug in code that 0.4.0 shipped that was reported from 2026-12-15 on; the
+release waited for a clean pass of every hunt (the chief designer, 2026-12-14 to 2026-12-17). The
+other known bugs, none of them a memory-safety bug, are listed under Known issues and are the main
+work of the next patch release (the chief designer, 2026-12-17). Many of the fixes turn a program
+that built and then went wrong into a compile error that names the problem. Beside the fixes, 0.4.1
+carries the work toward 0.5.0 as it stands on `main`: AstroBaryon (units, Time, coordinates, FITS,
+cosmology), Photutils-Baryon, `ndimage` and `spatial`. Those are previews: they work and are tested,
+but they may change before 0.5.0, and their open bugs are listed under Known issues below. Please
+[open an issue](https://github.com/Baryon-Lang/Baryon/issues) for anything wrong, unclear or
+missing, with what `baryon --version` prints.
 
 ### Platforms and install
 
@@ -451,10 +453,10 @@ Each fix, as merged. The list of bug issues closed comes after it.
 - Changed: a function raises at most 256 error types; more is a compile error, where the
   257th was taken for the first (roadmap 1.9.1091).
 - Changed: `minimize_scalar` panics on a NaN tolerance for every method and on `bounds` whose
-  distance overflows; `least_squares(method="lm")` on a
-  `diff_step` that is not finite; `fftfreq` and `rfftfreq` on a length below 1 or a spacing of
-  0; and `quad` on a NaN `wvar` for `"cauchy"` and the `"alg"` weights. Each gave a wrong
-  answer reported as a success (roadmap 1.9.1080 to 1.9.1083).
+  distance overflows; `least_squares(method="lm")` on a `diff_step` that is not finite; `fftfreq`
+  and `rfftfreq` on a length below 1 or a spacing of 0; and `quad` on a NaN `wvar` for `"cauchy"`
+  and the `"alg"` weights. Each gave a wrong answer reported as a success (roadmap 1.9.1080 to
+  1.9.1083).
 - Changed: reading `x`, `y` or `z` of a `SkyCoord` in `ITRS` without a distance stops the
   program with a message that names `unit_vector`, where it gave NaN parsecs, as the chief
   designer chose (card 178). A position with a distance still gives parsecs, and `unit_vector`
@@ -1353,7 +1355,8 @@ next patch release.
 
 #### In code that 0.4.0 shipped (89)
 
-Found before the pre-release hunt began.
+Reported before 2026-12-15, and left for the next release by the chief designer's call of
+2026-12-17.
 
 - [#1211](https://github.com/Baryon-Lang/Baryon/issues/1211) [1.9.450] Type-parameter conversions to
   complex and width-only format specs on non-scalar instances stop in the backend `compile-error`
