@@ -271,15 +271,17 @@ impl<'db> Body<'db> {
             body.consume(argument, found);
             body.expect(argument, value, found, "the dict's values are");
         };
-        // `get` and `pop` compute the default before they look the key up, so the default may
-        // not move what the key reads: `d.get(n.tag, n.name)` on a narrowed `n` frees `n`
-        // (roadmap 1.9.1181, Neon's issue #1616). The two are passed as one call's arguments.
+        // `get` and `pop` compute the default before they look the key up in the dict, so the
+        // default may move neither what the key reads nor the dict: `d.get(n.tag, n.name)` and
+        // `n.d.get("k", n.name)` on a narrowed `n` free `n` first (roadmap 1.9.1181 and
+        // 1.9.1187, Neon's issues #1616 and #1636). The three are passed as one call's arguments.
         let key_and_default = |body: &mut Self, argument: NodeId, fallback: NodeId| {
             key_argument(body, argument);
             let found = body.expression(fallback, Some(value));
             body.expect(fallback, value, found, "the dict's values are");
             let passed = |node, mode, ty| Passed { node, mode, ty };
             body.pass(&[
+                passed(receiver, Mode::Borrow, base),
                 passed(argument, Mode::Borrow, key),
                 passed(fallback, Mode::Owned, found),
             ]);

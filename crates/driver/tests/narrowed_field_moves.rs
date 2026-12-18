@@ -1,6 +1,6 @@
 //! Uses of a narrowed optional beside a field move that takes its whole value (roadmap 1.9.1095
-//! to 1.9.1098, 1.9.1100, 1.9.1176, 1.9.1181 and 1.9.1182, Neon's issues #1510 to #1513, #1515,
-//! #1609, #1616 and #1617), which the checker once missed. Each built a program that freed a
+//! to 1.9.1098, 1.9.1100, 1.9.1176, 1.9.1181, 1.9.1182 and 1.9.1187, Neon's issues #1510 to
+//! #1513, #1515, #1609, #1616, #1617 and #1636), which the checker once missed. Each built a program that freed a
 //! value twice or read freed memory. Keys, indices and displays are in `narrowed_field_reads.rs`.
 //!
 //! These tests live in the driver because they need several implementations, and only an
@@ -340,6 +340,64 @@ error: `n.name` is moved by this call and also passed to it
 26 |         print(d.get(n.sub["k"], n.name))
    |                                 ------ `n.name` is passed as `Owned`
    = note: a value this call moves cannot also be read through another argument; pass a copy: `n.sub["k"].copy()`"#;
+    assert_eq!(check_one(program), expected);
+}
+
+/// A dict default that moves a field of a narrowed optional cannot also look up in a dict the
+/// optional holds, `n.d.get("k", n.name)` (roadmap 1.9.1187, Neon's issue #1636): the default
+/// freed the value before the lookup read the dict. A plain struct keeps its fields apart.
+#[test]
+fn a_dict_default_that_moves_the_dict_it_looks_in_is_refused() {
+    let program = r#"class Node(Struct):
+    name: str
+    d: dict[str, str]
+    next: Node | None
+
+
+def fresh() -> Node | None:
+    return Node("head", {"k": "v"}, None)
+
+
+def get_default():
+    n = fresh()
+    if n is not None:
+        print(n.d.get("k", n.name))
+
+
+def pop_default():
+    n = fresh()
+    if n is not None:
+        print(n.d.pop("x", n.name))
+
+
+def still_built(d: dict[str, str]):
+    m = Node("a", {"k": "v"}, None)
+    print(m.d.get("k", m.name))
+    n = fresh()
+    if n is not None:
+        print(d.get("k", n.name))
+"#;
+    let expected = r#"error: `n.name` is moved by this call and also passed to it
+  --> main.byn:14:15
+   |
+14 |         print(n.d.get("k", n.name))
+   |               ^^^ `n.d` is in `n`, which moving `n.name` takes whole
+  ::: main.byn:14:28
+   |
+14 |         print(n.d.get("k", n.name))
+   |                            ------ `n.name` is passed as `Owned`
+   = note: a value this call moves cannot also be read through another argument; pass a copy: `n.d.copy()`
+
+error: `n.name` is moved by this call and also passed to it
+  --> main.byn:20:15
+   |
+20 |         print(n.d.pop("x", n.name))
+   |               ^^^ `n.d` is in `n`, which moving `n.name` takes whole
+  ::: main.byn:20:28
+   |
+20 |         print(n.d.pop("x", n.name))
+   |                            ------ `n.name` is passed as `Owned`
+   = note: a value this call moves cannot also be read through another argument; pass a copy: `n.d.copy()`"#;
     assert_eq!(check_one(program), expected);
 }
 

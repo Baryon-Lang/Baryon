@@ -10,6 +10,9 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: `d.get(key, default)` and `d.pop(key, default)` also check the dict itself beside the
+  default, so `n.d.get("k", n.name)` on a narrowed `n` is a compile error; the default freed `n`
+  before the lookup read `n.d` (roadmap 1.9.1187).
 - Fixed: an index, a key or an integer division among a built-in's arguments panics before a
   call written after it runs, as in Python and in 0.4.0; `print(prices["b"], save(1))` ran
   `save` first (roadmap 1.9.478).
