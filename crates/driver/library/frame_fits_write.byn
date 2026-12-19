@@ -20,7 +20,7 @@ from pathlib import Path
 from frame_fits_put import not_ascii
 
 
-def _card(key: str, value: str, comment: str) -> str:
+def fits_card(key: str, value: str, comment: str) -> str:
     """One 80-character card: the keyword in 8 columns, `= `, the value, then ` / comment`
     when there is one, and spaces to the end."""
     card = f"{key:<8}= {value}"
@@ -29,12 +29,12 @@ def _card(key: str, value: str, comment: str) -> str:
     return f"{card:<80}"
 
 
-def _whole(value: int) -> str:
+def fits_whole(value: int) -> str:
     """A whole number as a card holds it, right-justified to 20 characters."""
     return f"{value:>20}"
 
 
-def _text(value: str) -> str:
+def fits_text(value: str) -> str:
     """Text as a card holds it: in quotes, each quote doubled, at least 8 characters between
     them and 20 in all, as AstroPy writes it."""
     escaped = value.replace("'", "''")
@@ -64,7 +64,7 @@ def _checked_names(names: list[str]) -> Raises[None, ValueError]:
             )
 
 
-def _header(cards: list[str]) -> str:
+def fits_header(cards: list[str]) -> str:
     """The header of `cards`, then `END`, then blank cards to a whole block."""
     text = "".join(cards) + f"{'END':<80}"
     while len(text) % 2880 != 0:
@@ -146,31 +146,31 @@ def fits_table_write(
     for column in range(count):
         row_width += widths[column]
     primary = [
-        _card("SIMPLE", f"{'T':>20}", "conforms to FITS standard"),
-        _card("BITPIX", _whole(8), "array data type"),
-        _card("NAXIS", _whole(0), "number of array dimensions"),
-        _card("EXTEND", f"{'T':>20}", ""),
+        fits_card("SIMPLE", f"{'T':>20}", "conforms to FITS standard"),
+        fits_card("BITPIX", fits_whole(8), "array data type"),
+        fits_card("NAXIS", fits_whole(0), "number of array dimensions"),
+        fits_card("EXTEND", f"{'T':>20}", ""),
     ]
     table = [
-        _card("XTENSION", _text("BINTABLE"), "binary table extension"),
-        _card("BITPIX", _whole(8), "array data type"),
-        _card("NAXIS", _whole(2), "number of array dimensions"),
-        _card("NAXIS1", _whole(row_width), "length of dimension 1"),
-        _card("NAXIS2", _whole(rows), "length of dimension 2"),
-        _card("PCOUNT", _whole(0), "number of group parameters"),
-        _card("GCOUNT", _whole(1), "number of groups"),
-        _card("TFIELDS", _whole(count), "number of table fields"),
+        fits_card("XTENSION", fits_text("BINTABLE"), "binary table extension"),
+        fits_card("BITPIX", fits_whole(8), "array data type"),
+        fits_card("NAXIS", fits_whole(2), "number of array dimensions"),
+        fits_card("NAXIS1", fits_whole(row_width), "length of dimension 1"),
+        fits_card("NAXIS2", fits_whole(rows), "length of dimension 2"),
+        fits_card("PCOUNT", fits_whole(0), "number of group parameters"),
+        fits_card("GCOUNT", fits_whole(1), "number of groups"),
+        fits_card("TFIELDS", fits_whole(count), "number of table fields"),
     ]
     for column in range(count):
         number = column + 1
         cards = columns[column][1].copy()
-        table.append(_card(f"TTYPE{number}", _text(names[column]), ""))
-        table.append(_card(f"TFORM{number}", _text(cards[0]), ""))
+        table.append(fits_card(f"TTYPE{number}", fits_text(names[column]), ""))
+        table.append(fits_card(f"TFORM{number}", fits_text(cards[0]), ""))
         if cards[1] != "":
-            table.append(_card(f"TNULL{number}", _whole(int(cards[1])), ""))
+            table.append(fits_card(f"TNULL{number}", fits_whole(int(cards[1])), ""))
         if cards[2] != "":
-            table.append(_card(f"TZERO{number}", f"{cards[2]:>20}", ""))
-    head = (_header(primary) + _header(table)).encode()
+            table.append(fits_card(f"TZERO{number}", f"{cards[2]:>20}", ""))
+    head = (fits_header(primary) + fits_header(table)).encode()
     data = rows * row_width
     total = len(head) + (data + 2879) // 2880 * 2880
     out = Array.zeros(total, u8)

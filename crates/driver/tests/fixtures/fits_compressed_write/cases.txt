@@ -1,0 +1,28 @@
+rice_u8 1 u8 RICE_1 1 40 16.0 -1 0 crc 3063406802 8640
+rice_i8 2 i8 RICE_1 4 5 16.0 -1 0 crc 1232177730 8640
+rice_i16 3 i16 RICE_1 1 40 16.0 -1 0 crc 3005922522 8640
+rice_u16 4 u16 RICE_1 5 7 16.0 -1 0 crc 2384455946 8640
+rice_i32 5 i32 RICE_1 1 40 16.0 -1 0 crc 2750753191 8640
+rice_u32 6 u32 RICE_1 3 70 16.0 -1 0 crc 1769897725 8640
+rice_i64 7 i64 RICE_1 1 23 16.0 -1 0 crc 2878353331 8640
+rice_u64 8 u64 RICE_1 1 23 16.0 -1 0 crc 3112920854 8640
+plio_mask 9 i16 PLIO_1 6 20 16.0 -1 0 crc 1462871855 8640
+plio_big 10 i32 PLIO_1 2 4100 16.0 -1 0 crc 4259536217 11520
+plio_u8 11 u8 PLIO_1 9 23 16.0 -1 0 crc 2680485774 8640
+plio_i64 12 i64 PLIO_1 1 40 16.0 -1 0 crc 3992889680 8640
+none_i16 13 i16 NOCOMPRESS 4 4 16.0 -1 0 crc 3519578646 8640
+none_f32 14 f32 NOCOMPRESS 1 23 0.0 -1 0 exact
+none_i64 15 i64 NOCOMPRESS 1 23 16.0 -1 0 crc 3187053100 8640
+none_u64 16 u64 NOCOMPRESS 2 23 16.0 -1 0 crc 1839273921 8640
+gzip1_u8 17 u8 GZIP_1 1 40 16.0 -1 0 exact
+gzip1_i64 18 i64 GZIP_1 4 6 16.0 -1 0 exact
+gzip1_f64 19 f64 GZIP_1 1 23 0.0 -1 0 exact
+gzip2_i16 20 i16 GZIP_2 5 9 16.0 -1 0 exact
+gzip2_u32 21 u32 GZIP_2 1 23 16.0 -1 0 exact
+gzip2_f32 22 f32 GZIP_2 1 40 0.0 -1 0 exact
+quant_round 23 f32 RICE_1 1 40 -0.5 -1 0 within 0.25000025
+quant_noise 24 f32 RICE_1 1 40 16.0 -1 0 within 0.125
+quant_dither1 25 f32 RICE_1 4 10 -0.25 1 7 within 0.125000125
+quant_dither2 26 f64 GZIP_2 1 23 -1.0 2 10000 within 0.5000005
+quant_checksum 27 f32 GZIP_1 3 12 8.0 1 -1 seed 9426 0.25
+quant_short 28 f32 RICE_1 1 8 16.0 1 3 within 0.125

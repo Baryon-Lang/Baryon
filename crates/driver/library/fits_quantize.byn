@@ -9,20 +9,24 @@ neighbouring pixels do not line up: `I = round((F - ZZERO) / ZSCALE + R - 0.5)` 
 
 The random numbers are the standard's own sequence, the same on every machine: 10,000 numbers
 from the Park and Miller generator, `seed = 16807 * seed mod (2**31 - 1)` from `seed = 1`, each
-divided by `2**31 - 1`, worked in `f64`s and kept as `f32`s, as the standard writes it. A tile starts at the number
-`(ZDITHER0 - 1 + tile - 1) mod 10000`, `tile` counted from 1: that number times 500 picks where
-in the sequence its pixels start. When a tile runs off the end of the sequence, the next number
-picks the next start.
+divided by `2**31 - 1`, worked in `f64`s and kept as `f32`s, as the standard writes it. A tile
+starts at the number `(ZDITHER0 - 1 + tile - 1) mod 10000`, `tile` counted from 1: that number
+times 500 picks where in the sequence its pixels start. When a tile runs off the end of the
+sequence, the next number picks the next start.
 
 `SUBTRACTIVE_DITHER_2` keeps a pixel that is exactly zero as the whole number -2147483646, so
 zeros come back exactly. The whole number in `ZBLANK` marks a missing pixel, which reads as NaN.
-A program cannot import this file.
+`quantized` turns a tile of floats into whole numbers, `dequantized` turns them back. A program
+cannot import this file.
 """
 
-from math import nan
+from math import floor, isnan, nan, sqrt
+from stats import median
 
 N_RANDOM: Final = 10000
 ZERO_VALUE: Final = -2147483646
+BLANK_VALUE: Final = -2147483648
+FEWEST: Final = 9
 
 
 def random_values() -> Array[f64, 1]:
@@ -83,3 +87,86 @@ def dequantized(
                 start = 0
             following = int(randoms[start] * 500.0)
     return values
+
+
+def noise(values: Array[f64, 1], width: int) -> f64:
+    """The noise of the pixels `values`, a tile of rows `width` pixels long, NaNs left out, as
+    the DER_SNR estimate of Stoehr and others (2008) gives it: `1.482602 / sqrt(6)` times the
+    median of `|2 F[i] - F[i - 2] - F[i + 2]|` over each row's numbers. A smooth slope or curve
+    adds nothing to it, so it measures the scatter alone; rows are taken apart so the jump
+    from the end of one row to the start of the next does not count. Zero when no row has five
+    numbers."""
+    spreads: list[f64] = []
+    for start in range(0, len(values), width):
+        numbers: list[f64] = []
+        for index in range(start, min(start + width, len(values))):
+            if not isnan(values[index]):
+                numbers.append(values[index])
+        for index in range(2, len(numbers) - 2):
+            spread = 2.0 * numbers[index] - numbers[index - 2] - numbers[index + 2]
+            spreads.append(abs(spread))
+    if len(spreads) == 0:
+        return 0.0
+    return 1.482602 / sqrt(6.0) * median(Array(spreads))
+
+
+def quantized(
+    values: Array[f64, 1],
+    width: int,
+    level: f64,
+    dither: int,
+    row: int,
+    randoms: Array[f64, 1],
+) -> tuple[Array[i64, 1], f64, f64, bool, bool]:
+    """The whole numbers of one tile of floats `values`, rows `width` long, its `ZSCALE` and
+    `ZZERO`, whether it could be quantized, and whether a NaN was kept as `BLANK_VALUE`.
+
+    `level` is AstroPy's `quantize_level`: above 0, the step `ZSCALE` is the tile's `noise`
+    divided by it; below 0, the step is `-level` itself. `ZZERO` is the smallest number, so the
+    whole numbers start at 0. `dither` and `row` are as `dequantized` takes them. A tile of
+    fewer than `FEWEST` pixels, with no noise, with nothing but NaNs or too wide a range for
+    32 bits cannot be quantized: the caller then compresses its floats whole, as AstroPy does.
+    Cost: a sort of the tile's differences for the noise, then one pass.
+    """
+    count = len(values)
+    nothing = Array.fill((0,), i64(0))
+    low = 0.0
+    high = 0.0
+    found = False
+    for index in range(count):
+        value = values[index]
+        if not isnan(value):
+            if not found or value < low:
+                low = value
+            if not found or value > high:
+                high = value
+            found = True
+    if count < FEWEST or not found:
+        return (nothing, 0.0, 0.0, False, False)
+    scale = -level
+    if level > 0.0:
+        scale = noise(values, width) / level
+    if not scale > 0.0 or (high - low) / scale > 2147483000.0:
+        return (nothing, 0.0, 0.0, False, False)
+    whole = Array.fill((count,), i64(0))
+    blanked = False
+    start = (row - 1) % N_RANDOM
+    following = int(randoms[start] * 500.0)
+    for index in range(count):
+        value = values[index]
+        shift = 0.5 if dither <= 0 else randoms[following]
+        if isnan(value):
+            whole[index] = BLANK_VALUE
+            blanked = True
+        elif dither == 2 and value == 0.0:
+            whole[index] = ZERO_VALUE
+        else:
+            whole[index] = floor((value - low) / scale + shift)
+        if dither > 0:
+            following += 1
+            if following == N_RANDOM:
+                start += 1
+                if start == N_RANDOM:
+                    start = 0
+                following = int(randoms[start] * 500.0)
+    return (whole, scale, low, True, blanked)

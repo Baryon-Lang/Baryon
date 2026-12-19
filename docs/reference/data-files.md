@@ -244,6 +244,57 @@ reads HDU 1, as AstroPy does.
   takes 0.08 s; one of `i16`s coded `GZIP_2` in 0.21 s, AstroPy's 0.20 s; the same image
   stored plainly in 0.03 s.
 
+`fits.CompImageHDU` writes one, with AstroPy's names and defaults:
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    image: Array[f32, 2] = fits.getdata("raw_field.fits")
+    hdu = fits.CompImageHDU(image, compression_type="RICE_1", quantize_method=2, dither_seed=17)
+    hdu.writeto("field.fits.fz", overwrite=True)
+```
+
+| Argument | Default | Means |
+| --- | --- | --- |
+| `data` | | a two-dimensional array of `u8`, `i8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32` or `f64` |
+| `compression_type` | `"RICE_1"` | the codec: `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1` or `NOCOMPRESS` |
+| `tile_shape` | one row | the tiles' `(rows, columns)`; tiles at the far edges are cut short |
+| `quantize_level` | `16.0` | for floats: steps per unit of the tile's noise; below 0, the step itself; 0 keeps floats whole (gzip or `NOCOMPRESS` only) |
+| `quantize_method` | `-1` | for floats: -1 rounds, 1 and 2 dither (`SUBTRACTIVE_DITHER_1` and `_2`) |
+| `dither_seed` | `0` | the dither's start, 1 to 10,000; 0 takes it from the clock, -1 from the first tile's bytes |
+
+`hdu.writeto(filename, overwrite=False)` writes an empty primary HDU, then the compressed image,
+with AstroPy's header cards in AstroPy's order. `u16`, `u32`, `u64` and `i8` images are stored
+with `BZERO`, as AstroPy stores them, and `RICE_1` and `PLIO_1` keep 64-bit whole numbers in 32
+bits, raising `ValueError` when one does not fit.
+
+- **Whole numbers are written byte for byte as AstroPy writes them** with `RICE_1`, `PLIO_1`
+  and `NOCOMPRESS`. Gzip tiles hold the same bytes before compressing, but the compressor is
+  Baryon's own, so the files differ by about a per cent in size either way.
+- **The same file twice needs a fixed seed.** As in AstroPy, `dither_seed=0` takes the dither
+  from the clock, and gzip records the time of writing in each tile, so a file with dithered
+  floats or gzip tiles differs from one run to the next. Give `dither_seed` and a codec other
+  than gzip for a reproducible file.
+- **Quantized floats are Baryon's own.** A tile's step is its noise, estimated as Stoehr and
+  others' DER_SNR does from second differences along each row, divided by `quantize_level`, and
+  `ZZERO` is the tile's smallest value. Every pixel reads back within half a step, by AstroPy
+  too, but the steps differ from AstroPy's, whose estimate runs a few per cent low, so the
+  bytes do too. A tile of fewer than 9 pixels, without noise, or of NaNs alone is gzipped whole,
+  as AstroPy does; a NaN is stored as `ZBLANK`.
+- **Only two dimensions and only these types are written today.** Images of one or three
+  dimensions, `HCOMPRESS_1`, `fits.open`'s HDU lists, headers of the image's own and heaps of
+  more than 2 GiB are roadmap 4.2.5's later work.
+- **Cost.** Each tile is cut from the image once and compressed once, and the file is built in
+  memory, then written in one call. A 2048 by 2048 image of `f32`s, dithered and `RICE_1`-coded,
+  writes in 0.19 s where AstroPy takes 0.33 s; one of `i16`s coded `RICE_1` in 0.11 s, AstroPy's
+  0.08 s, the same bytes; and coded `GZIP_2` in 1.9 s, AstroPy's 0.78 s, since Baryon's gzip at
+  level 9 is slower than the C library AstroPy calls.
+- **Refusals raise `ValueError`** where AstroPy warns and writes something else, or writes a
+  wrong file: an unknown codec, a tile or dither method AstroPy does not take, and floats kept
+  whole by `RICE_1` or `PLIO_1`, which AstroPy would cut to whole numbers.
+
 ### Headers
 
 A `fits.Header` holds an HDU's cards, in order, with their comments. Its values are read and set
@@ -273,8 +324,8 @@ as AstroPy's are; keywords match in any case.
 
 ### Not built yet
 
-`fits.open` and its list of HDUs, ASCII tables, writing compressed images, reading
-`HCOMPRESS_1` tiles, memory maps, a `(data, header)` pair from `getdata(header=True)`, a new empty header from
+`fits.open` and its list of HDUs, ASCII tables, `HCOMPRESS_1` tiles, compressed images of
+other than two dimensions, memory maps, a `(data, header)` pair from `getdata(header=True)`, a new empty header from
 `fits.Header()`, string values longer than one card (the `CONTINUE` convention) and complex
 values in cards are roadmap 4.2.5's or come later. Each is an error that names it, never
 silently ignored: `getdata` of a table into an array raises `OSError` naming the table, not its

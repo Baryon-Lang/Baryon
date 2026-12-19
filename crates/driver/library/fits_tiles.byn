@@ -49,15 +49,16 @@ def _big(data: Array[u8, 1], at: int, size: int) -> int:
     return number
 
 
-def _native(data: Array[u8, 1], size: int) -> Array[u8, 1]:
-    """The big-endian numbers of `size` bytes in `data` in this machine's byte order."""
+def swapped(data: Array[u8, 1], size: int) -> Array[u8, 1]:
+    """The big-endian numbers of `size` bytes in `data` in this machine's byte order, or the
+    machine's numbers big-endian: the same swap either way."""
     if size == 1 or not _little():
         return data.copy()
-    swapped = Array.fill((len(data),), u8(0))
+    turned = Array.fill((len(data),), u8(0))
     for at in range(0, len(data) - len(data) % size, size):
         for index in range(size):
-            swapped[at + index] = data[at + size - 1 - index]
-    return swapped
+            turned[at + index] = data[at + size - 1 - index]
+    return turned
 
 
 def _heap(
@@ -84,11 +85,11 @@ def _wholes(raw: Array[u8, 1], count: int) -> Array[i64, 1]:
     them."""
     size = len(raw) // count if count > 0 else 1
     if len(raw) == 2 * count:
-        return Array.frombuffer(_native(raw, 2).tobytes(), i16).astype(i64)
+        return Array.frombuffer(swapped(raw, 2).tobytes(), i16).astype(i64)
     if len(raw) == 4 * count:
-        return Array.frombuffer(_native(raw, 4).tobytes(), i32).astype(i64)
+        return Array.frombuffer(swapped(raw, 4).tobytes(), i32).astype(i64)
     if len(raw) == 8 * count:
-        return Array.frombuffer(_native(raw, 8).tobytes(), i64)
+        return Array.frombuffer(swapped(raw, 8).tobytes(), i64)
     return raw.astype(i64)
 
 
@@ -96,12 +97,12 @@ def _floats(raw: Array[u8, 1], count: int, bitpix: int) -> Array[u8, 1]:
     """The pixels of a tile of floats stored losslessly, `raw` big-endian, as the bytes of
     `bitpix`'s type in this machine's order; a float of the image's own width keeps its bits."""
     if len(raw) == 4 * count:
-        native = _native(raw, 4)
+        native = swapped(raw, 4)
         if bitpix == -32:
             return native
         return Array.frombuffer(native.tobytes(), f32).astype(f64).tobytes()
     if len(raw) == 8 * count:
-        native = _native(raw, 8)
+        native = swapped(raw, 8)
         if bitpix == -64:
             return native
         return Array.frombuffer(native.tobytes(), f64).astype(f32).tobytes()
@@ -162,9 +163,9 @@ def _column_number(tiled: Tiled, data: Array[u8, 1], row: int, column: Column) -
     """The `f64` the plain column `column` holds in row `row`: a `D`, `E`, `J` or `I`."""
     at = row * tiled.width + column.offset
     if column.code == "D":
-        return float(Array.frombuffer(_native(data[at : at + 8].copy(), 8).tobytes(), f64)[0])
+        return float(Array.frombuffer(swapped(data[at : at + 8].copy(), 8).tobytes(), f64)[0])
     if column.code == "E":
-        return float(Array.frombuffer(_native(data[at : at + 4].copy(), 4).tobytes(), f32)[0])
+        return float(Array.frombuffer(swapped(data[at : at + 4].copy(), 4).tobytes(), f32)[0])
     size = {"B": 1, "I": 2, "J": 4, "K": 8}[column.code]
     return float(_big(data, at, size))
 
