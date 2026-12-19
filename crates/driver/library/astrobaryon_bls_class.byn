@@ -1,0 +1,313 @@
+"""AstroBaryon's `BoxLeastSquares` class (roadmap 4.2.9.2), from AstroPy 8.0.3's
+`astropy/timeseries/periodograms/bls/core.py`: the box least-squares periodogram, which finds
+periodic transits, such as a planet passing in front of its star, in a light curve. Re-exported
+by `astrobaryon.timeseries`.
+
+Times, periods and durations are plain numbers in one unit, and the values and their errors
+plain numbers in another, as AstroPy has them for data without units. AstroPy's results are
+dictionaries read by key or attribute; here they are the structs `BoxLeastSquaresResults` and
+`BoxLeastSquaresStats`, read by attribute.
+"""
+
+from linalg import LinAlgError
+from stats import median
+
+from astrobaryon_bls_search import Search, bls_fast, bls_slow
+from astrobaryon_bls_stats import BoxLeastSquaresStats, level, transit_stats
+from astrobaryon_ls_trig import rint
+
+
+class BoxLeastSquaresResults(Struct):
+    """AstroPy's `BoxLeastSquaresResults`: for each trial period, the best box."""
+
+    objective: str  # `"likelihood"` or `"snr"`, what the power is
+    period: Array[f64, 1]  # the trial periods
+    power: Array[f64, 1]  # the best box's objective: log likelihood or depth signal-to-noise
+    depth: Array[f64, 1]  # its depth, out-of-transit level less in-transit level
+    depth_err: Array[f64, 1]  # the depth's uncertainty
+    duration: Array[f64, 1]  # its duration
+    transit_time: Array[f64, 1]  # the middle of a transit
+    depth_snr: Array[f64, 1]  # the depth over its uncertainty
+    log_likelihood: Array[f64, 1]  # the log likelihood of the box over a constant
+
+
+def _positive(values: Array[f64, 1], name: str) -> Raises[Array[f64, 1], ValueError]:
+    """`abs(values)`, as AstroPy takes the size of periods and durations. Raises AstroPy's
+    `ValueError` for none."""
+    if len(values) == 0:
+        raise ValueError(f"{name} must be 1-dimensional")
+    out = Array.zeros(len(values))
+    for k in range(len(values)):
+        out[k] = abs(values[k])
+    return out
+
+
+def _checked(
+    period: Array[f64, 1], duration: Array[f64, 1]
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """AstroPy's `_validate_period_and_duration`."""
+    durations = _positive(duration, "duration")
+    periods = _positive(period, "period")
+    if not periods.min() > durations.max():
+        raise ValueError("The maximum transit duration must be shorter than the minimum period")
+    return (periods, durations)
+
+
+class BoxLeastSquares(Struct):
+    """AstroPy's `BoxLeastSquares`: the box least-squares periodogram of the values `y` at
+    times `t`, each with the error `dy` when given.
+
+    ```
+    bls = BoxLeastSquares(t, flux, dy)
+    results = bls.autopower(0.2)
+    best = results.period[results.power.argmax()]
+    ```
+    """
+
+    t: Array[f64, 1]  # the times of the observations
+    y: Array[f64, 1]  # the observations
+    dy: Array[f64, 1] | None  # each observation's error, or None for equal weights
+
+    def __init__(
+        self, t: Array[f64, 1], y: Array[f64, 1], dy: Array[f64, 1] | None = None
+    ) -> Raises[None, ValueError]:
+        """The periodogram of `y` at `t` with errors `dy`, one per observation or one for
+        all. Raises `ValueError` when `y` or `dy` does not match `t` in length."""
+        if len(y) != len(t) and len(y) != 1:
+            raise ValueError("Inputs (t, y, dy) must have the same length")
+        if dy is not None and len(dy) != len(t) and len(dy) != 1:
+            raise ValueError("Inputs (t, y, dy) must have the same length")
+        self.t = t.copy()
+        self.y = Array.fill(len(t), y[0]) if len(y) == 1 else y.copy()
+        self.dy = None
+        if dy is not None:
+            self.dy = Array.fill(len(t), dy[0]) if len(dy) == 1 else dy.copy()
+
+    def __init__(self, t: Array[f64, 1], y: Array[f64, 1], dy: f64) -> Raises[None, ValueError]:
+        """The periodogram of `y` at `t`, every observation with the error `dy`."""
+        if len(y) != len(t) and len(y) != 1:
+            raise ValueError("Inputs (t, y, dy) must have the same length")
+        self.t = t.copy()
+        self.y = Array.fill(len(t), y[0]) if len(y) == 1 else y.copy()
+        self.dy = Array.fill(len(t), dy)
+
+    def _ivar(self) -> Array[f64, 1]:
+        """Each observation's inverse variance, `1 / dy ** 2`, or 1 for all."""
+        match self.dy:
+            case None:
+                return Array.fill(len(self.t), 1.0)
+            case errors:
+                out = Array.zeros(len(errors))
+                for j in range(len(errors)):
+                    out[j] = 1.0 / (errors[j] * errors[j])
+                return out
+
+    def autoperiod(
+        self,
+        duration: Array[f64, 1],
+        minimum_period: f64 | None = None,
+        maximum_period: f64 | None = None,
+        minimum_n_transit: int = 3,
+        frequency_factor: f64 = 1.0,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """AstroPy's `autoperiod`: periods evenly spaced in frequency, finely enough that a
+        transit of the shortest `duration` cannot slip between two over the whole baseline,
+        from twice the longest duration (or `minimum_period`) to the period that fits
+        `minimum_n_transit` transits in the baseline (or `maximum_period`), longest first.
+        Raises AstroPy's `ValueError` for `minimum_n_transit` below 2 or a period that is not
+        positive."""
+        durations = _positive(duration, "duration")
+        baseline = self.t.max() - self.t.min()
+        df = frequency_factor * durations.min() / (baseline * baseline)
+        low = 2.0 * durations.max()
+        if minimum_period is not None:
+            low = minimum_period
+        high = 0.0
+        if maximum_period is None:
+            if minimum_n_transit <= 1:
+                raise ValueError("minimum_n_transit must be greater than 1")
+            high = baseline / f64(minimum_n_transit - 1)
+        else:
+            high = maximum_period
+        if high < low:
+            low, high = high, low
+        if low <= 0.0:
+            raise ValueError("minimum_period must be positive")
+        minimum_frequency = 1.0 / high
+        maximum_frequency = 1.0 / low
+        count = max(1 + int(rint((maximum_frequency - minimum_frequency) / df)), 0)
+        out = Array.zeros(count)
+        for k in range(count):
+            out[k] = 1.0 / (maximum_frequency - df * f64(k))
+        return out
+
+    def autoperiod(
+        self,
+        duration: f64,
+        minimum_period: f64 | None = None,
+        maximum_period: f64 | None = None,
+        minimum_n_transit: int = 3,
+        frequency_factor: f64 = 1.0,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The `autoperiod` grid for one duration."""
+        return self.autoperiod(
+            Array.fill(1, duration),
+            minimum_period,
+            maximum_period,
+            minimum_n_transit,
+            frequency_factor,
+        )
+
+    def power(
+        self,
+        period: Array[f64, 1],
+        duration: Array[f64, 1],
+        objective: str | None = None,
+        method: str | None = None,
+        oversample: int = 10,
+    ) -> Raises[BoxLeastSquaresResults, ValueError]:
+        """AstroPy's `power`: at each period, the best box over the durations and over
+        phases `1 / oversample` of the shortest duration apart, by `objective`,
+        `"likelihood"` (the default) or `"snr"`, found by `method`, `"fast"` (the default)
+        or `"slow"`. The values have their median taken off first. Raises AstroPy's
+        `ValueError`s for a duration as long as the shortest period, an `oversample` below 1,
+        and an unknown objective or method."""
+        periods, durations = _checked(period, duration)
+        if oversample < 1:
+            raise ValueError("oversample must be greater than or equal to 1")
+        aim = "likelihood" if objective is None else objective.copy()
+        if aim != "snr" and aim != "likelihood":
+            raise ValueError(
+                f"Unrecognized method '{aim}'\nallowed methods are: ['snr', 'likelihood']"
+            )
+        way = "fast" if method is None else method.copy()
+        if way != "fast" and way != "slow":
+            raise ValueError(
+                f"Unrecognized method '{way}'\nallowed methods are: ['fast', 'slow']"
+            )
+        t_ref = self.t.min()
+        middle = median(self.y)
+        t = Array.zeros(len(self.t))
+        y = Array.zeros(len(self.y))
+        for j in range(len(t)):
+            t[j] = self.t[j] - t_ref
+            y[j] = self.y[j] - middle
+        ivar = self._ivar()
+        found = Search(
+            power=Array.zeros(0),
+            depth=Array.zeros(0),
+            depth_err=Array.zeros(0),
+            duration=Array.zeros(0),
+            transit_time=Array.zeros(0),
+            depth_snr=Array.zeros(0),
+            log_likelihood=Array.zeros(0),
+        )
+        if way == "fast":
+            found = bls_fast(t, y, ivar, periods, durations, oversample, aim == "likelihood")
+        else:
+            found = bls_slow(t, y, ivar, periods, durations, oversample, aim == "likelihood")
+        times = Array.zeros(len(periods))
+        for p in range(len(periods)):
+            times[p] = found.transit_time[p] + t_ref
+        return BoxLeastSquaresResults(
+            objective=aim,
+            period=periods,
+            power=found.power.copy(),
+            depth=found.depth.copy(),
+            depth_err=found.depth_err.copy(),
+            duration=found.duration.copy(),
+            transit_time=times,
+            depth_snr=found.depth_snr.copy(),
+            log_likelihood=found.log_likelihood.copy(),
+        )
+
+    def power(
+        self,
+        period: Array[f64, 1],
+        duration: f64,
+        objective: str | None = None,
+        method: str | None = None,
+        oversample: int = 10,
+    ) -> Raises[BoxLeastSquaresResults, ValueError]:
+        """The periodogram for one duration."""
+        return self.power(period, Array.fill(1, duration), objective, method, oversample)
+
+    def autopower(
+        self,
+        duration: Array[f64, 1],
+        objective: str | None = None,
+        method: str | None = None,
+        oversample: int = 10,
+        minimum_n_transit: int = 3,
+        minimum_period: f64 | None = None,
+        maximum_period: f64 | None = None,
+        frequency_factor: f64 = 1.0,
+    ) -> Raises[BoxLeastSquaresResults, ValueError]:
+        """AstroPy's `autopower`: the periodogram on the `autoperiod` grid."""
+        period = self.autoperiod(
+            duration, minimum_period, maximum_period, minimum_n_transit, frequency_factor
+        )
+        return self.power(period, duration, objective, method, oversample)
+
+    def autopower(
+        self,
+        duration: f64,
+        objective: str | None = None,
+        method: str | None = None,
+        oversample: int = 10,
+        minimum_n_transit: int = 3,
+        minimum_period: f64 | None = None,
+        maximum_period: f64 | None = None,
+        frequency_factor: f64 = 1.0,
+    ) -> Raises[BoxLeastSquaresResults, ValueError]:
+        """The `autopower` periodogram for one duration."""
+        return self.autopower(
+            Array.fill(1, duration),
+            objective,
+            method,
+            oversample,
+            minimum_n_transit,
+            minimum_period,
+            maximum_period,
+            frequency_factor,
+        )
+
+    def transit_mask(
+        self, t: Array[f64, 1], period: f64, duration: f64, transit_time: f64
+    ) -> Raises[Array[bool, 1], ValueError]:
+        """AstroPy's `transit_mask`: whether each time `t` falls within half a `duration` of
+        a transit of the given `period` and `transit_time`."""
+        _checked(Array.fill(1, period), Array.fill(1, duration))
+        size = abs(period)
+        width = abs(duration)
+        hp = 0.5 * size
+        out = Array.zeros(len(t), dtype=bool)
+        for j in range(len(t)):
+            out[j] = abs((t[j] - transit_time + hp) % size - hp) < 0.5 * width
+        return out
+
+    def model(
+        self, t_model: Array[f64, 1], period: f64, duration: f64, transit_time: f64
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """AstroPy's `model`: the best-fit box at the times `t_model`, the weighted mean of
+        the data in transit inside each transit and the mean out of transit elsewhere."""
+        inside = self.transit_mask(self.t, period, duration, transit_time)
+        ivar = self._ivar()
+        level_in = level(self.y, ivar, inside, True)
+        level_out = level(self.y, ivar, inside, False)
+        mask = self.transit_mask(t_model, period, duration, transit_time)
+        out = Array.zeros(len(t_model))
+        for j in range(len(t_model)):
+            out[j] = level_in if mask[j] else level_out
+        return out
+
+    def compute_stats(
+        self, period: f64, duration: f64, transit_time: f64
+    ) -> Raises[BoxLeastSquaresStats, ValueError | LinAlgError]:
+        """AstroPy's `compute_stats`: the depths in and out of transit, of odd and even
+        transits, at half the period and at the opposite phase, each transit's times, counts
+        and log likelihood, and the fit of a sinusoid at the period for comparison. Raises
+        `ValueError` when no time falls in transit, as AstroPy's NumPy does, and
+        `LinAlgError` when the sinusoid's fit is singular."""
+        _checked(Array.fill(1, period), Array.fill(1, duration))
+        return transit_stats(self.t, self.y, self._ivar(), abs(period), abs(duration), transit_time)
