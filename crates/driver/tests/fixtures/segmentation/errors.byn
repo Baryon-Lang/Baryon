@@ -1,0 +1,118 @@
+"""Bad arguments to `photutils.segmentation` raise Photutils' errors with its messages, and the
+small cases print Photutils' values: lookups by label, the background and noise given as
+images, an image with no labels, a copy edited apart from its original, and an image with
+nothing above the threshold."""
+
+from photutils.segmentation import SegmentationImage, detect_sources, detect_threshold
+
+
+def _labels() -> Array[int, 2]:
+    """Labels 3, 5, 7 and 9 on a 4 by 5 image."""
+    data: Array[int, 2] = Array.zeros((4, 5), dtype=int)
+    data[0, 1] = 5
+    data[0, 2] = 5
+    data[1, 0] = 3
+    data[1, 2] = 9
+    data[3, 4] = 7
+    return data
+
+
+def _edits(segm: InOut[SegmentationImage]) -> None:
+    """Each bad edit of `segm`, printing its error."""
+    try:
+        segm.make_source_mask(size=0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.remove_border_labels(2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.remove_border_labels(0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.reassign_label(4, 2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.reassign_label(5, -1)
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.relabel_consecutive(0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.check_labels([8, 4, 8, 3])
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.remove_masked_labels(Array.zeros((2, 2)) != 0.0)
+    except ValueError as error:
+        print(error.message)
+
+
+def _lookups(segm: SegmentationImage) -> Raises[None, ValueError]:
+    """Lookups by label."""
+    print(segm.get_index(5), segm.get_indices([9, 3]), segm.get_area(5), segm.get_areas([9, 3]))
+    boxes = segm.bbox
+    print(boxes[1].ixmin, boxes[1].ixmax, boxes[1].iymin, boxes[1].iymax)
+    other = segm.copy()
+    other.keep_labels([3, 9], relabel=True)
+    print(other.data)
+    print(segm.labels, other.labels)
+
+
+def _detections() -> None:
+    """Bad detection arguments, and a threshold from images."""
+    data: Array[f64, 2] = Array.zeros((4, 5))
+    try:
+        detect_sources(data, 1.0, 0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        detect_sources(data, 1.0, 2, connectivity=6)
+    except ValueError as error:
+        print(error.message)
+    try:
+        detect_sources(data, 1.0, 2, mask=Array.zeros((2, 2)) != 0.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        detect_sources(data, 1.0, 2, mask=Array.zeros((4, 5)) == 0.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(detect_sources(data, 1.0, 2) is None)
+        detect_threshold(data, 2.0, background=Array.zeros((2, 2)), error=Array.zeros((4, 5)))
+    except ValueError as error:
+        print(error.message)
+    try:
+        detect_threshold(data, 2.0, background=Array.zeros((4, 5)), error=Array.zeros((2, 2)))
+    except ValueError as error:
+        print(error.message)
+    try:
+        ramp: Array[f64, 2] = Array.zeros((4, 5)) + 1.0
+        noise: Array[f64, 2] = Array.zeros((4, 5)) + 0.5
+        threshold = detect_threshold(data, 2.0, background=ramp, error=noise)
+        print(threshold[0, :])
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> None:
+    try:
+        segm = SegmentationImage(_labels())
+        _edits(segm)
+        _lookups(segm)
+        empty = SegmentationImage(Array.zeros((3, 3), dtype=int))
+        print(empty.n_labels, empty.max_label, empty.is_consecutive, empty.missing_labels)
+        print(empty.background_area)
+        empty.relabel_consecutive()
+        negative: Array[int, 2] = Array.zeros((1, 2), dtype=int)
+        negative[0, 1] = -1
+        SegmentationImage(negative)
+    except ValueError as error:
+        print(error.message)
+    _detections()

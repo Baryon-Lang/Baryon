@@ -1,0 +1,246 @@
+"""Source segmentation against the 160 cases Photutils 3.1.1 recorded in `segmentation.txt`
+(see `record.py`): thresholds to the last bit, NaN meeting NaN, and every segmentation image and
+source mask exactly. Prints `done`, or each case that differs."""
+
+from math import isnan
+
+from astrobaryon.stats import SigmaClip
+from photutils.segmentation import SegmentationImage, detect_sources, detect_threshold
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds."""
+    fields = line.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _image(line: str, rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+    """The image a line holds in row order."""
+    values = _floats(line)
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = values[i * columns + j]
+    return out
+
+
+def _labels(line: str, rows: int, columns: int) -> Raises[Array[int, 2], ValueError]:
+    """The labels a line holds in row order."""
+    fields = line.split(" ")
+    out: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = int(fields[i * columns + j])
+    return out
+
+
+def _mask(line: str, rows: int, columns: int) -> Array[bool, 2] | None:
+    """The mask a line holds, `0` or `1` per pixel, or None for `None`."""
+    if line == "None":
+        return None
+    fields = line.split(" ")
+    out: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = fields[i * columns + j] == "1"
+    return out
+
+
+def _numbers(field: str) -> Raises[list[int], ValueError]:
+    """The labels of a comma-separated field."""
+    out: list[int] = []
+    for part in field.split(","):
+        out.append(int(part))
+    return out
+
+
+def _bits(mask: Array[bool, 2]) -> str:
+    """A mask as `0` and `1` per pixel, row by row."""
+    text = ""
+    for i in range(mask.shape[0]):
+        for j in range(mask.shape[1]):
+            if i > 0 or j > 0:
+                text += " "
+            if mask[i, j]:
+                text += "1"
+            else:
+                text += "0"
+    return text
+
+
+def _ints(values: Array[int, 1]) -> str:
+    """Whole numbers separated by single spaces."""
+    text = ""
+    for k in range(len(values)):
+        if k > 0:
+            text += " "
+        text += f"{values[k]}"
+    return text
+
+
+def _summary(found: SegmentationImage | None) -> str:
+    """The summary `record.py` writes of a segmentation image, or `None`."""
+    if found is None:
+        return "None"
+    data = found.data
+    flat: Array[int, 1] = Array.zeros(data.shape[0] * data.shape[1], dtype=int)
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            flat[i * data.shape[1] + j] = data[i, j]
+    slices = found.slices
+    bounds: Array[int, 1] = Array.zeros(4 * len(slices), dtype=int)
+    for k in range(len(slices)):
+        bounds[4 * k] = slices[k].row_start
+        bounds[4 * k + 1] = slices[k].row_stop
+        bounds[4 * k + 2] = slices[k].column_start
+        bounds[4 * k + 3] = slices[k].column_stop
+    consecutive = 0
+    if found.is_consecutive:
+        consecutive = 1
+    tail = f"{consecutive} {found.background_area} {found.max_label}"
+    parts = [
+        _ints(flat), _ints(found.labels), _ints(found.areas), _ints(bounds),
+        _ints(found.missing_labels), tail,
+    ]
+    return " | ".join(parts)
+
+
+def _threshold(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, settings: list[str],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`detect_threshold` of one case: `n_sigma clip background error`."""
+    n_sigma = float(settings[0])
+    background: f64 | None = None
+    if settings[2] != "None":
+        background = float(settings[2])
+    error: f64 | None = None
+    if settings[3] != "None":
+        error = float(settings[3])
+    if settings[1] == "default":
+        return detect_threshold(data, n_sigma, background=background, error=error, mask=mask)
+    clip: SigmaClip | None = None
+    if settings[1] != "none":
+        parts = settings[1].split(",")
+        clip = SigmaClip(
+            sigma=float(parts[0]), maxiters=int(parts[1]), cenfunc=parts[2], stdfunc=parts[3],
+        )
+    return detect_threshold(
+        data, n_sigma, background=background, error=error, mask=mask, sigma_clip=clip,
+    )
+
+
+def _sources(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, settings: list[str],
+) -> Raises[str, ValueError]:
+    """The summary of `detect_sources` of one case: `threshold n_pixels connectivity`."""
+    n_pixels = int(settings[1])
+    connectivity = int(settings[2])
+    if not settings[0].startswith("slope:"):
+        level = float(settings[0])
+        found = detect_sources(data, level, n_pixels, connectivity=connectivity, mask=mask)
+        return _summary(found)
+    parts = settings[0][6:].split(",")
+    a = float(parts[0])
+    b = float(parts[1])
+    c = float(parts[2])
+    threshold: Array[f64, 2] = Array.zeros((data.shape[0], data.shape[1]))
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            threshold[i, j] = a + b * float(i) + c * float(j)
+    found = detect_sources(data, threshold, n_pixels, connectivity=connectivity, mask=mask)
+    return _summary(found)
+
+
+def _source_mask(segm: SegmentationImage, settings: list[str]) -> Raises[str, ValueError]:
+    """The source mask of one `mask` edit: `none`, `size s`, `pair r c` or `footprint r c
+    bits`."""
+    if settings[1] == "none":
+        return _bits(segm.make_source_mask())
+    if settings[1] == "size":
+        return _bits(segm.make_source_mask(size=int(settings[2])))
+    rows = int(settings[2])
+    columns = int(settings[3])
+    if settings[1] == "pair":
+        return _bits(segm.make_source_mask(size=(rows, columns)))
+    footprint: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            footprint[i, j] = settings[4 + i * columns + j] == "1"
+    return _bits(segm.make_source_mask(footprint=footprint))
+
+
+def _edit(
+    labels: Array[int, 2], mask: Array[bool, 2] | None, settings: list[str],
+) -> Raises[str, ValueError]:
+    """The result of one edit of a segmentation image."""
+    segm = SegmentationImage(labels)
+    kind = settings[0].copy()
+    if kind == "mask":
+        return _source_mask(segm, settings)
+    if kind == "reassign":
+        segm.reassign_labels(_numbers(settings[1]), int(settings[2]), settings[3] == "1")
+    elif kind == "relabel":
+        segm.relabel_consecutive(int(settings[1]))
+    elif kind == "keep":
+        segm.keep_labels(_numbers(settings[1]), settings[2] == "1")
+    elif kind == "remove":
+        segm.remove_labels(_numbers(settings[1]), settings[2] == "1")
+    elif kind == "border":
+        segm.remove_border_labels(int(settings[1]), settings[2] == "1", settings[3] == "1")
+    elif mask is not None:
+        segm.remove_masked_labels(mask, settings[1] == "1", settings[2] == "1")
+    return _summary(segm)
+
+
+def _case(case: int, lines: list[str]) -> Raises[int, ValueError]:
+    """1 when one recorded case differs, 0 when it matches; its five lines from `5 * case`."""
+    header = lines[5 * case].split(" ")
+    kind = header[0].copy()
+    rows = int(header[1])
+    columns = int(header[2])
+    mask = _mask(lines[5 * case + 2], rows, columns)
+    settings = lines[5 * case + 3].split(" ")
+    want = lines[5 * case + 4].copy()
+    if kind == "threshold":
+        data = _image(lines[5 * case + 1], rows, columns)
+        threshold = _threshold(data, mask, settings)
+        target = float(want)
+        wrong = 0
+        for i in range(rows):
+            for j in range(columns):
+                value = threshold[i, j]
+                same = value == target or (isnan(value) and isnan(target))
+                if not same:
+                    wrong += 1
+        if wrong > 0:
+            print(f"case {case} threshold: {threshold[0, 0]}, want {target}")
+            return 1
+        return 0
+    got = ""
+    if kind == "sources":
+        got = _sources(_image(lines[5 * case + 1], rows, columns), mask, settings)
+    else:
+        got = _edit(_labels(lines[5 * case + 1], rows, columns), mask, settings)
+    if got != want:
+        print(f"case {case} {kind}: {got}")
+        print(f"want: {want}")
+        return 1
+    return 0
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines: list[str] = []
+    with open("segmentation.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 5
+    for case in range(cases):
+        wrong += _case(case, lines)
+    if cases != 160:
+        print(f"{cases} cases, want 160")
+    elif wrong == 0:
+        print("done")

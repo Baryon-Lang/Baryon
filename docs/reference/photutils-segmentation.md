@@ -1,0 +1,162 @@
+# Photutils' segmentation
+
+`photutils.segmentation` finds the sources in an image by segmentation: every pixel above a
+detection threshold is marked, and each connected group of marked pixels, large enough, becomes
+one source with its own label. The result is a segmentation image, an image of whole numbers the
+size of the data where 0 is the background and every other value is the label of the source the
+pixel belongs to. It is Photutils-Baryon's port of Photutils 3.1.1's module of the same name
+(roadmap 4.7.9). Every name and argument is Photutils'. `detect_threshold`, `detect_sources` and
+`SegmentationImage` are built; what is not yet is listed under [Not built yet](#not-built-yet).
+
+```python
+from math import exp
+
+from photutils.segmentation import SegmentationImage, detect_sources, detect_threshold
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((12, 16))
+    for i in range(12):
+        for j in range(16):
+            a = (f64(j) - 4.2) * (f64(j) - 4.2) + (f64(i) - 3.7) * (f64(i) - 3.7)
+            b = (f64(j) - 11.6) * (f64(j) - 11.6) + (f64(i) - 7.9) * (f64(i) - 7.9)
+            c = (f64(j) - 0.4) * (f64(j) - 0.4) + (f64(i) - 10.8) * (f64(i) - 10.8)
+            wave = 0.3 * f64((7 * i + 3 * j) % 5)
+            image[i, j] = 1.0 + wave + 40.0 * exp(-a / 3.0) + 25.0 * exp(-b / 5.0)
+            image[i, j] += 30.0 * exp(-c / 4.0)
+    threshold = detect_threshold(image, 3.0)
+    print(threshold[0, 0])
+    found = detect_sources(image, threshold, 5)
+    if found is None:
+        return
+    segm = found
+    print(segm.data)
+    print(segm.labels, segm.areas)
+    segm.remove_border_labels(1, relabel=True)
+    print(segm.labels, segm.areas, segm.background_area)
+    print(segm.bbox[1].ixmin, segm.bbox[1].ixmax, segm.bbox[1].iymin, segm.bbox[1].iymax)
+```
+
+It prints what Photutils prints for the same image of three stars, one in a corner:
+
+```text
+6.592012794624477
+[[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]
+ [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]
+ [0 0 0 1 1 1 1 0 0 0 0 0 0 0 0 0]
+ [0 0 1 1 1 1 1 0 0 0 0 0 0 0 0 0]
+ [0 0 1 1 1 1 1 0 0 0 0 0 0 0 0 0]
+ [0 0 0 1 1 1 1 0 0 0 0 0 0 0 0 0]
+ [0 0 0 0 1 1 0 0 0 0 2 2 2 2 0 0]
+ [0 0 0 0 0 0 0 0 0 2 2 2 2 2 2 0]
+ [0 0 0 0 0 0 0 0 0 2 2 2 2 2 2 0]
+ [3 3 3 0 0 0 0 0 0 0 2 2 2 2 2 0]
+ [3 3 3 3 0 0 0 0 0 0 2 2 2 2 0 0]
+ [3 3 3 3 0 0 0 0 0 0 0 0 0 0 0 0]]
+[1 2 3] [20 25 11]
+[1 2] [20 25] 147
+9 15 6 11
+```
+
+The threshold is the sky's mean plus three times its standard deviation, measured on the pixels
+left after sigma clipping, so the stars do not raise it. Three groups of at least 5 pixels lie
+above it; the one touching the image's edge is then removed, as a source cut by the edge would
+be measured wrongly.
+
+## Detecting sources
+
+| Name | What it gives |
+| --- | --- |
+| `detect_threshold(data, n_sigma, *, background=None, error=None, mask=None, sigma_clip=SigmaClip(sigma=3.0, maxiters=10))` | The threshold image, `background + error * n_sigma` at every pixel. A background or error not given is the mean or the standard deviation of the pixels that survive `sigma_clip`, or of every finite unmasked pixel with `sigma_clip=None`. Masked and nonfinite pixels never count |
+| `detect_threshold(data, n_sigma, *, background=image, error=image)` | The threshold image from a background image and a noise image, such as `Background2D`'s `background` and `background_rms` |
+| `detect_sources(data, threshold, n_pixels, *, connectivity=8, mask=None)` | A `SegmentationImage` of every group of at least `n_pixels` connected pixels above `threshold`, a number or an image, labelled 1, 2, 3 and on in the order a row-by-row scan first meets them; None when there is none. Pixels connect through their 8 neighbours, or through their 4 edge neighbours with `connectivity=4`. Masked pixels and NaN are never part of a source |
+
+`detect_threshold`'s clipped statistics are those of the values that survived every pass of
+the clipping, as Photutils takes them from `AstroPy`'s `sigma_clip(..., masked=False)`. That set
+can be smaller than the values inside the last pass's bounds, which can widen on a later pass,
+so the mean is not that of `SigmaClip`'s output image, which marks only the values outside the
+last bounds.
+
+Both raise `ValueError` with Photutils' message for a mask of another shape than the image,
+`detect_threshold` for a background or error image of another shape, and `detect_sources` for
+`n_pixels` below 1, a connectivity other than 4 or 8, and a mask covering every pixel.
+
+## `SegmentationImage`
+
+`SegmentationImage(data)` holds an image of labels, which may be any nonnegative whole numbers,
+in any order and with gaps. It measures every label's area and bounding box when it is made and
+after every edit, so reading them costs nothing. It raises `ValueError` with Photutils' message
+for a negative label.
+
+| Member | What it is |
+| --- | --- |
+| `data`, `shape` | A copy of the labels, and their rows and columns |
+| `labels`, `n_labels`, `max_label` | The labels in increasing order, how many, and the largest, 0 with none |
+| `areas`, `background_area` | Each label's pixel count, in the order of `labels`, and the background's |
+| `slices`, `bbox` | Where each label lies: an `ObjectSlice` of rows and columns from `ndimage`, and a `BoundingBox` |
+| `is_consecutive`, `missing_labels` | Whether the labels are 1, 2, 3 and on with no gap, and the numbers below `max_label` that are not labels |
+| `get_index(label)`, `get_indices(labels)` | Where a label sits in `labels` |
+| `get_area(label)`, `get_areas(labels)` | A label's area |
+| `check_label(label)`, `check_labels(labels)` | Raise `ValueError` naming every label the image lacks |
+| `copy()` | An independent copy |
+| `reassign_label(label, new_label, relabel=False)`, `reassign_labels(labels, new_label, relabel=False)` | Give the pixels of each label `new_label`: an existing label merges the sources, 0 removes them. With `relabel`, the labels left are then numbered 1, 2, 3 and on in order |
+| `relabel_consecutive(start_label=1)` | Number the labels `start_label` and on, keeping their order |
+| `keep_label(label, relabel=False)`, `keep_labels(labels, relabel=False)` | Remove every other label |
+| `remove_label(label, relabel=False)`, `remove_labels(labels, relabel=False)` | Remove these labels |
+| `remove_border_labels(border_width, partial_overlap=True, relabel=False)` | Remove each label with a pixel within `border_width` of the edge, or with `partial_overlap=False` only those wholly inside that border |
+| `remove_masked_labels(mask, partial_overlap=True, relabel=False)` | Remove each label with a pixel under `mask`, or only those wholly under it |
+| `make_source_mask()`, `make_source_mask(size=s)`, `make_source_mask(size=(rows, columns))`, `make_source_mask(footprint=f)` | True on every labelled pixel, or on every pixel a box of that size, or the footprint reflected, centred on it covers a labelled pixel |
+
+The edits raise `ValueError` with Photutils' messages: for a label the image lacks, naming
+every one once and in order (`labels [4, 8] are invalid`), a negative `new_label`, a
+`start_label` below 1, a mask of another shape, a `border_width` below 1 or not smaller than half
+the image along either axis, and a mask size below 1 or an empty footprint.
+
+### Cost
+
+`detect_threshold` sorts the image's finite pixels once per clipping pass when it measures the
+median. `detect_sources` reads the image once to mark the pixels, once to label them and once to
+measure the labels. Each `SegmentationImage` edit reads and rewrites the whole image once, and
+measures it once more: labels no larger than the image's pixel count are counted in a table
+indexed by label, larger ones by sorting the labelled pixels. `make_source_mask` with a box or
+a footprint costs the footprint's size per pixel.
+
+## For Photutils users
+
+| Photutils | Photutils-Baryon | Differences |
+| --- | --- | --- |
+| `from photutils.segmentation import detect_sources` | The same | None |
+| `detect_threshold(data, 2.0, mask=mask)` | The same | None: the same threshold, to the bit |
+| `detect_threshold(data, 2.0, background=0.5, error=bkg.background_rms)` | `background=` an image of 0.5 | `background` and `error` are both numbers or both images |
+| `detect_threshold(..., mask=)` of another shape | `ValueError` | Photutils raises NumPy's `MaskError` |
+| `detect_sources(data, threshold, 5, connectivity=4)` | The same | None: the same labels, to the pixel; images only, not cubes |
+| `detect_sources(...)` of a threshold image of another shape | `ValueError` | NumPy broadcasts a threshold of a shape it can, Baryon takes the image's shape alone |
+| `segm.remove_labels(labels=[3, 5])` | The same | Labels are a list; a single label goes to the singular method, `remove_label(3)` |
+| `segm.data = new_labels` | `SegmentationImage(new_labels)` | The labels are read-only; make a new image |
+| `segm.slices` | A list of `ObjectSlice` | Photutils gives pairs of Python slices |
+| `segm[0]`, `segm.segments`, `segm.polygons`, `segm.to_patches()`, `segm.to_regions()`, `segm.cmap`, `segm.imshow()` | Not built yet | See below |
+| `NoDetectionsWarning`, `AstropyUserWarning` | None | Baryon has no warnings yet: `detect_sources` returns None, a negative threshold is used as given, and `relabel_consecutive` of an image with no labels leaves it as it is |
+| `Quantity` data | Not taken | Plain numbers |
+
+[Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
+what Baryon has for it.
+
+## Validation
+
+`crates/driver/tests/build/segmentation.rs` checks the module against 160 cases that
+`tests/fixtures/segmentation/record.py` recorded with Photutils 3.1.1, on images of 4 to 20
+pixels a side with one to six stars on a noisy sky, some with NaN or infinite pixels and some
+masked: 40 thresholds with Photutils' clipper, no clipper or clippers of other settings, some
+with a background or error given; 50 detections with a threshold number or a sloping threshold
+image, 1 to 8 pixels and either connectivity; and 70 edits of segmentation images whose labels
+are renumbered at random, up to 1000, ten of each kind of edit. Every threshold has Photutils'
+bits, and every segmentation image, with its labels, areas, slices and missing labels, and
+every source mask is Photutils'. A second test checks every error message.
+
+## Not built yet
+
+- `deblend_sources`, which splits blended sources by multi-thresholding and the watershed, and
+  `SourceFinder`, which detects and deblends in one call (roadmap 4.7.9).
+- `make_2dgaussian_kernel`, for smoothing an image before detecting (roadmap 4.7.9).
+- `SegmentationImage`'s `Segment` objects, polygons, patches, regions, colour maps and plots.
+- `AperturePhotometry`'s segmentation masking (roadmap 4.7.9).

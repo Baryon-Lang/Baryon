@@ -1,0 +1,16 @@
+"""Photutils-Baryon's `photutils.segmentation` (roadmap 4.7.9): source segmentation as Photutils
+3.1.1 does it. `detect_threshold` gives a detection threshold image from the sigma-clipped
+background and noise, `detect_sources` labels each connected group of pixels above it, and
+`SegmentationImage` holds the labels and edits them.
+
+```
+from photutils.segmentation import detect_sources, detect_threshold
+
+threshold = detect_threshold(image, 2.0)
+segm = detect_sources(image, threshold, 5)
+```
+"""
+
+from photutils_detect_sources import detect_sources as detect_sources
+from photutils_detect_sources import detect_threshold as detect_threshold
+from photutils_segmimage import SegmentationImage as SegmentationImage

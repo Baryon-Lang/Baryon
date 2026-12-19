@@ -1,0 +1,206 @@
+"""The detection half of `photutils.segmentation` (roadmap 4.7.9): Photutils 3.1.1's
+`detect_threshold` and `detect_sources`, from `segmentation/detect.py`.
+
+`detect_threshold` gives a detection threshold image, the background plus `n_sigma` times the
+noise, measured from the sigma-clipped image unless given. `detect_sources` labels every
+connected group of at least `n_pixels` pixels above the threshold, numbering the groups from 1
+in the order a row-by-row scan first meets them, as SciPy's `label` numbers them.
+
+Photutils warns when a threshold is negative and when nothing is found; Baryon has no warnings,
+so the negative threshold is used as given and nothing found returns None, silently.
+
+Internal to the standard library: `photutils.segmentation` re-exports the public names.
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, isnan, nan
+
+from astrobaryon.stats import SigmaClip
+from astrobaryon_stats_bounds import whole_bounds
+from ndimage_measure import generate_binary_structure, label
+from photutils_calc import nanmean, nanstd
+from photutils_estimators import default_clip
+from photutils_labels import label_stats, relabelled
+from photutils_segmimage import SegmentationImage
+
+
+def _statistics_values(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, sigma_clip: SigmaClip | None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The values Photutils measures the background and noise on. With `sigma_clip`, the
+    finite unmasked pixels left after clipping, in row order: what `AstroPy`'s
+    `sigma_clip(..., masked=False)` returns, the values that survived every pass. That set can
+    be smaller than the values inside the final bounds, which can widen on a later pass, and
+    it is not padded, so NumPy sums it in other pairs than the image. Without, every pixel row
+    by row with NaN for the masked and the non-finite ones. Raises `ValueError` for a mask of
+    another shape."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    if mask is not None:
+        if mask.shape[0] != rows or mask.shape[1] != columns:
+            raise ValueError("mask must have the same shape as the input image")
+    flat: Array[f64, 1] = Array.zeros(rows * columns)
+    count = 0
+    for i in range(rows):
+        for j in range(columns):
+            value = data[i, j]
+            if mask is not None:
+                if mask[i, j]:
+                    value = nan
+            if not isfinite(value):
+                value = nan
+            if sigma_clip is None or not isnan(value):
+                flat[count] = value
+                count += 1
+    if sigma_clip is None:
+        return flat
+    finite: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        finite[k] = flat[k]
+    kept = whole_bounds(finite, sigma_clip._clipping())
+    return kept.values
+
+
+def detect_threshold(
+    data: Array[f64, 2], n_sigma: f64, *, background: f64 | None = None,
+    error: f64 | None = None, mask: Array[bool, 2] | None = None,
+    sigma_clip: SigmaClip | None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The detection threshold image, `background + error * n_sigma`, as Photutils'
+    `detect_threshold`. A background or error not given is the mean or standard deviation of
+    the pixels left after `sigma_clip`, or of every finite unmasked pixel for None. Raises
+    Photutils' `ValueError` for a mask of another shape."""
+    level = 0.0
+    noise = 0.0
+    if background is None or error is None:
+        clipped = _statistics_values(data, mask, sigma_clip)
+        level = nanmean(clipped)
+        noise = nanstd(clipped)
+    if background is not None:
+        level = background
+    if error is not None:
+        noise = error
+    return Array.zeros((data.shape[0], data.shape[1])) + (level + noise * n_sigma)
+
+
+def detect_threshold(
+    data: Array[f64, 2], n_sigma: f64, *, background: f64 | None = None,
+    error: f64 | None = None, mask: Array[bool, 2] | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The detection threshold image with Photutils' default clipper, 3 sigma and at most 10
+    passes, as `detect_threshold(data, n_sigma)`."""
+    return detect_threshold(
+        data, n_sigma, background=background, error=error, mask=mask, sigma_clip=default_clip(),
+    )
+
+
+def detect_threshold(
+    data: Array[f64, 2], n_sigma: f64, *, background: Array[f64, 2], error: Array[f64, 2],
+) -> Raises[Array[f64, 2], ValueError]:
+    """The detection threshold image from a background image and a noise image, such as
+    `Background2D`'s `background` and `background_rms`: `background + error * n_sigma` at each
+    pixel. Raises Photutils' `ValueError` for an image of another shape than `data`."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    if background.shape[0] != rows or background.shape[1] != columns:
+        raise ValueError(
+            "If input background is 2D, then it must have the same shape as the input data."
+        )
+    if error.shape[0] != rows or error.shape[1] != columns:
+        raise ValueError(
+            "If input error is 2D, then it must have the same shape as the input data."
+        )
+    threshold: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            threshold[i, j] = background[i, j] + error[i, j] * n_sigma
+    return threshold
+
+
+def _footprint(connectivity: int) -> Raises[Array[bool, 2], ValueError]:
+    """The neighbours that join pixels into one source: the four edge neighbours for
+    connectivity 4, all eight for 8. Raises Photutils' `ValueError` otherwise."""
+    if connectivity == 4:
+        return generate_binary_structure(2, 1)
+    if connectivity == 8:
+        return generate_binary_structure(2, 2)
+    raise ValueError(f"Invalid connectivity={connectivity}. Options are 4 or 8")
+
+
+def _segments(
+    data: Array[f64, 2], threshold: Array[f64, 2], n_pixels: int, footprint: Array[bool, 2],
+    mask: Array[bool, 2] | None,
+) -> Raises[SegmentationImage | None, ValueError]:
+    """The groups of at least `n_pixels` connected unmasked pixels above `threshold`, numbered
+    from 1 in scan order, or None when there are none. NaN is never above a threshold."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    above: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            masked = False
+            if mask is not None:
+                masked = mask[i, j]
+            above[i, j] = data[i, j] > threshold[i, j] and not masked
+    groups = (Array.zeros((rows, columns), dtype=int), 0)
+    try:
+        groups = label(above, footprint)
+    except RuntimeError:
+        return None
+    labels = groups[0].copy()
+    stats = label_stats(labels)
+    n = len(stats.labels)
+    numbers: Array[int, 1] = Array.zeros(n, dtype=int)
+    kept = 0
+    for k in range(n):
+        if stats.areas[k] >= n_pixels:
+            kept += 1
+            numbers[k] = kept
+    if kept == 0:
+        return None
+    return SegmentationImage(relabelled(labels, stats.labels, numbers))
+
+
+def _checked_mask(data: Array[f64, 2], mask: Array[bool, 2] | None) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` for a mask of another shape or one covering every
+    pixel."""
+    if mask is None:
+        return
+    if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
+        raise ValueError("mask must have the same shape as the input image")
+    for i in range(mask.shape[0]):
+        for j in range(mask.shape[1]):
+            if not mask[i, j]:
+                return
+    message = "mask must not be True for every pixel. There are no unmasked pixels in the image"
+    raise ValueError(message + " to detect sources.")
+
+
+def detect_sources(
+    data: Array[f64, 2], threshold: Array[f64, 2], n_pixels: int, *, connectivity: int = 8,
+    mask: Array[bool, 2] | None = None,
+) -> Raises[SegmentationImage | None, ValueError]:
+    """The sources of `data`, as Photutils' `detect_sources`: each group of at least
+    `n_pixels` connected pixels above the `threshold` image, labelled from 1 in row-by-row scan
+    order. Pixels connect through their 8 neighbours, or their 4 edge neighbours for
+    `connectivity=4`; masked pixels are never part of a source. None when nothing is found.
+    Raises Photutils' `ValueError` for `n_pixels` below 1, a connectivity other than 4 or 8,
+    and a mask of another shape or covering every pixel, and `ValueError` for a threshold image
+    of another shape."""
+    if n_pixels <= 0:
+        raise ValueError(f"n_pixels must be a positive integer, got {n_pixels}")
+    _checked_mask(data, mask)
+    footprint = _footprint(connectivity)
+    if threshold.shape[0] != data.shape[0] or threshold.shape[1] != data.shape[1]:
+        raise ValueError("threshold must have the same shape as the input image")
+    return _segments(data, threshold, n_pixels, footprint, mask)
+
+
+def detect_sources(
+    data: Array[f64, 2], threshold: f64, n_pixels: int, *, connectivity: int = 8,
+    mask: Array[bool, 2] | None = None,
+) -> Raises[SegmentationImage | None, ValueError]:
+    """The sources of `data` above one `threshold` for every pixel."""
+    level = Array.zeros((data.shape[0], data.shape[1])) + threshold
+    return detect_sources(data, level, n_pixels, connectivity=connectivity, mask=mask)
