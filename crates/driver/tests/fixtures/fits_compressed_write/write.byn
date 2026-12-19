@@ -27,89 +27,168 @@ def crc(path: str) -> Raises[str, OSError]:
     return f"{zlib.crc32(data)} {len(data)}"
 
 
-def read(path: str, ext: int) -> Raises[Array[f64, 1], OSError]:
-    """The image of HDU `ext` of `path`, as `f64`s in a row."""
-    image: Array[f64, 2] = fits.getdata(path, ext)
-    return image.copy().reshape((image.shape[0] * image.shape[1],)).copy()
+def read(path: str, ext: int, rank: int) -> Raises[Array[f64, 1], OSError]:
+    """The image of `rank` axes in HDU `ext` of `path`, as `f64`s in a row."""
+    if rank == 1:
+        line: Array[f64, 1] = fits.getdata(path, ext)
+        return line.copy()
+    if rank == 2:
+        image: Array[f64, 2] = fits.getdata(path, ext)
+        return image.copy().reshape((image.size,)).copy()
+    cube: Array[f64, 3] = fits.getdata(path, ext)
+    return cube.copy().reshape((cube.size,)).copy()
 
 
-def write_u8(
-    ext: int, codec: str, tile: tuple[int, int], level: f64, method: int, seed: int
+def write_u8_2(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
 ) -> Raises[None, OSError | ValueError]:
-    """Writes HDU `ext`, an image of `u8`s, to `ours.fits` with these settings."""
+    """Writes HDU `ext`, an image of `u8`s of rank 2, to `ours.fits` with these settings."""
     data: Array[u8, 2] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int] = (sizes[0], sizes[1])
     fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
 
 
-def write_i8(
-    ext: int, codec: str, tile: tuple[int, int], level: f64, method: int, seed: int
+def write_i8_2(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
 ) -> Raises[None, OSError | ValueError]:
-    """Writes HDU `ext`, an image of `i8`s, to `ours.fits` with these settings."""
+    """Writes HDU `ext`, an image of `i8`s of rank 2, to `ours.fits` with these settings."""
     data: Array[i8, 2] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int] = (sizes[0], sizes[1])
     fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
 
 
-def write_i16(
-    ext: int, codec: str, tile: tuple[int, int], level: f64, method: int, seed: int
+def write_i16_2(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
 ) -> Raises[None, OSError | ValueError]:
-    """Writes HDU `ext`, an image of `i16`s, to `ours.fits` with these settings."""
+    """Writes HDU `ext`, an image of `i16`s of rank 2, to `ours.fits` with these settings."""
     data: Array[i16, 2] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int] = (sizes[0], sizes[1])
     fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
 
 
-def write_u16(
-    ext: int, codec: str, tile: tuple[int, int], level: f64, method: int, seed: int
+def write_u16_2(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
 ) -> Raises[None, OSError | ValueError]:
-    """Writes HDU `ext`, an image of `u16`s, to `ours.fits` with these settings."""
+    """Writes HDU `ext`, an image of `u16`s of rank 2, to `ours.fits` with these settings."""
     data: Array[u16, 2] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int] = (sizes[0], sizes[1])
     fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
 
 
-def write_i32(
-    ext: int, codec: str, tile: tuple[int, int], level: f64, method: int, seed: int
+def write_i32_2(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
 ) -> Raises[None, OSError | ValueError]:
-    """Writes HDU `ext`, an image of `i32`s, to `ours.fits` with these settings."""
+    """Writes HDU `ext`, an image of `i32`s of rank 2, to `ours.fits` with these settings."""
     data: Array[i32, 2] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int] = (sizes[0], sizes[1])
     fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
 
 
-def write_u32(
-    ext: int, codec: str, tile: tuple[int, int], level: f64, method: int, seed: int
+def write_u32_2(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
 ) -> Raises[None, OSError | ValueError]:
-    """Writes HDU `ext`, an image of `u32`s, to `ours.fits` with these settings."""
+    """Writes HDU `ext`, an image of `u32`s of rank 2, to `ours.fits` with these settings."""
     data: Array[u32, 2] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int] = (sizes[0], sizes[1])
     fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
 
 
-def write_i64(
-    ext: int, codec: str, tile: tuple[int, int], level: f64, method: int, seed: int
+def write_i64_2(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
 ) -> Raises[None, OSError | ValueError]:
-    """Writes HDU `ext`, an image of `i64`s, to `ours.fits` with these settings."""
+    """Writes HDU `ext`, an image of `i64`s of rank 2, to `ours.fits` with these settings."""
     data: Array[i64, 2] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int] = (sizes[0], sizes[1])
     fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
 
 
-def write_u64(
-    ext: int, codec: str, tile: tuple[int, int], level: f64, method: int, seed: int
+def write_u64_2(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
 ) -> Raises[None, OSError | ValueError]:
-    """Writes HDU `ext`, an image of `u64`s, to `ours.fits` with these settings."""
+    """Writes HDU `ext`, an image of `u64`s of rank 2, to `ours.fits` with these settings."""
     data: Array[u64, 2] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int] = (sizes[0], sizes[1])
     fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
 
 
-def write_f32(
-    ext: int, codec: str, tile: tuple[int, int], level: f64, method: int, seed: int
+def write_f32_2(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
 ) -> Raises[None, OSError | ValueError]:
-    """Writes HDU `ext`, an image of `f32`s, to `ours.fits` with these settings."""
+    """Writes HDU `ext`, an image of `f32`s of rank 2, to `ours.fits` with these settings."""
     data: Array[f32, 2] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int] = (sizes[0], sizes[1])
     fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
 
 
-def write_f64(
-    ext: int, codec: str, tile: tuple[int, int], level: f64, method: int, seed: int
+def write_f64_2(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
 ) -> Raises[None, OSError | ValueError]:
-    """Writes HDU `ext`, an image of `f64`s, to `ours.fits` with these settings."""
+    """Writes HDU `ext`, an image of `f64`s of rank 2, to `ours.fits` with these settings."""
     data: Array[f64, 2] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int] = (sizes[0], sizes[1])
+    fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
+
+
+def write_i16_1(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
+) -> Raises[None, OSError | ValueError]:
+    """Writes HDU `ext`, an image of `i16`s of rank 1, to `ours.fits` with these settings."""
+    data: Array[i16, 1] = fits.getdata("images.fits", ext)
+    tile: tuple[int] = (sizes[0],)
+    fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
+
+
+def write_u16_1(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
+) -> Raises[None, OSError | ValueError]:
+    """Writes HDU `ext`, an image of `u16`s of rank 1, to `ours.fits` with these settings."""
+    data: Array[u16, 1] = fits.getdata("images.fits", ext)
+    tile: tuple[int] = (sizes[0],)
+    fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
+
+
+def write_f32_1(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
+) -> Raises[None, OSError | ValueError]:
+    """Writes HDU `ext`, an image of `f32`s of rank 1, to `ours.fits` with these settings."""
+    data: Array[f32, 1] = fits.getdata("images.fits", ext)
+    tile: tuple[int] = (sizes[0],)
+    fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
+
+
+def write_i32_3(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
+) -> Raises[None, OSError | ValueError]:
+    """Writes HDU `ext`, an image of `i32`s of rank 3, to `ours.fits` with these settings."""
+    data: Array[i32, 3] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int, int] = (sizes[0], sizes[1], sizes[2])
+    fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
+
+
+def write_u8_3(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
+) -> Raises[None, OSError | ValueError]:
+    """Writes HDU `ext`, an image of `u8`s of rank 3, to `ours.fits` with these settings."""
+    data: Array[u8, 3] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int, int] = (sizes[0], sizes[1], sizes[2])
+    fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
+
+
+def write_i64_3(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
+) -> Raises[None, OSError | ValueError]:
+    """Writes HDU `ext`, an image of `i64`s of rank 3, to `ours.fits` with these settings."""
+    data: Array[i64, 3] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int, int] = (sizes[0], sizes[1], sizes[2])
+    fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
+
+
+def write_f64_3(
+    ext: int, codec: str, sizes: list[int], level: f64, method: int, seed: int
+) -> Raises[None, OSError | ValueError]:
+    """Writes HDU `ext`, an image of `f64`s of rank 3, to `ours.fits` with these settings."""
+    data: Array[f64, 3] = fits.getdata("images.fits", ext)
+    tile: tuple[int, int, int] = (sizes[0], sizes[1], sizes[2])
     fits.CompImageHDU(data, codec, tile, level, method, seed).writeto("ours.fits", True)
 
 
@@ -119,46 +198,65 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
             parts = line.rstrip("\n").split(" ")
             name = parts[0].copy()
             ext = int(parts[1])
-            kind = parts[2].copy()
-            codec = parts[3].copy()
-            tile = (int(parts[4]), int(parts[5]))
+            kind = parts[2] + ":" + parts[3]
+            rank = int(parts[3])
+            codec = parts[4].copy()
+            sizes: list[int] = []
+            for size in parts[5].split(","):
+                sizes.append(int(size))
             level = float(parts[6])
             method = int(parts[7])
             seed = int(parts[8])
-            if kind == "u8":
-                write_u8(ext, codec, tile, level, method, seed)
-            elif kind == "i8":
-                write_i8(ext, codec, tile, level, method, seed)
-            elif kind == "i16":
-                write_i16(ext, codec, tile, level, method, seed)
-            elif kind == "u16":
-                write_u16(ext, codec, tile, level, method, seed)
-            elif kind == "i32":
-                write_i32(ext, codec, tile, level, method, seed)
-            elif kind == "u32":
-                write_u32(ext, codec, tile, level, method, seed)
-            elif kind == "i64":
-                write_i64(ext, codec, tile, level, method, seed)
-            elif kind == "u64":
-                write_u64(ext, codec, tile, level, method, seed)
-            elif kind == "f32":
-                write_f32(ext, codec, tile, level, method, seed)
-            elif kind == "f64":
-                write_f64(ext, codec, tile, level, method, seed)
+            if kind == "u8:2":
+                write_u8_2(ext, codec, sizes, level, method, seed)
+            elif kind == "i8:2":
+                write_i8_2(ext, codec, sizes, level, method, seed)
+            elif kind == "i16:2":
+                write_i16_2(ext, codec, sizes, level, method, seed)
+            elif kind == "u16:2":
+                write_u16_2(ext, codec, sizes, level, method, seed)
+            elif kind == "i32:2":
+                write_i32_2(ext, codec, sizes, level, method, seed)
+            elif kind == "u32:2":
+                write_u32_2(ext, codec, sizes, level, method, seed)
+            elif kind == "i64:2":
+                write_i64_2(ext, codec, sizes, level, method, seed)
+            elif kind == "u64:2":
+                write_u64_2(ext, codec, sizes, level, method, seed)
+            elif kind == "f32:2":
+                write_f32_2(ext, codec, sizes, level, method, seed)
+            elif kind == "f64:2":
+                write_f64_2(ext, codec, sizes, level, method, seed)
+            elif kind == "i16:1":
+                write_i16_1(ext, codec, sizes, level, method, seed)
+            elif kind == "u16:1":
+                write_u16_1(ext, codec, sizes, level, method, seed)
+            elif kind == "f32:1":
+                write_f32_1(ext, codec, sizes, level, method, seed)
+            elif kind == "i32:3":
+                write_i32_3(ext, codec, sizes, level, method, seed)
+            elif kind == "u8:3":
+                write_u8_3(ext, codec, sizes, level, method, seed)
+            elif kind == "i64:3":
+                write_i64_3(ext, codec, sizes, level, method, seed)
+            elif kind == "f64:3":
+                write_f64_3(ext, codec, sizes, level, method, seed)
             check = parts[9].copy()
             good = True
             if check == "crc":
                 good = crc("ours.fits") == f"{parts[10]} {parts[11]}"
             elif check == "exact":
-                good = same(read("ours.fits", 1), read("images.fits", ext), 0.0)
+                good = same(read("ours.fits", 1, rank), read("images.fits", ext, rank), 0.0)
             elif check == "within":
-                good = same(read("ours.fits", 1), read("images.fits", ext), float(parts[10]))
+                bound = float(parts[10])
+                good = same(read("ours.fits", 1, rank), read("images.fits", ext, rank), bound)
             else:
                 header = fits.getheader("ours.fits", 1)
                 dither: int = header["ZDITHER0"]
-                good = dither == int(parts[10])
                 bound = float(parts[11])
-                good = good and same(read("ours.fits", 1), read("images.fits", ext), bound)
+                good = dither == int(parts[10])
+                written = read("ours.fits", 1, rank)
+                good = good and same(written, read("images.fits", ext, rank), bound)
             if not good:
                 print(name, "differs")
     print("done")

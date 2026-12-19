@@ -38,14 +38,27 @@ def _codecs() -> list[str]:
 
 
 class Pixels(Struct):
-    """An image as a compressed HDU stores it: whole numbers or floats, a row at a time."""
+    """An image as a compressed HDU stores it: whole numbers or floats, a row at a time, each
+    image taken as planes of rows of columns, one plane or one row when it has fewer axes."""
 
     wholes: Array[i64, 1]  # the stored whole numbers, `BZERO` taken off; empty for floats
     floats: Array[f64, 1]  # the floats, each exactly as the image held it; empty for numbers
     zero: str  # the `BZERO` card's value, or "" for none
-    rows: int  # the image's rows, `ZNAXIS2`
+    planes: int  # the image's planes, `ZNAXIS3`, 1 for an image of one or two dimensions
+    rows: int  # the image's rows, `ZNAXIS2`, 1 for an image of one dimension
     columns: int  # the image's columns, `ZNAXIS1`
+    rank: int  # the image's dimensions, 1, 2 or 3
     bitpix: int  # the stored type's `BITPIX`: 8, 16, 32 or 64, or -32 or -64 for floats
+
+
+class Settings(Struct):
+    """How to compress an image, as AstroPy's `CompImageHDU` takes it."""
+
+    codec: str  # the codec, `ZCMPTYPE`
+    level: f64  # floats' steps per noise, a step when negative, or 0 for whole floats
+    tile: tuple[int, int, int]  # the tiles' planes, rows and columns
+    method: int  # -1 rounds; 1 and 2 dither
+    seed: int  # the dither's seed, 0 for the clock, -1 for the first tile's bytes
 
 
 class Coded(Struct):
@@ -94,7 +107,7 @@ def _gzipped(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
     return gzip.compress(data, 9, int(time()))
 
 
-def _seed(pixels: Pixels, tile: tuple[int, int], dither_seed: int) -> Raises[int, ValueError]:
+def _seed(pixels: Pixels, tile: tuple[int, int, int], dither_seed: int) -> Raises[int, ValueError]:
     """The `ZDITHER0` AstroPy picks for `dither_seed`: the seed itself from 1 to 10,000; for 0,
     the clock's seconds; for -1, the sum of the first tile's bytes; each of the last two taken
     modulo 10,000, plus 1. Raises AstroPy's `ValueError` for any other seed."""
@@ -107,7 +120,7 @@ def _seed(pixels: Pixels, tile: tuple[int, int], dither_seed: int) -> Raises[int
         return dither_seed
     if dither_seed == 0:
         return int(time()) % 10000 + 1
-    first = _cut_floats(pixels, 0, 0, tile)
+    first = _cut_floats(pixels, (0, 0, 0), tile)
     data = _big_floats(first, -pixels.bitpix // 8)
     total = 0
     for index in range(len(data)):
@@ -115,28 +128,49 @@ def _seed(pixels: Pixels, tile: tuple[int, int], dither_seed: int) -> Raises[int
     return total % 10000 + 1
 
 
-def _cut(pixels: Pixels, top: int, left: int, tile: tuple[int, int]) -> Array[i64, 1]:
-    """The whole numbers of the tile whose first pixel is row `top`, column `left`."""
-    bottom = min(top + tile[0], pixels.rows)
-    right = min(left + tile[1], pixels.columns)
-    width = right - left
-    out = Array.fill(((bottom - top) * width,), i64(0))
-    for row in range(top, bottom):
-        start = row * pixels.columns + left
-        out[(row - top) * width : (row - top + 1) * width] = pixels.wholes[start : start + width]
+def _cut(pixels: Pixels, corner: tuple[int, int, int], tile: tuple[int, int, int]) -> Array[i64, 1]:
+    """The whole numbers of the tile whose first pixel is at `corner`, `(plane, row, column)`."""
+    front, top, left = corner
+    back = min(front + tile[0], pixels.planes)
+    bottom = min(top + tile[1], pixels.rows)
+    width = min(left + tile[2], pixels.columns) - left
+    out = Array.fill(((back - front) * (bottom - top) * width,), i64(0))
+    at = 0
+    for plane in range(front, back):
+        for row in range(top, bottom):
+            start = (plane * pixels.rows + row) * pixels.columns + left
+            out[at : at + width] = pixels.wholes[start : start + width]
+            at += width
     return out
 
 
-def _cut_floats(pixels: Pixels, top: int, left: int, tile: tuple[int, int]) -> Array[f64, 1]:
-    """The floats of the tile whose first pixel is row `top`, column `left`."""
-    bottom = min(top + tile[0], pixels.rows)
-    right = min(left + tile[1], pixels.columns)
-    width = right - left
-    out = Array.zeros((bottom - top) * width)
-    for row in range(top, bottom):
-        start = row * pixels.columns + left
-        out[(row - top) * width : (row - top + 1) * width] = pixels.floats[start : start + width]
+def _cut_floats(
+    pixels: Pixels, corner: tuple[int, int, int], tile: tuple[int, int, int]
+) -> Array[f64, 1]:
+    """The floats of the tile whose first pixel is at `corner`, `(plane, row, column)`."""
+    front, top, left = corner
+    back = min(front + tile[0], pixels.planes)
+    bottom = min(top + tile[1], pixels.rows)
+    width = min(left + tile[2], pixels.columns) - left
+    out = Array.zeros((back - front) * (bottom - top) * width)
+    at = 0
+    for plane in range(front, back):
+        for row in range(top, bottom):
+            start = (plane * pixels.rows + row) * pixels.columns + left
+            out[at : at + width] = pixels.floats[start : start + width]
+            at += width
     return out
+
+
+def _corners(pixels: Pixels, tile: tuple[int, int, int]) -> list[tuple[int, int, int]]:
+    """The first pixel of each tile, `(plane, row, column)`, in the table's order: columns
+    fastest, then rows, then planes."""
+    corners: list[tuple[int, int, int]] = []
+    for front in range(0, pixels.planes, tile[0]):
+        for top in range(0, pixels.rows, tile[1]):
+            for left in range(0, pixels.columns, tile[2]):
+                corners.append((front, top, left))
+    return corners
 
 
 def _coded(
@@ -183,7 +217,7 @@ def _narrowed(pixels: Pixels, codec: str) -> Raises[tuple[Array[i64, 1], str], V
 
 
 def _checked(
-    pixels: Pixels, codec: str, tile: tuple[int, int], level: f64, method: int
+    pixels: Pixels, codec: str, tile: tuple[int, int, int], level: f64, method: int
 ) -> Raises[None, ValueError]:
     """Raises `ValueError` for what AstroPy refuses or writes wrongly: a codec it does not know,
     `HCOMPRESS_1`, which is not written yet, a tile that is not positive, a dither method other
@@ -193,9 +227,9 @@ def _checked(
         message = "Unknown compression type provided (supported are 'NOCOMPRESS', 'RICE_1', "
         raise ValueError(message + "'GZIP_1', 'GZIP_2', 'PLIO_1', 'HCOMPRESS_1')")
     if codec == "HCOMPRESS_1":
-        raise ValueError("HCOMPRESS_1 tiles are not written yet (roadmap 4.2.5.3)")
-    if tile[0] < 1 or tile[1] < 1:
-        raise ValueError(f"tile_shape must be positive, not {tile}")
+        raise ValueError("HCOMPRESS_1 tiles are not written yet (roadmap 4.2.5.4)")
+    if tile[0] < 1 or tile[1] < 1 or tile[2] < 1:
+        raise ValueError("tile_shape must be positive")
     if method != -1 and method != 1 and method != 2:
         raise ValueError(f"quantize_method must be -1, 1 or 2, not {method}")
     if codec == "PLIO_1" and pixels.zero != "" and pixels.bitpix > 8:
@@ -207,7 +241,12 @@ def _checked(
 
 
 def _compressed(
-    pixels: Pixels, codec: str, tile: tuple[int, int], level: f64, method: int, dither_seed: int
+    pixels: Pixels,
+    codec: str,
+    tile: tuple[int, int, int],
+    level: f64,
+    method: int,
+    dither_seed: int,
 ) -> Raises[Coded, OSError | ValueError]:
     """Every tile of `pixels` compressed by `codec`, in the table's order."""
     _checked(pixels, codec, tile, level, method)
@@ -223,43 +262,44 @@ def _compressed(
     if floats and method != -1:
         seed = _seed(pixels, tile, dither_seed)
     bytepix = 1 if bitpix == 8 else 2 if bitpix == 16 else 4
-    narrowed = Pixels(wholes, Array.zeros(0), "", pixels.rows, pixels.columns, bitpix)
+    narrowed = Pixels(
+        wholes, Array.zeros(0), "", pixels.planes, pixels.rows, pixels.columns, pixels.rank, bitpix
+    )
     coded = Coded([], [], [], [], bitpix, seed, False, zero)
     randoms = random_values()
     row = 0
-    for top in range(0, pixels.rows, tile[0]):
-        for left in range(0, pixels.columns, tile[1]):
-            if not floats:
-                numbers = _cut(narrowed, top, left, tile)
-                coded.tiles.append(_coded(numbers, bitpix // 8, codec, bytepix))
-                coded.fallback.append(False)
+    for corner in _corners(pixels, tile):
+        if not floats:
+            numbers = _cut(narrowed, corner, tile)
+            coded.tiles.append(_coded(numbers, bitpix // 8, codec, bytepix))
+            coded.fallback.append(False)
+            coded.scales.append(0.0)
+            coded.zeros.append(0.0)
+        else:
+            values = _cut_floats(pixels, corner, tile)
+            done = False
+            if quantize:
+                wholes_tile, scale, offset, done, blanked = quantized(
+                    values, min(tile[2], pixels.columns - corner[2]), level, method, row + seed,
+                    randoms,
+                )
+                if done:
+                    coded.tiles.append(_coded(wholes_tile, 4, codec, 4))
+                    coded.scales.append(scale)
+                    coded.zeros.append(offset)
+                    coded.blanked = coded.blanked or blanked
+            if not done:
+                data = _big_floats(values, -bitpix // 8)
+                if codec == "NOCOMPRESS" and not quantize:
+                    coded.tiles.append(data)
+                elif codec == "GZIP_2" and not quantize:
+                    coded.tiles.append(_gzipped(_shuffled(data, -bitpix // 8)))
+                else:
+                    coded.tiles.append(_gzipped(data))
                 coded.scales.append(0.0)
                 coded.zeros.append(0.0)
-            else:
-                values = _cut_floats(pixels, top, left, tile)
-                done = False
-                if quantize:
-                    wholes_tile, scale, offset, done, blanked = quantized(
-                        values, min(tile[1], pixels.columns - left), level, method, row + seed,
-                        randoms,
-                    )
-                    if done:
-                        coded.tiles.append(_coded(wholes_tile, 4, codec, 4))
-                        coded.scales.append(scale)
-                        coded.zeros.append(offset)
-                        coded.blanked = coded.blanked or blanked
-                if not done:
-                    data = _big_floats(values, -bitpix // 8)
-                    if codec == "NOCOMPRESS" and not quantize:
-                        coded.tiles.append(data)
-                    elif codec == "GZIP_2" and not quantize:
-                        coded.tiles.append(_gzipped(_shuffled(data, -bitpix // 8)))
-                    else:
-                        coded.tiles.append(_gzipped(data))
-                    coded.scales.append(0.0)
-                    coded.zeros.append(0.0)
-                coded.fallback.append(not done and quantize)
-            row += 1
+            coded.fallback.append(not done and quantize)
+        row += 1
     return coded
 
 
@@ -269,7 +309,7 @@ def _form(element: str, largest: int) -> str:
 
 
 def _cards(
-    coded: Coded, pixels: Pixels, codec: str, tile: tuple[int, int], level: f64, method: int
+    coded: Coded, pixels: Pixels, codec: str, tile: tuple[int, int, int], level: f64, method: int
 ) -> list[str]:
     """The compressed HDU's header cards, AstroPy's, in AstroPy's order."""
     quantize = pixels.bitpix < 0 and level != 0.0
@@ -306,13 +346,16 @@ def _cards(
     cards.append(fits_card("ZIMAGE", f"{'T':>20}", "extension contains compressed image"))
     cards.append(fits_card("ZTENSION", fits_text("IMAGE"), "Image extension"))
     cards.append(fits_card("ZBITPIX", fits_whole(coded.bitpix), "array data type"))
-    cards.append(fits_card("ZNAXIS", fits_whole(2), "number of array dimensions"))
-    cards.append(fits_card("ZNAXIS1", fits_whole(pixels.columns), ""))
-    cards.append(fits_card("ZNAXIS2", fits_whole(pixels.rows), ""))
+    cards.append(fits_card("ZNAXIS", fits_whole(pixels.rank), "number of array dimensions"))
+    axes = [pixels.columns, pixels.rows, pixels.planes]
+    for axis in range(pixels.rank):
+        cards.append(fits_card(f"ZNAXIS{axis + 1}", fits_whole(axes[axis]), ""))
     cards.append(fits_card("ZPCOUNT", fits_whole(0), "number of parameters"))
     cards.append(fits_card("ZGCOUNT", fits_whole(1), "number of groups"))
-    cards.append(fits_card("ZTILE1", fits_whole(tile[1]), "size of tiles to be compressed"))
-    cards.append(fits_card("ZTILE2", fits_whole(tile[0]), "size of tiles to be compressed"))
+    sizes = [tile[2], tile[1], tile[0]]
+    for axis in range(pixels.rank):
+        comment = "size of tiles to be compressed"
+        cards.append(fits_card(f"ZTILE{axis + 1}", fits_whole(sizes[axis]), comment))
     cards.append(fits_card("ZCMPTYPE", fits_text(codec), "compression algorithm"))
     setting = 1
     if codec == "RICE_1":
@@ -347,19 +390,10 @@ def _put(out: InOut[Array[u8, 1]], at: int, data: Array[u8, 1]):
 
 
 def fits_tiles_write(
-    path: str,
-    pixels: Pixels,
-    codec: str,
-    tile: tuple[int, int],
-    level: f64,
-    method: int,
-    dither_seed: int,
-    overwrite: bool,
+    path: str, pixels: Pixels, settings: Settings, overwrite: bool
 ) -> Raises[None, OSError | ValueError]:
-    """Writes the FITS file `path`: an empty primary HDU, then `pixels` tile-compressed by
-    `codec` in tiles of `tile`, `(rows, columns)`, floats quantized at `level` with the dither
-    `method` and seed `dither_seed`, each as AstroPy's `CompImageHDU` takes them. A file that is
-    there already is replaced when `overwrite`.
+    """Writes the FITS file `path`: an empty primary HDU, then `pixels` tile-compressed as
+    `settings` say. A file that is there already is replaced when `overwrite`.
 
     Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false,
     and as the operating system does when it cannot be written; `ValueError` as `_checked`,
@@ -369,7 +403,11 @@ def fits_tiles_write(
         message = f"File {path} already exists. If you mean to replace it then use the "
         message = message + 'argument "overwrite=True".'
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
-    coded = _compressed(pixels, codec, tile, level, method, dither_seed)
+    codec = settings.codec.copy()
+    tile = settings.tile
+    level = settings.level
+    method = settings.method
+    coded = _compressed(pixels, codec, tile, level, method, settings.seed)
     quantize = pixels.bitpix < 0 and level != 0.0
     primary = [
         fits_card("SIMPLE", f"{'T':>20}", "conforms to FITS standard"),

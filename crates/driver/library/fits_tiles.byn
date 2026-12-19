@@ -150,7 +150,7 @@ def _decoded(
     if codec == "PLIO_1":
         return (plio_decoded(coded, count, path), nothing, False)
     if codec == "HCOMPRESS_1":
-        raise damaged(path, "HCOMPRESS_1 tiles are not read yet (roadmap 4.2.5.3)")
+        raise damaged(path, "HCOMPRESS_1 tiles are not read yet (roadmap 4.2.5.4)")
     raw = coded.copy() if codec == "NOCOMPRESS" else gzip.decompress(coded)
     if codec == "GZIP_2":
         raw = _unshuffled(raw, count)
