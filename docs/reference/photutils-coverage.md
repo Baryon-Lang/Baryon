@@ -190,11 +190,11 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `CurveOfGrowth` | Not yet built | 4.7.14 |
-| `EllipticalCurveOfGrowth` | Not yet built | 4.7.14 |
-| `EnsquaredCurveOfGrowth` | Not yet built | 4.7.14 |
-| `ProfileBase` | Not yet built | 4.7.14 |
-| `RadialProfile` | Not yet built | 4.7.14 |
+| `CurveOfGrowth` | Mapped | [`CurveOfGrowth`](photutils-profiles.md#the-curves-of-growth); sizes and values read as arrays; sizes from an enclosed flux to 1e-12 relative; no `apertures` |
+| `EllipticalCurveOfGrowth` | Mapped | [`EllipticalCurveOfGrowth`](photutils-profiles.md#the-curves-of-growth); `theta` in radians; as `CurveOfGrowth` |
+| `EnsquaredCurveOfGrowth` | Mapped | [`EnsquaredCurveOfGrowth`](photutils-profiles.md#the-curves-of-growth); as `CurveOfGrowth` |
+| `ProfileBase` | Not provided | Each profile class holds its own fields and methods; Baryon has no abstract base classes |
+| `RadialProfile` | Mapped | [`RadialProfile`](photutils-profiles.md#radialprofile); no `apertures`; the Gaussian and Moffat fits are not yet built: 4.7.14, waiting for the fitters of 4.2.7.1 |
 
 ## `photutils.psf`
 

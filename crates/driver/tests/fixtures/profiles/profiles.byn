@@ -1,0 +1,269 @@
+"""Checks Photutils-Baryon's `RadialProfile`, `CurveOfGrowth`, `EllipticalCurveOfGrowth` and
+`EnsquaredCurveOfGrowth` against the results Photutils 3.1.1 recorded in `profiles.txt` (see
+`record.py`): every value to the bit, NaN matching NaN, except a size found from an enclosed
+flux, to 1e-12 relative. Prints `done`, or each case that differs."""
+
+from math import isnan
+
+from photutils.profiles import (
+    CurveOfGrowth,
+    EllipticalCurveOfGrowth,
+    EnsquaredCurveOfGrowth,
+    RadialProfile,
+)
+
+
+class Reader(Struct):
+    """The words of one case and where reading has reached."""
+
+    words: list[str]  # the case's words
+    at: int  # the next word to read
+
+    def number(self: InOut[Self]) -> Raises[f64, ValueError]:
+        """The next word as a float."""
+        self.at += 1
+        return float(self.words[self.at - 1])
+
+    def whole(self: InOut[Self]) -> Raises[int, ValueError]:
+        """The next word as a whole number."""
+        self.at += 1
+        return int(self.words[self.at - 1])
+
+    def word(self: InOut[Self]) -> str:
+        """The next word."""
+        self.at += 1
+        return self.words[self.at - 1].copy()
+
+    def floats(self: InOut[Self], count: int) -> Raises[Array[f64, 1], ValueError]:
+        """The next `count` words as floats."""
+        found: Array[f64, 1] = Array.zeros(count)
+        for k in range(count):
+            found[k] = self.number()
+        return found
+
+    def image(self: InOut[Self], rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+        """The next `rows * columns` words as an image, in row order."""
+        found: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                found[i, j] = self.number()
+        return found
+
+    def mask(
+        self: InOut[Self], rows: int, columns: int,
+    ) -> Raises[Array[bool, 2] | None, ValueError]:
+        """The next mask, or None for the word `None`."""
+        if self.words[self.at] == "None":
+            self.at += 1
+            return None
+        found: Array[bool, 2] = Array.zeros((rows, columns), bool)
+        for i in range(rows):
+            for j in range(columns):
+                found[i, j] = self.whole() == 1
+        return found
+
+
+def _same(got: f64, want: f64) -> bool:
+    """Whether `got` is `want` to the bit, NaN matching NaN."""
+    if isnan(want):
+        return isnan(got)
+    return got == want
+
+
+def _close(got: f64, want: f64) -> bool:
+    """Whether `got` is `want` to 1e-12 relative, NaN matching NaN: a size found as a root,
+    which SciPy finds through LAPACK."""
+    if isnan(want):
+        return isnan(got)
+    return abs(got - want) <= 1e-12 * abs(want)
+
+
+def _matches(got: Array[f64, 1], want: Array[f64, 1]) -> bool:
+    """Whether `got` is `want`, value for value."""
+    if got.shape[0] != want.shape[0]:
+        return False
+    for k in range(got.shape[0]):
+        if not _same(got[k], want[k]):
+            return False
+    return True
+
+
+def _near(got: Array[f64, 1], want: Array[f64, 1]) -> bool:
+    """Whether `got` is `want` to 1e-12 relative, value for value."""
+    if got.shape[0] != want.shape[0]:
+        return False
+    for k in range(got.shape[0]):
+        if not _close(got[k], want[k]):
+            return False
+    return True
+
+
+class Inputs(Struct):
+    """One case's inputs."""
+
+    data: Array[f64, 2]  # the image
+    error: Array[f64, 2] | None  # its error, or None
+    mask: Array[bool, 2] | None  # its mask, or None
+    x: f64  # the centre's x
+    y: f64  # the centre's y
+    method: str  # the mask method
+    subpixels: int  # samples a side
+    sizes: Array[f64, 1]  # the radii or half sides
+    ratio: f64  # an ellipse's axis ratio
+    theta: f64  # an ellipse's angle
+    norm: str  # how to normalize, or `none`
+
+
+def _inputs(reader: InOut[Reader], ellipse: bool) -> Raises[Inputs, ValueError]:
+    """Reads one case's inputs."""
+    rows = reader.whole()
+    columns = reader.whole()
+    data = reader.image(rows, columns)
+    error: Array[f64, 2] | None = None
+    if reader.words[reader.at] == "None":
+        reader.at += 1
+    else:
+        error = reader.image(rows, columns)
+    mask = reader.mask(rows, columns)
+    x = reader.number()
+    y = reader.number()
+    method = reader.word()
+    subpixels = reader.whole()
+    count = reader.whole()
+    sizes = reader.floats(count)
+    ratio = 1.0
+    theta = 0.0
+    if ellipse:
+        ratio = reader.number()
+        theta = reader.number()
+    norm = reader.word()
+    return Inputs(
+        data=data, error=error, mask=mask, x=x, y=y, method=method, subpixels=subpixels,
+        sizes=sizes, ratio=ratio, theta=theta, norm=norm,
+    )
+
+
+def _errors(reader: InOut[Reader], count: int) -> Raises[Array[f64, 1], ValueError]:
+    """The next profile error: `count` floats, or none for the word `empty`."""
+    if reader.words[reader.at] == "empty":
+        reader.at += 1
+        return Array.zeros(0)
+    return reader.floats(count)
+
+
+def _radial(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """Checks one `RadialProfile` case."""
+    given = _inputs(reader, False)
+    reader.at += 1
+    rp = RadialProfile(
+        given.data, (given.x, given.y), given.sizes, error=given.error, mask=given.mask,
+        method=given.method, subpixels=given.subpixels,
+    )
+    if given.norm != "none":
+        rp.normalize(given.norm)
+    count = given.sizes.shape[0] - 1
+    good = _same(rp.normalization_value, reader.number())
+    good = _matches(rp.radius, reader.floats(count)) and good
+    good = _matches(rp.area, reader.floats(count)) and good
+    good = _matches(rp.profile, reader.floats(count)) and good
+    good = _matches(rp.profile_error, _errors(reader, count)) and good
+    pixels = reader.whole()
+    good = _matches(rp.data_radius, reader.floats(pixels)) and good
+    return _matches(rp.data_profile, reader.floats(pixels)) and good
+
+
+def _growth(reader: InOut[Reader], kind: str) -> Raises[bool, ValueError]:
+    """Checks one curve-of-growth case."""
+    given = _inputs(reader, kind == "ellipse")
+    at = reader.floats(reader.whole())
+    ee = reader.floats(reader.whole())
+    reader.at += 1
+    center = (given.x, given.y)
+    count = given.sizes.shape[0]
+    normalization = 0.0
+    area: Array[f64, 1] = Array.zeros(0)
+    profile: Array[f64, 1] = Array.zeros(0)
+    error: Array[f64, 1] = Array.zeros(0)
+    ee_at: Array[f64, 1] = Array.zeros(0)
+    size_at: Array[f64, 1] = Array.zeros(0)
+    failed = False
+    if kind == "circle":
+        cog = CurveOfGrowth(
+            given.data, center, given.sizes, error=given.error, mask=given.mask,
+            method=given.method, subpixels=given.subpixels,
+        )
+        if given.norm != "none":
+            cog.normalize(given.norm)
+        normalization = cog.normalization_value
+        area = cog.area.copy()
+        profile = cog.profile
+        error = cog.profile_error
+        try:
+            ee_at = cog.calc_ee_at_radius(at)
+            size_at = cog.calc_radius_at_ee(ee)
+        except ValueError:
+            failed = True
+    elif kind == "square":
+        square = EnsquaredCurveOfGrowth(
+            given.data, center, given.sizes, error=given.error, mask=given.mask,
+            method=given.method, subpixels=given.subpixels,
+        )
+        if given.norm != "none":
+            square.normalize(given.norm)
+        normalization = square.normalization_value
+        area = square.area.copy()
+        profile = square.profile
+        error = square.profile_error
+        try:
+            ee_at = square.calc_ee_at_half_size(at)
+            size_at = square.calc_half_size_at_ee(ee)
+        except ValueError:
+            failed = True
+    else:
+        ellipse = EllipticalCurveOfGrowth(
+            given.data, center, given.sizes, given.ratio, theta=given.theta, error=given.error,
+            mask=given.mask, method=given.method, subpixels=given.subpixels,
+        )
+        if given.norm != "none":
+            ellipse.normalize(given.norm)
+        normalization = ellipse.normalization_value
+        area = ellipse.area.copy()
+        profile = ellipse.profile
+        error = ellipse.profile_error
+        try:
+            ee_at = ellipse.calc_ee_at_radius(at)
+            size_at = ellipse.calc_radius_at_ee(ee)
+        except ValueError:
+            failed = True
+    good = _same(normalization, reader.number())
+    good = _matches(area, reader.floats(count)) and good
+    good = _matches(profile, reader.floats(count)) and good
+    good = _matches(error, _errors(reader, count)) and good
+    if reader.words[reader.at] == "error":
+        return failed and good
+    good = _matches(ee_at, reader.floats(at.shape[0])) and good
+    return _near(size_at, reader.floats(ee.shape[0])) and good and not failed
+
+
+def _checked(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """Checks one case of any kind."""
+    kind = reader.word()
+    if kind == "radial":
+        return _radial(reader)
+    return _growth(reader, kind)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wrong = 0
+    cases = 0
+    with open("profiles.txt") as file:
+        for line in file:
+            reader = Reader(words=line.strip().split(" "), at=0)
+            cases += 1
+            if not _checked(reader):
+                print(f"case {cases - 1} ({reader.words[0]}) differs")
+                wrong += 1
+    if cases != 140:
+        print(f"{cases} cases, want 140")
+    elif wrong == 0:
+        print("done")
