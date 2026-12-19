@@ -1,0 +1,42 @@
+"""The errors of `Segment` and the outlines, each Photutils' message where Photutils has one,
+and an outline's area and bounds."""
+
+from photutils.segmentation import SegmentationImage
+
+
+def _image() -> Raises[SegmentationImage, ValueError]:
+    """Two labels, one in two pieces."""
+    labels: Array[int, 2] = Array.zeros((3, 4), dtype=int)
+    labels[0, 0] = 1
+    labels[2, 3] = 1
+    labels[1, 1] = 2
+    return SegmentationImage(labels)
+
+
+def main() -> None:
+    try:
+        segm = _image()
+        segment = segm.get_segment(1)
+        print(segment.polygon.n_pieces, segment.polygon.area, segment.polygon.bounds)
+        try:
+            segment.make_cutout(Array.zeros((2, 2)))
+        except ValueError as error:
+            print(error.message)
+        try:
+            segm.get_segment(7)
+        except ValueError as error:
+            print(error.message)
+        try:
+            segm.get_polygons([2, 5, 9])
+        except ValueError as error:
+            print(error.message)
+        try:
+            segment.polygon.exterior(2)
+        except ValueError as error:
+            print(error.message)
+        try:
+            segment.polygon.interiors(-1)
+        except ValueError as error:
+            print(error.message)
+    except ValueError as error:
+        print(f"unexpected: {error}")

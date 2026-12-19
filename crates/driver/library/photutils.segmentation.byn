@@ -2,8 +2,8 @@
 3.1.1 does it. `detect_threshold` gives a detection threshold image from the sigma-clipped
 background and noise, `detect_sources` labels each connected group of pixels above it,
 `deblend_sources` splits sources that overlap, `SegmentationImage` holds the labels and edits
-them, `SourceFinder` detects and deblends in one call, and `make_2dgaussian_kernel` gives a
-kernel to smooth the image with before detecting.
+them and gives each label's `Segment` and `Outline`, `SourceFinder` detects and deblends in one
+call, and `make_2dgaussian_kernel` gives a kernel to smooth the image with before detecting.
 
 ```
 from photutils.segmentation import detect_sources, detect_threshold
@@ -20,5 +20,7 @@ from photutils_deblend import deblend_sources as deblend_sources
 from photutils_detect_sources import detect_sources as detect_sources
 from photutils_detect_sources import detect_threshold as detect_threshold
 from photutils_finder import SourceFinder as SourceFinder
+from photutils_outline import Outline as Outline
+from photutils_segment import Segment as Segment
 from photutils_segmimage import SegmentationImage as SegmentationImage
 from photutils_segmkernel import make_2dgaussian_kernel as make_2dgaussian_kernel

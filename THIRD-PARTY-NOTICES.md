@@ -671,6 +671,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils_morph.byn`](crates/driver/library/photutils_morph.byn) | `gini` and `data_properties`, from `morphology/non_parametric.py` and `morphology/core.py` |
 | [`crates/driver/library/photutils_mesh.byn`](crates/driver/library/photutils_mesh.byn) | The mesh of box statistics, its median filter and its resampling to every pixel, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_noise.byn`](crates/driver/library/photutils_noise.byn) | NumPy's Poisson methods, which Photutils' noise calls |
+| [`crates/driver/library/photutils_outline.byn`](crates/driver/library/photutils_outline.byn) | The outlines of `SegmentationImage.polygons` and `Segment.polygon`, which `segmentation/core.py` takes from rasterio's `shapes` |
 | [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding, plateau collapsing and tie thinning of `detection/peakfinder.py` |
 | [`crates/driver/library/photutils_photometry.byn`](crates/driver/library/photutils_photometry.byn) | The per-source sums, areas and quality flags of the batch photometry driver and `_counts_to_flag_bits` |
 | [`crates/driver/library/photutils_plot.byn`](crates/driver/library/photutils_plot.byn) | The aperture outlines of each aperture's `_to_patch` and `plot` |
@@ -679,8 +680,11 @@ by Photutils itself.
 | [`crates/driver/library/photutils_radial.byn`](crates/driver/library/photutils_radial.byn) | `RadialProfile` and `_data_profile`, from `profiles/radial_profile.py` |
 | [`crates/driver/library/photutils_rectangle.byn`](crates/driver/library/photutils_rectangle.byn) | The exact and subpixel overlap of a turned rectangle and a pixel |
 | [`crates/driver/library/photutils_results.byn`](crates/driver/library/photutils_results.byn) | `AperturePhotometry` and `decode_aperture_flags`, from `aperture/photometry.py` and `aperture/flags.py`, and the segmentation inputs' checks, from `aperture/_segmentation.py` |
+| [`crates/driver/library/photutils_segmedit.byn`](crates/driver/library/photutils_segmedit.byn) | The renumbering and keeping of `SegmentationImage`'s edits and `make_source_mask`'s growing of the mask, from `segmentation/core.py` |
+| [`crates/driver/library/photutils_segment.byn`](crates/driver/library/photutils_segment.byn) | `Segment`, from `segmentation/core.py` |
 | [`crates/driver/library/photutils_segmimage.byn`](crates/driver/library/photutils_segmimage.byn) | `SegmentationImage`, from `segmentation/core.py` |
 | [`crates/driver/library/photutils_segmkernel.byn`](crates/driver/library/photutils_segmkernel.byn) | `make_2dgaussian_kernel`, from `segmentation/utils.py` |
+| [`crates/driver/library/photutils_segmrecord.byn`](crates/driver/library/photutils_segmrecord.byn) | The deblending record of `SegmentationImage` and `_remap_deblend_label_map`, `_remap_flags_map` and `_make_flags_map`, from `segmentation/core.py` and `segmentation/deblend.py` |
 | [`crates/driver/library/photutils_shapes.byn`](crates/driver/library/photutils_shapes.byn) | The circular and elliptical apertures and annuli |
 | [`crates/driver/library/photutils_starfinder.byn`](crates/driver/library/photutils_starfinder.byn) | `StarFinder`, its kernel's preparation and its catalog's filters, from `detection/starfinder.py` |
 | [`crates/driver/library/photutils_starkernel.byn`](crates/driver/library/photutils_starkernel.byn) | `_StarFinderKernel`, the cutouts and `StarFinderBase._find_stars`, from `detection/core.py` and `utils/cutouts.py` |

@@ -10,11 +10,13 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from ndimage_measure import ObjectSlice
-from ndimage_morphology import grey_dilation
 from photutils_labels import (
     LabelStats, index_of, label_stats, labels_where, list_text, relabelled,
 )
 from photutils_masks import BoundingBox
+from photutils_outline import Outline, outline
+from photutils_segment import Segment, make_segment
+from photutils_segmedit import consecutive_numbers, grown_mask, labels_outside
 from photutils_segmrecord import (
     DeblendRecord, copied_record, deblended_labels, empty_record, label_flags, label_to_parent,
     parent_to_labels, record_info, remapped,
@@ -53,58 +55,6 @@ def _consecutive(labels: Array[int, 1], start: int) -> bool:
     """Whether `labels` runs from `start` up by one with no gap."""
     n = len(labels)
     return n > 0 and labels[0] == start and labels[n - 1] - labels[0] + 1 == n
-
-
-def _dilated(mask: Array[bool, 2], footprint: Array[bool, 2]) -> Array[bool, 2]:
-    """`mask` grown by a footprint with False points, placed as Photutils' FFT convolution
-    `fftconvolve(mask, footprint, "same") > 0.5` places it: a pixel is set when the footprint,
-    reflected and centred on it at `(rows - 1) // 2, (columns - 1) // 2`, covers a set pixel.
-    Exact where the FFT rounds, since this counts instead of convolving."""
-    rows = mask.shape[0]
-    columns = mask.shape[1]
-    height = footprint.shape[0]
-    width = footprint.shape[1]
-    shift_rows = (height - 1) // 2
-    shift_columns = (width - 1) // 2
-    result: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
-    for i in range(rows):
-        for j in range(columns):
-            found = False
-            for a in range(height):
-                r = i + shift_rows - a
-                if found or r < 0 or r >= rows:
-                    continue
-                for b in range(width):
-                    c = j + shift_columns - b
-                    if footprint[a, b] and c >= 0 and c < columns and mask[r, c]:
-                        found = True
-            result[i, j] = found
-    return result
-
-
-def _grown(mask: Array[bool, 2], footprint: Array[bool, 2]) -> Raises[Array[bool, 2], ValueError]:
-    """`mask` grown by `footprint` as `make_source_mask` grows it: SciPy's `grey_dilation` for a
-    footprint that is all True, the FFT path's placement otherwise. Raises SciPy's `ValueError`
-    for an empty footprint, as Photutils does."""
-    rows = mask.shape[0]
-    columns = mask.shape[1]
-    if footprint.shape[0] < 1 or footprint.shape[1] < 1:
-        raise ValueError("All-zero footprint is not supported.")
-    full = True
-    for a in range(footprint.shape[0]):
-        for b in range(footprint.shape[1]):
-            full = full and footprint[a, b]
-    if not full:
-        return _dilated(mask, footprint)
-    values: Array[f64, 2] = Array.zeros((rows, columns))
-    for i in range(rows):
-        for j in range(columns):
-            if mask[i, j]:
-                values[i, j] = 1.0
-    try:
-        return grey_dilation(values, footprint) > 0.5
-    except RuntimeError:
-        return mask.copy()
 
 
 class SegmentationImage(Struct):
@@ -221,12 +171,7 @@ class SegmentationImage(Struct):
         `ndimage`'s `ObjectSlice`, `data[row_start:row_stop, column_start:column_stop]`."""
         found: list[ObjectSlice] = []
         for k in range(len(self._stats.labels)):
-            found.append(
-                ObjectSlice(
-                    row_start=self._stats.bounds[k, 0], row_stop=self._stats.bounds[k, 1],
-                    column_start=self._stats.bounds[k, 2], column_stop=self._stats.bounds[k, 3],
-                )
-            )
+            found.append(self._box(k))
         return found
 
     @property
@@ -243,6 +188,60 @@ class SegmentationImage(Struct):
             except ValueError:
                 pass
         return found
+
+    @property
+    def segments(self) -> list[Segment]:
+        """A `Segment` for each label, in the order of `labels`."""
+        found: list[Segment] = []
+        for k in range(len(self._stats.labels)):
+            try:
+                found.append(make_segment(self._data, self._stats.labels[k], self._box(k)))
+            except ValueError:
+                pass
+        return found
+
+    def get_segment(self, label: int) -> Raises[Segment, ValueError]:
+        """The `Segment` of `label`; raises `ValueError` for a label the image lacks."""
+        k = self.get_index(label)
+        return make_segment(self._data, label, self._box(k))
+
+    def get_segments(self, labels: list[int]) -> Raises[list[Segment], ValueError]:
+        """The `Segment` of each of `labels`, in their order. Raises `ValueError` for any the
+        image lacks."""
+        _bad_labels(self._stats, labels)
+        found: list[Segment] = []
+        for label in labels:
+            found.append(self.get_segment(label))
+        return found
+
+    @property
+    def polygons(self) -> list[Outline]:
+        """The outline of each label, in the order of `labels`, as Photutils' Shapely
+        polygons."""
+        found: list[Outline] = []
+        for k in range(len(self._stats.labels)):
+            found.append(outline(self._data, self._stats.labels[k], self._box(k)))
+        return found
+
+    def get_polygon(self, label: int) -> Raises[Outline, ValueError]:
+        """The outline of `label`. Raises `ValueError` for a label the image lacks."""
+        return outline(self._data, label, self._box(self.get_index(label)))
+
+    def get_polygons(self, labels: list[int]) -> Raises[list[Outline], ValueError]:
+        """The outline of each of `labels`, in their order. Raises `ValueError` for any the
+        image lacks."""
+        _bad_labels(self._stats, labels)
+        found: list[Outline] = []
+        for label in labels:
+            found.append(self.get_polygon(label))
+        return found
+
+    def _box(self, k: int) -> ObjectSlice:
+        """Where the `k`th label lies."""
+        return ObjectSlice(
+            row_start=self._stats.bounds[k, 0], row_stop=self._stats.bounds[k, 1],
+            column_start=self._stats.bounds[k, 2], column_stop=self._stats.bounds[k, 3],
+        )
 
     @property
     def is_consecutive(self) -> bool:
@@ -358,26 +357,7 @@ class SegmentationImage(Struct):
         for label in labels:
             numbers[index_of(self._stats.labels, label)] = new_label
         if relabel:
-            kept: list[int] = []
-            for k in range(n):
-                if numbers[k] != 0:
-                    kept.append(numbers[k])
-            ordered = sorted(kept)
-            distinct: list[int] = []
-            for k in range(len(ordered)):
-                if k == 0 or ordered[k] != ordered[k - 1]:
-                    distinct.append(ordered[k])
-            for k in range(n):
-                if numbers[k] != 0:
-                    low = 0
-                    high = len(distinct)
-                    while low < high:
-                        middle = (low + high) // 2
-                        if distinct[middle] < numbers[k]:
-                            low = middle + 1
-                        else:
-                            high = middle
-                    numbers[k] = low + 1
+            consecutive_numbers(numbers)
         self._renumber(numbers)
 
     def reassign_label(
@@ -406,21 +386,7 @@ class SegmentationImage(Struct):
         `relabel` renumbers the rest from 1. Raises Photutils' `ValueError` for a label the
         image lacks."""
         _bad_labels(self._stats, labels)
-        ordered = sorted(labels)
-        others: list[int] = []
-        for k in range(len(self._stats.labels)):
-            label = self._stats.labels[k]
-            low = 0
-            high = len(ordered)
-            while low < high:
-                middle = (low + high) // 2
-                if ordered[middle] < label:
-                    low = middle + 1
-                else:
-                    high = middle
-            if low >= len(ordered) or ordered[low] != label:
-                others.append(label)
-        self.reassign_labels(others, 0, relabel)
+        self.reassign_labels(labels_outside(self._stats.labels, labels), 0, relabel)
 
     def keep_label(
         self: InOut[Self], label: int, relabel: bool = False,
@@ -490,11 +456,11 @@ class SegmentationImage(Struct):
         if size[0] < 1 or size[1] < 1:
             raise ValueError("All-zero footprint is not supported.")
         footprint: Array[bool, 2] = Array.zeros((size[0], size[1])) == 0.0
-        return _grown(self._data != 0, footprint)
+        return grown_mask(self._data != 0, footprint)
 
     def make_source_mask(
         self, *, footprint: Array[bool, 2],
     ) -> Raises[Array[bool, 2], ValueError]:
         """True at every pixel the reflected `footprint`, centred on a labelled pixel, covers.
         Raises SciPy's `ValueError` for an empty footprint, as Photutils does."""
-        return _grown(self._data != 0, footprint)
+        return grown_mask(self._data != 0, footprint)

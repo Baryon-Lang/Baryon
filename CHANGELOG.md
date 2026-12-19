@@ -37,7 +37,14 @@ Changes merged since 0.4.1. They become the notes of the next release.
   now carries Photutils' `deblended_labels`, `parent_to_deblended_labels`,
   `deblended_label_to_parent`, `flags` and `info`, kept up to date through later edits, and
   `SourceCatalog` sets the `deblended` and deblending-fallback flags from it, matching Photutils
-  3.1.1 exactly ([the deblending record](docs/reference/photutils-segmentation.md#the-deblending-record),
+  3.1.1 exactly
+  ([the deblending record](docs/reference/photutils-segmentation.md#the-deblending-record),
+  roadmap 4.7.16).
+- Added: `Segment` and outlines in `photutils.segmentation`: `SegmentationImage.segments`,
+  `get_segment` and `get_segments` give each label's region with its box, area, cutouts and
+  mask, and `polygons`, `get_polygon` and `get_polygons` its outline, the rings Photutils 3.1.1
+  takes from GDAL, vertex for vertex
+  ([segments and outlines](docs/reference/photutils-segmentation.md#segments-and-outlines),
   roadmap 4.7.16).
 - Added: `ApertureStats` in `photutils.aperture`, Photutils' statistics of the pixels in each
   aperture of every shape: the sum, its error and area, the minimum, maximum, mean, median,

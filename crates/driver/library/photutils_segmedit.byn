@@ -1,0 +1,111 @@
+"""The arithmetic of `SegmentationImage`'s edits and source masks (roadmaps 4.7.9 and 4.7.16):
+the new number of each label when the labels left are renumbered from 1, the labels to remove
+when some are kept, and the labelled pixels grown by a box or a footprint, placed as Photutils
+3.1.1 places them.
+
+Internal to the standard library: `photutils_segmimage` uses it. Photutils is copyright (c)
+2011-2026 Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from ndimage_morphology import grey_dilation
+
+
+def _dilated(mask: Array[bool, 2], footprint: Array[bool, 2]) -> Array[bool, 2]:
+    """`mask` grown by a footprint with False points, placed as Photutils' FFT convolution
+    `fftconvolve(mask, footprint, "same") > 0.5` places it: a pixel is set when the footprint,
+    reflected and centred on it at `(rows - 1) // 2, (columns - 1) // 2`, covers a set pixel.
+    Exact where the FFT rounds, since this counts instead of convolving."""
+    rows = mask.shape[0]
+    columns = mask.shape[1]
+    height = footprint.shape[0]
+    width = footprint.shape[1]
+    shift_rows = (height - 1) // 2
+    shift_columns = (width - 1) // 2
+    result: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            found = False
+            for a in range(height):
+                r = i + shift_rows - a
+                if found or r < 0 or r >= rows:
+                    continue
+                for b in range(width):
+                    c = j + shift_columns - b
+                    if footprint[a, b] and c >= 0 and c < columns and mask[r, c]:
+                        found = True
+            result[i, j] = found
+    return result
+
+
+def grown_mask(
+    mask: Array[bool, 2], footprint: Array[bool, 2],
+) -> Raises[Array[bool, 2], ValueError]:
+    """`mask` grown by `footprint` as `make_source_mask` grows it: SciPy's `grey_dilation` for a
+    footprint that is all True, the FFT path's placement otherwise. Raises SciPy's `ValueError`
+    for an empty footprint, as Photutils does."""
+    rows = mask.shape[0]
+    columns = mask.shape[1]
+    if footprint.shape[0] < 1 or footprint.shape[1] < 1:
+        raise ValueError("All-zero footprint is not supported.")
+    full = True
+    for a in range(footprint.shape[0]):
+        for b in range(footprint.shape[1]):
+            full = full and footprint[a, b]
+    if not full:
+        return _dilated(mask, footprint)
+    values: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            if mask[i, j]:
+                values[i, j] = 1.0
+    try:
+        return grey_dilation(values, footprint) > 0.5
+    except RuntimeError:
+        return mask.copy()
+
+
+def consecutive_numbers(numbers: InOut[Array[int, 1]]) -> None:
+    """Renumbers the nonzero entries of `numbers` 1, 2, 3 and on in increasing order of their
+    values, equal values alike, and leaves the zeros: NumPy's `searchsorted` of each in their
+    sorted distinct values, plus 1, as Photutils' `reassign_labels` does with `relabel`."""
+    n = len(numbers)
+    kept: list[int] = []
+    for k in range(n):
+        if numbers[k] != 0:
+            kept.append(numbers[k])
+    ordered = sorted(kept)
+    distinct: list[int] = []
+    for k in range(len(ordered)):
+        if k == 0 or ordered[k] != ordered[k - 1]:
+            distinct.append(ordered[k])
+    for k in range(n):
+        if numbers[k] != 0:
+            low = 0
+            high = len(distinct)
+            while low < high:
+                middle = (low + high) // 2
+                if distinct[middle] < numbers[k]:
+                    low = middle + 1
+                else:
+                    high = middle
+            numbers[k] = low + 1
+
+
+def labels_outside(labels: Array[int, 1], chosen: list[int]) -> list[int]:
+    """The labels of `labels` that are not among `chosen`, in the order of `labels`."""
+    ordered = sorted(chosen)
+    others: list[int] = []
+    for k in range(len(labels)):
+        label = labels[k]
+        low = 0
+        high = len(ordered)
+        while low < high:
+            middle = (low + high) // 2
+            if ordered[middle] < label:
+                low = middle + 1
+            else:
+                high = middle
+        if low >= len(ordered) or ordered[low] != label:
+            others.append(label)
+    return others
