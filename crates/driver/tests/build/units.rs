@@ -224,3 +224,40 @@ def main():
         )
     );
 }
+
+/// A `Quantity[unit] | None` that is not narrowed prints its unit, or `None`, as `AstroPy`
+/// prints the quantity or `None` it holds: at a variable, a field, a call's result in an
+/// f-string and an array quantity (roadmap 1.9.484).
+#[test]
+fn an_optional_quantity_prints_its_unit_or_none() {
+    let program = "\
+import units as u
+
+
+class Star(Struct):
+    distance: Quantity[u.pc] | None
+
+
+def speed(given: bool) -> Quantity[u.km / u.s] | None:
+    if given:
+        return 220.0 * u.km / u.s
+    return None
+
+
+def main():
+    d: Quantity[u.pc] | None = 1.5 * u.pc
+    print(d)
+    near = Star(2.0 * u.pc)
+    print(near.distance, \"after\")
+    star = Star(None)
+    print(star.distance)
+    print(f\"speed {speed(True)} and {speed(False)}\")
+    xs: Quantity[Array[f64, 1], u.m] | None = Array([1.0, 2.5]) * u.m
+    print(xs)
+";
+    let printed = run("quantities-optional-print", program).unwrap();
+    assert_eq!(
+        printed,
+        "1.5 pc\n2.0 pc after\nNone\nspeed 220.0 km / s and None\n[1.  2.5] m\n"
+    );
+}

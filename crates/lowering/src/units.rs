@@ -9,9 +9,10 @@
 
 use crate::builder::Builder;
 use crate::math::float_constant;
-use mir::{BinaryOperator, Elementwise, Operand, Place, Rvalue};
+use mir::TerminatorKind;
+use mir::{BinaryOperator, Elementwise, Operand, Piece, Place, Projection, Rvalue};
 use syntax::NodeId;
-use types::{Type, TypeKind, UnitStep};
+use types::{FormatSpec, Type, TypeKind, UnitStep};
 
 impl<'db> Builder<'db> {
     /// The number a unit read as a value is in the compiled program, when `node` is one: the
@@ -40,6 +41,46 @@ impl<'db> Builder<'db> {
             (false, true) => None,
             (false, false) => Some((format!(" {text}"), false)),
         }
+    }
+
+    /// The text of `node`, a `Quantity[unit] | None` borrowed at `place`, as `print` and an
+    /// f-string write it (1.9.484): `None`, or the number followed by a space and its unit,
+    /// `1.5 pc`, as [`Builder::unit_text`] writes a quantity that cannot be missing. A new
+    /// `str` dropped with the statement's temporaries. `None` for any other expression, and
+    /// for a quantity whose unit is the plain number one, which is written as it is.
+    ///
+    /// Cost: one test and one new `str`.
+    pub(crate) fn optional_quantity_text(&mut self, node: NodeId, place: &Place) -> Option<Place> {
+        let TypeKind::Optional(inner) = self.typed.expression(node)?.kind(self.db) else {
+            return None;
+        };
+        let TypeKind::Quantity { unit, .. } = inner.kind(self.db) else {
+            return None;
+        };
+        let name = unit.to_string();
+        if name.is_empty() {
+            return None;
+        }
+        let text = self.temporary(Type::new(self.db, TypeKind::Str), node);
+        let present = self.temporary(self.boolean_type(), node);
+        self.assign(Place::from(present), Rvalue::IsPresent(place.clone()), node);
+        let (there, gone, end) = (self.new_block(), self.new_block(), self.new_block());
+        self.branch(Operand::Copy(Place::from(present)), (there, gone), node);
+        self.start(there);
+        let value = place.clone().project(Projection::Value);
+        let shown = vec![
+            Piece::Value(value, FormatSpec::default()),
+            Piece::Text(format!(" {name}")),
+        ];
+        self.assign(Place::from(text), Rvalue::Format(shown), node);
+        self.terminate(TerminatorKind::Goto(end), node);
+        self.start(gone);
+        let missing = Rvalue::Format(vec![Piece::Text("None".to_owned())]);
+        self.assign(Place::from(text), missing, node);
+        self.terminate(TerminatorKind::Goto(end), node);
+        self.start(end);
+        self.drop_later(text);
+        Some(Place::from(text))
     }
 
     /// The unit step the checker recorded at `node`, unless it is the one being built now.
