@@ -1,0 +1,150 @@
+"""The centroids against the 120 cases Photutils 3.1.1 recorded in `centroids.txt` (see
+`record.py`). `tolerance.txt` holds two bounds: the first, relative, for the centres of mass, 0,
+the last bit, since they are sums in NumPy's order; the second, in pixels, for the quadratic
+centroids, whose least-squares fits NumPy solves with LAPACK and Baryon with its own
+decomposition. NaN must meet NaN. Prints `done`, or each centroid that differs."""
+
+from math import isnan
+
+from photutils.centroids import centroid_com, centroid_quadratic, centroid_sources
+
+
+def _same(got: f64, want: f64, relative: f64, pixels: f64) -> bool:
+    """Whether `got` is `want`, both NaN, or within `relative` of it relative to `|want|` or
+    within `pixels` of it."""
+    if isnan(got) or isnan(want):
+        return isnan(got) and isnan(want)
+    difference = abs(got - want)
+    return got == want or difference <= relative * abs(want) or difference <= pixels
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds."""
+    fields = line.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _image(line: str, rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+    """The image a line holds in row order."""
+    values = _floats(line)
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = values[i * columns + j]
+    return out
+
+
+def _mask(line: str, rows: int, columns: int) -> Array[bool, 2] | None:
+    """The mask a line holds, `0` or `1` per pixel, or None for `None`."""
+    if line == "None":
+        return None
+    fields = line.split(" ")
+    out: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = fields[i * columns + j] == "1"
+    return out
+
+
+def _circle(radius: int) -> Array[bool, 2]:
+    """Photutils' `circular_footprint` of `radius`."""
+    side = 2 * radius + 1
+    out: Array[bool, 2] = Array.zeros((side, side)) != 0.0
+    for i in range(side):
+        for j in range(side):
+            dy = i - radius
+            dx = j - radius
+            out[i, j] = dx * dx + dy * dy <= radius * radius
+    return out
+
+
+def _quadratic(
+    data: Array[f64, 2], mask: Array[bool, 2] | None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """`centroid_quadratic` with its default box, as a function of an image and a mask alone,
+    the form `centroid_sources` calls."""
+    return centroid_quadratic(data, mask)
+
+
+def _centroids(
+    kind: str, data: Array[f64, 2], mask: Array[bool, 2] | None, size: int, positions: str,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The centroids of one case, `x y` or `x1 y1 x2 y2 ...`."""
+    if kind == "com":
+        return centroid_com(data, mask)
+    if kind == "quadratic":
+        return centroid_quadratic(data, mask, fit_boxsize=size)
+    pairs = _floats(positions)
+    count = pairs.shape[0] // 2
+    xs: Array[f64, 1] = Array.zeros(count)
+    ys: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        xs[k] = pairs[2 * k]
+        ys[k] = pairs[2 * k + 1]
+    footprint: Array[bool, 2] | None = None
+    box = 11
+    if size < 0:
+        footprint = _circle(-size)
+    else:
+        box = size
+    out: Array[f64, 1] = Array.zeros(2 * count)
+    if kind == "sources_com":
+        x, y = centroid_sources(
+            data, xs, ys, box_size=box, footprint=footprint, mask=mask,
+            centroid_func=centroid_com,
+        )
+    else:
+        x, y = centroid_sources(
+            data, xs, ys, box_size=box, footprint=footprint, mask=mask,
+            centroid_func=_quadratic,
+        )
+    for k in range(count):
+        out[2 * k] = x[k]
+        out[2 * k + 1] = y[k]
+    return out
+
+
+def _case(case: int, lines: list[str], bounds: Array[f64, 1]) -> Raises[int, ValueError]:
+    """How many centroids of one recorded case miss, its five lines from `5 * case`."""
+    header = lines[5 * case].split(" ")
+    kind = header[0].copy()
+    rows = int(header[1])
+    columns = int(header[2])
+    data = _image(lines[5 * case + 1], rows, columns)
+    mask = _mask(lines[5 * case + 2], rows, columns)
+    got = _centroids(kind, data, mask, int(header[3]), lines[5 * case + 3])
+    want = _floats(lines[5 * case + 4])
+    pixels = 0.0
+    if kind == "quadratic" or kind == "sources_quadratic":
+        pixels = bounds[1]
+    if got.shape[0] != want.shape[0]:
+        print(f"case {case}: {got.shape[0]} values, want {want.shape[0]}")
+        return 1
+    wrong = 0
+    for k in range(got.shape[0]):
+        if not _same(got[k], want[k], bounds[0], pixels):
+            print(f"case {case} {kind} {k}: {got[k]}, want {want[k]}")
+            wrong += 1
+    return wrong
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bounds: Array[f64, 1] = Array.zeros(2)
+    with open("tolerance.txt") as file:
+        for line in file:
+            bounds = _floats(line.strip())
+    lines: list[str] = []
+    with open("centroids.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 5
+    for case in range(cases):
+        wrong += _case(case, lines, bounds)
+    if cases != 120:
+        print(f"{cases} cases, want 120")
+    elif wrong == 0:
+        print("done")

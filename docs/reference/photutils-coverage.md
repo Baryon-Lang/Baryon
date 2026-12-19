@@ -95,12 +95,12 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `CentroidQuadratic` | Not yet built | 4.7.7 |
-| `centroid_1dg` | Not yet built | 4.7.7 |
-| `centroid_2dg` | Not yet built | 4.7.7 |
-| `centroid_com` | Not yet built | 4.7.7 |
-| `centroid_quadratic` | Not yet built | 4.7.7 |
-| `centroid_sources` | Not yet built | 4.7.7 |
+| `CentroidQuadratic` | Mapped | [`CentroidQuadratic`](photutils-centroids.md#the-centroids); `centroid_sources` takes a function in its place |
+| `centroid_1dg` | Not yet built | 4.7.7, after the fitters of 4.2.7.1 |
+| `centroid_2dg` | Not yet built | 4.7.7, after the fitters of 4.2.7.1 |
+| `centroid_com` | Mapped | [`centroid_com`](photutils-centroids.md#the-centroids); images only |
+| `centroid_quadratic` | Mapped | [`centroid_quadratic`](photutils-centroids.md#the-centroids); one side for both axes, within 1e-13 pixels |
+| `centroid_sources` | Mapped | [`centroid_sources`](photutils-centroids.md#the-centroids); `centroid_func` must be given, a function of the image and the mask |
 | `centroid_symmetry` | Not yet built | 4.7.7 |
 
 ## `photutils.converters`

@@ -1,0 +1,268 @@
+"""The centroids of `photutils.centroids` that need no fit (roadmap 4.7.7): Photutils 3.1.1's
+`centroid_com`, `centroid_quadratic` and `CentroidQuadratic`, from `centroids/core.py`.
+
+`centroid_com` is the image's centre of mass: NumPy's pairwise sums of the values and of the
+values times their column and row, so every centroid has Photutils' bits. `centroid_quadratic`
+fits `c0 + c1 x + c2 y + c3 x y + c4 x² + c5 y²` by least squares to the box about the image's
+largest value and returns the polynomial's maximum. NumPy solves the fit with LAPACK's `dgelsd`;
+this file solves it with Baryon's own singular value decomposition and the same cutoff for small
+singular values, so the coefficients agree with NumPy's to a few units in the last place rather
+than bit for bit, and the centroid to about 1e-14 of the image's size.
+
+Photutils warns and returns NaN, or the peak's pixel, where it cannot fit; Baryon has no
+warnings yet, so the same values come back without one.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, isfinite, isnan, nan
+
+from linalg import LinAlgError, svd
+
+# NumPy's machine epsilon for `f64`, `numpy.finfo(float).eps`, which scales `lstsq`'s cutoff.
+_EPSILON: Final = 2.220446049250313e-16
+
+
+class CentroidQuadratic(Struct):
+    """Photutils' `CentroidQuadratic`: `centroid_quadratic` with its `fit_boxsize` kept, so one
+    setting can be used for many images.
+
+    ```
+    from photutils.centroids import CentroidQuadratic
+
+    centroid = CentroidQuadratic(fit_boxsize=7)
+    xy = centroid(image)
+    ```
+    """
+
+    fit_boxsize: int  # the side of the box fitted, odd
+
+    def __init__(self, fit_boxsize: int = 5):
+        """A quadratic centroid of a `fit_boxsize` by `fit_boxsize` box, 5 unless given."""
+        self.fit_boxsize = fit_boxsize
+
+    def __call__(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """`centroid_quadratic(data, mask, fit_boxsize=self.fit_boxsize)`."""
+        return centroid_quadratic(data, mask, fit_boxsize=self.fit_boxsize)
+
+
+def filled(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, fill: f64,
+) -> Raises[Array[f64, 2], ValueError]:
+    """A copy of `data` with each masked or nonfinite value replaced by `fill`, as Photutils'
+    `_process_data_mask`. Raises its `ValueError` for a mask of another shape."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    if mask is not None:
+        if mask.shape[0] != rows or mask.shape[1] != columns:
+            raise ValueError("data and mask must have the same shape")
+    for i in range(rows):
+        for j in range(columns):
+            value = data[i, j]
+            if not isfinite(value):
+                value = fill
+            if mask is not None:
+                if mask[i, j]:
+                    value = fill
+            out[i, j] = value
+    return out
+
+
+def centroid_com(
+    data: Array[f64, 2], mask: Array[bool, 2] | None = None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The centroid of an image as its centre of mass, `(x, y)` in pixels from the first pixel's
+    centre, as Photutils' `centroid_com`. Masked and nonfinite values count as 0; an image
+    whose values sum to less than 1e-30 in size has no centroid, and gives NaN for both.
+
+    ```
+    from photutils.centroids import centroid_com
+
+    xy = centroid_com(image)
+    print(xy[0], xy[1])
+    ```
+
+    Raises `ValueError` for a mask of another shape than the image.
+    """
+    values = filled(data, mask, 0.0)
+    rows = values.shape[0]
+    columns = values.shape[1]
+    flat: Array[f64, 1] = Array.zeros(rows * columns)
+    by_column: Array[f64, 1] = Array.zeros(rows * columns)
+    by_row: Array[f64, 1] = Array.zeros(rows * columns)
+    for i in range(rows):
+        for j in range(columns):
+            k = i * columns + j
+            flat[k] = values[i, j]
+            by_column[k] = f64(j) * values[i, j]
+            by_row[k] = f64(i) * values[i, j]
+    total = flat.sum()
+    if abs(total) < 1.0e-30:
+        return Array([nan, nan])
+    return Array([by_column.sum() / total, by_row.sum() / total])
+
+
+def box_sides(
+    name: str, side: int, rows: int, columns: int,
+) -> Raises[tuple[int, int], ValueError]:
+    """`side` for both axes, checked and cut to the image as Photutils' `as_pair` does with
+    `check_odd`: odd, above 0, and no larger than the image along each axis, an even image side
+    giving the odd side below it. Raises Photutils' `ValueError` for an even side or one not
+    above 0."""
+    if side % 2 != 1:
+        raise ValueError(f"{name} must have an odd value for both axes")
+    if side <= 0:
+        raise ValueError(f"{name} must be > 0")
+    box_rows = min(side, rows)
+    box_columns = min(side, columns)
+    if side > rows or side > columns:
+        if box_rows % 2 == 0:
+            box_rows -= 1
+        if box_columns % 2 == 0:
+            box_columns -= 1
+    return (box_rows, box_columns)
+
+
+def _largest(values: Array[f64, 2]) -> tuple[int, int]:
+    """The row and column of the largest value that is not NaN, the first in row order, as
+    NumPy's `nanargmax`; the caller makes sure there is one."""
+    best_row = -1
+    best_column = -1
+    best = 0.0
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            value = values[i, j]
+            if not isnan(value) and (best_row < 0 or value > best):
+                best = value
+                best_row = i
+                best_column = j
+    return (best_row, best_column)
+
+
+def _span(peak: int, side: int, length: int) -> tuple[int, int]:
+    """The first index and the end of the box of `side` about `peak` along an axis of
+    `length`, cut to the axis as `overlap_slices` with `mode="trim"` cuts it, then moved back
+    inside the axis to its full side where it was cut at one end, as `centroid_quadratic`."""
+    low = int(ceil(f64(peak) - f64(side) / 2.0))
+    start = max(0, low)
+    stop = min(length, low + side)
+    if stop - start < side:
+        if start == 0:
+            stop = min(length, start + side)
+        if stop == length:
+            start = max(0, stop - side)
+    return (start, stop)
+
+
+def least_squares(
+    design: Array[f64, 2], target: Array[f64, 1],
+) -> Raises[Array[f64, 1], LinAlgError]:
+    """The least-squares solution of `design @ c = target` of least norm, as NumPy's
+    `lstsq(design, target, rcond=None)`: singular values at most `eps * max(m, n)` times the
+    largest are taken as 0. Solved through the singular value decomposition."""
+    u, s, vh = svd(design, False)
+    count = s.shape[0]
+    unknowns = design.shape[1]
+    cutoff = _EPSILON * f64(max(design.shape[0], unknowns))
+    if count > 0:
+        cutoff = cutoff * s[0]
+    out: Array[f64, 1] = Array.zeros(unknowns)
+    for k in range(count):
+        if s[k] > cutoff:
+            projection = 0.0
+            for i in range(design.shape[0]):
+                projection += u[i, k] * target[i]
+            weight = projection / s[k]
+            for j in range(unknowns):
+                out[j] += weight * vh[k, j]
+    return out
+
+
+def centroid_quadratic(
+    data: Array[f64, 2], mask: Array[bool, 2] | None = None, *, fit_boxsize: int = 5,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The centroid of an image as the maximum of a quadratic polynomial fitted by least
+    squares to the `fit_boxsize` by `fit_boxsize` box about its largest value, `(x, y)` in
+    pixels, as Photutils' `centroid_quadratic`. The box is moved inside the image where the
+    peak is near an edge, and masked and nonfinite values are left out of the fit.
+
+    It gives the peak's own pixel when the peak is on the image's edge, and NaN for both when
+    fewer than 6 values are left to fit, the polynomial has no maximum, or the maximum lies
+    outside the image, where Photutils warns.
+
+    ```
+    from photutils.centroids import centroid_quadratic
+
+    xy = centroid_quadratic(image, fit_boxsize=7)
+    ```
+
+    Raises Photutils' `ValueError` for a mask of another shape, an image with every value
+    masked or nonfinite, and a `fit_boxsize` that is even, not above 0 or gives fewer than 6
+    values.
+    """
+    values = filled(data, mask, nan)
+    rows = values.shape[0]
+    columns = values.shape[1]
+    peak = _largest(values)
+    if peak[0] < 0:
+        raise ValueError("All data values are masked or nonfinite")
+    sides = box_sides("fit_boxsize", fit_boxsize, rows, columns)
+    if sides[0] * sides[1] < 6:
+        raise ValueError(
+            "fit_boxsize is too small. 6 values are required to fit a 2D quadratic polynomial."
+        )
+    y_peak = peak[0]
+    x_peak = peak[1]
+    if x_peak == 0 or x_peak == columns - 1 or y_peak == 0 or y_peak == rows - 1:
+        return Array([f64(x_peak), f64(y_peak)])
+    y_span = _span(y_peak, sides[0], rows)
+    x_span = _span(x_peak, sides[1], columns)
+    used = 0
+    for i in range(y_span[0], y_span[1]):
+        for j in range(x_span[0], x_span[1]):
+            if not isnan(values[i, j]):
+                used += 1
+    if used < 6:
+        return Array([nan, nan])
+    return _quadratic_peak(values, y_span, x_span, used, y_peak, x_peak)
+
+
+def _quadratic_peak(
+    values: Array[f64, 2], y_span: tuple[int, int], x_span: tuple[int, int], used: int,
+    y_peak: int, x_peak: int,
+) -> Array[f64, 1]:
+    """The maximum of the quadratic fitted to the `used` values that are not NaN in the box
+    `y_span` by `x_span`, in the image's pixels, or NaN for both where there is none inside."""
+    design: Array[f64, 2] = Array.zeros((used, 6))
+    target: Array[f64, 1] = Array.zeros(used)
+    row = 0
+    for i in range(y_span[0], y_span[1]):
+        for j in range(x_span[0], x_span[1]):
+            if not isnan(values[i, j]):
+                x = j - x_peak
+                y = i - y_peak
+                design[row, 0] = 1.0
+                design[row, 1] = f64(x)
+                design[row, 2] = f64(y)
+                design[row, 3] = f64(x * y)
+                design[row, 4] = f64(x * x)
+                design[row, 5] = f64(y * y)
+                target[row] = values[i, j]
+                row += 1
+    try:
+        c = least_squares(design, target)
+    except LinAlgError:
+        return Array([nan, nan])
+    determinant = 4.0 * c[4] * c[5] - c[3] * c[3]
+    if determinant <= 0.0 or c[4] > 0.0:
+        return Array([nan, nan])
+    xm = (c[2] * c[3] - 2.0 * c[5] * c[1]) / determinant + f64(x_peak)
+    ym = (c[1] * c[3] - 2.0 * c[4] * c[2]) / determinant + f64(y_peak)
+    inside_x = 0.0 < xm and xm < f64(values.shape[1]) - 1.0
+    if inside_x and 0.0 < ym and ym < f64(values.shape[0]) - 1.0:
+        return Array([xm, ym])
+    return Array([nan, nan])

@@ -44,6 +44,7 @@ mod bz2;
 mod callable_modes;
 mod calls_side_by_side;
 mod catalogs;
+mod centroids;
 mod changed_parameters;
 mod chosen_rows;
 mod chosen_stores;

@@ -1,0 +1,137 @@
+"""`centroid_sources` of `photutils.centroids` (roadmap 4.7.7): Photutils 3.1.1's centroids of
+many sources in one image, from `centroids/core.py`. Each source's centroid is a centroid
+function's on the cutout of a box or footprint about its first position, with the pixels
+outside the footprint masked, moved back into the image's pixels.
+
+The centroid function is any function of an image and a mask that returns `(x, y)`, such as
+`centroid_com` or `centroid_quadratic`. Where Photutils passes extra keywords on to it, a
+Baryon program writes a small function that calls the centroid with them.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, isfinite, nan
+
+from photutils_centroids import box_sides
+
+
+def _footprint(
+    footprint: Array[bool, 2] | None, box_size: int,
+) -> Raises[Array[bool, 2], ValueError]:
+    """The footprint about each source: `footprint`, or a `box_size` square when it is None.
+    Raises Photutils' `ValueError` for an even or nonpositive `box_size` and a footprint with
+    no True value."""
+    if footprint is None:
+        sides = box_sides("box_size", box_size, box_size, box_size)
+        square: Array[bool, 2] = Array.zeros((sides[0], sides[1])) == 0.0
+        return square
+    for i in range(footprint.shape[0]):
+        for j in range(footprint.shape[1]):
+            if footprint[i, j]:
+                return footprint.copy()
+    raise ValueError("footprint must contain at least one True value")
+
+
+def _check_positions(
+    data: Array[f64, 2], xpos: Array[f64, 1], ypos: Array[f64, 1],
+) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` unless `xpos` and `ypos` are positions of the same
+    number, finite and inside the image."""
+    if xpos.shape[0] != ypos.shape[0]:
+        raise ValueError("xpos and ypos must have the same length")
+    for k in range(xpos.shape[0]):
+        if not isfinite(xpos[k]) or not isfinite(ypos[k]):
+            raise ValueError("xpos and ypos must contain only finite values")
+    if xpos.shape[0] == 0:
+        raise ValueError("zero-size array to reduction operation minimum which has no identity")
+    for k in range(xpos.shape[0]):
+        outside_x = xpos[k] < 0.0 or xpos[k] > f64(data.shape[1] - 1)
+        if outside_x or ypos[k] < 0.0 or ypos[k] > f64(data.shape[0] - 1):
+            raise ValueError("xpos, ypos values contain points outside the input data")
+
+
+def _low(position: f64, side: int) -> int:
+    """The first index of a box of `side` centred on `position`, as AstroPy's
+    `overlap_slices` rounds it: up, from half a side before."""
+    return int(ceil(position - f64(side) / 2.0))
+
+
+def centroid_sources(
+    data: Array[f64, 2], xpos: Array[f64, 1], ypos: Array[f64, 1], *, box_size: int = 11,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
+    ],
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The centroids of the sources first placed at `xpos` and `ypos`, as Photutils'
+    `centroid_sources`: `centroid_func` of the cutout of `data` under `footprint`, or a
+    `box_size` square, centred on each, with the pixels outside the footprint and those `mask`
+    marks masked. Returns the centroids' x and y, in the image's pixels; a source whose
+    centroid raises `ValueError` gets NaN for both, where Photutils warns.
+
+    ```
+    from photutils.centroids import centroid_com, centroid_sources
+
+    x, y = centroid_sources(image, Array([25.0, 70.0]), Array([30.0, 60.0]), box_size=21,
+                            centroid_func=centroid_com)
+    ```
+
+    Raises Photutils' `ValueError` for positions of different numbers, not finite or outside
+    the image, an even or nonpositive `box_size`, a footprint with no True value, a mask of
+    another shape, and a source whose cutout is masked everywhere.
+    """
+    _check_positions(data, xpos, ypos)
+    shape = _footprint(footprint, box_size)
+    if mask is not None:
+        if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
+            raise ValueError("mask and data must have the same shape")
+    count = xpos.shape[0]
+    x_out: Array[f64, 1] = Array.zeros(count)
+    y_out: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        centre = _centroid_source(data, mask, shape, xpos[k], ypos[k], centroid_func)
+        x_out[k] = centre[0]
+        y_out[k] = centre[1]
+    return (x_out, y_out)
+
+
+def _centroid_source(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, footprint: Array[bool, 2], x: f64,
+    y: f64,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
+    ],
+) -> Raises[Array[f64, 1], ValueError]:
+    """The centroid of the source first placed at `(x, y)`, in the image's pixels, or NaN for
+    both where `centroid_func` raises `ValueError` on its cutout."""
+    row_low = _low(y, footprint.shape[0])
+    column_low = _low(x, footprint.shape[1])
+    row_start = max(0, row_low)
+    row_stop = min(data.shape[0], row_low + footprint.shape[0])
+    column_start = max(0, column_low)
+    column_stop = min(data.shape[1], column_low + footprint.shape[1])
+    rows = row_stop - row_start
+    columns = column_stop - column_start
+    cutout: Array[f64, 2] = Array.zeros((rows, columns))
+    masked: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    everywhere = True
+    for i in range(rows):
+        for j in range(columns):
+            cutout[i, j] = data[row_start + i, column_start + j]
+            hidden = not footprint[row_start - row_low + i, column_start - column_low + j]
+            if mask is not None:
+                hidden = hidden or mask[row_start + i, column_start + j]
+            masked[i, j] = hidden
+            everywhere = everywhere and hidden
+    if everywhere:
+        raise ValueError(
+            f"The cutout for the source at ({x}, {y}) is completely masked. Please check your "
+            + "input mask and footprint. Also note that footprint must be a small, local "
+            + "footprint."
+        )
+    try:
+        centre = centroid_func(cutout, masked)
+    except ValueError:
+        return Array([nan, nan])
+    return Array([centre[0] + f64(column_start), centre[1] + f64(row_start)])

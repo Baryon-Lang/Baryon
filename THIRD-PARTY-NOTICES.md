@@ -597,13 +597,15 @@ two example images, copied from `datasets/data/4gaussians_params.ecsv` and
 routines and its batch photometry driver, `aperture/_batch_photometry.pyx`.
 `photutils.background` follows `background/background_2d.py`, the batch statistics of
 `aperture/_batch_stats.pyx` and the estimators of `background/core.py`. `photutils.detection`
-follows `detection/peakfinder.py`, `core.py`, `daofinder.py` and `irafstarfinder.py`. The
-recorded names and values were written by Photutils itself.
+follows `detection/peakfinder.py`, `core.py`, `daofinder.py` and `irafstarfinder.py`, and
+`photutils.centroids` follows `centroids/core.py`. The recorded names and values were written
+by Photutils itself.
 
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/photutils.aperture.byn`](crates/driver/library/photutils.aperture.byn) | `aperture_photometry`, and the names the module re-exports |
 | [`crates/driver/library/photutils.background.byn`](crates/driver/library/photutils.background.byn) | The names `photutils.background` re-exports |
+| [`crates/driver/library/photutils.centroids.byn`](crates/driver/library/photutils.centroids.byn) | The names `photutils.centroids` re-exports |
 | [`crates/driver/library/photutils.datasets.byn`](crates/driver/library/photutils.datasets.byn) | `make_4gaussians_image`, `make_100gaussians_image`, `make_noise_image` and `apply_poisson_noise` |
 | [`crates/driver/library/photutils.detection.byn`](crates/driver/library/photutils.detection.byn) | `find_peaks`, and the names the module re-exports |
 | [`crates/driver/library/photutils_aperstats.byn`](crates/driver/library/photutils_aperstats.byn) | `ApertureStats` and its properties, from `aperture/stats.py` |
@@ -613,6 +615,8 @@ recorded names and values were written by Photutils itself.
 | [`crates/driver/library/photutils_boxes.byn`](crates/driver/library/photutils_boxes.byn) | The rectangular apertures and annuli, and polygon apertures |
 | [`crates/driver/library/photutils_boxstats.byn`](crates/driver/library/photutils_boxstats.byn) | Each box's sigma clipping, median, median absolute deviation and biweight sums, from `aperture/_batch_stats.pyx` |
 | [`crates/driver/library/photutils_calc.byn`](crates/driver/library/photutils_calc.byn) | The estimators' `_prepare_data` and SExtractor's mix, from `background/core.py`, and NumPy's `nanmean`, `nanmedian` and `nanstd`, which they call |
+| [`crates/driver/library/photutils_centroid_sources.byn`](crates/driver/library/photutils_centroid_sources.byn) | `centroid_sources`, from `centroids/core.py` |
+| [`crates/driver/library/photutils_centroids.byn`](crates/driver/library/photutils_centroids.byn) | `centroid_com`, `centroid_quadratic`, `CentroidQuadratic` and `_process_data_mask`, from `centroids/core.py` and `centroids/_utils.py`, and `as_pair`'s checks, from `utils/_parameters.py` |
 | [`crates/driver/library/photutils_daofind.byn`](crates/driver/library/photutils_daofind.byn) | `DAOStarFinder` and its catalog's filters, from `detection/daofinder.py` and `core.py` |
 | [`crates/driver/library/photutils_daostats.byn`](crates/driver/library/photutils_daostats.byn) | The DAOFIND measures of `_DAOStarFinderCatalog`, from `detection/daofinder.py` |
 | [`crates/driver/library/photutils_ellipse.byn`](crates/driver/library/photutils_ellipse.byn) | The exact and subpixel overlap of an ellipse and a pixel, with the unit-circle triangle overlap of `geometry/core.pyx` |
@@ -636,6 +640,7 @@ recorded names and values were written by Photutils itself.
 | [`crates/driver/library/photutils_starfinder.byn`](crates/driver/library/photutils_starfinder.byn) | `StarFinder`, its kernel's preparation and its catalog's filters, from `detection/starfinder.py` |
 | [`crates/driver/library/photutils_starkernel.byn`](crates/driver/library/photutils_starkernel.byn) | `_StarFinderKernel`, the cutouts and `StarFinderBase._find_stars`, from `detection/core.py` and `utils/cutouts.py` |
 | [`crates/driver/tests/fixtures/background/`](crates/driver/tests/fixtures/background/) | `Background2D`'s values recorded from Photutils, and the program that checks against them |
+| [`crates/driver/tests/fixtures/centroids/`](crates/driver/tests/fixtures/centroids/) | The centroids recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/detection/`](crates/driver/tests/fixtures/detection/) | The tables of `find_peaks` and the three star finders recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/photutils/`](crates/driver/tests/fixtures/photutils/) | Photutils' public names and values recorded from Photutils, and the programs that check against them |
 
