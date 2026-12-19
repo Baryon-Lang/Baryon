@@ -48,10 +48,29 @@ fn kernels_and_the_finder_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// `AperturePhotometry` with segmentation masking gives Photutils' fluxes, errors and areas to
+/// the last bit and its flags in 80 recorded cases: every masking method on deblended blends
+/// with NaN pixels, four aperture shapes, every pixel method, some masks, some error images,
+/// positions on sources, off them and partly off the image, and labels of 0 or none.
+#[test]
+fn segmentation_masking_matches_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/segmentation/masking.byn");
+    let directory = package("photutils-masking", &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/segmentation");
+    fs::copy(fixtures.join("masking.txt"), directory.join("masking.txt"))?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
 /// Bad arguments raise Photutils' errors with its messages, and the small cases print
 /// Photutils' values: lookups by label, a copy edited apart from its original, an image with no
 /// labels, nothing found, a threshold from a background image and a noise image, and two stars
-/// deblended or, with a contrast of 1, left whole.
+/// deblended or, with a contrast of 1, left whole, and `AperturePhotometry`'s segmentation
+/// arguments checked in Photutils' order.
 #[test]
 fn bad_segmentation_raises_photutils_errors() -> io::Result<()> {
     prints(
@@ -101,7 +120,18 @@ fn bad_segmentation_raises_photutils_errors() -> io::Result<()> {
          [0 0 0 2 2 2]]\n\
          [1]\n\
          Deblending failed for source 1. Please ensure you used the same pixel connectivity in \
-         detect_sources and deblend_sources.\n",
+         detect_sources and deblend_sources.\n\
+         mask_method must be one of ('none', 'mask', 'source_only', 'background_only', \
+         'correct')\n\
+         labels must have the same length as the number of aperture positions\n\
+         segmentation_image must be input when mask_method is not 'none'\n\
+         segmentation_image must have the same shape as the data\n\
+         labels must be input when segmentation_image is input and mask_method is not 'none'\n\
+         labels must have the same length as the number of aperture positions\n\
+         labels [5, 7] are not present in the segmentation_image\n\
+         labels must have the same length as the number of aperture positions\n\
+         [0. 0.] [320 320]\n\
+         [3.14159265 3.14159265] [0 0]\n",
     )
 }
 
@@ -133,4 +163,16 @@ fn the_reference_s_segmentation_example_runs() -> io::Result<()> {
     let shown = page.split("```text\n").nth(1).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-segmentation-page", program, shown)
+}
+
+/// The page's second example, photometry with a neighbour masked and corrected, runs and
+/// prints the output the page shows.
+#[test]
+fn the_reference_s_masking_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-segmentation.md");
+    let block = page.split("```python\n").nth(2).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = page.split("```text\n").nth(3).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-masking-page", program, shown)
 }

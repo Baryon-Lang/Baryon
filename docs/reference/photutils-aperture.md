@@ -258,8 +258,9 @@ crosses.
 
 ## `AperturePhotometry` and quality flags
 
-`AperturePhotometry(data, apertures, error=None, mask=None, method="exact", subpixels=5)` is
-Photutils' newer interface. It measures as `aperture_photometry` does, with three differences:
+`AperturePhotometry(data, apertures, error=None, mask=None, method="exact", subpixels=5,
+segmentation_image=None, labels=None, mask_method="none")` is Photutils' newer interface. It
+measures as `aperture_photometry` does, with three differences:
 NaN and infinite data pixels are left out instead of spoiling the sum, every aperture gets the
 area that counted, and every aperture gets quality flags saying what went wrong.
 
@@ -300,7 +301,7 @@ its NaN centre pixel, and the second aperture runs off the image's right edge.
 | `.area` | The summed fractions of the pixels that counted, in square pixels: masked, NaN and off-image pixels do not count |
 | `.flags` | Each aperture's flag bits, `Array[int, 1]` |
 | `.id`, `.x_center`, `.y_center`, `.n_positions` | As in `aperture_photometry`'s table, and the count |
-| `.method`, `.subpixels` | The arguments |
+| `.method`, `.subpixels`, `.mask_method` | The arguments |
 | `.decode_flags()` | The names of each aperture's flags, a `dict` by `id` |
 
 | Flag | Bit | Set when |
@@ -311,16 +312,41 @@ its NaN centre pixel, and the second aperture runs off the image's right edge.
 | `masked_pixels` | 8 | `mask` marks a weighted pixel |
 | `non_finite_data` | 16 | A weighted pixel's data is NaN or infinite |
 | `non_finite_error` | 32 | A weighted pixel's error is NaN or infinite, so the error is too |
+| `neighbor_pixels` | 64 | Segmentation masking left out or corrected a weighted pixel of another source |
+| `uncorrected_pixels` | 128 | With `mask_method="correct"`, a neighbour's pixel could not be corrected and was left out |
 | `all_masked` | 256 | Every weighted pixel on the image was left out |
 
 `decode_aperture_flags(flags)` names the bits of one flag value, lowest first, or of each value
-of an `Array[int, 1]`, and raises `ValueError` for a negative value. It names the other bits of
-Photutils' flag table too: 64 and 128 belong to segmentation masking, which is not built, and
-512 to 16384 to [`ApertureStats`](photutils-aperture-stats.md).
+of an `Array[int, 1]`, and raises `ValueError` for a negative value. The other bits of
+Photutils' flag table, 512 to 16384, belong to
+[`ApertureStats`](photutils-aperture-stats.md); it names them too.
+
+### Masking neighbouring sources
+
+A segmentation image, from
+[`detect_sources` or `deblend_sources`](photutils-segmentation.md), says which source each pixel
+belongs to. Given one as `segmentation_image`, with `labels`, one source label per position,
+`AperturePhotometry` keeps other sources' light out of each aperture. `mask_method` says how:
+
+| `mask_method` | Pixels that count |
+| --- | --- |
+| `"none"` | Every pixel; the segmentation image is not read |
+| `"mask"` | All but other sources' pixels |
+| `"source_only"` | Only the position's own source's pixels |
+| `"background_only"` | Only pixels of no source, as for a sky annulus; `labels` is not needed |
+| `"correct"` | Every pixel, but another source's pixel reads the data and error of the pixel mirrored across the aperture's centre pixel; when that pixel is off the aperture's box on the image, another source's, or masked, the pixel is left out and flagged `uncorrected_pixels` |
+
+A label of 0 turns masking off for its aperture, except with `"background_only"`. Masked and
+NaN pixels are left out before the segmentation image is read, so they never count as
+neighbours. The arguments are checked in Photutils' order with its messages: an unknown
+`mask_method`; `labels` that are not one per position; no `segmentation_image`, or one of
+another shape, when `mask_method` is not `"none"`; no `labels` when it is not `"none"` or
+`"background_only"`; and labels the image does not have, listed in increasing order.
 
 `AperturePhotometry` measures when it is made, so its arguments' errors are raised there:
 `ValueError` with Photutils' messages for an `error` or `mask` whose shape is not `data`'s, an
-unknown method, or `subpixels` below 1 with `"subpixel"`. Cost: as `aperture_photometry`, plus,
+unknown method, `subpixels` below 1 with `"subpixel"`, or segmentation arguments that do not
+fit. Cost: as `aperture_photometry`, plus,
 outside `"exact"`, a pass over the off-image pixels of each box the image's edge cuts.
 
 ## For Photutils users
@@ -352,7 +378,7 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `phot.flux` for an aperture of one position | `phot.flux[0]` | Always an array; Photutils gives a number for a single position |
 | `phot.area` | The same | A number of square pixels, not a `Quantity` |
 | `phot.to_table()` | The properties | No table type yet |
-| `AperturePhotometry(..., segmentation_image=, labels=, mask_method=)` | Not yet built | Segmentation masking comes with segmentation images, row 4.7.9 |
+| `AperturePhotometry(..., segmentation_image=segm, labels=labels, mask_method="mask")` | The same, with `labels` a `list[int]` | `labels` is always a list, even for one position; `.segmentation_image` and `.labels` are not kept on the result |
 | `AperturePhotometry(..., n_threads=)`, `wcs=`, a list of apertures | Not yet built | Row 4.7.4 and the WCS row 3.32.1 |
 | `decode_aperture_flags(flags, return_bit_values=True)` | Not yet built | Test the bits with `&` |
 
@@ -417,6 +443,11 @@ Both print `10028.785 +- 175.680`, `5607.155 +- 175.680`, `8482.300 +- 175.680` 
 - `AperturePhotometry` in 20 calls of five random positions for every shape on images with NaN
   and infinite data pixels and NaN error pixels, with every method and with and without an
   error image and a mask: 700 fluxes, errors and areas, and 700 flags, every one Photutils'.
+- `AperturePhotometry` with segmentation masking, in the segmentation tests: 80 calls, sixteen
+  of each `mask_method`, on deblended blends of stars with NaN pixels, with circles, rings,
+  ellipses and rectangles, every method, some masks and error images, positions on sources, off
+  them and partly off the image, and labels of 0 or none. Every flux, error and area has
+  Photutils' bits, and every flag is Photutils'.
 
 On Linux every value agrees to the last bit: the port visits the same pixels in the same order
 with the same arithmetic as Photutils' Cython driver. Elsewhere the C library's `asin` and `sin`
@@ -428,4 +459,4 @@ smaller. The tests also check Photutils' thirty-three error messages and what `B
 
 - `PolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties.
 - `BoundingBox.from_float`.
-- `AperturePhotometry`'s segmentation masking, `to_table`, a list of apertures and threads.
+- `AperturePhotometry`'s `to_table`, a list of apertures and threads.

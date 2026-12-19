@@ -1,0 +1,154 @@
+"""`AperturePhotometry`'s segmentation masking against the 80 cases Photutils 3.1.1 recorded in
+`masking.txt` (see `record.py`): every flux, error and area to the last bit, NaN meeting NaN,
+and every flag. Prints `done`, or each case that differs."""
+
+from math import isnan
+
+from photutils.aperture import (
+    AperturePhotometry, CircularAnnulus, CircularAperture, EllipticalAperture,
+    RectangularAperture,
+)
+from photutils.segmentation import SegmentationImage
+
+
+class Inputs(Struct):
+    """One case's images and settings, read from its lines."""
+
+    data: Array[f64, 2]  # the image
+    segmentation: SegmentationImage  # its sources
+    error: Array[f64, 2] | None  # the error image, or None
+    mask: Array[bool, 2] | None  # the mask, or None
+    positions: Array[f64, 2]  # one row `(x, y)` per aperture
+    labels: list[int] | None  # one label per aperture, or None
+    sizes: Array[f64, 1]  # the shape's three sizes
+    shape: str  # `circle`, `annulus`, `ellipse` or `rectangle`
+    method: str  # `exact`, `center` or `subpixel`
+    subpixels: int  # samples a side with `subpixel`
+    mask_method: str  # the segmentation masking method
+
+
+def _inputs(lines: list[str], at: int) -> Raises[Inputs, ValueError]:
+    """The case whose six lines start at `at`."""
+    header = lines[at].split(" ")
+    rows = int(header[1])
+    columns = int(header[2])
+    values = lines[at + 1].split(" ")
+    labels = lines[at + 2].split(" ")
+    data: Array[f64, 2] = Array.zeros((rows, columns))
+    image: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    for i in range(rows):
+        for j in range(columns):
+            data[i, j] = float(values[i * columns + j])
+            image[i, j] = int(labels[i * columns + j])
+    mask: Array[bool, 2] | None = None
+    if lines[at + 3] != "None":
+        bits = lines[at + 3].split(" ")
+        marked: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+        for i in range(rows):
+            for j in range(columns):
+                marked[i, j] = bits[i * columns + j] == "1"
+        mask = marked
+    settings = lines[at + 4].split(" ")
+    sizes: Array[f64, 1] = Array.zeros(3)
+    for k in range(3):
+        sizes[k] = float(settings[1 + k])
+    given: list[int] | None = None
+    if settings[7] != "None":
+        found: list[int] = []
+        for part in settings[7].split(","):
+            found.append(int(part))
+        given = found
+    error: Array[f64, 2] | None = None
+    if settings[8] == "1":
+        sigma: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                sigma[i, j] = 0.05 + 0.01 * float(i) + 0.002 * float(j)
+        error = sigma
+    places = settings[9].split(";")
+    positions: Array[f64, 2] = Array.zeros((len(places), 2))
+    for k in range(len(places)):
+        pair = places[k].split(",")
+        positions[k, 0] = float(pair[0])
+        positions[k, 1] = float(pair[1])
+    return Inputs(
+        data=data, segmentation=SegmentationImage(image), error=error, mask=mask,
+        positions=positions, labels=given, sizes=sizes, shape=settings[0].copy(),
+        method=settings[4].copy(), subpixels=int(settings[5]), mask_method=settings[6].copy(),
+    )
+
+
+def _measured(inputs: Inputs) -> Raises[AperturePhotometry, ValueError]:
+    """Photometry of the case with its aperture and segmentation masking."""
+    sizes = inputs.sizes.copy()
+    if inputs.shape == "circle":
+        circle = CircularAperture(inputs.positions, sizes[0])
+        return AperturePhotometry(
+            inputs.data, circle, inputs.error, inputs.mask, inputs.method, inputs.subpixels,
+            segmentation_image=inputs.segmentation, labels=inputs.labels,
+            mask_method=inputs.mask_method,
+        )
+    if inputs.shape == "annulus":
+        ring = CircularAnnulus(inputs.positions, sizes[0], sizes[1])
+        return AperturePhotometry(
+            inputs.data, ring, inputs.error, inputs.mask, inputs.method, inputs.subpixels,
+            segmentation_image=inputs.segmentation, labels=inputs.labels,
+            mask_method=inputs.mask_method,
+        )
+    if inputs.shape == "ellipse":
+        ellipse = EllipticalAperture(inputs.positions, sizes[0], sizes[1], theta=sizes[2])
+        return AperturePhotometry(
+            inputs.data, ellipse, inputs.error, inputs.mask, inputs.method, inputs.subpixels,
+            segmentation_image=inputs.segmentation, labels=inputs.labels,
+            mask_method=inputs.mask_method,
+        )
+    box = RectangularAperture(inputs.positions, sizes[0], sizes[1], theta=sizes[2])
+    return AperturePhotometry(
+        inputs.data, box, inputs.error, inputs.mask, inputs.method, inputs.subpixels,
+        segmentation_image=inputs.segmentation, labels=inputs.labels,
+        mask_method=inputs.mask_method,
+    )
+
+
+def _same(got: f64, want: str) -> Raises[bool, ValueError]:
+    """Whether `got` is the recorded float to the bit, NaN matching NaN."""
+    expected = float(want)
+    if isnan(expected):
+        return isnan(got)
+    return got == expected
+
+
+def _case(case: int, lines: list[str]) -> Raises[int, ValueError]:
+    """1 when one recorded case differs, 0 when it matches; its six lines from `6 * case`."""
+    inputs = _inputs(lines, 6 * case)
+    found = _measured(inputs)
+    want = lines[6 * case + 5].split(" ")
+    flux = found.flux
+    flux_err = found.flux_err
+    area = found.area
+    flags = found.flags
+    for k in range(inputs.positions.shape[0]):
+        right = _same(flux[k], want[4 * k]) and _same(flux_err[k], want[4 * k + 1])
+        right = right and _same(area[k], want[4 * k + 2]) and flags[k] == int(want[4 * k + 3])
+        if not right:
+            print(
+                f"case {case} aperture {k}: got {flux[k]} {flux_err[k]} {area[k]} {flags[k]}, "
+                + f"want {want[4 * k]} {want[4 * k + 1]} {want[4 * k + 2]} {want[4 * k + 3]}"
+            )
+            return 1
+    return 0
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines: list[str] = []
+    with open("masking.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 6
+    for case in range(cases):
+        wrong += _case(case, lines)
+    if cases != 80:
+        print(f"{cases} cases, want 80")
+    elif wrong == 0:
+        print("done")

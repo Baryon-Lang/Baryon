@@ -1,0 +1,87 @@
+"""Photutils-Baryon's segmentation masking of aperture photometry (roadmap 4.7.9): what each
+`mask_method` does to one pixel of an aperture, as Photutils 3.1.1's `_classify_seg_pixel` in
+`aperture/_batch_overlap.pxd`. Internal to `photutils.aperture`; the photometry driver,
+`photutils_photometry.byn`, calls it for every unmasked pixel with a positive fraction.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, floor
+
+NONE: Final = 0  # `mask_method="none"`: the segmentation image is not read
+MASK: Final = 1  # `"mask"`: neighbouring sources' pixels are left out
+SOURCE_ONLY: Final = 2  # `"source_only"`: only the target source's pixels count
+BACKGROUND_ONLY: Final = 3  # `"background_only"`: only unlabelled pixels count
+CORRECT: Final = 4  # `"correct"`: neighbours' pixels read the pixel mirrored across the centre
+
+SOURCE: Final = 0  # the pixel counts as it is
+EXCLUDED: Final = 1  # a background pixel `"source_only"` leaves out; not a neighbour
+NEIGHBOUR: Final = 2  # a neighbouring source's pixel, left out
+CORRECTED: Final = 3  # a neighbouring source's pixel that reads its mirror pixel
+UNCORRECTED: Final = 4  # a neighbouring source's pixel whose mirror is unusable, left out
+
+
+def method_code(mask_method: str) -> Raises[int, ValueError]:
+    """The code `NONE` to `CORRECT` of `mask_method`; `ValueError` with Photutils' message for
+    any other name."""
+    names = ["none", "mask", "source_only", "background_only", "correct"]
+    for k in range(len(names)):
+        if names[k] == mask_method:
+            return k
+    raise ValueError(
+        "mask_method must be one of ('none', 'mask', 'source_only', 'background_only', "
+        + "'correct')"
+    )
+
+
+def active(method: int, label: int) -> bool:
+    """Whether `method` changes any pixel of the aperture of source `label`: never for
+    `NONE`, and a label of 0 turns masking off except for `BACKGROUND_ONLY`, which reads no
+    label. Photutils' `_seg_method_active`."""
+    return method != NONE and (label != 0 or method == BACKGROUND_ONLY)
+
+
+def round_half_away(x: f64) -> int:
+    """`x` rounded to the nearest whole number, halves away from zero, as Photutils'
+    `round_half_away`: the pixel that `CORRECT` mirrors about."""
+    if x >= 0.0:
+        return int(floor(x + 0.5))
+    return int(ceil(x - 0.5))
+
+
+def classify(
+    segmentation: Array[int, 2], mask: Array[bool, 2] | None, method: int, label: int, ix: int,
+    iy: int, bounds: tuple[int, int, int, int], cx: int, cy: int,
+) -> tuple[int, int, int]:
+    """What `method` does to pixel (`ix`, `iy`) of the aperture of source `label`, as
+    `(outcome, x, y)`: the outcome `SOURCE` to `UNCORRECTED`, and the pixel whose data and
+    error count, the pixel itself except when `CORRECTED`. `bounds` is the aperture's box on
+    the image as `(ix0, ix1, iy0, iy1)`, last ones excluded; a mirror pixel outside it, of
+    another neighbour, or marked by `mask` is unusable. (`cx`, `cy`) is the centre pixel."""
+    value = segmentation[iy, ix]
+    if method == MASK:
+        if value != 0 and value != label:
+            return (NEIGHBOUR, ix, iy)
+    elif method == SOURCE_ONLY:
+        if value != label:
+            if value != 0:
+                return (NEIGHBOUR, ix, iy)
+            return (EXCLUDED, ix, iy)
+    elif method == BACKGROUND_ONLY:
+        if value != 0:
+            return (NEIGHBOUR, ix, iy)
+    elif method == CORRECT:
+        if value != 0 and value != label:
+            xm = 2 * cx - ix
+            ym = 2 * cy - iy
+            if xm < bounds[0] or xm >= bounds[1] or ym < bounds[2] or ym >= bounds[3]:
+                return (UNCORRECTED, ix, iy)
+            mirrored = segmentation[ym, xm]
+            if mirrored != 0 and mirrored != label:
+                return (UNCORRECTED, ix, iy)
+            if mask is not None:
+                if mask[ym, xm]:
+                    return (UNCORRECTED, ix, iy)
+            return (CORRECTED, xm, ym)
+    return (SOURCE, ix, iy)

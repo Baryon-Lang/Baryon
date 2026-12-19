@@ -135,6 +135,55 @@ mode is cut again linearly.
 `detect_sources` and `deblend_sources` when it is called. `make_2dgaussian_kernel` raises
 Photutils' `ValueError` for an even size or one not above 0.
 
+### Photometry with neighbours masked
+
+A segmentation image tells
+[`AperturePhotometry`](photutils-aperture.md#masking-neighbouring-sources) which pixels belong
+to which source, so a star's aperture can leave out its neighbour's light. Here a bright star
+at column 10 has a fainter one 7 pixels away, inside a 6-pixel aperture's reach:
+
+```python
+from math import exp
+
+from photutils.aperture import AperturePhotometry, CircularAperture
+from photutils.segmentation import deblend_sources, detect_sources
+
+
+def main() -> Raises[None, ValueError]:
+    data: Array[f64, 2] = Array.zeros((20, 30))
+    for i in range(20):
+        for j in range(30):
+            near = (f64(i) - 10.0) ** 2 + (f64(j) - 10.0) ** 2
+            far = (f64(i) - 10.0) ** 2 + (f64(j) - 17.0) ** 2
+            data[i, j] = 100.0 * exp(-near / 8.0) + 50.0 * exp(-far / 8.0)
+    found = detect_sources(data, 1.0, 5)
+    if found is not None:
+        segm = deblend_sources(data, found, 5)
+        positions: Array[f64, 2] = Array.zeros((1, 2))
+        positions[0, 0] = 10.0
+        positions[0, 1] = 10.0
+        circle = CircularAperture(positions, 6.0)
+        label = segm.data[10, 10]
+        for how in ["none", "mask", "correct"]:
+            phot = AperturePhotometry(
+                data, circle, segmentation_image=segm, labels=[label], mask_method=how,
+            )
+            print(how, f"{phot.flux[0]:.3f}", phot.flags[0])
+```
+
+It prints, as Photutils does:
+
+```text
+none 2805.841 0
+mask 2588.294 64
+correct 2609.376 64
+```
+
+`"mask"` leaves out the neighbour's pixels, and `"correct"` reads each of them from the pixel
+mirrored across the aperture's centre, which is the bright star's own light. Both set the
+`neighbor_pixels` flag, 64. `"source_only"` keeps only the star's own pixels, and
+`"background_only"`, for a sky annulus, only pixels of no source.
+
 ## `SegmentationImage`
 
 `SegmentationImage(data)` holds an image of labels, which may be any nonnegative whole numbers,
@@ -222,11 +271,15 @@ pixels, deblended at 1 to 40 levels in every mode with either contrast method an
 linear mode; every result is Photutils', label for label. A third test checks 20 kernels of
 `make_2dgaussian_kernel` in every mode, each to the last bit, and 20 calls of `SourceFinder` on
 blended stars with and without deblending, masks and either connectivity, each Photutils' label
-for label. A fourth test checks every error message.
+for label. A fourth test checks `AperturePhotometry`'s segmentation masking against 80
+recorded calls, sixteen of each `mask_method`, on deblended blends with NaN pixels, four
+aperture shapes, every pixel method, some masks and error images: every flux, error and area
+has Photutils' bits and every flag is Photutils'. A fifth test checks every error message, and
+the page's two examples run and print what the page shows.
 
 ## Not built yet
 
 - The record of a deblending: the result's `info`, `deblended_labels`, its maps between parents
-  and children, and its `flags`.
-- `SegmentationImage`'s `Segment` objects, polygons, patches, regions, colour maps and plots.
-- `AperturePhotometry`'s segmentation masking (roadmap 4.7.9).
+  and children, and its `flags` (roadmap 4.7.16).
+- `SegmentationImage`'s `Segment` objects, polygons, patches, regions, colour maps and plots
+  (roadmap 4.7.16).

@@ -612,6 +612,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils.detection.byn`](crates/driver/library/photutils.detection.byn) | `find_peaks`, and the names the module re-exports |
 | [`crates/driver/library/photutils.segmentation.byn`](crates/driver/library/photutils.segmentation.byn) | The names `photutils.segmentation` re-exports |
 | [`crates/driver/library/photutils_aperstats.byn`](crates/driver/library/photutils_aperstats.byn) | `ApertureStats` and its properties, from `aperture/stats.py` |
+| [`crates/driver/library/photutils_apsegment.byn`](crates/driver/library/photutils_apsegment.byn) | The segmentation masking of one aperture pixel, from `aperture/_batch_overlap.pxd`'s `_classify_seg_pixel` |
 | [`crates/driver/library/photutils_apshape.byn`](crates/driver/library/photutils_apshape.byn) | `ApertureStats`' checks and quality flags, from `aperture/stats.py`, and the covariance, its floor and eigenvalues, from `utils/_moments.py` |
 | [`crates/driver/library/photutils_apstats.byn`](crates/driver/library/photutils_apstats.byn) | Each aperture's pixel gathering, sigma clipping, statistics, moments and clipped sums, from `aperture/_batch_stats.pyx` |
 | [`crates/driver/library/photutils_background.byn`](crates/driver/library/photutils_background.byn) | `Background2D`, from `background/background_2d.py` |
@@ -643,7 +644,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils_plot.byn`](crates/driver/library/photutils_plot.byn) | The aperture outlines of each aperture's `_to_patch` and `plot` |
 | [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | The exact and subpixel overlap of a polygon and a pixel, from `geometry/_polygon_overlap.pyx`, and the polygon checks of `aperture/polygon.py` |
 | [`crates/driver/library/photutils_rectangle.byn`](crates/driver/library/photutils_rectangle.byn) | The exact and subpixel overlap of a turned rectangle and a pixel |
-| [`crates/driver/library/photutils_results.byn`](crates/driver/library/photutils_results.byn) | `AperturePhotometry` and `decode_aperture_flags`, from `aperture/photometry.py` and `aperture/flags.py` |
+| [`crates/driver/library/photutils_results.byn`](crates/driver/library/photutils_results.byn) | `AperturePhotometry` and `decode_aperture_flags`, from `aperture/photometry.py` and `aperture/flags.py`, and the segmentation inputs' checks, from `aperture/_segmentation.py` |
 | [`crates/driver/library/photutils_segmimage.byn`](crates/driver/library/photutils_segmimage.byn) | `SegmentationImage`, from `segmentation/core.py` |
 | [`crates/driver/library/photutils_segmkernel.byn`](crates/driver/library/photutils_segmkernel.byn) | `make_2dgaussian_kernel`, from `segmentation/utils.py` |
 | [`crates/driver/library/photutils_shapes.byn`](crates/driver/library/photutils_shapes.byn) | The circular and elliptical apertures and annuli |
@@ -655,7 +656,7 @@ by Photutils itself.
 | [`crates/driver/tests/fixtures/centroids/`](crates/driver/tests/fixtures/centroids/) | The centroids recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/detection/`](crates/driver/tests/fixtures/detection/) | The tables of `find_peaks` and the three star finders recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/photutils/`](crates/driver/tests/fixtures/photutils/) | Photutils' public names and values recorded from Photutils, and the programs that check against them |
-| [`crates/driver/tests/fixtures/segmentation/`](crates/driver/tests/fixtures/segmentation/) | The thresholds, segmentation images, deblended images, kernels and finder results recorded from Photutils, and the programs that check against them and its messages |
+| [`crates/driver/tests/fixtures/segmentation/`](crates/driver/tests/fixtures/segmentation/) | The thresholds, segmentation images, deblended images, kernels, finder results and segmentation-masked photometry recorded from Photutils, and the programs that check against them and its messages |
 
 ```text
 Copyright (c) 2011-2026, Photutils Developers

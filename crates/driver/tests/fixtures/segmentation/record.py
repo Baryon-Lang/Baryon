@@ -1,5 +1,5 @@
-"""Record Photutils 3.1.1's source segmentation for the tests of `photutils.segmentation`
-(roadmap 4.7.9).
+"""Record Photutils 3.1.1's source segmentation, and its segmentation-masked photometry, for the
+tests of `photutils.segmentation` (roadmap 4.7.9).
 
 Usage: NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR" python3 -I record.py
 
@@ -51,6 +51,18 @@ detecting and deblending, deblending on or off, either connectivity and a mask i
 settings `threshold detect_pixels deblend_pixels deblend connectivity` and the summary. Lines
 a case does not use hold `None`.
 
+And it writes `masking.txt`: 80 `masking` cases of `AperturePhotometry` with segmentation
+masking, sixteen of each `mask_method`, on blends like the deblending ones, detected with 2
+pixels and deblended. One to six positions each, seven in ten on a source's pixel moved up to
+half a pixel and labelled with it, the rest anywhere, some partly off the image, labelled 0 or
+with a source; circles, rings, ellipses or rectangles of 1 to 10 pixels at angles in radians;
+every pixel method; a mask in three cases of ten; an error image `0.05 + 0.01 * row + 0.002 *
+column` in six of ten; and for `background_only` no labels in half the cases. Per case six
+lines: `masking rows columns`; the image; the segmentation image's labels; the mask; the
+settings `shape size size size method subpixels mask_method labels error positions`, labels
+separated by commas or `None`, error `0` or `1` and positions `x,y` separated by semicolons; and
+`flux flux_err area flags` for each position.
+
 Every float is written with `repr`, so it reads back to the same bits.
 """
 
@@ -61,6 +73,13 @@ from pathlib import Path
 import numpy as np
 import photutils
 from astropy.stats import SigmaClip
+from photutils.aperture import (
+    AperturePhotometry,
+    CircularAnnulus,
+    CircularAperture,
+    EllipticalAperture,
+    RectangularAperture,
+)
 from photutils.segmentation import (
     SegmentationImage,
     SourceFinder,
@@ -352,8 +371,78 @@ def finder_case(rng):
             summary(finder(data, threshold, mask=mask))]
 
 
+def aperture(shape, positions, sizes):
+    """The Photutils aperture of `shape` with `sizes` about `positions`."""
+    if shape == "circle":
+        return CircularAperture(positions, sizes[0])
+    if shape == "annulus":
+        return CircularAnnulus(positions, sizes[0], sizes[1])
+    if shape == "ellipse":
+        return EllipticalAperture(positions, sizes[0], sizes[1], theta=sizes[2])
+    return RectangularAperture(positions, sizes[0], sizes[1], theta=sizes[2])
+
+
+def masking_case(rng, mask_method):
+    """One `masking` case's six lines."""
+    while True:
+        data, threshold = blend(rng)
+        segm = detect_sources(data, threshold, 2)
+        if segm is not None:
+            segm = deblend_sources(data, segm, 2)
+            break
+    rows, columns = data.shape
+    count = int(rng.integers(1, 7))
+    positions = []
+    labels = []
+    for _ in range(count):
+        if rng.random() < 0.7:
+            label = int(rng.choice(segm.labels))
+            ys, xs = np.nonzero(segm.data == label)
+            at = int(rng.integers(len(xs)))
+            x = float(xs[at]) + round(float(rng.uniform(-0.5, 0.5)), 2)
+            y = float(ys[at]) + round(float(rng.uniform(-0.5, 0.5)), 2)
+        else:
+            x = round(float(rng.uniform(-3, columns + 2)), 2)
+            y = round(float(rng.uniform(-3, rows + 2)), 2)
+            label = int(rng.choice([0, int(rng.choice(segm.labels))]))
+        positions.append((x, y))
+        labels.append(label)
+    shape = str(rng.choice(["circle", "annulus", "ellipse", "rectangle"]))
+    sizes = [round(float(rng.uniform(1, 6)), 2), 0.0, round(float(rng.uniform(-3, 3)), 2)]
+    sizes[1] = round(sizes[0] + float(rng.uniform(1, 4)), 2)
+    if shape == "ellipse" or shape == "rectangle":
+        sizes[1] = round(float(rng.uniform(1, 6)), 2)
+    method = str(rng.choice(["exact", "exact", "center", "subpixel"]))
+    subpixels = int(rng.integers(1, 6))
+    mask = None
+    if rng.random() < 0.3:
+        mask = rng.random(data.shape) < 0.05
+    with_error = bool(rng.random() < 0.6)
+    error = None
+    if with_error:
+        y, x = np.mgrid[0:rows, 0:columns]
+        error = 0.05 + 0.01 * y + 0.002 * x
+    given = labels
+    if mask_method == "background_only" and rng.random() < 0.5:
+        given = None
+    found = AperturePhotometry(
+        data, aperture(shape, positions, sizes), error=error, mask=mask, method=method,
+        subpixels=subpixels, segmentation_image=segm, labels=given, mask_method=mask_method)
+    result = []
+    for k in range(count):
+        result += [repr(float(found.flux[k])), repr(float(found.flux_err[k])),
+                   repr(float(found.area[k].value)), str(int(found.flags[k]))]
+    label_text = "None" if given is None else ",".join(str(v) for v in given)
+    where = ";".join(f"{x!r},{y!r}" for x, y in positions)
+    return [f"masking {rows} {columns}", " ".join(repr(float(v)) for v in data.ravel()),
+            ints(segm.data.ravel()), mask_text(mask),
+            f"{shape} {sizes[0]!r} {sizes[1]!r} {sizes[2]!r} {method} {subpixels} "
+            f"{mask_method} {label_text} {int(with_error)} {where}",
+            " ".join(result)]
+
+
 def main():
-    """Writes `segmentation.txt`, `deblend.txt` and `finder.txt`."""
+    """Writes `segmentation.txt`, `deblend.txt`, `finder.txt` and `masking.txt`."""
     assert os.environ.get("NPY_DISABLE_CPU_FEATURES"), "turn off AVX-512 (see the docstring)"
     assert photutils.__version__ == "3.1.1", photutils.__version__
     warnings.simplefilter("ignore")
@@ -381,6 +470,12 @@ def main():
     for _ in range(20):
         lines += finder_case(rng)
     (HERE / "finder.txt").write_text("\n".join(lines) + "\n")
+    rng = np.random.default_rng(20261222)
+    lines = []
+    methods = ["none", "mask", "source_only", "background_only", "correct"]
+    for k in range(80):
+        lines += masking_case(rng, methods[k % 5])
+    (HERE / "masking.txt").write_text("\n".join(lines) + "\n")
 
 
 if __name__ == "__main__":

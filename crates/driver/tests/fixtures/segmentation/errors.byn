@@ -5,6 +5,7 @@ above the threshold, and two stars deblended, or left whole with a contrast of 1
 
 from math import exp
 
+from photutils.aperture import AperturePhotometry, CircularAperture
 from photutils.segmentation import SegmentationImage, deblend_sources, detect_sources
 from photutils.segmentation import detect_threshold
 
@@ -183,6 +184,53 @@ def _deblends() -> None:
         print(error.message)
 
 
+def _masking(
+    data: Array[f64, 2], segm: SegmentationImage | None, labels: list[int] | None,
+    mask_method: str,
+) -> None:
+    """Photometry of two circles with segmentation masking, printing the fluxes and flags or
+    the error."""
+    positions: Array[f64, 2] = Array.zeros((2, 2))
+    positions[0, 0] = 1.5
+    positions[0, 1] = 1.5
+    positions[1, 0] = 3.5
+    positions[1, 1] = 3.5
+    try:
+        circles = CircularAperture(positions, 1.0)
+        found = AperturePhotometry(
+            data, circles, segmentation_image=segm, labels=labels, mask_method=mask_method,
+        )
+        print(found.flux, found.flags)
+    except ValueError as error:
+        print(error.message)
+
+
+def _maskings() -> None:
+    """Each bad segmentation argument to `AperturePhotometry`, then `"background_only"`,
+    which reads no labels, and `"mask"` with masking turned off for one source."""
+    data: Array[f64, 2] = Array.zeros((6, 6)) + 1.0
+    labels: Array[int, 2] = Array.zeros((6, 6), dtype=int)
+    for i in range(1, 3):
+        for j in range(1, 3):
+            labels[i, j] = 1
+            labels[i + 2, j + 2] = 2
+    try:
+        segm = SegmentationImage(labels)
+        wrong = SegmentationImage(Array.zeros((5, 5), dtype=int) + 1)
+        _masking(data, None, None, "x")
+        _masking(data, None, [1], "none")
+        _masking(data, None, [1, 2], "mask")
+        _masking(data, wrong, [1, 2], "mask")
+        _masking(data, segm, None, "mask")
+        _masking(data, segm, [1], "correct")
+        _masking(data, segm, [7, 5], "source_only")
+        _masking(data, segm, [1, 2, 3], "background_only")
+        _masking(data, segm, [9, 9], "background_only")
+        _masking(data, segm, [1, 0], "mask")
+    except ValueError as error:
+        print(error.message)
+
+
 def main() -> None:
     try:
         segm = SegmentationImage(_labels())
@@ -199,3 +247,4 @@ def main() -> None:
         print(error.message)
     _detections()
     _deblends()
+    _maskings()
