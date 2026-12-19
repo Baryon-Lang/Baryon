@@ -323,10 +323,12 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_wcs_wcs.byn`](crates/driver/library/astrobaryon_wcs_wcs.byn) | The names, arguments and error messages of the `WCS` class of `astropy/wcs/wcs.py`; the projections themselves are written from the FITS WCS papers, not from wcslib |
 | [`crates/driver/library/astrobaryon_wcs_sip.byn`](crates/driver/library/astrobaryon_wcs_sip.byn) | `Sip` and its polynomials, from `astropy/wcs/src/sip.c` and `sip_wrap.c`, and `WCS._read_sip_kw` of `astropy/wcs/wcs.py` |
 | [`crates/driver/library/astrobaryon_wcs_solve.byn`](crates/driver/library/astrobaryon_wcs_solve.byn) | `WCS._all_world2pix` and `NoConvergence` of `astropy/wcs/wcs.py` |
+| [`crates/driver/library/astrobaryon_wcs_sky.byn`](crates/driver/library/astrobaryon_wcs_sky.byn) | `wcs_to_celestial_frame` of `astropy/wcs/utils.py` |
+| [`crates/driver/library/astrobaryon_wcs_convert.byn`](crates/driver/library/astrobaryon_wcs_convert.byn) | `pixel_to_skycoord` and `skycoord_to_pixel` of `astropy/wcs/utils.py` |
 | [`crates/driver/library/astrobaryon_wcs_scales.byn`](crates/driver/library/astrobaryon_wcs_scales.byn) | `proj_plane_pixel_scales` and `proj_plane_pixel_area` of `astropy/wcs/utils.py` |
 | [`crates/driver/library/photutils_cutout.byn`](crates/driver/library/photutils_cutout.byn) | `overlap_slices` and `extract_array`, from `nddata/utils.py`, which Photutils' `CutoutImage` calls |
 | [`crates/driver/tests/fixtures/astrobaryon_modeling/`](crates/driver/tests/fixtures/astrobaryon_modeling/) | The script that records AstroPy's models, and the program that checks them, with its values |
-| [`crates/driver/tests/fixtures/wcs/`](crates/driver/tests/fixtures/wcs/) | The scripts that record AstroPy's answers for 180 systems, four headers and 60 SIP distortions, and the programs that check `astrobaryon.wcs` against them |
+| [`crates/driver/tests/fixtures/wcs/`](crates/driver/tests/fixtures/wcs/) | The scripts that record AstroPy's answers for 180 systems, four headers, 60 SIP distortions and `SkyCoord` results, and the programs that check `astrobaryon.wcs` against them |
 | [`crates/driver/tests/fixtures/astrobaryon_stats/`](crates/driver/tests/fixtures/astrobaryon_stats/) | The script that records AstroPy's statistics, kernels and convolutions, and the programs that check them, with its values |
 
 ## Apache parquet-testing

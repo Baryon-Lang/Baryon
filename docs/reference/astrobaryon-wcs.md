@@ -76,6 +76,8 @@ of these projections of paper II:
 
 | Method | Does |
 | --- | --- |
+| `pixel_to_world(x, y)` | The position of 0-based pixels as a `SkyCoord` in the system's frame |
+| `world_to_pixel(coordinate)` | The 0-based pixel of a `SkyCoord` in any frame |
 | `pixel_to_world_values(x, y)` | World coordinates of 0-based pixels, in axis order, degrees |
 | `world_to_pixel_values(first, second)` | 0-based pixels of world coordinates |
 | `wcs_pix2world(x, y, origin)` | World coordinates of pixels counted from `origin`, 0 or 1 |
@@ -93,6 +95,27 @@ not fit the reference point, or what is not built yet.
 
 `pixel_to_world_values` and `world_to_pixel_values` go through the distortion, as AstroPy's
 do; `wcs_pix2world` and `wcs_world2pix` leave it out.
+
+## Positions on the sky
+
+`pixel_to_world` gives a [`SkyCoord`](sky-coordinates.md) in the frame the keywords name, as
+AstroPy's `wcs_to_celestial_frame` finds it: `RADESYS`, `"ICRS"` or `"FK5"` with `EQUINOX`, or
+for equatorial and ecliptic axes without one, paper I's default, ICRS without an `EQUINOX`, FK5
+with one from 1984 on (and FK4, not built, before); Galactic for `GLON` and `GLAT`. Ecliptic
+`ELON` and `ELAT` axes so give an ICRS or FK5 `SkyCoord`, as in AstroPy. `world_to_pixel`
+transforms a `SkyCoord` from any frame to the system's first. Both go through the distortion,
+and `world_to_pixel` gives the best pixel where the iteration does not converge.
+
+`astrobaryon.wcs.utils` adds AstroPy's `pixel_to_skycoord(xp, yp, w, origin=0, mode="all")` and
+`skycoord_to_pixel(coords, w, origin=0, mode="all")`, which count pixels from `origin` and leave
+the distortion out with `mode="wcs"`; `skycoord_to_pixel` raises `NoConvergence` as
+`all_world2pix` does. Like AstroPy's, they put the longitude axis first, so for a system whose
+latitude axis comes first they take and give the pixel as `(y, x)`.
+
+A system without celestial axes, FK4 and axes AstroPy finds no frame for raise `ValueError`.
+Arrays of pixels give a list of `SkyCoord`s, and `world_to_pixel` and `skycoord_to_pixel` take
+one: one `SkyCoord` holds one position until
+[decision 0084](../decisions/0084-one-time-or-many.md)'s rule reaches it.
 
 `astrobaryon.wcs.utils` holds `proj_plane_pixel_scales(w)`, the length of each pixel axis on the
 projection plane in degrees, and `proj_plane_pixel_area(w)`, a pixel's area in square degrees.
@@ -160,6 +183,9 @@ Mapping a million pixels makes one pass over the arrays.
 | `all_world2pix(world, origin)` on an N by 2 array | `all_world2pix(first, second, origin)` | Two arrays, as everywhere here |
 | `NoConvergence`'s `best_solution`, `accuracy` (N by 2) | `best_solution_x` and `_y`, `accuracy_x` and `_y` | Two arrays each; `slow_conv` and `divergent` empty lists where AstroPy gives None |
 | The paper IV lookup tables, `cpdis1`, `det2im1` | Not built | `has_distortion` means SIP alone |
+| `w.pixel_to_world(x_array, y_array)` | The same | A list of `SkyCoord`s, not one `SkyCoord` of many |
+| `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | A list in place of a `SkyCoord` of many; frames FK4, ITRS and planetary not built |
+| `w.pixel_to_world(...)` without celestial axes | `ValueError` | AstroPy gives plain numbers; `pixel_to_world_values` does that here |
 
 ## Validation
 
@@ -184,10 +210,14 @@ start, `wcs_world2pix`, differs from AstroPy's in the last bits). The seven syst
 AstroPy raises `NoConvergence` raise it here after the same iterations, for the same divergent
 and slow points.
 
+`tests/fixtures/wcs/skycoords.py` recorded AstroPy's `SkyCoord` results for the four headers,
+the first SIP system and an FK5 system with `EQUINOX` 1990 and no `RADESYS`: frames, three
+positions, a position's pixel from ICRS, Galactic and FK5 at J1975, and `pixel_to_skycoord` and
+`skycoord_to_pixel` from origin 1. They print the same to nine decimals.
+
 ## Not built yet
 
-Row 3.32.1 of the [roadmap](../../ROADMAP.md) continues with `pixel_to_world` and
-`world_to_pixel` with `SkyCoord`s, and writing a header. Beyond it, row 3.32 holds the rest
-of the standard: more than two axes, spectral axes, the other projections (TPV, ZPN, the conic
-and polyconic ones), units other than degrees, SIN's slant parameters, and the distortion
-paper's lookup tables.
+Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and of AstroPy's
+`WCS`: writing a header (`to_header`), `calc_footprint`, `sub` and `celestial`, more than two
+axes, spectral axes, the other projections (TPV, ZPN, the conic and polyconic ones), units
+other than degrees, SIN's slant parameters, the distortion paper's lookup tables, and FK4.

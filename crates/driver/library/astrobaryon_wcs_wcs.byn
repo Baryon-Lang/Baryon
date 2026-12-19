@@ -8,11 +8,13 @@ within a few rounding errors (see `docs/reference/astrobaryon-wcs.md`).
 """
 
 import fits
+from coordinates_sky import SkyCoord
 from math import isfinite
 
 from astrobaryon_wcs_header import header_wcsprm
 from astrobaryon_wcs_prm import Setup, Wcsprm, linear_matrix, setup, to_offsets, to_world
 from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, relative_focal
+from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, sky_position
 from astrobaryon_wcs_solve import NoConvergence, Solution, failure, focal, focal_second, solve
 
 
@@ -191,6 +193,55 @@ class WCS(Struct):
         """The 0-based pixel of the one world coordinate `(first, second)`."""
         x, y = self._quiet_pixels(Array([first]), Array([second]))
         return (x[0], y[0])
+
+    def pixel_to_world(self, x: f64, y: f64) -> Raises[SkyCoord, ValueError]:
+        """The position on the sky of the 0-based pixel `(x, y)`, through the distortion, a
+        `SkyCoord` in the frame the system's keywords name (see `celestial_frame`), as
+        AstroPy's `pixel_to_world` gives it. Raises `ValueError` for a system without
+        celestial axes or a frame that is not built, and for a pixel outside the projection's
+        domain, whose latitude is NaN."""
+        frame = celestial_frame(self.wcs)
+        ready = setup(self.wcs)
+        first, second = self.pixel_to_world_values(x, y)
+        lon, lat = axis_order(ready, first, second)
+        return sky_position(frame, lon, lat)
+
+    def pixel_to_world(
+        self, x: Array[f64, 1], y: Array[f64, 1],
+    ) -> Raises[list[SkyCoord], ValueError]:
+        """The positions of the 0-based pixels `(x, y)`, one `SkyCoord` each, where AstroPy
+        gives one `SkyCoord` holding them all."""
+        frame = celestial_frame(self.wcs)
+        ready = setup(self.wcs)
+        first, second = self.pixel_to_world_values(x, y)
+        positions: list[SkyCoord] = []
+        for k in range(first.shape[0]):
+            lon, lat = axis_order(ready, first[k], second[k])
+            positions.append(sky_position(frame, lon, lat))
+        return positions
+
+    def world_to_pixel(self, coordinate: SkyCoord) -> Raises[tuple[f64, f64], ValueError]:
+        """The 0-based pixel of `coordinate`, transformed first to the system's frame, as
+        AstroPy's `world_to_pixel` gives it: through the distortion, its best pixel where the
+        iteration does not converge."""
+        frame = celestial_frame(self.wcs)
+        ready = setup(self.wcs)
+        lon, lat = framed_degrees(frame, coordinate)
+        first, second = axis_order(ready, lon, lat)
+        return self.world_to_pixel_values(first, second)
+
+    def world_to_pixel(
+        self, coordinates: list[SkyCoord],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The 0-based pixels of `coordinates`, as `world_to_pixel` gives one."""
+        frame = celestial_frame(self.wcs)
+        ready = setup(self.wcs)
+        first: Array[f64, 1] = Array.zeros(len(coordinates))
+        second: Array[f64, 1] = Array.zeros(len(coordinates))
+        for k in range(len(coordinates)):
+            lon, lat = framed_degrees(frame, coordinates[k])
+            first[k], second[k] = axis_order(ready, lon, lat)
+        return self.world_to_pixel_values(first, second)
 
     def _quiet_pixels(
         self, first: Array[f64, 1], second: Array[f64, 1],

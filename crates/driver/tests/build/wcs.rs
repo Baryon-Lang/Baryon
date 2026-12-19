@@ -61,8 +61,8 @@ fn headers_read_as_astropy_reads_them() -> io::Result<()> {
 }
 
 /// Each system that cannot map raises `ValueError` with wcslib's message, each SIP distortion
-/// that cannot be made or used raises `AstroPy`'s, and points outside a projection's domain
-/// give NaN.
+/// that cannot be made or used raises `AstroPy`'s, each frame `AstroPy` finds none for or that
+/// is not built raises, and points outside a projection's domain give NaN.
 #[test]
 fn bad_systems_raise_their_errors() -> io::Result<()> {
     prints(
@@ -83,7 +83,13 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
          Both AP and BP SIP transform must be defined.\n\
          SIP object does not have coefficients for pix2foc transformation (A and B)\n\
          SIP object does not have coefficients for foc2pix transformation (AP and BP)\n\
+         the FK4 frame is not built yet\n\
+         Could not determine celestial frame corresponding to the specified WCS object\n\
+         fk5\n\
+         WCS should contain celestial component\n\
+         mode should be either 'all' or 'wcs'\n\
          (nan, nan) (nan, nan)\n\
+         nan nan\n\
          (8.0, 11.0) False\n",
     )
 }
@@ -96,6 +102,17 @@ fn sip_distortions_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/wcs/sip.byn");
     let printed = fixture_output("astrobaryon-wcs-sip", program, &["sip.txt", "sip.fits"])?;
     assert_eq!(printed, "done\n");
+    Ok(())
+}
+
+/// Five FITS headers and an FK5 system made by hand give `AstroPy`'s `SkyCoord`s and pixels
+/// to nine decimals: frames, positions, pixels from three frames, and the `utils` functions.
+#[test]
+fn sky_coordinates_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/skycoords.byn");
+    let files = ["cd.fits", "pc.fits", "crota.fits", "pv.fits", "sip.fits"];
+    let printed = fixture_output("astrobaryon-wcs-sky", program, &files)?;
+    assert_eq!(printed, include_str!("../fixtures/wcs/skycoords.txt"));
     Ok(())
 }
 
