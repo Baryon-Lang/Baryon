@@ -175,7 +175,7 @@ with the header and a new card, as the same lines with `from astropy.io import f
 
 | Call | Gives | Does |
 | --- | --- | --- |
-| `fits.getdata(filename, ext=0)` | `Array[T, rank]` | reads the image of HDU `ext`, the primary HDU 0, into a new array |
+| `fits.getdata(filename, ext=None)` | `Array[T, rank]` | reads the image of HDU `ext` into a new array: with no `ext`, the primary HDU, or HDU 1 when the primary HDU has no data, as AstroPy chooses |
 | `fits.getdata(filename, ext)` | `DataFrame[S]` | reads the binary table of HDU `ext` into a frame, where the context names one: see [FITS binary tables](fits-tables.md) |
 | `fits.getheader(filename, ext=0)` | `fits.Header` | reads the cards of HDU `ext` |
 | `fits.writeto(filename, data, header=None, overwrite=False)` | `None` | writes `data` as the image of a new file, with `header`'s cards after the ones the image needs |
@@ -196,9 +196,53 @@ with the header and a new card, as the same lines with `from astropy.io import f
   `i8`, its `BZERO`, so AstroPy reads back the array that was written.
 - **Writing never replaces a file by accident**: a file already there raises `OSError` with the
   kind `FILE_EXISTS` unless `overwrite=True`, as in AstroPy.
+- **Compressed images read like any other**: see [Compressed images](#compressed-images).
 - **Cost.** Reading skips the data of the HDUs before the one asked for, then makes one pass
-  over the pixels, converting them from big-endian as they are copied into the array. Writing
-  makes one pass over the array.
+  over the pixels, converting them from big-endian a chunk of 64 KiB at a time as they are
+  copied into the array. Writing makes one pass over the array.
+
+### Compressed images
+
+A tile-compressed image is how surveys ship big images: the image is cut into tiles, each tile
+is compressed on its own, and each is stored as one row of a binary table whose header says
+`ZIMAGE = T`, under the tiled-image convention of the FITS standard 4.0, section 10. AstroPy
+writes one with `fits.CompImageHDU(data, compression_type="RICE_1")`, and `fits.getdata` reads
+it into an array as it reads a plain image, with the same types, shape and conversions:
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError]:
+    image: Array[f32, 2] = fits.getdata("survey_field.fits.fz")
+    print(image.shape[0], image.shape[1], image.max())
+```
+
+A compressed image is never the primary HDU, which holds no data, so `getdata` with no `ext`
+reads HDU 1, as AstroPy does.
+
+| Codec (`ZCMPTYPE`) | How a tile is stored |
+| --- | --- |
+| `RICE_1` | Rice's code of the differences between neighbouring pixels, AstroPy's default; whole numbers of 1, 2 or 4 bytes |
+| `GZIP_1` | the pixels big-endian, gzipped |
+| `GZIP_2` | the same with each pixel's bytes shuffled first, most significant bytes together |
+| `PLIO_1` | IRAF's run-length code for masks: whole numbers from 0 to 16,777,215 |
+| `NOCOMPRESS` | the pixels big-endian, as they are |
+| `HCOMPRESS_1` | not read yet: raises `OSError` |
+
+- **Floats are quantized**: a tile of floats is stored as whole numbers,
+  `round((F - ZZERO) / ZSCALE)`, with the tile's `ZSCALE` and `ZZERO`, and read back as
+  `I * ZSCALE + ZZERO`. With `ZQUANTIZ = 'SUBTRACTIVE_DITHER_1'` or `'SUBTRACTIVE_DITHER_2'` a
+  random number from the standard's own sequence, started by `ZDITHER0`, is added before
+  rounding and taken away after; `SUBTRACTIVE_DITHER_2` keeps zeros exact. A tile that did not
+  quantize well is kept gzipped as it is. A missing pixel, stored as `ZBLANK`, reads as NaN.
+- **Every pixel is AstroPy's**, to the last bit, for every codec read here, every pixel type,
+  dithered and plain floats, and tiles cut short at the edges of the image.
+- **Cost.** The table and its heap are read in one piece, and each tile is decoded once, in
+  Baryon code of the standard library, before the pixels are converted as a plain image's are.
+  A 2048 by 2048 image of `f32`s, dithered and `RICE_1`-coded, reads in 0.12 s where AstroPy
+  takes 0.08 s; one of `i16`s coded `GZIP_2` in 0.21 s, AstroPy's 0.20 s; the same image
+  stored plainly in 0.03 s.
 
 ### Headers
 
@@ -229,8 +273,8 @@ as AstroPy's are; keywords match in any case.
 
 ### Not built yet
 
-`fits.open` and its list of HDUs, writing binary tables, ASCII tables, compressed images,
-memory maps, a `(data, header)` pair from `getdata(header=True)`, a new empty header from
+`fits.open` and its list of HDUs, ASCII tables, writing compressed images, reading
+`HCOMPRESS_1` tiles, memory maps, a `(data, header)` pair from `getdata(header=True)`, a new empty header from
 `fits.Header()`, string values longer than one card (the `CONTINUE` convention) and complex
 values in cards are roadmap 4.2.5's or come later. Each is an error that names it, never
 silently ignored: `getdata` of a table into an array raises `OSError` naming the table, not its

@@ -9,6 +9,8 @@ read to the function here for that type: `_get_float` where the context needs an
 functions whose names start with `_` are the compiler's; no program can import them.
 """
 
+from fits_tiles import tiles as _decoded
+
 
 class Header(Struct):
     """The header of one HDU of a FITS file: its cards, in order, as AstroPy's `Header` keeps
@@ -271,3 +273,9 @@ def _set_int_commented(header: InOut[Header], key: str, value: int, comment: str
 def _set_bool_commented(header: InOut[Header], key: str, value: bool, comment: str):
     """`header[key] = (value, comment)` of a `bool`."""
     _set(header, key, _bool_text(value), comment, True)
+
+
+def _tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
+    """The compiler's call before `fits.getdata(path, ext)` reads an image: the decoded pixels
+    when the HDU is a tile-compressed image, else no bytes (`<std>/fits_tiles.byn`)."""
+    return _decoded(path, ext)

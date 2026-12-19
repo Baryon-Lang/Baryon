@@ -381,39 +381,59 @@ pub(crate) fn read_image(
 ) -> Result<(), OsFailure> {
     let failed = |error: io::Error| OsFailure::from_io(&error, path);
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
-    let scaled = hdu.scaled();
-    let float = matches!(pixel, Pixel::F32 | Pixel::F64);
-    if !float
-        && (pixel.stored() != (hdu.bitpix, hdu.bzero) || hdu.bscale.to_bits() != 1.0_f64.to_bits())
-    {
-        let scaling = if scaled {
-            format!(" with BSCALE = {} and BZERO = {}", hdu.bscale, hdu.bzero)
-        } else {
-            String::new()
-        };
-        return Err(invalid(format!(
-            "the FITS image has BITPIX = {}{scaling}, which does not read as `{}`; read it as a \
-             float array",
-            hdu.bitpix,
-            pixel.name()
-        )));
-    }
-    let width = usize::try_from(hdu.bitpix.unsigned_abs() / 8).unwrap_or(8);
+    let width = fitting(hdu, pixel).map_err(invalid)?;
     let mut file = fs::File::open(path).map_err(failed)?;
     file.seek(SeekFrom::Start(hdu.offset)).map_err(failed)?;
-    let mut reader = io::BufReader::with_capacity(BUFFER, file);
-    let mut stored = [0_u8; 8];
-    for element in memory.chunks_exact_mut(pixel.size()) {
-        reader.read_exact(&mut stored[..width]).map_err(|error| {
+    let mut stored = vec![0_u8; BUFFER - BUFFER % width];
+    let per_chunk = stored.len() / width * pixel.size();
+    for elements in memory.chunks_mut(per_chunk) {
+        let stored = &mut stored[..elements.len() / pixel.size() * width];
+        file.read_exact(stored).map_err(|error| {
             if error.kind() == io::ErrorKind::UnexpectedEof {
                 invalid("the file ends inside the FITS image".to_owned())
             } else {
                 failed(error)
             }
         })?;
-        convert(&stored[..width], hdu, pixel, element);
+        converted(stored, width, hdu, pixel, elements);
     }
     Ok(())
+}
+
+/// Writes into `elements` the values of the stored big-endian numbers `stored`, each `width`
+/// bytes of `hdu`'s `BITPIX`, as elements of `pixel`, which [`fitting`] has checked fit it.
+/// Plain and decoded reads both convert through here, a chunk at a time, so [`convert`] has
+/// one caller and is inlined into this loop.
+fn converted(stored: &[u8], width: usize, hdu: &Hdu, pixel: Pixel, elements: &mut [u8]) {
+    for (element, number) in elements
+        .chunks_exact_mut(pixel.size())
+        .zip(stored.chunks_exact(width))
+    {
+        convert(number, hdu, pixel, element);
+    }
+}
+
+/// The size in bytes of one stored number of `hdu`'s image, after checking that the image
+/// reads as elements of `pixel`, as [`read_image`] describes; the error is the message of the
+/// `INVALID_DATA` failure.
+fn fitting(hdu: &Hdu, pixel: Pixel) -> Result<usize, String> {
+    let float = matches!(pixel, Pixel::F32 | Pixel::F64);
+    if !float
+        && (pixel.stored() != (hdu.bitpix, hdu.bzero) || hdu.bscale.to_bits() != 1.0_f64.to_bits())
+    {
+        let scaling = if hdu.scaled() {
+            format!(" with BSCALE = {} and BZERO = {}", hdu.bscale, hdu.bzero)
+        } else {
+            String::new()
+        };
+        return Err(format!(
+            "the FITS image has BITPIX = {}{scaling}, which does not read as `{}`; read it as a \
+             float array",
+            hdu.bitpix,
+            pixel.name()
+        ));
+    }
+    Ok(usize::try_from(hdu.bitpix.unsigned_abs() / 8).unwrap_or(8))
 }
 
 /// Writes into `element` the value of one stored big-endian number `stored`, of `hdu`'s
@@ -486,8 +506,10 @@ fn convert(stored: &[u8], hdu: &Hdu, pixel: Pixel, element: &mut [u8]) {
     }
 }
 
+mod tiled;
 mod writing;
 
+pub(crate) use tiled::{chosen, read_decoded};
 pub(crate) use writing::write;
 #[cfg(test)]
 use writing::{mandatory, push_card};

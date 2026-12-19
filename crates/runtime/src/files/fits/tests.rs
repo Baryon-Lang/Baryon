@@ -5,13 +5,13 @@
 use super::*;
 
 /// A path for one test's file, named after it and this process.
-fn file(test: &str) -> String {
+pub(super) fn file(test: &str) -> String {
     let path = std::env::temp_dir().join(format!("baryon-fits-{}-{test}.fits", std::process::id()));
     path.to_str().unwrap().to_owned()
 }
 
 /// A header of `cards` and `END`, padded with blank cards to a whole block.
-fn block(cards: &[&str]) -> Vec<u8> {
+pub(super) fn block(cards: &[&str]) -> Vec<u8> {
     let mut text = String::new();
     for card in cards.iter().chain(&["END"]) {
         push_card(&mut text, card);
@@ -22,7 +22,7 @@ fn block(cards: &[&str]) -> Vec<u8> {
 }
 
 /// `data` padded with zeros to a whole block.
-fn data(bytes: &[u8]) -> Vec<u8> {
+pub(super) fn data(bytes: &[u8]) -> Vec<u8> {
     let mut bytes = bytes.to_vec();
     bytes.resize(usize::try_from(padded(bytes.len() as u64)).unwrap(), 0);
     bytes

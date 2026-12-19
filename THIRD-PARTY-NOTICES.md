@@ -625,6 +625,22 @@ AstroPy is under the BSD 3-clause license quoted in [AstroPy's time](#astropys-t
 | [`crates/driver/library/astrobaryon_frames_many.byn`](crates/driver/library/astrobaryon_frames_many.byn) | The array forms of the above, in the order of operations `SkyCoord` uses for a catalog |
 | [`crates/driver/tests/fixtures/sky_engine/`](crates/driver/tests/fixtures/sky_engine/) | The programs that check the engine against AstroPy's values in `tests/fixtures/astropy/` |
 
+## AstroPy's compressed images
+
+The reader of tile-compressed FITS images (roadmap 4.2.5.3) follows AstroPy 8.0.3's
+`astropy/io/fits/hdu/compressed/_tiled_compression.py` and `utils.py` where the tiled-image
+convention leaves AstroPy a choice: the order of the tiles, how wide the numbers of a gzipped
+tile are taken to be, which `ZBLANK` a tile uses and what a missing whole number reads as, and
+the gzipped and plain fallbacks for floats that did not quantize. The codecs themselves are
+written from the convention, section 10 of the FITS standard 4.0, not from AstroPy's or
+CFITSIO's C code. AstroPy is under the BSD 3-clause license quoted in
+[AstroPy's time, units, statistics and convolution](#astropys-time-units-statistics-and-convolution).
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/fits_tiles.byn`](crates/driver/library/fits_tiles.byn) | The tiles decoded and put together into the image, the fallbacks and missing pixels |
+| [`crates/driver/library/fits_tiles_header.byn`](crates/driver/library/fits_tiles_header.byn) | The `Z` keywords and the codec's settings, with AstroPy's defaults |
+
 ## AstroPy's visualization
 
 AstroBaryon's image stretches, intervals and normalizations (roadmap 4.2.10.1) follow
