@@ -49,6 +49,7 @@ fn write(
             cards.len(),
             header,
             overwrite,
+            false,
             error.as_mut_ptr(),
         )
     };

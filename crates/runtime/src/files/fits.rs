@@ -500,9 +500,11 @@ fn convert(stored: &[u8], hdu: &Hdu, pixel: Pixel, element: &mut [u8]) {
     }
 }
 
+mod checksum;
 mod tiled;
 mod writing;
 
+pub(crate) use checksum::verify;
 pub(crate) use tiled::{chosen, read_decoded};
 pub(crate) use writing::write;
 #[cfg(test)]

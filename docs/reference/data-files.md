@@ -175,10 +175,10 @@ with the header and a new card, as the same lines with `from astropy.io import f
 
 | Call | Gives | Does |
 | --- | --- | --- |
-| `fits.getdata(filename, ext=None)` | `Array[T, rank]` | reads the image of HDU `ext` into a new array: with no `ext`, the primary HDU, or HDU 1 when the primary HDU has no data, as AstroPy chooses |
+| `fits.getdata(filename, ext=None, *, checksum=False)` | `Array[T, rank]` | reads the image of HDU `ext` into a new array: with no `ext`, the primary HDU, or HDU 1 when the primary HDU has no data, as AstroPy chooses; with `checksum=True`, checks the file's [checksums](#checksums) first |
 | `fits.getdata(filename, ext)` | `DataFrame[S]` | reads the binary table of HDU `ext` into a frame, where the context names one: see [FITS binary tables](fits-tables.md) |
 | `fits.getheader(filename, ext=0)` | `fits.Header` | reads the cards of HDU `ext` |
-| `fits.writeto(filename, data, header=None, overwrite=False)` | `None` | writes `data` as the image of a new file, with `header`'s cards after the ones the image needs |
+| `fits.writeto(filename, data, header=None, overwrite=False, *, checksum=False)` | `None` | writes `data` as the image of a new file, with `header`'s cards after the ones the image needs, and [checksum cards](#checksums) when `checksum=True` |
 | `fits.writeto(filename, frame, overwrite=False)` | `None` | writes a frame as a binary table: see [Writing a table](fits-tables.md#writing-a-table) |
 
 - **The image's element type and rank come from the context**, as `Array.load`'s do:
@@ -265,10 +265,11 @@ def main() -> Raises[None, OSError | ValueError]:
 | `quantize_method` | `-1` | for floats: -1 rounds, 1 and 2 dither (`SUBTRACTIVE_DITHER_1` and `_2`) |
 | `dither_seed` | `0` | the dither's start, 1 to 10,000; 0 takes it from the clock, -1 from the first tile's bytes |
 
-`hdu.writeto(filename, overwrite=False)` writes an empty primary HDU, then the compressed image,
-with AstroPy's header cards in AstroPy's order. `u16`, `u32`, `u64` and `i8` images are stored
-with `BZERO`, as AstroPy stores them, and `RICE_1` and `PLIO_1` keep 64-bit whole numbers in 32
-bits, raising `ValueError` when one does not fit.
+`hdu.writeto(filename, overwrite=False, checksum=False)` writes an empty primary HDU, then the
+compressed image, with AstroPy's header cards in AstroPy's order, and with
+[checksum cards](#checksums) in both HDUs when `checksum=True`. `u16`, `u32`, `u64` and `i8`
+images are stored with `BZERO`, as AstroPy stores them, and `RICE_1` and `PLIO_1` keep 64-bit
+whole numbers in 32 bits, raising `ValueError` when one does not fit.
 
 - **Whole numbers are written byte for byte as AstroPy writes them** with `RICE_1`, `PLIO_1`
   and `NOCOMPRESS`. Gzip tiles hold the same bytes before compressing, but the compressor is
@@ -294,6 +295,41 @@ bits, raising `ValueError` when one does not fit.
 - **Refusals raise `ValueError`** where AstroPy warns and writes something else, or writes a
   wrong file: an unknown codec, a tile or dither method AstroPy does not take, and floats kept
   whole by `RICE_1` or `PLIO_1`, which AstroPy would cut to whole numbers.
+
+### Checksums
+
+A checksum lets a reader find a file that was damaged on its way, as the FITS checksum
+convention defines it. `checksum=True` on `fits.writeto` or `hdu.writeto` adds two cards to
+each HDU, as AstroPy adds them: `DATASUM`, the sum of the data's bytes, and `CHECKSUM`, 16
+characters chosen so the whole HDU, header and data, sums to a fixed value. They go after the
+last card that is not commentary, take the place of blank cards at the end, and replace and
+move cards of the same names the header already has.
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError]:
+    image: Array[f32, 2] = fits.getdata("raw.fits")
+    fits.writeto("checked.fits", image, overwrite=True, checksum=True)
+    again: Array[f32, 2] = fits.getdata("checked.fits", checksum=True)
+    print(again.shape)
+```
+
+`fits.getdata(filename, checksum=True)` checks every HDU of the file that has the cards before
+it reads, as AstroPy does when it opens a file with `checksum=True`.
+
+- **A damaged file raises `OSError`** with the kind `INVALID_DATA` and AstroPy's words, such as
+  `Checksum verification failed for HDU ('PRIMARY', 1).`, where AstroPy only warns and reads
+  on. An HDU without the cards passes.
+- **The time in the cards' comments is UTC.** Each card's comment says when it was written,
+  `HDU checksum updated 2026-12-19T18:05:11`. AstroPy writes the local time; on a machine whose
+  clock is set to UTC the two are the same. Everything else is AstroPy's file byte for byte.
+- **`checksum` is given by keyword**, as AstroPy takes it, and is a `bool`: AstroPy's
+  `checksum="remove"` and `"datasum"`, `fits.getheader(..., checksum=True)` and the checksums
+  of [binary tables](fits-tables.md) are not built yet, each an error that says so.
+- **Cost.** Writing sums the data on its way out and writes the header twice, so the data is
+  still written once. Checking reads each HDU that has the cards once.
 
 ### Headers
 

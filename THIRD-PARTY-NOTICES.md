@@ -672,8 +672,10 @@ A FITS header's cards (roadmap 4.2.5.5) are read, written, placed and fixed as A
 read a card's value and comment, walked by hand since Baryon has no regular expressions yet;
 how a keyword, value and comment are formatted, a HIERARCH keyword written and a long string
 broken over `CONTINUE` cards; where `append`, `insert` and a set put a card and how blank cards
-at the end are used up; and the faults `Card._verify` finds and how it fixes them, with
-AstroPy's messages. AstroPy is under the BSD 3-clause license quoted in
+at the end are used up; the faults `Card._verify` finds and how it fixes them, with
+AstroPy's messages; and the `CHECKSUM` and `DATASUM` cards of `astropy/io/fits/hdu/base.py`:
+the ones' complement sum, its 16-character encoding, where the cards go and how a file's sums
+are checked. AstroPy is under the BSD 3-clause license quoted in
 [AstroPy's time, units, statistics and convolution](#astropys-time-units-statistics-and-convolution).
 
 | File | Holds |
@@ -686,6 +688,9 @@ AstroPy's messages. AstroPy is under the BSD 3-clause license quoted in
 | [`crates/driver/library/fits_header_ops.byn`](crates/driver/library/fits_header_ops.byn) | `Header`'s methods: append, insert, remove, rename, count, index and text |
 | [`crates/driver/library/fits_header_values.byn`](crates/driver/library/fits_header_values.byn) | A header's values read and set by type |
 | [`crates/driver/tests/fixtures/fits_headers/`](crates/driver/tests/fixtures/fits_headers/) | The script that records AstroPy's edits and readings, and the programs that check `fits.Header` against them, with its output |
+| [`crates/runtime/src/files/fits/checksum.rs`](crates/runtime/src/files/fits/checksum.rs) | The checksum cards `fits.writeto` writes, and the check of `fits.getdata(..., checksum=True)` |
+| [`crates/driver/library/fits_checksum.byn`](crates/driver/library/fits_checksum.byn) | The checksum cards `CompImageHDU.writeto` writes |
+| [`crates/driver/tests/fixtures/fits_checksum/`](crates/driver/tests/fixtures/fits_checksum/) | The script that records AstroPy's files with checksums and its checks, and the program that writes and checks them again |
 
 ## AstroPy's visualization
 

@@ -1,0 +1,84 @@
+"""Writes each case of `record.py` again with `checksum=True`, as `ours_<case>.fits`, then
+opens every file `checks.txt` names, and each written here, with `fits.getdata(...,
+checksum=True)`, printing what `checks.txt` holds: `OK`, or the error's message where AstroPy
+warns."""
+
+import fits
+
+
+def blank(header: InOut[fits.Header], count: int) -> Raises[None, ValueError]:
+    """Adds `count` blank cards at the end of `header`."""
+    for _ in range(count):
+        header.add_blank()
+
+
+def headers(name: str) -> Raises[fits.Header, ValueError]:
+    """The header `record.py` gives the case `name`."""
+    header = fits.Header()
+    if name == "moved":
+        header["CHECKSUM"] = "x"
+    if name == "datasum" or name == "both" or name == "swapped":
+        if name == "both":
+            header["CHECKSUM"] = "y"
+        header["DATASUM"] = "x"
+    if name != "blocks":
+        header["OBJECT"] = "M31"
+    if name == "swapped":
+        header["CHECKSUM"] = "y"
+    if name == "shifted":
+        header.add_comment("kept last")
+        blank(header, 2)
+    if name == "both" or name == "swapped":
+        header.add_history("h")
+        blank(header, 6)
+    if name == "moved" or name == "datasum":
+        blank(header, 5)
+    if name == "blocks":
+        for index in range(40):
+            header[f"KEY{index}"] = index
+    return header
+
+
+def write() -> Raises[None, OSError | ValueError]:
+    """Writes every case."""
+    plain: Array[i16, 2] = fits.getdata("images.fits", 1)
+    fits.writeto("ours_plain.fits", plain, overwrite=True, checksum=True)
+    for name in ["moved", "datasum", "both", "swapped"]:
+        fits.writeto(f"ours_{name}.fits", plain, headers(name), True, checksum=True)
+    shifted: Array[u16, 2] = fits.getdata("images.fits", 2)
+    fits.writeto("ours_shifted.fits", shifted, headers("shifted"), True, checksum=True)
+    empty: Array[f32, 1] = fits.getdata("images.fits", 3)
+    fits.writeto("ours_empty.fits", empty, overwrite=True, checksum=True)
+    cube: Array[f64, 3] = fits.getdata("images.fits", 4)
+    fits.writeto("ours_cube.fits", cube, headers("cube"), True, checksum=True)
+    blocks: Array[u8, 2] = fits.getdata("images.fits", 5)
+    fits.writeto("ours_blocks.fits", blocks, headers("blocks"), True, checksum=True)
+    rice: Array[i32, 2] = fits.getdata("images.fits", 6)
+    fits.CompImageHDU(rice).writeto("ours_rice.fits", True, checksum=True)
+    plio: Array[i16, 2] = fits.getdata("images.fits", 7)
+    fits.CompImageHDU(plio, "PLIO_1", (5, 30)).writeto("ours_plio.fits", True, True)
+
+
+def checked(name: str) -> str:
+    """`OK` when `name.fits` opens with `checksum=True`, else the error's message."""
+    try:
+        if name.endswith("empty"):
+            line: Array[f32, 1] = fits.getdata(f"{name}.fits", 0, checksum=True)
+        elif name.endswith("cube"):
+            cube: Array[f64, 3] = fits.getdata(f"{name}.fits", checksum=True)
+        else:
+            image: Array[f64, 2] = fits.getdata(f"{name}.fits", checksum=True)
+    except OSError as error:
+        return error.strerror
+    return "OK"
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    write()
+    with open("checks.txt") as wanted:
+        for line in wanted.read().strip().split("\n"):
+            name = line.split("\t")[0].copy()
+            print(f"{name}\t{checked(name)}")
+            if name.startswith("astropy_"):
+                ours = "ours_" + name[8:]
+                print(f"{ours}\t{checked(ours)}")

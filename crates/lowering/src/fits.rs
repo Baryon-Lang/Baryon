@@ -4,15 +4,16 @@
 //!
 //! - `fits.getheader(filename, ext)` writes the HDU's cards straight into the `Header`'s one
 //!   field, a `list[str]`. An `ext` left out is 0, the primary HDU.
-//! - `fits.getdata(filename, ext)` asks `<std>/fits.byn`'s `_tiles` to decode the HDU when it
+//! - `fits.getdata(filename, ext, checksum=checksum)` checks the file's checksums first when
+//!   `checksum` is given, asks `<std>/fits.byn`'s `_tiles` to decode the HDU when it
 //!   is a tile-compressed image, then passes the path, the HDU and the decoded pixels; the
 //!   element type and rank are the destination's. An `ext` left out is `AstroPy`'s choice. Where the destination is a `DataFrame`, the checker recorded the call
 //!   as `fits.table`, a binary table that the `fits_table` module reads (decision 0079).
 //!   `fits.writeto` of a frame the checker recorded as `fits.write_table`, a binary table that
 //!   module writes (roadmap 4.2.5.2).
-//! - `fits.writeto(filename, data, header, overwrite)` borrows the array and the header's
-//!   cards; an `overwrite` left out is `False`, and a header left out passes no cards, which
-//!   tells the runtime to write `AstroPy`'s `EXTEND` card.
+//! - `fits.writeto(filename, data, header, overwrite, checksum=checksum)` borrows the array
+//!   and the header's cards; an `overwrite` or `checksum` left out is `False`, and a header
+//!   left out passes no cards, which tells the runtime to write `AstroPy`'s `EXTEND` card.
 //! - `header[key]`, `key in header` and `header[key] = value` are calls the checker recorded
 //!   on the subscript, the comparison or the target, of functions of `<std>/fits.byn`:
 //!   [`Builder::is_library_access`] finds them, and [`Builder::call`] lowers each.
@@ -44,8 +45,8 @@ impl<'db> Builder<'db> {
             ("fits.write_table", &[Some(path), Some(frame), overwrite]) => {
                 return self.frame_write_fits(place, path, frame, overwrite, node);
             }
-            ("fits.getdata", &[Some(path), ext]) => {
-                return self.fits_getdata(place, path, ext, node);
+            ("fits.getdata", &[Some(path), ext, checksum]) => {
+                return self.fits_getdata(place, path, (ext, checksum), node);
             }
             _ => {}
         }
@@ -60,24 +61,11 @@ impl<'db> Builder<'db> {
                 let cards = place.project(Projection::Field(0));
                 (ArrayFile::FitsHeader, vec![path, ext], cards)
             }
-            ("fits.writeto", &[Some(path), Some(data), overwrite, header]) => {
+            ("fits.writeto", &[Some(path), Some(data), overwrite, header, checksum]) => {
                 let path = self.text_argument(path);
                 let data = Argument::Borrow(self.borrow(data));
-                let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
-                let overwrite = Argument::Owned(overwrite.map_or_else(
-                    || {
-                        Operand::Constant(Constant {
-                            ty: bool,
-                            value: ConstantValue::Bool(false),
-                        })
-                    },
-                    |overwrite| self.operand(overwrite),
-                ));
-                // The `checksum` flag: false, as `CHECKSUM` cards are not written yet.
-                let checksum = Argument::Owned(Operand::Constant(Constant {
-                    ty: bool,
-                    value: ConstantValue::Bool(false),
-                }));
+                let overwrite = Argument::Owned(self.fits_flag(overwrite));
+                let checksum = Argument::Owned(self.fits_flag(checksum));
                 let mut given = vec![path, data, overwrite, checksum];
                 if let Some(header) = header {
                     let cards = self.borrow(header).project(Projection::Field(0));
@@ -90,13 +78,35 @@ impl<'db> Builder<'db> {
         self.raising_call(Builtin::ArrayFile(method), given, place, node);
     }
 
-    /// `fits.getdata(path, ext)` of an image into `place`: `<std>/fits.byn`'s `_tiles(path,
-    /// ext)` decodes the image when the HDU is a tile-compressed one (roadmap 4.2.5.3), and
-    /// gives an empty `Array[u8, 1]` for any other HDU; then the runtime reads the image,
-    /// taking the decoded pixels when there are any. An `ext` left out is -1, `AstroPy`'s
-    /// choice: the primary HDU, or HDU 1 when the primary HDU has no data, where a compressed
-    /// image always is. Both calls go to the `getdata` call's error edge.
-    fn fits_getdata(&mut self, place: Place, path: NodeId, ext: Option<NodeId>, node: NodeId) {
+    /// The value of a flag of `fits.writeto` or `fits.getdata`, `False` when left out.
+    fn fits_flag(&mut self, flag: Option<NodeId>) -> Operand<'db> {
+        let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
+        flag.map_or_else(
+            || {
+                Operand::Constant(Constant {
+                    ty: bool,
+                    value: ConstantValue::Bool(false),
+                })
+            },
+            |flag| self.operand(flag),
+        )
+    }
+
+    /// `fits.getdata(path, ext, checksum=checksum)` of an image into `place`: when `checksum`
+    /// is given, the runtime first checks the file's checksums (roadmap 4.2.5.5); then
+    /// `<std>/fits.byn`'s `_tiles(path, ext)` decodes the image when the HDU is a
+    /// tile-compressed one (roadmap 4.2.5.3), and gives an empty `Array[u8, 1]` for any other
+    /// HDU; then the runtime reads the image, taking the decoded pixels when there are any. An
+    /// `ext` left out is -1, `AstroPy`'s choice: the primary HDU, or HDU 1 when the primary HDU
+    /// has no data, where a compressed image always is. Each call goes to the `getdata` call's
+    /// error edge.
+    fn fits_getdata(
+        &mut self,
+        place: Place,
+        path: NodeId,
+        (ext, checksum): (Option<NodeId>, Option<NodeId>),
+        node: NodeId,
+    ) {
         let Some(tiles) = self.library_item("fits", "_tiles") else {
             return self.unsupported(node, "`fits.getdata` without the standard library");
         };
@@ -107,6 +117,14 @@ impl<'db> Builder<'db> {
         );
         let ext = Place::from(self.held(int, ext, node));
         let path = self.borrow(path);
+        if checksum.is_some() {
+            let checking = Argument::Owned(self.fits_flag(checksum));
+            let nothing = Type::new(self.db, TypeKind::None);
+            let checked = Place::from(self.temporary(nothing, node));
+            let given = vec![Argument::Borrow(path.clone()), checking];
+            let verify = Builtin::ArrayFile(ArrayFile::FitsVerify);
+            self.raising_call(verify, given, checked, node);
+        }
         let byte = Type::new(
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::U8)),
