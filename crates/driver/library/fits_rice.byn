@@ -14,7 +14,8 @@ numbers, each `BYTEPIX` bytes wide (1, 2 or 4), as Rice, White and Pence describ
   is written as `f >> k` zero bits, a one bit, then the low `k` bits of `f`.
 
 Bits are read from the most significant bit of each byte first, a byte at a time. Sums wrap
-at the pixel's width, as the coder's unsigned arithmetic does. A program cannot import this file.
+at the pixel's width, as the coder's unsigned arithmetic does. `rice_decoded` reads a tile and
+`rice_coded` writes one. A program cannot import this file.
 """
 
 from fits_tiles_header import damaged
@@ -104,3 +105,101 @@ def rice_decoded(
             values[index] = last - (1 << width) if last >= 1 << (width - 1) else last
         start = end
     return values
+
+
+def _folded(difference: int, width: int) -> int:
+    """The difference `difference` between two pixels `width` bits wide, wrapped to a signed
+    number of that width, then folded to one that is never negative."""
+    wrapped = difference & ((1 << width) - 1)
+    if wrapped >= 1 << (width - 1):
+        wrapped -= 1 << width
+    return 2 * wrapped if wrapped >= 0 else -2 * wrapped - 1
+
+
+def _split(folded: Array[i64, 1], start: int, end: int, largest: int) -> int:
+    """The split `k` for the folded differences `folded[start:end]`: -1 when they are all
+    zero; else the bit length of half their mean, the mean taken as `(sum - count // 2 - 1) //
+    count`, or `largest`, which writes them whole, when that is `largest` or more.
+
+    The best split for differences of mean `m` is near `log2(m)`; this rule, found from the
+    bytes of AstroPy 8.0.3's tiles (it picks the same split for every block of the 1,448
+    measured), makes the same code AstroPy writes, so the same tiles give the same bytes. It
+    can cost a bit a block more than the very best split.
+    """
+    count = end - start
+    total = 0
+    for index in range(start, end):
+        total += folded[index]
+    if total == 0:
+        return -1
+    half = max(total - count // 2 - 1, 0) // count >> 1
+    split = 0
+    while half > 0:
+        split += 1
+        half >>= 1
+    return min(split, largest)
+
+
+def rice_coded(values: Array[i64, 1], blocksize: int, bytepix: int) -> Array[u8, 1]:
+    """The `RICE_1` code of the whole numbers `values`, each `bytepix` bytes wide (1, 2 or 4),
+    in blocks of `blocksize`: the inverse of `rice_decoded`, each block coded with `_split`'s
+    split. Cost: two passes over the differences of each block."""
+    code_bits = {1: 3, 2: 4, 4: 5}[bytepix]
+    largest = {1: 6, 2: 14, 4: 25}[bytepix]
+    width = 8 * bytepix
+    count = len(values)
+    blocks = (count + blocksize - 1) // blocksize
+    out = Array.fill((bytepix + (count * width + blocks * code_bits + 7) // 8 + 1,), u8(0))
+    if count == 0:
+        return Array.fill((0,), u8(0))
+    folded = Array.fill((count,), i64(0))
+    last = values[0]
+    for index in range(count):
+        folded[index] = _folded(values[index] - last, width)
+        last = values[index]
+    first = values[0] & ((1 << width) - 1)
+    for index in range(bytepix):
+        out[index] = u8((first >> (8 * (bytepix - 1 - index))) & 255)
+    # The bits not yet written: `held` of them at the bottom of `buffer`, the first highest;
+    # whole bytes go to `out` at `at` as soon as there are 8.
+    at = bytepix
+    buffer = 0
+    held = 0
+    for start in range(0, count, blocksize):
+        end = min(start + blocksize, count)
+        split = _split(folded, start, end, largest)
+        buffer = (buffer << code_bits) | (split + 1)
+        held += code_bits
+        if held >= 8:
+            held -= 8
+            out[at] = u8((buffer >> held) & 255)
+            at += 1
+            buffer &= (1 << held) - 1
+        for index in range(start, end):
+            if split == -1:
+                break
+            if split == largest:
+                buffer = (buffer << width) | folded[index]
+                held += width
+            else:
+                # The zero bits of the high part, a byte at a time, then a one bit.
+                high = folded[index] >> split
+                while held + high >= 8:
+                    buffer = buffer << (8 - held)
+                    high -= 8 - held
+                    out[at] = u8(buffer & 255)
+                    at += 1
+                    buffer = 0
+                    held = 0
+                buffer = (((buffer << high) << 1) | 1) << split
+                buffer |= folded[index] & ((1 << split) - 1)
+                held += high + 1 + split
+            while held >= 8:
+                held -= 8
+                out[at] = u8((buffer >> held) & 255)
+                at += 1
+                buffer &= (1 << held) - 1
+    if held > 0:
+        out[at] = u8((buffer << (8 - held)) & 255)
+        at += 1
+    return out[0:at].copy()

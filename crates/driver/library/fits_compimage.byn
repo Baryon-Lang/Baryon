@@ -1,0 +1,222 @@
+"""`fits.CompImageHDU`, a tile-compressed image to write, as AstroPy names it (roadmap 4.2.5.3).
+`<std>/fits.byn` re-exports it; a program cannot import this file.
+
+`CompImageHDU(data, compression_type="RICE_1", tile_shape=None, quantize_level=16.0,
+quantize_method=-1, dither_seed=0)` keeps a two-dimensional image of any of the ten number
+types and how to compress it; `writeto(filename, overwrite=False)` writes it, after an empty
+primary HDU, as `<std>/fits_tiles_write.byn` describes. Each type has its own `__init__`,
+which stores the image as a FITS image stores it: unsigned 16, 32 and 64-bit numbers less
+`BZERO` (2**15, 2**31, 2**63) and `i8` plus 128 with `BZERO = -128`, as AstroPy does.
+
+Cost: `__init__` copies the image once, its numbers as `i64` or its floats as `f64`, so the
+copy is up to eight times the image's own size.
+"""
+
+from fits_tiles_write import Pixels, fits_tiles_write
+
+
+def _wholes(data: Array[i64, 2], zero: str, bitpix: int) -> Pixels:
+    """The whole numbers `data`, already less their `BZERO`, as a compressed HDU keeps them."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    flat = data.copy().reshape((rows * columns,)).copy()
+    return Pixels(flat, Array.zeros(0), zero.copy(), rows, columns, bitpix)
+
+
+def _floats(data: Array[f64, 2], bitpix: int) -> Pixels:
+    """The floats `data` as a compressed HDU keeps them."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    flat = data.copy().reshape((rows * columns,)).copy()
+    return Pixels(Array.fill((0,), i64(0)), flat, "", rows, columns, bitpix)
+
+
+def _less(data: Array[i64, 2], by: int) -> Array[i64, 2]:
+    """`data` less `by`."""
+    out = data.copy()
+    for row in range(data.shape[0]):
+        for column in range(data.shape[1]):
+            out[row, column] = data[row, column] - by
+    return out
+
+
+def _u64_stored(data: Array[u64, 2]) -> Array[i64, 2]:
+    """`u64`s less 2**63, as an image with `BZERO = 2**63` stores them."""
+    out = Array.fill((data.shape[0], data.shape[1]), i64(0))
+    top = u64(1) << u64(63)
+    for row in range(data.shape[0]):
+        for column in range(data.shape[1]):
+            value = data[row, column]
+            if value >= top:
+                out[row, column] = i64(value - top)
+            else:
+                out[row, column] = i64(value) - 9223372036854775807 - 1
+    return out
+
+
+class CompImageHDU(Struct):
+    """A two-dimensional image to write tile-compressed, with AstroPy's settings.
+
+    `compression_type` is `"RICE_1"`, `"GZIP_1"`, `"GZIP_2"`, `"PLIO_1"` or `"NOCOMPRESS"`;
+    `tile_shape`, `(rows, columns)`, is one row of the image when `None`. Floats are quantized
+    to whole numbers in steps of the tile's noise over `quantize_level`, or of `-quantize_level`
+    when it is negative, and kept whole when it is 0. `quantize_method` -1 rounds, 1 and 2 dither
+    (`SUBTRACTIVE_DITHER_1` and `_2`); `dither_seed` from 1 to 10,000 picks the dither, 0 takes
+    it from the clock and -1 from the first tile's bytes. Only a fixed seed, and a codec other
+    than gzip, which stamps each tile with the time, give the same file twice.
+    """
+
+    pixels: Pixels  # the image, as the file stores it
+    compression_type: str  # the codec, `ZCMPTYPE`
+    quantize_level: f64  # floats' steps per noise, a step when negative, or 0 for whole floats
+    tile_shape: tuple[int, int]  # the tiles' rows and columns
+    quantize_method: int  # -1 rounds; 1 and 2 dither
+    dither_seed: int  # the dither's seed, 0 for the clock, -1 for the first tile's bytes
+
+    def __init__(
+        self, data: Array[f64, 2], compression_type: str = "RICE_1",
+        tile_shape: tuple[int, int] | None = None, quantize_level: f64 = 16.0,
+        quantize_method: int = -1, dither_seed: int = 0,
+    ):
+        """An image of `f64`s, `ZBITPIX = -64`."""
+        self.pixels = _floats(data, -64)
+        self.compression_type = compression_type.copy()
+        self.quantize_level = quantize_level
+        self.tile_shape = (1, data.shape[1]) if tile_shape is None else tile_shape
+        self.quantize_method = quantize_method
+        self.dither_seed = dither_seed
+
+    def __init__(
+        self, data: Array[f32, 2], compression_type: str = "RICE_1",
+        tile_shape: tuple[int, int] | None = None, quantize_level: f64 = 16.0,
+        quantize_method: int = -1, dither_seed: int = 0,
+    ):
+        """An image of `f32`s, `ZBITPIX = -32`; each float is kept exactly."""
+        self.pixels = _floats(data.astype(f64), -32)
+        self.compression_type = compression_type.copy()
+        self.quantize_level = quantize_level
+        self.tile_shape = (1, data.shape[1]) if tile_shape is None else tile_shape
+        self.quantize_method = quantize_method
+        self.dither_seed = dither_seed
+
+    def __init__(
+        self, data: Array[i8, 2], compression_type: str = "RICE_1",
+        tile_shape: tuple[int, int] | None = None, quantize_level: f64 = 16.0,
+        quantize_method: int = -1, dither_seed: int = 0,
+    ):
+        """An image of `i8`s, stored plus 128 with `BZERO = -128`."""
+        self.pixels = _wholes(_less(data.astype(i64), -128), "-128", 8)
+        self.compression_type = compression_type.copy()
+        self.quantize_level = quantize_level
+        self.tile_shape = (1, data.shape[1]) if tile_shape is None else tile_shape
+        self.quantize_method = quantize_method
+        self.dither_seed = dither_seed
+
+    def __init__(
+        self, data: Array[u8, 2], compression_type: str = "RICE_1",
+        tile_shape: tuple[int, int] | None = None, quantize_level: f64 = 16.0,
+        quantize_method: int = -1, dither_seed: int = 0,
+    ):
+        """An image of `u8`s, `ZBITPIX = 8`."""
+        self.pixels = _wholes(data.astype(i64), "", 8)
+        self.compression_type = compression_type.copy()
+        self.quantize_level = quantize_level
+        self.tile_shape = (1, data.shape[1]) if tile_shape is None else tile_shape
+        self.quantize_method = quantize_method
+        self.dither_seed = dither_seed
+
+    def __init__(
+        self, data: Array[i16, 2], compression_type: str = "RICE_1",
+        tile_shape: tuple[int, int] | None = None, quantize_level: f64 = 16.0,
+        quantize_method: int = -1, dither_seed: int = 0,
+    ):
+        """An image of `i16`s, `ZBITPIX = 16`."""
+        self.pixels = _wholes(data.astype(i64), "", 16)
+        self.compression_type = compression_type.copy()
+        self.quantize_level = quantize_level
+        self.tile_shape = (1, data.shape[1]) if tile_shape is None else tile_shape
+        self.quantize_method = quantize_method
+        self.dither_seed = dither_seed
+
+    def __init__(
+        self, data: Array[u16, 2], compression_type: str = "RICE_1",
+        tile_shape: tuple[int, int] | None = None, quantize_level: f64 = 16.0,
+        quantize_method: int = -1, dither_seed: int = 0,
+    ):
+        """An image of `u16`s, stored less 2**15 with `BZERO = 32768`."""
+        self.pixels = _wholes(_less(data.astype(i64), 32768), "32768", 16)
+        self.compression_type = compression_type.copy()
+        self.quantize_level = quantize_level
+        self.tile_shape = (1, data.shape[1]) if tile_shape is None else tile_shape
+        self.quantize_method = quantize_method
+        self.dither_seed = dither_seed
+
+    def __init__(
+        self, data: Array[i32, 2], compression_type: str = "RICE_1",
+        tile_shape: tuple[int, int] | None = None, quantize_level: f64 = 16.0,
+        quantize_method: int = -1, dither_seed: int = 0,
+    ):
+        """An image of `i32`s, `ZBITPIX = 32`."""
+        self.pixels = _wholes(data.astype(i64), "", 32)
+        self.compression_type = compression_type.copy()
+        self.quantize_level = quantize_level
+        self.tile_shape = (1, data.shape[1]) if tile_shape is None else tile_shape
+        self.quantize_method = quantize_method
+        self.dither_seed = dither_seed
+
+    def __init__(
+        self, data: Array[u32, 2], compression_type: str = "RICE_1",
+        tile_shape: tuple[int, int] | None = None, quantize_level: f64 = 16.0,
+        quantize_method: int = -1, dither_seed: int = 0,
+    ):
+        """An image of `u32`s, stored less 2**31 with `BZERO = 2147483648`."""
+        self.pixels = _wholes(_less(data.astype(i64), 2147483648), "2147483648", 32)
+        self.compression_type = compression_type.copy()
+        self.quantize_level = quantize_level
+        self.tile_shape = (1, data.shape[1]) if tile_shape is None else tile_shape
+        self.quantize_method = quantize_method
+        self.dither_seed = dither_seed
+
+    def __init__(
+        self, data: Array[i64, 2], compression_type: str = "RICE_1",
+        tile_shape: tuple[int, int] | None = None, quantize_level: f64 = 16.0,
+        quantize_method: int = -1, dither_seed: int = 0,
+    ):
+        """An image of `i64`s, `ZBITPIX = 64`; `RICE_1` and `PLIO_1` code them in 32 bits, as
+        AstroPy does, and refuse numbers that do not fit."""
+        self.pixels = _wholes(data.copy(), "", 64)
+        self.compression_type = compression_type.copy()
+        self.quantize_level = quantize_level
+        self.tile_shape = (1, data.shape[1]) if tile_shape is None else tile_shape
+        self.quantize_method = quantize_method
+        self.dither_seed = dither_seed
+
+    def __init__(
+        self, data: Array[u64, 2], compression_type: str = "RICE_1",
+        tile_shape: tuple[int, int] | None = None, quantize_level: f64 = 16.0,
+        quantize_method: int = -1, dither_seed: int = 0,
+    ):
+        """An image of `u64`s, stored less 2**63 with `BZERO = 9223372036854775808`."""
+        self.pixels = _wholes(_u64_stored(data), "9223372036854775808", 64)
+        self.compression_type = compression_type.copy()
+        self.quantize_level = quantize_level
+        self.tile_shape = (1, data.shape[1]) if tile_shape is None else tile_shape
+        self.quantize_method = quantize_method
+        self.dither_seed = dither_seed
+
+    def writeto(self, filename: str, overwrite: bool = False) -> Raises[None, OSError | ValueError]:
+        """Writes the file `filename`: an empty primary HDU, then this image tile-compressed.
+        A file that is there already is replaced when `overwrite`.
+
+        Raises `OSError` with AstroPy's message when the file is there and `overwrite` is
+        false, and as the operating system does when it cannot be written. Raises
+        `ValueError` for a codec AstroPy does not know or `HCOMPRESS_1`, which is not written
+        yet; a tile or dither method AstroPy refuses; a seed outside -1 to 10,000; `PLIO_1` of
+        a number outside 0 to 2**24 - 1 or of unsigned numbers wider than 8 bits; 64-bit
+        numbers that `RICE_1` or `PLIO_1` cannot hold in 32 bits; and floats kept whole by
+        `RICE_1` or `PLIO_1`. Cost: one pass over the image, then each tile compressed once.
+        """
+        fits_tiles_write(
+            filename, self.pixels, self.compression_type, self.tile_shape, self.quantize_level,
+            self.quantize_method, self.dither_seed, overwrite,
+        )

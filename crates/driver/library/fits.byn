@@ -7,8 +7,11 @@ read and changed here, card by card, as AstroPy's `Header` reads and changes the
 A program reads a value as `header["EXPTIME"]`, typed by the context, and the checker sends the
 read to the function here for that type: `_get_float` where the context needs an `f64`. The
 functions whose names start with `_` are the compiler's; no program can import them.
+
+`fits.CompImageHDU` writes a tile-compressed image (`<std>/fits_compimage.byn`).
 """
 
+from fits_compimage import CompImageHDU as CompImageHDU
 from fits_tiles import tiles as _decoded
 
 

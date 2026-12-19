@@ -636,10 +636,19 @@ written from the convention, section 10 of the FITS standard 4.0, not from Astro
 CFITSIO's C code. AstroPy is under the BSD 3-clause license quoted in
 [AstroPy's time, units, statistics and convolution](#astropys-time-units-statistics-and-convolution).
 
+The writer follows AstroPy's `compressed.py`, `header.py`, `_tiled_compression.py` and
+`_codecs.py` for the header's cards, their order and comments, the default tiles, the dither
+seed from the clock or the first tile's bytes, the gzip fallback and the conversions of unsigned
+and 64-bit numbers. The two choices of the Rice and PLIO coders that the convention leaves open,
+a Rice block's split and the order of PLIO's instructions, were found from the bytes of
+AstroPy's own tiles, again without CFITSIO's code.
+
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/fits_tiles.byn`](crates/driver/library/fits_tiles.byn) | The tiles decoded and put together into the image, the fallbacks and missing pixels |
 | [`crates/driver/library/fits_tiles_header.byn`](crates/driver/library/fits_tiles_header.byn) | The `Z` keywords and the codec's settings, with AstroPy's defaults |
+| [`crates/driver/library/fits_tiles_write.byn`](crates/driver/library/fits_tiles_write.byn) | The tiles cut, compressed and written with AstroPy's header |
+| [`crates/driver/library/fits_compimage.byn`](crates/driver/library/fits_compimage.byn) | `CompImageHDU`, its defaults and its type conversions |
 
 ## AstroPy's visualization
 
