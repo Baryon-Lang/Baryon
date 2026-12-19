@@ -128,7 +128,9 @@ pub const BUILTINS: [&str; 66] = [
 /// named as `astropy.stats` and `astropy.convolution` are, and `astrobaryon.modeling.models`
 /// roadmap 4.2.7.1's two-dimensional models, named as `astropy.modeling.models` is, and
 /// `astrobaryon.wcs` and `astrobaryon.wcs.utils` roadmap 3.32.1's celestial world coordinate
-/// systems and their helpers, named as `astropy.wcs` and `astropy.wcs.utils` are.
+/// systems and their helpers, named as `astropy.wcs` and `astropy.wcs.utils` are, and
+/// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, named as
+/// `astropy.visualization` is.
 /// `AstroBaryon`'s modules keep `AstroPy`'s paths under the `astrobaryon` package (decision 0039;
 /// the chief designer, 2026-12-09), so `astropy.utils.iers` becomes `astrobaryon.utils.iers`.
 /// Their files are `<std>/astrobaryon.utils.iers.byn` and `<std>/astrobaryon.coordinates.byn`,
@@ -141,7 +143,7 @@ pub const BUILTINS: [&str; 66] = [
 /// 4.7.7's centroids, `photutils.segmentation` roadmap 4.7.9's source segmentation,
 /// `photutils.profiles`, `photutils.psf_matching` and `photutils.utils` roadmap 4.7.14's
 /// morphology, radial profiles and curves of growth, PSF matching kernels and utilities.
-pub const STANDARD_MODULES: [&str; 50] = [
+pub const STANDARD_MODULES: [&str; 51] = [
     "math",
     "random",
     "sys",
@@ -181,6 +183,7 @@ pub const STANDARD_MODULES: [&str; 50] = [
     "astrobaryon.modeling.models",
     "astrobaryon.wcs",
     "astrobaryon.wcs.utils",
+    "astrobaryon.visualization",
     "photutils.datasets",
     "photutils.aperture",
     "photutils.background",
