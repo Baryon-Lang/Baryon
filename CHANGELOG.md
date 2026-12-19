@@ -31,6 +31,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   percentile, symmetric and zscale intervals, `ImageNormalize`, `simple_norm` and `imshow_norm`
   drawn with `byplot`, with AstroPy 8.0.3's values to the bit on Linux but zscale's limits, within
   1e-14.
+- Added: `astrobaryon.timeseries`'s `BoxLeastSquares` (roadmap 4.2.9.2): the box least-squares
+  transit search by the fast and slow methods and the likelihood and signal-to-noise objectives,
+  `autoperiod`, `model`, `transit_mask` and `compute_stats`, matching AstroPy 8.0.3 to the bit.
 - Added: `astrobaryon.timeseries`'s `LombScargle` (roadmap 4.2.9.2): the periodogram by all of
   AstroPy's methods, `slow`, `cython`, `scipy`, `chi2`, `fast` and `fastchi2`, with every
   normalization, several harmonics, `autofrequency`, the best-fit model, and the false-alarm

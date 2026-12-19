@@ -1,0 +1,140 @@
+"""Checks AstroBaryon's box least-squares periodograms, models and transit statistics against
+the results AstroPy 8.0.3 recorded in `bls.txt` (see `record.py`): every result to the bit
+but the sinusoid compared in `compute_stats`, which AstroPy solves with BLAS and LAPACK: its
+amplitude within 1e-12 of the largest value, and its log likelihood within 1e-12 of its
+size. Prints `done`, or each case that differs."""
+
+from linalg import LinAlgError
+
+from astrobaryon.timeseries import BoxLeastSquares
+
+
+def floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of `text`, split at spaces; none for empty text."""
+    if text.strip() == "":
+        return Array.zeros(0)
+    parts = text.strip().split(" ")
+    found = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        found[k] = float(parts[k])
+    return found
+
+
+def setting(word: str) -> Raises[f64 | None, ValueError]:
+    """A period limit, or None for `None`."""
+    if word == "None":
+        return None
+    return float(word)
+
+
+def shown(values: Array[f64, 1]) -> str:
+    """The floats `values` as the recorder writes them."""
+    parts: list[str] = []
+    for k in range(len(values)):
+        parts.append(f"{values[k]}")
+    return " ".join(parts)
+
+
+def search(parts: list[str]) -> Raises[BoxLeastSquares, ValueError]:
+    """The `BoxLeastSquares` of a case's times, values and errors."""
+    t = floats(parts[1])
+    y = floats(parts[2])
+    if parts[3].strip() == "none":
+        return BoxLeastSquares(t, y)
+    errors = floats(parts[3])
+    if len(errors) == 1:
+        return BoxLeastSquares(t, y, errors[0])
+    return BoxLeastSquares(t, y, errors)
+
+
+def compared(case: int, name: str, found: str, wanted: str):
+    """Prints the case when `found` is not AstroPy's `wanted`."""
+    if found != wanted:
+        print(f"case {case} {name}: {found} != {wanted}")
+
+
+def power(case: int, parts: list[str]) -> Raises[None, ValueError]:
+    """One `power` case."""
+    call = parts[0].strip().split(" ")
+    bls = search(parts)
+    results = bls.power(floats(parts[4]), floats(parts[5]), call[2], call[1], int(call[3]))
+    compared(case, "power", shown(results.power), parts[6])
+    compared(case, "depth", shown(results.depth), parts[7])
+    compared(case, "depth_err", shown(results.depth_err), parts[8])
+    compared(case, "duration", shown(results.duration), parts[9])
+    compared(case, "transit_time", shown(results.transit_time), parts[10])
+    compared(case, "depth_snr", shown(results.depth_snr), parts[11])
+    compared(case, "log_likelihood", shown(results.log_likelihood), parts[12])
+
+
+def auto(case: int, parts: list[str]) -> Raises[None, ValueError]:
+    """One `autoperiod` and `autopower` case."""
+    call = parts[0].strip().split(" ")
+    bls = search(parts)
+    duration = float(call[2])
+    transits = int(call[3])
+    factor = float(call[4])
+    low = setting(call[5])
+    high = setting(call[6])
+    grid = bls.autoperiod(duration, low, high, transits, factor)
+    compared(case, "autoperiod", shown(grid), parts[4])
+    results = bls.autopower(
+        duration,
+        minimum_n_transit=transits,
+        minimum_period=low,
+        maximum_period=high,
+        frequency_factor=factor,
+    )
+    compared(case, "autopower", shown(results.power), parts[5])
+    compared(case, "transit_time", shown(results.transit_time), parts[6])
+
+
+def statistics(case: int, parts: list[str]) -> Raises[None, ValueError | LinAlgError]:
+    """One `compute_stats`, `model` and `transit_mask` case."""
+    call = parts[0].strip().split(" ")
+    bls = search(parts)
+    period = float(call[2])
+    duration = float(call[3])
+    t0 = float(call[4])
+    fit = floats(parts[4])
+    compared(case, "model", shown(bls.model(fit, period, duration, t0)), parts[5])
+    mask = bls.transit_mask(fit, period, duration, t0)
+    flags: list[str] = []
+    for m in mask:
+        flags.append("1" if m else "0")
+    compared(case, "transit_mask", " ".join(flags), parts[6])
+    stats = bls.compute_stats(period, duration, t0)
+    compared(case, "transit_times", shown(stats.transit_times), parts[7])
+    counts: list[str] = []
+    for c in stats.per_transit_count:
+        counts.append(f"{c}")
+    compared(case, "per_transit_count", " ".join(counts), parts[8])
+    compared(case, "per_transit_log_likelihood", shown(stats.per_transit_log_likelihood), parts[9])
+    depths = Array.zeros(10)
+    pairs = [stats.depth, stats.depth_odd, stats.depth_even, stats.depth_half, stats.depth_phased]
+    for k in range(5):
+        depths[2 * k] = pairs[k][0]
+        depths[2 * k + 1] = pairs[k][1]
+    compared(case, "depths", shown(depths), parts[10])
+    wanted = floats(parts[11])
+    found = [stats.harmonic_amplitude, stats.harmonic_delta_log_likelihood]
+    sizes = [abs(floats(parts[2])).max(), abs(wanted[1])]
+    for k in range(2):
+        if abs(found[k] - wanted[k]) > 1.0e-12 * sizes[k]:
+            print(f"case {case} harmonic {k}: {found[k]} != {wanted[k]}")
+
+
+def main() -> Raises[None, ValueError | OSError | LinAlgError]:
+    case = 0
+    with open("bls.txt") as file:
+        for line in file:
+            parts = line.rstrip("\n").split(" ; ")
+            kind = parts[0].split(" ")[0].copy()
+            if kind == "power":
+                power(case, parts)
+            elif kind == "auto":
+                auto(case, parts)
+            else:
+                statistics(case, parts)
+            case += 1
+    print("done")
