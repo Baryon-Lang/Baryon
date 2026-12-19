@@ -638,10 +638,12 @@ by Photutils itself.
 | [`crates/driver/library/photutils_catwin.byn`](crates/driver/library/photutils_catwin.byn) | The windowed centroids, from `segmentation/catalog.py` and `segmentation/_batch_catalog.pyx` |
 | [`crates/driver/library/photutils_centroid_sources.byn`](crates/driver/library/photutils_centroid_sources.byn) | `centroid_sources`, from `centroids/core.py` |
 | [`crates/driver/library/photutils_centroids.byn`](crates/driver/library/photutils_centroids.byn) | `centroid_com`, `centroid_quadratic`, `CentroidQuadratic` and `_process_data_mask`, from `centroids/core.py` and `centroids/_utils.py`, and `as_pair`'s checks, from `utils/_parameters.py` |
+| [`crates/driver/library/photutils_colormap.byn`](crates/driver/library/photutils_colormap.byn) | `make_random_cmap`, from `utils/colormaps.py` |
 | [`crates/driver/library/photutils_cutout.byn`](crates/driver/library/photutils_cutout.byn) | `CutoutImage`, from `utils/cutouts.py`, with AstroPy's `overlap_slices` and `extract_array` from `nddata/utils.py` |
 | [`crates/driver/library/photutils_daofind.byn`](crates/driver/library/photutils_daofind.byn) | `DAOStarFinder` and its catalog's filters, from `detection/daofinder.py` and `core.py` |
 | [`crates/driver/library/photutils_daostats.byn`](crates/driver/library/photutils_daostats.byn) | The DAOFIND measures of `_DAOStarFinderCatalog`, from `detection/daofinder.py` |
 | [`crates/driver/library/photutils_deblend.byn`](crates/driver/library/photutils_deblend.byn) | `deblend_sources` and `_compute_thresholds`, from `segmentation/deblend.py`, and `_source_stats`, from `segmentation/_deblend_markers.pyx` |
+| [`crates/driver/library/photutils_depth.byn`](crates/driver/library/photutils_depth.byn) | `ImageDepth`, from `utils/depths.py`, and `apply_separation`, from `utils/_coords.py` |
 | [`crates/driver/library/photutils_detect_sources.byn`](crates/driver/library/photutils_detect_sources.byn) | `detect_threshold` and `detect_sources`, from `segmentation/detect.py`, and `_make_binary_structure`, from `segmentation/utils.py` |
 | [`crates/driver/library/photutils_ellipse.byn`](crates/driver/library/photutils_ellipse.byn) | The exact and subpixel overlap of an ellipse and a pixel, with the unit-circle triangle overlap of `geometry/core.pyx` |
 | [`crates/driver/library/photutils_errors.byn`](crates/driver/library/photutils_errors.byn) | `calc_total_error` and `circular_footprint`, from `utils/errors.py` and `utils/footprints.py` |
@@ -680,6 +682,7 @@ by Photutils itself.
 | [`crates/driver/tests/fixtures/background/`](crates/driver/tests/fixtures/background/) | `Background2D`'s values recorded from Photutils, and the program that checks against them |
 | [`crates/driver/tests/fixtures/catalog/`](crates/driver/tests/fixtures/catalog/) | The source catalogs recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/centroids/`](crates/driver/tests/fixtures/centroids/) | The centroids recorded from Photutils, and the programs that check against them and its messages |
+| [`crates/driver/tests/fixtures/depth/`](crates/driver/tests/fixtures/depth/) | The depths and colour tables recorded from Photutils with Baryon's random draws, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/detection/`](crates/driver/tests/fixtures/detection/) | The tables of `find_peaks` and the three star finders recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/photutils/`](crates/driver/tests/fixtures/photutils/) | Photutils' public names and values recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/profiles/`](crates/driver/tests/fixtures/profiles/) | The radial profiles and curves of growth recorded from Photutils, and the programs that check against them and its messages |

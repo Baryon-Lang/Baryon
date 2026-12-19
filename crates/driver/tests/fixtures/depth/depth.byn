@@ -1,0 +1,158 @@
+"""Checks Photutils-Baryon's `ImageDepth` and `make_random_cmap` against the results Photutils
+3.1.1 recorded in `depth.txt` (see `record.py`), from the same random draws: every value to the
+bit, NaN matching NaN. Prints `done`, or each case that differs."""
+
+from math import isnan
+
+from astrobaryon.stats import SigmaClip
+from photutils.utils import ImageDepth, make_random_cmap
+
+
+class Reader(Struct):
+    """The words of one case and where reading has reached."""
+
+    words: list[str]  # the case's words
+    at: int  # the next word to read
+
+    def number(self: InOut[Self]) -> Raises[f64, ValueError]:
+        """The next word as a float."""
+        self.at += 1
+        return float(self.words[self.at - 1])
+
+    def whole(self: InOut[Self]) -> Raises[int, ValueError]:
+        """The next word as a whole number."""
+        self.at += 1
+        return int(self.words[self.at - 1])
+
+    def word(self: InOut[Self]) -> str:
+        """The next word."""
+        self.at += 1
+        return self.words[self.at - 1].copy()
+
+    def floats(self: InOut[Self], count: int) -> Raises[Array[f64, 1], ValueError]:
+        """The next `count` words as floats."""
+        found: Array[f64, 1] = Array.zeros(count)
+        for k in range(count):
+            found[k] = self.number()
+        return found
+
+    def image(self: InOut[Self], rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+        """The next `rows * columns` words as an image, in row order."""
+        found: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                found[i, j] = self.number()
+        return found
+
+    def mask(
+        self: InOut[Self], rows: int, columns: int,
+    ) -> Raises[Array[bool, 2] | None, ValueError]:
+        """The next mask, or None for the word `None`."""
+        if self.words[self.at] == "None":
+            self.at += 1
+            return None
+        found: Array[bool, 2] = Array.zeros((rows, columns), bool)
+        for i in range(rows):
+            for j in range(columns):
+                found[i, j] = self.whole() == 1
+        return found
+
+
+def _same(got: f64, want: f64) -> bool:
+    """Whether `got` is `want` to the bit, NaN matching NaN."""
+    if isnan(want):
+        return isnan(got)
+    return got == want
+
+
+def _matches(got: Array[f64, 1], want: Array[f64, 1]) -> bool:
+    """Whether `got` is `want`, value for value."""
+    if got.shape[0] != want.shape[0]:
+        return False
+    for k in range(got.shape[0]):
+        if not _same(got[k], want[k]):
+            return False
+    return True
+
+
+def _cmap(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """Checks one `make_random_cmap` case."""
+    count = reader.whole()
+    seed = reader.whole()
+    reader.at += 1
+    want = reader.floats(4 * count)
+    colors = make_random_cmap(count, seed=seed)
+    for k in range(count):
+        for c in range(4):
+            if not _same(colors[k, c], want[4 * k + c]):
+                return False
+    return True
+
+
+def _depth_of(
+    reader: InOut[Reader], radius: f64, n_sigma: f64, pad: f64, apertures: int, iterations: int,
+    overlap: bool, seed: int, zeropoint: f64,
+) -> Raises[ImageDepth, ValueError]:
+    """The depth finder of one case, with the clipper its next word names."""
+    clip = reader.word()
+    if clip == "default":
+        return ImageDepth(
+            radius, n_sigma=n_sigma, mask_pad=pad, n_apertures=apertures, n_iters=iterations,
+            overlap=overlap, seed=seed, zeropoint=zeropoint,
+        )
+    if clip == "none":
+        return ImageDepth(
+            radius, None, n_sigma=n_sigma, mask_pad=pad, n_apertures=apertures,
+            n_iters=iterations, overlap=overlap, seed=seed, zeropoint=zeropoint,
+        )
+    return ImageDepth(
+        radius, SigmaClip(float(clip)), n_sigma=n_sigma, mask_pad=pad, n_apertures=apertures,
+        n_iters=iterations, overlap=overlap, seed=seed, zeropoint=zeropoint,
+    )
+
+
+def _depth(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """Checks one `ImageDepth` case."""
+    rows = reader.whole()
+    columns = reader.whole()
+    data = reader.image(rows, columns)
+    mask = reader.mask(rows, columns)
+    radius = reader.number()
+    n_sigma = reader.number()
+    pad = reader.number()
+    apertures = reader.whole()
+    iterations = reader.whole()
+    overlap = reader.whole() == 1
+    seed = reader.whole()
+    zeropoint = reader.number()
+    depth = _depth_of(reader, radius, n_sigma, pad, apertures, iterations, overlap, seed, zeropoint)
+    reader.at += 1
+    flux, magnitude = depth(data, mask)
+    good = _same(flux, reader.number()) and _same(magnitude, reader.number())
+    for k in range(iterations):
+        good = depth.n_apertures_used[k] == reader.whole() and good
+    good = _matches(depth.flux_limits, reader.floats(iterations)) and good
+    good = _matches(depth.mag_limits, reader.floats(iterations)) and good
+    count = reader.whole()
+    return _matches(depth.fluxes[0], reader.floats(count)) and good
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wrong = 0
+    cases = 0
+    with open("depth.txt") as file:
+        for line in file:
+            reader = Reader(words=line.strip().split(" "), at=0)
+            cases += 1
+            good = False
+            if reader.word() == "cmap":
+                good = _cmap(reader)
+            else:
+                good = _depth(reader)
+            if not good:
+                print(f"case {cases - 1} ({reader.words[0]}) differs")
+                wrong += 1
+    if cases != 56:
+        print(f"{cases} cases, want 56")
+    elif wrong == 0:
+        print("done")
