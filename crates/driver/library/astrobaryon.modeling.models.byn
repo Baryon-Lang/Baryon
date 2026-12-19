@@ -1,0 +1,17 @@
+"""The `astrobaryon.modeling.models` module: `AstroPy`'s models with `AstroPy`'s names (roadmap
+4.2.7.1), so far `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`.
+
+A model holds its parameters as `Parameter` fields, `model.amplitude.value`, and is called on
+points, a line of points or a grid to give its values there, as in `AstroPy`. `evaluate` and
+`fit_deriv` take the parameters as arguments, for a fitter. Each value and derivative is
+`AstroPy` 8.0's to the last bit where the C library is glibc.
+
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_gaussian import Gaussian1D as Gaussian1D
+from astrobaryon_models_gaussian import Gaussian2D as Gaussian2D
+from astrobaryon_models_moffat import Const2D as Const2D
+from astrobaryon_models_moffat import Moffat2D as Moffat2D
+from astrobaryon_models_parameter import Parameter as Parameter

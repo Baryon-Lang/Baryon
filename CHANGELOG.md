@@ -21,6 +21,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   a mask, sigma clipping, `ddof`, a local background and Photutils' quality flags, matching
   Photutils 3.1.1 to the last bit
   ([Photutils' aperture statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.5).
+- Added: `astrobaryon.modeling.models`, AstroPy's `Gaussian1D`, `Gaussian2D`, `Moffat2D` and
+  `Const2D` with named parameters that a fitter can hold `fixed` or keep within bounds, called
+  on a point, a line of points or a grid, with `evaluate` and the analytic `fit_deriv`, matching
+  AstroPy 8.0.3 to the last bit ([Models](docs/reference/astrobaryon-modeling.md), roadmap
+  4.2.7.1).
 
 ### Tests and tools
 

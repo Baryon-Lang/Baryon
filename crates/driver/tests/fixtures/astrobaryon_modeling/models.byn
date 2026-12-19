@@ -1,0 +1,166 @@
+"""The two-dimensional models against the 100 cases AstroPy 8.0.3 recorded in `models.txt`
+(see `record.py`). Each model is called on the points as a line, one point at a time and as a
+one-row grid, and its `evaluate` and `fit_deriv` are called with its parameters; every value
+must equal AstroPy's to within the relative bound in `tolerance.txt`: 0, the last bit, where
+the C library is glibc, as AstroPy's was. Prints `done`, or each value that differs."""
+
+from astrobaryon.modeling.models import Const2D, Gaussian1D, Gaussian2D, Moffat2D
+
+
+def _same(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` is `want`, or within `bound` of it relative to `|want|`."""
+    return got == want or abs(got - want) <= bound * abs(want)
+
+
+def _floats(fields: list[str]) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds."""
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _grid(line: Array[f64, 1]) -> Array[f64, 2]:
+    """`line` as a grid of one row."""
+    out: Array[f64, 2] = Array.zeros((1, line.shape[0]))
+    for k in range(line.shape[0]):
+        out[0, k] = line[k]
+    return out
+
+
+def _compare(
+    case: int, what: str, got: Array[f64, 1], want: Array[f64, 1], bound: f64,
+) -> int:
+    """How many of `got` miss `want`, printing each."""
+    if got.shape[0] != want.shape[0]:
+        print(f"case {case} {what}: {got.shape[0]} values, want {want.shape[0]}")
+        return 1
+    wrong = 0
+    for k in range(got.shape[0]):
+        if not _same(got[k], want[k], bound):
+            print(f"case {case} {what} {k}: {got[k]}, want {want[k]}")
+            wrong += 1
+    return wrong
+
+
+def _flat(rows: Array[f64, 2]) -> Array[f64, 1]:
+    """The rows of `rows`, one after another."""
+    out: Array[f64, 1] = Array.zeros(rows.shape[0] * rows.shape[1])
+    for i in range(rows.shape[0]):
+        for j in range(rows.shape[1]):
+            out[i * rows.shape[1] + j] = rows[i, j]
+    return out
+
+
+def _row(grid: Array[f64, 2]) -> Array[f64, 1]:
+    """The one row of `grid`."""
+    out: Array[f64, 1] = Array.zeros(grid.shape[1])
+    for k in range(grid.shape[1]):
+        out[k] = grid[0, k]
+    return out
+
+
+def _gaussian1d(
+    case: int, p: Array[f64, 1], x: Array[f64, 1], values: Array[f64, 1],
+    derivatives: Array[f64, 1], bound: f64,
+) -> int:
+    """How many values one `Gaussian1D` case misses."""
+    model = Gaussian1D(p[0], p[1], p[2])
+    single: Array[f64, 1] = Array.zeros(x.shape[0])
+    for k in range(x.shape[0]):
+        single[k] = model(x[k])
+    wrong = _compare(case, "line", model(x), values, bound)
+    wrong += _compare(case, "point", single, values, bound)
+    wrong += _compare(case, "grid", _row(model(_grid(x))), values, bound)
+    wrong += _compare(case, "evaluate", model.evaluate(x, p[0], p[1], p[2]), values, bound)
+    deriv = _flat(model.fit_deriv(x, p[0], p[1], p[2]))
+    return wrong + _compare(case, "fit_deriv", deriv, derivatives, bound)
+
+
+def _gaussian2d(
+    case: int, p: Array[f64, 1], x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1],
+    derivatives: Array[f64, 1], bound: f64,
+) -> int:
+    """How many values one `Gaussian2D` case misses."""
+    model = Gaussian2D(p[0], p[1], p[2], p[3], p[4], p[5])
+    single: Array[f64, 1] = Array.zeros(x.shape[0])
+    for k in range(x.shape[0]):
+        single[k] = model(x[k], y[k])
+    wrong = _compare(case, "line", model(x, y), values, bound)
+    wrong += _compare(case, "point", single, values, bound)
+    wrong += _compare(case, "grid", _row(model(_grid(x), _grid(y))), values, bound)
+    evaluated = model.evaluate(x, y, p[0], p[1], p[2], p[3], p[4], p[5])
+    wrong += _compare(case, "evaluate", evaluated, values, bound)
+    deriv = _flat(model.fit_deriv(x, y, p[0], p[1], p[2], p[3], p[4], p[5]))
+    return wrong + _compare(case, "fit_deriv", deriv, derivatives, bound)
+
+
+def _moffat2d(
+    case: int, p: Array[f64, 1], x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1],
+    derivatives: Array[f64, 1], bound: f64,
+) -> int:
+    """How many values one `Moffat2D` case misses."""
+    model = Moffat2D(p[0], p[1], p[2], p[3], p[4])
+    single: Array[f64, 1] = Array.zeros(x.shape[0])
+    for k in range(x.shape[0]):
+        single[k] = model(x[k], y[k])
+    wrong = _compare(case, "line", model(x, y), values, bound)
+    wrong += _compare(case, "point", single, values, bound)
+    wrong += _compare(case, "grid", _row(model(_grid(x), _grid(y))), values, bound)
+    evaluated = model.evaluate(x, y, p[0], p[1], p[2], p[3], p[4])
+    wrong += _compare(case, "evaluate", evaluated, values, bound)
+    deriv = _flat(model.fit_deriv(x, y, p[0], p[1], p[2], p[3], p[4]))
+    return wrong + _compare(case, "fit_deriv", deriv, derivatives, bound)
+
+
+def _const2d(
+    case: int, p: Array[f64, 1], x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1],
+    bound: f64,
+) -> int:
+    """How many values one `Const2D` case misses."""
+    model = Const2D(p[0])
+    single: Array[f64, 1] = Array.zeros(x.shape[0])
+    for k in range(x.shape[0]):
+        single[k] = model(x[k], y[k])
+    wrong = _compare(case, "line", model(x, y), values, bound)
+    wrong += _compare(case, "point", single, values, bound)
+    wrong += _compare(case, "grid", _row(model(_grid(x), _grid(y))), values, bound)
+    return wrong + _compare(case, "evaluate", model.evaluate(x, y, p[0]), values, bound)
+
+
+def _case(case: int, lines: list[str], bound: f64) -> Raises[int, ValueError]:
+    """How many values one recorded case misses, its five lines starting at `5 * case`."""
+    header = lines[5 * case].split(" ")
+    kind = header[0].copy()
+    p = _floats(header[1:])
+    x = _floats(lines[5 * case + 1].split(" "))
+    values = _floats(lines[5 * case + 3].split(" "))
+    if kind == "Gaussian1D":
+        derivatives = _floats(lines[5 * case + 4].split(" "))
+        return _gaussian1d(case, p, x, values, derivatives, bound)
+    y = _floats(lines[5 * case + 2].split(" "))
+    if kind == "Const2D":
+        return _const2d(case, p, x, y, values, bound)
+    derivatives = _floats(lines[5 * case + 4].split(" "))
+    if kind == "Gaussian2D":
+        return _gaussian2d(case, p, x, y, values, derivatives, bound)
+    return _moffat2d(case, p, x, y, values, derivatives, bound)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bound = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            bound = float(line.strip())
+    lines: list[str] = []
+    with open("models.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 5
+    for case in range(cases):
+        wrong += _case(case, lines, bound)
+    if cases != 100:
+        print(f"{cases} cases, want 100")
+    elif wrong == 0:
+        print("done")
