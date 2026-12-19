@@ -40,7 +40,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `astrobaryon.wcs.WCS`, within 1e-11 degrees, 1e-8 pixels, 1e-8 of each size and 1e-6 degrees
   of each angle of Photutils 3.1.1. `aperture_photometry`, `AperturePhotometry` and
   `ApertureStats` take them with `wcs=`, and give `sky_center`, `sky_centroid`,
-  `sky_centroid_icrs` and `sky_orientation` (roadmap 4.7.6).
+  `sky_centroid_icrs` and `sky_orientation`; `SourceCatalog` takes `wcs=` and gives the sky
+  centroids, their errors, the bounding-box corners and the orientation on the sky (roadmap
+  4.7.6).
 - Added: `astrobaryon.wcs`, celestial world coordinate systems: `WCS` from a FITS header's cards
   or filled in by hand, the TAN, SIN, ARC, ZEA, STG, CAR, CEA, MER and AIT projections,
   `pixel_to_world_values` and `world_to_pixel_values` on numbers and arrays, and

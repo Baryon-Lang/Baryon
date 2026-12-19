@@ -13,6 +13,8 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import log, nan, pi, sqrt
 
+from astrobaryon_wcs_wcs import WCS
+from coordinates_sky import SkyCoord
 from ndimage_measure import ObjectSlice
 from photutils_apsegment import method_code
 from photutils_apshape import ellipse_coefficient, matrix_entry, square_roots
@@ -25,6 +27,8 @@ from photutils_catmeasure import Inputs, Measured, check_kron_params, checked_in
 from photutils_catquad import quadratic
 from photutils_cattable import CatalogRow, table_rows
 from photutils_catradius import circular_photometry, flux_radius
+from photutils_catsky import CatalogSky, catalog_sky, copied_sky, sky_angles, sky_error_column
+from photutils_catsky import sky_error_pairs, sky_icrs, sky_part
 from photutils_catview import area, box_edge, centroids, column, ellipses, extreme_index
 from photutils_catview import less_local, roots
 from photutils_catwin import Centred, errors, positions, windowed
@@ -61,6 +65,7 @@ class SourceCatalog(Struct):
     windowed: Centred  # the windowed centroids, on the image
     quadratic: Centred  # the quadratic centroids, from each bounding box's first pixel
     shape_counts: Array[int, 1]  # the unmasked pixels the shapes are of, the detection's
+    sky: CatalogSky | None  # the sky properties, given `wcs`
 
     def __init__(
         self, data: Array[f64, 2], segmentation_image: SegmentationImage,
@@ -68,7 +73,7 @@ class SourceCatalog(Struct):
         mask: Array[bool, 2] | None = None, background: Array[f64, 2] | None = None,
         local_bkg_width: int = 0, aperture_mask_method: str = "correct",
         kron_params: Array[f64, 1] | None = None,
-        detection_catalog: SourceCatalog | None = None,
+        detection_catalog: SourceCatalog | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures every source of `segmentation_image` on `data`, the background-subtracted
         image. `convolved_data` is the smoothed image the centroids and shapes come from,
@@ -79,11 +84,12 @@ class SourceCatalog(Struct):
         or `"none"`) says how Kron apertures treat other sources; and `kron_params` is
         Photutils' `(2.5, 1.4, 0.0)` when not given. A `detection_catalog` of the same
         segmentation image gives the centroids, shapes and Kron apertures, and its
-        `aperture_mask_method` and `kron_params`, and `data` the fluxes measured in them.
-        Raises `ValueError` with Photutils' messages, in its order, for an image of another
-        shape, a negative `local_bkg_width`, an unknown `aperture_mask_method`, bad
-        `kron_params`, a segmentation image with no source or a detection catalog of another
-        segmentation image. Cost: each source's bounding box about ten times."""
+        `aperture_mask_method`, `kron_params` and sky properties, and `data` the fluxes
+        measured in them. `wcs`, a world coordinate system, gives the sky properties. Raises
+        `ValueError` with Photutils' messages, in its order, for an image of another shape, a
+        negative `local_bkg_width`, an unknown `aperture_mask_method`, bad `kron_params`, a
+        segmentation image with no source or a detection catalog of another segmentation
+        image. Cost: each source's bounding box about ten times."""
         params: Array[f64, 1] = Array([2.5, 1.4, 0.0])
         if kron_params is not None:
             params = kron_params.copy()
@@ -124,6 +130,15 @@ class SourceCatalog(Struct):
         self.flagged = catalog_flags(
             inputs, measured, kron_measured, local_bkg_width, segmentation_image.flags,
         )
+        if detection_catalog is None:
+            self.sky = catalog_sky(
+                wcs, centroids(measured.moments, inputs.boxes, True), measured.centroid_cov,
+                positions(self.windowed, inputs.boxes, 0), self.windowed,
+                positions(self.quadratic, inputs.boxes, 1), self.quadratic, inputs.boxes,
+                measured.shapes.covariance,
+            )
+        else:
+            self.sky = copied_sky(detection_catalog.sky)
         self.kron_measured = kron_measured
         self.measured = measured
         self.inputs = inputs
@@ -330,6 +345,98 @@ class SourceCatalog(Struct):
     def centroid_quad_fallback(self) -> Array[bool, 1]:
         """Whether each source's quadratic fit failed."""
         return self.quadratic.fallback.copy()
+
+    @property
+    def sky_centroid(self) -> list[SkyCoord] | None:
+        """The centroid's position on the sky, in the frame of `wcs`. `None` without `wcs`."""
+        return sky_part(self.sky, 0)
+
+    @property
+    def sky_centroid_icrs(self) -> list[SkyCoord] | None:
+        """The centroid's position on the sky in ICRS. `None` without `wcs`."""
+        return sky_icrs(self.sky)
+
+    @property
+    def sky_centroid_err(self) -> Array[f64, 2] | None:
+        """The centroid's 1-sigma errors `(east, north)` on the sky, arcseconds: its pixel error
+        covariance carried by the Jacobian of `wcs`; NaN without `error`. `None` without `wcs`."""
+        return sky_error_pairs(self.sky, 0)
+
+    @property
+    def sky_centroid_ra_err(self) -> Array[f64, 1] | None:
+        """The centroid's error along east (the longitude), arcseconds. `None` without `wcs`."""
+        return sky_error_column(self.sky, 0, 0)
+
+    @property
+    def sky_centroid_dec_err(self) -> Array[f64, 1] | None:
+        """The centroid's error along north (the latitude), arcseconds. `None` without `wcs`."""
+        return sky_error_column(self.sky, 0, 1)
+
+    @property
+    def sky_centroid_win(self) -> list[SkyCoord] | None:
+        """The windowed centroid's position on the sky. `None` without `wcs`."""
+        return sky_part(self.sky, 1)
+
+    @property
+    def sky_centroid_win_err(self) -> Array[f64, 2] | None:
+        """The windowed centroid's errors `(east, north)`, arcseconds. `None` without `wcs`."""
+        return sky_error_pairs(self.sky, 1)
+
+    @property
+    def sky_centroid_win_ra_err(self) -> Array[f64, 1] | None:
+        """The windowed centroid's error along east, arcseconds. `None` without `wcs`."""
+        return sky_error_column(self.sky, 1, 0)
+
+    @property
+    def sky_centroid_win_dec_err(self) -> Array[f64, 1] | None:
+        """The windowed centroid's error along north, arcseconds. `None` without `wcs`."""
+        return sky_error_column(self.sky, 1, 1)
+
+    @property
+    def sky_centroid_quad(self) -> list[SkyCoord] | None:
+        """The quadratic centroid's position on the sky. `None` without `wcs`."""
+        return sky_part(self.sky, 2)
+
+    @property
+    def sky_centroid_quad_err(self) -> Array[f64, 2] | None:
+        """The quadratic centroid's errors `(east, north)`, arcseconds. `None` without `wcs`."""
+        return sky_error_pairs(self.sky, 2)
+
+    @property
+    def sky_centroid_quad_ra_err(self) -> Array[f64, 1] | None:
+        """The quadratic centroid's error along east, arcseconds. `None` without `wcs`."""
+        return sky_error_column(self.sky, 2, 0)
+
+    @property
+    def sky_centroid_quad_dec_err(self) -> Array[f64, 1] | None:
+        """The quadratic centroid's error along north, arcseconds. `None` without `wcs`."""
+        return sky_error_column(self.sky, 2, 1)
+
+    @property
+    def sky_bbox_ll(self) -> list[SkyCoord] | None:
+        """The bounding box's lower-left outer corner on the sky. `None` without `wcs`."""
+        return sky_part(self.sky, 3)
+
+    @property
+    def sky_bbox_ul(self) -> list[SkyCoord] | None:
+        """The bounding box's upper-left outer corner on the sky. `None` without `wcs`."""
+        return sky_part(self.sky, 4)
+
+    @property
+    def sky_bbox_lr(self) -> list[SkyCoord] | None:
+        """The bounding box's lower-right outer corner on the sky. `None` without `wcs`."""
+        return sky_part(self.sky, 5)
+
+    @property
+    def sky_bbox_ur(self) -> list[SkyCoord] | None:
+        """The bounding box's upper-right outer corner on the sky. `None` without `wcs`."""
+        return sky_part(self.sky, 6)
+
+    @property
+    def sky_orientation(self) -> Array[f64, 1] | None:
+        """The major axis's position angle on the sky, degrees from north toward east, -90 to
+        90. `None` without `wcs`."""
+        return sky_angles(self.sky)
 
     @property
     def min_value(self) -> Array[f64, 1]:

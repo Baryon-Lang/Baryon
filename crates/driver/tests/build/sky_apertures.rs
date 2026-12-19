@@ -51,6 +51,18 @@ fn photometry_with_sky_apertures_matches_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// `SourceCatalog` with `wcs=` gives Photutils' sky centroids (plain, ICRS, windowed and
+/// quadratic), bounding-box corners, centroid errors and orientations for 20 catalogs, within
+/// the bounds `catalog.byn` states.
+#[test]
+fn sky_catalog_matches_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_apertures/catalog.byn");
+    let files = ["catalog.txt", "systems.fits"];
+    let printed = fixture_output("photutils-sky-catalog", program, &files)?;
+    assert_eq!(printed, "done\n");
+    Ok(())
+}
+
 /// Sizes that are not above zero or not ordered, a position a `SIN` projection cannot place
 /// and a pixel outside it raise Photutils' `ValueError`s, word for word.
 #[test]
@@ -75,4 +87,20 @@ fn the_reference_s_sky_aperture_example_runs() -> io::Result<()> {
     let shown = section.split("```text\n").nth(1).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-sky-aperture-page", program, shown)
+}
+
+/// The catalog page's sky example runs and prints what the page shows, which is what
+/// Photutils prints for the same image and system.
+#[test]
+fn the_catalog_page_s_sky_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-catalog.md");
+    let section = page
+        .split("### Sky properties\n")
+        .nth(1)
+        .unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-sky-catalog-page", program, shown)
 }

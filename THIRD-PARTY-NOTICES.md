@@ -650,6 +650,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils_catphot.byn`](crates/driver/library/photutils_catphot.byn) | The catalog's aperture sums with the mask plane, from `aperture/_batch_overlap.pxd` |
 | [`crates/driver/library/photutils_catquad.byn`](crates/driver/library/photutils_catquad.byn) | The quadratic centroids, from `segmentation/catalog.py` and `segmentation/_batch_catalog.pyx` |
 | [`crates/driver/library/photutils_catradius.byn`](crates/driver/library/photutils_catradius.byn) | The circular photometry and flux radius, from `segmentation/_batch_catalog.pyx` |
+| [`crates/driver/library/photutils_catsky.byn`](crates/driver/library/photutils_catsky.byn) | The sky centroids, their errors, the bounding-box corners and the orientation of `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_cattable.byn`](crates/driver/library/photutils_cattable.byn) | The catalog table's row, Photutils' default columns from `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catview.byn`](crates/driver/library/photutils_catview.byn) | The catalog's per-source views and ellipses, from `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catwin.byn`](crates/driver/library/photutils_catwin.byn) | The windowed centroids, from `segmentation/catalog.py` and `segmentation/_batch_catalog.pyx` |
@@ -714,7 +715,7 @@ by Photutils itself.
 | [`crates/driver/tests/fixtures/profiles/`](crates/driver/tests/fixtures/profiles/) | The radial profiles and curves of growth recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/psf_matching/`](crates/driver/tests/fixtures/psf_matching/) | The windows, kernels and resized PSFs recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/segmentation/`](crates/driver/tests/fixtures/segmentation/) | The thresholds, segmentation images, deblended images, kernels, finder results and segmentation-masked photometry recorded from Photutils, and the programs that check against them and its messages |
-| [`crates/driver/tests/fixtures/sky_apertures/`](crates/driver/tests/fixtures/sky_apertures/) | The sky apertures carried through 40 systems and the photometry through 20 of them recorded from Photutils, and the programs that check against them and its messages |
+| [`crates/driver/tests/fixtures/sky_apertures/`](crates/driver/tests/fixtures/sky_apertures/) | The sky apertures carried through 40 systems the photometry and the catalogs through 20 of them recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/utils/`](crates/driver/tests/fixtures/utils/) | The Gini coefficients, one-source properties, total errors, footprints, cutouts and interpolations recorded from Photutils, and the programs that check against them and its messages |
 
 ```text

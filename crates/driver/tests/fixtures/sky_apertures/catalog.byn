@@ -1,0 +1,110 @@
+"""`photutils.segmentation`'s `SourceCatalog` sky properties against the 20 catalogs Photutils
+3.1.1 measured in `catalog.txt` (see `catalog.py`): the sky centroids, their ICRS forms, the
+windowed and quadratic centroids, the bounding-box corners, the centroids' errors on the sky
+and the orientation on the sky, each within the bounds below. Prints what is out of bounds,
+then `done`.
+
+The bounds are those of `apertures.byn`: positions within 1e-11 degrees and angles within 1e-6
+degrees; errors within 1e-8 of themselves. Seen on Linux: 6e-14 degrees, 1e-9 of the
+errors and 6e-7 degrees of orientation."""
+
+import fits
+
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from photutils.segmentation import SegmentationImage, SourceCatalog
+
+
+class Worst(Struct):
+    """The largest difference of each kind so far."""
+
+    degrees: f64  # positions on the sky, degrees
+    errors: f64  # errors, relative
+    angles: f64  # angles, degrees
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    parts = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        out[k] = float(parts[k])
+    return out
+
+
+def _sky(worst: InOut[Worst], positions: list[SkyCoord] | None, want: Array[f64, 1]) -> None:
+    """Folds positions on the sky into `worst`; `None` counts as far off."""
+    if positions is None:
+        worst.degrees = 1.0
+        return
+    for k in range(len(positions)):
+        c = positions[k]
+        lon = 0.0
+        lat = 0.0
+        if c.frame_name == "galactic":
+            lon = c.l.degree
+            lat = c.b.degree
+        else:
+            lon = c.ra.degree
+            lat = c.dec.degree
+        turn = abs(lon - want[2 * k]) % 360.0
+        worst.degrees = max(worst.degrees, min(turn, 360.0 - turn), abs(lat - want[2 * k + 1]))
+
+
+def _errors(worst: InOut[Worst], got: Array[f64, 2] | None, want: Array[f64, 1]) -> None:
+    """Folds errors `(east, north)` into `worst`; NaN must meet NaN."""
+    if got is None:
+        worst.errors = 1.0
+        return
+    for k in range(got.shape[0]):
+        for axis in range(2):
+            value = got[k, axis]
+            wanted = want[2 * k + axis]
+            if value != value or wanted != wanted:
+                if (value != value) != (wanted != wanted):
+                    worst.errors = 1.0
+            else:
+                worst.errors = max(worst.errors, abs(value / wanted - 1.0))
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    lines = open("catalog.txt").read().strip().split("\n")
+    worst = Worst(0.0, 0.0, 0.0)
+    for case in range(20):
+        w = WCS(fits.getheader("systems.fits", ext=case))
+        first = 15 * case
+        values = _floats(lines[first + 1])
+        words = lines[first + 2].split(" ")
+        data: Array[f64, 2] = Array.zeros((40, 40))
+        labels: Array[int, 2] = Array.zeros((40, 40), int)
+        for y in range(40):
+            for x in range(40):
+                data[y, x] = values[40 * y + x]
+                labels[y, x] = int(words[40 * y + x])
+        error: Array[f64, 2] = Array.zeros((40, 40)) + 0.5
+        cat = SourceCatalog(data, SegmentationImage(labels), error=error, wcs=w)
+        _sky(worst, cat.sky_centroid, _floats(lines[first + 3]))
+        _sky(worst, cat.sky_centroid_icrs, _floats(lines[first + 4]))
+        _sky(worst, cat.sky_centroid_win, _floats(lines[first + 5]))
+        _sky(worst, cat.sky_centroid_quad, _floats(lines[first + 6]))
+        _sky(worst, cat.sky_bbox_ll, _floats(lines[first + 7]))
+        _sky(worst, cat.sky_bbox_ul, _floats(lines[first + 8]))
+        _sky(worst, cat.sky_bbox_lr, _floats(lines[first + 9]))
+        _sky(worst, cat.sky_bbox_ur, _floats(lines[first + 10]))
+        _errors(worst, cat.sky_centroid_err, _floats(lines[first + 11]))
+        _errors(worst, cat.sky_centroid_win_err, _floats(lines[first + 12]))
+        _errors(worst, cat.sky_centroid_quad_err, _floats(lines[first + 13]))
+        want = _floats(lines[first + 14])
+        orientation = cat.sky_orientation
+        if orientation is None:
+            worst.angles = 1.0
+        else:
+            for k in range(orientation.shape[0]):
+                worst.angles = max(worst.angles, abs(orientation[k] - want[k]))
+    if worst.degrees > 1e-11:
+        print(f"sky positions differ by {worst.degrees} degrees")
+    if worst.errors > 1e-8:
+        print(f"sky errors differ by {worst.errors} of themselves")
+    if worst.angles > 1e-6:
+        print(f"sky orientations differ by {worst.angles} degrees")
+    print("done")
