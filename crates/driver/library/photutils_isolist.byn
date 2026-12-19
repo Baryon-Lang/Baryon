@@ -9,7 +9,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isnan, nan
 
-from photutils_isoresult import Isophote
+from photutils_isoresult import Isophote, IsophoteRow, table_row
 from photutils_isosample import copied
 
 
@@ -47,6 +47,16 @@ class IsophoteList(Struct):
         for k in range(count):
             sorted_isophotes.append(isophote_copy(self.isophotes[order[k]]))
         self.isophotes = sorted_isophotes
+
+    def to_table(self) -> DataFrame[IsophoteRow]:
+        """A table of Photutils' main columns, one row per isophote, as `to_table()`: `sma`,
+        `intens`, `intens_err`, `ellipticity`, `ellipticity_err`, `pa` and `pa_err` in degrees,
+        `grad`, `gradient_err`, `gradient_rel_err`, `x0`, `x0_err`, `y0`, `y0_err`, `n_data`,
+        `n_flag`, `n_iter` and `stop_code`."""
+        rows: list[IsophoteRow] = []
+        for k in range(len(self.isophotes)):
+            rows.append(table_row(self.isophotes[k]))
+        return DataFrame(rows)
 
     def get_closest(self, sma: f64) -> Isophote:
         """A copy of the isophote whose semimajor axis is closest to `sma`, the first of equal

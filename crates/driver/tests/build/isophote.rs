@@ -30,13 +30,17 @@ fn samples_and_harmonics_match_photutils() -> io::Result<()> {
 
 /// `Ellipse.fit_image` gives Photutils' isophotes to the last bit, all 34 quantities of each,
 /// in 40 recorded fits of galaxy images: every integrator, masks, fixed parameters, linear and
-/// geometric steps, inner and outer limits and isophotes measured without fitting.
+/// geometric steps, inner and outer limits and isophotes measured without fitting; and
+/// `build_ellipse_model` of every fifth fit gives Photutils' image to the last bit, and
+/// `find_center` finds Photutils' centres, or raises its error, from five starts on each image.
 #[test]
 fn image_fits_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/isophote/fit.byn");
     let directory = package("photutils-isophote-fit", &[("main.byn", program)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/isophote");
     fs::copy(fixtures.join("fit.txt"), directory.join("fit.txt"))?;
+    fs::copy(fixtures.join("model.txt"), directory.join("model.txt"))?;
+    fs::copy(fixtures.join("centre.txt"), directory.join("centre.txt"))?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;

@@ -304,6 +304,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "photutils_isoharmonics",
     "photutils_isointegrate",
     "photutils_isolist",
+    "photutils_isomodel",
     "photutils_isoresult",
     "photutils_isosample",
     "photutils_labels",

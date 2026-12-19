@@ -163,18 +163,18 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `BILINEAR` | Not yet built | 4.7.13; the integrators are named by plain strings |
+| `BILINEAR` | Not yet built | 4.7.17 |
 | `Ellipse` | Mapped | [`Ellipse` and `fit_image`](photutils-isophote.md#ellipse-and-fit_image); a mask is its own argument; the geometry is copied |
 | `EllipseFitter` | Mapped | Inside [`fit_image`](photutils-isophote.md#ellipse-and-fit_image) and `fit_isophote`; not public |
-| `EllipseGeometry` | Mapped | [`EllipseGeometry`](photutils-isophote.md#ellipsegeometry); `fix` is a list; no `find_center` yet |
+| `EllipseGeometry` | Mapped | [`EllipseGeometry`](photutils-isophote.md#ellipsegeometry); `fix` is a list; `find_center` raises `ValueError` where Photutils raises `MaskError` |
 | `EllipseSample` | Mapped | [`EllipseSample`](photutils-isophote.md#ellipsesample); a mask is its own argument |
-| `INTEGRATORS` | Not yet built | 4.7.13; the integrators are named by plain strings |
-| `Isophote` | Mapped | [`Isophote`](photutils-isophote.md#isophote-and-isophotelist); made by the fit only; no `sample` or `to_table` yet |
-| `IsophoteList` | Mapped | [`IsophoteList`](photutils-isophote.md#isophote-and-isophotelist); indexed through `.isophotes`; no `to_table` yet |
-| `MEAN` | Not yet built | 4.7.13; the integrators are named by plain strings |
-| `MEDIAN` | Not yet built | 4.7.13; the integrators are named by plain strings |
-| `NEAREST_NEIGHBOR` | Not yet built | 4.7.13; the integrators are named by plain strings |
-| `build_ellipse_model` | Not yet built | 4.7.13 |
+| `INTEGRATORS` | Not yet built | 4.7.17 |
+| `Isophote` | Mapped | [`Isophote`](photutils-isophote.md#isophote-and-isophotelist); made by the fit only; no `sample`; `to_table` gives the main columns as a `DataFrame` |
+| `IsophoteList` | Mapped | [`IsophoteList`](photutils-isophote.md#isophote-and-isophotelist); indexed through `.isophotes`; `to_table` gives the main columns as a `DataFrame` |
+| `MEAN` | Not yet built | 4.7.17 |
+| `MEDIAN` | Not yet built | 4.7.17 |
+| `NEAREST_NEIGHBOR` | Not yet built | 4.7.17 |
+| `build_ellipse_model` | Mapped | [`build_ellipse_model`](photutils-isophote.md#build_ellipse_model) |
 | `first_and_second_harmonic_function` | Mapped | [Harmonic fits](photutils-isophote.md#harmonic-fits) |
 | `fit_first_and_second_harmonics` | Mapped | [Harmonic fits](photutils-isophote.md#harmonic-fits); gives a `HarmonicFit`, not a pair |
 | `fit_upper_harmonic` | Mapped | [Harmonic fits](photutils-isophote.md#harmonic-fits); gives a `HarmonicFit`, not a pair |

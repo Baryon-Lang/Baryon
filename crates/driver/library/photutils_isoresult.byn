@@ -17,6 +17,7 @@ from photutils_isoharmonics import (
 from photutils_isosample import Sampling, array_std, as_array
 
 _RESOLUTION: Final = 1e-15  # NumPy's `finfo(float).resolution`, below which `eps` counts as 0
+_DEGREES: Final = 57.29577951308232  # NumPy's `rad2deg` factor, 180 / pi
 
 
 class Isophote(Struct):
@@ -121,6 +122,10 @@ class Isophote(Struct):
             ys[k] = radius * sin(angle) + self.state.geometry.y0
         return (xs, ys)
 
+    def to_table(self) -> DataFrame[IsophoteRow]:
+        """A one-row table of Photutils' main columns, as `Isophote.to_table()`."""
+        return DataFrame([table_row(self)])
+
     def fix_geometry(self: InOut[Self], isophote: Isophote) -> None:
         """Gives this isophote `isophote`'s centre, ellipticity and position angle, as
         Photutils' `fix_geometry`; the measured values stay until the next fit."""
@@ -128,6 +133,42 @@ class Isophote(Struct):
         self.state.geometry.pa = isophote.state.geometry.pa
         self.state.geometry.x0 = isophote.state.geometry.x0
         self.state.geometry.y0 = isophote.state.geometry.y0
+
+
+class IsophoteRow(Struct):
+    """One row of an isophote table, Photutils' main columns of `to_table()`: the angles in
+    degrees as plain numbers, and NaN where the isophote has None."""
+
+    sma: f64  # the semimajor axis, pixels
+    intens: f64  # the mean intensity
+    intens_err: f64  # its error
+    ellipticity: f64  # the ellipticity
+    ellipticity_err: f64  # its error
+    pa: f64  # the position angle, degrees
+    pa_err: f64  # its error, degrees
+    grad: f64  # the radial gradient
+    gradient_err: f64  # its error
+    gradient_rel_err: f64  # its relative error
+    x0: f64  # the centre's x, pixels
+    x0_err: f64  # its error
+    y0: f64  # the centre's y, pixels
+    y0_err: f64  # its error
+    n_data: int  # the samples kept
+    n_flag: int  # the samples left out
+    n_iter: int  # the fit's iterations
+    stop_code: int  # why the fit stopped
+
+
+def table_row(iso: Isophote) -> IsophoteRow:
+    """`iso`'s row of Photutils' main table columns."""
+    return IsophoteRow(
+        sma=iso.sma, intens=iso.intens, intens_err=iso.int_err, ellipticity=iso.eps,
+        ellipticity_err=iso.ellip_err, pa=iso.pa * _DEGREES, pa_err=iso.pa_err * _DEGREES,
+        grad=iso.grad, gradient_err=_or_nan(iso.gradient_err),
+        gradient_rel_err=_or_nan(iso.gradient_rel_err), x0=iso.x0, x0_err=iso.x0_err,
+        y0=iso.y0, y0_err=iso.y0_err, n_data=iso.n_data, n_flag=iso.n_flag, n_iter=iso.n_iter,
+        stop_code=iso.stop_code,
+    )
 
 
 def measure(

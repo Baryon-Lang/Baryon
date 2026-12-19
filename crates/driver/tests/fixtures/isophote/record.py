@@ -33,6 +33,14 @@ minit maxit sclip n_clip integrmode linear maxrit fix_center fix_pa fix_eps`, `N
 given; then the count of isophotes and one line each of the 34 quantities in `QUANTITIES`, or
 `error` and the exception's class.
 
+Every fifth fit, where SciPy's splines take its isophotes, also goes to `model.txt` as
+`build_ellipse_model` of it with a random fill, high harmonics or not, and a random interval:
+two lines, `model case fill high_harmonics sma_interval` and the model image in row order.
+
+Each fit's image also goes to `EllipseGeometry.find_center` from five starts about the fit's
+first centre (see `CENTRE_STARTS`), some near or past the edge, which Photutils refuses; five
+lines per case in `centre.txt`, the centre found or `error` and the message.
+
 Every float is written with `repr`, so it reads back to the same bits.
 """
 
@@ -46,6 +54,7 @@ from photutils.isophote import (
     Ellipse,
     EllipseGeometry,
     EllipseSample,
+    build_ellipse_model,
     fit_first_and_second_harmonics,
     fit_upper_harmonic,
 )
@@ -174,9 +183,42 @@ def optional(rng, low, high, chance):
     return round(float(rng.uniform(low, high)), 2) if rng.random() < chance else None
 
 
-def fit_case(rng, mode):
+def model_lines(rng, case, shape, isolist):
+    """One `model` case's two lines for the fit of case `case`, or none where SciPy's splines
+    refuse the isophotes."""
+    fill = round(float(rng.uniform(-5, 5)), 2)
+    high = bool(rng.random() < 0.5)
+    interval = round(float(rng.uniform(0.05, 0.5)), 3)
+    try:
+        model = build_ellipse_model(shape, isolist, fill=fill, high_harmonics=high,
+                                    sma_interval=interval)
+    except ValueError:
+        return []
+    return [f"model {case} {fill!r} {int(high)} {interval!r}", floats(model)]
+
+
+CENTRE_STARTS = ((0, 0, 0.1), (3, -2, 0.1), (-4, 4, 2.0), (-20, 0, 0.1), (None, 0, 0.1))
+
+
+def centre_lines(data, x0, y0):
+    """`find_center` of `data` from five starts about (`x0`, `y0`): the centre found, or the
+    error's message. A start's x of None is one past the image's right edge."""
+    lines = []
+    for dx, dy, threshold in CENTRE_STARTS:
+        x = data.shape[1] + x0 if dx is None else x0 + dx
+        geometry = EllipseGeometry(x, y0 + dy, 5.0, 0.2, 0.0)
+        try:
+            geometry.find_center(data, threshold=threshold, verbose=False)
+            lines.append(f"{geometry.x0!r} {geometry.y0!r}")
+        except np.ma.MaskError as error:
+            lines.append(f"error {error}")
+    return lines
+
+
+def fit_case(rng, mode, case, models, centres):
     """One `fit` case: its image, mask, ellipse and settings, then each isophote's quantities
-    or the error raised."""
+    or the error raised; every fifth successful fit also adds its model to `models`, and every
+    case its centres to `centres`."""
     data, centre, q, theta = fit_galaxy(rng)
     rows, columns = data.shape
     mask = None
@@ -207,6 +249,7 @@ def fit_case(rng, mode):
     fixes = [bool(rng.random() < 0.15) for _ in range(3)]
     settings = [x0, y0, sma, eps, pa, sma0, minsma, maxsma, step, minit, maxit, sclip, n_clip,
                 mode, linear, maxrit, *fixes]
+    centres += centre_lines(data, x0, y0)
     geometry = EllipseGeometry(x0, y0, sma, eps, pa)
     try:
         isolist = Ellipse(image, geometry).fit_image(
@@ -215,6 +258,8 @@ def fit_case(rng, mode):
             fix_center=fixes[0], fix_pa=fixes[1], fix_eps=fixes[2])
         found = [" ".join(text(getattr(iso, q)) for q in QUANTITIES) for iso in isolist]
         result = [str(len(found)), *found]
+        if case % 5 == 0 and len(found) > 0:
+            models += model_lines(rng, case, data.shape, isolist)
     except Exception as error:  # the error is the recorded result
         result = [f"error {type(error).__name__}"]
     mask_text = "None" if mask is None else " ".join("1" if m else "0" for m in mask.ravel())
@@ -223,7 +268,7 @@ def fit_case(rng, mode):
 
 
 def main():
-    """Writes `sample.txt` and `fit.txt`."""
+    """Writes `sample.txt`, `fit.txt`, `model.txt` and `centre.txt`."""
     assert os.environ.get("NPY_DISABLE_CPU_FEATURES"), "turn off AVX-512 (see the docstring)"
     assert photutils.__version__ == "3.1.1", photutils.__version__
     warnings.simplefilter("ignore")
@@ -235,9 +280,13 @@ def main():
     (HERE / "sample.txt").write_text("\n".join(lines) + "\n")
     rng = np.random.default_rng(20261224)
     lines = []
+    models = []
+    centres = []
     for k in range(FIT_CASES):
-        lines += fit_case(rng, modes[k % 4])
+        lines += fit_case(rng, modes[k % 4], k, models, centres)
     (HERE / "fit.txt").write_text("\n".join(lines) + "\n")
+    (HERE / "model.txt").write_text("\n".join(models) + "\n")
+    (HERE / "centre.txt").write_text("\n".join(centres) + "\n")
 
 
 if __name__ == "__main__":

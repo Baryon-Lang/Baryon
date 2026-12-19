@@ -21,10 +21,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
   a mask, sigma clipping, `ddof`, a local background and Photutils' quality flags, matching
   Photutils 3.1.1 to the last bit
   ([Photutils' aperture statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.5).
-- Added: `photutils.isophote`'s isophote fitting, Photutils' `Ellipse.fit_image` and
-  `fit_isophote` with `Isophote` and `IsophoteList`: isophotes fitted outward and inward with
-  their intensities, geometry errors, harmonic deviations and fluxes, and the pieces they are
-  built from, `EllipseGeometry`, `EllipseSample` with any of the four integrators, and the
+- Added: `photutils.isophote`, Photutils' elliptical isophote fitting: `Ellipse.fit_image` and
+  `fit_isophote` with `Isophote` and `IsophoteList` and their tables, isophotes fitted outward
+  and inward with their intensities, geometry errors, harmonic deviations and fluxes;
+  `build_ellipse_model`; `EllipseGeometry.find_center`; and the pieces they are built from, `EllipseGeometry`, `EllipseSample` with any of the four integrators, and the
   harmonic fits with `leastsq`'s covariance, all matching Photutils 3.1.1 to the last bit
   ([Photutils' isophotes](docs/reference/photutils-isophote.md), roadmap 4.7.13).
 - Added: `astrobaryon.modeling.models`, AstroPy's `Gaussian1D`, `Gaussian2D`, `Moffat2D` and
@@ -32,6 +32,25 @@ Changes merged since 0.4.1. They become the notes of the next release.
   on a point, a line of points or a grid, with `evaluate` and the analytic `fit_deriv`, matching
   AstroPy 8.0.3 to the last bit ([Models](docs/reference/astrobaryon-modeling.md), roadmap
   4.2.7.1).
+- Added: `photutils.centroids`, Photutils' `centroid_com`, `centroid_quadratic`,
+  `CentroidQuadratic`, `centroid_symmetry` and `centroid_sources`, the centre of a source in an
+  image or of many sources at once, with masks, footprints and Photutils' errors; the centres of
+  mass and of symmetry match Photutils 3.1.1 to the last bit and the quadratic centroids to
+  1e-13 pixels
+  ([Photutils' centroids](docs/reference/photutils-centroids.md), roadmap 4.7.7).
+- Added: `photutils.segmentation`, Photutils' `detect_threshold`, `detect_sources`,
+  `deblend_sources`, `SourceFinder`, `make_2dgaussian_kernel` and `SegmentationImage`: a
+  detection threshold from the sigma-clipped background and noise, every connected group of
+  pixels above it labelled, blended sources split by multi-thresholding and a watershed, both in
+  one call, a kernel to smooth with first, and the labels measured and edited, matching
+  Photutils 3.1.1 to the last bit
+  ([Photutils' segmentation](docs/reference/photutils-segmentation.md), roadmap 4.7.9).
+- Added: `AperturePhotometry`'s `segmentation_image=`, `labels=` and `mask_method=`, which keep
+  neighbouring sources' light out of an aperture by leaving their pixels out, keeping only the
+  source's or the sky's, or reading each from its mirror across the centre, with the
+  `neighbor_pixels` and `uncorrected_pixels` flags, matching Photutils 3.1.1 to the last bit
+  ([masking neighbouring sources](docs/reference/photutils-aperture.md#masking-neighbouring-sources),
+  roadmap 4.7.9).
 
 ### Tests and tools
 

@@ -150,6 +150,23 @@ class EllipseGeometry(Struct):
         `y`), Photutils' scalar `to_polar`: the centre itself is at radius 0, angle 1."""
         return _polar(x - self.x0, y - self.y0, self.pa, True)
 
+    def find_center(
+        self: InOut[Self], image: Array[f64, 2], threshold: f64 = 0.1, verbose: bool = True,
+    ) -> Raises[None, ValueError]:
+        """Moves the centre to the brightest compact peak near it, Photutils' `find_center`:
+        over the 11 by 11 pixels about the centre (the image's centre when it is off the
+        image), the figure of merit of each pixel is the mean of a disc of 36 pixels about it
+        less the mean of a ring of 44 pixels, over the root of the sum of their variances; the
+        best, when above `threshold`, becomes the centre, at whole pixels. Sets
+        `centerer_threshold`. `verbose` is Photutils' and logs nothing here. `ValueError` with
+        NumPy's message where a window would leave the image, where Photutils raises
+        `MaskError`."""
+        self.centerer_threshold = threshold
+        found, x, y = _centre(image, self.x0, self.y0, threshold)
+        if found:
+            self.x0 = x
+            self.y0 = y
+
     def update_sma(self, step: f64) -> f64:
         """The next isophote's semimajor axis outward: `sma + step`, or `sma * (1 + step)`."""
         if self.linear_growth:
@@ -253,3 +270,83 @@ def duplicate(geometry: EllipseGeometry) -> EllipseGeometry:
     copied._phi1 = geometry._phi1
     copied._phi2 = geometry._phi2
     return copied
+
+
+def _centre(
+    image: Array[f64, 2], x0: f64, y0: f64, threshold: f64,
+) -> Raises[tuple[bool, f64, f64], ValueError]:
+    """Whether `find_center` moves the centre, and where to."""
+    rows = image.shape[0]
+    columns = image.shape[1]
+    cx = x0
+    cy = y0
+    if x0 < 0.0 or x0 >= f64(columns) or y0 < 0.0 or y0 >= f64(rows):
+        cx = f64(columns) / 2.0
+        cy = f64(rows) / 2.0
+    best = 0.0
+    best_i = 0
+    best_j = 0
+    for i in range(int(cx - 5.0), int(cx + 5.0) + 1):
+        for j in range(int(cy - 5.0), int(cy + 5.0) + 1):
+            i1 = max(0, i - 8)
+            j1 = max(0, j - 8)
+            i2 = min(columns - 1, i + 8)
+            j2 = min(rows - 1, j + 8)
+            size = max(0, j2 - j1) * max(0, i2 - i1)
+            if size != 256:
+                raise ValueError(
+                    f"Mask and data not compatible: data size is {size}, mask size is 256."
+                )
+            inner_mean, inner_std = _window_stats(image, j1, i1, True)
+            outer_mean, outer_std = _window_stats(image, j1, i1, False)
+            merit = (inner_mean - outer_mean) / sqrt(inner_std**2 + outer_std**2)
+            if merit > best:
+                best = merit
+                best_i = i
+                best_j = j
+    if best > threshold:
+        return (True, f64(best_i), f64(best_j))
+    return (False, x0, y0)
+
+
+def _window_stats(
+    image: Array[f64, 2], j1: int, i1: int, inner: bool,
+) -> tuple[f64, f64]:
+    """The mean and standard deviation of the 16 by 16 window from row `j1`, column `i1`,
+    under Photutils' inner disc or outer ring, as NumPy's masked `sum` and `std` take them:
+    the masked pixels as 0 in pairwise sums over all 256."""
+    kept: Array[f64, 1] = Array.zeros(256)
+    count = 0
+    for r in range(16):
+        for c in range(16):
+            if _in_window(r, c, inner):
+                kept[r * 16 + c] = image[j1 + r, i1 + c]
+                count += 1
+    mean = kept.sum() / f64(count)
+    deviations: Array[f64, 1] = Array.zeros(256)
+    for k in range(256):
+        if _in_window(k // 16, k % 16, inner):
+            deviation = kept[k] - mean
+            deviations[k] = deviation * deviation
+    return (mean, sqrt(deviations.sum() / f64(count)))
+
+
+def _in_window(r: int, c: int, inner: bool) -> bool:
+    """Whether row `r`, column `c` of the 16 by 16 window is in Photutils' `IN_MASK` disc of
+    36 pixels or, for `inner` False, its `OUT_MASK` ring of 44."""
+    if inner:
+        if r == 4 or r == 11:
+            return c == 7 or c == 8
+        if r == 5 or r == 10:
+            return 6 <= c and c <= 9
+        if 6 <= r and r <= 9:
+            return 5 <= c and c <= 10
+        return False
+    if r == 0 or r == 15:
+        return 4 <= c and c <= 11
+    if 4 <= r and r <= 11:
+        return c == 0 or c == 15
+    edge = 4 - r
+    if r > 11:
+        edge = r - 11
+    return c == edge or c == 15 - edge

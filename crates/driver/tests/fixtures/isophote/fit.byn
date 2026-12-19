@@ -1,10 +1,13 @@
 """`Ellipse.fit_image` against the 40 cases Photutils 3.1.1 recorded in `fit.txt` (see
 `record.py`): every isophote's 34 quantities to the last bit, NaN meeting NaN and None meeting
-None, or the same error. Prints `done`, or each case that differs."""
+None, or the same error; `build_ellipse_model` of the fits in `model.txt`, every pixel to the
+last bit; and `EllipseGeometry.find_center` of each image from the five starts of
+`centre.txt`. Prints `done`, or each case that differs."""
 
 from math import isnan
 
 from photutils.isophote import Ellipse, EllipseGeometry, Isophote, IsophoteList
+from photutils.isophote import build_ellipse_model
 
 
 def _same(got: f64, want: str) -> Raises[bool, ValueError]:
@@ -107,16 +110,79 @@ def _compare(
     return 0
 
 
-def main() -> Raises[None, OSError | ValueError]:
+def _model(
+    case: int, isolist: IsophoteList, rows: int, columns: int, models: list[str],
+) -> Raises[int, ValueError]:
+    """1 when the case's recorded model, if any, differs, else 0; and the models checked."""
+    for k in range(0, len(models) - 1, 2):
+        header = models[k].split(" ")
+        if int(header[1]) == case:
+            model = build_ellipse_model(
+                (rows, columns), isolist, fill=float(header[2]), high_harmonics=header[3] == "1",
+                sma_interval=float(header[4]),
+            )
+            want = models[k + 1].split(" ")
+            for i in range(rows):
+                for j in range(columns):
+                    if not _same(model[i, j], want[i * columns + j]):
+                        print(f"case {case}: model pixel {i} {j} {model[i, j]}")
+                        return 1
+    return 0
+
+
+def _centres(
+    case: int, lines: list[str], at: int, centres: list[str],
+) -> Raises[int, ValueError]:
+    """1 when a centre `find_center` finds in the case's image differs from the recorded one,
+    from the starts of `record.py`'s `CENTRE_STARTS`, else 0."""
+    header = lines[at].split(" ")
+    rows = int(header[1])
+    columns = int(header[2])
+    values = lines[at + 1].split(" ")
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = float(values[i * columns + j])
+    s = lines[at + 3].split(" ")
+    x0 = float(s[0])
+    y0 = float(s[1])
+    xs = [x0, x0 + 3.0, x0 - 4.0, x0 - 20.0, f64(columns) + x0]
+    ys = [y0, y0 - 2.0, y0 + 4.0, y0, y0]
+    thresholds = [0.1, 0.1, 2.0, 0.1, 0.1]
+    for k in range(5):
+        want = centres[5 * case + k].copy()
+        geometry = EllipseGeometry(xs[k], ys[k], 5.0, 0.2, 0.0)
+        got = ""
+        try:
+            geometry.find_center(image, threshold=thresholds[k], verbose=False)
+            got = f"{geometry.x0} {geometry.y0}"
+        except ValueError as error:
+            got = "error " + error.message
+        if got != want:
+            print(f"case {case}: centre {k} {got}, want {want}")
+            return 1
+    return 0
+
+
+def _read(name: str) -> Raises[list[str], OSError]:
+    """The lines of the file `name`."""
     lines: list[str] = []
-    with open("fit.txt") as file:
+    with open(name) as file:
         for line in file:
             lines.append(line.strip())
+    return lines
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines = _read("fit.txt")
+    models = _read("model.txt")
+    centres = _read("centre.txt")
     wrong = 0
     cases = 0
     at = 0
     while at < len(lines):
         result = lines[at + 4].copy()
+        wrong += _centres(cases, lines, at, centres)
         try:
             isolist = _fitted(lines, at)
             if result.startswith("error"):
@@ -124,6 +190,8 @@ def main() -> Raises[None, OSError | ValueError]:
                 wrong += 1
             else:
                 wrong += _compare(cases, isolist, lines, at + 4)
+                header = lines[at].split(" ")
+                wrong += _model(cases, isolist, int(header[1]), int(header[2]), models)
         except IndexError:
             if result != "error IndexError":
                 print(f"case {cases}: IndexError, want {result}")
