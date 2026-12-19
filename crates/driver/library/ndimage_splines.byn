@@ -13,7 +13,7 @@ Internal to the standard library: `ndimage` re-exports the public names. SciPy i
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import floor
+from math import floor, fmod
 
 from ndimage_lines import CONSTANT, MIRROR, NEAREST, REFLECT, WRAP, axis_index, line_count
 from ndimage_lines import line_of, set_line
@@ -239,7 +239,7 @@ def mapped_coordinate(x: f64, length: int, mode: int) -> f64:
             return 0.0
         if mode == MIRROR:
             period = 2 * length - 2
-            at = f64(period * int(-x / f64(period))) + x
+            at = _whole_periods(-x, period) + x
             if at <= f64(1 - length):
                 return at + f64(period)
             return -at
@@ -247,7 +247,7 @@ def mapped_coordinate(x: f64, length: int, mode: int) -> f64:
             period = 2 * length
             at = x
             if at < f64(-period):
-                at = f64(period * int(-at / f64(period))) + at
+                at = _whole_periods(-at, period) + at
             if at < f64(-length):
                 return at + f64(period)
             if at > -1e-15:
@@ -255,9 +255,9 @@ def mapped_coordinate(x: f64, length: int, mode: int) -> f64:
             return -at - 1.0
         if mode == WRAP:
             span = length - 1
-            return x + f64(span * (int(-x / f64(span)) + 1))
+            return x + (_whole_periods(-x, span) + f64(span))
         if mode == GRID_WRAP:
-            return x + f64(length * (int((-1.0 - x) / f64(length)) + 1))
+            return x + (_whole_periods(-1.0 - x, length) + f64(length))
         return x
     if x > f64(length - 1):
         if mode == NEAREST:
@@ -268,19 +268,30 @@ def mapped_coordinate(x: f64, length: int, mode: int) -> f64:
             return 0.0
         if mode == MIRROR:
             period = 2 * length - 2
-            at = x - f64(period * int(x / f64(period)))
+            at = x - _whole_periods(x, period)
             if at >= f64(length):
                 return f64(period) - at
             return at
         if mode == REFLECT:
             period = 2 * length
-            at = x - f64(period * int(x / f64(period)))
+            at = x - _whole_periods(x, period)
             if at >= f64(length):
                 return f64(period) - at - 1.0
             return at
         if mode == WRAP:
             span = length - 1
-            return x - f64(span * int(x / f64(span)))
+            return x - _whole_periods(x, span)
         if mode == GRID_WRAP:
-            return x - f64(length * int(x / f64(length)))
+            return x - _whole_periods(x, length)
     return x
+
+
+def _whole_periods(x: f64, period: int) -> f64:
+    """`period * int(x / period)`, the whole periods in `x` toward zero, as SciPy's
+    `map_coordinate` takes them, as a float. Past 2^52 periods, where every float is whole and
+    SciPy's cast to an integer overflows, it is `x` less its remainder, which no `int` need
+    hold (roadmap 1.9.1049)."""
+    quotient = x / f64(period)
+    if abs(quotient) < 4503599627370496.0:
+        return f64(period * int(quotient))
+    return x - fmod(x, f64(period))

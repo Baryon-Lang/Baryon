@@ -117,11 +117,14 @@ def fits_table_read(plan: list[int], path: str) -> Raises[FitsRead, OSError | Va
 
 def _chunk_rows(plan: list[int], first: int) -> int:
     """How many rows the chunk starting at row `first` holds: as many as fit in 256 KiB, at
-    least one, and no more than are left. A chunk that size stays in the processor's cache
-    while its columns are copied out: it measured faster than chunks of 1 MiB and more."""
+    least one, and no more than are left; every row left when rows take no bytes. A chunk
+    that size stays in the processor's cache while its columns are copied out: it measured
+    faster than chunks of 1 MiB and more."""
     rows = plan[0]
     row = plan[1]
-    step = 262144 // row if row > 0 and row < 262144 else 1
+    if row == 0:
+        return rows - first
+    step = 262144 // row if row < 262144 else 1
     return rows - first if rows - first < step else step
 
 

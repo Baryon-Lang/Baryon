@@ -273,7 +273,12 @@ impl<'db> Body<'db> {
         }
         let current = self.expression(target, None);
         self.change(target);
-        if self.path_part_changed(target) || self.property_changed(target) {
+        // `q.value += 5.0` changes a quantity's part as `q.value = ...` does (roadmap
+        // 1.9.1008, Neon's issue #1379).
+        if self.path_part_changed(target)
+            || self.property_changed(target)
+            || self.unit_part_changed(target, current)
+        {
             self.expression(value, None);
             return;
         }

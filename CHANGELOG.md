@@ -12,6 +12,26 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: preview features stop with an error instead of crashing or hanging at the edge of
+  their inputs: ERFA dates, intervals and years past an `int`, `Time` scales ERFA refuses, a
+  NaN time in the Earth orientation table, Photutils apertures, boxes, datasets and star
+  finders, convolution kernels, cosmology `Neff` and `z_at_value` bounds, `ndimage` radii,
+  sizes and empty axes, FITS table headers whose sizes overflow, `RectBivariateSpline`
+  degrees, catalog column bounds and numeric names, and interpolated frames at a bad
+  resolution or with rows and times of different counts (roadmap 1.9.1010, 1.9.1011,
+  1.9.1065 to 1.9.1067, 1.9.1070, 1.9.1017 to 1.9.1019, 1.9.1023, 1.9.1194, 1.9.1041,
+  1.9.1042, 1.9.1044, 1.9.1084, 1.9.1048, 1.9.1049, 1.9.1052 to 1.9.1054, 1.9.1110,
+  1.9.1120, 1.9.1121, 1.9.1063, 1.9.1064).
+- Fixed: preview features give the reference library's result: a Poisson mean below zero,
+  `sigma_clip` clipping every value, an affine transform at NaN, an ECSV delimiter other than
+  a space or a comma, `apply_space_motion` keeping the new motion and taking a distance of
+  zero, and `SkyCoord` refusing a negative distance and names its frame does not use
+  (roadmap 1.9.1024, 1.9.1043, 1.9.1051, 1.9.1123, 1.9.459, 1.9.460, 1.9.464, 1.9.465).
+- Fixed: units convert once and everywhere: a conditional `Owned` argument, a `Final`
+  default in another unit, an optional array quantity and an overloaded call's argument;
+  `q.value += x` is refused like `q.value = x`; `(u.mag / u.mmag) ** 0.5` is a unit; and a
+  note for a method of other receiver types names each type once (roadmap 1.9.461 to
+  1.9.463, 1.9.984, 1.9.1008, 1.9.1113, 1.9.898).
 - Fixed: compiler forms that gave a wrong result now build right or are refused: `range`,
   `prange` and `simd` loops count without wrapping, a negative index into a tuple with an
   unpacked part, a property called through its class or a union and a call of a value that

@@ -170,6 +170,9 @@ def named_method(method: str, subpixels: int, name: str) -> Raises[Method, Value
     if method == "subpixel":
         if subpixels <= 0:
             raise ValueError("subpixels must be a strictly positive integer")
+        # Its square counts the subpixels of each pixel (roadmap 1.9.1018).
+        if subpixels > 3037000499:
+            raise ValueError("subpixels must be at most 3037000499, whose square fits an int")
         return Method(use_exact=False, subpixels=subpixels)
     raise ValueError(f"Invalid {name}: '{method}'")
 

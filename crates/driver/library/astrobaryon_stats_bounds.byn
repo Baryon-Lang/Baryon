@@ -174,7 +174,8 @@ def whole_bounds(finite: Array[f64, 1], clipping: Clipping) -> Kept:
     """The clipping bounds of `finite`, the data's finite values in C order, as `AstroPy`'s
     no-axis path finds them: centre and spread by NumPy's `median`, `mean`, `std` or `mad_std`
     of the values left, then the values inside the bounds kept, until a pass keeps them all or
-    `maxiters` passes. NaN bounds when no pass runs or no value is left.
+    `maxiters` passes, or a pass rejects every value, whose bounds then stay. NaN bounds when
+    no pass runs or no value is given.
 
     Each pass copies the values it keeps; NumPy's median copies them once more.
     """
@@ -200,6 +201,11 @@ def whole_bounds(finite: Array[f64, 1], clipping: Clipping) -> Kept:
         lower = centre - spread * clipping.sigma_lower
         upper = centre + spread * clipping.sigma_upper
         values = _inside(values, lower, upper)
+        # When every value is rejected, this pass's bounds stay, so every value is clipped,
+        # as `AstroPy` 8 stops; a further pass on no values gave NaN bounds, which clip none
+        # (roadmap 1.9.1043).
+        if len(values) == 0:
+            break
         changed = size - len(values)
     return Kept(values=values, lower=lower, upper=upper)
 

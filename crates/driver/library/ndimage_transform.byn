@@ -11,7 +11,7 @@ Internal to the standard library: `ndimage` re-exports the public names. SciPy i
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import floor
+from math import floor, isinf, isnan
 
 from ndimage_interpolation import Reach, prepared, reach, value_at
 from ndimage_splines import interpolation_mode
@@ -41,6 +41,22 @@ def _reaches(
     return reaches
 
 
+def _output_side(size: f64) -> Raises[int, ValueError]:
+    """`round(size)`, an output side, or `ValueError` with the message SciPy's `zoom` raises
+    through Python's `round` and NumPy's array for a side that is NaN, infinite, past any
+    array or negative (roadmap 1.9.1049)."""
+    if isnan(size):
+        raise ValueError("cannot convert float NaN to integer")
+    if isinf(size):
+        raise ValueError("cannot convert float infinity to integer")
+    if not abs(size) < 9.2e18:
+        raise ValueError("Maximum allowed dimension exceeded")
+    side = _rounded(size)
+    if side < 0:
+        raise ValueError("negative dimensions are not allowed")
+    return side
+
+
 def _rounded(x: f64) -> int:
     """`x` rounded to the nearest whole number, halves to even, as Python's `round`."""
     below = floor(x)
@@ -66,12 +82,12 @@ def _ratio(size: int, output: int, grid_mode: bool) -> f64:
 def _zoomed(
     input: Array[f64, 2], factors: tuple[f64, f64], order: int, mode: str, cval: f64,
     prefilter: bool, grid_mode: bool,
-) -> Raises[Array[f64, 2], RuntimeError]:
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The image resampled by `factors`, as `zoom` documents it."""
     if order < 0 or order > 5:
         raise RuntimeError("spline order not supported")
-    rows = _rounded(f64(input.shape[0]) * factors[0])
-    columns = _rounded(f64(input.shape[1]) * factors[1])
+    rows = _output_side(f64(input.shape[0]) * factors[0])
+    columns = _output_side(f64(input.shape[1]) * factors[1])
     if factors[0] == 1.0 and factors[1] == 1.0 and prefilter:
         return input.copy()
     code = interpolation_mode(mode)
@@ -92,11 +108,13 @@ def _zoomed(
 def zoom(
     input: Array[f64, 2], zoom: tuple[f64, f64], order: int = 3, mode: str = "constant",
     cval: f64 = 0.0, prefilter: bool = True, grid_mode: bool = False,
-) -> Raises[Array[f64, 2], RuntimeError]:
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The image resampled to `round(shape * zoom)` pixels by the spline of `order`. The
     corner pixels' centres stay put, or with `grid_mode` the outer edges of the corner pixels.
     A zoom of 1 on both axes with `prefilter` gives the image back. Raises `RuntimeError` with
-    SciPy's messages for an order outside 0 to 5 or an unknown mode. Cost: `(order + 1) ** 2`
+    SciPy's messages for an order outside 0 to 5 or an unknown mode, and `ValueError` with
+    NumPy's and Python's for an output side that is negative, NaN, infinite or past any array
+    (roadmap 1.9.1049). Cost: `(order + 1) ** 2`
     multiply-adds per output pixel, after the spline filter."""
     return _zoomed(input, zoom, order, mode, cval, prefilter, grid_mode)
 
@@ -104,7 +122,7 @@ def zoom(
 def zoom(
     input: Array[f64, 2], zoom: f64, order: int = 3, mode: str = "constant", cval: f64 = 0.0,
     prefilter: bool = True, grid_mode: bool = False,
-) -> Raises[Array[f64, 2], RuntimeError]:
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The image resampled by the same `zoom` on both axes."""
     return _zoomed(input, (zoom, zoom), order, mode, cval, prefilter, grid_mode)
 

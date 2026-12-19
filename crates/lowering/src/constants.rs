@@ -109,7 +109,7 @@ impl<'db> Builder<'db> {
     /// The default of parameter `position` of `item`, for the call `node` that leaves that
     /// argument out. A literal or `Final` constant has the same value whenever it is evaluated,
     /// so the call writes it itself, at the type the checker gave it in `item`'s body, which is
-    /// the parameter's type. Any other default is computed by a function of its own, called at
+    /// the parameter's type, unless the checker gave it a unit step. Any other default is computed by a function of its own, called at
     /// each such call (decision 0027, the `defaults` module). A generic function's default is
     /// built only when it is a literal or `Final` constant of a type that names none of the
     /// function's type parameters, such as `epsabs: f64 = 1.49e-8`: its value is the same in
@@ -151,7 +151,11 @@ impl<'db> Builder<'db> {
         );
         // A class's type parameters are not `__init__`'s own, so the declared type is asked
         // directly whether it names one.
-        let constant = if self.is_generic(declared) {
+        // A `Final` quantity in another unit, `x: Quantity[u.pc] = D` with `D` in `u.kpc`, is
+        // converted on its way in, so it is computed like any other default (roadmap 1.9.462).
+        let constant = if callee.unit_step(default).is_some() {
+            None
+        } else if self.is_generic(declared) {
             callee.generic_number(default, declared, ty)
         } else if callee.is_literal(default) {
             Some(callee.literal(default))

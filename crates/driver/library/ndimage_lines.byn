@@ -62,6 +62,10 @@ def extended(
     last = before + length
     for i in range(length):
         buffer[first + i] = line[i]
+    # An empty line has no value to extend; its filter's output is empty, and the zeros are
+    # never read (roadmap 1.9.1048).
+    if length == 0:
+        return buffer
     kind = mode
     if length == 1 and kind == MIRROR:
         kind = NEAREST

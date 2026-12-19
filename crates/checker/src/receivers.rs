@@ -94,18 +94,22 @@ pub(crate) fn missing_note(
     };
     let tree = db.parse(nominal.file).tree();
     let text = nominal.file.source(db).text();
-    let receivers: Vec<String> = methods
+    // Overloads for one receiver name it once (roadmap 1.9.898).
+    let mut receivers: Vec<String> = Vec::new();
+    for arguments in methods
         .iter()
         .filter(|method| tree.text(method.name(db), text) == wanted)
         .filter_map(|&method| receiver_arguments(db, method))
-        .map(|arguments| {
-            let shown = Nominal {
-                arguments: arguments.to_vec(),
-                ..nominal.clone()
-            };
-            format!("`{}`", Type::new(db, TypeKind::Struct(shown)).display(db))
-        })
-        .collect();
+    {
+        let shown = Nominal {
+            arguments: arguments.to_vec(),
+            ..nominal.clone()
+        };
+        let named = format!("`{}`", Type::new(db, TypeKind::Struct(shown)).display(db));
+        if !receivers.contains(&named) {
+            receivers.push(named);
+        }
+    }
     let (last, rest) = receivers.split_last()?;
     let listed = if rest.is_empty() {
         last.clone()

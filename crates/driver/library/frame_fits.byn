@@ -32,7 +32,7 @@ the HDUs before the table to find where it starts; no data is read.
 import os
 from os import ErrorKind
 
-
+LARGEST_COUNT: Final = 9223372036854775807  # 2**63 - 1: no size a header gives may pass it
 
 def fits_codes() -> str:
     """The type codes of the FITS standard, each numbered in a plan by its position here."""
@@ -132,6 +132,8 @@ def _data_bytes(cards: list[str], primary: bool, path: str) -> Raises[int, OSErr
     counts them. A primary HDU of random groups (`NAXIS1 = 0`, `GROUPS = T`) leaves its first
     axis out of the product."""
     axes = _whole(cards, "NAXIS", 0, path)
+    if axes < 0 or axes > 999:
+        raise _damaged(path, "the card NAXIS must be between 0 and 999")
     count = 0
     if axes > 0:
         count = 1
@@ -140,13 +142,27 @@ def _data_bytes(cards: list[str], primary: bool, path: str) -> Raises[int, OSErr
         if primary and groups and _whole(cards, "NAXIS1", 0, path) == 0:
             first = 2
         for axis in range(first, axes + 1):
-            count *= _whole(cards, f"NAXIS{axis}", 0, path)
-    elements = _whole(cards, "PCOUNT", 0, path) + count
+            count = _times(count, _whole(cards, f"NAXIS{axis}", 0, path), path)
+    pcount = _whole(cards, "PCOUNT", 0, path)
+    if pcount < 0 or pcount > LARGEST_COUNT - count:
+        raise _damaged(path, "the data's size does not fit in 2**63 - 1 bytes")
+    elements = pcount + count
     if count == 0 and elements == 0:
         return 0
     bits = _whole(cards, "BITPIX", 8, path)
     width = bits // 8 if bits > 0 else -bits // 8
-    return width * _whole(cards, "GCOUNT", 1, path) * elements
+    return _times(_times(width, _whole(cards, "GCOUNT", 1, path), path), elements, path)
+
+
+def _times(left: int, right: int, path: str) -> Raises[int, OSError]:
+    """The product of the sizes `left` and `right` from the headers of the file `path`,
+    refused as damaged when either is negative or the product passes 2**63 - 1, so that no
+    header can make a size wrap around."""
+    if left < 0 or right < 0:
+        raise _damaged(path, "a size in a header is negative")
+    if left > 0 and right > LARGEST_COUNT // left:
+        raise _damaged(path, "the data's size does not fit in 2**63 - 1 bytes")
+    return left * right
 
 
 def _width(code: str, repeat: int) -> int:
@@ -155,12 +171,12 @@ def _width(code: str, repeat: int) -> int:
     if code == "X":
         return (repeat + 7) // 8
     sizes = {"L": 1, "B": 1, "A": 1, "I": 2, "J": 4, "K": 8, "E": 4, "D": 8, "C": 8, "M": 16}
-    if code in sizes:
-        return repeat * sizes[code]
     if code == "P":
-        return repeat * 8
+        sizes[code] = 8
     if code == "Q":
-        return repeat * 16
+        sizes[code] = 16
+    if code in sizes and repeat <= LARGEST_COUNT // sizes[code]:
+        return repeat * sizes[code]
     return -1
 
 
@@ -310,7 +326,9 @@ def _columns(
     fields = _whole(cards, "TFIELDS", -1, path)
     if row < 0 or rows < 0 or fields < 0 or _whole(cards, "BITPIX", 0, path) != 8:
         raise _damaged(path, "the table's header lacks BITPIX = 8, NAXIS1, NAXIS2 or TFIELDS")
-    if start + row * rows > size:
+    if rows == LARGEST_COUNT:
+        raise _damaged(path, "the card NAXIS2 must be below 2**63 - 1, to count a frame's rows")
+    if row > 0 and rows > (size - start) // row:
         raise _damaged(path, "the file is cut short inside the table")
     titles: list[str] = []
     codes: list[str] = []
@@ -320,7 +338,9 @@ def _columns(
     for number in range(1, fields + 1):
         form = _form(_text(_value(cards, f"TFORM{number}")))
         width = _width(form[1], form[0])
-        if form[0] < 0 or width < 0:
+        if form[0] < 0 or width < 0 or width > row - place:
+            if form[0] >= 0 and width >= 0:
+                raise _damaged(path, "the columns' widths do not add up to NAXIS1")
             raise _damaged(path, f"the card TFORM{number} does not hold a column's type")
         titles.append(_text(_value(cards, f"TTYPE{number}")))
         codes.append(form[1].copy())

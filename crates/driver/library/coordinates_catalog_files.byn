@@ -116,7 +116,8 @@ def _delimited(
 
 def _ecsv(path: str) -> Raises[tuple[str, int], OSError | ValueError]:
     """The delimiter of the ECSV file `path`, from its `# delimiter:` line or a space, and
-    how many `#` lines come before its header."""
+    how many `#` lines come before its header. Any other delimiter raises `ValueError`, as
+    AstroPy's reader does: ECSV allows only a space or a comma."""
     text = Array.fromfile(path, u8).decode()
     sep = " "
     lines = 0
@@ -127,6 +128,9 @@ def _ecsv(path: str) -> Raises[tuple[str, int], OSError | ValueError]:
         body = line[1:].strip()
         if body.startswith("delimiter:"):
             given = body[10:].strip().strip("'").strip('"')
+            if given != "," and given != " " and given != "":
+                wrong = "only space and comma are allowed for delimiter in ECSV format"
+                raise ValueError(f"{path}: {wrong}")
             sep = "," if given == "," else " "
     return (sep, lines)
 
@@ -135,9 +139,13 @@ def _fixed(
     path: str, names: list[str], fields: list[str], starts: list[int], ends: list[int]
 ) -> Raises[list[CatalogColumn], OSError | ValueError]:
     """The columns `names` of the fixed-width text file `path`, whose columns `fields` take
-    the characters from `starts` to `ends`, both 0-based and included."""
+    the characters from `starts` to `ends`, both 0-based and included. A negative start or
+    end raises `ValueError`: it would count from a line's end, which no column means."""
     if len(starts) != len(fields) or len(ends) != len(fields):
         raise ValueError(f"{path}: col_names, col_starts and col_ends differ in length")
+    for at in range(len(fields)):
+        if starts[at] < 0 or ends[at] < 0:
+            raise ValueError(f"{path}: col_starts and col_ends must be 0 or more")
     places: list[int] = []
     for name in names:
         place = -1

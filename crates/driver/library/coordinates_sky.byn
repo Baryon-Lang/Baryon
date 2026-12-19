@@ -29,9 +29,9 @@ from coordinates_frames import (
     GALACTIC_FRAME, GCRS_FRAME, Galactic, ICRS, ICRS_FRAME, ITRS_FRAME, frame_code, frame_name,
     frame_path,
 )
-from coordinates_sky_parts import angle_given, bearing, equinox_time, held_latitude, held_length
+from coordinates_sky_parts import bearing, equinox_time, held_latitude, held_length
 from coordinates_sky_parts import held_longitude, held_parsecs
-from coordinates_sky_parts import held_unit, motion_given, moved_held, moved_place
+from coordinates_sky_parts import held_unit, keyword_parts, moved_held, moved_place
 from coordinates_sky_parts import new_place, no_attribute, sides, turned, unit_name, vincenty
 from math import isnan, nan, sin
 
@@ -75,30 +75,26 @@ class SkyCoord(Struct, Copy):
         pm_lat: Quantity[u.mas / u.yr] | None = None,
     ) -> Raises[None, ValueError]:
         """The position at a longitude and a latitude in `frame`, `"icrs"` unless given, as
-        AstroPy's `SkyCoord(...)` takes them: `ra` and `dec`, `l` and `b` or `lon` and `lat`
-        by keyword, or the first two given in order, whatever the frame. `equinox` sets FK5's
-        and the ecliptic's, a Julian epoch such as `"J2025.5"`.
+        AstroPy's `SkyCoord(...)` takes them: `ra` and `dec` in ICRS and FK5, `l` and `b` in
+        `"galactic"`, `lon` and `lat` in the ecliptic, by keyword. `equinox` sets FK5's and the
+        ecliptic's, a Julian epoch such as `"J2025.5"`.
 
-        Raises `ValueError` for an unknown frame or equinox, a missing longitude or latitude, a
-        latitude past ±90° and a proper motion given in one coordinate only, with AstroPy's
-        messages where it has them.
+        Raises `ValueError` for an unknown frame or equinox, a name the frame does not use, a
+        missing longitude or latitude, a latitude past ±90°, a negative distance and a proper
+        motion given in one coordinate only, with AstroPy's messages where it has them.
         """
-        first = angle_given(ra, l, lon)
-        second = angle_given(dec, b, lat)
-        if first is None or second is None:
-            raise ValueError("SkyCoord needs both a longitude and a latitude")
-        moving = motion_given(pm_ra_cosdec, pm_l_cosb, pm_lon_coslat)
-        rising = motion_given(pm_dec, pm_b, pm_lat)
-        if (moving is None) != (rising is None):
-            raise ValueError("A proper motion needs both of its components")
-        where = new_place(frame, equinox, first.value, second.value)
+        parts = keyword_parts(
+            frame, [ra, dec, l, b, lon, lat],
+            [pm_ra_cosdec, pm_dec, pm_l_cosb, pm_b, pm_lon_coslat, pm_lat],
+        )
+        where = new_place(frame, equinox, parts[0], parts[1])
         self.frame_code = where.frame_code
         self.equinox1 = where.equinox1
         self.equinox2 = where.equinox2
         self.position = held_degrees(where.lon, where.lat, distance)
         self.moved = False
-        self.pm_lon_coslat = nan if moving is None else moving.value
-        self.pm_lat = nan if rising is None else rising.value
+        self.pm_lon_coslat = parts[2]
+        self.pm_lat = parts[3]
         self.radial_velocity_km_s = nan if radial_velocity is None else radial_velocity.value
         self.obstime = obstime
         self.attributes = attributes_made(obstime is not None, equinox is not None)
@@ -484,11 +480,16 @@ class SkyCoord(Struct, Copy):
 
         Raises `ValueError` for a coordinate with no proper motion or no `obstime`, as AstroPy
         does, and for one in a frame other than ICRS, which is not built yet.
+        The proper motion and the radial velocity become those `pmsafe` gives at
+        `new_obstime`, as in AstroPy (roadmap 1.9.459).
         """
         moved = moved_place(self._lon_degrees(), self._lat_degrees(), self.pm_lon_coslat,
                             self.pm_lat, self.distance.value, self.radial_velocity_km_s,
                             self.obstime, new_obstime, self.moved, self.frame_code)
         out = self
-        out.position = moved_held(self.position, moved)
+        out.position = moved_held(self.position, (moved[0], moved[1], moved[2]))
         out.obstime = new_obstime
+        out.pm_lon_coslat = moved[3]
+        out.pm_lat = moved[4]
+        out.radial_velocity_km_s = moved[5]
         return out
