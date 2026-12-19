@@ -76,6 +76,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   percentile, symmetric and zscale intervals, `ImageNormalize`, `simple_norm` and `imshow_norm`
   drawn with `byplot`, with AstroPy 8.0.3's values to the bit on Linux but zscale's limits, within
   1e-14.
+- Added: `astrobaryon.stats`'s `bayesian_blocks` and fitted histograms (roadmap 4.2.9.2):
+  Bayesian blocks of events, regular events and point measures, and `histogram` with bins by
+  blocks or Knuth's, Scott's or Freedman and Diaconis's rule, matching AstroPy 8.0.3 to the bit.
 - Added: `astrobaryon.nddata`'s `Cutout2D`, `extract_array` and `overlap_slices` (roadmap
   4.2.15.1): cutouts placed by pixel or `SkyCoord` and sized in pixels or angles, in the trim,
   partial and strict modes, with the cut world coordinate system, matching AstroPy 8.0.3 exactly.
