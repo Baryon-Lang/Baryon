@@ -264,7 +264,7 @@ Baryon and in what order the rows are built.
 | `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; no polygons, patches, regions, colour maps or `Segment` objects yet |
 | `SourceCatalog` | Not yet built | 4.7.10 |
 | `SourceFinder` | Not yet built | 4.7.9 |
-| `deblend_sources` | Not yet built | 4.7.9 |
+| `deblend_sources` | Mapped | [`deblend_sources`](photutils-segmentation.md#deblending); one thread; no deblending record on the result yet |
 | `decode_segmentation_flags` | Not yet built | 4.7.9 |
 | `detect_sources` | Mapped | [`detect_sources`](photutils-segmentation.md#detecting-sources); images only |
 | `detect_threshold` | Mapped | [`detect_threshold`](photutils-segmentation.md#detecting-sources); background and error both numbers or both images |

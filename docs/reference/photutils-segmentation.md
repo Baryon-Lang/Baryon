@@ -5,8 +5,9 @@ detection threshold is marked, and each connected group of marked pixels, large 
 one source with its own label. The result is a segmentation image, an image of whole numbers the
 size of the data where 0 is the background and every other value is the label of the source the
 pixel belongs to. It is Photutils-Baryon's port of Photutils 3.1.1's module of the same name
-(roadmap 4.7.9). Every name and argument is Photutils'. `detect_threshold`, `detect_sources` and
-`SegmentationImage` are built; what is not yet is listed under [Not built yet](#not-built-yet).
+(roadmap 4.7.9). Every name and argument is Photutils'. `detect_threshold`, `detect_sources`,
+`deblend_sources` and `SegmentationImage` are built; what is not yet is listed under
+[Not built yet](#not-built-yet).
 
 ```python
 from math import exp
@@ -81,6 +82,48 @@ Both raise `ValueError` with Photutils' message for a mask of another shape than
 `detect_threshold` for a background or error image of another shape, and `detect_sources` for
 `n_pixels` below 1, a connectivity other than 4 or 8, and a mask covering every pixel.
 
+## Deblending
+
+Two stars close together are detected as one source, since the pixels between them are above the
+threshold too. `deblend_sources` splits such sources:
+
+```text
+deblend_sources(data, segmentation_image, n_pixels, *, labels=None, n_levels=32, contrast=0.001,
+                contrast_method=None, mode="exponential", connectivity=8, relabel=True)
+```
+
+Each source in `labels`, or every source, with at least `2 * n_pixels` pixels is cut at
+`n_levels` thresholds between its smallest and largest value. `mode` spaces them:
+`"exponential"`, more thresholds near the faint end, for a source whose values are all above 0;
+`"linear"`, evenly; or `"sinh"`, a hyperbolic sine, which bunches them at the faint end without
+needing positive values. At each threshold the source falls into connected parts, and a part of
+at least `n_pixels` pixels counts. Where the source splits into two or more such parts, they
+become markers, and a watershed grows the markers back over the whole source, each pixel going to
+the marker its brightest path leads to.
+
+`contrast_method` decides which parts count. With `"basin"`, the default for None, a basin that
+ends with less than `contrast` of the source's flux is merged away: its marker is dropped and the
+watershed runs again. With `"saddle"`, a part counts only when its flux above its threshold is
+more than `contrast` of the source's flux, which keeps a faint star on a bright one's wing that
+the basin method would merge. A `contrast` of 1 leaves every source whole.
+
+A source split into basins gives up its label to them: they are labelled after the image's
+largest label, source after source in the order of `labels`. With `relabel`, every label is then
+numbered 1, 2, 3 and on in increasing order, so the sources left whole come first. The result is
+a new `SegmentationImage`; the input is not changed.
+
+`connectivity` must be the one the sources were detected with: a source whose pixels touch only
+through their corners cannot be flooded through edge neighbours alone, and `deblend_sources`
+raises `ValueError` naming it. It also raises `ValueError` with Photutils' messages for an image
+of another shape than the segmentation image, a segmentation image with no labels, `n_pixels` or
+`n_levels` below 1, a `contrast` outside 0 to 1, an unknown `contrast_method` or `mode`, and a
+label the image lacks.
+
+Where Photutils warns that a source fell back to another mode, Baryon falls back the same way
+without the warning: the exponential mode on a source with a value of 0 or below takes the
+hyperbolic sine, and a source cut into more than 200 markers by the exponential or hyperbolic-sine
+mode is cut again linearly.
+
 ## `SegmentationImage`
 
 `SegmentationImage(data)` holds an image of labels, which may be any nonnegative whole numbers,
@@ -121,6 +164,12 @@ measures it once more: labels no larger than the image's pixel count are counted
 indexed by label, larger ones by sorting the labelled pixels. `make_source_mask` with a box or
 a footprint costs the footprint's size per pixel.
 
+`deblend_sources` works on each source's bounding box alone. Cutting a source of `n` pixels
+into levels costs a binary search per pixel; building its tree of parts adds the pixels one
+level at a time with a union-find, nearly `n` steps in all; and each watershed pass keeps the
+pixels in a binary heap, `n log n`. The basin method runs the watershed once more for each marker
+it drops.
+
 ## For Photutils users
 
 | Photutils | Photutils-Baryon | Differences |
@@ -132,10 +181,12 @@ a footprint costs the footprint's size per pixel.
 | `detect_sources(data, threshold, 5, connectivity=4)` | The same | None: the same labels, to the pixel; images only, not cubes |
 | `detect_sources(...)` of a threshold image of another shape | `ValueError` | NumPy broadcasts a threshold of a shape it can, Baryon takes the image's shape alone |
 | `segm.remove_labels(labels=[3, 5])` | The same | Labels are a list; a single label goes to the singular method, `remove_label(3)` |
+| `deblend_sources(data, segm, 5, n_threads=4)` | `deblend_sources(data, segm, 5)` | One thread; `n_threads` is not taken, and the result does not depend on it |
+| `deblend_sources(...).info`, `.deblended_labels`, `.parent_to_deblended_labels`, `.flags` | Not built yet | The result holds the labels alone |
 | `segm.data = new_labels` | `SegmentationImage(new_labels)` | The labels are read-only; make a new image |
 | `segm.slices` | A list of `ObjectSlice` | Photutils gives pairs of Python slices |
 | `segm[0]`, `segm.segments`, `segm.polygons`, `segm.to_patches()`, `segm.to_regions()`, `segm.cmap`, `segm.imshow()` | Not built yet | See below |
-| `NoDetectionsWarning`, `AstropyUserWarning` | None | Baryon has no warnings yet: `detect_sources` returns None, a negative threshold is used as given, and `relabel_consecutive` of an image with no labels leaves it as it is |
+| `NoDetectionsWarning`, `AstropyUserWarning`, `DeblendWarning` | None | Baryon has no warnings yet: `detect_sources` returns None, a negative threshold is used as given, `relabel_consecutive` of an image with no labels leaves it as it is, and `deblend_sources` falls back silently |
 | `Quantity` data | Not taken | Plain numbers |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
@@ -151,12 +202,18 @@ with a background or error given; 50 detections with a threshold number or a slo
 image, 1 to 8 pixels and either connectivity; and 70 edits of segmentation images whose labels
 are renumbered at random, up to 1000, ten of each kind of edit. Every threshold has Photutils'
 bits, and every segmentation image, with its labels, areas, slices and missing labels, and
-every source mask is Photutils'. A second test checks every error message.
+every source mask is Photutils'. A second test checks `deblend_sources` against 82 more
+recorded cases: blended stars, 8 to 40 pixels a side, on skies above and below 0, some with NaN
+pixels, deblended at 1 to 40 levels in every mode with either contrast method and contrasts from
+0 to 1, for every label or some, relabelled or not, and two images of noise that fall back to the
+linear mode; every result is Photutils', label for label. A third test checks every error
+message.
 
 ## Not built yet
 
-- `deblend_sources`, which splits blended sources by multi-thresholding and the watershed, and
-  `SourceFinder`, which detects and deblends in one call (roadmap 4.7.9).
+- `SourceFinder`, which detects and deblends in one call (roadmap 4.7.9).
+- The record of a deblending: the result's `info`, `deblended_labels`, its maps between parents
+  and children, and its `flags`.
 - `make_2dgaussian_kernel`, for smoothing an image before detecting (roadmap 4.7.9).
 - `SegmentationImage`'s `Segment` objects, polygons, patches, regions, colour maps and plots.
 - `AperturePhotometry`'s segmentation masking (roadmap 4.7.9).

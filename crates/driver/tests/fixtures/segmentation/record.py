@@ -32,6 +32,17 @@ threshold as one float (every case gives one value everywhere); a segmentation i
 `data | labels | areas | bounds | missing | consecutive background_area max_label`, bounds four
 per label: first row, row stop, first column, column stop.
 
+It also writes `deblend.txt`: 82 `deblend` cases of `deblend_sources`. 80 are random images, 8
+to 40 pixels a side, of two to eight overlapping Gaussian sources, some faint, on a sky above or
+below 0, with NaN pixels in one of ten, detected with connectivity 4 or 8 and 1 to 8 pixels, then
+deblended with the same connectivity and pixels at 1 to 40 levels, a contrast from 0 to 1, either
+contrast method, every mode, relabelled or not, and in one of four for half the labels in a random
+order. The last two are 50 by 50 images of noise labelled as one source, cut into more than 200
+markers, so the exponential and hyperbolic-sine modes fall back to the linear one. Per case five
+lines: `deblend rows columns`; the image; the segmentation image's labels; the settings
+`n_pixels n_levels contrast contrast_method mode connectivity relabel labels`, the labels
+separated by commas or `None`; and the summary of the result.
+
 Every float is written with `repr`, so it reads back to the same bits.
 """
 
@@ -42,7 +53,12 @@ from pathlib import Path
 import numpy as np
 import photutils
 from astropy.stats import SigmaClip
-from photutils.segmentation import SegmentationImage, detect_sources, detect_threshold
+from photutils.segmentation import (
+    SegmentationImage,
+    deblend_sources,
+    detect_sources,
+    detect_threshold,
+)
 
 HERE = Path(__file__).parent
 
@@ -237,8 +253,70 @@ def edit_case(rng, kind, form):
     return [f"edit {rows} {columns}", ints(labels), mask_text(mask), settings, out]
 
 
+def blend(rng):
+    """A random image of two to eight overlapping Gaussian sources, some faint, on a sky that
+    is sometimes below 0, with NaN pixels in one image of ten, and the threshold that finds
+    them."""
+    rows = int(rng.integers(8, 41))
+    columns = int(rng.integers(8, 41))
+    y, x = np.mgrid[0:rows, 0:columns]
+    sky = float(rng.choice([rng.uniform(0.5, 3), rng.uniform(-3, -0.5)]))
+    data = rng.normal(sky, rng.uniform(0.01, 0.5), (rows, columns))
+    for _ in range(int(rng.integers(2, 9))):
+        x0 = rng.uniform(0, columns)
+        y0 = rng.uniform(0, rows)
+        sigma = rng.uniform(0.8, 4)
+        flux = rng.uniform(1, 80)
+        data = data + flux * np.exp(-((x - x0) ** 2 + (y - y0) ** 2) / (2 * sigma * sigma))
+    data = np.round(data, 3)
+    if rng.random() < 0.1:
+        for _ in range(int(rng.integers(1, 4))):
+            data[rng.integers(rows), rng.integers(columns)] = np.nan
+    return data, round(sky + float(rng.uniform(0.5, 3)), 3)
+
+
+def deblend_case(rng):
+    """One `deblend` case's five lines."""
+    while True:
+        data, threshold = blend(rng)
+        connectivity = int(rng.choice([4, 8]))
+        n_pixels = int(rng.integers(1, 9))
+        segm = detect_sources(data, threshold, n_pixels, connectivity=connectivity)
+        if segm is not None:
+            break
+    n_levels = int(rng.choice([1, 2, 5, 16, 32, 32, 40]))
+    contrast = float(rng.choice([0.0, 0.001, 0.001, 0.005, 0.02, 0.1, 0.3, 1.0]))
+    method = str(rng.choice(["basin", "basin", "saddle"]))
+    mode = str(rng.choice(["exponential", "exponential", "linear", "sinh"]))
+    relabel = bool(rng.random() < 0.8)
+    labels = None
+    text = "None"
+    if rng.random() < 0.25:
+        labels = [int(v) for v in rng.permutation(segm.labels)[:max(1, segm.n_labels // 2)]]
+        text = ",".join(map(str, labels))
+    result = deblend_sources(data, segm, n_pixels, labels=labels, n_levels=n_levels,
+                             contrast=contrast, contrast_method=method, mode=mode,
+                             connectivity=connectivity, relabel=relabel)
+    rows, columns = data.shape
+    settings = (f"{n_pixels} {n_levels} {contrast!r} {method} {mode} {connectivity} "
+                f"{int(relabel)} {text}")
+    return [f"deblend {rows} {columns}", " ".join(repr(float(v)) for v in data.ravel()),
+            ints(segm.data), settings, summary(result)]
+
+
+def noise_case(rng, mode, contrast):
+    """One `deblend` case of a 50 by 50 image of noise labelled as one source, cut at 40
+    levels into more than 200 markers, so `mode` falls back to the linear mode."""
+    data = np.round(rng.normal(5, 1, (50, 50)), 3)
+    segm = SegmentationImage(np.ones((50, 50), dtype=int))
+    result = deblend_sources(data, segm, 1, n_levels=40, contrast=contrast, mode=mode)
+    assert "too_many_markers_labels" in result.info
+    return ["deblend 50 50", " ".join(repr(float(v)) for v in data.ravel()), ints(segm.data),
+            f"1 40 {contrast!r} basin {mode} 8 1 None", summary(result)]
+
+
 def main():
-    """Writes `segmentation.txt`."""
+    """Writes `segmentation.txt` and `deblend.txt`."""
     assert os.environ.get("NPY_DISABLE_CPU_FEATURES"), "turn off AVX-512 (see the docstring)"
     assert photutils.__version__ == "3.1.1", photutils.__version__
     warnings.simplefilter("ignore")
@@ -252,6 +330,13 @@ def main():
     for k in range(70):
         lines += edit_case(rng, kinds[k % 7], (k // 7) % 4)
     (HERE / "segmentation.txt").write_text("\n".join(lines) + "\n")
+    rng = np.random.default_rng(20261220)
+    lines = []
+    for _ in range(80):
+        lines += deblend_case(rng)
+    lines += noise_case(rng, "exponential", 0.0)
+    lines += noise_case(rng, "sinh", 0.001)
+    (HERE / "deblend.txt").write_text("\n".join(lines) + "\n")
 
 
 if __name__ == "__main__":

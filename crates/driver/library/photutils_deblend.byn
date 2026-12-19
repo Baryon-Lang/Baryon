@@ -1,0 +1,325 @@
+"""`deblend_sources` of `photutils.segmentation` (roadmap 4.7.9): Photutils 3.1.1's deblending
+of overlapping sources, from `segmentation/deblend.py` and its kernels.
+
+Each source of a segmentation image with at least twice `n_pixels` pixels is cut at `n_levels`
+thresholds between its smallest and largest value, spaced exponentially, linearly or by a
+hyperbolic sine. Where the source splits into parts of at least `n_pixels` pixels across those
+thresholds, the parts become markers (`photutils_markers`), and a watershed grows them back over
+the whole source (`photutils_watershed`). Basins with less than `contrast` of the source's flux
+are merged into their neighbours. A source left as two or more basins is replaced by them,
+labelled after the image's largest label in the order the sources are deblended; with
+`relabel`, every label is then numbered 1, 2, 3 and on in increasing order.
+
+Photutils warns when a source falls back to another mode: the exponential mode on a source with
+a value of 0 or below uses the hyperbolic sine, and a source with more than 200 markers is cut
+again linearly. Baryon has no warnings, so the fallbacks happen silently.
+
+Internal to the standard library: `photutils.segmentation` re-exports the public names.
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, isnan, nan, pow, sinh
+
+from photutils_labels import index_of, label_stats, relabelled
+from photutils_markers import deblend_markers
+from photutils_segmimage import SegmentationImage
+from photutils_watershed import contrast_watershed
+
+# The most markers the exponential and hyperbolic-sine modes may make before the source is cut
+# again linearly: Photutils' `_MAX_MARKERS`.
+_MAX_MARKERS: Final = 200
+
+
+class _Source(Struct):
+    """One source to deblend: its label and the rows and columns of its bounding box."""
+
+    label: int  # the source's label in the input image
+    row_start: int  # the first row of the box
+    row_stop: int  # one past the last row
+    column_start: int  # the first column
+    column_stop: int  # one past the last column
+
+
+def _checked(
+    data: Array[f64, 2], segmentation_image: SegmentationImage, n_pixels: int, n_levels: int,
+    contrast: f64, contrast_method: str, mode: str, connectivity: int,
+) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` for each argument it refuses."""
+    shape = segmentation_image.shape
+    if shape[0] != data.shape[0] or shape[1] != data.shape[1]:
+        raise ValueError("segmentation_image must have the same shape as data")
+    if segmentation_image.n_labels == 0:
+        raise ValueError("segmentation_image must have at least one nonzero label")
+    if n_pixels <= 0:
+        raise ValueError(f"n_pixels must be a positive integer, got {n_pixels}")
+    if n_levels < 1:
+        raise ValueError(f"n_levels must be a positive integer, got {n_levels}")
+    if contrast < 0.0 or contrast > 1.0 or isnan(contrast):
+        raise ValueError("contrast must be >= 0 and <= 1")
+    if contrast_method != "basin" and contrast_method != "saddle":
+        raise ValueError("contrast_method must be None, 'basin', or 'saddle'")
+    if mode != "exponential" and mode != "linear" and mode != "sinh":
+        raise ValueError("mode must be 'exponential', 'linear', or 'sinh'")
+    if connectivity != 4 and connectivity != 8:
+        raise ValueError(f"Invalid connectivity={connectivity}. Options are 4 or 8")
+
+
+def _stats(data: Array[f64, 2], segm: Array[int, 2], source: _Source) -> tuple[f64, f64, f64]:
+    """The smallest, largest and sum of the source's values that are not NaN, added in row
+    order, as Photutils' `_source_stats`: NaN, NaN and 0 when all are NaN."""
+    smallest = nan
+    largest = nan
+    total = 0.0
+    seen = False
+    for i in range(source.row_start, source.row_stop):
+        for j in range(source.column_start, source.column_stop):
+            if segm[i, j] != source.label or isnan(data[i, j]):
+                continue
+            value = data[i, j]
+            total += value
+            if not seen:
+                smallest = value
+                largest = value
+                seen = True
+            elif value < smallest:
+                smallest = value
+            elif value > largest:
+                largest = value
+    return smallest, largest, total
+
+
+def thresholds(smallest: f64, largest: f64, n_levels: int, mode: str) -> Array[f64, 1]:
+    """The `n_levels` thresholds strictly between `smallest` and `largest`, as Photutils'
+    `_compute_thresholds` spaces them: NumPy's `linspace` for the linear mode, `smallest` times
+    the ratio to the power of the linear fraction for the exponential mode, and for the
+    hyperbolic sine `sinh(fraction / 0.25) / sinh(4)` of the range. The exponential mode on a
+    `smallest` of 0 or below takes the hyperbolic sine."""
+    count = n_levels + 2
+    delta = largest - smallest
+    step = delta / f64(count - 1)
+    linear: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        if step == 0.0:
+            linear[k] = f64(k) / f64(count - 1) * delta + smallest
+        else:
+            linear[k] = f64(k) * step + smallest
+    linear[count - 1] = largest
+    result: Array[f64, 1] = Array.zeros(n_levels)
+    use_sinh = mode == "sinh" or (mode == "exponential" and smallest <= 0.0)
+    ratio = largest / smallest
+    for k in range(n_levels):
+        value = linear[k + 1]
+        if mode != "linear":
+            fraction = (value - smallest) / delta
+            if use_sinh:
+                value = sinh(fraction / 0.25) / sinh(1.0 / 0.25)
+                value = value * delta
+                value = value + smallest
+            else:
+                value = smallest * pow(ratio, fraction)
+        result[k] = value
+    return result
+
+
+def _levels(
+    data: Array[f64, 2], segm: Array[int, 2], source: _Source, cuts: Array[f64, 1],
+) -> tuple[Array[int, 1], Array[f64, 1]]:
+    """Each pixel of the source's box, row by row: its level, how many of `cuts` lie below its
+    value, 0 outside the source and for NaN; and its value."""
+    rows = source.row_stop - source.row_start
+    columns = source.column_stop - source.column_start
+    levels: Array[int, 1] = Array.zeros(rows * columns, dtype=int)
+    values: Array[f64, 1] = Array.zeros(rows * columns)
+    for i in range(rows):
+        for j in range(columns):
+            value = data[source.row_start + i, source.column_start + j]
+            values[i * columns + j] = value
+            if segm[source.row_start + i, source.column_start + j] != source.label:
+                continue
+            if isnan(value):
+                continue
+            low = 0
+            high = len(cuts)
+            while low < high:
+                middle = (low + high) // 2
+                if cuts[middle] < value:
+                    low = middle + 1
+                else:
+                    high = middle
+            levels[i * columns + j] = low
+    return levels, values
+
+
+def _markers(
+    data: Array[f64, 2], segm: Array[int, 2], source: _Source, smallest: f64, largest: f64,
+    total: f64, settings: _Settings,
+) -> Array[int, 1]:
+    """The markers of one source, row by row over its box, with the linear fallback for more
+    than 200 markers; all 0 when there are fewer than two."""
+    rows = source.row_stop - source.row_start
+    columns = source.column_stop - source.column_start
+    saddle = settings.contrast_method == "saddle"
+    cuts = thresholds(smallest, largest, settings.n_levels, settings.mode)
+    levels, values = _levels(data, segm, source, cuts)
+    limit = settings.contrast * total
+    found = deblend_markers(
+        levels, values, rows, columns, settings.n_pixels, settings.eight, saddle, cuts, limit,
+    )
+    markers = found[0].copy()
+    if settings.mode != "linear" and not saddle and found[1] > _MAX_MARKERS:
+        cuts = thresholds(smallest, largest, settings.n_levels, "linear")
+        levels, values = _levels(data, segm, source, cuts)
+        again = deblend_markers(
+            levels, values, rows, columns, settings.n_pixels, settings.eight, False, cuts, 0.0,
+        )
+        markers = again[0].copy()
+    return markers
+
+
+class _Settings(Struct):
+    """The deblending settings every source shares."""
+
+    n_pixels: int  # the fewest pixels a part may have
+    n_levels: int  # how many thresholds cut each source
+    contrast: f64  # the least fraction of the flux a basin keeps
+    contrast_method: str  # "basin" or "saddle"
+    mode: str  # "exponential", "linear" or "sinh"
+    eight: bool  # whether pixels touch through their corners
+
+
+def _deblended(
+    data: Array[f64, 2], segm: Array[int, 2], source: _Source, settings: _Settings,
+) -> Raises[Array[int, 1], ValueError]:
+    """The basins of one source, row by row over its box and numbered from 1, or all 0 when it
+    stays whole. Raises Photutils' `ValueError` when the watershed cannot reach every pixel of
+    the source, which happens when it was detected with another connectivity."""
+    rows = source.row_stop - source.row_start
+    columns = source.column_stop - source.column_start
+    nothing: Array[int, 1] = Array.zeros(rows * columns, dtype=int)
+    smallest, largest, total = _stats(data, segm, source)
+    if not (smallest < largest):
+        return nothing
+    output = _markers(data, segm, source, smallest, largest, total, settings)
+    marked = 0
+    for p in range(len(output)):
+        marked = max(marked, output[p])
+    if marked < 2:
+        return nothing
+    values: Array[f64, 1] = Array.zeros(rows * columns)
+    image: Array[f64, 1] = Array.zeros(rows * columns)
+    mask: Array[bool, 1] = Array.zeros(rows * columns) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            p = i * columns + j
+            value = data[source.row_start + i, source.column_start + j]
+            if isnan(value):
+                image[p] = inf
+            else:
+                values[p] = value
+                image[p] = -value
+            mask[p] = segm[source.row_start + i, source.column_start + j] == source.label
+    basins = contrast_watershed(
+        values, image, mask, output, rows, columns, settings.eight, settings.contrast, total,
+        smallest, settings.contrast_method != "saddle",
+    )
+    if basins < 0:
+        message = f"Deblending failed for source {source.label}. Please ensure you used the"
+        raise ValueError(
+            message + " same pixel connectivity in detect_sources and deblend_sources."
+        )
+    if basins < 2:
+        return nothing
+    return output
+
+
+def _sources(
+    segmentation_image: SegmentationImage, labels: list[int] | None, n_pixels: int,
+) -> Raises[list[_Source], ValueError]:
+    """The sources to deblend, in the order of `labels`, or of the image's labels for None:
+    those with at least twice `n_pixels` pixels. Raises Photutils' `ValueError` for a label the
+    image lacks."""
+    chosen: list[int] = []
+    if labels is None:
+        every = segmentation_image.labels
+        for k in range(len(every)):
+            chosen.append(every[k])
+    else:
+        segmentation_image.check_labels(labels)
+        for label in labels:
+            chosen.append(label)
+    every_label = segmentation_image.labels
+    areas = segmentation_image.areas
+    slices = segmentation_image.slices
+    found: list[_Source] = []
+    for label in chosen:
+        k = index_of(every_label, label)
+        if areas[k] < 2 * n_pixels:
+            continue
+        box = slices[k]
+        found.append(
+            _Source(
+                label=label, row_start=box.row_start, row_stop=box.row_stop,
+                column_start=box.column_start, column_stop=box.column_stop,
+            )
+        )
+    return found
+
+
+def _consecutive(data: Array[int, 2]) -> Array[int, 2]:
+    """`data` with its labels numbered 1, 2, 3 and on in increasing order."""
+    stats = label_stats(data)
+    numbers: Array[int, 1] = Array.zeros(len(stats.labels), dtype=int)
+    for k in range(len(stats.labels)):
+        numbers[k] = k + 1
+    return relabelled(data, stats.labels, numbers)
+
+
+def deblend_sources(
+    data: Array[f64, 2], segmentation_image: SegmentationImage, n_pixels: int, *,
+    labels: list[int] | None = None, n_levels: int = 32, contrast: f64 = 0.001,
+    contrast_method: str | None = None, mode: str = "exponential", connectivity: int = 8,
+    relabel: bool = True,
+) -> Raises[SegmentationImage, ValueError]:
+    """`segmentation_image` with its overlapping sources split, as Photutils'
+    `deblend_sources`: each source in `labels`, or every source, with at least `2 * n_pixels`
+    pixels is cut at `n_levels` thresholds spaced by `mode`, and where it splits into parts of
+    at least `n_pixels` pixels, a watershed from those parts divides it; with the default
+    `contrast_method`, `"basin"`, a part holding less than `contrast` of the source's flux is
+    merged into its neighbours, and with `"saddle"` a part must rise above its threshold by
+    more than `contrast` of the flux to count. `connectivity` must be the one the sources were
+    detected with. Raises Photutils' `ValueError` for an image of another shape, an image with
+    no labels, `n_pixels` or `n_levels` below 1, a `contrast` outside 0 to 1, an unknown
+    `contrast_method` or `mode`, a connectivity other than 4 or 8, a label the image lacks,
+    and a source detected with another connectivity."""
+    method = "basin"
+    if contrast_method is not None:
+        method = contrast_method.copy()
+    _checked(
+        data, segmentation_image, n_pixels, n_levels, contrast, method, mode, connectivity,
+    )
+    segm = segmentation_image.data
+    if contrast == 1.0:
+        if relabel:
+            return SegmentationImage(_consecutive(segm))
+        return segmentation_image.copy()
+    settings = _Settings(
+        n_pixels=n_pixels, n_levels=n_levels, contrast=contrast, contrast_method=method,
+        mode=mode.copy(), eight=connectivity == 8,
+    )
+    sources = _sources(segmentation_image, labels, n_pixels)
+    result = segm.copy()
+    offset = segmentation_image.max_label
+    for source in sources:
+        basins = _deblended(data, segm, source, settings)
+        columns = source.column_stop - source.column_start
+        count = 0
+        for p in range(len(basins)):
+            if basins[p] != 0:
+                count = max(count, basins[p])
+                row = source.row_start + p // columns
+                result[row, source.column_start + p % columns] = basins[p] + offset
+        offset += count
+    if relabel:
+        result = _consecutive(result)
+    return SegmentationImage(result)

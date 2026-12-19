@@ -33,7 +33,8 @@ fn segmentation_matches_photutils() -> io::Result<()> {
 
 /// Bad arguments raise Photutils' errors with its messages, and the small cases print
 /// Photutils' values: lookups by label, a copy edited apart from its original, an image with no
-/// labels, nothing found, and a threshold from a background image and a noise image.
+/// labels, nothing found, a threshold from a background image and a noise image, and two stars
+/// deblended or, with a contrast of 1, left whole.
 #[test]
 fn bad_segmentation_raises_photutils_errors() -> io::Result<()> {
     prints(
@@ -65,8 +66,45 @@ fn bad_segmentation_raises_photutils_errors() -> io::Result<()> {
          True\n\
          If input background is 2D, then it must have the same shape as the input data.\n\
          If input error is 2D, then it must have the same shape as the input data.\n\
-         [2. 2. 2. 2. 2.]\n",
+         [2. 2. 2. 2. 2.]\n\
+         segmentation_image must have the same shape as data\n\
+         segmentation_image must have at least one nonzero label\n\
+         n_pixels must be a positive integer, got 0\n\
+         n_levels must be a positive integer, got 0\n\
+         contrast must be >= 0 and <= 1\n\
+         contrast_method must be None, 'basin', or 'saddle'\n\
+         mode must be 'exponential', 'linear', or 'sinh'\n\
+         Invalid connectivity=6. Options are 4 or 8\n\
+         label [3] is invalid\n\
+         [[1 1 1 1 0 0]\n \
+         [1 1 1 1 0 0]\n \
+         [1 1 1 1 2 0]\n \
+         [1 1 1 2 2 2]\n \
+         [0 0 2 2 2 2]\n \
+         [0 0 0 2 2 2]]\n\
+         [1]\n\
+         Deblending failed for source 1. Please ensure you used the same pixel connectivity in \
+         detect_sources and deblend_sources.\n",
     )
+}
+
+/// `deblend_sources` gives Photutils' segmentation images in 82 recorded cases: blended
+/// stars on skies above and below 0, some with NaN pixels, detected with either connectivity,
+/// deblended at 1 to 40 levels in every mode with either contrast method, contrasts from 0 to
+/// 1, all labels or some, relabelled or not, and two images of noise whose more than 200
+/// markers make the source fall back to the linear mode.
+#[test]
+fn deblending_matches_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/segmentation/deblend.byn");
+    let directory = package("photutils-deblend", &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/segmentation");
+    fs::copy(fixtures.join("deblend.txt"), directory.join("deblend.txt"))?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
 }
 
 /// The segmentation page's example, read from the page itself, prints what the page shows.

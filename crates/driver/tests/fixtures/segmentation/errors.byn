@@ -1,9 +1,12 @@
 """Bad arguments to `photutils.segmentation` raise Photutils' errors with its messages, and the
 small cases print Photutils' values: lookups by label, the background and noise given as
-images, an image with no labels, a copy edited apart from its original, and an image with
-nothing above the threshold."""
+images, an image with no labels, a copy edited apart from its original, an image with nothing
+above the threshold, and two stars deblended, or left whole with a contrast of 1."""
 
-from photutils.segmentation import SegmentationImage, detect_sources, detect_threshold
+from math import exp
+
+from photutils.segmentation import SegmentationImage, deblend_sources, detect_sources
+from photutils.segmentation import detect_threshold
 
 
 def _labels() -> Array[int, 2]:
@@ -101,6 +104,85 @@ def _detections() -> None:
         print(error.message)
 
 
+def _two_stars() -> Array[f64, 2]:
+    """Two overlapping stars on a 6 by 6 image."""
+    data: Array[f64, 2] = Array.zeros((6, 6))
+    for i in range(6):
+        for j in range(6):
+            a = (f64(i) - 1.5) * (f64(i) - 1.5) + (f64(j) - 1.5) * (f64(j) - 1.5)
+            b = (f64(i) - 4.0) * (f64(i) - 4.0) + (f64(j) - 4.0) * (f64(j) - 4.0)
+            data[i, j] = 10.0 * exp(-a / 2.0) + 8.0 * exp(-b / 1.5)
+    return data
+
+
+def _bad_deblends(data: Array[f64, 2], segm: SegmentationImage) -> None:
+    """Each bad argument to `deblend_sources`, printing its error."""
+    try:
+        deblend_sources(Array.zeros((5, 5)), segm, 2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, SegmentationImage(Array.zeros((6, 6), dtype=int)), 2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 2, n_levels=0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 2, contrast=1.5)
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 2, contrast_method="x")
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 2, mode="x")
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 2, connectivity=6)
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 2, labels=[3])
+    except ValueError as error:
+        print(error.message)
+
+
+def _deblends() -> None:
+    """Two stars deblended and left whole, bad arguments, and a source joined only through
+    its corners deblended with edge neighbours alone."""
+    data = _two_stars()
+    labels: Array[int, 2] = Array.zeros((6, 6), dtype=int)
+    for i in range(6):
+        for j in range(6):
+            if data[i, j] > 0.5:
+                labels[i, j] = 1
+    try:
+        segm = SegmentationImage(labels)
+        _bad_deblends(data, segm)
+        print(deblend_sources(data, segm, 2).data)
+        print(deblend_sources(data, segm, 2, contrast=1.0).labels)
+        line: Array[f64, 2] = Array.zeros((7, 7))
+        diagonal: Array[int, 2] = Array.zeros((7, 7), dtype=int)
+        for k in range(7):
+            line[k, k] = 10.0 - f64(abs(k - 3))
+            diagonal[k, k] = 1
+        line[0, 0] = 9.0
+        line[6, 6] = 9.0
+        line[1, 1] = 5.0
+        line[5, 5] = 5.0
+        deblend_sources(line, SegmentationImage(diagonal), 1, connectivity=4, contrast=0.0)
+    except ValueError as error:
+        print(error.message)
+
+
 def main() -> None:
     try:
         segm = SegmentationImage(_labels())
@@ -116,3 +198,4 @@ def main() -> None:
     except ValueError as error:
         print(error.message)
     _detections()
+    _deblends()
