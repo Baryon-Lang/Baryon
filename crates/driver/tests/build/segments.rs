@@ -11,8 +11,9 @@ use std::path::Path;
 use std::process::Command;
 
 /// `Segment`, `get_polygon` and `polygons` give Photutils' segments and outlines on 120
-/// recorded label images: every area, box and cutout, and every ring vertex for vertex, holes,
-/// corner-touching pixels and labels in several pieces included.
+/// recorded label images: every area, box and cutout, every ring vertex for vertex, holes,
+/// corner-touching pixels and labels in several pieces included, and every patch's vertices to
+/// the last bit.
 #[test]
 fn segments_and_outlines_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/segments/segments.byn");
@@ -30,8 +31,9 @@ fn segments_and_outlines_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
-/// A segment's cutout of data of another shape, a label the image lacks and a piece an outline
-/// lacks raise `ValueError`, with Photutils' message where Photutils has one.
+/// A segment's cutout of data of another shape, a label the image lacks, a piece an outline
+/// lacks and a colour that is not one raise `ValueError`, with Photutils' message where
+/// Photutils has one; an image with no labels has no colour table.
 #[test]
 fn bad_segments_raise_photutils_errors() -> io::Result<()> {
     prints(
@@ -42,7 +44,11 @@ fn bad_segments_raise_photutils_errors() -> io::Result<()> {
          label [7] is invalid\n\
          labels [5, 9] are invalid\n\
          piece 2 is out of range for 2 pieces\n\
-         piece -1 is out of range for 2 pieces\n",
+         piece -1 is out of range for 2 pieces\n\
+         label [3] is invalid\n\
+         Invalid RGBA argument: '#zz000000'\n\
+         (3, 4) 1.0 0.0 0.5019607843137255\n\
+         True True\n",
     )
 }
 
@@ -56,4 +62,16 @@ fn the_reference_s_outline_example_runs() -> io::Result<()> {
     let shown = page.split("```text\n").nth(5).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-outline-page", program, shown)
+}
+
+/// The segmentation page's fifth example, drawing each label's outline over an image, runs and
+/// prints the output the page shows.
+#[test]
+fn the_reference_s_drawing_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-segmentation.md");
+    let block = page.split("```python\n").nth(5).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = page.split("```text\n").nth(6).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-drawing-page", program, shown)
 }
