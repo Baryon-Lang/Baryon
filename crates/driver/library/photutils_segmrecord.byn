@@ -1,0 +1,173 @@
+"""The deblending record of a `SegmentationImage` (roadmap 4.7.16): which labels
+`deblend_sources` made from which input label, each label's deblending flag bits, and the input
+labels whose deblending fell back to another mode, as Photutils 3.1.1 keeps them in
+`_deblend_label_map`, `_flags_map` and `info`.
+
+The record is kept as flat lists rather than Photutils' dictionaries, so that it copies with the
+image and renumbers in one pass: `parents[k]` is the input label that `children[k]` was split
+from, with the children of one parent next to each other in Photutils' order, and
+`flag_labels[k]` carries the bits `flag_bits[k]`. Renumbering the image's labels renumbers the
+record the way Photutils' `_remap_deblend_label_map` and `_remap_flags_map` do: a child that
+becomes background is dropped, a child merged into another of the same parent is listed once,
+a parent with no child left is dropped, and labels merged together OR their bits. The input
+labels of the mode fallbacks are never renumbered, as in Photutils, since they name labels of
+the image that was deblended.
+
+Internal to the standard library: `photutils_segmimage` holds a record in every
+`SegmentationImage`, and `photutils_deblend` writes one. Photutils is copyright (c) 2011-2026
+Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from photutils_labels import index_of
+
+DEBLENDED: Final = 32  # flag: the label is one of the parts a source was split into
+DEBLEND_NON_POSITIVE_MIN: Final = 64  # flag: the exponential mode fell back to the sinh mode
+DEBLEND_TOO_MANY_MARKERS: Final = 128  # flag: over 200 markers, so cut again linearly
+
+
+class DeblendRecord(Struct):
+    """What `deblend_sources` did to make an image; empty for any other image."""
+
+    parents: list[int]  # the input label each child was split from
+    children: list[int]  # the child labels, grouped by parent, in Photutils' order
+    flag_labels: list[int]  # the labels that carry flag bits
+    flag_bits: list[int]  # the bits of each of `flag_labels`
+    non_positive_min: list[int]  # input labels whose exponential mode became sinh
+    too_many_markers: list[int]  # input labels cut again linearly for too many markers
+
+
+def empty_record() -> DeblendRecord:
+    """The record of an image that was not deblended."""
+    return DeblendRecord(
+        parents=[], children=[], flag_labels=[], flag_bits=[], non_positive_min=[],
+        too_many_markers=[],
+    )
+
+
+def copied_record(record: DeblendRecord) -> DeblendRecord:
+    """An independent copy of `record`."""
+    return DeblendRecord(
+        parents=record.parents.copy(), children=record.children.copy(),
+        flag_labels=record.flag_labels.copy(), flag_bits=record.flag_bits.copy(),
+        non_positive_min=record.non_positive_min.copy(),
+        too_many_markers=record.too_many_markers.copy(),
+    )
+
+
+def flagged(record: InOut[DeblendRecord], label: int, bit: int) -> None:
+    """Sets `bit` on `label` in `record`, ORing it into the label's bits if it has some."""
+    for k in range(len(record.flag_labels)):
+        if record.flag_labels[k] == label:
+            record.flag_bits[k] = record.flag_bits[k] | bit
+            return
+    record.flag_labels.append(label)
+    record.flag_bits.append(bit)
+
+
+def _renumbered(label: int, labels: Array[int, 1], numbers: Array[int, 1]) -> int:
+    """The new number of `label`, where `labels`, sorted, become `numbers`; 0 for a label
+    the image no longer has, as Photutils' relabel map reads 0 there."""
+    k = index_of(labels, label)
+    if k == len(labels) or labels[k] != label:
+        return 0
+    return numbers[k]
+
+
+def _listed(record: DeblendRecord, start: int, parent: int, child: int) -> bool:
+    """Whether `parent` already lists `child` among the pairs from `start` on."""
+    for k in range(start, len(record.children)):
+        if record.parents[k] == parent and record.children[k] == child:
+            return True
+    return False
+
+
+def remapped(
+    record: DeblendRecord, labels: Array[int, 1], numbers: Array[int, 1],
+) -> DeblendRecord:
+    """`record` after the image's labels, `labels` in increasing order, became `numbers`, 0
+    for background, as Photutils' `_remap_deblend_label_map` and `_remap_flags_map`."""
+    result = empty_record()
+    result.non_positive_min = record.non_positive_min.copy()
+    result.too_many_markers = record.too_many_markers.copy()
+    start = 0
+    for k in range(len(record.children)):
+        parent = record.parents[k]
+        if k > 0 and record.parents[k - 1] != parent:
+            start = len(result.children)
+        child = _renumbered(record.children[k], labels, numbers)
+        if child == 0 or _listed(result, start, parent, child):
+            continue
+        result.parents.append(parent)
+        result.children.append(child)
+    for k in range(len(record.flag_labels)):
+        label = _renumbered(record.flag_labels[k], labels, numbers)
+        if label != 0:
+            flagged(result, label, record.flag_bits[k])
+    return result
+
+
+def label_flags(record: DeblendRecord, labels: Array[int, 1]) -> Array[int, 1]:
+    """The bits of each of `labels`, 0 for a label without any."""
+    found: Array[int, 1] = Array.zeros(labels.shape[0], dtype=int)
+    for k in range(labels.shape[0]):
+        for j in range(len(record.flag_labels)):
+            if record.flag_labels[j] == labels[k]:
+                found[k] = record.flag_bits[j]
+    return found
+
+
+def deblended_labels(record: DeblendRecord) -> Array[int, 1]:
+    """Every child label once, in increasing order."""
+    ordered = sorted(record.children.copy())
+    distinct: list[int] = []
+    for k in range(len(ordered)):
+        if k == 0 or ordered[k] != ordered[k - 1]:
+            distinct.append(ordered[k])
+    found: Array[int, 1] = Array.zeros(len(distinct), dtype=int)
+    for k in range(len(distinct)):
+        found[k] = distinct[k]
+    return found
+
+
+def label_to_parent(record: DeblendRecord) -> dict[int, int]:
+    """Each child label's parent; a child of several parents keeps the last, as in Photutils."""
+    found: dict[int, int] = {}
+    for k in range(len(record.children)):
+        found[record.children[k]] = record.parents[k]
+    return found
+
+
+def parent_to_labels(record: DeblendRecord) -> dict[int, Array[int, 1]]:
+    """Each parent's child labels, parents in the order they were deblended."""
+    found: dict[int, Array[int, 1]] = {}
+    start = 0
+    for k in range(len(record.children) + 1):
+        if k == len(record.children) or (k > start and record.parents[k] != record.parents[start]):
+            if k > start:
+                group: Array[int, 1] = Array.zeros(k - start, dtype=int)
+                for j in range(start, k):
+                    group[j - start] = record.children[j]
+                found[record.parents[start]] = group
+            start = k
+    return found
+
+
+def record_info(record: DeblendRecord) -> dict[str, Array[int, 1]]:
+    """Photutils' `info`: the input labels of each mode fallback, under
+    `"non_positive_min_labels"` and `"too_many_markers_labels"`, each only when there are
+    some."""
+    found: dict[str, Array[int, 1]] = {}
+    if len(record.non_positive_min) > 0:
+        found["non_positive_min_labels"] = _array(record.non_positive_min)
+    if len(record.too_many_markers) > 0:
+        found["too_many_markers_labels"] = _array(record.too_many_markers)
+    return found
+
+
+def _array(values: list[int]) -> Array[int, 1]:
+    """`values` as an array."""
+    found: Array[int, 1] = Array.zeros(len(values), dtype=int)
+    for k in range(len(values)):
+        found[k] = values[k]
+    return found

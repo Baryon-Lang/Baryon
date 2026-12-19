@@ -89,7 +89,9 @@ class SourceCatalog(Struct):
         shapes = ellipses(measured, inputs.boxes)
         method = method_code(aperture_mask_method)
         kron_measured = kron(inputs, shapes, measured.local.values, params, method)
-        self.flagged = catalog_flags(inputs, measured, kron_measured, local_bkg_width)
+        self.flagged = catalog_flags(
+            inputs, measured, kron_measured, local_bkg_width, segmentation_image.flags,
+        )
         half_light = _flux_radius(inputs, measured, kron_measured, params, 0.5, method)
         self.windowed = windowed(
             inputs, half_light, shapes.xcen, shapes.ycen, (shapes.cxx.copy(), shapes.cxy.copy(),

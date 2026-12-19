@@ -16,7 +16,10 @@ a local background annulus 0 to 8 pixels wide; `aperture_mask_method` `"correct"
 cases and `"mask"` or `"none"` in the rest; and Photutils' Kron parameters in half the cases,
 two or three others in the rest.
 
-Per case: `catalog rows columns`; the image in row order; the segmentation image's labels; the
+Per case: `catalog rows columns`; the image in row order; the segmentation image's labels;
+`None`, or for a deblended image `n_pixels | labels | pixels`, the labels `detect_sources` found
+and each pixel made NaN or infinite after deblending as `row,column,value`, its value before,
+so that the test deblends the same image and its record sets the deblending flags; the
 mask, `0` or `1` per pixel, or `None`; the settings `local_bkg_width error background
 convolved aperture_mask_method kron_params radius fraction other`, the second to fourth `0` or
 `1` and the lists comma-separated; the convolved data, or `None`; the error image, or `None`;
@@ -108,14 +111,21 @@ def catalog_case(rng):
         segm = detect_sources(data, threshold, n_pixels)
         if segm is not None:
             break
+    deblended = "None"
     if rng.random() < 0.5:
-        # Labels only: Baryon's deblend keeps no record of which sources it split (row 4.7.16),
-        # so the catalog's deblended flag (32) is never set yet.
-        segm = SegmentationImage(deblend_sources(data, segm, n_pixels).data.copy())
+        detected = ints(segm.data)
+        segm = deblend_sources(data, segm, n_pixels)
+        deblended = f"{n_pixels} | {detected} |"
     rows, columns = data.shape
     if rng.random() < 0.3:
         for _ in range(int(rng.integers(1, 4))):
-            data[rng.integers(rows), rng.integers(columns)] = rng.choice([np.nan, np.inf])
+            # The value is drawn before the place, as Python evaluates an assignment.
+            bad = rng.choice([np.nan, np.inf])
+            row = rng.integers(rows)
+            column = rng.integers(columns)
+            if deblended != "None":
+                deblended += f" {row},{column},{float(data[row, column])!r}"
+            data[row, column] = bad
     mask = None
     if rng.random() < 0.3:
         mask = rng.random(data.shape) < 0.1
@@ -147,7 +157,7 @@ def catalog_case(rng):
     catalog = SourceCatalog(data, segm, convolved_data=convolved, error=error, mask=mask,
                             background=background, local_bkg_width=width,
                             aperture_mask_method=method, kron_params=kron_params)
-    lines = [f"catalog {rows} {columns}", floats(data), ints(segm.data),
+    lines = [f"catalog {rows} {columns}", floats(data), ints(segm.data), deblended,
              "None" if mask is None else ints(mask),
              f"{width} {int(error is not None)} {int(background is not None)} "
              f"{int(convolved is not None)} {method} "

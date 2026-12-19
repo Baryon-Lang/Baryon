@@ -9,9 +9,9 @@ names them. Internal to `photutils.segmentation`, which re-exports `decode_segme
 | 4 | `non_finite_error` | an error pixel of the source is NaN or infinite |
 | 8 | `all_masked` | every pixel of the source is masked or not finite |
 | 16 | `edge_touch` | the source touches the image's edge |
-| 32 | `deblended` | (deblending's record, not built) |
-| 64 | `deblend_non_positive_min` | (deblending's record, not built) |
-| 128 | `deblend_too_many_markers` | (deblending's record, not built) |
+| 32 | `deblended` | `deblend_sources` split the source from a larger one |
+| 64 | `deblend_non_positive_min` | deblending fell back from the exponential mode to sinh |
+| 128 | `deblend_too_many_markers` | deblending cut the source again linearly |
 | 256 | `undefined_shape` | the zeroth moment is not positive, or the covariance is invalid |
 | 512 | `singular_covariance` | the covariance's smaller eigenvalue was below 1/12 |
 | 1024 to 262144 | `kron_*` | the Kron aperture's own flags, in `photutils_catkron` |
@@ -37,15 +37,18 @@ SINGULAR_COVARIANCE: Final = 512  # flag: the covariance was floored at 1/12
 LOCAL_BKG_TOO_FEW_PIXELS: Final = 524288  # flag: too few annulus pixels for a background
 
 
-def catalog_flags(inputs: Inputs, measured: Measured, kron: Kron, width: int) -> Array[int, 1]:
-    """Each source's flag bits, as Photutils' `SourceCatalog.flags`."""
+def catalog_flags(
+    inputs: Inputs, measured: Measured, kron: Kron, width: int, deblending: Array[int, 1],
+) -> Array[int, 1]:
+    """Each source's flag bits, as Photutils' `SourceCatalog.flags`: `deblending` holds each
+    source's bits from the segmentation image's deblending record."""
     count = inputs.labels.shape[0]
     rows = inputs.data.shape[0]
     columns = inputs.data.shape[1]
     flags: Array[int, 1] = Array.zeros(count, int)
     bad_error = _non_finite(inputs.error, rows, columns)
     for k in range(count):
-        bits = 0
+        bits = deblending[k]
         box = (inputs.boxes[k, 0], inputs.boxes[k, 1], inputs.boxes[k, 2], inputs.boxes[k, 3])
         if box[0] == 0 or box[2] == 0 or box[1] == rows or box[3] == columns:
             bits |= EDGE_TOUCH
