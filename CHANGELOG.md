@@ -33,6 +33,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
   AstroPy 8.0.3 to the last bit (roadmap 4.2.2.3).
 - Added: a property of an embedded struct is read through the outer struct, `outer.double` for
   `outer.inner.double`, as its fields and methods are (roadmap 1.7.37, card 202).
+- Added: `astrobaryon.wcs`, celestial world coordinate systems: `WCS` from a FITS header's cards
+  or filled in by hand, the TAN, SIN, ARC, ZEA, STG, CAR, CEA, MER and AIT projections,
+  `pixel_to_world_values` and `world_to_pixel_values` on numbers and arrays, and
+  `proj_plane_pixel_scales` and `proj_plane_pixel_area` in `astrobaryon.wcs.utils`, written from
+  the FITS WCS papers and within 1e-11 degrees and 1e-9 pixels of AstroPy 8.0.3
+  ([World coordinate systems](docs/reference/astrobaryon-wcs.md), roadmap 3.32.1).
 - Added: the deblending record of `photutils.segmentation`: the image `deblend_sources` returns
   now carries Photutils' `deblended_labels`, `parent_to_deblended_labels`,
   `deblended_label_to_parent`, `flags` and `info`, kept up to date through later edits, and

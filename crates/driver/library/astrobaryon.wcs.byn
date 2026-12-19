@@ -1,0 +1,12 @@
+"""The `astrobaryon.wcs` module: `AstroPy`'s world coordinate systems with `AstroPy`'s names
+(roadmap 3.32.1), so far `WCS` and `Wcsprm` for two celestial or linear axes under the TAN,
+SIN, ARC, ZEA, STG, CAR, CEA, MER and AIT projections.
+
+A `WCS` is read from a FITS header, `WCS(fits.getheader(path))`, or made empty and filled in
+through `w.wcs`. `pixel_to_world_values` and `world_to_pixel_values` map 0-based pixels to
+degrees and back, and `wcs_pix2world` and `wcs_world2pix` do so from either origin, on arrays
+or single points. The steps are written from FITS WCS papers I and II, not from wcslib.
+"""
+
+from astrobaryon_wcs_prm import Wcsprm as Wcsprm
+from astrobaryon_wcs_wcs import WCS as WCS

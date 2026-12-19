@@ -1,0 +1,93 @@
+//! `AstroBaryon`'s world coordinate systems, `astrobaryon.wcs` (roadmap 3.32.1), against the
+//! systems and headers `AstroPy` 8.0.3 recorded in `tests/fixtures/wcs/`, its errors and the
+//! reference page's example. The transformation is written from the FITS WCS papers rather
+//! than from wcslib, so points agree within a few rounding errors, not to the bit.
+
+use super::examples::prints;
+use super::{baryon_build, package, stderr};
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::process::Command;
+
+/// How far, relative to the value, a pixel area may stray from `AstroPy`'s where the C
+/// library is not glibc: 1e-14, the bound the chief designer approved for the platform's
+/// last-bit differences in its maths functions (2026-12-13). On Linux it is 0, every bit.
+fn tolerance() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "0"
+    } else {
+        "1e-14"
+    }
+}
+
+/// Builds and runs the fixture program `program` in a package with the fixture files `files`,
+/// and returns what it prints.
+fn fixture_output(name: &str, program: &str, files: &[&str]) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/wcs");
+    for file in files {
+        fs::copy(fixtures.join(file), directory.join(file))?;
+    }
+    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
+/// 180 random systems, 20 for each projection, map 40 pixels each to `AstroPy`'s world
+/// coordinates within 1e-11 degrees and back within 1e-9 pixels, NaN where `AstroPy` gives
+/// NaN, with `AstroPy`'s pixel scales and areas.
+#[test]
+fn systems_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/wcs.byn");
+    let printed = fixture_output("astrobaryon-wcs", program, &["wcs.txt"])?;
+    assert_eq!(printed, "done\n");
+    Ok(())
+}
+
+/// Four FITS headers, with `CD`, `PC` and `CDELT`, `CROTA2` and `PV` cards, give `AstroPy`'s
+/// world coordinates and pixels to nine decimals, and the header's image shape and frame.
+#[test]
+fn headers_read_as_astropy_reads_them() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/headers.byn");
+    let files = ["cd.fits", "pc.fits", "crota.fits", "pv.fits"];
+    let printed = fixture_output("astrobaryon-wcs-headers", program, &files)?;
+    let expected = include_str!("../fixtures/wcs/headers.txt");
+    assert_eq!(printed, format!("{expected}(10, 8) (8, 10) ICRS True\n"));
+    Ok(())
+}
+
+/// Each system that cannot map raises `ValueError` with wcslib's message, and points outside
+/// a projection's domain give NaN.
+#[test]
+fn bad_systems_raise_their_errors() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-errors",
+        include_str!("../fixtures/wcs/errors.byn"),
+        "the TPV projection is not built yet\n\
+         Inconsistent projection types (expected DEC--TAN, got GLAT-TAN in CTYPE2).\n\
+         Inconsistent projection types (expected DEC--TAN, got DEC--SIN in CTYPE2).\n\
+         PCi_ja matrix is singular.\n\
+         Ill-conditioned coordinate transformation parameters\n\
+         celestial axes in arcsec are not built yet; use deg\n\
+         Invalid parameters for cylindrical equal area projection.\n\
+         only two-axis world coordinate systems are built yet\n\
+         Coordinate arrays are not broadcastable to each other\n\
+         (nan, nan) (nan, nan)\n\
+         (8.0, 11.0) False\n",
+    )
+}
+
+/// The reference page's example runs and prints the output the page shows.
+#[test]
+fn the_reference_s_wcs_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-wcs.md");
+    let block = page.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = page.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("astrobaryon-wcs-page", program, shown)
+}

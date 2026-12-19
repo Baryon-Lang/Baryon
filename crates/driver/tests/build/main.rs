@@ -295,6 +295,7 @@ mod vector;
 mod view_safety;
 mod views;
 mod watching;
+mod wcs;
 mod wider_borrows;
 mod wider_counters;
 mod with_file_exits;
