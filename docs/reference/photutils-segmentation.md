@@ -327,6 +327,44 @@ Label 1 is a square with a hole, so its outline is one piece with one hole:
  [1 1 1]]
 ```
 
+### Drawing segments
+
+`to_patches`, `get_patch(label)`, `get_patches(labels)` and `plot_patches(ax)` give each
+label's outline as a `byplot` patch, every ring of the label in one patch, and `plot_patches`
+also draws them on `ax`, every label's or those of `labels=[...]`. Each takes `origin=(x, y)`
+and `scale`, which place a vertex `v` at `scale * (v + 0.5) - 0.5 - origin`, for an image shown
+`scale` times larger with its corner at `origin`, and the patch's `edgecolor`, `facecolor`,
+`lw` and `alpha`: unfilled with a white edge 1 point wide by default, as Photutils draws them.
+`facecolor="none"` leaves a patch unfilled; a filled patch leaves its holes empty.
+
+`make_cmap(background_color="#000000ff", seed=None)` gives a table of `max_label + 1` random
+colours, rows of red, green, blue and alpha, so that label `n` is shown in row `n`; the first
+row, the background's, is `background_color`, or the random colour with None. `cmap` is
+`make_cmap(seed=0)`. Both are None for an image with no labels. `make_cmap` raises `ValueError`
+with matplotlib's message for a colour that is not one.
+
+```python
+import byplot as plt
+from photutils.segmentation import SegmentationImage
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    labels: Array[int, 2] = Array.zeros((6, 6), dtype=int)
+    for i in range(6):
+        for j in range(6):
+            labels[i, j] = 1 + (i // 3) * 2 + j // 3
+    segm = SegmentationImage(labels)
+    ax = plt.axes()
+    ax.imshow(segm.data * 1.0, cmap="viridis")
+    drawn = segm.plot_patches(ax, edgecolor="w", lw=2.0)
+    ax.savefig("segments.png")
+    print(len(drawn), drawn[0].x)
+```
+
+```text
+4 [-0.5 -0.5  2.5  2.5 -0.5]
+```
+
 ### Cost
 
 `detect_threshold` sorts the image's finite pixels once per clipping pass when it measures the
@@ -363,7 +401,10 @@ it drops.
 | `segm.polygons[0]`, a Shapely `Polygon` or `MultiPolygon` | An `Outline` | The same rings, vertex for vertex, read with `exterior(k)` and `interiors(k)`; a label in several pieces lists them in the order of their first pixel, where GDAL gives them in the order its sweep finishes them |
 | `segment.data_masked`, `segment.make_cutout(data, masked_array=True)` | `segment.data` or `segment.make_cutout(data)`, with `segment.mask` | Baryon has no masked arrays; the mask is True outside the segment |
 | `segment.make_cutout(data)` | The same | A copy, where Photutils gives a view |
-| `segm[0]`, `segm.to_patches()`, `segm.to_regions()`, `segm.cmap`, `segm.imshow()` | Not built yet | See below |
+| `segm.plot_patches(ax=ax, edgecolor="white", lw=2)` | `segm.plot_patches(ax, edgecolor="w", lw=2.0)` | `ax` is needed, as `byplot` has no current axes; the patch takes `edgecolor`, `facecolor`, `lw` and `alpha`, colours by `byplot`'s names |
+| `segm.to_patches()`, `segm.get_patch(1)` | `byplot` patches | The same vertices; the rings of a label in several pieces in the order of their first pixel |
+| `segm.cmap`, `segm.make_cmap(seed=0)` | A table of RGBA rows | Baryon has no `ListedColormap`; the random colours are drawn with Philox, so a seed gives other colours than Photutils' |
+| `segm[0]`, `segm.to_regions()`, `segm.imshow()`, `segm.imshow_map()`, `segm.reset_cmap()` | Not built yet | See below |
 | `NoDetectionsWarning`, `AstropyUserWarning`, `DeblendWarning` | None | Baryon has no warnings yet: `detect_sources` returns None, a negative threshold is used as given, `relabel_consecutive` of an image with no labels leaves it as it is, and `deblend_sources` falls back silently |
 | `Quantity` data | Not taken | Plain numbers |
 
@@ -398,11 +439,14 @@ the page's four examples run and print what the page shows. `tests/build/segment
 (GDAL 3.12.2) and Shapely 2.2.0: random labels on every pixel, which make holes, pixels touching
 at a corner and labels in many pieces, drawn rectangles and rings with islands in their holes,
 and labels up to 100000. Every area, box and cutout is Photutils', and every ring of
-`get_polygon` and of `polygons` is vertex for vertex; only the order of a label's pieces is
-sorted.
+`get_polygon` and of `polygons` is vertex for vertex, and every patch's vertices are Photutils'
+to the last bit; only the order of a label's pieces is sorted.
 
 ## Not built yet
 
-- `SegmentationImage`'s patches, regions, colour maps and plots (roadmap 4.7.16).
+- `imshow`, `imshow_map` and `reset_cmap`: `byplot`'s `imshow` takes a colormap by name, not
+  a table of colours, so the label image cannot yet be shown in `cmap`'s colours (roadmap
+  4.7.19).
+- `to_regions`, `get_region` and `get_regions`: Baryon has no `regions` package.
 - Indexing a segmentation image, `segm[0]` for a segment and `segm[10:50, 10:50]` for a slice,
   waits on class `__getitem__`.

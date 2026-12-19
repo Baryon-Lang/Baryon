@@ -1,5 +1,6 @@
-"""The errors of `Segment` and the outlines, each Photutils' message where Photutils has one,
-and an outline's area and bounds."""
+"""The errors of `Segment`, the outlines, the patches and the colour table, each Photutils'
+message where Photutils has one, an outline's area and bounds, and a colour table's background
+and its absence for an image with no labels."""
 
 from photutils.segmentation import SegmentationImage
 
@@ -38,5 +39,18 @@ def main() -> None:
             segment.polygon.interiors(-1)
         except ValueError as error:
             print(error.message)
+        try:
+            segm.get_patches([1, 3])
+        except ValueError as error:
+            print(error.message)
+        try:
+            segm.make_cmap(background_color="#zz000000")
+        except ValueError as error:
+            print(error.message)
+        table = segm.make_cmap(background_color="#ff000080", seed=1)
+        if table is not None:
+            print(table.shape, table[0, 0], table[0, 1], table[0, 3])
+        empty = SegmentationImage(Array.zeros((2, 2), dtype=int))
+        print(empty.make_cmap() is None, empty.cmap is None)
     except ValueError as error:
         print(f"unexpected: {error}")

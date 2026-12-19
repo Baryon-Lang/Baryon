@@ -9,6 +9,7 @@ Internal to the standard library: `photutils_segmimage` uses it. Photutils is co
 """
 
 from ndimage_morphology import grey_dilation
+from photutils_labels import LabelStats, index_of, label_stats, labels_where, list_text
 
 
 def _dilated(mask: Array[bool, 2], footprint: Array[bool, 2]) -> Array[bool, 2]:
@@ -109,3 +110,65 @@ def labels_outside(labels: Array[int, 1], chosen: list[int]) -> list[int]:
         if low >= len(ordered) or ordered[low] != label:
             others.append(label)
     return others
+
+
+def checked_stats(data: Array[int, 2]) -> Raises[LabelStats, ValueError]:
+    """The measurements of `data`, or Photutils' `ValueError` when a label is negative."""
+    stats = label_stats(data)
+    if len(stats.labels) > 0 and stats.labels[0] < 0:
+        raise ValueError("The segmentation image cannot contain negative integers.")
+    return stats
+
+
+def refuse_missing(stats: LabelStats, labels: list[int]) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError`, naming each label of `labels` that `stats` lacks once and
+    in increasing order, unless every one is there."""
+    missing: list[int] = []
+    for label in labels:
+        k = index_of(stats.labels, label)
+        if k >= len(stats.labels) or stats.labels[k] != label:
+            missing.append(label)
+    if len(missing) == 0:
+        return
+    ordered = sorted(missing)
+    bad: list[int] = []
+    for k in range(len(ordered)):
+        if k == 0 or ordered[k] != ordered[k - 1]:
+            bad.append(ordered[k])
+    if len(bad) == 1:
+        raise ValueError(f"label {list_text(bad)} is invalid")
+    raise ValueError(f"labels {list_text(bad)} are invalid")
+
+
+def runs_from(labels: Array[int, 1], start: int) -> bool:
+    """Whether `labels` runs from `start` up by one with no gap."""
+    n = len(labels)
+    return n > 0 and labels[0] == start and labels[n - 1] - labels[0] + 1 == n
+
+
+def masked_labels(data: Array[int, 2], mask: Array[bool, 2], partial_overlap: bool) -> list[int]:
+    """The labels of `data` with a pixel under `mask`, or without `partial_overlap` those with
+    every pixel under it, in increasing order."""
+    masked = labels_where(data, mask, True)
+    if partial_overlap:
+        return masked
+    inside = labels_where(data, mask, False)
+    wholly: list[int] = []
+    k = 0
+    for label in masked:
+        while k < len(inside) and inside[k] < label:
+            k += 1
+        if k >= len(inside) or inside[k] != label:
+            wholly.append(label)
+    return wholly
+
+
+def border(rows: int, columns: int, width: int) -> Array[bool, 2]:
+    """True on every pixel within `width` of the edge of a `rows` by `columns` image."""
+    found: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            near_row = i < width or i >= rows - width
+            near_column = j < width or j >= columns - width
+            found[i, j] = near_row or near_column
+    return found

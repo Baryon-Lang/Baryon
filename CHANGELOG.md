@@ -46,6 +46,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
   takes from GDAL, vertex for vertex
   ([segments and outlines](docs/reference/photutils-segmentation.md#segments-and-outlines),
   roadmap 4.7.16).
+- Added: drawing segments in `photutils.segmentation`: `SegmentationImage.to_patches`,
+  `get_patch`, `get_patches` and `plot_patches` give each label's outline as a `byplot` patch,
+  vertex for vertex as Photutils draws it, and `cmap` and `make_cmap` give a table of random
+  colours with the background colour first
+  ([drawing segments](docs/reference/photutils-segmentation.md#drawing-segments),
+  roadmap 4.7.16).
 - Added: `ApertureStats` in `photutils.aperture`, Photutils' statistics of the pixels in each
   aperture of every shape: the sum, its error and area, the minimum, maximum, mean, median,
   mode, standard deviation, `mad_std`, biweight and Gini statistics, the centroid, the image

@@ -12,11 +12,13 @@ label are drawn on a background, some with islands of the same label inside thei
 
 Per case: `segments rows columns`; the labels in row order; then one line per label, in
 increasing order: `label area row_start row_stop column_start column_stop | data | polygon
-| whole`. `data` is the segment's `data` in row order. `polygon` is `get_polygon(label)` and
+| whole | patch`. `data` is the segment's `data` in row order. `polygon` is `get_polygon(label)` and
 `whole` the label's entry of `polygons`, each as its pieces separated by ` / `, each piece its
 outer ring and then its holes separated by `;`, each ring its vertices `x,y` separated by
 spaces, first vertex repeated at the end, in Shapely's order. The vertices are written plus 0.5,
-as whole numbers. The pieces of a label in several are sorted by their first vertex, row by row,
+as whole numbers. `patch` is the vertices of `get_patch(label, origin=(0.5, -1.0),
+scale=1.5)`, `x,y` separated by spaces, as `repr` writes them, its pieces sorted as the
+polygon's. The pieces of a label in several are sorted by their first vertex, row by row,
 since GDAL gives them in the order its sweep finishes them; the rings are GDAL's as given.
 """
 
@@ -49,6 +51,19 @@ def polygon(shape):
     pieces = sorted(pieces, key=lambda p: (p.exterior.coords[0][1], p.exterior.coords[0][0]))
     return " / ".join(";".join([ring(p.exterior.coords)] + [ring(h.coords) for h in p.interiors])
                       for p in pieces)
+
+
+def sorted_patch(vertices, shape):
+    """A patch's vertices with its pieces in the order `polygon` sorts them."""
+    pieces = shape.geoms if isinstance(shape, MultiPolygon) else [shape]
+    groups = []
+    at = 0
+    for piece in pieces:
+        count = sum(len(r.coords) for r in [piece.exterior, *piece.interiors])
+        groups.append(vertices[at:at + count])
+        at += count
+    groups.sort(key=lambda g: (g[0][1], g[0][0]))
+    return [tuple(v) for g in groups for v in g]
 
 
 def random_labels(rng):
@@ -88,8 +103,11 @@ def case(data):
         slc = segment.slices
         head = (f"{int(label)} {int(segment.area)} {slc[0].start} {slc[0].stop} "
                 f"{slc[1].start} {slc[1].stop}")
+        patch = segm.get_patch(label, origin=(0.5, -1.0), scale=1.5).get_path().vertices
+        vertices = " ".join(f"{float(x)!r},{float(y)!r}"
+                            for x, y in sorted_patch(patch, segment.polygon))
         lines.append(" | ".join([head, ints(segment.data), polygon(segment.polygon),
-                                 polygon(whole[k])]))
+                                 polygon(whole[k]), vertices]))
     return lines
 
 

@@ -1,7 +1,7 @@
 """`Segment` and the outlines of `SegmentationImage` against the 120 images Photutils 3.1.1
 recorded in `segments.txt` (see `record.py`): every label's area, box and `data`, and its
-outline from `get_polygon` and from `polygons`, vertex for vertex in GDAL's order. Prints
-`done`, or each label that differs."""
+outline from `get_polygon` and from `polygons`, vertex for vertex in GDAL's order, and its
+patch from `get_patch`, to the last bit. Prints `done`, or each label that differs."""
 
 from photutils.segmentation import Outline, SegmentationImage
 
@@ -46,6 +46,17 @@ def _outline(found: Outline) -> Raises[str, ValueError]:
     return " / ".join(pieces)
 
 
+def _patch(segm: SegmentationImage, label: int) -> Raises[str, ValueError]:
+    """The vertices of a label's patch as `record.py` writes them, without the NaN between
+    rings."""
+    patch = segm.get_patch(label, origin=(0.5, -1.0), scale=1.5)
+    parts: list[str] = []
+    for v in range(patch.x.shape[0]):
+        if patch.x[v] == patch.x[v]:
+            parts.append(f"{patch.x[v]},{patch.y[v]}")
+    return " ".join(parts)
+
+
 def _case(lines: list[str], at: int) -> Raises[int, ValueError]:
     """How many labels of the case whose lines start at `at` differ."""
     header = lines[at].split(" ")
@@ -62,10 +73,13 @@ def _case(lines: list[str], at: int) -> Raises[int, ValueError]:
         box = segment.slices
         head = f"{label} {segment.area} {box.row_start} {box.row_stop} "
         head += f"{box.column_start} {box.column_stop}"
-        got = [head, _ints(segment.data), _outline(segm.get_polygon(label)), _outline(whole[k])]
+        got = [
+            head, _ints(segment.data), _outline(segm.get_polygon(label)), _outline(whole[k]),
+            _patch(segm, label),
+        ]
         if segments[k].area != segment.area or segment.polygon.area != f64(segment.area):
             got[0] += " (segments or area differ)"
-        for part in range(4):
+        for part in range(5):
             if got[part] != want[part]:
                 print(f"line {at + 2 + k} part {part}: {got[part]}")
                 print(f"want: {want[part]}")

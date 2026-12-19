@@ -9,52 +9,22 @@ Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-claus
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from byplot import Axes
 from ndimage_measure import ObjectSlice
-from photutils_labels import (
-    LabelStats, index_of, label_stats, labels_where, list_text, relabelled,
-)
+from patches import Patch
+from photutils_labels import LabelStats, index_of, label_stats, relabelled
 from photutils_masks import BoundingBox
 from photutils_outline import Outline, outline
+from photutils_segmedit import (
+    border, checked_stats, consecutive_numbers, grown_mask, labels_outside, masked_labels,
+    refuse_missing, runs_from,
+)
 from photutils_segment import Segment, make_segment
-from photutils_segmedit import consecutive_numbers, grown_mask, labels_outside
+from photutils_segmplot import segment_cmap, segment_patch
 from photutils_segmrecord import (
     DeblendRecord, copied_record, deblended_labels, empty_record, label_flags, label_to_parent,
     parent_to_labels, record_info, remapped,
 )
-
-
-def _checked(data: Array[int, 2]) -> Raises[LabelStats, ValueError]:
-    """The measurements of `data`, or Photutils' `ValueError` when a label is negative."""
-    stats = label_stats(data)
-    if len(stats.labels) > 0 and stats.labels[0] < 0:
-        raise ValueError("The segmentation image cannot contain negative integers.")
-    return stats
-
-
-def _bad_labels(stats: LabelStats, labels: list[int]) -> Raises[None, ValueError]:
-    """Raises Photutils' `ValueError`, naming each label of `labels` that `stats` lacks once and
-    in increasing order, unless every one is there."""
-    missing: list[int] = []
-    for label in labels:
-        k = index_of(stats.labels, label)
-        if k >= len(stats.labels) or stats.labels[k] != label:
-            missing.append(label)
-    if len(missing) == 0:
-        return
-    ordered = sorted(missing)
-    bad: list[int] = []
-    for k in range(len(ordered)):
-        if k == 0 or ordered[k] != ordered[k - 1]:
-            bad.append(ordered[k])
-    if len(bad) == 1:
-        raise ValueError(f"label {list_text(bad)} is invalid")
-    raise ValueError(f"labels {list_text(bad)} are invalid")
-
-
-def _consecutive(labels: Array[int, 1], start: int) -> bool:
-    """Whether `labels` runs from `start` up by one with no gap."""
-    n = len(labels)
-    return n > 0 and labels[0] == start and labels[n - 1] - labels[0] + 1 == n
 
 
 class SegmentationImage(Struct):
@@ -76,7 +46,7 @@ class SegmentationImage(Struct):
     def __init__(self, data: Array[int, 2]) -> Raises[None, ValueError]:
         """The segmentation image `data`, which is copied. Raises Photutils' `ValueError` when a
         label is negative."""
-        self._stats = _checked(data)
+        self._stats = checked_stats(data)
         self._data = data.copy()
         self._record = empty_record()
 
@@ -208,7 +178,7 @@ class SegmentationImage(Struct):
     def get_segments(self, labels: list[int]) -> Raises[list[Segment], ValueError]:
         """The `Segment` of each of `labels`, in their order. Raises `ValueError` for any the
         image lacks."""
-        _bad_labels(self._stats, labels)
+        refuse_missing(self._stats, labels)
         found: list[Segment] = []
         for label in labels:
             found.append(self.get_segment(label))
@@ -230,11 +200,81 @@ class SegmentationImage(Struct):
     def get_polygons(self, labels: list[int]) -> Raises[list[Outline], ValueError]:
         """The outline of each of `labels`, in their order. Raises `ValueError` for any the
         image lacks."""
-        _bad_labels(self._stats, labels)
+        refuse_missing(self._stats, labels)
         found: list[Outline] = []
         for label in labels:
             found.append(self.get_polygon(label))
         return found
+
+    def make_cmap(
+        self, background_color: str | None = "#000000ff", seed: int | None = None,
+    ) -> Raises[Array[f64, 2] | None, ValueError]:
+        """A table of `max_label + 1` random colours, rows of red, green, blue and alpha, so
+        that label `n` is shown in row `n`, the first replaced by `background_color` unless it
+        is None; None for an image with no labels. Raises `ValueError` for a colour that is not
+        one."""
+        if len(self._stats.labels) == 0:
+            return None
+        return segment_cmap(self.max_label + 1, background_color, seed)
+
+    @property
+    def cmap(self) -> Array[f64, 2] | None:
+        """`make_cmap(seed=0)`: black background, random colours for the labels."""
+        try:
+            return self.make_cmap(seed=0)
+        except ValueError:
+            return None
+
+    def to_patches(
+        self, *, origin: tuple[f64, f64] = (0.0, 0.0), scale: f64 = 1.0, edgecolor: str = "w",
+        facecolor: str = "none", lw: f64 = 1.0, alpha: f64 = 1.0,
+    ) -> list[Patch]:
+        """Each label's outline as a `byplot` patch, in the order of `labels`, each vertex `v`
+        at `scale * (v + 0.5) - 0.5 - origin`: unfilled with a white edge unless the colours
+        say otherwise. Panics on a colour that is not a colour."""
+        found: list[Patch] = []
+        for k in range(len(self._stats.labels)):
+            shape = outline(self._data, self._stats.labels[k], self._box(k))
+            found.append(segment_patch(shape, origin, scale, edgecolor, facecolor, lw, alpha))
+        return found
+
+    def get_patches(
+        self, labels: list[int], *, origin: tuple[f64, f64] = (0.0, 0.0), scale: f64 = 1.0,
+        edgecolor: str = "w", facecolor: str = "none", lw: f64 = 1.0, alpha: f64 = 1.0,
+    ) -> Raises[list[Patch], ValueError]:
+        """The patch of each of `labels`, as `to_patches` makes them. Raises `ValueError` for a
+        label the image lacks."""
+        found: list[Patch] = []
+        for shape in self.get_polygons(labels):
+            found.append(segment_patch(shape, origin, scale, edgecolor, facecolor, lw, alpha))
+        return found
+
+    def get_patch(
+        self, label: int, *, origin: tuple[f64, f64] = (0.0, 0.0), scale: f64 = 1.0,
+        edgecolor: str = "w", facecolor: str = "none", lw: f64 = 1.0, alpha: f64 = 1.0,
+    ) -> Raises[Patch, ValueError]:
+        """The patch of `label`; raises `ValueError` for a label the image lacks."""
+        shape = self.get_polygon(label)
+        return segment_patch(shape, origin, scale, edgecolor, facecolor, lw, alpha)
+
+    def plot_patches(
+        self, ax: InOut[Axes], *, origin: tuple[f64, f64] = (0.0, 0.0), scale: f64 = 1.0,
+        labels: list[int] | None = None, edgecolor: str = "w", facecolor: str = "none",
+        lw: f64 = 1.0, alpha: f64 = 1.0,
+    ) -> Raises[list[Patch], ValueError]:
+        """Draws the patch of each of `labels`, or of every label, on `ax` and gives them.
+        Raises `ValueError` for a label the image lacks."""
+        chosen: list[int] = []
+        if labels is None:
+            for k in range(len(self._stats.labels)):
+                chosen.append(self._stats.labels[k])
+        else:
+            chosen = labels.copy()
+        drawn: list[Patch] = []
+        for shape in self.get_polygons(chosen):
+            ax.add_patch(segment_patch(shape, origin, scale, edgecolor, facecolor, lw, alpha))
+            drawn.append(segment_patch(shape, origin, scale, edgecolor, facecolor, lw, alpha))
+        return drawn
 
     def _box(self, k: int) -> ObjectSlice:
         """Where the `k`th label lies."""
@@ -246,7 +286,7 @@ class SegmentationImage(Struct):
     @property
     def is_consecutive(self) -> bool:
         """Whether the labels run 1, 2, 3 and on with no gap; False with no labels."""
-        return _consecutive(self._stats.labels, 1)
+        return runs_from(self._stats.labels, 1)
 
     @property
     def missing_labels(self) -> Array[int, 1]:
@@ -279,22 +319,22 @@ class SegmentationImage(Struct):
 
     def check_label(self, label: int) -> Raises[None, ValueError]:
         """Raises Photutils' `ValueError` unless `label` is a label of the image."""
-        _bad_labels(self._stats, [label])
+        refuse_missing(self._stats, [label])
 
     def check_labels(self, labels: list[int]) -> Raises[None, ValueError]:
         """Raises Photutils' `ValueError`, naming every one that is missing, unless each of
         `labels` is a label of the image."""
-        _bad_labels(self._stats, labels)
+        refuse_missing(self._stats, labels)
 
     def get_index(self, label: int) -> Raises[int, ValueError]:
         """Where `label` sits in `labels`. Raises `ValueError` for a label the image lacks."""
-        _bad_labels(self._stats, [label])
+        refuse_missing(self._stats, [label])
         return index_of(self._stats.labels, label)
 
     def get_indices(self, labels: list[int]) -> Raises[Array[int, 1], ValueError]:
         """Where each of `labels` sits in `labels`. Raises `ValueError` for any the image
         lacks."""
-        _bad_labels(self._stats, labels)
+        refuse_missing(self._stats, labels)
         places: Array[int, 1] = Array.zeros(len(labels), dtype=int)
         for k in range(len(labels)):
             places[k] = index_of(self._stats.labels, labels[k])
@@ -302,13 +342,13 @@ class SegmentationImage(Struct):
 
     def get_area(self, label: int) -> Raises[int, ValueError]:
         """How many pixels hold `label`. Raises `ValueError` for a label the image lacks."""
-        _bad_labels(self._stats, [label])
+        refuse_missing(self._stats, [label])
         return self._stats.areas[index_of(self._stats.labels, label)]
 
     def get_areas(self, labels: list[int]) -> Raises[Array[int, 1], ValueError]:
         """How many pixels hold each of `labels`. Raises `ValueError` for any the image
         lacks."""
-        _bad_labels(self._stats, labels)
+        refuse_missing(self._stats, labels)
         found: Array[int, 1] = Array.zeros(len(labels), dtype=int)
         for k in range(len(labels)):
             found[k] = self._stats.areas[index_of(self._stats.labels, labels[k])]
@@ -331,7 +371,7 @@ class SegmentationImage(Struct):
             return
         if start_label <= 0:
             raise ValueError("start_label must be > 0")
-        if _consecutive(self._stats.labels, start_label):
+        if runs_from(self._stats.labels, start_label):
             return
         numbers: Array[int, 1] = Array.zeros(n, dtype=int)
         for k in range(n):
@@ -345,7 +385,7 @@ class SegmentationImage(Struct):
         already used, merging the sources, or 0, removing them. With `relabel`, the labels left
         are then renumbered from 1 in order. Raises Photutils' `ValueError` for a label the
         image lacks or a negative `new_label`."""
-        _bad_labels(self._stats, labels)
+        refuse_missing(self._stats, labels)
         if new_label < 0:
             raise ValueError("new_label must be a nonnegative integer")
         n = len(self._stats.labels)
@@ -385,7 +425,7 @@ class SegmentationImage(Struct):
         """Makes every pixel whose label is not one of `labels` background, then with
         `relabel` renumbers the rest from 1. Raises Photutils' `ValueError` for a label the
         image lacks."""
-        _bad_labels(self._stats, labels)
+        refuse_missing(self._stats, labels)
         self.reassign_labels(labels_outside(self._stats.labels, labels), 0, relabel)
 
     def keep_label(
@@ -403,18 +443,7 @@ class SegmentationImage(Struct):
         Photutils' `ValueError` for a mask of another shape."""
         if mask.shape[0] != self._data.shape[0] or mask.shape[1] != self._data.shape[1]:
             raise ValueError("mask must have the same shape as the segmentation array")
-        masked = labels_where(self._data, mask, True)
-        if not partial_overlap:
-            inside = labels_where(self._data, mask, False)
-            wholly: list[int] = []
-            k = 0
-            for label in masked:
-                while k < len(inside) and inside[k] < label:
-                    k += 1
-                if k >= len(inside) or inside[k] != label:
-                    wholly.append(label)
-            masked = wholly
-        self.reassign_labels(masked, 0, relabel)
+        self.reassign_labels(masked_labels(self._data, mask, partial_overlap), 0, relabel)
 
     def remove_border_labels(
         self: InOut[Self], border_width: int, partial_overlap: bool = True,
@@ -432,13 +461,7 @@ class SegmentationImage(Struct):
             raise ValueError(
                 "border_width must be smaller than half the array size in any dimension"
             )
-        border: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
-        for i in range(rows):
-            for j in range(columns):
-                near_row = i < border_width or i >= rows - border_width
-                near_column = j < border_width or j >= columns - border_width
-                border[i, j] = near_row or near_column
-        self.remove_masked_labels(border, partial_overlap, relabel)
+        self.remove_masked_labels(border(rows, columns, border_width), partial_overlap, relabel)
 
     def make_source_mask(self) -> Array[bool, 2]:
         """True at every labelled pixel."""
