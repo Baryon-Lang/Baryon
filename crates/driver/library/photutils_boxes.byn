@@ -79,8 +79,8 @@ class RectangularAperture(Struct):
 
     def to_sky(self, wcs: WCS) -> Raises[SkyRectangularAperture, ValueError]:
         """The rectangles on the sky through `wcs`, the size carried to the sky at the first
-        position, as Photutils' `to_sky` (without `as_ellipse`). Raises `ValueError` where
-        `wcs` has no celestial axes or its Jacobian is not finite."""
+        position, as Photutils' `to_sky`. Raises `ValueError` where `wcs` has no celestial
+        axes or its Jacobian is not finite."""
         return rectangle_to_sky(self.positions, self.w, self.h, self.theta, wcs)
 
     def _shape(self) -> Shape:
@@ -155,8 +155,8 @@ class RectangularAnnulus(Struct):
 
     def to_sky(self, wcs: WCS) -> Raises[SkyRectangularAnnulus, ValueError]:
         """The frames on the sky through `wcs`, the size carried to the sky at the first
-        position, as Photutils' `to_sky` (without `as_ellipse`). Raises `ValueError` where
-        `wcs` has no celestial axes or its Jacobian is not finite."""
+        position, as Photutils' `to_sky`. Raises `ValueError` where `wcs` has no celestial
+        axes or its Jacobian is not finite."""
         return rectangular_annulus_to_sky(
             self.positions, self.w_in, self.w_out, self.h_in, self.h_out, self.theta, wcs,
         )

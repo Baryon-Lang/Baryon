@@ -16,7 +16,7 @@ from photutils_boxes import RectangularAnnulus, RectangularAperture
 from photutils_shapes import CircularAnnulus, CircularAperture, EllipticalAnnulus
 from photutils_shapes import EllipticalAperture
 from photutils_skywcs import DEGREES_TO_RADIANS, Ellipse, mean_scale, pixel_shape_to_sky
-from photutils_skywcs import pixel_to_sky_jacobian, sky_shape_to_pixel
+from photutils_skywcs import pixel_to_sky_jacobian, principal_axes, sky_shape_to_pixel
 from photutils_skywcs import sky_to_pixel_jacobian
 
 
@@ -61,6 +61,20 @@ class SkyCircularAperture(Struct):
         scale = _inverse_scale(wcs, centres, self.positions[0])
         return CircularAperture(centres, self.r.value * scale)
 
+    def to_pixel(
+        self, wcs: WCS, *, as_ellipse: bool,
+    ) -> Raises[CircularAperture | EllipticalAperture, ValueError]:
+        """As `to_pixel(wcs)`, or with `as_ellipse` the circle's image under the system's
+        Jacobian at the first position, an ellipse wherever the pixels are not square."""
+        if not as_ellipse:
+            return self.to_pixel(wcs)
+        centres = _pixels(self.positions, wcs)
+        axes = _pixel_axes(wcs, centres, self.positions[0])
+        return EllipticalAperture(
+            centres, self.r.value * axes.width, self.r.value * axes.height,
+            axes.angle * DEGREES_TO_RADIANS,
+        )
+
 
 class SkyCircularAnnulus(Struct):
     """Rings between two angular radii about positions on the sky, Photutils'
@@ -93,6 +107,21 @@ class SkyCircularAnnulus(Struct):
         centres = _pixels(self.positions, wcs)
         scale = _inverse_scale(wcs, centres, self.positions[0])
         return CircularAnnulus(centres, self.r_in.value * scale, self.r_out.value * scale)
+
+    def to_pixel(
+        self, wcs: WCS, *, as_ellipse: bool,
+    ) -> Raises[CircularAnnulus | EllipticalAnnulus, ValueError]:
+        """As `to_pixel(wcs)`, or with `as_ellipse` both circles' images under the system's
+        Jacobian at the first position."""
+        if not as_ellipse:
+            return self.to_pixel(wcs)
+        centres = _pixels(self.positions, wcs)
+        axes = _pixel_axes(wcs, centres, self.positions[0])
+        return EllipticalAnnulus(
+            centres, self.r_in.value * axes.width, self.r_out.value * axes.width,
+            self.r_out.value * axes.height, self.r_in.value * axes.height,
+            axes.angle * DEGREES_TO_RADIANS,
+        )
 
 
 class SkyEllipticalAperture(Struct):
@@ -304,6 +333,12 @@ def _inverse_scale(
     return mean_scale(sky_to_pixel_jacobian(wcs, centres[0, 0], centres[0, 1], first))
 
 
+def _pixel_axes(wcs: WCS, centres: Array[f64, 2], first: SkyCoord) -> Raises[Ellipse, ValueError]:
+    """Pixels per arcsecond along the inverse Jacobian's principal axes at the first position,
+    and the major axis's angle from x, degrees."""
+    return principal_axes(sky_to_pixel_jacobian(wcs, centres[0, 0], centres[0, 1], first), False)
+
+
 def _carried(
     wcs: WCS, centres: Array[f64, 2], first: SkyCoord, width: f64, height: f64, theta: f64,
 ) -> Raises[Ellipse, ValueError]:
@@ -358,6 +393,30 @@ def circle_to_sky(
     pixel scale at the first centre."""
     scale = mean_scale(pixel_to_sky_jacobian(wcs, positions[0, 0], positions[0, 1]))
     return SkyCircularAperture(sky_positions(positions, wcs), r * scale * _arcsec)
+
+
+def circle_to_sky_ellipse(
+    positions: Array[f64, 2], r: f64, wcs: WCS,
+) -> Raises[SkyEllipticalAperture, ValueError]:
+    """`CircularAperture.to_sky(wcs, as_ellipse=True)`: the circle's image under the system's
+    Jacobian at the first centre."""
+    axes = principal_axes(pixel_to_sky_jacobian(wcs, positions[0, 0], positions[0, 1]), True)
+    return SkyEllipticalAperture(
+        sky_positions(positions, wcs), r * axes.width * _arcsec, r * axes.height * _arcsec,
+        theta=axes.angle * _deg,
+    )
+
+
+def annulus_to_sky_ellipse(
+    positions: Array[f64, 2], r_in: f64, r_out: f64, wcs: WCS,
+) -> Raises[SkyEllipticalAnnulus, ValueError]:
+    """`CircularAnnulus.to_sky(wcs, as_ellipse=True)`: both circles' images under the system's
+    Jacobian at the first centre."""
+    axes = principal_axes(pixel_to_sky_jacobian(wcs, positions[0, 0], positions[0, 1]), True)
+    return SkyEllipticalAnnulus(
+        sky_positions(positions, wcs), r_in * axes.width * _arcsec, r_out * axes.width * _arcsec,
+        r_out * axes.height * _arcsec, r_in * axes.height * _arcsec, theta=axes.angle * _deg,
+    )
 
 
 def annulus_to_sky(

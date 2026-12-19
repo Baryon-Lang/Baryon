@@ -93,6 +93,17 @@ fn sky_polygons_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// `as_ellipse=True` carries circles and rings both ways through 40 systems as Photutils
+/// does, within the bounds `ellipses.byn` states.
+#[test]
+fn circles_as_ellipses_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_apertures/ellipses.byn");
+    let files = ["ellipses.txt", "systems.fits"];
+    let printed = fixture_output("photutils-sky-ellipses", program, &files)?;
+    assert_eq!(printed, "done\n");
+    Ok(())
+}
+
 /// Sizes that are not above zero or not ordered, a position a `SIN` projection cannot place
 /// and a pixel outside it raise Photutils' `ValueError`s, word for word.
 #[test]
