@@ -102,11 +102,12 @@ has a Baryon form that rules already settle, so the port needs no new language r
 - **"Any aperture" is a closed union.** `aperture_photometry` takes a list of apertures of
   mixed shapes; Photutils' shapes are a fixed set, so a union of the aperture structs carries
   them, as unions of structs do today. `Dyn` (3.5) is not needed.
-- **Lazy properties become methods.** `SourceCatalog` and `ApertureStats` compute about 300
-  properties on first access and cache them. In Baryon one pass over each source computes the
-  image moments every property starts from, as Photutils' own batch Cython does, and each
-  property is a method on that result, so the cost is paid once and no hidden mutable cache is
-  needed.
+- **Lazy properties are read from one pass.** `SourceCatalog` and `ApertureStats` compute about
+  300 properties on first access and cache them. In Baryon one pass over each source, when the
+  object is made, computes the image moments and statistics every property starts from, as
+  Photutils' own batch Cython does, and each property reads that result, so the cost is paid
+  once and no hidden mutable cache is needed. The properties keep Photutils' spelling,
+  `stats.mean`, as `AperturePhotometry`'s `flux` does.
 - **Warnings become values or errors.** Baryon has no run-time warnings. Following
   [decision 0065](../decisions/0065-integrate-api.md): a finder that finds nothing returns
   `None` (`T | None`), as Photutils already does beside its `NoDetectionsWarning`; a fit that

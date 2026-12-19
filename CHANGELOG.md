@@ -14,6 +14,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 - Added: a property of an embedded struct is read through the outer struct, `outer.double` for
   `outer.inner.double`, as its fields and methods are (roadmap 1.7.37, card 202).
+- Added: `ApertureStats` in `photutils.aperture`, Photutils' statistics of the pixels in each
+  aperture of every shape: the sum, its error and area, the minimum, maximum, mean, median,
+  mode, standard deviation, `mad_std`, biweight and Gini statistics, the centroid, the image
+  moments, and the covariance, axes, orientation and ellipse of the light, with an error image,
+  a mask, sigma clipping, `ddof`, a local background and Photutils' quality flags, matching
+  Photutils 3.1.1 to the last bit
+  ([Photutils' aperture statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.5).
 
 ### Tests and tools
 
