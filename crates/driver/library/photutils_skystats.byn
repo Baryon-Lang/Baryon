@@ -32,10 +32,7 @@ def sky_stats(
     or `None` without a system. NaN where the centroid or covariance is not finite."""
     if wcs is None:
         return None
-    count = centroid.shape[0]
-    orientation: Array[f64, 1] = Array.zeros(count)
-    for k in range(count):
-        orientation[k] = _orientation(wcs, centroid, covariance, k)
+    orientation = orientations(sky_covariance(wcs, centroid, covariance))
     return SkyStats(sky_positions(centroid, wcs), orientation)
 
 
@@ -63,25 +60,44 @@ def sky_orientation(sky: SkyStats | None) -> Array[f64, 1] | None:
     return sky.orientation.copy()
 
 
-def _orientation(
-    wcs: WCS, centroid: Array[f64, 2], covariance: Array[f64, 3], k: int,
-) -> Raises[f64, ValueError]:
-    """The position angle of source `k`'s major axis, degrees, NaN where undefined."""
-    x = centroid[k, 0]
-    y = centroid[k, 1]
-    if not (isfinite(x) and isfinite(y)):
-        return nan
+def sky_covariance(
+    wcs: WCS, centroid: Array[f64, 2], covariance: Array[f64, 3],
+) -> Raises[Array[f64, 3], ValueError]:
+    """Each pixel `covariance` carried to the tangent plane at its `centroid`, `F C F^T` with
+    `F` the system's Jacobian there, arcseconds squared, rows and columns `(east, north)`, as
+    Photutils' `pixel_to_sky_covariance`. NaN where the centroid or covariance is not finite."""
+    count = centroid.shape[0]
+    sky: Array[f64, 3] = Array.zeros((count, 2, 2)) + nan
+    for k in range(count):
+        if _finite(centroid, covariance, k):
+            f = forward_jacobian(wcs, centroid[k, 0], centroid[k, 1])
+            for i in range(2):
+                for m in range(2):
+                    total = 0.0
+                    for j in range(2):
+                        for n in range(2):
+                            total += f[i, j] * covariance[k, j, n] * f[m, n]
+                    sky[k, i, m] = total
+    return sky
+
+
+def orientations(sky: Array[f64, 3]) -> Array[f64, 1]:
+    """The position angle of each tangent-plane covariance's major axis, degrees from north
+    toward east, -90 to 90, as Photutils' `sky_orientation_from_covariance`."""
+    count = sky.shape[0]
+    found: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        angle = 0.5 * atan2(2.0 * sky[k, 0, 1] + 0.0, sky[k, 1, 1] - sky[k, 0, 0])
+        found[k] = angle * RADIANS_TO_DEGREES
+    return found
+
+
+def _finite(centroid: Array[f64, 2], covariance: Array[f64, 3], k: int) -> bool:
+    """Whether source `k`'s centroid and covariance are finite."""
+    if not (isfinite(centroid[k, 0]) and isfinite(centroid[k, 1])):
+        return False
     for i in range(2):
         for j in range(2):
             if not isfinite(covariance[k, i, j]):
-                return nan
-    f = forward_jacobian(wcs, x, y)
-    sky: Array[f64, 2] = Array.zeros((2, 2))
-    for i in range(2):
-        for m in range(2):
-            total = 0.0
-            for j in range(2):
-                for n in range(2):
-                    total += f[i, j] * covariance[k, j, n] * f[m, n]
-            sky[i, m] = total
-    return 0.5 * atan2(2.0 * sky[0, 1] + 0.0, sky[1, 1] - sky[0, 0]) * RADIANS_TO_DEGREES
+                return False
+    return True

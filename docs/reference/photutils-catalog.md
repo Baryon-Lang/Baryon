@@ -102,6 +102,7 @@ one source. The names are Photutils':
 | Kron | `kron_radius_measured`, `kron_radius` |
 | Quality | `flags` |
 | Cutouts | `segment_cutout`, `data_cutout`, `conv_data_cutout`, `error_cutout`, `background_cutout`, `cutout_mask` |
+| Sky, with `wcs=` | `sky_centroid`, `sky_centroid_icrs`, `sky_centroid_win`, `sky_centroid_quad`, `sky_centroid_err`, `sky_centroid_ra_err`, `sky_centroid_dec_err` and the `win` and `quad` errors, `sky_bbox_ll`, `sky_bbox_ul`, `sky_bbox_lr`, `sky_bbox_ur`, `sky_orientation` |
 
 And these methods:
 
@@ -240,6 +241,65 @@ source 1: centroid (28.098, 11.195), red 625.55, blue 565.11
 source 2: centroid (12.400, 14.700), red 1502.49, blue 378.98
 ```
 
+### Sky properties
+
+`SourceCatalog(data, segm, wcs=w)` takes a [world coordinate system](astrobaryon-wcs.md) and
+gives each source's place on the sky. The centroids, windowed and quadratic centroids and the
+outer corners of the bounding box go through `w` as lists of
+[`SkyCoord`](sky-coordinates.md)s in the system's frame; `sky_centroid_icrs` is the centroid in
+ICRS. The errors and the orientation go through the system's Jacobian, its local stretch and
+turn, at each centroid: `sky_centroid_err` is each centroid's 1-sigma error along east and
+north, in arcseconds, from its pixel error covariance (NaN without `error`), and
+`sky_orientation` is the position angle of the source's major axis, in degrees from north
+toward east, from -90 to 90. East and north are the longitude and latitude of the system's
+frame, so they are right ascension and declination only for an equatorial frame. Without `wcs`
+every sky property is None. With a `detection_catalog`, the sky properties are the detection
+catalog's, as in Photutils, which takes its `wcs` too.
+
+```python
+from math import exp
+
+from astrobaryon.wcs import WCS
+from photutils.segmentation import SourceCatalog, detect_sources
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((30, 40))
+    for i in range(30):
+        for j in range(40):
+            first = ((f64(j) - 12.4) ** 2 + (f64(i) - 14.7) ** 2 * 2.0) / 6.0
+            second = ((f64(j) - 28.1) ** 2 * 3.0 + (f64(i) - 11.2) ** 2) / 4.0
+            image[i, j] = 80.0 * exp(-first) + 50.0 * exp(-second)
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([20.5, 15.5])
+    w.wcs.crval = Array([150.1163, 2.2055])
+    w.wcs.cdelt = Array([-0.0002, 0.0002])
+    segm = detect_sources(image, 1.0, 5)
+    if segm is None:
+        return
+    catalog = SourceCatalog(image, segm, wcs=w)
+    centroids = catalog.sky_centroid
+    angles = catalog.sky_orientation
+    if centroids is None or angles is None:
+        return
+    for k in range(catalog.n_labels):
+        print(
+            f"source {catalog.labels[k]}: RA {centroids[k].ra.degree:.6f}, "
+            + f"Dec {centroids[k].dec.degree:.6f}, orientation {angles[k]:.2f} deg"
+        )
+```
+
+It prints, as Photutils does:
+
+```text
+source 1: RA 150.114579, Dec 2.204840, orientation -0.51 deg
+source 2: RA 150.117721, Dec 2.205541, orientation -89.36 deg
+```
+
+The first source is drawn out along the image's `y` axis, which is north here, and the second
+along `x`, which is east.
+
 ### Cost
 
 Making a catalog passes over each source's bounding box about ten times; the Kron sums and the
@@ -255,8 +315,11 @@ source, and up to 16 passes over a Gaussian window per source.
 | `catalog.kron_flux` and every property | The same | Always an array, even for one source; plain numbers, no `Quantity` units |
 | `catalog.min_value_index` | An array of floats | NaN, not a masked value, for a source with every pixel masked |
 | `catalog.segment_flux_err` without `error` | NaN | Photutils gives None |
-| `catalog.sky_centroid`, `sky_bbox_*` and the other sky properties | Not built | They need a WCS (roadmap 4.7.6) |
-| `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`; None is NaN |
+| `SourceCatalog(..., wcs=w)` | The same, with an `astrobaryon.wcs.WCS` | None |
+| `catalog.sky_centroid`, `sky_bbox_*` and the other sky positions | A list of `SkyCoord`s, or None without `wcs` | Within 1e-11 degrees |
+| `catalog.sky_centroid_err` and the other sky errors | Arrays of arcseconds, or None without `wcs` | Plain numbers, no `Quantity` units; within 1e-8 of themselves |
+| `catalog.sky_orientation` | Degrees, or None without `wcs` | Within 1e-6 degrees |
+| `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`, as a table column cannot hold a `SkyCoord` yet; None is NaN |
 | `catalog.data_cutout_masked` and the other masked cutouts | `data_cutout` with `cutout_mask` | Baryon has no masked arrays; the mask is the same |
 | `catalog.data_cutout` and the other cutouts | The same | Always a list, even for one source; copies, not views |
 | `catalog.make_cutouts(shape)` | The same | Always a list |
@@ -282,6 +345,15 @@ such as Apple silicon, the perimeter and some fits can differ in the last bit. Q
 centroids whose box has a masked pixel agree within 1e-12. Photutils' own error messages are
 checked too, and the page's example runs and prints what the page shows.
 
+`crates/driver/tests/build/sky_apertures.rs` checks the sky properties against 20 catalogs that
+`tests/fixtures/sky_apertures/catalog.py` recorded with Photutils 3.1.1 through tangent-plane
+systems with shear, `SIN` in FK5, Galactic `TAN`, `ZEA` with a `PC` matrix and `TAN` with SIP
+distortion: every sky centroid and corner within 1e-11 degrees (6e-14 seen), every error
+within 1e-8 of itself (1e-9 seen) and every orientation within 1e-6 degrees (6e-7 seen). The
+errors and the orientation take Photutils' Jacobian, central differences half a pixel wide,
+which magnify the systems' last-bit differences; the page's sky example prints what Photutils
+prints.
+
 ## Not built yet
 
 Row 4.7.20 of the [roadmap](../../ROADMAP.md) adds these:
@@ -295,5 +367,5 @@ Row 4.7.20 of the [roadmap](../../ROADMAP.md) adds these:
 - `to_table(columns=...)` and extra properties, which need a table whose columns are named when
   the program runs ([idea I.89](../../ROADMAP.md#ideas)).
 
-The sky properties need a WCS (row 4.7.6), and the fitted-PSF properties come with row 4.7.11.
+The fitted-PSF properties come with row 4.7.11.
 Photutils 3.1.1's catalog has no Petrosian radius, so neither does Baryon's.

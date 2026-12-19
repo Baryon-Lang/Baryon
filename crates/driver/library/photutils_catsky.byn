@@ -1,0 +1,164 @@
+"""The sky properties of `SourceCatalog` (roadmap 4.7.6): the positions on the sky of each
+source's three centroids and bounding-box corners, the centroids' errors along east and north,
+and the orientation on the sky, from a world coordinate system, as Photutils 3.1.1 finds them.
+Internal to `photutils.segmentation`.
+
+They are measured once, when the catalog is made, and kept in a `CatalogSky`; each property of
+the catalog reads one part. A centroid's pixel error covariance goes to the tangent plane with
+the system's Jacobian at the centroid, and its errors are the square roots of the east and
+north variances there, as Photutils' `_sky_err_from_cov`.
+"""
+
+from math import sqrt
+
+from coordinates_frames import ICRS
+from coordinates_sky import SkyCoord
+
+from astrobaryon_wcs_wcs import WCS
+from photutils_catwin import Centred
+from photutils_skyapertures import sky_positions
+from photutils_skystats import orientations, sky_covariance
+
+
+class CatalogSky(Struct):
+    """Each source's sky properties, one entry per source."""
+
+    centroid: list[SkyCoord]  # the centroid's position, in the system's frame
+    centroid_win: list[SkyCoord]  # the windowed centroid's position
+    centroid_quad: list[SkyCoord]  # the quadratic centroid's position
+    centroid_err: Array[f64, 2]  # the centroid's errors `(east, north)`, arcseconds
+    centroid_win_err: Array[f64, 2]  # the windowed centroid's errors
+    centroid_quad_err: Array[f64, 2]  # the quadratic centroid's errors
+    bbox_ll: list[SkyCoord]  # the bounding box's lower-left outer corner
+    bbox_ul: list[SkyCoord]  # its upper-left outer corner
+    bbox_lr: list[SkyCoord]  # its lower-right outer corner
+    bbox_ur: list[SkyCoord]  # its upper-right outer corner
+    orientation: Array[f64, 1]  # the major axis's position angle, degrees, -90 to 90
+
+
+def catalog_sky(
+    wcs: WCS | None, centroid: Array[f64, 2], centroid_cov: Array[f64, 3],
+    win: Array[f64, 2], win_centred: Centred, quad: Array[f64, 2], quad_centred: Centred,
+    boxes: Array[int, 2], shape_cov: Array[f64, 3],
+) -> Raises[CatalogSky | None, ValueError]:
+    """The sky properties of sources with centroids `centroid`, `win` and `quad` on the image,
+    their error covariances, bounding boxes `boxes` (rows `ymin, ymax, xmin, xmax`, the ends
+    past the last pixel) and light covariances `shape_cov`; `None` without a system."""
+    if wcs is None:
+        return None
+    return CatalogSky(
+        centroid=sky_positions(centroid, wcs), centroid_win=sky_positions(win, wcs),
+        centroid_quad=sky_positions(quad, wcs),
+        centroid_err=_errors(sky_covariance(wcs, centroid, centroid_cov)),
+        centroid_win_err=_errors(sky_covariance(wcs, win, _matrices(win_centred))),
+        centroid_quad_err=_errors(sky_covariance(wcs, quad, _matrices(quad_centred))),
+        bbox_ll=sky_positions(_corners(boxes, 2, 0), wcs),
+        bbox_ul=sky_positions(_corners(boxes, 2, 1), wcs),
+        bbox_lr=sky_positions(_corners(boxes, 3, 0), wcs),
+        bbox_ur=sky_positions(_corners(boxes, 3, 1), wcs),
+        orientation=orientations(sky_covariance(wcs, centroid, shape_cov)),
+    )
+
+
+def copied_sky(sky: CatalogSky | None) -> CatalogSky | None:
+    """A copy of `sky`, as a struct's `.copy()` is not built yet."""
+    if sky is None:
+        return None
+    return CatalogSky(
+        centroid=sky.centroid.copy(), centroid_win=sky.centroid_win.copy(),
+        centroid_quad=sky.centroid_quad.copy(), centroid_err=sky.centroid_err.copy(),
+        centroid_win_err=sky.centroid_win_err.copy(),
+        centroid_quad_err=sky.centroid_quad_err.copy(), bbox_ll=sky.bbox_ll.copy(),
+        bbox_ul=sky.bbox_ul.copy(), bbox_lr=sky.bbox_lr.copy(), bbox_ur=sky.bbox_ur.copy(),
+        orientation=sky.orientation.copy(),
+    )
+
+
+def sky_part(sky: CatalogSky | None, which: int) -> list[SkyCoord] | None:
+    """One list of positions of `sky`: 0 to 2 the centroid, windowed and quadratic centroids,
+    3 to 6 the corners `ll`, `ul`, `lr` and `ur`; `None` without a system."""
+    if sky is None:
+        return None
+    if which == 0:
+        return sky.centroid.copy()
+    if which == 1:
+        return sky.centroid_win.copy()
+    if which == 2:
+        return sky.centroid_quad.copy()
+    if which == 3:
+        return sky.bbox_ll.copy()
+    if which == 4:
+        return sky.bbox_ul.copy()
+    if which == 5:
+        return sky.bbox_lr.copy()
+    return sky.bbox_ur.copy()
+
+
+def sky_icrs(sky: CatalogSky | None) -> list[SkyCoord] | None:
+    """The centroids of `sky` in ICRS, or `None`."""
+    if sky is None:
+        return None
+    out: list[SkyCoord] = []
+    for position in sky.centroid:
+        out.append(position.transform_to(ICRS()))
+    return out
+
+
+def sky_error_pairs(sky: CatalogSky | None, which: int) -> Array[f64, 2] | None:
+    """The errors `(east, north)` of centroid `which` (0 to 2, as `sky_part`), or `None`."""
+    if sky is None:
+        return None
+    if which == 0:
+        return sky.centroid_err.copy()
+    if which == 1:
+        return sky.centroid_win_err.copy()
+    return sky.centroid_quad_err.copy()
+
+
+def sky_error_column(sky: CatalogSky | None, which: int, axis: int) -> Array[f64, 1] | None:
+    """One column of `sky_error_pairs`: `axis` 0 east, 1 north; or `None`."""
+    pairs = sky_error_pairs(sky, which)
+    if pairs is None:
+        return None
+    found: Array[f64, 1] = Array.zeros(pairs.shape[0])
+    for k in range(pairs.shape[0]):
+        found[k] = pairs[k, axis]
+    return found
+
+
+def sky_angles(sky: CatalogSky | None) -> Array[f64, 1] | None:
+    """The orientations on the sky of `sky`, or `None`."""
+    if sky is None:
+        return None
+    return sky.orientation.copy()
+
+
+def _errors(sky: Array[f64, 3]) -> Array[f64, 2]:
+    """The square roots of each tangent-plane covariance's east and north variances."""
+    found: Array[f64, 2] = Array.zeros((sky.shape[0], 2))
+    for k in range(sky.shape[0]):
+        found[k, 0] = sqrt(sky[k, 0, 0])
+        found[k, 1] = sqrt(sky[k, 1, 1])
+    return found
+
+
+def _matrices(centred: Centred) -> Array[f64, 3]:
+    """The error covariance of each centroid of `centred`, `[[xx, xy], [xy, yy]]`."""
+    count = centred.x.shape[0]
+    found: Array[f64, 3] = Array.zeros((count, 2, 2))
+    for k in range(count):
+        found[k, 0, 0] = centred.var_x[k]
+        found[k, 0, 1] = centred.cov_xy[k]
+        found[k, 1, 0] = centred.cov_xy[k]
+        found[k, 1, 1] = centred.var_y[k]
+    return found
+
+
+def _corners(boxes: Array[int, 2], x_column: int, y_end: int) -> Array[f64, 2]:
+    """One outer corner of each bounding box, half a pixel outside its first pixel: `x` from
+    `x_column` of `boxes`, `y` from its start (`y_end` 0) or end (1)."""
+    found: Array[f64, 2] = Array.zeros((boxes.shape[0], 2))
+    for k in range(boxes.shape[0]):
+        found[k, 0] = float(boxes[k, x_column]) - 0.5
+        found[k, 1] = float(boxes[k, y_end]) - 0.5
+    return found
