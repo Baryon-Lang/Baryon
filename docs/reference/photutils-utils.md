@@ -54,10 +54,47 @@ the sorted absolute values of the finite pixels `mask` does not mark, `sum((2k -
 (mean(v) n (n - 1))`. It is NaN with no pixels, and 0 with one pixel or when every value is 0.
 Cost: a sort of the pixels.
 
-`data_properties(data, mask=None, background=None)` measures the whole image as one source: it
-makes a [`SourceCatalog`](photutils-catalog.md) whose one source covers every pixel `mask` does
-not mark, so every property of the catalog is an array of one value, such as
-`properties.x_centroid[0]`. `background` is the background that was subtracted, an image.
+`data_properties(data, mask=None, background=None, wcs=None)` measures the whole image as one
+source: it makes a [`SourceCatalog`](photutils-catalog.md) whose one source covers every pixel
+`mask` does not mark, so every property of the catalog is an array of one value, such as
+`properties.x_centroid[0]`. `background` is the background that was subtracted, an image. With
+`wcs`, a [world coordinate system](astrobaryon-wcs.md), the catalog's
+[sky properties](photutils-catalog.md#sky-properties) are filled in:
+
+```python
+from math import exp
+
+from astrobaryon.wcs import WCS
+from photutils.morphology import data_properties
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((21, 21))
+    for i in range(21):
+        for j in range(21):
+            r2 = (f64(j) - 9.6) ** 2 / 6.0 + (f64(i) - 11.2) ** 2 / 3.0
+            image[i, j] = 80.0 * exp(-r2) + 1.0
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([10.5, 10.5])
+    w.wcs.crval = Array([150.1163, 2.2055])
+    w.wcs.cdelt = Array([-0.0002, 0.0002])
+    properties = data_properties(image, wcs=w)
+    centroid = properties.sky_centroid
+    angle = properties.sky_orientation
+    if centroid is None or angle is None:
+        return
+    print(
+        f"RA {centroid[0].ra.degree:.6f}, Dec {centroid[0].dec.degree:.6f}, "
+        + f"orientation {angle[0]:.2f} deg"
+    )
+```
+
+It prints, as Photutils does:
+
+```text
+RA 150.116257, Dec 2.205770, orientation 82.99 deg
+```
 
 ## `calc_total_error`
 
@@ -201,7 +238,7 @@ at the corner of a 5 degree field.
 | `from photutils.utils import calc_total_error` | The same | None |
 | `data_properties(data)` | A one-source `SourceCatalog` | Each property is an array of one value: `properties.x_centroid[0]`; Photutils gives the catalog's first source, with plain values |
 | `data_properties(data, background=2.0)` | `background=Array.zeros(data.shape) + 2.0` | An image only |
-| `data_properties(data, wcs=wcs)` | Not built | The sky properties need a WCS (roadmap 4.7.6) |
+| `data_properties(data, wcs=wcs)` | The same | The sky properties are arrays of one value, as every property; a list of one `SkyCoord` |
 | `gini(np.ma.masked_array(data, mask=m))`, `data_properties` of one | `gini(data, mask=m)` | A mask is its own argument |
 | `calc_total_error` with `Quantity` inputs | Plain numbers | No units |
 | `circular_footprint(3.0, dtype=bool)` | `circular_footprint(3)` | A whole number, and an image of whole numbers |
@@ -248,4 +285,5 @@ messages are checked too, and the page's pixel area example prints what Photutil
 
 ## Not built yet
 
-`data_properties(data, wcs=wcs)`, the sky properties of one source, comes with row 4.7.6.
+Everything in Photutils 3.1.1's `photutils.morphology` and `photutils.utils` is built; the
+[coverage page](photutils-coverage.md) lists what is mapped differently.

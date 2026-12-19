@@ -157,7 +157,7 @@ Baryon and in what order the rows are built.
 | `StarFinder` | Mapped | [`StarFinder`](photutils-detection.md#starfinder) |
 | `StarFinderBase` | Not provided | Each finder is its own struct with `find_stars` and `__call__`; a finder of your own is not taken |
 | `StarFinderCatalogBase` | Not provided | Each finder returns its table; the catalog object is not exposed |
-| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); `centroid_func` waits for 4.7.7 and `wcs` for 4.7.6 |
+| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); `centroid_func` waits for 4.7.7, and `wcs` for a frame column that holds a `SkyCoord` |
 
 ## `photutils.isophote`
 
@@ -183,7 +183,7 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `data_properties` | Mapped | [`data_properties`](photutils-utils.md#gini-and-data_properties); a one-source `SourceCatalog` whose properties are arrays of one value; no `wcs` |
+| `data_properties` | Mapped | [`data_properties`](photutils-utils.md#gini-and-data_properties); a one-source `SourceCatalog` whose properties are arrays of one value; `wcs` gives the sky properties |
 | `gini` | Mapped | [`gini`](photutils-utils.md#gini-and-data_properties); a mask is its own argument |
 
 ## `photutils.profiles`
