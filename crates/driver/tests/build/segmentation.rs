@@ -31,6 +31,23 @@ fn segmentation_matches_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// `make_2dgaussian_kernel` gives Photutils' kernels to the last bit in 20 recorded cases of
+/// every mode, and `SourceFinder` Photutils' segmentation images in 20 recorded cases, with and
+/// without deblending, masks and either connectivity.
+#[test]
+fn kernels_and_the_finder_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/segmentation/finder.byn");
+    let directory = package("photutils-finder", &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/segmentation");
+    fs::copy(fixtures.join("finder.txt"), directory.join("finder.txt"))?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
 /// Bad arguments raise Photutils' errors with its messages, and the small cases print
 /// Photutils' values: lookups by label, a copy edited apart from its original, an image with no
 /// labels, nothing found, a threshold from a background image and a noise image, and two stars

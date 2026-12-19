@@ -6,8 +6,8 @@ one source with its own label. The result is a segmentation image, an image of w
 size of the data where 0 is the background and every other value is the label of the source the
 pixel belongs to. It is Photutils-Baryon's port of Photutils 3.1.1's module of the same name
 (roadmap 4.7.9). Every name and argument is Photutils'. `detect_threshold`, `detect_sources`,
-`deblend_sources` and `SegmentationImage` are built; what is not yet is listed under
-[Not built yet](#not-built-yet).
+`deblend_sources`, `SourceFinder`, `make_2dgaussian_kernel` and `SegmentationImage` are built;
+what is not yet is listed under [Not built yet](#not-built-yet).
 
 ```python
 from math import exp
@@ -124,6 +124,17 @@ without the warning: the exponential mode on a source with a value of 0 or below
 hyperbolic sine, and a source cut into more than 200 markers by the exponential or hyperbolic-sine
 mode is cut again linearly.
 
+### Detecting and deblending in one call
+
+| Name | What it gives |
+| --- | --- |
+| `SourceFinder(n_pixels, *, connectivity=8, deblend=True, n_levels=32, contrast=0.001, contrast_method=None, mode="exponential", relabel=True)` | A finder: called as `finder(data, threshold, mask=None)`, with a threshold number or image, it runs `detect_sources` and then, with `deblend`, `deblend_sources` with its settings, and returns the segmentation image or None. `n_pixels` is one number for both, or a pair, the first for detecting and the second for deblending |
+| `make_2dgaussian_kernel(fwhm, size, mode="oversample", oversampling=10)` | A circular Gaussian `Kernel2D` of full width at half maximum `fwhm` pixels, `size` pixels a side or `(rows, columns)`, both odd, summing to 1: each pixel the mean over an `oversampling` by `oversampling` grid, or with `mode="center"` the value at its centre, or with `"linear_interp"` the mean of its corners. Smoothing the image with it before detecting, `convolve(data, kernel)`, lifts faint stars above the noise |
+
+`SourceFinder` raises the deblending settings' `ValueError`s when it is made, and those of
+`detect_sources` and `deblend_sources` when it is called. `make_2dgaussian_kernel` raises
+Photutils' `ValueError` for an even size or one not above 0.
+
 ## `SegmentationImage`
 
 `SegmentationImage(data)` holds an image of labels, which may be any nonnegative whole numbers,
@@ -181,6 +192,8 @@ it drops.
 | `detect_sources(data, threshold, 5, connectivity=4)` | The same | None: the same labels, to the pixel; images only, not cubes |
 | `detect_sources(...)` of a threshold image of another shape | `ValueError` | NumPy broadcasts a threshold of a shape it can, Baryon takes the image's shape alone |
 | `segm.remove_labels(labels=[3, 5])` | The same | Labels are a list; a single label goes to the singular method, `remove_label(3)` |
+| `make_2dgaussian_kernel(3.0, 5, mode="integrate")` | Not taken | `AstroPy`'s integrating mode is not built yet; `"oversample"` with a large `oversampling` comes close |
+| `SourceFinder(5, n_threads=4)` | `SourceFinder(5)` | One thread |
 | `deblend_sources(data, segm, 5, n_threads=4)` | `deblend_sources(data, segm, 5)` | One thread; `n_threads` is not taken, and the result does not depend on it |
 | `deblend_sources(...).info`, `.deblended_labels`, `.parent_to_deblended_labels`, `.flags` | Not built yet | The result holds the labels alone |
 | `segm.data = new_labels` | `SegmentationImage(new_labels)` | The labels are read-only; make a new image |
@@ -206,14 +219,14 @@ every source mask is Photutils'. A second test checks `deblend_sources` against 
 recorded cases: blended stars, 8 to 40 pixels a side, on skies above and below 0, some with NaN
 pixels, deblended at 1 to 40 levels in every mode with either contrast method and contrasts from
 0 to 1, for every label or some, relabelled or not, and two images of noise that fall back to the
-linear mode; every result is Photutils', label for label. A third test checks every error
-message.
+linear mode; every result is Photutils', label for label. A third test checks 20 kernels of
+`make_2dgaussian_kernel` in every mode, each to the last bit, and 20 calls of `SourceFinder` on
+blended stars with and without deblending, masks and either connectivity, each Photutils' label
+for label. A fourth test checks every error message.
 
 ## Not built yet
 
-- `SourceFinder`, which detects and deblends in one call (roadmap 4.7.9).
 - The record of a deblending: the result's `info`, `deblended_labels`, its maps between parents
   and children, and its `flags`.
-- `make_2dgaussian_kernel`, for smoothing an image before detecting (roadmap 4.7.9).
 - `SegmentationImage`'s `Segment` objects, polygons, patches, regions, colour maps and plots.
 - `AperturePhotometry`'s segmentation masking (roadmap 4.7.9).

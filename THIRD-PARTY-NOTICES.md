@@ -599,8 +599,8 @@ routines and its batch photometry driver, `aperture/_batch_photometry.pyx`.
 `aperture/_batch_stats.pyx` and the estimators of `background/core.py`. `photutils.detection`
 follows `detection/peakfinder.py`, `core.py`, `daofinder.py` and `irafstarfinder.py`,
 `photutils.centroids` follows `centroids/core.py`, and `photutils.segmentation` follows
-`segmentation/detect.py`, `core.py`, `utils.py`, `deblend.py`, `_deblend_markers.pyx` and
-`_deblend_watershed.pyx`. The recorded names and values were written
+`segmentation/detect.py`, `core.py`, `utils.py`, `deblend.py`, `finder.py`, `_deblend_markers.pyx`
+and `_deblend_watershed.pyx`. The recorded names and values were written
 by Photutils itself.
 
 | File | Holds |
@@ -626,6 +626,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils_detect_sources.byn`](crates/driver/library/photutils_detect_sources.byn) | `detect_threshold` and `detect_sources`, from `segmentation/detect.py`, and `_make_binary_structure`, from `segmentation/utils.py` |
 | [`crates/driver/library/photutils_ellipse.byn`](crates/driver/library/photutils_ellipse.byn) | The exact and subpixel overlap of an ellipse and a pixel, with the unit-circle triangle overlap of `geometry/core.pyx` |
 | [`crates/driver/library/photutils_estimators.byn`](crates/driver/library/photutils_estimators.byn) | The background and RMS estimators, from `background/core.py` |
+| [`crates/driver/library/photutils_finder.byn`](crates/driver/library/photutils_finder.byn) | `SourceFinder`, from `segmentation/finder.py` |
 | [`crates/driver/library/photutils_gaussians.byn`](crates/driver/library/photutils_gaussians.byn) | The two parameter tables, and `make_model_image`'s drawing of AstroPy's `Gaussian2D` |
 | [`crates/driver/library/photutils_geometry.byn`](crates/driver/library/photutils_geometry.byn) | The exact and subpixel overlap of a circle and a pixel grid, `circular_overlap_grid` |
 | [`crates/driver/library/photutils_idw.byn`](crates/driver/library/photutils_idw.byn) | The inverse-distance filling of left-out boxes, from `utils/interpolation.py`'s `ShepardIDWInterpolator` |
@@ -644,6 +645,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils_rectangle.byn`](crates/driver/library/photutils_rectangle.byn) | The exact and subpixel overlap of a turned rectangle and a pixel |
 | [`crates/driver/library/photutils_results.byn`](crates/driver/library/photutils_results.byn) | `AperturePhotometry` and `decode_aperture_flags`, from `aperture/photometry.py` and `aperture/flags.py` |
 | [`crates/driver/library/photutils_segmimage.byn`](crates/driver/library/photutils_segmimage.byn) | `SegmentationImage`, from `segmentation/core.py` |
+| [`crates/driver/library/photutils_segmkernel.byn`](crates/driver/library/photutils_segmkernel.byn) | `make_2dgaussian_kernel`, from `segmentation/utils.py` |
 | [`crates/driver/library/photutils_shapes.byn`](crates/driver/library/photutils_shapes.byn) | The circular and elliptical apertures and annuli |
 | [`crates/driver/library/photutils_starfinder.byn`](crates/driver/library/photutils_starfinder.byn) | `StarFinder`, its kernel's preparation and its catalog's filters, from `detection/starfinder.py` |
 | [`crates/driver/library/photutils_starkernel.byn`](crates/driver/library/photutils_starkernel.byn) | `_StarFinderKernel`, the cutouts and `StarFinderBase._find_stars`, from `detection/core.py` and `utils/cutouts.py` |
@@ -653,7 +655,7 @@ by Photutils itself.
 | [`crates/driver/tests/fixtures/centroids/`](crates/driver/tests/fixtures/centroids/) | The centroids recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/detection/`](crates/driver/tests/fixtures/detection/) | The tables of `find_peaks` and the three star finders recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/photutils/`](crates/driver/tests/fixtures/photutils/) | Photutils' public names and values recorded from Photutils, and the programs that check against them |
-| [`crates/driver/tests/fixtures/segmentation/`](crates/driver/tests/fixtures/segmentation/) | The thresholds, segmentation images and deblended images recorded from Photutils, and the programs that check against them and its messages |
+| [`crates/driver/tests/fixtures/segmentation/`](crates/driver/tests/fixtures/segmentation/) | The thresholds, segmentation images, deblended images, kernels and finder results recorded from Photutils, and the programs that check against them and its messages |
 
 ```text
 Copyright (c) 2011-2026, Photutils Developers

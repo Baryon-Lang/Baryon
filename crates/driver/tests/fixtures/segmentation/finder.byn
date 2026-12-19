@@ -1,0 +1,129 @@
+"""`make_2dgaussian_kernel` and `SourceFinder` against the 40 cases Photutils 3.1.1 recorded in
+`finder.txt` (see `record.py`): every kernel to the last bit and every segmentation image
+exactly. Prints `done`, or each case that differs."""
+
+from photutils.segmentation import SegmentationImage, SourceFinder, make_2dgaussian_kernel
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds."""
+    fields = line.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _image(line: str, rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+    """The image a line holds in row order."""
+    values = _floats(line)
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = values[i * columns + j]
+    return out
+
+
+def _mask(line: str, rows: int, columns: int) -> Array[bool, 2] | None:
+    """The mask a line holds, `0` or `1` per pixel, or None for `None`."""
+    if line == "None":
+        return None
+    fields = line.split(" ")
+    out: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = fields[i * columns + j] == "1"
+    return out
+
+
+def _ints(values: Array[int, 1]) -> str:
+    """Whole numbers separated by single spaces."""
+    text = ""
+    for k in range(len(values)):
+        if k > 0:
+            text += " "
+        text += f"{values[k]}"
+    return text
+
+
+def _summary(found: SegmentationImage | None) -> str:
+    """The summary `record.py` writes of a segmentation image, or `None`."""
+    if found is None:
+        return "None"
+    data = found.data
+    flat: Array[int, 1] = Array.zeros(data.shape[0] * data.shape[1], dtype=int)
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            flat[i * data.shape[1] + j] = data[i, j]
+    slices = found.slices
+    bounds: Array[int, 1] = Array.zeros(4 * len(slices), dtype=int)
+    for k in range(len(slices)):
+        bounds[4 * k] = slices[k].row_start
+        bounds[4 * k + 1] = slices[k].row_stop
+        bounds[4 * k + 2] = slices[k].column_start
+        bounds[4 * k + 3] = slices[k].column_stop
+    consecutive = 0
+    if found.is_consecutive:
+        consecutive = 1
+    tail = f"{consecutive} {found.background_area} {found.max_label}"
+    parts = [
+        _ints(flat), _ints(found.labels), _ints(found.areas), _ints(bounds),
+        _ints(found.missing_labels), tail,
+    ]
+    return " | ".join(parts)
+
+
+def _kernel(rows: int, columns: int, settings: list[str], want: str) -> Raises[int, ValueError]:
+    """1 when a kernel differs from the recorded one in any bit, 0 when it matches."""
+    kernel = make_2dgaussian_kernel(
+        float(settings[0]), (rows, columns), mode=settings[1], oversampling=int(settings[2]),
+    )
+    values = _floats(want)
+    wrong = 0
+    for i in range(rows):
+        for j in range(columns):
+            if kernel.array[i, j] != values[i * columns + j]:
+                wrong = 1
+    return wrong
+
+
+def _case(case: int, lines: list[str]) -> Raises[int, ValueError]:
+    """1 when one recorded case differs, 0 when it matches; its five lines from `5 * case`."""
+    header = lines[5 * case].split(" ")
+    kind = header[0].copy()
+    rows = int(header[1])
+    columns = int(header[2])
+    settings = lines[5 * case + 3].split(" ")
+    want = lines[5 * case + 4].copy()
+    if kind == "kernel":
+        wrong = _kernel(rows, columns, settings, want)
+        if wrong > 0:
+            print(f"case {case} kernel differs")
+        return wrong
+    data = _image(lines[5 * case + 1], rows, columns)
+    mask = _mask(lines[5 * case + 2], rows, columns)
+    finder = SourceFinder(
+        (int(settings[1]), int(settings[2])), deblend=settings[3] == "1",
+        connectivity=int(settings[4]),
+    )
+    got = _summary(finder(data, float(settings[0]), mask))
+    if got != want:
+        print(f"case {case} {kind}: {got}")
+        print(f"want: {want}")
+        return 1
+    return 0
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines: list[str] = []
+    with open("finder.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 5
+    for case in range(cases):
+        wrong += _case(case, lines)
+    if cases != 40:
+        print(f"{cases} cases, want 40")
+    elif wrong == 0:
+        print("done")

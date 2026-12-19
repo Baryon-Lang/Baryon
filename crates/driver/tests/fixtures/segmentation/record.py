@@ -43,6 +43,14 @@ lines: `deblend rows columns`; the image; the segmentation image's labels; the s
 `n_pixels n_levels contrast contrast_method mode connectivity relabel labels`, the labels
 separated by commas or `None`; and the summary of the result.
 
+And it writes `finder.txt`: 20 `kernel` cases of `make_2dgaussian_kernel` with a full width at
+half maximum from 0.5 to 6 pixels, odd sizes from 1 to 11 each way, every mode it takes and an
+oversampling from 1 to 14, settings `fwhm mode oversampling` and the kernel in row order; and 20
+`finder` cases of `SourceFinder` on images like the deblending ones, with pixels from 1 to 8 for
+detecting and deblending, deblending on or off, either connectivity and a mask in three of ten,
+settings `threshold detect_pixels deblend_pixels deblend connectivity` and the summary. Lines
+a case does not use hold `None`.
+
 Every float is written with `repr`, so it reads back to the same bits.
 """
 
@@ -55,9 +63,11 @@ import photutils
 from astropy.stats import SigmaClip
 from photutils.segmentation import (
     SegmentationImage,
+    SourceFinder,
     deblend_sources,
     detect_sources,
     detect_threshold,
+    make_2dgaussian_kernel,
 )
 
 HERE = Path(__file__).parent
@@ -315,8 +325,35 @@ def noise_case(rng, mode, contrast):
             f"1 40 {contrast!r} basin {mode} 8 1 None", summary(result)]
 
 
+def kernel_case(rng):
+    """One `kernel` case's five lines."""
+    fwhm = round(float(rng.uniform(0.5, 6)), 2)
+    size = (int(rng.choice([1, 3, 5, 7, 9, 11])), int(rng.choice([1, 3, 5, 7, 9, 11])))
+    mode = str(rng.choice(["oversample", "center", "linear_interp"]))
+    oversampling = int(rng.integers(1, 15))
+    kernel = make_2dgaussian_kernel(fwhm, size, mode=mode, oversampling=oversampling)
+    return [f"kernel {size[0]} {size[1]}", "None", "None", f"{fwhm!r} {mode} {oversampling}",
+            " ".join(repr(float(v)) for v in kernel.array.ravel())]
+
+
+def finder_case(rng):
+    """One `finder` case's five lines."""
+    data, threshold = blend(rng)
+    pixels = (int(rng.integers(1, 9)), int(rng.integers(1, 9)))
+    deblend = bool(rng.random() < 0.8)
+    connectivity = int(rng.choice([4, 8]))
+    finder = SourceFinder(pixels, connectivity=connectivity, deblend=deblend)
+    mask = None
+    if rng.random() < 0.3:
+        mask = rng.random(data.shape) < 0.05
+    rows, columns = data.shape
+    return [f"finder {rows} {columns}", " ".join(repr(float(v)) for v in data.ravel()),
+            mask_text(mask), f"{threshold!r} {pixels[0]} {pixels[1]} {int(deblend)} {connectivity}",
+            summary(finder(data, threshold, mask=mask))]
+
+
 def main():
-    """Writes `segmentation.txt` and `deblend.txt`."""
+    """Writes `segmentation.txt`, `deblend.txt` and `finder.txt`."""
     assert os.environ.get("NPY_DISABLE_CPU_FEATURES"), "turn off AVX-512 (see the docstring)"
     assert photutils.__version__ == "3.1.1", photutils.__version__
     warnings.simplefilter("ignore")
@@ -337,6 +374,13 @@ def main():
     lines += noise_case(rng, "exponential", 0.0)
     lines += noise_case(rng, "sinh", 0.001)
     (HERE / "deblend.txt").write_text("\n".join(lines) + "\n")
+    rng = np.random.default_rng(20261221)
+    lines = []
+    for _ in range(20):
+        lines += kernel_case(rng)
+    for _ in range(20):
+        lines += finder_case(rng)
+    (HERE / "finder.txt").write_text("\n".join(lines) + "\n")
 
 
 if __name__ == "__main__":
