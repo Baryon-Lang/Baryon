@@ -24,6 +24,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `sky_centroid_icrs` and `sky_orientation`; `SourceCatalog` takes `wcs=` and gives the sky
   centroids, their errors, the bounding-box corners and the orientation on the sky; and
   `photutils.utils` gains `compute_pixel_areas` and `compute_pixel_area_map` (roadmap 4.7.6).
+- Added: `photutils.datasets.make_wcs`, Photutils' simple celestial world coordinate system
+  for its examples (roadmap 4.7.2).
 - Added: `photutils.aperture`'s seven sky apertures from Photutils, `SkyCircularAperture`,
   `SkyCircularAnnulus`, `SkyEllipticalAperture`, `SkyEllipticalAnnulus`, `SkyRectangularAperture`,
   `SkyRectangularAnnulus` and `SkyPolygonAperture`, placed at `SkyCoord` positions and sized in
