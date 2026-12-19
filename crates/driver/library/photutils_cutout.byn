@@ -1,5 +1,5 @@
 """Photutils-Baryon's `CutoutImage` (roadmap 4.7.14), from Photutils 3.1.1's `utils/cutouts.py`,
-with AstroPy's `overlap_slices` and `extract_array`, which it calls. Internal to
+on AstroPy's `overlap_slices` (in `astrobaryon_nddata_utils`). Internal to
 `photutils.utils`, which re-exports `CutoutImage`.
 
 A cutout is the rectangle of an image of a given shape about a position. Its first pixel is
@@ -11,51 +11,11 @@ Astropy Developers, both under the BSD 3-clause license; the full notices are in
 `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import ceil, isfinite, nan
+from math import nan
 
+from astrobaryon_nddata_utils import overlap_slices
 from ndimage_measure import ObjectSlice
 from photutils_masks import BoundingBox
-
-
-def overlap_slices(
-    large: tuple[int, int], small: tuple[int, int], position: tuple[f64, f64], mode: str,
-) -> Raises[tuple[ObjectSlice, ObjectSlice], ValueError]:
-    """Where an array of shape `small` centred at `position` (`y`, `x`) overlaps one of shape
-    `large`: the rows and columns of each, as AstroPy's `overlap_slices` with its default
-    rounding. `mode` is `"partial"` or `"strict"` for the small array's own slices, `"trim"`
-    for slices from its first overlapping pixel. Raises `ValueError` with AstroPy's message
-    for another mode, a position that is not finite, no overlap, or, in `"strict"` mode, a
-    partial one, where AstroPy raises its `NoOverlapError` and `PartialOverlapError`."""
-    if mode != "partial" and mode != "trim" and mode != "strict":
-        raise ValueError('Mode can be only "partial", "trim", or "strict".')
-    if not (isfinite(position[0]) and isfinite(position[1])):
-        raise ValueError("Input position contains invalid values (NaNs or infs).")
-    row_min = int(ceil(position[0] - float(small[0]) / 2.0))
-    column_min = int(ceil(position[1] - float(small[1]) / 2.0))
-    row_max = row_min + small[0]
-    column_max = column_min + small[1]
-    empty = small[0] == 0 and small[1] == 0
-    for stop in [row_max, column_max]:
-        if stop < 0 or (stop == 0 and not empty):
-            raise ValueError("Arrays do not overlap.")
-    if row_min >= large[0] or column_min >= large[1]:
-        raise ValueError("Arrays do not overlap.")
-    if mode == "strict":
-        if row_min < 0 or column_min < 0 or row_max > large[0] or column_max > large[1]:
-            raise ValueError("Arrays overlap only partially.")
-    big = ObjectSlice(
-        row_start=max(0, row_min), row_stop=min(large[0], row_max),
-        column_start=max(0, column_min), column_stop=min(large[1], column_max),
-    )
-    if mode == "trim":
-        return (big, ObjectSlice(
-            row_start=0, row_stop=big.row_stop - big.row_start, column_start=0,
-            column_stop=big.column_stop - big.column_start,
-        ))
-    return (big, ObjectSlice(
-        row_start=max(0, -row_min), row_stop=min(large[0] - row_min, small[0]),
-        column_start=max(0, -column_min), column_stop=min(large[1] - column_min, small[1]),
-    ))
 
 
 class CutoutImage(Struct):
