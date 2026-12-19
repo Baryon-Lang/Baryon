@@ -262,7 +262,7 @@ Baryon and in what order the rows are built.
 | `SEGMENTATION_FLAGS` | Not yet built | 4.7.9 |
 | `Segment` | Mapped | [`Segment`](photutils-segmentation.md#segments-and-outlines); `mask` in place of the masked arrays; its `polygon` is an `Outline` |
 | `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; `polygons` are `Outline`s with GDAL's rings; patches and `plot_patches` drawn as Photutils draws them; `cmap` is a table of RGBA colours; no `imshow` (4.7.19), regions or indexing yet |
-| `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; sky properties wait for 4.7.6, `select_labels`, apertures, cutouts and `to_table(columns=...)` for 4.7.18 |
+| `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties wait for 4.7.6; `select_label`, `select_labels` and `catalog[i]` wait for class indexing (`__getitem__`), the per-source apertures for a design choice, `to_table(columns=...)` for a table whose columns are named when the program runs ([idea I.89](../../ROADMAP.md#ideas)), and `detection_catalog` for 4.7.18 |
 | `SourceFinder` | Mapped | [`SourceFinder`](photutils-segmentation.md#detecting-and-deblending-in-one-call); one thread |
 | `deblend_sources` | Mapped | [`deblend_sources`](photutils-segmentation.md#deblending); one thread; the result carries Photutils' [deblending record](photutils-segmentation.md#the-deblending-record) |
 | `decode_segmentation_flags` | Mapped | [`SourceCatalog`](photutils-catalog.md#making-a-catalog); names only, no `return_bit_values` |

@@ -31,12 +31,16 @@ def _tried(case: int) -> Raises[None, ValueError]:
         SourceCatalog(data, _labels()).circular_photometry(0.0)
     elif case == 7:
         SourceCatalog(data, _labels()).flux_radius(1.5)
+    elif case == 8:
+        SourceCatalog(data, _labels()).make_cutouts((3, 3), array=Array.zeros((4, 3)))
+    elif case == 9:
+        SourceCatalog(data, _labels()).make_cutouts((3, 3), mode="strict")
     else:
         decode_segmentation_flags(-1)
 
 
 def main() -> Raises[None, ValueError]:
-    for case in range(9):
+    for case in range(11):
         try:
             _tried(case)
         except ValueError as error:

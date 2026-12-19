@@ -2,7 +2,7 @@
 `record.py`): every quantity of every source to the last bit, NaN meeting NaN, the flags of
 deblended sources included. Prints `done`, or each quantity that differs."""
 
-from math import isnan
+from math import isnan, nan
 
 from photutils.segmentation import SegmentationImage, SourceCatalog, deblend_sources
 
@@ -262,6 +262,60 @@ def _centroid_quantity(catalog: SourceCatalog, name: str) -> Array[f64, 1]:
     return _flags(catalog.centroid_quad_fallback)
 
 
+def _cutouts(catalog: SourceCatalog, name: str) -> Raises[Array[f64, 1], ValueError]:
+    """The cutouts `name` of every source, one after another in row order, as floats; for
+    `make_cutouts`, `name` carries the settings `rows,columns,mode,fill_value`, and its
+    `_origin` form gives each cutout's shape and origin, four NaNs for None."""
+    found: list[f64] = []
+    if name == "cutout_mask":
+        for mask in catalog.cutout_mask:
+            for i in range(mask.shape[0]):
+                for j in range(mask.shape[1]):
+                    found.append(1.0 if mask[i, j] else 0.0)
+    elif name == "segment_cutout":
+        for labels in catalog.segment_cutout:
+            for i in range(labels.shape[0]):
+                for j in range(labels.shape[1]):
+                    found.append(float(labels[i, j]))
+    elif name == "data_cutout" or name == "conv_data_cutout":
+        cutouts = catalog.data_cutout if name == "data_cutout" else catalog.conv_data_cutout
+        for cutout in cutouts:
+            _spread(found, cutout)
+    elif name == "error_cutout" or name == "background_cutout":
+        optional = catalog.error_cutout if name == "error_cutout" else catalog.background_cutout
+        for each in optional:
+            if each is not None:
+                _spread(found, each)
+    else:
+        settings = name.split(":")[1].split(",")
+        shape = (int(settings[0]), int(settings[1]))
+        made = catalog.make_cutouts(shape, mode=settings[2], fill_value=float(settings[3]))
+        for image in made:
+            if image is None:
+                if name.startswith("make_cutouts_origin"):
+                    for _ in range(4):
+                        found.append(nan)
+            elif name.startswith("make_cutouts_origin"):
+                origin = image.xyorigin
+                found.append(float(image.shape[0]))
+                found.append(float(image.shape[1]))
+                found.append(float(origin[0]))
+                found.append(float(origin[1]))
+            else:
+                _spread(found, image.data)
+    values: Array[f64, 1] = Array.zeros(len(found))
+    for k in range(len(found)):
+        values[k] = found[k]
+    return values
+
+
+def _spread(found: InOut[list[f64]], image: Array[f64, 2]):
+    """Appends `image`'s values to `found` in row order."""
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            found.append(image[i, j])
+
+
 def _flags(values: Array[bool, 1]) -> Array[f64, 1]:
     """`values` as 1.0 and 0.0."""
     found: Array[f64, 1] = Array.zeros(values.shape[0])
@@ -310,6 +364,8 @@ def main() -> Raises[None, OSError | ValueError]:
             elif parts[0].startswith("kron_photometry"):
                 got = results[method].copy()
                 method += 1
+            elif "cutout" in parts[0]:
+                got = _cutouts(catalog, parts[0])
             else:
                 got = _quantity(catalog, parts[0])
             if got.shape[0] != len(parts) - 1:
