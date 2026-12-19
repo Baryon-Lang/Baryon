@@ -59,14 +59,23 @@ pub enum ArrayFile {
     /// the kind `INVALID_DATA` when the HDU holds no image, one of another rank, or one `T`
     /// cannot read. It costs one pass over the pixels.
     FitsData,
-    /// `fits.writeto(path, data, header, overwrite)`: three or four arguments, the path, a
-    /// `str`, the array, passed `Borrow`, whose element type is one `FitsData` reads, the
-    /// `overwrite` flag, a `bool` passed `Owned`, then, when the program gave a header, its
-    /// cards, a `list[str]` passed `Borrow`; the destination has type `None`. The call writes
-    /// a FITS file of one image as `AstroPy`'s `writeto` does, the program's cards after the
-    /// mandatory ones, and fails with the kind `FILE_EXISTS` when the file exists and
+    /// `fits.writeto(path, data, header, overwrite, checksum)`: four or five arguments, the
+    /// path, a `str`, the array, passed `Borrow`, whose element type is one `FitsData` reads,
+    /// the `overwrite` and `checksum` flags, each a `bool` passed `Owned`, then, when the
+    /// program gave a header, its cards, a `list[str]` passed `Borrow`; the destination has
+    /// type `None`. The call writes a FITS file of one image as `AstroPy`'s `writeto` does, the
+    /// program's cards after the mandatory ones, with `CHECKSUM` and `DATASUM` cards when
+    /// `checksum` is true, and fails with the kind `FILE_EXISTS` when the file exists and
     /// `overwrite` is false. It costs one pass over the array's elements.
     FitsWrite,
+    /// `fits.getdata(path, checksum=flag)`'s check, made before the read: two arguments, the
+    /// path, a `str`, and the flag, a `bool` passed `Owned`; the destination has type `None`.
+    /// When the flag is true, the call checks the `CHECKSUM` and `DATASUM` cards of every HDU
+    /// of the file that has them, as `AstroPy` does when it opens a file with `checksum=True`,
+    /// and fails with the kind `INVALID_DATA` at the first that does not match, or when the
+    /// file is not FITS; it costs one pass over those HDUs. When it is false, the call does
+    /// nothing.
+    FitsVerify,
     /// `Dataset(path)` of the `netCDF4` module: one argument, the path, a `str`. The
     /// destination is a new `list[str]`: lines that describe the header of a `NetCDF` file,
     /// classic (CDF-1 or CDF-2) or NetCDF-4, each a tag and fields separated by tabs, which the
@@ -194,6 +203,7 @@ impl ArrayFile {
     /// assert_eq!(mir::ArrayFile::FitsHeader.name(), "fits.getheader");
     /// assert_eq!(mir::ArrayFile::FitsData.name(), "fits.getdata");
     /// assert_eq!(mir::ArrayFile::FitsWrite.name(), "fits.writeto");
+    /// assert_eq!(mir::ArrayFile::FitsVerify.name(), "fits.getdata(checksum=True)");
     /// assert_eq!(mir::ArrayFile::NetcdfOpen.name(), "netCDF4.Dataset");
     /// assert_eq!(mir::ArrayFile::NetcdfRead.name(), "netCDF4.Variable[:]");
     /// assert_eq!(mir::ArrayFile::NetcdfChunks.name(), "netCDF4.chunks");
@@ -215,6 +225,7 @@ impl ArrayFile {
             Self::FitsHeader => "fits.getheader",
             Self::FitsData => "fits.getdata",
             Self::FitsWrite => "fits.writeto",
+            Self::FitsVerify => "fits.getdata(checksum=True)",
             Self::NetcdfOpen => "netCDF4.Dataset",
             Self::NetcdfRead => "netCDF4.Variable[:]",
             Self::NetcdfChunks => "netCDF4.chunks",
