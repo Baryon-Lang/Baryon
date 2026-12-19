@@ -183,8 +183,8 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `data_properties` | Not yet built | 4.7.14 |
-| `gini` | Not yet built | 4.7.14 |
+| `data_properties` | Mapped | [`data_properties`](photutils-utils.md#gini-and-data_properties); a one-source `SourceCatalog` whose properties are arrays of one value; no `wcs` |
+| `gini` | Mapped | [`gini`](photutils-utils.md#gini-and-data_properties); a mask is its own argument |
 
 ## `photutils.profiles`
 
@@ -274,14 +274,14 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `CutoutImage` | Not yet built | 4.7.14 |
+| `CutoutImage` | Mapped | [`CutoutImage`](photutils-utils.md#cutoutimage); always a copy; `ValueError` for AstroPy's overlap errors |
 | `DeblendWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
 | `ImageDepth` | Not yet built | 4.7.14 |
 | `NoDetectionsWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
 | `PhotutilsDeprecationWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
-| `ShepardIDWInterpolator` | Not yet built | 4.7.14 |
-| `calc_total_error` | Not yet built | 4.7.14 |
-| `circular_footprint` | Not yet built | 4.7.14 |
-| `compute_pixel_area_map` | Not yet built | 4.7.14 |
-| `compute_pixel_areas` | Not yet built | 4.7.14 |
+| `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row; equal distances ordered by index |
+| `calc_total_error` | Mapped | [`calc_total_error`](photutils-utils.md#calc_total_error); no units |
+| `circular_footprint` | Mapped | [`circular_footprint`](photutils-utils.md#circular_footprint); a whole-number radius and image |
+| `compute_pixel_area_map` | Not yet built | 4.7.6, with the WCS it needs |
+| `compute_pixel_areas` | Not yet built | 4.7.6, with the WCS it needs |
 | `make_random_cmap` | Not yet built | 4.7.14 |

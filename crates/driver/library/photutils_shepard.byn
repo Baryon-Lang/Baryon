@@ -1,0 +1,97 @@
+"""Photutils-Baryon's `ShepardIDWInterpolator` (roadmap 4.7.14), from Photutils 3.1.1's
+`utils/interpolation.py`. Internal to `photutils.utils`, which re-exports it; the
+interpolation itself, shared with `Background2D`, is `photutils_idw`'s.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from photutils_idw import CONFUSION_DISTANCE, shepard
+from spatial_kdtree import KDTree, cKDTree
+
+
+class ShepardIDWInterpolator(Struct):
+    """Inverse-distance-weighted interpolation of values known at scattered points, as
+    Photutils' `ShepardIDWInterpolator`: the value at a position is the mean of its nearest
+    known values, each weighted by one over its distance to a power (Shepard 1968). Call it on
+    positions to interpolate.
+
+    Equal distances among a position's nearest neighbours are ordered by the known value's
+    index, so the result never depends on how the k-d tree was built (the chief designer,
+    2026-12-14); SciPy's order there is its C++ library's, which Baryon does not copy.
+
+    ```
+    from photutils.utils import ShepardIDWInterpolator
+
+    points: Array[f64, 2] = Array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
+    idw = ShepardIDWInterpolator(points, Array([1.0, 2.0, 3.0, 4.0]))
+    print(idw(Array([[0.5, 0.5], [0.25, 0.0]]), n_neighbors=4))
+    ```
+    """
+
+    coordinates: Array[f64, 2]  # the known points, one per row
+    values: Array[f64, 1]  # the value at each point
+    weights: Array[f64, 1] | None  # each point's weight, or None for equal weights
+    kdtree: KDTree  # the k-d tree of `coordinates` that finds the neighbours
+
+    def __init__(
+        self, coordinates: Array[f64, 2], values: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, leafsize: int = 10,
+    ) -> Raises[None, ValueError]:
+        """The interpolator of `values` known at the rows of `coordinates`, each point weighted
+        by `weights` when given. `leafsize` is the k-d tree's bucket size. Raises `ValueError`
+        with Photutils' messages for no points, or values or weights not one per point, or a
+        negative weight. Cost: building the k-d tree, about n log n."""
+        count = coordinates.shape[0]
+        if count < 1:
+            raise ValueError("coordinates must have at least one data point")
+        if values.shape[0] != count:
+            raise ValueError("The number of values must match the number of coordinates.")
+        if weights is not None:
+            if weights.shape[0] != count:
+                raise ValueError("The number of weights must match the number of coordinates.")
+            if (weights < 0.0).any():
+                raise ValueError("All weight values must be nonnegative numbers.")
+        self.kdtree = cKDTree(coordinates, leafsize=leafsize)
+        self.coordinates = coordinates.copy()
+        self.values = values.copy()
+        self.weights = _copied(weights)
+
+    @property
+    def n_coords(self) -> int:
+        """The number of known points."""
+        return self.coordinates.shape[0]
+
+    @property
+    def coords_ndim(self) -> int:
+        """The number of dimensions of each point."""
+        return self.coordinates.shape[1]
+
+    def __call__(
+        self, positions: Array[f64, 2], n_neighbors: int = 8, eps: f64 = 0.0, power: f64 = 1.0,
+        regularization: f64 = 0.0, conf_dist: f64 = CONFUSION_DISTANCE,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The interpolated value at each row of `positions`: the mean of its `n_neighbors`
+        nearest known values weighted by `1 / (distance ** power + regularization)`, times
+        their weights; NaN where no neighbour has weight. A position within `conf_dist` of a
+        known point takes that point's value, unless `conf_dist` is not above 0. With `eps`
+        above 0 the neighbours may be up to `1 + eps` times further than the nearest. Raises
+        `ValueError` with Photutils' message for `n_neighbors` below 1, and for positions of
+        another dimension, which Photutils reshapes. Cost: one k-d tree query per position."""
+        if n_neighbors < 1:
+            raise ValueError("n_neighbors must be a positive integer")
+        if positions.shape[1] != self.coordinates.shape[1]:
+            raise ValueError(
+                "positions must have one column for each dimension of the coordinates"
+            )
+        return shepard(
+            self.kdtree, self.values, self.weights, positions, n_neighbors, eps,
+            (power, regularization), conf_dist,
+        )
+
+
+def _copied(weights: Array[f64, 1] | None) -> Array[f64, 1] | None:
+    """A copy of `weights`, or None."""
+    if weights is None:
+        return None
+    return weights.copy()

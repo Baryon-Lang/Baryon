@@ -1,0 +1,153 @@
+# Photutils' morphology and utilities
+
+`photutils.morphology` and `photutils.utils` are Photutils-Baryon's ports of Photutils 3.1.1's
+morphology of one source and its utilities (roadmap 4.7.14): the Gini coefficient, the
+properties of a whole image as one source, each pixel's total error, a circular footprint, a
+cutout of an image, and inverse-distance-weighted interpolation. This page describes each, what
+it costs, and what differs from Photutils. What is not yet built is listed under
+[Not built yet](#not-built-yet).
+[Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
+what Baryon has for it.
+
+```python
+from math import exp
+
+from photutils.morphology import data_properties, gini
+from photutils.utils import CutoutImage, calc_total_error, circular_footprint
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((21, 21))
+    for i in range(21):
+        for j in range(21):
+            r2 = (f64(j) - 9.6) ** 2 / 6.0 + (f64(i) - 11.2) ** 2 / 3.0
+            image[i, j] = 80.0 * exp(-r2) + 1.0
+    error = calc_total_error(image, Array.zeros((21, 21)) + 0.5, 4.0)
+    print(f"total error at the peak: {error[11, 10]:.4f}")
+    cutout = CutoutImage(image, (11.2, 9.6), (7, 9))
+    print(f"cutout {cutout.shape} from pixel {cutout.xyorigin}")
+    print(f"gini of the cutout: {gini(cutout.data):.4f}")
+    properties = data_properties(cutout.data)
+    print(f"centroid ({properties.x_centroid[0]:.3f}, {properties.y_centroid[0]:.3f})")
+    print(circular_footprint(2))
+```
+
+It prints, as Photutils does:
+
+```text
+total error at the peak: 4.4402
+cutout (7, 9) from pixel [6 8]
+gini of the cutout: 0.5765
+centroid (3.649, 3.182)
+[[0 0 1 0 0]
+ [0 1 1 1 0]
+ [1 1 1 1 1]
+ [0 1 1 1 0]
+ [0 0 1 0 0]]
+```
+
+## `gini` and `data_properties`
+
+`gini(data, mask=None)` is the Gini coefficient of the light (Lotz, Primack and Madau 2004): 0
+when every pixel holds the same flux and near 1 when one pixel holds it all. It is computed from
+the sorted absolute values of the finite pixels `mask` does not mark, `sum((2k - n - 1) v_k) /
+(mean(v) n (n - 1))`. It is NaN with no pixels, and 0 with one pixel or when every value is 0.
+Cost: a sort of the pixels.
+
+`data_properties(data, mask=None, background=None)` measures the whole image as one source: it
+makes a [`SourceCatalog`](photutils-catalog.md) whose one source covers every pixel `mask` does
+not mark, so every property of the catalog is an array of one value, such as
+`properties.x_centroid[0]`. `background` is the background that was subtracted, an image.
+
+## `calc_total_error`
+
+`calc_total_error(data, bkg_error, effective_gain)` is each pixel's total 1-sigma error: the
+background error and the source's Poisson error added in quadrature,
+
+```text
+sqrt(max(data / effective_gain, 0) + bkg_error**2)
+```
+
+`effective_gain` is the number of counts, electrons or photons, per unit of `data`: a number for
+the whole image or an image of one per pixel. Where it is 0 the source adds nothing. Negative
+data adds nothing either, and NaN data gives NaN.
+
+## `circular_footprint`
+
+`circular_footprint(radius)` is a square image of side `2 radius + 1` holding 1 on the pixels
+within `radius` of the centre and 0 elsewhere, a footprint for `find_peaks` or a local filter.
+
+## `CutoutImage`
+
+`CutoutImage(data, position, shape, mode="trim", fill_value=nan)` is the rectangle of `data` of
+`shape` (`rows`, `columns`) centred at `position` (`y`, `x`), copied into `cutout.data`. Its
+first pixel on each axis is `ceil(position - shape / 2)`, as AstroPy's `overlap_slices` rounds
+it, so an odd side is centred on the pixel nearest the position. Where the cutout leaves the
+image, `"trim"` mode cuts it to the image, `"partial"` mode keeps its shape and puts
+`fill_value` outside, and `"strict"` mode raises `ValueError`.
+
+| Property | Gives |
+| --- | --- |
+| `data` | The cutout |
+| `shape` | Its shape, `(rows, columns)` |
+| `position`, `input_shape`, `mode`, `fill_value` | What it was made with |
+| `slices_original`, `slices_cutout` | Its pixels on the image and in the cutout, as `ObjectSlice`s |
+| `bbox_original`, `bbox_cutout` | The same as `BoundingBox`es |
+| `xyorigin` | The image pixel `(x, y)` of its first pixel, outside the image in `"partial"` mode where it starts beyond the edge |
+
+## `ShepardIDWInterpolator`
+
+`ShepardIDWInterpolator(coordinates, values, weights=None, leafsize=10)` interpolates `values`
+known at the rows of `coordinates` (Shepard 1968). Calling it on `positions`, one per row, gives
+at each the mean of its `n_neighbors` nearest known values, each weighted by
+`1 / (distance**power + regularization)` and by its own weight:
+
+```python
+interpolated = idw(positions, n_neighbors=8, eps=0.0, power=1.0, regularization=0.0,
+                   conf_dist=1e-12)
+```
+
+A position within `conf_dist` of a known point takes that point's value. The neighbours come
+from a k-d tree ([`spatial`](spatial.md)), built once when the interpolator is made: each call
+costs one query per position, about `log n` steps. Where two neighbours lie at exactly the same
+distance, Baryon orders them by their index, so the result never depends on how the tree was
+built; SciPy's order there is its C++ library's (the chief designer, 2026-12-14).
+
+## For Photutils users
+
+| Photutils | Photutils-Baryon | Differences |
+| --- | --- | --- |
+| `from photutils.utils import calc_total_error` | The same | None |
+| `data_properties(data)` | A one-source `SourceCatalog` | Each property is an array of one value: `properties.x_centroid[0]`; Photutils gives the catalog's first source, with plain values |
+| `data_properties(data, background=2.0)` | `background=Array.zeros(data.shape) + 2.0` | An image only |
+| `data_properties(data, wcs=wcs)` | Not built | The sky properties need a WCS (roadmap 4.7.6) |
+| `gini(np.ma.masked_array(data, mask=m))`, `data_properties` of one | `gini(data, mask=m)` | A mask is its own argument |
+| `calc_total_error` with `Quantity` inputs | Plain numbers | No units |
+| `circular_footprint(3.0, dtype=bool)` | `circular_footprint(3)` | A whole number, and an image of whole numbers |
+| `CutoutImage(...)` with no overlap, or a partial one in `"strict"` mode | `ValueError` with AstroPy's message | AstroPy raises `NoOverlapError` and `PartialOverlapError`, both kinds of `ValueError` |
+| `CutoutImage(..., copy=True)` | Always a copy | No view of the image |
+| `np.asarray(cutout)` | `cutout.data` | The array itself |
+| `idw(position)` of one position or a 1-D one | `idw(Array([[x, y]]))` | Positions always one per row, and the result always an array |
+| `idw(positions)` with the wrong number of columns | `ValueError` | Photutils reshapes them |
+| Ties among a position's nearest neighbours | Ordered by index | See above |
+| `idw(..., dtype=...)` | Floats | No `dtype` |
+
+## Validation
+
+`crates/driver/tests/build/photutils_utils.rs` checks these against 196 cases that
+`tests/fixtures/utils/record.py` recorded with Photutils 3.1.1: `gini` of 40 images with masks,
+NaN, infinite and negative pixels, and all zeros; `data_properties` of 20 noisy sources with
+masks and background images; `calc_total_error` of 30 images with a number or an image of gains,
+zeros among them; `circular_footprint` of radius 1 to 6; 60 cutouts in every mode, partly or
+wholly off the image; and 40 interpolations of up to 30 points with weights, powers,
+regularization and confusion distances. Every value has Photutils' bits. Photutils' error
+messages are checked too, and the page's example runs and prints what the page shows.
+
+## Not built yet
+
+These come later in row 4.7.14 of the [roadmap](../../ROADMAP.md):
+
+- `ImageDepth`, the limiting depth of an image from random apertures.
+- `make_random_cmap`.
+
+`compute_pixel_area_map` and `compute_pixel_areas` need a WCS (row 4.7.6).
