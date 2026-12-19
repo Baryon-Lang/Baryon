@@ -210,6 +210,7 @@ mod rect_bivariate_spline;
 mod reductions;
 mod root_scalar;
 mod segmentation;
+mod segments;
 mod shapes;
 mod shown_holders;
 mod signed_literals;

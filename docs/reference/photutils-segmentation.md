@@ -6,7 +6,8 @@ one source with its own label. The result is a segmentation image, an image of w
 size of the data where 0 is the background and every other value is the label of the source the
 pixel belongs to. It is Photutils-Baryon's port of Photutils 3.1.1's module of the same name
 (roadmap 4.7.9). Every name and argument is Photutils'. `detect_threshold`, `detect_sources`,
-`deblend_sources`, `SourceFinder`, `make_2dgaussian_kernel` and `SegmentationImage` are built;
+`deblend_sources`, `SourceFinder`, `make_2dgaussian_kernel`, `SegmentationImage` and its
+`Segment` objects and outlines are built;
 what is not yet is listed under [Not built yet](#not-built-yet).
 
 ```python
@@ -260,6 +261,72 @@ every one once and in order (`labels [4, 8] are invalid`), a negative `new_label
 `start_label` below 1, a mask of another shape, a `border_width` below 1 or not smaller than half
 the image along either axis, and a mask size below 1 or an empty footprint.
 
+### Segments and outlines
+
+Each label can be had as a `Segment`, its region of the image on its own, and as an `Outline`,
+the polygon around its pixels:
+
+| Member | What it is |
+| --- | --- |
+| `segments`, `get_segment(label)`, `get_segments(labels)` | A `Segment` for every label, in the order of `labels`, or for the labels given |
+| `polygons`, `get_polygon(label)`, `get_polygons(labels)` | The `Outline` of every label, or of the labels given |
+| `segment.label`, `segment.area`, `segment.slices`, `segment.bbox` | The label, its pixel count, and where it lies as an `ObjectSlice` and a `BoundingBox` |
+| `segment.data`, `segment.mask` | The labels inside the bounding box with every other label set to 0, and True outside the segment |
+| `segment.make_cutout(data)` | A copy of `data` inside the bounding box |
+| `segment.polygon` | The segment's `Outline` |
+| `outline.n_pieces`, `outline.area`, `outline.bounds` | How many pieces the label has, its area in pixels, and `(x_min, y_min, x_max, y_max)` |
+| `outline.exterior(k)`, `outline.interiors(k)` | The outer ring of piece `k`, and the rings of its holes |
+| `outline.rings`, `outline.pieces`, `outline.holes` | Every ring, the piece each belongs to, and whether it goes round a hole |
+
+A ring is an array with a row of `x` and `y` for each vertex, the first repeated at the end, in
+pixel coordinates: pixel `(x, y)` covers `x - 0.5` to `x + 0.5`. It follows the pixel edges and
+lists only the corners where it turns. Pixels touching at a corner belong to the same piece, as
+in Photutils, which takes its polygons from GDAL with 8-connected pixels, so a ring can pass
+through such a corner twice. The rings are GDAL's, vertex for vertex: an outer ring starts at
+the top-left corner of the piece's first pixel and runs down its left side, and a hole's starts
+at the top-left corner of the hole's first pixel and runs right. `get_segment`,
+`get_segments`, `get_polygon` and `get_polygons` raise Photutils' `ValueError` for a label the
+image lacks, `make_cutout` for data of another shape, and `exterior` and `interiors` for a piece
+the outline lacks.
+
+```python
+from photutils.segmentation import SegmentationImage
+
+
+def main() -> Raises[None, ValueError]:
+    labels: Array[int, 2] = Array.zeros((4, 5), dtype=int)
+    for i in range(3):
+        for j in range(3):
+            labels[i, j] = 1
+    labels[1, 1] = 0
+    labels[3, 4] = 2
+    segm = SegmentationImage(labels)
+    outline = segm.get_polygon(1)
+    print(outline.n_pieces, outline.area, outline.bounds)
+    print(outline.exterior(0))
+    print(outline.interiors(0)[0])
+    print(segm.get_segment(1).data)
+```
+
+Label 1 is a square with a hole, so its outline is one piece with one hole:
+
+```text
+1 8.0 (-0.5, -0.5, 2.5, 2.5)
+[[-0.5 -0.5]
+ [-0.5  2.5]
+ [ 2.5  2.5]
+ [ 2.5 -0.5]
+ [-0.5 -0.5]]
+[[0.5 0.5]
+ [1.5 0.5]
+ [1.5 1.5]
+ [0.5 1.5]
+ [0.5 0.5]]
+[[1 1 1]
+ [1 0 1]
+ [1 1 1]]
+```
+
 ### Cost
 
 `detect_threshold` sorts the image's finite pixels once per clipping pass when it measures the
@@ -293,7 +360,10 @@ it drops.
 | `segm.info["non_positive_min_labels"]` | The same | `info` holds the fallback labels alone, as `dict[str, Array[int, 1]]` |
 | `segm.data = new_labels` | `SegmentationImage(new_labels)` | The labels are read-only; make a new image |
 | `segm.slices` | A list of `ObjectSlice` | Photutils gives pairs of Python slices |
-| `segm[0]`, `segm.segments`, `segm.polygons`, `segm.to_patches()`, `segm.to_regions()`, `segm.cmap`, `segm.imshow()` | Not built yet | See below |
+| `segm.polygons[0]`, a Shapely `Polygon` or `MultiPolygon` | An `Outline` | The same rings, vertex for vertex, read with `exterior(k)` and `interiors(k)`; a label in several pieces lists them in the order of their first pixel, where GDAL gives them in the order its sweep finishes them |
+| `segment.data_masked`, `segment.make_cutout(data, masked_array=True)` | `segment.data` or `segment.make_cutout(data)`, with `segment.mask` | Baryon has no masked arrays; the mask is True outside the segment |
+| `segment.make_cutout(data)` | The same | A copy, where Photutils gives a view |
+| `segm[0]`, `segm.to_patches()`, `segm.to_regions()`, `segm.cmap`, `segm.imshow()` | Not built yet | See below |
 | `NoDetectionsWarning`, `AstropyUserWarning`, `DeblendWarning` | None | Baryon has no warnings yet: `detect_sources` returns None, a negative threshold is used as given, `relabel_consecutive` of an image with no labels leaves it as it is, and `deblend_sources` falls back silently |
 | `Quantity` data | Not taken | Plain numbers |
 
@@ -323,9 +393,16 @@ for label. A fourth test checks `AperturePhotometry`'s segmentation masking agai
 recorded calls, sixteen of each `mask_method`, on deblended blends with NaN pixels, four
 aperture shapes, every pixel method, some masks and error images: every flux, error and area
 has Photutils' bits and every flag is Photutils'. A fifth test checks every error message, and
-the page's three examples run and print what the page shows.
+the page's four examples run and print what the page shows. `tests/build/segments.rs` checks
+`Segment` and the outlines against 120 label images Photutils 3.1.1 recorded with rasterio 1.5.2
+(GDAL 3.12.2) and Shapely 2.2.0: random labels on every pixel, which make holes, pixels touching
+at a corner and labels in many pieces, drawn rectangles and rings with islands in their holes,
+and labels up to 100000. Every area, box and cutout is Photutils', and every ring of
+`get_polygon` and of `polygons` is vertex for vertex; only the order of a label's pieces is
+sorted.
 
 ## Not built yet
 
-- `SegmentationImage`'s `Segment` objects, polygons, patches, regions, colour maps and plots
-  (roadmap 4.7.16).
+- `SegmentationImage`'s patches, regions, colour maps and plots (roadmap 4.7.16).
+- Indexing a segmentation image, `segm[0]` for a segment and `segm[10:50, 10:50]` for a slice,
+  waits on class `__getitem__`.

@@ -1,0 +1,93 @@
+"""`Segment` and the outlines of `SegmentationImage` against the 120 images Photutils 3.1.1
+recorded in `segments.txt` (see `record.py`): every label's area, box and `data`, and its
+outline from `get_polygon` and from `polygons`, vertex for vertex in GDAL's order. Prints
+`done`, or each label that differs."""
+
+from photutils.segmentation import Outline, SegmentationImage
+
+
+def _labels(line: str, rows: int, columns: int) -> Raises[Array[int, 2], ValueError]:
+    """The labels a line holds in row order."""
+    fields = line.split(" ")
+    out: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = int(fields[i * columns + j])
+    return out
+
+
+def _ints(values: Array[int, 2]) -> str:
+    """Whole numbers in row order, separated by single spaces."""
+    text = ""
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            if i > 0 or j > 0:
+                text += " "
+            text += f"{values[i, j]}"
+    return text
+
+
+def _ring(ring: Array[f64, 2]) -> str:
+    """A ring's vertices plus 0.5, as `record.py` writes them."""
+    parts: list[str] = []
+    for v in range(ring.shape[0]):
+        parts.append(f"{int(ring[v, 0] + 0.5)},{int(ring[v, 1] + 0.5)}")
+    return " ".join(parts)
+
+
+def _outline(found: Outline) -> Raises[str, ValueError]:
+    """An outline as `record.py` writes a Shapely polygon."""
+    pieces: list[str] = []
+    for piece in range(found.n_pieces):
+        rings = [_ring(found.exterior(piece))]
+        for hole in found.interiors(piece):
+            rings.append(_ring(hole))
+        pieces.append(";".join(rings))
+    return " / ".join(pieces)
+
+
+def _case(lines: list[str], at: int) -> Raises[int, ValueError]:
+    """How many labels of the case whose lines start at `at` differ."""
+    header = lines[at].split(" ")
+    rows = int(header[1])
+    columns = int(header[2])
+    segm = SegmentationImage(_labels(lines[at + 1], rows, columns))
+    whole = segm.polygons
+    segments = segm.segments
+    wrong = 0
+    for k in range(segm.n_labels):
+        want = lines[at + 2 + k].split(" | ")
+        label = segm.labels[k]
+        segment = segm.get_segment(label)
+        box = segment.slices
+        head = f"{label} {segment.area} {box.row_start} {box.row_stop} "
+        head += f"{box.column_start} {box.column_stop}"
+        got = [head, _ints(segment.data), _outline(segm.get_polygon(label)), _outline(whole[k])]
+        if segments[k].area != segment.area or segment.polygon.area != f64(segment.area):
+            got[0] += " (segments or area differ)"
+        for part in range(4):
+            if got[part] != want[part]:
+                print(f"line {at + 2 + k} part {part}: {got[part]}")
+                print(f"want: {want[part]}")
+                wrong += 1
+    return wrong
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines: list[str] = []
+    with open("segments.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = 0
+    at = 0
+    while at < len(lines):
+        cases += 1
+        wrong += _case(lines, at)
+        at += 2
+        while at < len(lines) and not lines[at].startswith("segments "):
+            at += 1
+    if cases != 120:
+        print(f"{cases} cases, want 120")
+    elif wrong == 0:
+        print("done")
