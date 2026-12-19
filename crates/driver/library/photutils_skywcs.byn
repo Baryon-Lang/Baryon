@@ -205,6 +205,17 @@ def ellipse_of(matrix: Array[f64, 2], sky_angle: bool, circular: bool) -> Ellips
     return Ellipse(width=width, height=height, angle=_wrapped(angle * 180.0 / pi))
 
 
+def principal_axes(matrix: Array[f64, 2], sky_angle: bool) -> Ellipse:
+    """The stretch of the Jacobian `matrix` along its principal axes, as Photutils'
+    `pixel_to_sky_svd_scales` and `sky_to_pixel_svd_scales`: the largest and smallest singular
+    values as `width` and `height`, and the major axis's angle, degrees in [0, 360), east of
+    north when `sky_angle` and from x toward y otherwise. LAPACK and this closed form may pick
+    opposite signs for the axis, which turns the angle by 180 degrees: the same ellipse."""
+    s0, s1, u00, u10, _, _ = singular_values(matrix)
+    angle = atan2(u00, u10) if sky_angle else atan2(u10, u00)
+    return Ellipse(width=s0, height=s1, angle=_wrapped(angle * 180.0 / pi))
+
+
 def _wrapped(degrees: f64) -> f64:
     """An angle in degrees wrapped into 0 to 360, as AstroPy's `wrap_at(360 * u.deg)`."""
     turned = degrees % 360.0

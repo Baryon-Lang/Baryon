@@ -239,7 +239,11 @@ one shape, as in Photutils. A circle keeps its shape with its radius scaled by t
 scale; an ellipse or rectangle becomes the ellipse or rectangle that best matches its image; an
 annulus carries its outer shape and keeps the inner one in proportion. A position angle given
 in another frame than the system's, such as a Galactic angle through an ICRS system, is turned
-by the angle between the two frames' norths.
+by the angle between the two frames' norths. A circle or ring carried with `as_ellipse=True`,
+`circle.to_sky(wcs, as_ellipse=True)` or `sky_circle.to_pixel(wcs, as_ellipse=True)`, becomes
+instead its image under the Jacobian, an ellipse or elliptical ring whose axes are the
+Jacobian's stretches along its principal axes. The result's type is a union of the circle's and
+the ellipse's, as Photutils returns either; read it with `match`.
 
 ```python
 from astrobaryon import units as u
@@ -444,7 +448,7 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `SkyCircularAperture(positions, r=1.5 * u.arcsec)` with `positions` one `SkyCoord` holding many | `SkyCircularAperture(positions, 1.5 * u.arcsec)` with `positions` a `list[SkyCoord]`, or one `SkyCoord` | Baryon's `SkyCoord` holds one position; `aperture.positions` is always a list |
 | `sky.r`, `sky.a`, `sky.w` and the other sizes | The same, as a `Quantity` in arcseconds; `sky.theta` in degrees | Photutils keeps the unit given; convert with `.to(...)` |
 | `sky.to_pixel(wcs)`, `aperture.to_sky(wcs)` | The same, with an [`astrobaryon.wcs.WCS`](astrobaryon-wcs.md) | The positions within 1e-11 degrees or 1e-8 pixels, sizes within 1e-8 of themselves and angles within 1e-6 degrees of Photutils' (see Validation) |
-| `to_pixel(wcs, as_ellipse=True)`, `to_sky(wcs, as_ellipse=True)` | Not yet built | A circle becomes its image ellipse; row 4.7.6 |
+| `to_pixel(wcs, as_ellipse=True)`, `to_sky(wcs, as_ellipse=True)` on circles and rings | The same: a union of the circle's and the ellipse's type, read with `match` | `as_ellipse` is a keyword without a default; the angle of a nearly round image can differ, see Validation |
 | `aperture_photometry(data, sky_aperture, wcs=w)`, `AperturePhotometry(data, sky_aperture, wcs=w)` | The same | `wcs` is needed with a sky aperture: leaving it out is a compile error, where Photutils raises `ValueError` |
 | `aperture_photometry(data, aperture, wcs=w)` with a pixel aperture; `table["sky_center"]`, `phot.sky_center` | `table.sky_center`, `phot.sky_center` | A `list[SkyCoord]`, or `None` without `wcs` or a sky aperture |
 | `SkyPolygonAperture(positions, offsets)` | The same, `offsets` an `Array` times an angle unit | Offsets held in arcseconds |
@@ -555,12 +559,17 @@ systems within 1e-8 of each sum, flux and area (seen 3e-10), with the sky centre
 within 1e-11 degrees. `SkyPolygonAperture` in 20 systems, pentagons and notched squares with
 corners in either order, keeps Photutils' offsets and perimeter within 1e-9 arcseconds (seen
 2e-10), its corners on the sky within 1e-11 degrees, its pixels within 1e-8 (seen 4e-10) and
-its sums within 1e-8; `PolygonAperture.to_sky` agrees as closely.
+its sums within 1e-8; `PolygonAperture.to_sky` agrees as closely. With `as_ellipse=True`, circles
+and rings through all 40 systems keep their sizes within 1e-8 of Photutils' (seen 6e-10). The
+image of a circle is often round to within a millionth, where its angle means nothing: the
+Jacobian's last-bit differences turn it by up to a quarter of a degree. So the test checks how
+far the angle moves the ellipse's edge, within 1e-8 of the major axis (seen 3e-10), and the
+angle itself, within 1e-6 degrees, only for ellipses more than 1% from round. An angle 180
+degrees from Photutils' is the same ellipse.
 
 ## Not built yet
 
 - `PolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties.
 - `BoundingBox.from_float`.
 - `AperturePhotometry`'s `to_table`, a list of apertures and threads.
-- `as_ellipse=True` in `to_pixel` and `to_sky` (row 4.7.6).
 - `SkyPolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties.

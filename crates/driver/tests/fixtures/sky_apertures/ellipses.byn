@@ -1,0 +1,146 @@
+"""`photutils.aperture`'s `as_ellipse=True` against the 40 systems Photutils 3.1.1 measured in
+`ellipses.txt` (see `ellipses.py`): `to_sky` of a pixel circle and ring and `to_pixel` of a sky
+circle and ring, each an ellipse or elliptical ring. Prints what is out of bounds, then `done`.
+
+Sizes are within 1e-8 of themselves, as in `apertures.byn` (6e-10 seen). A circle's image is
+often round to within a millionth, where its angle means nothing: the last-bit differences of
+the Jacobian turn it by up to a quarter of a degree here. So the angle is checked by how far it
+moves the ellipse's edge, `(1 - b / a) sin(difference)`, within 1e-8 of the major axis (3e-10
+seen), and, for ellipses more than 1% from round, within 1e-6 degrees itself (5e-7 seen). An
+angle 180 degrees away is the same ellipse: LAPACK and Baryon's closed form may pick opposite
+signs for its axis."""
+
+import fits
+
+from math import pi, sin
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from photutils.aperture import CircularAnnulus, CircularAperture, EllipticalAnnulus
+from photutils.aperture import EllipticalAperture, SkyCircularAnnulus, SkyCircularAperture
+from photutils.aperture import SkyEllipticalAnnulus, SkyEllipticalAperture
+
+
+class Worst(Struct):
+    """The largest difference of each kind so far."""
+
+    sizes: f64  # sizes, relative
+    angles: f64  # angles of ellipses not within 1% of round, degrees, modulo 180
+    edges: f64  # how far the angle moves the edge, relative to the major axis
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    parts = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        out[k] = float(parts[k])
+    return out
+
+
+def _fold(worst: InOut[Worst], got: Array[f64, 1], want: Array[f64, 1]) -> None:
+    """Folds `a b theta a_in a_out b_in b_out theta` into `worst`."""
+    for k in range(8):
+        if k == 2 or k == 7:
+            major = want[0] if k == 2 else want[4]
+            minor = want[1] if k == 2 else want[6]
+            turn = abs(got[k] - want[k]) % 180.0
+            apart = min(turn, 180.0 - turn)
+            worst.edges = max(worst.edges, (1.0 - minor / major) * sin(apart * pi / 180.0))
+            if minor < 0.99 * major:
+                worst.angles = max(worst.angles, apart)
+        else:
+            worst.sizes = max(worst.sizes, abs(got[k] / want[k] - 1.0))
+
+
+def _place(w: WCS, lon: f64, lat: f64) -> Raises[SkyCoord, ValueError]:
+    """The sky position, in the system's frame."""
+    frame = w.pixel_to_world(0.0, 0.0).frame_name
+    if frame == "fk5":
+        return SkyCoord(lon=lon * u.deg, lat=lat * u.deg, frame=frame, equinox="J2000")
+    return SkyCoord(lon=lon * u.deg, lat=lat * u.deg, frame=frame)
+
+
+def _sky_ellipse(
+    got: InOut[Array[f64, 1]], sky: SkyCircularAperture | SkyEllipticalAperture,
+) -> None:
+    """Writes the sky ellipse's `a b theta`, arcseconds and degrees, into `got`."""
+    match sky:
+        case SkyEllipticalAperture() as sky_ellipse:
+            got[0] = sky_ellipse.a.value
+            got[1] = sky_ellipse.b.value
+            got[2] = sky_ellipse.theta.value
+        case SkyCircularAperture():
+            print("to_sky gave a circle")
+
+
+def _sky_ring(got: InOut[Array[f64, 1]], sky: SkyCircularAnnulus | SkyEllipticalAnnulus) -> None:
+    """Writes the sky ring's `a_in a_out b_in b_out theta` into `got`."""
+    match sky:
+        case SkyEllipticalAnnulus() as sky_ring:
+            got[3] = sky_ring.a_in.value
+            got[4] = sky_ring.a_out.value
+            got[5] = sky_ring.b_in.value
+            got[6] = sky_ring.b_out.value
+            got[7] = sky_ring.theta.value
+        case SkyCircularAnnulus():
+            print("to_sky gave a ring")
+
+
+def _pixel_ellipse(
+    back: InOut[Array[f64, 1]], pixels: CircularAperture | EllipticalAperture,
+) -> None:
+    """Writes the ellipse's `a b theta`, degrees, into `back`."""
+    match pixels:
+        case EllipticalAperture() as ellipse:
+            back[0] = ellipse.a
+            back[1] = ellipse.b
+            back[2] = ellipse.theta * 57.29577951308232
+        case CircularAperture():
+            print("to_pixel gave a circle")
+
+
+def _pixel_ring(back: InOut[Array[f64, 1]], ring: CircularAnnulus | EllipticalAnnulus) -> None:
+    """Writes the ring's `a_in a_out b_in b_out theta`, degrees, into `back`."""
+    match ring:
+        case EllipticalAnnulus() as oval:
+            back[3] = oval.a_in
+            back[4] = oval.a_out
+            back[5] = oval.b_in
+            back[6] = oval.b_out
+            back[7] = oval.theta * 57.29577951308232
+        case CircularAnnulus():
+            print("to_pixel gave a ring")
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    lines = open("ellipses.txt").read().split("\n")
+    worst = Worst(sizes=0.0, angles=0.0, edges=0.0)
+    for number in range(40):
+        w = WCS(fits.getheader("systems.fits", number))
+        given = _floats(lines[3 * number])
+        got: Array[f64, 1] = Array.zeros(8)
+        circle = CircularAperture((given[0], given[1]), given[4]).to_sky(w, as_ellipse=True)
+        _sky_ellipse(got, circle)
+        ring = CircularAnnulus((given[0], given[1]), given[5], given[6]).to_sky(
+            w, as_ellipse=True,
+        )
+        _sky_ring(got, ring)
+        _fold(worst, got, _floats(lines[3 * number + 1]))
+        place = _place(w, given[2], given[3])
+        back: Array[f64, 1] = Array.zeros(8)
+        pixels = SkyCircularAperture(place, given[4] * u.arcsec).to_pixel(w, as_ellipse=True)
+        _pixel_ellipse(back, pixels)
+        pixel_ring = SkyCircularAnnulus(
+            place, given[5] * u.arcsec, given[6] * u.arcsec,
+        ).to_pixel(w, as_ellipse=True)
+        _pixel_ring(back, pixel_ring)
+        _fold(worst, back, _floats(lines[3 * number + 2]))
+    if worst.sizes > 1e-8:
+        print(f"sizes differ by {worst.sizes} of themselves")
+    if worst.angles > 1e-6:
+        print(f"angles differ by {worst.angles} degrees")
+    if worst.edges > 1e-8:
+        print(f"edges move by {worst.edges} of the major axis")
+    print("done")
