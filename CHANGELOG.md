@@ -14,6 +14,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 - Added: a property of an embedded struct is read through the outer struct, `outer.double` for
   `outer.inner.double`, as its fields and methods are (roadmap 1.7.37, card 202).
+- Added: `photutils.aperture`'s six sky apertures from Photutils, `SkyCircularAperture`,
+  `SkyCircularAnnulus`, `SkyEllipticalAperture`, `SkyEllipticalAnnulus`,
+  `SkyRectangularAperture` and `SkyRectangularAnnulus`, placed at `SkyCoord` positions and
+  sized in angles, with `to_pixel(wcs)`, and `to_sky(wcs)` on the six pixel shapes, through an
+  `astrobaryon.wcs.WCS`, within 1e-11 degrees, 1e-8 pixels, 1e-8 of each size and 1e-6 degrees
+  of each angle of Photutils 3.1.1 (roadmap 4.7.6).
 - Added: `astrobaryon.wcs`, celestial world coordinate systems: `WCS` from a FITS header's cards
   or filled in by hand, the TAN, SIN, ARC, ZEA, STG, CAR, CEA, MER and AIT projections,
   `pixel_to_world_values` and `world_to_pixel_values` on numbers and arrays, and

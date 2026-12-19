@@ -4,7 +4,8 @@
 positions of sources. It is Photutils-Baryon's port of Photutils 3.1.1's module of the same name
 (roadmap 4.7.4). So far it has circular, elliptical and rectangular apertures and annuli,
 polygon apertures, their masks and bounding boxes, `aperture_photometry`, and
-`AperturePhotometry` with its quality flags, and `plot` to draw them over an image.
+`AperturePhotometry` with its quality flags, `plot` to draw them over an image, and sky
+apertures, placed on the sky and carried to pixels through a world coordinate system.
 [`ApertureStats`](photutils-aperture-stats.md), the statistics of each aperture's pixels, has a
 page of its own. Every name and argument is Photutils'.
 
@@ -218,6 +219,64 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("apertures.png")
 ```
 
+## Sky apertures
+
+A sky aperture is placed at positions on the sky, [`SkyCoord`](sky-coordinates.md)s,
+and sized in angles: `SkyCircularAperture(positions, r)`, `SkyCircularAnnulus(positions, r_in,
+r_out)`, `SkyEllipticalAperture(positions, a, b, theta=0.0 * u.deg)`,
+`SkyEllipticalAnnulus(positions, a_in, a_out, b_out, b_in=None, theta=0.0 * u.deg)`,
+`SkyRectangularAperture(positions, w, h, theta=0.0 * u.deg)` and
+`SkyRectangularAnnulus(positions, w_in, w_out, h_out, h_in=None, theta=0.0 * u.deg)`.
+`positions` is one `SkyCoord` or a list of them. Sizes are angles, held in arcseconds, and
+`theta` is a position angle, east of north, held in degrees.
+
+`sky.to_pixel(wcs)` carries a sky aperture into an image through a
+[world coordinate system](astrobaryon-wcs.md), and `aperture.to_sky(wcs)` carries any of the
+six pixel shapes back. The positions go through the system one by one, distortion included,
+from the system's frame or into it. The size and angle go through the system's Jacobian, its
+local stretch and turn, at the first position only, so every position of one aperture shares
+one shape, as in Photutils. A circle keeps its shape with its radius scaled by the mean pixel
+scale; an ellipse or rectangle becomes the ellipse or rectangle that best matches its image; an
+annulus carries its outer shape and keeps the inner one in proportion. A position angle given
+in another frame than the system's, such as a Galactic angle through an ICRS system, is turned
+by the angle between the two frames' norths.
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from photutils.aperture import CircularAperture, SkyEllipticalAperture
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([512.5, 512.5])
+    w.wcs.crval = Array([150.1163, 2.2055])
+    w.wcs.cdelt = Array([-0.0002, 0.0002])
+    star = SkyCoord(ra=150.12 * u.deg, dec=2.21 * u.deg)
+    sky = SkyEllipticalAperture(star, 3.0 * u.arcsec, 1.5 * u.arcsec, theta=30.0 * u.deg)
+    pixels = sky.to_pixel(w)
+    x = pixels.positions[0, 0]
+    y = pixels.positions[0, 1]
+    print(f"({x:.3f}, {y:.3f}) a {pixels.a:.4f} b {pixels.b:.4f} theta {pixels.theta:.6f}")
+    back = CircularAperture((x, y), 5.0).to_sky(w)
+    print(f"r {back.r.value:.4f} arcsec, RA {back.positions[0].ra.degree:.6f}")
+```
+
+It prints what Photutils prints for the same system:
+
+```text
+(493.014, 534.000) a 4.1667 b 2.0833 theta 2.094393
+r 3.6000 arcsec, RA 150.120000
+```
+
+With 0.72 arcseconds a pixel, the 3 by 1.5 arcsecond ellipse is 4.17 by 2.08 pixels, and its
+position angle of 30 degrees east of north is 120 degrees from the pixel `x` axis, as east is
+to the left. A sky size that is not above zero, or an outer size not above its inner one,
+raises Photutils' `ValueError`; so does a position the system cannot place, such as one on the
+far side of a `SIN` projection, and a pixel outside the projection.
+
 ## `aperture_photometry`
 
 `aperture_photometry(data, apertures, error=None, mask=None, method="exact", subpixels=5)`
@@ -367,7 +426,11 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `table["aperture_sum"]` | `table.aperture_sum` | A struct of arrays, not a `QTable`; no metadata |
 | `table["aperture_sum_err"]` | `table.aperture_sum_err` | `None` without `error`, where Photutils leaves the column out |
 | A list of apertures, `aperture_photometry(data, [a1, a2])` | One call per aperture | Columns `aperture_sum_0`, ... are not made yet |
-| `wcs=`, sky apertures, `NDData` input, `Quantity` data | Not yet built | They wait for rows 3.32.1 (WCS) and 4.7.6 (sky apertures) |
+| `SkyCircularAperture(positions, r=1.5 * u.arcsec)` with `positions` one `SkyCoord` holding many | `SkyCircularAperture(positions, 1.5 * u.arcsec)` with `positions` a `list[SkyCoord]`, or one `SkyCoord` | Baryon's `SkyCoord` holds one position; `aperture.positions` is always a list |
+| `sky.r`, `sky.a`, `sky.w` and the other sizes | The same, as a `Quantity` in arcseconds; `sky.theta` in degrees | Photutils keeps the unit given; convert with `.to(...)` |
+| `sky.to_pixel(wcs)`, `aperture.to_sky(wcs)` | The same, with an [`astrobaryon.wcs.WCS`](astrobaryon-wcs.md) | The positions within 1e-11 degrees or 1e-8 pixels, sizes within 1e-8 of themselves and angles within 1e-6 degrees of Photutils' (see Validation) |
+| `to_pixel(wcs, as_ellipse=True)`, `to_sky(wcs, as_ellipse=True)` | Not yet built | A circle becomes its image ellipse; row 4.7.6 |
+| `SkyPolygonAperture`, `wcs=` in `aperture_photometry` and `ApertureStats`, `NDData` input, `Quantity` data | Not yet built | Row 4.7.6 builds the sky ones next |
 | `aperture.to_mask()` for one position | `aperture.to_mask().pop()` | Baryon always gives a list, one mask per position |
 | `aperture.bbox` for one position | `aperture.bbox[0]` | A list, as for masks |
 | `BoundingBox.from_float(xmin, xmax, ymin, ymax)` | Not yet built | Baryon has no class methods yet |
@@ -455,8 +518,23 @@ can round a last bit differently, so the tests allow 1e-14 of the value, or of 1
 smaller. The tests also check Photutils' thirty-three error messages and what `BoundingBox` and
 `ApertureMask` print for a mask that runs off the image.
 
+`crates/driver/tests/build/sky_apertures.rs` checks the sky apertures against 40 random
+systems that `tests/fixtures/sky_apertures/record.py` recorded with Photutils 3.1.1: `TAN` with
+a sheared matrix, `SIN` in FK5, Galactic `TAN`, `ZEA` with unequal pixel sides and a turn, and
+`TAN` with a SIP distortion. At three positions in each, `to_sky` of all six pixel shapes and
+`to_pixel` of all six sky shapes, from ICRS positions in half the systems and Galactic ones in
+the other half, agree within 1e-11 degrees on the sky (seen 4e-14), 1e-8 pixels (seen 6e-10,
+from the SIP iteration), 1e-8 of each size (seen 6e-10) and 1e-6 degrees of each angle (seen
+3e-7). They are not bit-exact because [`astrobaryon.wcs`](astrobaryon-wcs.md) is written from
+the FITS papers rather than from wcslib, and Photutils finds sizes and angles from differences
+over a pixel or an arcsecond, about 1e-4 degrees, which magnify the systems' last-bit
+differences ten thousand times; angles of near-round shapes magnify them most. The tests also
+check Photutils' eleven sky aperture error messages.
+
 ## Not built yet
 
 - `PolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties.
 - `BoundingBox.from_float`.
 - `AperturePhotometry`'s `to_table`, a list of apertures and threads.
+- `as_ellipse=True` in `to_pixel` and `to_sky`, `SkyPolygonAperture`, and `wcs=` with sky
+  apertures in `aperture_photometry` and `ApertureStats` (row 4.7.6).

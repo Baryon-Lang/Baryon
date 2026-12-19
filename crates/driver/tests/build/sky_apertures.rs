@@ -1,0 +1,66 @@
+//! Photutils' sky apertures in `photutils.aperture` (roadmap 4.7.6) against the systems
+//! Photutils 3.1.1 recorded in `tests/fixtures/sky_apertures/`, its error messages and the
+//! reference page's example. The positions go through `astrobaryon.wcs`, which is written from
+//! the FITS WCS papers rather than from wcslib, so values agree within the bounds the fixture
+//! names, not to the bit.
+
+use super::examples::prints;
+use super::{baryon_build, package, stderr};
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::process::Command;
+
+/// Builds and runs the fixture program `program` in a package with the fixture files `files`,
+/// and returns what it prints.
+fn fixture_output(name: &str, program: &str, files: &[&str]) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sky_apertures");
+    for file in files {
+        fs::copy(fixtures.join(file), directory.join(file))?;
+    }
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
+/// 40 random systems, five kinds of projection, frame and distortion, carry the six pixel
+/// apertures to the sky and the six sky apertures, from ICRS and Galactic positions, to pixels
+/// as Photutils does: positions within 1e-11 degrees or 1e-8 pixels, sizes within 1e-8 of
+/// themselves and angles within 1e-6 degrees.
+#[test]
+fn sky_apertures_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_apertures/apertures.byn");
+    let files = ["apertures.txt", "systems.fits"];
+    let printed = fixture_output("photutils-sky-apertures", program, &files)?;
+    assert_eq!(printed, "done\n");
+    Ok(())
+}
+
+/// Sizes that are not above zero or not ordered, a position a `SIN` projection cannot place
+/// and a pixel outside it raise Photutils' `ValueError`s, word for word.
+#[test]
+fn bad_sky_apertures_raise_photutils_errors() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_apertures/errors.byn");
+    let printed = fixture_output("photutils-sky-aperture-errors", program, &["systems.fits"])?;
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/sky_apertures/errors.txt")
+    );
+    Ok(())
+}
+
+/// The reference page's sky aperture example runs and prints what the page shows, which is
+/// what Photutils prints for the same system.
+#[test]
+fn the_reference_s_sky_aperture_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-aperture.md");
+    let section = page.split("## Sky apertures\n").nth(1).unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-sky-aperture-page", program, shown)
+}

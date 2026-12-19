@@ -28,6 +28,12 @@ from photutils_shapes import CircularAnnulus as CircularAnnulus
 from photutils_shapes import CircularAperture as CircularAperture
 from photutils_shapes import EllipticalAnnulus as EllipticalAnnulus
 from photutils_shapes import EllipticalAperture as EllipticalAperture
+from photutils_skyapertures import SkyCircularAnnulus as SkyCircularAnnulus
+from photutils_skyapertures import SkyCircularAperture as SkyCircularAperture
+from photutils_skyapertures import SkyEllipticalAnnulus as SkyEllipticalAnnulus
+from photutils_skyapertures import SkyEllipticalAperture as SkyEllipticalAperture
+from photutils_skyapertures import SkyRectangularAnnulus as SkyRectangularAnnulus
+from photutils_skyapertures import SkyRectangularAperture as SkyRectangularAperture
 
 
 class PhotometryTable(Struct):

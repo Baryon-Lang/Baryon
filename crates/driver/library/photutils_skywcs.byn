@@ -1,0 +1,276 @@
+"""Photutils-Baryon's local WCS geometry (roadmap 4.7.6): the Jacobian of a world coordinate
+system at a pixel, in arcseconds per pixel along east and north, and the sizes and angles of
+shapes carried through it, as Photutils 3.1.1's `photutils/utils/_wcs_helpers.py` finds them
+for its sky apertures. Internal to `photutils.aperture`.
+
+The Jacobian comes from the sky positions of the four pixels half a pixel either side of the
+centre, so it follows the projection and the distortion at that pixel, not only `CD`. A shape is
+carried through it as the image of its two half-axes, and the result's axes and angle come from
+the singular values of that 2 by 2 image. The singular value decomposition here is closed-form,
+where NumPy calls LAPACK, so sizes and angles agree with Photutils within a few rounding errors.
+"""
+
+from math import asin, atan2, cos, isfinite, pi, sin, sqrt
+
+from coordinates_angles import angle_to
+from coordinates_dated_paths import held_degrees
+from coordinates_frames import equinox_parts
+from coordinates_sky import SkyCoord
+from coordinates_sky_parts import held_latitude, held_longitude, unit_name
+
+from astrobaryon_wcs_sky import CelestialFrame, celestial_frame, framed_degrees, sky_position
+from astrobaryon_wcs_wcs import WCS
+
+ARCSEC_PER_RADIAN: Final = 206264.80624709636  # `3600.0 * np.degrees(1)`
+ARCSEC_IN_RADIANS: Final = 4.84813681109536e-06  # one arcsecond, as AstroPy converts it
+RADIANS_TO_DEGREES: Final = 57.29577951308232  # AstroPy's factor from radians to degrees
+DEGREES_TO_RADIANS: Final = 0.017453292519943295  # `np.deg2rad`'s factor, pi / 180
+
+
+class Ellipse(Struct):
+    """A shape's image through the Jacobian: its full width and height along its own axes
+    and the angle of its width axis, degrees in 0 to 360."""
+
+    width: f64  # the full extent along the width axis
+    height: f64  # the full extent along the height axis
+    angle: f64  # the width axis's angle, degrees, wrapped into 0 to 360
+
+
+def pixel_to_sky_jacobian(wcs: WCS, x: f64, y: f64) -> Raises[Array[f64, 2], ValueError]:
+    """The Jacobian at the 0-based pixel `(x, y)`, arcseconds of east and north per pixel of
+    x and y, as Photutils' `compute_pixel_to_sky_jacobians` finds it. Raises Photutils'
+    `ValueError` where the system is not defined there."""
+    xs = Array([x, x - 0.5, x + 0.5, x, x])
+    ys = Array([y, y, y, y - 0.5, y + 0.5])
+    first, second = wcs.pixel_to_world_values(xs, ys)
+    lon: Array[f64, 1] = Array.zeros(5)
+    lat: Array[f64, 1] = Array.zeros(5)
+    swapped = _latitude_first(wcs)
+    for k in range(5):
+        lon[k] = (second[k] if swapped else first[k]) * DEGREES_TO_RADIANS
+        lat[k] = (first[k] if swapped else second[k]) * DEGREES_TO_RADIANS
+    east = (-sin(lon[0]), cos(lon[0]), 0.0)
+    north = (-sin(lat[0]) * cos(lon[0]), -sin(lat[0]) * sin(lon[0]), cos(lat[0]))
+    jacobian: Array[f64, 2] = Array.zeros((2, 2))
+    for column in range(2):
+        low = 1 + 2 * column
+        high = low + 1
+        step = (
+            cos(lat[high]) * cos(lon[high]) - cos(lat[low]) * cos(lon[low]),
+            cos(lat[high]) * sin(lon[high]) - cos(lat[low]) * sin(lon[low]),
+            sin(lat[high]) - sin(lat[low]),
+        )
+        along_east = step[0] * east[0] + step[1] * east[1] + step[2] * east[2]
+        along_north = step[0] * north[0] + step[1] * north[1] + step[2] * north[2]
+        jacobian[0, column] = along_east * ARCSEC_PER_RADIAN
+        jacobian[1, column] = along_north * ARCSEC_PER_RADIAN
+    _defined(jacobian, x, y)
+    return jacobian
+
+
+def _latitude_first(wcs: WCS) -> bool:
+    """Whether the system's first world axis is its latitude."""
+    kind = wcs.wcs.ctype[0].copy()
+    return kind.startswith("DEC-") or kind[1:4] == "LAT"
+
+
+def _defined(jacobian: Array[f64, 2], x: f64, y: f64) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` when an entry of `jacobian` is not finite."""
+    for row in range(2):
+        for column in range(2):
+            if not isfinite(jacobian[row, column]):
+                raise ValueError(
+                    f"The WCS is undefined at pixel position ({x}, {y}), e.g., outside the "
+                    + "valid region of the projection"
+                )
+
+
+def mean_scale(jacobian: Array[f64, 2]) -> f64:
+    """The geometric mean of `jacobian`'s singular values, the square root of its absolute
+    determinant."""
+    det = jacobian[0, 0] * jacobian[1, 1] - jacobian[0, 1] * jacobian[1, 0]
+    return sqrt(abs(det))
+
+
+def sky_to_pixel_jacobian(
+    wcs: WCS, x: f64, y: f64, coordinate: SkyCoord,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The inverse Jacobian at the pixel `(x, y)` of the sky position `coordinate`, pixels per
+    arcsecond, as Photutils' `_sky_to_pixel_jacobian`. Raises its `ValueError` for a position
+    with no pixel or a singular Jacobian."""
+    if not (isfinite(x) and isfinite(y)):
+        lon = held_longitude(coordinate.position).degree
+        lat = held_latitude(coordinate.position).degree
+        raise ValueError(
+            f"The sky coordinate ({lon:g} {lat:g} {coordinate.frame_name}) has no pixel "
+            + "position under the WCS, e.g., it lies outside the valid region of the projection"
+        )
+    forward = pixel_to_sky_jacobian(wcs, x, y)
+    det = forward[0, 0] * forward[1, 1] - forward[0, 1] * forward[1, 0]
+    if det == 0.0:
+        raise ValueError(f"The WCS Jacobian is singular at pixel position ({x}, {y})")
+    inverse: Array[f64, 2] = Array.zeros((2, 2))
+    inverse[0, 0] = forward[1, 1] / det
+    inverse[0, 1] = -forward[0, 1] / det
+    inverse[1, 0] = -forward[1, 0] / det
+    inverse[1, 1] = forward[0, 0] / det
+    return inverse
+
+
+def singular_values(matrix: Array[f64, 2]) -> tuple[f64, f64, f64, f64, f64, f64]:
+    """The singular values of the 2 by 2 `matrix`, largest first, and its left singular
+    vectors, `(s0, s1, u00, u10, u01, u11)`: column `k` of `U` is `(u0k, u1k)`. Closed-form:
+    the right singular vectors diagonalize `matrix^T matrix`, whose angle has a closed form, and
+    `U`'s columns are `matrix` times them over the singular values."""
+    a = matrix[0, 0]
+    b = matrix[0, 1]
+    c = matrix[1, 0]
+    d = matrix[1, 1]
+    e = (a + d) / 2.0
+    f = (a - d) / 2.0
+    g = (c + b) / 2.0
+    h = (c - b) / 2.0
+    q = sqrt(e * e + h * h)
+    r = sqrt(f * f + g * g)
+    s0 = q + r
+    s1 = abs(q - r)
+    turn1 = atan2(g, f)
+    turn2 = atan2(h, e)
+    left = (turn2 + turn1) / 2.0
+    first = (cos(left), sin(left))
+    second = (-sin(left), cos(left))
+    return (s0, s1, first[0], first[1], second[0], second[1])
+
+
+def ellipse_of(matrix: Array[f64, 2], sky_angle: bool, circular: bool) -> Ellipse:
+    """The ellipse whose half-axes are `matrix`'s columns' image, as Photutils'
+    `_svd_ellipse_from_composite`: the width follows the singular vector nearer the first
+    column, the angle is that vector's, measured east of north when `sky_angle` and from x
+    toward y otherwise, and for a `circular` input the first column's own direction."""
+    s0, s1, u00, u10, u01, u11 = singular_values(matrix)
+    w0 = matrix[0, 0]
+    w1 = matrix[1, 0]
+    dot_major = abs(u00 * w0 + u10 * w1)
+    dot_minor = abs(u01 * w0 + u11 * w1)
+    major_is_width = dot_major > dot_minor
+    width = 2.0 * (s0 if major_is_width else s1)
+    height = 2.0 * (s1 if major_is_width else s0)
+    c0 = u00 if major_is_width else u01
+    c1 = u10 if major_is_width else u11
+    if c0 * w0 + c1 * w1 < 0.0:
+        c0 = -c0
+        c1 = -c1
+    norm = sqrt(w0 * w0 + w1 * w1)
+    if circular and norm > 0.0:
+        c0 = w0 / norm
+        c1 = w1 / norm
+    angle = atan2(c0, c1) if sky_angle else atan2(c1, c0)
+    return Ellipse(width=width, height=height, angle=_wrapped(angle * 180.0 / pi))
+
+
+def _wrapped(degrees: f64) -> f64:
+    """An angle in degrees wrapped into 0 to 360, as AstroPy's `wrap_at(360 * u.deg)`."""
+    turned = degrees % 360.0
+    if turned < 0.0:
+        turned += 360.0
+    return turned
+
+
+def close(a: f64, b: f64) -> bool:
+    """NumPy's `isclose(a, b)`: within 1e-8 plus 1e-5 of `b`."""
+    return abs(a - b) <= 1.0e-8 + 1.0e-5 * abs(b)
+
+
+def pixel_shape_to_sky(
+    wcs: WCS, x: f64, y: f64, width: f64, height: f64, theta: f64,
+) -> Raises[Ellipse, ValueError]:
+    """A pixel shape of full `width` and `height` turned `theta` radians, at the pixel
+    `(x, y)`, carried to the sky: arcseconds and a position angle east of north, as Photutils'
+    `pixel_shape_to_sky_svd`."""
+    forward = pixel_to_sky_jacobian(wcs, x, y)
+    half: Array[f64, 2] = Array.zeros((2, 2))
+    half[0, 0] = 0.5 * width * cos(theta)
+    half[0, 1] = -(0.5 * height) * sin(theta)
+    half[1, 0] = 0.5 * width * sin(theta)
+    half[1, 1] = 0.5 * height * cos(theta)
+    return ellipse_of(_product(forward, half), True, close(width, height))
+
+
+def sky_shape_to_pixel(
+    wcs: WCS, x: f64, y: f64, coordinate: SkyCoord, width: f64, height: f64, theta: f64,
+) -> Raises[Ellipse, ValueError]:
+    """A sky shape of full `width` and `height` arcseconds at position angle `theta` radians,
+    at `coordinate`, whose pixel is `(x, y)`, carried to pixels, as Photutils'
+    `sky_shape_to_pixel_svd`."""
+    inverse = sky_to_pixel_jacobian(wcs, x, y, coordinate)
+    angle = theta + frame_rotation(wcs, coordinate)
+    half: Array[f64, 2] = Array.zeros((2, 2))
+    half[0, 0] = 0.5 * width * sin(angle)
+    half[0, 1] = 0.5 * height * cos(angle)
+    half[1, 0] = 0.5 * width * cos(angle)
+    half[1, 1] = -(0.5 * height) * sin(angle)
+    return ellipse_of(_product(inverse, half), False, close(width, height))
+
+
+def _product(left: Array[f64, 2], right: Array[f64, 2]) -> Array[f64, 2]:
+    """The product of two 2 by 2 matrices."""
+    out: Array[f64, 2] = Array.zeros((2, 2))
+    for i in range(2):
+        for j in range(2):
+            out[i, j] = left[i, 0] * right[0, j] + left[i, 1] * right[1, j]
+    return out
+
+
+def frame_rotation(wcs: WCS, coordinate: SkyCoord) -> Raises[f64, ValueError]:
+    """The angle, radians, from north in `coordinate`'s frame to north in the system's, at
+    `coordinate`, as Photutils' `_frame_rotation`: 0 in the same frame. North is the point one
+    arcsecond north of `coordinate`, AstroPy's `directional_offset_by(0, 1 arcsec)`."""
+    frame = celestial_frame(wcs.wcs)
+    if _same_frame(frame, coordinate):
+        return 0.0
+    unit = unit_name(coordinate.position.unit_code)
+    lon = angle_to(coordinate.position.lon, unit, "rad")
+    lat = angle_to(coordinate.position.lat, unit, "rad")
+    north_lon, north_lat = offset_north(lon, lat)
+    north = coordinate
+    north.position = held_degrees(north_lon, north_lat, None)
+    centre_lon, centre_lat = framed_degrees(frame, coordinate)
+    centre = sky_position(frame, centre_lon, centre_lat)
+    moved_lon, moved_lat = framed_degrees(frame, north)
+    moved = sky_position(frame, moved_lon, moved_lat)
+    turn = centre.position_angle(moved)
+    return angle_to(turn.value, turn.unit, "rad")
+
+
+def _same_frame(frame: CelestialFrame, coordinate: SkyCoord) -> Raises[bool, ValueError]:
+    """Whether `coordinate` is in `frame`, at its equinox for FK5."""
+    if coordinate.frame_name != frame.name:
+        return False
+    if frame.name != "fk5":
+        return True
+    first, second = equinox_parts(_equinox_text(frame.equinox))
+    return first == coordinate.equinox1 and second == coordinate.equinox2
+
+
+def _equinox_text(equinox: str | None) -> str:
+    """The frame's equinox as text, J2000 when the WCS names none."""
+    if equinox is not None:
+        return equinox.copy()
+    return "J2000"
+
+
+def offset_north(lon: f64, lat: f64) -> tuple[f64, f64]:
+    """The longitude and latitude, degrees, one arcsecond north of `(lon, lat)` radians, as
+    AstroPy's `offset_by` finds them, the pole included."""
+    cos_a = cos(ARCSEC_IN_RADIANS)
+    sin_a = sin(ARCSEC_IN_RADIANS)
+    cos_c = sin(lat)
+    sin_c = cos(lat)
+    cos_b = cos_c * cos_a + sin_c * sin_a * 1.0
+    turn = atan2(0.0, cos_a - cos_b * cos_c)
+    if sin_c < 1.0e-12:
+        turn = (90.0 + cos_c * 90.0) * DEGREES_TO_RADIANS
+    out_lon = (lon + turn) % (2.0 * pi)
+    if out_lon < 0.0:
+        out_lon += 2.0 * pi
+    return (out_lon * RADIANS_TO_DEGREES, asin(cos_b) * RADIANS_TO_DEGREES)
