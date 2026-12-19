@@ -38,8 +38,18 @@ class Ellipse(Struct):
 
 def pixel_to_sky_jacobian(wcs: WCS, x: f64, y: f64) -> Raises[Array[f64, 2], ValueError]:
     """The Jacobian at the 0-based pixel `(x, y)`, arcseconds of east and north per pixel of
-    x and y, as Photutils' `compute_pixel_to_sky_jacobians` finds it. Raises Photutils'
-    `ValueError` where the system is not defined there."""
+    x and y, as `forward_jacobian`. Raises Photutils' `ValueError` where the system is not
+    defined there."""
+    jacobian = forward_jacobian(wcs, x, y)
+    _defined(jacobian, x, y)
+    return jacobian
+
+
+def forward_jacobian(wcs: WCS, x: f64, y: f64) -> Raises[Array[f64, 2], ValueError]:
+    """The Jacobian at the 0-based pixel `(x, y)`, arcseconds of east and north per pixel of
+    x and y, as Photutils' `compute_pixel_to_sky_jacobians` finds it: the chords between the
+    positions half a pixel either side, projected on the local east and north. NaN where the
+    system is not defined."""
     xs = Array([x, x - 0.5, x + 0.5, x, x])
     ys = Array([y, y, y, y - 0.5, y + 0.5])
     first, second = wcs.pixel_to_world_values(xs, ys)
@@ -64,7 +74,6 @@ def pixel_to_sky_jacobian(wcs: WCS, x: f64, y: f64) -> Raises[Array[f64, 2], Val
         along_north = step[0] * north[0] + step[1] * north[1] + step[2] * north[2]
         jacobian[0, column] = along_east * ARCSEC_PER_RADIAN
         jacobian[1, column] = along_north * ARCSEC_PER_RADIAN
-    _defined(jacobian, x, y)
     return jacobian
 
 

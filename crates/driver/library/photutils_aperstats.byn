@@ -13,6 +13,10 @@ is in `THIRD-PARTY-NOTICES.md`.
 
 from math import log, nan, pi, sqrt
 
+from coordinates_sky import SkyCoord
+
+from astrobaryon_wcs_wcs import WCS
+
 from astrobaryon_stats_clip import SigmaClip
 from photutils_apshape import Measured, column, ellipse_coefficient, int_column, matrix_entry
 from photutils_apshape import measure, square_roots
@@ -22,6 +26,12 @@ from photutils_results import flag_names
 from photutils_shapes import (
     CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture,
 )
+from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
+from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
+from photutils_skyapertures import SkyRectangularAnnulus, SkyRectangularAperture
+from photutils_skyplaced import placed
+from photutils_skystats import SkyStats, sky_centroid, sky_centroid_icrs, sky_orientation
+from photutils_skystats import sky_stats
 
 
 class ApertureStats(Struct):
@@ -47,22 +57,24 @@ class ApertureStats(Struct):
     ddof: int  # the delta degrees of freedom of `var` and `std`
     positions: Array[f64, 2]  # the apertures' positions, one row `(x, y)` each
     measured: Measured  # everything measured; read it through the properties
+    sky: SkyStats | None  # the sky centroids and orientations, given `wcs`
 
     def __init__(
         self, data: Array[f64, 2], aperture: CircularAperture,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside each aperture of `aperture`. `error` is each pixel's
         1-sigma error, `mask` marks pixels to leave out, `sigma_clip` clips each aperture's
         values before measuring, `sum_method` and `subpixels` weight the pixels of the sums as
         in `aperture_photometry`, `ddof` is the delta degrees of freedom of `var` and `std`, and
         `local_bkg` is a background per pixel to subtract, one value for every aperture or one
-        per aperture. Raises `ValueError` with Photutils' messages for an `error` or `mask`
-        whose shape is not `data`'s, an unknown `sum_method`, `subpixels` below 1 with
-        `"subpixel"`, a negative `ddof`, or a `local_bkg` of another length or not finite.
+        per aperture. `wcs`, a world coordinate system, gives the sky properties. Raises
+        `ValueError` with Photutils' messages for an `error` or `mask` whose shape is not
+        `data`'s, an unknown `sum_method`, `subpixels` below 1 with `"subpixel"`, a negative
+        `ddof`, or a `local_bkg` of another length or not finite.
         Cost: each aperture's bounding box four times and one sort of its values."""
         self.sum_method = sum_method.copy()
         self.subpixels = subpixels
@@ -72,13 +84,14 @@ class ApertureStats(Struct):
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.sky = sky_stats(wcs, _centroid(self.measured), self.measured.shapes.covariance)
 
     def __init__(
         self, data: Array[f64, 2], aperture: CircularAnnulus,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside circular rings, otherwise as for circles."""
         self.sum_method = sum_method.copy()
@@ -89,13 +102,14 @@ class ApertureStats(Struct):
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.sky = sky_stats(wcs, _centroid(self.measured), self.measured.shapes.covariance)
 
     def __init__(
         self, data: Array[f64, 2], aperture: EllipticalAperture,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside ellipses, otherwise as for circles."""
         self.sum_method = sum_method.copy()
@@ -106,13 +120,14 @@ class ApertureStats(Struct):
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.sky = sky_stats(wcs, _centroid(self.measured), self.measured.shapes.covariance)
 
     def __init__(
         self, data: Array[f64, 2], aperture: EllipticalAnnulus,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside elliptical rings, otherwise as for circles."""
         self.sum_method = sum_method.copy()
@@ -123,13 +138,14 @@ class ApertureStats(Struct):
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.sky = sky_stats(wcs, _centroid(self.measured), self.measured.shapes.covariance)
 
     def __init__(
         self, data: Array[f64, 2], aperture: RectangularAperture,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside rectangles, otherwise as for circles."""
         self.sum_method = sum_method.copy()
@@ -140,13 +156,14 @@ class ApertureStats(Struct):
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.sky = sky_stats(wcs, _centroid(self.measured), self.measured.shapes.covariance)
 
     def __init__(
         self, data: Array[f64, 2], aperture: RectangularAnnulus,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside rectangular rings, otherwise as for circles."""
         self.sum_method = sum_method.copy()
@@ -157,13 +174,14 @@ class ApertureStats(Struct):
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.sky = sky_stats(wcs, _centroid(self.measured), self.measured.shapes.covariance)
 
     def __init__(
         self, data: Array[f64, 2], aperture: PolygonAperture,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside polygons, otherwise as for circles."""
         self.sum_method = sum_method.copy()
@@ -174,6 +192,30 @@ class ApertureStats(Struct):
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.sky = sky_stats(wcs, _centroid(self.measured), self.measured.shapes.covariance)
+
+    def __init__(
+        self, data: Array[f64, 2],
+        aperture: SkyCircularAperture | SkyCircularAnnulus | SkyEllipticalAperture
+        | SkyEllipticalAnnulus | SkyRectangularAperture | SkyRectangularAnnulus,
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        sigma_clip: SigmaClip | None = None,
+        sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
+        local_bkg: Array[f64, 1] | None = None, *, wcs: WCS,
+    ) -> Raises[None, ValueError]:
+        """Measures `data` inside sky apertures carried to pixels through `wcs` by their
+        `to_pixel`, otherwise as for their pixel shapes. `wcs` is needed, where Photutils
+        raises `ValueError` without one."""
+        found = placed(aperture, wcs)
+        self.sum_method = sum_method.copy()
+        self.subpixels = subpixels
+        self.ddof = ddof
+        self.positions = found.positions.copy()
+        self.measured = measure(
+            data, found.positions, found.shape, error, mask, sigma_clip, sum_method,
+            subpixels, ddof, local_bkg,
+        )
+        self.sky = sky_stats(wcs, _centroid(self.measured), self.measured.shapes.covariance)
 
     @property
     def n_positions(self) -> int:
@@ -330,11 +372,7 @@ class ApertureStats(Struct):
     @property
     def centroid(self) -> Array[f64, 2]:
         """The centroid `(x, y)` of the values, in the image's pixels."""
-        out = self.cutout_centroid
-        for k in range(self.n_positions):
-            out[k, 0] = out[k, 0] + float(max(self.measured.bounds[k, 0], 0))
-            out[k, 1] = out[k, 1] + float(max(self.measured.bounds[k, 2], 0))
-        return out
+        return _centroid(self.measured)
 
     @property
     def x_centroid(self) -> Array[f64, 1]:
@@ -345,6 +383,16 @@ class ApertureStats(Struct):
     def y_centroid(self) -> Array[f64, 1]:
         """The centroid's `y`, in the image's pixels."""
         return column(self.centroid, 1)
+
+    @property
+    def sky_centroid(self) -> list[SkyCoord] | None:
+        """The centroid's position on the sky, in the frame of `wcs`; `None` without it."""
+        return sky_centroid(self.sky)
+
+    @property
+    def sky_centroid_icrs(self) -> list[SkyCoord] | None:
+        """The centroid's position on the sky in ICRS; `None` without `wcs`."""
+        return sky_centroid_icrs(self.sky)
 
     @property
     def moments_central(self) -> Array[f64, 3]:
@@ -405,6 +453,13 @@ class ApertureStats(Struct):
         """The angle of the major axis from the `x` axis, counterclockwise, degrees in
         (-90, 90]."""
         return self.measured.shapes.orientation.copy()
+
+    @property
+    def sky_orientation(self) -> Array[f64, 1] | None:
+        """The position angle of the major axis on the sky, degrees from north toward east,
+        -90 to 90, from the covariance carried by `wcs`'s Jacobian at the centroid; `None`
+        without `wcs`."""
+        return sky_orientation(self.sky)
 
     @property
     def eccentricity(self) -> Array[f64, 1]:
@@ -484,3 +539,18 @@ class ApertureStats(Struct):
         """The last row of each aperture's bounding box."""
         return int_column(self.measured.bounds, 3)
 
+
+
+
+def _centroid(measured: Measured) -> Array[f64, 2]:
+    """The centroid `(x, y)` of the values, in the image's pixels: the first moments over the
+    zeroth, from the first pixel of the bounding box on the image."""
+    count = measured.bounds.shape[0]
+    out: Array[f64, 2] = Array.zeros((count, 2))
+    for k in range(count):
+        total = measured.values.moments[k, 0, 0]
+        out[k, 0] = measured.values.moments[k, 0, 1] / total
+        out[k, 1] = measured.values.moments[k, 1, 0] / total
+        out[k, 0] = out[k, 0] + float(max(measured.bounds[k, 0], 0))
+        out[k, 1] = out[k, 1] + float(max(measured.bounds[k, 2], 0))
+    return out

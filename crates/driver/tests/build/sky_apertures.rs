@@ -39,6 +39,18 @@ fn sky_apertures_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// 20 systems measure an image through sky apertures with `wcs=` as Photutils does:
+/// `aperture_photometry`, `AperturePhotometry` and `ApertureStats`, their sums, areas and
+/// centroids, and the sky centroids and orientations, within the bounds the fixture names.
+#[test]
+fn photometry_with_sky_apertures_matches_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_apertures/photometry.byn");
+    let files = ["photometry.txt", "systems.fits"];
+    let printed = fixture_output("photutils-sky-photometry", program, &files)?;
+    assert_eq!(printed, "done\n");
+    Ok(())
+}
+
 /// Sizes that are not above zero or not ordered, a position a `SIN` projection cannot place
 /// and a pixel outside it raise Photutils' `ValueError`s, word for word.
 #[test]

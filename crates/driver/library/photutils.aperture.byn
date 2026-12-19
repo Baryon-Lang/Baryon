@@ -15,6 +15,10 @@ print(table.aperture_sum[0])
 
 from math import sqrt
 
+from coordinates_sky import SkyCoord
+
+from astrobaryon_wcs_wcs import WCS
+
 from photutils_aperstats import ApertureStats as ApertureStats
 from photutils_boxes import PolygonAperture as PolygonAperture
 from photutils_boxes import RectangularAnnulus as RectangularAnnulus
@@ -34,6 +38,7 @@ from photutils_skyapertures import SkyEllipticalAnnulus as SkyEllipticalAnnulus
 from photutils_skyapertures import SkyEllipticalAperture as SkyEllipticalAperture
 from photutils_skyapertures import SkyRectangularAnnulus as SkyRectangularAnnulus
 from photutils_skyapertures import SkyRectangularAperture as SkyRectangularAperture
+from photutils_skyplaced import placed, sky_centres
 
 
 class PhotometryTable(Struct):
@@ -44,11 +49,13 @@ class PhotometryTable(Struct):
     y_center: Array[f64, 1]  # the aperture's y, pixels
     aperture_sum: Array[f64, 1]  # the summed data, NaN for an aperture off the image
     aperture_sum_err: Array[f64, 1] | None  # the sum's 1-sigma error, given an `error` image
+    sky_center: list[SkyCoord] | None  # each centre on the sky, given a sky aperture or `wcs`
 
 
 def aperture_photometry(
     data: Array[f64, 2], apertures: CircularAperture, error: Array[f64, 2] | None = None,
     mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
+    wcs: WCS | None = None,
 ) -> Raises[PhotometryTable, ValueError]:
     """The sum of `data` inside each aperture, as Photutils' `aperture_photometry`. Each pixel
     counts by the fraction of it inside the aperture: computed exactly with `method="exact"`,
@@ -59,76 +66,107 @@ def aperture_photometry(
     `data` should have its background subtracted. A NaN or infinite pixel inside an aperture
     makes that sum NaN or infinite, as in Photutils. Raises `ValueError` for an unknown method,
     `subpixels` below 1 with `"subpixel"`, or an `error` or `mask` whose shape is not `data`'s,
-    with Photutils' messages. Cost: one pass over each aperture's bounding box."""
+    with Photutils' messages. With `wcs`, a world coordinate system, `sky_center` holds each
+    centre's position on the sky. Cost: one pass over each aperture's bounding box."""
     return _photometry(
         data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        sky_centres(apertures.positions, wcs),
     )
 
 
 def aperture_photometry(
     data: Array[f64, 2], apertures: CircularAnnulus, error: Array[f64, 2] | None = None,
     mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
+    wcs: WCS | None = None,
 ) -> Raises[PhotometryTable, ValueError]:
     """The sum of `data` inside each ring, each pixel counted by the fraction of it between the
     two circles, otherwise as for circles."""
     return _photometry(
         data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        sky_centres(apertures.positions, wcs),
     )
 
 
 def aperture_photometry(
     data: Array[f64, 2], apertures: EllipticalAperture, error: Array[f64, 2] | None = None,
     mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
+    wcs: WCS | None = None,
 ) -> Raises[PhotometryTable, ValueError]:
     """The sum of `data` inside each ellipse, otherwise as for circles."""
     return _photometry(
         data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        sky_centres(apertures.positions, wcs),
     )
 
 
 def aperture_photometry(
     data: Array[f64, 2], apertures: EllipticalAnnulus, error: Array[f64, 2] | None = None,
     mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
+    wcs: WCS | None = None,
 ) -> Raises[PhotometryTable, ValueError]:
     """The sum of `data` inside each elliptical ring, otherwise as for circles."""
     return _photometry(
         data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        sky_centres(apertures.positions, wcs),
     )
 
 
 def aperture_photometry(
     data: Array[f64, 2], apertures: RectangularAperture, error: Array[f64, 2] | None = None,
     mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
+    wcs: WCS | None = None,
 ) -> Raises[PhotometryTable, ValueError]:
     """The sum of `data` inside each rectangle, otherwise as for circles."""
     return _photometry(
         data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        sky_centres(apertures.positions, wcs),
     )
 
 
 def aperture_photometry(
     data: Array[f64, 2], apertures: RectangularAnnulus, error: Array[f64, 2] | None = None,
     mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
+    wcs: WCS | None = None,
 ) -> Raises[PhotometryTable, ValueError]:
     """The sum of `data` inside each rectangular frame, otherwise as for circles."""
     return _photometry(
         data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        sky_centres(apertures.positions, wcs),
     )
 
 
 def aperture_photometry(
     data: Array[f64, 2], apertures: PolygonAperture, error: Array[f64, 2] | None = None,
     mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
+    wcs: WCS | None = None,
 ) -> Raises[PhotometryTable, ValueError]:
     """The sum of `data` inside each polygon, otherwise as for circles."""
     return _photometry(
         data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        sky_centres(apertures.positions, wcs),
+    )
+
+
+def aperture_photometry(
+    data: Array[f64, 2],
+    apertures: SkyCircularAperture | SkyCircularAnnulus | SkyEllipticalAperture
+    | SkyEllipticalAnnulus | SkyRectangularAperture | SkyRectangularAnnulus,
+    error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+    method: str = "exact", subpixels: int = 5, *, wcs: WCS,
+) -> Raises[PhotometryTable, ValueError]:
+    """The sum of `data` inside each sky aperture, carried to pixels through `wcs` by its
+    `to_pixel`, otherwise as for its pixel shape; `sky_center` holds the aperture's own sky
+    positions. `wcs` is needed, where Photutils raises `ValueError` without one."""
+    found = placed(apertures, wcs)
+    return _photometry(
+        data, found.positions, found.shape, error, mask, method, subpixels, found.sky.copy(),
     )
 
 
 def _photometry(
     data: Array[f64, 2], positions: Array[f64, 2], shape: Shape, error: Array[f64, 2] | None,
     mask: Array[bool, 2] | None, method: str, subpixels: int,
+    sky: Owned[list[SkyCoord] | None],
 ) -> Raises[PhotometryTable, ValueError]:
     """`aperture_photometry` for any shape: checks the arguments, then sums."""
     how = mask_method(method, subpixels)
@@ -151,7 +189,7 @@ def _photometry(
         ys[k] = positions[k, 1]
     return PhotometryTable(
         id=ids, x_center=xs, y_center=ys, aperture_sum=found.sums.copy(),
-        aperture_sum_err=_errors(found.variances, error is not None),
+        aperture_sum_err=_errors(found.variances, error is not None), sky_center=sky,
     )
 
 
