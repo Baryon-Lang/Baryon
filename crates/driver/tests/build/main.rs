@@ -188,6 +188,7 @@ mod parameter_copies;
 mod parts;
 mod paths;
 mod photutils;
+mod photutils_utils;
 mod plotting;
 mod plotting_contour;
 mod plotting_figures;
