@@ -11,7 +11,7 @@ use crate::files::ErrorKind;
 const UNDEFINED: u64 = u64::MAX;
 
 /// The little-endian bytes of each value, at the width beside it.
-fn packed(values: &[(u64, usize)]) -> Vec<u8> {
+pub(super) fn packed(values: &[(u64, usize)]) -> Vec<u8> {
     values
         .iter()
         .flat_map(|&(value, width)| value.to_le_bytes()[..width].to_vec())
@@ -19,7 +19,7 @@ fn packed(values: &[(u64, usize)]) -> Vec<u8> {
 }
 
 /// `bytes` followed by their checksum.
-fn summed(mut bytes: Vec<u8>) -> Vec<u8> {
+pub(super) fn summed(mut bytes: Vec<u8>) -> Vec<u8> {
     let sum = cursor::checksum(&bytes);
     bytes.extend_from_slice(&sum.to_le_bytes());
     bytes
@@ -27,14 +27,14 @@ fn summed(mut bytes: Vec<u8>) -> Vec<u8> {
 
 /// A version 2 superblock, 48 bytes, for a file `end` bytes long whose root group's header is
 /// at `root`.
-fn superblock(root: u64, end: u64) -> Vec<u8> {
+pub(super) fn superblock(root: u64, end: u64) -> Vec<u8> {
     let mut bytes = b"\x89HDF\r\n\x1a\n\x02\x08\x08\x00".to_vec();
     bytes.extend(packed(&[(0, 8), (UNDEFINED, 8), (end, 8), (root, 8)]));
     summed(bytes)
 }
 
 /// A version 2 object header holding `messages`, each a type and its bytes.
-fn header(messages: &[(u8, Vec<u8>)]) -> Vec<u8> {
+pub(super) fn header(messages: &[(u8, Vec<u8>)]) -> Vec<u8> {
     let body: Vec<u8> = messages
         .iter()
         .flat_map(|(kind, data)| {
@@ -50,7 +50,7 @@ fn header(messages: &[(u8, Vec<u8>)]) -> Vec<u8> {
 }
 
 /// The failure message of reading the file `bytes`, named after `name`.
-fn refused(name: &str, bytes: &[u8]) -> String {
+pub(super) fn refused(name: &str, bytes: &[u8]) -> String {
     let path = std::env::temp_dir().join(format!("baryon-hdf5-{name}-{}.h5", std::process::id()));
     std::fs::write(&path, bytes).unwrap();
     let failure = read_file(path.to_str().unwrap()).unwrap_err();

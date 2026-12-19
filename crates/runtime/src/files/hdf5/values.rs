@@ -154,8 +154,10 @@ fn read_values(
                 }
                 let raw = source.bytes(piece.address, piece.size)?;
                 let bytes = unfilter(raw, &dataset.filters, piece.mask, stored, inflate)?;
-                let needed = chunk.iter().product::<u64>() * stored as u64;
-                if (bytes.len() as u64) < needed {
+                let needed = chunk
+                    .iter()
+                    .try_fold(stored as u64, |needed, &length| needed.checked_mul(length));
+                if needed.is_none_or(|needed| (bytes.len() as u64) < needed) {
                     return Err(format!("the chunk at {} is cut short", piece.address));
                 }
                 place_block(&bytes, (&piece.offset, chunk), target, memory);
@@ -370,12 +372,14 @@ fn unfilter(
 }
 
 /// Undoes the shuffle filter, which stores the first byte of every element, then every second
-/// byte, and so on; bytes past the last whole element are left in place.
-fn unshuffle(bytes: &[u8], size: usize) -> Vec<u8> {
-    if size <= 1 {
+/// byte, and so on; bytes past the last whole element are left in place. A chunk of at most one
+/// element is left as it is, as the HDF5 library leaves it, so an element size past the chunk
+/// costs nothing (roadmap 1.9.914).
+pub(super) fn unshuffle(bytes: &[u8], size: usize) -> Vec<u8> {
+    let count = bytes.len() / size.max(1);
+    if size <= 1 || count <= 1 {
         return bytes.to_vec();
     }
-    let count = bytes.len() / size;
     let mut out = bytes.to_vec();
     for byte in 0..size {
         for element in 0..count {

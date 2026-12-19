@@ -8,6 +8,7 @@ use crate::files::fits::Pixel;
 use crate::files::netcdf::{Item, SubscriptFailure};
 
 mod loops;
+mod widths;
 
 /// The path of the fixture `name`.
 fn fixture(name: &str) -> String {

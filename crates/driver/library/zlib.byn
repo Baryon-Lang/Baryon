@@ -99,7 +99,11 @@ def decompress(
     another container, and for a `wbits` Python rejects. Costs one pass over `data` and over the
     output, plus O(log n) copies of the output as its buffer grows; a gzip member alone in
     `data` sizes the buffer from its trailer and needs none.
+
+    Panics with Python's message for a negative `bufsize`, where Python raises `ValueError`
+    (roadmap 1.9.946).
     """
+    assert bufsize >= 0, "bufsize must be non-negative"
     output = _Output(Array.zeros(_first_size(data, wbits, bufsize), u8), 0)
     error = _decompress(data, wbits, output)
     if error != 0:

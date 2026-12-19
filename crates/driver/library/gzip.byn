@@ -64,6 +64,8 @@ def decompress(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
     total = 0
     while len(rest) > 0:
         start = _header(rest)
+        if start < 0:
+            raise OSError(ErrorKind.INVALID_DATA, i32(0), _ended(), "")
         decompressor = zlib.decompressobj(-15)
         output = decompressor.decompress(rest[start:].copy())
         trailer = decompressor.unused_data.copy()
@@ -212,7 +214,10 @@ class GzipTextFile(Struct):
 
     def readline(self: InOut[Self]) -> Raises[str, OSError | ValueError]:
         """The next line with its `"\n"`, or `""` at the end of the file. Raises what the
-        `GzipFile`'s `read` raises, and `ValueError` for bytes that are not UTF-8."""
+        `GzipFile`'s `read` raises, and `ValueError` for bytes that are not UTF-8, and
+        once the file is closed, even for lines already decoded (roadmap 1.9.930)."""
+        if self._binary._closed:
+            raise ValueError("I/O operation on closed file")
         while not self._lines.ready():
             block = self._binary.read(65536)
             self._lines.feed(block, len(block) == 0)
@@ -367,21 +372,37 @@ class GzipFile(Struct):
         self._input = _concatenated([self._input.copy(), block], -1)
         return length > 0
 
+    def _skip_padding(self: InOut[Self]) -> Raises[None, OSError]:
+        """Drops the zero bytes that may pad the file after a member, as Python does, reading
+        on while the padding runs to the end of the bytes read so far."""
+        while True:
+            skip = 0
+            while skip < len(self._input) and self._input[skip] == 0:
+                skip += 1
+            self._input = self._input[skip:].copy()
+            if len(self._input) > 0:
+                return
+            if not self._more():
+                return
+
     def _advance(self: InOut[Self]) -> Raises[bool, OSError]:
         """Decodes the next part of the file into `_ready`, starting a member, ending one or
         decoding a block of one; `False` at the end of the data."""
         self._ready = Array.zeros(0, u8)
         self._at = 0
         if not self._inside:
-            skip = 0
-            while skip < len(self._input) and self._input[skip] == 0:
-                skip += 1
-            self._input = self._input[skip:].copy()
+            # Zero padding is skipped after a member's trailer, never before the first member,
+            # which Python refuses as not gzip (roadmap 1.9.925).
+            more = True
+            while len(self._input) < 2 and more:
+                more = self._more()
             if len(self._input) == 0:
-                return self._more() and self._advance()
-            if len(self._input) < 65536:
-                self._more()
+                return False
             start = _header(self._input)
+            while start < 0 and self._more():
+                start = _header(self._input)
+            if start < 0:
+                raise OSError(ErrorKind.INVALID_DATA, i32(0), _ended(), "")
             self._decoder = zlib.decompressobj(-15)
             self._ready = self._decoder.decompress(self._input[start:].copy())
             self._input = Array.zeros(0, u8)
@@ -401,6 +422,7 @@ class GzipFile(Struct):
                 message = "Incorrect length of data produced"
                 raise OSError(ErrorKind.INVALID_DATA, i32(0), message, "")
             self._input = self._input[8:].copy()
+            self._skip_padding()
             self._inside = False
             return self._advance()
         else:

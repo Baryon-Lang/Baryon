@@ -12,6 +12,14 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: compressed and scientific files at the edge of their formats read as Python and
+  their libraries read them: `gzip.open` refuses zeros before the first member and reads
+  headers longer than a block, gzip and lzma text files refuse reads once closed, Zstandard
+  frames past the format's block, window, stream and content-size limits are refused,
+  `zlib.decompress` refuses a negative `bufsize`, and HDF5 attribute shapes, wide number
+  fields and shuffle sizes that overflow are refused or read as the HDF5 library reads them
+  (roadmap 1.9.925, 1.9.926, 1.9.930, 1.9.943, 1.9.944, 1.9.945, 1.9.946, 1.9.991,
+  1.9.993, 1.9.994, 1.9.914, 1.9.915).
 - Fixed: plots, frames, printing and formatting given inputs at the edge finish instead of
   hanging or stopping: an empty array with a long dimension prints `[]`, frame keys at
   plus or minus 2**62 or a tiny float spread sort and group, a hair-thin dashed line, a huge

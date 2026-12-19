@@ -92,7 +92,8 @@ times as long as C zlib; making it faster is a later roadmap step. Memory is the
 Bytes after the stream are ignored, as in Python. A gzip file may hold several members one
 after another; `decompress` reads the first only, as Python's does, and
 [`gzip.decompress`](#gzipdecompress) reads them all. `bufsize` is the size the output buffer starts at; it doubles as
-the output grows, so the argument only saves copies when the size is known. A gzip member
+the output grows, so the argument only saves copies when the size is known. A negative
+`bufsize` panics with the message of Python's `ValueError`, `bufsize must be non-negative`. A gzip member
 records its length in its last 4 bytes, so for one the buffer starts at that length when it is
 larger, and does not grow.
 
@@ -260,7 +261,9 @@ prints `11600 bytes`.
 - **Reading streams.** A `GzipFile` reads its file 64 KiB at a time and decodes it a deflate
   block at a time, so `read(size)` holds about one block of data, whatever the file's size.
   Members follow one another as in [`gzip.decompress`](#gzipdecompress), with the same checks
-  and the same messages, and zero bytes between and after them are skipped.
+  and the same messages, and zero bytes between and after them are skipped; zero bytes before
+  the first member are not gzip, as in Python. A header's file name, comment or extra field
+  may be longer than a block: the file is read on until the header ends.
 - **Writing holds the compressed file.** Data is gathered 4 MiB at a time and compressed as one
   member; any gzip reader, Python and `gunzip` included, reads the members back as one stream
   of data. Baryon cannot yet add bytes to the end of a file, so the compressed members stay in
@@ -308,6 +311,9 @@ reads the same two lines.
 | `for line in f:` | `str` | each line in turn |
 | `f.write(text)` | `int` | adds the UTF-8 bytes of `text`, and gives its length in characters |
 | `f.close()` | `None` | as for a `GzipFile` |
+
+Reading a closed text file raises `ValueError` `I/O operation on closed file`, even when a line
+was already decoded, as in Python.
 
 - **The mode is written out.** `gzip.open` has an overload for the binary modes and one for
   the text modes, each listing its modes as literals

@@ -2,8 +2,9 @@
 //! groups give must add up to the file's own count without overflowing (roadmap 1.9.1061), and
 //! a length near the largest integer must not overflow the reader's cursor (roadmap 1.9.1155),
 //! a map of booleans must move it (roadmap 1.9.1157), the footer's rows must be the values the
-//! row groups hold before memory is asked for them (roadmap 1.9.907), and a dictionary
-//! position of 32 bits must not panic (roadmap 1.9.920).
+//! row groups hold before memory is asked for them (roadmap 1.9.907), a dictionary's byte
+//! count must not overflow (roadmap 1.9.994), and a dictionary position of 32 bits must not
+//! panic (roadmap 1.9.920).
 
 use super::package;
 use std::fs;
@@ -42,6 +43,13 @@ const HIGH_POSITION: &str = "\
 504152311504150815084c1502150000002a0000001500150c150c2c15021510150015000000200200000080\
 1504192c4806736368656d6115020015022500180178001602191c191c26081c191801781502191500150016\
 0216501650262a260800001650160200003d00000050415231";
+
+/// A 122-byte file of one `i64` row whose dictionary page claims 2^61 entries and holds one,
+/// 777, from Neon's issue #1244.
+const WRAPPED_DICTIONARY: &str = "\
+504152311504151015104c158080808080808080401500000009030000000000001500150615062c15021510\
+1506150600000502001502192c4806736368656d6115020015042500180178001602191c191c26081c150419\
+15001918017815001602166216622642260800001662160200003d00000050415231";
 
 /// What a program prints for a file whose metadata cannot be true.
 const METADATA: &str = "damaged.parquet: the metadata of the file is damaged\n";
@@ -99,6 +107,19 @@ fn rows_the_row_groups_do_not_hold_are_damage() {
 #[test]
 fn a_dictionary_position_past_i32_is_damage() {
     reads_as_damaged("frame_parquet_high_position", HIGH_POSITION, ("i32", PAGES)).unwrap();
+}
+
+/// A dictionary of 2^61 `i64` entries is more than its 8-byte page holds (Neon's issue #1244,
+/// roadmap 1.9.994): its byte count, entries times width, overflowed in a debug build and
+/// wrapped to 0 in a release build, which passed the check and read a value.
+#[test]
+fn a_dictionary_whose_byte_count_overflows_is_damage() {
+    reads_as_damaged(
+        "frame_parquet_wrapped_dictionary",
+        WRAPPED_DICTIONARY,
+        ("i64", PAGES),
+    )
+    .unwrap();
 }
 
 /// Builds a program that reads the Parquet file `hexadecimal` stands for as a frame of one

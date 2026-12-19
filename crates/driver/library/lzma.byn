@@ -161,7 +161,10 @@ class LZMATextFile(Struct):
 
     def readline(self: InOut[Self]) -> Raises[str, OSError | ValueError]:
         """The next line with its `"\n"`, or `""` at the end of the file. Raises what the
-        `LZMAFile`'s `read` raises, and `ValueError` for bytes that are not UTF-8."""
+        `LZMAFile`'s `read` raises, and `ValueError` for bytes that are not UTF-8, and
+        once the file is closed, even for lines already decoded (roadmap 1.9.930)."""
+        if self._binary._closed:
+            raise ValueError("I/O operation on closed file")
         if not self._lines.ready():
             self._lines.feed(self._binary.read(), True)
         return self._lines.line()

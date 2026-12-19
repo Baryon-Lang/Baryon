@@ -93,12 +93,13 @@ def _sequences(
     it: each sequence copies literals, then a match from earlier in the frame's output. Gives an
     error code, 0 for none.
 
-    A block gives at most 128 KiB (section 3.1.1.2), and its sequences stop where their bit
+    A block gives at most 128 KiB, and never more than the window (section 3.1.1.2; roadmap
+    1.9.943, its leftover literals included), and its sequences stop where their bit
     stream does: before, a 21-byte frame of 98,047 sequences read on past its stream's start
     and asked for a gigabyte (roadmap 1.9.936, Neon's issue #1292)."""
     if start >= stop:
         return 26
-    most = output.length + 131072
+    most = output.length + min(window, 131072)
     count = int(data[start])
     position = start + 1
     if count >= 128:
@@ -214,6 +215,8 @@ def _sequences(
     elif position != stop:
         return 26
     rest = len(literals) - used
+    if output.length + rest > most:
+        return 26
     if limit >= 0 and output.length + rest > limit:
         return 33
     _reserve(output, rest)
@@ -301,6 +304,9 @@ def unzstd(data: Array[u8, 1], output: InOut[_Output]) -> int:
             window = (1 << (10 + exponent)) + ((1 << (10 + exponent)) >> 3) * (
                 int(data[position]) & 7
             )
+            # 128 MiB with a fraction is past the limit too (roadmap 1.9.944).
+            if window > 1 << 27:
+                return 30
             position += 1
         dictionary_size = [0, 1, 2, 4][dictionary_flag]
         if position + dictionary_size > len(data):
@@ -315,6 +321,10 @@ def unzstd(data: Array[u8, 1], output: InOut[_Output]) -> int:
         if content_bytes > 0:
             if position + content_bytes > len(data):
                 return 1
+            # A size from 2**62 up is no frame's: it would not fit beside the output, and its
+            # top bit is past `int` (roadmap 1.9.991).
+            if content_bytes == 8 and int(data[position + 7]) >= 64:
+                return 26
             content_size = _word(data, position, content_bytes, False)
             if content_bytes == 2:
                 content_size += 256

@@ -150,9 +150,18 @@ impl<'a> Cursor<'a> {
         Ok(taken)
     }
 
-    /// The next `size` bytes as a little-endian unsigned number, `size` at most 8.
+    /// The next `size` bytes as a little-endian unsigned number. A field wider than 8 bytes,
+    /// which a heap ID or chunk record can declare, reads when its value fits `u64` and fails
+    /// otherwise, instead of dropping its upper bytes (roadmap 1.9.915).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the bytes run out or the number does not fit `u64`.
     pub(super) fn sized(&mut self, size: usize) -> Result<u64, Failure> {
         let bytes = self.take(size)?;
+        if bytes.iter().skip(8).any(|&byte| byte != 0) {
+            return Err("the HDF5 file has a number too large to read".to_owned());
+        }
         Ok(bytes
             .iter()
             .rev()

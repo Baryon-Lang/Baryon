@@ -15,8 +15,10 @@ def ended() -> str:
 def header(data: Array[u8, 1]) -> Raises[int, OSError]:
     """The position of the deflate stream after the gzip header that starts `data`, which is
     not empty, read as Python's `gzip._read_gzip_header` reads it: the extra field, file name,
-    comment and header CRC are skipped, not checked. Raises `OSError` with Python's message for
-    a header that is not gzip's, names another method or is cut short."""
+    comment and header CRC are skipped, not checked. -1 when `data` ends inside the header, so
+    a reader that streams the file can read more and ask again: a file name, comment or extra
+    field may be longer than any block (roadmap 1.9.926). Raises `OSError` with Python's message
+    for a header that is not gzip's or names another method."""
     if len(data) < 2 or data[0] != 31 or data[1] != 139:
         raise OSError(
             ErrorKind.INVALID_DATA,
@@ -25,26 +27,28 @@ def header(data: Array[u8, 1]) -> Raises[int, OSError]:
             "",
         )
     if len(data) < 10:
-        raise OSError(ErrorKind.INVALID_DATA, i32(0), ended(), "")
+        return -1
     if data[2] != 8:
         raise OSError(ErrorKind.INVALID_DATA, i32(0), "Unknown compression method", "")
     flags = int(data[3])
     position = 10
     if flags & 4 != 0:
         if position + 2 > len(data):
-            raise OSError(ErrorKind.INVALID_DATA, i32(0), ended(), "")
+            return -1
         position += 2 + int(data[position]) + (int(data[position + 1]) << 8)
         if position > len(data):
-            raise OSError(ErrorKind.INVALID_DATA, i32(0), ended(), "")
+            return -1
     for flag in [8, 16]:
         if flags & flag != 0:
             while position < len(data) and data[position] != 0:
                 position += 1
-            position = min(position + 1, len(data))
+            if position == len(data):
+                return -1
+            position += 1
     if flags & 2 != 0:
         position += 2
         if position > len(data):
-            raise OSError(ErrorKind.INVALID_DATA, i32(0), ended(), "")
+            return -1
     return position
 
 

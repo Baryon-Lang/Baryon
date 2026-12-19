@@ -49,6 +49,7 @@ mod clang;
 mod class_aliases;
 mod comparisons;
 mod complex;
+mod compressed_edges;
 mod converted_arguments;
 mod cosmology;
 mod curve_fit;
