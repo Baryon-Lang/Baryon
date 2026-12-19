@@ -145,7 +145,7 @@ Baryon and in what order the rows are built.
 | `make_model_params` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
 | `make_noise_image` | Mapped | [`make_noise_image`](photutils-datasets.md) |
 | `make_random_models_table` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
-| `make_wcs` | Not yet built | 4.7.2, once celestial WCS (3.32.1) exists |
+| `make_wcs` | Mapped | [`make_wcs`](photutils-datasets.md#a-world-coordinate-system) |
 | `params_table_to_models` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
 
 ## `photutils.detection`

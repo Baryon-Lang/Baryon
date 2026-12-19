@@ -39,6 +39,37 @@ every call.
 Cost: an example image takes one pass over each source's box, and noise one pass over the
 image.
 
+## A world coordinate system
+
+`make_wcs(shape, galactic=False)` is a simple celestial
+[world coordinate system](astrobaryon-wcs.md) for an image of `shape`, `(rows, columns)`, as
+Photutils makes it for its examples: a gnomonic (`TAN`) projection of 0.1 arcseconds a pixel,
+turned 60 degrees, with reference pixel `(columns / 2, rows / 2)` (1-based, as in FITS) at
+`(197.8925, -1.36555556)` degrees, in ICRS, or as Galactic longitude and latitude with
+`galactic=True`. It gives the sky apertures, the catalog's sky properties and the pixel areas
+something to work through.
+
+```python
+from photutils.datasets import make_wcs
+
+
+def main() -> Raises[None, ValueError]:
+    w = make_wcs((100, 100))
+    print(w.wcs.crpix)
+    sky = w.pixel_to_world(42.0, 57.0)
+    print(f"({sky.ra.degree:.8f}, {sky.dec.degree:.8f})")
+    galactic = make_wcs((80, 120), galactic=True).pixel_to_world(10.0, 20.0)
+    print(f"({galactic.l.degree:.8f}, {galactic.b.degree:.8f})")
+```
+
+It prints, as Photutils does:
+
+```text
+[50. 50.]
+(197.89278975, -1.36561284)
+(197.89272355, -1.36699821)
+```
+
 ## For Photutils users
 
 | Photutils | Photutils-Baryon | Differences |
@@ -49,7 +80,8 @@ image.
 | `make_noise_image((100, 200), distribution="gaussian", mean=5.0, stddev=2.0, seed=1)` | The same | Other draws of the same distribution |
 | `make_noise_image(..., distribution="poisson", mean=5.0)` | The same | Counts come back as `f64`, where Photutils gives integers |
 | `apply_poisson_noise(data, seed=1)` | The same | Other draws; `data` is an `Array[f64, 2]` |
-| `make_model_image`, `make_model_params`, `make_random_models_table`, `params_table_to_models`, `make_wcs` | Not yet built | They wait for the 2-D models of row 4.2.7.1 and the celestial WCS of row 3.32.1 |
+| `make_wcs(shape, galactic=False)` | The same | None |
+| `make_model_image`, `make_model_params`, `make_random_models_table`, `params_table_to_models` | Not yet built | They wait for the 2-D models of row 4.2.7.1 |
 | `load_spitzer_image`, `load_star_image` and the other loaders, `get_path` | Not provided | They download files whose licences do not allow copying; use the generated images |
 | `make_gwcs` | Not provided | GWCS is a different standard from FITS WCS |
 
@@ -101,6 +133,6 @@ messages.
 
 ## Not built yet
 
-- The model-image functions and `make_wcs`, as the table says.
+- The model-image functions, as the table says.
 - Noise that is Photutils' own number for number, which needs NumPy's PCG64 generator and its
   normal and Poisson samplers ported.

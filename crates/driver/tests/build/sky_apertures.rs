@@ -174,3 +174,19 @@ fn the_utilities_page_s_sky_data_properties_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-sky-data-properties-page", program, shown)
 }
+
+/// The datasets page's `make_wcs` example runs and prints what the page shows, which is what
+/// Photutils prints.
+#[test]
+fn the_datasets_page_s_make_wcs_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-datasets.md");
+    let section = page
+        .split("## A world coordinate system\n")
+        .nth(1)
+        .unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-make-wcs-page", program, shown)
+}
