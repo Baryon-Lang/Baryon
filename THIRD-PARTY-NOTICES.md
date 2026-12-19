@@ -613,6 +613,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils.detection.byn`](crates/driver/library/photutils.detection.byn) | `find_peaks`, and the names the module re-exports |
 | [`crates/driver/library/photutils.morphology.byn`](crates/driver/library/photutils.morphology.byn) | The names `photutils.morphology` re-exports |
 | [`crates/driver/library/photutils.profiles.byn`](crates/driver/library/photutils.profiles.byn) | The names `photutils.profiles` re-exports |
+| [`crates/driver/library/photutils.psf_matching.byn`](crates/driver/library/photutils.psf_matching.byn) | The names `photutils.psf_matching` re-exports |
 | [`crates/driver/library/photutils.segmentation.byn`](crates/driver/library/photutils.segmentation.byn) | The names `photutils.segmentation` re-exports |
 | [`crates/driver/library/photutils.utils.byn`](crates/driver/library/photutils.utils.byn) | The names `photutils.utils` re-exports |
 | [`crates/driver/library/photutils_aperstats.byn`](crates/driver/library/photutils_aperstats.byn) | `ApertureStats` and its properties, from `aperture/stats.py` |
@@ -656,6 +657,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils_local.byn`](crates/driver/library/photutils_local.byn) | `LocalBackground`, from `background/local_background.py`, with the ring statistics of `aperture/stats.py` and `aperture/_batch_stats.pyx` |
 | [`crates/driver/library/photutils_markers.byn`](crates/driver/library/photutils_markers.byn) | `_markers_core`, the deblending markers, from `segmentation/_deblend_markers.pyx` |
 | [`crates/driver/library/photutils_masks.byn`](crates/driver/library/photutils_masks.byn) | `BoundingBox` and `ApertureMask`, from `aperture/bounding_box.py` and `aperture/mask.py` |
+| [`crates/driver/library/photutils_matching.byn`](crates/driver/library/photutils_matching.byn) | `make_kernel`, `make_wiener_kernel`, `create_matching_kernel` and `_build_penalty_array`, from `psf_matching/fourier.py`, and `resize_psf` and its helpers, from `psf_matching/utils.py` |
 | [`crates/driver/library/photutils_morph.byn`](crates/driver/library/photutils_morph.byn) | `gini` and `data_properties`, from `morphology/non_parametric.py` and `morphology/core.py` |
 | [`crates/driver/library/photutils_mesh.byn`](crates/driver/library/photutils_mesh.byn) | The mesh of box statistics, its median filter and its resampling to every pixel, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_noise.byn`](crates/driver/library/photutils_noise.byn) | NumPy's Poisson methods, which Photutils' noise calls |
@@ -674,12 +676,14 @@ by Photutils itself.
 | [`crates/driver/library/photutils_starkernel.byn`](crates/driver/library/photutils_starkernel.byn) | `_StarFinderKernel`, the cutouts and `StarFinderBase._find_stars`, from `detection/core.py` and `utils/cutouts.py` |
 | [`crates/driver/library/photutils_shepard.byn`](crates/driver/library/photutils_shepard.byn) | `ShepardIDWInterpolator`, from `utils/interpolation.py` |
 | [`crates/driver/library/photutils_watershed.byn`](crates/driver/library/photutils_watershed.byn) | The heap, `_watershed_core` and `_contrast_core`, from `segmentation/_deblend_watershed.pyx` |
+| [`crates/driver/library/photutils_windows.byn`](crates/driver/library/photutils_windows.byn) | The five windows, from `psf_matching/windows.py` |
 | [`crates/driver/tests/fixtures/background/`](crates/driver/tests/fixtures/background/) | `Background2D`'s values recorded from Photutils, and the program that checks against them |
 | [`crates/driver/tests/fixtures/catalog/`](crates/driver/tests/fixtures/catalog/) | The source catalogs recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/centroids/`](crates/driver/tests/fixtures/centroids/) | The centroids recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/detection/`](crates/driver/tests/fixtures/detection/) | The tables of `find_peaks` and the three star finders recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/photutils/`](crates/driver/tests/fixtures/photutils/) | Photutils' public names and values recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/profiles/`](crates/driver/tests/fixtures/profiles/) | The radial profiles and curves of growth recorded from Photutils, and the programs that check against them and its messages |
+| [`crates/driver/tests/fixtures/psf_matching/`](crates/driver/tests/fixtures/psf_matching/) | The windows, kernels and resized PSFs recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/segmentation/`](crates/driver/tests/fixtures/segmentation/) | The thresholds, segmentation images, deblended images, kernels, finder results and segmentation-masked photometry recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/utils/`](crates/driver/tests/fixtures/utils/) | The Gini coefficients, one-source properties, total errors, footprints, cutouts and interpolations recorded from Photutils, and the programs that check against them and its messages |
 

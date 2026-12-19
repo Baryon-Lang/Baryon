@@ -245,15 +245,15 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `CosineBellWindow` | Not yet built | 4.7.14 |
-| `HanningWindow` | Not yet built | 4.7.14 |
-| `SplitCosineBellWindow` | Not yet built | 4.7.14 |
-| `TopHatWindow` | Not yet built | 4.7.14 |
-| `TukeyWindow` | Not yet built | 4.7.14 |
-| `create_matching_kernel` | Not yet built | 4.7.14 |
-| `make_kernel` | Not yet built | 4.7.14 |
-| `make_wiener_kernel` | Not yet built | 4.7.14 |
-| `resize_psf` | Not yet built | 4.7.14 |
+| `CosineBellWindow` | Mapped | [`CosineBellWindow`](photutils-psf-matching.md#the-windows) |
+| `HanningWindow` | Mapped | [`HanningWindow`](photutils-psf-matching.md#the-windows) |
+| `SplitCosineBellWindow` | Mapped | [`SplitCosineBellWindow`](photutils-psf-matching.md#the-windows); no warning for `alpha + beta` above 1 |
+| `TopHatWindow` | Mapped | [`TopHatWindow`](photutils-psf-matching.md#the-windows) |
+| `TukeyWindow` | Mapped | [`TukeyWindow`](photutils-psf-matching.md#the-windows) |
+| `create_matching_kernel` | Mapped | [`create_matching_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); no deprecation warning |
+| `make_kernel` | Mapped | [`make_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); one of the five windows; to about 1e-12, Baryon's own Fourier transforms |
+| `make_wiener_kernel` | Mapped | [`make_wiener_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); a named penalty only; as `make_kernel` |
+| `resize_psf` | Mapped | [`resize_psf`](photutils-psf-matching.md#resize_psf) |
 
 ## `photutils.segmentation`
 
