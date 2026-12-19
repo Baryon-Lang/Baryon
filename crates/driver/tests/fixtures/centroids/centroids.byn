@@ -1,12 +1,15 @@
-"""The centroids against the 120 cases Photutils 3.1.1 recorded in `centroids.txt` (see
-`record.py`). `tolerance.txt` holds two bounds: the first, relative, for the centres of mass, 0,
-the last bit, since they are sums in NumPy's order; the second, in pixels, for the quadratic
+"""The centroids against the 180 cases Photutils 3.1.1 recorded in `centroids.txt` (see
+`record.py`). `tolerance.txt` holds three bounds: the first, relative, for the centres of mass,
+0, the last bit, since they are sums in NumPy's order; the second, in pixels, for the quadratic
 centroids, whose least-squares fits NumPy solves with LAPACK and Baryon with its own
-decomposition. NaN must meet NaN. Prints `done`, or each centroid that differs."""
+decomposition; the third, in pixels, for the centres of symmetry, 0 where the C library's `exp`
+is glibc's, as it was when they were recorded. NaN must meet NaN. Prints `done`, or each
+centroid that differs."""
 
-from math import isnan
+from math import isnan, nan
 
 from photutils.centroids import centroid_com, centroid_quadratic, centroid_sources
+from photutils.centroids import centroid_symmetry
 
 
 def _same(got: f64, want: f64, relative: f64, pixels: f64) -> bool:
@@ -69,6 +72,15 @@ def _quadratic(
     return centroid_quadratic(data, mask)
 
 
+def _symmetry(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, size: str,
+) -> Raises[Array[f64, 1], ValueError | RuntimeError]:
+    """`centroid_symmetry` of one case, its radius `size` or Photutils' default for `None`."""
+    if size == "None":
+        return centroid_symmetry(data, mask=mask)
+    return centroid_symmetry(data, mask=mask, radius=float(size))
+
+
 def _centroids(
     kind: str, data: Array[f64, 2], mask: Array[bool, 2] | None, size: int, positions: str,
 ) -> Raises[Array[f64, 1], ValueError]:
@@ -107,7 +119,9 @@ def _centroids(
     return out
 
 
-def _case(case: int, lines: list[str], bounds: Array[f64, 1]) -> Raises[int, ValueError]:
+def _case(
+    case: int, lines: list[str], bounds: Array[f64, 1],
+) -> Raises[int, ValueError | RuntimeError]:
     """How many centroids of one recorded case miss, its five lines from `5 * case`."""
     header = lines[5 * case].split(" ")
     kind = header[0].copy()
@@ -115,9 +129,14 @@ def _case(case: int, lines: list[str], bounds: Array[f64, 1]) -> Raises[int, Val
     columns = int(header[2])
     data = _image(lines[5 * case + 1], rows, columns)
     mask = _mask(lines[5 * case + 2], rows, columns)
-    got = _centroids(kind, data, mask, int(header[3]), lines[5 * case + 3])
     want = _floats(lines[5 * case + 4])
     pixels = 0.0
+    got = Array([nan, nan])
+    if kind == "symmetry":
+        got = _symmetry(data, mask, header[3])
+        pixels = bounds[2]
+    else:
+        got = _centroids(kind, data, mask, int(header[3]), lines[5 * case + 3])
     if kind == "quadratic" or kind == "sources_quadratic":
         pixels = bounds[1]
     if got.shape[0] != want.shape[0]:
@@ -131,8 +150,8 @@ def _case(case: int, lines: list[str], bounds: Array[f64, 1]) -> Raises[int, Val
     return wrong
 
 
-def main() -> Raises[None, OSError | ValueError]:
-    bounds: Array[f64, 1] = Array.zeros(2)
+def main() -> Raises[None, OSError | ValueError | RuntimeError]:
+    bounds: Array[f64, 1] = Array.zeros(3)
     with open("tolerance.txt") as file:
         for line in file:
             bounds = _floats(line.strip())
@@ -144,7 +163,7 @@ def main() -> Raises[None, OSError | ValueError]:
     cases = len(lines) // 5
     for case in range(cases):
         wrong += _case(case, lines, bounds)
-    if cases != 120:
-        print(f"{cases} cases, want 120")
+    if cases != 180:
+        print(f"{cases} cases, want 180")
     elif wrong == 0:
         print("done")

@@ -5,16 +5,18 @@ Usage: NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR" python3 -I record
 Run it with Photutils 3.1.1, AstroPy 8.0.3 and NumPy 2.5.5 installed. The variable turns off
 NumPy's AVX-512 code, whose `exp` can round the last bit differently from the C library's, so
 the images are the same on any processor; the script checks that it is off. It writes
-`centroids.txt` beside itself: 120 cases on random images of one to three Gaussian sources on a
+`centroids.txt` beside itself: 180 cases on random images of one to three Gaussian sources on a
 noisy background, rounded to 0.001, some with NaN or infinite pixels and some with a mask, 3 to
 30 pixels a side. 40 cases are `centroid_com`, 40 `centroid_quadratic` with a `fit_boxsize` of
-3, 5, 7 or 9, and 40 `centroid_sources` of 1 to 4 random positions with a box of 3 to 15 pixels
-or a circular footprint, half with `centroid_com` and half with `centroid_quadratic`. Per case
-five lines: `kind rows columns size`, `kind` one of `com`, `quadratic`, `sources_com` and
-`sources_quadratic`, `size` the `fit_boxsize` or `box_size`, or `-r` for a circular footprint
-of radius `r`; the image in row order; the mask, `0` or `1` per pixel, or `None`; the positions
-`x1 y1 x2 y2 ...` for `centroid_sources`, or `None`; and the centroids `x y` or `x1 y1 x2 y2
-...`.
+3, 5, 7 or 9, 40 `centroid_sources` of 1 to 4 random positions with a box of 3 to 15 pixels or a
+circular footprint, half with `centroid_com` and half with `centroid_quadratic`, and 60
+`centroid_symmetry` on images of at least 6 pixels a side, four of them flat, with a random
+radius or Photutils' default. Per case five lines: `kind rows columns size`, `kind` one of
+`com`, `quadratic`, `sources_com`, `sources_quadratic` and `symmetry`, `size` the
+`fit_boxsize`, the `box_size`, `-r` for a circular footprint of radius `r`, or the radius or
+`None` for `centroid_symmetry`; the image in row order; the mask, `0` or `1` per pixel, or
+`None`; the positions `x1 y1 x2 y2 ...` for `centroid_sources`, or `None`; and the centroids
+`x y` or `x1 y1 x2 y2 ...`.
 
 Every float is written with `repr`, so it reads back to the same bits.
 """
@@ -25,7 +27,12 @@ from pathlib import Path
 
 import numpy as np
 import photutils
-from photutils.centroids import centroid_com, centroid_quadratic, centroid_sources
+from photutils.centroids import (
+    centroid_com,
+    centroid_quadratic,
+    centroid_sources,
+    centroid_symmetry,
+)
 
 HERE = Path(__file__).parent
 
@@ -98,6 +105,29 @@ def cases(rng):
         lines.append(text(data))
         lines.append("None" if mask is None else " ".join(str(int(v)) for v in mask.ravel()))
         lines.append("None" if positions is None else text(positions))
+        lines.append(text(result))
+    lines.extend(symmetry_cases(rng))
+    return lines
+
+
+def symmetry_cases(rng):
+    """The `centroid_symmetry` lines of `centroids.txt`: 60 cases, each header's size the
+    radius, or `None` for Photutils' default."""
+    lines = []
+    for case in range(60):
+        data, mask = image(rng)
+        while min(data.shape) < 6:
+            data, mask = image(rng)
+        rows, columns = data.shape
+        if case % 15 == 0:
+            data = np.full((rows, columns), 2.5)
+        half = (min(rows, columns) - 1) / 2
+        radius = None if rng.random() < 0.4 else float(rng.uniform(1, half))
+        result = centroid_symmetry(data, mask=mask, radius=radius)
+        lines.append(f"symmetry {rows} {columns} {radius!r}")
+        lines.append(text(data))
+        lines.append("None" if mask is None else " ".join(str(int(v)) for v in mask.ravel()))
+        lines.append("None")
         lines.append(text(result))
     return lines
 

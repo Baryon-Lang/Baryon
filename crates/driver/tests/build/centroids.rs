@@ -2,7 +2,8 @@
 //! Photutils 3.1.1 recorded in `tests/fixtures/centroids/`, and Photutils' errors. The centres
 //! of mass are `NumPy`'s pairwise sums in `NumPy`'s order, so they are Photutils' to the last
 //! bit on every platform; the quadratic centroids solve their least-squares fits with Baryon's
-//! own decomposition where `NumPy` uses LAPACK, so they agree to 1e-13 pixels.
+//! own decomposition where `NumPy` uses LAPACK, so they agree to 1e-13 pixels; the centres of
+//! symmetry are Photutils' to the last bit where the C library is glibc's.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -11,9 +12,23 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// `centroid_com`, `centroid_quadratic` and `centroid_sources` with either give Photutils'
-/// centroids in 120 recorded cases: the centres of mass to the last bit, the quadratic
-/// centroids within 1e-13 pixels, NaN where Photutils gives NaN.
+/// The bounds `centroids.byn` reads: the centres of mass to the last bit everywhere, the
+/// quadratic centroids within 1e-13 pixels everywhere, and the centres of symmetry to the last
+/// bit on Linux. Elsewhere the Gaussian that fills masked pixels goes through another C
+/// library's `exp`, and a last-bit difference can send Nelder-Mead, which stops within 1e-5
+/// pixels of the minimum, down another path to a point up to that far away.
+fn tolerance() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "0 1e-13 0"
+    } else {
+        "0 1e-13 1e-5"
+    }
+}
+
+/// `centroid_com`, `centroid_quadratic`, `centroid_symmetry` and `centroid_sources` with the
+/// first two give Photutils' centroids in 180 recorded cases: the centres of mass to the last
+/// bit, the quadratic centroids within 1e-13 pixels, the centres of symmetry to [`tolerance`],
+/// NaN where Photutils gives NaN.
 #[test]
 fn centroids_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/centroids/centroids.byn");
@@ -23,7 +38,7 @@ fn centroids_match_photutils() -> io::Result<()> {
         fixtures.join("centroids.txt"),
         directory.join("centroids.txt"),
     )?;
-    fs::write(directory.join("tolerance.txt"), "0 1e-13")?;
+    fs::write(directory.join("tolerance.txt"), tolerance())?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -33,7 +48,8 @@ fn centroids_match_photutils() -> io::Result<()> {
 }
 
 /// Bad arguments raise Photutils' errors with its messages, and the cases where Photutils
-/// warns give its values: a box cut to the image, a peak on the edge, an image that sums to 0.
+/// warns give its values: a box cut to the image, a peak on the edge, an image that sums to 0,
+/// a flat image.
 #[test]
 fn bad_centroids_raise_photutils_errors() -> io::Result<()> {
     prints(
@@ -56,7 +72,15 @@ fn bad_centroids_raise_photutils_errors() -> io::Result<()> {
          [6.29590458 3.60320617]\n\
          [nan nan]\n\
          [4. 0.]\n\
-         [6.20411733 2.8462514 ] [3.72873569 6.23764215]\n",
+         [6.20411733 2.8462514 ] [3.72873569 6.23764215]\n\
+         data must have at least 4 pixels along each axis\n\
+         radius must be at least 1 and less than half of the smaller dimension of data minus \
+         one half\n\
+         radius must be at least 1 and less than half of the smaller dimension of data minus \
+         one half\n\
+         data and mask must have the same shape\n\
+         [nan nan]\n\
+         [6.29917512 3.60015041]\n",
     )
 }
 
