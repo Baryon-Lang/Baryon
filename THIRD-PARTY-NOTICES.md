@@ -111,6 +111,18 @@ license. Both are part of SciPy, under the BSD 3-clause license whose text is gi
 | [`crates/driver/library/spatial_kdtree.byn`](crates/driver/library/spatial_kdtree.byn) | `KDTree` and `cKDTree` with the argument checks of `_kdtree.py` and `_ckdtree.pyx` |
 | [`crates/driver/tests/fixtures/ndimage/`](crates/driver/tests/fixtures/ndimage/) and [`crates/driver/tests/fixtures/spatial/`](crates/driver/tests/fixtures/spatial/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
 
+## SciPy's signal
+
+The Lomb-Scargle sums of SciPy 1.18.1's `scipy/signal/_spectral_py.py` `lombscargle`, which
+AstroPy's `scipy` method calls, ported to Baryon with their weights and their floor on the
+squared sums, for `astrobaryon.timeseries` (roadmap 4.2.9.2). It is part of SciPy, under the
+BSD 3-clause license whose text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c)
+above.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/astrobaryon_ls_direct.byn`](crates/driver/library/astrobaryon_ls_direct.byn) | `lombscargle_scipy`, SciPy's `lombscargle` with equal weights and no floating mean |
+
 ## SciPy's optimize (TRF least squares)
 
 The Trust Region Reflective nonlinear least-squares solver (`method="trf"`) of SciPy 1.18.1
@@ -332,8 +344,16 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/wcs/`](crates/driver/tests/fixtures/wcs/) | The scripts that record AstroPy's answers for 180 systems, four headers, 60 SIP distortions and `SkyCoord` results, and the programs that check `astrobaryon.wcs` against them |
 | [`crates/driver/library/astrobaryon_stats_blocks.byn`](crates/driver/library/astrobaryon_stats_blocks.byn) | `bayesian_blocks` and its `Events`, `RegularEvents` and `PointMeasures` fitness functions, of `astropy/stats/bayesian_blocks.py` |
 | [`crates/driver/library/astrobaryon_stats_histogram.byn`](crates/driver/library/astrobaryon_stats_histogram.byn) | `histogram`, `calculate_bin_edges` and the Knuth, Scott and Freedman bin widths of `astropy/stats/histogram.py` |
+| [`crates/driver/library/astrobaryon_ls_class.byn`](crates/driver/library/astrobaryon_ls_class.byn) | `LombScargle` of `astropy/timeseries/periodograms/lombscargle/core.py` |
+| [`crates/driver/library/astrobaryon_ls_direct.byn`](crates/driver/library/astrobaryon_ls_direct.byn) | The `slow`, `cython` and `scipy` methods of `lombscargle/implementations/`; the `scipy` method's sums follow SciPy, listed under [SciPy's signal](#scipys-signal) |
+| [`crates/driver/library/astrobaryon_ls_fit.byn`](crates/driver/library/astrobaryon_ls_fit.byn) | `design_matrix` of `lombscargle/implementations/mle.py` and the `chi2` method |
+| [`crates/driver/library/astrobaryon_ls_fast.byn`](crates/driver/library/astrobaryon_ls_fast.byn) | The `fast` and `fastchi2` methods of `lombscargle/implementations/` |
+| [`crates/driver/library/astrobaryon_ls_trig.byn`](crates/driver/library/astrobaryon_ls_trig.byn) | `trig_sum`, `extirpolate` and the low-rank NUFFT of `lombscargle/implementations/utils.py` |
+| [`crates/driver/library/astrobaryon_ls_methods.byn`](crates/driver/library/astrobaryon_ls_methods.byn) | The method choice of `lombscargle/implementations/main.py`, `autofrequency`, and the bootstrap of `lombscargle/_statistics.py` |
+| [`crates/driver/library/astrobaryon_ls_stats.byn`](crates/driver/library/astrobaryon_ls_stats.byn) | The single-frequency, naive, Davies and Baluev statistics of `lombscargle/_statistics.py` |
 | [`crates/driver/tests/fixtures/astrobaryon_stats/`](crates/driver/tests/fixtures/astrobaryon_stats/) | The script that records AstroPy's statistics, kernels and convolutions, and the programs that check them, with its values |
 | [`crates/driver/tests/fixtures/blocks/`](crates/driver/tests/fixtures/blocks/) | The script that records AstroPy's Bayesian blocks, histograms and bin widths, and the programs that check them, with its values |
+| [`crates/driver/tests/fixtures/lombscargle/`](crates/driver/tests/fixtures/lombscargle/) | The script that records AstroPy's periodograms, models and false-alarm statistics, and the programs that check `astrobaryon.timeseries` against them, with its values |
 | [`crates/driver/tests/fixtures/nddata/`](crates/driver/tests/fixtures/nddata/) | The script that records AstroPy's cutouts, and the programs that check `astrobaryon.nddata` against them, with its values |
 
 ## Apache parquet-testing

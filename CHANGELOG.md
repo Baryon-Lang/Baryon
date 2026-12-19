@@ -31,6 +31,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   percentile, symmetric and zscale intervals, `ImageNormalize`, `simple_norm` and `imshow_norm`
   drawn with `byplot`, with AstroPy 8.0.3's values to the bit on Linux but zscale's limits, within
   1e-14.
+- Added: `astrobaryon.timeseries`'s `LombScargle` (roadmap 4.2.9.2): the periodogram by all of
+  AstroPy's methods, `slow`, `cython`, `scipy`, `chi2`, `fast` and `fastchi2`, with every
+  normalization, several harmonics, `autofrequency`, the best-fit model, and the false-alarm
+  probability and level by the Baluev, Davies, naive, single and bootstrap methods, matching
+  AstroPy 8.0.3 within 1e-14 times the fit's condition number.
 - Added: `astrobaryon.stats`'s `bayesian_blocks` and fitted histograms (roadmap 4.2.9.2):
   Bayesian blocks of events, regular events and point measures, and `histogram` with bins by
   blocks or Knuth's, Scott's or Freedman and Diaconis's rule, matching AstroPy 8.0.3 to the bit.

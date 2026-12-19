@@ -1,0 +1,217 @@
+"""The choice among AstroBaryon's Lomb-Scargle methods (roadmap 4.2.9.2), from AstroPy 8.0.3's
+`lombscargle/implementations/main.py` and `LombScargle.autofrequency`, and the `bootstrap`
+false-alarm statistics from `_statistics.py`, which need whole periodograms. Internal to
+`astrobaryon.timeseries`.
+
+`lombscargle` checks its arguments in AstroPy's order, picks AstroPy's method for `"auto"`,
+and calls it. The `bootstrap` draws come from Baryon's `Philox` generator, as `seed` sets
+it, since Baryon has no PCG64: the resampled observations are those of
+`floor(n * u)` for Philox's uniform draws `u`, so they differ from AstroPy's, and so do the
+estimates, by the spread of the bootstrap itself.
+"""
+
+from linalg import LinAlgError
+from math import floor, isnan
+from random import Philox
+from time import time
+
+from astrobaryon_ls_direct import lombscargle_cython, lombscargle_scipy, lombscargle_slow
+from astrobaryon_ls_fast import lombscargle_fast, lombscargle_fastchi2
+from astrobaryon_ls_fit import lombscargle_chi2
+from astrobaryon_ls_trig import TrigSettings, rint
+
+
+def _regular(frequency: Array[f64, 1]) -> bool:
+    """AstroPy's `_is_regular`: whether the steps between the frequencies all equal the first,
+    by NumPy's `allclose`."""
+    if len(frequency) <= 1:
+        return True
+    first = frequency[1] - frequency[0]
+    for k in range(1, len(frequency)):
+        step = frequency[k] - frequency[k - 1]
+        if not abs(first - step) <= 1.0e-8 + 1.0e-5 * abs(step):
+            return False
+    return True
+
+
+def chosen(
+    method: str,
+    dy: Array[f64, 1] | None,
+    fit_mean: bool,
+    nterms: int,
+    frequency: Array[f64, 1],
+    assume_regular_frequency: bool,
+) -> Raises[str, ValueError]:
+    """AstroPy's `validate_method`: `method`, or for `"auto"` the method AstroPy picks:
+    `fastchi2` or `chi2` for several terms, `fast` for more than 200 regular frequencies,
+    `scipy` for data without errors and no floating mean, `cython` otherwise. Raises AstroPy's
+    `ValueError` for a method it does not have."""
+    fast = len(frequency) > 200 and (assume_regular_frequency or _regular(frequency))
+    if method == "auto":
+        if nterms != 1:
+            return "fastchi2" if fast else "chi2"
+        if fast:
+            return "fast"
+        if dy is None and not fit_mean:
+            return "scipy"
+        return "cython"
+    if method not in ["slow", "fast", "chi2", "scipy", "fastchi2", "cython"]:
+        raise ValueError(f"invalid method: {method}")
+    return method.copy()
+
+
+def lombscargle(
+    t: Array[f64, 1],
+    y: Array[f64, 1],
+    dy: Array[f64, 1] | None,
+    frequency: Array[f64, 1],
+    method: str,
+    assume_regular_frequency: bool,
+    normalization: str,
+    fit_mean: bool,
+    center_data: bool,
+    nterms: int,
+    settings: TrigSettings,
+) -> Raises[Array[f64, 1], ValueError | LinAlgError]:
+    """AstroPy's `lombscargle`: the periodogram at `frequency` by `method`. Raises AstroPy's
+    `ValueError`s for an unknown method, `scipy` with a floating mean or unequal errors, a
+    fast method on an irregular grid, several terms with a method that fits one, and an
+    unknown normalization, and `LinAlgError` for a singular fit."""
+    name = chosen(method, dy, fit_mean, nterms, frequency, assume_regular_frequency)
+    errors = Array.fill(1, 1.0)
+    if dy is not None:
+        errors = dy.copy()
+    if name == "scipy":
+        if fit_mean:
+            raise ValueError("scipy method does not support fit_mean=True")
+        for j in range(len(errors)):
+            if not abs(errors[0] - errors[j]) <= 1.0e-8 + 1.0e-5 * abs(errors[j]):
+                raise ValueError("scipy method only supports uniform uncertainties dy")
+    f0 = 0.0
+    df = 0.0
+    if name == "fast" or name == "fastchi2":
+        if len(frequency) == 0:
+            raise ValueError("frequency must be a regular grid")
+        f0 = frequency[0]
+        df = frequency[0]
+        if len(frequency) > 1:
+            if not (assume_regular_frequency or _regular(frequency)):
+                raise ValueError("frequency must be a regular grid")
+            df = frequency[1] - frequency[0]
+    if name != "chi2" and name != "fastchi2" and nterms != 1:
+        raise ValueError("nterms != 1 only supported with 'chi2' or 'fastchi2' methods")
+    nf = len(frequency)
+    if name == "slow":
+        return lombscargle_slow(t, y, errors, frequency, normalization, fit_mean, center_data)
+    if name == "cython":
+        return lombscargle_cython(t, y, errors, frequency, normalization, fit_mean, center_data)
+    if name == "scipy":
+        return lombscargle_scipy(t, y, frequency, normalization, center_data)
+    if name == "chi2":
+        return lombscargle_chi2(
+            t, y, errors, frequency, normalization, fit_mean, center_data, nterms
+        )
+    if name == "fast":
+        return lombscargle_fast(
+            t, y, errors, f0, df, nf, center_data, fit_mean, normalization, settings
+        )
+    return lombscargle_fastchi2(
+        t, y, errors, f0, df, nf, normalization, fit_mean, center_data, nterms, settings
+    )
+
+
+def frequency_limits(
+    t: Array[f64, 1],
+    samples_per_peak: f64,
+    nyquist_factor: f64,
+    minimum_frequency: f64 | None,
+    maximum_frequency: f64 | None,
+) -> tuple[f64, f64, int]:
+    """AstroPy's `autofrequency` grid: its first frequency, its step and its length. The step
+    is `1 / baseline / samples_per_peak`; the grid starts half a step up unless
+    `minimum_frequency` is given, and ends at the step nearest `nyquist_factor` times the
+    average Nyquist frequency, `n / (2 baseline)`, unless `maximum_frequency` is given."""
+    baseline = t.max() - t.min()
+    df = 1.0 / baseline / samples_per_peak
+    low = 0.5 * df
+    if minimum_frequency is not None:
+        low = minimum_frequency
+    high = nyquist_factor * (0.5 * f64(len(t)) / baseline)
+    if maximum_frequency is not None:
+        high = maximum_frequency
+    count = 1 + int(rint((high - low) / df))
+    return (low, df, count)
+
+
+def grid(start: f64, step: f64, count: int) -> Array[f64, 1]:
+    """`start + step * arange(count)`, as NumPy rounds it: empty for a count below 1."""
+    out = Array.zeros(max(count, 0))
+    for k in range(len(out)):
+        out[k] = start + step * f64(k)
+    return out
+
+
+def bootstrap_maxima(
+    t: Array[f64, 1],
+    y: Array[f64, 1],
+    dy: Array[f64, 1] | None,
+    fmax: f64,
+    normalization: str,
+    seed: int | None,
+    count: int,
+) -> Raises[Array[f64, 1], ValueError | LinAlgError]:
+    """AstroPy's `_bootstrap_max`: for each of `count` resamplings of the observations with
+    replacement, the highest power of the `autopower` periodogram up to `fmax`, sorted
+    rising. Each periodogram is AstroPy's default: a floating mean, centred data, one term
+    and the method `"auto"`."""
+    n = len(y)
+    draws = Philox(int(time() * 1.0e9)) if seed is None else Philox(seed)
+    settings = TrigSettings(use_fft=True, algorithm="lra", oversampling=5, mfft=4, eps=5.0e-13)
+    low, df, nf = frequency_limits(t, 5.0, 5.0, None, fmax)
+    frequency = grid(low, df, nf)
+    maxima = Array.zeros(count)
+    for b in range(count):
+        picked_y = Array.zeros(n)
+        picked_dy = Array.zeros(n)
+        for j in range(n):
+            s = int(floor(f64(n) * draws.uniform()))
+            picked_y[j] = y[s]
+            if dy is not None:
+                picked_dy[j] = dy[s]
+        errors: Array[f64, 1] | None = None
+        if dy is not None:
+            errors = picked_dy
+        power = lombscargle(
+            t, picked_y, errors, frequency, "auto", True, normalization, True, True, 1, settings
+        )
+        maxima[b] = power.max()
+    return _rising(maxima)
+
+
+def _rising(values: Array[f64, 1]) -> Array[f64, 1]:
+    """`values` sorted rising, NaN last, as NumPy sorts."""
+    order = values.argsort()
+    out = Array.zeros(len(values))
+    for i in range(len(values)):
+        out[i] = values[order[i]]
+    return out
+
+
+def fap_bootstrap(z: f64, maxima: Array[f64, 1]) -> f64:
+    """AstroPy's `fap_bootstrap`: the share of the bootstrap maxima no smaller than `z`, by
+    NumPy's left `searchsorted`."""
+    below = 0
+    while below < len(maxima) and maxima[below] < z:
+        below += 1
+    return 1.0 - f64(below) / f64(len(maxima))
+
+
+def inv_fap_bootstrap(p: f64, maxima: Array[f64, 1]) -> f64:
+    """AstroPy's `inv_fap_bootstrap`: the bootstrap maximum at the share `1 - p` of the way
+    up, clipped to the ends."""
+    place = (1.0 - p) * f64(len(maxima))
+    if isnan(place) or place < 1.0:
+        return maxima[0]
+    if place >= f64(len(maxima) - 1):
+        return maxima[len(maxima) - 1]
+    return maxima[floor(place)]
