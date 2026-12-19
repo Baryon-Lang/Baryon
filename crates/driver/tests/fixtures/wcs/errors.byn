@@ -1,8 +1,10 @@
 """`astrobaryon.wcs`'s errors: each system that cannot transform raises `ValueError` saying why,
 as AstroPy's wcslib reports it, each SIP distortion that cannot be made or used raises
-AstroPy's `ValueError`, and invalid points give NaN."""
+AstroPy's `ValueError`, each frame AstroPy cannot give or that is not built raises
+`ValueError`, and invalid points give NaN."""
 
 from astrobaryon.wcs import WCS, Sip
+from astrobaryon.wcs.utils import pixel_to_skycoord
 
 
 def _tried(case: int) -> Raises[None, ValueError]:
@@ -54,6 +56,24 @@ def _sip_tried(case: int) -> Raises[None, ValueError]:
         forward.foc2pix(Array([1.0]), Array([2.0]), 1)
 
 
+def _frame_tried(case: int) -> Raises[str, ValueError]:
+    """The frame name of sky case `case`, or its error."""
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    if case == 0:
+        w.wcs.equinox = 1950.0
+    elif case == 1:
+        w.wcs.ctype = ["SLON-TAN", "SLAT-TAN"]
+    elif case == 2:
+        w.wcs.ctype = ["ELON-TAN", "ELAT-TAN"]
+        w.wcs.equinox = 2000.0
+    elif case == 3:
+        w.wcs.ctype = ["", ""]
+    else:
+        return pixel_to_skycoord(0.0, 0.0, w, mode="every").frame_name
+    return w.pixel_to_world(0.0, 0.0).frame_name
+
+
 def main() -> Raises[None, ValueError]:
     for case in range(9):
         try:
@@ -65,11 +85,18 @@ def main() -> Raises[None, ValueError]:
             _sip_tried(case)
         except ValueError as error:
             print(error.message)
+    for case in range(5):
+        try:
+            print(_frame_tried(case))
+        except ValueError as error:
+            print(error.message)
     w = WCS(naxis=2)
     w.wcs.ctype = ["RA---SIN", "DEC--SIN"]
     w.wcs.cdelt = Array([-10.0, 10.0])
     w.wcs.crpix = Array([1.0, 1.0])
     print(w.pixel_to_world_values(20.0, 0.0), w.world_to_pixel_values(180.0, 0.0))
+    far = w.pixel_to_world(20.0, 0.0)
+    print(far.ra.degree, far.dec.degree)
     linear = WCS(naxis=2)
     linear.wcs.crval = Array([5.0, 7.0])
     print(linear.pixel_to_world_values(2.0, 3.0), linear.has_celestial)

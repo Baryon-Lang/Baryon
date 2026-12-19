@@ -6,7 +6,8 @@ SIN, ARC, ZEA, STG, CAR, CEA, MER and AIT projections, `Sip` for the SIP distort
 A `WCS` is read from a FITS header, `WCS(fits.getheader(path))`, or made empty and filled in
 through `w.wcs`. `pixel_to_world_values` and `world_to_pixel_values` map 0-based pixels to
 degrees and back, and `wcs_pix2world` and `wcs_world2pix` do so from either origin, on arrays
-or single points; `all_pix2world` and `all_world2pix` add the distortion. The steps are written
+or single points; `all_pix2world` and `all_world2pix` add the distortion, and `pixel_to_world`
+and `world_to_pixel` give and take `SkyCoord`s. The steps are written
 from FITS WCS papers I and II, not from wcslib.
 """
 

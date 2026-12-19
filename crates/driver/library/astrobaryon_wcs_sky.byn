@@ -1,0 +1,94 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.1): the celestial frame a system's
+keywords name, and `SkyCoord` positions in and out of it, as AstroPy's
+`astropy.wcs.utils.wcs_to_celestial_frame`, `pixel_to_skycoord` and `skycoord_to_pixel` make
+them. Internal to `astrobaryon.wcs`; `WCS.pixel_to_world` and `WCS.world_to_pixel` and
+`astrobaryon.wcs.utils` call it.
+"""
+
+from astrobaryon import units as u
+from coordinates_frames import FK5, Galactic, ICRS
+from coordinates_sky import SkyCoord
+from coordinates_sky_parts import held_latitude, held_longitude
+from math import isnan
+
+from astrobaryon_wcs_prm import Setup, Wcsprm, setup
+
+
+class CelestialFrame(Struct):
+    """The frame of a system's celestial axes: AstroPy's name of it, `"icrs"`, `"fk5"` or
+    `"galactic"`, and for FK5 its equinox as a Julian epoch, `"J2000.0"`."""
+
+    name: str  # AstroPy's name of the frame
+    equinox: str | None  # FK5's equinox, a Julian epoch; None for its default, J2000
+
+
+def celestial_frame(prm: Wcsprm) -> Raises[CelestialFrame, ValueError]:
+    """The frame `prm`'s celestial axes are in, as AstroPy's `wcs_to_celestial_frame` finds
+    it after wcslib has filled in `RADESYS`: `RADESYS` first, which equatorial and ecliptic
+    axes (`RA`, `ELON`, `HLON`) take by paper I's rule when it is not given, ICRS without an
+    `EQUINOX`, FK4 with one before 1984 and FK5 from then on; then Galactic for `GLON` and
+    `GLAT`. Ecliptic axes so take an equatorial frame, as they do in AstroPy. Raises
+    `ValueError` for a system without celestial axes, FK4 (not built), and axes AstroPy finds
+    no frame for, such as `SLON` and `SLAT`."""
+    ready = setup(prm)
+    if not ready.celestial:
+        raise ValueError("WCS should contain celestial component")
+    lng = prm.ctype[ready.lng].copy()
+    lat = prm.ctype[ready.lat].copy()
+    system = prm.radesys.copy()
+    equatorial = lng.startswith("RA--") or lng.startswith("ELON") or lng.startswith("HLON")
+    if system == "" and equatorial:
+        system = "ICRS"
+        if not isnan(prm.equinox):
+            system = "FK4" if prm.equinox < 1984.0 else "FK5"
+    if system == "FK4" or system == "FK4-NO-E":
+        raise ValueError(f"the {system} frame is not built yet")
+    if system == "FK5":
+        equinox: str | None = None
+        if not isnan(prm.equinox):
+            equinox = f"J{prm.equinox}"
+        return CelestialFrame(name="fk5", equinox=equinox)
+    if system == "ICRS":
+        return CelestialFrame(name="icrs", equinox=None)
+    if lng.startswith("GLON") and lat.startswith("GLAT"):
+        return CelestialFrame(name="galactic", equinox=None)
+    raise ValueError(
+        "Could not determine celestial frame corresponding to the specified WCS object"
+    )
+
+
+def sky_position(frame: CelestialFrame, lon: f64, lat: f64) -> Raises[SkyCoord, ValueError]:
+    """The position at longitude `lon` and latitude `lat`, degrees, in `frame`, as AstroPy
+    realizes a frame on the angles. Raises `ValueError` for a latitude past ±90 degrees."""
+    return SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame=frame.name, equinox=frame.equinox)
+
+
+def framed_degrees(
+    frame: CelestialFrame, coordinate: SkyCoord,
+) -> Raises[tuple[f64, f64], ValueError]:
+    """`coordinate` transformed to `frame`, its longitude and latitude in degrees, as AstroPy's
+    `skycoord_to_pixel` reads them."""
+    moved = _moved(frame, coordinate)
+    return (held_longitude(moved.position).degree, held_latitude(moved.position).degree)
+
+
+def _moved(frame: CelestialFrame, coordinate: SkyCoord) -> Raises[SkyCoord, ValueError]:
+    """`coordinate` transformed to `frame`."""
+    if frame.name == "fk5":
+        return coordinate.transform_to(FK5(equinox=frame.equinox))
+    if frame.name == "galactic":
+        return coordinate.transform_to(Galactic())
+    return coordinate.transform_to(ICRS())
+
+
+def axis_order(ready: Setup, lon: f64, lat: f64) -> tuple[f64, f64]:
+    """A longitude and a latitude put in the system's axis order."""
+    if ready.lng == 1:
+        return (lat, lon)
+    return (lon, lat)
+
+
+def check_mode(mode: str) -> Raises[None, ValueError]:
+    """Raises AstroPy's `ValueError` for a `mode` other than `"all"` and `"wcs"`."""
+    if mode != "all" and mode != "wcs":
+        raise ValueError("mode should be either 'all' or 'wcs'")
