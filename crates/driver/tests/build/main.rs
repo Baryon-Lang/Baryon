@@ -25,6 +25,7 @@ mod astrobaryon_constants;
 mod astrobaryon_convolution;
 mod astrobaryon_equivalencies;
 mod astrobaryon_modeling;
+mod astrobaryon_nddata;
 mod astrobaryon_refused_values;
 mod astrobaryon_settings;
 mod astrobaryon_stats;
