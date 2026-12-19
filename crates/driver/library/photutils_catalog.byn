@@ -18,6 +18,7 @@ from photutils_apsegment import method_code
 from photutils_apshape import ellipse_coefficient, matrix_entry, square_roots
 from photutils_catcutout import box_cutouts, cutout_masks, label_cutouts, optional_cutouts
 from photutils_catcutout import source_cutouts
+from photutils_catdetect import copied_centred, detected, detected_kron, same_segmentation
 from photutils_catflags import catalog_flags, decode_segmentation_flags
 from photutils_catkron import Kron, kron, kron_photometry, kron_radius
 from photutils_catmeasure import Inputs, Measured, check_kron_params, checked_inputs, measure
@@ -59,6 +60,7 @@ class SourceCatalog(Struct):
     flagged: Array[int, 1]  # each source's flag bits
     windowed: Centred  # the windowed centroids, on the image
     quadratic: Centred  # the quadratic centroids, from each bounding box's first pixel
+    shape_counts: Array[int, 1]  # the unmasked pixels the shapes are of, the detection's
 
     def __init__(
         self, data: Array[f64, 2], segmentation_image: SegmentationImage,
@@ -66,6 +68,7 @@ class SourceCatalog(Struct):
         mask: Array[bool, 2] | None = None, background: Array[f64, 2] | None = None,
         local_bkg_width: int = 0, aperture_mask_method: str = "correct",
         kron_params: Array[f64, 1] | None = None,
+        detection_catalog: SourceCatalog | None = None,
     ) -> Raises[None, ValueError]:
         """Measures every source of `segmentation_image` on `data`, the background-subtracted
         image. `convolved_data` is the smoothed image the centroids and shapes come from,
@@ -74,10 +77,13 @@ class SourceCatalog(Struct):
         properties; `local_bkg_width` is the width of the rectangular annulus a local
         background is measured in, none when 0; `aperture_mask_method` (`"correct"`, `"mask"`
         or `"none"`) says how Kron apertures treat other sources; and `kron_params` is
-        Photutils' `(2.5, 1.4, 0.0)` when not given. Raises `ValueError` with Photutils'
-        messages, in its order, for an image of another shape, a negative `local_bkg_width`,
-        an unknown `aperture_mask_method`, bad `kron_params` or a segmentation image with no
-        source. Cost: each source's bounding box about ten times."""
+        Photutils' `(2.5, 1.4, 0.0)` when not given. A `detection_catalog` of the same
+        segmentation image gives the centroids, shapes and Kron apertures, and its
+        `aperture_mask_method` and `kron_params`, and `data` the fluxes measured in them.
+        Raises `ValueError` with Photutils' messages, in its order, for an image of another
+        shape, a negative `local_bkg_width`, an unknown `aperture_mask_method`, bad
+        `kron_params`, a segmentation image with no source or a detection catalog of another
+        segmentation image. Cost: each source's bounding box about ten times."""
         params: Array[f64, 1] = Array([2.5, 1.4, 0.0])
         if kron_params is not None:
             params = kron_params.copy()
@@ -85,23 +91,38 @@ class SourceCatalog(Struct):
             data, segmentation_image, convolved_data, error, mask, background, local_bkg_width,
             aperture_mask_method, params,
         )
-        self.local_bkg_width = local_bkg_width
         self.aperture_mask_method = aperture_mask_method.copy()
+        if detection_catalog is not None:
+            same_segmentation(segmentation_image.data, detection_catalog.inputs.segm)
+            params = detection_catalog.kron_params.copy()
+            self.aperture_mask_method = detection_catalog.aperture_mask_method.copy()
+        self.local_bkg_width = local_bkg_width
         self.kron_params = params.copy()
+        method = method_code(self.aperture_mask_method)
         measured = measure(inputs, local_bkg_width)
-        shapes = ellipses(measured, inputs.boxes)
-        method = method_code(aperture_mask_method)
-        kron_measured = kron(inputs, shapes, measured.local.values, params, method)
+        if detection_catalog is None:
+            self.shape_counts = measured.counts.copy()
+            shapes = ellipses(measured, inputs.boxes)
+            kron_measured = kron(inputs, shapes, measured.local.values, params, method)
+            half_light = _flux_radius(inputs, measured, kron_measured, params, 0.5, method)
+            self.windowed = windowed(
+                inputs, half_light, shapes.xcen, shapes.ycen, (shapes.cxx.copy(),
+                shapes.cxy.copy(), shapes.cyy.copy()), measured.centroid_cov, method,
+            )
+            self.quadratic = quadratic(
+                inputs, centroids(measured.moments, inputs.boxes, False), measured.centroid_cov,
+            )
+        else:
+            measured = detected(inputs, measured, detection_catalog.measured)
+            self.shape_counts = detection_catalog.shape_counts.copy()
+            kron_measured = detected_kron(
+                inputs, ellipses(measured, inputs.boxes), detection_catalog.shape_counts,
+                detection_catalog.kron_measured, measured.local.values, params, method,
+            )
+            self.windowed = copied_centred(detection_catalog.windowed)
+            self.quadratic = copied_centred(detection_catalog.quadratic)
         self.flagged = catalog_flags(
             inputs, measured, kron_measured, local_bkg_width, segmentation_image.flags,
-        )
-        half_light = _flux_radius(inputs, measured, kron_measured, params, 0.5, method)
-        self.windowed = windowed(
-            inputs, half_light, shapes.xcen, shapes.ycen, (shapes.cxx.copy(), shapes.cxy.copy(),
-            shapes.cyy.copy()), measured.centroid_cov, method,
-        )
-        self.quadratic = quadratic(
-            inputs, centroids(measured.moments, inputs.boxes, False), measured.centroid_cov,
         )
         self.kron_measured = kron_measured
         self.measured = measured
@@ -398,12 +419,12 @@ class SourceCatalog(Struct):
     @property
     def area(self) -> Array[f64, 1]:
         """Each source's unmasked pixels, square pixels; NaN when every pixel is masked."""
-        return area(self.measured)
+        return area(self.shape_counts)
 
     @property
     def equivalent_radius(self) -> Array[f64, 1]:
         """The radius of a circle of each source's `area`, pixels."""
-        found = area(self.measured)
+        found = area(self.shape_counts)
         for k in range(found.shape[0]):
             found[k] = sqrt(found[k] / pi)
         return found
@@ -414,7 +435,7 @@ class SourceCatalog(Struct):
         a straight step as 1 and a diagonal as the square root of 2; NaN when all are masked."""
         found = self.measured.perimeter.copy()
         for k in range(found.shape[0]):
-            if self.measured.counts[k] == 0:
+            if self.shape_counts[k] == 0:
                 found[k] = nan
         return found
 

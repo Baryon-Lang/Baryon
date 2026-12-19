@@ -97,11 +97,11 @@ def extreme_index(
     return found
 
 
-def area(measured: Measured) -> Array[f64, 1]:
-    """Each source's unmasked pixel count, NaN for none."""
-    found: Array[f64, 1] = Array.zeros(measured.counts.shape[0])
+def area(counts: Array[int, 1]) -> Array[f64, 1]:
+    """Each source's unmasked pixel count `counts` as a float, NaN for none."""
+    found: Array[f64, 1] = Array.zeros(counts.shape[0])
     for k in range(found.shape[0]):
-        found[k] = float(measured.counts[k])
-        if measured.counts[k] == 0:
+        found[k] = float(counts[k])
+        if counts[k] == 0:
             found[k] = nan
     return found

@@ -194,6 +194,52 @@ It prints, as Photutils does:
 Each cutout is a copy, so changing it leaves the catalog as it was. The `make_cutouts` cutout
 `xyorigin` is the image pixel `(x, y)` of its first pixel.
 
+### Measuring at another catalog's sources
+
+`SourceCatalog(data, segm, detection_catalog=detection)` measures `data` at the sources another
+catalog of the same segmentation image found, as for photometry in one band at the sources of
+another. As in Photutils, the centroids and their errors, the moments, the shape, `area`,
+`perimeter`, `gini` and the Kron radius are the detection catalog's, and so are its
+`aperture_mask_method` and `kron_params`, which replace those given; the values, fluxes,
+backgrounds, local background and every photometry are measured on `data` in the detection
+catalog's apertures. A source is wholly masked when this catalog's `mask` covers it. A detection
+catalog of another segmentation image raises `ValueError`.
+
+```python
+from math import exp
+
+from photutils.segmentation import SourceCatalog, detect_sources
+
+
+def main() -> Raises[None, ValueError]:
+    red: Array[f64, 2] = Array.zeros((30, 40))
+    blue: Array[f64, 2] = Array.zeros((30, 40))
+    for i in range(30):
+        for j in range(40):
+            first = ((f64(j) - 12.4) ** 2 + (f64(i) - 14.7) ** 2) / 6.0
+            second = ((f64(j) - 28.1) ** 2 + (f64(i) - 11.2) ** 2) / 4.0
+            red[i, j] = 80.0 * exp(-first) + 50.0 * exp(-second)
+            blue[i, j] = 20.0 * exp(-first) + 45.0 * exp(-second) + 0.03 * f64(j % 3)
+    segm = detect_sources(red, 1.0, 5)
+    if segm is None:
+        return
+    detection = SourceCatalog(red, segm)
+    catalog = SourceCatalog(blue, segm, detection_catalog=detection)
+    for k in range(catalog.n_labels):
+        print(
+            f"source {catalog.labels[k]}: centroid ({catalog.x_centroid[k]:.3f}, "
+            + f"{catalog.y_centroid[k]:.3f}), red {detection.kron_flux[k]:.2f}, "
+            + f"blue {catalog.kron_flux[k]:.2f}"
+        )
+```
+
+It prints, as Photutils does:
+
+```text
+source 1: centroid (28.098, 11.195), red 625.55, blue 565.11
+source 2: centroid (12.400, 14.700), red 1502.49, blue 378.98
+```
+
 ### Cost
 
 Making a catalog passes over each source's bounding box about ten times; the Kron sums and the
@@ -214,6 +260,7 @@ source, and up to 16 passes over a Gaussian window per source.
 | `catalog.data_cutout_masked` and the other masked cutouts | `data_cutout` with `cutout_mask` | Baryon has no masked arrays; the mask is the same |
 | `catalog.data_cutout` and the other cutouts | The same | Always a list, even for one source; copies, not views |
 | `catalog.make_cutouts(shape)` | The same | Always a list |
+| `SourceCatalog(data, segm, detection_catalog=detection)` | The same | None |
 | Quadratic centroids with a masked pixel in the 3 x 3 box | Within 1e-12 | The pseudo-inverse comes from Baryon's singular value decomposition, not LAPACK's |
 | `decode_segmentation_flags(flags, return_bit_values=True)` | Not built | Names only |
 | Photutils' warnings | No warning | The values alone |
@@ -224,26 +271,29 @@ source, and up to 16 passes over a Gaussian window per source.
 `tests/fixtures/catalog/record.py` recorded with Photutils 3.1.1: images of blended Gaussian
 sources on noise, detected with 2 to 5 pixels and deblended in half the cases, with masks, NaN
 and infinite pixels, error and background images, convolved data, local backgrounds of several
-widths, every aperture mask method and random Kron parameters. Every property of every source
-has Photutils' bits, as do `kron_photometry`, `circular_photometry`, `flux_radius`, every cutout
-and `make_cutouts` in both modes, and the flags, the deblending flags included: the test
-deblends the same images itself. They do because Baryon sums in Photutils' order: per-source
-sums as NumPy's `add.reduceat`, the perimeter's dot product as NumPy's two-lane `einsum`, and
-the quadratic fit with the very pseudo-inverse NumPy gives. On processors that fuse
-multiply-adds, such as Apple silicon, the perimeter and some fits can differ in the last bit.
-Quadratic centroids whose box has a masked pixel agree within 1e-12. Photutils' own error
-messages are checked too, and the page's example runs and prints what the page shows.
+widths, every aperture mask method and random Kron parameters, and in 35 of them a second image
+measured with the first catalog as its detection catalog. Every property of every source has
+Photutils' bits, as do `kron_photometry`, `circular_photometry`, `flux_radius`, every cutout and
+`make_cutouts` in both modes, and the flags, the deblending flags included: the test deblends
+the same images itself. They do because Baryon sums in Photutils' order: per-source sums as
+NumPy's `add.reduceat`, the perimeter's dot product as NumPy's two-lane `einsum`, and the
+quadratic fit with the very pseudo-inverse NumPy gives. On processors that fuse multiply-adds,
+such as Apple silicon, the perimeter and some fits can differ in the last bit. Quadratic
+centroids whose box has a masked pixel agree within 1e-12. Photutils' own error messages are
+checked too, and the page's example runs and prints what the page shows.
 
 ## Not built yet
 
-Row 4.7.18 of the [roadmap](../../ROADMAP.md) adds these:
+Row 4.7.20 of the [roadmap](../../ROADMAP.md) adds these:
 
-- `select_label`, `select_labels` and `catalog[i]`, a catalog of some of the sources.
+- `select_label`, `select_labels` and `catalog[i]`, a catalog of some of the sources: they wait
+  for classes to take indexing (`__getitem__`).
 - The per-source aperture objects: `kron_aperture`, `make_circular_apertures`,
-  `make_kron_apertures` and `local_background_aperture`.
+  `make_kron_apertures` and `local_background_aperture`: a catalog's apertures each have their
+  own shape and size, where Baryon's aperture objects hold many positions of one size, so they
+  wait for a design choice.
 - `to_table(columns=...)` and extra properties, which need a table whose columns are named when
   the program runs ([idea I.89](../../ROADMAP.md#ideas)).
-- `detection_catalog`, measuring one image at another catalog's positions and shapes.
 
 The sky properties need a WCS (row 4.7.6), and the fitted-PSF properties come with row 4.7.11.
 Photutils 3.1.1's catalog has no Petrosian radius, so neither does Baryon's.

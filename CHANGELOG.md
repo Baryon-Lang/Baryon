@@ -27,6 +27,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   takes from GDAL, vertex for vertex
   ([segments and outlines](docs/reference/photutils-segmentation.md#segments-and-outlines),
   roadmap 4.7.16).
+- Added: `SourceCatalog`'s `detection_catalog` in `photutils.segmentation`: an image measured
+  at the centroids, shapes and Kron apertures of another catalog of the same sources, as
+  Photutils 3.1.1 does for photometry in one band at another band's sources
+  ([measuring at another catalog's sources](docs/reference/photutils-catalog.md#measuring-at-another-catalogs-sources),
+  roadmap 4.7.18).
 - Added: `SourceCatalog`'s cutouts in `photutils.segmentation`: `segment_cutout`,
   `data_cutout`, `conv_data_cutout`, `error_cutout` and `background_cutout`, each source's
   bounding box of each image, `cutout_mask`, the mask of Photutils' masked cutouts, and

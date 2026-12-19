@@ -13,9 +13,9 @@ use std::process::Command;
 /// `SourceCatalog` gives Photutils' properties to the last bit in 60 recorded catalogs of blended
 /// sources: masks, non-finite pixels, error and background images, convolved data, local
 /// backgrounds, every aperture mask method and Kron parameters; its Kron, circular and flux-radius
-/// photometry agree too, as do its cutouts and `make_cutouts`. Quadratic centroids whose 3 x 3 box
-/// has a masked pixel, whose pseudo-inverse comes from a singular value decomposition, agree within
-/// 1e-12.
+/// photometry agree too, as do its cutouts, `make_cutouts` and 35 catalogs of a second image
+/// measured with a detection catalog. Quadratic centroids whose 3 x 3 box has a masked pixel, whose
+/// pseudo-inverse comes from a singular value decomposition, agree within 1e-12.
 #[test]
 fn catalogs_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/catalog/catalog.byn");
@@ -48,6 +48,7 @@ fn bad_catalog_arguments_raise_their_errors() -> io::Result<()> {
          fraction must be > 0 and <= 1\n\
          array must have the same shape as data\n\
          mode must be 'partial' or 'trim'\n\
+         detection_catalog must have same segmentation_image as the input segmentation_image\n\
          Flag value must be a nonnegative integer\n\
          ['edge_touch', 'kron_undefined']\n",
     )
@@ -73,4 +74,15 @@ fn the_reference_s_cutouts_example_runs() -> io::Result<()> {
     let shown = page.split("```text\n").nth(2).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-catalog-cutouts-page", program, shown)
+}
+
+/// The reference page's detection catalog example runs and prints the output the page shows.
+#[test]
+fn the_reference_s_detection_catalog_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-catalog.md");
+    let block = page.split("```python\n").nth(3).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = page.split("```text\n").nth(3).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-catalog-detection-page", program, shown)
 }
