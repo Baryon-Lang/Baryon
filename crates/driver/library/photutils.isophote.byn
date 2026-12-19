@@ -11,6 +11,7 @@ sample.update()
 ```
 """
 
+from photutils_isoellipse import Ellipse as Ellipse
 from photutils_isoellsample import EllipseSample as EllipseSample
 from photutils_isogeometry import EllipseGeometry as EllipseGeometry
 from photutils_isoharmonics import HarmonicFit as HarmonicFit
@@ -19,3 +20,5 @@ from photutils_isoharmonics import (
 )
 from photutils_isoharmonics import fit_first_and_second_harmonics as fit_first_and_second_harmonics
 from photutils_isoharmonics import fit_upper_harmonic as fit_upper_harmonic
+from photutils_isolist import IsophoteList as IsophoteList
+from photutils_isoresult import Isophote as Isophote

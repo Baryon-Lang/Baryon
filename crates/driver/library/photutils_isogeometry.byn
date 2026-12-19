@@ -24,7 +24,7 @@ def _area(sma: f64, eps: f64, phi: f64, r: f64) -> f64:
     signal = aux / abs(aux)
     if abs(aux) >= 1.0:
         aux = signal
-    return abs(sma * sma * (1.0 - eps) / 2.0 * acos(aux))
+    return abs(sma**2 * (1.0 - eps) / 2.0 * acos(aux))
 
 
 class EllipseGeometry(Struct):
@@ -92,18 +92,20 @@ class EllipseGeometry(Struct):
             self.initial_polar_radius = dependent[3]
 
     def radius(self, angle: f64) -> f64:
-        """The ellipse's radius at the polar angle `angle` from its major axis, pixels."""
+        """The ellipse's radius at the polar angle `angle` from its major axis, pixels. Squares
+        are powers, as Photutils' Python floats take them; `radii` squares as NumPy's arrays
+        do, by multiplying, which can differ in the last bit."""
         one = 1.0 - self.eps
         across = one * cos(angle)
         along = sin(angle)
-        return self.sma * one / sqrt(across * across + along * along)
+        return self.sma * one / sqrt(across**2 + along**2)
 
     def radii(self, angles: Array[f64, 2]) -> Array[f64, 2]:
-        """`radius` at each of `angles`."""
+        """`radius` at each of `angles`, as Photutils' `radius` of an array."""
         out: Array[f64, 2] = Array.zeros((angles.shape[0], angles.shape[1]))
         for i in range(angles.shape[0]):
             for j in range(angles.shape[1]):
-                out[i, j] = self.radius(angles[i, j])
+                out[i, j] = array_radius(self, angles[i, j])
         return out
 
     def bounding_ellipses(self) -> tuple[f64, f64]:
@@ -146,7 +148,7 @@ class EllipseGeometry(Struct):
     def to_polar(self, x: f64, y: f64) -> tuple[f64, f64]:
         """The radius and polar angle from the major axis, in [0, 2 pi), of the point (`x`,
         `y`), Photutils' scalar `to_polar`: the centre itself is at radius 0, angle 1."""
-        return _polar(x - self.x0, y - self.y0, self.pa)
+        return _polar(x - self.x0, y - self.y0, self.pa, True)
 
     def update_sma(self, step: f64) -> f64:
         """The next isophote's semimajor axis outward: `sma + step`, or `sma * (1 + step)`."""
@@ -189,13 +191,31 @@ def _norm(one: f64, phi: f64) -> f64:
     """`sqrt((one cos phi)**2 + (sin phi)**2)`."""
     across = one * cos(phi)
     along = sin(phi)
-    return sqrt(across * across + along * along)
+    return sqrt(across**2 + along**2)
 
 
-def _polar(x1: f64, y1: f64, pa: f64) -> tuple[f64, f64]:
+def array_radius(geometry: EllipseGeometry, angle: f64) -> f64:
+    """`geometry.radius(angle)` as Photutils computes it for an array of angles, squaring by
+    multiplication as NumPy's arrays do."""
+    one = 1.0 - geometry.eps
+    across = one * cos(angle)
+    along = sin(angle)
+    return geometry.sma * one / sqrt(across * across + along * along)
+
+
+def array_polar(geometry: EllipseGeometry, x: f64, y: f64) -> tuple[f64, f64]:
+    """`geometry.to_polar(x, y)` as Photutils computes it for arrays of points, squaring by
+    multiplication as NumPy's arrays do."""
+    return _polar(x - geometry.x0, y - geometry.y0, geometry.pa, False)
+
+
+def _polar(x1: f64, y1: f64, pa: f64, scalar: bool) -> tuple[f64, f64]:
     """The radius and angle of the offset (`x1`, `y1`) from the centre, measured from the
-    position angle `pa`, as Photutils' `to_polar` computes them."""
+    position angle `pa`, as Photutils' `to_polar` computes them: squares are powers for a
+    `scalar` point, as Python floats take them, else products, as NumPy's arrays do."""
     radius = x1 * x1 + y1 * y1
+    if scalar:
+        radius = x1**2 + y1**2
     angle = 1.0
     if radius > 0.0:
         radius = sqrt(radius)

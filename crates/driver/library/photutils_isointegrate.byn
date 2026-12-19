@@ -123,7 +123,7 @@ def _sector(
                 if phip < phi2 and phip >= phi1:
                     across = one * cos(phip)
                     along = sin(phip)
-                    aux = one / sqrt(across * across + along * along)
+                    aux = one / sqrt(across**2 + along**2)
                     if rp < sma2 * aux and rp >= sma1 * aux and not _masked(mask, j, i):
                         total += image[j, i]
                         values.append(image[j, i])

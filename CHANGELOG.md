@@ -21,10 +21,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   a mask, sigma clipping, `ddof`, a local background and Photutils' quality flags, matching
   Photutils 3.1.1 to the last bit
   ([Photutils' aperture statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.5).
-- Added: `photutils.isophote`'s first part, Photutils' `EllipseGeometry`, `EllipseSample` and
-  harmonic fits: an image sampled along an ellipse by any of the four integrators, with
-  clipping, the samples' mean and the radial gradient, and the first, second and upper
-  harmonics fitted with `leastsq`'s covariance, matching Photutils 3.1.1 to the last bit
+- Added: `photutils.isophote`'s isophote fitting, Photutils' `Ellipse.fit_image` and
+  `fit_isophote` with `Isophote` and `IsophoteList`: isophotes fitted outward and inward with
+  their intensities, geometry errors, harmonic deviations and fluxes, and the pieces they are
+  built from, `EllipseGeometry`, `EllipseSample` with any of the four integrators, and the
+  harmonic fits with `leastsq`'s covariance, all matching Photutils 3.1.1 to the last bit
   ([Photutils' isophotes](docs/reference/photutils-isophote.md), roadmap 4.7.13).
 - Added: `astrobaryon.modeling.models`, AstroPy's `Gaussian1D`, `Gaussian2D`, `Moffat2D` and
   `Const2D` with named parameters that a fitter can hold `fixed` or keep within bounds, called

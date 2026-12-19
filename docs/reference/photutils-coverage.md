@@ -164,13 +164,13 @@ Baryon and in what order the rows are built.
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
 | `BILINEAR` | Not yet built | 4.7.13; the integrators are named by plain strings |
-| `Ellipse` | Not yet built | 4.7.13 |
-| `EllipseFitter` | Not yet built | 4.7.13 |
+| `Ellipse` | Mapped | [`Ellipse` and `fit_image`](photutils-isophote.md#ellipse-and-fit_image); a mask is its own argument; the geometry is copied |
+| `EllipseFitter` | Mapped | Inside [`fit_image`](photutils-isophote.md#ellipse-and-fit_image) and `fit_isophote`; not public |
 | `EllipseGeometry` | Mapped | [`EllipseGeometry`](photutils-isophote.md#ellipsegeometry); `fix` is a list; no `find_center` yet |
 | `EllipseSample` | Mapped | [`EllipseSample`](photutils-isophote.md#ellipsesample); a mask is its own argument |
 | `INTEGRATORS` | Not yet built | 4.7.13; the integrators are named by plain strings |
-| `Isophote` | Not yet built | 4.7.13 |
-| `IsophoteList` | Not yet built | 4.7.13 |
+| `Isophote` | Mapped | [`Isophote`](photutils-isophote.md#isophote-and-isophotelist); made by the fit only; no `sample` or `to_table` yet |
+| `IsophoteList` | Mapped | [`IsophoteList`](photutils-isophote.md#isophote-and-isophotelist); indexed through `.isophotes`; no `to_table` yet |
 | `MEAN` | Not yet built | 4.7.13; the integrators are named by plain strings |
 | `MEDIAN` | Not yet built | 4.7.13; the integrators are named by plain strings |
 | `NEAREST_NEIGHBOR` | Not yet built | 4.7.13; the integrators are named by plain strings |

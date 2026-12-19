@@ -1,6 +1,6 @@
-//! Photutils-Baryon's isophotes, `photutils.isophote` (roadmap 4.7.13), against the samples and
-//! harmonic fits Photutils 3.1.1 recorded in `tests/fixtures/isophote/`, and the module's
-//! errors. The samples are the C library's sines and cosines in Photutils' order, and the
+//! Photutils-Baryon's isophotes, `photutils.isophote` (roadmap 4.7.13), against the samples,
+//! harmonic fits and image fits Photutils 3.1.1 recorded in `tests/fixtures/isophote/`, and the
+//! module's errors. The samples are the C library's sines and cosines in Photutils' order, and the
 //! harmonic fits are MINPACK's `lmdif` with `leastsq`'s covariance in the order of the
 //! `OpenBLAS` that `SciPy` ships, so they are Photutils' to the last bit on Linux on x86-64.
 
@@ -28,6 +28,23 @@ fn samples_and_harmonics_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// `Ellipse.fit_image` gives Photutils' isophotes to the last bit, all 34 quantities of each,
+/// in 40 recorded fits of galaxy images: every integrator, masks, fixed parameters, linear and
+/// geometric steps, inner and outer limits and isophotes measured without fitting.
+#[test]
+fn image_fits_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/isophote/fit.byn");
+    let directory = package("photutils-isophote-fit", &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/isophote");
+    fs::copy(fixtures.join("fit.txt"), directory.join("fit.txt"))?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
 /// A mask of another shape and harmonic fits with too few samples raise with their messages,
 /// and an ellipse wholly off the image samples nothing, as Photutils' does.
 #[test]
@@ -44,13 +61,20 @@ fn bad_isophote_arguments_raise_their_errors() -> io::Result<()> {
     )
 }
 
-/// The reference page's example runs and prints the output the page shows.
+/// The reference page's two examples run and print the output the page shows.
 #[test]
-fn the_reference_s_isophote_example_runs() -> io::Result<()> {
+fn the_reference_s_isophote_examples_run() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/photutils-isophote.md");
-    let block = page.split("```python\n").nth(1).unwrap_or_default();
-    let program = &block[..block.find("```").unwrap_or_default()];
-    let shown = page.split("```text\n").nth(1).unwrap_or_default();
-    let shown = &shown[..shown.find("```").unwrap_or_default()];
-    prints("photutils-isophote-page", program, shown)
+    for example in 1..=2 {
+        let block = page.split("```python\n").nth(example).unwrap_or_default();
+        let program = &block[..block.find("```").unwrap_or_default()];
+        let shown = page.split("```text\n").nth(example).unwrap_or_default();
+        let shown = &shown[..shown.find("```").unwrap_or_default()];
+        prints(
+            &format!("photutils-isophote-page-{example}"),
+            program,
+            shown,
+        )?;
+    }
+    Ok(())
 }
