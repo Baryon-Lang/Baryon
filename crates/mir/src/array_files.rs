@@ -47,7 +47,11 @@ pub enum ArrayFile {
     /// `INVALID_DATA` when the file is not FITS or has no such HDU. It reads the headers up to
     /// the HDU and skips the data before it.
     FitsHeader,
-    /// `fits.getdata(path, ext)`: the arguments of `FitsHeader`. The destination is a new
+    /// `fits.getdata(path, ext)`: the arguments of `FitsHeader`, an `ext` below 0 asking for
+    /// `AstroPy`'s choice (the primary HDU, or HDU 1 when the primary HDU has no data), then an
+    /// `Array[u8, 1]` passed `Borrow`: a tile-compressed image's pixels as the standard library
+    /// decoded them, the numbers of its `ZBITPIX` type in the machine's byte order, or an empty
+    /// array for an HDU that is not a compressed image. The destination is a new
     /// `Array[T, rank]`, its `T` a number type other than a complex one, its shape the HDU's
     /// axes reversed, as `AstroPy` gives them. An integer `T` reads an image stored as `T`, or
     /// as its other signedness shifted by `BZERO` as `AstroPy` writes it; a float `T` reads
