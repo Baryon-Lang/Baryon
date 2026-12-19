@@ -1,0 +1,259 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.1): `Wcsprm`, the keywords of a FITS WCS
+as AstroPy's `wcs.wcs` holds them, and the set-up and per-point steps of the transformation of
+FITS WCS papers I and II from pixels to world coordinates and back. Internal to
+`astrobaryon.wcs`, which re-exports `Wcsprm`.
+
+The steps from a pixel to the sky: subtract `CRPIX` from the 1-based pixel; multiply by the
+`CD` matrix, or by `PC` with each row scaled by `CDELT`, to get intermediate world
+coordinates in degrees; deproject them to native `(phi, theta)`; rotate those to celestial
+`(lng, lat)`. Axes whose `CTYPE` names no projection are linear: `CRVAL` plus the
+intermediate coordinate.
+"""
+
+from math import isfinite, nan
+
+from astrobaryon_wcs_project import CEA, SIN, is_zenithal, native, projected, projection_code
+from astrobaryon_wcs_sphere import Pole, celestial, native_of, pole
+
+
+class Wcsprm(Struct):
+    """The keywords of a two-axis world coordinate system, as AstroPy's `Wcsprm`: set them
+    as `w.wcs.crval = Array([150.1, 2.2])`. Angles are in degrees.
+
+    ```
+    from astrobaryon.wcs import WCS
+
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    print(w.wcs.crpix, w.wcs.has_cd())
+    ```
+    """
+
+    naxis: int  # the number of world axes, 2
+    crpix: Array[f64, 1]  # the reference pixel, 1-based as in FITS
+    cdelt: Array[f64, 1]  # each axis's degrees per pixel, scaling the rows of `pc`
+    crval: Array[f64, 1]  # the world coordinates of the reference pixel
+    ctype: list[str]  # each axis's type, such as `"RA---TAN"`; empty for a linear axis
+    cunit: list[str]  # each axis's unit; `"deg"` or empty for celestial axes
+    pc: Array[f64, 2]  # the linear transformation matrix, the identity by default
+    cd: Array[f64, 2]  # the `CD` matrix, used in place of `cdelt` and `pc`; NaN when not given
+    lonpole: f64  # `LONPOLE`, the native longitude of the celestial pole; NaN for the default
+    latpole: f64  # `LATPOLE`, which picks the native pole where two fit; 90 by default
+    radesys: str  # `RADESYS`, the reference frame, such as `"ICRS"`; empty when not given
+    equinox: f64  # `EQUINOX`, years; NaN when not given
+    pv: list[tuple[int, int, f64]]  # the `PVi_m` projection parameters, `(i, m, value)`
+
+    def __init__(self, naxis: int = 2):
+        """The keywords of an empty system with `naxis` axes, as AstroPy sets them: reference
+        pixel and value 0, `cdelt` 1, `pc` the identity and linear axes."""
+        self.naxis = naxis
+        self.crpix = Array.zeros(naxis)
+        self.cdelt = Array.zeros(naxis) + 1.0
+        self.crval = Array.zeros(naxis)
+        self.ctype = []
+        self.cunit = []
+        for _ in range(naxis):
+            self.ctype.append("")
+            self.cunit.append("")
+        self.pc = Array.zeros((naxis, naxis))
+        for k in range(naxis):
+            self.pc[k, k] = 1.0
+        self.cd = Array.zeros((naxis, naxis)) + nan
+        self.lonpole = nan
+        self.latpole = 90.0
+        self.radesys = ""
+        self.equinox = nan
+        self.pv = []
+
+    def has_cd(self) -> bool:
+        """Whether the `CD` matrix is given, every entry finite."""
+        for i in range(self.naxis):
+            for j in range(self.naxis):
+                if not isfinite(self.cd[i, j]):
+                    return False
+        return True
+
+    def set_pv(self: InOut[Self], values: list[tuple[int, int, f64]]):
+        """Sets the `PVi_m` parameters, each `(i, m, value)` with `i` the 1-based axis."""
+        self.pv = values.copy()
+
+    def get_pv(self) -> list[tuple[int, int, f64]]:
+        """The `PVi_m` parameters, each `(i, m, value)`."""
+        return self.pv.copy()
+
+
+class Setup(Struct):
+    """A `Wcsprm` made ready for transforming points: its axes, projection, matrices and pole."""
+
+    celestial: bool  # whether the axes are a longitude and a latitude under a projection
+    lng: int  # the longitude axis, 0 or 1
+    lat: int  # the latitude axis
+    code: int  # the projection, as numbered in `astrobaryon_wcs_project`
+    lam: f64  # CEA's lambda, `PV2_1` on the latitude axis, 1 by default
+    matrix: Array[f64, 2]  # pixel offsets to intermediate world coordinates, degrees
+    inverse: Array[f64, 2]  # its inverse
+    crpix: Array[f64, 1]  # the reference pixel, 1-based
+    crval: Array[f64, 1]  # the reference value
+    rotation: Pole  # the native pole, for celestial axes
+
+
+def _axis_kind(ctype: str) -> int:
+    """1 for a longitude axis type (`RA`, `GLON`, `ELON` and the like), 2 for a latitude, 0
+    for a linear axis."""
+    if len(ctype) < 4:
+        return 0
+    head = ctype[:4]
+    if head == "RA--" or head.endswith("LON"):
+        return 1
+    if head == "DEC-" or head.endswith("LAT"):
+        return 2
+    return 0
+
+
+def projection_of(ctype: str) -> str:
+    """The three-letter projection code of a celestial `ctype`, such as `"TAN"` for
+    `"RA---TAN-SIP"`; empty when it has none."""
+    if len(ctype) < 8 or ctype[4] != "-":
+        return ""
+    return ctype[5:8]
+
+
+def _partner(ctype: str) -> str:
+    """The type the other celestial axis must have: `"DEC--TAN"` for `"RA---TAN"`, `"GLON-CAR"`
+    for `"GLAT-CAR"`."""
+    rest = ctype[4:]
+    head = ctype[:4]
+    if head == "RA--":
+        return "DEC-" + rest
+    if head == "DEC-":
+        return "RA--" + rest
+    if head.endswith("LON"):
+        return head[:1] + "LAT" + rest
+    return head[:1] + "LON" + rest
+
+
+def setup(prm: Wcsprm) -> Raises[Setup, ValueError]:
+    """`prm` made ready for transforming points. Raises `ValueError` for anything but two
+    axes, axes that are not a longitude and a latitude of one projection or both linear, a
+    projection not built yet, a singular matrix, units other than degrees or a pole that does
+    not fit."""
+    if prm.naxis != 2:
+        raise ValueError("only two-axis world coordinate systems are built yet")
+    first = _axis_kind(prm.ctype[0])
+    second = _axis_kind(prm.ctype[1])
+    matrix = linear_matrix(prm)
+    det = matrix[0, 0] * matrix[1, 1] - matrix[0, 1] * matrix[1, 0]
+    if det == 0.0 or not isfinite(det):
+        raise ValueError("PCi_ja matrix is singular.")
+    inverse: Array[f64, 2] = Array.zeros((2, 2))
+    inverse[0, 0] = matrix[1, 1] / det
+    inverse[0, 1] = -matrix[0, 1] / det
+    inverse[1, 0] = -matrix[1, 0] / det
+    inverse[1, 1] = matrix[0, 0] / det
+    rotation = Pole(alpha=0.0, delta=90.0, phi=0.0)
+    if first == 0 and second == 0:
+        return Setup(
+            celestial=False, lng=0, lat=1, code=0, lam=1.0, matrix=matrix, inverse=inverse,
+            crpix=prm.crpix.copy(), crval=prm.crval.copy(), rotation=rotation,
+        )
+    if first == 0 or second == 0:
+        raise ValueError("Unmatched celestial axes.")
+    expected = _partner(prm.ctype[0])
+    if expected != prm.ctype[1]:
+        raise ValueError(
+            f"Inconsistent projection types (expected {expected}, got {prm.ctype[1]} in CTYPE2)."
+        )
+    lng = 0
+    lat = 1
+    if first == 2:
+        lng = 1
+        lat = 0
+    name = projection_of(prm.ctype[lng])
+    code = projection_code(name)
+    if code == 0:
+        raise ValueError(f"the {name} projection is not built yet")
+    for unit in prm.cunit:
+        if unit != "" and unit != "deg":
+            raise ValueError(f"celestial axes in {unit} are not built yet; use deg")
+    lam = _parameter(prm, lat + 1, 1, 1.0)
+    slant = _parameter(prm, lat + 1, 1, 0.0) != 0.0 or _parameter(prm, lat + 1, 2, 0.0) != 0.0
+    if code == SIN and slant:
+        raise ValueError("the SIN projection's slant parameters are not built yet")
+    if code == CEA and (lam <= 0.0 or lam > 1.0):
+        raise ValueError("Invalid parameters for cylindrical equal area projection.")
+    theta0 = 0.0
+    if is_zenithal(code):
+        theta0 = 90.0
+    rotation = pole((prm.crval[lng], prm.crval[lat]), theta0, prm.lonpole, prm.latpole)
+    return Setup(
+        celestial=True, lng=lng, lat=lat, code=code, lam=lam, matrix=matrix, inverse=inverse,
+        crpix=prm.crpix.copy(), crval=prm.crval.copy(), rotation=rotation,
+    )
+
+
+def linear_matrix(prm: Wcsprm) -> Array[f64, 2]:
+    """The matrix from pixel offsets to intermediate world coordinates: `cd`, or `pc` with
+    row `i` scaled by `cdelt[i]`."""
+    matrix: Array[f64, 2] = Array.zeros((2, 2))
+    has_cd = prm.has_cd()
+    for i in range(2):
+        for j in range(2):
+            if has_cd:
+                matrix[i, j] = prm.cd[i, j]
+            else:
+                matrix[i, j] = prm.cdelt[i] * prm.pc[i, j]
+    return matrix
+
+
+def _parameter(prm: Wcsprm, axis: int, number: int, default: f64) -> f64:
+    """`PV{axis}_{number}`, or `default` when not given."""
+    for entry in prm.pv:
+        if entry[0] == axis and entry[1] == number:
+            return entry[2]
+    return default
+
+
+def to_world(ready: Setup, u: f64, v: f64) -> tuple[f64, f64]:
+    """The world coordinates, in axis order, of the pixel offsets `(u, v)` from the reference
+    pixel; NaN outside the projection's domain."""
+    x = ready.matrix[0, 0] * u + ready.matrix[0, 1] * v
+    y = ready.matrix[1, 0] * u + ready.matrix[1, 1] * v
+    if not ready.celestial:
+        return (ready.crval[0] + x, ready.crval[1] + y)
+    plane_x = x
+    plane_y = y
+    if ready.lng == 1:
+        plane_x = y
+        plane_y = x
+    phi, theta, valid = native(ready.code, plane_x, plane_y, ready.lam)
+    if not valid:
+        return (nan, nan)
+    lng, lat = celestial(ready.rotation, phi, theta)
+    if ready.lng == 1:
+        return (lat, lng)
+    return (lng, lat)
+
+
+def to_offsets(ready: Setup, first: f64, second: f64) -> tuple[f64, f64]:
+    """The pixel offsets from the reference pixel of the world coordinates `(first,
+    second)`, in axis order; NaN where the projection has no plane point."""
+    x = first - ready.crval[0]
+    y = second - ready.crval[1]
+    if ready.celestial:
+        lng = first
+        lat = second
+        if ready.lng == 1:
+            lng = second
+            lat = first
+        phi, theta = native_of(ready.rotation, lng, lat)
+        plane_x, plane_y, valid = projected(ready.code, phi, theta, ready.lam)
+        if not valid:
+            return (nan, nan)
+        x = plane_x
+        y = plane_y
+        if ready.lng == 1:
+            x = plane_y
+            y = plane_x
+    u = ready.inverse[0, 0] * x + ready.inverse[0, 1] * y
+    v = ready.inverse[1, 0] * x + ready.inverse[1, 1] * y
+    return (u, v)

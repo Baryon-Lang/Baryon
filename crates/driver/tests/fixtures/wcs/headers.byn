@@ -1,0 +1,19 @@
+"""`astrobaryon.wcs` reads the four headers `headers.py` wrote, a `CD` matrix, `PC` with
+`CDELT`, the older `CROTA2` and `PV` parameters, and prints what AstroPy 8.0.3 prints in
+`headers.txt`: the world coordinates of three pixels and the pixels they map back to."""
+
+import fits
+
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    for name in ["cd", "pc", "crota", "pv"]:
+        w = WCS(fits.getheader(f"{name}.fits"))
+        print(name)
+        for x, y in [(0.25, 0.5), (4.5, 3.25), (9.0, 7.0)]:
+            first, second = w.pixel_to_world_values(x, y)
+            px, py = w.world_to_pixel_values(first, second)
+            print(f"{first:.9f} {second:.9f} {px:.9f} {py:.9f}")
+    w = WCS(fits.getheader("cd.fits"))
+    print(w.pixel_shape, w.array_shape, w.wcs.radesys, w.has_celestial)
