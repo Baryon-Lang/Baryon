@@ -276,7 +276,7 @@ Baryon and in what order the rows are built.
 | --- | --- | --- |
 | `CutoutImage` | Mapped | [`CutoutImage`](photutils-utils.md#cutoutimage); always a copy; `ValueError` for AstroPy's overlap errors |
 | `DeblendWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
-| `ImageDepth` | Not yet built | 4.7.14 |
+| `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); other random apertures for a seed (Baryon's `Philox` generator); the clipper as the second argument; no progress bar |
 | `NoDetectionsWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
 | `PhotutilsDeprecationWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
 | `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row; equal distances ordered by index |
@@ -284,4 +284,4 @@ Baryon and in what order the rows are built.
 | `circular_footprint` | Mapped | [`circular_footprint`](photutils-utils.md#circular_footprint); a whole-number radius and image |
 | `compute_pixel_area_map` | Not yet built | 4.7.6, with the WCS it needs |
 | `compute_pixel_areas` | Not yet built | 4.7.6, with the WCS it needs |
-| `make_random_cmap` | Not yet built | 4.7.14 |
+| `make_random_cmap` | Mapped | [`make_random_cmap`](photutils-utils.md#make_random_cmap); the colour table as an array; other colours for a seed |
