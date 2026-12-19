@@ -172,7 +172,7 @@ def measure(inputs: Inputs, local_bkg_width: int) -> Measured:
         flux=segment_sums(values, False), flux_err=flux_err,
         background_sum=_background_sums(inputs, False),
         background_mean=_background_sums(inputs, True),
-        background_centroid=_background_centroid(inputs, xcen, ycen),
+        background_centroid=background_centroid(inputs, xcen, ycen),
         counts=values.counts.copy(),
         perimeter=perimeters(inputs.plane, inputs.segm, labels, boxes),
         gini=segment_gini(values), local=local,
@@ -244,7 +244,7 @@ def _background_sums(inputs: Inputs, mean: bool) -> Array[f64, 1]:
     return out
 
 
-def _background_centroid(
+def background_centroid(
     inputs: Inputs, xcen: Array[f64, 1], ycen: Array[f64, 1],
 ) -> Array[f64, 1]:
     """The background at each centroid, by bilinear interpolation with the nearest edge value

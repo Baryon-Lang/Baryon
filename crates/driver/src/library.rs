@@ -299,6 +299,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "photutils_calc",
     "photutils_catalog",
     "photutils_catcutout",
+    "photutils_catdetect",
     "photutils_catflags",
     "photutils_catkron",
     "photutils_catlocal",

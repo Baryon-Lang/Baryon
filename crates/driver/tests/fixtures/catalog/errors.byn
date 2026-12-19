@@ -35,12 +35,15 @@ def _tried(case: int) -> Raises[None, ValueError]:
         SourceCatalog(data, _labels()).make_cutouts((3, 3), array=Array.zeros((4, 3)))
     elif case == 9:
         SourceCatalog(data, _labels()).make_cutouts((3, 3), mode="strict")
+    elif case == 10:
+        other = SourceCatalog(data, SegmentationImage(Array.zeros((4, 4), int) + 1))
+        SourceCatalog(data, _labels(), detection_catalog=other)
     else:
         decode_segmentation_flags(-1)
 
 
 def main() -> Raises[None, ValueError]:
-    for case in range(11):
+    for case in range(12):
         try:
             _tried(case)
         except ValueError as error:

@@ -1,6 +1,7 @@
 """`SourceCatalog` against the 60 catalogs Photutils 3.1.1 recorded in `catalog.txt` (see
 `record.py`): every quantity of every source to the last bit, NaN meeting NaN, the flags of
-deblended sources included. Prints `done`, or each quantity that differs."""
+deblended sources included, the cutouts, and the 35 catalogs of a second image measured with a
+detection catalog. Prints `done`, or each quantity that differs."""
 
 from math import isnan, nan
 
@@ -68,14 +69,7 @@ def _catalog(lines: list[str], at: int) -> Raises[SourceCatalog, ValueError]:
     columns = int(header[2])
     data = _image(lines[at + 1], rows, columns)
     segm = _segmentation(data, _labels(lines[at + 2], rows, columns), lines[at + 3])
-    mask: Array[bool, 2] | None = None
-    if lines[at + 4] != "None":
-        bits = lines[at + 4].split(" ")
-        marked: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
-        for i in range(rows):
-            for j in range(columns):
-                marked[i, j] = bits[i * columns + j] == "1"
-        mask = marked
+    mask = _mask(lines[at + 4], rows, columns)
     settings = lines[at + 5].split(" ")
     error: Array[f64, 2] | None = None
     if settings[1] == "1":
@@ -90,6 +84,40 @@ def _catalog(lines: list[str], at: int) -> Raises[SourceCatalog, ValueError]:
         data, segm, convolved_data=convolved, error=error, mask=mask,
         background=background, local_bkg_width=int(settings[0]),
         aperture_mask_method=settings[4], kron_params=_floats(settings[5]),
+    )
+
+
+def _mask(text: str, rows: int, columns: int) -> Array[bool, 2] | None:
+    """The mask of one line of `0` and `1`, or None for `None`."""
+    if text == "None":
+        return None
+    bits = text.split(" ")
+    marked: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            marked[i, j] = bits[i * columns + j] == "1"
+    return marked
+
+
+def _detected(
+    lines: list[str], start: int, at: int, detection: SourceCatalog,
+) -> Raises[SourceCatalog, ValueError]:
+    """The catalog of the other image whose lines start at `at`, made with `detection`, the
+    catalog of the case whose lines start at `start`, as its detection catalog."""
+    header = lines[start].split(" ")
+    rows = int(header[1])
+    columns = int(header[2])
+    data = _image(lines[start + 1], rows, columns)
+    segm = _segmentation(data, _labels(lines[start + 2], rows, columns), lines[start + 3])
+    settings = lines[at].split(" ")
+    error: Array[f64, 2] | None = None
+    if lines[at + 3] != "None":
+        error = _image(lines[at + 3], rows, columns)
+    return SourceCatalog(
+        _image(lines[at + 1], rows, columns), segm, error=error,
+        mask=_mask(lines[at + 2], rows, columns), local_bkg_width=int(settings[1]),
+        aperture_mask_method=settings[2], kron_params=_floats(settings[3]),
+        detection_catalog=detection,
     )
 
 
@@ -336,6 +364,51 @@ def _same(got: f64, want: str, near: bool) -> Raises[bool, ValueError]:
     return got == expected
 
 
+def _checked(
+    catalog: SourceCatalog, results: list[Array[f64, 1]], lines: list[str], start: int,
+    case: str,
+) -> Raises[tuple[int, int], ValueError]:
+    """Checks the quantity lines from `start` to the next case or detection catalog against
+    `catalog`, printing each that differs; the count of those and the next line."""
+    wrong = 0
+    at = start
+    method = 0
+    partial: list[str] = []
+    while at < len(lines) and not lines[at].startswith("catalog "):
+        if lines[at].startswith("detection "):
+            break
+        parts = lines[at].split(" ")
+        got = catalog.label.copy() * 0.0
+        if parts[0] == "quad_partial":
+            partial = parts.copy()
+            at += 1
+            continue
+        if parts[0].startswith("circular_") or parts[0].startswith("flux_radius"):
+            got = results[method].copy()
+            method += 1
+        elif parts[0].startswith("kron_photometry"):
+            got = results[method].copy()
+            method += 1
+        elif "cutout" in parts[0]:
+            got = _cutouts(catalog, parts[0])
+        else:
+            got = _quantity(catalog, parts[0])
+        if got.shape[0] != len(parts) - 1:
+            print(f"case {case} {parts[0]}: {got.shape[0]} values, want {len(parts) - 1}")
+            wrong += 1
+        else:
+            for k in range(got.shape[0]):
+                near = "_quad" in parts[0] and len(partial) > k + 1
+                near = near and partial[k + 1] == "1"
+                if not _same(got[k], parts[k + 1], near):
+                    want = parts[k + 1].copy()
+                    print(f"case {case} {parts[0]}[{k}]: got {got[k]}, want {want}")
+                    wrong += 1
+                    break
+        at += 1
+    return (wrong, at)
+
+
 def main() -> Raises[None, OSError | ValueError]:
     lines: list[str] = []
     with open("catalog.txt") as file:
@@ -343,45 +416,22 @@ def main() -> Raises[None, OSError | ValueError]:
             lines.append(line.strip())
     wrong = 0
     cases = 0
+    detections = 0
     at = 0
     while at < len(lines):
+        start = at
         catalog = _catalog(lines, at)
-        results = _results(catalog, lines[at + 5].split(" "))
+        settings = lines[at + 5].split(" ")
+        found, at = _checked(catalog, _results(catalog, settings), lines, at + 8, f"{cases}")
+        wrong += found
+        if at < len(lines) and lines[at].startswith("detection "):
+            measured = _detected(lines, start, at, catalog)
+            results = _results(measured, settings)
+            found, at = _checked(measured, results, lines, at + 4, f"{cases} detected")
+            wrong += found
+            detections += 1
         cases += 1
-        at += 8
-        method = 0
-        partial: list[str] = []
-        while at < len(lines) and not lines[at].startswith("catalog "):
-            parts = lines[at].split(" ")
-            got = catalog.label.copy() * 0.0
-            if parts[0] == "quad_partial":
-                partial = parts.copy()
-                at += 1
-                continue
-            if parts[0].startswith("circular_") or parts[0].startswith("flux_radius"):
-                got = results[method].copy()
-                method += 1
-            elif parts[0].startswith("kron_photometry"):
-                got = results[method].copy()
-                method += 1
-            elif "cutout" in parts[0]:
-                got = _cutouts(catalog, parts[0])
-            else:
-                got = _quantity(catalog, parts[0])
-            if got.shape[0] != len(parts) - 1:
-                print(f"case {cases - 1} {parts[0]}: {got.shape[0]} values, want {len(parts) - 1}")
-                wrong += 1
-            else:
-                for k in range(got.shape[0]):
-                    near = "_quad" in parts[0] and len(partial) > k + 1
-                    near = near and partial[k + 1] == "1"
-                    if not _same(got[k], parts[k + 1], near):
-                        want = parts[k + 1].copy()
-                        print(f"case {cases - 1} {parts[0]}[{k}]: got {got[k]}, want {want}")
-                        wrong += 1
-                        break
-            at += 1
-    if cases != 60:
-        print(f"{cases} cases, want 60")
+    if cases != 60 or detections != 35:
+        print(f"{cases} cases and {detections} detections, want 60 and 35")
     elif wrong == 0:
         print("done")

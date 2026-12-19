@@ -32,8 +32,12 @@ and one line per cutout of `CUTOUTS`, each source's after another in row order, 
 out; then `make_cutouts_origin:settings`, each cutout's rows, columns and `xyorigin`, four NaNs
 for None, and `make_cutouts:settings`, the cutouts' pixels, with `settings`
 `rows,columns,mode,fill_value` drawn from a second generator so the earlier lines stay those
-of the first. Every float is written with `repr`, so it reads back to the
-same bits.
+of the first. In about half the cases, from the second generator, a line `detection
+local_bkg_width aperture_mask_method kron_params` follows, then another image of the same
+sources, its mask or `None`, its error image or `None` and the case's `quad_partial` line,
+then the same quantity, method and cutout lines for the catalog of that image made with the
+case's catalog as its `detection_catalog`. Every float is written with `repr`, so it reads
+back to the same bits.
 """
 
 import os
@@ -176,6 +180,49 @@ def catalog_case(rng, extra):
              f"quad_partial {ints(partial_boxes(catalog))}"]
     for name in QUANTITIES:
         lines.append(f"{name} {floats(value(getattr(catalog, name)))}")
+    flux, flux_err = catalog.circular_photometry(radius)
+    kron_flux, kron_flux_err = catalog.kron_photometry(other)
+    results = [flux, flux_err, catalog.flux_radius(0.5), catalog.flux_radius(fraction),
+               kron_flux, kron_flux_err]
+    for name, found in zip(METHODS, results):
+        lines.append(f"{name} {floats(value(found))}")
+    lines += cutout_lines(catalog, extra)
+    if extra.random() < 0.5:
+        lines += detection_lines(catalog, data, segm, (radius, fraction, other), lines[8], extra)
+    return lines
+
+
+def detection_lines(detection, data, segm, settings, partial, extra):
+    """The lines of a catalog of another image of the same sources, made with `detection` as
+    its detection catalog: its own local background width, aperture mask method and Kron
+    parameters, which the detection catalog's replace; the image; its mask; its error image;
+    the detection catalog's `partial` line; and the quantities, methods with the detection
+    case's `settings` and cutouts, as for a catalog."""
+    rows, columns = data.shape
+    image = np.round(data * extra.uniform(0.3, 2.0) + extra.normal(0.0, 0.05, data.shape), 3)
+    if extra.random() < 0.3:
+        image[extra.integers(rows), extra.integers(columns)] = np.nan
+    mask = None
+    if extra.random() < 0.5:
+        mask = extra.random(data.shape) < 0.1
+        if extra.random() < 0.34:
+            mask |= segm.data == int(extra.choice(segm.labels))
+    error = None
+    if extra.random() < 0.5:
+        y, x = np.mgrid[0:rows, 0:columns]
+        error = 0.03 + 0.02 * y + 0.001 * x
+    width = int(extra.choice([0, int(extra.integers(1, 9))]))
+    method = str(extra.choice(["correct", "mask", "none"]))
+    kron_params = [round(float(extra.uniform(1, 3)), 2), round(float(extra.uniform(0.5, 2)), 2)]
+    catalog = SourceCatalog(image, segm, error=error, mask=mask, local_bkg_width=width,
+                            aperture_mask_method=method, kron_params=kron_params,
+                            detection_catalog=detection)
+    lines = [f"detection {width} {method} {','.join(repr(v) for v in kron_params)}",
+             floats(image), "None" if mask is None else ints(mask),
+             "None" if error is None else floats(error), partial]
+    for name in QUANTITIES:
+        lines.append(f"{name} {floats(value(getattr(catalog, name)))}")
+    radius, fraction, other = settings
     flux, flux_err = catalog.circular_photometry(radius)
     kron_flux, kron_flux_err = catalog.kron_photometry(other)
     results = [flux, flux_err, catalog.flux_radius(0.5), catalog.flux_radius(fraction),
