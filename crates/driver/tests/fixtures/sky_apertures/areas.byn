@@ -1,0 +1,83 @@
+"""`photutils.utils`' pixel areas against the 20 systems Photutils 3.1.1 measured in
+`areas.txt` (see `areas.py`): `compute_pixel_areas` at six positions and
+`compute_pixel_area_map` of an image with each kind of step, each area within 1e-8 of itself
+(8e-10 seen). Prints what is out of bounds, then Photutils' messages for a bad shape, a step
+of 0, a step without interpolation and positions of two lengths, then `done`.
+
+The bound is that of `apertures.byn`'s sizes: the areas take Photutils' Jacobian, central
+differences half a pixel wide, which magnify the systems' last-bit differences."""
+
+import fits
+
+from math import isnan
+
+from astrobaryon.wcs import WCS
+from photutils.utils import compute_pixel_area_map, compute_pixel_areas
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    parts = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        out[k] = float(parts[k])
+    return out
+
+
+def _off(got: f64, want: f64) -> f64:
+    """How far `got` is from `want`, relative; 0 when both are NaN, 1 when one is."""
+    if isnan(got) or isnan(want):
+        return 0.0 if isnan(got) and isnan(want) else 1.0
+    return abs(got - want) / abs(want)
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    lines = open("areas.txt").read().split("\n")
+    worst = 0.0
+    for number in range(20):
+        w = WCS(fits.getheader("systems.fits", number))
+        first = 3 * number
+        values = _floats(lines[first])
+        x: Array[f64, 1] = Array.zeros(6)
+        y: Array[f64, 1] = Array.zeros(6)
+        for k in range(6):
+            x[k] = values[2 * k]
+            y[k] = values[2 * k + 1]
+        areas = compute_pixel_areas(w, x, y)
+        for k in range(6):
+            worst = max(worst, _off(areas[k], values[12 + k]))
+        worst = max(worst, _off(compute_pixel_areas(w, x[0], y[0]), values[12]))
+        words = lines[first + 1].split(" ")
+        rows = int(words[0])
+        columns = int(words[1])
+        step = int(words[2])
+        if step == -1:
+            image = compute_pixel_area_map(w, (rows, columns), interpolate=False)
+        elif step == 0:
+            image = compute_pixel_area_map(w, (rows, columns))
+        else:
+            image = compute_pixel_area_map(w, (rows, columns), step=step)
+        want = _floats(lines[first + 2])
+        for k in range(len(want)):
+            index = 17 * k
+            worst = max(worst, _off(image[index // columns, index % columns], want[k]))
+    if worst > 1e-8:
+        print(f"areas differ by {worst} of themselves")
+    w = WCS(fits.getheader("systems.fits", 0))
+    try:
+        compute_pixel_area_map(w, (0, 5))
+    except ValueError as error:
+        print(error.message)
+    try:
+        compute_pixel_area_map(w, (50, 50), step=0)
+    except ValueError as failure:
+        print(failure.message)
+    try:
+        compute_pixel_area_map(w, (50, 50), interpolate=False, step=4)
+    except ValueError as mistake:
+        print(mistake.message)
+    try:
+        compute_pixel_areas(w, Array([1.0, 2.0]), Array([1.0]))
+    except ValueError as slip:
+        print(slip.message)
+    print("done")

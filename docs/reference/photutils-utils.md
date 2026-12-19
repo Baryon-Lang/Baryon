@@ -3,8 +3,8 @@
 `photutils.morphology` and `photutils.utils` are Photutils-Baryon's ports of Photutils 3.1.1's
 morphology of one source and its utilities (roadmap 4.7.14): the Gini coefficient, the
 properties of a whole image as one source, each pixel's total error, a circular footprint, a
-cutout of an image, inverse-distance-weighted interpolation, an image's limiting depth, and a
-table of random colours. This page describes each, what it costs, and what differs from
+cutout of an image, inverse-distance-weighted interpolation, an image's limiting depth, a
+table of random colours, and the areas of pixels on the sky. This page describes each, what it costs, and what differs from
 Photutils. What is not yet built is listed under [Not built yet](#not-built-yet).
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
 what Baryon has for it.
@@ -150,6 +150,50 @@ image: hues uniform in [0, 1), saturations in [0.2, 0.7) and values in [0.5, 1),
 HSV to RGB. The colours come from the same `Philox` draws as `ImageDepth`'s, so a seed gives
 other colours than in Photutils; from the same draws they have Photutils' bits.
 
+## Pixel areas
+
+`compute_pixel_areas(wcs, x, y)` is the area on the sky, in square arcseconds, of the pixel at
+each 0-based position `(x, y)` through a [world coordinate system](astrobaryon-wcs.md): one
+number for one position, or an array for an array of positions. It is the absolute
+determinant of the system's Jacobian there, found from the sky positions half a pixel either
+side, as Photutils finds it for its sky apertures, so it follows the projection and any
+distortion. It is NaN for a position that is not finite or where the system is not defined.
+
+`compute_pixel_area_map(wcs, shape, interpolate=True, step=None)` is the area of every pixel of
+an image of `shape` `(ny, nx)`, for turning a surface brightness image into fluxes with each
+pixel's own area. By default it finds the areas on a coarse grid of nodes `step` pixels apart,
+64 when not given, padded two steps beyond each edge, and draws a bicubic spline through them,
+SciPy's `RectBivariateSpline`; the areas change slowly across an image, so the spline loses
+nothing that matters and saves most of the work. The step is at most `min(shape) // 8`, so the
+grid spans at least eight steps. With `interpolate=False`, a step of 1, or a node outside the
+projection, it finds every pixel's area itself.
+
+```python
+from astrobaryon.wcs import WCS
+from photutils.utils import compute_pixel_area_map, compute_pixel_areas
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([50.5, 50.5])
+    w.wcs.crval = Array([150.1163, 2.2055])
+    w.wcs.cdelt = Array([-0.05, 0.05])
+    print(f"centre {compute_pixel_areas(w, 49.5, 49.5):.4f} arcsec2")
+    areas = compute_pixel_area_map(w, (100, 100))
+    print(f"corner {areas[0, 0]:.4f}, centre {areas[49, 49]:.4f}")
+```
+
+It prints, as Photutils does:
+
+```text
+centre 32399.9938 arcsec2
+corner 32219.4639, centre 32399.9753
+```
+
+A gnomonic (`TAN`) projection shrinks the pixels away from its centre, here by half a percent
+at the corner of a 5 degree field.
+
 ## For Photutils users
 
 | Photutils | Photutils-Baryon | Differences |
@@ -172,6 +216,9 @@ other colours than in Photutils; from the same draws they have Photutils' bits.
 | `ImageDepth(..., sigma_clip=None)` | `ImageDepth(radius, None, ...)` | The clipper is the second argument |
 | `ImageDepth(..., progress_bar=True)` | No progress bar | Baryon prints nothing it was not asked to |
 | Photutils' warnings (too few apertures fit, a flux limit of 0) | None | Baryon has no run-time warnings ([decision 0065](../decisions/0065-integrate-api.md)); read `n_apertures_used` |
+| `compute_pixel_area_map(wcs, shape, step=s)` with `s` too large | The same, cut to `min(shape) // 8` | No warning ([decision 0065](../decisions/0065-integrate-api.md)) |
+| `compute_pixel_area_map(wcs, shape, interpolate=1)` | A `bool` only | Photutils raises `TypeError`; Baryon's types catch it when the program is built |
+| `compute_pixel_areas(wcs, x, y)` | One number or a 1-D or 2-D array | No other shapes; within 1e-8 of Photutils' areas |
 | `make_random_cmap(n, seed)` | The colour table | An array of `n` RGBA rows, since Baryon's plots take colormaps by name; other colours for a seed, as `ImageDepth` |
 
 ## Validation
@@ -191,6 +238,14 @@ Baryon's random draws in place of NumPy's: 20 colour tables and 36 depths of noi
 and without masked sources, with padding, overlapping and separated apertures, and the default
 clipper, none or another. Every value has Photutils' bits.
 
+`crates/driver/tests/build/sky_apertures.rs` checks `compute_pixel_areas` and
+`compute_pixel_area_map` against 20 systems that `tests/fixtures/sky_apertures/areas.py`
+recorded with Photutils 3.1.1: tangent-plane systems with shear, `SIN` in FK5, Galactic `TAN`,
+`ZEA` with a `PC` matrix and `TAN` with SIP distortion, six positions each, one not finite, and
+a map of each with every kind of step. Every area is within 1e-8 of itself (8e-10 seen): the
+Jacobian's half-pixel differences magnify the systems' last-bit differences. Photutils' error
+messages are checked too, and the page's pixel area example prints what Photutils prints.
+
 ## Not built yet
 
-`compute_pixel_area_map` and `compute_pixel_areas` need a WCS (row 4.7.6).
+`data_properties(data, wcs=wcs)`, the sky properties of one source, comes with row 4.7.6.
