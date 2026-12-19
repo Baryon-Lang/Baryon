@@ -60,8 +60,9 @@ fn headers_read_as_astropy_reads_them() -> io::Result<()> {
     Ok(())
 }
 
-/// Each system that cannot map raises `ValueError` with wcslib's message, and points outside
-/// a projection's domain give NaN.
+/// Each system that cannot map raises `ValueError` with wcslib's message, each SIP distortion
+/// that cannot be made or used raises `AstroPy`'s, and points outside a projection's domain
+/// give NaN.
 #[test]
 fn bad_systems_raise_their_errors() -> io::Result<()> {
     prints(
@@ -76,9 +77,26 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
          Invalid parameters for cylindrical equal area projection.\n\
          only two-axis world coordinate systems are built yet\n\
          Coordinate arrays are not broadcastable to each other\n\
+         Matrix must be square.\n\
+         CRPIX wrong length\n\
+         Both A and B SIP transform must be defined.\n\
+         Both AP and BP SIP transform must be defined.\n\
+         SIP object does not have coefficients for pix2foc transformation (A and B)\n\
+         SIP object does not have coefficients for foc2pix transformation (AP and BP)\n\
          (nan, nan) (nan, nan)\n\
          (8.0, 11.0) False\n",
     )
+}
+
+/// 60 SIP distortions read from FITS headers move pixels to `AstroPy`'s focal plane to the bit,
+/// map them to the sky within 1e-11 degrees, and back through `AstroPy`'s iteration within
+/// 1e-8 pixels, failing to converge for the same points after the same iterations.
+#[test]
+fn sip_distortions_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/sip.byn");
+    let printed = fixture_output("astrobaryon-wcs-sip", program, &["sip.txt", "sip.fits"])?;
+    assert_eq!(printed, "done\n");
+    Ok(())
 }
 
 /// The reference page's example runs and prints the output the page shows.

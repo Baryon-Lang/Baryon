@@ -20,6 +20,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `proj_plane_pixel_scales` and `proj_plane_pixel_area` in `astrobaryon.wcs.utils`, written from
   the FITS WCS papers and within 1e-11 degrees and 1e-9 pixels of AstroPy 8.0.3
   ([World coordinate systems](docs/reference/astrobaryon-wcs.md), roadmap 3.32.1).
+- Added: the SIP distortion in `astrobaryon.wcs`: `WCS(header)` reads the `A`, `B`, `AP` and
+  `BP` polynomials into `w.sip`, `pix2foc`, `sip_pix2foc` and `sip_foc2pix` give AstroPy
+  8.0.3's results to the bit, and `all_pix2world` and `all_world2pix` map through the
+  distortion, the inverse by AstroPy's iteration, raising `NoConvergence` for the same points
+  ([Distortion](docs/reference/astrobaryon-wcs.md#distortion), roadmap 3.32.1).
 - Added: the deblending record of `photutils.segmentation`: the image `deblend_sources` returns
   now carries Photutils' `deblended_labels`, `parent_to_deblended_labels`,
   `deblended_label_to_parent`, `flags` and `info`, kept up to date through later edits, and
