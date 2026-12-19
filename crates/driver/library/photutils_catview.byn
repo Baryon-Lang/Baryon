@@ -1,0 +1,107 @@
+"""Photutils-Baryon's `SourceCatalog` views (roadmap 4.7.10): the per-source arrays its
+properties read from the one measuring pass, and the centroid and ellipse of each source that
+its Kron apertures start from. Internal to `photutils.segmentation`.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan, pi, sqrt
+
+from photutils_apshape import ellipse_coefficient, square_roots
+from photutils_catkron import Ellipses
+from photutils_catmeasure import Measured
+
+
+def ellipses(measured: Measured, boxes: Array[int, 2]) -> Ellipses:
+    """Each source's centroid on the image and the ellipse of its second moments."""
+    centres = centroids(measured.moments, boxes, True)
+    count = boxes.shape[0]
+    theta: Array[f64, 1] = Array.zeros(count)
+    all_masked: Array[bool, 1] = Array.zeros(count, bool)
+    for k in range(count):
+        theta[k] = measured.shapes.orientation[k] * (pi / 180.0)
+        all_masked[k] = measured.counts[k] == 0
+    return Ellipses(
+        xcen=column(centres, 0), ycen=column(centres, 1),
+        a=square_roots(measured.shapes.eigvals, 0), b=square_roots(measured.shapes.eigvals, 1),
+        theta=theta, cxx=ellipse_coefficient(measured.shapes, 0),
+        cxy=ellipse_coefficient(measured.shapes, 1), cyy=ellipse_coefficient(measured.shapes, 2),
+        all_masked=all_masked,
+    )
+
+
+def box_edge(boxes: Array[int, 2], column: int, back: int) -> Array[int, 1]:
+    """Column `column` of `boxes` less `back`."""
+    found: Array[int, 1] = Array.zeros(boxes.shape[0], int)
+    for k in range(boxes.shape[0]):
+        found[k] = boxes[k, column] - back
+    return found
+
+
+def centroids(moments: Array[f64, 3], boxes: Array[int, 2], on_image: bool) -> Array[f64, 2]:
+    """Each centroid `(x, y)`, from the box's first pixel or on the image."""
+    found: Array[f64, 2] = Array.zeros((boxes.shape[0], 2))
+    for k in range(boxes.shape[0]):
+        found[k, 0] = moments[k, 0, 1] / moments[k, 0, 0]
+        found[k, 1] = moments[k, 1, 0] / moments[k, 0, 0]
+        if on_image:
+            found[k, 0] = found[k, 0] + float(boxes[k, 2])
+            found[k, 1] = found[k, 1] + float(boxes[k, 0])
+    return found
+
+
+def column(table: Array[f64, 2], axis: int) -> Array[f64, 1]:
+    """Column `axis` of `table`."""
+    found: Array[f64, 1] = Array.zeros(table.shape[0])
+    for k in range(table.shape[0]):
+        found[k] = table[k, axis]
+    return found
+
+
+def roots(cov: Array[f64, 3], axis: int) -> Array[f64, 1]:
+    """The square root of diagonal entry `axis` of each matrix of `cov`."""
+    found: Array[f64, 1] = Array.zeros(cov.shape[0])
+    for k in range(cov.shape[0]):
+        found[k] = sqrt(cov[k, axis, axis])
+    return found
+
+
+def less_local(measured: Measured, which: int) -> Array[f64, 1]:
+    """The smallest (0) or largest (1) value of each source less its local background."""
+    found: Array[f64, 1] = Array.zeros(measured.counts.shape[0])
+    for k in range(found.shape[0]):
+        found[k] = measured.extremes[k, which] - measured.local.values[k]
+    return found
+
+
+def extreme_index(
+    measured: Measured, boxes: Array[int, 2], first: int, on_image: bool,
+) -> Array[f64, 2]:
+    """The `(y, x)` pixel at columns `first` and `first + 1` of the extreme indices, on the
+    image or in the box; NaN for a source with every pixel masked."""
+    count = boxes.shape[0]
+    found: Array[f64, 2] = Array.zeros((count, 2))
+    for k in range(count):
+        if measured.counts[k] == 0:
+            found[k, 0] = nan
+            found[k, 1] = nan
+            continue
+        y = measured.extreme_index[k, first]
+        x = measured.extreme_index[k, first + 1]
+        if on_image:
+            y += boxes[k, 0]
+            x += boxes[k, 2]
+        found[k, 0] = float(y)
+        found[k, 1] = float(x)
+    return found
+
+
+def area(measured: Measured) -> Array[f64, 1]:
+    """Each source's unmasked pixel count, NaN for none."""
+    found: Array[f64, 1] = Array.zeros(measured.counts.shape[0])
+    for k in range(found.shape[0]):
+        found[k] = float(measured.counts[k])
+        if measured.counts[k] == 0:
+            found[k] = nan
+    return found

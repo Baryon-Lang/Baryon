@@ -619,6 +619,18 @@ by Photutils itself.
 | [`crates/driver/library/photutils_boxes.byn`](crates/driver/library/photutils_boxes.byn) | The rectangular apertures and annuli, and polygon apertures |
 | [`crates/driver/library/photutils_boxstats.byn`](crates/driver/library/photutils_boxstats.byn) | Each box's sigma clipping, median, median absolute deviation and biweight sums, from `aperture/_batch_stats.pyx` |
 | [`crates/driver/library/photutils_calc.byn`](crates/driver/library/photutils_calc.byn) | The estimators' `_prepare_data` and SExtractor's mix, from `background/core.py`, and NumPy's `nanmean`, `nanmedian` and `nanstd`, which they call |
+| [`crates/driver/library/photutils_catalog.byn`](crates/driver/library/photutils_catalog.byn) | `SourceCatalog` and its properties, from `segmentation/catalog.py` |
+| [`crates/driver/library/photutils_catflags.byn`](crates/driver/library/photutils_catflags.byn) | The catalog's quality flags and `decode_segmentation_flags`, from `segmentation/catalog.py` and `segmentation/utils.py` |
+| [`crates/driver/library/photutils_catkron.byn`](crates/driver/library/photutils_catkron.byn) | The Kron radii, apertures and fluxes, from `segmentation/catalog.py` and `segmentation/_batch_catalog.pyx` |
+| [`crates/driver/library/photutils_catlocal.byn`](crates/driver/library/photutils_catlocal.byn) | The local background annulus and its estimate, from `segmentation/_batch_catalog.pyx` |
+| [`crates/driver/library/photutils_catmeasure.byn`](crates/driver/library/photutils_catmeasure.byn) | The catalog's checks and its one measuring pass, from `segmentation/catalog.py` |
+| [`crates/driver/library/photutils_catpass.byn`](crates/driver/library/photutils_catpass.byn) | The per-source gathering, sums, extremes, moments and perimeter, from `segmentation/_batch_catalog.pyx` |
+| [`crates/driver/library/photutils_catphot.byn`](crates/driver/library/photutils_catphot.byn) | The catalog's aperture sums with the mask plane, from `aperture/_batch_overlap.pxd` |
+| [`crates/driver/library/photutils_catquad.byn`](crates/driver/library/photutils_catquad.byn) | The quadratic centroids, from `segmentation/catalog.py` and `segmentation/_batch_catalog.pyx` |
+| [`crates/driver/library/photutils_catradius.byn`](crates/driver/library/photutils_catradius.byn) | The circular photometry and flux radius, from `segmentation/_batch_catalog.pyx` |
+| [`crates/driver/library/photutils_cattable.byn`](crates/driver/library/photutils_cattable.byn) | The catalog table's row, Photutils' default columns from `segmentation/catalog.py` |
+| [`crates/driver/library/photutils_catview.byn`](crates/driver/library/photutils_catview.byn) | The catalog's per-source views and ellipses, from `segmentation/catalog.py` |
+| [`crates/driver/library/photutils_catwin.byn`](crates/driver/library/photutils_catwin.byn) | The windowed centroids, from `segmentation/catalog.py` and `segmentation/_batch_catalog.pyx` |
 | [`crates/driver/library/photutils_centroid_sources.byn`](crates/driver/library/photutils_centroid_sources.byn) | `centroid_sources`, from `centroids/core.py` |
 | [`crates/driver/library/photutils_centroids.byn`](crates/driver/library/photutils_centroids.byn) | `centroid_com`, `centroid_quadratic`, `CentroidQuadratic` and `_process_data_mask`, from `centroids/core.py` and `centroids/_utils.py`, and `as_pair`'s checks, from `utils/_parameters.py` |
 | [`crates/driver/library/photutils_daofind.byn`](crates/driver/library/photutils_daofind.byn) | `DAOStarFinder` and its catalog's filters, from `detection/daofinder.py` and `core.py` |
@@ -652,6 +664,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils_starkernel.byn`](crates/driver/library/photutils_starkernel.byn) | `_StarFinderKernel`, the cutouts and `StarFinderBase._find_stars`, from `detection/core.py` and `utils/cutouts.py` |
 | [`crates/driver/library/photutils_watershed.byn`](crates/driver/library/photutils_watershed.byn) | The heap, `_watershed_core` and `_contrast_core`, from `segmentation/_deblend_watershed.pyx` |
 | [`crates/driver/tests/fixtures/background/`](crates/driver/tests/fixtures/background/) | `Background2D`'s values recorded from Photutils, and the program that checks against them |
+| [`crates/driver/tests/fixtures/catalog/`](crates/driver/tests/fixtures/catalog/) | The source catalogs recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/centroids/`](crates/driver/tests/fixtures/centroids/) | The centroids recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/detection/`](crates/driver/tests/fixtures/detection/) | The tables of `find_peaks` and the three star finders recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/photutils/`](crates/driver/tests/fixtures/photutils/) | Photutils' public names and values recorded from Photutils, and the programs that check against them |

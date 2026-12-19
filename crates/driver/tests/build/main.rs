@@ -223,6 +223,7 @@ mod solve_ivp_dense;
 mod solve_ivp_dop853;
 mod solve_ivp_events;
 mod sorting;
+mod source_catalog;
 mod spatial;
 mod special;
 mod special_bessel;

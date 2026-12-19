@@ -1,0 +1,635 @@
+"""Photutils-Baryon's `SourceCatalog` (roadmap 4.7.10), as Photutils 3.1.1's: the properties of
+each source of a segmentation image, measured from the data and, for the centroid and shape,
+from the convolved data. Every property agrees with Photutils' to the bit.
+
+Each property holds one value per source, in the order of the segmentation image's labels, also
+for a catalog of one source. Units are not attached: fluxes and values are in the data's units,
+positions and lengths in pixels, areas in square pixels and angles in degrees.
+
+Internal to the standard library: `photutils.segmentation` re-exports `SourceCatalog`.
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import log, nan, pi, sqrt
+
+from ndimage_measure import ObjectSlice
+from photutils_apsegment import method_code
+from photutils_apshape import ellipse_coefficient, matrix_entry, square_roots
+from photutils_catflags import catalog_flags, decode_segmentation_flags
+from photutils_catkron import Kron, kron, kron_photometry, kron_radius
+from photutils_catmeasure import Inputs, Measured, check_kron_params, checked_inputs, measure
+from photutils_catquad import quadratic
+from photutils_cattable import CatalogRow, table_rows
+from photutils_catradius import circular_photometry, flux_radius
+from photutils_catview import area, box_edge, centroids, column, ellipses, extreme_index
+from photutils_catview import less_local, roots
+from photutils_catwin import Centred, errors, positions, windowed
+from photutils_masks import BoundingBox
+from photutils_segmimage import SegmentationImage
+
+
+class SourceCatalog(Struct):
+    """The properties of each source of `segmentation_image`, as Photutils' `SourceCatalog`,
+    measured when made.
+
+    A source's pixels are those its label covers. Pixels `mask` marks, and NaN and infinite
+    data, are left out of every property. The centroid, moments and shape come from the
+    convolved data's non-negative values, as Photutils does, so a smoothed image gives steadier
+    shapes while the fluxes stay those of the data.
+
+    ```
+    from photutils.segmentation import SourceCatalog, detect_sources
+
+    segm = detect_sources(image, 2.0, 5)
+    catalog = SourceCatalog(image, segm)
+    print(catalog.label[0], catalog.x_centroid[0], catalog.segment_flux[0])
+    ```
+    """
+
+    local_bkg_width: int  # the local background annulus's width, pixels; 0 for none
+    aperture_mask_method: str  # how Kron apertures treat other sources' pixels
+    kron_params: Array[f64, 1]  # the Kron scale, minimum radius and, optionally, circular radius
+    inputs: Inputs  # the checked images; read the catalog through its properties
+    measured: Measured  # everything measured; read it through the properties
+    kron_measured: Kron  # the Kron radii and photometry
+    flagged: Array[int, 1]  # each source's flag bits
+    windowed: Centred  # the windowed centroids, on the image
+    quadratic: Centred  # the quadratic centroids, from each bounding box's first pixel
+
+    def __init__(
+        self, data: Array[f64, 2], segmentation_image: SegmentationImage,
+        convolved_data: Array[f64, 2] | None = None, error: Array[f64, 2] | None = None,
+        mask: Array[bool, 2] | None = None, background: Array[f64, 2] | None = None,
+        local_bkg_width: int = 0, aperture_mask_method: str = "correct",
+        kron_params: Array[f64, 1] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Measures every source of `segmentation_image` on `data`, the background-subtracted
+        image. `convolved_data` is the smoothed image the centroids and shapes come from,
+        `data` when not given; `error` is each pixel's 1-sigma error; `mask` marks pixels to
+        leave out; `background` is the background that was subtracted, for the background
+        properties; `local_bkg_width` is the width of the rectangular annulus a local
+        background is measured in, none when 0; `aperture_mask_method` (`"correct"`, `"mask"`
+        or `"none"`) says how Kron apertures treat other sources; and `kron_params` is
+        Photutils' `(2.5, 1.4, 0.0)` when not given. Raises `ValueError` with Photutils'
+        messages, in its order, for an image of another shape, a negative `local_bkg_width`,
+        an unknown `aperture_mask_method`, bad `kron_params` or a segmentation image with no
+        source. Cost: each source's bounding box about ten times."""
+        params: Array[f64, 1] = Array([2.5, 1.4, 0.0])
+        if kron_params is not None:
+            params = kron_params.copy()
+        inputs = checked_inputs(
+            data, segmentation_image, convolved_data, error, mask, background, local_bkg_width,
+            aperture_mask_method, params,
+        )
+        self.local_bkg_width = local_bkg_width
+        self.aperture_mask_method = aperture_mask_method.copy()
+        self.kron_params = params.copy()
+        measured = measure(inputs, local_bkg_width)
+        shapes = ellipses(measured, inputs.boxes)
+        method = method_code(aperture_mask_method)
+        kron_measured = kron(inputs, shapes, measured.local.values, params, method)
+        self.flagged = catalog_flags(inputs, measured, kron_measured, local_bkg_width)
+        half_light = _flux_radius(inputs, measured, kron_measured, params, 0.5, method)
+        self.windowed = windowed(
+            inputs, half_light, shapes.xcen, shapes.ycen, (shapes.cxx.copy(), shapes.cxy.copy(),
+            shapes.cyy.copy()), measured.centroid_cov, method,
+        )
+        self.quadratic = quadratic(
+            inputs, centroids(measured.moments, inputs.boxes, False), measured.centroid_cov,
+        )
+        self.kron_measured = kron_measured
+        self.measured = measured
+        self.inputs = inputs
+
+    @property
+    def n_labels(self) -> int:
+        """How many sources the catalog holds."""
+        return self.inputs.labels.shape[0]
+
+    @property
+    def label(self) -> Array[int, 1]:
+        """Each source's label."""
+        return self.inputs.labels.copy()
+
+    @property
+    def labels(self) -> Array[int, 1]:
+        """Each source's label, as `label`."""
+        return self.inputs.labels.copy()
+
+    @property
+    def slices(self) -> list[ObjectSlice]:
+        """Where each source lies: its rows and columns, as `ndimage`'s `ObjectSlice`."""
+        found: list[ObjectSlice] = []
+        for k in range(self.inputs.boxes.shape[0]):
+            found.append(
+                ObjectSlice(
+                    row_start=self.inputs.boxes[k, 0], row_stop=self.inputs.boxes[k, 1],
+                    column_start=self.inputs.boxes[k, 2], column_stop=self.inputs.boxes[k, 3],
+                )
+            )
+        return found
+
+    @property
+    def bbox(self) -> list[BoundingBox]:
+        """Each source's bounding box."""
+        found: list[BoundingBox] = []
+        for k in range(self.inputs.boxes.shape[0]):
+            try:
+                found.append(
+                    BoundingBox(
+                        ixmin=self.inputs.boxes[k, 2], ixmax=self.inputs.boxes[k, 3],
+                        iymin=self.inputs.boxes[k, 0], iymax=self.inputs.boxes[k, 1],
+                    )
+                )
+            except ValueError:
+                pass
+        return found
+
+    @property
+    def bbox_xmin(self) -> Array[int, 1]:
+        """Each bounding box's first column."""
+        return box_edge(self.inputs.boxes, 2, 0)
+
+    @property
+    def bbox_xmax(self) -> Array[int, 1]:
+        """Each bounding box's last column."""
+        return box_edge(self.inputs.boxes, 3, 1)
+
+    @property
+    def bbox_ymin(self) -> Array[int, 1]:
+        """Each bounding box's first row."""
+        return box_edge(self.inputs.boxes, 0, 0)
+
+    @property
+    def bbox_ymax(self) -> Array[int, 1]:
+        """Each bounding box's last row."""
+        return box_edge(self.inputs.boxes, 1, 1)
+
+    @property
+    def moments(self) -> Array[f64, 3]:
+        """Each source's raw image moments to third order, `[p, q]` the sum of
+        `value * y**p * x**q` over its pixels, with `x` and `y` from its box's first pixel."""
+        return self.measured.moments.copy()
+
+    @property
+    def moments_central(self) -> Array[f64, 3]:
+        """Each source's central image moments to third order, about its cutout centroid."""
+        return self.measured.central.copy()
+
+    @property
+    def cutout_centroid(self) -> Array[f64, 2]:
+        """Each source's centroid `(x, y)` from its box's first pixel: the first moments over
+        the zeroth."""
+        return centroids(self.measured.moments, self.inputs.boxes, False)
+
+    @property
+    def centroid(self) -> Array[f64, 2]:
+        """Each source's centroid `(x, y)` on the image."""
+        return centroids(self.measured.moments, self.inputs.boxes, True)
+
+    @property
+    def x_centroid(self) -> Array[f64, 1]:
+        """Each source's centroid's `x`."""
+        return column(centroids(self.measured.moments, self.inputs.boxes, True), 0)
+
+    @property
+    def y_centroid(self) -> Array[f64, 1]:
+        """Each source's centroid's `y`."""
+        return column(centroids(self.measured.moments, self.inputs.boxes, True), 1)
+
+    @property
+    def centroid_err(self) -> Array[f64, 2]:
+        """Each centroid's 1-sigma error `(x, y)`, from the error image's propagation through
+        the first moments, floored at the variance of a uniform pixel; NaN without `error`."""
+        found: Array[f64, 2] = Array.zeros((self.n_labels, 2))
+        for k in range(self.n_labels):
+            found[k, 0] = sqrt(self.measured.centroid_cov[k, 0, 0])
+            found[k, 1] = sqrt(self.measured.centroid_cov[k, 1, 1])
+        return found
+
+    @property
+    def x_centroid_err(self) -> Array[f64, 1]:
+        """Each centroid's 1-sigma error in `x`."""
+        return roots(self.measured.centroid_cov, 0)
+
+    @property
+    def y_centroid_err(self) -> Array[f64, 1]:
+        """Each centroid's 1-sigma error in `y`."""
+        return roots(self.measured.centroid_cov, 1)
+
+    @property
+    def centroid_win(self) -> Array[f64, 2]:
+        """Each source's windowed centroid `(x, y)` on the image, SExtractor's `XWIN_IMAGE`:
+        the centroid weighted by a Gaussian of FWHM the half-light diameter, stepped until it
+        settles. Its isophotal centroid where it wanders or its window has no positive flux."""
+        return positions(self.windowed, self.inputs.boxes, 0)
+
+    @property
+    def x_centroid_win(self) -> Array[f64, 1]:
+        """Each windowed centroid's `x`."""
+        return self.windowed.x.copy()
+
+    @property
+    def y_centroid_win(self) -> Array[f64, 1]:
+        """Each windowed centroid's `y`."""
+        return self.windowed.y.copy()
+
+    @property
+    def cutout_centroid_win(self) -> Array[f64, 2]:
+        """Each windowed centroid `(x, y)` from its bounding box's first pixel."""
+        return positions(self.windowed, self.inputs.boxes, -1)
+
+    @property
+    def centroid_win_err(self) -> Array[f64, 2]:
+        """Each windowed centroid's 1-sigma error `(x, y)`; NaN without `error`."""
+        return errors(self.windowed)
+
+    @property
+    def x_centroid_win_err(self) -> Array[f64, 1]:
+        """Each windowed centroid's 1-sigma error in `x`."""
+        return column(errors(self.windowed), 0)
+
+    @property
+    def y_centroid_win_err(self) -> Array[f64, 1]:
+        """Each windowed centroid's 1-sigma error in `y`."""
+        return column(errors(self.windowed), 1)
+
+    @property
+    def centroid_win_fallback(self) -> Array[bool, 1]:
+        """Whether each source fell back from its windowed centroid, or has no half-light
+        radius to size a window from."""
+        return self.windowed.fallback.copy()
+
+    @property
+    def centroid_quad(self) -> Array[f64, 2]:
+        """Each source's quadratic centroid `(x, y)` on the image: the peak of the quadratic
+        fit to the 3 x 3 pixels about its brightest pixel. Its isophotal centroid where the fit
+        has no maximum inside the bounding box, its brightest pixel where that is on the box's
+        edge."""
+        return positions(self.quadratic, self.inputs.boxes, 1)
+
+    @property
+    def x_centroid_quad(self) -> Array[f64, 1]:
+        """Each quadratic centroid's `x`."""
+        return column(positions(self.quadratic, self.inputs.boxes, 1), 0)
+
+    @property
+    def y_centroid_quad(self) -> Array[f64, 1]:
+        """Each quadratic centroid's `y`."""
+        return column(positions(self.quadratic, self.inputs.boxes, 1), 1)
+
+    @property
+    def cutout_centroid_quad(self) -> Array[f64, 2]:
+        """Each quadratic centroid `(x, y)` from its bounding box's first pixel."""
+        return positions(self.quadratic, self.inputs.boxes, 0)
+
+    @property
+    def centroid_quad_err(self) -> Array[f64, 2]:
+        """Each quadratic centroid's 1-sigma error `(x, y)`, from the error image through the
+        fit; NaN without `error` or for a peak on the box's edge."""
+        return errors(self.quadratic)
+
+    @property
+    def x_centroid_quad_err(self) -> Array[f64, 1]:
+        """Each quadratic centroid's 1-sigma error in `x`."""
+        return column(errors(self.quadratic), 0)
+
+    @property
+    def y_centroid_quad_err(self) -> Array[f64, 1]:
+        """Each quadratic centroid's 1-sigma error in `y`."""
+        return column(errors(self.quadratic), 1)
+
+    @property
+    def centroid_quad_fallback(self) -> Array[bool, 1]:
+        """Whether each source's quadratic fit failed."""
+        return self.quadratic.fallback.copy()
+
+    @property
+    def min_value(self) -> Array[f64, 1]:
+        """Each source's smallest value, less its local background."""
+        return less_local(self.measured, 0)
+
+    @property
+    def max_value(self) -> Array[f64, 1]:
+        """Each source's largest value, less its local background."""
+        return less_local(self.measured, 1)
+
+    @property
+    def cutout_min_value_index(self) -> Array[f64, 2]:
+        """The pixel `(y, x)` of each source's smallest value, from its box's first pixel; the
+        first in row order on a tie, NaN when every pixel is masked."""
+        return extreme_index(self.measured, self.inputs.boxes, 0, False)
+
+    @property
+    def cutout_max_value_index(self) -> Array[f64, 2]:
+        """The pixel `(y, x)` of each source's largest value, from its box's first pixel."""
+        return extreme_index(self.measured, self.inputs.boxes, 2, False)
+
+    @property
+    def min_value_index(self) -> Array[f64, 2]:
+        """The pixel `(y, x)` of each source's smallest value on the image."""
+        return extreme_index(self.measured, self.inputs.boxes, 0, True)
+
+    @property
+    def max_value_index(self) -> Array[f64, 2]:
+        """The pixel `(y, x)` of each source's largest value on the image."""
+        return extreme_index(self.measured, self.inputs.boxes, 2, True)
+
+    @property
+    def min_value_xindex(self) -> Array[f64, 1]:
+        """The column of each source's smallest value."""
+        return column(extreme_index(self.measured, self.inputs.boxes, 0, True), 1)
+
+    @property
+    def min_value_yindex(self) -> Array[f64, 1]:
+        """The row of each source's smallest value."""
+        return column(extreme_index(self.measured, self.inputs.boxes, 0, True), 0)
+
+    @property
+    def max_value_xindex(self) -> Array[f64, 1]:
+        """The column of each source's largest value."""
+        return column(extreme_index(self.measured, self.inputs.boxes, 2, True), 1)
+
+    @property
+    def max_value_yindex(self) -> Array[f64, 1]:
+        """The row of each source's largest value."""
+        return column(extreme_index(self.measured, self.inputs.boxes, 2, True), 0)
+
+    @property
+    def segment_flux(self) -> Array[f64, 1]:
+        """Each source's sum of its pixels' values, less its local background per pixel."""
+        found: Array[f64, 1] = Array.zeros(self.n_labels)
+        for k in range(self.n_labels):
+            local = float(self.measured.counts[k]) * self.measured.local.values[k]
+            found[k] = self.measured.flux[k] - local
+        return found
+
+    @property
+    def segment_flux_err(self) -> Array[f64, 1]:
+        """The 1-sigma error of each `segment_flux`, from the error image; NaN without one."""
+        return self.measured.flux_err.copy()
+
+    @property
+    def background_sum(self) -> Array[f64, 1]:
+        """Each source's sum of `background` over its pixels; NaN without `background`."""
+        return self.measured.background_sum.copy()
+
+    @property
+    def background_mean(self) -> Array[f64, 1]:
+        """Each source's mean of `background` over its pixels; NaN without `background`."""
+        return self.measured.background_mean.copy()
+
+    @property
+    def background_centroid(self) -> Array[f64, 1]:
+        """`background` at each centroid, bilinearly interpolated; NaN without `background`."""
+        return self.measured.background_centroid.copy()
+
+    @property
+    def segment_area(self) -> Array[int, 1]:
+        """Each source's pixels in the segmentation image, masked ones included."""
+        return self.inputs.areas.copy()
+
+    @property
+    def area(self) -> Array[f64, 1]:
+        """Each source's unmasked pixels, square pixels; NaN when every pixel is masked."""
+        return area(self.measured)
+
+    @property
+    def equivalent_radius(self) -> Array[f64, 1]:
+        """The radius of a circle of each source's `area`, pixels."""
+        found = area(self.measured)
+        for k in range(found.shape[0]):
+            found[k] = sqrt(found[k] / pi)
+        return found
+
+    @property
+    def perimeter(self) -> Array[f64, 1]:
+        """Each source's perimeter: the length of the boundary of its unmasked pixels, counting
+        a straight step as 1 and a diagonal as the square root of 2; NaN when all are masked."""
+        found = self.measured.perimeter.copy()
+        for k in range(found.shape[0]):
+            if self.measured.counts[k] == 0:
+                found[k] = nan
+        return found
+
+    @property
+    def covariance(self) -> Array[f64, 3]:
+        """Each source's covariance `[[xx, xy], [xy, yy]]` of its light, square pixels, with
+        eigenvalues floored at 1/12, the variance of a uniform pixel."""
+        return self.measured.shapes.covariance.copy()
+
+    @property
+    def covariance_eigvals(self) -> Array[f64, 2]:
+        """The eigenvalues of each `covariance`, largest first, square pixels."""
+        return self.measured.shapes.eigvals.copy()
+
+    @property
+    def covariance_xx(self) -> Array[f64, 1]:
+        """Each covariance's `xx` entry, square pixels."""
+        return matrix_entry(self.measured.shapes.covariance, 0, 0)
+
+    @property
+    def covariance_yy(self) -> Array[f64, 1]:
+        """Each covariance's `yy` entry, square pixels."""
+        return matrix_entry(self.measured.shapes.covariance, 1, 1)
+
+    @property
+    def covariance_xy(self) -> Array[f64, 1]:
+        """Each covariance's `xy` entry, square pixels."""
+        return matrix_entry(self.measured.shapes.covariance, 0, 1)
+
+    @property
+    def semimajor_axis(self) -> Array[f64, 1]:
+        """The 1-sigma length of each source's major axis, pixels."""
+        return square_roots(self.measured.shapes.eigvals, 0)
+
+    @property
+    def semiminor_axis(self) -> Array[f64, 1]:
+        """The 1-sigma length of each source's minor axis, pixels."""
+        return square_roots(self.measured.shapes.eigvals, 1)
+
+    @property
+    def fwhm(self) -> Array[f64, 1]:
+        """The full width at half maximum of the circular Gaussian of each source's second
+        moments, `2 sqrt(ln 2 (a**2 + b**2))`, pixels."""
+        a = square_roots(self.measured.shapes.eigvals, 0)
+        b = square_roots(self.measured.shapes.eigvals, 1)
+        found: Array[f64, 1] = Array.zeros(a.shape[0])
+        for k in range(a.shape[0]):
+            found[k] = 2.0 * sqrt(log(2.0) * (a[k] * a[k] + b[k] * b[k]))
+        return found
+
+    @property
+    def orientation(self) -> Array[f64, 1]:
+        """The angle of each source's major axis from the `x` axis, counterclockwise, degrees
+        from -90 to 90."""
+        return self.measured.shapes.orientation.copy()
+
+    @property
+    def eccentricity(self) -> Array[f64, 1]:
+        """Each source's eccentricity, `sqrt(1 - b**2 / a**2)`: 0 for a circle."""
+        eigvals = self.measured.shapes.eigvals.copy()
+        found: Array[f64, 1] = Array.zeros(eigvals.shape[0])
+        for k in range(eigvals.shape[0]):
+            found[k] = sqrt(1.0 - (eigvals[k, 1] / eigvals[k, 0]))
+        return found
+
+    @property
+    def elongation(self) -> Array[f64, 1]:
+        """Each source's `a / b`."""
+        a = square_roots(self.measured.shapes.eigvals, 0)
+        b = square_roots(self.measured.shapes.eigvals, 1)
+        for k in range(a.shape[0]):
+            a[k] = a[k] / b[k]
+        return a
+
+    @property
+    def ellipticity(self) -> Array[f64, 1]:
+        """Each source's `1 - b / a`."""
+        a = square_roots(self.measured.shapes.eigvals, 0)
+        b = square_roots(self.measured.shapes.eigvals, 1)
+        for k in range(a.shape[0]):
+            a[k] = 1.0 - (b[k] / a[k])
+        return a
+
+    @property
+    def ellipse_cxx(self) -> Array[f64, 1]:
+        """`cxx` of each source's ellipse `cxx x**2 + cxy x y + cyy y**2 = R**2`, 1 / square
+        pixels."""
+        return ellipse_coefficient(self.measured.shapes, 0)
+
+    @property
+    def ellipse_cxy(self) -> Array[f64, 1]:
+        """`cxy` of each source's ellipse, 1 / square pixels."""
+        return ellipse_coefficient(self.measured.shapes, 1)
+
+    @property
+    def ellipse_cyy(self) -> Array[f64, 1]:
+        """`cyy` of each source's ellipse, 1 / square pixels."""
+        return ellipse_coefficient(self.measured.shapes, 2)
+
+    @property
+    def gini(self) -> Array[f64, 1]:
+        """Each source's Gini coefficient of its pixels' absolute values: 0 when the light is
+        spread evenly, near 1 when one pixel holds it."""
+        return self.measured.gini.copy()
+
+    @property
+    def local_background(self) -> Array[f64, 1]:
+        """Each source's local background per pixel, from its annulus; 0 with
+        `local_bkg_width` 0 or too few annulus pixels, NaN when every pixel is masked."""
+        return self.measured.local.values.copy()
+
+    @property
+    def flags(self) -> Array[int, 1]:
+        """Each source's quality flag bits, which `decode_segmentation_flags` names."""
+        return self.flagged.copy()
+
+    def decode_flags(self) -> Raises[dict[int, list[str]], ValueError]:
+        """The names of each source's flags, by its label."""
+        decoded: dict[int, list[str]] = {}
+        for k in range(self.n_labels):
+            decoded[self.inputs.labels[k]] = decode_segmentation_flags(self.flagged[k])
+        return decoded
+
+    @property
+    def kron_radius_measured(self) -> Array[f64, 1]:
+        """Each source's measured Kron radius, in units of its ellipse's radius, before the
+        minimum and maximum apply; NaN where it is not defined."""
+        found = self.kron_measured.measured.copy()
+        for k in range(found.shape[0]):
+            if self.kron_measured.numerator[k] <= 0.0 or self.kron_measured.denominator[k] <= 0.0:
+                found[k] = nan
+        return found
+
+    @property
+    def kron_radius(self) -> Array[f64, 1]:
+        """Each source's Kron radius, in units of its ellipse's radius: the measured one, NaN
+        above 6, at least `kron_params[1]`, and 0 where a third parameter's circle is used."""
+        return self.kron_measured.radius.copy()
+
+    @property
+    def kron_flux(self) -> Array[f64, 1]:
+        """Each source's flux in its Kron aperture, less the local background, exact overlap
+        with other sources' pixels treated by `aperture_mask_method`."""
+        return self.kron_measured.flux.copy()
+
+    @property
+    def kron_flux_err(self) -> Array[f64, 1]:
+        """The 1-sigma error of each `kron_flux`; NaN without `error`."""
+        return self.kron_measured.flux_err.copy()
+
+    def to_table(self) -> DataFrame[CatalogRow]:
+        """A table of Photutils' default columns, one row per source, as `to_table()`: all but
+        `sky_centroid`, which needs a WCS (roadmap 4.7.6)."""
+        values = [
+            self.area, self.semimajor_axis, self.semiminor_axis, self.orientation,
+            self.eccentricity, self.min_value, self.max_value, self.segment_flux,
+            self.segment_flux_err, self.kron_flux, self.kron_flux_err,
+        ]
+        return DataFrame(
+            table_rows(self.labels, self.centroid, self.inputs.boxes, values, self.flagged)
+        )
+
+    def kron_photometry(
+        self, kron_params: Array[f64, 1],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """Each source's flux and error in Kron apertures of other `kron_params`. Raises
+        Photutils' `ValueError` for bad `kron_params`."""
+        check_kron_params(kron_params)
+        shapes = ellipses(self.measured, self.inputs.boxes)
+        radius: Array[f64, 1] = Array.zeros(self.n_labels)
+        for k in range(self.n_labels):
+            radius[k] = kron_radius(
+                self.kron_measured.measured[k], shapes.a[k], shapes.b[k], kron_params,
+            )
+        flux, flux_err, _ = kron_photometry(
+            self.inputs, shapes, self.measured.local.values, kron_params, radius,
+            method_code(self.aperture_mask_method),
+        )
+        return (flux, flux_err)
+
+    def circular_photometry(
+        self, radius: f64,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """Each source's flux and error in the circle of `radius` pixels about its centroid,
+        less the local background, exact overlap. Raises Photutils' `ValueError` for a radius
+        not above 0."""
+        if not radius > 0.0:
+            raise ValueError("radius must be > 0")
+        shapes = ellipses(self.measured, self.inputs.boxes)
+        return circular_photometry(
+            self.inputs, radius, shapes.xcen, shapes.ycen, shapes.all_masked,
+            self.measured.local.values, method_code(self.aperture_mask_method),
+        )
+
+    def flux_radius(self, fraction: f64) -> Raises[Array[f64, 1], ValueError]:
+        """The radius of the circle about each centroid that holds `fraction` of its
+        `kron_flux`, pixels; NaN where it cannot be found. Raises Photutils' `ValueError` for a
+        fraction not in (0, 1]. Cost: the cutout of each Kron aperture's circle, and about ten
+        partial circle sums per source."""
+        if fraction <= 0.0 or fraction > 1.0:
+            raise ValueError("fraction must be > 0 and <= 1")
+        return _flux_radius(
+            self.inputs, self.measured, self.kron_measured, self.kron_params, fraction,
+            method_code(self.aperture_mask_method),
+        )
+
+
+def _flux_radius(
+    inputs: Inputs, measured: Measured, kron_measured: Kron, kron_params: Array[f64, 1],
+    fraction: f64, method: int,
+) -> Array[f64, 1]:
+    """Each source's flux radius for `fraction`, searched out to its Kron aperture's
+    semimajor axis, or the circular radius where that is 0."""
+    shapes = ellipses(measured, inputs.boxes)
+    largest: Array[f64, 1] = Array.zeros(inputs.labels.shape[0])
+    for k in range(inputs.labels.shape[0]):
+        largest[k] = shapes.a[k] * kron_measured.radius[k] * kron_params[0]
+        if largest[k] == 0.0 and kron_params.shape[0] == 3:
+            largest[k] = kron_params[2]
+    return flux_radius(
+        inputs, fraction, shapes.xcen, shapes.ycen, measured.local.values, kron_measured.flux,
+        largest, method,
+    )

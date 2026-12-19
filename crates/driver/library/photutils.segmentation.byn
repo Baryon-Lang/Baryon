@@ -13,6 +13,9 @@ segm = detect_sources(image, threshold, 5)
 ```
 """
 
+from photutils_catalog import SourceCatalog as SourceCatalog
+from photutils_catflags import decode_segmentation_flags as decode_segmentation_flags
+from photutils_cattable import CatalogRow as CatalogRow
 from photutils_deblend import deblend_sources as deblend_sources
 from photutils_detect_sources import detect_sources as detect_sources
 from photutils_detect_sources import detect_threshold as detect_threshold

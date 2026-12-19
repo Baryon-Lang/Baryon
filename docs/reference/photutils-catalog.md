@@ -1,0 +1,187 @@
+# Photutils' source catalog
+
+`SourceCatalog`, in `photutils.segmentation`, is Photutils-Baryon's port of Photutils 3.1.1's
+source catalog (roadmap 4.7.10). Given an image and a *segmentation image*, an image of labels
+that says which pixels belong to which source (as [`detect_sources`](photutils-segmentation.md)
+makes), it measures each source: its centroid, shape, fluxes, background and quality flags. This
+page describes what it measures, how, what it costs, and what differs from Photutils. What is not
+yet built is listed under [Not built yet](#not-built-yet).
+[Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
+what Baryon has for it.
+
+```python
+from math import exp
+
+from photutils.segmentation import SourceCatalog, detect_sources
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((40, 60))
+    for i in range(40):
+        for j in range(60):
+            first = (f64(j) - 18.3) ** 2 / 8.0 + (f64(i) - 20.6) ** 2 / 3.0
+            second = (f64(j) - 41.7) ** 2 / 4.0 + (f64(i) - 14.2) ** 2 / 4.0
+            image[i, j] = 100.0 * exp(-first) + 60.0 * exp(-second)
+    segm = detect_sources(image, 1.0, 5)
+    if segm is None:
+        return
+    catalog = SourceCatalog(image, segm)
+    x = catalog.x_centroid
+    y = catalog.y_centroid
+    a = catalog.semimajor_axis
+    flux = catalog.kron_flux
+    windowed = catalog.centroid_win
+    half = catalog.flux_radius(0.5)
+    for k in range(catalog.n_labels):
+        print(
+            f"source {catalog.labels[k]}: centroid ({x[k]:.3f}, {y[k]:.3f}), "
+            + f"semimajor {a[k]:.3f}, Kron flux {flux[k]:.2f}"
+        )
+        print(
+            f"  windowed ({windowed[k, 0]:.4f}, {windowed[k, 1]:.4f}), "
+            + f"half-light radius {half[k]:.3f}"
+        )
+    table = catalog.to_table()
+    print(f"orientation of source 2: {table.orientation[1]:.2f} degrees")
+```
+
+It prints, as Photutils does:
+
+```text
+source 1: centroid (41.702, 14.205), semimajor 1.368, Kron flux 750.90
+  windowed (41.7000, 14.2000), half-light radius 1.695
+source 2: centroid (18.293, 20.600), semimajor 1.951, Kron flux 1533.84
+  windowed (18.3000, 20.6000), half-light radius 1.909
+orientation of source 2: -0.06 degrees
+```
+
+The second source is twice as wide in `x` as in `y`, so its semimajor axis is the longer and its
+orientation is near 0 degrees. The windowed centroids land on the sources' true centres, (41.7,
+14.2) and (18.3, 20.6), closer than the isophotal centroids, which each neighbour's light pulls
+a little.
+
+## Making a catalog
+
+`SourceCatalog(data, segmentation_image, ...)` measures every labelled source of
+`segmentation_image` on `data`, which should already have its background subtracted. Its
+keywords are Photutils':
+
+| Keyword | Meaning | Default |
+| --- | --- | --- |
+| `convolved_data` | A smoothed copy of `data`; the centroid, moments and shape come from it | `data` |
+| `error` | Each pixel's 1-sigma error, for the `_err` properties | None: they are NaN |
+| `mask` | Pixels to leave out of every property | None |
+| `background` | The background that was subtracted, for `background_sum`, `background_mean` and `background_centroid` | None: they are NaN |
+| `local_bkg_width` | The width, in pixels, of the rectangular annulus about each source's box where a local background is measured; 0 for none | 0 |
+| `aperture_mask_method` | How Kron and circular apertures treat other sources' pixels: `"correct"` replaces each with its mirror pixel, `"mask"` leaves it out, `"none"` keeps it | `"correct"` |
+| `kron_params` | The Kron scale, the smallest Kron radius, and optionally the radius of the circle used where the Kron radius is undefined | `Array([2.5, 1.4, 0.0])` |
+
+NaN and infinite data are left out of every property, as if masked, and flagged. A catalog
+measures everything when it is made, so reading a property again costs only a copy.
+
+`decode_segmentation_flags(flags)` turns a flag value, or an array of them, into Photutils'
+flag names, and `catalog.decode_flags()` decodes the catalog's own flags by label.
+
+## Properties
+
+Every property gives one value per source, in label order, as an array, even for a catalog of
+one source. The names are Photutils':
+
+| Group | Properties |
+| --- | --- |
+| Labels and boxes | `n_labels`, `label`, `labels`, `slices`, `bbox`, `bbox_xmin`, `bbox_xmax`, `bbox_ymin`, `bbox_ymax` |
+| Centroids | `centroid`, `x_centroid`, `y_centroid`, `cutout_centroid`, `centroid_err`, `x_centroid_err`, `y_centroid_err` |
+| Windowed centroids | `centroid_win`, `x_centroid_win`, `y_centroid_win`, `cutout_centroid_win`, `centroid_win_err`, `x_centroid_win_err`, `y_centroid_win_err`, `centroid_win_fallback` |
+| Quadratic centroids | `centroid_quad`, `x_centroid_quad`, `y_centroid_quad`, `cutout_centroid_quad`, `centroid_quad_err`, `x_centroid_quad_err`, `y_centroid_quad_err`, `centroid_quad_fallback` |
+| Moments | `moments`, `moments_central` (4 x 4 per source) |
+| Values | `min_value`, `max_value`, `min_value_index`, `max_value_index` and their `x`, `y` and `cutout_` forms |
+| Fluxes | `segment_flux`, `segment_flux_err`, `kron_flux`, `kron_flux_err` |
+| Background | `background_sum`, `background_mean`, `background_centroid`, `local_background` |
+| Size | `segment_area`, `area`, `equivalent_radius`, `perimeter` |
+| Shape | `covariance`, `covariance_eigvals`, `covariance_xx`, `covariance_yy`, `covariance_xy`, `semimajor_axis`, `semiminor_axis`, `fwhm`, `orientation`, `eccentricity`, `elongation`, `ellipticity`, `ellipse_cxx`, `ellipse_cxy`, `ellipse_cyy`, `gini` |
+| Kron | `kron_radius_measured`, `kron_radius` |
+| Quality | `flags` |
+
+And these methods:
+
+| Method | Gives |
+| --- | --- |
+| `kron_photometry(kron_params)` | Each source's `(flux, flux_err)` in Kron apertures of other parameters |
+| `circular_photometry(radius)` | Each source's `(flux, flux_err)` in a circle of `radius` pixels about its centroid |
+| `flux_radius(fraction)` | The radius of the circle about each centroid that holds `fraction` of its Kron flux |
+| `to_table()` | A `DataFrame[CatalogRow]` of Photutils' default columns, one row per source |
+| `decode_flags()` | Each label's flag names |
+
+How each is measured:
+
+- **Centroid and shape.** The image moments of the convolved data's non-negative values over
+  the source's pixels give the centroid, and the second central moments give the covariance,
+  floored so that each eigenvalue is at least 1/12 square pixel, the variance of a position
+  uniform over one pixel. The ellipse, `fwhm`, orientation and its other shape measures follow
+  from the covariance.
+- **Kron.** The Kron radius is the first moment of the data's radius within an ellipse six times
+  the source's, scaled by `kron_params[0]`; the Kron flux is the sum, with exact pixel overlap,
+  in the ellipse of that radius, less the local background.
+- **Windowed centroid.** SExtractor's `XWIN_IMAGE`: the centroid weighted by a circular Gaussian
+  whose FWHM is the half-light diameter, stepped by twice its offset until the step is below
+  1e-4 pixel or 16 steps have passed. Where it wanders more than a pixel outside the source's
+  ellipse, or its window has no positive flux, the source falls back to its isophotal centroid
+  and `centroid_win_fallback` is true.
+- **Quadratic centroid.** The peak of the quadratic least-squares fit to the 3 x 3 pixels about
+  the source's brightest pixel. Where the fit has no maximum inside the box the source falls
+  back to its isophotal centroid; where the brightest pixel is on the box's edge, to that pixel.
+- **Local background.** The sigma-clipped (3 sigma, 20 passes) SExtractor background estimate of
+  the annulus, left at 0 where fewer than 10 pixels remain.
+
+### Cost
+
+Making a catalog passes over each source's bounding box about ten times; the Kron sums and the
+local background cover boxes a few times larger. The windowed centroid needs each half-light
+radius first, so a catalog also runs `flux_radius(0.5)`, about ten partial circle sums per
+source, and up to 16 passes over a Gaussian window per source.
+
+## For Photutils users
+
+| Photutils | Photutils-Baryon | Differences |
+| --- | --- | --- |
+| `from photutils.segmentation import SourceCatalog` | The same | None |
+| `catalog.kron_flux` and every property | The same | Always an array, even for one source; plain numbers, no `Quantity` units |
+| `catalog.min_value_index` | An array of floats | NaN, not a masked value, for a source with every pixel masked |
+| `catalog.segment_flux_err` without `error` | NaN | Photutils gives None |
+| `catalog.flags` bit 32 (`deblended`) | Never set yet | Baryon's `deblend_sources` keeps no record of its splits until roadmap 4.7.16 |
+| `catalog.sky_centroid`, `sky_bbox_*` and the other sky properties | Not built | They need a WCS (roadmap 4.7.6) |
+| `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`; None is NaN |
+| `catalog.data_ma` and the other masked arrays | Not built | See below |
+| Quadratic centroids with a masked pixel in the 3 x 3 box | Within 1e-12 | The pseudo-inverse comes from Baryon's singular value decomposition, not LAPACK's |
+| `decode_segmentation_flags(flags, return_bit_values=True)` | Not built | Names only |
+| Photutils' warnings | No warning | The values alone |
+
+## Validation
+
+`crates/driver/tests/build/source_catalog.rs` checks `SourceCatalog` against 60 catalogs that
+`tests/fixtures/catalog/record.py` recorded with Photutils 3.1.1: images of blended Gaussian
+sources on noise, detected with 2 to 5 pixels and deblended in half the cases, with masks,
+NaN and infinite pixels, error and background images, convolved data, local backgrounds of
+several widths, every aperture mask method and random Kron parameters. Every property of every
+source has Photutils' bits, as do `kron_photometry`, `circular_photometry` and `flux_radius`,
+and the flags. They do because Baryon sums in Photutils' order: per-source sums as NumPy's
+`add.reduceat`, the perimeter's dot product as NumPy's two-lane `einsum`, and the quadratic fit
+with the very pseudo-inverse NumPy gives. On processors that fuse multiply-adds, such as Apple
+silicon, the perimeter and some fits can differ in the last bit. Quadratic centroids whose box
+has a masked pixel agree within 1e-12. Photutils' own error messages are checked too, and the
+page's example runs and prints what the page shows.
+
+## Not built yet
+
+Row 4.7.18 of the [roadmap](../../ROADMAP.md) adds these:
+
+- `select_label`, `select_labels` and `catalog[i]`, a catalog of some of the sources.
+- The per-source aperture objects: `kron_aperture`, `make_circular_apertures`,
+  `make_kron_apertures` and `local_background_aperture`.
+- The cutouts: `data_cutout`, `error_cutout`, `segment`, `make_cutouts` and the masked `_ma`
+  arrays.
+- `to_table(columns=...)` and extra properties.
+- `detection_catalog`, measuring one image at another catalog's positions and shapes.
+
+The sky properties need a WCS (row 4.7.6), and the fitted-PSF properties come with row 4.7.11.
+Photutils 3.1.1's catalog has no Petrosian radius, so neither does Baryon's.
