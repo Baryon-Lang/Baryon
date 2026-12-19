@@ -1,0 +1,330 @@
+"""Photutils-Baryon's `SourceCatalog` pixel passes (roadmap 4.7.10): one walk over each source's
+bounding box per measurement, in the row order and with the arithmetic of Photutils 3.1.1's
+`segmentation/_batch_catalog.pyx`, so every sum agrees with Photutils' to the bit. Internal to
+`photutils.segmentation`.
+
+A source's pixels are those of its bounding box whose segmentation label is the source's. The
+`plane` image marks pixels to leave out: bit 1 for the caller's mask and bit 2 for NaN or
+infinite data, as Photutils' batch mask plane does. Each box is given as one row
+`(iymin, iymax, ixmin, ixmax)` of `boxes`, the maxima one past the last pixel.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import fabs, isfinite, nan
+
+USER_MASKED: Final = 1  # plane bit: the caller's mask marks the pixel
+NON_FINITE: Final = 2  # plane bit: the data pixel is NaN or infinite
+DIAGONAL_WEIGHT: Final = 1.4142135623730951  # `sqrt(2.0)`, a diagonal step of the perimeter
+CORNER_WEIGHT: Final = 1.2071067811865475  # `(1 + sqrt(2.0)) / 2.0`, a corner of the perimeter
+
+
+class Segments(Struct):
+    """The unmasked values of every source, packed one source after another in row order, as
+    Photutils' `_SegmentValues`. A source with no unmasked pixel holds one NaN, so each
+    source's run is at least one long."""
+
+    packed: Array[f64, 1]  # the values, source after source
+    offsets: Array[int, 1]  # where each source's run starts, and one past the last
+    counts: Array[int, 1]  # how many unmasked pixels each source has, 0 when none
+
+
+def plane_of(data: Array[f64, 2], mask: Array[bool, 2] | None) -> Array[int, 2]:
+    """The mask plane of `data`: `USER_MASKED` where `mask` is true, `NON_FINITE` where the
+    data is NaN or infinite."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    plane: Array[int, 2] = Array.zeros((rows, columns), int)
+    for iy in range(rows):
+        for ix in range(columns):
+            bits = 0
+            if mask is not None:
+                if mask[iy, ix]:
+                    bits = USER_MASKED
+            if not isfinite(data[iy, ix]):
+                bits |= NON_FINITE
+            plane[iy, ix] = bits
+    return plane
+
+
+def gather(
+    values: Array[f64, 2], plane: Array[int, 2], segm: Array[int, 2], labels: Array[int, 1],
+    boxes: Array[int, 2],
+) -> Segments:
+    """The values of each source's unmasked pixels, as Photutils' `batch_segment_gather`."""
+    count = labels.shape[0]
+    counts: Array[int, 1] = Array.zeros(count, int)
+    offsets: Array[int, 1] = Array.zeros(count + 1, int)
+    for i in range(count):
+        n = 0
+        for iy in range(boxes[i, 0], boxes[i, 1]):
+            for ix in range(boxes[i, 2], boxes[i, 3]):
+                if segm[iy, ix] == labels[i] and plane[iy, ix] == 0:
+                    n += 1
+        counts[i] = n
+        offsets[i + 1] = offsets[i] + max(n, 1)
+    packed: Array[f64, 1] = Array.zeros(offsets[count])
+    for i in range(count):
+        pos = offsets[i]
+        if counts[i] == 0:
+            packed[pos] = nan
+            continue
+        for iy in range(boxes[i, 0], boxes[i, 1]):
+            for ix in range(boxes[i, 2], boxes[i, 3]):
+                if segm[iy, ix] == labels[i] and plane[iy, ix] == 0:
+                    packed[pos] = values[iy, ix]
+                    pos += 1
+    return Segments(packed=packed, offsets=offsets, counts=counts)
+
+
+def run_sum(values: Array[f64, 1], start: int, stop: int) -> f64:
+    """NumPy's `add.reduceat` of `values[start:stop]`: the first value plus the pairwise sum
+    of the rest. The run holds at least one value."""
+    if stop - start == 1:
+        return values[start]
+    return values[start] + values[start + 1:stop].copy().sum()
+
+
+def segment_sums(segments: Segments, square: bool) -> Array[f64, 1]:
+    """Each source's sum of its values, or of their squares with `square`."""
+    count = segments.counts.shape[0]
+    sums: Array[f64, 1] = Array.zeros(count)
+    values = segments.packed.copy()
+    if square:
+        for k in range(values.shape[0]):
+            values[k] = values[k] * values[k]
+    for i in range(count):
+        sums[i] = run_sum(values, segments.offsets[i], segments.offsets[i + 1])
+    return sums
+
+
+def segment_extremes(segments: Segments, largest: bool) -> Array[f64, 1]:
+    """Each source's smallest value, or its largest with `largest`; NaN for a source with no
+    unmasked pixel."""
+    count = segments.counts.shape[0]
+    out: Array[f64, 1] = Array.zeros(count)
+    for i in range(count):
+        start = segments.offsets[i]
+        best = segments.packed[start]
+        for k in range(start + 1, segments.offsets[i + 1]):
+            v = segments.packed[k]
+            if largest:
+                if v > best:
+                    best = v
+            elif v < best:
+                best = v
+        out[i] = best
+    return out
+
+
+def segment_gini(segments: Segments) -> Array[f64, 1]:
+    """Each source's Gini coefficient as Photutils' `_batch_gini`: its absolute values sorted,
+    `sum((2 rank - n - 1) v)` over `mean * n * (n - 1)`; 0 for one pixel or all zero, NaN for
+    none."""
+    count = segments.counts.shape[0]
+    out: Array[f64, 1] = Array.zeros(count)
+    for i in range(count):
+        start = segments.offsets[i]
+        stop = segments.offsets[i + 1]
+        n = segments.counts[i]
+        if n == 0:
+            out[i] = nan
+            continue
+        if n == 1:
+            out[i] = 0.0
+            continue
+        run: Array[f64, 1] = Array.zeros(stop - start)
+        for k in range(stop - start):
+            run[k] = fabs(segments.packed[start + k])
+        run = run[run.argsort()]
+        kernel: Array[f64, 1] = Array.zeros(stop - start)
+        for k in range(stop - start):
+            kernel[k] = (2.0 * float(k + 1) - float(n) - 1.0) * run[k]
+        mean = run_sum(run, 0, n) / float(n)
+        normalization = mean * float(n) * float(n - 1)
+        if normalization == 0.0:
+            out[i] = 0.0
+        else:
+            out[i] = run_sum(kernel, 0, n) / normalization
+    return out
+
+
+def extreme_indices(
+    values: Array[f64, 2], plane: Array[int, 2], segm: Array[int, 2], labels: Array[int, 1],
+    boxes: Array[int, 2],
+) -> Array[int, 2]:
+    """Each source's `(ymin, xmin, ymax, xmax)` pixel of its smallest and largest unmasked
+    value in its box, the first in row order on a tie, -1 with none, as Photutils'
+    `batch_minmax_index`."""
+    count = labels.shape[0]
+    index: Array[int, 2] = Array.zeros((count, 4), int) - 1
+    for i in range(count):
+        found = False
+        low = 0.0
+        high = 0.0
+        for iy in range(boxes[i, 0], boxes[i, 1]):
+            for ix in range(boxes[i, 2], boxes[i, 3]):
+                if segm[iy, ix] != labels[i] or plane[iy, ix] != 0:
+                    continue
+                v = values[iy, ix]
+                if not found or v < low:
+                    low = v
+                    index[i, 0] = iy - boxes[i, 0]
+                    index[i, 1] = ix - boxes[i, 2]
+                if not found or v > high:
+                    high = v
+                    index[i, 2] = iy - boxes[i, 0]
+                    index[i, 3] = ix - boxes[i, 2]
+                found = True
+    return index
+
+
+def moments(
+    convolved: Array[f64, 2], plane: Array[int, 2], segm: Array[int, 2], labels: Array[int, 1],
+    boxes: Array[int, 2], xcen: Array[f64, 1] | None, ycen: Array[f64, 1] | None,
+) -> Array[f64, 3]:
+    """Each source's image moments to third order, `m[p, q] = sum(v * y**p * x**q)` with `x`
+    and `y` from the box's first pixel, about (`xcen`, `ycen`) when given, as Photutils'
+    `batch_raw_moments` and `batch_central_moments`. Pixels the caller masked, and NaN,
+    infinite or negative values, are left out. Central moments of a source whose centre is not
+    finite are NaN but for `m[0, 0]`."""
+    count = labels.shape[0]
+    found: Array[f64, 3] = Array.zeros((count, 4, 4))
+    for i in range(count):
+        x_shift = 0.0
+        y_shift = 0.0
+        if xcen is not None and ycen is not None:
+            x_shift = xcen[i]
+            y_shift = ycen[i]
+        for iy in range(boxes[i, 0], boxes[i, 1]):
+            cy = float(iy - boxes[i, 0]) - y_shift
+            ypow = [1.0, cy, cy * cy, cy * cy * cy]
+            for ix in range(boxes[i, 2], boxes[i, 3]):
+                if segm[iy, ix] != labels[i] or plane[iy, ix] & USER_MASKED != 0:
+                    continue
+                v = convolved[iy, ix]
+                if not isfinite(v) or v < 0.0:
+                    continue
+                cx = float(ix - boxes[i, 2]) - x_shift
+                xpow = [1.0, cx, cx * cx, cx * cx * cx]
+                for p in range(4):
+                    for q in range(4):
+                        found[i, p, q] += v * ypow[p] * xpow[q]
+        if not (isfinite(x_shift) and isfinite(y_shift)):
+            for p in range(4):
+                for q in range(4):
+                    if p != 0 or q != 0:
+                        found[i, p, q] = nan
+    return found
+
+
+def moment_errors(
+    error: Array[f64, 2], convolved: Array[f64, 2], plane: Array[int, 2], segm: Array[int, 2],
+    labels: Array[int, 1], boxes: Array[int, 2], xcen: Array[f64, 1], ycen: Array[f64, 1],
+) -> Array[f64, 2]:
+    """Each source's error sums for its centroid's covariance, as Photutils'
+    `batch_moment_err`: `sum(e**2)`, `sum(e**2 dx**2)`, `sum(e**2 dy**2)` and
+    `sum(e**2 dx dy)` about the cutout centroid, over its unmasked pixels with a positive
+    finite value."""
+    count = labels.shape[0]
+    found: Array[f64, 2] = Array.zeros((count, 4))
+    for i in range(count):
+        for iy in range(boxes[i, 0], boxes[i, 1]):
+            dy = float(iy - boxes[i, 0]) - ycen[i]
+            for ix in range(boxes[i, 2], boxes[i, 3]):
+                if segm[iy, ix] != labels[i] or plane[iy, ix] != 0:
+                    continue
+                v = convolved[iy, ix]
+                if not isfinite(v) or v <= 0.0:
+                    continue
+                dx = float(ix - boxes[i, 2]) - xcen[i]
+                e2 = error[iy, ix] * error[iy, ix]
+                found[i, 0] += e2
+                found[i, 1] += e2 * dx * dx
+                found[i, 2] += e2 * dy * dy
+                found[i, 3] += e2 * dx * dy
+    return found
+
+
+def perimeters(
+    plane: Array[int, 2], segm: Array[int, 2], labels: Array[int, 1], boxes: Array[int, 2],
+) -> Array[f64, 1]:
+    """Each source's perimeter in pixels, as Photutils': its border pixels (source pixels with
+    a 4-neighbour outside the source or the box) classed by their 3 by 3 neighbourhood as
+    `batch_perimeter` counts them, then weighted as `einsum` sums them."""
+    count = labels.shape[0]
+    weights: Array[f64, 1] = Array.zeros(34)
+    for k in [5, 7, 15, 17, 25, 27]:
+        weights[k] = 1.0
+    weights[21] = DIAGONAL_WEIGHT
+    weights[33] = DIAGONAL_WEIGHT
+    weights[13] = CORNER_WEIGHT
+    weights[23] = CORNER_WEIGHT
+    out: Array[f64, 1] = Array.zeros(count)
+    for i in range(count):
+        histogram: Array[f64, 1] = Array.zeros(34)
+        for iy in range(boxes[i, 0], boxes[i, 1]):
+            for ix in range(boxes[i, 2], boxes[i, 3]):
+                value = 0
+                for dy in range(-1, 2):
+                    for dx in range(-1, 2):
+                        weight = 10
+                        if dx == 0 and dy == 0:
+                            weight = 1
+                        elif dx == 0 or dy == 0:
+                            weight = 2
+                        if _border(plane, segm, labels[i], boxes, i, ix + dx, iy + dy):
+                            value += weight
+                if value < 34:
+                    histogram[value] += 1.0
+        out[i] = dot_pairs(histogram, weights)
+    return out
+
+
+def _source(
+    plane: Array[int, 2], segm: Array[int, 2], label: int, boxes: Array[int, 2], i: int,
+    ix: int, iy: int,
+) -> bool:
+    """Whether (`ix`, `iy`) lies in box `i` and is an unmasked pixel of `label`."""
+    if ix < boxes[i, 2] or ix >= boxes[i, 3] or iy < boxes[i, 0] or iy >= boxes[i, 1]:
+        return False
+    return segm[iy, ix] == label and plane[iy, ix] == 0
+
+
+def _border(
+    plane: Array[int, 2], segm: Array[int, 2], label: int, boxes: Array[int, 2], i: int,
+    ix: int, iy: int,
+) -> bool:
+    """Whether (`ix`, `iy`) is a source pixel with a 4-neighbour that is not."""
+    if not _source(plane, segm, label, boxes, i, ix, iy):
+        return False
+    return not (
+        _source(plane, segm, label, boxes, i, ix - 1, iy)
+        and _source(plane, segm, label, boxes, i, ix + 1, iy)
+        and _source(plane, segm, label, boxes, i, ix, iy - 1)
+        and _source(plane, segm, label, boxes, i, ix, iy + 1)
+    )
+
+
+def dot_pairs(a: Array[f64, 1], b: Array[f64, 1]) -> f64:
+    """`sum(a * b)` in the order of NumPy's `einsum` on two lanes: four pairs of products a
+    step, the last of the four first, each product added to its lane, then the two lanes."""
+    n = a.shape[0]
+    lane0 = 0.0
+    lane1 = 0.0
+    i = 0
+    while n - i >= 8:
+        for u in [3, 2, 1, 0]:
+            lane0 = a[i + 2 * u] * b[i + 2 * u] + lane0
+            lane1 = a[i + 2 * u + 1] * b[i + 2 * u + 1] + lane1
+        i += 8
+    while i < n:
+        lane0 = a[i] * b[i] + lane0
+        if i + 1 < n:
+            lane1 = a[i + 1] * b[i + 1] + lane1
+        else:
+            lane1 = 0.0 + lane1
+        i += 2
+    return 0.0 + (lane0 + lane1)
+

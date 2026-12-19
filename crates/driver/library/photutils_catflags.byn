@@ -1,0 +1,128 @@
+"""Photutils-Baryon's `SourceCatalog` quality flags (roadmap 4.7.10): the bits of Photutils
+3.1.1's `SEGMENTATION_FLAGS`, how a catalog sets them, and `decode_segmentation_flags`, which
+names them. Internal to `photutils.segmentation`, which re-exports `decode_segmentation_flags`.
+
+| Bit | Name | Set when |
+| --- | --- | --- |
+| 1 | `masked_pixels` | the caller masked a pixel of the source |
+| 2 | `non_finite_data` | a data pixel of the source is NaN or infinite |
+| 4 | `non_finite_error` | an error pixel of the source is NaN or infinite |
+| 8 | `all_masked` | every pixel of the source is masked or not finite |
+| 16 | `edge_touch` | the source touches the image's edge |
+| 32 | `deblended` | (deblending's record, not built) |
+| 64 | `deblend_non_positive_min` | (deblending's record, not built) |
+| 128 | `deblend_too_many_markers` | (deblending's record, not built) |
+| 256 | `undefined_shape` | the zeroth moment is not positive, or the covariance is invalid |
+| 512 | `singular_covariance` | the covariance's smaller eigenvalue was below 1/12 |
+| 1024 to 262144 | `kron_*` | the Kron aperture's own flags, in `photutils_catkron` |
+| 524288 | `local_bkg_too_few_pixels` | the local background annulus has fewer than 10 pixels |
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite
+
+from photutils_catkron import Kron
+from photutils_catlocal import LOCAL_BKG_MIN_PIXELS
+from photutils_catmeasure import Inputs, Measured
+
+MASKED_PIXELS: Final = 1  # flag: masked pixels in the source
+NON_FINITE_DATA: Final = 2  # flag: NaN or infinite data in the source
+NON_FINITE_ERROR: Final = 4  # flag: NaN or infinite errors in the source
+ALL_MASKED: Final = 8  # flag: no usable pixel in the source
+EDGE_TOUCH: Final = 16  # flag: the source touches the image's edge
+UNDEFINED_SHAPE: Final = 256  # flag: no centroid or shape can be defined
+SINGULAR_COVARIANCE: Final = 512  # flag: the covariance was floored at 1/12
+LOCAL_BKG_TOO_FEW_PIXELS: Final = 524288  # flag: too few annulus pixels for a background
+
+
+def catalog_flags(inputs: Inputs, measured: Measured, kron: Kron, width: int) -> Array[int, 1]:
+    """Each source's flag bits, as Photutils' `SourceCatalog.flags`."""
+    count = inputs.labels.shape[0]
+    rows = inputs.data.shape[0]
+    columns = inputs.data.shape[1]
+    flags: Array[int, 1] = Array.zeros(count, int)
+    bad_error = _non_finite(inputs.error, rows, columns)
+    for k in range(count):
+        bits = 0
+        box = (inputs.boxes[k, 0], inputs.boxes[k, 1], inputs.boxes[k, 2], inputs.boxes[k, 3])
+        if box[0] == 0 or box[2] == 0 or box[1] == rows or box[3] == columns:
+            bits |= EDGE_TOUCH
+        bits |= _pixel_bits(inputs, bad_error, k)
+        if measured.counts[k] == 0:
+            bits |= ALL_MASKED
+        if width > 0 and measured.local.pixels[k] < LOCAL_BKG_MIN_PIXELS:
+            bits |= LOCAL_BKG_TOO_FEW_PIXELS
+        if not (measured.moments[k, 0, 0] > 0.0) or measured.shapes.undefined[k]:
+            bits |= UNDEFINED_SHAPE
+        if measured.shapes.singular[k]:
+            bits |= SINGULAR_COVARIANCE
+        flags[k] = bits | kron.flags[k]
+    return flags
+
+
+def _non_finite(error: Array[f64, 2] | None, rows: int, columns: int) -> Array[bool, 2]:
+    """Where `error` is NaN or infinite; nowhere without one."""
+    found: Array[bool, 2] = Array.zeros((rows, columns), bool)
+    if error is None:
+        return found
+    for iy in range(rows):
+        for ix in range(columns):
+            found[iy, ix] = not isfinite(error[iy, ix])
+    return found
+
+
+def _pixel_bits(inputs: Inputs, bad_error: Array[bool, 2], k: int) -> int:
+    """The masked, NaN data and NaN error bits of source `k`'s pixels, masked ones included."""
+    bits = 0
+    for iy in range(inputs.boxes[k, 0], inputs.boxes[k, 1]):
+        for ix in range(inputs.boxes[k, 2], inputs.boxes[k, 3]):
+            if inputs.segm[iy, ix] != inputs.labels[k]:
+                continue
+            bits |= inputs.plane[iy, ix]
+            if bad_error[iy, ix]:
+                bits |= NON_FINITE_ERROR
+    return bits
+
+
+def decode_segmentation_flags(flags: int) -> Raises[list[str], ValueError]:
+    """The names of the flag bits set in `flags`, lowest bit first, as Photutils'
+    `decode_segmentation_flags`; `ValueError` for a negative value.
+
+    ```
+    from photutils.segmentation import decode_segmentation_flags
+
+    print(decode_segmentation_flags(16 + 256))
+    ```
+    """
+    if flags < 0:
+        raise ValueError("Flag value must be a nonnegative integer")
+    every = _flag_names()
+    names: list[str] = []
+    bit = 1
+    for k in range(len(every)):
+        if flags & bit != 0:
+            names.append(every[k].copy())
+        bit *= 2
+    return names
+
+
+def decode_segmentation_flags(flags: Array[int, 1]) -> Raises[list[list[str]], ValueError]:
+    """The names of the flag bits set in each of `flags`."""
+    decoded: list[list[str]] = []
+    for k in range(flags.shape[0]):
+        decoded.append(decode_segmentation_flags(flags[k]))
+    return decoded
+
+
+def _flag_names() -> list[str]:
+    """Photutils' name for each flag bit, 1, 2, 4, ... 524288 in turn."""
+    return [
+        "masked_pixels", "non_finite_data", "non_finite_error", "all_masked", "edge_touch",
+        "deblended", "deblend_non_positive_min", "deblend_too_many_markers", "undefined_shape",
+        "singular_covariance", "kron_undefined", "kron_minimum_radius", "kron_no_overlap",
+        "kron_partial_overlap", "kron_masked_pixels", "kron_non_finite_data",
+        "kron_non_finite_error", "kron_neighbor_pixels", "kron_uncorrected_pixels",
+        "local_bkg_too_few_pixels",
+    ]

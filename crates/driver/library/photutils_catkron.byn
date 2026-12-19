@@ -1,0 +1,289 @@
+"""Photutils-Baryon's `SourceCatalog` Kron radius and Kron and circular photometry (roadmap
+4.7.10), as Photutils 3.1.1's `batch_kron_radius` and `_calc_kron_photometry` compute them.
+Internal to `photutils.segmentation`.
+
+The Kron radius of a source is the first moment of its light in units of its ellipse's
+"radius" `sqrt(cxx x**2 + cxy x y + cyy y**2)`, summed out to 6 of those radii. Its Kron
+aperture is the source's ellipse scaled by `kron_params[0]` times that radius; the radius is
+raised to at least `kron_params[1]`, and with a third parameter a source whose aperture would
+be smaller than a circle of that radius gets the circle.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, floor, isfinite, nan, sin, sqrt
+
+from photutils_apsegment import CORRECT, CORRECTED, NONE, SOURCE, classify
+from photutils_catmeasure import Inputs
+from photutils_catphot import Counts, catalog_sums
+
+KRON_UNDEFINED: Final = 1024  # flag: no Kron aperture, or it was too large
+KRON_MINIMUM_RADIUS: Final = 2048  # flag: the Kron radius was raised to its minimum
+KRON_NO_OVERLAP: Final = 4096  # flag: the Kron aperture misses the image
+KRON_PARTIAL_OVERLAP: Final = 8192  # flag: the Kron aperture runs off the image
+KRON_MASKED_PIXELS: Final = 16384  # flag: masked pixels in the Kron aperture
+KRON_NON_FINITE_DATA: Final = 32768  # flag: NaN or infinite data in the Kron aperture
+KRON_NON_FINITE_ERROR: Final = 65536  # flag: NaN or infinite errors in the Kron aperture
+KRON_NEIGHBOR_PIXELS: Final = 131072  # flag: other sources' pixels in the Kron aperture
+KRON_UNCORRECTED_PIXELS: Final = 262144  # flag: other sources' pixels not corrected
+_KRON_SCALE: Final = 6.0  # the Kron radius is summed out to this many ellipse radii
+_MAX_KRON_RADIUS: Final = 6.0  # a larger measured Kron radius is not trusted: NaN
+
+
+class Ellipses(Struct):
+    """Each source's centroid and the ellipse of its second moments, the Kron apertures' basis."""
+
+    xcen: Array[f64, 1]  # the centroid's `x`, pixels
+    ycen: Array[f64, 1]  # the centroid's `y`, pixels
+    a: Array[f64, 1]  # the semimajor axis, pixels
+    b: Array[f64, 1]  # the semiminor axis, pixels
+    theta: Array[f64, 1]  # the orientation, radians
+    cxx: Array[f64, 1]  # the ellipse coefficient of `x**2`
+    cxy: Array[f64, 1]  # of `x y`
+    cyy: Array[f64, 1]  # of `y**2`
+    all_masked: Array[bool, 1]  # whether every pixel of the source is masked
+
+
+class Kron(Struct):
+    """Each source's Kron radius and photometry."""
+
+    numerator: Array[f64, 1]  # the sum of value times ellipse radius
+    denominator: Array[f64, 1]  # the sum of the values
+    measured: Array[f64, 1]  # their ratio, `kron_params[1]` where either is not positive
+    radius: Array[f64, 1]  # the Kron radius used, in ellipse radii
+    flux: Array[f64, 1]  # the Kron flux, less the local background
+    flux_err: Array[f64, 1]  # its 1-sigma error, NaN without errors
+    flags: Array[int, 1]  # the `KRON_*` bits that apply
+
+
+def max_aperture_size(data: Array[f64, 2]) -> int:
+    """The most pixels an aperture's box may hold before Photutils skips it."""
+    return max(data.shape[0] * data.shape[1], 1000000)
+
+
+def kron(
+    inputs: Inputs, ellipses: Ellipses, local: Array[f64, 1], kron_params: Array[f64, 1],
+    method: int,
+) -> Kron:
+    """The Kron radius and photometry of every source with `kron_params` and the segmentation
+    masking code `method`."""
+    count = inputs.labels.shape[0]
+    circ_radius = 0.0
+    if kron_params.shape[0] == 3:
+        circ_radius = kron_params[2]
+    numerator: Array[f64, 1] = Array.zeros(count) + nan
+    denominator: Array[f64, 1] = Array.zeros(count) + nan
+    for k in range(count):
+        a = ellipses.a[k] * _KRON_SCALE
+        b = ellipses.b[k] * _KRON_SCALE
+        skip = ellipses.all_masked[k] or not isfinite(ellipses.xcen[k])
+        skip = skip or not isfinite(ellipses.ycen[k]) or not isfinite(a) or not isfinite(b)
+        if skip or not isfinite(ellipses.theta[k]):
+            continue
+        numerator[k], denominator[k] = _kron_sums(inputs, ellipses, k, a, b, circ_radius, method)
+    measured = numerator / denominator
+    radius: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        if numerator[k] <= 0.0 or denominator[k] <= 0.0:
+            measured[k] = kron_params[1]
+        radius[k] = kron_radius(measured[k], ellipses.a[k], ellipses.b[k], kron_params)
+    flux, flux_err, flags = kron_photometry(inputs, ellipses, local, kron_params, radius, method)
+    for k in range(count):
+        if measured[k] <= kron_params[1] or radius[k] == 0.0:
+            flags[k] |= KRON_MINIMUM_RADIUS
+    return Kron(
+        numerator=numerator, denominator=denominator, measured=measured, radius=radius,
+        flux=flux, flux_err=flux_err, flags=flags,
+    )
+
+
+def kron_radius(measured: f64, a: f64, b: f64, kron_params: Array[f64, 1]) -> f64:
+    """The Kron radius used from the `measured` one: NaN above 6, raised to `kron_params[1]`,
+    and 0 when a third parameter's circle is larger than the Kron aperture."""
+    radius = measured
+    if radius > _MAX_KRON_RADIUS:
+        radius = nan
+    if radius < kron_params[1]:
+        radius = kron_params[1]
+    if kron_params.shape[0] == 3:
+        if kron_params[0] * radius * sqrt(a * b) <= kron_params[2]:
+            radius = 0.0
+    return radius
+
+
+def _kron_sums(
+    inputs: Inputs, ellipses: Ellipses, k: int, a: f64, b: f64, circ_radius: f64, method: int,
+) -> tuple[f64, f64]:
+    """Source `k`'s sums of value times ellipse radius and of value inside 6 ellipse radii, as
+    Photutils' `_kron_radius_source`; NaN for a box too large or off the image."""
+    xc = ellipses.xcen[k]
+    yc = ellipses.ycen[k]
+    circular = a == 0.0 and b == 0.0
+    half_w = circ_radius
+    half_h = circ_radius
+    if circular:
+        if circ_radius <= 0.0:
+            return (nan, nan)
+    else:
+        c = cos(ellipses.theta[k])
+        s = sin(ellipses.theta[k])
+        half_w = sqrt(a * a * c * c + b * b * s * s)
+        half_h = sqrt(a * a * s * s + b * b * c * c)
+    rows = inputs.data.shape[0]
+    columns = inputs.data.shape[1]
+    ixmin = floor(xc - half_w + 0.5)
+    ixmax = floor(xc + half_w + 0.5) + 1.0
+    iymin = floor(yc - half_h + 0.5)
+    iymax = floor(yc + half_h + 0.5) + 1.0
+    if (ixmax - ixmin) * (iymax - iymin) > float(max_aperture_size(inputs.data)):
+        return (nan, nan)
+    x0 = int(max(ixmin, 0.0))
+    x1 = int(min(ixmax, float(columns)))
+    y0 = int(max(iymin, 0.0))
+    y1 = int(min(iymax, float(rows)))
+    if x0 >= x1 or y0 >= y1:
+        return (nan, nan)
+    xoff = xc - float(x0)
+    yoff = yc - float(y0)
+    ccx = int(xoff + 0.5) + x0
+    ccy = int(yoff + 0.5) + y0
+    masked = inputs.plane != 0
+    label = inputs.labels[k]
+    numerator = 0.0
+    denominator = 0.0
+    for iy in range(y0, y1):
+        yy = float(iy - y0) - yoff
+        for ix in range(x0, x1):
+            xx = float(ix - x0) - xoff
+            rr_sq = ellipses.cxx[k] * xx * xx + ellipses.cxy[k] * xx * yy
+            rr_sq = rr_sq + ellipses.cyy[k] * yy * yy
+            rr = 0.0
+            if rr_sq > 0.0:
+                rr = sqrt(rr_sq)
+            if circular:
+                if xx * xx + yy * yy > circ_radius * circ_radius:
+                    continue
+            elif rr > _KRON_SCALE:
+                continue
+            if inputs.plane[iy, ix] != 0:
+                continue
+            sx = ix
+            sy = iy
+            if method != NONE:
+                outcome, sx, sy = classify(
+                    inputs.segm, masked, method, label, ix, iy, (x0, x1, y0, y1), ccx, ccy,
+                )
+                if outcome != SOURCE and outcome != CORRECTED:
+                    continue
+            v = inputs.data[sy, sx]
+            numerator += v * rr
+            denominator += v
+    return (numerator, denominator)
+
+
+def kron_photometry(
+    inputs: Inputs, ellipses: Ellipses, local: Array[f64, 1], kron_params: Array[f64, 1],
+    radius: Array[f64, 1], method: int,
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[int, 1]]:
+    """Each source's flux and error in its Kron aperture, exact pixel overlap, and its `KRON_*`
+    flags, as Photutils' `_calc_kron_photometry`."""
+    count = inputs.labels.shape[0]
+    circ_radius = 0.0
+    if kron_params.shape[0] == 3:
+        circ_radius = kron_params[2]
+    sizes: Array[f64, 2] = Array.zeros((count, 3))
+    circular: Array[bool, 1] = Array.zeros(count, bool)
+    usable: Array[bool, 1] = Array.zeros(count, bool)
+    flags: Array[int, 1] = Array.zeros(count, int)
+    limit = float(max_aperture_size(inputs.data))
+    for k in range(count):
+        scale = radius[k] * kron_params[0]
+        major = ellipses.a[k] * scale
+        minor = ellipses.b[k] * scale
+        theta = ellipses.theta[k]
+        xc = ellipses.xcen[k]
+        yc = ellipses.ycen[k]
+        defined = not ellipses.all_masked[k] and isfinite(xc) and isfinite(yc)
+        defined = defined and isfinite(major) and isfinite(minor) and isfinite(theta)
+        if not defined:
+            flags[k] = KRON_UNDEFINED
+            continue
+        circular[k] = major == 0.0 and minor == 0.0
+        c = cos(theta)
+        s = sin(theta)
+        x_ext = sqrt((major * c) * (major * c) + (minor * s) * (minor * s))
+        y_ext = sqrt((major * s) * (major * s) + (minor * c) * (minor * c))
+        if circular[k]:
+            x_ext = circ_radius
+            y_ext = circ_radius
+            sizes[k, 0] = circ_radius
+        else:
+            sizes[k, 0] = major
+            sizes[k, 1] = minor
+            sizes[k, 2] = theta
+        if 2.0 * x_ext + 2.0 > limit or 2.0 * y_ext + 2.0 > limit:
+            # Too wide for any image, and too wide for the integer box edges below.
+            flags[k] = KRON_UNDEFINED
+            continue
+        nx = floor(xc + x_ext + 1.5) - floor(xc - x_ext + 0.5)
+        ny = floor(yc + y_ext + 1.5) - floor(yc - y_ext + 0.5)
+        if nx * ny > limit:
+            flags[k] = KRON_UNDEFINED
+            continue
+        usable[k] = True
+    positions: Array[f64, 2] = Array.zeros((count, 2))
+    for k in range(count):
+        # An unusable source's aperture is an empty circle at the origin: it measures nothing.
+        if usable[k]:
+            positions[k, 0] = ellipses.xcen[k]
+            positions[k, 1] = ellipses.ycen[k]
+        else:
+            circular[k] = True
+            sizes[k, 0] = 0.0
+    counts = catalog_sums(
+        inputs.data, inputs.error, inputs.plane, inputs.segm, method, inputs.labels, positions,
+        sizes, circular, local, True, 1,
+    )
+    flux: Array[f64, 1] = Array.zeros(count) + nan
+    flux_err: Array[f64, 1] = Array.zeros(count) + nan
+    for k in range(count):
+        if not usable[k]:
+            continue
+        flux[k], flux_err[k] = good_flux(counts, k, method, inputs.error is not None)
+        flags[k] |= _photometry_flags(counts, k)
+    return (flux, flux_err, flags)
+
+
+def good_flux(counts: Counts, k: int, method: int, has_error: bool) -> tuple[f64, f64]:
+    """Source `k`'s flux and error, NaN unless its box met the image and a pixel counted, an
+    uncorrected one included with `"correct"`."""
+    members = counts.valid[k]
+    if method == CORRECT:
+        members += counts.uncorrected[k]
+    if not counts.overlap[k] or members <= 0:
+        return (nan, nan)
+    if has_error:
+        return (counts.sums[k], sqrt(counts.variances[k]))
+    return (counts.sums[k], nan)
+
+
+def _photometry_flags(counts: Counts, k: int) -> int:
+    """Source `k`'s Kron flags from its photometry's counts."""
+    bits = 0
+    n_pix = counts.n_pixels[k]
+    if not counts.overlap[k] or (counts.clipped[k] and n_pix == 0):
+        bits |= KRON_NO_OVERLAP
+    if n_pix > 0 and counts.weights_out[k]:
+        bits |= KRON_PARTIAL_OVERLAP
+    if counts.masked[k] > 0:
+        bits |= KRON_MASKED_PIXELS
+    if counts.non_finite_data[k] > 0:
+        bits |= KRON_NON_FINITE_DATA
+    if counts.non_finite_error[k] > 0:
+        bits |= KRON_NON_FINITE_ERROR
+    if counts.neighbours[k] + counts.neighbours_masked[k] > 0:
+        bits |= KRON_NEIGHBOR_PIXELS
+    if counts.uncorrected[k] + counts.uncorrected_masked[k] > 0:
+        bits |= KRON_UNCORRECTED_PIXELS
+    return bits
