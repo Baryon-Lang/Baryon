@@ -1,0 +1,332 @@
+"""AstroBaryon's curved stretches (roadmap 4.2.10.1): `PowerDistStretch`, `LogStretch`,
+`AsinhStretch` and `SinhStretch`, with the inverses of the first two, as AstroPy 8.0.3's
+`astropy.visualization` has them. Internal to `astrobaryon.visualization`, which re-exports the
+public ones.
+
+Each formula takes AstroPy's order of operations, but the C library's `log`, `exp`, `pow`,
+`asinh` and `sinh`, where NumPy may use its own vector routines (on processors with AVX-512),
+which round differently in the last bit or two: a stretched value agrees with AstroPy's within
+a few units in the last place, not always to the bit.
+"""
+
+from math import asinh, exp, log, sinh
+
+from astrobaryon_viz_apply import CompositeStretch, CompositeTransform, Stretch
+from astrobaryon_viz_apply import added, transformed, stretched, stretched_image
+from astrobaryon_viz_apply import stretched_number
+from astrobaryon_viz_interval import Interval
+from astrobaryon_viz_steps import Positive
+
+
+class PowerDistStretch(Struct):
+    """`(a ** x - 1) / (a - 1)`, as AstroPy's `PowerDistStretch`, a power with the value as its
+    exponent.
+
+    ```
+    from astrobaryon.visualization import PowerDistStretch
+
+    print(PowerDistStretch(a=100.0)(0.5))
+    ```
+    """
+
+    a: f64  # the base, above zero and not 1
+
+    def __init__(self, a: f64 = 1000.0) -> Raises[None, ValueError]:
+        """The stretch of parameter `a`. Raises AstroPy's `ValueError` for `a`
+        not above zero or equal to 1."""
+        if not a > 0.0 or a == 1.0:
+            raise ValueError("a must be > 0, but cannot be set to 1")
+        self.a = a
+
+    def __init__(self, a: Positive):
+        """The stretch of a parameter already checked."""
+        self.a = a.value
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value."""
+        return (self.a**x - 1.0) / (self.a - 1.0)
+
+    @property
+    def inverse(self) -> InvertedPowerDistStretch:
+        """The stretch that undoes this one."""
+        return InvertedPowerDistStretch(Positive(value=self.a))
+
+    def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, None)
+
+    def __call__(self, values: Array[f64, 1], clip: bool = True) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, None)
+
+    def __call__(self, value: f64, clip: bool = True) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, None)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)
+
+
+class InvertedPowerDistStretch(Struct):
+    """`log(x * (a - 1) + 1) / log(a)`, the inverse of `PowerDistStretch`, as AstroPy's.
+    """
+
+    a: f64  # the base, above zero and not 1
+
+    def __init__(self, a: f64 = 1000.0) -> Raises[None, ValueError]:
+        """The stretch of parameter `a`. Raises AstroPy's `ValueError` for `a`
+        not above zero or equal to 1."""
+        if not a > 0.0 or a == 1.0:
+            raise ValueError("a must be > 0, but cannot be set to 1")
+        self.a = a
+
+    def __init__(self, a: Positive):
+        """The stretch of a parameter already checked."""
+        self.a = a.value
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value."""
+        return log(x * (self.a - 1.0) + 1.0) / log(self.a)
+
+    @property
+    def inverse(self) -> PowerDistStretch:
+        """The stretch that undoes this one."""
+        return PowerDistStretch(Positive(value=self.a))
+
+    def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, None)
+
+    def __call__(self, values: Array[f64, 1], clip: bool = True) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, None)
+
+    def __call__(self, value: f64, clip: bool = True) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, None)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)
+
+
+class LogStretch(Struct):
+    """`log(a * x + 1) / log(a + 1)`, as AstroPy's `LogStretch`, which brings out faint
+    values. Without `clip`, a value below `-1 / a` is NaN, or `invalid` when given.
+
+    ```
+    from astrobaryon.visualization import LogStretch
+
+    print(LogStretch()(0.01))
+    ```
+    """
+
+    a: f64  # the scale, above zero
+
+    def __init__(self, a: f64 = 1000.0) -> Raises[None, ValueError]:
+        """The stretch of parameter `a`. Raises AstroPy's `ValueError` for `a`
+        not above zero."""
+        if not a > 0.0:
+            raise ValueError("a must be > 0")
+        self.a = a
+
+    def __init__(self, a: Positive):
+        """The stretch of a parameter already checked."""
+        self.a = a.value
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value."""
+        return log(x * self.a + 1.0) / log(self.a + 1.0)
+
+    @property
+    def inverse(self) -> InvertedLogStretch:
+        """The stretch that undoes this one."""
+        return InvertedLogStretch(Positive(value=self.a))
+
+    def __call__(
+        self, values: Array[f64, 2], clip: bool = True, invalid: f64 | None = None,
+    ) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, invalid)
+
+    def __call__(
+        self, values: Array[f64, 1], clip: bool = True, invalid: f64 | None = None,
+    ) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, invalid)
+
+    def __call__(self, value: f64, clip: bool = True, invalid: f64 | None = None) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, invalid)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)
+
+
+class InvertedLogStretch(Struct):
+    """`(exp(x * log(a + 1)) - 1) / a`, the inverse of `LogStretch`, as AstroPy's.
+    """
+
+    a: f64  # the scale, above zero
+
+    def __init__(self, a: f64) -> Raises[None, ValueError]:
+        """The stretch of parameter `a`. Raises AstroPy's `ValueError` for `a`
+        not above zero."""
+        if not a > 0.0:
+            raise ValueError("a must be > 0")
+        self.a = a
+
+    def __init__(self, a: Positive):
+        """The stretch of a parameter already checked."""
+        self.a = a.value
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value."""
+        return (exp(x * log(self.a + 1.0)) - 1.0) / self.a
+
+    @property
+    def inverse(self) -> LogStretch:
+        """The stretch that undoes this one."""
+        return LogStretch(Positive(value=self.a))
+
+    def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, None)
+
+    def __call__(self, values: Array[f64, 1], clip: bool = True) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, None)
+
+    def __call__(self, value: f64, clip: bool = True) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, None)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)
+
+
+class AsinhStretch(Struct):
+    """`asinh(x / a) / asinh(1 / a)`, as AstroPy's `AsinhStretch`: linear below about `a`,
+    logarithmic above.
+
+    ```
+    from astrobaryon.visualization import AsinhStretch
+
+    print(AsinhStretch(a=0.05)(0.5))
+    ```
+    """
+
+    a: f64  # where the stretch turns from linear to logarithmic, above zero
+
+    def __init__(self, a: f64 = 0.1) -> Raises[None, ValueError]:
+        """The stretch of parameter `a`. Raises AstroPy's `ValueError` for `a`
+        not above zero."""
+        if not a > 0.0:
+            raise ValueError("a must be > 0")
+        self.a = a
+
+    def __init__(self, a: Positive):
+        """The stretch of a parameter already checked."""
+        self.a = a.value
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value."""
+        return asinh(x / self.a) / asinh(1.0 / self.a)
+
+    @property
+    def inverse(self) -> SinhStretch:
+        """The stretch that undoes this one."""
+        return SinhStretch(Positive(value=1.0 / asinh(1.0 / self.a)))
+
+    def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, None)
+
+    def __call__(self, values: Array[f64, 1], clip: bool = True) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, None)
+
+    def __call__(self, value: f64, clip: bool = True) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, None)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)
+
+
+class SinhStretch(Struct):
+    """`sinh(x / a) / sinh(1 / a)`, as AstroPy's `SinhStretch`, which brings out bright
+    values.
+
+    ```
+    from astrobaryon.visualization import SinhStretch
+
+    print(SinhStretch()(0.5))
+    ```
+    """
+
+    a: f64  # the scale, above zero
+
+    def __init__(self, a: f64 = 1.0 / 3.0) -> Raises[None, ValueError]:
+        """The stretch of parameter `a`. Raises AstroPy's `ValueError` for `a`
+        not above zero."""
+        if not a > 0.0:
+            raise ValueError("a must be > 0")
+        self.a = a
+
+    def __init__(self, a: Positive):
+        """The stretch of a parameter already checked."""
+        self.a = a.value
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value."""
+        return sinh(x / self.a) / sinh(1.0 / self.a)
+
+    @property
+    def inverse(self) -> AsinhStretch:
+        """The stretch that undoes this one."""
+        return AsinhStretch(Positive(value=1.0 / sinh(1.0 / self.a)))
+
+    def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, None)
+
+    def __call__(self, values: Array[f64, 1], clip: bool = True) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, None)
+
+    def __call__(self, value: f64, clip: bool = True) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, None)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)

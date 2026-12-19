@@ -596,6 +596,59 @@ AstroPy is under the BSD 3-clause license quoted in [AstroPy's time](#astropys-t
 | [`crates/driver/library/astrobaryon_frames_many.byn`](crates/driver/library/astrobaryon_frames_many.byn) | The array forms of the above, in the order of operations `SkyCoord` uses for a catalog |
 | [`crates/driver/tests/fixtures/sky_engine/`](crates/driver/tests/fixtures/sky_engine/) | The programs that check the engine against AstroPy's values in `tests/fixtures/astropy/` |
 
+## AstroPy's visualization
+
+AstroBaryon's image stretches, intervals and normalizations (roadmap 4.2.10.1) follow
+`astropy.visualization` 8.0.3 step for step: each stretch's formula, inverse and clipping, each
+interval's limits, `ImageNormalize`, `simple_norm` and their error messages. AstroPy is under the
+BSD 3-clause license quoted in [AstroPy's time and
+units](#astropys-time-units-statistics-and-convolution). AstroPy's `ZScaleInterval` comes from
+`zscale.py` of the Space Telescope Science Institute's `stsci.numdisplay`, under the Association of
+Universities for Research in Astronomy's license, which AstroPy 8.0.3 carries as
+`licenses/AURA_LICENSE.rst`:
+
+```text
+Copyright (C) 2005 Association of Universities for Research in Astronomy (AURA)
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+
+    3. The name of AURA and its representatives may not be used to
+      endorse or promote products derived from this software without
+      specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY AURA ``AS IS'' AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL AURA BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS
+OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
+TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
+USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGE.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/astrobaryon_viz_stretch.byn`](crates/driver/library/astrobaryon_viz_stretch.byn) | The linear, square root, power, squared and contrast-bias stretches of `astropy/visualization/stretch.py` |
+| [`crates/driver/library/astrobaryon_viz_curves.byn`](crates/driver/library/astrobaryon_viz_curves.byn) | The power-distribution, log, asinh and sinh stretches and their inverses, of `stretch.py` |
+| [`crates/driver/library/astrobaryon_viz_histeq.byn`](crates/driver/library/astrobaryon_viz_histeq.byn) | `HistEqStretch` and its inverse, of `stretch.py` |
+| [`crates/driver/library/astrobaryon_viz_apply.byn`](crates/driver/library/astrobaryon_viz_apply.byn) | The clipping and `invalid` rules of `stretch.py`, `CompositeStretch`, and `CompositeTransform` of `transform.py` |
+| [`crates/driver/library/astrobaryon_viz_interval.byn`](crates/driver/library/astrobaryon_viz_interval.byn) | The intervals of `astropy/visualization/interval.py` but zscale |
+| [`crates/driver/library/astrobaryon_viz_zscale.byn`](crates/driver/library/astrobaryon_viz_zscale.byn) | `ZScaleInterval` of `interval.py`, from `stsci.numdisplay`'s `zscale.py` |
+| [`crates/driver/library/astrobaryon_viz_normalize.byn`](crates/driver/library/astrobaryon_viz_normalize.byn) | `ImageNormalize`, `SimpleNorm`, `simple_norm`, `imshow_norm` and `imshow_simple_norm` of `astropy/visualization/mpl_normalize.py` |
+| [`crates/driver/tests/fixtures/visualization/`](crates/driver/tests/fixtures/visualization/) | The script that records AstroPy's stretches, intervals and normalizations, and the programs that check them, with its values |
+
 ## Photutils
 
 Photutils-Baryon (roadmap 4.7) ports Photutils 3.1.1, keeping its names. `photutils.datasets`

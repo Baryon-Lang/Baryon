@@ -29,6 +29,7 @@ mod astrobaryon_settings;
 mod astrobaryon_stats;
 mod astrobaryon_time;
 mod astrobaryon_units;
+mod astrobaryon_visualization;
 mod astronomy_edges;
 mod axes;
 mod background;

@@ -26,6 +26,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `photutils.utils` gains `compute_pixel_areas` and `compute_pixel_area_map` (roadmap 4.7.6).
 - Added: `photutils.datasets.make_wcs`, Photutils' simple celestial world coordinate system
   for its examples (roadmap 4.7.2).
+- Added: `astrobaryon.visualization`, AstroPy's image stretches, intervals and normalizations
+  (roadmap 4.2.10.1): ten stretches with their inverses, chained by `+`, the min-max, manual,
+  percentile, symmetric and zscale intervals, `ImageNormalize`, `simple_norm` and `imshow_norm`
+  drawn with `byplot`, with AstroPy 8.0.3's values to the bit on Linux but zscale's limits, within
+  1e-14.
 - Added: `photutils.aperture`'s seven sky apertures from Photutils, `SkyCircularAperture`,
   `SkyCircularAnnulus`, `SkyEllipticalAperture`, `SkyEllipticalAnnulus`, `SkyRectangularAperture`,
   `SkyRectangularAnnulus` and `SkyPolygonAperture`, placed at `SkyCoord` positions and sized in

@@ -1,0 +1,423 @@
+"""Checks AstroBaryon's stretches, intervals and normalizations against the results AstroPy
+8.0.3 recorded in `stretches.txt` (see `record.py`), NaN matching NaN. `tolerance.txt` holds
+two relative bounds: the first for every value, 0 where the C library's logarithms and powers
+are glibc's, as NumPy's were when recording; the second for the zscale limits, whose line fit
+NumPy solves through LAPACK. Prints `done`, or each case that differs."""
+
+from math import isnan, nan
+
+from astrobaryon.visualization import (
+    AsinhStretch,
+    AsymmetricPercentileInterval,
+    CompositeStretch,
+    ContrastBiasStretch,
+    HistEqStretch,
+    ImageNormalize,
+    InvertedContrastBiasStretch,
+    InvertedHistEqStretch,
+    InvertedLogStretch,
+    InvertedPowerDistStretch,
+    LinearStretch,
+    LogStretch,
+    ManualInterval,
+    MinMaxInterval,
+    PercentileInterval,
+    PowerDistStretch,
+    PowerStretch,
+    SinhStretch,
+    SqrtStretch,
+    SquaredStretch,
+    SymmetricInterval,
+    ZScaleInterval,
+    simple_norm,
+)
+
+AnyStretch = (
+    LinearStretch | SqrtStretch | PowerStretch | SquaredStretch | ContrastBiasStretch
+    | InvertedContrastBiasStretch | PowerDistStretch | InvertedPowerDistStretch | LogStretch
+    | InvertedLogStretch | AsinhStretch | SinhStretch | HistEqStretch | InvertedHistEqStretch
+)
+
+AnyInterval = (
+    ManualInterval | MinMaxInterval | AsymmetricPercentileInterval | PercentileInterval
+    | SymmetricInterval | ZScaleInterval
+)
+
+
+class Reader(Struct):
+    """The words of one case and where reading has reached."""
+
+    words: list[str]  # the case's words
+    at: int  # the next word to read
+
+    def number(self: InOut[Self]) -> Raises[f64, ValueError]:
+        """The next word as a float."""
+        self.at += 1
+        return float(self.words[self.at - 1])
+
+    def optional(self: InOut[Self]) -> Raises[f64 | None, ValueError]:
+        """The next word as a float, or None for `None`."""
+        if self.words[self.at] == "None":
+            self.at += 1
+            return None
+        return self.number()
+
+    def whole(self: InOut[Self]) -> Raises[int, ValueError]:
+        """The next word as a whole number."""
+        self.at += 1
+        return int(self.words[self.at - 1])
+
+    def word(self: InOut[Self]) -> str:
+        """The next word."""
+        self.at += 1
+        return self.words[self.at - 1].copy()
+
+    def floats(self: InOut[Self], count: int) -> Raises[Array[f64, 1], ValueError]:
+        """The next `count` words as floats."""
+        found: Array[f64, 1] = Array.zeros(count)
+        for k in range(count):
+            found[k] = self.number()
+        return found
+
+    def counted(self: InOut[Self]) -> Raises[Array[f64, 1], ValueError]:
+        """A count, then that many floats."""
+        count = self.whole()
+        return self.floats(count)
+
+    def image(self: InOut[Self]) -> Raises[Array[f64, 2], ValueError]:
+        """Rows and columns, then the image in row order."""
+        rows = self.whole()
+        columns = self.whole()
+        found: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                found[i, j] = self.number()
+        return found
+
+    def rest(self: InOut[Self]) -> Raises[Array[f64, 1], ValueError]:
+        """Every word left, as floats."""
+        return self.floats(len(self.words) - self.at)
+
+
+def make(r: InOut[Reader]) -> Raises[AnyStretch, ValueError]:
+    """The stretch the next words name."""
+    name = r.word()
+    if name == "inverse":
+        return inverted(make(r))
+    if name == "linear":
+        slope = r.number()
+        return LinearStretch(slope, r.number())
+    if name == "sqrt":
+        return SqrtStretch()
+    if name == "squared":
+        return SquaredStretch()
+    if name == "power":
+        return PowerStretch(r.number())
+    if name == "contrastbias":
+        contrast = r.number()
+        return ContrastBiasStretch(contrast, r.number())
+    if name == "invcontrastbias":
+        contrast = r.number()
+        return InvertedContrastBiasStretch(contrast, r.number())
+    if name == "powerdist":
+        return PowerDistStretch(r.number())
+    if name == "invpowerdist":
+        return InvertedPowerDistStretch(r.number())
+    if name == "log":
+        return LogStretch(r.number())
+    if name == "invlog":
+        return InvertedLogStretch(r.number())
+    if name == "asinh":
+        return AsinhStretch(r.number())
+    if name == "sinh":
+        return SinhStretch(r.number())
+    if name == "histeq":
+        return HistEqStretch(r.counted())
+    return InvertedHistEqStretch(r.counted())
+
+
+def inverted(stretch: AnyStretch) -> AnyStretch:
+    """`stretch.inverse`."""
+    match stretch:
+        case LinearStretch() as s1:
+            return s1.inverse
+        case SqrtStretch() as s2:
+            return s2.inverse
+        case PowerStretch() as s3:
+            return s3.inverse
+        case SquaredStretch() as s4:
+            return s4.inverse
+        case ContrastBiasStretch() as s5:
+            return s5.inverse
+        case InvertedContrastBiasStretch() as s6:
+            return s6.inverse
+        case PowerDistStretch() as s7:
+            return s7.inverse
+        case InvertedPowerDistStretch() as s8:
+            return s8.inverse
+        case LogStretch() as s9:
+            return s9.inverse
+        case InvertedLogStretch() as s10:
+            return s10.inverse
+        case AsinhStretch() as s11:
+            return s11.inverse
+        case SinhStretch() as s12:
+            return s12.inverse
+        case HistEqStretch() as s13:
+            return s13.inverse
+        case InvertedHistEqStretch() as s14:
+            return s14.inverse
+
+
+def apply(
+    stretch: AnyStretch, values: Array[f64, 1], clip: bool, invalid: f64 | None,
+) -> Array[f64, 1]:
+    """`stretch(values, clip=clip)`, with `invalid=invalid` for a stretch that takes it."""
+    match stretch:
+        case LinearStretch() as s15:
+            return s15(values, clip)
+        case SqrtStretch() as s16:
+            return s16(values, clip, invalid)
+        case PowerStretch() as s17:
+            return s17(values, clip, invalid)
+        case SquaredStretch() as s18:
+            return s18(values, clip, invalid)
+        case ContrastBiasStretch() as s19:
+            return s19(values, clip)
+        case InvertedContrastBiasStretch() as s20:
+            return s20(values, clip)
+        case PowerDistStretch() as s21:
+            return s21(values, clip)
+        case InvertedPowerDistStretch() as s22:
+            return s22(values, clip)
+        case LogStretch() as s23:
+            return s23(values, clip, invalid)
+        case InvertedLogStretch() as s24:
+            return s24(values, clip)
+        case AsinhStretch() as s25:
+            return s25(values, clip)
+        case SinhStretch() as s26:
+            return s26(values, clip)
+        case HistEqStretch() as s27:
+            return s27(values, clip)
+        case InvertedHistEqStretch() as s28:
+            return s28(values, clip)
+
+
+def make_interval(r: InOut[Reader]) -> Raises[AnyInterval, ValueError]:
+    """The interval the next words name."""
+    kind = r.word()
+    if kind == "manual":
+        vmin = r.optional()
+        return ManualInterval(vmin, r.optional())
+    if kind == "minmax":
+        return MinMaxInterval()
+    if kind == "asymmetric":
+        lower = r.optional()
+        return AsymmetricPercentileInterval(lower, r.optional())
+    if kind == "percentile":
+        return PercentileInterval(r.number())
+    radius = r.optional()
+    return SymmetricInterval(radius, midpoint=r.number())
+
+
+def limits(interval: AnyInterval, values: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
+    """`interval.get_limits(values)`."""
+    match interval:
+        case ManualInterval() as i29:
+            return i29.get_limits(values)
+        case MinMaxInterval() as i30:
+            return i30.get_limits(values)
+        case AsymmetricPercentileInterval() as i31:
+            return i31.get_limits(values)
+        case PercentileInterval() as i32:
+            return i32.get_limits(values)
+        case SymmetricInterval() as i33:
+            return i33.get_limits(values)
+        case ZScaleInterval() as i34:
+            return i34.get_limits(values)
+
+
+def scale(
+    interval: AnyInterval, values: Array[f64, 1], clip: bool,
+) -> Raises[Array[f64, 1], ValueError]:
+    """`interval(values, clip=clip)`."""
+    match interval:
+        case ManualInterval() as i35:
+            return i35(values, clip)
+        case MinMaxInterval() as i36:
+            return i36(values, clip)
+        case AsymmetricPercentileInterval() as i37:
+            return i37(values, clip)
+        case PercentileInterval() as i38:
+            return i38(values, clip)
+        case SymmetricInterval() as i39:
+            return i39(values, clip)
+        case ZScaleInterval() as i40:
+            return i40(values, clip)
+
+
+def value_of(limit: f64 | None) -> f64:
+    """A limit that is set, or NaN."""
+    if limit is None:
+        return nan
+    return limit
+
+
+def same(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` is `want` within `bound` relative, NaN matching NaN."""
+    if isnan(want):
+        return isnan(got)
+    if got == want:
+        return True
+    return abs(got - want) <= bound * abs(want)
+
+
+def all_same(got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> bool:
+    """Whether every value of `got` is `want`'s within `bound`."""
+    if len(got) != len(want):
+        return False
+    for k in range(len(got)):
+        if not same(got[k], want[k], bound):
+            return False
+    return True
+
+
+def joined(first: tuple[f64, f64], rest: Array[f64, 1]) -> Array[f64, 1]:
+    """The two numbers of `first`, then `rest`."""
+    out: Array[f64, 1] = Array.zeros(2 + len(rest))
+    out[0] = first[0]
+    out[1] = first[1]
+    for k in range(len(rest)):
+        out[2 + k] = rest[k]
+    return out
+
+
+def flattened(image: Array[f64, 2]) -> Array[f64, 1]:
+    """The image's values in row order."""
+    out: Array[f64, 1] = Array.zeros(image.shape[0] * image.shape[1])
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            out[i * image.shape[1] + j] = image[i, j]
+    return out
+
+
+def check(
+    words: list[str], want: Array[f64, 1], bound: f64, fit_bound: f64,
+) -> Raises[bool, ValueError]:
+    """Whether the case `words` gives `want`, within `bound`, or `fit_bound` for zscale."""
+    r = Reader(words.copy(), 1)
+    kind = words[0].copy()
+    if kind == "stretch":
+        stretch = make(r)
+        clip = r.whole() == 1
+        invalid = r.optional()
+        return all_same(apply(stretch, r.counted(), clip, invalid), want, bound)
+    if kind == "composite":
+        count = r.whole()
+        steps: list[AnyStretch] = []
+        for _ in range(count):
+            steps.append(make(r))
+        combined = CompositeStretch(steps)
+        clip = r.whole() == 1
+        return all_same(combined(r.counted(), clip), want, bound)
+    if kind == "interval":
+        interval = make_interval(r)
+        clip = r.whole() == 1
+        values = r.counted()
+        found = joined(limits(interval, values), scale(interval, values, clip))
+        return all_same(found, want, bound)
+    if kind == "zscale":
+        n_samples = r.whole()
+        contrast = r.number()
+        max_reject = r.number()
+        min_npixels = r.whole()
+        krej = r.number()
+        zscale = ZScaleInterval(n_samples, contrast, max_reject, min_npixels, krej, r.whole())
+        return all_same(joined(zscale.get_limits(r.counted()), Array.zeros(0)), want, fit_bound)
+    image = r.image()
+    if kind == "norm":
+        return check_norm(r, image, want, bound)
+    name = r.word()
+    power = r.number()
+    asinh_a = r.number()
+    vmin = r.optional()
+    vmax = r.optional()
+    min_percent = r.optional()
+    max_percent = r.optional()
+    percent = r.optional()
+    clip = r.whole() == 1
+    log_a = r.number()
+    invalid = r.optional()
+    norm = simple_norm(
+        image, name, power=power, asinh_a=asinh_a, vmin=vmin, vmax=vmax,
+        min_percent=min_percent, max_percent=max_percent, percent=percent, clip=clip,
+        log_a=log_a, invalid=invalid, sinh_a=r.number(),
+    )
+    normalized = flattened(norm(image))
+    return all_same(joined((value_of(norm.vmin), value_of(norm.vmax)), normalized), want, bound)
+
+
+def check_norm(
+    r: InOut[Reader], image: Array[f64, 2], want: Array[f64, 1], bound: f64,
+) -> Raises[bool, ValueError]:
+    """Whether the `norm` case read by `r` gives `want`, or raises when `want` is the limits
+    alone."""
+    interval: AnyInterval | None = None
+    if r.words[r.at] == "none":
+        r.at += 1
+    else:
+        interval = make_interval(r)
+    vmin = r.optional()
+    vmax = r.optional()
+    stretch = make(r)
+    clip = r.whole() == 1
+    invalid = r.optional()
+    call_clip: bool | None = None
+    if r.words[r.at] == "None":
+        r.at += 1
+    else:
+        call_clip = r.whole() == 1
+    call_invalid = r.optional()
+    points = r.counted()
+    norm = ImageNormalize(image, interval, vmin, vmax, stretch, clip, invalid)
+    found = (value_of(norm.vmin), value_of(norm.vmax))
+    if len(want) == 2:
+        try:
+            norm(image, call_clip, call_invalid)
+        except ValueError:
+            return all_same(joined(found, Array.zeros(0)), want, bound)
+        return False
+    normalized = flattened(norm(image, call_clip, call_invalid))
+    inverse = norm.inverse(points)
+    got = joined(found, normalized)
+    out: Array[f64, 1] = Array.zeros(len(got) + len(inverse))
+    for k in range(len(got)):
+        out[k] = got[k]
+    for k in range(len(inverse)):
+        out[len(got) + k] = inverse[k]
+    return all_same(out, want, bound)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bounds: list[str] = []
+    with open("tolerance.txt") as file:
+        for line in file:
+            bounds = line.strip().split(" ")
+    bound = float(bounds[0])
+    fit_bound = float(bounds[1])
+    wrong = 0
+    cases = 0
+    with open("stretches.txt") as file:
+        for line in file:
+            halves = line.strip().split(" => ")
+            want = Reader(words=halves[1].replace("error", "").split(), at=0).rest()
+            words = halves[0].split(" ")
+            cases += 1
+            if not check(words, want, bound, fit_bound):
+                print(f"case {cases - 1} ({words[0]}) differs")
+                wrong += 1
+    if cases != 760:
+        print(f"{cases} cases, want 760")
+    elif wrong == 0:
+        print("done")
