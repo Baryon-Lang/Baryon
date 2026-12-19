@@ -1,0 +1,140 @@
+"""`EllipseSample` and the harmonic fits against the 60 cases Photutils 3.1.1 recorded in
+`sample.txt` (see `record.py`): every sample, mean, gradient and fitted coefficient to the last
+bit, NaN meeting NaN and None meeting None. Prints `done`, or each case that differs."""
+
+from math import isnan
+
+from photutils.isophote import EllipseSample, HarmonicFit
+from photutils.isophote import fit_first_and_second_harmonics, fit_upper_harmonic
+
+
+def _same(got: f64, want: str) -> Raises[bool, ValueError]:
+    """Whether `got` is the recorded float to the bit, NaN matching NaN."""
+    expected = float(want)
+    if isnan(expected):
+        return isnan(got)
+    return got == expected
+
+
+def _optional(got: f64 | None, want: str) -> Raises[bool, ValueError]:
+    """Whether `got` is the recorded float or, for `None`, missing."""
+    if got is None:
+        return want == "None"
+    if want == "None":
+        return False
+    return _same(got, want)
+
+
+def _sample(lines: list[str], at: int) -> Raises[EllipseSample, ValueError]:
+    """The case's sample, updated."""
+    header = lines[at].split(" ")
+    rows = int(header[1])
+    columns = int(header[2])
+    values = lines[at + 1].split(" ")
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = float(values[i * columns + j])
+    mask: Array[bool, 2] | None = None
+    if lines[at + 2] != "None":
+        bits = lines[at + 2].split(" ")
+        marked: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+        for i in range(rows):
+            for j in range(columns):
+                marked[i, j] = bits[i * columns + j] == "1"
+        mask = marked
+    s = lines[at + 3].split(" ")
+    sample = EllipseSample(
+        image, float(s[0]), x0=float(s[1]), y0=float(s[2]), astep=float(s[3]), eps=float(s[4]),
+        position_angle=float(s[5]), sclip=float(s[6]), n_clip=int(s[7]),
+        linear_growth=s[8] == "1", integrmode=s[9], mask=mask,
+    )
+    sample.update()
+    return sample
+
+
+def _fit_matches(found: Owned[HarmonicFit], want: list[str]) -> Raises[bool, ValueError]:
+    """Whether the coefficients and `cov_x` are the recorded ones."""
+    n = found.coefficients.shape[0]
+    for k in range(n):
+        if not _same(found.coefficients[k], want[k]):
+            return False
+    cov = found.covariance
+    if cov is None:
+        return want[n] == "None"
+    if want[n] == "None":
+        return False
+    for i in range(n):
+        for j in range(n):
+            if not _same(cov[i, j], want[n + i * n + j]):
+                return False
+    return True
+
+
+def _harmonics(values: Array[f64, 2], line: str) -> Raises[str, ValueError]:
+    """Which harmonic fit differs, or an empty text."""
+    parts = line.split(" | ")
+    for k in range(3):
+        want = parts[k].strip().split(" ")
+        try:
+            if k == 0:
+                found = fit_first_and_second_harmonics(values[0, :], values[2, :])
+            else:
+                found = fit_upper_harmonic(values[0, :], values[2, :], k + 2)
+            if want[0] == "error" or not _fit_matches(found, want):
+                return f"harmonic fit {k}"
+        except RuntimeError:
+            if want[0] != "error":
+                return f"harmonic fit {k} raised"
+    return ""
+
+
+def _case(case: int, lines: list[str]) -> Raises[int, ValueError]:
+    """1 when one recorded case differs, 0 when it matches; its seven lines from `7 * case`."""
+    at = 7 * case
+    sample = _sample(lines, at)
+    want = lines[at + 4].split(" ")
+    right = sample.total_points == int(want[0]) and sample.actual_points == int(want[1])
+    right = right and _same(sample.mean, want[2]) and _optional(sample.gradient, want[3])
+    right = right and _optional(sample.gradient_err, want[4])
+    right = right and _optional(sample.gradient_rel_err, want[5])
+    right = right and _same(sample.sector_area, want[6])
+    if not right:
+        print(
+            f"case {case}: got {sample.total_points} {sample.actual_points} {sample.mean} "
+            + f"{sample.gradient} {sample.gradient_err} {sample.gradient_rel_err} "
+            + f"{sample.sector_area}, want {lines[at + 4]}"
+        )
+        return 1
+    values = sample.values
+    recorded = lines[at + 5].split(" ")
+    count = values.shape[1]
+    if count > 0:
+        if len(recorded) != 3 * count:
+            print(f"case {case}: {count} samples, want {len(recorded) // 3}")
+            return 1
+        for r in range(3):
+            for k in range(count):
+                if not _same(values[r, k], recorded[r * count + k]):
+                    print(f"case {case}: sample row {r} column {k} {values[r, k]}")
+                    return 1
+    differs = _harmonics(values, lines[at + 6])
+    if differs != "":
+        print(f"case {case}: {differs}")
+        return 1
+    return 0
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines: list[str] = []
+    with open("sample.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 7
+    for case in range(cases):
+        wrong += _case(case, lines)
+    if cases != 60:
+        print(f"{cases} cases, want 60")
+    elif wrong == 0:
+        print("done")
