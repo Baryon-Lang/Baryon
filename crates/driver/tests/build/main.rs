@@ -190,6 +190,7 @@ mod parts;
 mod paths;
 mod photutils;
 mod photutils_profiles;
+mod photutils_psf_matching;
 mod photutils_utils;
 mod plotting;
 mod plotting_contour;

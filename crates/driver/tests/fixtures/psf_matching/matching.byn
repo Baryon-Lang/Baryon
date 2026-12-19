@@ -1,0 +1,195 @@
+"""Checks Photutils-Baryon's PSF-matching windows, `make_kernel`, `make_wiener_kernel` and
+`resize_psf` against the results Photutils 3.1.1 recorded in `matching.txt` (see `record.py`):
+windows and resized PSFs to the bit, kernels to 1e-11 of their largest value, since Baryon's
+Fourier transforms are not SciPy's. Prints `done`, or each case that differs."""
+
+from math import isnan
+
+from photutils.psf_matching import (
+    CosineBellWindow,
+    HanningWindow,
+    SplitCosineBellWindow,
+    TopHatWindow,
+    TukeyWindow,
+    make_kernel,
+    make_wiener_kernel,
+    resize_psf,
+)
+
+
+class Reader(Struct):
+    """The words of one case and where reading has reached."""
+
+    words: list[str]  # the case's words
+    at: int  # the next word to read
+
+    def number(self: InOut[Self]) -> Raises[f64, ValueError]:
+        """The next word as a float."""
+        self.at += 1
+        return float(self.words[self.at - 1])
+
+    def whole(self: InOut[Self]) -> Raises[int, ValueError]:
+        """The next word as a whole number."""
+        self.at += 1
+        return int(self.words[self.at - 1])
+
+    def word(self: InOut[Self]) -> str:
+        """The next word."""
+        self.at += 1
+        return self.words[self.at - 1].copy()
+
+    def floats(self: InOut[Self], count: int) -> Raises[Array[f64, 1], ValueError]:
+        """The next `count` words as floats."""
+        found: Array[f64, 1] = Array.zeros(count)
+        for k in range(count):
+            found[k] = self.number()
+        return found
+
+    def image(self: InOut[Self], rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+        """The next `rows * columns` words as an image, in row order."""
+        found: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                found[i, j] = self.number()
+        return found
+
+
+
+def _same(got: f64, want: f64) -> bool:
+    """Whether `got` is `want` to the bit, NaN matching NaN."""
+    if isnan(want):
+        return isnan(got)
+    return got == want
+
+
+def _flat(image: Array[f64, 2]) -> Array[f64, 1]:
+    """`image` in row order."""
+    found: Array[f64, 1] = Array.zeros(image.shape[0] * image.shape[1])
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            found[i * image.shape[1] + j] = image[i, j]
+    return found
+
+
+def _matches(got: Array[f64, 2], want: Array[f64, 1], tolerance: f64) -> bool:
+    """Whether `got`, in row order, is `want` to `tolerance` times its largest magnitude; to the
+    bit for a tolerance of 0."""
+    flat = _flat(got)
+    if flat.shape[0] != want.shape[0]:
+        return False
+    largest = 0.0
+    for k in range(want.shape[0]):
+        largest = max(largest, abs(want[k]))
+    for k in range(want.shape[0]):
+        if tolerance == 0.0:
+            if not _same(flat[k], want[k]):
+                return False
+        elif not abs(flat[k] - want[k]) <= tolerance * largest:
+            return False
+    return True
+
+
+def _window(
+    kind: str, alpha: f64, beta: f64, shape: tuple[int, int],
+) -> Raises[Array[f64, 2], ValueError]:
+    """The window `kind` with the parameters it takes, as an image of `shape`."""
+    if kind == "split":
+        return SplitCosineBellWindow(alpha, beta)(shape)
+    if kind == "hanning":
+        return HanningWindow()(shape)
+    if kind == "tukey":
+        return TukeyWindow(alpha)(shape)
+    if kind == "cosine":
+        return CosineBellWindow(alpha)(shape)
+    return TopHatWindow(beta)(shape)
+
+
+def _kernel(
+    wiener: bool, source: Array[f64, 2], target: Array[f64, 2], regularization: f64,
+    penalty: str, kind: str, alpha: f64, beta: f64,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The kernel of one case, with its window."""
+    chosen: str | None = None
+    if penalty != "none":
+        chosen = penalty.copy()
+    if kind == "split":
+        window = SplitCosineBellWindow(alpha, beta)
+        if wiener:
+            return make_wiener_kernel(source, target, regularization, chosen, window)
+        return make_kernel(source, target, regularization, window)
+    if kind == "hanning":
+        hanning = HanningWindow()
+        if wiener:
+            return make_wiener_kernel(source, target, regularization, chosen, hanning)
+        return make_kernel(source, target, regularization, hanning)
+    if kind == "tukey":
+        tukey = TukeyWindow(alpha)
+        if wiener:
+            return make_wiener_kernel(source, target, regularization, chosen, tukey)
+        return make_kernel(source, target, regularization, tukey)
+    if kind == "cosine":
+        cosine = CosineBellWindow(alpha)
+        if wiener:
+            return make_wiener_kernel(source, target, regularization, chosen, cosine)
+        return make_kernel(source, target, regularization, cosine)
+    if kind == "tophat":
+        tophat = TopHatWindow(beta)
+        if wiener:
+            return make_wiener_kernel(source, target, regularization, chosen, tophat)
+        return make_kernel(source, target, regularization, tophat)
+    if wiener:
+        return make_wiener_kernel(source, target, regularization, chosen)
+    return make_kernel(source, target, regularization)
+
+
+def _checked(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """Checks one case of any kind."""
+    kind = reader.word()
+    if kind == "window":
+        name = reader.word()
+        alpha = reader.number()
+        beta = reader.number()
+        rows = reader.whole()
+        columns = reader.whole()
+        reader.at += 1
+        want = reader.floats(rows * columns)
+        return _matches(_window(name, alpha, beta, (rows, columns)), want, 0.0)
+    rows = reader.whole()
+    columns = reader.whole()
+    source = reader.image(rows, columns)
+    if kind == "resize":
+        scale_in = reader.number()
+        scale_out = reader.number()
+        order = reader.whole()
+        reader.at += 1
+        out_rows = reader.whole()
+        out_columns = reader.whole()
+        want = reader.floats(out_rows * out_columns)
+        found = resize_psf(source, scale_in, scale_out, order)
+        return found.shape[0] == out_rows and _matches(found, want, 0.0)
+    target = reader.image(rows, columns)
+    regularization = reader.number()
+    penalty = reader.word()
+    name = reader.word()
+    alpha = reader.number()
+    beta = reader.number()
+    reader.at += 1
+    want = reader.floats(rows * columns)
+    found = _kernel(kind == "wiener", source, target, regularization, penalty, name, alpha, beta)
+    return _matches(found, want, 1e-11)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wrong = 0
+    cases = 0
+    with open("matching.txt") as file:
+        for line in file:
+            reader = Reader(words=line.strip().split(" "), at=0)
+            cases += 1
+            if not _checked(reader):
+                print(f"case {cases - 1} ({reader.words[0]}) differs")
+                wrong += 1
+    if cases != 130:
+        print(f"{cases} cases, want 130")
+    elif wrong == 0:
+        print("done")
