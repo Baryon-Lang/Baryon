@@ -1,0 +1,278 @@
+"""Checks AstroBaryon's Lomb-Scargle periodograms, models and false-alarm statistics against
+the results AstroPy 8.0.3 recorded in `lombscargle.txt` (see `record.py`). Each result is
+compared with AstroPy's relative to the largest value of its array, within the bound for its
+kind; a periodogram's or model's bound is times the condition number of its least-squares
+fit, which the recorder writes, since both libraries' rounding grows by it. Error messages
+are compared word for word. Prints `done`, or the cases out of bounds and the worst
+difference of each kind past its bound."""
+
+from linalg import LinAlgError
+from math import inf, isnan
+
+from astrobaryon.timeseries import LombScargle
+
+
+def kinds() -> list[str]:
+    """Every kind of result checked, in the order `bounds` gives their bounds."""
+    return [
+        "power slow",
+        "power cython",
+        "power scipy",
+        "power chi2",
+        "power fast direct",
+        "power fast lra",
+        "power fast fasper",
+        "power fastchi2 direct",
+        "power fastchi2 lra",
+        "power fastchi2 fasper",
+        "auto",
+        "limits",
+        "model",
+        "parameters",
+        "offset",
+        "pdf",
+        "cdf",
+        "probability",
+        "level",
+        "bootstrap",
+    ]
+
+
+def bounds() -> list[f64]:
+    """The largest difference allowed for each kind of `kinds`, over the largest value: for a
+    periodogram, model or fit, times the condition number of its fit. The false-alarm
+    probabilities differ by up to 3e-14, since `special.gammaln` and SciPy's can differ in
+    the last bit at large arguments; the bootstraps carry the periodograms' differences."""
+    return [
+        1.0e-14,  # power slow
+        1.0e-14,  # power cython
+        1.0e-14,  # power scipy
+        1.0e-14,  # power chi2
+        1.0e-14,  # power fast direct
+        1.0e-14,  # power fast lra
+        1.0e-14,  # power fast fasper
+        1.0e-14,  # power fastchi2 direct
+        1.0e-14,  # power fastchi2 lra
+        1.0e-14,  # power fastchi2 fasper
+        1.0e-14,  # auto
+        0.0,  # limits
+        1.0e-14,  # model
+        1.0e-14,  # parameters
+        1.0e-15,  # offset
+        0.0,  # pdf
+        0.0,  # cdf
+        1.0e-13,  # probability
+        1.0e-14,  # level
+        1.0e-11,  # bootstrap
+    ]
+
+
+def floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of `text`, split at spaces; none for empty text."""
+    if text.strip() == "":
+        return Array.zeros(0)
+    parts = text.strip().split(" ")
+    found = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        found[k] = float(parts[k])
+    return found
+
+
+def setting(word: str) -> Raises[f64 | None, ValueError]:
+    """A frequency limit, or None for `None`."""
+    if word == "None":
+        return None
+    return float(word)
+
+
+def periodogram(
+    parts: list[str], fit_mean: bool, center: bool, nterms: int, normalization: str
+) -> Raises[LombScargle, ValueError]:
+    """The `LombScargle` of a case's times, values and errors."""
+    t = floats(parts[1])
+    y = floats(parts[2])
+    if parts[3].strip() == "none":
+        return LombScargle(t, y, None, fit_mean, center, nterms, normalization)
+    errors = floats(parts[3])
+    if len(errors) == 1:
+        return LombScargle(t, y, errors[0], fit_mean, center, nterms, normalization)
+    return LombScargle(t, y, errors, fit_mean, center, nterms, normalization)
+
+
+def difference(found: Array[f64, 1], wanted: Array[f64, 1]) -> f64:
+    """The largest difference of `found` from `wanted`, over the largest finite size in
+    `wanted`; infinite where they differ in length or in which values are not finite."""
+    if len(found) != len(wanted):
+        return inf
+    scale = 0.0
+    for k in range(len(wanted)):
+        if not isnan(wanted[k]) and abs(wanted[k]) != inf:
+            scale = max(scale, abs(wanted[k]))
+    worst = 0.0
+    for k in range(len(wanted)):
+        if isnan(wanted[k]) or abs(wanted[k]) == inf:
+            if not (isnan(found[k]) and isnan(wanted[k])) and found[k] != wanted[k]:
+                return inf
+        elif isnan(found[k]):
+            return inf
+        elif scale > 0.0:
+            worst = max(worst, abs(found[k] - wanted[k]) / scale)
+        elif found[k] != wanted[k]:
+            return inf
+    return worst
+
+
+class Tally(Struct):
+    """The worst difference of each kind, and the cases past their bounds."""
+
+    worst: Array[f64, 1]  # the worst difference seen of each kind of `kinds`
+    failed: list[str]  # the cases past their bounds, as they are printed
+
+
+def judged(
+    tally: InOut[Tally], case: int, kind: str, found: Array[f64, 1], text: str, scale: f64
+) -> Raises[None, ValueError]:
+    """Compares one result with AstroPy's text `text`, a list of floats or an error, within
+    its kind's bound times `scale`."""
+    if text.startswith("error "):
+        tally.failed.append(f"case {case} {kind}: values where AstroPy raised {text}")
+        return
+    gap = difference(found, floats(text)) / scale
+    names = kinds()
+    place = 0
+    while names[place] != kind:
+        place += 1
+    tally.worst[place] = max(tally.worst[place], gap)
+    if gap > bounds()[place]:
+        tally.failed.append(f"case {case} {kind}: off by {gap}")
+
+
+def raised(tally: InOut[Tally], case: int, kind: str, message: str, text: str):
+    """Compares an error raised with AstroPy's text `text`."""
+    if text != f"error {message}":
+        tally.failed.append(f"case {case} {kind}: raised {message} for {text}")
+
+
+def power(tally: InOut[Tally], case: int, parts: list[str]) -> Raises[None, ValueError]:
+    """One `power` case."""
+    call = parts[0].strip().split(" ")
+    method = call[1].copy()
+    ls = periodogram(parts, call[3] == "True", call[4] == "True", int(call[5]), "standard")
+    use_fft = call[7] == "True"
+    kind = f"power {method}"
+    if method.startswith("fast"):
+        kind = f"{kind} {call[8]}" if use_fft else f"{kind} direct"
+    try:
+        found = ls.power(floats(parts[4]), call[2], method, use_fft=use_fft, algorithm=call[8])
+        judged(tally, case, kind, found, parts[5], float(parts[6]))
+    except ValueError as error:
+        raised(tally, case, kind, error.message, parts[5])
+    except LinAlgError as error:
+        raised(tally, case, kind, error.message, parts[5])
+
+
+def auto(
+    tally: InOut[Tally], case: int, parts: list[str]
+) -> Raises[None, ValueError | LinAlgError]:
+    """One `autopower` case."""
+    call = parts[0].strip().split(" ")
+    ls = periodogram(parts, call[1] == "True", True, int(call[2]), "standard")
+    spp = float(call[4])
+    nyquist = float(call[5])
+    low = setting(call[6])
+    high = setting(call[7])
+    first, last = ls.autofrequency(spp, nyquist, low, high, return_freq_limits=True)
+    limits = Array.zeros(2)
+    limits[0] = first
+    limits[1] = last
+    judged(tally, case, "limits", limits, parts[4], 1.0)
+    frequency, found = ls.autopower("auto", None, spp, nyquist, low, high)
+    judged(tally, case, "limits", frequency, parts[5], 1.0)
+    judged(tally, case, "auto", found, parts[6], float(parts[7]))
+
+
+def model(tally: InOut[Tally], case: int, parts: list[str]) -> Raises[None, ValueError]:
+    """One `model` case."""
+    call = parts[0].strip().split(" ")
+    ls = periodogram(parts, call[1] == "True", call[2] == "True", int(call[3]), "standard")
+    frequency = float(call[5])
+    try:
+        scale = float(parts[8])
+        judged(tally, case, "model", ls.model(floats(parts[4]), frequency), parts[5], scale)
+        judged(tally, case, "parameters", ls.model_parameters(frequency), parts[6], scale)
+    except ValueError as error:
+        raised(tally, case, "model", error.message, parts[5])
+    except LinAlgError as error:
+        raised(tally, case, "model", error.message, parts[5])
+    judged(tally, case, "offset", Array.fill(1, ls.offset()), parts[7], 1.0)
+
+
+def statistics(tally: InOut[Tally], case: int, parts: list[str]) -> Raises[None, ValueError]:
+    """One case of the distribution and false-alarm statistics."""
+    call = parts[0].strip().split(" ")
+    ls = periodogram(parts, call[2] == "True", call[3] == "True", 1, call[1])
+    method = call[5].copy()
+    high = setting(call[6])
+    powers = floats(parts[4])
+    chances = floats(parts[5])
+    try:
+        judged(tally, case, "pdf", ls.distribution(powers), parts[6], 1.0)
+        judged(tally, case, "cdf", ls.distribution(powers, True), parts[7], 1.0)
+        found = ls.false_alarm_probability(powers, method, maximum_frequency=high)
+        judged(tally, case, "probability", found, parts[8], 1.0)
+        found = ls.false_alarm_level(chances, method, maximum_frequency=high)
+        judged(tally, case, "level", found, parts[9], 1.0)
+    except ValueError as error:
+        tally.failed.append(f"case {case} stats: raised {error.message}")
+    except RuntimeError as error:
+        tally.failed.append(f"case {case} stats: raised {error.message}")
+    except LinAlgError as error:
+        tally.failed.append(f"case {case} stats: raised {error.message}")
+
+
+def bootstrap(tally: InOut[Tally], case: int, parts: list[str]) -> Raises[None, ValueError]:
+    """One bootstrap case: 20 resamplings drawn as the recorder drew them."""
+    call = parts[0].strip().split(" ")
+    ls = periodogram(parts, True, True, 1, "standard")
+    seed = int(call[2])
+    try:
+        found = ls.false_alarm_probability(
+            floats(parts[4]), "bootstrap", n_bootstraps=20, random_seed=seed
+        )
+        judged(tally, case, "bootstrap", found, parts[6], 1.0)
+        found = ls.false_alarm_level(
+            floats(parts[5]), "bootstrap", n_bootstraps=20, random_seed=seed
+        )
+        judged(tally, case, "bootstrap", found, parts[7], 1.0)
+    except RuntimeError as error:
+        tally.failed.append(f"case {case} bootstrap: raised {error.message}")
+    except LinAlgError as error:
+        tally.failed.append(f"case {case} bootstrap: raised {error.message}")
+
+
+def main() -> Raises[None, ValueError | OSError | LinAlgError]:
+    tally = Tally(worst=Array.zeros(len(kinds())), failed=[])
+    case = 0
+    with open("lombscargle.txt") as file:
+        for line in file:
+            parts = line.rstrip("\n").split(" ; ")
+            kind = parts[0].split(" ")[0].copy()
+            if kind == "power":
+                power(tally, case, parts)
+            elif kind == "auto":
+                auto(tally, case, parts)
+            elif kind == "model":
+                model(tally, case, parts)
+            elif kind == "stats":
+                statistics(tally, case, parts)
+            else:
+                bootstrap(tally, case, parts)
+            case += 1
+    for failure in tally.failed:
+        print(failure)
+    names = kinds()
+    limits = bounds()
+    for place in range(len(names)):
+        if tally.worst[place] > limits[place]:
+            print(f"worst {names[place]}: {tally.worst[place]}")
+    print("done")

@@ -1,0 +1,9 @@
+"""The `astrobaryon.timeseries` module: AstroPy's periodograms with AstroPy's names (roadmap
+4.2.9.2).
+
+`LombScargle` finds periodic signals in unevenly sampled data: the periodogram by any of
+AstroPy's seven methods, the best-fit model at a frequency, and the false-alarm probability
+of a peak.
+"""
+
+from astrobaryon_ls_class import LombScargle as LombScargle
