@@ -1,7 +1,8 @@
 """`astrobaryon.wcs`'s errors: each system that cannot transform raises `ValueError` saying why,
-as AstroPy's wcslib reports it, and invalid points give NaN."""
+as AstroPy's wcslib reports it, each SIP distortion that cannot be made or used raises
+AstroPy's `ValueError`, and invalid points give NaN."""
 
-from astrobaryon.wcs import WCS
+from astrobaryon.wcs import WCS, Sip
 
 
 def _tried(case: int) -> Raises[None, ValueError]:
@@ -32,10 +33,36 @@ def _tried(case: int) -> Raises[None, ValueError]:
     print(w.pixel_to_world_values(0.0, 0.0))
 
 
+def _sip_tried(case: int) -> Raises[None, ValueError]:
+    """Raises SIP case `case`'s error."""
+    square: Array[f64, 2] = Array.zeros((3, 3))
+    centre = Array([1.0, 1.0])
+    if case == 0:
+        oblong: Array[f64, 2] = Array.zeros((2, 3))
+        Sip(oblong, square, None, None, centre)
+    elif case == 1:
+        Sip(square, square, None, None, Array([1.0]))
+    elif case == 2:
+        Sip(square, None, None, None, centre)
+    elif case == 3:
+        Sip(None, None, square, None, centre)
+    elif case == 4:
+        inverse = Sip(None, None, square, square, centre)
+        inverse.pix2foc(Array([1.0]), Array([2.0]), 1)
+    else:
+        forward = Sip(square, square, None, None, centre)
+        forward.foc2pix(Array([1.0]), Array([2.0]), 1)
+
+
 def main() -> Raises[None, ValueError]:
     for case in range(9):
         try:
             _tried(case)
+        except ValueError as error:
+            print(error.message)
+    for case in range(6):
+        try:
+            _sip_tried(case)
         except ValueError as error:
             print(error.message)
     w = WCS(naxis=2)

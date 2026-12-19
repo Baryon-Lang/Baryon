@@ -48,7 +48,8 @@ orientation of a sky image, because `CDELT1` is negative. Each pixel is 0.72 arc
 A header is read as FITS WCS papers I and II define it: `CRPIXi`, `CDELTi`, `CRVALi`, `CTYPEi`,
 `CUNITi`, the `PCi_j` matrix, or the `CDi_j` matrix in place of `PC` and `CDELT`, or the older
 `CROTA2` rotation, `LONPOLE`, `LATPOLE`, `RADESYS`, `EQUINOX` (or `EPOCH`) and the `PVi_m`
-projection parameters. A card of the wrong type raises `KeyError`.
+projection parameters, and the SIP distortion's cards (see [Distortion](#distortion)). A card of
+the wrong type raises `KeyError`.
 
 `w.wcs` is a `Wcsprm`, whose fields are AstroPy's: `crpix`, `cdelt`, `crval` and `pc` arrays,
 `cd` (NaN until given; `has_cd()` says whether it is), `ctype` and `cunit` lists, `lonpole` (NaN
@@ -79,9 +80,10 @@ of these projections of paper II:
 | `world_to_pixel_values(first, second)` | 0-based pixels of world coordinates |
 | `wcs_pix2world(x, y, origin)` | World coordinates of pixels counted from `origin`, 0 or 1 |
 | `wcs_world2pix(first, second, origin)` | Pixels, counted from `origin`, of world coordinates |
-| `all_pix2world`, `all_world2pix` | The same with every distortion; none is built yet |
+| `all_pix2world`, `all_world2pix` | The same through the SIP distortion |
+| `pix2foc`, `sip_pix2foc`, `sip_foc2pix` | Pixels to the focal plane and back (see [Distortion](#distortion)) |
 | `pixel_scale_matrix` | Degrees per pixel: `cd`, or `pc` with each row scaled by `cdelt` |
-| `has_celestial`, `naxis`, `pixel_shape`, `array_shape` | What the system is |
+| `has_celestial`, `has_distortion`, `naxis`, `pixel_shape`, `array_shape` | What the system is |
 
 Each takes two arrays of the same length and gives two, or two numbers and gives two. A point
 outside a projection's domain, such as a pixel past the edge of a SIN or AIT map, or the far
@@ -89,8 +91,41 @@ side of the sky under TAN, gives NaN, as in AstroPy. A system that cannot map ra
 `ValueError` with wcslib's message: axes that do not pair, a singular matrix, a pole that does
 not fit the reference point, or what is not built yet.
 
+`pixel_to_world_values` and `world_to_pixel_values` go through the distortion, as AstroPy's
+do; `wcs_pix2world` and `wcs_world2pix` leave it out.
+
 `astrobaryon.wcs.utils` holds `proj_plane_pixel_scales(w)`, the length of each pixel axis on the
 projection plane in degrees, and `proj_plane_pixel_area(w)`, a pixel's area in square degrees.
+
+## Distortion
+
+A camera's optics bend the image, so its pixels do not sit exactly where the projection puts
+them. The SIP convention (Shupe and others, 2005) describes the bend as two polynomials in the
+pixel's offset `(u, v)` from `CRPIX`: the pixel moves by `A(u, v)` along the first axis and
+`B(u, v)` along the second, to the focal plane, where the linear step and the projection take
+over. A header carries them as `A_ORDER` and the cards `A_p_q`, the coefficient of `u**p *
+v**q`, and the same for `B`, with `-SIP` after the projection in `CTYPEi`; it may add the
+inverse polynomials `AP` and `BP`. `WCS(header)` reads them into `w.sip`, a `Sip` with AstroPy's
+fields `a`, `b`, `ap`, `bp` and `crpix`, and `Sip(a, b, ap, bp, crpix)` makes one by hand.
+
+| Method | Does |
+| --- | --- |
+| `w.all_pix2world(x, y, origin)` | Moves the pixels by `A` and `B`, then maps them to the sky |
+| `w.all_world2pix(first, second, origin)` | Finds the pixels that `A` and `B` move onto the world coordinates' focal-plane points |
+| `w.pix2foc(x, y, origin)` | The focal-plane points of pixels, counted from `origin` |
+| `w.sip_pix2foc(x, y, origin)`, `w.sip.pix2foc` | The same, as offsets from `CRPIX` |
+| `w.sip_foc2pix(u, v, origin)`, `w.sip.foc2pix` | Offsets from `CRPIX` back to pixels through `AP` and `BP` |
+
+The polynomials are evaluated in the order of AstroPy's own `sip.c`, so these have AstroPy's
+bits. `all_world2pix` inverts `A` and `B` by AstroPy's iteration: start at the focal-plane point
+and subtract the difference between the guess's focal-plane point and the target, all points
+together, until every step is smaller than `tolerance` (1e-4 pixels by default) or `maxiter`
+(20) iterations have run. A point whose step grows is held back as AstroPy holds it, with
+`adaptive` and `detect_divergence` as AstroPy's. Points that diverge, or still converge too
+slowly at the end, raise `NoConvergence`, whose `best_solution_x` and `best_solution_y`,
+`accuracy_x` and `accuracy_y`, `niter`, `slow_conv` and `divergent` are AstroPy's; `quiet=True`
+returns the best pixels instead, and `world_to_pixel_values` always does, as AstroPy's does
+after its warning.
 
 ### How it works
 
@@ -121,6 +156,10 @@ Mapping a million pixels makes one pass over the arrays.
 | `InvalidTransformError`, `SingularMatrixError` and the other wcslib errors | `ValueError` | The same messages, but for an ill-conditioned pole, which says only that |
 | `w.wcs.set()` | Not needed | The system is made ready at each call, so `lonpole` and `latpole` keep what was set |
 | `proj_plane_pixel_scales`, `proj_plane_pixel_area` | The same | Bit for bit |
+| `w.sip`, `Sip(a, b, ap, bp, crpix)`, `pix2foc`, `sip_pix2foc`, `sip_foc2pix` | The same | Bit for bit; `InvalidTransformError` is `ValueError` |
+| `all_world2pix(world, origin)` on an N by 2 array | `all_world2pix(first, second, origin)` | Two arrays, as everywhere here |
+| `NoConvergence`'s `best_solution`, `accuracy` (N by 2) | `best_solution_x` and `_y`, `accuracy_x` and `_y` | Two arrays each; `slow_conv` and `divergent` empty lists where AstroPy gives None |
+| The paper IV lookup tables, `cpdis1`, `det2im1` | Not built | `has_distortion` means SIP alone |
 
 ## Validation
 
@@ -136,9 +175,19 @@ bits (on Linux; the area within 1e-14 relative elsewhere). Four FITS headers, wi
 `CROTA2` and `PV` cards, read to the same results as AstroPy's to nine decimals, and the errors
 and the page's example are checked too.
 
+`tests/fixtures/wcs/sip.py` wrote 60 TAN-SIP headers to `sip.fits`, with `A` and `B` of order 2
+to 5, `AP` and `BP` in two of three, and every sixth distortion a hundred times stronger, and
+recorded what AstroPy makes of 30 pixels each. `pix2foc`, `sip_pix2foc` and `sip_foc2pix` agree
+to the bit; `all_pix2world` within 1e-11 degrees; `all_world2pix` within 1e-8 pixels (the
+largest difference seen is 1.6e-9: the iteration stops 1e-4 pixels from the true pixel, and its
+start, `wcs_world2pix`, differs from AstroPy's in the last bits). The seven systems for which
+AstroPy raises `NoConvergence` raise it here after the same iterations, for the same divergent
+and slow points.
+
 ## Not built yet
 
-Row 3.32.1 of the [roadmap](../../ROADMAP.md) continues with SIP distortion, `pixel_to_world`
-and `world_to_pixel` with `SkyCoord`s, and writing a header. Beyond it, row 3.32 holds the rest
+Row 3.32.1 of the [roadmap](../../ROADMAP.md) continues with `pixel_to_world` and
+`world_to_pixel` with `SkyCoord`s, and writing a header. Beyond it, row 3.32 holds the rest
 of the standard: more than two axes, spectral axes, the other projections (TPV, ZPN, the conic
-and polyconic ones), units other than degrees, and SIN's slant parameters.
+and polyconic ones), units other than degrees, SIN's slant parameters, and the distortion
+paper's lookup tables.

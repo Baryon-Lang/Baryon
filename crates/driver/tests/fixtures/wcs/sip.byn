@@ -1,0 +1,105 @@
+"""`astrobaryon.wcs`'s SIP distortion against the 60 systems AstroPy 8.0.3 recorded in `sip.txt`
+from the headers of `sip.fits` (see `sip.py`): `pix2foc`, `sip_pix2foc` and `sip_foc2pix` to
+the bit, `all_pix2world` within 1e-11 degrees, and `all_world2pix` within 1e-8 pixels where it
+converges (its iteration stops 1e-4 pixels from the true answer, and amplifies the last bits of
+`wcs_world2pix`, in which the two differ); where it raises `NoConvergence`, the same iteration
+count, divergent and slow points, and the best pixels of the other points within 1e-8. Prints
+`done`, or what differs."""
+
+import fits
+
+from astrobaryon.wcs import WCS, NoConvergence
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    parts = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        out[k] = float(parts[k])
+    return out
+
+
+def _column(values: Array[f64, 1], axis: int) -> Array[f64, 1]:
+    """Every second value of `values`, from `axis`: one column of an N by 2 array."""
+    out: Array[f64, 1] = Array.zeros(values.shape[0] // 2)
+    for k in range(out.shape[0]):
+        out[k] = values[2 * k + axis]
+    return out
+
+
+def _exact(name: str, case: int, x: Array[f64, 1], y: Array[f64, 1], want: Array[f64, 1]) -> int:
+    """1 after printing when `(x, y)` is not `want` to the bit, else 0."""
+    for k in range(x.shape[0]):
+        if x[k] != want[2 * k] or y[k] != want[2 * k + 1]:
+            print(f"case {case}: {name} point {k}: {x[k]} {y[k]}")
+            return 1
+    return 0
+
+
+def _near(
+    name: str, case: int, x: Array[f64, 1], y: Array[f64, 1], want: Array[f64, 1],
+    bound: f64, skip: list[int],
+) -> int:
+    """1 after printing when a point of `(x, y)` not in `skip` is further than `bound` from
+    `want`, else 0."""
+    for k in range(x.shape[0]):
+        if k in skip:
+            continue
+        if abs(x[k] - want[2 * k]) > bound or abs(y[k] - want[2 * k + 1]) > bound:
+            print(f"case {case}: {name} point {k}: {x[k]} {y[k]}")
+            return 1
+    return 0
+
+
+def _indexes(values: list[int]) -> str:
+    """The indexes joined by spaces."""
+    words: list[str] = []
+    for value in values:
+        words.append(f"{value}")
+    return " ".join(words)
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    lines: list[str] = []
+    with open("sip.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    for case in range(60):
+        at = 7 * case
+        w = WCS(fits.getheader("sip.fits", ext=case))
+        pixels = _floats(lines[at])
+        x = _column(pixels, 0)
+        y = _column(pixels, 1)
+        u, v = w.pix2foc(x, y, 0)
+        wrong += _exact("pix2foc", case, u, v, _floats(lines[at + 1]))
+        su, sv = w.sip_pix2foc(x, y, 0)
+        wrong += _exact("sip_pix2foc", case, su, sv, _floats(lines[at + 2]))
+        if lines[at + 3] != "none":
+            bx, by = w.sip_foc2pix(su, sv, 0)
+            wrong += _exact("sip_foc2pix", case, bx, by, _floats(lines[at + 3]))
+        world = _floats(lines[at + 4])
+        first, second = w.all_pix2world(x, y, 0)
+        wrong += _near("all_pix2world", case, first, second, world, 1.0e-11, [])
+        lng = _column(world, 0)
+        lat = _column(world, 1)
+        back = _floats(lines[at + 5])
+        try:
+            px, py = w.all_world2pix(lng, lat, 0)
+            if lines[at + 6] != "converged":
+                print(f"case {case}: converged, AstroPy did not")
+                wrong += 1
+            wrong += _near("all_world2pix", case, px, py, back, 1.0e-8, [])
+        except NoConvergence as error:
+            status = (f"NoConvergence {error.niter} {_indexes(error.divergent)} | "
+                      + _indexes(error.slow_conv))
+            if status.strip() != lines[at + 6]:
+                print(f"case {case}: {status}")
+                wrong += 1
+            wrong += _near(
+                "best_solution", case, error.best_solution_x, error.best_solution_y, back,
+                1.0e-8, error.divergent,
+            )
+    if wrong == 0:
+        print("done")
