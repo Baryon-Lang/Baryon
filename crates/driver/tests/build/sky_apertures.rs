@@ -63,6 +63,24 @@ fn sky_catalog_matches_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// `compute_pixel_areas` and `compute_pixel_area_map`, with each kind of step, give
+/// Photutils' areas through 20 systems within 1e-8 of themselves, and raise its messages.
+#[test]
+fn pixel_areas_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_apertures/areas.byn");
+    let files = ["areas.txt", "systems.fits"];
+    let printed = fixture_output("photutils-pixel-areas", program, &files)?;
+    assert_eq!(
+        printed,
+        "shape must be two positive integers\n\
+         step must be a positive integer or None\n\
+         step must be None when interpolate=False\n\
+         x and y must have the same shape\n\
+         done\n"
+    );
+    Ok(())
+}
+
 /// Sizes that are not above zero or not ordered, a position a `SIN` projection cannot place
 /// and a pixel outside it raise Photutils' `ValueError`s, word for word.
 #[test]
@@ -103,4 +121,17 @@ fn the_catalog_page_s_sky_example_runs() -> io::Result<()> {
     let shown = section.split("```text\n").nth(1).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-sky-catalog-page", program, shown)
+}
+
+/// The utilities page's pixel area example runs and prints what the page shows, which is what
+/// Photutils prints for the same system.
+#[test]
+fn the_utilities_page_s_pixel_area_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-utils.md");
+    let section = page.split("## Pixel areas\n").nth(1).unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-pixel-area-page", program, shown)
 }

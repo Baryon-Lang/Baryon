@@ -676,6 +676,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils_outline.byn`](crates/driver/library/photutils_outline.byn) | The outlines of `SegmentationImage.polygons` and `Segment.polygon`, which `segmentation/core.py` takes from rasterio's `shapes` |
 | [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding, plateau collapsing and tie thinning of `detection/peakfinder.py` |
 | [`crates/driver/library/photutils_photometry.byn`](crates/driver/library/photutils_photometry.byn) | The per-source sums, areas and quality flags of the batch photometry driver and `_counts_to_flag_bits` |
+| [`crates/driver/library/photutils_pixelarea.byn`](crates/driver/library/photutils_pixelarea.byn) | `compute_pixel_areas` and `compute_pixel_area_map` of `utils/wcs.py` |
 | [`crates/driver/library/photutils_plot.byn`](crates/driver/library/photutils_plot.byn) | The aperture outlines of each aperture's `_to_patch` and `plot` |
 | [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | The exact and subpixel overlap of a polygon and a pixel, from `geometry/_polygon_overlap.pyx`, and the polygon checks of `aperture/polygon.py` |
 | [`crates/driver/library/photutils_profile.byn`](crates/driver/library/photutils_profile.byn) | `ProfileBase`'s checks, photometry and normalization, from `profiles/core.py`, and `_calc_ee` and `_calc_size`, from `profiles/curve_of_growth.py` |
@@ -707,7 +708,7 @@ by Photutils itself.
 | [`crates/driver/tests/fixtures/profiles/`](crates/driver/tests/fixtures/profiles/) | The radial profiles and curves of growth recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/psf_matching/`](crates/driver/tests/fixtures/psf_matching/) | The windows, kernels and resized PSFs recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/segmentation/`](crates/driver/tests/fixtures/segmentation/) | The thresholds, segmentation images, deblended images, kernels, finder results and segmentation-masked photometry recorded from Photutils, and the programs that check against them and its messages |
-| [`crates/driver/tests/fixtures/sky_apertures/`](crates/driver/tests/fixtures/sky_apertures/) | The sky apertures carried through 40 systems the photometry and the catalogs through 20 of them recorded from Photutils, and the programs that check against them and its messages |
+| [`crates/driver/tests/fixtures/sky_apertures/`](crates/driver/tests/fixtures/sky_apertures/) | The sky apertures carried through 40 systems the photometry, the catalogs and the pixel areas through 20 of them recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/utils/`](crates/driver/tests/fixtures/utils/) | The Gini coefficients, one-source properties, total errors, footprints, cutouts and interpolations recorded from Photutils, and the programs that check against them and its messages |
 
 ```text

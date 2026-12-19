@@ -282,6 +282,6 @@ Baryon and in what order the rows are built.
 | `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row; equal distances ordered by index |
 | `calc_total_error` | Mapped | [`calc_total_error`](photutils-utils.md#calc_total_error); no units |
 | `circular_footprint` | Mapped | [`circular_footprint`](photutils-utils.md#circular_footprint); a whole-number radius and image |
-| `compute_pixel_area_map` | Not yet built | 4.7.6, with the WCS it needs |
-| `compute_pixel_areas` | Not yet built | 4.7.6, with the WCS it needs |
+| `compute_pixel_area_map` | Mapped | [Pixel areas](photutils-utils.md#pixel-areas); no warning for a step cut down |
+| `compute_pixel_areas` | Mapped | [Pixel areas](photutils-utils.md#pixel-areas); one number or a 1-D or 2-D array |
 | `make_random_cmap` | Mapped | [`make_random_cmap`](photutils-utils.md#make_random_cmap); the colour table as an array; other colours for a seed |

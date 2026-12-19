@@ -47,34 +47,62 @@ def pixel_to_sky_jacobian(wcs: WCS, x: f64, y: f64) -> Raises[Array[f64, 2], Val
 
 def forward_jacobian(wcs: WCS, x: f64, y: f64) -> Raises[Array[f64, 2], ValueError]:
     """The Jacobian at the 0-based pixel `(x, y)`, arcseconds of east and north per pixel of
-    x and y, as Photutils' `compute_pixel_to_sky_jacobians` finds it: the chords between the
-    positions half a pixel either side, projected on the local east and north. NaN where the
-    system is not defined."""
-    xs = Array([x, x - 0.5, x + 0.5, x, x])
-    ys = Array([y, y, y, y - 0.5, y + 0.5])
+    x and y, as `forward_jacobians` finds it. NaN where the system is not defined."""
+    both = forward_jacobians(wcs, Array([x]), Array([y]))
+    jacobian: Array[f64, 2] = Array.zeros((2, 2))
+    for row in range(2):
+        for column in range(2):
+            jacobian[row, column] = both[0, row, column]
+    return jacobian
+
+
+def forward_jacobians(
+    wcs: WCS, x: Array[f64, 1], y: Array[f64, 1],
+) -> Raises[Array[f64, 3], ValueError]:
+    """The Jacobians at the 0-based pixels `(x[k], y[k])`, arcseconds of east and north per
+    pixel of x and y, as Photutils' `compute_pixel_to_sky_jacobians` finds them: the chords
+    between the positions half a pixel either side, projected on the local east and north. The
+    five positions of every pixel go through `wcs` in one call. NaN where the system is not
+    defined. `x` and `y` have one length."""
+    count = len(x)
+    xs: Array[f64, 1] = Array.zeros(5 * count)
+    ys: Array[f64, 1] = Array.zeros(5 * count)
+    for k in range(count):
+        xs[k] = x[k]
+        xs[count + k] = x[k] - 0.5
+        xs[2 * count + k] = x[k] + 0.5
+        xs[3 * count + k] = x[k]
+        xs[4 * count + k] = x[k]
+        ys[k] = y[k]
+        ys[count + k] = y[k]
+        ys[2 * count + k] = y[k]
+        ys[3 * count + k] = y[k] - 0.5
+        ys[4 * count + k] = y[k] + 0.5
     first, second = wcs.pixel_to_world_values(xs, ys)
+    swapped = _latitude_first(wcs)
+    jacobians: Array[f64, 3] = Array.zeros((count, 2, 2))
     lon: Array[f64, 1] = Array.zeros(5)
     lat: Array[f64, 1] = Array.zeros(5)
-    swapped = _latitude_first(wcs)
-    for k in range(5):
-        lon[k] = (second[k] if swapped else first[k]) * DEGREES_TO_RADIANS
-        lat[k] = (first[k] if swapped else second[k]) * DEGREES_TO_RADIANS
-    east = (-sin(lon[0]), cos(lon[0]), 0.0)
-    north = (-sin(lat[0]) * cos(lon[0]), -sin(lat[0]) * sin(lon[0]), cos(lat[0]))
-    jacobian: Array[f64, 2] = Array.zeros((2, 2))
-    for column in range(2):
-        low = 1 + 2 * column
-        high = low + 1
-        step = (
-            cos(lat[high]) * cos(lon[high]) - cos(lat[low]) * cos(lon[low]),
-            cos(lat[high]) * sin(lon[high]) - cos(lat[low]) * sin(lon[low]),
-            sin(lat[high]) - sin(lat[low]),
-        )
-        along_east = step[0] * east[0] + step[1] * east[1] + step[2] * east[2]
-        along_north = step[0] * north[0] + step[1] * north[1] + step[2] * north[2]
-        jacobian[0, column] = along_east * ARCSEC_PER_RADIAN
-        jacobian[1, column] = along_north * ARCSEC_PER_RADIAN
-    return jacobian
+    for k in range(count):
+        for block in range(5):
+            index = block * count + k
+            lon[block] = (second[index] if swapped else first[index]) * DEGREES_TO_RADIANS
+            lat[block] = (first[index] if swapped else second[index]) * DEGREES_TO_RADIANS
+        east = (-sin(lon[0]), cos(lon[0]), 0.0)
+        north = (-sin(lat[0]) * cos(lon[0]), -sin(lat[0]) * sin(lon[0]), cos(lat[0]))
+        for column in range(2):
+            low = 1 + 2 * column
+            high = low + 1
+            step = (
+                cos(lat[high]) * cos(lon[high]) - cos(lat[low]) * cos(lon[low]),
+                cos(lat[high]) * sin(lon[high]) - cos(lat[low]) * sin(lon[low]),
+                sin(lat[high]) - sin(lat[low]),
+            )
+            along_east = step[0] * east[0] + step[1] * east[1] + step[2] * east[2]
+            along_north = step[0] * north[0] + step[1] * north[1] + step[2] * north[2]
+            jacobians[k, 0, column] = along_east * ARCSEC_PER_RADIAN
+            jacobians[k, 1, column] = along_north * ARCSEC_PER_RADIAN
+    return jacobians
 
 
 def _latitude_first(wcs: WCS) -> bool:
