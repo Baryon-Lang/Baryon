@@ -419,6 +419,7 @@ fn a_fits_write_passes_the_cards_and_the_flags() {
         constant(str, ConstantValue::Str("out.fits".to_owned())),
         Argument::Borrow(image.into()),
         constant(bool, ConstantValue::Bool(true)),
+        constant(bool, ConstantValue::Bool(false)),
         Argument::Borrow(cards.into()),
     ];
     let write = ArrayFile::FitsWrite;
@@ -441,7 +442,7 @@ bb0:
   %t4 = getelementptr inbounds { ptr, i64, i64 }, ptr %_1, i32 0, i32 1
   %t5 = load i64, ptr %t4
   %t6 = call zeroext i1 @baryon_rt_fits_write(ptr %t0, i64 %t2, ptr %_2, i64 2, i32 6, \
-ptr %t3, i64 %t5, i1 zeroext true, i1 zeroext true, ptr %_3)
+ptr %t3, i64 %t5, i1 zeroext true, i1 zeroext true, i1 zeroext false, ptr %_3)
   br i1 %t6, label %bb1, label %bb1
 bb1:
   ret void
@@ -450,7 +451,7 @@ bb1:
 @baryon.str.0 = private unnamed_addr constant [8 x i8] c\"out.fits\"
 
 declare zeroext i1 @baryon_rt_fits_write(ptr, i64, ptr, i64, i32, ptr, i64, i1 zeroext, \
-i1 zeroext, ptr) nounwind
+i1 zeroext, i1 zeroext, ptr) nounwind
 "
     );
 }

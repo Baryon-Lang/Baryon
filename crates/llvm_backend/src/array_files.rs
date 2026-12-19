@@ -3,7 +3,7 @@
 //! `fits.getdata` and `fits.writeto` of FITS files (decision 0044), the `netCDF4` module's
 //! reads and writes of `NetCDF` classic files (decision 0047), and the `h5by` module's reads
 //! of HDF5 files (decision 0052, in the `hdf5` module), each a call of the runtime that can
-//! fail with `OSError`.
+//! fail with `OSError`. The FITS calls are built in the `fits` module.
 //!
 //! Both raise as a file call does (the `files` module): the last parameter is the address of the
 //! error edge's local, and the `i1` result is true when the call failed.
@@ -14,9 +14,6 @@
 //! | [`ToFile`](mir::ArrayFile::ToFile) | `baryon_rt_array_to_file(path, length, array, rank, element_size, error)` |
 //! | [`Load`](mir::ArrayFile::Load) | `baryon_rt_array_load(path, length, element, descr, descr_length, rank, out, error)` |
 //! | [`Save`](mir::ArrayFile::Save) | `baryon_rt_array_save(path, length, array, rank, element_size, descr, descr_length, error)` |
-//! | [`FitsHeader`](mir::ArrayFile::FitsHeader) | `baryon_rt_fits_cards(path, length, ext, out, error)` |
-//! | [`FitsData`](mir::ArrayFile::FitsData) | `baryon_rt_fits_read(path, length, ext, decoded, element, rank, out, error)` |
-//! | [`FitsWrite`](mir::ArrayFile::FitsWrite) | `baryon_rt_fits_write(path, length, array, rank, element, cards, card_count, header, overwrite, error)` |
 //! | [`NetcdfOpen`](mir::ArrayFile::NetcdfOpen) | `baryon_rt_netcdf_open(path, length, out, error)` |
 //! | [`NetcdfRead`](mir::ArrayFile::NetcdfRead), [`NetcdfChunks`](mir::ArrayFile::NetcdfChunks) | as the `hdf5` module says |
 //! | [`NetcdfDefine`](mir::ArrayFile::NetcdfDefine) | `baryon_rt_netcdf_define(path, length, line, line_length, out, error)` |
@@ -36,6 +33,7 @@
 //! name and the items of its subscript, four `i64`s each in a stack slot, and a `NetCDF`
 //! change passes its line of text.
 
+mod fits;
 mod hdf5;
 
 use crate::Unsupported;
@@ -96,9 +94,13 @@ impl<'db> Function<'_, '_, 'db> {
             (ArrayFile::Load | ArrayFile::Save, _) => {
                 self.npy_parameters(method, arguments, destination)?
             }
-            (ArrayFile::FitsHeader | ArrayFile::FitsData | ArrayFile::FitsWrite, _) => {
-                self.fits_parameters(method, arguments, destination)?
-            }
+            (
+                ArrayFile::FitsHeader
+                | ArrayFile::FitsData
+                | ArrayFile::FitsWrite
+                | ArrayFile::FitsVerify,
+                _,
+            ) => self.fits_parameters(method, arguments, destination)?,
             (ArrayFile::NetcdfOpen | ArrayFile::NetcdfDefine | ArrayFile::NetcdfWrite, _) => {
                 self.netcdf_parameters(method, arguments, destination)?
             }
@@ -383,102 +385,6 @@ impl<'db> Function<'_, '_, 'db> {
             self.line(&format!("store i64 {value}, ptr {address}"));
         }
         Ok((slot, words.len() / 4))
-    }
-
-    /// The runtime function a FITS call of `method` calls, and its parameters before the
-    /// error's address, for `arguments` and the result's place `destination`.
-    fn fits_parameters(
-        &mut self,
-        method: ArrayFile,
-        arguments: &[Argument<'db>],
-        destination: &Place,
-    ) -> Result<(&'static str, Vec<String>), Unsupported> {
-        let name = method.name();
-        let call = match (method, arguments) {
-            (ArrayFile::FitsHeader, [path, Argument::Owned(ext)]) => {
-                let (bytes, length) = self.text_argument(path)?;
-                let (ext, _) = self.value(ext)?;
-                let (out, _) = self.place(destination)?;
-                let parameters = vec![
-                    format!("ptr {bytes}"),
-                    format!("i64 {length}"),
-                    format!("i64 {ext}"),
-                    format!("ptr {out}"),
-                ];
-                ("baryon_rt_fits_cards", parameters)
-            }
-            (ArrayFile::FitsData, [path, Argument::Owned(ext), Argument::Borrow(decoded)]) => {
-                let (bytes, length) = self.text_argument(path)?;
-                let (ext, _) = self.value(ext)?;
-                let (decoded, _) = self.place(decoded)?;
-                let (out, ty) = self.place(destination)?;
-                let (element, rank) = self.array(ty)?;
-                let code = self.fits_code(element, name)?;
-                let parameters = vec![
-                    format!("ptr {bytes}"),
-                    format!("i64 {length}"),
-                    format!("i64 {ext}"),
-                    format!("ptr {decoded}"),
-                    format!("i32 {code}"),
-                    format!("i64 {rank}"),
-                    format!("ptr {out}"),
-                ];
-                ("baryon_rt_fits_read", parameters)
-            }
-            (
-                ArrayFile::FitsWrite,
-                [
-                    path,
-                    Argument::Borrow(array),
-                    Argument::Owned(overwrite),
-                    cards @ ..,
-                ],
-            ) => {
-                let (address, ty) = self.place(array)?;
-                let (element, rank) = self.array(ty)?;
-                let code = self.fits_code(element, name)?;
-                let (bytes, length) = self.text_argument(path)?;
-                let (overwrite, _) = self.value(overwrite)?;
-                let (data, count, header) = match cards {
-                    [] => ("null".to_owned(), "0".to_owned(), "false"),
-                    [Argument::Borrow(cards)] => {
-                        let (list, _) = self.place(cards)?;
-                        let data = self.emit(&format!("load ptr, ptr {list}"));
-                        (data, self.list_length(&list), "true")
-                    }
-                    _ => return Err(Unsupported::new(format!("`{name}` with these cards"))),
-                };
-                let parameters = vec![
-                    format!("ptr {bytes}"),
-                    format!("i64 {length}"),
-                    format!("ptr {address}"),
-                    format!("i64 {rank}"),
-                    format!("i32 {code}"),
-                    format!("ptr {data}"),
-                    format!("i64 {count}"),
-                    format!("i1 zeroext {header}"),
-                    format!("i1 zeroext {overwrite}"),
-                ];
-                ("baryon_rt_fits_write", parameters)
-            }
-            _ => return Err(Unsupported::new(format!("`{name}` with these arguments"))),
-        };
-        Ok(call)
-    }
-
-    /// The runtime's `ELEMENT_*` number for a FITS image or a `NetCDF` variable of `element`s:
-    /// a number type other than a complex one, which the checker allows. `name` is the call,
-    /// for the report of another type.
-    fn fits_code(&self, element: Type<'db>, name: &str) -> Result<u32, Unsupported> {
-        match (element.kind(self.types.db), self.element_code(element)) {
-            (TypeKind::Primitive(Primitive::Integer(_) | Primitive::Float(_)), Some(code)) => {
-                Ok(code)
-            }
-            _ => Err(Unsupported::new(format!(
-                "`{name}` of elements of type `{}`",
-                element.display(self.types.db)
-            ))),
-        }
     }
 
     /// What is reported for an element type `Array.fromfile` cannot read.

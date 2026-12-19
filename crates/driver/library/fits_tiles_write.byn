@@ -29,6 +29,7 @@ from fits_plio import plio_coded
 from fits_quantize import quantized, random_values
 from fits_rice import rice_coded
 from fits_tiles import swapped
+from fits_checksum import fits_checksummed, fits_stamp, fits_sum, fits_sum_cards
 from frame_fits_write import fits_card, fits_header, fits_text, fits_whole
 
 
@@ -390,15 +391,17 @@ def _put(out: InOut[Array[u8, 1]], at: int, data: Array[u8, 1]):
 
 
 def fits_tiles_write(
-    path: str, pixels: Pixels, settings: Settings, overwrite: bool
+    path: str, pixels: Pixels, settings: Settings, flags: tuple[bool, bool]
 ) -> Raises[None, OSError | ValueError]:
     """Writes the FITS file `path`: an empty primary HDU, then `pixels` tile-compressed as
-    `settings` say. A file that is there already is replaced when `overwrite`.
+    `settings` say. `flags` are `overwrite`, to replace a file that is there already, and
+    `checksum`, to give each HDU `CHECKSUM` and `DATASUM` cards as AstroPy does.
 
     Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false,
     and as the operating system does when it cannot be written; `ValueError` as `_checked`,
     `_seed` and `_narrowed` say, and for `PLIO_1` of a number outside 0 to 2**24 - 1.
     """
+    overwrite, checksum = flags
     if not overwrite and Path(path).exists():
         message = f"File {path} already exists. If you mean to replace it then use the "
         message = message + 'argument "overwrite=True".'
@@ -415,7 +418,14 @@ def fits_tiles_write(
         fits_card("NAXIS", fits_whole(0), "number of array dimensions"),
         fits_card("EXTEND", f"{'T':>20}", ""),
     ]
-    head = (fits_header(primary) + fits_header(_cards(coded, pixels, codec, tile, level, method)))
+    cards = _cards(coded, pixels, codec, tile, level, method)
+    stamp = fits_stamp()
+    if checksum:
+        for card in fits_sum_cards(0, stamp):
+            primary.append(card.copy())
+            cards.append(card.copy())
+    first = fits_checksummed(fits_header(primary), 0)
+    head = first + fits_header(cards)
     head_bytes = head.encode()
     rows = len(coded.tiles)
     width = 32 if quantize else 8
@@ -449,4 +459,9 @@ def fits_tiles_write(
     for row in range(rows):
         _put(out, at, coded.tiles[row])
         at += len(coded.tiles[row])
+    if checksum:
+        datasum = fits_sum(out, len(head_bytes), len(out), 0)
+        cards[len(cards) - 1] = fits_sum_cards(datasum, stamp)[1].copy()
+        sealed = fits_checksummed(fits_header(cards), datasum).encode()
+        _put(out, len(first), sealed)
     out.tofile(path)

@@ -241,12 +241,19 @@ fn a_written_file_is_whole_blocks_and_reads_back() {
         format!("{:<80}", "NAXIS   =                    7"),
     ];
     let values = [1.5_f32, -2.0];
-    write(&path, Pixel::F32, &[2], Some(&cards), false, |writer| {
-        for value in values {
-            writer.write_all(&value.to_be_bytes())?;
-        }
-        Ok(8)
-    })
+    write(
+        &path,
+        Pixel::F32,
+        &[2],
+        Some(&cards),
+        (false, false),
+        |writer| {
+            for value in values {
+                writer.write_all(&value.to_be_bytes())?;
+            }
+            Ok(8)
+        },
+    )
     .unwrap();
     let bytes = fs::read(&path).unwrap();
     assert_eq!(bytes.len(), 2 * BLOCK);
@@ -258,7 +265,15 @@ fn a_written_file_is_whole_blocks_and_reads_back() {
         "the program's NAXIS card is dropped, and EXTEND is written only without a header"
     );
     assert!(hdu.cards[4].starts_with("OBJECT  = 'M31     '"));
-    let again = write(&path, Pixel::F32, &[2], Some(&cards), false, |_| Ok(0)).unwrap_err();
+    let again = write(
+        &path,
+        Pixel::F32,
+        &[2],
+        Some(&cards),
+        (false, false),
+        |_| Ok(0),
+    )
+    .unwrap_err();
     assert_eq!(again.kind, ErrorKind::FileExists);
     fs::remove_file(path).unwrap();
 }

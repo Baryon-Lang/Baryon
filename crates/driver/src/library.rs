@@ -187,6 +187,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "fits_card_match",
     "fits_card_parse",
     "fits_card_verify",
+    "fits_checksum",
     "fits_compimage",
     "fits_header_edit",
     "fits_header_ops",

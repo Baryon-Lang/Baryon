@@ -4,7 +4,8 @@ A FITS header is a list of 80-character cards: a keyword, a value and a comment,
 `EXPTIME =                 30.0 / seconds`. `fits.Header` holds one, read with
 `fits.getheader(path, ext)` or made empty with `fits.Header()`, and reads, changes and writes
 its cards as AstroPy 8.0.3's `Header` does (roadmap 4.2.5.5). Reading a value and setting one
-with `header[key]` are under [FITS files](data-files.md#headers); this page is the rest.
+with `header[key]` are under [FITS files](data-files.md#headers), and the `CHECKSUM` and
+`DATASUM` cards under [Checksums](data-files.md#checksums); this page is the rest.
 
 ```python
 import fits

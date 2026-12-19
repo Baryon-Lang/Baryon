@@ -197,18 +197,20 @@ fn read(
     Ok((pointer.as_ptr(), shape))
 }
 
-/// `fits.writeto(path, data, header, overwrite)`: writes the array whose header is at `array`,
-/// of `rank` dimensions and elements of the type numbered `element`, to the file whose path is
-/// the `length` bytes at `path`, as a FITS file of one image as `AstroPy` writes it: the
+/// `fits.writeto(path, data, header, overwrite, checksum)`: writes the array whose header is at
+/// `array`, of `rank` dimensions and elements of the type numbered `element`, to the file whose
+/// path is the `length` bytes at `path`, as a FITS file of one image as `AstroPy` writes it: the
 /// mandatory cards, with the `card_count` cards at `cards` that are not mandatory when `header`
 /// is true (the program gave a header) or `EXTEND` when it is false, `END`, then every element
-/// in row-major order, big-endian, with the unsigned types and `i8` shifted by `BZERO`.
+/// in row-major order, big-endian, with the unsigned types and `i8` shifted by `BZERO`. Adds
+/// `CHECKSUM` and `DATASUM` cards, stamped with the time in UTC, when `checksum` is true.
 /// Makes the file, or replaces the one there when `overwrite` is true. Returns `true`, with the
 /// error at `error`, when the operating system refuses, with the kind `FILE_EXISTS` when the
 /// file exists and `overwrite` is false, or with `INVALID_DATA` when a card is longer than 80
 /// characters or not ASCII.
 ///
-/// Cost: one pass over the elements, converted to big-endian as they are written.
+/// Cost: one pass over the elements, converted to big-endian as they are written; with
+/// `checksum`, the header is written twice.
 ///
 /// # Panics
 ///
@@ -227,7 +229,7 @@ fn read(
 /// ```
 /// use runtime::{
 ///     ELEMENT_I16, OwnedList, TextValue, baryon_rt_deallocate, baryon_rt_fits_cards,
-///     baryon_rt_fits_read, baryon_rt_fits_write,
+///     baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write,
 /// };
 /// use std::mem::MaybeUninit;
 ///
@@ -248,8 +250,10 @@ fn read(
 /// unsafe {
 ///     let failed = baryon_rt_fits_write(
 ///         path.as_ptr(), path.len(), image.as_ptr(), 2, ELEMENT_I16, cards.as_ptr(), 1, true,
-///         true, error.as_mut_ptr(),
+///         true, true, error.as_mut_ptr(),
 ///     );
+///     assert!(!failed);
+///     let failed = baryon_rt_fits_verify(path.as_ptr(), path.len(), true, error.as_mut_ptr());
 ///     assert!(!failed);
 ///     let failed = baryon_rt_fits_read(
 ///         path.as_ptr(), path.len(), 0, decoded.as_ptr(), ELEMENT_I16, 2, loaded.as_mut_ptr(),
@@ -264,8 +268,8 @@ fn read(
 ///         path.as_ptr(), path.len(), 0, header.as_mut_ptr(), error.as_mut_ptr(),
 ///     );
 ///     assert!(!failed);
-///     // SIMPLE, BITPIX, NAXIS, NAXIS1, NAXIS2 and OBJECT.
-///     assert_eq!(header.assume_init().length, 6);
+///     // SIMPLE, BITPIX, NAXIS, NAXIS1, NAXIS2, OBJECT, CHECKSUM and DATASUM.
+///     assert_eq!(header.assume_init().length, 8);
 /// }
 /// std::fs::remove_file(path).unwrap();
 /// ```
@@ -285,6 +289,7 @@ pub unsafe extern "C" fn baryon_rt_fits_write(
     card_count: usize,
     header: bool,
     overwrite: bool,
+    checksum: bool,
     error: *mut RaisedError,
 ) -> bool {
     let pixel = pixel(element);
@@ -321,7 +326,7 @@ pub unsafe extern "C" fn baryon_rt_fits_write(
         pixel,
         &axes,
         header.then_some(&cards[..]),
-        overwrite,
+        (overwrite, checksum),
         |writer| {
             let mut stored = Stored {
                 writer,
@@ -333,6 +338,43 @@ pub unsafe extern "C" fn baryon_rt_fits_write(
             Ok(stored.written)
         },
     );
+    // SAFETY: the caller guarantees `error` is writable.
+    unsafe { finish(result, |()| {}, error) }
+}
+
+/// `fits.getdata(path, checksum=checking)`'s check, before the read: when `checking` is true,
+/// checks the `CHECKSUM` and `DATASUM` cards of every HDU of the FITS file whose path is the
+/// `length` bytes at `path` that has them, as `AstroPy` does when it opens a file with
+/// `checksum=True`; when it is false, does nothing and returns `false`. Returns `true`,
+/// with the error at `error`, when the operating system refuses, or with the kind
+/// `INVALID_DATA` and `AstroPy`'s warning text, such as `Checksum verification failed for HDU
+/// ('PRIMARY', 1).`, at the first card that does not match, or when the file is not FITS.
+/// `AstroPy` warns there and reads on; a program gets an `OSError` instead.
+///
+/// Cost: one pass over the HDUs that have the cards; the others are skipped.
+///
+/// # Safety
+///
+/// `path` points to `length` readable bytes of UTF-8 and `error` to a writable
+/// [`RaisedError`].
+///
+/// # Example
+///
+/// See [`baryon_rt_fits_write`], whose file this checks.
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_fits_verify(
+    path: *const u8,
+    length: usize,
+    checking: bool,
+    error: *mut RaisedError,
+) -> bool {
+    if !checking {
+        return false;
+    }
+    // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
+    let path = unsafe { text(path, length) };
+    let result = fits::verify(path);
     // SAFETY: the caller guarantees `error` is writable.
     unsafe { finish(result, |()| {}, error) }
 }

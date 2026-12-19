@@ -35,6 +35,8 @@ def main() -> Raises[None, OSError | KeyError]:
     if "FILTER" not in header:
         header["FILTER"] = header.get("BAND", "V")
     fits.writeto("out.fits", image, header, overwrite=True)
+    checked: Array[f32, 2] = fits.getdata("out.fits", 0, checksum=True)
+    fits.writeto("sums.fits", checked, overwrite=True, checksum=len(header.keys()) > 1)
 "#;
     assert_eq!(check_one(program), "");
 }
@@ -73,7 +75,7 @@ error: `fits.getheader` does not take `memmap` yet
   |
 5 |     mapped = fits.getheader("in.fits", memmap=True)
   |                                        ^^^^^^ not built yet
-  = note: decision 0044 builds images and headers; `(data, header)` pairs, memory maps, scaling options and checksums come later
+  = note: decision 0044 builds images and headers; `(data, header)` pairs, memory maps, scaling options and `getheader`'s checksums come later
 
 error: the type of a header value comes from where it goes
  --> main.byn:7:11
@@ -208,5 +210,52 @@ error: `fits.writeto` can fail with `ValueError`, which is not handled here
 22 |     fits.writeto("out.fits", stars)
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
    = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#
+    );
+}
+
+/// `checksum` is a `bool` given by keyword, as `AstroPy` takes it, and only for an image: a
+/// table's checksums are not built yet.
+#[test]
+fn checksums_are_keywords_for_images() {
+    let program = r#"
+import fits
+
+class Row(Struct):
+    X: f64
+
+def main() -> Raises[None, OSError | ValueError]:
+    image: Array[f32, 2] = fits.getdata("in.fits", 0, 1)
+    fits.writeto("out.fits", image, checksum=1)
+    rows: DataFrame[Row] = fits.getdata("table.fits", checksum=True)
+    fits.writeto("table.fits", rows, checksum=True)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `fits.getdata` takes `filename`, `ext`, `checksum`
+ --> main.byn:7:28
+  |
+7 |     image: Array[f32, 2] = fits.getdata("in.fits", 0, 1)
+  |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+  = note: for example `fits.getdata("image.fits")`
+
+error: expected `bool`, found `i64`
+ --> main.byn:8:46
+  |
+8 |     fits.writeto("out.fits", image, checksum=1)
+  |                                              ^ `checksum` is `bool`
+
+error: `fits.getdata` does not take `checksum` for a table yet
+ --> main.byn:9:64
+  |
+9 |     rows: DataFrame[Row] = fits.getdata("table.fits", checksum=True)
+  |                                                                ^^^^ not built yet
+  = note: `checksum` applies to images; a table's checksums come later
+
+error: `fits.writeto` does not take `checksum` for a table yet
+  --> main.byn:10:47
+   |
+10 |     fits.writeto("table.fits", rows, checksum=True)
+   |                                               ^^^^ not built yet
+   = note: `checksum` applies to images; a table's checksums come later"#
     );
 }
