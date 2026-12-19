@@ -131,7 +131,8 @@ pub const BUILTINS: [&str; 66] = [
 /// systems and their helpers, named as `astropy.wcs` and `astropy.wcs.utils` are, and
 /// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, named as
 /// `astropy.visualization` is, and `astrobaryon.nddata` roadmap 4.2.15.1's cutouts and image
-/// containers, named as `astropy.nddata` is.
+/// containers, named as `astropy.nddata` is, and `astrobaryon.timeseries` roadmap 4.2.9.2's
+/// Lomb-Scargle and box least squares periodograms, named as `astropy.timeseries` is.
 /// `AstroBaryon`'s modules keep `AstroPy`'s paths under the `astrobaryon` package (decision 0039;
 /// the chief designer, 2026-12-09), so `astropy.utils.iers` becomes `astrobaryon.utils.iers`.
 /// Their files are `<std>/astrobaryon.utils.iers.byn` and `<std>/astrobaryon.coordinates.byn`,
@@ -141,11 +142,10 @@ pub const BUILTINS: [&str; 66] = [
 /// (the chief designer, 2026-12-09, card 126); `photutils.aperture` is roadmap 4.7.4's apertures
 /// and aperture photometry, `photutils.background` roadmap 4.7.3's background estimation,
 /// `photutils.detection` roadmap 4.7.8's peak and star finders, `photutils.centroids` roadmap
-/// 4.7.7's centroids, `photutils.segmentation` roadmap 4.7.9's source segmentation, and
-/// `photutils.morphology`, `photutils.profiles`, `photutils.psf_matching` and `photutils.utils`
-/// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
-/// utilities.
-pub const STANDARD_MODULES: [&str; 51] = [
+/// 4.7.7's centroids, `photutils.segmentation` roadmap 4.7.9's source segmentation,
+/// `photutils.profiles`, `photutils.psf_matching` and `photutils.utils` roadmap 4.7.14's
+/// morphology, radial profiles and curves of growth, PSF matching kernels and utilities.
+pub const STANDARD_MODULES: [&str; 53] = [
     "math",
     "random",
     "sys",
@@ -187,6 +187,7 @@ pub const STANDARD_MODULES: [&str; 51] = [
     "astrobaryon.wcs.utils",
     "astrobaryon.visualization",
     "astrobaryon.nddata",
+    "astrobaryon.timeseries",
     "photutils.datasets",
     "photutils.aperture",
     "photutils.background",
