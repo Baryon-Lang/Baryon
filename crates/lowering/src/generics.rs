@@ -72,8 +72,17 @@ impl<'db> Builder<'db> {
         } else {
             arguments.first().copied().flatten()
         };
+        // A method promoted from an embedded struct (decision 0031) takes the type arguments
+        // of the embedded field, not of the struct written before the dot (roadmap 1.9.858).
+        let promotion = self
+            .tree
+            .child(node, Role::Function)
+            .map(|function| self.typed.promotion(function).to_vec())
+            .unwrap_or_default();
         before_dot.into_iter().chain(receiver).find_map(|value| {
-            match self.ty(value).kind(self.db) {
+            let ty = self.ty(value);
+            let ty = self.through_promotion(ty, &promotion).unwrap_or(ty);
+            match ty.kind(self.db) {
                 TypeKind::Struct(nominal)
                     if nominal.file == item.file(self.db)
                         && tree.child(class, Role::Name) == Some(nominal.name)
@@ -83,6 +92,24 @@ impl<'db> Builder<'db> {
                 }
                 _ => None,
             }
+        })
+    }
+
+    /// The type of the field `path` steps to through the embedded fields of the struct type
+    /// `ty`, with `ty`'s type arguments in place; `None` when `path` is empty or does not step
+    /// through structs.
+    fn through_promotion(&self, ty: Type<'db>, path: &[u32]) -> Option<Type<'db>> {
+        if path.is_empty() {
+            return None;
+        }
+        path.iter().try_fold(ty, |ty, &step| {
+            let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+                return None;
+            };
+            let item = Item::new(self.db, self.package, nominal.file, nominal.name);
+            self.field_types(item, ty)
+                .get(usize::try_from(step).ok()?)
+                .copied()
         })
     }
 

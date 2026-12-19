@@ -101,7 +101,10 @@ def main():
     print(f"closer fit: {len(curve.get_knots())} knots, flux at day 3: {curve(3.0):.4f}")
 ```
 
-`derivatives` takes an `x` inside the knots, and panics outside them, as SciPy raises. `roots`
+`derivatives` takes an `x` inside the knots, and panics outside them, as SciPy raises. A NaN
+`x` is not outside them, by FITPACK's test, so it gives what SciPy gives: NaN for the value and
+each derivative but the `k`-th, which is constant between two knots and comes from the last
+interval, `[nan nan nan 0.33333333]` for the spline in SciPy's own example. `roots`
 works only for `k = 3`, as in SciPy: on each knot interval it solves the cubic there by
 Cardano's formula, then takes one Newton step. A stretch where the spline is 0 throughout gives
 no zeros, and a zero exactly on a knot can be missed or found once. At most

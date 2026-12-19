@@ -3,20 +3,19 @@
 //! zero padding only after a member, text files refused once closed, Zstandard frames past the
 //! format's limits refused as damaged, and a negative `bufsize` refused.
 use super::{baryon_build, package, panic_report, stderr};
+use std::fmt::Write as _;
+use std::io;
 use std::process::Command;
 
 /// Builds `program` as the package `name`, runs it in its own directory and returns what it
 /// printed, checking that it wrote nothing to standard error.
-fn printed(name: &str, program: &str) -> String {
-    let directory = package(name, &[("main.byn", program)]).unwrap();
-    let (output, executable) = baryon_build(&directory).unwrap();
+fn printed(name: &str, program: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&executable)
-        .current_dir(&directory)
-        .output()
-        .unwrap();
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
     assert_eq!(stderr(&ran), "");
-    String::from_utf8_lossy(&ran.stdout).into_owned()
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
 }
 
 /// `gzip.open` reads a file name of 70,000 bytes, a comment of 140,000 and an extra field of
@@ -27,7 +26,7 @@ fn printed(name: &str, program: &str) -> String {
 #[test]
 fn gzip_headers_padding_and_closed_text_files_read_as_in_python() {
     assert_eq!(
-        printed("edge-gzip", GZIP),
+        printed("edge-gzip", GZIP).unwrap(),
         "lead.gz Not a gzipped file (b'\\x00\\x00')\n\
          padded.gz 24\n\
          name.gz 12\n\
@@ -119,7 +118,8 @@ def main() -> Raises[None, OSError | ValueError]:
 fn zstandard_frames_past_the_format_limits_are_refused() {
     let corrupt = "Unable to decompress Zstandard data: Data corruption detected";
     let memory = "Unable to decompress Zstandard data: Frame requires too much memory for decoding";
-    let expected: String = [
+    let mut expected = String::new();
+    for (name, message) in [
         ("size-top-bit", corrupt),
         ("size-near-max", corrupt),
         ("sequences-256k", corrupt),
@@ -127,11 +127,10 @@ fn zstandard_frames_past_the_format_limits_are_refused() {
         ("huffman-128k", corrupt),
         ("window-240m", memory),
         ("four-streams-5", corrupt),
-    ]
-    .iter()
-    .map(|(name, message)| format!("{name} {message}\n"))
-    .collect();
-    assert_eq!(printed("edge-zstd", ZSTD), expected);
+    ] {
+        let _ = writeln!(expected, "{name} {message}");
+    }
+    assert_eq!(printed("edge-zstd", ZSTD).unwrap(), expected);
 }
 
 /// The program of [`zstandard_frames_past_the_format_limits_are_refused`]; the frames are

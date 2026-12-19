@@ -197,10 +197,13 @@ impl<'db> Body<'db> {
                         }
                     }
                 } else {
+                    // The method's type parameters are named in the file that defines it,
+                    // which for one promoted from an embedded struct may be another file than
+                    // `base`'s: substituted in `base`'s, `T` stayed open (roadmap 1.9.858).
                     let signature = relations::substitute_signature(
                         self.db,
                         signature,
-                        nominal.file,
+                        item.file(self.db),
                         &parameters,
                         &type_arguments,
                     );
@@ -350,6 +353,17 @@ impl<'db> Body<'db> {
                 }
                 None => return self.untyped(arguments),
             };
+        if is_property(self.db, item) {
+            // A property through its class is Python's `property` object, which cannot be
+            // called; it ran as a method instead (roadmap 1.9.895).
+            self.untyped(arguments);
+            let message =
+                format!("`{callee}` is a property, which cannot be called through its class");
+            let hint = format!("read it from a value: `value.{callee}`");
+            return self
+                .lowerer
+                .error(attribute, &message, "a property", Some(&hint));
+        }
         let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
             return self.untyped(arguments);
         };

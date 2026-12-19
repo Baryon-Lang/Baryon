@@ -12,6 +12,21 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: compiler forms that gave a wrong result now build right or are refused: `range`,
+  `prange` and `simd` loops count without wrapping, a negative index into a tuple with an
+  unpacked part, a property called through its class or a union and a call of a value that
+  may be `None` are check errors, floor division over integer arrays panics at the smallest
+  value by -1, embedded and promoted generic methods and trait calls with their own type
+  arguments take the right instance, a chained struct comparison with `None` builds, and an
+  `unchecked` view takes slices (roadmap 1.9.885, 1.9.908, 1.9.884, 1.9.895, 1.9.896,
+  1.9.927, 1.9.928, 1.9.858, 1.9.866, 1.9.893, 1.9.877, 1.9.1015, 1.9.876, 1.9.992).
+- Fixed: `os.makedirs` of a path ending in `/.`, `subprocess.run` with a timeout of zero,
+  `special.betainc` and `betaincinv` with large parameters, radial Mathieu functions that
+  overflow, and a patch `alpha` outside 0 to 1 behave as Python, SciPy and matplotlib do
+  (roadmap 1.9.916, 1.9.923, 1.9.942, 1.9.947, 1.9.1022, 1.9.948).
+- Fixed: a type parameter's instance that Python refuses with `TypeError`, a complex value
+  converted to a real type or a width on a list, stops the build with an error naming roadmap
+  item 1.7.32 (roadmap 1.9.450).
 - Fixed: compressed and scientific files at the edge of their formats read as Python and
   their libraries read them: `gzip.open` refuses zeros before the first member and reads
   headers longer than a block, gzip and lzma text files refuse reads once closed, Zstandard

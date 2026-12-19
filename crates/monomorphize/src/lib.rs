@@ -256,11 +256,17 @@ pub fn trait_calls<'db>(
         else {
             continue;
         };
-        let (item, [receiver_type]) = (*item, type_arguments.as_slice()) else {
+        // The receiver's type comes first; any after it are the method's own, such as the
+        // function a `Callable` parameter is given, which the implementation's method takes
+        // after its class's (roadmap 1.9.866: a call with them was left on the trait's stub).
+        let (item, Some((receiver_type, own))) = (*item, type_arguments.split_first()) else {
             continue;
         };
+        let own = own.to_vec();
         if let TypeKind::Union(members) = receiver_type.kind(db) {
-            unions::member_calls(db, body, index, (item, members), implementation);
+            if own.is_empty() {
+                unions::member_calls(db, body, index, (item, members), implementation);
+            }
             continue;
         }
         let Some((method, path, method_arguments)) = implementation(item, *receiver_type) else {
@@ -274,7 +280,7 @@ pub fn trait_calls<'db>(
         };
         *callee = Callee::Function {
             item: method,
-            type_arguments: method_arguments,
+            type_arguments: method_arguments.into_iter().chain(own).collect(),
         };
         if let Some(receiver) = arguments.first_mut().and_then(unions::argument_place) {
             receiver

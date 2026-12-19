@@ -4,7 +4,7 @@
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, expm1, fma, isinf, isnan, log, log1p, nan, pi, pow, sqrt
+from math import exp, expm1, fma, isfinite, isinf, isnan, log, log1p, nan, pi, pow, sqrt
 from special_gamma import gammaln, polygamma, psi, rgamma_near_one, rgamma_near_two, stirling
 from special_beta import log_gamma_ratio, beta, betaln
 from special_beta_large import beta_both_large
@@ -43,7 +43,8 @@ def _beta_prefix(a: f64, b: f64, x: f64, y: f64) -> f64:
         exponent = a * _log_one_plus(difference / a, x * total / a)
         exponent += b * _log_one_plus(-difference / b, y * total / b)
         correction = stirling(total) - stirling(a) - stirling(b)
-        return sqrt(a * b / (2.0 * pi * total)) * exp(exponent + correction)
+        # a b overflowed from 1.3e154 on, giving NaN away from the mean (roadmap 1.9.942).
+        return sqrt((a / total) * (b / (2.0 * pi))) * exp(exponent + correction)
     if x <= 0.5:
         logarithm = a * log(x) + b * log1p(-x)
     else:
@@ -92,6 +93,8 @@ def _beta_fraction(a: f64, b: f64, x: f64) -> f64:
     for m in range(1, 1000000):
         twice = 2.0 * m
         numerator = m * (b - m) * x / ((a + twice - 1.0) * (a + twice))
+        if not isfinite(numerator):
+            numerator = (m / (a + twice - 1.0)) * ((b - m) / (a + twice)) * x
         d = 1.0 + numerator * d
         if abs(d) < tiny:
             d = tiny
@@ -101,6 +104,10 @@ def _beta_fraction(a: f64, b: f64, x: f64) -> f64:
         d = 1.0 / d
         value *= d * c
         numerator = -(a + m) * (total + m) * x / ((a + twice) * (a + twice + 1.0))
+        if not isfinite(numerator):
+            # Shapes past 1e154 overflow each product, and NaN never converged: every one
+            # of the million steps ran (roadmap 1.9.942). Their ratios do not.
+            numerator = -((a + m) / (a + twice)) * ((total + m) / (a + twice + 1.0)) * x
         d = 1.0 + numerator * d
         if abs(d) < tiny:
             d = tiny
@@ -415,6 +422,9 @@ def beta_inverse(a: f64, b: f64, lower: f64, upper: f64) -> f64:
             sign = -1.0
         if value == target:
             return x
+        if isnan(value):
+            # Bisection on NaN walked to 1 (roadmap 1.9.942).
+            return nan
         if (value > target) == (sign > 0.0):
             high = x
         else:

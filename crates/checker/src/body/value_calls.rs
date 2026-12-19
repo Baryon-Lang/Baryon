@@ -1,7 +1,8 @@
 //! Calls of a value rather than a named function: a `Callable` parameter or a local holding a
 //! function (decision 0026), and a struct with `__call__` (decision 0058), whether the value is
-//! a name, a field or the result of another call. Anything else called is an error that names
-//! the expression and its type.
+//! a name, a field or the result of another call. A `T | None` called is reported as a value
+//! that may be `None`, and anything else called is an error that names the expression and its
+//! type.
 
 use super::calls::Arguments;
 use super::{Body, relations};
@@ -43,8 +44,17 @@ impl<'db> Body<'db> {
                 self.check_call(node, callee, &signature, None, Callee::Value, arguments)
             }
             TypeKind::Struct(_) => self.called_struct((node, function), callee, ty, arguments),
-            _ if relations::is_open(self.db, ty) || !self.is_value_scalar(ty) => {
+            _ if relations::is_open(self.db, ty)
+                || matches!(ty.kind(self.db), TypeKind::Union(_) | TypeKind::Unknown) =>
+            {
                 self.untyped(arguments)
+            }
+            // A `T | None` field called without a check reached lowering, which failed on it
+            // as on a value of no known kind (roadmap 1.9.927).
+            TypeKind::Optional(_) => {
+                self.untyped(arguments);
+                self.maybe_none(function, ty);
+                self.lowerer.unknown()
             }
             _ => {
                 self.untyped(arguments);
@@ -55,14 +65,6 @@ impl<'db> Body<'db> {
                 self.lowerer.error(node, &message, "not a function", None)
             }
         }
-    }
-
-    /// Whether `ty` is a number, `bool`, `str` or `None`.
-    fn is_value_scalar(&self, ty: Type<'db>) -> bool {
-        matches!(
-            ty.kind(self.db),
-            TypeKind::Primitive(_) | TypeKind::Str | TypeKind::None
-        )
     }
 }
 

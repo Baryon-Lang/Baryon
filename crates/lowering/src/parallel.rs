@@ -220,52 +220,16 @@ impl<'db> Builder<'db> {
     }
 
     /// The number of iterations of a loop from `start` to `bound` by the constant `step`, in a
-    /// new `i64` temporary: the distance covered in the step's direction, divided by the step
-    /// and rounded up. It is 0 or less when the loop runs no iteration.
+    /// new `i64` temporary, 0 when the loop runs no iteration: what
+    /// [`range_length`](Self::range_length) gives `reversed(range(...))`. Computed from the
+    /// distance itself, it wrapped near the ends of `i64`: an empty loop ran out of bounds or
+    /// for ever, and a wide one not at all (roadmap 1.9.908).
     pub(crate) fn count(&mut self, start: Local, bound: NodeId, step: i128, node: NodeId) -> Local {
         let ty = self.local_type(start);
         let limit = self.temporary(ty, bound);
         self.write(Place::from(limit), ty, bound);
-        let (from, to) = if step > 0 {
-            (start, limit)
-        } else {
-            (limit, start)
-        };
-        let distance = self.temporary(ty, node);
-        self.assign(
-            Place::from(distance),
-            Rvalue::Binary(
-                BinaryOperator::Subtract,
-                Operand::Copy(Place::from(to)),
-                Operand::Copy(Place::from(from)),
-            ),
-            node,
-        );
-        let stride = step.abs();
-        if stride == 1 {
-            return distance;
-        }
-        let rounded = self.temporary(ty, node);
-        self.assign(
-            Place::from(rounded),
-            Rvalue::Binary(
-                BinaryOperator::Add,
-                Operand::Copy(Place::from(distance)),
-                Operand::Constant(Constant::integer(ty, stride - 1)),
-            ),
-            node,
-        );
-        let count = self.temporary(ty, node);
-        self.assign(
-            Place::from(count),
-            Rvalue::Binary(
-                BinaryOperator::FloorDivide,
-                Operand::Copy(Place::from(rounded)),
-                Operand::Constant(Constant::integer(ty, stride)),
-            ),
-            node,
-        );
-        count
+        self.range_length((start, limit), step, ty, node)
+            .unwrap_or(limit)
     }
 
     /// In an outlined body: sets the loop variable from the iteration number, `start +

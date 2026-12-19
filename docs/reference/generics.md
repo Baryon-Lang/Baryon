@@ -152,6 +152,11 @@ not fit in `u8`". Under `VectorSpace` a literal is an `f64`, which is what scale
 1.7.32), since an integer instance checks its divisor and a float one does not; so does `/`
 under `Number`, which gives an `f64` for integers. Under `Float`, `/` and `/=` build.
 
+Two more forms build for most instances and stop the build, with an error naming roadmap item
+1.7.32, for an instance Python refuses with `TypeError`: `T(y)` where `y`'s type parameter is
+given `complex` and `T` a real type, and fill, alignment or width, `f"{x:>6}"`, on an unbounded
+`T` given a list, tuple, dict, struct, array, optional or enum.
+
 A `VectorSpace` state is also read by position. `len(y)` is its number of elements and `y[i]` reads
 element `i` as an `f64`, with the bounds check an `Array` has. An `f64` state has length 1, and
 `y[0]` is the number itself. Elements are only read: `y[i] = x` and passing `y[i]` as `InOut`
