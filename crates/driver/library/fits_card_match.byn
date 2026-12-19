@@ -1,0 +1,216 @@
+"""The value and comment of a FITS card, matched as `AstroPy`'s `Card` matches them (roadmap
+4.2.5.5).
+
+The text after a card's value indicator `= ` holds a value, then perhaps a comment after `/`.
+`AstroPy` 8.0.3 matches that text with regular expressions in its `card.py` (BSD-3-Clause;
+`THIRD-PARTY-NOTICES.md`): `_value_FSC_RE` for what the FITS standard allows, used to verify a
+card, and `_value_NFSC_RE` for what it reads, which also allows spaces inside a number and a
+lower-case exponent letter. Baryon has no regular expressions yet, so the functions here walk the
+text as those expressions match it, trying the same choices in the same order, so a card reads
+here as it reads in `AstroPy`.
+
+A value is a string in quotes, `T` or `F`, a number, a complex number `(1.0, 2.0)`, or nothing.
+A program cannot import this file; `<std>/fits_card_parse.byn` uses it.
+"""
+
+
+class ValueMatch(Struct):
+    """What `match_value` found in a card's value and comment, named as `AstroPy`'s groups are."""
+
+    kind: str  # "strg", "bool", "numr", "cplx", or "" when the card has no value
+    value: str  # the value as written, such as `1.5E3`, with the spaces the match takes
+    strg: str  # a string's text between its quotes, each quote still doubled
+    real: str  # a complex number's real part as written
+    imag: str  # a complex number's imaginary part as written
+    comment: str  # the text after `/` and the spaces after it
+    matched: bool  # whether the text matched at all
+    commented: bool  # whether a `/` follows the value
+
+
+def _digit(text: str, at: int) -> bool:
+    """Whether the character of `text` at `at` is there and is a decimal digit."""
+    return at < len(text) and text[at] >= "0" and text[at] <= "9"
+
+
+def _printable(text: str, start: int, end: int) -> bool:
+    """Whether every character of `text` from `start` to `end` is printable ASCII, a space to
+    `~`."""
+    for at in range(start, end):
+        if text[at] < " " or text[at] > "~":
+            return False
+    return True
+
+
+def _spaces(text: str, at: int) -> int:
+    """The first place at or after `at` in `text` that is not a space."""
+    place = at
+    while place < len(text) and text[place] == " ":
+        place += 1
+    return place
+
+
+def number_ends(text: str, at: int, standard: bool) -> list[int]:
+    """Where a number that starts at `at` in `text` can end, the longest first: with its exponent,
+    then without it. Empty when no number starts there. A `standard` number is the FITS standard's,
+    `[+-]?(\\.\\d+|\\d+(\\.\\d*)?)([DE][+-]?\\d+)?`; otherwise spaces may follow the sign, come
+    before and inside the exponent, and the exponent letter may be lower case, as `AstroPy`
+    reads one. Without its exponent, such a number takes the spaces after its digits."""
+    place = at
+    if place < len(text) and (text[place] == "+" or text[place] == "-"):
+        place += 1
+    if not standard:
+        place = _spaces(text, place)
+    if place < len(text) and text[place] == "." and _digit(text, place + 1):
+        place += 1
+        while _digit(text, place):
+            place += 1
+    elif _digit(text, place):
+        while _digit(text, place):
+            place += 1
+        if place < len(text) and text[place] == ".":
+            place += 1
+            while _digit(text, place):
+                place += 1
+    else:
+        return []
+    base = place if standard else _spaces(text, place)
+    letters = "DE" if standard else "deDE"
+    if base < len(text) and text[base] in letters:
+        after = base + 1 if standard else _spaces(text, base + 1)
+        if after < len(text) and (text[after] == "+" or text[after] == "-"):
+            after += 1
+            if not standard:
+                after = _spaces(text, after)
+        if _digit(text, after):
+            while _digit(text, after):
+                after += 1
+            return [after, base]
+    return [base]
+
+
+def string_ends(text: str, at: int) -> list[int]:
+    """Where a string that opens with the quote at `at` in `text` can close, in the order
+    `AstroPy`'s `_strg` pattern tries them: each quote that ends the text or comes before a space
+    or `/`, with only printable characters before it, nearest first, the one right after the
+    opening quote, an empty string, last. Empty when `at` holds no quote."""
+    if at >= len(text) or text[at] != "'":
+        return []
+    ends: list[int] = []
+    empty = False
+    for close in range(at + 1, len(text)):
+        if text[close] < " " or text[close] > "~":
+            break
+        if text[close] != "'":
+            continue
+        if close + 1 < len(text) and text[close + 1] != " " and text[close + 1] != "/":
+            continue
+        if close == at + 1:
+            empty = True
+        else:
+            ends.append(close + 1)
+    if empty:
+        ends.append(at + 2)
+    return ends
+
+
+def _tail(text: str, at: int, standard: bool, found: InOut[ValueMatch]) -> bool:
+    """Whether the text from `at` is spaces, then nothing or a comment after `/`, as the
+    patterns end; sets `found`'s comment when it is. A `standard` comment starts with a printable
+    character that is not a space, and holds only printable ones."""
+    place = _spaces(text, at)
+    if place == len(text):
+        found.commented = False
+        found.comment = ""
+        return True
+    if text[place] != "/":
+        return False
+    start = _spaces(text, place + 1)
+    if standard and not _printable(text, start, len(text)):
+        return False
+    found.commented = True
+    found.comment = text[start:].copy()
+    return True
+
+
+def _complex_end(text: str, at: int, standard: bool, found: InOut[ValueMatch]) -> int:
+    """Where a complex number `( real , imag )` that starts at `at` in `text` ends, after its
+    `)`, setting `found`'s parts; -1 when none starts there."""
+    if at >= len(text) or text[at] != "(":
+        return -1
+    start = _spaces(text, at + 1)
+    for real in number_ends(text, start, standard):
+        comma = _spaces(text, real)
+        if comma >= len(text) or text[comma] != ",":
+            continue
+        second = _spaces(text, comma + 1)
+        for imag in number_ends(text, second, standard):
+            close = _spaces(text, imag)
+            if close < len(text) and text[close] == ")":
+                found.real = text[start:real].copy()
+                found.imag = text[second:imag].copy()
+                return close + 1
+    return -1
+
+
+def match_value(text: str, standard: bool) -> ValueMatch:
+    """How `AstroPy` matches `text`, the part of a card after its value indicator: with
+    `_value_FSC_RE` when `standard`, else with `_value_NFSC_RE`. Each kind of value is tried in
+    the patterns' order, string, logical, number, complex, then none, and the first that leaves
+    only a comment, or nothing, after it is taken."""
+    found = ValueMatch("", "", "", "", "", "", False, False)
+    start = _spaces(text, 0)
+    for end in string_ends(text, start):
+        if _tail(text, end, standard, found):
+            found.matched = True
+            found.kind = "strg"
+            found.value = text[start:end].copy()
+            found.strg = text[start + 1 : end - 1].copy()
+            return found
+    if start < len(text) and (text[start] == "T" or text[start] == "F"):
+        if _tail(text, start + 1, standard, found):
+            found.matched = True
+            found.kind = "bool"
+            found.value = text[start].copy()
+            return found
+    for end in number_ends(text, start, standard):
+        if _tail(text, end, standard, found):
+            found.matched = True
+            found.kind = "numr"
+            found.value = text[start:end].copy()
+            return found
+    close = _complex_end(text, start, standard, found)
+    if close >= 0 and _tail(text, close, standard, found):
+        found.matched = True
+        found.kind = "cplx"
+        found.value = text[start:close].copy()
+        return found
+    found.real = ""
+    found.imag = ""
+    if _tail(text, start, standard, found):
+        found.matched = True
+    return found
+
+
+def match_string_comment(text: str, found: InOut[ValueMatch]) -> bool:
+    """Whether `text`, the part of one card of a long string after its value indicator, is a
+    string, a comment after `/`, or both, as `AstroPy`'s `_strg_comment_RE` matches it, setting
+    `found`'s `strg` and comment when it is."""
+    start = _spaces(text, 0)
+    for end in string_ends(text, start):
+        if _tail(text, end, False, found):
+            found.strg = text[start + 1 : end - 1].copy()
+            return True
+    found.strg = ""
+    return _tail(text, start, False, found)
+
+
+def number_text(written: str) -> str:
+    """A number as `AstroPy` reads one written in a card: without the spaces inside it, its
+    exponent letter `e` or `E`, so `int` or `float` can read it."""
+    return written.replace(" ", "").replace("d", "e").replace("D", "e").replace("E", "e")
+
+
+def fixed_number(written: str) -> str:
+    """A number as `AstroPy`'s verify fixes it: without the spaces inside it, its exponent letter
+    upper case."""
+    return written.replace(" ", "").replace("d", "D").replace("e", "E")

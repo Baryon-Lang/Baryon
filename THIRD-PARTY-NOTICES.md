@@ -665,6 +665,28 @@ AstroPy's own tiles, again without CFITSIO's code.
 | [`crates/driver/library/fits_tiles_write.byn`](crates/driver/library/fits_tiles_write.byn) | The tiles cut, compressed and written with AstroPy's header |
 | [`crates/driver/library/fits_compimage.byn`](crates/driver/library/fits_compimage.byn) | `CompImageHDU`, its defaults and its type conversions |
 
+## AstroPy's FITS headers
+
+A FITS header's cards (roadmap 4.2.5.5) are read, written, placed and fixed as AstroPy 8.0.3's
+`astropy/io/fits/card.py`, `header.py` and `util.py` do it, ported to Baryon: the patterns that
+read a card's value and comment, walked by hand since Baryon has no regular expressions yet;
+how a keyword, value and comment are formatted, a HIERARCH keyword written and a long string
+broken over `CONTINUE` cards; where `append`, `insert` and a set put a card and how blank cards
+at the end are used up; and the faults `Card._verify` finds and how it fixes them, with
+AstroPy's messages. AstroPy is under the BSD 3-clause license quoted in
+[AstroPy's time, units, statistics and convolution](#astropys-time-units-statistics-and-convolution).
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/fits_card_match.byn`](crates/driver/library/fits_card_match.byn) | AstroPy's value and comment patterns, matched by hand |
+| [`crates/driver/library/fits_card_parse.byn`](crates/driver/library/fits_card_parse.byn) | A card read: its keyword, HIERARCH, long strings joined from `CONTINUE` cards |
+| [`crates/driver/library/fits_card_format.byn`](crates/driver/library/fits_card_format.byn) | A card written: keywords, values, `_words_group` and the long-string cards |
+| [`crates/driver/library/fits_card_verify.byn`](crates/driver/library/fits_card_verify.byn) | A card checked and fixed, with AstroPy's messages |
+| [`crates/driver/library/fits_header_edit.byn`](crates/driver/library/fits_header_edit.byn) | Cards found, placed, set and removed among a header's records |
+| [`crates/driver/library/fits_header_ops.byn`](crates/driver/library/fits_header_ops.byn) | `Header`'s methods: append, insert, remove, rename, count, index and text |
+| [`crates/driver/library/fits_header_values.byn`](crates/driver/library/fits_header_values.byn) | A header's values read and set by type |
+| [`crates/driver/tests/fixtures/fits_headers/`](crates/driver/tests/fixtures/fits_headers/) | The script that records AstroPy's edits and readings, and the programs that check `fits.Header` against them, with its output |
+
 ## AstroPy's visualization
 
 AstroBaryon's image stretches, intervals and normalizations (roadmap 4.2.10.1) follow

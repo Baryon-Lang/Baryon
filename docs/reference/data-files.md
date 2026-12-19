@@ -322,15 +322,18 @@ as AstroPy's are; keywords match in any case.
 - **The header of a change, or of `in`, is a variable**, such as `header` here. A header kept
   in a struct's field is read with `header[key]` but changed through a variable.
 
+[FITS headers](fits-headers.md) has the rest of `fits.Header`: `fits.Header()`, `append`,
+`insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, the commentary cards,
+`tostring` and `totextfile`, with long strings on `CONTINUE` cards and HIERARCH keywords.
+
 ### Not built yet
 
 `fits.open` and its list of HDUs, ASCII tables, `HCOMPRESS_1` tiles (roadmap 4.2.5.4),
-compressed images of more than three dimensions, memory maps, a `(data, header)` pair from `getdata(header=True)`, a new empty header from
-`fits.Header()`, string values longer than one card (the `CONTINUE` convention) and complex
-values in cards are roadmap 4.2.5's or come later. Each is an error that names it, never
-silently ignored: `getdata` of a table into an array raises `OSError` naming the table, not its
-bytes as pixels, and `getheader` of a header with `CONTINUE` cards raises `OSError` rather than
-give the string cut short.
+compressed images of more than three dimensions, memory maps, a `(data, header)` pair from
+`getdata(header=True)` and the header methods [FITS headers](fits-headers.md#not-built-yet)
+lists are roadmap 4.2.5's or come later. Each is an error that names it, never silently
+ignored: `getdata` of a table into an array raises `OSError` naming the table, not its bytes as
+pixels.
 
 ## NetCDF files
 

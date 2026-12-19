@@ -1,0 +1,162 @@
+case basic
+SIMPLE  =                    T / conforms to FITS standard                      
+BITPIX  =                   16                                                  
+OBJECT  = 'M31     '           / target                                         
+EXPTIME =                 30.0                                                  
+RATIO   =                  0.1 / ratio                                          
+BIG     =                1E+20                                                  
+TINY    =             1.5E-300                                                  
+LONGF   =  0.30000000000000004                                                  
+NEGF    =     -1.23456789E-115                                                  
+EMPTY   = ''                                                                    
+QUOTE   = 'it''s   '                                                            
+UNDEF   =                                                                       
+LOWER   =                    5 / lower case keyword                             
+.
+keys SIMPLE|BITPIX|OBJECT|EXPTIME|RATIO|BIG|TINY|LONGF|NEGF|EMPTY|QUOTE|UNDEF|LOWER
+get str:M31
+get str:M31
+get str:it's
+get float:30.0
+get int:16
+get bool:True
+get int:5
+error KeyError: Keyword 'NOPE' not found.
+case commentary
+A       =                    1                                                  
+B       =                    2                                                  
+C       =                    3                                                  
+COMMENT first comment                                                           
+COMMENT second comment                                                          
+COMMENT yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+HISTORY first history                                                           
+HISTORY xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+HISTORY xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+HISTORY xxxxxx                                                                  
+        blank text                                                              
+.
+count 3
+count 4
+count 1
+error KeyError: Keyword 'NOPE' not found.
+case blanks
+A       =                    1                                                  
+B       =                    2                                                  
+                                                                                
+.
+A       =                    1                                                  
+B       =                    2                                                  
+C       =                    3                                                  
+                                                                                
+.
+A       =                    1                                                  
+B       =                    2                                                  
+C       =                    3                                                  
+                                                                                
+D       =                    4                                                  
+E       = 'the quick brown fox jumps over the lazy dog and keeps on running &'  
+CONTINUE  'far away the quick brown fox jumps over the lazy dog and keeps on &' 
+CONTINUE  'running far away '                                                   
+.
+case placement
+A       =                    1                                                  
+B       =                    2                                                  
+COMMENT c1                                                                      
+HISTORY h1                                                                      
+C       =                    3                                                  
+COMMENT bottom comment                                                          
+HISTORY not bottom                                                              
+.
+error KeyError: Keyword 'NOPE' not found.
+I0      =                    0                                                  
+A       =                    1                                                  
+COMMENT inserted comment                                                        
+I1      =                                                                       
+IB      =                    F / before B                                       
+B       =                    2                                                  
+IAB     = 'after b '                                                            
+COMMENT c1                                                                      
+HISTORY h1                                                                      
+C       =                    3                                                  
+COMMENT bottom comment                                                          
+IM1     = 'minus one'          / c                                              
+HISTORY not bottom                                                              
+I99     =                  2.5                                                  
+IEND    =                    9                                                  
+.
+index 5
+index 2
+error ValueError: The keyword 'NOPE' is not in the  header.
+case set
+EXPTIME =                60.0  / same value new comment                         
+OBJECT  = 'M33     '           / new target                                     
+NAXIS   =                  2.0 / number of axes                                 
+NEW     =                    7                                                  
+NEWC    = 'commented'          / the comment                                    
+BOOL    =                    F                                                  
+LONG    = 'short now'          / long comment long comment long comment long com
+QUOTES  = 'it''s a ''quoted'' value that is long enough to need more than one &'
+CONTINUE  'card, really it is'                                                  
+CWORDS  = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&'
+CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&'
+CONTINUE  'xxxxxxxxxxxxxxxx'                                                    
+TRUNC   =                    1 / ccccccccccccccccccccccccccccccccccccccccccccccc
+COMMENT trailing comment                                                        
+COMMENT set comment                                                             
+HISTORY 5                                                                       
+.
+get str:short now
+get str:it's a 'quoted' value that is long enough to need more than one card, really it is
+get str:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+get float:2.0
+case hierarch
+error ValueError: Illegal keyword name: 'KEY=BAD'.
+error ValueError: Keyword 'END' not allowed.
+HIERARCH ESO DET DIT = 2.5 / integration time                                   
+HIERARCH ESO OBS NAME = 'my obs  ' / the name                                   
+HIERARCH ESO TEL =                    F                                         
+HIERARCH LONGKEYWORD = 12                                                       
+HIERARCH lower.case = 'dot     '                                                
+HIERARCH ESO INS FILTER NAME AND MORE WORDS = 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz&'
+CONTINUE  'zzzzzzzzz&'                                                          
+CONTINUE  '' / c                                                                
+HIERARCH ESO A LONG STRING = 'the quick brown fox jumps over the lazy dog and &'
+CONTINUE  'keeps on running far away the quick brown fox jumps over the lazy &' 
+CONTINUE  'dog and keeps on running far away '                                  
+HIERARCH TAB KEY =                    1                                         
+.
+keys ESO DET DIT|ESO OBS NAME|ESO TEL|LONGKEYWORD|lower.case|ESO INS FILTER NAME AND MORE WORDS|ESO A LONG STRING|TAB KEY
+get float:2.5
+get float:2.5
+get str:the quick brown fox jumps over the lazy dog and keeps on running far away the quick brown fox jumps over the lazy dog and keeps on running far away
+get str:dot
+count 1
+index 3
+case edit
+error ValueError: Intended keyword A already exists in header.
+error ValueError: Regular and commentary keys can not be renamed to each other.
+error ValueError: Can not rename to CONTINUE
+error ValueError: The keyword 'NOPE' is not in the  header.
+A       =                    1 / first                                          
+A       =                  2.5 / second                                         
+A       =                    3 / again                                          
+LONGER  = 'the quick brown fox jumps over the lazy dog and keeps on running &'  
+CONTINUE  'far away the quick brown fox jumps over the lazy dog and keeps on &' 
+CONTINUE  'running far away&'                                                   
+CONTINUE  '' / long                                                             
+HISTORY c1                                                                      
+.
+count 3
+A       =                  2.5 / second                                         
+A       =                    3 / again                                          
+LONGER  = 'the quick brown fox jumps over the lazy dog and keeps on running &'  
+CONTINUE  'far away the quick brown fox jumps over the lazy dog and keeps on &' 
+CONTINUE  'running far away&'                                                   
+CONTINUE  '' / long                                                             
+HISTORY c1                                                                      
+.
+error KeyError: Keyword 'NOPE' not found.
+A       =                  2.5 / second                                         
+A       =                    3 / again                                          
+HISTORY c1                                                                      
+.
