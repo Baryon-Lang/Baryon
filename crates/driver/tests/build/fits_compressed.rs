@@ -106,15 +106,15 @@ def main() -> Raises[None, OSError]:
          1.9096029 -16.459782\n\
          5\n\
          the FITS image has BITPIX = 32, which does not read as `i16`; read it as a float array\n\
-         HCOMPRESS_1.fits: HCOMPRESS_1 tiles are not read yet (roadmap 4.2.5.3)\n\
+         HCOMPRESS_1.fits: HCOMPRESS_1 tiles are not read yet (roadmap 4.2.5.4)\n\
          there is no HDU 9; the file has 9\n"
     );
     Ok(())
 }
 
-/// Every image `fits_compressed_write/record.py` lists is written as `AstroPy` writes it: byte
-/// for byte with `RICE_1`, `PLIO_1` and `NOCOMPRESS` whole numbers, including 64-bit ones
-/// narrowed to 32 bits; pixel for pixel with gzip, whose tiles carry the time; within half a
+/// Every image `fits_compressed_write/record.py` lists, of one, two or three dimensions, is
+/// written as `AstroPy` writes it: byte for byte with `RICE_1`, `PLIO_1` and `NOCOMPRESS` whole
+/// numbers, including 64-bit ones narrowed to 32 bits; pixel for pixel with gzip, whose tiles carry the time; within half a
 /// step with quantized floats, dithered or not, with NaNs and exact zeros; and with the dither
 /// seed `AstroPy` takes from the first tile's bytes.
 #[test]
@@ -181,8 +181,8 @@ def main() -> Raises[None, OSError | ValueError]:
         String::from_utf8_lossy(&ran.stdout),
         "Unknown compression type provided (supported are 'NOCOMPRESS', 'RICE_1', 'GZIP_1', \
          'GZIP_2', 'PLIO_1', 'HCOMPRESS_1')\n\
-         HCOMPRESS_1 tiles are not written yet (roadmap 4.2.5.3)\n\
-         tile_shape must be positive, not (0, 3)\n\
+         HCOMPRESS_1 tiles are not written yet (roadmap 4.2.5.4)\n\
+         tile_shape must be positive\n\
          data out of range for PLIO compression (0 - 2**24)\n\
          PLIO_1 compression does not support unsigned integers larger than 8 bits\n\
          RICE_1 compression doesn't support 64 integers, but data cannot be converted to 32 \

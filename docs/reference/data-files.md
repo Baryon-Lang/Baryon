@@ -228,7 +228,7 @@ reads HDU 1, as AstroPy does.
 | `GZIP_2` | the same with each pixel's bytes shuffled first, most significant bytes together |
 | `PLIO_1` | IRAF's run-length code for masks: whole numbers from 0 to 16,777,215 |
 | `NOCOMPRESS` | the pixels big-endian, as they are |
-| `HCOMPRESS_1` | not read yet: raises `OSError` |
+| `HCOMPRESS_1` | not read or written yet (roadmap 4.2.5.4): raises `OSError` on reading, `ValueError` on writing |
 
 - **Floats are quantized**: a tile of floats is stored as whole numbers,
   `round((F - ZZERO) / ZSCALE)`, with the tile's `ZSCALE` and `ZZERO`, and read back as
@@ -258,9 +258,9 @@ def main() -> Raises[None, OSError | ValueError]:
 
 | Argument | Default | Means |
 | --- | --- | --- |
-| `data` | | a two-dimensional array of `u8`, `i8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32` or `f64` |
+| `data` | | an array of one, two or three dimensions of `u8`, `i8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32` or `f64` |
 | `compression_type` | `"RICE_1"` | the codec: `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1` or `NOCOMPRESS` |
-| `tile_shape` | one row | the tiles' `(rows, columns)`; tiles at the far edges are cut short |
+| `tile_shape` | one row | the tiles' shape in the image's axis order, such as `(rows, columns)`; tiles at the far edges are cut short |
 | `quantize_level` | `16.0` | for floats: steps per unit of the tile's noise; below 0, the step itself; 0 keeps floats whole (gzip or `NOCOMPRESS` only) |
 | `quantize_method` | `-1` | for floats: -1 rounds, 1 and 2 dither (`SUBTRACTIVE_DITHER_1` and `_2`) |
 | `dither_seed` | `0` | the dither's start, 1 to 10,000; 0 takes it from the clock, -1 from the first tile's bytes |
@@ -283,9 +283,9 @@ bits, raising `ValueError` when one does not fit.
   too, but the steps differ from AstroPy's, whose estimate runs a few per cent low, so the
   bytes do too. A tile of fewer than 9 pixels, without noise, or of NaNs alone is gzipped whole,
   as AstroPy does; a NaN is stored as `ZBLANK`.
-- **Only two dimensions and only these types are written today.** Images of one or three
-  dimensions, `HCOMPRESS_1`, `fits.open`'s HDU lists, headers of the image's own and heaps of
-  more than 2 GiB are roadmap 4.2.5's later work.
+- **Not written yet:** `HCOMPRESS_1` (roadmap 4.2.5.4), images of more than three dimensions,
+  `fits.open`'s HDU lists, headers of the image's own and heaps of more than 2 GiB, roadmap
+  4.2.5's later work.
 - **Cost.** Each tile is cut from the image once and compressed once, and the file is built in
   memory, then written in one call. A 2048 by 2048 image of `f32`s, dithered and `RICE_1`-coded,
   writes in 0.19 s where AstroPy takes 0.33 s; one of `i16`s coded `RICE_1` in 0.11 s, AstroPy's
@@ -324,8 +324,8 @@ as AstroPy's are; keywords match in any case.
 
 ### Not built yet
 
-`fits.open` and its list of HDUs, ASCII tables, `HCOMPRESS_1` tiles, compressed images of
-other than two dimensions, memory maps, a `(data, header)` pair from `getdata(header=True)`, a new empty header from
+`fits.open` and its list of HDUs, ASCII tables, `HCOMPRESS_1` tiles (roadmap 4.2.5.4),
+compressed images of more than three dimensions, memory maps, a `(data, header)` pair from `getdata(header=True)`, a new empty header from
 `fits.Header()`, string values longer than one card (the `CONTINUE` convention) and complex
 values in cards are roadmap 4.2.5's or come later. Each is an error that names it, never
 silently ignored: `getdata` of a table into an array raises `OSError` naming the table, not its

@@ -7,6 +7,6 @@ The files here are the images the write tests in
 
 | File | Holds |
 | --- | --- |
-| `images.fits` | 28 plain images, one an HDU from HDU 1 on: whole numbers of all eight types, masks with runs longer than 4,095 and values up to 16,777,215, and `f32` and `f64` floats with a ramp, noise, a NaN and exact zeros |
-| `cases.txt` | One line an image: its name, HDU, type, codec, tile, quantize level, method and seed, then the check: the CRC-32 and length of AstroPy's file, which Baryon's must equal; `exact` for gzip tiles, which carry the time of writing; `within` a bound for quantized floats; or `seed`, the `ZDITHER0` AstroPy takes from the first tile's bytes |
+| `images.fits` | 36 plain images of one, two or three dimensions, one an HDU from HDU 1 on: whole numbers of all eight types, masks with runs longer than 4,095 and values up to 16,777,215, and `f32` and `f64` floats with a ramp, noise, a NaN and exact zeros |
+| `cases.txt` | One line an image: its name, HDU, type, rank, codec, tile shape, quantize level, method and seed, then the check: the CRC-32 and length of AstroPy's file, which Baryon's must equal; `exact` for gzip tiles, which carry the time of writing; `within` a bound for quantized floats; or `seed`, the `ZDITHER0` AstroPy takes from the first tile's bytes |
 | `write.byn` | The program that writes and checks every image |
