@@ -633,6 +633,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils_boxstats.byn`](crates/driver/library/photutils_boxstats.byn) | Each box's sigma clipping, median, median absolute deviation and biweight sums, from `aperture/_batch_stats.pyx` |
 | [`crates/driver/library/photutils_calc.byn`](crates/driver/library/photutils_calc.byn) | The estimators' `_prepare_data` and SExtractor's mix, from `background/core.py`, and NumPy's `nanmean`, `nanmedian` and `nanstd`, which they call |
 | [`crates/driver/library/photutils_catalog.byn`](crates/driver/library/photutils_catalog.byn) | `SourceCatalog` and its properties, from `segmentation/catalog.py` |
+| [`crates/driver/library/photutils_catcutout.byn`](crates/driver/library/photutils_catcutout.byn) | `SourceCatalog`'s cutouts and `make_cutouts`, from `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catflags.byn`](crates/driver/library/photutils_catflags.byn) | The catalog's quality flags and `decode_segmentation_flags`, from `segmentation/catalog.py` and `segmentation/utils.py` |
 | [`crates/driver/library/photutils_catkron.byn`](crates/driver/library/photutils_catkron.byn) | The Kron radii, apertures and fluxes, from `segmentation/catalog.py` and `segmentation/_batch_catalog.pyx` |
 | [`crates/driver/library/photutils_catlocal.byn`](crates/driver/library/photutils_catlocal.byn) | The local background annulus and its estimate, from `segmentation/_batch_catalog.pyx` |

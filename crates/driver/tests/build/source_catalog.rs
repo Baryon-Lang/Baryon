@@ -10,11 +10,12 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// `SourceCatalog` gives Photutils' properties to the last bit in 60 recorded catalogs of
-/// blended sources: masks, non-finite pixels, error and background images, convolved data,
-/// local backgrounds, every aperture mask method and Kron parameters; its Kron, circular and
-/// flux-radius photometry agree too. Quadratic centroids whose 3 x 3 box has a masked pixel,
-/// whose pseudo-inverse comes from a singular value decomposition, agree within 1e-12.
+/// `SourceCatalog` gives Photutils' properties to the last bit in 60 recorded catalogs of blended
+/// sources: masks, non-finite pixels, error and background images, convolved data, local
+/// backgrounds, every aperture mask method and Kron parameters; its Kron, circular and flux-radius
+/// photometry agree too, as do its cutouts and `make_cutouts`. Quadratic centroids whose 3 x 3 box
+/// has a masked pixel, whose pseudo-inverse comes from a singular value decomposition, agree within
+/// 1e-12.
 #[test]
 fn catalogs_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/catalog/catalog.byn");
@@ -45,6 +46,8 @@ fn bad_catalog_arguments_raise_their_errors() -> io::Result<()> {
          segmentation_image must have at least one nonzero label\n\
          radius must be > 0\n\
          fraction must be > 0 and <= 1\n\
+         array must have the same shape as data\n\
+         mode must be 'partial' or 'trim'\n\
          Flag value must be a nonnegative integer\n\
          ['edge_touch', 'kron_undefined']\n",
     )
@@ -59,4 +62,15 @@ fn the_reference_s_catalog_example_runs() -> io::Result<()> {
     let shown = page.split("```text\n").nth(1).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-catalog-page", program, shown)
+}
+
+/// The reference page's cutouts example runs and prints the output the page shows.
+#[test]
+fn the_reference_s_cutouts_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-catalog.md");
+    let block = page.split("```python\n").nth(2).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = page.split("```text\n").nth(2).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-catalog-cutouts-page", program, shown)
 }

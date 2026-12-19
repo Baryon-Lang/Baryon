@@ -27,7 +27,12 @@ convolved aperture_mask_method kron_params radius fraction other`, the second to
 quantity of `QUANTITIES`, its name and one value per source, a matrix quantity's entries one
 source after another in row order; and one line per result of `METHODS`:
 `circular_photometry(radius)`, `flux_radius(0.5)`, `flux_radius(fraction)` and
-`kron_photometry(other)`. Every float is written with `repr`, so it reads back to the
+`kron_photometry(other)`; then `cutout_mask`, the mask of the masked cutouts, as `0` or `1`,
+and one line per cutout of `CUTOUTS`, each source's after another in row order, None ones left
+out; then `make_cutouts_origin:settings`, each cutout's rows, columns and `xyorigin`, four NaNs
+for None, and `make_cutouts:settings`, the cutouts' pixels, with `settings`
+`rows,columns,mode,fill_value` drawn from a second generator so the earlier lines stay those
+of the first. Every float is written with `repr`, so it reads back to the
 same bits.
 """
 
@@ -56,6 +61,9 @@ QUANTITIES = [
     "y_centroid_win_err", "centroid_win_fallback", "x_centroid_quad", "y_centroid_quad",
     "x_centroid_quad_err", "y_centroid_quad_err", "centroid_quad_fallback",
 ]
+
+CUTOUTS = ["segment_cutout", "data_cutout", "conv_data_cutout", "error_cutout",
+           "background_cutout"]
 
 METHODS = ["circular_flux", "circular_flux_err", "flux_radius_half", "flux_radius",
            "kron_photometry_flux", "kron_photometry_flux_err"]
@@ -103,8 +111,8 @@ def box_mean(data):
     return total / 9.0
 
 
-def catalog_case(rng):
-    """One case's lines."""
+def catalog_case(rng, extra):
+    """One case's lines; `extra` draws the settings of `make_cutouts`."""
     while True:
         data, threshold = blend(rng)
         n_pixels = int(rng.integers(2, 6))
@@ -174,6 +182,33 @@ def catalog_case(rng):
                kron_flux, kron_flux_err]
     for name, found in zip(METHODS, results):
         lines.append(f"{name} {floats(value(found))}")
+    return lines + cutout_lines(catalog, extra)
+
+
+def cutout_lines(catalog, extra):
+    """The lines of `CUTOUTS`, each source's cutout after another in row order, then those of
+    `make_cutouts` with settings from `extra`."""
+    masks = [cutout.mask for cutout in catalog.data_cutout_masked]
+    lines = [f"cutout_mask {ints(np.concatenate([m.ravel() for m in masks]))}"]
+    for name in CUTOUTS:
+        cutouts = [c for c in getattr(catalog, name) if c is not None]
+        flat = np.concatenate([np.ravel(c) for c in cutouts]) if cutouts else []
+        lines.append(f"{name} {floats(flat)}".rstrip())
+    shape = (int(extra.integers(1, 12)), int(extra.integers(1, 12)))
+    mode = str(extra.choice(["partial", "trim"]))
+    fill = float(extra.choice([np.nan, 0.0, -1.5]))
+    cutouts = catalog.make_cutouts(shape, mode=mode, fill_value=fill)
+    origins = []
+    flat = []
+    for cutout in cutouts:
+        if cutout is None:
+            origins += [np.nan] * 4
+            continue
+        origins += [cutout.shape[0], cutout.shape[1], *cutout.xyorigin]
+        flat += list(np.ravel(cutout.data))
+    settings = f"{shape[0]},{shape[1]},{mode},{fill!r}"
+    lines.append(f"make_cutouts_origin:{settings} {floats(origins)}")
+    lines.append(f"make_cutouts:{settings} {floats(flat)}".rstrip())
     return lines
 
 
@@ -193,9 +228,10 @@ def main():
     assert photutils.__version__ == "3.1.1", photutils.__version__
     warnings.simplefilter("ignore")
     rng = np.random.default_rng(20261226)
+    extra = np.random.default_rng(20261227)
     lines = []
     for _ in range(60):
-        lines += catalog_case(rng)
+        lines += catalog_case(rng, extra)
     (HERE / "catalog.txt").write_text("\n".join(lines) + "\n")
 
 

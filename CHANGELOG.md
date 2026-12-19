@@ -46,6 +46,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   takes from GDAL, vertex for vertex
   ([segments and outlines](docs/reference/photutils-segmentation.md#segments-and-outlines),
   roadmap 4.7.16).
+- Added: `SourceCatalog`'s cutouts in `photutils.segmentation`: `segment_cutout`,
+  `data_cutout`, `conv_data_cutout`, `error_cutout` and `background_cutout`, each source's
+  bounding box of each image, `cutout_mask`, the mask of Photutils' masked cutouts, and
+  `make_cutouts`, a `CutoutImage` about each centroid, all as Photutils 3.1.1 gives them
+  ([cutouts](docs/reference/photutils-catalog.md#cutouts), roadmap 4.7.18).
 - Added: drawing segments in `photutils.segmentation`: `SegmentationImage.to_patches`,
   `get_patch`, `get_patches` and `plot_patches` give each label's outline as a `byplot` patch,
   vertex for vertex as Photutils draws it, and `cmap` and `make_cmap` give a table of random

@@ -101,6 +101,7 @@ one source. The names are Photutils':
 | Shape | `covariance`, `covariance_eigvals`, `covariance_xx`, `covariance_yy`, `covariance_xy`, `semimajor_axis`, `semiminor_axis`, `fwhm`, `orientation`, `eccentricity`, `elongation`, `ellipticity`, `ellipse_cxx`, `ellipse_cxy`, `ellipse_cyy`, `gini` |
 | Kron | `kron_radius_measured`, `kron_radius` |
 | Quality | `flags` |
+| Cutouts | `segment_cutout`, `data_cutout`, `conv_data_cutout`, `error_cutout`, `background_cutout`, `cutout_mask` |
 
 And these methods:
 
@@ -111,6 +112,7 @@ And these methods:
 | `flux_radius(fraction)` | The radius of the circle about each centroid that holds `fraction` of its Kron flux |
 | `to_table()` | A `DataFrame[CatalogRow]` of Photutils' default columns, one row per source |
 | `decode_flags()` | Each label's flag names |
+| `make_cutouts(shape)` | A `CutoutImage` about each centroid, or None |
 
 How each is measured:
 
@@ -133,6 +135,65 @@ How each is measured:
 - **Local background.** The sigma-clipped (3 sigma, 20 passes) SExtractor background estimate of
   the annulus, left at 0 where fewer than 10 pixels remain.
 
+### Cutouts
+
+Each source's bounding box can be cut from the images the catalog holds: `segment_cutout` from
+the segmentation image, `data_cutout`, `conv_data_cutout`, and `error_cutout` and
+`background_cutout`, which hold None for each source when that image was not given. Photutils'
+masked forms, `data_cutout_masked` and the rest, are each cutout with `cutout_mask`, which is
+True outside the source's segment, where `mask` is True and where the data is NaN or infinite.
+`make_cutouts(shape)` cuts a `CutoutImage` of `shape` about each source's centroid instead,
+from the data or another `array` of its shape: in `"partial"` mode, the default, it keeps the
+shape and puts `fill_value` off the image; in `"trim"` mode it is cut to the image. A source
+whose centroid is not finite, or whose pixels are all masked, gets None.
+
+```python
+from math import nan
+
+from photutils.segmentation import SegmentationImage, SourceCatalog
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((6, 8))
+    labels: Array[int, 2] = Array.zeros((6, 8), int)
+    for i in range(1, 4):
+        for j in range(1, 4):
+            image[i, j] = f64(10 - abs(i - 2) - abs(j - 2))
+            labels[i, j] = 1
+    for j in range(4, 7):
+        image[3, j] = 5.0
+        labels[3, j] = 2
+    image[2, 2] = nan
+    catalog = SourceCatalog(image, SegmentationImage(labels))
+    print(catalog.segment_cutout[1])
+    print(catalog.data_cutout[0])
+    print(catalog.cutout_mask[0])
+    for cutout in catalog.make_cutouts((3, 3), mode="partial", fill_value=-1.0):
+        if cutout is not None:
+            print(cutout.data, cutout.xyorigin)
+```
+
+It prints, as Photutils does:
+
+```text
+[[2 2 2]]
+[[ 8.  9.  8.]
+ [ 9. nan  9.]
+ [ 8.  9.  8.]]
+[[False False False]
+ [False  True False]
+ [False False False]]
+[[ 8.  9.  8.]
+ [ 9. nan  9.]
+ [ 8.  9.  8.]] [1 1]
+[[0. 0. 0.]
+ [5. 5. 5.]
+ [0. 0. 0.]] [4 2]
+```
+
+Each cutout is a copy, so changing it leaves the catalog as it was. The `make_cutouts` cutout
+`xyorigin` is the image pixel `(x, y)` of its first pixel.
+
 ### Cost
 
 Making a catalog passes over each source's bounding box about ten times; the Kron sums and the
@@ -150,7 +211,9 @@ source, and up to 16 passes over a Gaussian window per source.
 | `catalog.segment_flux_err` without `error` | NaN | Photutils gives None |
 | `catalog.sky_centroid`, `sky_bbox_*` and the other sky properties | Not built | They need a WCS (roadmap 4.7.6) |
 | `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`; None is NaN |
-| `catalog.data_ma` and the other masked arrays | Not built | See below |
+| `catalog.data_cutout_masked` and the other masked cutouts | `data_cutout` with `cutout_mask` | Baryon has no masked arrays; the mask is the same |
+| `catalog.data_cutout` and the other cutouts | The same | Always a list, even for one source; copies, not views |
+| `catalog.make_cutouts(shape)` | The same | Always a list |
 | Quadratic centroids with a masked pixel in the 3 x 3 box | Within 1e-12 | The pseudo-inverse comes from Baryon's singular value decomposition, not LAPACK's |
 | `decode_segmentation_flags(flags, return_bit_values=True)` | Not built | Names only |
 | Photutils' warnings | No warning | The values alone |
@@ -162,14 +225,14 @@ source, and up to 16 passes over a Gaussian window per source.
 sources on noise, detected with 2 to 5 pixels and deblended in half the cases, with masks, NaN
 and infinite pixels, error and background images, convolved data, local backgrounds of several
 widths, every aperture mask method and random Kron parameters. Every property of every source
-has Photutils' bits, as do `kron_photometry`, `circular_photometry` and `flux_radius`, and the
-flags, the deblending flags included: the test deblends the same images itself. They do because
-Baryon sums in Photutils' order: per-source sums as NumPy's `add.reduceat`, the perimeter's dot
-product as NumPy's two-lane `einsum`, and the quadratic fit with the very pseudo-inverse NumPy
-gives. On processors that fuse multiply-adds, such as Apple silicon, the perimeter and some fits
-can differ in the last bit. Quadratic centroids whose box has a masked pixel agree within 1e-12.
-Photutils' own error messages are checked too, and the page's example runs and prints what the
-page shows.
+has Photutils' bits, as do `kron_photometry`, `circular_photometry`, `flux_radius`, every cutout
+and `make_cutouts` in both modes, and the flags, the deblending flags included: the test
+deblends the same images itself. They do because Baryon sums in Photutils' order: per-source
+sums as NumPy's `add.reduceat`, the perimeter's dot product as NumPy's two-lane `einsum`, and
+the quadratic fit with the very pseudo-inverse NumPy gives. On processors that fuse
+multiply-adds, such as Apple silicon, the perimeter and some fits can differ in the last bit.
+Quadratic centroids whose box has a masked pixel agree within 1e-12. Photutils' own error
+messages are checked too, and the page's example runs and prints what the page shows.
 
 ## Not built yet
 
@@ -178,9 +241,8 @@ Row 4.7.18 of the [roadmap](../../ROADMAP.md) adds these:
 - `select_label`, `select_labels` and `catalog[i]`, a catalog of some of the sources.
 - The per-source aperture objects: `kron_aperture`, `make_circular_apertures`,
   `make_kron_apertures` and `local_background_aperture`.
-- The cutouts: `data_cutout`, `error_cutout`, `segment`, `make_cutouts` and the masked `_ma`
-  arrays.
-- `to_table(columns=...)` and extra properties.
+- `to_table(columns=...)` and extra properties, which need a table whose columns are named when
+  the program runs ([idea I.89](../../ROADMAP.md#ideas)).
 - `detection_catalog`, measuring one image at another catalog's positions and shapes.
 
 The sky properties need a WCS (row 4.7.6), and the fitted-PSF properties come with row 4.7.11.
