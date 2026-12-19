@@ -51,21 +51,21 @@ Baryon and in what order the rows are built.
 | `PixelPositions` | Not provided | A descriptor that checks positions: each aperture checks them in `__init__`, with Photutils' messages |
 | `PolygonAperture` | Mapped | [`PolygonAperture`](photutils-aperture.md) |
 | `PositiveScalar` | Not provided | A descriptor that checks a size: each aperture checks its sizes in `__init__`, with Photutils' messages |
-| `PositiveScalarAngle` | Not provided | A descriptor for sky apertures' angular sizes, which come with row 4.7.6 |
+| `PositiveScalarAngle` | Not provided | A descriptor that checks an angular size: each sky aperture checks its sizes in `__init__`, with Photutils' messages |
 | `RectangularAnnulus` | Mapped | [`RectangularAnnulus`](photutils-aperture.md) |
 | `RectangularAperture` | Mapped | [`RectangularAperture`](photutils-aperture.md) |
 | `RectangularMaskMixin` | Not provided | A mixin giving `to_mask`: each rectangular aperture has its own `to_mask` |
 | `ScalarAngle` | Not provided | A descriptor that checks `theta`: an angle is a number of radians, taken as given |
 | `ScalarAngleOrValue` | Not provided | A descriptor that checks `theta`, as for `ScalarAngle` |
-| `SkyAperture` | Not yet built | 4.7.6 |
-| `SkyCircularAnnulus` | Not yet built | 4.7.6 |
-| `SkyCircularAperture` | Not yet built | 4.7.6 |
-| `SkyCoordPositions` | Not yet built | 4.7.6 |
-| `SkyEllipticalAnnulus` | Not yet built | 4.7.6 |
-| `SkyEllipticalAperture` | Not yet built | 4.7.6 |
+| `SkyAperture` | Not provided | An abstract base class, as for `Aperture` |
+| `SkyCircularAnnulus` | Mapped | [`SkyCircularAnnulus`](photutils-aperture.md#sky-apertures) |
+| `SkyCircularAperture` | Mapped | [`SkyCircularAperture`](photutils-aperture.md#sky-apertures) |
+| `SkyCoordPositions` | Not provided | A descriptor that checks positions: a sky aperture takes one `SkyCoord` or a list of them |
+| `SkyEllipticalAnnulus` | Mapped | [`SkyEllipticalAnnulus`](photutils-aperture.md#sky-apertures) |
+| `SkyEllipticalAperture` | Mapped | [`SkyEllipticalAperture`](photutils-aperture.md#sky-apertures) |
 | `SkyPolygonAperture` | Not yet built | 4.7.6 |
-| `SkyRectangularAnnulus` | Not yet built | 4.7.6 |
-| `SkyRectangularAperture` | Not yet built | 4.7.6 |
+| `SkyRectangularAnnulus` | Mapped | [`SkyRectangularAnnulus`](photutils-aperture.md#sky-apertures) |
+| `SkyRectangularAperture` | Mapped | [`SkyRectangularAperture`](photutils-aperture.md#sky-apertures) |
 | `aperture_photometry` | Mapped | [`aperture_photometry`](photutils-aperture.md), every shape but the polygon so far, which is 4.7.4 |
 | `aperture_to_region` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |
 | `decode_aperture_flags` | Mapped | [`decode_aperture_flags`](photutils-aperture.md) |
