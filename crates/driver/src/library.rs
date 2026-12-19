@@ -372,6 +372,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "photutils_shepard",
     "photutils_skyapertures",
     "photutils_skyplaced",
+    "photutils_skypolygon",
     "photutils_skystats",
     "photutils_skywcs",
     "photutils_starfinder",

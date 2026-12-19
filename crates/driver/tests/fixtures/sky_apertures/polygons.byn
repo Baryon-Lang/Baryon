@@ -1,0 +1,130 @@
+"""`photutils.aperture`'s sky polygons against the 20 systems Photutils 3.1.1 measured in
+`polygons.txt` (see `polygons.py`): `SkyPolygonAperture`'s stored offsets, perimeter and
+corners on the sky, its `to_pixel` and photometry with `wcs=`, and `PolygonAperture.to_sky`,
+each within the bounds below. Prints what is out of bounds, then `done`.
+
+Positions on the sky within 1e-11 degrees and pixels within 1e-8, as `apertures.byn`;
+offsets within 1e-9 arcseconds and sums within 1e-8 of themselves. Seen on Linux: 1e-13
+degrees, 4e-10 pixels, 2e-10 arcseconds and 2e-11 of the sums."""
+
+import fits
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from photutils.aperture import PolygonAperture, SkyPolygonAperture, aperture_photometry
+
+
+class Worst(Struct):
+    """The largest difference of each kind so far."""
+
+    degrees: f64  # positions on the sky, degrees
+    pixels: f64  # positions and offsets in pixels
+    offsets: f64  # offsets and perimeters on the sky, arcseconds
+    sums: f64  # sums, relative
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    parts = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        out[k] = float(parts[k])
+    return out
+
+
+def _lon_lat(c: SkyCoord) -> tuple[f64, f64]:
+    """The position's longitude and latitude in its own frame, degrees."""
+    if c.frame_name == "galactic":
+        return (c.l.degree, c.b.degree)
+    return (c.ra.degree, c.dec.degree)
+
+
+def _sky(worst: InOut[Worst], positions: list[SkyCoord], want: Array[f64, 1]) -> None:
+    """Folds positions on the sky, `want` from its start, into `worst`."""
+    for k in range(len(positions)):
+        lon, lat = _lon_lat(positions[k])
+        turn = abs(lon - want[2 * k]) % 360.0
+        worst.degrees = max(worst.degrees, min(turn, 360.0 - turn), abs(lat - want[2 * k + 1]))
+
+
+def _table(got: Array[f64, 2], want: Array[f64, 1], first: int) -> f64:
+    """The largest difference of `got` from `want[first:]`, in C order."""
+    largest = 0.0
+    for i in range(got.shape[0]):
+        for j in range(got.shape[1]):
+            largest = max(largest, abs(got[i, j] - want[first + got.shape[1] * i + j]))
+    return largest
+
+
+def _places(w: WCS, numbers: Array[f64, 1]) -> Raises[list[SkyCoord], ValueError]:
+    """The two sky positions, in the system's frame."""
+    frame = w.pixel_to_world(0.0, 0.0).frame_name
+    places: list[SkyCoord] = []
+    for k in range(2):
+        lon = numbers[2 * k] * u.deg
+        lat = numbers[2 * k + 1] * u.deg
+        if frame == "fk5":
+            places.append(SkyCoord(lon=lon, lat=lat, frame=frame, equinox="J2000"))
+        else:
+            places.append(SkyCoord(lon=lon, lat=lat, frame=frame))
+    return places
+
+
+def _rows(numbers: Array[f64, 1], first: int, count: int) -> Array[f64, 2]:
+    """`count` rows of two from `numbers[first:]`."""
+    rows: Array[f64, 2] = Array.zeros((count, 2))
+    for k in range(count):
+        rows[k, 0] = numbers[first + 2 * k]
+        rows[k, 1] = numbers[first + 2 * k + 1]
+    return rows
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    lines = open("polygons.txt").read().split("\n")
+    data: Array[f64, 2] = Array.zeros((1000, 1000))
+    for row in range(1000):
+        for column in range(1000):
+            data[row, column] = f64((37 * column + 11 * row) % 101)
+    worst = Worst(degrees=0.0, pixels=0.0, offsets=0.0, sums=0.0)
+    for number in range(20):
+        w = WCS(fits.getheader("systems.fits", number))
+        first = 7 * number
+        given = _floats(lines[first])
+        corners = (len(given) - 4) // 2
+        sky = SkyPolygonAperture(_places(w, given), _rows(given, 4, corners) * u.arcsec)
+        stored = _floats(lines[first + 1])
+        worst.offsets = max(worst.offsets, _table(sky.vertex_offsets, stored, 0))
+        worst.offsets = max(worst.offsets, abs(sky.perimeter.value - stored[2 * corners]))
+        about = sky.vertices()
+        on_sky = _floats(lines[first + 2])
+        _sky(worst, about[0], on_sky)
+        rest: Array[f64, 1] = Array.zeros(2 * corners)
+        for k in range(2 * corners):
+            rest[k] = on_sky[2 * corners + k]
+        _sky(worst, about[1], rest)
+        pixels = sky.to_pixel(w)
+        want = _floats(lines[first + 3])
+        worst.pixels = max(worst.pixels, _table(pixels.positions, want, 0))
+        worst.pixels = max(worst.pixels, _table(pixels.vertex_offsets, want, 4))
+        table = aperture_photometry(data, sky, wcs=w)
+        sums = table.aperture_sum
+        want_sums = _floats(lines[first + 4])
+        for k in range(2):
+            worst.sums = max(worst.sums, abs(sums[k] / want_sums[k] - 1.0))
+        pixel = _floats(lines[first + 5])
+        shape = (len(pixel) - 4) // 2
+        polygon = PolygonAperture(_rows(pixel, 0, 2), _rows(pixel, 4, shape))
+        back = polygon.to_sky(w)
+        want_back = _floats(lines[first + 6])
+        _sky(worst, back.positions, want_back)
+        worst.offsets = max(worst.offsets, _table(back.vertex_offsets, want_back, 4))
+    if worst.degrees > 1e-11:
+        print(f"sky positions differ by {worst.degrees} degrees")
+    if worst.pixels > 1e-8:
+        print(f"pixels differ by {worst.pixels}")
+    if worst.offsets > 1e-9:
+        print(f"sky offsets differ by {worst.offsets} arcseconds")
+    if worst.sums > 1e-8:
+        print(f"sums differ by {worst.sums} of themselves")
+    print("done")

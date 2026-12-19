@@ -63,7 +63,7 @@ Baryon and in what order the rows are built.
 | `SkyCoordPositions` | Not provided | A descriptor that checks positions: a sky aperture takes one `SkyCoord` or a list of them |
 | `SkyEllipticalAnnulus` | Mapped | [`SkyEllipticalAnnulus`](photutils-aperture.md#sky-apertures) |
 | `SkyEllipticalAperture` | Mapped | [`SkyEllipticalAperture`](photutils-aperture.md#sky-apertures) |
-| `SkyPolygonAperture` | Not yet built | 4.7.6 |
+| `SkyPolygonAperture` | Mapped | [Sky apertures](photutils-aperture.md#sky-apertures); offsets in arcseconds, `vertices()` a method; `from_vertices`, `from_regular_polygon` and the regular-polygon properties wait for class methods |
 | `SkyRectangularAnnulus` | Mapped | [`SkyRectangularAnnulus`](photutils-aperture.md#sky-apertures) |
 | `SkyRectangularAperture` | Mapped | [`SkyRectangularAperture`](photutils-aperture.md#sky-apertures) |
 | `aperture_photometry` | Mapped | [`aperture_photometry`](photutils-aperture.md), every shape but the polygon so far, which is 4.7.4 |

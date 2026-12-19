@@ -277,6 +277,18 @@ to the left. A sky size that is not above zero, or an outer size not above its i
 raises Photutils' `ValueError`; so does a position the system cannot place, such as one on the
 far side of a `SIN` projection, and a pixel outside the projection.
 
+`SkyPolygonAperture(positions, vertex_offsets)` is a polygon of one shape at each position on
+the sky, its corners `vertex_offsets` an `n` by 2 array of angles, `Array([[d_lon, d_lat],
+...]) * u.arcsec`, each a spherical offset from the position: east along the great circle
+through it, then north. The corners are held in arcseconds, anticlockwise, and checked as
+`PolygonAperture` checks its corners. `n_vertices`, `perimeter` (arcseconds, in the offset
+plane) and `vertices()`, the corners on the sky about each position, describe it. A polygon
+goes to pixels corner by corner, not through the Jacobian: `to_pixel` carries the corners
+about the first position through the system and takes their pixel offsets from that
+position's pixel as the shape at every position; `PolygonAperture.to_sky` does the reverse.
+`aperture_photometry`, `AperturePhotometry` and `ApertureStats` take it with `wcs=` as they take
+the other sky apertures.
+
 ## `aperture_photometry`
 
 `aperture_photometry(data, apertures, error=None, mask=None, method="exact", subpixels=5,
@@ -435,7 +447,10 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `to_pixel(wcs, as_ellipse=True)`, `to_sky(wcs, as_ellipse=True)` | Not yet built | A circle becomes its image ellipse; row 4.7.6 |
 | `aperture_photometry(data, sky_aperture, wcs=w)`, `AperturePhotometry(data, sky_aperture, wcs=w)` | The same | `wcs` is needed with a sky aperture: leaving it out is a compile error, where Photutils raises `ValueError` |
 | `aperture_photometry(data, aperture, wcs=w)` with a pixel aperture; `table["sky_center"]`, `phot.sky_center` | `table.sky_center`, `phot.sky_center` | A `list[SkyCoord]`, or `None` without `wcs` or a sky aperture |
-| `SkyPolygonAperture`, `NDData` input, `Quantity` data | Not yet built | `SkyPolygonAperture` is row 4.7.6 |
+| `SkyPolygonAperture(positions, offsets)` | The same, `offsets` an `Array` times an angle unit | Offsets held in arcseconds |
+| `sky_polygon.vertices` | `sky_polygon.vertices()`, a list of corners per position | A method, as it can raise; always one list per position |
+| `SkyPolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties | Not yet built | Baryon has no class methods yet, as for `PolygonAperture` |
+| `NDData` input, `Quantity` data | Not yet built | None |
 | `aperture.to_mask()` for one position | `aperture.to_mask().pop()` | Baryon always gives a list, one mask per position |
 | `aperture.bbox` for one position | `aperture.bbox[0]` | A list, as for masks |
 | `BoundingBox.from_float(xmin, xmax, ymin, ymax)` | Not yet built | Baryon has no class methods yet |
@@ -537,11 +552,15 @@ differences ten thousand times; angles of near-round shapes magnify them most. T
 check Photutils' eleven sky aperture error messages. With `wcs=`, `aperture_photometry`,
 `AperturePhotometry` and `ApertureStats` measure an image through sky apertures in 20 of the
 systems within 1e-8 of each sum, flux and area (seen 3e-10), with the sky centres and centroids
-within 1e-11 degrees.
+within 1e-11 degrees. `SkyPolygonAperture` in 20 systems, pentagons and notched squares with
+corners in either order, keeps Photutils' offsets and perimeter within 1e-9 arcseconds (seen
+2e-10), its corners on the sky within 1e-11 degrees, its pixels within 1e-8 (seen 4e-10) and
+its sums within 1e-8; `PolygonAperture.to_sky` agrees as closely.
 
 ## Not built yet
 
 - `PolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties.
 - `BoundingBox.from_float`.
 - `AperturePhotometry`'s `to_table`, a list of apertures and threads.
-- `as_ellipse=True` in `to_pixel` and `to_sky`, and `SkyPolygonAperture` (row 4.7.6).
+- `as_ellipse=True` in `to_pixel` and `to_sky` (row 4.7.6).
+- `SkyPolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties.

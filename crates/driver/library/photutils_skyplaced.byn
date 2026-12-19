@@ -1,5 +1,5 @@
 """Sky apertures placed in an image for measuring (roadmap 4.7.6): `placed` carries any of the
-six sky apertures to pixels through a world coordinate system and hands back what the
+seven sky apertures to pixels through a world coordinate system and hands back what the
 photometry and statistics drivers measure, its pixel positions and shape, with the sky
 positions it came from. Internal to `photutils.aperture`.
 
@@ -15,6 +15,13 @@ from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
 from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
 from photutils_skyapertures import SkyRectangularAnnulus, SkyRectangularAperture
 from photutils_skyapertures import sky_positions
+from photutils_skypolygon import SkyPolygonAperture
+
+
+SkyAperture = (
+    SkyCircularAperture | SkyCircularAnnulus | SkyEllipticalAperture | SkyEllipticalAnnulus
+    | SkyRectangularAperture | SkyRectangularAnnulus | SkyPolygonAperture
+)  # any of the seven sky apertures, as Photutils' `SkyAperture` base class covers them
 
 
 class Placed(Struct):
@@ -26,9 +33,7 @@ class Placed(Struct):
 
 
 def placed(
-    apertures: SkyCircularAperture | SkyCircularAnnulus | SkyEllipticalAperture
-    | SkyEllipticalAnnulus | SkyRectangularAperture | SkyRectangularAnnulus,
-    wcs: WCS,
+    apertures: SkyAperture, wcs: WCS,
 ) -> Raises[Placed, ValueError]:
     """`apertures` carried to `wcs`'s pixels by its `to_pixel`, with its sky positions."""
     match apertures:
@@ -67,6 +72,12 @@ def placed(
             return Placed(
                 frame_pixels.positions.copy(), frame_pixels._shape(),
                 frame.positions.copy(),
+            )
+        case SkyPolygonAperture() as polygon:
+            polygon_pixels = polygon.to_pixel(wcs)
+            return Placed(
+                polygon_pixels.positions.copy(), polygon_pixels._shape(),
+                polygon.positions.copy(),
             )
 
 

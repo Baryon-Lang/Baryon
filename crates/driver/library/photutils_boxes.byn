@@ -16,6 +16,7 @@ from photutils_photometry import Shape, polygon_shape, rectangle_shape
 from photutils_plot import plot_shapes
 from photutils_skyapertures import SkyRectangularAnnulus, SkyRectangularAperture
 from photutils_skyapertures import rectangle_to_sky, rectangular_annulus_to_sky
+from photutils_skypolygon import SkyPolygonAperture, polygon_to_sky
 from photutils_polygon import Polygon, numpy_sum, signed_area, simple_polygon
 from photutils_shapes import checked_positions, inner_size, one_position, outer_size
 from photutils_shapes import finite_theta, positive_size
@@ -234,6 +235,11 @@ class PolygonAperture(Struct):
         """Draws each aperture's outline on `ax`, shifted by `-origin`, as Photutils' `plot`:
         unfilled, black and 1 point wide unless `color`, `lw` and `fill` say otherwise."""
         plot_shapes(ax, self.positions, self._shape(), origin, color, lw, fill)
+
+    def to_sky(self, wcs: WCS) -> Raises[SkyPolygonAperture, ValueError]:
+        """The polygons on the sky through `wcs`, a `SkyPolygonAperture`: the corners about
+        the first position go through the system one by one, as Photutils' `to_sky`."""
+        return polygon_to_sky(self.positions, self.vertex_offsets, wcs)
 
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""

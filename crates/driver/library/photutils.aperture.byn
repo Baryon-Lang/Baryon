@@ -38,7 +38,8 @@ from photutils_skyapertures import SkyEllipticalAnnulus as SkyEllipticalAnnulus
 from photutils_skyapertures import SkyEllipticalAperture as SkyEllipticalAperture
 from photutils_skyapertures import SkyRectangularAnnulus as SkyRectangularAnnulus
 from photutils_skyapertures import SkyRectangularAperture as SkyRectangularAperture
-from photutils_skyplaced import placed, sky_centres
+from photutils_skypolygon import SkyPolygonAperture as SkyPolygonAperture
+from photutils_skyplaced import SkyAperture, placed, sky_centres
 
 
 class PhotometryTable(Struct):
@@ -149,8 +150,7 @@ def aperture_photometry(
 
 def aperture_photometry(
     data: Array[f64, 2],
-    apertures: SkyCircularAperture | SkyCircularAnnulus | SkyEllipticalAperture
-    | SkyEllipticalAnnulus | SkyRectangularAperture | SkyRectangularAnnulus,
+    apertures: SkyAperture,
     error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
     method: str = "exact", subpixels: int = 5, *, wcs: WCS,
 ) -> Raises[PhotometryTable, ValueError]:

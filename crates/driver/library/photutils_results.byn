@@ -21,10 +21,7 @@ from photutils_boxes import PolygonAperture, RectangularAnnulus, RectangularAper
 from photutils_shapes import (
     CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture,
 )
-from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
-from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
-from photutils_skyapertures import SkyRectangularAnnulus, SkyRectangularAperture
-from photutils_skyplaced import placed, sky_centres
+from photutils_skyplaced import SkyAperture, placed, sky_centres
 
 class Measured(Struct):
     """What `AperturePhotometry` measured, one entry per position."""
@@ -186,8 +183,7 @@ class AperturePhotometry(Struct):
 
     def __init__(
         self, data: Array[f64, 2],
-        apertures: SkyCircularAperture | SkyCircularAnnulus | SkyEllipticalAperture
-        | SkyEllipticalAnnulus | SkyRectangularAperture | SkyRectangularAnnulus,
+        apertures: SkyAperture,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         method: str = "exact", subpixels: int = 5,
         segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
