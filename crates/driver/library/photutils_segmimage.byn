@@ -15,6 +15,10 @@ from photutils_labels import (
     LabelStats, index_of, label_stats, labels_where, list_text, relabelled,
 )
 from photutils_masks import BoundingBox
+from photutils_segmrecord import (
+    DeblendRecord, copied_record, deblended_labels, empty_record, label_flags, label_to_parent,
+    parent_to_labels, record_info, remapped,
+)
 
 
 def _checked(data: Array[int, 2]) -> Raises[LabelStats, ValueError]:
@@ -117,18 +121,30 @@ class SegmentationImage(Struct):
 
     _data: Array[int, 2]  # the labels of every pixel, 0 for the background
     _stats: LabelStats  # the sorted labels, their areas and bounds
+    _record: DeblendRecord  # what deblending did, empty for any other image
 
     def __init__(self, data: Array[int, 2]) -> Raises[None, ValueError]:
         """The segmentation image `data`, which is copied. Raises Photutils' `ValueError` when a
         label is negative."""
         self._stats = _checked(data)
         self._data = data.copy()
+        self._record = empty_record()
 
     def __init__(self, data: Owned[Array[int, 2]], stats: Owned[LabelStats]) -> None:
         """The segmentation image `data` with its measurements `stats`, already checked: how
-        `copy` and the detection functions make one without measuring again."""
+        the detection functions make one without measuring again."""
         self._stats = stats
         self._data = data
+        self._record = empty_record()
+
+    def __init__(
+        self, data: Owned[Array[int, 2]], stats: Owned[LabelStats], record: Owned[DeblendRecord],
+    ) -> None:
+        """The segmentation image `data` with its measurements `stats` and the deblending
+        `record`: how `copy` and `deblend_sources` make one."""
+        self._stats = stats
+        self._data = data
+        self._record = record
 
     @property
     def data(self) -> Array[int, 2]:
@@ -157,6 +173,34 @@ class SegmentationImage(Struct):
         if n == 0:
             return 0
         return self._stats.labels[n - 1]
+
+    @property
+    def deblended_labels(self) -> Array[int, 1]:
+        """The labels sources were split into, each once, in increasing order."""
+        return deblended_labels(self._record)
+
+    @property
+    def deblended_label_to_parent(self) -> dict[int, int]:
+        """The input label each deblended label was split from."""
+        return label_to_parent(self._record)
+
+    @property
+    def parent_to_deblended_labels(self) -> dict[int, Array[int, 1]]:
+        """The deblended labels of each input label that was split, in deblending order."""
+        return parent_to_labels(self._record)
+
+    @property
+    def flags(self) -> Array[int, 1]:
+        """Each label's deblending flag bits, in the order of `labels`, which
+        `decode_segmentation_flags` names; all 0 for an image not made by deblending."""
+        return label_flags(self._record, self._stats.labels)
+
+    @property
+    def info(self) -> dict[str, Array[int, 1]]:
+        """The input labels whose deblending fell back to another mode, under
+        `"non_positive_min_labels"` and `"too_many_markers_labels"`, each only when there are
+        some."""
+        return record_info(self._record)
 
     @property
     def areas(self) -> Array[int, 1]:
@@ -231,6 +275,7 @@ class SegmentationImage(Struct):
                 labels=self._stats.labels.copy(), areas=self._stats.areas.copy(),
                 bounds=self._stats.bounds.copy(),
             ),
+            copied_record(self._record),
         )
 
     def check_label(self, label: int) -> Raises[None, ValueError]:
@@ -270,8 +315,11 @@ class SegmentationImage(Struct):
             found[k] = self._stats.areas[index_of(self._stats.labels, labels[k])]
         return found
 
-    def _set(self: InOut[Self], data: Owned[Array[int, 2]]) -> None:
-        """Replaces the labels by `data` and measures them again."""
+    def _renumber(self: InOut[Self], numbers: Array[int, 1]) -> None:
+        """Gives each label the matching one of `numbers`, 0 for background, measures the
+        labels again and renumbers the deblending record to match."""
+        self._record = remapped(self._record, self._stats.labels, numbers)
+        data = relabelled(self._data, self._stats.labels, numbers)
         self._stats = label_stats(data)
         self._data = data
 
@@ -289,7 +337,7 @@ class SegmentationImage(Struct):
         numbers: Array[int, 1] = Array.zeros(n, dtype=int)
         for k in range(n):
             numbers[k] = start_label + k
-        self._set(relabelled(self._data, self._stats.labels, numbers))
+        self._renumber(numbers)
 
     def reassign_labels(
         self: InOut[Self], labels: list[int], new_label: int, relabel: bool = False,
@@ -330,7 +378,7 @@ class SegmentationImage(Struct):
                         else:
                             high = middle
                     numbers[k] = low + 1
-        self._set(relabelled(self._data, self._stats.labels, numbers))
+        self._renumber(numbers)
 
     def reassign_label(
         self: InOut[Self], label: int, new_label: int, relabel: bool = False,

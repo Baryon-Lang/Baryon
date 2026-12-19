@@ -1,10 +1,10 @@
 """`SourceCatalog` against the 60 catalogs Photutils 3.1.1 recorded in `catalog.txt` (see
-`record.py`): every quantity of every source to the last bit, NaN meeting NaN. Prints `done`,
-or each quantity that differs."""
+`record.py`): every quantity of every source to the last bit, NaN meeting NaN, the flags of
+deblended sources included. Prints `done`, or each quantity that differs."""
 
 from math import isnan
 
-from photutils.segmentation import SegmentationImage, SourceCatalog
+from photutils.segmentation import SegmentationImage, SourceCatalog, deblend_sources
 
 
 def _image(text: str, rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
@@ -26,37 +26,68 @@ def _ramp(rows: int, columns: int, base: f64, row: f64, column: f64) -> Array[f6
     return image
 
 
+def _labels(text: str, rows: int, columns: int) -> Raises[Array[int, 2], ValueError]:
+    """An image of `rows` by `columns` labels from one line."""
+    labels = text.split(" ")
+    segm: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    for i in range(rows):
+        for j in range(columns):
+            segm[i, j] = int(labels[i * columns + j])
+    return segm
+
+
+def _segmentation(
+    data: Array[f64, 2], labels: Array[int, 2], text: str,
+) -> Raises[SegmentationImage, ValueError]:
+    """The segmentation image of a case: `labels`, or for a deblended case, `text` being
+    `n_pixels | labels | pixels`, the labels `detect_sources` found deblended on `data` with
+    each changed pixel given back its value. Raises `ValueError` when that differs from
+    `labels`."""
+    if text == "None":
+        return SegmentationImage(labels)
+    parts = text.split(" | ")
+    image = data.copy()
+    if len(parts) > 2:
+        for pixel in parts[2].split(" "):
+            fields = pixel.split(",")
+            image[int(fields[0]), int(fields[1])] = float(fields[2])
+    detected = _labels(parts[1], labels.shape[0], labels.shape[1])
+    found = deblend_sources(image, SegmentationImage(detected), int(parts[0]))
+    same = found.data == labels
+    for i in range(labels.shape[0]):
+        for j in range(labels.shape[1]):
+            if not same[i, j]:
+                raise ValueError("the deblended labels differ from the recorded ones")
+    return found
+
+
 def _catalog(lines: list[str], at: int) -> Raises[SourceCatalog, ValueError]:
     """The catalog of the case whose lines start at `at`."""
     header = lines[at].split(" ")
     rows = int(header[1])
     columns = int(header[2])
     data = _image(lines[at + 1], rows, columns)
-    labels = lines[at + 2].split(" ")
-    segm: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
-    for i in range(rows):
-        for j in range(columns):
-            segm[i, j] = int(labels[i * columns + j])
+    segm = _segmentation(data, _labels(lines[at + 2], rows, columns), lines[at + 3])
     mask: Array[bool, 2] | None = None
-    if lines[at + 3] != "None":
-        bits = lines[at + 3].split(" ")
+    if lines[at + 4] != "None":
+        bits = lines[at + 4].split(" ")
         marked: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
         for i in range(rows):
             for j in range(columns):
                 marked[i, j] = bits[i * columns + j] == "1"
         mask = marked
-    settings = lines[at + 4].split(" ")
+    settings = lines[at + 5].split(" ")
     error: Array[f64, 2] | None = None
     if settings[1] == "1":
-        error = _image(lines[at + 6], rows, columns)
+        error = _image(lines[at + 7], rows, columns)
     background: Array[f64, 2] | None = None
     if settings[2] == "1":
         background = _ramp(rows, columns, 0.5, 0.01, -0.003)
     convolved: Array[f64, 2] | None = None
     if settings[3] == "1":
-        convolved = _image(lines[at + 5], rows, columns)
+        convolved = _image(lines[at + 6], rows, columns)
     return SourceCatalog(
-        data, SegmentationImage(segm), convolved_data=convolved, error=error, mask=mask,
+        data, segm, convolved_data=convolved, error=error, mask=mask,
         background=background, local_bkg_width=int(settings[0]),
         aperture_mask_method=settings[4], kron_params=_floats(settings[5]),
     )
@@ -261,9 +292,9 @@ def main() -> Raises[None, OSError | ValueError]:
     at = 0
     while at < len(lines):
         catalog = _catalog(lines, at)
-        results = _results(catalog, lines[at + 4].split(" "))
+        results = _results(catalog, lines[at + 5].split(" "))
         cases += 1
-        at += 7
+        at += 8
         method = 0
         partial: list[str] = []
         while at < len(lines) and not lines[at].startswith("catalog "):

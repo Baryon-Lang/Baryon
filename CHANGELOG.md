@@ -33,6 +33,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
   AstroPy 8.0.3 to the last bit (roadmap 4.2.2.3).
 - Added: a property of an embedded struct is read through the outer struct, `outer.double` for
   `outer.inner.double`, as its fields and methods are (roadmap 1.7.37, card 202).
+- Added: the deblending record of `photutils.segmentation`: the image `deblend_sources` returns
+  now carries Photutils' `deblended_labels`, `parent_to_deblended_labels`,
+  `deblended_label_to_parent`, `flags` and `info`, kept up to date through later edits, and
+  `SourceCatalog` sets the `deblended` and deblending-fallback flags from it, matching Photutils
+  3.1.1 exactly ([the deblending record](docs/reference/photutils-segmentation.md#the-deblending-record),
+  roadmap 4.7.16).
 - Added: `ApertureStats` in `photutils.aperture`, Photutils' statistics of the pixels in each
   aperture of every shape: the sum, its error and area, the minimum, maximum, mean, median,
   mode, standard deviation, `mad_std`, biweight and Gini statistics, the centroid, the image

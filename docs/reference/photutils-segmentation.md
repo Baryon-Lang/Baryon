@@ -124,6 +124,51 @@ without the warning: the exponential mode on a source with a value of 0 or below
 hyperbolic sine, and a source cut into more than 200 markers by the exponential or hyperbolic-sine
 mode is cut again linearly.
 
+### The deblending record
+
+The result remembers what deblending did, as Photutils' does:
+
+| Member | What it is |
+| --- | --- |
+| `deblended_labels` | The labels sources were split into, each once, in increasing order; empty when nothing split |
+| `parent_to_deblended_labels` | A `dict` from each input label that split to an array of its labels, in the order the sources were deblended |
+| `deblended_label_to_parent` | A `dict` from each deblended label to the input label it came from |
+| `flags` | Each label's flag bits, in the order of `labels`: 32 on every deblended label, 64 where the exponential mode fell back to the hyperbolic sine and 128 where too many markers made it cut again linearly, on the source's deblended labels or, when it stayed whole, on its own label. `decode_segmentation_flags` names them |
+| `info` | A `dict` holding, only when there are some, the input labels of each fallback, under `"non_positive_min_labels"` and `"too_many_markers_labels"` |
+
+The parents and the fallback labels are labels of the input image; the deblended labels and the
+flags follow the result's own labels. Renumbering, merging, keeping or removing labels later
+updates the record the way Photutils does: a deblended label that is removed leaves it, two
+merged into one are listed once and their flags combine, and a parent with no label left is
+dropped. A `SegmentationImage` made any other way has an empty record and flags of 0, and so
+does `deblend_sources` with a `contrast` of 1, which splits nothing. `SourceCatalog` adds each
+source's flags from the record to its own, so a catalog of a deblended image flags the sources
+that were split.
+
+```python
+from photutils.segmentation import deblend_sources, detect_sources
+
+
+def main() -> Raises[None, ValueError]:
+    data: Array[f64, 2] = Array.zeros((9, 12))
+    for i in range(9):
+        for j in range(12):
+            data[i, j] = 1.0 / (1.0 + (i - 4) ** 2 + (j - 3) ** 2)
+            data[i, j] += 0.8 / (1.0 + (i - 4) ** 2 + (j - 8) ** 2)
+    found = detect_sources(data, 0.1, 3)
+    if found is not None:
+        segm = deblend_sources(data, found, 3)
+        print(segm.labels, segm.deblended_labels, segm.flags)
+        print(segm.parent_to_deblended_labels)
+```
+
+The two stars become labels 1 and 2, both split from label 1 of the detection:
+
+```text
+[1 2] [1 2] [32 32]
+{1: [1 2]}
+```
+
 ### Detecting and deblending in one call
 
 | Name | What it gives |
@@ -244,7 +289,8 @@ it drops.
 | `make_2dgaussian_kernel(3.0, 5, mode="integrate")` | Not taken | `AstroPy`'s integrating mode is not built yet; `"oversample"` with a large `oversampling` comes close |
 | `SourceFinder(5, n_threads=4)` | `SourceFinder(5)` | One thread |
 | `deblend_sources(data, segm, 5, n_threads=4)` | `deblend_sources(data, segm, 5)` | One thread; `n_threads` is not taken, and the result does not depend on it |
-| `deblend_sources(...).info`, `.deblended_labels`, `.parent_to_deblended_labels`, `.flags` | Not built yet | The result holds the labels alone |
+| `segm.parent_to_deblended_labels[1]` | The same | The values are integer arrays of Baryon's `int` |
+| `segm.info["non_positive_min_labels"]` | The same | `info` holds the fallback labels alone, as `dict[str, Array[int, 1]]` |
 | `segm.data = new_labels` | `SegmentationImage(new_labels)` | The labels are read-only; make a new image |
 | `segm.slices` | A list of `ObjectSlice` | Photutils gives pairs of Python slices |
 | `segm[0]`, `segm.segments`, `segm.polygons`, `segm.to_patches()`, `segm.to_regions()`, `segm.cmap`, `segm.imshow()` | Not built yet | See below |
@@ -268,18 +314,18 @@ every source mask is Photutils'. A second test checks `deblend_sources` against 
 recorded cases: blended stars, 8 to 40 pixels a side, on skies above and below 0, some with NaN
 pixels, deblended at 1 to 40 levels in every mode with either contrast method and contrasts from
 0 to 1, for every label or some, relabelled or not, and two images of noise that fall back to the
-linear mode; every result is Photutils', label for label. A third test checks 20 kernels of
+linear mode; every result is Photutils', label for label, and so is its deblending record, its
+deblended labels, both maps, its flags and its `info`, as made and again after two of its labels
+are merged. A third test checks 20 kernels of
 `make_2dgaussian_kernel` in every mode, each to the last bit, and 20 calls of `SourceFinder` on
 blended stars with and without deblending, masks and either connectivity, each Photutils' label
 for label. A fourth test checks `AperturePhotometry`'s segmentation masking against 80
 recorded calls, sixteen of each `mask_method`, on deblended blends with NaN pixels, four
 aperture shapes, every pixel method, some masks and error images: every flux, error and area
 has Photutils' bits and every flag is Photutils'. A fifth test checks every error message, and
-the page's two examples run and print what the page shows.
+the page's three examples run and print what the page shows.
 
 ## Not built yet
 
-- The record of a deblending: the result's `info`, `deblended_labels`, its maps between parents
-  and children, and its `flags` (roadmap 4.7.16).
 - `SegmentationImage`'s `Segment` objects, polygons, patches, regions, colour maps and plots
   (roadmap 4.7.16).

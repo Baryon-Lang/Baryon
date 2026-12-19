@@ -148,7 +148,6 @@ source, and up to 16 passes over a Gaussian window per source.
 | `catalog.kron_flux` and every property | The same | Always an array, even for one source; plain numbers, no `Quantity` units |
 | `catalog.min_value_index` | An array of floats | NaN, not a masked value, for a source with every pixel masked |
 | `catalog.segment_flux_err` without `error` | NaN | Photutils gives None |
-| `catalog.flags` bit 32 (`deblended`) | Never set yet | Baryon's `deblend_sources` keeps no record of its splits until roadmap 4.7.16 |
 | `catalog.sky_centroid`, `sky_bbox_*` and the other sky properties | Not built | They need a WCS (roadmap 4.7.6) |
 | `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`; None is NaN |
 | `catalog.data_ma` and the other masked arrays | Not built | See below |
@@ -160,16 +159,17 @@ source, and up to 16 passes over a Gaussian window per source.
 
 `crates/driver/tests/build/source_catalog.rs` checks `SourceCatalog` against 60 catalogs that
 `tests/fixtures/catalog/record.py` recorded with Photutils 3.1.1: images of blended Gaussian
-sources on noise, detected with 2 to 5 pixels and deblended in half the cases, with masks,
-NaN and infinite pixels, error and background images, convolved data, local backgrounds of
-several widths, every aperture mask method and random Kron parameters. Every property of every
-source has Photutils' bits, as do `kron_photometry`, `circular_photometry` and `flux_radius`,
-and the flags. They do because Baryon sums in Photutils' order: per-source sums as NumPy's
-`add.reduceat`, the perimeter's dot product as NumPy's two-lane `einsum`, and the quadratic fit
-with the very pseudo-inverse NumPy gives. On processors that fuse multiply-adds, such as Apple
-silicon, the perimeter and some fits can differ in the last bit. Quadratic centroids whose box
-has a masked pixel agree within 1e-12. Photutils' own error messages are checked too, and the
-page's example runs and prints what the page shows.
+sources on noise, detected with 2 to 5 pixels and deblended in half the cases, with masks, NaN
+and infinite pixels, error and background images, convolved data, local backgrounds of several
+widths, every aperture mask method and random Kron parameters. Every property of every source
+has Photutils' bits, as do `kron_photometry`, `circular_photometry` and `flux_radius`, and the
+flags, the deblending flags included: the test deblends the same images itself. They do because
+Baryon sums in Photutils' order: per-source sums as NumPy's `add.reduceat`, the perimeter's dot
+product as NumPy's two-lane `einsum`, and the quadratic fit with the very pseudo-inverse NumPy
+gives. On processors that fuse multiply-adds, such as Apple silicon, the perimeter and some fits
+can differ in the last bit. Quadratic centroids whose box has a masked pixel agree within 1e-12.
+Photutils' own error messages are checked too, and the page's example runs and prints what the
+page shows.
 
 ## Not built yet
 

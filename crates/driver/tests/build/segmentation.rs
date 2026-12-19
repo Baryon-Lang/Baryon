@@ -153,7 +153,8 @@ fn bad_segmentation_raises_photutils_errors() -> io::Result<()> {
 /// stars on skies above and below 0, some with NaN pixels, detected with either connectivity,
 /// deblended at 1 to 40 levels in every mode with either contrast method, contrasts from 0 to
 /// 1, all labels or some, relabelled or not, and two images of noise whose more than 200
-/// markers make the source fall back to the linear mode.
+/// markers make the source fall back to the linear mode; and each result's deblending record,
+/// as made and after two of its labels are merged.
 #[test]
 fn deblending_matches_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/segmentation/deblend.byn");
@@ -179,14 +180,26 @@ fn the_reference_s_segmentation_example_runs() -> io::Result<()> {
     prints("photutils-segmentation-page", program, shown)
 }
 
-/// The page's second example, photometry with a neighbour masked and corrected, runs and
-/// prints the output the page shows.
+/// The page's second example, the record of a deblending, runs and prints the output the page
+/// shows.
 #[test]
-fn the_reference_s_masking_example_runs() -> io::Result<()> {
+fn the_reference_s_deblending_record_example_runs() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/photutils-segmentation.md");
     let block = page.split("```python\n").nth(2).unwrap_or_default();
     let program = &block[..block.find("```").unwrap_or_default()];
     let shown = page.split("```text\n").nth(3).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-deblend-record-page", program, shown)
+}
+
+/// The page's third example, photometry with a neighbour masked and corrected, runs and
+/// prints the output the page shows.
+#[test]
+fn the_reference_s_masking_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-segmentation.md");
+    let block = page.split("```python\n").nth(3).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = page.split("```text\n").nth(4).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-masking-page", program, shown)
 }

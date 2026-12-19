@@ -38,10 +38,16 @@ below 0, with NaN pixels in one of ten, detected with connectivity 4 or 8 and 1 
 deblended with the same connectivity and pixels at 1 to 40 levels, a contrast from 0 to 1, either
 contrast method, every mode, relabelled or not, and in one of four for half the labels in a random
 order. The last two are 50 by 50 images of noise labelled as one source, cut into more than 200
-markers, so the exponential and hyperbolic-sine modes fall back to the linear one. Per case five
-lines: `deblend rows columns`; the image; the segmentation image's labels; the settings
+markers, so the exponential and hyperbolic-sine modes fall back to the linear one. Per case
+seven lines: `deblend rows columns`; the image; the segmentation image's labels; the settings
 `n_pixels n_levels contrast contrast_method mode connectivity relabel labels`, the labels
-separated by commas or `None`; and the summary of the result.
+separated by commas or `None`; the summary of the result; its deblending record, as `record`
+below; and the record after `reassign_labels` merges its second-largest label into its largest,
+relabelling, or `None` for a result with fewer than two labels. A record is
+`deblended | parents | children | flags | non_positive_min | too_many_markers`: the deblended
+labels; each parent and its children, as `parent:child,child` separated by spaces, in Photutils'
+order; each child and its parent the same way; the flags of every label; and the input labels
+of each fallback in `info`, empty when it has none.
 
 And it writes `finder.txt`: 20 `kernel` cases of `make_2dgaussian_kernel` with a full width at
 half maximum from 0.5 to 6 pixels, odd sizes from 1 to 11 each way, every mode it takes and an
@@ -282,6 +288,26 @@ def edit_case(rng, kind, form):
     return [f"edit {rows} {columns}", ints(labels), mask_text(mask), settings, out]
 
 
+def record(segm):
+    """The one-line deblending record of a segmentation image."""
+    parents = " ".join(f"{p}:" + ",".join(str(int(c)) for c in children)
+                       for p, children in segm.parent_to_deblended_labels.items())
+    children = " ".join(f"{int(c)}:{int(p)}"
+                        for c, p in segm.deblended_label_to_parent.items())
+    info = [ints(segm.info.get(key, [])) for key in
+            ("non_positive_min_labels", "too_many_markers_labels")]
+    return " | ".join([ints(segm.deblended_labels), parents, children, ints(segm.flags), *info])
+
+
+def edited(segm):
+    """The record after merging the second-largest label into the largest, relabelling."""
+    if segm.n_labels < 2:
+        return "None"
+    segm = segm.copy()
+    segm.reassign_labels([int(segm.labels[-2])], int(segm.labels[-1]), relabel=True)
+    return record(segm)
+
+
 def blend(rng):
     """A random image of two to eight overlapping Gaussian sources, some faint, on a sky that
     is sometimes below 0, with NaN pixels in one image of ten, and the threshold that finds
@@ -330,7 +356,7 @@ def deblend_case(rng):
     settings = (f"{n_pixels} {n_levels} {contrast!r} {method} {mode} {connectivity} "
                 f"{int(relabel)} {text}")
     return [f"deblend {rows} {columns}", " ".join(repr(float(v)) for v in data.ravel()),
-            ints(segm.data), settings, summary(result)]
+            ints(segm.data), settings, summary(result), record(result), edited(result)]
 
 
 def noise_case(rng, mode, contrast):
@@ -341,7 +367,8 @@ def noise_case(rng, mode, contrast):
     result = deblend_sources(data, segm, 1, n_levels=40, contrast=contrast, mode=mode)
     assert "too_many_markers_labels" in result.info
     return ["deblend 50 50", " ".join(repr(float(v)) for v in data.ravel()), ints(segm.data),
-            f"1 40 {contrast!r} basin {mode} 8 1 None", summary(result)]
+            f"1 40 {contrast!r} basin {mode} 8 1 None", summary(result), record(result),
+            edited(result)]
 
 
 def kernel_case(rng):

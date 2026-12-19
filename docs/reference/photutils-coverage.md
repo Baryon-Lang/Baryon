@@ -264,7 +264,7 @@ Baryon and in what order the rows are built.
 | `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; no polygons, patches, regions, colour maps or `Segment` objects yet (4.7.16) |
 | `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; sky properties wait for 4.7.6, `select_labels`, apertures, cutouts and `to_table(columns=...)` for 4.7.18 |
 | `SourceFinder` | Mapped | [`SourceFinder`](photutils-segmentation.md#detecting-and-deblending-in-one-call); one thread |
-| `deblend_sources` | Mapped | [`deblend_sources`](photutils-segmentation.md#deblending); one thread; no deblending record on the result yet (4.7.16) |
+| `deblend_sources` | Mapped | [`deblend_sources`](photutils-segmentation.md#deblending); one thread; the result carries Photutils' [deblending record](photutils-segmentation.md#the-deblending-record) |
 | `decode_segmentation_flags` | Mapped | [`SourceCatalog`](photutils-catalog.md#making-a-catalog); names only, no `return_bit_values` |
 | `detect_sources` | Mapped | [`detect_sources`](photutils-segmentation.md#detecting-sources); images only |
 | `detect_threshold` | Mapped | [`detect_threshold`](photutils-segmentation.md#detecting-sources); background and error both numbers or both images |
