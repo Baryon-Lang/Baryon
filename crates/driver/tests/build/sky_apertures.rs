@@ -81,6 +81,18 @@ fn pixel_areas_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// `SkyPolygonAperture` through 20 systems gives Photutils' stored offsets, perimeter, sky
+/// corners, `to_pixel` and photometry, and `PolygonAperture.to_sky` its sky polygon, within
+/// the bounds `polygons.byn` states.
+#[test]
+fn sky_polygons_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_apertures/polygons.byn");
+    let files = ["polygons.txt", "systems.fits"];
+    let printed = fixture_output("photutils-sky-polygons", program, &files)?;
+    assert_eq!(printed, "done\n");
+    Ok(())
+}
+
 /// Sizes that are not above zero or not ordered, a position a `SIN` projection cannot place
 /// and a pixel outside it raise Photutils' `ValueError`s, word for word.
 #[test]
