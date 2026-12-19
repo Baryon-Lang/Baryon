@@ -158,3 +158,19 @@ fn the_utilities_page_s_pixel_area_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-pixel-area-page", program, shown)
 }
+
+/// The utilities page's `data_properties` example with a WCS runs and prints what the page
+/// shows, which is what Photutils prints for the same image and system.
+#[test]
+fn the_utilities_page_s_sky_data_properties_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-utils.md");
+    let section = page
+        .split("## `gini` and `data_properties`\n")
+        .nth(1)
+        .unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-sky-data-properties-page", program, shown)
+}

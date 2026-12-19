@@ -8,6 +8,7 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isfinite, nan
 
+from astrobaryon_wcs_wcs import WCS
 from photutils_catalog import SourceCatalog
 from photutils_segmimage import SegmentationImage
 
@@ -44,13 +45,14 @@ def gini(data: Array[f64, 2], mask: Array[bool, 2] | None = None) -> Raises[f64,
 
 def data_properties(
     data: Array[f64, 2], mask: Array[bool, 2] | None = None,
-    background: Array[f64, 2] | None = None,
+    background: Array[f64, 2] | None = None, wcs: WCS | None = None,
 ) -> Raises[SourceCatalog, ValueError]:
     """The properties of `data` as one source, as Photutils' `data_properties`: a
     `SourceCatalog` of one source covering every pixel `mask` does not mark, so each property
     is an array of one value. `background` is the background that was subtracted, for the
-    background properties. Raises `ValueError` with Photutils' messages for an empty image,
-    every pixel masked, or a mask or background of another shape. Cost: one catalog."""
+    background properties. `wcs`, a world coordinate system, gives the sky properties. Raises
+    `ValueError` with Photutils' messages for an empty image, every pixel masked, or a mask or
+    background of another shape. Cost: one catalog."""
     if data.shape[0] == 0 or data.shape[1] == 0:
         raise ValueError("data must not be empty")
     labels: Array[int, 2] = Array.zeros((data.shape[0], data.shape[1]), int) + 1
@@ -68,7 +70,7 @@ def data_properties(
             raise ValueError(
                 "background must be a scalar or a 2D array with the same shape as data"
             )
-    return SourceCatalog(data, SegmentationImage(labels), background=background)
+    return SourceCatalog(data, SegmentationImage(labels), background=background, wcs=wcs)
 
 
 def _masked(mask: Array[bool, 2] | None, i: int, j: int) -> bool:
