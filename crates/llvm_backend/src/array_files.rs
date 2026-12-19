@@ -15,7 +15,7 @@
 //! | [`Load`](mir::ArrayFile::Load) | `baryon_rt_array_load(path, length, element, descr, descr_length, rank, out, error)` |
 //! | [`Save`](mir::ArrayFile::Save) | `baryon_rt_array_save(path, length, array, rank, element_size, descr, descr_length, error)` |
 //! | [`FitsHeader`](mir::ArrayFile::FitsHeader) | `baryon_rt_fits_cards(path, length, ext, out, error)` |
-//! | [`FitsData`](mir::ArrayFile::FitsData) | `baryon_rt_fits_read(path, length, ext, element, rank, out, error)` |
+//! | [`FitsData`](mir::ArrayFile::FitsData) | `baryon_rt_fits_read(path, length, ext, decoded, element, rank, out, error)` |
 //! | [`FitsWrite`](mir::ArrayFile::FitsWrite) | `baryon_rt_fits_write(path, length, array, rank, element, cards, card_count, header, overwrite, error)` |
 //! | [`NetcdfOpen`](mir::ArrayFile::NetcdfOpen) | `baryon_rt_netcdf_open(path, length, out, error)` |
 //! | [`NetcdfRead`](mir::ArrayFile::NetcdfRead), [`NetcdfChunks`](mir::ArrayFile::NetcdfChunks) | as the `hdf5` module says |
@@ -407,11 +407,10 @@ impl<'db> Function<'_, '_, 'db> {
                 ];
                 ("baryon_rt_fits_cards", parameters)
             }
-            // The decoded pixels of a tile-compressed image are not read yet: lowering passes an
-            // empty array until the standard library decodes such images (roadmap 4.2.5.3).
-            (ArrayFile::FitsData, [path, Argument::Owned(ext), Argument::Borrow(_)]) => {
+            (ArrayFile::FitsData, [path, Argument::Owned(ext), Argument::Borrow(decoded)]) => {
                 let (bytes, length) = self.text_argument(path)?;
                 let (ext, _) = self.value(ext)?;
+                let (decoded, _) = self.place(decoded)?;
                 let (out, ty) = self.place(destination)?;
                 let (element, rank) = self.array(ty)?;
                 let code = self.fits_code(element, name)?;
@@ -419,6 +418,7 @@ impl<'db> Function<'_, '_, 'db> {
                     format!("ptr {bytes}"),
                     format!("i64 {length}"),
                     format!("i64 {ext}"),
+                    format!("ptr {decoded}"),
                     format!("i32 {code}"),
                     format!("i64 {rank}"),
                     format!("ptr {out}"),

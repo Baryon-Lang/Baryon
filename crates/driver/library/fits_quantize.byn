@@ -1,0 +1,85 @@
+"""Floats quantized to whole numbers in a tile-compressed FITS image, and back (roadmap 4.2.5.3).
+
+The tiled-image convention of the FITS standard 4.0, section 10.2, stores a tile of floats as
+whole numbers, `I = round((F - ZZERO) / ZSCALE)`, which the integer codecs then compress well.
+`ZSCALE` and `ZZERO` are kept for each tile. Subtractive dithering adds a random number `R`
+between 0 and 1 before rounding and takes it away again after, so the rounding errors of
+neighbouring pixels do not line up: `I = round((F - ZZERO) / ZSCALE + R - 0.5)` and
+`F = (I - R + 0.5) * ZSCALE + ZZERO`.
+
+The random numbers are the standard's own sequence, the same on every machine: 10,000 numbers
+from the Park and Miller generator, `seed = 16807 * seed mod (2**31 - 1)` from `seed = 1`, each
+divided by `2**31 - 1`, worked in `f64`s and kept as `f32`s, as the standard writes it. A tile starts at the number
+`(ZDITHER0 - 1 + tile - 1) mod 10000`, `tile` counted from 1: that number times 500 picks where
+in the sequence its pixels start. When a tile runs off the end of the sequence, the next number
+picks the next start.
+
+`SUBTRACTIVE_DITHER_2` keeps a pixel that is exactly zero as the whole number -2147483646, so
+zeros come back exactly. The whole number in `ZBLANK` marks a missing pixel, which reads as NaN.
+A program cannot import this file.
+"""
+
+from math import nan
+
+N_RANDOM: Final = 10000
+ZERO_VALUE: Final = -2147483646
+
+
+def random_values() -> Array[f64, 1]:
+    """The standard's 10,000 random numbers between 0 and 1, in order, each rounded to the
+    nearest `f32` as the standard keeps them."""
+    values = Array.zeros(N_RANDOM)
+    multiplier = 16807.0
+    modulus = 2147483647.0
+    seed = 1.0
+    for index in range(N_RANDOM):
+        product = multiplier * seed
+        seed = product - modulus * float(int(product / modulus))
+        values[index] = float(f32(seed / modulus))
+    return values
+
+
+def dequantized(
+    quantized: Array[i64, 1],
+    scale: float,
+    zero: float,
+    dither: int,
+    row: int,
+    blank: int,
+    blanked: bool,
+    randoms: Array[f64, 1],
+) -> Array[f64, 1]:
+    """The floats of one tile, from its whole numbers `quantized`, its `scale` and `zero`.
+
+    `dither` is the header's `ZQUANTIZ`: -1 for `NO_DITHER` (or none), which multiplies and
+    adds; 0 for `NONE`, the same; 1 or 2 for `SUBTRACTIVE_DITHER_n`, which takes the random
+    numbers `randoms` away, the tile's first chosen by `row`, the tile's 0-based row plus
+    `ZDITHER0`. A pixel equal to `blank`, when `blanked`, reads as NaN. Each value is worked
+    in `f64`, as AstroPy works it, and the caller rounds it to the image's float type once.
+    """
+    count = len(quantized)
+    values = Array.zeros(count)
+    if dither <= 0:
+        for index in range(count):
+            if blanked and quantized[index] == blank:
+                values[index] = nan
+            else:
+                values[index] = float(quantized[index]) * scale + zero
+        return values
+    start = (row - 1) % N_RANDOM
+    following = int(randoms[start] * 500.0)
+    for index in range(count):
+        whole = quantized[index]
+        if blanked and whole == blank:
+            values[index] = nan
+        elif dither == 2 and whole == ZERO_VALUE:
+            values[index] = 0.0
+        else:
+            values[index] = (float(whole) - randoms[following] + 0.5) * scale + zero
+        following += 1
+        if following == N_RANDOM:
+            start += 1
+            if start == N_RANDOM:
+                start = 0
+            following = int(randoms[start] * 500.0)
+    return values

@@ -15,6 +15,7 @@
 
 use super::array_files::{runs, write_header};
 use super::files::{RaisedError, finish};
+use super::hdf5::gather;
 use super::print_array::{
     ELEMENT_F32, ELEMENT_F64, ELEMENT_I8, ELEMENT_I16, ELEMENT_I32, ELEMENT_I64, ELEMENT_U8,
     ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
@@ -82,16 +83,25 @@ pub unsafe extern "C" fn baryon_rt_fits_cards(
 
 /// `fits.getdata(path, ext)`: reads the image of HDU `ext` in the FITS file whose path is the
 /// `length` bytes at `path` into a new row-major array of `rank` dimensions and elements of the
-/// type numbered `element`, and writes its header to `out`. An integer type reads the type the
-/// file stores, or its other signedness shifted by `BZERO` as `AstroPy` writes it; a float type
-/// reads any image, with `BSCALE` and `BZERO` applied in its precision. Returns `true`, with the
-/// error at `error`, when the operating system refuses, or with the kind `INVALID_DATA` when
-/// the file is not FITS, the HDU is a table or another extension that is not an image, holds
-/// no image or one of another rank, the image does not read as the type, or the file ends
-/// inside it.
+/// type numbered `element`, and writes its header to `out`. An `ext` below 0 is `AstroPy`'s
+/// choice when a program gives none: the primary HDU, or HDU 1 when the primary HDU has no
+/// data. An integer type reads the type the file stores, or its other signedness shifted by
+/// `BZERO` as `AstroPy` writes it; a float type reads any image, with `BSCALE` and `BZERO`
+/// applied in its precision.
+///
+/// A tile-compressed image, a binary table with `ZIMAGE = T` (roadmap 4.2.5.3), is read from
+/// `decoded`, an `Array[u8, 1]` that the standard library's `fits` module decoded from the
+/// table's tiles: the numbers of `ZBITPIX`'s type in the machine's byte order. For any other
+/// HDU `decoded` is empty and the pixels are read from the file.
+///
+/// Returns `true`, with the error at `error`, when the operating system refuses, or with the
+/// kind `INVALID_DATA` when the file is not FITS, the HDU is a table that is not a compressed
+/// image or another extension that is not an image, holds no image or one of another rank,
+/// the image does not read as the type, the file ends inside it, or `decoded` is not the
+/// compressed image's size.
 ///
 /// Cost: the headers up to the HDU, one allocation, and one pass over the pixels, converted
-/// from big-endian as they are read.
+/// from big-endian as they are read; for a compressed image, a copy of `decoded` too.
 ///
 /// # Panics
 ///
@@ -100,8 +110,9 @@ pub unsafe extern "C" fn baryon_rt_fits_cards(
 ///
 /// # Safety
 ///
-/// `path` points to `length` readable bytes of UTF-8, `out` to `1 + 2 * rank` writable 64-bit
-/// words and `error` to a writable [`RaisedError`].
+/// `path` points to `length` readable bytes of UTF-8, `decoded` to a readable rank-1 array
+/// header whose bytes are readable, `out` to `1 + 2 * rank` writable 64-bit words and `error`
+/// to a writable [`RaisedError`].
 ///
 /// # Example
 ///
@@ -112,6 +123,7 @@ pub unsafe extern "C" fn baryon_rt_fits_read(
     path: *const u8,
     length: usize,
     ext: i64,
+    decoded: *const i64,
     element: u32,
     rank: usize,
     out: *mut i64,
@@ -120,7 +132,12 @@ pub unsafe extern "C" fn baryon_rt_fits_read(
     let pixel = pixel(element);
     // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
     let path = unsafe { text(path, length) };
-    let result = fits::read_hdu(path, ext).and_then(|hdu| read(path, ext, &hdu, pixel, rank));
+    // SAFETY: the caller guarantees a readable array of bytes at `decoded`.
+    let decoded = unsafe { gather(decoded, 1) };
+    let result = fits::chosen(path, ext).and_then(|ext| {
+        let hdu = fits::read_hdu(path, ext)?;
+        read(path, ext, &hdu, pixel, rank, &decoded)
+    });
     // SAFETY: the caller guarantees `1 + 2 * rank` writable words at `out`, and `read` gives a
     // shape `rank` long.
     let write = |(data, shape): (*mut u8, Vec<usize>)| unsafe { write_header(out, data, &shape) };
@@ -137,9 +154,12 @@ fn read(
     hdu: &fits::Hdu,
     pixel: Pixel,
     rank: usize,
+    decoded: &[u8],
 ) -> Result<(*mut u8, Vec<usize>), OsFailure> {
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
-    if let Some(kind) = hdu.not_image() {
+    let tiled = hdu.tiled().map_err(invalid)?;
+    let hdu = tiled.as_ref().unwrap_or(hdu);
+    if let (None, Some(kind)) = (&tiled, hdu.not_image()) {
         return Err(invalid(format!(
             "HDU {ext} of the FITS file is {kind}, which is not read yet"
         )));
@@ -174,7 +194,12 @@ fn read(
     // SAFETY: the allocation holds `layout.size()` zeroed bytes that nothing else refers to; an
     // empty one is an aligned pointer that is never read through.
     let memory = unsafe { std::slice::from_raw_parts_mut(pointer.as_ptr(), layout.size()) };
-    if let Err(failure) = fits::read_image(path, hdu, pixel, memory) {
+    let result = if tiled.is_some() {
+        fits::read_decoded(path, hdu, pixel, memory, decoded)
+    } else {
+        fits::read_image(path, hdu, pixel, memory)
+    };
+    if let Err(failure) = result {
         // SAFETY: `pointer` came from `allocate_zeroed` with this layout just above.
         unsafe { memory::deallocate(pointer, layout) };
         return Err(failure);
@@ -225,6 +250,8 @@ fn read(
 /// let card = "OBJECT  = 'M31     '";
 /// let cards = [TextValue { bytes: card.as_ptr(), word: card.len() as u64 }];
 /// let mut loaded = [0_i64; 5];
+/// // An empty array of decoded bytes: the image is not compressed.
+/// let decoded = [0_i64, 0, 1];
 /// let mut header = MaybeUninit::<OwnedList>::uninit();
 /// let mut error = MaybeUninit::uninit();
 /// // SAFETY: the path and the card are the strings' bytes, `image` describes `pixels`, and
@@ -236,7 +263,8 @@ fn read(
 ///     );
 ///     assert!(!failed);
 ///     let failed = baryon_rt_fits_read(
-///         path.as_ptr(), path.len(), 0, ELEMENT_I16, 2, loaded.as_mut_ptr(), error.as_mut_ptr(),
+///         path.as_ptr(), path.len(), 0, decoded.as_ptr(), ELEMENT_I16, 2, loaded.as_mut_ptr(),
+///         error.as_mut_ptr(),
 ///     );
 ///     assert!(!failed);
 ///     assert_eq!(loaded[1..], [2, 3, 3, 1]);

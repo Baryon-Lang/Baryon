@@ -4,8 +4,9 @@
 //!
 //! - `fits.getheader(filename, ext)` writes the HDU's cards straight into the `Header`'s one
 //!   field, a `list[str]`. An `ext` left out is 0, the primary HDU.
-//! - `fits.getdata(filename, ext)` passes the path and the HDU; the element type and rank are
-//!   the destination's. Where the destination is a `DataFrame`, the checker recorded the call
+//! - `fits.getdata(filename, ext)` asks `<std>/fits.byn`'s `_tiles` to decode the HDU when it
+//!   is a tile-compressed image, then passes the path, the HDU and the decoded pixels; the
+//!   element type and rank are the destination's. An `ext` left out is `AstroPy`'s choice. Where the destination is a `DataFrame`, the checker recorded the call
 //!   as `fits.table`, a binary table that the `fits_table` module reads (decision 0079).
 //!   `fits.writeto` of a frame the checker recorded as `fits.write_table`, a binary table that
 //!   module writes (roadmap 4.2.5.2).
@@ -20,7 +21,7 @@
 
 use crate::builder::Builder;
 use mir::{
-    Argument, ArrayFile, Builtin, Constant, ConstantValue, Operand, Place, Projection, Rvalue,
+    Argument, ArrayFile, Builtin, Callee, Constant, ConstantValue, Operand, Place, Projection,
 };
 use syntax::{NodeId, SyntaxKind};
 use types::{Integer, Primitive, Type, TypeKind};
@@ -43,25 +44,21 @@ impl<'db> Builder<'db> {
             ("fits.write_table", &[Some(path), Some(frame), overwrite]) => {
                 return self.frame_write_fits(place, path, frame, overwrite, node);
             }
+            ("fits.getdata", &[Some(path), ext]) => {
+                return self.fits_getdata(place, path, ext, node);
+            }
             _ => {}
         }
         let (method, given, place) = match (name, arguments) {
-            ("fits.getheader" | "fits.getdata", &[Some(path), ext]) => {
+            ("fits.getheader", &[Some(path), ext]) => {
                 let path = self.text_argument(path);
                 let ext = Argument::Owned(ext.map_or_else(
                     || Operand::Constant(Constant::integer(int, 0)),
                     |ext| self.operand_as(ext, int),
                 ));
-                if name == "fits.getdata" {
-                    // No decoded pixels: an empty `Array[u8, 1]`, as for any HDU that is not a
-                    // tile-compressed image, which the standard library does not decode yet.
-                    let decoded = self.no_decoded_pixels(node);
-                    (ArrayFile::FitsData, vec![path, ext, decoded], place)
-                } else {
-                    // The `Header`'s one field, its cards.
-                    let cards = place.project(Projection::Field(0));
-                    (ArrayFile::FitsHeader, vec![path, ext], cards)
-                }
+                // The `Header`'s one field, its cards.
+                let cards = place.project(Projection::Field(0));
+                (ArrayFile::FitsHeader, vec![path, ext], cards)
             }
             ("fits.writeto", &[Some(path), Some(data), overwrite, header]) => {
                 let path = self.text_argument(path);
@@ -93,9 +90,23 @@ impl<'db> Builder<'db> {
         self.raising_call(Builtin::ArrayFile(method), given, place, node);
     }
 
-    /// An empty `Array[u8, 1]`, borrowed: the decoded pixels `FitsData` takes for an HDU that is
-    /// not a tile-compressed image. Dropped when the statement ends.
-    fn no_decoded_pixels(&mut self, node: NodeId) -> Argument<'db> {
+    /// `fits.getdata(path, ext)` of an image into `place`: `<std>/fits.byn`'s `_tiles(path,
+    /// ext)` decodes the image when the HDU is a tile-compressed one (roadmap 4.2.5.3), and
+    /// gives an empty `Array[u8, 1]` for any other HDU; then the runtime reads the image,
+    /// taking the decoded pixels when there are any. An `ext` left out is -1, `AstroPy`'s
+    /// choice: the primary HDU, or HDU 1 when the primary HDU has no data, where a compressed
+    /// image always is. Both calls go to the `getdata` call's error edge.
+    fn fits_getdata(&mut self, place: Place, path: NodeId, ext: Option<NodeId>, node: NodeId) {
+        let Some(tiles) = self.library_item("fits", "_tiles") else {
+            return self.unsupported(node, "`fits.getdata` without the standard library");
+        };
+        let int = self.int_type();
+        let ext = ext.map_or_else(
+            || Operand::Constant(Constant::integer(int, -1)),
+            |ext| self.operand_as(ext, int),
+        );
+        let ext = Place::from(self.held(int, ext, node));
+        let path = self.borrow(path);
         let byte = Type::new(
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::U8)),
@@ -108,14 +119,22 @@ impl<'db> Builder<'db> {
             },
         );
         let decoded = self.temporary(bytes, node);
-        let length = Operand::Constant(Constant::integer(self.int_type(), 0));
-        self.assign(
-            Place::from(decoded),
-            Rvalue::NewArray(bytes, vec![length]),
-            node,
-        );
         self.drop_later(decoded);
-        Argument::Borrow(Place::from(decoded))
+        let callee = Callee::Function {
+            item: tiles,
+            type_arguments: Vec::new(),
+        };
+        let given = vec![
+            Argument::Borrow(path.clone()),
+            Argument::Borrow(ext.clone()),
+        ];
+        self.raising_callee(callee, given, Place::from(decoded), node);
+        let given = vec![
+            Argument::Borrow(path),
+            Argument::Owned(Operand::Copy(ext)),
+            Argument::Borrow(Place::from(decoded)),
+        ];
+        self.raising_call(Builtin::ArrayFile(ArrayFile::FitsData), given, place, node);
     }
 
     /// Whether `node`, a subscript or a comparison, is a read of a `Header`, or the target of a
