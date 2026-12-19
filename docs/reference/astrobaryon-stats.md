@@ -36,6 +36,7 @@ finds the stars in the smoothed image.
 | `biweight_location(data, c=6.0, M=None, ignore_nan=False)` | A robust centre: each value weighed down by its distance from `M` (the median unless given), in units of `c` median absolute deviations, to zero beyond `c` |
 | `biweight_midvariance(data, c=9.0, M=None, modify_sample_size=False, ignore_nan=False)` and `biweight_scale(...)` | A robust variance and its square root, a robust standard deviation |
 | `gaussian_sigma_to_fwhm`, `gaussian_fwhm_to_sigma` | 2.3548200450309493 and its inverse: a Gaussian's full width at half maximum per standard deviation |
+| `bayesian_blocks`, `Events`, `RegularEvents`, `PointMeasures`, `histogram`, `calculate_bin_edges` and the `*_bin_width` rules | Bayesian blocks and histograms with fitted bins: see [Bayesian blocks and fitted histograms](astrobaryon-blocks.md) |
 
 `cenfunc` is `"median"` or `"mean"` and `stdfunc` `"std"` or `"mad_std"`; any other raises
 `ValueError` with AstroPy's message, as does an axis the data lacks or a mask of another size,
