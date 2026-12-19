@@ -1,0 +1,117 @@
+"""A FITS header's values read and set by type, for `<std>/fits.byn`'s `Header` (decision 0044,
+roadmap 4.2.5.5).
+
+The checker sends `header[key]` where the context needs an `f64` to `fits._get_float`, and
+`header[key] = value` to `fits._set_float` and its kin; each of those calls one function
+here with the header's records. A value is read as `AstroPy` 8.0.3 reads it
+(`<std>/fits_card_parse.byn`): a long string joined from its `CONTINUE` cards, a HIERARCH
+card found by its keyword, a string without the spaces at its end. A program cannot import
+this file.
+"""
+
+from fits_card_match import number_text
+from fits_card_parse import CardParts as CardParts
+from fits_card_format import card_image
+from fits_header_edit import edit_find, edit_insert, edit_parts, edit_remove_card, edit_starts
+from fits_header_ops import entry_bool, entry_int, entry_unchecked_float, entry_unchecked_str
+from fits_header_ops import op_set
+
+
+def _parts(records: list[str], key: str) -> Raises[CardParts, KeyError]:
+    """The card `key`, read. A missing card raises `AstroPy`'s `KeyError`, as does a card with
+    no value, such as `COMMENT`, or one whose value cannot be read."""
+    card = edit_find(records, key)
+    if card < 0:
+        raise KeyError(f"Keyword '{key}' not found.")
+    try:
+        parts = edit_parts(records, edit_starts(records), card)
+    except ValueError as error:
+        raise KeyError(error.message)
+    if parts.kind == "commentary":
+        raise KeyError(f"Keyword '{key}' has no value.")
+    if parts.kind == "unparsable":
+        raise KeyError(f"Unparsable card ({parts.keyword}), fix it first with .verify('fix').")
+    return parts
+
+
+def _wrong(key: str, kind: str) -> KeyError:
+    """The error for the card `key` whose value is not of the type the program reads."""
+    return KeyError(f"Keyword '{key}' does not hold {kind}.")
+
+
+def value_str(records: list[str], key: str) -> Raises[str, KeyError]:
+    """The string of the card `key`, without the spaces at its end."""
+    parts = _parts(records, key)
+    if parts.kind != "str":
+        raise _wrong(key, "a string")
+    return parts.value.rstrip()
+
+
+def value_float(records: list[str], key: str) -> Raises[float, KeyError]:
+    """The integer or real number of the card `key`."""
+    parts = _parts(records, key)
+    if parts.kind != "float" and parts.kind != "int":
+        raise _wrong(key, "a number")
+    try:
+        return float(number_text(parts.value))
+    except ValueError:
+        raise _wrong(key, "a number")
+
+
+def value_int(records: list[str], key: str) -> Raises[int, KeyError]:
+    """The integer of the card `key`."""
+    parts = _parts(records, key)
+    if parts.kind != "int":
+        raise _wrong(key, "an integer")
+    try:
+        return int(number_text(parts.value))
+    except ValueError:
+        raise _wrong(key, "an integer")
+
+
+def value_bool(records: list[str], key: str) -> Raises[bool, KeyError]:
+    """The logical value `T` or `F` of the card `key`."""
+    parts = _parts(records, key)
+    if parts.kind != "bool":
+        raise _wrong(key, "a logical value")
+    return parts.value == "T"
+
+
+def has(records: list[str], key: str) -> bool:
+    """Whether a card has the keyword `key`, in any case."""
+    return edit_find(records, key) >= 0
+
+
+def _set(records: InOut[list[str]], key: str, entry: tuple[str, str, str], note: tuple[str, bool]):
+    """`header[key] = value` as 0.4.0 writes it, never failing: a value, keyword or comment
+    `AstroPy` refuses is written as it is, and a card `AstroPy` cannot set, unparsable or
+    following no convention, is replaced. Whether these raise `ValueError`, as in `AstroPy`, is
+    the chief designer's to settle (roadmap 4.2.5.5)."""
+    try:
+        op_set(records, key, entry, note, False)
+    except ValueError:
+        card = edit_find(records, key)
+        kept = note[0].copy() if note[1] else ""
+        image = card_image(key.strip().upper(), False, entry[2], entry[1], entry[0] == "str", kept)
+        edit_remove_card(records, card)
+        edit_insert(records, card, image, False)
+
+
+def set_str(records: InOut[list[str]], key: str, value: str, note: tuple[str, bool]):
+    """`header[key] = value` of a `str`, with the comment `note[0]` when `note[1]`."""
+    _set(records, key, entry_unchecked_str(value), note)
+
+
+def set_int(records: InOut[list[str]], key: str, value: int, note: tuple[str, bool]):
+    """`header[key] = value` of an `int`, with the comment `note[0]` when `note[1]`."""
+    _set(records, key, entry_int(value), note)
+
+
+def set_float(records: InOut[list[str]], key: str, value: float, note: tuple[str, bool]):
+    """`header[key] = value` of a `float`, with the comment `note[0]` when `note[1]`."""
+    _set(records, key, entry_unchecked_float(value), note)
+
+
+def set_bool(records: InOut[list[str]], key: str, value: bool, note: tuple[str, bool]):
+    """`header[key] = value` of a `bool`, with the comment `note[0]` when `note[1]`."""
+    _set(records, key, entry_bool(value), note)

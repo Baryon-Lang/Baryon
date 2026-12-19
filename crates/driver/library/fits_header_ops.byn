@@ -1,0 +1,288 @@
+"""The methods of `fits.Header` that add, change, find and write cards, as `AstroPy`'s `Header`
+has them (roadmap 4.2.5.5).
+
+`<std>/fits.byn`'s `Header` keeps its cards as 80-character records and gives each method one
+line that calls a function here, so its many overloads, one for each type a card's value may
+have, share one body. A new value comes here as an entry, `(kind, plain, formatted)`: its kind,
+"str", "int", "float" or "bool"; its plain text, a string's own text; and its text in a card. The
+behavior is `AstroPy` 8.0.3's (`header.py`, BSD-3-Clause; `THIRD-PARTY-NOTICES.md`). A program
+cannot import this file.
+"""
+
+from os import ErrorKind
+from pathlib import Path
+
+from fits_card_format import (
+    card_bool_value,
+    card_check_comment,
+    card_float_text,
+    card_float_value,
+    card_image,
+    card_int_value,
+    card_lookup,
+    card_new_keyword,
+    card_str_value,
+)
+from fits_card_parse import card_blanks, card_commentary, card_padded
+from fits_card_verify import card_checked
+from fits_header_edit import (
+    edit_append,
+    edit_commentary,
+    edit_find,
+    edit_image,
+    edit_insert,
+    edit_keywords,
+    edit_parts,
+    edit_remove_card,
+    edit_set,
+    edit_starts,
+    edit_value_text,
+)
+
+
+def entry_str(value: str) -> Raises[tuple[str, str, str], ValueError]:
+    """A string as a new value; text that is not printable ASCII raises `ValueError`."""
+    return ("str", value.copy(), card_str_value(value))
+
+
+def entry_int(value: int) -> tuple[str, str, str]:
+    """An integer as a new value."""
+    return ("int", f"{value}", card_int_value(value))
+
+
+def entry_float(value: float) -> Raises[tuple[str, str, str], ValueError]:
+    """A float as a new value; not a number or an infinity raises `ValueError`."""
+    text = card_float_value(value)
+    return ("float", card_float_text(value), text)
+
+
+def entry_bool(value: bool) -> tuple[str, str, str]:
+    """A logical value as a new value."""
+    return ("bool", "T" if value else "F", card_bool_value(value))
+
+
+def entry_undefined() -> tuple[str, str, str]:
+    """No value, as a card made from a keyword alone holds."""
+    return ("undefined", "", "")
+
+
+def _commentary_text(entry: tuple[str, str, str]) -> str:
+    """The text a commentary card gets from `entry`, as Python's `str` writes the value."""
+    if entry[0] == "bool":
+        return "True" if entry[1] == "T" else "False"
+    return entry[1].copy()
+
+
+def entry_unchecked_str(value: str) -> tuple[str, str, str]:
+    """A string as a new value, not checked to be printable ASCII, as `header[key] = value`
+    writes one until roadmap 4.2.5.5's header-write errors are settled."""
+    if value == "":
+        return ("str", "", "''")
+    escaped = value.replace("'", "''")
+    quoted = f"'{escaped:<8}'"
+    return ("str", value.copy(), f"{quoted:<20}")
+
+
+def entry_unchecked_float(value: float) -> tuple[str, str, str]:
+    """A float as a new value, not checked to be finite, as `header[key] = value` writes one
+    until roadmap 4.2.5.5's header-write errors are settled: `nan` or `inf` as Python writes
+    them."""
+    return ("float", card_float_text(value), f"{card_float_text(value):>20}")
+
+
+def new_image(
+    keyword: str, entry: tuple[str, str, str], comment: str, checked: bool
+) -> Raises[tuple[str, str], ValueError]:
+    """The image of a new card `keyword` holding `entry` with `comment`, and its keyword, as
+    `AstroPy`'s `Card(keyword, value, comment)` writes it. When `checked`, a bad keyword or
+    comment raises `AstroPy`'s `ValueError`; otherwise a keyword `AstroPy` refuses is written
+    upper case in the first 8 columns, and the comment as it is."""
+    named = (keyword.rstrip().upper(), False)
+    try:
+        named = card_new_keyword(keyword)
+    except ValueError as error:
+        if checked:
+            raise error
+    if checked:
+        card_check_comment(comment)
+    if card_commentary(named[0]):
+        text = _commentary_text(entry)
+        if checked:
+            card_str_value(text)
+        return (card_image(named[0], False, text, text, True, ""), named[0].copy())
+    string = entry[0] == "str"
+    return (card_image(named[0], named[1], entry[2], entry[1], string, comment), named[0].copy())
+
+
+def op_append(
+    records: InOut[list[str]],
+    keyword: str,
+    entry: tuple[str, str, str],
+    comment: str,
+    flags: tuple[bool, bool, bool],
+) -> Raises[None, ValueError]:
+    """`header.append((keyword, value, comment), useblanks, bottom, end)`: `entry` is the
+    value's entry; `flags` the three choices."""
+    made = new_image(keyword, entry, comment, True)
+    edit_append(records, made[0], made[1], flags)
+
+
+def op_insert(
+    records: InOut[list[str]],
+    at: int,
+    keyword: str,
+    entry: tuple[str, str, str],
+    comment: str,
+    flags: tuple[bool, bool],
+) -> Raises[None, ValueError]:
+    """`header.insert(at, card, useblanks, after)` before, or with `after` after, the card at the
+    index `at`; at or past the end it is appended at the very end."""
+    made = new_image(keyword, entry, comment, True)
+    place = at
+    if flags[1]:
+        place = len(edit_starts(records)) - 1 if at == -1 else at + 1
+    edit_insert(records, place, made[0], flags[0])
+
+
+def op_where(records: list[str], keyword: str) -> Raises[int, KeyError]:
+    """The index of the first card `keyword`, which raises `AstroPy`'s `KeyError` when there is
+    none."""
+    found = edit_find(records, keyword)
+    if found < 0:
+        raise KeyError(f"Keyword '{keyword}' not found.")
+    return found
+
+
+def op_set(
+    records: InOut[list[str]],
+    key: str,
+    entry: tuple[str, str, str],
+    note: tuple[str, bool],
+    checked: bool,
+) -> Raises[None, ValueError]:
+    """`header[key] = value`, or `header[key] = (value, comment)` when `note` is `(comment,
+    True)`, as `AstroPy`'s `_update` sets it: an existing card that is not commentary gets the
+    value; a commentary keyword gets a new commentary card, after the last of its kind; any
+    other keyword a new card, appended. When `checked`, a bad keyword or comment raises
+    `ValueError`, as `new_image` says."""
+    lookup = key.strip().upper()
+    if lookup.startswith("HIERARCH "):
+        lookup = lookup[9:].copy()
+    if card_commentary(lookup):
+        text = _commentary_text(entry)
+        if checked:
+            card_str_value(text)
+        edit_commentary(records, lookup, text)
+        return
+    if checked:
+        card_check_comment(note[0])
+    if edit_set(records, key, entry, note[0], note[1]):
+        return
+    kept = note[0].copy() if note[1] else ""
+    made = new_image(key, entry, kept, checked)
+    edit_append(records, made[0], made[1], (True, False, False))
+
+
+def op_commentary(records: InOut[list[str]], keyword: str, text: str) -> Raises[None, ValueError]:
+    """`header.add_comment(text)`, `add_history` or `add_blank`: a commentary card after the
+    last of its kind. Text that is not printable ASCII raises `ValueError`."""
+    card_str_value(text)
+    edit_commentary(records, keyword, text)
+
+
+def op_remove(
+    records: InOut[list[str]], keyword: str, ignore_missing: bool, remove_all: bool
+) -> Raises[None, KeyError]:
+    """`header.remove(keyword, ignore_missing, remove_all)`: removes the first card `keyword`, or
+    every one; a missing keyword raises `AstroPy`'s `KeyError` unless `ignore_missing`."""
+    found = edit_find(records, keyword)
+    if found < 0:
+        if not ignore_missing:
+            raise KeyError(f"Keyword '{card_lookup(keyword)}' not found.")
+        return
+    while found >= 0:
+        edit_remove_card(records, found)
+        found = edit_find(records, keyword) if remove_all else -1
+
+
+def op_count(records: list[str], keyword: str) -> Raises[int, KeyError]:
+    """`header.count(keyword)`: how many cards have the keyword; none raises `KeyError`."""
+    wanted = card_lookup(keyword)
+    count = 0
+    for name in edit_keywords(records):
+        if card_lookup(name) == wanted:
+            count += 1
+    if count == 0:
+        raise KeyError(f"Keyword '{wanted}' not found.")
+    return count
+
+
+def op_index(records: list[str], keyword: str) -> Raises[int, ValueError]:
+    """`header.index(keyword)`: the index of the first card `keyword`; none raises `AstroPy`'s
+    `ValueError`."""
+    found = edit_find(records, keyword)
+    if found < 0:
+        raise ValueError(f"The keyword '{keyword}' is not in the  header.")
+    return found
+
+
+def op_rename(
+    records: InOut[list[str]], old: str, new: str, force: bool
+) -> Raises[None, ValueError]:
+    """`header.rename_keyword(old, new, force)`: the first card `old` written afresh as a card
+    `new` with its value and comment, in its place, as `AstroPy` renames one. Renaming to
+    `CONTINUE`, between commentary and other keywords, or, unless `force`, to a keyword the
+    header has raises `AstroPy`'s `ValueError`."""
+    before = card_lookup(old)
+    after = card_lookup(new)
+    if after == "CONTINUE":
+        raise ValueError("Can not rename to CONTINUE")
+    if card_commentary(after) or card_commentary(before):
+        if not (card_commentary(after) and card_commentary(before)):
+            raise ValueError("Regular and commentary keys can not be renamed to each other.")
+    elif not force and edit_find(records, after) >= 0:
+        raise ValueError(f"Intended keyword {after} already exists in header.")
+    card = op_index(records, before)
+    parts = edit_parts(records, edit_starts(records), card)
+    value = edit_value_text(parts)
+    kind = "str" if value[1] else "int"
+    plain = parts.value.rstrip() if parts.kind == "str" else parts.value.copy()
+    edit_remove_card(records, card)
+    made = new_image(new, (kind, plain, value[0].copy()), parts.comment, True)
+    edit_insert(records, card, made[0], True)
+
+
+def op_text(
+    records: list[str], sep: str, endcard: bool, padding: bool
+) -> Raises[str, ValueError]:
+    """`header.tostring(sep, endcard, padding)`: each card's 80 characters joined by `sep`, then
+    `END` when `endcard`, then spaces to a whole number of 2,880 characters when `padding`.
+    Each card is first checked and its faults fixed, as `AstroPy` fixes a card it read before
+    writing its text (`<std>/fits_card_verify.byn`). A long string whose `CONTINUE` cards do not
+    hold strings raises `ValueError`."""
+    lines: list[str] = []
+    starts = edit_starts(records)
+    for card in range(len(starts) - 1):
+        checked = card_checked(edit_image(records, starts, card), True)
+        for start in range(0, len(checked.image), 80):
+            lines.append(checked.image[start : start + 80].copy())
+    text = sep.join(lines)
+    if endcard:
+        text = text + sep + card_padded("END")
+    if padding and len(text) % 2880 != 0:
+        text = text + card_blanks(2880 - len(text) % 2880)
+    return text
+
+
+def op_textfile(
+    records: list[str], path: str, endcard: bool, overwrite: bool
+) -> Raises[None, OSError | ValueError]:
+    """`header.totextfile(path, endcard, overwrite)`: the header's cards, a card a line with no
+    padding, `END` last when `endcard`, written to the file `path`. A file that is there already
+    raises `AstroPy`'s `OSError` unless `overwrite`; a card that cannot be read, `ValueError`."""
+    if not overwrite and Path(path).exists():
+        message = f"File {path} already exists. If you mean to replace it then use the "
+        message = message + 'argument "overwrite=True".'
+        raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
+    with open(path, "w") as out:
+        out.write(op_text(records, "\n", endcard, False))

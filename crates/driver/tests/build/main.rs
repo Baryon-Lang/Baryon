@@ -80,6 +80,7 @@ mod files;
 mod fitpack_splines;
 mod fits;
 mod fits_compressed;
+mod fits_headers;
 mod fits_tables;
 mod fits_tables_write;
 mod fitted_splines;

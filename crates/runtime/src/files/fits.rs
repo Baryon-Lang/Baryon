@@ -67,12 +67,6 @@ impl Hdu {
             other => Some(format!("an extension of type {other}")),
         }
     }
-
-    /// Whether a string value goes on past its card onto `CONTINUE` cards, the long-string
-    /// convention, which is not read yet: its first card alone would give the text cut short.
-    pub(crate) fn continued(&self) -> bool {
-        self.cards.iter().any(|card| card.starts_with("CONTINUE"))
-    }
 }
 
 /// The type of the elements a program reads an image into or writes one from, numbered as the

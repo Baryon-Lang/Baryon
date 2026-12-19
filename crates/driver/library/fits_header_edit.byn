@@ -1,0 +1,272 @@
+"""A FITS header's cards found, added, changed and removed as `AstroPy`'s `Header` does it
+(roadmap 4.2.5.5).
+
+A `fits.Header` keeps its cards as their 80-character records, in order, as the file holds
+them. A long string on `CONTINUE` records is one logical card: a record whose first 8
+characters are `CONTINUE` belongs to the card before it, as `AstroPy`'s `Header.fromstring`
+groups them. The functions here work on those records, counting and placing logical cards, and
+follow `AstroPy` 8.0.3's `header.py` (BSD-3-Clause; `THIRD-PARTY-NOTICES.md`): where `append`
+puts a card, how a set card keeps its comment and its float's text, and how blank cards at the
+end are used up. A program cannot import this file; `<std>/fits.byn`'s `Header` uses it.
+"""
+
+from fits_card_format import card_float_text, card_image, card_lookup, card_str_value
+from fits_card_parse import CardParts as CardParts
+from fits_card_parse import card_commentary, card_keyword, card_padded, card_parts
+from fits_card_match import match_value, number_text
+
+
+def edit_starts(records: list[str]) -> list[int]:
+    """Where each logical card starts among `records`, then the number of records: a record
+    that starts `CONTINUE` belongs to the card before it."""
+    starts: list[int] = []
+    for index in range(len(records)):
+        if index == 0 or not records[index].startswith("CONTINUE"):
+            starts.append(index)
+    starts.append(len(records))
+    return starts
+
+
+def edit_image(records: list[str], starts: list[int], card: int) -> str:
+    """The image of the logical card `card`: its records, each padded to 80 characters."""
+    image = ""
+    for index in range(starts[card], starts[card + 1]):
+        image = image + card_padded(records[index])
+    return image
+
+
+def edit_parts(records: list[str], starts: list[int], card: int) -> Raises[CardParts, ValueError]:
+    """The logical card `card`, read."""
+    return card_parts(edit_image(records, starts, card))
+
+
+def edit_keywords(records: list[str]) -> list[str]:
+    """The keyword of each logical card, in order, as `AstroPy`'s `Header.keys` gives them: each
+    read from the card's first record, which is all a keyword needs."""
+    keywords: list[str] = []
+    parts = CardParts("", False, False, "", "", "", "")
+    for index in range(len(records)):
+        if index == 0 or not records[index].startswith("CONTINUE"):
+            card_keyword(card_padded(records[index]), parts)
+            keywords.append(parts.keyword.copy())
+    return keywords
+
+
+def edit_find(records: list[str], keyword: str) -> int:
+    """The logical index of the first card whose keyword is `keyword`, in any case, or -1."""
+    wanted = card_lookup(keyword)
+    keywords = edit_keywords(records)
+    for card in range(len(keywords)):
+        if card_lookup(keywords[card]) == wanted:
+            return card
+    return -1
+
+
+def edit_last(records: list[str], keyword: str) -> int:
+    """The logical index of the last card whose keyword is `keyword`, in any case, or -1."""
+    wanted = card_lookup(keyword)
+    keywords = edit_keywords(records)
+    for card in range(len(keywords) - 1, -1, -1):
+        if card_lookup(keywords[card]) == wanted:
+            return card
+    return -1
+
+
+def _blank(records: list[str], starts: list[int], card: int) -> bool:
+    """Whether the logical card `card` is blank, 80 spaces."""
+    return edit_image(records, starts, card).strip() == ""
+
+
+def edit_remove_card(records: InOut[list[str]], card: int):
+    """Removes the logical card `card` and its `CONTINUE` records."""
+    starts = edit_starts(records)
+    count = starts[card + 1] - starts[card]
+    for place in range(starts[card], len(records) - count):
+        records[place] = records[place + count].copy()
+    for _ in range(count):
+        records.pop()
+
+
+def _put(records: InOut[list[str]], at: int, image: str):
+    """Puts the cards of `image` among `records`, from the record `at`, moving the records from
+    `at` on after them."""
+    count = len(image) // 80
+    old = len(records)
+    for _ in range(count):
+        records.append("")
+    for place in range(old - 1, at - 1, -1):
+        records[place + count] = records[place].copy()
+    for index in range(count):
+        records[at + index] = image[index * 80 : index * 80 + 80].copy()
+
+
+def _use_blanks(records: InOut[list[str]], count: int):
+    """Removes up to `count` blank cards from the end, as many as the new card's records, as
+    `AstroPy`'s `_useblanks` does, stopping at the first card that is not blank."""
+    for _ in range(count):
+        starts = edit_starts(records)
+        last = len(starts) - 2
+        if last < 0 or not _blank(records, starts, last):
+            return
+        edit_remove_card(records, last)
+
+
+def _blanks_at_end(records: list[str]) -> bool:
+    """Whether the last card is blank."""
+    starts = edit_starts(records)
+    return len(starts) > 1 and _blank(records, starts, len(starts) - 2)
+
+
+def edit_append(
+    records: InOut[list[str]], image: str, keyword: str, flags: tuple[bool, bool, bool]
+):
+    """`AstroPy`'s `Header.append` of the card `image` with the keyword `keyword`, `flags`
+    being `(useblanks, bottom, end)`: a blank card, or any card with `end`, goes at the very end;
+    any other after the last card that is not blank, and, unless `bottom` or the card is
+    commentary, after the last that is not commentary. With `useblanks`, as many blank cards at
+    the end as the card has records are then removed."""
+    useblanks = flags[0]
+    bottom = flags[1]
+    end = flags[2] or image.strip() == ""
+    if end:
+        _put(records, len(records), image)
+        return
+    starts = edit_starts(records)
+    card = len(starts) - 2
+    while card >= 0 and _blank(records, starts, card):
+        card -= 1
+    if not bottom and not card_commentary(keyword):
+        keywords = edit_keywords(records)
+        while card >= 0 and card_commentary(keywords[card]):
+            card -= 1
+    _put(records, starts[card + 1], image)
+    if useblanks and _blanks_at_end(records):
+        _use_blanks(records, len(image) // 80)
+
+
+def edit_insert(records: InOut[list[str]], card: int, image: str, useblanks: bool):
+    """`AstroPy`'s `Header.insert` of the card `image` before the logical card `card`, counted
+    from the end when negative as `list.insert` counts: at or past the end it is appended at the
+    very end; with `useblanks`, as many blank cards at the end as it has records are removed."""
+    starts = edit_starts(records)
+    count = len(starts) - 1
+    place = card
+    if place < 0:
+        place = max(place + count, 0)
+    if place >= count:
+        _put(records, len(records), image)
+        return
+    _put(records, starts[place], image)
+    if useblanks:
+        _use_blanks(records, len(image) // 80)
+
+
+def edit_commentary(records: InOut[list[str]], keyword: str, text: str):
+    """Adds the commentary card `keyword` with the text `text`, as `AstroPy`'s `_update` does:
+    in cards of 72 characters when it is longer, after the last card with that keyword when
+    there is one, using up no blank card for a blank card, else after the last card that is not
+    blank."""
+    images: list[str] = []
+    for start in range(0, max(len(text), 1), 72):
+        part = text[start : min(start + 72, len(text))].copy()
+        images.append(card_image(keyword, False, part, "", True, ""))
+    last = edit_last(records, keyword)
+    if last >= 0:
+        blank = keyword == "" and text == ""
+        for index in range(len(images) - 1, -1, -1):
+            edit_insert(records, last + 1, images[index], not blank)
+        return
+    for image in images:
+        edit_append(records, image, keyword, (True, True, False))
+
+
+def _number(written: str) -> Raises[float, ValueError]:
+    """The value of a number written in a card."""
+    return float(number_text(written))
+
+
+def edit_value_text(parts: CardParts) -> Raises[tuple[str, bool], ValueError]:
+    """The value of the card `parts` formatted afresh, as `AstroPy`'s `_format_value` writes the
+    value it read, and whether it is a string: a string without the spaces at its end, a number
+    as Python writes it, a complex number's parts likewise. An unparsable card raises
+    `ValueError`."""
+    if parts.kind == "str":
+        return (card_str_value(parts.value.rstrip()), True)
+    if parts.kind == "commentary":
+        return (parts.value.copy(), True)
+    if parts.kind == "bool":
+        return (f"{parts.value:>20}", False)
+    if parts.kind == "int":
+        return (f"{int(number_text(parts.value)):>20}", False)
+    if parts.kind == "float":
+        return (f"{card_float_text(_number(parts.value)):>20}", False)
+    if parts.kind == "complex":
+        found = match_value(parts.value, False)
+        real = card_float_text(_number(found.real))
+        imag = card_float_text(_number(found.imag))
+        text = f"({real}, {imag})"
+        return (f"{text:>20}", False)
+    if parts.kind == "undefined":
+        return ("", False)
+    raise ValueError(
+        f"Unparsable card ({parts.keyword}), fix it first with .verify('fix')."
+    )
+
+
+def _differs(parts: CardParts, kind: str, value: str) -> Raises[bool, ValueError]:
+    """Whether setting the value `value`, written as a card writes a `kind` value, changes the
+    card `parts`, as `AstroPy`'s value setter judges it: a value of another type always does; a
+    string only when it differs without the spaces at its end; a number when it is unequal."""
+    if parts.kind != kind:
+        return True
+    if kind == "str":
+        return parts.value.rstrip() != value.rstrip()
+    if kind == "float":
+        return _number(parts.value) != _number(value)
+    if kind == "int":
+        return int(number_text(parts.value)) != int(number_text(value))
+    return parts.value != value.strip()
+
+
+def edit_set(
+    records: InOut[list[str]], key: str, entry: tuple[str, str, str], comment: str, given: bool
+) -> Raises[bool, ValueError]:
+    """Sets the value of the existing card `key`, as `AstroPy`'s `_update` sets one, and gives
+    whether there was such a card that is not commentary. `entry` is the new value as `(kind,
+    plain, formatted)`: its kind, its text (a string's own text) and its card text. The comment
+    becomes `comment` when `given`. A card changes only when its value or comment does; then it
+    is written afresh with its keyword, a float or complex keeping its text when only the
+    comment changed."""
+    card = edit_find(records, key)
+    if card < 0:
+        return False
+    starts = edit_starts(records)
+    parts = edit_parts(records, starts, card)
+    if card_commentary(parts.keyword):
+        return False
+    if parts.invalid:
+        raise ValueError(
+            "The value of invalid/unparsable cards cannot set.  Either delete this card from "
+            + "the header or replace it."
+        )
+    changed = _differs(parts, entry[0], entry[1])
+    noted = given and comment != parts.comment
+    if not changed and not noted:
+        return True
+    text = entry[2].copy()
+    string = entry[0] == "str"
+    raw = entry[1].copy()
+    if not changed:
+        if parts.kind == "float" or parts.kind == "complex":
+            text = f"{parts.value:>20}"
+        elif parts.kind == "str":
+            text = card_str_value(parts.value)
+        else:
+            kept = edit_value_text(parts)
+            text = kept[0].copy()
+        raw = parts.value.copy()
+    note = comment.copy() if noted else parts.comment.copy()
+    image = card_image(parts.keyword, parts.hierarch, text, raw, string, note)
+    edit_remove_card(records, card)
+    _put(records, starts[card], image)
+    return True
