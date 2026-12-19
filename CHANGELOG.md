@@ -24,6 +24,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `sky_centroid_icrs` and `sky_orientation`; `SourceCatalog` takes `wcs=` and gives the sky
   centroids, their errors, the bounding-box corners and the orientation on the sky; and
   `photutils.utils` gains `compute_pixel_areas` and `compute_pixel_area_map` (roadmap 4.7.6).
+- Added: the transition guide from AstroPy,
+  [Moving from AstroPy](docs/reference/astropy-transition.md), with the ten changes every
+  AstroPy user meets and a coverage list of AstroPy 8.0.3's 738 public names in the
+  subpackages AstroBaryon has started, checked by a test (roadmap 4.2.11).
 - Added: `photutils.datasets.make_wcs`, Photutils' simple celestial world coordinate system
   for its examples (roadmap 4.7.2).
 - Added: `astrobaryon.visualization`, AstroPy's image stretches, intervals and normalizations

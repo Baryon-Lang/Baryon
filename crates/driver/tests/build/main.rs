@@ -35,6 +35,7 @@ mod astrobaryon_time;
 mod astrobaryon_units;
 mod astrobaryon_visualization;
 mod astronomy_edges;
+mod astropy_coverage;
 mod axes;
 mod background;
 mod base64;
