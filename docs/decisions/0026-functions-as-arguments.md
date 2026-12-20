@@ -1,7 +1,8 @@
 # 0026. A function passed as an argument is a compile-time argument, compiled once per function
 
 Status: Accepted, amended 2026-11-19, by [0077](0077-callable-modes.md) on 2026-12-08, on
-2026-12-20, and by [0092](0092-generic-functions-as-values.md) on 2026-12-20
+2026-12-20, by [0092](0092-generic-functions-as-values.md) on 2026-12-20, and by
+[0095](0095-functions-handed-on-to-function-values.md) on 2026-12-20
 Date: 2026-11-08
 Roadmap: 1.9.12
 

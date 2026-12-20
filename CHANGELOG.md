@@ -12,6 +12,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- Added: a tuple may hold a module-level function, `args=(scale, tie)`, called directly through
+  an index or a spread `fun(x, *args)`, and a function passed as a value may take a `Callable`
+  itself, compiled once per function its call passes, so a function one call receives reaches a
+  callback a solver calls with extra arguments
+  ([A function in the extra arguments](docs/reference/function-types.md#a-function-in-the-extra-arguments),
+  decision 0095, roadmap 1.7.39).
 - Added: `q.to(unit, equivalencies=e)` and `q.to_value(unit, equivalencies=e)` convert between
   units of different kinds through AstroPy's equivalencies, which `astrobaryon.units` names:
   `u.spectral()`, `u.doppler_radio(rest)`, `u.parallax()`, `u.spectral_density(wav)`,
