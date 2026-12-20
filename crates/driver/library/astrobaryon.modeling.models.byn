@@ -10,6 +10,9 @@ points, a line of points or a grid to give its values there, as in `AstroPy`. `e
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from astrobaryon_models_fittable import Fittable1DModel as Fittable1DModel
+from astrobaryon_models_fittable import Fittable2DModel as Fittable2DModel
+from astrobaryon_models_fittable import FittableModel as FittableModel
 from astrobaryon_models_gaussian import Gaussian1D as Gaussian1D
 from astrobaryon_models_gaussian import Gaussian2D as Gaussian2D
 from astrobaryon_models_moffat import Const2D as Const2D

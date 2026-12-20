@@ -19,6 +19,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `RickerWavelet2DKernel`, `AiryDisk2DKernel` and `Moffat2DKernel` kernels, AstroPy's to the
   last bit but for the Airy kernel; and `+`, `-` and `*` of kernels
   ([Convolution](docs/reference/astrobaryon-convolution.md), roadmap 4.2.9.4).
+- `astrobaryon.modeling.fitting` holds AstroPy's `LevMarLSQFitter` and `TRFLSQFitter`, which fit
+  `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D` or a program's own model, through the new
+  traits `Fittable1DModel` and `Fittable2DModel`, to data on lines of points or grids, with
+  `fixed` and bounded parameters, weights, `estimate_jacobian` and `filter_non_finite`.
+  `LevMarLSQFitter` gives AstroPy 8.0.3's fits to the last bit, `param_cov` included, and
+  `TRFLSQFitter` agrees to 1e-10 ([Fitting](docs/reference/astrobaryon-fitting.md), roadmap
+  4.2.7.1; `tied` parameters are roadmap 4.2.7.2).
 - Added: `q.to(unit, equivalencies=e)` and `q.to_value(unit, equivalencies=e)` convert between
   units of different kinds through AstroPy's equivalencies, which `astrobaryon.units` names:
   `u.spectral()`, `u.doppler_radio(rest)`, `u.parallax()`, `u.spectral_density(wav)`,
@@ -92,6 +99,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `neighbor_pixels` and `uncorrected_pixels` flags, matching Photutils 3.1.1 to the last bit
   ([masking neighbouring sources](docs/reference/photutils-aperture.md#masking-neighbouring-sources),
   roadmap 4.7.9).
+- A function whose parameters past a `Callable`'s all have defaults fits that shorter
+  `Callable`, as in Python: a call through it passes the defaults it leaves out, called directly
+  (decision 0026 amendment of 2026-12-20, roadmap 1.7.36).
 - The standard library may pass a generic function as a value with its type arguments
   written, `residuals[M]`, where a `Callable` is expected: one instance per set of type
   arguments, called directly, so a model fitter can take a model a program writes. A program's
@@ -107,6 +117,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
+  OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
   `None`, in `print` and in an f-string, as `AstroPy` prints it (roadmap 1.9.484).
 - Fixed: the nightly race check no longer reports a thread cut off inside a file's write

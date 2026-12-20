@@ -192,3 +192,62 @@ error: expected `Callable[[Array[f64, 1], f64], f64]`, found `Callable[[Array[f6
 parameter's type is `Callable[[Array[f64, 1], f64], f64]`"
     );
 }
+
+/// A function fits a shorter `Callable` only when every parameter left out has a default and
+/// is not `InOut`, and the function cannot raise (card 201, roadmap 1.7.36): otherwise the
+/// error shows both signatures, the function's whole one.
+#[test]
+fn a_function_fits_a_shorter_callable_only_with_plain_defaults() {
+    let program = r#"
+def needs(x: f64, k: f64) -> f64:
+    return x * k
+
+
+def changes(x: f64, xs: InOut[list[f64]] = [1.0]) -> f64:
+    return x
+
+
+def fails(x: f64, k: f64 = 1.0) -> Raises[f64, ValueError]:
+    if k == 0.0:
+        raise ValueError("k is zero")
+    return x
+
+
+def apply(f: Callable[[f64], f64]) -> f64:
+    return f(1.0)
+
+
+def guarded(f: Callable[[f64], Raises[f64, ValueError]]) -> Raises[f64, ValueError]:
+    return f(1.0)
+
+
+def main():
+    print(apply(needs), apply(changes))
+    try:
+        print(guarded(fails))
+    except ValueError:
+        pass
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `f` has type `Callable[[f64], f64]`, found `Callable[[f64, f64], f64]`
+  --> main.byn:24:17
+   |
+24 |     print(apply(needs), apply(changes))
+   |                 ^^^^^ type `Callable[[f64, f64], f64]`
+
+error: `f` has type `Callable[[f64], f64]`, found `Callable[[f64, InOut[list[f64]]], f64]`
+  --> main.byn:24:31
+   |
+24 |     print(apply(needs), apply(changes))
+   |                               ^^^^^^^ type `Callable[[f64, InOut[list[f64]]], f64]`
+
+error: `f` has type `Callable[[f64], Raises[f64, ValueError]]`, found `Callable[[f64, f64], \
+Raises[f64, ValueError]]`
+  --> main.byn:26:23
+   |
+26 |         print(guarded(fails))
+   |                       ^^^^^ type `Callable[[f64, f64], Raises[f64, ValueError]]`"
+    );
+}
