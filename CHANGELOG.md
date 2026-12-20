@@ -12,6 +12,15 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- Added: `q.to(unit, equivalencies=e)` and `q.to_value(unit, equivalencies=e)` convert between
+  units of different kinds through AstroPy's equivalencies, which `astrobaryon.units` names:
+  `u.spectral()`, `u.doppler_radio(rest)`, `u.parallax()`, `u.spectral_density(wav)`,
+  `u.brightness_temperature(frequency)` and the rest, joined with `+`. Any target unit
+  compiles; the first pair that joins the units converts the value with AstroPy's arithmetic,
+  and units no pair joins raise `u.UnitConversionError` with AstroPy's message. Single values
+  and arrays match AstroPy 8.0.3 to the last bit
+  ([Equivalencies](docs/reference/astrobaryon-units.md#equivalencies), decision 0094, roadmap
+  4.2.3.4).
 - `@default_types(f64)` on a generic class names the type argument each type parameter takes
   where nothing else says, so a bare `SkyCoord` in an annotation is `SkyCoord[f64]` and
   `SkyCoord.from_name("M31")` needs no type argument, as the chief designer chose (card 182)

@@ -37,6 +37,9 @@ impl<'db> Builder<'db> {
         if matches!(&call.callee, types::Callee::Builtin(name) if name == "subprocess.run") {
             return self.subprocess_run(place, &given, node);
         }
+        if matches!(&call.callee, types::Callee::Builtin(name) if name == "Quantity.equivalent") {
+            return self.equivalent_call(place, &given, node);
+        }
         if matches!(&call.callee, types::Callee::Builtin(name) if name.starts_with("Array.from")) {
             return self.array_from(place, &given, node);
         }
