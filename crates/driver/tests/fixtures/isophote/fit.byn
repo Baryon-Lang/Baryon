@@ -107,25 +107,29 @@ def _fitted(lines: list[str], at: int) -> Raises[IsophoteList, ValueError | Inde
 def _compare(
     case: int, isolist: IsophoteList, lines: list[str], at: int, bound: f64,
 ) -> Raises[int, ValueError]:
-    """1 when the isophotes differ from the recorded ones from line `at`, else 0."""
+    """1 when the isophotes differ from the recorded ones from line `at`, else 0; prints every
+    quantity that differs, so a failure shows its whole size."""
     count = int(lines[at])
     if len(isolist.isophotes) != count:
         print(f"case {case}: {len(isolist.isophotes)} isophotes, want {count}")
         return 1
+    wrong = 0
     for k in range(count):
         want = lines[at + 1 + k].split(" ")
         got = _values(isolist.isophotes[k])
         for q in range(34):
             if not _optional(got[q], want[q], bound):
                 print(f"case {case}: isophote {k} quantity {q} {got[q]}, want {want[q]}")
-                return 1
-    return 0
+                wrong = 1
+    return wrong
 
 
 def _model(
     case: int, isolist: IsophoteList, rows: int, columns: int, models: list[str], bound: f64,
 ) -> Raises[int, ValueError]:
-    """1 when the case's recorded model, if any, differs, else 0; and the models checked."""
+    """1 when the case's recorded model, if any, differs, else 0; prints every pixel that
+    differs."""
+    wrong = 0
     for k in range(0, len(models) - 1, 2):
         header = models[k].split(" ")
         if int(header[1]) == case:
@@ -139,8 +143,8 @@ def _model(
                     if not _same(model[i, j], want[i * columns + j], bound):
                         wanted = want[i * columns + j].copy()
                         print(f"case {case}: model pixel {i} {j} {model[i, j]}, want {wanted}")
-                        return 1
-    return 0
+                        wrong = 1
+    return wrong
 
 
 def _centres(

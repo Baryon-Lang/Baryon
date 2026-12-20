@@ -122,21 +122,23 @@ def _fit(values: Array[f64, 2], k: int) -> Raises[HarmonicFit, RuntimeError]:
     return fit_upper_harmonic(values[0, :], values[2, :], k + 2)
 
 
-def _harmonics(values: Array[f64, 2], line: str, bound: f64) -> Raises[str, ValueError]:
-    """Which harmonic fit differs, or an empty text."""
+def _harmonics(values: Array[f64, 2], line: str, bound: f64) -> Raises[list[str], ValueError]:
+    """How each harmonic fit that differs differs; empty when all three match."""
     parts = line.split(" | ")
+    found: list[str] = []
     for k in range(3):
         want = parts[k].strip().split(" ")
         try:
             if want[0] == "error":
                 _fit(values, k)
-                return f"harmonic fit {k}"
-            if not _fit_matches(_fit(values, k), want, bound):
-                return f"harmonic fit {k}, relative difference {_worst(_fit(values, k), want)}"
+                found.append(f"harmonic fit {k}")
+            elif not _fit_matches(_fit(values, k), want, bound):
+                worst = _worst(_fit(values, k), want)
+                found.append(f"harmonic fit {k}, relative difference {worst}")
         except RuntimeError:
             if want[0] != "error":
-                return f"harmonic fit {k} raised"
-    return ""
+                found.append(f"harmonic fit {k} raised")
+    return found
 
 
 def _case(case: int, lines: list[str], bounds: list[f64]) -> Raises[int, ValueError]:
@@ -152,13 +154,14 @@ def _case(case: int, lines: list[str], bounds: list[f64]) -> Raises[int, ValueEr
     right = right and _optional(sample.gradient_err, want[4], bound)
     right = right and _optional(sample.gradient_rel_err, want[5], bound)
     right = right and _same(sample.sector_area, want[6], bound)
+    wrong = 0
     if not right:
         print(
             f"case {case}: got {sample.total_points} {sample.actual_points} {sample.mean} "
             + f"{sample.gradient} {sample.gradient_err} {sample.gradient_rel_err} "
             + f"{sample.sector_area}, want {lines[at + 4]}"
         )
-        return 1
+        wrong = 1
     values = sample.values
     recorded = lines[at + 5].split(" ")
     count = values.shape[1]
@@ -170,12 +173,11 @@ def _case(case: int, lines: list[str], bounds: list[f64]) -> Raises[int, ValueEr
             for k in range(count):
                 if not _same(values[r, k], recorded[r * count + k], bound):
                     print(f"case {case}: sample row {r} column {k} {values[r, k]}")
-                    return 1
-    differs = _harmonics(values, lines[at + 6], bounds[1])
-    if differs != "":
+                    wrong = 1
+    for differs in _harmonics(values, lines[at + 6], bounds[1]):
         print(f"case {case}: {differs}")
-        return 1
-    return 0
+        wrong = 1
+    return wrong
 
 
 def main() -> Raises[None, OSError | ValueError]:
