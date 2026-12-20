@@ -2,7 +2,7 @@
 `sample.txt` (see `record.py`): every sample, mean, gradient and fitted coefficient to the last
 bit, NaN meeting NaN and None meeting None. Prints `done`, or each case that differs."""
 
-from math import isnan
+from math import isnan, sqrt
 
 from photutils.isophote import EllipseSample, HarmonicFit
 from photutils.isophote import fit_first_and_second_harmonics, fit_upper_harmonic
@@ -71,21 +71,32 @@ def _fit_matches(found: Owned[HarmonicFit], want: list[str]) -> Raises[bool, Val
     return True
 
 
-def _worst(found: Owned[HarmonicFit], want: list[str]) -> Raises[f64, ValueError]:
-    """The largest difference of the coefficients and `cov_x` from the recorded ones, relative to
-    each recorded value, so a mismatch reports how far it is."""
+def _worst(found: Owned[HarmonicFit], want: list[str]) -> Raises[str, ValueError]:
+    """How far the coefficients and `cov_x` are from the recorded ones, so a mismatch reports
+    its size: the largest difference relative to each recorded value, then relative to the
+    largest recorded coefficient for a coefficient and to the root of the product of the two
+    diagonal entries for a covariance entry."""
     n = found.coefficients.shape[0]
+    each = 0.0
+    scaled = 0.0
     largest = 0.0
     for k in range(n):
+        largest = max(largest, abs(float(want[k])))
+    for k in range(n):
         expected = float(want[k])
-        largest = max(largest, abs(found.coefficients[k] - expected) / abs(expected))
+        difference = abs(found.coefficients[k] - expected)
+        each = max(each, difference / abs(expected))
+        scaled = max(scaled, difference / largest)
     cov = found.covariance
     if cov is not None and want[n] != "None":
         for i in range(n):
             for j in range(n):
                 expected = float(want[n + i * n + j])
-                largest = max(largest, abs(cov[i, j] - expected) / abs(expected))
-    return largest
+                diagonal = sqrt(abs(float(want[n + i * n + i]) * float(want[n + j * n + j])))
+                difference = abs(cov[i, j] - expected)
+                each = max(each, difference / abs(expected))
+                scaled = max(scaled, difference / diagonal)
+    return f"{each} per value, {scaled} scaled"
 
 
 def _fit(values: Array[f64, 2], k: int) -> Raises[HarmonicFit, RuntimeError]:
