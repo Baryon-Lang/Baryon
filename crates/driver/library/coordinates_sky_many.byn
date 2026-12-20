@@ -239,3 +239,22 @@ def frames_of(
     except ValueError as error:
         assert False, error.message
     return frames
+
+
+def many_made(
+    lon: Quantity[Array[f64, 1], u.deg],
+    lat: Quantity[Array[f64, 1], u.deg],
+    distance: Quantity[Array[f64, 1], u.pc] | None,
+    along: Quantity[Array[f64, 1], u.mas / u.yr] | None,
+    across: Quantity[Array[f64, 1], u.mas / u.yr] | None,
+    radial_velocity: Quantity[Array[f64, 1], u.km / u.s] | None,
+) -> Raises[tuple[HeldMany, Array[f64, 1], Array[f64, 1], Array[f64, 1]], ValueError]:
+    """New positions at the longitudes `lon` and latitudes `lat` in degrees with `distance`,
+    and their proper motions and radial velocities from `along`, `across` and
+    `radial_velocity`, NaN where none is given, checked in AstroPy's order by `many_held`,
+    `many_motions` and `many_velocities`. Raises `ValueError` with their messages."""
+    position = many_held(lon.value, lat.value, distance)
+    n = position.lon.shape[0]
+    motions = many_motions(along, across, n)
+    velocities = many_velocities(radial_velocity, n)
+    return (position, motions[0].copy(), motions[1].copy(), velocities)

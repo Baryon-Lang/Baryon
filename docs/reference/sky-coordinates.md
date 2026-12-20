@@ -255,58 +255,9 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
 
 ## Many positions in one `SkyCoord`
 
-A `SkyCoord` holds one position or many. Give it arrays where one position takes numbers, and
-it holds one position per element, `SkyCoord[Array[f64, 1]]`
-([decision 0084](../decisions/0084-one-time-or-many.md)):
-
-```python
-from astrobaryon import units as u
-from astrobaryon.coordinates import SkyCoord
-
-
-def main() -> Raises[None, ValueError]:
-    ras = Array([10.684708, 83.822083, 201.365063])
-    decs = Array([41.26875, -5.391111, -43.019113])
-    stars = SkyCoord(ra=ras * u.deg, dec=decs * u.deg)
-    galactic = stars.transform_to("galactic")
-    print(galactic.l.degree[0])   # 121.17432879499273, as AstroPy
-```
-
-- **Making them**: the same keywords as one position, each an array of the same length:
-  `ra`, `dec`, `distance`, `pm_ra_cosdec`, `pm_dec`, `radial_velocity`, their galactic and
-  generic names, `frame`, `equinox` and `obstime`. The arrays are copied. A latitude past
-  either pole raises AstroPy's message, which lists the values for fewer than five positions
-  and gives their range otherwise; arrays of different lengths raise AstroPy's `Input
-  parameters lon and lat cannot be broadcast` and its other broadcast messages.
-- **Reading them**: `ra`, `dec`, `l`, `b`, `lon`, `lat`, `az` and `alt` are a `Longitude` or
-  `Latitude` holding an array ([Angles](angles-and-locations.md#many-angles)), `distance` is a
-  `Quantity` of parsecs, NaN where a position has none, and `frame_name` is the frame.
-- **Transforming them**: `transform_to` takes every frame one position takes, and `icrs`,
-  `fk5`, `galactic` and `barycentricmeanecliptic` are there too. Every element runs the
-  one-position transform, in parallel, so it holds the same bits as one position would, and
-  agrees with AstroPy exactly as one position does.
-
-- **A time each.** A frame made from a `Time` of many times, `AltAz(obstime=times,
-  location=site, table=table)` and likewise `GCRS`, `CIRS` and `ITRS`, pairs time `i` with
-  position `i`, as AstroPy pairs an array of positions with an array of times. The frame reads
-  each time's UT1 − UTC and polar motion from the table once, when it is made; a transform
-  makes the frame of each distinct time from them, in parallel, so every position gets the bits
-  a frame at its own time gives it. Such a frame is moved, not copied, as a `Time` of many
-  times is; a frame of one time still copies. A frame whose count of times differs from the
-  positions' raises `ValueError`, "240 positions cannot be paired with a frame of 2 times",
-  where AstroPy raises NumPy's broadcast error; a frame of one time is shared by all.
-
-```python
-times = Time(Array([2460700.5, 2460700.6, 2460700.7]), format="jd")
-night = stars.transform_to(AltAz(obstime=times, location=site, table=table))
-print(night.alt.degree)   # each star at its own time
-```
-
-The positions' own `obstime` is kept as given; a frame of one time gives the result none.
-
-For 1,000,000 positions at 2,000 distinct times on 4 cores, making
-`AltAz(obstime=times, location=site, table=table, pressure=1013.0 * u.hPa)` takes 0.04 s and
-the transform 0.24 s, against about 59 s for AstroPy given the same arrays.
+A `SkyCoord` holds one position or many: give it arrays where one position takes numbers. How
+to make, read and transform many positions is on its own page,
+[Many positions on the sky](sky-coordinate-arrays.md).
 
 ## Comparing two positions
 
@@ -348,7 +299,7 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `ITRS(obstime=t)`, `c.x`, `c.y`, `c.z` | The same, and `table=` | `obstime` is required and `location` is not taken; `x`, `y` and `z` are parsecs and stop the program for a direction, whose components `unit_vector` gives as plain numbers; `earth_location` is not built |
 | `get_body(body, time, location)`, `get_sun(time)` | The same, and `table=` after `location` | The built-in ephemeris only, and `location` is required to be an `EarthLocation` or left out; `time.location` is not read |
 | `SkyCoord.from_name(name)`, `frame=` | `SkyCoord.from_name(name, catalogs)`, `frame=` | Offline, from the program's catalogs or the settings file's ([Star catalogs](catalogs.md#a-skycoord-from-a-name)); AstroPy's to the bit for the same position |
-| `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)`, `c.transform_to(frame)`, `c.ra` | The same | One `obstime` for all; arrays of length 1 are not broadcast; `len(c)`, indexing, `separation`, `apply_space_motion`, `x`, `y`, `z` and `secz` of many are not built |
+| `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)`, `c.transform_to(frame)`, `c.ra` | The same | A frame of many times pairs time `i` with position `i`, without broadcasting; arrays of length 1 are not broadcast; `len(c)`, indexing, `separation`, `apply_space_motion`, `x`, `y`, `z` and `secz` of many are not built |
 | `SkyCoord([...], [...])` | `SkyCoord(Angle(...), Angle(...))` for one position | Lists are not read |
 
 ## Side by side with AstroPy
@@ -505,9 +456,9 @@ for `SkyCoord` and `Time` to hold arrays, which will choose how a program turns 
 ## Not built yet
 
 - A frame of many times broadcast against positions of another count; `obstime` taken from
-  the positions when a frame is given none; `len`, indexing, `separation`, `position_angle`, `apply_space_motion`, `x`, `y`, `z`,
-  `secz`, `SkyCoord.from_name` and `get_body` for many positions; velocities of many positions
-  carried through a transform.
+  the positions when a frame is given none; `len`, indexing, `separation`, `position_angle`,
+  `apply_space_motion`, `x`, `y`, `z`, `secz`, `SkyCoord.from_name` and `get_body` for many
+  positions; velocities of many positions carried through a transform.
 - A position made directly in a dated frame.
 - `get_body` with a JPL ephemeris (roadmap 4.2.4.7) or for an array of times.
 - `GCRS(obsgeoloc=..., obsgeovel=...)`, `CIRS(location=...)`, `ITRS(location=...)`,

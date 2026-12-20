@@ -13,39 +13,10 @@ Current limits:
 """
 
 from astrobaryon.units import deg as _deg, hourangle as _hourangle, rad as _rad
-from math import nan
 from coordinates_angle_many import angles_to, angles_wrap, latitudes_check
-from coordinates_angles import angle_parse, angle_string, angle_to, angle_units, angle_wrap
-
-
-def _known(unit: str) -> str:
-    """`unit` as the engine names it, `"degree"` read as `"deg"` and `"radian"` as `"rad"`, or
-    `""` when it is not an angle unit."""
-    if unit == "degree":
-        return "deg"
-    if unit == "radian":
-        return "rad"
-    if unit in angle_units():
-        return unit.copy()
-    return ""
-
-
-def _checked(unit: str) -> Raises[str, ValueError]:
-    """`unit` as the engine names it. Raises `ValueError` when it is not an angle unit."""
-    known = _known(unit)
-    if known == "":
-        units = ", ".join(angle_units())
-        raise ValueError(f"'{unit}' is not an angle unit; the units are {units}")
-    return known
-
-
-def _made(value: f64, unit: str) -> Angle[f64]:
-    """The angle `value` in `unit`, a unit the engine knows, made without a check that cannot
-    fail."""
-    try:
-        return Angle(value, unit)
-    except ValueError:
-        return Angle(nan * _deg)
+from coordinates_angle_parts import checked_latitude, checked_unit, made_angle
+from coordinates_angle_parts import precision_digits, wrap_or_full, wrapped_at
+from coordinates_angles import angle_parse, angle_string, angle_to, angle_wrap
 
 
 @default_types(f64)
@@ -59,7 +30,7 @@ class Angle[V](Struct):
     def __init__(self: Angle[f64], value: f64, unit: str) -> Raises[None, ValueError]:
         """The angle `value` in `unit`: `"deg"` (or `"degree"`), `"hourangle"` or `"rad"` (or
         `"radian"`). Raises `ValueError` for another unit."""
-        self.unit = _checked(unit)
+        self.unit = checked_unit(unit)
         self.value = value
 
     def __init__(self: Angle[f64], text: str, unit: str = "") -> Raises[None, ValueError]:
@@ -72,7 +43,7 @@ class Angle[V](Struct):
         angle unit.
         """
         parsed = angle_parse(text, unit)
-        self.unit = _checked(parsed[1])
+        self.unit = checked_unit(parsed[1])
         self.value = parsed[0]
 
     def __init__(self: Angle[f64], angle: Quantity[_deg]):
@@ -127,7 +98,7 @@ class Angle[V](Struct):
     ) -> Raises[None, ValueError]:
         """Many angles, `values` in `unit`, as AstroPy's `Angle(array, unit)`; the array is
         copied. Raises `ValueError` for a unit that is not an angle unit."""
-        self.unit = _checked(unit)
+        self.unit = checked_unit(unit)
         self.value = values.copy()
 
     def __init__(self: Angle[Array[f64, 1]], angles: Quantity[Array[f64, 1], _deg]):
@@ -194,9 +165,7 @@ class Angle[V](Struct):
         separators or `fields` outside 1 to 3, for a unit that is not an angle unit, and for a
         negative `precision` where the seconds or a decimal angle are written.
         """
-        digits = -1
-        if precision is not None:
-            digits = precision if precision >= 0 else -2
+        digits = precision_digits(precision)
         return angle_string(
             self.value, self.unit, unit, decimal, sep, digits, alwayssign, pad, fields
         )
@@ -206,22 +175,7 @@ class Angle[V](Struct):
         this angle's unit, as AstroPy's `Angle.wrap_at` gives it: `Angle(370.0, "deg")` wrapped
         at 180° is 10°."""
         wrap = angle_to(wrap_angle.value, wrap_angle.unit, self.unit)
-        return _made(angle_wrap(self.value, self.unit, wrap), self.unit)
-
-
-def _wrap_angle(wrap_angle: Angle[f64] | None) -> Angle[f64]:
-    """`wrap_angle`, or 360° when it is `None`, as a new `Angle`."""
-    if wrap_angle is None:
-        return _made(360.0, "deg")
-    return _made(wrap_angle.value, wrap_angle.unit)
-
-
-def _wrapped(angle: Angle[f64], wrap_angle: Angle[f64] | None) -> tuple[Angle[f64], Angle[f64]]:
-    """`angle` wrapped at `wrap_angle`, or at 360° when it is `None`, and the wrap angle."""
-    wrap = _made(360.0, "deg")
-    if wrap_angle is not None:
-        wrap = _made(wrap_angle.value, wrap_angle.unit)
-    return (angle.wrap_at(wrap), wrap)
+        return made_angle(angle_wrap(self.value, self.unit, wrap), self.unit)
 
 
 @default_types(f64)
@@ -239,29 +193,29 @@ class Longitude[V](Struct):
     ) -> Raises[None, ValueError]:
         """The longitude `value` in `unit`, wrapped at `wrap_angle`, or at 360° when it is
         `None`. Raises `ValueError` for a unit that is not an angle unit."""
-        wrapped = _wrapped(Angle(value, unit), wrap_angle)
+        wrapped = wrapped_at(Angle(value, unit), wrap_angle)
         self.value = wrapped[0].value
         self.unit = wrapped[0].unit.copy()
-        self.wrap_angle = _made(wrapped[1].value, wrapped[1].unit)
+        self.wrap_angle = made_angle(wrapped[1].value, wrapped[1].unit)
 
     def __init__(
         self: Longitude[f64], text: str, unit: str = "", wrap_angle: Angle[f64] | None = None,
     ) -> Raises[None, ValueError]:
         """The longitude the text `text` writes, read as `Angle(text, unit)` reads it, then
         wrapped. Raises `ValueError` as that `Angle` does."""
-        wrapped = _wrapped(Angle(text, unit), wrap_angle)
+        wrapped = wrapped_at(Angle(text, unit), wrap_angle)
         self.value = wrapped[0].value
         self.unit = wrapped[0].unit.copy()
-        self.wrap_angle = _made(wrapped[1].value, wrapped[1].unit)
+        self.wrap_angle = made_angle(wrapped[1].value, wrapped[1].unit)
 
     def __init__(
         self: Longitude[f64], longitude: Quantity[_deg], wrap_angle: Angle[f64] | None = None,
     ):
         """The longitude of a quantity in degrees, `Longitude(-10.0 * u.deg)`."""
-        wrapped = _wrapped(_made(longitude.value, "deg"), wrap_angle)
+        wrapped = wrapped_at(made_angle(longitude.value, "deg"), wrap_angle)
         self.value = wrapped[0].value
         self.unit = "deg"
-        self.wrap_angle = _made(wrapped[1].value, wrapped[1].unit)
+        self.wrap_angle = made_angle(wrapped[1].value, wrapped[1].unit)
 
     def __init__(
         self: Longitude[f64], longitude: Quantity[_hourangle],
@@ -269,10 +223,10 @@ class Longitude[V](Struct):
     ):
         """The longitude of a quantity in hour angle, a right ascension,
         `Longitude(25.0 * u.hourangle)`, which is 1 hour."""
-        wrapped = _wrapped(_made(longitude.value, "hourangle"), wrap_angle)
+        wrapped = wrapped_at(made_angle(longitude.value, "hourangle"), wrap_angle)
         self.value = wrapped[0].value
         self.unit = "hourangle"
-        self.wrap_angle = _made(wrapped[1].value, wrapped[1].unit)
+        self.wrap_angle = made_angle(wrapped[1].value, wrapped[1].unit)
 
     @property
     def degree(self: Longitude[f64]) -> f64:
@@ -312,8 +266,8 @@ class Longitude[V](Struct):
     ) -> Raises[None, ValueError]:
         """Many longitudes, `values` in `unit`, each wrapped at `wrap_angle`, or at 360° when
         it is `None`. Raises `ValueError` for a unit that is not an angle unit."""
-        unit_checked = _checked(unit)
-        wrap = _wrap_angle(wrap_angle)
+        unit_checked = checked_unit(unit)
+        wrap = wrap_or_full(wrap_angle)
         at = angle_to(wrap.value, wrap.unit, unit_checked)
         self.value = angles_wrap(values, unit_checked, at)
         self.unit = unit_checked
@@ -324,7 +278,7 @@ class Longitude[V](Struct):
         wrap_angle: Angle[f64] | None = None,
     ):
         """Many longitudes from a quantity in degrees, each wrapped."""
-        wrap = _wrap_angle(wrap_angle)
+        wrap = wrap_or_full(wrap_angle)
         self.value = angles_wrap(longitudes.value, "deg", angle_to(wrap.value, wrap.unit, "deg"))
         self.unit = "deg"
         self.wrap_angle = wrap
@@ -334,7 +288,7 @@ class Longitude[V](Struct):
         wrap_angle: Angle[f64] | None = None,
     ):
         """Many longitudes from a quantity in hour angle, right ascensions, each wrapped."""
-        wrap = _wrap_angle(wrap_angle)
+        wrap = wrap_or_full(wrap_angle)
         at = angle_to(wrap.value, wrap.unit, "hourangle")
         self.value = angles_wrap(longitudes.value, "hourangle", at)
         self.unit = "hourangle"
@@ -381,22 +335,12 @@ class Longitude[V](Struct):
         fields: int = 3,
     ) -> Raises[str, ValueError]:
         """The longitude as `Angle.to_string` writes an angle, keyword for keyword."""
-        angle = _made(self.value, self.unit)
+        angle = made_angle(self.value, self.unit)
         return angle.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
 
     def wrap_at(self: Longitude[f64], wrap_angle: Angle[f64]) -> Angle[f64]:
         """The longitude as an `Angle` wrapped at `wrap_angle`, as `Angle.wrap_at` wraps one."""
-        return _made(self.value, self.unit).wrap_at(wrap_angle)
-
-
-def _latitude(angle: Angle[f64]) -> Raises[None, ValueError]:
-    """Nothing when `angle` lies from -90° to 90°, ends included, or is NaN, as AstroPy lets
-    it be. Raises `ValueError` with AstroPy's message otherwise."""
-    degrees = angle.degree
-    if degrees < -90.0 or degrees > 90.0:
-        raise ValueError(
-            f"Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got {degrees} deg"
-        )
+        return made_angle(self.value, self.unit).wrap_at(wrap_angle)
 
 
 @default_types(f64)
@@ -411,7 +355,7 @@ class Latitude[V](Struct):
         """The latitude `value` in `unit`. Raises `ValueError` for a unit that is not an angle
         unit and for a latitude past ±90°, with AstroPy's message."""
         angle = Angle(value, unit)
-        _latitude(angle)
+        checked_latitude(angle)
         self.value = angle.value
         self.unit = angle.unit.copy()
 
@@ -419,14 +363,14 @@ class Latitude[V](Struct):
         """The latitude the text `text` writes, read as `Angle(text, unit)` reads it. Raises
         `ValueError` as that `Angle` does and for a latitude past ±90°."""
         angle = Angle(text, unit)
-        _latitude(angle)
+        checked_latitude(angle)
         self.value = angle.value
         self.unit = angle.unit.copy()
 
     def __init__(self: Latitude[f64], latitude: Quantity[_deg]) -> Raises[None, ValueError]:
         """The latitude of a quantity in degrees, `Latitude(-30.2 * u.deg)`. Raises
         `ValueError` past ±90°."""
-        _latitude(_made(latitude.value, "deg"))
+        checked_latitude(made_angle(latitude.value, "deg"))
         self.value = latitude.value
         self.unit = "deg"
 
@@ -467,7 +411,7 @@ class Latitude[V](Struct):
     ) -> Raises[None, ValueError]:
         """Many latitudes, `values` in `unit`. Raises `ValueError` for a unit that is not an
         angle unit and for any latitude past ±90°, with AstroPy's message."""
-        unit_checked = _checked(unit)
+        unit_checked = checked_unit(unit)
         latitudes_check(values, unit_checked)
         self.value = values.copy()
         self.unit = unit_checked
@@ -521,5 +465,5 @@ class Latitude[V](Struct):
         fields: int = 3,
     ) -> Raises[str, ValueError]:
         """The latitude as `Angle.to_string` writes an angle, keyword for keyword."""
-        angle = _made(self.value, self.unit)
+        angle = made_angle(self.value, self.unit)
         return angle.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
