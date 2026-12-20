@@ -30,8 +30,8 @@ dip, which finds a planet passing in front of its star (a **transit**).
   is about 4 times. The 5 times target needs more than 4 cores, or the GPU (4.2.14.8).
 - **Against AstroPy run on 4 processes, Baryon has no lead until 4.2.14.9 and 4.2.14.8 land.**
   A sector is 20,000 independent stars, so an astronomer can split the AstroPy program over
-  `multiprocessing` in a few lines. The demo reports that figure as well as the one-core figure
-  the performance target uses, so that nobody can say it hides it.
+  `multiprocessing` in a few lines. The demo leads with that figure and reports the one-core
+  figure the performance target uses beside it (card 208).
 - **"Better quality" here means a finer search in the same time, not different answers.**
   Baryon gives AstroPy's answers. What speed buys is a denser grid of trial periods and
   durations, the exact Lomb-Scargle method in place of the fast approximation, and bootstrap
@@ -104,7 +104,8 @@ star has its own times. It runs on AstroPy 8.0.3 with NumPy 2.5.5 and SciPy 1.18
 - **One core**, as the performance target measures AstroPy everywhere, so that the figures are
   comparable with its other pipelines.
 - **Four processes** with `multiprocessing.Pool`, because that is what an astronomer would do
-  with 20,000 independent stars. This is the figure that says whether Baryon wins.
+  with 20,000 independent stars. This is the figure that says whether Baryon wins, and the
+  one the demo leads with (card 208).
 
 Both programs live in `bench/applications/` once decision 0003 allows that folder (4.6.2).
 
@@ -184,10 +185,9 @@ light curves as SPOC delivers them, and it states the one-core loss on BLS plain
 | 4.2.14.9 | BLS at C's speed or better on one core, with the same answers | 4.2.14.3, 4.2.9 (its slice 4.2.9.2) |
 | 3.22.3 | A 1-D `median_filter` as `scipy.ndimage` has it, with SciPy's results and modes | 3.22.1 |
 
-## Open question
+## The headline figure
 
-Which AstroPy figure the demo leads with is the chief designer's choice. The performance target
-measures AstroPy on one core, and by that rule Baryon leads about 3 times today. An astronomer
-with a sector would run AstroPy on every core, and by that measure Baryon leads only once
-4.2.14.9 and 4.2.14.8 land. This plan reports both and recommends leading with the four-process
-figure, since it is the one an astronomer in the audience would check.
+The chief designer decided on 2026-12-20 (card 208) that the demo leads with the comparison
+against AstroPy on four processes, the figure an astronomer in the audience would check, and
+reports the one-core figure beside it, as the performance target measures. By the first,
+Baryon leads only once 4.2.14.9 and 4.2.14.8 land; by the second it leads about 3 times today.
