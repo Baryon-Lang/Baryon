@@ -174,6 +174,9 @@ pub(crate) fn ready<'db>(
     // A local that holds a module-level function, `f = sq`, is called directly in every body,
     // not only in a generic instance, where `instantiate` already did it (roadmap 1.9.43).
     monomorphize::direct_calls(db, &mut body);
+    // A function passed where a shorter `Callable` is expected gets the defaults the call
+    // through the `Callable` leaves out (the decision 0026 amendment of 2026-12-20).
+    monomorphize::extra_defaults(&mut body, &|item| defaulted_parameters(db, item));
     array_fusion::fuse(db, &mut body);
     drop_elaboration::elaborate(db, &mut body, declared, destructor);
     array_expansion::expand(db, &mut body, declared);
@@ -221,5 +224,44 @@ fn callable_positions<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Vec<usize> {
         .enumerate()
         .filter(|(_, parameter)| matches!(parameter.ty.kind(db), TypeKind::Callable { .. }))
         .map(|(position, _)| position)
+        .collect()
+}
+
+/// The parameters of the module-level function `item`, in order, each with the function that
+/// computes its default (decision 0027), for `monomorphize::extra_defaults`. Empty for a method
+/// or anything else: only a module-level function can be passed as a `Callable` (decision 0026).
+fn defaulted_parameters<'db>(
+    db: &'db dyn TypeDb,
+    item: Item<'db>,
+) -> Vec<monomorphize::Defaulted<'db>> {
+    let Declaration::Function(signature) = &db.declaration(item).declaration else {
+        return Vec::new();
+    };
+    let file = item.file(db);
+    let tree = db.parse(file).tree();
+    let Some(function) = tree
+        .children_with(tree.root(), Role::Body)
+        .filter(|&statement| tree.kind(statement) == SyntaxKind::FunctionDefinition)
+        .find(|&statement| tree.child(statement, Role::Name) == Some(item.name(db)))
+    else {
+        return Vec::new();
+    };
+    let names = tree
+        .child(function, Role::Parameters)
+        .into_iter()
+        .flat_map(|parameters| tree.children(parameters))
+        .filter(|&parameter| tree.kind(parameter) == SyntaxKind::Parameter)
+        .filter_map(|parameter| tree.child(parameter, Role::Name));
+    signature
+        .parameters
+        .iter()
+        .zip(names)
+        .map(|(parameter, name)| monomorphize::Defaulted {
+            default: parameter
+                .default
+                .then(|| Item::new(db, item.package(db), file, name)),
+            ty: parameter.ty,
+            mode: parameter.mode,
+        })
         .collect()
 }
