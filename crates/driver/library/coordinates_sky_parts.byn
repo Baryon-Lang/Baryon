@@ -15,7 +15,7 @@ from astrobaryon_frames import J2000_TT1, J2000_TT2, rotate, rotate_with_distanc
 from astrobaryon_frames import space_motion_full, wrap_longitude
 from coordinates_angle import Latitude, Longitude
 from coordinates_angles import angle_to, angle_wrap, latitude_check
-from coordinates_dated_paths import AU_TO_PC, Held, held_radians
+from coordinates_dated_paths import AU_TO_PC, Held, held_radians, held_vector
 from coordinates_frames import ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, equinox_parts
 from coordinates_frames import frame_code
 from erfa import ErfaError, Mat3
@@ -29,7 +29,7 @@ def unit_name(code: int) -> str:
     return "rad"
 
 
-def held_longitude(h: Held) -> Longitude:
+def held_longitude(h: Held[f64]) -> Longitude[f64]:
     """The held longitude as a `Longitude`, in the unit it is held in. A held longitude is
     always a number `Longitude` takes, so its `ValueError` cannot happen."""
     try:
@@ -39,10 +39,10 @@ def held_longitude(h: Held) -> Longitude:
     return Longitude(nan * u.deg)
 
 
-def held_latitude(h: Held) -> Latitude:
+def held_latitude(h: Held[f64]) -> Latitude[f64]:
     """The held latitude as a `Latitude`, in the unit it is held in. A held latitude is
     always within ±90°, so `Latitude`'s `ValueError` cannot happen."""
-    latitude: Latitude | None = None
+    latitude: Latitude[f64] | None = None
     try:
         latitude = Latitude(h.lat, unit_name(h.unit_code))
     except ValueError as error:
@@ -120,7 +120,7 @@ def new_place(
     return NewPlace(code, parts[0], parts[1], angle_wrap(lon, "deg", 360.0), lat)
 
 
-def turned(h: Held, path: list[Mat3], has_motion: bool) -> Held:
+def turned(h: Held[f64], path: list[Mat3], has_motion: bool) -> Held[f64]:
     """The held position `h` turned through each rotation of `path`, held in radians after,
     with its distance carried as AstroPy carries it: through the cartesian point, whose length
     AstroPy recomputes, when the coordinate has a distance; `has_motion` says whether it has a
@@ -139,7 +139,7 @@ def turned(h: Held, path: list[Mat3], has_motion: bool) -> Held:
     return out
 
 
-def moved_held(h: Held, moved: tuple[f64, f64, f64]) -> Held:
+def moved_held(h: Held[f64], moved: tuple[f64, f64, f64]) -> Held[f64]:
     """The held position `h` at the place `moved_place` gives, `moved`, in radians, with its
     distance in parsecs when it has one."""
     out = h
@@ -219,7 +219,7 @@ def moved_place(
         raise ValueError(error.message)
 
 
-def held_parsecs(position: Held, value: f64) -> f64:
+def held_parsecs(position: Held[f64], value: f64) -> f64:
     """`value`, a length in the unit `position` holds its distance in, in parsecs, as
     AstroPy's `to_value(u.pc)` gives it."""
     if position.in_au:
@@ -227,27 +227,27 @@ def held_parsecs(position: Held, value: f64) -> f64:
     return value
 
 
-def held_length(position: Held, index: int) -> Quantity[u.pc]:
+def held_length(position: Held[f64], index: int) -> Quantity[u.pc]:
     """Component `index` of a held ITRS vector in parsecs. A direction has no length to give, so
     reading one stops the program and names `unit_vector`, which gives its components (card
     178): AstroPy gives them as dimensionless quantities, which a property here cannot be at
     once with the parsecs of a position."""
     direction = isnan(position.distance)
     assert not direction, "a direction has no x, y or z in parsecs: read its unit_vector"
-    return held_parsecs(position, position.vector[index]) * u.pc
+    return held_parsecs(position, held_vector(position)[index]) * u.pc
 
 
-def held_unit(position: Held) -> tuple[f64, f64, f64]:
+def held_unit(position: Held[f64]) -> tuple[f64, f64, f64]:
     """A held ITRS vector scaled to length 1; a direction's vector is one already and comes
     back exactly as AstroPy holds it."""
-    v = position.vector
+    v = held_vector(position)
     if isnan(position.distance):
         return (v[0], v[1], v[2])
     length = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
     return (v[0] / length, v[1] / length, v[2] / length)
 
 
-def sides(here: Held, there: Held, lat1: f64, lat2: f64) -> tuple[f64, f64, f64]:
+def sides(here: Held[f64], there: Held[f64], lat1: f64, lat2: f64) -> tuple[f64, f64, f64]:
     """The difference of longitude, `there`'s less `here`'s, and the latitudes `lat1` and
     `lat2`, in radians, as AstroPy's `angular_separation` and `position_angle` take them: the
     longitudes subtracted in the unit of `there`'s, then converted."""

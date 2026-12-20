@@ -185,8 +185,8 @@ class GeodeticLocation(Struct):
     """A place's geodetic coordinates, AstroPy's `GeodeticLocation`: what
     `EarthLocation.to_geodetic` gives."""
 
-    lon: Longitude  # east longitude, wrapped at 180°
-    lat: Latitude  # latitude, in degrees
+    lon: Longitude[f64]  # east longitude, wrapped at 180°
+    lat: Latitude[f64]  # latitude, in degrees
     height: Quantity[_m]  # above the ellipsoid
 
 
@@ -250,7 +250,7 @@ class EarthLocation(Struct):
         return _location(place, ellipsoid)
 
     def from_geodetic(
-        lon: Angle, lat: Angle, height: Quantity[_m] = 0.0 * _m, ellipsoid: str = "WGS84"
+        lon: Angle[f64], lat: Angle[f64], height: Quantity[_m] = 0.0 * _m, ellipsoid: str = "WGS84"
     ) -> Raises[EarthLocation, ValueError]:
         """The same place from angles, `Angle("-70 48 23.49", "deg")`, and a height."""
         place = earth_geocentric(lon.degree, lat.degree, height.value, ellipsoid)
@@ -323,12 +323,12 @@ class EarthLocation(Struct):
             return (nan, nan, nan)
 
     @property
-    def lon(self) -> Longitude:
+    def lon(self) -> Longitude[f64]:
         """The east longitude on the place's ellipsoid, wrapped at 180°, AstroPy's `lon`."""
         return Longitude(self._geodetic()[0] * _deg, Angle(180.0 * _deg))
 
     @property
-    def lat(self) -> Angle:
+    def lat(self) -> Angle[f64]:
         """The latitude on the place's ellipsoid, AstroPy's `lat`, as an `Angle`: AstroPy gives
         a `Latitude`, which a property cannot make while its check may raise."""
         return Angle(self._geodetic()[1] * _deg)

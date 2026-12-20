@@ -17,6 +17,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `SkyCoord.from_name("M31")` needs no type argument, as the chief designer chose (card 182)
   ([Generics](docs/reference/generics.md#default-type-arguments), decision 0091, roadmap
   1.7.35).
+- `SkyCoord`, `Angle`, `Longitude` and `Latitude` hold arrays as well as one value:
+  `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)` holds one position per element, transforms into
+  every frame one position does, in parallel, and gives each element the bits one position
+  gets; AstroPy's messages for out-of-range latitudes and arrays of different lengths. One
+  `obstime` for all
+  ([Many positions on the sky](docs/reference/sky-coordinate-arrays.md),
+  roadmap 4.2.16).
 - `astrobaryon.time`'s `Time` reads and writes AstroPy's other formats: `unix`, `unix_tai`,
   `gps`, `cxcsec`, `decimalyear`, `jyear`, `byear`, `jyear_str`, `byear_str`, `yday`, `fits`
   and `datetime` as text, as `Time(value, format=...)` and as properties such as `t.unix` and

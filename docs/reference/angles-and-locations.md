@@ -62,6 +62,19 @@ def main() -> Raises[None, ValueError]:
   `Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 91.0 deg`. NaN is allowed,
   as in AstroPy.
 
+### Many angles
+
+`Angle`, `Longitude` and `Latitude` hold an array as readily as one value,
+`Angle[Array[f64, 1]]` ([decision 0084](../decisions/0084-one-time-or-many.md)):
+`Angle(values, "deg")` from an array and a unit, or `Angle(values * u.deg)` from a quantity in
+degrees, hour angle or radians, the array copied. `degree`, `hour`, `hourangle`, `radian`,
+`deg` and `rad` give an array. `Longitude` wraps each element as AstroPy wraps an array: when
+any element is out of range, every element goes through the arithmetic, so a −0.0 that would
+have stayed alone becomes 0.0. `Latitude` checks every element and raises AstroPy's message,
+which lists the values for fewer than five and gives their range otherwise:
+`Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 10.0 deg <= angle <= 189.4
+deg`. `to_string` and `wrap_at` take one angle.
+
 ## Places on Earth
 
 ```python
@@ -159,7 +172,8 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | `EarthLocation(x, y, z)`, `loc.x`, `loc.lon`, `loc.lat`, `loc.height` | The same | `x`, `y`, `z` are kept in metres, where AstroPy keeps the unit given; `loc.lat` is an `Angle` |
 | `loc.to_geodetic("GRS80")` | The same | None |
 | `EarthLocation.of_site("subaru")`, `get_site_names()` | The same, ten sites | Each site from its own observatory's page; AstroPy downloads a longer list |
-| `Angle([...])`, `EarthLocation.of_address(...)` | Not built | |
+| `Angle(array, u.deg)`, `Longitude(array * u.deg)`, `a.degree` | `Angle(array, "deg")`, `Longitude(array * u.deg)`, `a.degree` | `to_string` and `wrap_at` of many are not built |
+| `Angle([...])`, `EarthLocation.of_address(...)` | Not built | Lists are not read |
 
 ## Side by side with AstroPy
 
@@ -201,6 +215,11 @@ random angles, 9 random places on each ellipsoid there and back with their `lon`
 `height`, 30 places through the array functions, places from quantities, angles and plain
 numbers, and the ten observatories from their published coordinates.
 
+`many_angles_match_astropy` in the same file checks the array forms the same way against
+`tests/fixtures/angles/many.txt`, which `many.py` writes with AstroPy 8.0.3: arrays made from
+numbers and from quantities in each unit, read back in each unit, `Longitude` wrapping arrays
+with and without an element out of range, and `Latitude` raising for arrays of each size.
+
 That digit-for-digit check holds on Linux, where Baryon and AstroPy call the same maths library,
 glibc. On macOS, Apple's `sin`, `cos` and `atan2` can round a last bit differently, so there each
 number may differ from AstroPy's by up to 1e-14 of itself or of 1, whichever is larger, as with
@@ -210,8 +229,8 @@ radius, 64 nanometres.
 
 ## Not built yet
 
-- Arrays of angles, and an `EarthLocation` that holds arrays: `earth_geocentric_many` and
-  `earth_geodetic_many` are the array path.
+- `to_string` and `wrap_at` of many angles, and an `EarthLocation` that holds arrays:
+  `earth_geocentric_many` and `earth_geodetic_many` are the array path.
 - An angle from a quantity in another angle unit, such as `30.0 * u.arcmin`: convert it to
   degrees first, `(30.0 * u.arcmin).to(u.deg)`.
 - `EarthLocation.lat` as a `Latitude`: a property cannot raise yet, and making a `Latitude`
