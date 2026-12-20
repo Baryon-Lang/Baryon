@@ -17,7 +17,7 @@
 //! | a user trait, `class Body(Protocol)` | structs that name it, or a trait that requires it, among their bases (decision 0031) | calling the methods it and the traits it requires list |
 
 use super::Body;
-use super::relations;
+use super::relations::{self, shown};
 use crate::traits::{self, Trait, bound};
 use database::File;
 use syntax::{NodeId, Operator};
@@ -242,7 +242,7 @@ impl<'db> Body<'db> {
             (TypeKind::Parameter { .. }, _)
             | (TypeKind::Optional(_), TypeKind::None)
             | (TypeKind::DataFrame { .. }, TypeKind::DataFrame { .. }) => true,
-            (_, TypeKind::Function { callable, .. }) => self.fits(declared, *callable),
+            (_, TypeKind::Function { .. }) => self.fits(declared, shown(db, declared, found)),
             (TypeKind::List(a), TypeKind::List(b))
             | (TypeKind::Optional(a), TypeKind::Optional(b)) => self.fits(*a, *b),
             (
@@ -297,8 +297,8 @@ impl<'db> Body<'db> {
             // `None` fits any `T | None` and tells nothing of `T`: `pick(None, 3)` takes `T`
             // from the `3`.
             (_, TypeKind::Unknown) | (TypeKind::Optional(_), TypeKind::None) => {}
-            (_, TypeKind::Function { callable, .. }) => {
-                self.unify(declared, *callable, names, bindings);
+            (_, TypeKind::Function { .. }) => {
+                self.unify(declared, shown(db, declared, found), names, bindings);
             }
             (TypeKind::Parameter { file, name }, _) => {
                 if let Some(index) = names.iter().position(|entry| *entry == (*file, *name))

@@ -45,6 +45,30 @@ def main():
   [listed limit](status.md) of building today. So is leaving out a default of a generic class's
   method that names the class's type parameter, `x: i64 = Holder[V]().count()`, whatever its
   type.
+- A `Callable` parameter may default to the name of a module-level function that fits it, as
+  Photutils writes `centroid_func=centroid_com`
+  ([decision 0026](../decisions/0026-functions-as-arguments.md), amended 2026-12-20). A call
+  that leaves the argument out passes that function, as if it had written it, so the call inside
+  is still direct (see [Functions as arguments](#functions-as-arguments)):
+
+  ```python
+  def com(data: Array[f64, 1]) -> f64:
+      return data.sum()
+
+
+  def first(data: Array[f64, 1]) -> f64:
+      return data[0]
+
+
+  def centroid(data: Array[f64, 1], func: Callable[[Array[f64, 1]], f64] = com) -> f64:
+      return func(data)
+
+
+  a = Array([1.0, 2.0, 3.0])
+  print(centroid(a), centroid(a, first))   # 6.0 1.0
+  ```
+
+  A default that does not fit the `Callable` is a compile error at the default.
 - Struct fields have no defaults: a struct is built with every field, so its layout and value are
   always written out where it is made.
 
@@ -76,6 +100,32 @@ and the call costs nothing ([decision 0026](../decisions/0026-functions-as-argum
   the whole call.
 - **In a `prange` loop**, a `Callable` parameter or such a local may be called; each iteration
   calls the function directly.
+
+### A function with defaulted extra parameters
+
+As in Python, a function fits a `Callable` that takes fewer parameters when every parameter past
+the `Callable`'s has a default ([decision 0026](../decisions/0026-functions-as-arguments.md),
+amended 2026-12-20). A call through the `Callable` passes those defaults, each computed for that
+call as any default is, and the call is still direct:
+
+```python
+def com(data: Array[f64, 1], mask: Array[bool, 1] | None = None) -> f64:
+    if mask is not None:
+        return 0.0
+    return data.sum()
+
+
+def centroid(data: Array[f64, 1], func: Callable[[Array[f64, 1]], f64]) -> f64:
+    return func(data)               # calls com(data, None)
+
+
+print(centroid(Array([1.0, 2.0, 3.0]), com))   # 6.0
+```
+
+The parameters left out must not be `InOut`, since the caller could never see the change, and the
+function must not raise; a generic function passed with its type arguments written (decision
+0092) must take exactly the `Callable`'s parameters. Each of these is the usual error that shows
+both signatures.
 
 ### Modes in a `Callable`
 

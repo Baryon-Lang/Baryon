@@ -1,7 +1,8 @@
 //! Function values that cannot be shown or compared yet (issue #928): `print(f)`, `str(f)` and
 //! `f"{f}"` with `f` a function, or a tuple that holds one, and `f == sq`. A function's text is
 //! not built, so printing one printed `None`, and the backend could not build `==` on two. And
-//! a `Callable` parameter, which cannot be given another function (issue #1552).
+//! a `Callable` parameter, which cannot be given another function (issue #1552), and a
+//! `Callable` parameter's default function, which must fit it (roadmap 1.7.36).
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -161,5 +162,92 @@ error: `f` is a `Callable` parameter, so it cannot be reassigned
 17 |     f = cube
    |         ^^^^ another function
    = note: a `Callable` parameter holds the function passed for it for the whole call, compiled into the code that calls it (decision 0026); give the new value another name"
+    );
+}
+
+/// A `Callable` parameter's default function must fit the `Callable`, as an argument must (the
+/// decision 0026 amendment of 2026-12-20, roadmap 1.7.36): the error is at the default.
+#[test]
+fn a_default_function_must_fit_its_callable() {
+    let program = r"
+def com(data: Array[f64, 1]) -> f64:
+    return data.sum()
+
+
+def centroid(data: Array[f64, 1], func: Callable[[Array[f64, 1], f64], f64] = com) -> f64:
+    return func(data, 1.0)
+
+
+def main():
+    print(centroid(Array([1.0])))
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: expected `Callable[[Array[f64, 1], f64], f64]`, found `Callable[[Array[f64, 1]], f64]`
+ --> main.byn:5:79
+  |
+5 | def centroid(data: Array[f64, 1], func: Callable[[Array[f64, 1], f64], f64] = com) -> f64:
+  |                                                                               ^^^ the \
+parameter's type is `Callable[[Array[f64, 1], f64], f64]`"
+    );
+}
+
+/// A function fits a shorter `Callable` only when every parameter left out has a default and
+/// is not `InOut`, and the function cannot raise (card 201, roadmap 1.7.36): otherwise the
+/// error shows both signatures, the function's whole one.
+#[test]
+fn a_function_fits_a_shorter_callable_only_with_plain_defaults() {
+    let program = r#"
+def needs(x: f64, k: f64) -> f64:
+    return x * k
+
+
+def changes(x: f64, xs: InOut[list[f64]] = [1.0]) -> f64:
+    return x
+
+
+def fails(x: f64, k: f64 = 1.0) -> Raises[f64, ValueError]:
+    if k == 0.0:
+        raise ValueError("k is zero")
+    return x
+
+
+def apply(f: Callable[[f64], f64]) -> f64:
+    return f(1.0)
+
+
+def guarded(f: Callable[[f64], Raises[f64, ValueError]]) -> Raises[f64, ValueError]:
+    return f(1.0)
+
+
+def main():
+    print(apply(needs), apply(changes))
+    try:
+        print(guarded(fails))
+    except ValueError:
+        pass
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `f` has type `Callable[[f64], f64]`, found `Callable[[f64, f64], f64]`
+  --> main.byn:24:17
+   |
+24 |     print(apply(needs), apply(changes))
+   |                 ^^^^^ type `Callable[[f64, f64], f64]`
+
+error: `f` has type `Callable[[f64], f64]`, found `Callable[[f64, InOut[list[f64]]], f64]`
+  --> main.byn:24:31
+   |
+24 |     print(apply(needs), apply(changes))
+   |                               ^^^^^^^ type `Callable[[f64, InOut[list[f64]]], f64]`
+
+error: `f` has type `Callable[[f64], Raises[f64, ValueError]]`, found `Callable[[f64, f64], \
+Raises[f64, ValueError]]`
+  --> main.byn:26:23
+   |
+26 |         print(guarded(fails))
+   |                       ^^^^^ type `Callable[[f64, f64], Raises[f64, ValueError]]`"
     );
 }

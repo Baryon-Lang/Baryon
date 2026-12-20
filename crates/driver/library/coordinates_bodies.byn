@@ -64,7 +64,7 @@ def _gcrs_coordinate(
 
 
 def _seen(
-    body: str, time: Time, when: Instant, place: Site | None,
+    body: str, time: Time[f64], when: Instant, place: Site | None,
 ) -> Raises[SkyCoord[f64], ValueError]:
     """`body` seen at `time`, from `place` at `when`, `time` with the Earth's orientation, or
     from the Earth's centre for none."""
@@ -81,7 +81,7 @@ def _seen(
         raise ValueError(error.message)
 
 
-def get_body(body: str, time: Time) -> Raises[SkyCoord[f64], ValueError]:
+def get_body(body: str, time: Time[f64]) -> Raises[SkyCoord[f64], ValueError]:
     """Where `body` is seen from the Earth's centre at `time`, AstroPy's `get_body(body, time)`
     with the built-in ephemeris: a `SkyCoord` in the GCRS at `time` with the distance in au.
     `body` is `"sun"`, `"moon"`, `"earth"` or a planet by AstroPy's name, in any case.
@@ -93,7 +93,7 @@ def get_body(body: str, time: Time) -> Raises[SkyCoord[f64], ValueError]:
 
 
 def get_body(
-    body: str, time: Time, location: EarthLocation,
+    body: str, time: Time[f64], location: EarthLocation,
 ) -> Raises[SkyCoord[f64], OSError | ValueError | IERSRangeError]:
     """Where `body` is seen from `location` at `time`, AstroPy's `get_body(body, time,
     location)`: the GCRS frame carries the place's GCRS position and velocity, and the Moon
@@ -108,7 +108,7 @@ def get_body(
 
 
 def get_body(
-    body: str, time: Time, location: EarthLocation, table: IERS_A,
+    body: str, time: Time[f64], location: EarthLocation, table: IERS_A,
 ) -> Raises[SkyCoord[f64], ValueError | IERSRangeError]:
     """`get_body(body, time, location)` with UT1 − UTC and polar motion from `table`."""
     when = instant_of(time, table)
@@ -119,7 +119,7 @@ def get_body(
         raise ValueError(error.message)
 
 
-def get_sun(time: Time) -> SkyCoord[f64]:
+def get_sun(time: Time[f64]) -> SkyCoord[f64]:
     """Where the Sun is seen from the Earth's centre at `time`, AstroPy's `get_sun`: the
     Earth's heliocentric position from ERFA's `epv00`, turned around and shifted by the
     aberration of the Earth's barycentric velocity, with no light travel time or deflection.
