@@ -12,6 +12,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `astrobaryon.modeling.models` holds AstroPy's `BlackBody`, the Planck function of a
+  temperature in kelvins, per unit frequency or, given a `scale` in `erg / (cm2 AA s sr)`, per
+  unit wavelength, called on frequencies, wavelengths or photon energies, with
+  `bolometric_flux`, `lambda_max` and `nu_max`, and fitted by the fitters. Values are AstroPy
+  8.0.3's to the last bit for the units it converts as AstroPy does
+  ([Black bodies](docs/reference/astrobaryon-modeling.md#black-bodies), roadmap 4.2.7.4).
 - `SourceCatalog.select_label` and `select_labels` make a catalog of some of the sources, in any
   order, with nothing measured again
   ([Choosing sources](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).

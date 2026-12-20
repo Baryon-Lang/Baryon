@@ -44,6 +44,8 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_ls_methods",
     "astrobaryon_ls_stats",
     "astrobaryon_ls_trig",
+    "astrobaryon_models_blackbody",
+    "astrobaryon_models_blackbody_lambda",
     "astrobaryon_models_boxes",
     "astrobaryon_models_fittable",
     "astrobaryon_models_gaussian",

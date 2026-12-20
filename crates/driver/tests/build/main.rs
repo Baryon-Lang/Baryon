@@ -21,6 +21,7 @@ mod array_math;
 mod array_methods;
 mod array_ranges;
 mod array_walks;
+mod astrobaryon_blackbody;
 mod astrobaryon_blocks;
 mod astrobaryon_bls;
 mod astrobaryon_constants;
