@@ -63,6 +63,8 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "astrobaryon_time_scales",
     "astrobaryon_time_texts",
     "astrobaryon_time_ut1",
+    "astrobaryon_timeseries_bins",
+    "astrobaryon_timeseries_steps",
     "astrobaryon_units_equivalencies",
     "astrobaryon_units_equivalency_kinds",
     "astrobaryon_units_equivalency_names",

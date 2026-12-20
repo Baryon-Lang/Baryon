@@ -30,6 +30,7 @@ mod astrobaryon_refused_values;
 mod astrobaryon_settings;
 mod astrobaryon_stats;
 mod astrobaryon_time;
+mod astrobaryon_timeseries;
 mod astrobaryon_units;
 mod astronomy_edges;
 mod axes;

@@ -1,0 +1,231 @@
+"""The binning of AstroPy's `aggregate_downsample` without its table (roadmap 4.2.15.2): which
+rows fall in which time bin, and one column reduced over every bin by a function chosen by name,
+as `astropy.timeseries` 8.0.3 computes them.
+
+Times and bin edges are seconds from the first time, in order. `bin_rows` finds the rows each
+bin takes as AstroPy does, quirks included: a row exactly on the end of one bin and the start of
+the next goes to the later bin, and a gap between bins drops the rows inside it. `reduced` then
+reduces a column over each bin as AstroPy's `reduceat` does: by a NumPy `reduceat` where the
+function has one (`nanmean`, AstroPy's default, `sum`, `min` and `max`) and otherwise slice by
+slice (`mean`, `median`, `nanmedian`, `nansum`, `nanmin`, `nanmax`, `std` and `nanstd`). NumPy
+adds pairwise, as `Array.sum` does, but a `reduceat` starts each run's total at its first value
+and adds the rest pairwise to it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isnan, nan, sqrt
+from stats import median
+
+
+def reductions() -> list[str]:
+    """The names `reduced` takes, AstroPy's default `nanmean` first."""
+    return "nanmean mean median nanmedian sum nansum min max nanmin nanmax std nanstd".split(" ")
+
+
+class BinRows(Struct):
+    """The rows a set of time bins takes: AstroPy's `keep`, `groups` and `unique_indices`."""
+
+    kept: Array[bool, 1]  # which rows fall in some bin
+    starts: Array[int, 1]  # where each run of kept rows in one bin starts, among the kept rows
+    bins: Array[int, 1]  # the bin of each run, in increasing order
+
+
+def _left(values: Array[f64, 1], count: int, x: f64) -> int:
+    """NumPy's `searchsorted(values[:count], x)`: the first place whose value is not below
+    `x`, by bisection."""
+    low = 0
+    high = count
+    while low < high:
+        middle = (low + high) // 2
+        if values[middle] < x:
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def _kept(times: Array[f64, 1], starts: Array[f64, 1], ends: Array[f64, 1]) -> Array[bool, 1]:
+    """The rows from the first bin's start to the last bin's end, without those in a gap
+    between two bins."""
+    last = len(ends) - 1
+    kept = (times >= starts[0]) & (times <= ends[last])
+    for k in range(last):
+        if starts[k + 1] > ends[k]:
+            for i in range(len(times)):
+                if times[i] > ends[k] and times[i] < starts[k + 1]:
+                    kept[i] = False
+    return kept
+
+
+def bin_rows(
+    times: Array[f64, 1], starts: Array[f64, 1], ends: Array[f64, 1],
+) -> Raises[BinRows, IndexError | ValueError]:
+    """The rows each bin from `starts[k]` to `ends[k]` takes, `times` in order: each kept row's
+    bin is the first whose end is not before it, then, when no bin starts before the previous
+    one ends, the first kept row at or after each bin's start is moved to that bin. Raises
+    NumPy's `IndexError` where AstroPy indexes past the kept rows (a bin starting after every
+    kept row but not after the last time), and its `ValueError` where AstroPy's runs and bins
+    differ in number."""
+    kept = _kept(times, starts, ends)
+    count = 0
+    for i in range(len(times)):
+        if kept[i]:
+            count += 1
+    subset = Array.zeros(count)
+    k = 0
+    for i in range(len(times)):
+        if kept[i]:
+            subset[k] = times[i]
+            k += 1
+    indices: Array[int, 1] = Array.zeros(count).astype(int)
+    for k in range(count):
+        indices[k] = _left(ends, len(ends), subset[k])
+    contiguous = True
+    for k in range(len(starts) - 1):
+        if starts[k + 1] < ends[k]:
+            contiguous = False
+    if count > 0 and contiguous:
+        last = times[len(times) - 1]
+        place = 0
+        for k in range(len(starts)):
+            if starts[k] <= last:
+                row = _left(subset, count, starts[k])
+                if row >= count:
+                    raise IndexError(
+                        f"index {row} is out of bounds for axis 0 with size {count}"
+                    )
+                indices[row] = place
+                place += 1
+    return _runs(kept, indices)
+
+
+def _runs(kept: Array[bool, 1], indices: Array[int, 1]) -> Raises[BinRows, ValueError]:
+    """The runs of equal bins in `indices` and the different bins, in increasing order, as
+    AstroPy's `groups` and `np.unique(indices)`."""
+    count = len(indices)
+    runs: list[int] = []
+    for k in range(count):
+        if k == 0 or indices[k] != indices[k - 1]:
+            runs.append(k)
+    bins = indices.unique()
+    if len(runs) != len(bins):
+        raise ValueError(
+            f"shape mismatch: value array of shape ({len(runs)},) could not be broadcast to "
+            f"indexing result of shape ({len(bins)},)"
+        )
+    starts: Array[int, 1] = Array.zeros(len(runs)).astype(int)
+    for k in range(len(runs)):
+        starts[k] = runs[k]
+    return BinRows(kept.copy(), starts, bins)
+
+
+def _numbers(values: Array[f64, 1]) -> Array[f64, 1]:
+    """`values` without its NaNs."""
+    return values[values == values]
+
+
+def _zeroed(values: Array[f64, 1]) -> Array[f64, 1]:
+    """`values` with each NaN read as 0, as NumPy's `nansum` and `nanmean` add."""
+    zeroed = values.copy()
+    for i in range(len(zeroed)):
+        if isnan(zeroed[i]):
+            zeroed[i] = 0.0
+    return zeroed
+
+
+def _extreme(values: Array[f64, 1], largest: bool, skip_nan: bool) -> f64:
+    """NumPy's `min` or `max` of `values`, NaN if any is NaN, or with `skip_nan` its `nanmin`
+    or `nanmax`, NaN if all are."""
+    best = nan
+    for value in values:
+        if isnan(value):
+            if not skip_nan:
+                return nan
+        elif isnan(best) or (value > best if largest else value < best):
+            best = value
+    return best
+
+
+def _deviation(values: Array[f64, 1]) -> f64:
+    """NumPy's `std` of `values`: the root of the mean squared distance from the mean, each sum
+    pairwise; NaN for no values."""
+    if len(values) == 0:
+        return nan
+    centre = values.sum() / len(values)
+    squares = (values - centre) * (values - centre)
+    return sqrt(squares.sum() / len(values))
+
+
+def _added(values: Array[f64, 1]) -> f64:
+    """NumPy's `add.reduceat` over one run: the first value plus the pairwise sum of the rest,
+    since `reduceat` starts each run's total at its first value."""
+    if len(values) == 1:
+        return values[0]
+    return values[0] + values[1:].sum()
+
+
+def _nandeviation(values: Array[f64, 1]) -> f64:
+    """NumPy's `nanstd` of `values`: as `std`, with each NaN a zero in both sums and the
+    numbers counted as the count; NaN when there are none."""
+    count = len(_numbers(values))
+    if count == 0:
+        return nan
+    zeroed = _zeroed(values)
+    centre = zeroed.sum() / count
+    away = zeroed - centre
+    for i in range(len(values)):
+        if isnan(values[i]):
+            away[i] = 0.0
+    return sqrt((away * away).sum() / count)
+
+
+def _nanmean(values: Array[f64, 1]) -> f64:
+    """AstroPy's `nanmean_reduceat` of one run: the NaNs as zeros in the sum, divided by the
+    numbers counted, at least 1, and NaN when there are none."""
+    numbers = len(_numbers(values))
+    if numbers == len(values):
+        return _added(values) / numbers
+    if numbers == 0:
+        return nan
+    return _added(_zeroed(values)) / numbers
+
+
+def _one(values: Array[f64, 1], function: str) -> f64:
+    """`function`, one of `reductions()`, of one run of rows."""
+    if function == "nanmean":
+        return _nanmean(values)
+    if function == "mean":
+        return values.sum() / len(values)
+    if function == "median":
+        return median(values)
+    if function == "nanmedian":
+        numbers = _numbers(values)
+        return median(numbers) if len(numbers) > 0 else nan
+    if function == "sum":
+        return _added(values)
+    if function == "nansum":
+        return _zeroed(values).sum()
+    if function == "std":
+        return _deviation(values)
+    if function == "nanstd":
+        return _nandeviation(values)
+    return _extreme(values, function.endswith("max"), function.startswith("nan"))
+
+
+def reduced(
+    values: Array[f64, 1], rows: BinRows, bin_count: int, function: str,
+) -> Raises[Array[f64, 1], ValueError]:
+    """One column reduced over each of `bin_count` bins by `function`, one of `reductions()`:
+    `values` holds the column's kept rows, and a bin no row falls in is NaN. Raises
+    `ValueError` for a function not in `reductions()`."""
+    names = reductions()
+    if function not in names:
+        raise ValueError(f"aggregate_func should be one of {', '.join(names)}; got '{function}'")
+    out = Array.fill(bin_count, nan)
+    for k in range(len(rows.starts)):
+        start = rows.starts[k]
+        stop = rows.starts[k + 1] if k + 1 < len(rows.starts) else len(values)
+        out[rows.bins[k]] = _one(values[start:stop].copy(), function)
+    return out

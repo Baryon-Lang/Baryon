@@ -1,0 +1,82 @@
+"""The binning of `aggregate_downsample` against the cases AstroPy 8.0.3 recorded in `bins.txt`
+(see `record_bins.py`): the rows each bin takes, and the column reduced over each bin by the
+function named, or AstroPy's error. Every value must equal AstroPy's to within the bound on the
+second line of `tolerance.txt`, relative to its size: 0, the last bit, on every platform, since
+the reductions add, divide and take roots, which the IEEE standard rounds the same everywhere.
+Prints `done`, or each value that differs."""
+
+from astrobaryon_timeseries_bins import bin_rows, reduced
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds; none for `-`."""
+    if text == "-":
+        return Array.zeros(0)
+    fields = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _binned(
+    times: Array[f64, 1], starts: Array[f64, 1], ends: Array[f64, 1], column: Array[f64, 1],
+    count: int, function: str,
+) -> Raises[Array[f64, 1], IndexError | ValueError]:
+    """The column binned as `aggregate_downsample` bins it."""
+    rows = bin_rows(times, starts, ends)
+    return reduced(column[rows.kept], rows, count, function)
+
+
+def _case(number: int, lines: list[str], at: int, bound: f64) -> Raises[int, ValueError]:
+    """How many values of the case at line `at` miss AstroPy's."""
+    head = lines[at].split(" ")
+    edges = lines[at + 2].split(";")
+    want = lines[at + 4].copy()
+    try:
+        got = _binned(
+            _floats(lines[at + 1]), _floats(edges[0]), _floats(edges[1]),
+            _floats(lines[at + 3]), int(head[1]), head[0],
+        )
+    except IndexError as error:
+        return _error(number, f"error IndexError: {error.message}", want)
+    except ValueError as error:
+        return _error(number, f"error ValueError: {error.message}", want)
+    if want.startswith("error"):
+        print(f"case {number}: no error, want {want}")
+        return 1
+    wanted = _floats(want)
+    if len(got) != len(wanted):
+        print(f"case {number}: {len(got)} bins, want {len(wanted)}")
+        return 1
+    wrong = 0
+    for k in range(len(got)):
+        same = got[k] == wanted[k] or (got[k] != got[k] and wanted[k] != wanted[k])
+        if not same and abs(got[k] - wanted[k]) > bound * abs(wanted[k]):
+            print(f"case {number} bin {k}: {got[k]}, want {wanted[k]}")
+            wrong += 1
+    return wrong
+
+
+def _error(number: int, got: str, want: str) -> int:
+    """1, printing both, when the error differs from AstroPy's; else 0."""
+    if got == want:
+        return 0
+    print(f"case {number}: {got}, want {want}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open("tolerance.txt") as file:
+        bound = float(file.read().split("\n")[1])
+    with open("bins.txt") as file:
+        lines = file.read().split("\n")
+    wrong = 0
+    number = 0
+    at = 0
+    while at < len(lines) and lines[at] != "":
+        wrong += _case(number, lines, at, bound)
+        at += 5
+        number += 1
+    if wrong == 0:
+        print("done")

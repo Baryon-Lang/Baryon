@@ -1,0 +1,67 @@
+"""The steps of AstroPy's time series that need no table of columns (roadmap 4.2.15.2): the
+seconds from an epoch to each of many times, the fold of those seconds on a period, the times
+of a Kepler or TESS light curve, and the rows of each time bin with a reduction of one column
+over every bin, as `astropy.timeseries` 8.0.3 computes them.
+
+AstroPy's `TimeSeries` and `BinnedTimeSeries` hold these as columns of a table; what holds them
+in Baryon waits for a choice of the chief designer (card 221), so this file keeps only the
+arithmetic each choice needs, and no program imports it yet.
+
+Times are in seconds relative to an epoch. AstroPy takes a bin's edges in `long double`
+seconds; here they are `f64` seconds, the same for every time a light curve holds (a sector is
+about 27 days, 2.3 million seconds, kept to a few nanoseconds by an `f64`).
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.time import Time
+from astrobaryon_time_arithmetic import day_frac
+
+
+def seconds_after(times: Time[Array[f64, 1]], epoch: Time[f64]) -> Array[f64, 1]:
+    """`(times - epoch).sec`, element by element: each time's difference from `epoch`, as
+    AstroPy's `Time - Time` takes it, in seconds."""
+    seconds = Array.zeros(len(times.jd1))
+    for i in range(len(seconds)):
+        seconds[i] = (times.at(i) - epoch).sec
+    return seconds
+
+
+def folded_seconds(
+    seconds: Array[f64, 1], period: f64, epoch_phase: f64, wrap_phase: f64,
+) -> Array[f64, 1]:
+    """`TimeSeries.fold`'s relative times, in seconds: each of `seconds` (from the epoch) plus
+    `epoch_phase`, wrapped into the period so that it runs from `wrap_phase - period` up to
+    `wrap_phase`, by AstroPy's formula `(t + epoch_phase + (period - wrap_phase)) % period -
+    (period - wrap_phase)`, with Python's floored `%`. `period`, `epoch_phase` and
+    `wrap_phase` are in seconds."""
+    shift = period - wrap_phase
+    folded = Array.zeros(len(seconds))
+    for i in range(len(seconds)):
+        folded[i] = (seconds[i] + epoch_phase + shift) % period - shift
+    return folded
+
+
+def light_curve_parts(
+    times: Array[f64, 1], reference_whole: f64, reference_fraction: f64,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The two numbers whose sum is each Julian date of a Kepler or TESS light curve, for
+    `Time(val, val2, format="jd", scale="tdb")`: the reference date `BJDREFI + BJDREFF` split
+    as AstroPy's `Time(BJDREFI, BJDREFF, format="jd")` splits it, plus each of `times` (the
+    `TIME` column, in days) split as `TimeDelta(TIME, format="jd")` splits it. `Time` then
+    splits each sum once more, as AstroPy's `Time + TimeDelta` does."""
+    r1, r2 = day_frac(reference_whole, reference_fraction)
+    whole = Array.zeros(len(times))
+    fraction = Array.zeros(len(times))
+    for i in range(len(times)):
+        t1, t2 = day_frac(times[i], 0.0)
+        whole[i] = r1 + t1
+        fraction[i] = r2 + t2
+    return (whole, fraction)
+
+
+def timed_rows(times: Array[f64, 1]) -> Array[bool, 1]:
+    """Which rows of a light curve have a time: AstroPy's reader drops the rows whose `TIME`
+    is NaN."""
+    return times == times  # NaN is the one value not equal to itself
