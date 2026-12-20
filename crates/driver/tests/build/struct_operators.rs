@@ -158,6 +158,19 @@ fn properties_are_computed_on_every_read() {
     );
 }
 
+/// A property of an embedded struct is read through the outer struct (roadmap 1.7.37, card
+/// 202): two embeddings deep, through a borrowed struct and a changed one, and in a
+/// comprehension, each read passing the embedded field as `self`.
+#[test]
+fn embedded_properties_are_read_through_the_outer_struct() {
+    let printed = run(
+        "operators-embedded-properties",
+        include_str!("../fixtures/operators/embedded_properties.byn"),
+    )
+    .unwrap();
+    assert_eq!(printed, "a-b 4.0\na-b-a-b 8.0 x\n['a-b-a-b', 'a-b-a-b']\n");
+}
+
 /// Overlapping operator definitions (roadmap 1.9.451): an operand of exactly a parameter's
 /// type picks that definition whichever is written first, through `+`, its reflected form,
 /// `*`, `+=`, `<` and its mirror, `==` and the `!=` it gives; a union, an optional or the

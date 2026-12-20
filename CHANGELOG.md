@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.1. They become the notes of the next release.
 
+### Added
+
+- Added: a property of an embedded struct is read through the outer struct, `outer.double` for
+  `outer.inner.double`, as its fields and methods are (roadmap 1.7.37, card 202).
+
 ### Tests and tools
 
 - Release notes name each fix once, from 0.4.2 on: an entry under Fixed ends with the bug issues
@@ -137,6 +142,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   AstroPy (roadmap 1.9.1118).
 - Changed: a convolution kernel of width, standard deviation or radius 0 raises `ValueError`
   instead of giving weights of NaN or 0 (roadmap 1.9.1119).
+- Fixed: `Array[f64, 1].zeros(n)` and `Array[f64].zeros((n,))`, the element type written on
+  the class, build the array `Array.zeros(n, dtype=f64)` builds; they passed the checker and
+  then failed to build (roadmap 1.9.486; #1668; found by Claude).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
