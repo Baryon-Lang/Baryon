@@ -1,0 +1,157 @@
+"""The functional models against the cases AstroPy 8.0.3 recorded in `models.txt` (see
+`record.py`). Each model is called on the points as a line, as a one-row grid and at its first
+point alone, and its `evaluate` and `fit_deriv`, through `fit_evaluate` and `fit_derivatives`,
+are called with its parameters; every value must equal AstroPy's to within the bound in
+`tolerance.txt`, relative to the larger of the value and the case's largest value: 0, the last
+bit, where the C library is glibc, as AstroPy's was. A model AstroPy gives no `fit_deriv` must
+give None. Prints `done`, or each value that differs."""
+
+from astrobaryon.modeling.models import (
+    Box1D, BrokenPowerLaw1D, Const1D, ExponentialCutoffPowerLaw1D, Fittable1DModel, Linear1D,
+    LogParabola1D, Lorentz1D, Moffat1D, PowerLaw1D, Trapezoid1D,
+)
+
+
+class Case(Struct):
+    """One recorded case: its number, points, values and derivatives, and the bound."""
+
+    number: int  # the case's place in the file, from 0
+    x: Array[f64, 1]  # the points
+    values: Array[f64, 1]  # AstroPy's values there
+    derivatives: Array[f64, 1] | None  # AstroPy's `fit_deriv`, rows one after another
+    bound: f64  # how far a value may stray, relative to the case's scale
+    scale: f64  # the largest of the values' sizes, and 1e-300
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds."""
+    fields = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _compare(case: Case, what: str, got: Array[f64, 1], want: Array[f64, 1]) -> int:
+    """How many of `got` miss `want`, printing each."""
+    if got.shape[0] != want.shape[0]:
+        print(f"case {case.number} {what}: {got.shape[0]} values, want {want.shape[0]}")
+        return 1
+    wrong = 0
+    for k in range(got.shape[0]):
+        same = got[k] == want[k] or (got[k] != got[k] and want[k] != want[k])
+        near = abs(got[k] - want[k]) <= case.bound * max(abs(want[k]), case.scale)
+        if not same and not near:
+            print(f"case {case.number} {what} {k}: {got[k]}, want {want[k]}")
+            wrong += 1
+    return wrong
+
+
+def _row(grid: Array[f64, 2]) -> Array[f64, 1]:
+    """The one row of `grid`."""
+    out: Array[f64, 1] = Array.zeros(grid.shape[1])
+    for k in range(grid.shape[1]):
+        out[k] = grid[0, k]
+    return out
+
+
+def _grid(line: Array[f64, 1]) -> Array[f64, 2]:
+    """`line` as a grid of one row."""
+    out: Array[f64, 2] = Array.zeros((1, line.shape[0]))
+    for k in range(line.shape[0]):
+        out[0, k] = line[k]
+    return out
+
+
+def _derivatives(
+    case: Case, found: Array[f64, 2] | None, want: Array[f64, 1] | None
+) -> int:
+    """How many of the derivatives `found` miss `want`, AstroPy's, or 1 where one of them is
+    None and the other is not."""
+    if want is None:
+        if found is not None:
+            print(f"case {case.number}: derivatives where AstroPy has none")
+            return 1
+        return 0
+    if found is None:
+        print(f"case {case.number}: no derivatives")
+        return 1
+    flat: Array[f64, 1] = Array.zeros(found.shape[0] * found.shape[1])
+    for i in range(found.shape[0]):
+        for j in range(found.shape[1]):
+            flat[i * found.shape[1] + j] = found[i, j]
+    return _compare(case, "fit_deriv", flat, want)
+
+
+def _fitted[M: Fittable1DModel](case: Case, model: M, p: Array[f64, 1]) -> int:
+    """How many values `evaluate` and `fit_deriv` miss, through a fitter's calls."""
+    wrong = _compare(case, "evaluate", model.fit_evaluate(case.x, p), case.values)
+    found = model.fit_derivatives(case.x, p)
+    return wrong + _derivatives(case, found, case.derivatives)
+
+
+def _calls(case: Case, line: Array[f64, 1], grid: Array[f64, 2], first: f64) -> int:
+    """How many values the model's calls on a line, a grid and the first point miss."""
+    wrong = _compare(case, "line", line, case.values)
+    wrong += _compare(case, "grid", _row(grid), case.values)
+    return wrong + _compare(case, "point", Array([first]), Array([case.values[0]]))
+
+
+def _checked(case: Case, kind: str, p: Array[f64, 1]) -> int:
+    """How many values one model misses."""
+    x = case.x.copy()
+    g = _grid(x)
+    if kind == "Lorentz1D":
+        lorentz = Lorentz1D(p[0], p[1], p[2])
+        return _calls(case, lorentz(x), lorentz(g), lorentz(x[0])) + _fitted(case, lorentz, p)
+    if kind == "Moffat1D":
+        moffat = Moffat1D(p[0], p[1], p[2], p[3])
+        return _calls(case, moffat(x), moffat(g), moffat(x[0])) + _fitted(case, moffat, p)
+    if kind == "Const1D":
+        const = Const1D(p[0])
+        return _calls(case, const(x), const(g), const(x[0])) + _fitted(case, const, p)
+    if kind == "Linear1D":
+        line = Linear1D(p[0], p[1])
+        return _calls(case, line(x), line(g), line(x[0])) + _fitted(case, line, p)
+    if kind == "Box1D":
+        box = Box1D(p[0], p[1], p[2])
+        return _calls(case, box(x), box(g), box(x[0])) + _fitted(case, box, p)
+    if kind == "Trapezoid1D":
+        trap = Trapezoid1D(p[0], p[1], p[2], p[3])
+        return _calls(case, trap(x), trap(g), trap(x[0])) + _fitted(case, trap, p)
+    if kind == "PowerLaw1D":
+        power = PowerLaw1D(p[0], p[1], p[2])
+        return _calls(case, power(x), power(g), power(x[0])) + _fitted(case, power, p)
+    if kind == "BrokenPowerLaw1D":
+        broken = BrokenPowerLaw1D(p[0], p[1], p[2], p[3])
+        return _calls(case, broken(x), broken(g), broken(x[0])) + _fitted(case, broken, p)
+    if kind == "ExponentialCutoffPowerLaw1D":
+        cut = ExponentialCutoffPowerLaw1D(p[0], p[1], p[2], p[3])
+        return _calls(case, cut(x), cut(g), cut(x[0])) + _fitted(case, cut, p)
+    if kind == "LogParabola1D":
+        curve = LogParabola1D(p[0], p[1], p[2], p[3])
+        return _calls(case, curve(x), curve(g), curve(x[0])) + _fitted(case, curve, p)
+    print(f"case {case.number}: unknown model {kind}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Checks every case in `models.txt`."""
+    with open("tolerance.txt") as file:
+        bound = float(file.read().strip())
+    with open("models.txt") as file:
+        lines = file.read().strip().split("\n")
+    wrong = 0
+    for number in range(len(lines) // 4):
+        head = lines[4 * number].split(" ")
+        values = _floats(lines[4 * number + 2])
+        derivatives: Array[f64, 1] | None = None
+        if lines[4 * number + 3] != "None":
+            derivatives = _floats(lines[4 * number + 3])
+        scale = 1e-300
+        for k in range(values.shape[0]):
+            scale = max(scale, abs(values[k]))
+        case = Case(number, _floats(lines[4 * number + 1]), values, derivatives, bound, scale)
+        wrong += _checked(case, head[0].copy(), _floats(" ".join(head[1:])))
+    if wrong == 0:
+        print("done")

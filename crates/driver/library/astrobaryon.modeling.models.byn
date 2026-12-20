@@ -1,5 +1,7 @@
 """The `astrobaryon.modeling.models` module: `AstroPy`'s models with `AstroPy`'s names (roadmap
-4.2.7.1), so far `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`.
+4.2.7.1, 4.2.7.3): so far `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D`, `Lorentz1D`,
+`Moffat1D`, `Const1D`, `Linear1D`, `Box1D`, `Trapezoid1D`, `PowerLaw1D`, `BrokenPowerLaw1D`,
+`ExponentialCutoffPowerLaw1D` and `LogParabola1D`.
 
 A model holds its parameters as `Parameter` fields, `model.amplitude.value`, and is called on
 points, a line of points or a grid to give its values there, as in `AstroPy`. `evaluate` and
@@ -10,6 +12,8 @@ points, a line of points or a grid to give its values there, as in `AstroPy`. `e
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from astrobaryon_models_boxes import Box1D as Box1D
+from astrobaryon_models_boxes import Trapezoid1D as Trapezoid1D
 from astrobaryon_models_fittable import Fittable1DModel as Fittable1DModel
 from astrobaryon_models_fittable import Fittable2DModel as Fittable2DModel
 from astrobaryon_models_fittable import FittableModel as FittableModel
@@ -18,3 +22,11 @@ from astrobaryon_models_gaussian import Gaussian2D as Gaussian2D
 from astrobaryon_models_moffat import Const2D as Const2D
 from astrobaryon_models_moffat import Moffat2D as Moffat2D
 from astrobaryon_models_parameter import Parameter as Parameter
+from astrobaryon_models_powerlaws import BrokenPowerLaw1D as BrokenPowerLaw1D
+from astrobaryon_models_powerlaws import ExponentialCutoffPowerLaw1D as ExponentialCutoffPowerLaw1D
+from astrobaryon_models_powerlaws import LogParabola1D as LogParabola1D
+from astrobaryon_models_powerlaws import PowerLaw1D as PowerLaw1D
+from astrobaryon_models_profiles import Const1D as Const1D
+from astrobaryon_models_profiles import Linear1D as Linear1D
+from astrobaryon_models_profiles import Lorentz1D as Lorentz1D
+from astrobaryon_models_profiles import Moffat1D as Moffat1D
