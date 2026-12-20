@@ -5,10 +5,11 @@
 //! - `fits.getheader(filename, ext)` writes the HDU's cards straight into the `Header`'s one
 //!   field, a `list[str]`. An `ext` left out is 0, the primary HDU.
 //! - `fits.getdata(filename, ext, checksum=checksum)` checks the file's checksums first when
-//!   `checksum` is given, asks `<std>/fits.byn`'s `_tiles` to decode the HDU when it
-//!   is a tile-compressed image, then passes the path, the HDU and the decoded pixels; the
-//!   element type and rank are the destination's. An `ext` left out is `AstroPy`'s choice. Where the destination is a `DataFrame`, the checker recorded the call
-//!   as `fits.table`, a binary table that the `fits_table` module reads (decision 0079).
+//!   `checksum` is given, asks `<std>/fits.byn`'s `_tiles` to decode the HDU when it is a
+//!   tile-compressed image, then passes the path, the HDU and the decoded pixels; the element type
+//!   and rank are the destination's. An `ext` left out is `AstroPy`'s choice. Where the destination
+//!   is a `DataFrame`, the checker recorded the call as `fits.table`, a binary table that the
+//!   `fits_table` module reads (decision 0079).
 //!   `fits.writeto` of a frame the checker recorded as `fits.write_table`, a binary table that
 //!   module writes (roadmap 4.2.5.2).
 //! - `fits.writeto(filename, data, header, overwrite, checksum=checksum)` borrows the array

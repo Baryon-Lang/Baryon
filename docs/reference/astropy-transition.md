@@ -58,7 +58,7 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    as when it writes a long keyword as a HIERARCH card, or raises, as when an integral misses
    its tolerance or a FITS checksum does not match
    ([FITS headers](fits-headers.md#differences-from-astropy),
-   [Checksums](data-files.md#checksums)).
+   [Checksums](fits-compressed.md#checksums)).
 10. **Some calls take a different shape until the language grows.** A bound method cannot be
     passed, so `z_at_value(cosmo.age, ...)` is `cosmo.z_at_value("age", ...)`; a built-in
     cosmology is a function, `Planck18()`; a method cannot take a unit, so a `TimeDelta`

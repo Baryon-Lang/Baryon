@@ -264,6 +264,6 @@ digits.
 ## Not built yet
 
 Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and of AstroPy's
-`WCS`: `to_header`'s `key` for alternate systems, `calc_footprint`, `sub` and `celestial`, more than two
-axes, spectral axes, the other projections (TPV, ZPN, the conic and polyconic ones), units
-other than degrees, SIN's slant parameters, the distortion paper's lookup tables, and FK4.
+`WCS`: `to_header`'s `key` for alternate systems, `calc_footprint`, `sub` and `celestial`, more
+than two axes, spectral axes, the other projections (TPV, ZPN, the conic and polyconic ones),
+units other than degrees, SIN's slant parameters, the distortion paper's lookup tables, and FK4.

@@ -2,9 +2,9 @@
 and `compressed.txt`, the pixels AstroPy reads from each (roadmap 4.2.5.3).
 
 Each codec gets one file, `<codec>.fits`: an empty primary HDU, then one compressed image HDU
-for each case below. A line of `compressed.txt` names a file, an HDU, `f`, `i` or `u` for how the
-test reads it (as `f64`s, exact for every image here, or as `i64`s or `u64`s), the rank, the shape, then
-every pixel in row-major order: Python's shortest text of each float, `nan` for NaN.
+for each case below. A line of `compressed.txt` names a file, an HDU, `f`, `i` or `u` for how
+the test reads it (as `f64`s, exact for every image here, or as `i64`s or `u64`s), the rank, the
+shape, then every pixel in row-major order: Python's shortest text of each float, `nan` for NaN.
 
 Run with `/path/to/python -I record.py` in this directory; it needs AstroPy and NumPy. The
 pixels come out the same on every run; the files' bytes do not, since AstroPy stamps each

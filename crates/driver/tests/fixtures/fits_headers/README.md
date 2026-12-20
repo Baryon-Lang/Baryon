@@ -17,5 +17,5 @@ them again with AstroPy: `python3 record.py` in this directory.
 
 A Baryon header keeps its cards as text, so `record.py` reads AstroPy's header back from its
 text after each edit, as a Baryon header always holds it: a float card then keeps the text it
-was written with, as [FITS headers](../../../../../docs/reference/fits-headers.md#differences-from-astropy)
-says.
+was written with, as [FITS
+headers](../../../../../docs/reference/fits-headers.md#differences-from-astropy) says.
