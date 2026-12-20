@@ -20,8 +20,8 @@ and a question for the chief designer. The rows themselves, with status and owne
 
 | Question | Recommendation | New language rule |
 | --- | --- | --- |
-| 1. Compound models | One library struct per input count, `CompoundModel1D` and `CompoundModel2D`, holding a run-time tree of the library's models | None |
-| 2. Units on parameters | Fixed-unit models now, such as `BlackBody(temperature: Quantity[u.K])`; `Parameter(unit=)` after the run-time unit of row 4.2.3 | None now |
+| 1. Compound models | One library struct per input count, `CompoundModel1D` and `CompoundModel2D`, holding a run-time tree of the library's models (chosen, card 216) | None |
+| 2. Units on parameters | Fixed-unit models now, such as `BlackBody(temperature: Quantity[u.K])`; `Parameter(unit=)` after the run-time unit of row 4.2.3 (chosen, card 217) | None now |
 | 3. Tied parameters | The tie is a function passed to the fitter, `fitter(model, x, y, tied=tie)`, with a `tied` flag on each parameter (chosen, card 218) | None |
 
 None of the three needs a compiler change. Each is a choice of API that departs from AstroPy's
@@ -147,6 +147,10 @@ No language rule. User-visible departures from AstroPy, to tell the chief design
 
 ### Question 1 for the chief designer
 
+**Answered 2026-12-20 (card 216): A, "A run-time tree in one struct", this study's option B.** One
+run-time tree type per number of inputs, AstroPy's parameter names, parameters read by name. Row
+4.2.7.5 builds it.
+
 **How should compound models be built?** Recommended: **B, a run-time tree in one struct**,
 because compounds built in a loop are the common case and the measured dispatch cost is lost
 in the noise. Why not: a program's own model needs one more step, and the union of library
@@ -196,6 +200,10 @@ take plain numbers until row 4.2.3. Departure: `Gaussian1D(1 * u.Jy, ...)` does 
 yet.
 
 ### Question 2 for the chief designer
+
+**Answered 2026-12-20 (card 217): A, "Fixed-unit models now".** `BlackBody` with a temperature in
+kelvin is built now (row 4.2.7.4); units on any parameter wait for the run-time unit record of row
+4.2.3.
 
 **When should model parameters carry units?** Recommended: **A, fixed-unit models now and
 `Parameter(unit=)` after the run-time unit**, because it builds `BlackBody` without waiting
@@ -266,7 +274,7 @@ nothing new but covers linear ties only.
 
 ## Rows
 
-- **4.2.7.5**, compound models: built after this study's question 1 is answered, on the models
-  of 4.2.7.3.
-- **4.2.7.4**, `BlackBody`: built after question 2.
+- **4.2.7.5**, compound models: question 1 is answered (option B), built on the models of
+  4.2.7.3.
+- **4.2.7.4**, `BlackBody`: question 2 is answered (option A), so it can be built now.
 - **4.2.7.2**, `tied`: question 3 is answered (option A), so it no longer waits on I.90.
