@@ -1,6 +1,7 @@
 # 0026. A function passed as an argument is a compile-time argument, compiled once per function
 
-Status: Accepted, amended 2026-11-19 and by [0077](0077-callable-modes.md) on 2026-12-08
+Status: Accepted, amended 2026-11-19, by [0077](0077-callable-modes.md) on 2026-12-08, and on
+2026-12-20
 Date: 2026-11-08
 Roadmap: 1.9.12
 
@@ -140,3 +141,35 @@ other type arguments. Each instance's call is then direct, with no tuple at run 
 
 Python allows both. Each would be a row of its own. SciPy's calls, and callbacks with named
 parameters, port unchanged without them.
+
+## Amendment, 2026-12-20: a default function, and a function with defaulted extras
+
+The chief designer accepted both parts of this amendment on 2026-12-20 (card 200, "Yes, amend
+0026"; card 201, "Yes, match as Python does"). They are built in roadmap row 1.7.36.
+
+Photutils writes `centroid_sources(data, xpos, ypos, centroid_func=centroid_com)`, and its
+callers pass functions such as `centroid_com(data, mask=None)` where a `Callable` takes only the
+data. Version 0 refuses both: a `Callable` parameter is an implicit type parameter, and a
+generic parameter cannot have a default; a function fits a `Callable` only when its parameters
+match exactly.
+
+### A `Callable` parameter may default to a named function
+
+`centroid_func: Callable[[Array[f64, 2]], tuple[f64, f64]] = centroid_com` is allowed when the
+default is the name of a module-level function that fits the `Callable`. Leaving the argument
+out passes that function: the checker appends `Function(centroid_com)` as the implicit type
+argument, exactly as if the caller had written it, so the call stays direct and costs nothing.
+This is the second generic default, beside `args: tuple[*Ts] = ()`; any other default on a
+generic parameter stays an error.
+
+### A function whose extra parameters all have defaults fits a shorter `Callable`
+
+As in Python, a function fits a `Callable` when its first parameters match the `Callable`'s
+parameters and every parameter after them has a default. Calls through the `Callable` pass
+those defaults. The compiler builds this as a compile-time adapter, so each call is still
+direct and costs nothing at run time.
+
+### Not added
+
+Everything else in "Not in version 0" stands: no closures, lambdas, methods or generic
+functions as arguments or defaults, and no stored `Callable` values.
