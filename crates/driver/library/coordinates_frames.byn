@@ -1,22 +1,21 @@
-"""AstroPy's celestial frames for `SkyCoord` (roadmap 4.2.4.2): the classes a program names a
-frame with, `ICRS()`, `FK5(equinox="J2025.5")`, `Galactic()` and `BarycentricMeanEcliptic()`,
-and the path of rotations from one frame to another that AstroPy 8 takes, step for step, so a
-transform gives AstroPy's bits.
+"""AstroPy's celestial frames for `SkyCoord` (roadmaps 4.2.4.2 and 4.2.4.9): the codes of the
+fixed frames, their names and equinoxes, and the classes a program names most of them with,
+`ICRS()`, `FK5(equinox="J2025.5")`, `Galactic()`, `Supergalactic()`,
+`BarycentricMeanEcliptic()` and `BarycentricTrueEcliptic()`. FK4's two classes are in
+`coordinates_frames_fk4`, and the path between frames in `coordinates_frame_paths`.
 
 The frames are a fixed set, as the chief designer decided for the prototype (0.5.0 plan, question
 6): each is numbered by a code, and a `SkyCoord` holds the code and its frame's attributes. A
 frame a program defines itself waits for dynamic dispatch (roadmap 3.5).
 
-    path = frame_path(ICRS_FRAME, J2000_TT1, J2000_TT2, GALACTIC_FRAME, J2000_TT1, J2000_TT2)
-    # [ICRS to FK5 J2000, FK5 J2000 to Galactic]: two rotations, as AstroPy makes them
+    code = frame_code("FK4")   # FK4_FRAME
+    equinox1, equinox2 = equinox_parts("B1975")   # a Besselian equinox, as a TT Julian date
 """
 
-from astrobaryon_frames import (
-    J2000_TT1, J2000_TT2, fk5_to_galactic, fk5_to_icrs, galactic_to_fk5, icrs_to_fk5,
-    icrs_to_mean_ecliptic, matmul, mean_ecliptic_to_icrs, precession_matrix,
-)
+from astrobaryon_frames import J2000_TT1, J2000_TT2
+from coordinates_frames_more import B1950_TT1, B1950_TT2
 from astrobaryon_time_arithmetic import day_frac
-from erfa import Mat3, epj2jd
+from erfa import epb2jd, epj2jd
 
 ICRS_FRAME: Final = 0  # the International Celestial Reference System
 FK5_FRAME: Final = 1  # the fifth Fundamental Katalog, at an equinox
@@ -26,21 +25,38 @@ ALTAZ_FRAME: Final = 4  # azimuth and altitude at a place and time, `coordinates
 GCRS_FRAME: Final = 5  # the sky seen from the Earth's centre at a time, `coordinates_dated`
 CIRS_FRAME: Final = 6  # GCRS on the intermediate pole and origin, `coordinates_dated`
 ITRS_FRAME: Final = 7  # turning with the Earth, x, y and z, `coordinates_dated`
+SUPERGALACTIC_FRAME: Final = 8  # supergalactic coordinates, Lahav et al. 2000, from Galactic
+TRUE_ECLIPTIC_FRAME: Final = 9  # the barycentric true ecliptic of an equinox
+FK4_FRAME: Final = 10  # the fourth Fundamental Katalog, at a Besselian equinox, with E-terms
+FK4_NO_E_FRAME: Final = 11  # FK4 with the E-terms of aberration taken out
 
 
 def frame_names() -> list[str]:
-    """AstroPy's names of the frames, in the order of their codes."""
-    return ["icrs", "fk5", "galactic", "barycentricmeanecliptic"]
+    """AstroPy's names of the frames a coordinate can be made in or sent to by name, in
+    alphabetical order, as AstroPy lists them."""
+    return [
+        "barycentricmeanecliptic", "barycentrictrueecliptic", "fk4", "fk4noeterms", "fk5",
+        "galactic", "icrs", "supergalactic",
+    ]
+
+
+def _named_codes() -> list[int]:
+    """The codes of the frames `frame_names` names, in its order."""
+    return [
+        ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME,
+        GALACTIC_FRAME, ICRS_FRAME, SUPERGALACTIC_FRAME,
+    ]
 
 
 def frame_code(name: str) -> Raises[int, ValueError]:
     """The code of the frame AstroPy calls `name`, case ignored, or `ValueError` naming the
     frames built."""
     names = frame_names()
+    codes = _named_codes()
     wanted = name.lower()
-    for code in range(len(names)):
-        if names[code] == wanted:
-            return code
+    for index in range(len(names)):
+        if names[index] == wanted:
+            return codes[index]
     raise ValueError(f"Coordinate frame name \"{name}\" is not a known coordinate frame ({names})")
 
 
@@ -56,90 +72,51 @@ def frame_name(code: int) -> str:
         return "cirs"
     if code == ITRS_FRAME:
         return "itrs"
-    return frame_names()[code].copy()
+    names = frame_names()
+    codes = _named_codes()
+    for index in range(len(codes)):
+        if codes[index] == code:
+            return names[index].copy()
+    return ""
 
 
 def frame_has_equinox(code: int) -> bool:
-    """Whether the frame numbered `code` is set by an equinox: FK5 and the ecliptic."""
-    return code == FK5_FRAME or code == ECLIPTIC_FRAME
+    """Whether the frame numbered `code` is set by an equinox: FK5, FK4, FK4NoETerms and the
+    two barycentric ecliptics."""
+    return code in [FK5_FRAME, ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME]
+
+
+def is_fk4(code: int) -> bool:
+    """Whether the frame numbered `code` is FK4 or FK4NoETerms, which also have an `obstime`
+    that defaults to their equinox."""
+    return code == FK4_FRAME or code == FK4_NO_E_FRAME
+
+
+def default_equinox(code: int) -> tuple[f64, f64]:
+    """The equinox the frame numbered `code` takes when none is given or carried, a two-part
+    TT Julian date: B1950 for FK4 and FK4NoETerms, J2000 for every other frame."""
+    if is_fk4(code):
+        return (B1950_TT1, B1950_TT2)
+    return (J2000_TT1, J2000_TT2)
 
 
 def equinox_parts(text: str) -> Raises[tuple[f64, f64], ValueError]:
-    """The two-part TT Julian date of the Julian epoch `text`, `"J2000"` or `"J2025.5"`, as
-    AstroPy's `Time(text)` reads it in a frame's `equinox`. Raises `ValueError` for text that
-    is not `J` and a year."""
-    if not text.startswith("J") or len(text) < 2:
-        raise ValueError(f"Equinox '{text}' is not a Julian epoch such as \"J2000\"")
+    """The two-part TT Julian date of the epoch `text`, Julian as `"J2000"` or `"J2025.5"`, or
+    Besselian as `"B1950"`, as AstroPy's `Time(text)` reads it in a frame's `equinox`. Raises
+    `ValueError` for text that is not `J` or `B` and a year."""
+    message = f"Equinox '{text}' is not an epoch such as \"J2000\" or \"B1950\""
+    if not (text.startswith("J") or text.startswith("B")) or len(text) < 2:
+        raise ValueError(message)
     year = 0.0
     try:
         year = float(text[1:])
     except ValueError:
-        raise ValueError(f"Equinox '{text}' is not a Julian epoch such as \"J2000\"")
+        raise ValueError(message)
+    if text.startswith("B"):
+        besselian1, besselian2 = epb2jd(year)
+        return day_frac(besselian1, besselian2)
     epoch1, epoch2 = epj2jd(year)
     return day_frac(epoch1, epoch2)
-
-
-def _to_icrs(code: int, equinox1: f64, equinox2: f64, fk5_1: f64, fk5_2: f64) -> list[Mat3]:
-    """The rotations from the frame numbered `code` at its equinox to ICRS, as AstroPy's
-    transform graph takes them; Galactic passes through FK5 at `fk5_1 + fk5_2`."""
-    if code == FK5_FRAME:
-        return [fk5_to_icrs(equinox1, equinox2)]
-    if code == GALACTIC_FRAME:
-        return [galactic_to_fk5(fk5_1, fk5_2), fk5_to_icrs(fk5_1, fk5_2)]
-    if code == ECLIPTIC_FRAME:
-        return [mean_ecliptic_to_icrs(equinox1, equinox2)]
-    return []
-
-
-def _from_icrs(code: int, equinox1: f64, equinox2: f64, fk5_1: f64, fk5_2: f64) -> list[Mat3]:
-    """The rotations from ICRS to the frame numbered `code` at its equinox, as AstroPy's
-    transform graph takes them; Galactic passes through FK5 at `fk5_1 + fk5_2`."""
-    if code == FK5_FRAME:
-        return [icrs_to_fk5(equinox1, equinox2)]
-    if code == GALACTIC_FRAME:
-        return [icrs_to_fk5(fk5_1, fk5_2), fk5_to_galactic(fk5_1, fk5_2)]
-    if code == ECLIPTIC_FRAME:
-        return [icrs_to_mean_ecliptic(equinox1, equinox2)]
-    return []
-
-
-def frame_path(
-    source: int, source1: f64, source2: f64, target: int, target1: f64, target2: f64
-) -> list[Mat3]:
-    """The rotations, in order, from the frame numbered `source` with equinox `source1 +
-    source2` to the frame `target` with equinox `target1 + target2`, each a step AstroPy takes.
-    FK5 to FK5 precesses in one step, FK5 and Galactic meet directly, at the FK5 equinox, the
-    ecliptic to itself is one matrix, the product of its two steps through ICRS, and every
-    other pair passes through ICRS. An FK5 frame in the middle of a path takes the equinox of
-    the target when it has one, else of the source, else J2000, as AstroPy fills in the
-    attributes of a frame between two others. An empty path is no change: ICRS or Galactic to
-    itself, or the ecliptic to itself at one equinox. FK5 to itself at one equinox still takes
-    its step, as AstroPy does, which can move the last bits."""
-    if source == target and not frame_has_equinox(source):
-        return []
-    if source == FK5_FRAME and target == FK5_FRAME:
-        return [precession_matrix(source1, source2, target1, target2)]
-    if source == FK5_FRAME and target == GALACTIC_FRAME:
-        return [fk5_to_galactic(source1, source2)]
-    if source == GALACTIC_FRAME and target == FK5_FRAME:
-        return [galactic_to_fk5(target1, target2)]
-    if source == ECLIPTIC_FRAME and target == ECLIPTIC_FRAME:
-        if source1 == target1 and source2 == target2:
-            return []
-        there = icrs_to_mean_ecliptic(target1, target2)
-        return [matmul(there, mean_ecliptic_to_icrs(source1, source2))]
-    fk5_1 = J2000_TT1
-    fk5_2 = J2000_TT2
-    if frame_has_equinox(target):
-        fk5_1 = target1
-        fk5_2 = target2
-    elif frame_has_equinox(source):
-        fk5_1 = source1
-        fk5_2 = source2
-    path = _to_icrs(source, source1, source2, fk5_1, fk5_2)
-    for step in _from_icrs(target, target1, target2, fk5_1, fk5_2):
-        path.append(step)
-    return path
 
 
 class ICRS(Struct, Copy):
@@ -170,7 +147,7 @@ class FK5(Struct, Copy):
 
     def __init__(self, equinox: str | None = None) -> Raises[None, ValueError]:
         """The FK5 frame at the Julian epoch `equinox`, or at the coordinate's own equinox
-        when `None`. Raises `ValueError` for text that is not `J` and a year."""
+        when `None`. Raises `ValueError` for text that is not `J` or `B` and a year."""
         parts = (J2000_TT1, J2000_TT2)
         if equinox is not None:
             parts = equinox_parts(equinox)
@@ -194,7 +171,7 @@ class BarycentricMeanEcliptic(Struct, Copy):
 
     def __init__(self, equinox: str | None = None) -> Raises[None, ValueError]:
         """The barycentric mean ecliptic of the Julian epoch `equinox`, or of the coordinate's
-        own equinox when `None`. Raises `ValueError` for text that is not `J` and a year."""
+        own equinox when `None`. Raises `ValueError` for text that is not `J` or `B` and a year."""
         parts = (J2000_TT1, J2000_TT2)
         if equinox is not None:
             parts = equinox_parts(equinox)
@@ -206,3 +183,37 @@ class BarycentricMeanEcliptic(Struct, Copy):
     def name(self) -> str:
         """The frame's name, `"barycentricmeanecliptic"`."""
         return "barycentricmeanecliptic"
+
+
+class Supergalactic(Struct, Copy):
+    """AstroPy's `Supergalactic` frame, for `coordinate.transform_to(Supergalactic())`."""
+
+    @property
+    def name(self) -> str:
+        """The frame's name, `"supergalactic"`."""
+        return "supergalactic"
+
+
+class BarycentricTrueEcliptic(Struct, Copy):
+    """AstroPy's `BarycentricTrueEcliptic` frame at an equinox: the ecliptic and equinox with
+    nutation. Without one, a coordinate transformed to it keeps its own equinox, or takes
+    J2000, as in AstroPy."""
+
+    equinox1: f64  # the equinox, a two-part Julian date in TT
+    equinox2: f64
+    has_equinox: bool  # whether the equinox was given
+
+    def __init__(self, equinox: str | None = None) -> Raises[None, ValueError]:
+        """The barycentric true ecliptic of the epoch `equinox`, or of the coordinate's own
+        equinox when `None`. Raises `ValueError` for text that is not `J` or `B` and a year."""
+        parts = (J2000_TT1, J2000_TT2)
+        if equinox is not None:
+            parts = equinox_parts(equinox)
+        self.equinox1 = parts[0]
+        self.equinox2 = parts[1]
+        self.has_equinox = equinox is not None
+
+    @property
+    def name(self) -> str:
+        """The frame's name, `"barycentrictrueecliptic"`."""
+        return "barycentrictrueecliptic"
