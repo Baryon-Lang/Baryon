@@ -71,18 +71,42 @@ def _fit_matches(found: Owned[HarmonicFit], want: list[str]) -> Raises[bool, Val
     return True
 
 
+def _worst(found: Owned[HarmonicFit], want: list[str]) -> Raises[f64, ValueError]:
+    """The largest difference of the coefficients and `cov_x` from the recorded ones, relative to
+    each recorded value, so a mismatch reports how far it is."""
+    n = found.coefficients.shape[0]
+    largest = 0.0
+    for k in range(n):
+        expected = float(want[k])
+        largest = max(largest, abs(found.coefficients[k] - expected) / abs(expected))
+    cov = found.covariance
+    if cov is not None and want[n] != "None":
+        for i in range(n):
+            for j in range(n):
+                expected = float(want[n + i * n + j])
+                largest = max(largest, abs(cov[i, j] - expected) / abs(expected))
+    return largest
+
+
+def _fit(values: Array[f64, 2], k: int) -> Raises[HarmonicFit, RuntimeError]:
+    """Harmonic fit `k` of the sampled angles and intensities: the first and second harmonics for
+    0, else harmonic `k + 2`."""
+    if k == 0:
+        return fit_first_and_second_harmonics(values[0, :], values[2, :])
+    return fit_upper_harmonic(values[0, :], values[2, :], k + 2)
+
+
 def _harmonics(values: Array[f64, 2], line: str) -> Raises[str, ValueError]:
     """Which harmonic fit differs, or an empty text."""
     parts = line.split(" | ")
     for k in range(3):
         want = parts[k].strip().split(" ")
         try:
-            if k == 0:
-                found = fit_first_and_second_harmonics(values[0, :], values[2, :])
-            else:
-                found = fit_upper_harmonic(values[0, :], values[2, :], k + 2)
-            if want[0] == "error" or not _fit_matches(found, want):
+            if want[0] == "error":
+                _fit(values, k)
                 return f"harmonic fit {k}"
+            if not _fit_matches(_fit(values, k), want):
+                return f"harmonic fit {k}, relative difference {_worst(_fit(values, k), want)}"
         except RuntimeError:
             if want[0] != "error":
                 return f"harmonic fit {k} raised"

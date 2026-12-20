@@ -125,7 +125,8 @@ def _model(
             for i in range(rows):
                 for j in range(columns):
                     if not _same(model[i, j], want[i * columns + j]):
-                        print(f"case {case}: model pixel {i} {j} {model[i, j]}")
+                        wanted = want[i * columns + j]
+                        print(f"case {case}: model pixel {i} {j} {model[i, j]}, want {wanted}")
                         return 1
     return 0
 
