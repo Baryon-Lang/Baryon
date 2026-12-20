@@ -252,10 +252,15 @@ pub enum TypeKind<'db> {
     /// `rk4_step(lorenz, t, state, h)`: a type of its own for each function, which takes no bytes
     /// because the function is known when compiling. It matches a [`Callable`](Self::Callable)
     /// with the function's signature. A `Callable` parameter is compiled once per function
-    /// passed to it, so the call is direct and can be inlined (decision 0026).
+    /// passed to it, so the call is direct and can be inlined (decision 0026). A generic
+    /// function passed with its type arguments written out, `residual[Gaussian]`, is one
+    /// instance of it, with those arguments (decision 0092).
     Function {
         /// The function.
         item: Item<'db>,
+        /// The type arguments of a generic function's instance, one per type parameter in
+        /// declaration order; empty for a function that is not generic.
+        type_arguments: Vec<Type<'db>>,
         /// Its signature as a [`Callable`](Self::Callable), which diagnostics show in place of
         /// a type the program cannot spell.
         callable: Type<'db>,
