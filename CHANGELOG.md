@@ -232,6 +232,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Changed
 
+- Changed: `BoxLeastSquares.power` by the fast method is about 1.4 times faster than AstroPy's
+  C on one core, with the same answers to the bit: it finds each point's bin by multiplying
+  where C divides, and divides only near a bin's edge
+  ([cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.14.9).
 - Changed: `fits.getheader` reads a header with a long string on `CONTINUE` cards, joining the
   string as AstroPy does, where it raised `OSError`; `header[key] = value` writes a long string
   over `CONTINUE` cards and a keyword longer than 8 characters as a HIERARCH card, as AstroPy

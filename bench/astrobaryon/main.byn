@@ -12,12 +12,14 @@ import time
 from astrobaryon import units as u
 from astrobaryon.coordinates import Angle, Catalog, Catalogs, NameResolveError
 from astrobaryon.coordinates import earth_geocentric_many, earth_geodetic_many
+from astrobaryon.timeseries import BoxLeastSquares
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from astrobaryon_frames import J2000_TT1, J2000_TT2, fk5_to_galactic, icrs_to_fk5
 from astrobaryon_frames_dated import instant, observer_astrom, site
 from astrobaryon_frames_many import icrs_to_altaz_many, rotate_degrees_many
 from astrobaryon_time_scales import convert_many
 from erfa import ErfaError, dtdb, epv00, era00, nut00a
+from math import sin
 from fits import getdata
 
 
@@ -171,6 +173,41 @@ def utc_tdb(n: int) -> Raises[None, ErfaError]:
     print(f"{total:.6f}")
 
 
+def bls_fast(n: int) -> Raises[None, ValueError]:
+    """`BoxLeastSquares.power` by the fast method on one TESS sector's worth of a star: a point
+    every 2 minutes for 27.4 days, less the 1.2-day gap at the middle, 18,863 points, with a
+    0.1-day transit every 3.7 days; `n` periods evenly spaced in frequency from 13 days to half
+    a day, 7 durations. Sums the power and the transit times."""
+    dt = 2.0 / 1440.0
+    count = 0
+    i = 0
+    while i * dt < 27.4:
+        if i * dt < 13.2 or i * dt > 14.4:
+            count += 1
+        i += 1
+    t = Array.zeros(count)
+    y = Array.zeros(count)
+    k = 0
+    i = 0
+    while i * dt < 27.4:
+        x = i * dt
+        if x < 13.2 or x > 14.4:
+            t[k] = x
+            y[k] = 1.0 + 1e-3 * sin(i * 12.9898) * sin(i * 0.731) - (2e-3 if x % 3.7 < 0.1 else 0.0)
+            k += 1
+        i += 1
+    periods = Array.zeros(n)
+    for j in range(n):
+        periods[j] = 1.0 / (1.0 / 13.0 + j * (2.0 - 1.0 / 13.0) / (n - 1))
+    durations = Array([0.04, 0.06, 0.08, 0.12, 0.16, 0.2, 0.3])
+    bls = BoxLeastSquares(t, y, 1e-3)
+    start = time.perf_counter()
+    results = bls.power(periods, durations)
+    elapsed = time.perf_counter() - start
+    print(elapsed)
+    print(f"{results.power.sum() + results.transit_time.sum():.9e}")
+
+
 def erfa_case(which: str, n: int):
     """Calls the ERFA routine `which` on `n` dates across 2000 to 2025; sums a result."""
     start = time.perf_counter()
@@ -209,5 +246,7 @@ def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
         icrs_altaz(n)
     elif case == "utc_tdb":
         utc_tdb(n)
+    elif case == "bls_fast":
+        bls_fast(n)
     else:
         erfa_case(case, n)

@@ -33,6 +33,7 @@ SIZES = {
     "icrs_galactic": 1_000_000,
     "icrs_altaz": 1_000_000,
     "utc_tdb": 1_000_000,
+    "bls_fast": 36_092,
     "erfa_era00": 1_000_000,
     "erfa_nut00a": 10_000,
     "erfa_dtdb": 100_000,

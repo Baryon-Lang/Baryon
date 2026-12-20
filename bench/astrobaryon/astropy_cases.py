@@ -6,6 +6,7 @@ in seconds, taken with `time.perf_counter` around the work alone, and its checks
 formatted as `main.byn` prints it.
 """
 
+import math
 import time
 
 import erfa
@@ -15,6 +16,7 @@ from astropy.coordinates import AltAz, Angle, EarthLocation, SkyCoord
 from astropy.io import fits
 from astropy.table import Table
 from astropy.time import Time
+from astropy.timeseries import BoxLeastSquares
 from astropy.utils import iers
 
 # No downloads: the Earth orientation values come from the tables AstroPy carries.
@@ -138,6 +140,28 @@ def utc_tdb(n, path):
     return elapsed, f"{total:.6f}"
 
 
+def bls_fast(n, path):
+    """`BoxLeastSquares.power` by the fast method on one TESS sector's worth of a star, `n`
+    periods: the same light curve and grid as `main.byn` builds."""
+    dt = 2.0 / 1440.0
+    t, y = [], []
+    i = 0
+    while i * dt < 27.4:
+        x = i * dt
+        if x < 13.2 or x > 14.4:
+            t.append(x)
+            dip = 2e-3 if math.fmod(x, 3.7) < 0.1 else 0.0
+            y.append(1.0 + 1e-3 * math.sin(i * 12.9898) * math.sin(i * 0.731) - dip)
+        i += 1
+    periods = np.array([1.0 / (1.0 / 13.0 + j * (2.0 - 1.0 / 13.0) / (n - 1)) for j in range(n)])
+    durations = [0.04, 0.06, 0.08, 0.12, 0.16, 0.2, 0.3]
+    bls = BoxLeastSquares(np.array(t), np.array(y), 1e-3)
+    start = time.perf_counter()
+    results = bls.power(periods, durations)
+    elapsed = time.perf_counter() - start
+    return elapsed, f"{float(np.sum(results.power) + np.sum(results.transit_time)):.9e}"
+
+
 def erfa_case(which):
     """A case calling pyerfa's `which` on arrays of `n` dates."""
 
@@ -168,6 +192,7 @@ CASES = {
     "icrs_galactic": icrs_galactic,
     "icrs_altaz": icrs_altaz,
     "utc_tdb": utc_tdb,
+    "bls_fast": bls_fast,
     "erfa_era00": erfa_case("era00"),
     "erfa_nut00a": erfa_case("nut00a"),
     "erfa_dtdb": erfa_case("dtdb"),

@@ -53,6 +53,7 @@ million-row CSV catalog, about 300 MB, in a temporary directory.
 | `icrs_galactic` | `rotate_degrees_many` through FK5 J2000 to Galactic of n directions | `SkyCoord.galactic` of one array | sum of `l` and `b` |
 | `icrs_altaz` | `icrs_to_altaz_many` of n directions from Paranal at one time, the `Astrom` made once | `SkyCoord.transform_to(AltAz(...))` of one array | sum of azimuths and altitudes |
 | `utc_tdb` | `convert_many` of n UTC dates to TDB at the geocentre | `Time(jd1, jd2, scale="utc").tdb` of one array | sum of TDB − UTC in seconds |
+| `bls_fast` | `BoxLeastSquares.power` of a TESS sector's light curve (18,863 points) at n periods and 7 durations | the same | sum of power and transit times |
 | `erfa_era00`, `erfa_nut00a`, `erfa_dtdb`, `erfa_epv00` | the `erfa` routine on each of n dates | `pyerfa` on one array | sum of a result |
 
 ## Results
@@ -81,6 +82,13 @@ start-up: Baryon program 0.0012 s, python3 -c pass 0.0104 s,
 ```
 
 The machine is shared, so a case moves by 10 to 20% from run to run.
+
+`bls_fast` was added 2026-12-20 (roadmap 4.2.14.9), on the same machine with AstroPy 8.0.3:
+
+```text
+case                     n     Baryon    AstroPy   ratio  checksum
+bls_fast             36092     2.0135     2.8546    0.71  agree
+```
 
 What they say:
 
@@ -114,6 +122,11 @@ What they say:
   the time; the rest was the lookup's own code, which built each name's key a character at a
   time and copied the columns it had read. This benchmark also found a lookup that rebuilt a
   whole column for each name, 20 times slower at 10,000 rows; it is fixed.
+- **The box least-squares search is 1.4 times faster than AstroPy's C**, with its answers to
+  the bit; it was up to 1.3 times slower. Nearly all of it is binning: C divides twice for
+  each point at each period. The library finds the same cycle and bin by multiplying, as a
+  light curve's next point usually falls in the cycle and often the bin of the one before,
+  and divides only where a point lies within a rounding of an edge.
 - **Start-up**: a Baryon program starts in about 1 ms. Python with the AstroPy imports takes
   0.36 s before its first line of work, which the in-process times above leave out.
 

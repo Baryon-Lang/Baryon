@@ -79,6 +79,18 @@ duration, where a bin is `1 / oversample` of the shortest duration: 5000 periods
 light curve searched for transits of a few hours take seconds. `"slow"` takes n operations
 for each phase of each duration of each period.
 
+`"fast"` is faster than AstroPy's C with the same answers to the bit. AstroPy divides twice for
+each point at each period to find its bin. AstroBaryon finds the same bin by multiplying,
+since a light curve's next point usually lands in the same or the next bin. It divides only
+where a point falls within a rounding of a bin's edge. On one TESS sector's light curve
+(18,863 points every 2 minutes, 36,092 periods from 0.5 to 13 days, 7 durations), one core
+of a 2.3 GHz Xeon, release build, best of three:
+
+| Objective | AstroBaryon | AstroPy 8.0.3 |
+| --- | --- | --- |
+| `"likelihood"` | 2.03 s | 2.80 s |
+| `"snr"` | 2.39 s | 3.28 s |
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon |
@@ -97,7 +109,9 @@ for each phase of each duration of each period.
 [`record.py`](../../crates/driver/tests/fixtures/bls/record.py) in `tests/fixtures/bls/`
 records AstroPy 8.0.3's answers for 80 `power` calls on light curves with transits (both
 methods and objectives, one to three durations, `oversample` 1, 3 and 10, errors none, one or
-many, times offset up to 2459000), 30 `autoperiod` grids with their `autopower` periodograms,
+many, times offset up to 2459000), 12 more `"fast"` calls whose times are out of order, half
+of them on a grid where times, periods and durations are whole numbers of a cadence so that
+points fall on the edges of bins, 30 `autoperiod` grids with their `autopower` periodograms,
 and 50 sets of `model`, `transit_mask` and `compute_stats`. `bls.byn` checks every result to
 the bit, but the sinusoid in `compute_stats`, which AstroPy solves with BLAS and LAPACK, whose
 order of addition depends on the machine: its amplitude within 1e-12 of the largest value and
