@@ -110,7 +110,8 @@ These forms need a function value at run time, which version 0 leaves out. Each 
 error that names decision 0026, at the expression or annotation:
 
 - a method read as a value, bound (`s.at`) or through its class (`Scale.double`);
-- a generic function read as a value (`twice` in `apply(twice, 1.0)`);
+- a generic function read as a value (`twice` in `apply(twice, 1.0)`), except in the
+  [standard library](#a-generic-function-in-the-standard-library) with its type arguments written;
 - a `Callable` in a struct field, a return type, or inside a parameter's type, such as
   `Callable[[f64], f64] | None` or `list[Callable[[f64], f64]]`: a `Callable` must be a
   parameter's whole type;
@@ -140,6 +141,33 @@ print(apply(twice_f64, 1.5))        # 3.0
 
 A function with an optional callback, such as SciPy's `jac=None`, is two functions in version 0:
 one that takes the callback and one that does not.
+
+### A generic function in the standard library
+
+The standard library may pass a generic function with every type argument written out, one per
+type parameter, `residuals[M]` ([decision 0092](../decisions/0092-generic-functions-as-values.md)).
+The value is one instance of the function, and its signature, with the type arguments put in, is
+what must fit the `Callable`. A type argument may name the enclosing function's own type
+parameter, so each instance of a model fitter passes the residual function made for its model,
+and the call is direct, as for any function passed:
+
+```python
+def scaled[T: Float](x: T, factor: T) -> T:
+    return x * factor
+
+
+def apply_to[T: Float](f: Callable[[T, T], T], x: T) -> T:
+    return f(x, x)
+
+
+def squared[T: Float](x: T) -> T:
+    return apply_to(scaled[T], x)       # squared(3.0) is 9.0
+```
+
+The form is for library code only. In a program's own file it is an error, because Python cannot
+run `scaled[T]` on a plain function; a program calls the library function, `squared(3.0)`, and
+the library passes the instance inside. A generic function whose type parameters include a
+`*Ts` cannot be passed this way.
 
 ### Extra arguments for a callback
 
