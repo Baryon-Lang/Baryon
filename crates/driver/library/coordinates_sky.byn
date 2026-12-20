@@ -40,6 +40,7 @@ from coordinates_sky_many import many_velocities, moving, turned_many
 from math import isnan, nan, sin
 
 
+@default_types(f64)
 class SkyCoord[V](Struct, Copy):
     """A position on the sky, AstroPy's `SkyCoord`: a longitude and a latitude in a frame,
     with a distance, a proper motion and a radial velocity when given, and the time they were

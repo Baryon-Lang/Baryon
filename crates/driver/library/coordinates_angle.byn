@@ -48,6 +48,7 @@ def _made(value: f64, unit: str) -> Angle[f64]:
         return Angle(nan * _deg)
 
 
+@default_types(f64)
 class Angle[V](Struct):
     """An angle and the unit it was made in, AstroPy's `Angle`: `Angle(10.5, "deg")`,
     `Angle(10.5 * u.deg)` or `Angle("0h42m44.35s")`."""
@@ -223,6 +224,7 @@ def _wrapped(angle: Angle[f64], wrap_angle: Angle[f64] | None) -> tuple[Angle[f6
     return (angle.wrap_at(wrap), wrap)
 
 
+@default_types(f64)
 class Longitude[V](Struct):
     """A longitude, AstroPy's `Longitude`: an angle kept wrapped into the 360° that end at
     `wrap_angle`, 360° unless given, with `Angle`'s properties and methods:
@@ -397,6 +399,7 @@ def _latitude(angle: Angle[f64]) -> Raises[None, ValueError]:
         )
 
 
+@default_types(f64)
 class Latitude[V](Struct):
     """A latitude, AstroPy's `Latitude`: an angle from -90° to 90°, with `Angle`'s properties
     and methods. Making one past either pole raises `ValueError`."""
