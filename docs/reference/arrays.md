@@ -91,9 +91,11 @@ The element type, when the expression does not fix it, is decided in this order:
 
 1. the type the context needs, such as a parameter's or an annotated variable's type:
    `masses: Array[f32, 1] = Array.zeros(n)`;
-2. otherwise the optional second argument, as in NumPy's `zeros(shape, dtype)`:
+2. otherwise the element type written on the class, `Array[f32, 1].zeros(n)` or
+   `Array[f32].zeros((n,))`, where a rank written there must match the shape's;
+3. otherwise the optional second argument, as in NumPy's `zeros(shape, dtype)`:
    `Array.zeros((n,), Vec3)` or `Array.zeros((n,), dtype=Vec3)`;
-3. otherwise `f64`, as NumPy's default is `float64`.
+4. otherwise `f64`, as NumPy's default is `float64`.
 
 In a generic function the element type may be the function's type parameter, when the parameter
 is bounded by `Number` or `Float`. The array is then built at the type of each call:
@@ -253,9 +255,11 @@ indices.
 `None` among the indices adds a dimension of length 1 to the view, for
 [broadcasting](array-arithmetic.md#broadcasting): `x[:, None]` is a vector seen as a column.
 
-A view, or a frame's column `df["a"]`, is not yet a target of unpacking or of a `for` loop, as in
+A view, a frame's column `df["a"]`, the elements an array chooses, `a[a < 0.0]`, or an element
+of an array with missing values is not yet a target of unpacking or of a `for` loop, as in
 `a[0:2], n = pair` or `for a.T in mats:`. That is a compile error that says to assign it in a
-statement of its own, `a[0:2] = value`, which writes the elements.
+statement of its own, `a[0:2] = value`, which writes the elements. A target that an assignment
+refuses, such as an element of a text array or a property, is refused the same way there.
 
 ### Transpose and reshape
 

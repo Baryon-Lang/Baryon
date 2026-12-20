@@ -100,11 +100,21 @@ def step(h: HeldMany, i: int, kind: int, frame: DatedFrame) -> Held:
     return to_icrs(held_at(h, i), frame)
 
 
+def checked_times(h: HeldMany, jd1: Array[f64, 1], jd2: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Raise `ValueError` unless `h`, `jd1` and `jd2` hold the same number of rows, as NumPy
+    refuses arrays whose shapes do not broadcast: no row may go without its time, or read a
+    time past the end."""
+    if jd1.shape[0] != jd2.shape[0] or h.lon.shape[0] != jd1.shape[0]:
+        rows = f"({h.lon.shape[0]},) ({jd1.shape[0]},) ({jd2.shape[0]},)"
+        raise ValueError(f"shape mismatch: objects cannot be broadcast to a single shape {rows}")
+
+
 def _moved_at_times(
     h: HeldMany, kind: int, frame: DatedFrame, jd1: Array[f64, 1], jd2: Array[f64, 1],
     table: IERS_A,
 ) -> Raises[HeldMany, ValueError | IERSRangeError]:
     """Every row of `h` moved by `kind` with `frame` remade at the row's UTC time."""
+    checked_times(h, jd1, jd2)
     groups = time_groups(jd1, jd2)
     frames = frames_at_times(frame, jd1, jd2, groups, table)
     n = h.lon.shape[0]

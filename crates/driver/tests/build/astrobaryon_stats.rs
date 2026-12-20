@@ -1,5 +1,6 @@
 //! `AstroBaryon`'s sigma clipping and robust statistics, `astrobaryon.stats` (roadmap 4.2.9.1),
-//! against the values `AstroPy` 8.0.2 recorded in `tests/fixtures/astrobaryon_stats/`, and
+//! against the values `AstroPy` 8.0.2 recorded in `tests/fixtures/astrobaryon_stats/`, its
+//! sigma clipping by 8.0.3, which clips every value when a pass rejects them all, and
 //! `AstroPy`'s errors for bad settings. The statistics are sums, products, square roots and one
 //! `pow`, each correctly rounded or the C library's, so every value is `AstroPy`'s to the last
 //! bit; `tests/fixtures/astrobaryon_stats/record.py` says how the files were recorded.

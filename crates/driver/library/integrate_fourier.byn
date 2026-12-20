@@ -248,8 +248,14 @@ def qawfe[*Ts](
         return (0.0, 0.0, 6)
     if omega == 0.0 and integr == 2:
         return (0.0, 0.0, 0)
+    if not math.isfinite(omega):
+        # SciPy's cycles are NaN long, and it gives NaN with no error.
+        return (math.nan, math.nan, 0)
     ier = 0
-    cycle = (2.0 * f64(int(abs(omega))) + 1.0) * math.pi / abs(omega)
+    # ⌊|ω|⌋ as a float: as an `int` it overflowed from 2^63 on, and at ∞ or NaN (roadmap
+    # 1.9.1059, Neon's issue #1459).
+    whole = abs(omega) - abs(omega) % 1.0
+    cycle = (2.0 * whole + 1.0) * math.pi / abs(omega)
     ktmin = 0
     sums = Extrapolation(Array.zeros(52), 0, Array.zeros(3), 0)
     c1 = a
@@ -265,7 +271,7 @@ def qawfe[*Ts](
     errors = 0.0
     previous = 0
     drl = 0.0
-    m = moments(maxp1)
+    m = moments(maxp1, limit)
     for k in range(limlst):
         lst = k + 1
         piece, piece_error, piece_ier = qawoe(

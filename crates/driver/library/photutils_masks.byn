@@ -24,11 +24,15 @@ class BoundingBox(Struct):
 
     def __init__(self, ixmin: int, ixmax: int, iymin: int, iymax: int) -> Raises[None, ValueError]:
         """The box from column `ixmin` to `ixmax` and row `iymin` to `iymax`. Raises
-        `ValueError` with Photutils' message when a minimum is above its maximum."""
+        `ValueError` with Photutils' message when a minimum is above its maximum, and when a
+        side spans more pixels than an `int` holds, whose `shape` Photutils gives as a Python
+        integer no `int` holds (roadmap 1.9.1019)."""
         if ixmin > ixmax:
             raise ValueError("ixmin must be <= ixmax")
         if iymin > iymax:
             raise ValueError("iymin must be <= iymax")
+        if not (_fits_span(ixmin, ixmax) and _fits_span(iymin, iymax)):
+            raise ValueError("the box must span at most 2**63 - 1 pixels on each side")
         self.ixmin = ixmin
         self.ixmax = ixmax
         self.iymin = iymin
@@ -36,12 +40,20 @@ class BoundingBox(Struct):
 
     def __init__(self, bounds: tuple[int, int, int, int]):
         """The box spanning the columns `bounds[0]` and `bounds[1]` and the rows `bounds[2]`
-        and `bounds[3]`, each pair in either order, so it never raises."""
+        and `bounds[3]`, each pair in either order, so it never raises.
+
+        # Panics
+
+        When a side spans more pixels than an `int` holds, as the union of two boxes at the
+        far ends of the `int` range does (roadmap 1.9.1019)."""
         x1, x2, y1, y2 = bounds
         self.ixmin = min(x1, x2)
         self.ixmax = max(x1, x2)
         self.iymin = min(y1, y2)
         self.iymax = max(y1, y2)
+        assert _fits_span(self.ixmin, self.ixmax) and _fits_span(self.iymin, self.iymax), (
+            "the box must span at most 2**63 - 1 pixels on each side"
+        )
 
     def __eq__(self, other: BoundingBox) -> bool:
         """Whether the two boxes cover the same pixels."""
@@ -58,8 +70,10 @@ class BoundingBox(Struct):
     @property
     def center(self) -> tuple[f64, f64]:
         """The box's centre as `(y, x)`, NumPy's order, as Photutils gives it."""
+        # In floats, so that two large ends do not overflow their sum.
         return (
-            0.5 * float(self.iymax - 1 + self.iymin), 0.5 * float(self.ixmax - 1 + self.ixmin),
+            0.5 * (float(self.iymax) - 1.0 + float(self.iymin)),
+            0.5 * (float(self.ixmax) - 1.0 + float(self.ixmin)),
         )
 
     @property
@@ -224,3 +238,9 @@ def bounding_boxes(positions: Array[f64, 2], shape: Shape) -> list[BoundingBox]:
     for k in range(positions.shape[0]):
         boxes.append(BoundingBox(box_bounds(positions[k, 0], positions[k, 1], shape)))
     return boxes
+
+
+def _fits_span(low: int, high: int) -> bool:
+    """Whether `high - low`, for `low` at most `high`, fits an `int`: only a negative `low`
+    can push it past the largest `int`, and the test itself cannot overflow."""
+    return low >= 0 or high <= 9223372036854775807 + low

@@ -316,6 +316,9 @@ impl<'a, 'b, 'db> Expander<'a, 'b, 'db> {
                 if divides && integer {
                     self.nonzero_divisor(&right, ty);
                 }
+                if *operator == BinaryOperator::FloorDivide && integer {
+                    self.floor_division_overflow((&left, &right), ty);
+                }
                 if *operator == BinaryOperator::Power {
                     return (self.power((left, right), ty), ty);
                 }

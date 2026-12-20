@@ -105,7 +105,10 @@ class Kernel2D(Struct):
 
 
 def normalized(weights: Array[f64, 1], mode: str) -> Raises[Array[f64, 1], ValueError]:
-    """`weights` divided by their pairwise sum or their largest, as `Kernel.normalize`."""
+    """`weights` divided by their pairwise sum or their largest, as `Kernel.normalize`; no
+    weights stay none, as `AstroPy` leaves an empty kernel (roadmap 1.9.1042)."""
+    if weights.shape[0] == 0:
+        return weights.copy()
     scale = _scale(weights.sum(), weights.max(), mode)
     if scale == 0.0:
         return weights.copy()
@@ -114,6 +117,8 @@ def normalized(weights: Array[f64, 1], mode: str) -> Raises[Array[f64, 1], Value
 
 def normalized(weights: Array[f64, 2], mode: str) -> Raises[Array[f64, 2], ValueError]:
     """An image of weights divided by their pairwise sum or their largest."""
+    if weights.shape[0] == 0 or weights.shape[1] == 0:
+        return weights.copy()
     scale = _scale(weights.sum(), weights.max(), mode)
     if scale == 0.0:
         return weights.copy()
@@ -134,8 +139,10 @@ def _line(
     is_bool: bool,
 ) -> Raises[Kernel1D, ValueError]:
     """A normalized `Kernel1D` of `model`, `x_size` or `odd_size(width)` weights wide."""
-    size = odd_size(width)
-    if x_size is not None:
+    size = 0
+    if x_size is None:
+        size = odd_size(width)
+    else:
         size = x_size
     kernel = Kernel1D(sample_line(model, size, mode, factor))
     kernel.separable = separable
@@ -150,9 +157,11 @@ def _image(
 ) -> Raises[Kernel2D, ValueError]:
     """A normalized `Kernel2D` of `model`, `odd_size(width)` square unless `sizes` gives the
     columns and rows, the rows defaulting to the columns."""
-    columns = odd_size(width)
+    columns = 0
     wide = sizes[0]
-    if wide is not None:
+    if wide is None:
+        columns = odd_size(width)
+    else:
         columns = wide
     rows = columns
     high = sizes[1]

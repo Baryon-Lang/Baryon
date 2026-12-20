@@ -53,11 +53,32 @@ impl<'db> Body<'db> {
 
     /// The item of a tuple of `items` that the constant `index` names, counting from the end
     /// when it is negative, as in Python (roadmap 1.9.442); an error when the constant is past
-    /// either end, and the unknown type when `index` is no constant, which lowering reports.
+    /// either end, and the unknown type when `index` is no constant, which lowering reports. A
+    /// negative index on a tuple with an unpacked part, `tuple[f64, *Ts]`, is an error too.
     pub(super) fn item_at(&mut self, items: &[Type<'db>], index: NodeId) -> Type<'db> {
         let Some(Value::Integer(position)) = self.lowerer.evaluate_quietly(index) else {
             return self.lowerer.unknown();
         };
+        let mut packs = items
+            .iter()
+            .filter(|item| matches!(item.kind(self.db), TypeKind::Unpacked(_)));
+        if position < 0
+            && let Some(pack) = packs.next()
+        {
+            // Where the end is depends on each call's `*Ts`: counted on the items as written,
+            // `t[-1]` of `tuple[f64, *Ts]` read the `f64` (roadmap 1.9.884).
+            let label = format!(
+                "`{}` has a length known only at each call",
+                self.show(*pack)
+            );
+            let hint = "count from the start, or take the items as a parameter of their own";
+            return self.lowerer.error(
+                index,
+                "a negative index cannot count from the end of a tuple with an unpacked part",
+                &label,
+                Some(hint),
+            );
+        }
         let count = i64::try_from(items.len()).unwrap_or(i64::MAX);
         let at = if position < 0 {
             count + position

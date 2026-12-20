@@ -11,7 +11,7 @@ take too, so `byplot` lays a figure out once for every format.
 """
 
 from backend_bases import RendererBase
-from font import approximate_width, math_layout
+from font import approximate_width, is_math_label, math_layout
 from math import isfinite
 from png import encode
 
@@ -198,7 +198,7 @@ class RendererSVG(Struct, RendererBase):
         drawn as matplotlib's mathtext draws it, with the exponent raised and smaller; it is
         never turned.
         """
-        if text.startswith("$\\mathdefault{"):
+        if is_math_label(text):
             self._draw_math(x, y, text, size, anchor)
             return
         place = f'x="{_number(x)}" y="{_number(y)}"'
@@ -222,7 +222,7 @@ class RendererSVG(Struct, RendererBase):
         mathtext label's box is matplotlib's for one with an exponent: 0.854 of the size above
         the baseline and 0.322 below it.
         """
-        if text.startswith("$\\mathdefault{"):
+        if is_math_label(text):
             return (math_layout(text, size)[4], 1.1762 * size, 0.3224 * size)
         return (approximate_width(text) * size, size, 492.0 / 2048.0 * size)
 

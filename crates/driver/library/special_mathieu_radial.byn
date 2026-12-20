@@ -99,6 +99,11 @@ def _radial(m: f64, q: f64, z: f64, cosine: bool, second: bool) -> tuple[f64, f6
         turn += sign * v * _signed(inner, high) * _slope(outer, low)
         term = abs(weight) * (abs(first) + abs(other))
         if not isfinite(term):
+            if size == 0.0:
+                # The leading term itself overflowed: so does the function, as in SciPy, which
+                # gives what the term gives instead of 0 (roadmap 1.9.947).
+                value = weight * (first + sign * other)
+                slope = weight * turn
             # Past here Y of a small v has overflowed while the coefficients have fallen
             # faster still: the terms left are far below the sum.
             break

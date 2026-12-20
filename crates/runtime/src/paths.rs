@@ -184,6 +184,21 @@ pub(crate) fn make_directory(path: &str) -> Result<(), OsFailure> {
 /// Fails with the kind `FILE_EXISTS` when `path` exists, unless `exist_ok` and it is a
 /// directory, and when the operating system refuses to make any directory on the way.
 pub(crate) fn make_directories(path: &str, exist_ok: bool) -> Result<(), OsFailure> {
+    // `new/.` is made by making `new`, as Python's `makedirs` does: made as written, its
+    // parent was taken from the normal form, `new`'s own, and `new` was never made (roadmap
+    // 1.9.916).
+    let written = path.trim_end_matches('/');
+    if let Some(head) = written
+        .strip_suffix("/.")
+        .map(|head| head.trim_end_matches('/'))
+        && !head.is_empty()
+        && !exists(head)
+    {
+        return match make_directories(head, exist_ok) {
+            Err(failure) if failure.kind == ErrorKind::FileExists => Ok(()),
+            other => other,
+        };
+    }
     let normal = normalize(path);
     let above = parent(&normal);
     if above != normal && !exists(above) {

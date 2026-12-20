@@ -81,8 +81,14 @@ impl<R: Read> Reader<R> {
                 "the NetCDF header is larger than this reader follows".to_owned(),
             ));
         }
-        let mut bytes = vec![0_u8; usize::try_from(count).unwrap_or(usize::MAX)];
-        self.bytes.read_exact(&mut bytes)?;
+        // Read as the bytes come, not into a buffer of `count` bytes first: a 28-byte file can
+        // name a gigabyte, which ended the program before the read found the file's end
+        // (roadmap 1.9.1075, Neon's issue #1478).
+        let mut bytes = Vec::new();
+        (&mut self.bytes).take(count).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 != count {
+            return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
+        }
         Ok(bytes)
     }
 

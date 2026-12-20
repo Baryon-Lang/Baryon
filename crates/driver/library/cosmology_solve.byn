@@ -12,7 +12,7 @@ The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program ca
 """
 
 from integrate import IntegrationError
-from math import nan
+from math import isfinite, nan
 from optimize import minimize_scalar
 from cosmology_flrw import FLRW as _Model, checked as _checked
 from cosmology_densities import Ob as _Ob, Ode as _Ode, Odm as _Odm, Ogamma as _Ogamma, Ok as _Ok
@@ -144,6 +144,10 @@ def z_at(
     best redshift is not at an end of the range."""
     if _kind(name) != kind:
         raise ValueError(f"z_at_value cannot invert '{name}' with a value of this unit")
+    # AstroPy fails on a NaN or infinite end with a `TypeError` from deep in its integrator;
+    # the ends of the search must be numbers (roadmap 1.9.1084).
+    if not (isfinite(zmin) and isfinite(zmax)):
+        raise ValueError(f"zmin and zmax must be finite, got {zmin} and {zmax}")
     try:
         found = minimize_scalar(
             _distance_from, args=(_rebuilt(model), name.copy(), target, zmin, zmax), xtol=ztol,

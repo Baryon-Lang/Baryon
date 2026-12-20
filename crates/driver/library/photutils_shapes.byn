@@ -14,6 +14,8 @@ from photutils_masks import ApertureMask, BoundingBox, aperture_masks, bounding_
 from photutils_photometry import Shape, circle_shape, ellipse_shape
 from photutils_plot import plot_shapes
 
+LARGEST: Final = 4503599627370496.0  # 2^52: past it every float is whole and boxes overflow
+
 
 class CircularAperture(Struct):
     """Circles of one radius, in pixels, about one or more positions. Pixel `(x, y)` is
@@ -140,7 +142,7 @@ class EllipticalAperture(Struct):
         self.positions = checked_positions(positions)
         self.a = positive_size(a, "a")
         self.b = positive_size(b, "b")
-        self.theta = theta
+        self.theta = finite_theta(theta)
 
     def __init__(
         self, positions: tuple[f64, f64], a: f64, b: f64, theta: f64 = 0.0,
@@ -149,7 +151,7 @@ class EllipticalAperture(Struct):
         self.positions = checked_positions(one_position(positions))
         self.a = positive_size(a, "a")
         self.b = positive_size(b, "b")
-        self.theta = theta
+        self.theta = finite_theta(theta)
 
     @property
     def area(self) -> f64:
@@ -207,7 +209,7 @@ class EllipticalAnnulus(Struct):
         self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
         self.b_out = positive_size(b_out, "b_out")
         self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = theta
+        self.theta = finite_theta(theta)
 
     def __init__(
         self, positions: tuple[f64, f64], a_in: f64, a_out: f64, b_out: f64,
@@ -219,7 +221,7 @@ class EllipticalAnnulus(Struct):
         self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
         self.b_out = positive_size(b_out, "b_out")
         self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = theta
+        self.theta = finite_theta(theta)
 
     @property
     def area(self) -> f64:
@@ -254,7 +256,8 @@ class EllipticalAnnulus(Struct):
 
 def checked_positions(positions: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
     """`positions`, or `ValueError` when it is not `N` by 2 or holds a position that is not
-    finite."""
+    finite, or one 2^52 pixels or more from the origin, whose bounding box no `int` pixel
+    index could hold once a size is added (roadmap 1.9.1017; Photutils casts it to garbage)."""
     if positions.shape[1] != 2:
         raise ValueError(
             "'positions' must be a (x, y) pixel position or a list or array of (x, y) pixel "
@@ -265,6 +268,8 @@ def checked_positions(positions: Array[f64, 2]) -> Raises[Array[f64, 2], ValueEr
             raise ValueError(
                 "'positions' must not contain any nonfinite (e.g., NaN or inf) positions"
             )
+        if not (abs(positions[k, 0]) < LARGEST and abs(positions[k, 1]) < LARGEST):
+            raise ValueError("'positions' must be within 2**52 pixels of the origin")
     return positions.copy()
 
 
@@ -278,10 +283,22 @@ def one_position(position: tuple[f64, f64]) -> Array[f64, 2]:
 
 
 def positive_size(r: f64, name: str) -> Raises[f64, ValueError]:
-    """`r`, or `ValueError` naming it `name` when it is not above zero; NaN is not."""
+    """`r`, or `ValueError` naming it `name` when it is not above zero, NaN is not, or when it
+    is 2^52 pixels or more, infinity included, whose bounding box no `int` pixel index holds
+    (roadmap 1.9.1017; Photutils takes it and casts the box to garbage)."""
     if not r > 0.0:
         raise ValueError(f"'{name}' must be a positive scalar")
+    if not r < LARGEST:
+        raise ValueError(f"'{name}' must be below 2**52 pixels")
     return r
+
+
+def finite_theta(theta: f64) -> Raises[f64, ValueError]:
+    """`theta`, or `ValueError` when it is NaN or infinite, which turns no shape (roadmap
+    1.9.1017; Photutils takes it and casts the box to garbage)."""
+    if not isfinite(theta):
+        raise ValueError("'theta' must be a finite angle")
+    return theta
 
 
 def outer_radius(r_in: f64, r_out: f64) -> Raises[f64, ValueError]:

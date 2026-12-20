@@ -53,12 +53,13 @@ struct Bounds {
 impl<'db> Builder<'db> {
     /// The view `node` names, `value[indices]` with at least one index a slice or `None`, a new
     /// axis of length 1 (roadmap 3.9): the array's place followed by a
-    /// [`Slice`](Projection::Slice) step, after the checks of every index and range. `None`
-    /// after an error.
+    /// [`Slice`](Projection::Slice) step, after the checks of every index and range: an index
+    /// is not checked when `unchecked`, written `value.unchecked[...]`, as for an element
+    /// (decision 0010), and a range is clamped either way. `None` after an error.
     pub(crate) fn view(
         &mut self,
         node: NodeId,
-        value: NodeId,
+        (value, unchecked): (NodeId, bool),
         indices: &[NodeId],
     ) -> Option<Place> {
         let ty = self.ty(value);
@@ -74,7 +75,7 @@ impl<'db> Builder<'db> {
             dimensions.push(match self.tree.kind(index) {
                 SyntaxKind::None => SliceIndex::NewAxis,
                 SyntaxKind::Slice => self.slice_range(&base, ty, dimension, index),
-                _ => SliceIndex::Index(self.index(&base, ty, dimension, index, false)),
+                _ => SliceIndex::Index(self.index(&base, ty, dimension, index, unchecked)),
             });
             if dimensions.last().is_some_and(SliceIndex::of_base) {
                 dimension += 1;
@@ -397,7 +398,7 @@ impl<'db> Builder<'db> {
     }
 
     /// A new `bool` local holding `local operator right`, `right` being 0 when `None`.
-    fn compare_locals(
+    pub(crate) fn compare_locals(
         &mut self,
         operator: BinaryOperator,
         local: Local,

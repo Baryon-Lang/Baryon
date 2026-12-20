@@ -7,6 +7,7 @@
 //! continuation block begins with `OCHK` and ends with a checksum too.
 
 use super::cursor::{Cursor, Failure, Source, checked};
+use std::collections::HashSet;
 
 /// A continuation message: where more of the header's messages are.
 const CONTINUATION: u16 = 0x10;
@@ -46,6 +47,7 @@ pub(super) fn read_header(source: &mut Source, address: u64) -> Result<Vec<Messa
     cursor.skip(4)?;
     let size = cursor.u32()?;
     let mut blocks = vec![(past(address, 16)?, u64::from(size))];
+    let mut followed = HashSet::new();
     let mut messages = Vec::new();
     let mut seen = 0;
     while !blocks.is_empty() {
@@ -63,7 +65,7 @@ pub(super) fn read_header(source: &mut Source, address: u64) -> Result<Vec<Messa
             push(
                 source,
                 &mut messages,
-                &mut blocks,
+                (&mut blocks, &mut followed),
                 Message { kind, flags, data },
             )?;
         }
@@ -100,6 +102,7 @@ fn late(source: &mut Source, address: u64, prefix: &[u8]) -> Result<Vec<Message>
     }
     checked(&whole, "object header")?;
     let mut blocks = Vec::new();
+    let mut followed = HashSet::new();
     let mut messages = Vec::new();
     let order = flags & 0x04 != 0;
     let mut bytes = whole[body..whole.len() - 4].to_vec();
@@ -110,7 +113,7 @@ fn late(source: &mut Source, address: u64, prefix: &[u8]) -> Result<Vec<Message>
             found.push(message(&mut cursor, order)?);
         }
         for message in found {
-            push(source, &mut messages, &mut blocks, message)?;
+            push(source, &mut messages, (&mut blocks, &mut followed), message)?;
         }
         if blocks.is_empty() {
             break;
@@ -143,10 +146,18 @@ fn message(cursor: &mut Cursor<'_>, order: bool) -> Result<Message, Failure> {
 
 /// Adds `message` to `messages`, or, for a continuation, its block to `blocks`; null messages,
 /// which fill space, are dropped.
+///
+/// `followed` holds the address of every continuation block named so far. A block named twice
+/// makes the header a loop, which no library writes: it is refused, where before a block that
+/// named itself was read again for ever (roadmap 1.9.997, Neon's issue #1247).
+///
+/// # Errors
+///
+/// A continuation message cut short, or one naming a block already named.
 fn push(
     source: &Source,
     messages: &mut Vec<Message>,
-    blocks: &mut Vec<(u64, u64)>,
+    (blocks, followed): (&mut Vec<(u64, u64)>, &mut HashSet<u64>),
     message: Message,
 ) -> Result<(), Failure> {
     match message.kind {
@@ -155,6 +166,11 @@ fn push(
             let mut cursor = source.cursor(&message.data);
             let at = cursor.address()?;
             let length = cursor.length()?;
+            if !followed.insert(at) {
+                return Err(format!(
+                    "the HDF5 file has an object header that continues at {at} twice"
+                ));
+            }
             blocks.push((at, length));
         }
         _ => messages.push(message),

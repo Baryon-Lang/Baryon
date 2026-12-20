@@ -35,6 +35,17 @@ impl<'db> Function<'_, '_, 'db> {
         to: Type<'db>,
     ) -> Result<String, Unsupported> {
         let value = value.to_owned();
+        // The checker refuses a complex number converted to a real type, but a type
+        // parameter's instance, `T(y)` with `y: U` under `Number` given `complex`, reaches here
+        // until each instance is checked (roadmap 1.7.32, issue #1211).
+        if self.complex_part(from).is_some() {
+            return Err(Unsupported::new(format!(
+                "converting the complex type `{}` to the real type `{}` in an instance of a \
+                 type parameter, where Python raises `TypeError` (roadmap item 1.7.32)",
+                from.display(self.types.db),
+                to.display(self.types.db)
+            )));
+        }
         let (source, source_llvm) = self.scalar(from)?;
         let (target, target_llvm) = self.scalar(to)?;
         let instruction = match (source, target) {

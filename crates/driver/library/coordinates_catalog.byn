@@ -215,14 +215,14 @@ def _rows(column: CatalogColumn) -> int:
 
 def _cell(column: CatalogColumn, row: int) -> str:
     """The cell in `row` of a name column as text: a float written as Python writes it, a
-    whole number without `.0`. One cell is read, so a lookup costs the same however long the
-    catalog is."""
+    whole number within `i64` without `.0`, and infinity or a larger number as a float. One
+    cell is read, so a lookup costs the same however long the catalog is."""
     if len(column.text) > 0 or not column.numeric:
         return column.text[row].copy()
     value = column.numbers[row]
     if isnan(value):
         return ""
-    if value == float(int(value)):
+    if abs(value) < 9.2e18 and value == float(int(value)):
         return f"{int(value)}"
     return f"{value}"
 

@@ -94,7 +94,7 @@ impl<'db> Builder<'db> {
         };
         let key = self.stored_key(ty, key);
         let value = self.temporary(held, target);
-        let part = self.coerce(self.take(source, from), from, held);
+        let part = self.part_as(source, from, held, target);
         self.assign(Place::from(value), part, target);
         self.set_entry(&place, key, Operand::Move(Place::from(value)), target);
     }

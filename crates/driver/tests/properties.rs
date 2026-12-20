@@ -171,8 +171,8 @@ error: the property `untyped` does not say what it gives
     );
 }
 
-/// A property that changes `self`, one that raises, one with a type parameter of its own, and one
-/// of an embedded struct read through the outer struct.
+/// A property that changes `self`, one that raises and one with a type parameter of its own;
+/// one of an embedded struct read through the outer struct is built (roadmap 1.7.37).
 #[test]
 fn forms_not_built_yet_say_so() {
     let program = r#"
@@ -209,14 +209,7 @@ def main():
 "#;
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
-        r"error: a property of an embedded struct read through the outer struct is not built yet
-  --> main.byn:30:11
-   |
-30 |     print(s.double, s.when.double)
-   |           ^^^^^^^^ not built yet
-   = note: read it through the embedded field by name, `value.field.property`
-
-error: a property that takes `self` as `InOut` or `Owned` is not built yet
+        r"error: a property that takes `self` as `InOut` or `Owned` is not built yet
  --> main.byn:5:9
   |
 5 |     def bump(self: InOut[Self]) -> f64:

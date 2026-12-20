@@ -34,7 +34,9 @@ def main():
   changing the kept value does not change the struct.
 - **Read-only.** `t.jd = 2.0` and `t.jd += 1.0` are errors: assign the fields the property is
   computed from. Python's setters, `@jd.setter`, are an error too.
-- **Not a call.** `t.jd()` is an error that says to drop the parentheses.
+- **Not a call.** `t.jd()` is an error that says to drop the parentheses, and so is `u.jd()` on
+  a union whose members have the property. `Time.jd(t)`, through the class, is an error that
+  says to read it from a value: `t.jd`.
 - **A use of the whole struct.** The method reads all of `self`, so the ownership rules count
   `b.key` as a use of `b`, as they count `b.method()`: a statement that also moves or changes a
   field of `b`, `d[b.key] = take(b.s)`, is an error, and so is a read in a `prange` body that
@@ -47,6 +49,9 @@ def main():
   ([Definitions for one receiver type](overloads.md#definitions-for-one-receiver-type)).
 
 Not built yet, each reported where the property is defined: a property whose `self` is `InOut`
-or `Owned`, one that raises, and one with type parameters of its own. A property of an
-[embedded struct](generics.md#embedded-structs) is read through the embedded field by name,
-`outer.inner.double`, not through the outer struct.
+or `Owned`, one that raises, and one with type parameters of its own.
+
+A property of an [embedded struct](generics.md#embedded-structs) is read through the outer
+struct as its fields and methods are: `outer.double` runs `Inner.double` with `outer.inner` as
+`self` (roadmap 1.7.37, card 202). So a wide class can keep its properties in embedded structs,
+one file each, with every name still read on the outer struct.

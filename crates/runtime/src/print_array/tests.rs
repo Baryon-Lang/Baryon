@@ -104,3 +104,16 @@ fn an_array_without_elements_prints_empty_brackets() {
     assert!(plan.is_empty());
     assert_eq!(array(&[4, 0], &plan, &Elements::F64(Vec::new())), "[]");
 }
+
+/// An empty array with a long dimension lists none of its positions (roadmap 1.9.985, Neon's
+/// issue #1235): `(0, 2**32)` listed its 2**32 columns, 32 GiB, before finding it had nothing to
+/// print.
+#[test]
+fn an_empty_array_with_a_long_dimension_keeps_no_positions() {
+    let plan = Plan::new(&[0, 1 << 32]);
+    assert_eq!(plan.kept, vec![Vec::<usize>::new(), Vec::new()]);
+    assert_eq!(
+        array(&[0, 1 << 32], &plan, &Elements::F64(Vec::new())),
+        "[]"
+    );
+}

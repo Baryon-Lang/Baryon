@@ -21,8 +21,10 @@ impl<'db> Body<'db> {
     /// The type of `value.name` at `node`, where the name is the property `item` of the
     /// struct `value` is, after recording the call of its method. `class` is the class's file,
     /// its type parameters and the struct's type arguments, which are substituted into the
-    /// method's signature. A property that does not fit was reported where it is defined and
-    /// gives an unknown type here.
+    /// method's signature. A property of an embedded struct is read the same way, its path
+    /// recorded at `node` by the member lookup, and lowering passes the embedded field as
+    /// `self` (roadmap 1.7.37, card 202). A property that does not fit was reported where it is
+    /// defined and gives an unknown type here.
     pub(super) fn property_read(
         &mut self,
         node: NodeId,
@@ -44,14 +46,6 @@ impl<'db> Body<'db> {
             && !matches!(signature.returns.kind(self.db), TypeKind::Fallible { .. });
         if !fits {
             return self.lowerer.unknown();
-        }
-        if !self.typed.promotion(node).is_empty() {
-            return self.lowerer.error(
-                node,
-                "a property of an embedded struct read through the outer struct is not built yet",
-                "not built yet",
-                Some("read it through the embedded field by name, `value.field.property`"),
-            );
         }
         self.typed.calls.insert(
             Key(node),

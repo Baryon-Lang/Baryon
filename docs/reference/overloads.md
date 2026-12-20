@@ -115,6 +115,9 @@ two fit equally well. Beyond that:
   error: `Time` defines `later` twice with the same parameter types
   ```
 
+- A method defined more than once in an [embedded](generics.md#embedded-structs) struct is
+  one name to the struct that embeds it, and a call through the outer struct picks among the
+  embedded struct's definitions by the same rules.
 - Each `__init__` sets every field on its own paths and declares its own `Raises`.
 - A [property](properties.md) is read without parentheses, so its name has one
   definition for each [receiver type](#definitions-for-one-receiver-type).

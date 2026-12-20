@@ -61,6 +61,11 @@ impl<'db> Body<'db> {
                     Some("a method called on a union must be defined by every member (decision 0032); match on the union to call it on some members"),
                 );
             };
+            // A property is read, never called, on a union as on each member (roadmap
+            // 1.9.896): called, it ran as a method.
+            if crate::properties::is_property(self.db, item) {
+                return self.property_called(node, name, arguments);
+            }
             // Each member's method takes the member as its first parameter (roadmap 1.9.1036).
             if let TypeKind::Struct(nominal) = member.kind(self.db)
                 && let Some(error) =

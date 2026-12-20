@@ -75,6 +75,8 @@ class PPoly(Struct):
         `PPoly.derivative`: each coefficient times the falling factorial of its power. A
         negative `nu` gives the antiderivative of order `-nu`. Keeps the periodicity."""
         if nu < 0:
+            # SciPy cannot build an antiderivative of order 2^63 either (roadmap 1.9.1068).
+            assert nu != -9223372036854775807 - 1, "Maximum allowed dimension exceeded"
             return self.antiderivative(-nu)
         k = self.c.shape[0]
         m = self.c.shape[1]
@@ -95,9 +97,12 @@ class PPoly(Struct):
         first `nu - 1` derivatives. A negative `nu` gives the derivative of order `-nu`. A
         periodic polynomial's antiderivative is not periodic, and does not extrapolate."""
         if nu <= 0:
-            return self.derivative(-nu)
+            # `-nu` overflowed for the smallest `int` (roadmap 1.9.1068); a derivative of any
+            # order past `k` is the same zero polynomial.
+            return self.derivative(-max(nu, -9223372036854775807))
         k = self.c.shape[0]
         m = self.c.shape[1]
+        assert nu <= 9223372036854775807 - k, "Maximum allowed dimension exceeded"
         c: Array[f64, 2] = Array.zeros((k + nu, m))
         for r in range(k):
             factor = _poch(f64(k - r), f64(nu))

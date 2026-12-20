@@ -238,11 +238,11 @@ def perm(n: f64, k: f64, exact: bool = False) -> f64:
         return 0.0
     if not exact:
         if is_integer(n) and is_integer(k) and k < 1000.0:
+            # Counted by `k`, not by the factor reaching `n`: past 2^53 adding one to a factor
+            # leaves it unchanged, and the loop never ended (roadmap 1.9.939).
             product = 1.0
-            factor = n - k + 1.0
-            while factor <= n:
-                product *= factor
-                factor += 1.0
+            for j in range(int(k)):
+                product *= n - k + 1.0 + j
             return product
         return poch(n - k + 1.0, k)
     if n >= 4.611686018427388e18:

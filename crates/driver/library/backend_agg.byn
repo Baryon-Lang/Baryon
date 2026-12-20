@@ -15,9 +15,9 @@ sharp. `print_png` gives the PNG file's bytes.
 from math import floor, isfinite, nan
 from backend_bases import RendererBase
 from colors import to_rgb
-from font import Font, load, math_layout
+from font import Font, is_math_label, load, math_layout
 from png import write_png
-from raster import bounds, circle, coverage, stroke, union
+from raster import bounds, circle, clip_lines, coverage, stroke, union, whole_pixel
 
 
 class RendererAgg(Struct, RendererBase):
@@ -41,10 +41,10 @@ class RendererAgg(Struct, RendererBase):
     def set_clip(self: InOut[Self], x: f64, y: f64, width: f64, height: f64) -> None:
         """Sets the rectangle that calls with `clip` true are cut off at, rounded to whole
         pixels, as matplotlib's Agg rounds a clip rectangle."""
-        self.clip_left = floor(x * self.scale + 0.5)
-        self.clip_top = floor(y * self.scale + 0.5)
-        self.clip_right = floor((x + width) * self.scale + 0.5)
-        self.clip_bottom = floor((y + height) * self.scale + 0.5)
+        self.clip_left = whole_pixel(x * self.scale + 0.5)
+        self.clip_top = whole_pixel(y * self.scale + 0.5)
+        self.clip_right = whole_pixel((x + width) * self.scale + 0.5)
+        self.clip_bottom = whole_pixel((y + height) * self.scale + 0.5)
 
     def draw_path(
         self: InOut[Self],
@@ -59,6 +59,8 @@ class RendererAgg(Struct, RendererBase):
         """Strokes the line as `RendererSVG.draw_path` describes, with round joins."""
         width = linewidth * self.scale
         xs, ys = self._points(x, y, width)
+        margin = width + float(self.pixels.shape[0] + self.pixels.shape[1])
+        xs, ys = clip_lines(xs, ys, -margin, margin)
         lengths = [length * self.scale for length in dashes]
         outline_x, outline_y = stroke(xs, ys, width, lengths, capstyle == "projecting")
         self._fill(outline_x, outline_y, color, 1.0, clip, True)
@@ -89,17 +91,28 @@ class RendererAgg(Struct, RendererBase):
             shape_x.append(outline_x[k])
             shape_y.append(outline_y[k])
         x0, x1, y0, y1 = bounds(shape_x, shape_y)
-        reach = floor(max(max(-x0, x1), max(-y0, y1))) + 2
+        red, green, blue = to_rgb(color)
+        reach = whole_pixel(max(max(-x0, x1), max(-y0, y1))) + 2
+        if reach > self.pixels.shape[0] + self.pixels.shape[1]:
+            # A marker wider than the image is filled where each point puts it, cut to the
+            # image, not drawn once whole (roadmap 1.9.911).
+            for k in range(len(x)):
+                if isfinite(x[k]) and isfinite(y[k]):
+                    across = float(whole_pixel(x[k] * self.scale)) + 0.5
+                    down = float(whole_pixel(y[k] * self.scale)) + 0.5
+                    moved_x = [across + shape for shape in shape_x]
+                    moved_y = [down + shape for shape in shape_y]
+                    self._fill(moved_x, moved_y, color, 1.0, clip, True)
+            return
         side = 2 * reach + 1
         for k in range(len(shape_x)):
             shape_x[k] += float(reach) + 0.5
             shape_y[k] += float(reach) + 0.5
         cover = union(shape_x, shape_y, 0, 0, side, side)
-        red, green, blue = to_rgb(color)
         for k in range(len(x)):
             if isfinite(x[k]) and isfinite(y[k]):
-                left = floor(x[k] * self.scale) - reach
-                top = floor(y[k] * self.scale) - reach
+                left = whole_pixel(x[k] * self.scale) - reach
+                top = whole_pixel(y[k] * self.scale) - reach
                 self._blend(cover, left, top, side, side, red, green, blue, 1.0, clip)
 
     def draw_rectangle(
@@ -152,8 +165,17 @@ class RendererAgg(Struct, RendererBase):
         across = width * self.scale
         down = height * self.scale
         cover = Array.ones(1)
-        for row in range(floor(top + 0.5), floor(top + down + 0.5)):
-            for column in range(floor(left + 0.5), floor(left + across + 0.5)):
+        # Only the pixels on the image are visited, however far the rectangle reaches
+        # (roadmap 1.9.912).
+        x0, y0, x1, y1 = self._box(
+            whole_pixel(left + 0.5),
+            whole_pixel(top + 0.5),
+            whole_pixel(left + across + 0.5),
+            whole_pixel(top + down + 0.5),
+            clip,
+        )
+        for row in range(y0, y1):
+            for column in range(x0, x1):
                 u = (float(column) + 0.5 - left) / across * float(columns)
                 v = (float(row) + 0.5 - top) / down * float(rows)
                 red, green, blue, alpha = _sample(pixels, u, v, smooth)
@@ -165,7 +187,7 @@ class RendererAgg(Struct, RendererBase):
         """Draws `text` in black from DejaVu Sans's outlines, as `RendererSVG.draw_text`
         describes; a mathtext label from `LogFormatterSciNotation` is laid out as
         `font.math_layout` places it."""
-        if text.startswith("$\\mathdefault{"):
+        if is_math_label(text):
             coefficient, exponent, at_ten, at_exponent, width = math_layout(text, size)
             left = x - _shift(anchor, width)
             if coefficient != "":
@@ -182,7 +204,7 @@ class RendererAgg(Struct, RendererBase):
     def get_text_width_height_descent(self: Self, text: str, size: f64) -> tuple[f64, f64, f64]:
         """How wide `text` is in DejaVu Sans at `size` points, from the font's own advances and
         kerning, and the line box `RendererSVG` gives it, as matplotlib 3.11 sizes it."""
-        if text.startswith("$\\mathdefault{"):
+        if is_math_label(text):
             return (math_layout(text, size)[4], 1.1762 * size, 0.3224 * size)
         return (self.font.width(text) / 2048.0 * size, size, 492.0 / 2048.0 * size)
 
@@ -242,7 +264,7 @@ class RendererAgg(Struct, RendererBase):
         if x0 > x1:
             return
         left, top, right, bottom = self._box(
-            floor(x0), floor(y0), floor(x1) + 1, floor(y1) + 1, clip
+            whole_pixel(x0), whole_pixel(y0), whole_pixel(x1) + 1, whole_pixel(y1) + 1, clip
         )
         if left >= right or top >= bottom:
             return
@@ -319,8 +341,11 @@ def renderer_agg(width: f64, height: f64, dpi: f64) -> RendererAgg:
 def _snap(value: f64, line: f64) -> f64:
     """`value`, in pixels, moved onto the pixel grid as matplotlib's `PathSnapper` moves it: to
     a pixel's centre for a line an odd number of pixels wide, so the line covers whole pixels,
-    and to a pixel's edge for an even one or a fill."""
-    if floor(line + 0.5) % 2 == 1:
+    and to a pixel's edge for an even one or a fill. A value that is not finite, or too large to
+    have a fraction, is left as it is (roadmap 1.9.912)."""
+    if not (abs(value) < 4503599627370496.0):
+        return value
+    if whole_pixel(line + 0.5) % 2 == 1:
         return float(floor(value)) + 0.5
     return float(floor(value + 0.5))
 

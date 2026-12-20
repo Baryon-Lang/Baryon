@@ -117,7 +117,7 @@ def _trigonometric[*Ts](
     error = 0.0
     ier = 6
     if not infinite:
-        m = moments(maxp1)
+        m = moments(maxp1, limit)
         piece = (low, high, omega, integr, 1.0)
         result, error, ier = qawoe(func, args, piece, (epsabs, epsrel, limit), m, 1)
     else:
