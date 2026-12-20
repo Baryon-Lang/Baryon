@@ -12,6 +12,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- `astrobaryon.modeling.fitting` holds AstroPy's `LevMarLSQFitter` and `TRFLSQFitter`, which fit
+  `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D` or a program's own model, through the new
+  traits `Fittable1DModel` and `Fittable2DModel`, to data on lines of points or grids, with
+  `fixed` and bounded parameters, weights, `estimate_jacobian` and `filter_non_finite`.
+  `LevMarLSQFitter` gives AstroPy 8.0.3's fits to the last bit, `param_cov` included, and
+  `TRFLSQFitter` agrees to 1e-10 ([Fitting](docs/reference/astrobaryon-fitting.md), roadmap
+  4.2.7.1; `tied` parameters are roadmap 4.2.7.2).
 - Added: `q.to(unit, equivalencies=e)` and `q.to_value(unit, equivalencies=e)` convert between
   units of different kinds through AstroPy's equivalencies, which `astrobaryon.units` names:
   `u.spectral()`, `u.doppler_radio(rest)`, `u.parallax()`, `u.spectral_density(wav)`,
@@ -103,6 +110,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
+  OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
   `None`, in `print` and in an f-string, as `AstroPy` prints it (roadmap 1.9.484).
 - Fixed: the nightly race check no longer reports a thread cut off inside a file's write
