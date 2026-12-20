@@ -1,0 +1,84 @@
+//! A function whose parameters past a `Callable`'s all have defaults fits that shorter
+//! `Callable`, as in Python (the decision 0026 amendment of 2026-12-20, card 201, roadmap
+//! 1.7.36): Photutils passes `centroid_com(data, mask=None)` where a `Callable` takes only the
+//! data. A call through the `Callable` passes the defaults of the parameters it leaves out,
+//! which monomorphization adds once it knows the function (`monomorphize::extra_defaults`), so
+//! the call stays direct.
+
+use types::{Declaration, Item, Mode, Type, TypeDb, TypeKind};
+
+/// The signature `function`, a function's own type, shows where `expected` is wanted, as
+/// [`fitting`] gives it; `function` itself for any other type.
+pub(crate) fn shown<'db>(
+    db: &'db dyn TypeDb,
+    expected: Type<'db>,
+    function: Type<'db>,
+) -> Type<'db> {
+    match function.kind(db) {
+        TypeKind::Function {
+            item,
+            type_arguments,
+            callable,
+        } => fitting(db, expected, (*item, type_arguments, *callable)),
+        _ => function,
+    }
+}
+
+/// The signature a function's own type shows where `expected` is wanted: its whole signature,
+/// `callable`, or, when `expected` is a `Callable` that takes fewer parameters and every
+/// parameter of `item` past them has a default, the signature cut to the `Callable`'s length.
+///
+/// Not cut, so not fitting, when a parameter left out is `InOut`, whose change a caller could
+/// never see; when the function can raise, since a default's own function then raises too and
+/// monomorphization adds no error path for it; and for a generic function's instance
+/// (decision 0092), whose defaults may name its type parameters.
+fn fitting<'db>(
+    db: &'db dyn TypeDb,
+    expected: Type<'db>,
+    (item, type_arguments, callable): (Item<'db>, &[Type<'db>], Type<'db>),
+) -> Type<'db> {
+    let TypeKind::Callable {
+        parameters: wanted, ..
+    } = expected.kind(db)
+    else {
+        return callable;
+    };
+    let TypeKind::Callable {
+        parameters,
+        modes,
+        returns,
+    } = callable.kind(db)
+    else {
+        return callable;
+    };
+    let unpacked = wanted
+        .iter()
+        .any(|ty| matches!(ty.kind(db), TypeKind::Unpacked(_)));
+    if unpacked
+        || !type_arguments.is_empty()
+        || parameters.len() <= wanted.len()
+        || matches!(returns.kind(db), TypeKind::Fallible { .. })
+    {
+        return callable;
+    }
+    let Declaration::Function(signature) = &db.declaration(item).declaration else {
+        return callable;
+    };
+    let left_out = signature.parameters.get(wanted.len()..).unwrap_or_default();
+    if left_out.len() + wanted.len() != parameters.len()
+        || !left_out
+            .iter()
+            .all(|parameter| parameter.default && parameter.mode != Mode::InOut)
+    {
+        return callable;
+    }
+    let length = wanted.len();
+    Type::new(
+        db,
+        TypeKind::Callable {
+            parameters: parameters[..length].to_vec(),
+            modes: modes[..length].to_vec(),
+            returns: *returns,
+        },
+    )
+}

@@ -9,10 +9,11 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import log, pow, sqrt
 
+from astrobaryon_models_fittable import Fittable2DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
 
 
-class Moffat2D(Struct):
+class Moffat2D(Struct, Fittable2DModel):
     """A two-dimensional Moffat profile, `amplitude * (1 + r**2 / gamma**2)**(-alpha)` at the
     distance `r` from `(x_0, y_0)`, as `AstroPy`'s `Moffat2D`: the usual model of a star's light
     blurred by the atmosphere, with wider wings than a Gaussian.
@@ -119,8 +120,39 @@ class Moffat2D(Struct):
             out[4, k] = -amplitude * d_a * log(1.0 + rr)
         return out
 
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [
+            copied(self.amplitude), copied(self.x_0), copied(self.y_0), copied(self.gamma),
+            copied(self.alpha),
+        ]
 
-class Const2D(Struct):
+    def with_parameters(self, values: Array[f64, 1]) -> Moffat2D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Moffat2D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.gamma = holding(self.gamma, values[3])
+        model.alpha = holding(self.alpha, values[4])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3], values[4])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, y, values[0], values[1], values[2], values[3], values[4])
+
+
+class Const2D(Struct, Fittable2DModel):
     """A constant over the plane, as `AstroPy`'s `Const2D`: a flat background.
 
     ```
@@ -164,6 +196,31 @@ class Const2D(Struct):
         """`amplitude` at each point, as `AstroPy`'s `evaluate`."""
         out: Array[f64, 1] = Array.zeros(x.shape[0])
         return out + amplitude
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Const2D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Const2D()
+        model.amplitude = holding(self.amplitude, values[0])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """None: as in `AstroPy`, this model has no `fit_deriv`, so a fitter estimates its
+        derivatives by differences."""
+        return None
 
 
 def _moffat(
