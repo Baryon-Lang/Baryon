@@ -9,12 +9,15 @@ scalar step on every element, so an element holds exactly the bits one position 
 
 from astrobaryon.time import Time
 from coordinates_dated import Carried, DatedFrame
-from coordinates_dated_many import HeldMany, between_many, from_icrs_many, to_icrs_many
+from coordinates_dated_many import BETWEEN, FROM_ICRS, TO_ICRS, HeldMany, between_many
+from coordinates_dated_many import from_icrs_many
+from coordinates_dated_rows import RowFrames, Rows, one_frame, rows_moved
 from coordinates_dated_paths import Held, between, frame_attributes, from_icrs, keeps_vector
 from coordinates_dated_paths import to_icrs
 from coordinates_frames import ALTAZ_FRAME, ICRS_FRAME, frame_path
 from coordinates_sky import SkyCoord
-from coordinates_sky_many import any_given, moving, turned_many
+from coordinates_sky_many import any_given, frames_of, moving, row_frames_for, rows_copy
+from coordinates_sky_many import turned_many
 from coordinates_sky_parts import moved_held, moved_place, turned
 from math import isnan
 
@@ -72,7 +75,9 @@ def sky_dated_to(c: SkyCoord[f64], frame: DatedFrame) -> SkyCoord[f64]:
     return out
 
 
-def sky_space_moved(c: SkyCoord[f64], new_obstime: Time) -> Raises[SkyCoord[f64], ValueError]:
+def sky_space_moved(
+    c: SkyCoord[f64], new_obstime: Time[f64],
+) -> Raises[SkyCoord[f64], ValueError]:
     """`c` moved by its proper motion, and its radial velocity and distance when it has them,
     from its `obstime` to `new_obstime`, by ERFA's `pmsafe`, with the motion `pmsafe` gives
     there; raises `ValueError` as `SkyCoord.apply_space_motion` says."""
@@ -95,7 +100,10 @@ def many_to(
     scalar step; positions in a dated frame first go to ICRS."""
     here = c.attributes.dated
     if here is not None:
-        icrs = many_holding(c, to_icrs_many(c.position, here), None, ICRS_FRAME)
+        source = many_frames(c, here)
+        icrs = many_holding(c, rows_moved(c.position, TO_ICRS, source, source), None, ICRS_FRAME)
+        icrs.obstime = None
+        icrs.rows = None
         return many_to(icrs, code, equinox1, equinox2)
     path = frame_path(c.frame_code, c.equinox1, c.equinox2, code, equinox1, equinox2)
     out = SkyCoord(c)
@@ -128,15 +136,51 @@ def many_holding(
     return out
 
 
+def many_frames(c: SkyCoord[Array[f64, 1]], here: DatedFrame) -> RowFrames:
+    """The frame each position of `c` is in, `here` remade at its own time when the positions
+    are in a frame at many times."""
+    return frames_of(here, c.obstime, c.rows, c.position.lon.shape[0])
+
+
 def many_dated_to(c: SkyCoord[Array[f64, 1]], frame: DatedFrame) -> SkyCoord[Array[f64, 1]]:
-    """The positions `c` in the dated `frame`, as `sky_dated_to` moves one."""
+    """The positions `c` in the dated `frame`, as `sky_dated_to` moves one; positions in a
+    frame at many times go each from its own time's frame."""
     here = c.attributes.dated
-    if here is not None:
+    if here is not None and c.rows is not None:
+        target = one_frame(frame, c.position.lon.shape[0])
+        moved = rows_moved(c.position, BETWEEN, many_frames(c, here), target)
+        out = many_holding(c, moved, frame, frame.code)
+    elif here is not None:
         out = many_holding(c, between_many(c.position, here, frame), frame, frame.code)
     else:
         there = many_to(c, ICRS_FRAME, c.equinox1, c.equinox2)
         out = many_holding(there, from_icrs_many(there.position, frame), frame, frame.code)
-    out.obstime = frame.obstime
+    out.obstime = None
+    out.rows = None
+    if frame.code == ALTAZ_FRAME:
+        out.attributes.carried = Carried(frame.place, frame.air)
+    return out
+
+
+def many_rows_to(
+    c: SkyCoord[Array[f64, 1]], frame: DatedFrame, obstime: Time[Array[f64, 1]],
+    rows: Rows[Array[f64, 1]],
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The positions `c` in the dated `frame` remade at each position's own time of `obstime`,
+    from its `rows`: each position as one goes into a frame at its time. Raises `ValueError`
+    when the counts of positions and times differ."""
+    n = c.position.lon.shape[0]
+    target = row_frames_for(frame, obstime, rows, n)
+    here = c.attributes.dated
+    if here is not None:
+        moved = rows_moved(c.position, BETWEEN, many_frames(c, here), target)
+        out = many_holding(c, moved, frame, frame.code)
+    else:
+        there = many_to(c, ICRS_FRAME, c.equinox1, c.equinox2)
+        moved = rows_moved(there.position, FROM_ICRS, target, target)
+        out = many_holding(there, moved, frame, frame.code)
+    out.obstime = obstime.copy()
+    out.rows = rows_copy(rows)
     if frame.code == ALTAZ_FRAME:
         out.attributes.carried = Carried(frame.place, frame.air)
     return out

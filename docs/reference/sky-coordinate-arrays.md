@@ -30,8 +30,27 @@ def main() -> Raises[None, ValueError]:
   `fk5`, `galactic` and `barycentricmeanecliptic` are there too. Every element runs the
   one-position transform, in parallel, so it holds the same bits as one position would, and
   agrees with AstroPy exactly as one position does.
+- **A time each.** A frame made from a `Time` of many times, `AltAz(obstime=times,
+  location=site, table=table)` and likewise `GCRS`, `CIRS` and `ITRS`, pairs time `i` with
+  position `i`, as AstroPy pairs an array of positions with an array of times. The frame reads
+  each time's UT1 − UTC and polar motion from the table once, when it is made; a transform
+  makes the frame of each distinct time from them, in parallel, so every position gets the bits
+  a frame at its own time gives it. Such a frame is moved, not copied, as a `Time` of many
+  times is; a frame of one time still copies. A frame whose count of times differs from the
+  positions' raises `ValueError`, "240 positions cannot be paired with a frame of 2 times",
+  where AstroPy raises NumPy's broadcast error; a frame of one time is shared by all.
 
-All the positions share one `obstime`; a time each waits for `Time` to hold arrays.
+```python
+times = Time(Array([2460700.5, 2460700.6, 2460700.7]), format="jd")
+night = stars.transform_to(AltAz(obstime=times, location=site, table=table))
+print(night.alt.degree)   # each star at its own time
+```
+
+The positions' own `obstime` is kept as given; a frame of one time gives the result none.
+
+For 1,000,000 positions at 2,000 distinct times on 4 cores, making
+`AltAz(obstime=times, location=site, table=table, pressure=1013.0 * u.hPa)` takes 0.04 s and
+the transform 0.24 s, against about 59 s for AstroPy given the same arrays.
 
 How much memory and time many positions take is under
 [Cost](sky-coordinates.md#cost) on the page for one position, and what many positions cannot do

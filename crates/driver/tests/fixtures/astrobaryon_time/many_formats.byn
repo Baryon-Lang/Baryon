@@ -1,0 +1,207 @@
+"""Checks the formats of roadmap 4.2.2.3 on `Time[Array[f64, 1]]` against one-time `Time`s:
+400 times from 1960 to 2060, among them leap seconds and the turn of a year, written in every
+number and text format, and read back from each in every number and text format, each element
+holding the bits the one-time `Time` gives. FITS texts naming two scales and a refused text must
+raise one time's message. Prints `done`, or how many values differ."""
+
+from astrobaryon.time import Time
+from math import isnan
+
+
+def expected() -> list[str]:
+    """AstroPy 8.0.3's answers to the texts and numbers `main` reads, in its order."""
+    return [
+        "Input values did not match any of the formats where the format keyword is"
+        + " optional:\n"
+        + "- 'datetime': Input values for datetime class must be datetime objects\n"
+        + "- 'ymdhms': input must be dict or table-like\n"
+        + "- 'iso': Time 2025-01-01T00:00:00(TT) does not match iso format\n"
+        + "- 'isot': Time 2025-01-01T00:00:00(TT) does not match isot format\n"
+        + "- 'yday': Time 2025-01-01T00:00:00(TT) does not match yday format\n"
+        + "- 'datetime64': Input values for datetime64 class must be datetime64 objects\n"
+        + "- 'fits': Input strings for fits class must all have consistent time scales.\n"
+        + "- 'byear_str': Time 2025-01-01T00:00:00(TT) does not match byear_str format\n"
+        + "- 'jyear_str': Time 2025-01-01T00:00:00(TT) does not match jyear_str format\n"
+        + "- 'astropy_time': Input values for astropy_time class must all be the same"
+        + " astropy Time type.",
+        "Input values did not match the format class yday:\n"
+        + "ValueError: Time 2025:400:00:00:00:00 does not match yday format",
+        "Input values did not match the format class unix:\n"
+        + "TypeError: Input values for unix class must be finite doubles",
+        "tt fits 2460678.0 -0.5",
+        "Input values did not match any of the formats where the format keyword is"
+        + " optional:\n"
+        + "- 'datetime': Input values for datetime class must be datetime objects\n"
+        + "- 'ymdhms': input must be dict or table-like\n"
+        + "- 'iso': Time 2025-01-01T00:00:00(TT) does not match iso format\n"
+        + "- 'isot': Time 2025-01-01T00:00:00(TT) does not match isot format\n"
+        + "- 'yday': Time 2025-01-01T00:00:00(TT) does not match yday format\n"
+        + "- 'datetime64': Input values for datetime64 class must be datetime64 objects\n"
+        + "- 'fits': Input strings for fits class must all have consistent time scales.\n"
+        + "- 'byear_str': Time 2025-01-01T00:00:00(TT) does not match byear_str format\n"
+        + "- 'jyear_str': Time 2025-01-01T00:00:00(TT) does not match jyear_str format\n"
+        + "- 'astropy_time': Input values for astropy_time class must all be the same"
+        + " astropy Time type.",
+        "Input values did not match any of the formats where the format keyword is"
+        + " optional:\n"
+        + "- 'datetime': Input values for datetime class must be datetime objects\n"
+        + "- 'ymdhms': input must be dict or table-like\n"
+        + "- 'iso': Time 2025:002:00:00:00 does not match iso format\n"
+        + "- 'isot': Time 2025-01-01 00:00:00 does not match isot format\n"
+        + "- 'yday': Time 2025-01-01 00:00:00 does not match yday format\n"
+        + "- 'datetime64': Input values for datetime64 class must be datetime64 objects\n"
+        + "- 'fits': Time 2025-01-01 00:00:00 does not match fits format\n"
+        + "- 'byear_str': Time 2025-01-01 00:00:00 does not match byear_str format\n"
+        + "- 'jyear_str': Time 2025-01-01 00:00:00 does not match jyear_str format\n"
+        + "- 'astropy_time': Input values for astropy_time class must all be the same"
+        + " astropy Time type.",
+        "cannot guess format from input values with zero-size array or all elements"
+        + " masked",
+    ]
+
+
+def same(a: f64, b: f64) -> bool:
+    """Whether `a` and `b` are the same value, NaN counting as equal to NaN."""
+    return a == b or (isnan(a) and isnan(b))
+
+
+def parts_differ(many: Time[Array[f64, 1]], i: int, one: Time[f64]) -> int:
+    """1 if element `i`'s parts, scale or format differ from `one`'s, else 0."""
+    if not same(many.jd1[i], one.jd1) or not same(many.jd2[i], one.jd2):
+        return 1
+    if many.scale != one.scale or many.format != one.format:
+        return 1
+    return 0
+
+
+def numbers_differ(many: Time[Array[f64, 1]], one: list[Time[f64]]) -> int:
+    """How many number-format values of `many` differ from those of the times `one`."""
+    wrong = 0
+    unix = many.unix
+    unix_tai = many.unix_tai
+    gps = many.gps
+    cxcsec = many.cxcsec
+    decimalyear = many.decimalyear
+    jyear = many.jyear
+    byear = many.byear
+    for i in range(len(one)):
+        t = one[i]
+        if not same(unix[i], t.unix) or not same(unix_tai[i], t.unix_tai):
+            wrong += 1
+        if not same(gps[i], t.gps) or not same(cxcsec[i], t.cxcsec):
+            wrong += 1
+        if not same(decimalyear[i], t.decimalyear):
+            wrong += 1
+        if not same(jyear[i], t.jyear) or not same(byear[i], t.byear):
+            wrong += 1
+    return wrong
+
+
+def texts_differ(many: Time[Array[f64, 1]], one: list[Time[f64]]) -> Raises[int, ValueError]:
+    """How many text-format values of `many` differ from those of the times `one`."""
+    wrong = 0
+    jyear_str = many.jyear_str
+    byear_str = many.byear_str
+    yday = many.yday
+    fits = many.fits
+    datetime = many.to_datetime("silent")
+    for i in range(len(one)):
+        t = one[i]
+        if jyear_str[i] != t.jyear_str or byear_str[i] != t.byear_str:
+            wrong += 1
+        if yday[i] != t.yday or fits[i] != t.fits:
+            wrong += 1
+        if datetime[i] != t.to_datetime("silent"):
+            wrong += 1
+    return wrong
+
+
+def main() -> Raises[None, ValueError]:
+    """Builds the times every way and counts the differences."""
+    n = 400
+    dates = Array.zeros(n)
+    for i in range(n):
+        dates[i] = 2436934.5 + (i * 91.3819660112501051) % 36525.0
+    dates[0] = 2457754.5 - 0.5 / 86400.0
+    dates[1] = 2457753.5
+    many = Time(dates, format="jd", precision=4)
+    one: list[Time[f64]] = []
+    for i in range(n):
+        one.append(Time(dates[i], format="jd", precision=4))
+    wrong = numbers_differ(many, one) + texts_differ(many, one)
+    wrong += numbers_differ(many.tt, [t.tt for t in one])
+    wrong += texts_differ(many.tai, [t.tai for t in one])
+    for name in ["unix", "unix_tai", "gps", "cxcsec", "decimalyear", "jyear", "byear"]:
+        values = Array.zeros(n)
+        for i in range(n):
+            values[i] = Time(dates[i], format="jd").unix if name == "unix" else dates[i] - 2451545.0
+        if name == "decimalyear" or name == "jyear" or name == "byear":
+            for i in range(n):
+                values[i] = 1960.0 + (i * 0.2501) % 100.0
+        read = Time(values, format=name)
+        for i in range(n):
+            wrong += parts_differ(read, i, Time(values[i], format=name))
+    for name in ["iso", "isot", "yday", "fits", "jyear_str", "byear_str"]:
+        texts: list[str] = []
+        for i in range(n):
+            texts.append(one[i].tt.yday if name == "yday" else one[i].iso)
+        if name == "isot":
+            texts = [t.isot for t in one]
+        elif name == "fits":
+            texts = [t.fits for t in one]
+        elif name == "jyear_str":
+            texts = [t.jyear_str for t in one]
+        elif name == "byear_str":
+            texts = [t.byear_str for t in one]
+        named = Time(texts, format=name)
+        guessed = Time(texts)
+        for i in range(n):
+            wrong += parts_differ(named, i, Time(texts[i], format=name))
+            wrong += parts_differ(guessed, i, Time(texts[i]))
+    fits = Time(["2025-01-01T00:00:00(TT)", "2025-01-02T00:00:00(TT)"])
+    wrong += parts_differ(fits, 1, Time("2025-01-02T00:00:00(TT)"))
+    messages: list[str] = []
+    try:
+        bad = Time(["2025-01-01T00:00:00(TT)", "2025-01-02T00:00:00(TAI)"])
+        messages.append(bad.iso[0].copy())
+    except ValueError as error:
+        messages.append(error.message)
+    try:
+        bad = Time(["2025:001", "2025:400:00:00:00:00"], format="yday")
+        messages.append(bad.iso[0].copy())
+    except ValueError as error:
+        messages.append(error.message)
+    try:
+        bad = Time(Array([1.0, float("nan")]), format="unix")
+        messages.append(bad.iso[0].copy())
+    except ValueError as error:
+        messages.append(error.message)
+    for texts in [
+        ["2025-01-01T00:00:00", "2025-01-02T00:00:00(TT)"],
+        ["2025-01-01T00:00:00(TT)", "2025-01-02T00:00:00(TAI)"],
+        ["2025-01-01 00:00:00", "2025:002:00:00:00"],
+    ]:
+        try:
+            t = Time(texts)
+            messages.append(f"{t.scale} {t.format} {t.jd1[1]} {t.jd2[1]}")
+        except ValueError as error:
+            messages.append(error.message)
+    try:
+        empty: list[str] = []
+        none = Time(empty)
+        messages.append(none.format)
+    except ValueError as error:
+        messages.append(error.message)
+    empty_texts: list[str] = []
+    gps = Time(Array.zeros(0), format="gps")
+    if len(Time(empty_texts, format="iso").iso) != 0 or gps.scale != "tai":
+        wrong += 1
+    answers = expected()
+    for k in range(len(answers)):
+        if k >= len(messages) or messages[k] != answers[k]:
+            wrong += 1
+            print(messages[k])
+    if wrong > 0:
+        print(wrong)
+    else:
+        print("done")

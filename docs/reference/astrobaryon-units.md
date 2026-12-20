@@ -53,6 +53,56 @@ AstroPy by
 `crates/driver/tests/build/astrobaryon_units.rs` checks every name, printed and converted, and
 1,000 conversions between random pairs of units of one kind, against AstroPy, to the last bit.
 
+## Equivalencies
+
+An equivalency joins units of different kinds for one purpose: a wavelength and a frequency
+for light, a parallax and a distance. Pass one to `to` or `to_value` with `equivalencies=`, as
+in AstroPy ([decision 0094](../decisions/0094-unit-equivalencies.md)):
+
+```python
+from astrobaryon import units as u
+
+
+def main() -> Raises[None, u.UnitConversionError]:
+    wavelength = 500.0 * u.nm
+    print(wavelength.to(u.THz, equivalencies=u.spectral()))        # 599.5849159999999 THz
+    rest = 1420.405751768 * u.MHz
+    line = 1420.0 * u.MHz
+    print(line.to(u.km / u.s, equivalencies=u.doppler_radio(rest)))  # 85.63... km / s
+    print((2.0 * u.mas).to(u.pc, equivalencies=u.parallax()))      # 500.0 pc
+    try:
+        print(wavelength.to(u.s, equivalencies=u.spectral()))
+    except u.UnitConversionError as error:
+        print(error.message)    # 'nm' (length) and 's' (time) are not convertible
+```
+
+- **The equivalencies**: `u.spectral()`, `u.parallax()`, `u.temperature()`,
+  `u.temperature_energy()`, `u.mass_energy()` and `u.dimensionless_angles()`;
+  `u.doppler_radio(rest)`, `u.doppler_optical(rest)` and `u.doppler_relativistic(rest)` from a
+  rest frequency, wavelength or energy; `u.spectral_density(wav)` at a wavelength or frequency;
+  and `u.brightness_temperature(frequency)` with or without a beam's solid angle. Each gives an
+  `Equivalencies` value, and `+` joins two, `u.spectral() + u.parallax()`, as AstroPy's lists
+  join.
+- **Any target compiles**: with `equivalencies=`, the target unit may be of any kind. When the
+  program runs, the first pair that joins the two units converts the value, with AstroPy's
+  arithmetic, so the result has AstroPy's bits. Two units of one kind convert by their scales.
+- **No pair raises**: when no pair joins the units, the call raises `u.UnitConversionError` with
+  AstroPy's message, so it needs a `try` or a `Raises` that lists it. Without `equivalencies=`,
+  `q.to(unit)` stays checked when the program is compiled.
+- **Arrays**: a quantity of an `Array[f64, 1]` converts every element, in parallel, after the
+  pair is found once.
+- **The rest's unit**: a rest frequency, wavelength or energy is taken in Hz, kHz, MHz, GHz or
+  THz; Å, nm, µm, mm, cm or m; or eV or keV. One given in Hz, Å or eV gives AstroPy's bits
+  exactly; one in another unit is converted to those first, which can change the last bit of
+  about one conversion in five. Convert a rest in any other unit first:
+  `u.doppler_radio(rest.to(u.GHz))`.
+
+The pairs live in `crates/driver/library/astrobaryon_units_equivalencies.byn` and
+`astrobaryon_units_equivalency_kinds.byn`. The tests
+`crates/driver/tests/build/astrobaryon_equivalencies.rs` check 2,510 conversions of the library
+and 872 through these names, single values and arrays, and AstroPy's message for 167 pairs of
+units no pair joins, against AstroPy 8.0.3, to the last bit on Linux.
+
 ## Cost
 
 A unit costs nothing when the program runs: units live in types, and the compiled program
@@ -104,7 +154,7 @@ physical unit, `ABmag`, `STmag`, `M_bol` and `m_bol` ([Magnitudes](#magnitudes))
 | `u.Quantity(5.0, u.km)` | `5.0 * u.km` |
 | `u.Unit("km / s")`, units parsed from text | Not yet: units are known when the program is compiled (roadmap 4.2.3) |
 | `q.si`, `q.cgs`, `q.decompose()` | Not yet (roadmap 3.35.1) |
-| `u.spectral()`, `u.parallax()` and other equivalencies | Not yet: the library's conversions are built and match AstroPy to the bit; `q.to(unit, equivalencies=...)` waits for card 210 (roadmap 4.2.3.4) |
+| `q.to(u.GHz, equivalencies=u.spectral())` and AstroPy's other equivalencies | The same, checked when the program runs ([Equivalencies](#equivalencies)) |
 | `u.percent`, `u.one`, `u.dimensionless_unscaled` | The same |
 | `u.mag`, `u.mmag`, `u.dex`, `u.dB` | The same, as plain units ([Magnitudes](#magnitudes)) |
 | `u.Magnitude(flux)`, `u.ABmag`, `u.STmag` | Not yet ([Magnitudes](#magnitudes)) |

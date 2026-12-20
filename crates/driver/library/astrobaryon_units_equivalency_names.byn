@@ -1,0 +1,347 @@
+"""AstroPy's names for the unit equivalencies that take a quantity (roadmap 4.2.3.4, record
+0094), for `astrobaryon.units`: `u.doppler_radio(rest)`, `u.doppler_optical(rest)` and
+`u.doppler_relativistic(rest)` from a rest frequency, wavelength or energy,
+`u.spectral_density(wav)` at a wavelength or frequency, and `u.brightness_temperature(frequency)`
+with or without a beam's solid angle.
+
+Each name is one overloaded function with a form for each unit it takes: Hz, kHz, MHz, GHz and
+THz; Å, nm, µm, mm, cm and m; eV and keV. A call picks the form of its argument's unit, since
+an overload is chosen by its exact type. Each form calls the one
+`astrobaryon_units_equivalency_kinds` builds in Hz, Å or eV, converting a rest in another unit
+of the same kind first, so such a rest can differ from AstroPy's in the last bit, where one in
+Hz, Å or eV matches it exactly (that module's docstring). A quantity in another unit converts
+first: `u.doppler_radio(rest.to(u.GHz))`.
+
+GENERATED FILE: do not edit it by hand.
+`crates/driver/tests/fixtures/astrobaryon_equivalencies/names.py` writes it; change that script
+and run it again.
+
+The compiler reads this file for `<std>/astrobaryon.units.byn`; a program cannot import it.
+"""
+
+from astrobaryon import units as u
+from astrobaryon_units_equivalencies import Equivalencies
+from astrobaryon_units_equivalency_kinds import (
+    brightness_temperature_beam, brightness_temperature_one, doppler_optical_aa,
+    doppler_optical_ev, doppler_optical_hz, doppler_radio_aa, doppler_radio_ev,
+    doppler_radio_hz, doppler_relativistic_aa, doppler_relativistic_ev, doppler_relativistic_hz,
+    spectral_density_aa, spectral_density_hz,
+)
+
+
+def doppler_radio(rest: Quantity[u.Hz]) -> Equivalencies:
+    """AstroPy's `u.doppler_radio(rest)` from a rest frequency in Hz: a frequency, wavelength
+    or energy and the radio velocity `c (f0 - f) / f0`."""
+    return doppler_radio_hz(rest)
+
+
+def doppler_radio(rest: Quantity[u.kHz]) -> Equivalencies:
+    """`doppler_radio` from a rest frequency in kHz."""
+    return doppler_radio_hz(rest.to(u.Hz))
+
+
+def doppler_radio(rest: Quantity[u.MHz]) -> Equivalencies:
+    """`doppler_radio` from a rest frequency in MHz."""
+    return doppler_radio_hz(rest.to(u.Hz))
+
+
+def doppler_radio(rest: Quantity[u.GHz]) -> Equivalencies:
+    """`doppler_radio` from a rest frequency in GHz."""
+    return doppler_radio_hz(rest.to(u.Hz))
+
+
+def doppler_radio(rest: Quantity[u.THz]) -> Equivalencies:
+    """`doppler_radio` from a rest frequency in THz."""
+    return doppler_radio_hz(rest.to(u.Hz))
+
+
+def doppler_radio(rest: Quantity[u.AA]) -> Equivalencies:
+    """`doppler_radio` from a rest wavelength in AA."""
+    return doppler_radio_aa(rest)
+
+
+def doppler_radio(rest: Quantity[u.nm]) -> Equivalencies:
+    """`doppler_radio` from a rest wavelength in nm."""
+    return doppler_radio_aa(rest.to(u.AA))
+
+
+def doppler_radio(rest: Quantity[u.um]) -> Equivalencies:
+    """`doppler_radio` from a rest wavelength in um."""
+    return doppler_radio_aa(rest.to(u.AA))
+
+
+def doppler_radio(rest: Quantity[u.mm]) -> Equivalencies:
+    """`doppler_radio` from a rest wavelength in mm."""
+    return doppler_radio_aa(rest.to(u.AA))
+
+
+def doppler_radio(rest: Quantity[u.cm]) -> Equivalencies:
+    """`doppler_radio` from a rest wavelength in cm."""
+    return doppler_radio_aa(rest.to(u.AA))
+
+
+def doppler_radio(rest: Quantity[u.m]) -> Equivalencies:
+    """`doppler_radio` from a rest wavelength in m."""
+    return doppler_radio_aa(rest.to(u.AA))
+
+
+def doppler_radio(rest: Quantity[u.eV]) -> Equivalencies:
+    """`doppler_radio` from a rest energy in eV."""
+    return doppler_radio_ev(rest)
+
+
+def doppler_radio(rest: Quantity[u.keV]) -> Equivalencies:
+    """`doppler_radio` from a rest energy in keV."""
+    return doppler_radio_ev(rest.to(u.eV))
+
+
+def doppler_optical(rest: Quantity[u.Hz]) -> Equivalencies:
+    """AstroPy's `u.doppler_optical(rest)` from a rest frequency in Hz: a frequency, wavelength
+    or energy and the optical velocity `c (λ - λ0) / λ0`."""
+    return doppler_optical_hz(rest)
+
+
+def doppler_optical(rest: Quantity[u.kHz]) -> Equivalencies:
+    """`doppler_optical` from a rest frequency in kHz."""
+    return doppler_optical_hz(rest.to(u.Hz))
+
+
+def doppler_optical(rest: Quantity[u.MHz]) -> Equivalencies:
+    """`doppler_optical` from a rest frequency in MHz."""
+    return doppler_optical_hz(rest.to(u.Hz))
+
+
+def doppler_optical(rest: Quantity[u.GHz]) -> Equivalencies:
+    """`doppler_optical` from a rest frequency in GHz."""
+    return doppler_optical_hz(rest.to(u.Hz))
+
+
+def doppler_optical(rest: Quantity[u.THz]) -> Equivalencies:
+    """`doppler_optical` from a rest frequency in THz."""
+    return doppler_optical_hz(rest.to(u.Hz))
+
+
+def doppler_optical(rest: Quantity[u.AA]) -> Equivalencies:
+    """`doppler_optical` from a rest wavelength in AA."""
+    return doppler_optical_aa(rest)
+
+
+def doppler_optical(rest: Quantity[u.nm]) -> Equivalencies:
+    """`doppler_optical` from a rest wavelength in nm."""
+    return doppler_optical_aa(rest.to(u.AA))
+
+
+def doppler_optical(rest: Quantity[u.um]) -> Equivalencies:
+    """`doppler_optical` from a rest wavelength in um."""
+    return doppler_optical_aa(rest.to(u.AA))
+
+
+def doppler_optical(rest: Quantity[u.mm]) -> Equivalencies:
+    """`doppler_optical` from a rest wavelength in mm."""
+    return doppler_optical_aa(rest.to(u.AA))
+
+
+def doppler_optical(rest: Quantity[u.cm]) -> Equivalencies:
+    """`doppler_optical` from a rest wavelength in cm."""
+    return doppler_optical_aa(rest.to(u.AA))
+
+
+def doppler_optical(rest: Quantity[u.m]) -> Equivalencies:
+    """`doppler_optical` from a rest wavelength in m."""
+    return doppler_optical_aa(rest.to(u.AA))
+
+
+def doppler_optical(rest: Quantity[u.eV]) -> Equivalencies:
+    """`doppler_optical` from a rest energy in eV."""
+    return doppler_optical_ev(rest)
+
+
+def doppler_optical(rest: Quantity[u.keV]) -> Equivalencies:
+    """`doppler_optical` from a rest energy in keV."""
+    return doppler_optical_ev(rest.to(u.eV))
+
+
+def doppler_relativistic(rest: Quantity[u.Hz]) -> Equivalencies:
+    """AstroPy's `u.doppler_relativistic(rest)` from a rest frequency in Hz: a frequency, wavelength
+    or energy and the relativistic velocity."""
+    return doppler_relativistic_hz(rest)
+
+
+def doppler_relativistic(rest: Quantity[u.kHz]) -> Equivalencies:
+    """`doppler_relativistic` from a rest frequency in kHz."""
+    return doppler_relativistic_hz(rest.to(u.Hz))
+
+
+def doppler_relativistic(rest: Quantity[u.MHz]) -> Equivalencies:
+    """`doppler_relativistic` from a rest frequency in MHz."""
+    return doppler_relativistic_hz(rest.to(u.Hz))
+
+
+def doppler_relativistic(rest: Quantity[u.GHz]) -> Equivalencies:
+    """`doppler_relativistic` from a rest frequency in GHz."""
+    return doppler_relativistic_hz(rest.to(u.Hz))
+
+
+def doppler_relativistic(rest: Quantity[u.THz]) -> Equivalencies:
+    """`doppler_relativistic` from a rest frequency in THz."""
+    return doppler_relativistic_hz(rest.to(u.Hz))
+
+
+def doppler_relativistic(rest: Quantity[u.AA]) -> Equivalencies:
+    """`doppler_relativistic` from a rest wavelength in AA."""
+    return doppler_relativistic_aa(rest)
+
+
+def doppler_relativistic(rest: Quantity[u.nm]) -> Equivalencies:
+    """`doppler_relativistic` from a rest wavelength in nm."""
+    return doppler_relativistic_aa(rest.to(u.AA))
+
+
+def doppler_relativistic(rest: Quantity[u.um]) -> Equivalencies:
+    """`doppler_relativistic` from a rest wavelength in um."""
+    return doppler_relativistic_aa(rest.to(u.AA))
+
+
+def doppler_relativistic(rest: Quantity[u.mm]) -> Equivalencies:
+    """`doppler_relativistic` from a rest wavelength in mm."""
+    return doppler_relativistic_aa(rest.to(u.AA))
+
+
+def doppler_relativistic(rest: Quantity[u.cm]) -> Equivalencies:
+    """`doppler_relativistic` from a rest wavelength in cm."""
+    return doppler_relativistic_aa(rest.to(u.AA))
+
+
+def doppler_relativistic(rest: Quantity[u.m]) -> Equivalencies:
+    """`doppler_relativistic` from a rest wavelength in m."""
+    return doppler_relativistic_aa(rest.to(u.AA))
+
+
+def doppler_relativistic(rest: Quantity[u.eV]) -> Equivalencies:
+    """`doppler_relativistic` from a rest energy in eV."""
+    return doppler_relativistic_ev(rest)
+
+
+def doppler_relativistic(rest: Quantity[u.keV]) -> Equivalencies:
+    """`doppler_relativistic` from a rest energy in keV."""
+    return doppler_relativistic_ev(rest.to(u.eV))
+
+
+def spectral_density(wav: Quantity[u.AA]) -> Equivalencies:
+    """AstroPy's `u.spectral_density(wav)` at a wavelength in AA: flux, luminosity and
+    surface brightness per unit wavelength, per unit frequency, in photons and times the
+    wavelength or frequency, each into the others."""
+    return spectral_density_aa(wav)
+
+
+def spectral_density(wav: Quantity[u.nm]) -> Equivalencies:
+    """`spectral_density` at a wavelength in nm."""
+    return spectral_density_aa(wav.to(u.AA))
+
+
+def spectral_density(wav: Quantity[u.um]) -> Equivalencies:
+    """`spectral_density` at a wavelength in um."""
+    return spectral_density_aa(wav.to(u.AA))
+
+
+def spectral_density(wav: Quantity[u.mm]) -> Equivalencies:
+    """`spectral_density` at a wavelength in mm."""
+    return spectral_density_aa(wav.to(u.AA))
+
+
+def spectral_density(wav: Quantity[u.cm]) -> Equivalencies:
+    """`spectral_density` at a wavelength in cm."""
+    return spectral_density_aa(wav.to(u.AA))
+
+
+def spectral_density(wav: Quantity[u.m]) -> Equivalencies:
+    """`spectral_density` at a wavelength in m."""
+    return spectral_density_aa(wav.to(u.AA))
+
+
+def spectral_density(wav: Quantity[u.Hz]) -> Equivalencies:
+    """`spectral_density` at a frequency in Hz."""
+    return spectral_density_hz(wav)
+
+
+def spectral_density(wav: Quantity[u.kHz]) -> Equivalencies:
+    """`spectral_density` at a frequency in kHz."""
+    return spectral_density_hz(wav.to(u.Hz))
+
+
+def spectral_density(wav: Quantity[u.MHz]) -> Equivalencies:
+    """`spectral_density` at a frequency in MHz."""
+    return spectral_density_hz(wav.to(u.Hz))
+
+
+def spectral_density(wav: Quantity[u.GHz]) -> Equivalencies:
+    """`spectral_density` at a frequency in GHz."""
+    return spectral_density_hz(wav.to(u.Hz))
+
+
+def spectral_density(wav: Quantity[u.THz]) -> Equivalencies:
+    """`spectral_density` at a frequency in THz."""
+    return spectral_density_hz(wav.to(u.Hz))
+
+
+def brightness_temperature(frequency: Quantity[u.Hz]) -> Equivalencies:
+    """AstroPy's `u.brightness_temperature(frequency)` at a frequency in Hz: a surface
+    brightness in Jy / sr and the Rayleigh-Jeans brightness temperature in kelvins."""
+    return brightness_temperature_one(frequency.to(u.GHz))
+
+
+def brightness_temperature(
+    frequency: Quantity[u.Hz], beam_area: Quantity[u.sr],
+) -> Equivalencies:
+    """AstroPy's `u.brightness_temperature(frequency, beam_area)` at a frequency in Hz: a
+    flux density in janskys, or janskys per beam, and the brightness temperature in kelvins of
+    a beam of solid angle `beam_area`."""
+    return brightness_temperature_beam(frequency.to(u.GHz), beam_area)
+
+
+def brightness_temperature(frequency: Quantity[u.kHz]) -> Equivalencies:
+    """`brightness_temperature` at a frequency in kHz."""
+    return brightness_temperature_one(frequency.to(u.GHz))
+
+
+def brightness_temperature(
+    frequency: Quantity[u.kHz], beam_area: Quantity[u.sr],
+) -> Equivalencies:
+    """`brightness_temperature` of a beam at a frequency in kHz."""
+    return brightness_temperature_beam(frequency.to(u.GHz), beam_area)
+
+
+def brightness_temperature(frequency: Quantity[u.MHz]) -> Equivalencies:
+    """`brightness_temperature` at a frequency in MHz."""
+    return brightness_temperature_one(frequency.to(u.GHz))
+
+
+def brightness_temperature(
+    frequency: Quantity[u.MHz], beam_area: Quantity[u.sr],
+) -> Equivalencies:
+    """`brightness_temperature` of a beam at a frequency in MHz."""
+    return brightness_temperature_beam(frequency.to(u.GHz), beam_area)
+
+
+def brightness_temperature(frequency: Quantity[u.GHz]) -> Equivalencies:
+    """`brightness_temperature` at a frequency in GHz."""
+    return brightness_temperature_one(frequency)
+
+
+def brightness_temperature(
+    frequency: Quantity[u.GHz], beam_area: Quantity[u.sr],
+) -> Equivalencies:
+    """`brightness_temperature` of a beam at a frequency in GHz."""
+    return brightness_temperature_beam(frequency, beam_area)
+
+
+def brightness_temperature(frequency: Quantity[u.THz]) -> Equivalencies:
+    """`brightness_temperature` at a frequency in THz."""
+    return brightness_temperature_one(frequency.to(u.GHz))
+
+
+def brightness_temperature(
+    frequency: Quantity[u.THz], beam_area: Quantity[u.sr],
+) -> Equivalencies:
+    """`brightness_temperature` of a beam at a frequency in THz."""
+    return brightness_temperature_beam(frequency.to(u.GHz), beam_area)
