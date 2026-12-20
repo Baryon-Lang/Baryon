@@ -343,7 +343,14 @@ fn a_function_type_shows_its_signature_and_takes_no_bytes() {
     let item = crate::Item::new(&database, package, file, name_node(&database, file));
     let f64 = primitive(&database, "f64");
     let callable = Type::new(&database, crate::borrowing_callable(vec![f64], f64));
-    let function = Type::new(&database, TypeKind::Function { item, callable });
+    let function = Type::new(
+        &database,
+        TypeKind::Function {
+            item,
+            type_arguments: Vec::new(),
+            callable,
+        },
+    );
     assert_ne!(function, callable);
     assert_eq!(
         function.display(&database).to_string(),

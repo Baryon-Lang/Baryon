@@ -256,7 +256,13 @@ fn shown<'db>(db: &'db dyn TypeDb, package: Package, ty: types::Type<'db>) -> St
             };
             format!("{module}.{name}{arguments}")
         }
-        TypeKind::Function { item, .. } => base_symbol(db, package, *item),
+        // A generic function's instance is named as the instance's own symbol is, so
+        // `fit[main.residuals[main.Gaussian]]` differs per instance passed (decision 0092).
+        TypeKind::Function {
+            item,
+            type_arguments,
+            ..
+        } => symbol(db, package, *item, type_arguments),
         TypeKind::Tuple(items) => format!("tuple[{}]", list(items)),
         TypeKind::List(item) => format!("list[{}]", show(*item)),
         TypeKind::Dict { key, value } => format!("dict[{}, {}]", show(*key), show(*value)),
