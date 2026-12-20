@@ -1,8 +1,8 @@
 """Checks `SkyCoord` arrays in frames at many times, one per position, against one-position
 `SkyCoord`s in frames at that position's time: 240 positions at 60 distinct times, into `GCRS`,
 `CIRS`, `ITRS` (read back through ICRS) and `AltAz` with refraction, from one such frame into
-another at the same times, and back to ICRS. Each array element must hold the bits the one-position transform gives, and a
-frame with another count of times must raise. Prints `done`, or how many values differ."""
+another at the same times, and back to ICRS. Each array element must hold the bits the
+one-position transform gives, and a frame with another count of times must raise. Prints `done`, or how many values differ."""
 
 from astrobaryon import units as u
 from astrobaryon.coordinates import AltAz, CIRS, EarthLocation, GCRS, ITRS, SkyCoord
