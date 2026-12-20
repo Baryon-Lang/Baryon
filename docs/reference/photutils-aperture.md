@@ -4,8 +4,9 @@
 positions of sources. It is Photutils-Baryon's port of Photutils 3.1.1's module of the same name
 (roadmap 4.7.4). So far it has circular, elliptical and rectangular apertures and annuli,
 polygon apertures, their masks and bounding boxes, `aperture_photometry`, and
-`AperturePhotometry` with its quality flags, and `plot` to draw them over an image. Every name
-and argument is Photutils'.
+`AperturePhotometry` with its quality flags, and `plot` to draw them over an image.
+[`ApertureStats`](photutils-aperture-stats.md), the statistics of each aperture's pixels, has a
+page of its own. Every name and argument is Photutils'.
 
 ```python
 from photutils.aperture import CircularAperture, aperture_photometry
@@ -313,9 +314,9 @@ its NaN centre pixel, and the second aperture runs off the image's right edge.
 | `all_masked` | 256 | Every weighted pixel on the image was left out |
 
 `decode_aperture_flags(flags)` names the bits of one flag value, lowest first, or of each value
-of an `Array[int, 1]`, and raises `ValueError` for a negative value. The other bits of
-Photutils' flag table, 64, 128 and 512 to 16384, belong to segmentation masking and
-`ApertureStats`, which are not built; it names them too.
+of an `Array[int, 1]`, and raises `ValueError` for a negative value. It names the other bits of
+Photutils' flag table too: 64 and 128 belong to segmentation masking, which is not built, and
+512 to 16384 to [`ApertureStats`](photutils-aperture-stats.md).
 
 `AperturePhotometry` measures when it is made, so its arguments' errors are raised there:
 `ValueError` with Photutils' messages for an `error` or `mask` whose shape is not `data`'s, an

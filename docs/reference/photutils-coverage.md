@@ -39,7 +39,7 @@ Baryon and in what order the rows are built.
 | `ApertureAttribute` | Not provided | A descriptor that checks an attribute when it is set: each aperture checks its arguments in `__init__`, with Photutils' messages |
 | `ApertureMask` | Mapped | [`ApertureMask`](photutils-aperture.md#masks-and-bounding-boxes) |
 | `AperturePhotometry` | Mapped | [`AperturePhotometry`](photutils-aperture.md) |
-| `ApertureStats` | Not yet built | 4.7.5 |
+| `ApertureStats` | Mapped | [`ApertureStats`](photutils-aperture-stats.md) |
 | `BoundingBox` | Mapped | [`BoundingBox`](photutils-aperture.md#masks-and-bounding-boxes) |
 | `CircularAnnulus` | Mapped | [`CircularAnnulus`](photutils-aperture.md) |
 | `CircularAperture` | Mapped | [`CircularAperture`](photutils-aperture.md) |

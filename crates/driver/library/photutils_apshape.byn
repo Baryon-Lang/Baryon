@@ -1,0 +1,298 @@
+"""Photutils-Baryon's `ApertureStats` measurement (roadmap 4.7.5): the checks of its arguments,
+its quality flags, and the shape of each aperture's light from its central moments, as
+Photutils 3.1.1's `aperture/stats.py` and `utils/_moments.py` compute them. Internal to
+`photutils.aperture`.
+
+The shape starts from the covariance of the pixel positions weighted by their values. Its
+eigenvalues are floored at 1/12 of a square pixel, the variance of a uniform pixel, so a source
+narrower than a pixel still has a defined size; a covariance that is not positive semidefinite
+gives NaN.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, cos, hypot, isfinite, nan, pi, sin, sqrt
+
+from astrobaryon_stats_clip import SigmaClip
+from photutils_apstats import SumStats, ValueStats, sum_stats, value_stats
+from photutils_photometry import NO_OVERLAP, NON_FINITE_ERROR, Shape, aperture_sums
+from photutils_photometry import box_bounds, named_method
+
+PIXEL_VARIANCE: Final = 1.0 / 12.0  # the variance of a uniform pixel, square pixels
+PSD_RTOL: Final = 1000.0 * 2.220446049250313e-16  # the tolerance of the semidefinite test
+SIGMA_CLIPPED: Final = 512  # flag: sigma clipping dropped a pixel
+ALL_CLIPPED: Final = 1024  # flag: sigma clipping dropped every pixel
+TOO_FEW_PIXELS: Final = 2048  # flag: one pixel left, or no more than `ddof`
+UNDEFINED_SHAPE: Final = 4096  # flag: the moments define no shape
+SINGULAR_COVARIANCE: Final = 8192  # flag: the covariance was floored at 1/12
+CENTROID_OUTSIDE_BBOX: Final = 16384  # flag: the centroid lies outside the bounding box
+
+
+class Shapes(Struct):
+    """The shape of each aperture's light, one entry per position."""
+
+    covariance: Array[f64, 3]  # `[[xx, xy], [xy, yy]]`, floored, square pixels
+    eigvals: Array[f64, 2]  # its eigenvalues, largest first, square pixels
+    orientation: Array[f64, 1]  # the major axis's angle from `x`, degrees, -90 to 90
+    singular: Array[bool, 1]  # whether the raw covariance had an eigenvalue below 1/12
+    undefined: Array[bool, 1]  # whether the raw covariance was not positive semidefinite
+
+
+class Measured(Struct):
+    """Everything `ApertureStats` measured, one entry per position."""
+
+    has_error: bool  # whether an error image was given
+    values: ValueStats  # the statistics of the centre pixels
+    summed: SumStats  # the weighted sums
+    bounds: Array[int, 2]  # each bounding box, `(xmin, xmax, ymin, ymax)`, last pixels in
+    shapes: Shapes  # the shape of the light
+    flags: Array[int, 1]  # Photutils' quality flag bits
+
+
+def measure(
+    data: Array[f64, 2], positions: Array[f64, 2], shape: Shape, error: Array[f64, 2] | None,
+    mask: Array[bool, 2] | None, clip: SigmaClip | None, sum_method: str, subpixels: int,
+    ddof: int, local_bkg: Array[f64, 1] | None,
+) -> Raises[Measured, ValueError]:
+    """`ApertureStats` for any shape: checks the arguments in Photutils' order, then measures.
+    Cost: each aperture's bounding box four times and one sort of its values."""
+    backgrounds = _checked(data, positions, error, mask, sum_method, subpixels, ddof, local_bkg)
+    how = named_method(sum_method, subpixels, "sum_method")
+    values = value_stats(data, mask, positions, shape, backgrounds, clip)
+    summed = sum_stats(
+        data, error, mask, positions, shape, backgrounds, how.use_exact, how.subpixels, clip,
+    )
+    bounds = _bounds(positions, shape)
+    shapes = _shapes(values.moments_central)
+    center = aperture_sums(data, None, mask, positions, shape, False, 1, True)
+    weighted = aperture_sums(
+        data, error, mask, positions, shape, how.use_exact, how.subpixels, True,
+    )
+    flags = _flags(values, shapes, bounds, center.flags, weighted.flags, clip is not None, ddof)
+    return Measured(
+        has_error=error is not None, values=values, summed=summed, bounds=bounds,
+        shapes=shapes, flags=flags,
+    )
+
+
+def _checked(
+    data: Array[f64, 2], positions: Array[f64, 2], error: Array[f64, 2] | None,
+    mask: Array[bool, 2] | None, sum_method: str, subpixels: int, ddof: int,
+    local_bkg: Array[f64, 1] | None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """Checks the arguments in Photutils' order and returns the local background of each
+    aperture, zero without `local_bkg`."""
+    if error is not None:
+        if error.shape[0] != data.shape[0] or error.shape[1] != data.shape[1]:
+            raise ValueError("data and error must have the same shape")
+    if mask is not None:
+        if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
+            raise ValueError("data and mask must have the same shape")
+    named_method(sum_method, subpixels, "sum_method")
+    if ddof < 0:
+        raise ValueError("ddof must be a nonnegative integer")
+    count = positions.shape[0]
+    backgrounds: Array[f64, 1] = Array.zeros(count)
+    if local_bkg is None:
+        return backgrounds
+    given = local_bkg.shape[0]
+    if given != 1 and given != count:
+        raise ValueError(
+            "local_bkg must be scalar or have the same length as the input aperture"
+        )
+    for k in range(count):
+        value = local_bkg[0]
+        if given > 1:
+            value = local_bkg[k]
+        if not isfinite(value):
+            raise ValueError(
+                "local_bkg must not contain any nonfinite (e.g., inf or NaN) values"
+            )
+        backgrounds[k] = value
+    return backgrounds
+
+
+def _bounds(positions: Array[f64, 2], shape: Shape) -> Array[int, 2]:
+    """Each aperture's bounding box as `(xmin, xmax, ymin, ymax)`, last pixels included."""
+    count = positions.shape[0]
+    out: Array[int, 2] = Array.zeros((count, 4), int)
+    for k in range(count):
+        ixmin, ixmax, iymin, iymax = box_bounds(positions[k, 0], positions[k, 1], shape)
+        out[k, 0] = ixmin
+        out[k, 1] = ixmax - 1
+        out[k, 2] = iymin
+        out[k, 3] = iymax - 1
+    return out
+
+
+def _min_eigval(xx: f64, xy: f64, yy: f64, determinant: f64) -> f64:
+    """The smaller eigenvalue of `[[xx, xy], [xy, yy]]`, from its determinant when the trace
+    is positive, which keeps its digits when the two eigenvalues differ greatly."""
+    half_trace = 0.5 * (xx + yy)
+    root = hypot(0.5 * (xx - yy), xy)
+    if half_trace > 0.0:
+        return determinant / (half_trace + root)
+    return half_trace - root
+
+
+def _max_eigval(xx: f64, xy: f64, yy: f64) -> f64:
+    """The larger eigenvalue of `[[xx, xy], [xy, yy]]`."""
+    return 0.5 * (xx + yy) + hypot(0.5 * (xx - yy), xy)
+
+
+def _invalid(xx: f64, yy: f64, determinant: f64) -> bool:
+    """Whether the covariance is not positive semidefinite, to within `PSD_RTOL`."""
+    trace = xx + yy
+    return determinant < -PSD_RTOL * trace * trace or trace < 0.0
+
+
+def _shapes(central: Array[f64, 3]) -> Shapes:
+    """The covariance of each aperture's light from its central moments, floored to
+    eigenvalues of at least `PIXEL_VARIANCE` as Photutils' `regularize_covariance`, with its
+    eigenvalues and orientation."""
+    count = central.shape[0]
+    found = Shapes(
+        covariance=Array.zeros((count, 2, 2)) + nan, eigvals=Array.zeros((count, 2)) + nan,
+        orientation=Array.zeros(count) + nan, singular=Array.zeros(count, bool),
+        undefined=Array.zeros(count, bool),
+    )
+    for k in range(count):
+        m00 = central[k, 0, 0]
+        xx = central[k, 0, 2] / m00
+        xy = central[k, 1, 1] / m00
+        yy = central[k, 2, 0] / m00
+        determinant = xx * yy - xy * xy
+        invalid = _invalid(xx, yy, determinant)
+        low = _min_eigval(xx, xy, yy, determinant)
+        found.undefined[k] = invalid
+        found.singular[k] = low < PIXEL_VARIANCE and not invalid
+        if invalid:
+            continue
+        high = _max_eigval(xx, xy, yy)
+        if high < PIXEL_VARIANCE:
+            xx = PIXEL_VARIANCE
+            xy = 0.0
+            yy = PIXEL_VARIANCE
+        elif low < PIXEL_VARIANCE and isfinite(low) and isfinite(high):
+            factor = (PIXEL_VARIANCE - low) / (high - low)
+            moved = factor * xy
+            xx = xx + factor * (high - xx)
+            yy = yy + factor * (high - yy)
+            xy = xy - moved
+        found.covariance[k, 0, 0] = xx
+        found.covariance[k, 0, 1] = xy
+        found.covariance[k, 1, 0] = xy
+        found.covariance[k, 1, 1] = yy
+        _eigvals(found, k, xx, xy, yy)
+        found.orientation[k] = 0.5 * atan2(2.0 * xy + 0.0, xx - yy) * (180.0 / pi)
+    return found
+
+
+def _eigvals(found: InOut[Shapes], k: int, xx: f64, xy: f64, yy: f64):
+    """The eigenvalues of the floored covariance, largest first, as Photutils'
+    `eigvals_from_covariance`: both NaN unless finite with the smaller not negative."""
+    determinant = xx * yy - xy * xy
+    low = _min_eigval(xx, xy, yy, determinant)
+    high = _max_eigval(xx, xy, yy)
+    if not isfinite(determinant):
+        low = xx * (yy / high) - xy * (xy / high)
+    if isfinite(high) and isfinite(low) and low >= 0.0:
+        found.eigvals[k, 0] = high
+        found.eigvals[k, 1] = low
+
+
+def _flags(
+    values: ValueStats, shapes: Shapes, bounds: Array[int, 2], center: Array[int, 1],
+    weighted: Array[int, 1], clipped: bool, ddof: int,
+) -> Array[int, 1]:
+    """Photutils' quality flags: those of the centre pixels without `non_finite_error`, joined
+    with those of the weighted pixels, `no_overlap` only when both have it, then the bits for
+    clipping, too few pixels, an undefined or singular shape and a centroid off the box."""
+    count = center.shape[0]
+    flags: Array[int, 1] = Array.zeros(count, int)
+    for k in range(count):
+        base = center[k] & ~NON_FINITE_ERROR
+        kept = values.counts[k]
+        valid = values.valid[k]
+        if clipped:
+            if valid - kept > 0:
+                base |= SIGMA_CLIPPED
+            if valid > 0 and kept == 0:
+                base |= ALL_CLIPPED
+        too_few = kept == 1 or (ddof > 0 and kept <= ddof)
+        if values.weighted[k] > 0 and too_few:
+            base |= TOO_FEW_PIXELS
+        bits = base | weighted[k]
+        bits &= ~NO_OVERLAP | (base & weighted[k])
+        m00 = values.moments[k, 0, 0]
+        non_positive = isfinite(m00) and m00 <= 0.0 and kept > 0
+        all_masked = values.weighted[k] > 0 and valid == 0
+        if non_positive or all_masked or shapes.undefined[k]:
+            bits |= UNDEFINED_SHAPE
+        if shapes.singular[k]:
+            bits |= SINGULAR_COVARIANCE
+        x = values.moments[k, 0, 1] / m00 + float(max(bounds[k, 0], 0))
+        y = values.moments[k, 1, 0] / m00 + float(max(bounds[k, 2], 0))
+        x_low = float(bounds[k, 0]) - 0.5
+        x_high = float(bounds[k, 1]) + 0.5
+        y_low = float(bounds[k, 2]) - 0.5
+        y_high = float(bounds[k, 3]) + 0.5
+        if x < x_low or x > x_high or y < y_low or y > y_high:
+            bits |= CENTROID_OUTSIDE_BBOX
+        flags[k] = bits
+    return flags
+
+
+def matrix_entry(table: Array[f64, 3], row: int, column: int) -> Array[f64, 1]:
+    """Entry `[row, column]` of each matrix of `table`."""
+    out: Array[f64, 1] = Array.zeros(table.shape[0])
+    for k in range(table.shape[0]):
+        out[k] = table[k, row, column]
+    return out
+
+
+def square_roots(eigvals: Array[f64, 2], which: int) -> Array[f64, 1]:
+    """The square root of eigenvalue `which` of each row of `eigvals`."""
+    out: Array[f64, 1] = Array.zeros(eigvals.shape[0])
+    for k in range(eigvals.shape[0]):
+        out[k] = sqrt(eigvals[k, which])
+    return out
+
+
+def ellipse_coefficient(shapes: Shapes, which: int) -> Array[f64, 1]:
+    """Coefficient `which` (0 `cxx`, 1 `cxy`, 2 `cyy`) of the ellipse
+    `cxx x**2 + cxy x y + cyy y**2 = R**2` of each aperture's light, from its semiaxes and
+    orientation as Photutils computes it, 1 / square pixels."""
+    count = shapes.eigvals.shape[0]
+    out: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        a = sqrt(shapes.eigvals[k, 0])
+        b = sqrt(shapes.eigvals[k, 1])
+        angle = shapes.orientation[k] * (pi / 180.0)
+        c = cos(angle)
+        s = sin(angle)
+        if which == 0:
+            out[k] = (c / a) * (c / a) + (s / b) * (s / b)
+        elif which == 1:
+            out[k] = 2.0 * c * s * (1.0 / (a * a) - 1.0 / (b * b))
+        else:
+            out[k] = (s / a) * (s / a) + (c / b) * (c / b)
+    return out
+
+
+def column(table: Array[f64, 2], axis: int) -> Array[f64, 1]:
+    """Column `axis` of `table`."""
+    out: Array[f64, 1] = Array.zeros(table.shape[0])
+    for k in range(table.shape[0]):
+        out[k] = table[k, axis]
+    return out
+
+
+def int_column(table: Array[int, 2], axis: int) -> Array[int, 1]:
+    """Column `axis` of `table`."""
+    out: Array[int, 1] = Array.zeros(table.shape[0], int)
+    for k in range(table.shape[0]):
+        out[k] = table[k, axis]
+    return out
+

@@ -1,15 +1,17 @@
 //! The receiver of a method found through embedded fields (decision 0031): `ion.energy()`
-//! passes `ion.particle` as `self` when `energy` belongs to the embedded `Particle`.
+//! passes `ion.particle` as `self` when `energy` belongs to the embedded `Particle`, and so does
+//! reading its property `ion.mass_number` (roadmap 1.7.37).
 
 use crate::builder::Builder;
 use mir::{Argument, Place, Projection};
-use syntax::{NodeId, Role};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::Mode;
 
 impl<'db> Builder<'db> {
     /// The receiver of the method call `node` when the checker found the method through
     /// embedded fields (decision 0031): the receiver `argument`'s place, stepped into each
-    /// embedded field, so `ion.energy()` passes `ion.particle` as `self`. `None` for any other
+    /// embedded field, so `ion.energy()` passes `ion.particle` as `self`, as does the property
+    /// read `ion.mass_number`, whose call is the attribute `node` itself. `None` for any other
     /// call, and for a callable field, which reading the field already finds. The checker
     /// rejects a promoted method that takes `self` as `Owned`.
     pub(crate) fn promoted_receiver(
@@ -18,7 +20,13 @@ impl<'db> Builder<'db> {
         mode: Mode,
         node: NodeId,
     ) -> Option<Argument<'db>> {
-        let function = self.tree.child(node, Role::Function)?;
+        // A property read, `ion.mass_number`, is recorded as a call on the attribute itself
+        // (decision 0083), and its path is recorded there (roadmap 1.7.37, card 202).
+        let function = if self.tree.kind(node) == SyntaxKind::Attribute {
+            node
+        } else {
+            self.tree.child(node, Role::Function)?
+        };
         // A struct field called through `__call__`, `o.acc(8)`, is its own receiver: reading
         // `o.acc` already steps into the embedded field, and stepping again would pass a field
         // of `acc` as `self` (roadmap 1.9.890, Neon's issue #1348).

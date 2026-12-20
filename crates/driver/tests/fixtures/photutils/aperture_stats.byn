@@ -1,0 +1,272 @@
+"""`ApertureStats` with each aperture shape against every statistic Photutils 3.1.1 recorded in
+`aperture_stats.txt`, on the images with NaN and infinite pixels `record.py` describes, with
+and without an error image, a mask, sigma clipping, `ddof` and a local background. Each flag
+and bounding box must be Photutils', and each value must equal Photutils' to within the
+relative bound in `tolerance.txt`: 0, the last bit, where the C library is glibc, as
+Photutils' was. Then prints Photutils' message for each argument `ApertureStats` refuses, and
+the flags of three small cases the recorded calls do not reach, centroids off the box and
+every pixel clipped, with the names of two of them, and `done`, or each value that differs."""
+
+from math import inf, isnan, nan
+
+from astrobaryon.stats import SigmaClip
+from photutils.aperture import (
+    ApertureStats, CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture,
+    PolygonAperture, RectangularAnnulus, RectangularAperture,
+)
+
+STATISTICS: Final = 66  # floating-point values per position: 32 named, 2 eigenvalues, 2 x 16
+
+
+class Images(Struct):
+    """The image, error image and mask the recorded calls measured."""
+
+    data: Array[f64, 2]
+    error: Array[f64, 2]
+    mask: Array[bool, 2]
+
+
+def _images() -> Images:
+    """The images of `record.py`'s `flag_images`, from whole-number formulas, so exact."""
+    data: Array[f64, 2] = Array.zeros((37, 53))
+    error: Array[f64, 2] = Array.zeros((37, 53))
+    mask: Array[bool, 2] = Array.zeros((37, 53)) != 0.0
+    for i in range(37):
+        for j in range(53):
+            data[i, j] = float((31 * i + 17 * j) % 101) / 4.0
+            error[i, j] = 0.5 + float((7 * i + 3 * j) % 13) / 8.0
+            mask[i, j] = (5 * i + 11 * j) % 23 == 0
+            if (7 * i + 5 * j) % 41 == 0:
+                data[i, j] = nan
+            if (3 * i + 13 * j) % 59 == 0:
+                data[i, j] = inf
+            if (11 * i + 2 * j) % 67 == 0:
+                error[i, j] = nan
+    return Images(data=data, error=error, mask=mask)
+
+
+def _sizes(arguments: list[str]) -> Raises[int, ValueError]:
+    """How many of the shape's own arguments follow the kind."""
+    kind = arguments[0].copy()
+    if kind == "annulus":
+        return 2
+    if kind == "ellipse" or kind == "rectangle":
+        return 3
+    if kind == "elliptical_annulus" or kind == "rectangular_annulus":
+        return 5
+    if kind == "polygon":
+        return 1 + 2 * int(arguments[1])
+    return 1
+
+
+def _measure(images: Images, arguments: list[str]) -> Raises[ApertureStats, ValueError]:
+    """The statistics one arguments line asks for, as `record.py`'s `stats_lines` writes it."""
+    kind = arguments[0].copy()
+    sizes = _sizes(arguments)
+    size: list[f64] = []
+    for k in range(sizes):
+        size.append(float(arguments[1 + k]))
+    at = 1 + sizes
+    positions: Array[f64, 2] = Array.zeros((5, 2))
+    for k in range(5):
+        positions[k, 0] = float(arguments[at + 16 + 2 * k])
+        positions[k, 1] = float(arguments[at + 17 + 2 * k])
+    method = arguments[at].copy()
+    subpixels = int(arguments[at + 1])
+    error: Array[f64, 2] | None = None
+    if arguments[at + 2] == "1":
+        error = images.error.copy()
+    mask: Array[bool, 2] | None = None
+    if arguments[at + 3] == "1":
+        mask = images.mask.copy()
+    clip: SigmaClip | None = None
+    if arguments[at + 4] == "1":
+        clip = SigmaClip(
+            sigma=float(arguments[at + 5]), maxiters=int(arguments[at + 6]),
+            cenfunc=arguments[at + 7], stdfunc=arguments[at + 8],
+        )
+    ddof = int(arguments[at + 9])
+    count = int(arguments[at + 10])
+    local_bkg: Array[f64, 1] | None = None
+    if count > 0:
+        levels: Array[f64, 1] = Array.zeros(count)
+        for k in range(count):
+            levels[k] = float(arguments[at + 11 + k])
+        local_bkg = levels
+    data = images.data.copy()
+    if kind == "aperture":
+        circle = CircularAperture(positions, size[0])
+        return ApertureStats(data, circle, error, mask, clip, method, subpixels, ddof, local_bkg)
+    if kind == "annulus":
+        ring = CircularAnnulus(positions, size[0], size[1])
+        return ApertureStats(data, ring, error, mask, clip, method, subpixels, ddof, local_bkg)
+    if kind == "ellipse":
+        ellipse = EllipticalAperture(positions, size[0], size[1], theta=size[2])
+        return ApertureStats(
+            data, ellipse, error, mask, clip, method, subpixels, ddof, local_bkg,
+        )
+    if kind == "elliptical_annulus":
+        oval = EllipticalAnnulus(
+            positions, size[0], size[1], size[2], b_in=size[3], theta=size[4],
+        )
+        return ApertureStats(data, oval, error, mask, clip, method, subpixels, ddof, local_bkg)
+    if kind == "rectangle":
+        box = RectangularAperture(positions, size[0], size[1], theta=size[2])
+        return ApertureStats(data, box, error, mask, clip, method, subpixels, ddof, local_bkg)
+    if kind == "rectangular_annulus":
+        frame = RectangularAnnulus(
+            positions, size[0], size[1], size[2], h_in=size[3], theta=size[4],
+        )
+        return ApertureStats(
+            data, frame, error, mask, clip, method, subpixels, ddof, local_bkg,
+        )
+    corners: Array[f64, 2] = Array.zeros((int(size[0]), 2))
+    for k in range(int(size[0])):
+        corners[k, 0] = size[1 + 2 * k]
+        corners[k, 1] = size[2 + 2 * k]
+    polygon = PolygonAperture(positions, corners)
+    return ApertureStats(data, polygon, error, mask, clip, method, subpixels, ddof, local_bkg)
+
+
+def _put(table: InOut[Array[f64, 2]], column: int, values: Array[f64, 1]):
+    """Stores `values` as column `column` of `table`."""
+    for k in range(values.shape[0]):
+        table[k, column] = values[k]
+
+
+def _table(stats: ApertureStats) -> Array[f64, 2]:
+    """Every recorded floating-point statistic of each position, in `record.py`'s order."""
+    table: Array[f64, 2] = Array.zeros((stats.n_positions, STATISTICS))
+    named = [
+        stats.sum, stats.sum_err, stats.sum_aper_area, stats.center_aper_area, stats.min,
+        stats.max, stats.mean, stats.median, stats.mode, stats.std, stats.var, stats.mad_std,
+        stats.mean_err, stats.median_err, stats.biweight_location, stats.biweight_midvariance,
+        stats.gini, stats.x_centroid, stats.y_centroid, stats.covariance_xx,
+        stats.covariance_xy, stats.covariance_yy, stats.semimajor_axis, stats.semiminor_axis,
+        stats.fwhm, stats.orientation, stats.eccentricity, stats.elongation, stats.ellipticity,
+        stats.ellipse_cxx, stats.ellipse_cxy, stats.ellipse_cyy,
+    ]
+    for column in range(len(named)):
+        _put(table, column, named[column])
+    eigvals = stats.covariance_eigvals
+    moments = stats.moments
+    central = stats.moments_central
+    for k in range(stats.n_positions):
+        table[k, 32] = eigvals[k, 0]
+        table[k, 33] = eigvals[k, 1]
+        for i in range(4):
+            for j in range(4):
+                table[k, 34 + 4 * i + j] = moments[k, i, j]
+                table[k, 50 + 4 * i + j] = central[k, i, j]
+    return table
+
+
+def _same(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` is `want`, NaN matching NaN, to within `bound` relative to `max(|want|, 1)`."""
+    if isnan(want):
+        return isnan(got)
+    if got == want:
+        return True
+    return abs(got - want) <= bound * max(abs(want), 1.0)
+
+
+def _refused(case: int) -> Raises[None, ValueError]:
+    """Measures two circles on a 10 by 10 image with argument `case` wrong."""
+    data: Array[f64, 2] = Array.zeros((10, 10)) + 1.0
+    circles = CircularAperture(Array([[3.0, 3.0], [5.0, 5.0]]), 2.0)
+    if case == 0:
+        ApertureStats(data, circles, error=Array.zeros((9, 10)))
+    elif case == 1:
+        ApertureStats(data, circles, mask=Array.zeros((9, 10)) != 0.0)
+    elif case == 2:
+        ApertureStats(data, circles, sum_method="foo")
+    elif case == 3:
+        ApertureStats(data, circles, sum_method="subpixel", subpixels=0)
+    elif case == 4:
+        ApertureStats(data, circles, ddof=-1)
+    elif case == 5:
+        ApertureStats(data, circles, local_bkg=Array([1.0, 2.0, 3.0]))
+    else:
+        ApertureStats(data, circles, local_bkg=Array([nan]))
+
+
+def _rare_flags() -> Raises[list[int], ValueError]:
+    """Photutils gives 20480, 20480, 4608 and 1536: circles on a pattern of -3 to 3 whose
+    centroids fall off their boxes, a lone bright pixel clipped by the median, and three pixels
+    all clipped by the mean with a zero `mad_std`."""
+    pattern: Array[f64, 2] = Array.zeros((12, 12))
+    for i in range(12):
+        for j in range(12):
+            pattern[i, j] = float((5 * i + 3 * j) % 7) - 3.0
+    circles = CircularAperture(Array([[5.0, 5.0], [6.5, 4.2]]), 3.0)
+    flags: list[int] = []
+    off = ApertureStats(pattern, circles)
+    flags.append(off.flags[0])
+    flags.append(off.flags[1])
+    spike: Array[f64, 2] = Array.zeros((12, 12))
+    spike[5, 5] = 1.0
+    lone = ApertureStats(
+        spike, CircularAperture((5.0, 5.0), 3.0), sigma_clip=SigmaClip(sigma=0.5, maxiters=10),
+    )
+    flags.append(lone.flags[0])
+    step: Array[f64, 2] = Array.zeros((12, 12))
+    step[5, 6] = 3.0
+    clipper = SigmaClip(sigma=2.0, maxiters=10, cenfunc="mean", stdfunc="mad_std")
+    gone = ApertureStats(step, CircularAperture((5.0, 5.0), 1.2), sigma_clip=clipper)
+    flags.append(gone.flags[0])
+    print(off.decode_flags()[2], gone.decode_flags()[1])
+    return flags
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bound = 0.0
+    with open("tolerance.txt") as lines:
+        for line in lines:
+            bound = float(line.strip())
+    images = _images()
+    wrong = 0
+    cases = 0
+    position = 5
+    arguments: list[str] = []
+    table: Array[f64, 2] = Array.zeros((5, STATISTICS))
+    stats: ApertureStats | None = None
+    with open("aperture_stats.txt") as lines:
+        for line in lines:
+            fields = line.strip().split(" ")
+            if position == 5:
+                arguments = fields
+                found = _measure(images, arguments)
+                table = _table(found)
+                stats = found
+                position = 0
+                continue
+            for column in range(STATISTICS):
+                if not _same(table[position, column], float(fields[column]), bound):
+                    print(f"case {cases} position {position} value {column}: "
+                          f"{table[position, column]}, want {fields[column]}")
+                    wrong += 1
+            if stats is not None:
+                ints = [
+                    stats.bbox_xmin[position], stats.bbox_xmax[position],
+                    stats.bbox_ymin[position], stats.bbox_ymax[position],
+                    stats.flags[position],
+                ]
+                for column in range(5):
+                    if ints[column] != int(fields[STATISTICS + column]):
+                        print(f"case {cases} position {position} integer {column}: "
+                              f"{ints[column]}, want {fields[STATISTICS + column]}")
+                        wrong += 1
+            position += 1
+            if position == 5:
+                cases += 1
+    for case in range(7):
+        try:
+            _refused(case)
+            print(f"case {case} was not refused")
+        except ValueError as error:
+            print(error.message)
+    print(_rare_flags())
+    if cases == 56 and wrong == 0:
+        print("done")
+    else:
+        print(f"{cases} cases, {wrong} wrong")
