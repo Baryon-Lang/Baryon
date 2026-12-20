@@ -1,0 +1,458 @@
+# AstroPy coverage: stats to wcs
+
+The second part of the [AstroPy coverage](astropy-coverage.md) list: every public name of
+AstroPy 8.0.3's `astropy.stats`, `astropy.time`, `astropy.timeseries`, `astropy.units`,
+`astropy.utils.iers`, `astropy.visualization` and `astropy.wcs`, and what Baryon has for it. The
+first part says what each status means and how the list is checked.
+
+## `astropy.stats`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `Events` | Mapped | [`Events`](astrobaryon-blocks.md) |
+| `FitnessFunc` | Not provided | A base class for user fitness functions: `bayesian_blocks` takes AstroPy's three by name ([Bayesian blocks](astrobaryon-blocks.md)) |
+| `PointMeasures` | Mapped | [`PointMeasures`](astrobaryon-blocks.md) |
+| `RegularEvents` | Mapped | [`RegularEvents`](astrobaryon-blocks.md) |
+| `RipleysKEstimator` | Not yet built | Roadmap 4.2.9 |
+| `SigmaClip` | Mapped | [`SigmaClip`](astrobaryon-stats.md) |
+| `SigmaClippedStats` | Not yet built | Roadmap 4.2.9 |
+| `akaike_info_criterion` | Not yet built | Roadmap 4.2.9 |
+| `akaike_info_criterion_lsq` | Not yet built | Roadmap 4.2.9 |
+| `bayesian_blocks` | Mapped | [`bayesian_blocks`](astrobaryon-blocks.md) |
+| `bayesian_info_criterion` | Not yet built | Roadmap 4.2.9 |
+| `bayesian_info_criterion_lsq` | Not yet built | Roadmap 4.2.9 |
+| `binned_binom_proportion` | Not yet built | Roadmap 4.2.9 |
+| `binom_conf_interval` | Not yet built | Roadmap 4.2.9 |
+| `biweight_location` | Mapped | [`biweight_location`](astrobaryon-stats.md) |
+| `biweight_midcorrelation` | Not yet built | Roadmap 4.2.9 |
+| `biweight_midcovariance` | Not yet built | Roadmap 4.2.9 |
+| `biweight_midvariance` | Mapped | [`biweight_midvariance`](astrobaryon-stats.md) |
+| `biweight_scale` | Mapped | [`biweight_scale`](astrobaryon-stats.md) |
+| `bootstrap` | Not yet built | Roadmap 4.2.9 |
+| `calculate_bin_edges` | Mapped | [`calculate_bin_edges`](astrobaryon-blocks.md) |
+| `cdf_from_intervals` | Not yet built | Roadmap 4.2.9 |
+| `circcorrcoef` | Not yet built | Roadmap 4.2.9 |
+| `circmean` | Not yet built | Roadmap 4.2.9 |
+| `circmoment` | Not yet built | Roadmap 4.2.9 |
+| `circstd` | Not yet built | Roadmap 4.2.9 |
+| `circvar` | Not yet built | Roadmap 4.2.9 |
+| `fold_intervals` | Not yet built | Roadmap 4.2.9 |
+| `freedman_bin_width` | Mapped | [`freedman_bin_width`](astrobaryon-blocks.md) |
+| `gaussian_fwhm_to_sigma` | Mapped | [`gaussian_fwhm_to_sigma`](astrobaryon-stats.md) |
+| `gaussian_sigma_to_fwhm` | Mapped | [`gaussian_sigma_to_fwhm`](astrobaryon-stats.md) |
+| `histogram` | Mapped | [`histogram`](astrobaryon-blocks.md) |
+| `histogram_intervals` | Not yet built | Roadmap 4.2.9 |
+| `interval_overlap_length` | Not yet built | Roadmap 4.2.9 |
+| `jackknife_resampling` | Not yet built | Roadmap 4.2.9 |
+| `jackknife_stats` | Not yet built | Roadmap 4.2.9 |
+| `knuth_bin_width` | Mapped | [`knuth_bin_width`](astrobaryon-blocks.md) |
+| `kuiper` | Not yet built | Roadmap 4.2.9 |
+| `kuiper_false_positive_probability` | Not yet built | Roadmap 4.2.9 |
+| `kuiper_two` | Not yet built | Roadmap 4.2.9 |
+| `mad_std` | Mapped | [`mad_std`](astrobaryon-stats.md) |
+| `median_absolute_deviation` | Mapped | [`median_absolute_deviation`](astrobaryon-stats.md) |
+| `poisson_conf_interval` | Not yet built | Roadmap 4.2.9 |
+| `rayleightest` | Not yet built | Roadmap 4.2.9 |
+| `scott_bin_width` | Mapped | [`scott_bin_width`](astrobaryon-blocks.md) |
+| `sigma_clip` | Mapped | [`sigma_clip`](astrobaryon-stats.md) |
+| `sigma_clipped_stats` | Mapped | [`sigma_clipped_stats`](astrobaryon-stats.md) |
+| `signal_to_noise_oir_ccd` | Not yet built | Roadmap 4.2.9 |
+| `vonmisesmle` | Not yet built | Roadmap 4.2.9 |
+| `vtest` | Not yet built | Roadmap 4.2.9 |
+
+## `astropy.time`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `AstropyDatetimeLeapSecondWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `OperandTypeError` | Not yet built | Roadmap 4.2.2: a scale `Time` cannot reach raises `ValueError` or stops the program meanwhile ([For AstroPy users](astrobaryon-time.md#for-astropy-users)) |
+| `STANDARD_TIME_SCALES` | Not yet built | Roadmap 4.2.2; the scales and formats are listed on [Time](astrobaryon-time.md) |
+| `ScaleValueError` | Not yet built | Roadmap 4.2.2: a scale `Time` cannot reach raises `ValueError` or stops the program meanwhile ([For AstroPy users](astrobaryon-time.md#for-astropy-users)) |
+| `TIME_DELTA_FORMATS` | Not yet built | Roadmap 4.2.2; the scales and formats are listed on [Time](astrobaryon-time.md) |
+| `TIME_DELTA_SCALES` | Not yet built | Roadmap 4.2.2; the scales and formats are listed on [Time](astrobaryon-time.md) |
+| `TIME_FORMATS` | Not yet built | Roadmap 4.2.2; the scales and formats are listed on [Time](astrobaryon-time.md) |
+| `TIME_SCALES` | Not yet built | Roadmap 4.2.2; the scales and formats are listed on [Time](astrobaryon-time.md) |
+| `Time` | Mapped | [`Time`](astrobaryon-time.md) |
+| `TimeBase` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
+| `TimeBesselianEpoch` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeBesselianEpochString` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeCxcSec` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeDatetime` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeDatetime64` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeDecimalYear` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeDelta` | Mapped | [`TimeDelta`](astrobaryon-time.md) |
+| `TimeDeltaDatetime` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeDeltaFormat` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
+| `TimeDeltaJD` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
+| `TimeDeltaMissingUnitWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `TimeDeltaNumeric` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
+| `TimeDeltaQuantityString` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeDeltaSec` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
+| `TimeEpochDate` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
+| `TimeEpochDateString` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
+| `TimeFITS` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeFormat` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
+| `TimeFromEpoch` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
+| `TimeGPS` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeGalexSec` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeISO` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
+| `TimeISOT` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
+| `TimeInfo` | Not provided | The `info` attribute of AstroPy's mixin columns: tables of times are roadmap 4.2.6 |
+| `TimeInfoBase` | Not provided | The `info` attribute of AstroPy's mixin columns: tables of times are roadmap 4.2.6 |
+| `TimeJD` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
+| `TimeJulianEpoch` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeJulianEpochString` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeMJD` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
+| `TimeNumeric` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
+| `TimePlotDate` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeString` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
+| `TimeUnique` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
+| `TimeUnix` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeUnixTai` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeYMDHMS` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeYearDayTime` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimezoneInfo` | Not yet built | Roadmap 4.2.2, with the `datetime` format |
+| `update_leap_seconds` | Not provided | A download: AstroBaryon reads its tables offline, from the bundled files or files the settings name ([Settings](astrobaryon-settings.md)) |
+
+## `astropy.timeseries`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `BasePeriodogram` | Not provided | A base class: Baryon has no class inheritance, so each periodogram is its own struct |
+| `BaseTimeSeries` | Not yet built | Roadmap 4.2.15 |
+| `BinnedTimeSeries` | Not yet built | Roadmap 4.2.15 |
+| `BoxLeastSquares` | Mapped | [`BoxLeastSquares`](astrobaryon-bls.md) |
+| `BoxLeastSquaresResults` | Mapped | [`BoxLeastSquaresResults`](astrobaryon-bls.md) |
+| `LombScargleMultiband` | Not yet built | Roadmap 4.2.9 |
+| `TimeSeries` | Not yet built | Roadmap 4.2.15 |
+| `aggregate_downsample` | Not yet built | Roadmap 4.2.15 |
+| `autocheck_required_columns` | Not yet built | Roadmap 4.2.15 |
+| `available_methods` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
+| `bls_fast` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
+| `bls_slow` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
+| `construct_regularization` | Not yet built | Roadmap 4.2.9 |
+| `design_matrix` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
+| `kepler_fits_reader` | Not yet built | Roadmap 4.2.15 |
+| `lombscargle` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
+| `lombscargle_mbfast` | Not yet built | Roadmap 4.2.9 |
+| `lombscargle_mbflex` | Not yet built | Roadmap 4.2.9 |
+| `lombscargle_multiband` | Not yet built | Roadmap 4.2.9 |
+| `periodic_fit` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
+
+## `astropy.units`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `Base` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
+| `CDS` | Not yet built | Roadmap 4.2.3: unit text formats |
+| `CompositeUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
+| `Console` | Not yet built | Roadmap 4.2.3: unit text formats |
+| `Decibel` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
+| `DecibelUnit` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
+| `Dex` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
+| `DexUnit` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
+| `Equivalency` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `FITS` | Not yet built | Roadmap 4.2.3: unit text formats |
+| `FunctionQuantity` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
+| `FunctionUnitBase` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
+| `Generic` | Not yet built | Roadmap 4.2.3: unit text formats |
+| `IrreducibleUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
+| `Latex` | Not yet built | Roadmap 4.2.3: unit text formats |
+| `LatexInline` | Not yet built | Roadmap 4.2.3: unit text formats |
+| `LogQuantity` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
+| `LogUnit` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
+| `MagUnit` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
+| `Magnitude` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
+| `NamedUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
+| `OGIP` | Not yet built | Roadmap 4.2.3: unit text formats |
+| `PrefixUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
+| `Quantity` | Mapped | [`Quantity`](units.md) |
+| `QuantityInfo` | Not provided | The `info` attribute of AstroPy's mixin columns: tables of quantities are roadmap 4.2.6 |
+| `QuantityInfoBase` | Not provided | The `info` attribute of AstroPy's mixin columns: tables of quantities are roadmap 4.2.6 |
+| `QuantityLike` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
+| `SpecificTypeQuantity` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
+| `StructuredUnit` | Not yet built | Roadmap 4.2.3: units parsed from text or made at run time |
+| `UFUNC_HELPERS` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
+| `UNSUPPORTED_UFUNCS` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
+| `Unicode` | Not yet built | Roadmap 4.2.3: unit text formats |
+| `Unit` | Not yet built | Roadmap 4.2.3: units parsed from text or made at run time |
+| `UnitBase` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
+| `UnitConversionError` | Not provided | A mismatched unit is a compile error ([Units](units.md)) |
+| `UnitLike` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
+| `UnitParserWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `UnitPower` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
+| `UnitPowerLike` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
+| `UnitPrefix` | Not yet built | Roadmap 4.2.3: units parsed from text or made at run time |
+| `UnitScale` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
+| `UnitScaleError` | Not provided | A mismatched unit is a compile error ([Units](units.md)) |
+| `UnitScaleLike` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
+| `UnitTypeError` | Not provided | A mismatched unit is a compile error ([Units](units.md)) |
+| `UnitsError` | Not provided | A mismatched unit is a compile error ([Units](units.md)) |
+| `UnitsWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `UnrecognizedUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
+| `VOUnit` | Not yet built | Roadmap 4.2.3: unit text formats |
+| `add_enabled_aliases` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
+| `add_enabled_equivalencies` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `add_enabled_units` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
+| `allclose` | Not yet built | Roadmap 4.2.3 |
+| `beam_angular_area` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `brightness_temperature` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `can_have_arbitrary_unit` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
+| `check_output` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
+| `converters_and_unit` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
+| `def_unit` | Mapped | [`def_unit`](units.md) |
+| `dimensionless_angles` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `dimensionless_unscaled` | Mapped | [`dimensionless_unscaled`](astrobaryon-units.md) |
+| `doppler_optical` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `doppler_radio` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `doppler_redshift` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `doppler_relativistic` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `enable` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
+| `get_current_unit_registry` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
+| `get_format` | Not yet built | Roadmap 4.2.3: unit text formats |
+| `isclose` | Not yet built | Roadmap 4.2.3 |
+| `logarithmic` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `magnetic_flux_field` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `mass_energy` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `molar_mass_amu` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `one` | Mapped | [`one`](astrobaryon-units.md) |
+| `parallax` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `pixel_scale` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `plate_scale` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `quantity_input` | Not provided | A decorator that checks units at run time: a parameter's type, `Quantity[u.m]`, checks them when the program is compiled |
+| `set_enabled_aliases` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
+| `set_enabled_equivalencies` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `set_enabled_units` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
+| `spectral` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `spectral_density` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `temperature` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `temperature_energy` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `thermodynamic_temperature` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `zero_point_flux` | Not yet built | Roadmap 4.2.3: equivalencies |
+
+## `astropy.utils.iers`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `Conf` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
+| `FROM_IERS_A` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
+| `FROM_IERS_A_PREDICTION` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
+| `FROM_IERS_B` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
+| `IERS` | Not provided | A base class: Baryon has no class inheritance, so each table is its own struct; `IERS_A` reads the table |
+| `IERSDegradedAccuracyWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IERSRangeError` | Mapped | [`IERSRangeError`](time.md) |
+| `IERSStaleWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IERSWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IERS_A` | Mapped | [`IERS_A`](time.md) |
+| `IERS_A_FILE` | Not provided | The bundled file's name: `bundled_date` and the settings file's `iers_file` say which table is read |
+| `IERS_A_README` | Not provided | The bundled file's name: `bundled_date` and the settings file's `iers_file` say which table is read |
+| `IERS_A_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
+| `IERS_A_URL_MIRROR` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
+| `IERS_Auto` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
+| `IERS_B` | Not yet built | Roadmap 4.2.2 |
+| `IERS_B_FILE` | Not yet built | Roadmap 4.2.2 |
+| `IERS_B_README` | Not yet built | Roadmap 4.2.2 |
+| `IERS_B_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
+| `IERS_LEAP_SECOND_FILE` | Not yet built | Roadmap 4.2.2 |
+| `IERS_LEAP_SECOND_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
+| `IETF_LEAP_SECOND_URL` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
+| `LeapSeconds` | Not yet built | Roadmap 4.2.2 |
+| `TIME_BEFORE_IERS_RANGE` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
+| `TIME_BEYOND_IERS_RANGE` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
+| `conf` | Not provided | Downloads and their settings: AstroBaryon reads its tables offline, from the bundled file or the file the settings name ([Settings](astrobaryon-settings.md)) |
+| `earth_orientation_table` | Mapped | [`earth_orientation_table`](time.md) |
+
+## `astropy.visualization`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `AsinhMapping` | Not yet built | Roadmap 4.2.10: colour images |
+| `AsinhStretch` | Mapped | [`AsinhStretch`](astrobaryon-visualization.md) |
+| `AsinhZScaleMapping` | Not yet built | Roadmap 4.2.10: colour images |
+| `AsymmetricPercentileInterval` | Mapped | [`AsymmetricPercentileInterval`](astrobaryon-visualization.md) |
+| `BaseFrame` | Not provided | A base class: Baryon has no class inheritance, so each stretch, interval or frame is its own struct |
+| `BaseInterval` | Not provided | A base class: Baryon has no class inheritance, so each stretch, interval or frame is its own struct |
+| `BaseStretch` | Not provided | A base class: Baryon has no class inheritance, so each stretch, interval or frame is its own struct |
+| `BaseTransform` | Not provided | A base class: Baryon has no class inheritance, so each stretch, interval or frame is its own struct |
+| `CompositeStretch` | Mapped | [`CompositeStretch`](astrobaryon-visualization.md) |
+| `CompositeTransform` | Mapped | [`CompositeTransform`](astrobaryon-visualization.md) |
+| `ContrastBiasStretch` | Mapped | [`ContrastBiasStretch`](astrobaryon-visualization.md) |
+| `CoordinateHelper` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `CoordinateTransform` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `CurvedTransform` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `EllipticalFrame` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `HistEqStretch` | Mapped | [`HistEqStretch`](astrobaryon-visualization.md) |
+| `ImageNormalize` | Mapped | [`ImageNormalize`](astrobaryon-visualization.md) |
+| `LinearMapping` | Not yet built | Roadmap 4.2.10: colour images |
+| `LinearStretch` | Mapped | [`LinearStretch`](astrobaryon-visualization.md) |
+| `LogStretch` | Mapped | [`LogStretch`](astrobaryon-visualization.md) |
+| `LuptonAsinhStretch` | Not yet built | Roadmap 4.2.10: colour images |
+| `LuptonAsinhZscaleStretch` | Not yet built | Roadmap 4.2.10: colour images |
+| `ManualInterval` | Mapped | [`ManualInterval`](astrobaryon-visualization.md) |
+| `Mapping` | Not yet built | Roadmap 4.2.10: colour images |
+| `MinMaxInterval` | Mapped | [`MinMaxInterval`](astrobaryon-visualization.md) |
+| `MplQuantityConverter` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
+| `PercentileInterval` | Mapped | [`PercentileInterval`](astrobaryon-visualization.md) |
+| `Pixel2WorldTransform` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `PowerDistStretch` | Mapped | [`PowerDistStretch`](astrobaryon-visualization.md) |
+| `PowerStretch` | Mapped | [`PowerStretch`](astrobaryon-visualization.md) |
+| `Quadrangle` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `RectangularFrame` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `RectangularFrame1D` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `SimpleNorm` | Mapped | [`SimpleNorm`](astrobaryon-visualization.md) |
+| `SinhStretch` | Mapped | [`SinhStretch`](astrobaryon-visualization.md) |
+| `SphericalCircle` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `Spine` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `SqrtStretch` | Mapped | [`SqrtStretch`](astrobaryon-visualization.md) |
+| `SquaredStretch` | Mapped | [`SquaredStretch`](astrobaryon-visualization.md) |
+| `SymmetricInterval` | Mapped | [`SymmetricInterval`](astrobaryon-visualization.md) |
+| `WCSAxes` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `WCSAxesSubplot` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `WCSPixel2WorldTransform` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `WCSWorld2PixelTransform` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `World2PixelTransform` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `ZScaleInterval` | Mapped | [`ZScaleInterval`](astrobaryon-visualization.md) |
+| `add_beam` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `add_scalebar` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `astropy_mpl_style` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
+| `astropy_mpl_style_1` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
+| `auto_assign_coord_positions` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `custom_ucd_coord_meta_mapping` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `fits2bitmap` | Not provided | A command-line script |
+| `hist` | Not yet built | Roadmap 4.2.10; `histogram` with AstroPy's bin rules is in [`astrobaryon.stats`](astrobaryon-blocks.md) |
+| `imshow_norm` | Mapped | [`imshow_norm`](astrobaryon-visualization.md) |
+| `imshow_simple_norm` | Mapped | [`imshow_simple_norm`](astrobaryon-visualization.md) |
+| `main` | Not provided | A command-line script |
+| `make_lupton_rgb` | Not yet built | Roadmap 4.2.10: colour images |
+| `make_rgb` | Not yet built | Roadmap 4.2.10: colour images |
+| `quantity_support` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
+| `select_step_degree` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `select_step_hour` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `select_step_scalar` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `simple_norm` | Mapped | [`simple_norm`](astrobaryon-visualization.md) |
+| `time_support` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
+| `transform_contour_set_inplace` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `transform_coord_meta_from_wcs` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+
+## `astropy.wcs`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `Auxprm` | Not yet built | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
+| `BaseHighLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
+| `BaseLowLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
+| `Celprm` | Not yet built | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
+| `DistortionLookupTable` | Not yet built | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
+| `FITSFixedWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `FITSWCSAPIMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
+| `HighLevelWCSMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
+| `HighLevelWCSWrapper` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |
+| `InconsistentAxisTypesError` | Not yet built | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
+| `InvalidCoordinateError` | Not yet built | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
+| `InvalidPrjParametersError` | Not yet built | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
+| `InvalidSubimageSpecificationError` | Not yet built | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
+| `InvalidTabularParametersError` | Not yet built | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
+| `InvalidTransformError` | Not yet built | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
+| `NoConvergence` | Mapped | [`NoConvergence`](astrobaryon-wcs.md) |
+| `NoSolutionError` | Not yet built | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
+| `NoWcsKeywordsFoundError` | Not yet built | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
+| `NonseparableSubimageCoordinateSystemError` | Not yet built | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
+| `ORIGIN` | Not provided | Docstring templates AstroPy uses to write its own documentation |
+| `PRJ_CODES` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `PRJ_CONIC` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `PRJ_CONVENTIONAL` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `PRJ_CYLINDRICAL` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `PRJ_HEALPIX` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `PRJ_POLYCONIC` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `PRJ_PSEUDOCYLINDRICAL` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `PRJ_PVN` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `PRJ_QUADCUBE` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `PRJ_ZENITHAL` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `Prjprm` | Not yet built | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
+| `RA_DEC_ORDER` | Not provided | Docstring templates AstroPy uses to write its own documentation |
+| `RETURNS` | Not provided | Docstring templates AstroPy uses to write its own documentation |
+| `SingularMatrixError` | Not yet built | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
+| `Sip` | Mapped | [`Sip`](astrobaryon-wcs.md) |
+| `SlicedFITSWCS` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |
+| `SlicedLowLevelWCS` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |
+| `TWO_OR_MORE_ARGS` | Not provided | Docstring templates AstroPy uses to write its own documentation |
+| `Tabprm` | Not yet built | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
+| `WCS` | Mapped | [`WCS`](astrobaryon-wcs.md) |
+| `WCSBase` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
+| `WCSCOMPARE_ANCILLARY` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSCOMPARE_CRPIX` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSCOMPARE_TILING` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_CNAMna` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_CRPXna` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_DOBSn` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_EFMT` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_P12` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_P13` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_P14` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_P15` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_P16` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_P17` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_PVn_ma` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_TPCn_ka` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_WCSNna` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_all` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_none` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDO_safe` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_ALLIMG` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_AUXIMG` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_BIMGARR` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_CD00i00j` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_CD0i_0ja` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_CNAMn` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_CROTAia` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_DOBSn` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_EPOCHa` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_IMGHEAD` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_LONGKEY` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_PC00i00j` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_PC0i_0ja` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_PIXLIST` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_PROJPn` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_PS0i_0ma` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_PV0i_0ma` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_RADECSYS` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_VELREFa` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_VSOURCE` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_all` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_none` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_reject` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSHDR_strict` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSSUB_CELESTIAL` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSSUB_CUBEFACE` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSSUB_LATITUDE` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSSUB_LONGITUDE` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSSUB_SPECTRAL` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSSUB_STOKES` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WCSSUB_TIME` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
+| `WcsError` | Not yet built | Roadmap 3.32: `WCS` raises `ValueError` with the message meanwhile |
+| `Wcsprm` | Mapped | [`Wcsprm`](astrobaryon-wcs.md) |
+| `Wtbarr` | Not yet built | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
+| `add_stokes_axis_to_wcs` | Not yet built | Roadmap 3.32 |
+| `celestial_frame_to_wcs` | Not yet built | Roadmap 3.32 |
+| `custom_ctype_to_ucd_mapping` | Not yet built | Roadmap 3.32 |
+| `custom_frame_to_wcs_mappings` | Not yet built | Roadmap 3.32 |
+| `custom_wcs_to_frame_mappings` | Not yet built | Roadmap 3.32 |
+| `deserialize_class` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |
+| `find_all_wcs` | Not yet built | Roadmap 3.32 |
+| `fit_wcs_from_points` | Not yet built | Roadmap 3.32 |
+| `high_level_objects_to_values` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |
+| `is_proj_plane_distorted` | Not yet built | Roadmap 3.32 |
+| `local_partial_pixel_derivatives` | Not yet built | Roadmap 3.32 |
+| `non_celestial_pixel_scales` | Not yet built | Roadmap 3.32 |
+| `obsgeo_to_frame` | Not yet built | Roadmap 3.32 |
+| `pixel_to_pixel` | Not yet built | Roadmap 3.32 |
+| `pixel_to_skycoord` | Mapped | [`pixel_to_skycoord`](astrobaryon-wcs.md) |
+| `proj_plane_pixel_area` | Mapped | [`proj_plane_pixel_area`](astrobaryon-wcs.md) |
+| `proj_plane_pixel_scales` | Mapped | [`proj_plane_pixel_scales`](astrobaryon-wcs.md) |
+| `sanitize_slices` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |
+| `skycoord_to_pixel` | Mapped | [`skycoord_to_pixel`](astrobaryon-wcs.md) |
+| `validate` | Not yet built | Roadmap 3.32 |
+| `validate_physical_types` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |
+| `values_to_high_level_objects` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |
+| `wcs_info_str` | Not yet built | Roadmap 3.32 |
+| `wcs_to_celestial_frame` | Not yet built | Roadmap 3.32 |

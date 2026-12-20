@@ -4,11 +4,11 @@
 `CompImageHDU(data, compression_type="RICE_1", tile_shape=None, quantize_level=16.0,
 quantize_method=-1, dither_seed=0)` keeps an image of one, two or three dimensions and any of
 the ten number types, and how to compress it; `writeto(filename, overwrite=False,
-checksum=False)` writes it, after an empty primary HDU, as `<std>/fits_tiles_write.byn` describes. Each type and rank has
-its own `__init__`, which stores the image as a FITS image stores it: unsigned 16, 32 and
-64-bit numbers less `BZERO` (2**15, 2**31, 2**63) and `i8` plus 128 with `BZERO = -128`, as
-AstroPy does. An image is kept as planes of rows of columns, one plane or one row when it has
-fewer axes, and so is its tile.
+checksum=False)` writes it, after an empty primary HDU, as `<std>/fits_tiles_write.byn`
+describes. Each type and rank has its own `__init__`, which stores the image as a FITS image
+stores it: unsigned 16, 32 and 64-bit numbers less `BZERO` (2**15, 2**31, 2**63) and `i8` plus
+128 with `BZERO = -128`, as AstroPy does. An image is kept as planes of rows of columns, one
+plane or one row when it has fewer axes, and so is its tile.
 
 Cost: `__init__` copies the image once, its numbers as `i64` or its floats as `f64`, so the
 copy is up to eight times the image's own size.
@@ -489,12 +489,12 @@ class CompImageHDU(Struct):
         A file that is there already is replaced when `overwrite`; each HDU gets AstroPy's
         `CHECKSUM` and `DATASUM` cards when `checksum`, stamped with the time in UTC.
 
-        Raises `OSError` with AstroPy's message when the file is there and `overwrite` is
-        false, and as the system does when it cannot be written; `ValueError` for a codec
-        AstroPy does not know or `HCOMPRESS_1` (roadmap 4.2.5.4), a tile or dither method
-        AstroPy refuses, a seed outside -1 to 10,000, `PLIO_1` of a number outside 0 to
-        2**24 - 1 or of unsigned numbers wider than 8 bits, 64-bit numbers `RICE_1` or
-        `PLIO_1` cannot hold in 32 bits, and floats kept whole by them. Cost: one pass over the image,
-        then each tile compressed once.
+        Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false,
+        and as the system does when it cannot be written; `ValueError` for a codec AstroPy does
+        not know or `HCOMPRESS_1` (roadmap 4.2.5.4), a tile or dither method AstroPy refuses, a
+        seed outside -1 to 10,000, `PLIO_1` of a number outside 0 to 2**24 - 1 or of unsigned
+        numbers wider than 8 bits, 64-bit numbers `RICE_1` or `PLIO_1` cannot hold in 32 bits,
+        and floats kept whole by them. Cost: one pass over the image, then each tile compressed
+        once.
         """
         fits_tiles_write(filename, self.pixels, self.settings, (overwrite, checksum))

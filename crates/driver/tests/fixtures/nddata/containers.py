@@ -15,9 +15,10 @@ It writes:
 - `written_N.fits`, files `CCDData.write` writes for the cases in `CASES`, which `ccd.byn`
   writes again and the test compares byte for byte;
 - `read_N.fits` and `read.txt`, files `ccd.byn` reads with `CCDData.read`, the last with its
-  image in an extension after an empty primary HDU, and what AstroPy reads from each: unit, the keywords of `meta`, whether it has a world coordinate system and
-  its `CRVAL`, the uncertainty's kind and unit and sum, and how many pixels are masked, or
-  `!! ` and the message of the `ValueError`.
+  image in an extension after an empty primary HDU, and what AstroPy reads from each: unit, the
+  keywords of `meta`, whether it has a world coordinate system and its `CRVAL`, the
+  uncertainty's kind and unit and sum, and how many pixels are masked, or `!! ` and the message
+  of the `ValueError`.
 """
 
 import random
@@ -176,7 +177,10 @@ def write_reads():
         try:
             read = CCDData.read(HERE / f"read_{number}.fits")
             line = f"{read.unit} | {' '.join(read.meta.keys())} | "
-            line += "none" if read.wcs is None else " ".join(repr(float(v)) for v in read.wcs.wcs.crval)
+            if read.wcs is None:
+                line += "none"
+            else:
+                line += " ".join(repr(float(v)) for v in read.wcs.wcs.crval)
             if read.uncertainty is None:
                 line += " | none"
             else:

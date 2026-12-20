@@ -2,10 +2,10 @@
 
 `astrobaryon.nddata` is AstroPy's `astropy.nddata` with AstroPy's names (roadmap 4.2.15.1): its
 cutouts, and the image containers `NDData` and `CCDData` with their uncertainties
-([below](#nddata-and-ccddata)). `Cutout2D` cuts a rectangle out of an image about a position given in pixels or
-on the sky, with a size in pixels or angles, and says where the rectangle lies on the image. With
-a world coordinate system it carries a copy moved to match, so the cutout's pixels map to the
-same places on the sky as the image's.
+([below](#nddata-and-ccddata)). `Cutout2D` cuts a rectangle out of an image about a position
+given in pixels or on the sky, with a size in pixels or angles, and says where the rectangle
+lies on the image. With a world coordinate system it carries a copy moved to match, so the
+cutout's pixels map to the same places on the sky as the image's.
 
 ```python
 from astrobaryon.coordinates import SkyCoord
@@ -236,6 +236,7 @@ checked too.
 `tests/fixtures/nddata/containers.py` recorded the containers with AstroPy 8.0.3: 5,131 unit
 texts (hand-picked ones, every name in AstroPy's unit registry, and 400 random products,
 quotients and powers) with what AstroPy writes or raises for each; 60 random uncertainties on
-images in seven units; three files `CCDData.write` wrote, which AstroBaryon writes again byte for
-byte; and six files `CCDData.read` read, with a world coordinate system, AstroPy's `BUNIT`
-corrections, a bad `BUNIT`, none, and an image after an empty primary HDU. AstroBaryon matches every one.
+images in seven units; three files `CCDData.write` wrote, which AstroBaryon writes again byte
+for byte; and six files `CCDData.read` read, with a world coordinate system, AstroPy's `BUNIT`
+corrections, a bad `BUNIT`, none, and an image after an empty primary HDU. AstroBaryon matches
+every one.

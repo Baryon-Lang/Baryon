@@ -181,18 +181,18 @@ Changes merged since 0.4.1. They become the notes of the next release.
   AstroPy's `CompImageHDU` writes, coded as `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1` or
   `NOCOMPRESS`, with quantized floats dithered or not, `ZBLANK` and `BLANK`, matching
   AstroPy 8.0.3 to the last bit
-  ([compressed images](docs/reference/data-files.md#compressed-images), roadmap 4.2.5.3).
+  ([compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.3).
   `HCOMPRESS_1` raises `OSError` for now (roadmap 4.2.5.4).
 - Added: `fits.CompImageHDU(data, compression_type, tile_shape, quantize_level,
   quantize_method, dither_seed)` and its `writeto(filename, overwrite)` write an image of
   one, two or three dimensions and any number type tile-compressed, with the same codecs;
   whole numbers come out byte for byte as AstroPy 8.0.3 writes them, and quantized floats
   read back within half a step
-  ([compressed images](docs/reference/data-files.md#compressed-images), roadmap 4.2.5.3).
+  ([compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.3).
 - Changed: `fits.CompImageHDU` quantizes floats with CFITSIO's quantizer, ported, so a
   quantized float image written with `RICE_1`, `PLIO_1` or `NOCOMPRESS` matches AstroPy 8.0.3's
   file byte for byte, where its steps came from Baryon's own noise estimate (the chief
-  designer, card 205; [compressed images](docs/reference/data-files.md#compressed-images)).
+  designer, card 205; [compressed images](docs/reference/fits-compressed.md#compressed-images)).
 - Added: `WCS.to_header(relax=False)` writes a system's FITS cards, the ones AstroPy 8.0.3
   writes, in its order, with values written whole and Baryon's own comments, and the SIP cards
   with `relax=True` (the chief designer, card 203;
@@ -211,7 +211,7 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Added: `checksum=True` on `fits.writeto` and `CompImageHDU.writeto` writes AstroPy's
   `CHECKSUM` and `DATASUM` cards, placed as AstroPy places them, and on `fits.getdata` checks
   every HDU's sums first, raising `OSError` with AstroPy's words where AstroPy warns
-  ([checksums](docs/reference/data-files.md#checksums), roadmap 4.2.5.5).
+  ([checksums](docs/reference/fits-compressed.md#checksums), roadmap 4.2.5.5).
 
 ### Changed
 
