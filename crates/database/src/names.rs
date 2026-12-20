@@ -142,10 +142,11 @@ pub const BUILTINS: [&str; 66] = [
 /// (the chief designer, 2026-12-09, card 126); `photutils.aperture` is roadmap 4.7.4's apertures
 /// and aperture photometry, `photutils.background` roadmap 4.7.3's background estimation,
 /// `photutils.detection` roadmap 4.7.8's peak and star finders, `photutils.centroids` roadmap
-/// 4.7.7's centroids, `photutils.segmentation` roadmap 4.7.9's source segmentation,
-/// `photutils.profiles`, `photutils.psf_matching` and `photutils.utils` roadmap 4.7.14's
-/// morphology, radial profiles and curves of growth, PSF matching kernels and utilities.
-pub const STANDARD_MODULES: [&str; 53] = [
+/// 4.7.7's centroids, `photutils.segmentation` roadmap 4.7.9's source segmentation, and
+/// `photutils.morphology`, `photutils.profiles`, `photutils.psf_matching` and `photutils.utils`
+/// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
+/// utilities.
+pub const STANDARD_MODULES: [&str; 52] = [
     "math",
     "random",
     "sys",
