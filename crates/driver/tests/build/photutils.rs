@@ -1,7 +1,8 @@
-//! Photutils-Baryon's `photutils.datasets` (roadmap 4.7.2) and `photutils.aperture` (roadmap
-//! 4.7.4), built and run: the noiseless example images, the circle-pixel overlap and aperture
-//! photometry against the values Photutils 3.1.1 recorded in `tests/fixtures/photutils/`, the
-//! noise generators against their distributions, and Photutils' errors for bad input.
+//! Photutils-Baryon's `photutils.datasets` (roadmap 4.7.2) and `photutils.aperture` (roadmap 4.7.4
+//! and 4.7.5), built and run: the noiseless example images, the circle-pixel overlap, aperture
+//! photometry and aperture statistics against the values Photutils 3.1.1 recorded in
+//! `tests/fixtures/photutils/`, the noise generators against their distributions, and Photutils'
+//! errors for bad input.
 //!
 //! `tests/fixtures/photutils/record.py` writes the recorded files. The last test checks the
 //! transition guide's coverage list, `docs/reference/photutils-coverage.md`, against the 197
@@ -128,6 +129,47 @@ fn aperture_photometry_flags_match_photutils() -> io::Result<()> {
         "['partial_overlap', 'masked_pixels', 'non_finite_data', 'non_finite_error']\n\
          ['masked_pixels', 'all_masked']\n\
          done\n"
+    );
+    Ok(())
+}
+
+/// `ApertureStats` gives Photutils' 66 statistics, bounding box and flags for each of the five
+/// positions of 56 recorded calls, eight per aperture shape, on images with NaN and infinite
+/// pixels, with and without an error image, a mask, sigma clipping, `ddof` and a local
+/// background: every value to the bit on Linux and [`tolerance`] elsewhere. It refuses bad
+/// arguments with Photutils' messages and sets and names the clipping and centroid flags as
+/// Photutils does.
+#[test]
+fn aperture_stats_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/photutils/aperture_stats.byn");
+    assert_eq!(
+        printed("photutils-aperture-stats", program, &["aperture_stats.txt"])?,
+        "data and error must have the same shape\n\
+         data and mask must have the same shape\n\
+         Invalid sum_method: 'foo'\n\
+         subpixels must be a strictly positive integer\n\
+         ddof must be a nonnegative integer\n\
+         local_bkg must be scalar or have the same length as the input aperture\n\
+         local_bkg must not contain any nonfinite (e.g., inf or NaN) values\n\
+         ['undefined_shape', 'centroid_outside_bbox'] ['sigma_clipped', 'all_clipped']\n\
+         [20480, 20480, 4608, 1536]\n\
+         done\n"
+    );
+    Ok(())
+}
+
+/// The `ApertureStats` page's example, read from the page itself, prints the table the page
+/// shows: the four sources of Photutils' example image.
+#[test]
+fn the_reference_s_aperture_stats_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-aperture-stats.md");
+    let block = page.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = page.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    assert_eq!(
+        printed("photutils-aperture-stats-page", program, &[])?,
+        shown
     );
     Ok(())
 }

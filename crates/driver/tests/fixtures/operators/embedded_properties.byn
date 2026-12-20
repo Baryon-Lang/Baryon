@@ -1,0 +1,54 @@
+"""Properties of embedded structs read through the outer struct (roadmap 1.7.37, card 202):
+`o.joined` runs `Core.joined` with `o.inner.core` as `self`, two embeddings deep, through a
+borrowed struct, a changed one and in a comprehension.
+"""
+
+
+class Core(Struct):
+    """The innermost struct, with a property that builds text."""
+
+    words: list[str]
+
+    @property
+    def joined(self) -> str:
+        """The words joined by dashes."""
+        return "-".join(self.words)
+
+
+class Inner(Struct):
+    """A struct embedding `Core`, with a property of its own."""
+
+    core: Embed[Core]
+    value: f64
+
+    @property
+    def doubled(self) -> f64:
+        """Twice the value."""
+        return self.value * 2.0
+
+
+class Outer(Struct):
+    """A struct embedding `Inner`, and through it `Core`."""
+
+    name: str
+    inner: Embed[Inner]
+
+
+def show(o: Outer) -> str:
+    """Both properties, read through a borrowed `Outer`."""
+    return f"{o.joined} {o.doubled}"
+
+
+def grow(o: InOut[Outer]):
+    """Both properties, read and used to change an `Outer` in place."""
+    o.value = o.doubled
+    o.words.append(o.joined)
+
+
+def main():
+    o = Outer("x", Inner(Core(["a", "b"]), 2.0))
+    print(show(o))
+    grow(o)
+    print(o.joined, o.doubled, o.name)
+    items = [o.joined for _ in range(2)]
+    print(items)

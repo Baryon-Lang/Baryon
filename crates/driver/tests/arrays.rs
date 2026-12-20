@@ -457,3 +457,22 @@ error: axis 2 is out of range for `Array[f64, 2]`, which has 2 axes
   = note: an array of rank 2 has axes 0 to 1, or -2 to -1 counted from the last"
     );
 }
+
+/// A rank written on the class, `Array[f64, 2].zeros(n)`, must match the shape's: one error at
+/// the call, and none later from a result with no array type (roadmap 1.9.486, issue #1668).
+#[test]
+fn an_array_class_rank_that_differs_from_the_shape_is_reported() {
+    let program = "
+def main():
+    a = Array[f64, 2].zeros(4)
+    a[0, 0] = 1.0
+";
+    assert_eq!(
+        check_one(program),
+        "error: the shape gives 1 dimension(s), but the class says 2
+ --> main.byn:2:9
+  |
+2 |     a = Array[f64, 2].zeros(4)
+  |         ^^^^^^^^^^^^^^^^^^^^^^ ranks differ"
+    );
+}

@@ -1,0 +1,222 @@
+"""Reading and writing a two-part date as a count of seconds from an epoch or as a year, for
+AstroBaryon's `Time` (roadmap 4.2.2.3): AstroPy 8's `TimeUnix`, `TimeUnixTai`, `TimeGPS`,
+`TimeCxcSec`, `TimeJulianEpoch`, `TimeBesselianEpoch`, their text forms
+`TimeJulianEpochString` and `TimeBesselianEpochString`, and `TimeDecimalYear`, step for step.
+
+A count of seconds is measured from its format's epoch in the epoch's own scale: Unix time from
+1970-01-01 00:00:00 UTC, `unix_tai` from the same moment in TAI, GPS time from 1980-01-06
+00:00:19 TAI and Chandra's `cxcsec` from 1998-01-01 00:00:00 TT. A day of the count is always
+86,400 seconds, so Unix time skips the leap seconds that `unix_tai` and GPS time count. A time
+in another scale changes to the epoch's scale first, as AstroPy changes it.
+
+A Julian year, `jyear`, and a Besselian year, `byear`, go through `erfa`'s `epj` and `epb`; a
+decimal year places the time between the starts of its calendar year and the next, so a leap
+year's fraction is of 366 days. Epoch-year text is the letter `J` or `B` and the year.
+
+The compiler reads this file for `<std>/astrobaryon.time.byn`; a program cannot import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import trunc
+
+from erfa import ErfaError, d2dtf, dtf2d, epb, epb2jd, epj, epj2jd
+from astrobaryon_time_arithmetic import (
+    day_frac, day_frac_over, day_frac_times, round_half_even, two_sum,
+)
+from astrobaryon_time_rules import (
+    UNIX, UNIX_TAI, GPS, JYEAR, BYEAR, JYEAR_STR, at_geocentre, scale_name,
+)
+
+TAI: Final = 0  # the scale code of TAI, as `scale_name` numbers scales
+TT: Final = 4  # the scale code of TT
+UTC: Final = 6  # the scale code of UTC
+DAY_SECONDS: Final = 86400.0  # AstroPy's `1.0 / unit` for a count of seconds, exact
+
+
+class Epoch(Struct, Copy):
+    """Where a count of seconds starts: AstroPy's `epoch` of the format, as the two parts its
+    ISO text reads as, and the scale it is in."""
+
+    jd1: f64  # the first part of the epoch's Julian date
+    jd2: f64  # the second part
+    scale: int  # the epoch's scale code
+
+
+def epoch(format: int) -> Epoch:
+    """The epoch of the count `format`, `UNIX`, `UNIX_TAI`, `GPS` or `CXCSEC`: the parts
+    AstroPy's `Time(epoch_val, scale=epoch_scale, format="iso")` holds."""
+    if format == UNIX:
+        return Epoch(2440588.0, -0.5, UTC)
+    if format == UNIX_TAI:
+        return Epoch(2440588.0, -0.5, TAI)
+    if format == GPS:
+        return Epoch(2444245.0, -0.4997800925925926, TAI)
+    return Epoch(2450814.0, 0.5, TT)
+
+
+def count_scale(format: int) -> int:
+    """The scale a time read from the count `format` is in when no scale is named: its epoch's,
+    as AstroPy's `_default_scale`."""
+    return epoch(format).scale
+
+
+def from_count(val1: f64, val2: f64, format: int, scale: int) -> tuple[f64, f64]:
+    """The two-part date, in `scale`, of `val1 + val2` seconds counted from the epoch of
+    `format`, as AstroPy's `TimeFromEpoch.set_jds`. A change from the epoch's scale to UT1
+    reads the default Earth orientation table and panics past its end, as `at_geocentre`."""
+    start = epoch(format)
+    day, frac = day_frac_over(val1, val2, DAY_SECONDS)
+    jd1 = start.jd1 + day
+    jd2 = start.jd2 + frac
+    if start.scale == scale:
+        extra = round_half_even(jd2)
+        return (jd1 + extra, jd2 - extra)
+    a, b = day_frac(jd1, jd2)
+    a, b = at_geocentre(a, b, start.scale, scale)
+    return day_frac(a, b)
+
+
+def to_count(jd1: f64, jd2: f64, scale: int, format: int) -> f64:
+    """The seconds from the epoch of `format` to the two-part date in `scale`, as AstroPy's
+    `TimeFromEpoch.to_value`: the date changes to the epoch's scale first."""
+    start = epoch(format)
+    a, b = at_geocentre(jd1, jd2, scale, start.scale)
+    first = (a - start.jd1) * DAY_SECONDS
+    second = (b - start.jd2) * DAY_SECONDS
+    return first + second
+
+
+def from_epoch_year(val1: f64, val2: f64, format: int) -> tuple[f64, f64]:
+    """The two-part date of the Julian year, `format` `JYEAR`, or Besselian year `val1 +
+    val2`, as AstroPy's `TimeEpochDate.set_jds`."""
+    d1 = 0.0
+    d2 = 0.0
+    if format == JYEAR:
+        d1, d2 = epj2jd(val1 + val2)
+    else:
+        d1, d2 = epb2jd(val1 + val2)
+    return day_frac(d1, d2)
+
+
+def to_epoch_year(jd1: f64, jd2: f64, format: int) -> f64:
+    """The Julian year, `format` `JYEAR`, or Besselian year of the two-part date, as AstroPy's
+    `TimeEpochDate.to_value`."""
+    if format == JYEAR:
+        return epj(jd1, jd2) + 0.0
+    return epb(jd1, jd2) + 0.0
+
+
+def _year_start(year: int, scale: int) -> Raises[tuple[f64, f64], ErfaError]:
+    """`erfa`'s date of midnight starting 1 January of `year` in `scale`, unsplit."""
+    return dtf2d(scale_name(scale).upper(), year, 1, 1, 0, 0, 0.0)
+
+
+def from_decimal_year(
+    val1: f64, val2: f64, scale: int,
+) -> Raises[tuple[f64, f64], ErfaError]:
+    """The two-part date, in `scale`, of the decimal year `val1 + val2`, as AstroPy's
+    `TimeDecimalYear.set_jds`: the start of the year moved by the year's fraction of the
+    interval to the next year's start, both measured as AstroPy's `Time` arithmetic measures
+    them, so in TAI for a UTC time. Raises `ErfaError` for a year `erfa` refuses."""
+    sum12, err12 = two_sum(val1, val2)
+    whole = float(trunc(sum12))
+    extra, fraction = two_sum(sum12, -whole)
+    fraction += extra + err12
+    year = int(trunc(val1 + val2))
+    s1, s2 = _year_start(year, scale)
+    e1, e2 = _year_start(year + 1, scale)
+    s1, s2 = day_frac(s1, s2)
+    e1, e2 = day_frac(e1, e2)
+    work = TAI if scale == UTC else scale
+    a, b = at_geocentre(e1, e2, scale, work)
+    c, d = at_geocentre(s1, s2, scale, work)
+    a, b = day_frac_over(a, b, 1.0)
+    d1, d2 = day_frac(a - c, b - d)
+    d1, d2 = day_frac_times(d1, d2, fraction)
+    a, b = at_geocentre(s1, s2, scale, work)
+    a, b = day_frac(a + d1, b + d2)
+    a, b = at_geocentre(a, b, work, scale)
+    return day_frac(a, b)
+
+
+def to_decimal_year(jd1: f64, jd2: f64, scale: int) -> f64:
+    """The decimal year of the two-part date in `scale`, as AstroPy's
+    `TimeDecimalYear.to_value`. A date `erfa` cannot place in a calendar year panics with
+    `erfa`'s message, since a property cannot raise yet (decision 0083)."""
+    value = 0.0
+    try:
+        year, month, day, clock = d2dtf(scale_name(scale).upper(), 0, jd1, jd2)
+        s1, s2 = _year_start(year, scale)
+        e1, e2 = _year_start(year + 1, scale)
+        elapsed = (jd1 - s1) + (jd2 - s2)
+        length = (e1 - s1) + (e2 - s2)
+        value = float(year) + elapsed / length
+    except ErfaError as error:
+        assert False, error.message
+    return value + 0.0
+
+
+def _epoch_name(format: int) -> str:
+    """The name of the epoch-year text format `format`, `JYEAR_STR` or `BYEAR_STR`."""
+    return "jyear_str" if format == JYEAR_STR else "byear_str"
+
+
+def from_epoch_text(text: str, format: int) -> Raises[tuple[f64, f64], ValueError]:
+    """The two-part date of epoch-year text, `J2000.5` for `format` `JYEAR_STR` or `B1950.0`
+    for `BYEAR_STR`, the letter in either case, as AstroPy's `TimeEpochDateString` reads it.
+    Raises `ValueError` with AstroPy's message for text without the letter or a number."""
+    name = _epoch_name(format)
+    letter = 74 if format == JYEAR_STR else 66
+    data = text.encode()
+    if len(data) < 1 or (int(data[0]) != letter and int(data[0]) != letter + 32):
+        raise _not_epoch_text(text, name)
+    year = 0.0
+    try:
+        year = float(text[1:])
+    except ValueError:
+        raise _not_epoch_text(text, name)
+    return from_epoch_year(year, 0.0, JYEAR if format == JYEAR_STR else BYEAR)
+
+
+def _not_epoch_text(text: str, name: str) -> ValueError:
+    """AstroPy's error for text the epoch-year format `name` cannot read."""
+    return ValueError(
+        f"Input values did not match the format class {name}:\n"
+        + f"ValueError: Time {text} does not match {name} format"
+    )
+
+
+def _fixed(value: f64, digits: int) -> str:
+    """`value` with `digits` digits after the point, 0 to 9, as Python's `"%.Nf"` writes it."""
+    match digits:
+        case 0:
+            return f"{value:.0f}"
+        case 1:
+            return f"{value:.1f}"
+        case 2:
+            return f"{value:.2f}"
+        case 3:
+            return f"{value:.3f}"
+        case 4:
+            return f"{value:.4f}"
+        case 5:
+            return f"{value:.5f}"
+        case 6:
+            return f"{value:.6f}"
+        case 7:
+            return f"{value:.7f}"
+        case 8:
+            return f"{value:.8f}"
+        case _:
+            return f"{value:.9f}"
+
+
+def to_epoch_text(jd1: f64, jd2: f64, format: int, precision: int) -> str:
+    """Epoch-year text of the two-part date, `J2024.260` for `format` `JYEAR_STR` or
+    `B2024.262` for `BYEAR_STR`, with `precision` digits, as AstroPy's `Time.jyear_str` and
+    `Time.byear_str`."""
+    if format == JYEAR_STR:
+        return "J" + _fixed(epj(jd1, jd2), precision)
+    return "B" + _fixed(epb(jd1, jd2), precision)

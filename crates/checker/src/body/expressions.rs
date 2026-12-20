@@ -256,7 +256,14 @@ impl<'db> Body<'db> {
                         returns: signature.returns,
                     },
                 );
-                Type::new(self.db, TypeKind::Function { item, callable })
+                Type::new(
+                    self.db,
+                    TypeKind::Function {
+                        item,
+                        type_arguments: Vec::new(),
+                        callable,
+                    },
+                )
             }
             (Some(Kind::Function), Declaration::Function(_)) => {
                 let shown = self.tree.text(node, self.text);

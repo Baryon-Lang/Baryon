@@ -261,11 +261,11 @@ impl<'db> Body<'db> {
         )
     }
     /// `Class.function(arguments)`, where `value` names a class rather than a value:
-    /// `Array.zeros(n)`, `Vec3.zeros()` on an alias of a `Fixed` type, or a method of a struct
-    /// called through its class, `Point.origin()` (the `struct_function` method), a generic
-    /// struct's with its type arguments written, `Pair[f64].both(1.5)`, or found from the
-    /// arguments, `Pair.both(1.5)` (the `generic_struct_function` method). Returns `None` when
-    /// `value` is not a class.
+    /// `Array.zeros(n)` or `Array[f64, 1].zeros(n)`, `Vec3.zeros()` on an alias of a `Fixed` type,
+    /// or a method of a struct called through its class, `Point.origin()` (the `struct_function`
+    /// method), a generic struct's with its type arguments written, `Pair[f64].both(1.5)`, or found
+    /// from the arguments, `Pair.both(1.5)` (the `generic_struct_function` method). Returns `None`
+    /// when `value` is not a class.
     fn class_function(
         &mut self,
         node: NodeId,
@@ -283,6 +283,9 @@ impl<'db> Body<'db> {
         match self.lowerer.definition(class) {
             Some(Definition::Builtin("Array")) if !subscript => {
                 Some(self.array_function(node, callee, arguments, expected))
+            }
+            Some(Definition::Builtin("Array")) if matches!(callee, "zeros" | "ones" | "fill") => {
+                Some(self.typed_array_function(node, value, callee, arguments))
             }
             Some(Definition::Builtin("DataFrame")) if !subscript => {
                 Some(self.frame_function(node, callee, arguments, expected))

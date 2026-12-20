@@ -15,6 +15,7 @@ print(table.aperture_sum[0])
 
 from math import sqrt
 
+from photutils_aperstats import ApertureStats as ApertureStats
 from photutils_boxes import PolygonAperture as PolygonAperture
 from photutils_boxes import RectangularAnnulus as RectangularAnnulus
 from photutils_boxes import RectangularAperture as RectangularAperture

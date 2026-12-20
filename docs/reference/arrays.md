@@ -91,9 +91,11 @@ The element type, when the expression does not fix it, is decided in this order:
 
 1. the type the context needs, such as a parameter's or an annotated variable's type:
    `masses: Array[f32, 1] = Array.zeros(n)`;
-2. otherwise the optional second argument, as in NumPy's `zeros(shape, dtype)`:
+2. otherwise the element type written on the class, `Array[f32, 1].zeros(n)` or
+   `Array[f32].zeros((n,))`, where a rank written there must match the shape's;
+3. otherwise the optional second argument, as in NumPy's `zeros(shape, dtype)`:
    `Array.zeros((n,), Vec3)` or `Array.zeros((n,), dtype=Vec3)`;
-3. otherwise `f64`, as NumPy's default is `float64`.
+4. otherwise `f64`, as NumPy's default is `float64`.
 
 In a generic function the element type may be the function's type parameter, when the parameter
 is bounded by `Number` or `Float`. The array is then built at the type of each call:
