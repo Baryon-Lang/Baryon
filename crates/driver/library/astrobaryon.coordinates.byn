@@ -34,5 +34,5 @@ from coordinates_earth import GeodeticLocation as GeodeticLocation
 from coordinates_frames import BarycentricMeanEcliptic as BarycentricMeanEcliptic
 from coordinates_frames import FK5 as FK5, Galactic as Galactic, ICRS as ICRS
 from coordinates_bodies import get_body as get_body, get_sun as get_sun
-from coordinates_dated import AltAz as AltAz, CIRS as CIRS, GCRS as GCRS, ITRS as ITRS
+from coordinates_dated_frames import AltAz as AltAz, CIRS as CIRS, GCRS as GCRS, ITRS as ITRS
 from coordinates_sky import SkyCoord as SkyCoord
