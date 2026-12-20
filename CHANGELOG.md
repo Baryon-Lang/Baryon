@@ -28,6 +28,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `bolometric_flux`, `lambda_max` and `nu_max`, and fitted by the fitters. Values are AstroPy
   8.0.3's to the last bit for the units it converts as AstroPy does
   ([Black bodies](docs/reference/astrobaryon-modeling.md#black-bodies), roadmap 4.2.7.4).
+- `astrobaryon.modeling.models` builds compound models: one-input models joined by `+`, `-`,
+  `*`, `/` and `**` make a `CompoundModel1D`, which grows in a loop, names its parameters as
+  AstroPy does (`amplitude_1`), reads and sets them by name, and gives AstroPy 8.0.3's values
+  and chain-rule derivatives to the last bit, so `LevMarLSQFitter` fits a sum of lines on a
+  baseline as AstroPy does
+  ([Compound models](docs/reference/astrobaryon-modeling.md#compound-models), roadmap 4.2.7.5).
 - `special.wofz`, the Faddeeva function of a complex argument, within 16 ULP of |w(z)| of
   mpmath's values where SciPy's is within 62
   ([Gamma and error functions](docs/reference/special-gamma-functions.md), roadmap 4.2.7.3).
