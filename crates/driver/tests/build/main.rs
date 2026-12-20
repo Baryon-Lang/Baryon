@@ -30,6 +30,7 @@ mod astrobaryon_modeling;
 mod astrobaryon_nddata;
 mod astrobaryon_refused_values;
 mod astrobaryon_settings;
+mod astrobaryon_statistics;
 mod astrobaryon_stats;
 mod astrobaryon_time;
 mod astrobaryon_units;
