@@ -1,0 +1,188 @@
+# Fitting models: `astrobaryon.modeling.fitting`
+
+`astrobaryon.modeling.fitting` is AstroPy's fitters with AstroPy's names: it moves a model's
+parameters until the model matches data in the least-squares sense, a line profile to a
+spectrum or a star's image to its pixels (roadmap 4.2.7.1). It holds `LevMarLSQFitter` and
+`TRFLSQFitter`. They fit the models of [`astrobaryon.modeling.models`](astrobaryon-modeling.md),
+and any model of a program's own that has the [fitting traits](#a-model-of-your-own).
+
+```python
+import math
+
+from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError, TRFLSQFitter
+from astrobaryon.modeling.models import Gaussian1D, Gaussian2D
+
+
+def main() -> Raises[None, NonFiniteValueError | ValueError]:
+    x = Array([-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0])
+    y = Array([0.2, 0.9, 2.4, 4.1, 5.0, 4.0, 2.5, 0.8, 0.3])
+    levmar = LevMarLSQFitter()
+    line = levmar(Gaussian1D(amplitude=4.0, mean=0.3, stddev=1.0), x, y)
+    print(line.amplitude.value, line.mean.value, line.stddev.value)
+    info = levmar.fit_info
+    if info is not None:
+        print(info.nfev, info.ierr)
+
+    rows: Array[f64, 2] = Array.zeros((9, 9))
+    columns: Array[f64, 2] = Array.zeros((9, 9))
+    image: Array[f64, 2] = Array.zeros((9, 9))
+    star = Gaussian2D(amplitude=10.0, x_mean=4.2, y_mean=3.7, x_stddev=1.5, y_stddev=1.1)
+    for i in range(9):
+        for j in range(9):
+            rows[i, j] = f64(i)
+            columns[i, j] = f64(j)
+            image[i, j] = star(f64(j), f64(i)) + 0.05 * math.sin(f64(7 * i + 3 * j))
+    guess = Gaussian2D(amplitude=8.0, x_mean=4.0, y_mean=4.0, x_stddev=1.0, y_stddev=1.0)
+    guess.theta.fixed = True
+    guess.amplitude.max = 9.5
+    trf = TRFLSQFitter()
+    fitted = trf(guess, columns, rows, image)
+    print(fitted.amplitude.value, round(fitted.x_mean.value, 6), round(fitted.y_mean.value, 6))
+    print(round(fitted.x_stddev.value, 6), round(fitted.y_stddev.value, 6), fitted.theta.value)
+```
+
+It prints:
+
+```text
+4.95664036479583 -0.0016602184410440695 0.8191742060957304
+6 1
+9.499999999999998 4.200128 3.700013
+1.53891 1.128133 0.0
+```
+
+Every line is what AstroPy 8.0.3 prints for the same fits. The second fit holds `theta` at 0,
+since it is `fixed`, and keeps the amplitude within its upper bound of 9.5, which the data would
+take past.
+
+## The fitters
+
+| Name | Method | Bounds | Matches AstroPy |
+| --- | --- | --- | --- |
+| `LevMarLSQFitter` | MINPACK's Levenberg-Marquardt, `lmder`, or `lmdif` for a model without derivatives, as SciPy's `leastsq` runs it | Each try is clipped to the bounds, as AstroPy does: a fit can end on a bound without knowing it | To the last bit where the C library is glibc, counts of calls included |
+| `TRFLSQFitter` | SciPy's `least_squares` by Trust Region Reflective (roadmap 3.20.6), Photutils' default | Every step stays within the bounds | To 1e-10 of each parameter, 1e-6 where derivatives come from differences: its singular value decompositions are not LAPACK's |
+
+A fitter is a value: make one, call it on a model and the data, and read what the fit did in its
+`fit_info`, which is None before the first fit. The call returns a copy of the model holding the
+fitted values; the model it was given is left as it was.
+
+| Call | Fits |
+| --- | --- |
+| `fitter(model, x, y)` | A model of one input, such as `Gaussian1D`, to the values `y` at the points `x` |
+| `fitter(model, x, y, z)` | A model of two inputs to the values `z` at the points `(x[k], y[k])`, all three lines of the same length |
+| `fitter(model, x, y, z)` with grids | A model of two inputs to an image `z`, with `x` and `y` the column and row of each pixel, all of one shape, as `numpy.mgrid` gives them |
+
+Each call takes AstroPy's keywords:
+
+| Keyword | Default | What it does |
+| --- | --- | --- |
+| `weights` | None | Each residual times its weight; `1 / sigma` for Gaussian errors. Of the shape of the data |
+| `maxiter` | 100 | The calls of the model a fit may make |
+| `acc` | 1e-7 | The relative change of the parameters that ends a fit |
+| `epsilon` | √ε, 1.4901161193847656e-08 | The relative step of the differences that estimate derivatives |
+| `estimate_jacobian` | False | Estimate derivatives by differences even where the model has them |
+| `filter_non_finite` | False | Leave out the points where an input, a value or a weight is NaN or infinite |
+
+A fixed parameter, `model.amplitude.fixed = True`, keeps its value through the fit, and one
+with bounds, `model.amplitude.min` and `max`, stays within them. The standard deviations of the
+Gaussians start with AstroPy's lower bound, the smallest normal `f32`, so a fit never makes one
+zero.
+
+A fit that meets a residual that is not finite raises `NonFiniteValueError` with AstroPy's
+message: NaN in the data, or parameters that make the model overflow. `filter_non_finite=True`
+leaves such points out first, and raises `ValueError` when none is left. A fit that stops
+without converging raises nothing, as in AstroPy, which only warns: read `fit_info.ierr` (1 to
+4 for success) or `fit_info.success`.
+
+### What `fit_info` holds
+
+`LevMarLSQFitter`'s `fit_info` is a `LevMarFitInfo` with the names of AstroPy's dictionary:
+
+| Field | What it is |
+| --- | --- |
+| `nfev`, `njev` | The calls of the model and of its derivatives; `njev` is None where differences estimated them |
+| `fvec` | The residuals at the solution |
+| `fjac`, `ipvt`, `qtf` | MINPACK's factors of the last Jacobian, as `leastsq` gives them: `fjac` transposed, `ipvt` counted from 1 |
+| `ierr`, `message` | MINPACK's `info`, 1 to 4 for success, and `leastsq`'s words for it |
+| `cov_x` | (JᵀJ)⁻¹ of the free parameters, or None where it is singular or the fit did not converge |
+| `param_cov` | `cov_x` times the reduced chi-square, or `cov_x` as it is with weights; None with no more data than free parameters |
+
+`TRFLSQFitter`'s is a `TRFFitInfo`: the fields of `least_squares`'s result, `x`, `fun`, `jac`,
+`cost`, `nfev`, `njev`, `status`, `success`, `message` and the rest, read directly, and
+`param_cov`, which AstroPy forms from `jac` by its singular values.
+
+## A model of your own
+
+A fitter fits any struct with one of two traits, named as AstroPy's base classes are:
+`Fittable1DModel` for a model of one input and `Fittable2DModel` for one of two. Both require
+`FittableModel`. A model names its trait and has its four methods:
+
+| Method | What it gives |
+| --- | --- |
+| `fit_parameters(self) -> list[Parameter]` | Its parameters, with their values, `fixed` and bounds, in order |
+| `with_parameters(self, values) -> Self` | A copy holding `values`, in that order, with the same constraints |
+| `fit_evaluate(self, x, values)`, or `(self, x, y, values)` | The model of `values` at each point |
+| `fit_derivatives(self, x, values)`, or `(self, x, y, values)` | Its derivatives, one row per parameter and one column per point, or None to have the fitter estimate them |
+
+```python
+from astrobaryon.modeling.models import Fittable1DModel, Parameter
+
+
+class Line(Struct, Fittable1DModel):
+    slope: Parameter
+    intercept: Parameter
+
+    def __init__(self, slope: f64 = 1.0, intercept: f64 = 0.0):
+        self.slope = Parameter("slope", slope)
+        self.intercept = Parameter("intercept", intercept)
+
+    def fit_parameters(self) -> list[Parameter]:
+        return [
+            Parameter("slope", self.slope.value, self.slope.fixed),
+            Parameter("intercept", self.intercept.value, self.intercept.fixed),
+        ]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Line:
+        line = Line(values[0], values[1])
+        line.slope.fixed = self.slope.fixed
+        line.intercept.fixed = self.intercept.fixed
+        return line
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        return values[0] * x + values[1]
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        out: Array[f64, 2] = Array.zeros((2, len(x)))
+        for k in range(len(x)):
+            out[0, k] = x[k]
+            out[1, k] = 1.0
+        return out
+```
+
+`LevMarLSQFitter()(Line(), x, y)` then fits it. The fit is compiled for `Line`, so each call of
+its methods is a direct call, as fast as a fit written for it by hand.
+
+## Cost
+
+Each step of either fitter calls the model once on every point. `LevMarLSQFitter` calls the
+derivatives once per accepted step, or the model once more per free parameter where differences
+estimate them, and factors the points-by-parameters Jacobian, about 2mn² operations for m
+points and n parameters: a fit of `Gaussian2D` to a 25 by 25 cutout factors 625 by 6 numbers
+per step and takes 5 to 10 steps. `TRFLSQFitter` also decomposes that matrix by its singular
+values each step, a few times the cost. The data are copied once per fit, and a grid is
+flattened into lines of points.
+
+## For AstroPy users
+
+| AstroPy | AstroBaryon | Differences |
+| --- | --- | --- |
+| `from astropy.modeling.fitting import LevMarLSQFitter` | `from astrobaryon.modeling.fitting import LevMarLSQFitter` | None |
+| `fitter(model, x, y, z, weights=w, maxiter=..., acc=..., epsilon=..., estimate_jacobian=..., filter_non_finite=...)` | The same | None |
+| `fitter(model, ..., inplace=True)` | `model = fitter(model, ...)` | The fitted copy is always returned |
+| `fitter.fit_info["nfev"]` | `fitter.fit_info.nfev`, after checking `fit_info` is not None | `fit_info` is a struct, not a dictionary; `LevMarLSQFitter`'s has no `param_jac`, which AstroPy leaves None |
+| `except NonFiniteValueError` | The same | A value, not a subclass of `RuntimeError`: catch it by its own name |
+| A warning when a fit may have failed | `fit_info.ierr` or `fit_info.success` | Baryon has no warnings yet |
+| `model.x_stddev.tied = function` | Not yet | Roadmap 4.2.7.2: a parameter that holds a function needs a language change (decision 0026) |
+| `LevMarLSQFitter(calc_uncertainties=True)`, `model.cov_matrix`, `model.stds` | `fitter.fit_info.param_cov` | The covariance is in `fit_info`; the models do not hold it |
+| `LMLSQFitter`, `DogBoxLSQFitter`, `SLSQPLSQFitter`, `SimplexLSQFitter`, `LinearLSQFitter`, `FittingWithOutlierRemoval` | Not yet | Roadmap 4.2.7 |
+| A subclass of `Fittable2DModel` with `evaluate` and `fit_deriv` | A struct that names `Fittable2DModel` and has its four methods | Traits, not inheritance (decision 0031); the values come as one array |
+| Parameters and data with units | Not yet | Units on parameters follow roadmap 4.2.3 |

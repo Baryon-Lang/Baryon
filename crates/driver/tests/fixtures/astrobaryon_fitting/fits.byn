@@ -1,0 +1,352 @@
+"""The fitters against the 120 fits AstroPy 8.0.3 recorded in `fits.txt` (see `record.py`).
+Each fit starts from the recorded model, with its fixed parameters and bounds, and is run on
+the recorded data with the recorded options. A fit AstroPy stopped with `NonFiniteValueError`
+must stop with the same message. Otherwise its fitted parameters and `param_cov` must equal
+AstroPy's to within a bound relative to the larger of the value and 1, or for a covariance the
+geometric mean of its two variances, and its counts of calls and its status must be AstroPy's.
+
+`tolerances.txt` holds four lines: the bound for `LevMarLSQFitter`; for `TRFLSQFitter` with
+the model's derivatives; for `TRFLSQFitter` with derivatives by differences, where its own
+counts are not compared, only whether it succeeded; and 1 where `LevMarLSQFitter`'s counts
+are compared, else 0. Prints `done`, or each difference."""
+
+from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError, TRFLSQFitter
+from astrobaryon.modeling.models import (
+    Const2D, Fittable1DModel, Fittable2DModel, Gaussian1D, Gaussian2D, Moffat2D, Parameter,
+)
+
+
+class Data(Struct):
+    """The data and options of one recorded fit."""
+
+    fitter: str  # `LevMarLSQFitter` or `TRFLSQFitter`
+    form: str  # `line`, `points` or `grid`
+    rows: int  # the grid's rows, for `grid`
+    columns: int  # the grid's columns, for `grid`
+    maxiter: int  # the calls allowed
+    estimate: bool  # `estimate_jacobian`
+    keep: bool  # `filter_non_finite`
+    x: Array[f64, 1]  # the first input
+    y: Array[f64, 1]  # the second input, or for `Gaussian1D` the data
+    z: Array[f64, 1]  # the data of a two-input model, else empty
+    weights: Array[f64, 1] | None  # the weights, or None
+
+
+class Outcome(Struct):
+    """What one fit gave: its message where it raised, else its parameters and `fit_info`."""
+
+    error: str  # the message of the error it raised, or empty
+    parameters: Array[f64, 1]  # the fitted parameters
+    counts: list[str]  # the calls of the model, of `fit_deriv`, and the status, as text
+    cov: Array[f64, 2] | None  # `param_cov`
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of a line of the file."""
+    fields = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _bounds(text: str) -> Raises[list[f64 | None], ValueError]:
+    """The bounds of a line of the file, None for `None`."""
+    out: list[f64 | None] = []
+    for field in text.split(" "):
+        if field == "None":
+            out.append(None)
+        else:
+            out.append(float(field))
+    return out
+
+
+def _grid(values: Array[f64, 1], data: Data) -> Array[f64, 2]:
+    """`values` as the grid of `data`, row by row."""
+    out: Array[f64, 2] = Array.zeros((data.rows, data.columns))
+    for i in range(data.rows):
+        for j in range(data.columns):
+            out[i, j] = values[i * data.columns + j]
+    return out
+
+
+def _grid_weights(data: Data) -> Array[f64, 2] | None:
+    """The weights of `data` as its grid, or None."""
+    match data.weights:
+        case None:
+            return None
+        case weights:
+            return _grid(weights, data)
+
+
+def _constrain(
+    parameter: InOut[Parameter], fixed: str, lower: f64 | None, upper: f64 | None
+):
+    """Sets the recorded constraints of one parameter."""
+    parameter.fixed = fixed == "1"
+    parameter.min = lower
+    parameter.max = upper
+
+
+def _outcome(
+    parameters: Owned[Array[f64, 1]], counts: Owned[list[str]], cov: Owned[Array[f64, 2] | None]
+) -> Outcome:
+    """The outcome of a fit that ended."""
+    return Outcome("", parameters, counts, cov)
+
+
+def _raised(message: str) -> Outcome:
+    """The outcome of a fit that raised `message`."""
+    return Outcome(message.replace("\n", "\\n"), Array.zeros(0), [], None)
+
+
+def _values(parameters: list[Parameter]) -> Array[f64, 1]:
+    """The values of `parameters`."""
+    out: Array[f64, 1] = Array.zeros(len(parameters))
+    for k in range(len(parameters)):
+        out[k] = parameters[k].value
+    return out
+
+
+def _njev(njev: int | None) -> str:
+    """`njev` as the file writes it."""
+    if njev is None:
+        return "None"
+    return f"{njev}"
+
+
+def _levmar_1d[M: Fittable1DModel](model: M, data: Data) -> Raises[Outcome, ValueError]:
+    """`LevMarLSQFitter`'s fit of a one-input model."""
+    fitter = LevMarLSQFitter()
+    try:
+        fitted = fitter(
+            model, data.x, data.y, weights=data.weights, maxiter=data.maxiter,
+            estimate_jacobian=data.estimate, filter_non_finite=data.keep,
+        )
+    except NonFiniteValueError as error:
+        return _raised(error.message)
+    info = fitter.fit_info
+    if info is None:
+        raise ValueError("no fit_info")
+    counts = [f"{info.nfev}", _njev(info.njev), f"{info.ierr}"]
+    return _outcome(_values(fitted.fit_parameters()), counts, info.param_cov)
+
+
+def _levmar_2d[M: Fittable2DModel](model: M, data: Data) -> Raises[Outcome, ValueError]:
+    """`LevMarLSQFitter`'s fit of a two-input model, on a line of points or a grid."""
+    fitter = LevMarLSQFitter()
+    try:
+        if data.form == "grid":
+            fitted = fitter(
+                model, _grid(data.x, data), _grid(data.y, data), _grid(data.z, data),
+                weights=_grid_weights(data), maxiter=data.maxiter, estimate_jacobian=data.estimate,
+                filter_non_finite=data.keep,
+            )
+        else:
+            fitted = fitter(
+                model, data.x, data.y, data.z, weights=data.weights, maxiter=data.maxiter,
+                estimate_jacobian=data.estimate, filter_non_finite=data.keep,
+            )
+    except NonFiniteValueError as error:
+        return _raised(error.message)
+    info = fitter.fit_info
+    if info is None:
+        raise ValueError("no fit_info")
+    counts = [f"{info.nfev}", _njev(info.njev), f"{info.ierr}"]
+    return _outcome(_values(fitted.fit_parameters()), counts, info.param_cov)
+
+
+def _trf_1d[M: Fittable1DModel](model: M, data: Data) -> Raises[Outcome, ValueError]:
+    """`TRFLSQFitter`'s fit of a one-input model."""
+    fitter = TRFLSQFitter()
+    try:
+        fitted = fitter(
+            model, data.x, data.y, weights=data.weights, maxiter=data.maxiter,
+            estimate_jacobian=data.estimate, filter_non_finite=data.keep,
+        )
+    except NonFiniteValueError as error:
+        return _raised(error.message)
+    info = fitter.fit_info
+    if info is None:
+        raise ValueError("no fit_info")
+    counts = [f"{info.nfev}", _njev(info.njev), f"{info.status}"]
+    return _outcome(_values(fitted.fit_parameters()), counts, info.param_cov)
+
+
+def _trf_2d[M: Fittable2DModel](model: M, data: Data) -> Raises[Outcome, ValueError]:
+    """`TRFLSQFitter`'s fit of a two-input model, on a line of points or a grid."""
+    fitter = TRFLSQFitter()
+    try:
+        if data.form == "grid":
+            fitted = fitter(
+                model, _grid(data.x, data), _grid(data.y, data), _grid(data.z, data),
+                weights=_grid_weights(data), maxiter=data.maxiter, estimate_jacobian=data.estimate,
+                filter_non_finite=data.keep,
+            )
+        else:
+            fitted = fitter(
+                model, data.x, data.y, data.z, weights=data.weights, maxiter=data.maxiter,
+                estimate_jacobian=data.estimate, filter_non_finite=data.keep,
+            )
+    except NonFiniteValueError as error:
+        return _raised(error.message)
+    info = fitter.fit_info
+    if info is None:
+        raise ValueError("no fit_info")
+    counts = [f"{info.nfev}", _njev(info.njev), f"{info.status}"]
+    return _outcome(_values(fitted.fit_parameters()), counts, info.param_cov)
+
+
+def _fit(kind: str, lines: list[str], start: int, data: Data) -> Raises[Outcome, ValueError]:
+    """The recorded model of the fit at line `start`, fitted to `data`."""
+    p = _floats(lines[start + 1])
+    fixed = lines[start + 2].split(" ")
+    lower = _bounds(lines[start + 3])
+    upper = _bounds(lines[start + 4])
+    levmar = data.fitter == "LevMarLSQFitter"
+    if kind == "Gaussian1D":
+        g1 = Gaussian1D(p[0], p[1], p[2])
+        _constrain(g1.amplitude, fixed[0], lower[0], upper[0])
+        _constrain(g1.mean, fixed[1], lower[1], upper[1])
+        _constrain(g1.stddev, fixed[2], lower[2], upper[2])
+        return _levmar_1d(g1, data) if levmar else _trf_1d(g1, data)
+    if kind == "Gaussian2D":
+        g2 = Gaussian2D(p[0], p[1], p[2], p[3], p[4], p[5])
+        _constrain(g2.amplitude, fixed[0], lower[0], upper[0])
+        _constrain(g2.x_mean, fixed[1], lower[1], upper[1])
+        _constrain(g2.y_mean, fixed[2], lower[2], upper[2])
+        _constrain(g2.x_stddev, fixed[3], lower[3], upper[3])
+        _constrain(g2.y_stddev, fixed[4], lower[4], upper[4])
+        _constrain(g2.theta, fixed[5], lower[5], upper[5])
+        return _levmar_2d(g2, data) if levmar else _trf_2d(g2, data)
+    if kind == "Moffat2D":
+        m2 = Moffat2D(p[0], p[1], p[2], p[3], p[4])
+        _constrain(m2.amplitude, fixed[0], lower[0], upper[0])
+        _constrain(m2.x_0, fixed[1], lower[1], upper[1])
+        _constrain(m2.y_0, fixed[2], lower[2], upper[2])
+        _constrain(m2.gamma, fixed[3], lower[3], upper[3])
+        _constrain(m2.alpha, fixed[4], lower[4], upper[4])
+        return _levmar_2d(m2, data) if levmar else _trf_2d(m2, data)
+    c2 = Const2D(p[0])
+    _constrain(c2.amplitude, fixed[0], lower[0], upper[0])
+    return _levmar_2d(c2, data) if levmar else _trf_2d(c2, data)
+
+
+def _close(got: f64, want: f64, bound: f64, scale: f64) -> bool:
+    """Whether `got` is `want`, or within `bound` of it relative to the larger of `|want|` and
+    `scale`."""
+    return got == want or abs(got - want) <= bound * max(abs(want), scale)
+
+
+def _checked(
+    case: int, got: Outcome, lines: list[str], start: int, check: tuple[f64, bool]
+) -> Raises[int, ValueError]:
+    """How many differences the outcome `got` of the fit at line `start` has, printing each:
+    its values within the bound of `check`, and its counts exactly where `check` says so, else
+    only whether it succeeded."""
+    bound, counted = check
+    result = lines[start + 9].copy()
+    if result.startswith("error "):
+        if got.error != result[6:]:
+            print(f"fit {case}: raised {got.error}, want {result[6:]}")
+            return 1
+        return 0
+    if got.error != "":
+        print(f"fit {case}: raised {got.error}")
+        return 1
+    wrong = 0
+    want = _floats(result)
+    for k in range(len(want)):
+        if not _close(got.parameters[k], want[k], bound, 1.0):
+            print(f"fit {case} parameter {k}: {got.parameters[k]}, want {want[k]}")
+            wrong += 1
+    fields = lines[start + 10].split(" ")
+    if counted:
+        for k in range(3):
+            if got.counts[k] != fields[k]:
+                print(f"fit {case} count {k}: {got.counts[k]}, want {fields[k]}")
+                wrong += 1
+    elif (int(got.counts[2]) > 0) != (int(fields[2]) > 0):
+        print(f"fit {case} status: {got.counts[2]}, want {fields[2]}")
+        wrong += 1
+    return wrong + _covariance(case, got.cov, fields, bound)
+
+
+def _covariance(
+    case: int, got: Array[f64, 2] | None, fields: list[str], bound: f64
+) -> Raises[int, ValueError]:
+    """How many entries of `param_cov` differ from the recorded `fields`, printing each."""
+    if got is None:
+        if fields[3] != "None":
+            print(f"fit {case}: no param_cov")
+            return 1
+        return 0
+    if fields[3] == "None":
+        print(f"fit {case}: a param_cov where AstroPy has none")
+        return 1
+    n = got.shape[0]
+    want: Array[f64, 1] = Array.zeros(len(fields) - 3)
+    for k in range(len(fields) - 3):
+        want[k] = float(fields[k + 3])
+    if len(want) != n * n:
+        print(f"fit {case}: param_cov of {n * n} entries, want {len(want)}")
+        return 1
+    wrong = 0
+    for i in range(n):
+        for j in range(n):
+            scale = (abs(want[i * n + i]) * abs(want[j * n + j])) ** 0.5
+            if not _close(got[i, j], want[i * n + j], bound, scale):
+                print(f"fit {case} param_cov {i} {j}: {got[i, j]}, want {want[i * n + j]}")
+                wrong += 1
+    return wrong
+
+
+def _case(
+    case: int, lines: list[str], bounds: tuple[f64, f64, f64, f64]
+) -> Raises[int, ValueError]:
+    """How many differences one recorded fit has, its eleven lines starting at `11 * case`."""
+    start = 11 * case
+    head = lines[start].split(" ")
+    kind = head[1].copy()
+    gaussian1d = kind == "Gaussian1D"
+    weights: Array[f64, 1] | None = None
+    if lines[start + 8] != "None":
+        weights = _floats(lines[start + 8])
+    data = Data(
+        head[0].copy(), head[2].copy(), int(head[3]), int(head[4]), int(head[5]),
+        head[6] == "1", head[7] == "1", _floats(lines[start + 5]), _floats(lines[start + 6]),
+        Array.zeros(0) if gaussian1d else _floats(lines[start + 7]), weights,
+    )
+    check = (bounds[0], bounds[3] == 1.0)
+    if data.fitter == "TRFLSQFitter":
+        check = (bounds[1], True)
+        if data.estimate or kind == "Const2D":
+            check = (bounds[2], False)
+    got = _fit(kind, lines, start, data)
+    return _checked(case, got, lines, start, check)
+
+
+def _tolerances(path: str) -> Raises[list[f64], OSError | ValueError]:
+    """The bounds a file holds, one a line."""
+    out: list[f64] = []
+    with open(path) as file:
+        for line in file:
+            out.append(float(line.strip()))
+    return out
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    given = _tolerances("tolerances.txt")
+    bounds = (given[0], given[1], given[2], given[3])
+    lines: list[str] = []
+    with open("fits.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 11
+    for case in range(cases):
+        wrong += _case(case, lines, bounds)
+    if cases != 120:
+        print(f"{cases} fits, want 120")
+    elif wrong == 0:
+        print("done")

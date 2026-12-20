@@ -1,0 +1,74 @@
+"""The traits a model has for AstroBaryon's fitters to fit it (roadmap 4.2.7.1), named as
+`AstroPy`'s base classes `Fittable1DModel` and `Fittable2DModel` are. A struct that names one
+and has its four methods, two of them `FittableModel`'s, can be fitted by `LevMarLSQFitter` and
+`TRFLSQFitter`, whether it is one of `astrobaryon.modeling.models` or a program's own model, and
+each fit is compiled for that model, so its calls cost what direct calls do.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the traits.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_parameter import Parameter
+
+
+class FittableModel(Protocol):
+    """What every model a fitter fits has, as `AstroPy`'s `FittableModel`: it lists its
+    parameters and makes a copy of itself with new values."""
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of
+        `param_names`."""
+        ...
+
+    def with_parameters(self, values: Array[f64, 1]) -> Self:
+        """A copy of the model holding `values`, in the order of `param_names`, with the same
+        constraints."""
+        ...
+
+
+class Fittable1DModel(FittableModel, Protocol):
+    """A model of one input, `y = model(x)`, that a fitter can fit: a `FittableModel` that
+    gives its values and derivatives at points for values a fitter tries, as `AstroPy`'s
+    `evaluate` and `fit_deriv` do with the values spread over arguments."""
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """The model of the parameter `values` at each point of `x`."""
+        ...
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """The derivatives of the model of `values` with respect to each parameter, one row
+        per parameter and one column per point of `x`, or None for a model without them, which
+        a fitter then estimates by differences."""
+        ...
+
+
+class Fittable2DModel(FittableModel, Protocol):
+    """A model of two inputs, `z = model(x, y)`, that a fitter can fit, with the methods of
+    `Fittable1DModel` taking the points as `x` and `y`."""
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """The model of the parameter `values` at each point `(x[k], y[k])`."""
+        ...
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """The derivatives of the model of `values` with respect to each parameter, one row
+        per parameter and one column per point, or None for a model without them, which a
+        fitter then estimates by differences."""
+        ...
+
+
+def holding(parameter: Parameter, value: f64) -> Parameter:
+    """A copy of `parameter` holding `value`, with its name and constraints."""
+    return Parameter(parameter.name, value, parameter.fixed, parameter.min, parameter.max)
+
+
+def copied(parameter: Parameter) -> Parameter:
+    """A copy of `parameter`, with its name, value and constraints."""
+    return holding(parameter, parameter.value)

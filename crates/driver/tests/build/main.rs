@@ -24,6 +24,7 @@ mod array_walks;
 mod astrobaryon_constants;
 mod astrobaryon_convolution;
 mod astrobaryon_equivalencies;
+mod astrobaryon_fitting;
 mod astrobaryon_modeling;
 mod astrobaryon_refused_values;
 mod astrobaryon_settings;

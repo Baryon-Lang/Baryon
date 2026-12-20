@@ -10,10 +10,11 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import cos, exp, pow, sin
 
+from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, copied, holding
 from astrobaryon_models_parameter import FLOAT_EPSILON, GAUSSIAN_SIGMA_TO_FWHM, Parameter
 
 
-class Gaussian1D(Struct):
+class Gaussian1D(Struct, Fittable1DModel):
     """A one-dimensional Gaussian, `amplitude * exp(-0.5 * (x - mean)**2 / stddev**2)`, as
     `AstroPy`'s `Gaussian1D`. A fitter keeps `stddev` at least the smallest normal `f32`, as
     `AstroPy` does.
@@ -96,8 +97,32 @@ class Gaussian1D(Struct):
             out[2, k] = amplitude * e * (d * d) / s3
         return out
 
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.mean), copied(self.stddev)]
 
-class Gaussian2D(Struct):
+    def with_parameters(self, values: Array[f64, 1]) -> Gaussian1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Gaussian1D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.mean = holding(self.mean, values[1])
+        model.stddev = holding(self.stddev, values[2])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1], values[2])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, values[0], values[1], values[2])
+
+
+class Gaussian2D(Struct, Fittable2DModel):
     """A two-dimensional Gaussian with its axes turned `theta` radians counterclockwise from
     `x`, as `AstroPy`'s `Gaussian2D`: `amplitude * exp(-(a dx**2 + b dx dy + c dy**2))`, with
     `a`, `b` and `c` from the standard deviations and `theta`. A fitter keeps both standard
@@ -216,6 +241,40 @@ class Gaussian2D(Struct):
                 -(rates.da_dtheta * xd2 + rates.db_dtheta * xd * yd + rates.dc_dtheta * yd2)
             )
         return out
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [
+            copied(self.amplitude), copied(self.x_mean), copied(self.y_mean), copied(self.x_stddev),
+            copied(self.y_stddev), copied(self.theta),
+        ]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Gaussian2D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Gaussian2D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_mean = holding(self.x_mean, values[1])
+        model.y_mean = holding(self.y_mean, values[2])
+        model.x_stddev = holding(self.x_stddev, values[3])
+        model.y_stddev = holding(self.y_stddev, values[4])
+        model.theta = holding(self.theta, values[5])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3], values[4], values[5])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(
+            x, y, values[0], values[1], values[2], values[3], values[4], values[5],
+        )
 
 
 class _Shape(Struct, Copy):
