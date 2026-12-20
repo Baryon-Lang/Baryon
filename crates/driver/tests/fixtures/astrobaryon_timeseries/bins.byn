@@ -5,7 +5,7 @@ second line of `tolerance.txt`, relative to its size: 0, the last bit, on every 
 the reductions add, divide and take roots, which the IEEE standard rounds the same everywhere.
 Prints `done`, or each value that differs."""
 
-from astrobaryon_timeseries_bins import bin_rows, reduced
+from astrobaryon_timeseries_bins import Seconds, bin_rows, reduced
 
 
 def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
@@ -23,8 +23,12 @@ def _binned(
     times: Array[f64, 1], starts: Array[f64, 1], ends: Array[f64, 1], column: Array[f64, 1],
     count: int, function: str,
 ) -> Raises[Array[f64, 1], IndexError | ValueError]:
-    """The column binned as `aggregate_downsample` bins it."""
-    rows = bin_rows(times, starts, ends)
+    """The column binned as `aggregate_downsample` bins it, each time an `f64` of seconds."""
+    rows = bin_rows(
+        Seconds(times.copy(), Array.zeros(len(times))),
+        Seconds(starts.copy(), Array.zeros(len(starts))),
+        Seconds(ends.copy(), Array.zeros(len(ends))),
+    )
     return reduced(column[rows.kept], rows, count, function)
 
 

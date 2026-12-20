@@ -1,0 +1,15 @@
+"""The `astrobaryon.timeseries` module: AstroPy's time series operations with AstroPy's names
+(roadmap 4.2.15.2), as functions on times and plain arrays.
+
+`fold` folds times on a period, as `TimeSeries.fold` does; `aggregate_downsample` bins a column
+in time, as AstroPy's function of that name does, giving a `Downsampled`; and
+`light_curve_times` reads the times of a Kepler or TESS light curve, as AstroPy's
+`TimeSeries.read(..., format="tess.fits")` makes them. The `TimeSeries` and
+`BinnedTimeSeries` tables that hold the other columns wait for a later choice (card 221).
+"""
+
+from astrobaryon_timeseries_functions import Downsampled as Downsampled
+from astrobaryon_timeseries_functions import LightCurveTimes as LightCurveTimes
+from astrobaryon_timeseries_functions import aggregate_downsample as aggregate_downsample
+from astrobaryon_timeseries_functions import fold as fold
+from astrobaryon_timeseries_functions import light_curve_times as light_curve_times

@@ -2,14 +2,16 @@
 rows fall in which time bin, and one column reduced over every bin by a function chosen by name,
 as `astropy.timeseries` 8.0.3 computes them.
 
-Times and bin edges are seconds from the first time, in order. `bin_rows` finds the rows each
-bin takes as AstroPy does, quirks included: a row exactly on the end of one bin and the start of
-the next goes to the later bin, and a gap between bins drops the rows inside it. `reduced` then
-reduces a column over each bin as AstroPy's `reduceat` does: by a NumPy `reduceat` where the
-function has one (`nanmean`, AstroPy's default, `sum`, `min` and `max`) and otherwise slice by
-slice (`mean`, `median`, `nanmedian`, `nansum`, `nanmin`, `nanmax`, `std` and `nanstd`). NumPy
-adds pairwise, as `Array.sum` does, but a `reduceat` starts each run's total at its first value
-and adds the rest pairwise to it.
+Times and bin edges are seconds from the first time, in order, each held exactly as two `f64`s
+(`Seconds`): AstroPy compares them as `long double`s, which hold the sum of a difference's two
+parts exactly, so an `f64` would round apart two edges AstroPy finds equal. `bin_rows` finds the
+rows each bin takes as AstroPy does, quirks included: a row exactly on the end of one bin and
+the start of the next goes to the later bin, and a gap between bins drops the rows inside it.
+`reduced` then reduces a column over each bin as AstroPy's `reduceat` does: by a NumPy
+`reduceat` where the function has one (`nanmean`, AstroPy's default, `sum`, `min` and `max`) and
+otherwise slice by slice (`mean`, `median`, `nanmedian`, `nansum`, `nanmin`, `nanmax`, `std` and
+`nanstd`). NumPy adds pairwise, as `Array.sum` does, but a `reduceat` starts each run's total at
+its first value and adds the rest pairwise to it.
 
 AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
 notice is in `THIRD-PARTY-NOTICES.md`.
@@ -32,35 +34,51 @@ class BinRows(Struct):
     bins: Array[int, 1]  # the bin of each run, in increasing order
 
 
-def _left(values: Array[f64, 1], count: int, x: f64) -> int:
-    """NumPy's `searchsorted(values[:count], x)`: the first place whose value is not below
-    `x`, by bisection."""
+class Seconds(Struct):
+    """Seconds from an epoch, each held exactly as the sum `hi + lo` of two `f64`s that
+    `two_sum` makes, so that two of them compare as AstroPy's `long double` seconds compare."""
+
+    hi: Array[f64, 1]  # each sum rounded to an `f64`
+    lo: Array[f64, 1]  # what the rounding left out
+
+
+def _below(a: Seconds, i: int, b: Seconds, j: int) -> bool:
+    """Whether `a`'s seconds at `i` are less than `b`'s at `j`."""
+    return a.hi[i] < b.hi[j] or (a.hi[i] == b.hi[j] and a.lo[i] < b.lo[j])
+
+
+def _left(values: Seconds, count: int, x: Seconds, at: int) -> int:
+    """NumPy's `searchsorted` of `x`'s seconds at `at` in the first `count` of `values`: the
+    first place whose value is not below it, by bisection."""
     low = 0
     high = count
     while low < high:
         middle = (low + high) // 2
-        if values[middle] < x:
+        if _below(values, middle, x, at):
             low = middle + 1
         else:
             high = middle
     return low
 
 
-def _kept(times: Array[f64, 1], starts: Array[f64, 1], ends: Array[f64, 1]) -> Array[bool, 1]:
+def _kept(times: Seconds, starts: Seconds, ends: Seconds) -> Array[bool, 1]:
     """The rows from the first bin's start to the last bin's end, without those in a gap
     between two bins."""
-    last = len(ends) - 1
-    kept = (times >= starts[0]) & (times <= ends[last])
+    last = len(ends.hi) - 1
+    count = len(times.hi)
+    kept = times.hi == times.hi
+    for i in range(count):
+        kept[i] = not _below(times, i, starts, 0) and not _below(ends, last, times, i)
     for k in range(last):
-        if starts[k + 1] > ends[k]:
-            for i in range(len(times)):
-                if times[i] > ends[k] and times[i] < starts[k + 1]:
+        if _below(ends, k, starts, k + 1):
+            for i in range(count):
+                if _below(ends, k, times, i) and _below(times, i, starts, k + 1):
                     kept[i] = False
     return kept
 
 
 def bin_rows(
-    times: Array[f64, 1], starts: Array[f64, 1], ends: Array[f64, 1],
+    times: Seconds, starts: Seconds, ends: Seconds,
 ) -> Raises[BinRows, IndexError | ValueError]:
     """The rows each bin from `starts[k]` to `ends[k]` takes, `times` in order: each kept row's
     bin is the first whose end is not before it, then, when no bin starts before the previous
@@ -70,32 +88,25 @@ def bin_rows(
     differ in number."""
     kept = _kept(times, starts, ends)
     count = 0
-    for i in range(len(times)):
+    for i in range(len(times.hi)):
         if kept[i]:
             count += 1
-    subset = Array.zeros(count)
-    k = 0
-    for i in range(len(times)):
-        if kept[i]:
-            subset[k] = times[i]
-            k += 1
+    subset = Seconds(times.hi[kept], times.lo[kept])
     indices: Array[int, 1] = Array.zeros(count).astype(int)
     for k in range(count):
-        indices[k] = _left(ends, len(ends), subset[k])
+        indices[k] = _left(ends, len(ends.hi), subset, k)
     contiguous = True
-    for k in range(len(starts) - 1):
-        if starts[k + 1] < ends[k]:
+    for k in range(len(starts.hi) - 1):
+        if _below(starts, k + 1, ends, k):
             contiguous = False
     if count > 0 and contiguous:
-        last = times[len(times) - 1]
+        last = len(times.hi) - 1
         place = 0
-        for k in range(len(starts)):
-            if starts[k] <= last:
-                row = _left(subset, count, starts[k])
+        for k in range(len(starts.hi)):
+            if not _below(times, last, starts, k):
+                row = _left(subset, count, starts, k)
                 if row >= count:
-                    raise IndexError(
-                        f"index {row} is out of bounds for axis 0 with size {count}"
-                    )
+                    raise IndexError(f"index {row} is out of bounds for axis 0 with size {count}")
                 indices[row] = place
                 place += 1
     return _runs(kept, indices)

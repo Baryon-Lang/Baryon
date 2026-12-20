@@ -16,7 +16,8 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon.time import Time
-from astrobaryon_time_arithmetic import day_frac
+from astrobaryon_time_arithmetic import day_frac, two_sum
+from astrobaryon_timeseries_bins import Seconds
 
 
 def seconds_after(times: Time[Array[f64, 1]], epoch: Time[f64]) -> Array[f64, 1]:
@@ -26,6 +27,20 @@ def seconds_after(times: Time[Array[f64, 1]], epoch: Time[f64]) -> Array[f64, 1]
     for i in range(len(seconds)):
         seconds[i] = (times.at(i) - epoch).sec
     return seconds
+
+
+def seconds_held(times: Time[Array[f64, 1]], epoch: Time[f64]) -> Seconds:
+    """`(times - epoch).to_value("sec", subfmt="long")`, element by element, held exactly: each
+    difference's two parts in seconds, `jd1 * 86400` and `jd2 * 86400`, whose sum AstroPy
+    takes in `long double`, kept as the two `f64`s `two_sum` gives."""
+    hi = Array.zeros(len(times.jd1))
+    lo = Array.zeros(len(times.jd1))
+    for i in range(len(hi)):
+        difference = times.at(i) - epoch
+        high, low = two_sum(difference.jd1 * 86400.0, difference.jd2 * 86400.0)
+        hi[i] = high
+        lo[i] = low
+    return Seconds(hi, lo)
 
 
 def folded_seconds(
