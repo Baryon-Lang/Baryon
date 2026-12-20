@@ -58,6 +58,20 @@ fn headers_read_as_astropy_reads_them() -> io::Result<()> {
     Ok(())
 }
 
+/// Reads and writes by index, counted from the end when negative, comments read and set by
+/// keyword and by index, `Card`s made of each type of value, appended, inserted, listed by
+/// `header.cards` and read through `card.value`, and each card of `cards.fits` verified in
+/// three modes, print what `AstroPy` prints, its errors' messages included (the chief
+/// designer, card 206).
+#[test]
+fn header_access_matches_astropy() -> io::Result<()> {
+    let (ran, wanted, _directory) =
+        run("fits-access", "access.byn", &["cards.fits"], "access.txt")?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), wanted);
+    Ok(())
+}
+
 /// The program of `a_value_no_card_can_hold_panics`: each case, named by the first argument,
 /// writes one value, keyword or comment that no FITS card can hold.
 const BAD_VALUES: &str = r#"import sys

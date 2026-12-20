@@ -274,7 +274,7 @@ where.
 | --- | --- | --- |
 | `BITPIX2DTYPE` | Not provided | NumPy dtype tables: an array's element type gives its `BITPIX` ([FITS files](data-files.md#fits-files)) |
 | `BinTableHDU` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `Card` | Not yet built | Roadmap 4.2.5.5, card 206: a header's cards are its text meanwhile |
+| `Card` | Mapped | [FITS headers](fits-headers.md#index-access-comments-and-cards): `fits.Card`, `value` typed by the context (card 206) |
 | `ColDefs` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `Column` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `CompImageHDU` | Mapped | [`CompImageHDU`](data-files.md#compressed-images) |

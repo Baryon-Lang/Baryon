@@ -1,6 +1,7 @@
 """Writes the FITS header fixture again with AstroPy 8.0.3: `ops.txt`, the header edits
 `edits.byn` makes, and `edits.txt`, what AstroPy prints for them; `cards.fits`, headers of
-every kind of card, and `cards.txt`, what AstroPy reads from them.
+every kind of card, and `cards.txt`, what AstroPy reads from them; and `access.txt`, what
+AstroPy prints for `access.byn`'s reads and writes by index, comments and cards.
 
 Run from this directory: `python3 record.py`.
 """
@@ -332,8 +333,64 @@ def record_cards():
         file.write("\n".join(out) + "\n")
 
 
+def record_access():
+    """Writes `access.txt`, what AstroPy prints for the steps `access.byn` takes: reads and
+    writes by index, comments read and set, `Card`s made, listed, appended, inserted and read,
+    and each card of `cards.fits`'s first header verified."""
+    out = []
+    header = fits.Header()
+    header["NAXIS"] = 2
+    header["EXPTIME"] = (30.0, "seconds")
+    header["OBJECT"] = "M31"
+    header.add_history("made here")
+    out.append(f"{header[0]} {header[1]} {header[-1]} {header[-4]}")
+    out.append(f"{header.comments['EXPTIME']} {header.comments[1]} [{header.comments[-1]}]")
+    header.comments["OBJECT"] = "the target"
+    header[0] = 3
+    header[2] = ("M33", "changed")
+    header[-1] = "made again"
+    header.comments[0] = "axes"
+    # Baryon holds a header as its card text, as if read back: the float keeps its value as
+    # written when its comment changes, so the header is read back first, as `edits` does.
+    header = fits.Header.fromstring(header.tostring())
+    header.comments[1] = "s"
+    card = fits.Card("FILTER", "V", "band")
+    header.append(card)
+    header.insert(0, fits.Card("SIMPLE", True))
+    header.insert("OBJECT", fits.Card("RATIO", 0.5, "half"), after=True)
+    header.append(fits.Card("NOTE"))
+    header.append(fits.Card("COMMENT", "a comment"))
+    for each in header.cards:
+        out.append(f"{each.keyword}|{each.comment}|{each.image.rstrip()}")
+    out.append(f"{card.value} {header.cards[0].value} {header.cards[2].value}")
+    out.append(header.tostring(sep="\n", endcard=False, padding=False))
+    out.append("|".join(fits.Header(header.cards).keys()))
+    for step in [lambda: header[99], lambda: header.comments[-99], lambda: header.comments["NOPE"]]:
+        try:
+            step()
+        except (IndexError, KeyError) as error:
+            out.append(f"{type(error).__name__} {error.args[0]}")
+    try:
+        header[99] = 1
+    except IndexError as error:
+        out.append(f"IndexError {error.args[0]}")
+    with open("cards.fits", "rb") as file:
+        text = file.read(2880).decode("ascii")
+    for each in fits.Header.fromstring(text).cards:
+        for option in ["exception", "fix+ignore", "silentfix"]:
+            try:
+                each.verify(option)
+                out.append(f"{option} ok {each.image.rstrip()}")
+            except Exception as error:
+                message = str(error).replace("\n", "|")
+                out.append(f"{option} {type(error).__name__} {message}")
+    with open("access.txt", "w") as file:
+        file.write("\n".join(out) + "\n")
+
+
 def main():
     record_cards()
+    record_access()
     ops = []
     out = []
     for name, case in CASES.items():

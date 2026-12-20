@@ -1,15 +1,20 @@
-//! A FITS `Header`'s values (decision 0044): `header[key]`, `header.get(key, default)`,
-//! `key in header` and `header[key] = value`, as `AstroPy`'s `Header` reads and sets them.
+//! A FITS `Header`'s values (decision 0044 and its amendment of 2026-12-20): `header[key]` and
+//! `header[index]`, `header.get(key, default)`, `key in header`, `header[key] = value`,
+//! `header.comments[key]` read and set, and a `Card`'s `card.value`, as `AstroPy`'s `Header`
+//! and `Card` read and set them.
 //!
 //! A card holds a string, an integer, a float or a logical value, and a Baryon value has one
 //! type, so a read takes its type from the context, as `exposure: float = header["EXPTIME"]`
 //! does, and a write from the value. Each is a call of a function of the library's
-//! `<std>/fits.byn`, which reads and writes the cards' text: the checker records the call on
-//! the subscript, the comparison or the target, and lowering lowers it as any call is lowered.
-//! A read raises `KeyError` for a missing card or one of another type.
+//! `<std>/fits_header_access.byn`, which reads and writes the cards' text: the checker records
+//! the call on the subscript, the comparison, the attribute or the target, and lowering lowers
+//! it as any call is lowered. An `int` key is an index and calls the function whose name ends
+//! `_at`. A read raises `KeyError` for a missing card or one of another type, and an index
+//! `IndexError` past either end.
 //!
-//! The header of a write, and of `in`, is a variable, whose type is known before the statement
-//! is checked; a header reached through a field is checked as any struct is, and refused.
+//! The header of a write, of `in` and of `header.comments`, is a variable, whose type is known
+//! before the statement is checked; a header reached through a field is checked as any struct
+//! is, and refused.
 
 use super::Body;
 use super::calls::Arguments;
@@ -18,6 +23,11 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Float, Integer, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
+    /// Whether `ty` is the library's `fits.Card`.
+    pub(super) fn is_card(&self, ty: Type<'db>) -> bool {
+        self.library_class_in("fits_card_class", "Card") == Some(ty)
+    }
+
     /// Whether `ty` is the library's `fits.Header`.
     pub(super) fn is_header(&self, ty: Type<'db>) -> bool {
         self.library_class_in("fits", "Header") == Some(ty)
@@ -61,16 +71,91 @@ impl<'db> Body<'db> {
                 ),
             );
         };
+        let function = format!("_get_{kind}{}", self.key_suffix(key));
         let arguments = Arguments {
             positional: vec![key],
             keywords: Vec::new(),
         };
-        let ty = self.header_call(node, &format!("_get_{kind}"), (value, base), &arguments);
+        let ty = self.header_call(node, &function, (value, base), &arguments);
+        self.forget_early(&[key]);
+        self.read_value(node, ty)
+    }
+
+    /// The value a header read, a call of type `ty` at `node`, gives once its error is passed
+    /// on.
+    fn read_value(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
         self.fallible_at(node, ty, "reading a header value can fail with");
         match ty.kind(self.db) {
             TypeKind::Fallible { value, .. } => *value,
             _ => ty,
         }
+    }
+
+    /// `"_at"` when the key `key` is an `int`, an index, and `""` for a keyword. The key is
+    /// checked here, once, ahead of the call that takes it, which reads the type found here
+    /// (roadmap 1.9.1169); the caller forgets it after the call.
+    fn key_suffix(&mut self, key: NodeId) -> &'static str {
+        let found = self.check_early(key, None);
+        match found.kind(self.db) {
+            TypeKind::Primitive(Primitive::Integer(Integer::I64)) => "_at",
+            _ => "",
+        }
+    }
+
+    /// The header variable whose `comments` the attribute `node` reads, `header.comments`, or
+    /// `None` for any other node.
+    fn comments_of(&self, node: NodeId) -> Option<NodeId> {
+        let header = self.tree.child(node, Role::Value)?;
+        let attribute = self.tree.child(node, Role::Attribute)?;
+        let comments = self.tree.kind(node) == SyntaxKind::Attribute
+            && self.tree.text(attribute, self.text) == "comments"
+            && self.names_header(header);
+        comments.then_some(header)
+    }
+
+    /// `header.comments[key]`, the subscript `node`, when it reads a header variable's comments:
+    /// the comment, a `str`. `None` for any other subscript.
+    pub(super) fn header_comment(&mut self, node: NodeId) -> Option<Type<'db>> {
+        let value = self.tree.child(node, Role::Value)?;
+        let header = self.comments_of(value)?;
+        let key = self.tree.child(node, Role::Index)?;
+        let base = self.expression(header, None);
+        let function = format!("_comment{}", self.key_suffix(key));
+        let arguments = Arguments {
+            positional: vec![key],
+            keywords: Vec::new(),
+        };
+        let ty = self.header_call(node, &function, (header, base), &arguments);
+        self.forget_early(&[key]);
+        Some(self.read_value(node, ty))
+    }
+
+    /// `card.value`, the attribute `node` of the `Card` `card` of type `base`, read as the type
+    /// `expected` the context needs.
+    pub(super) fn card_value(
+        &mut self,
+        node: NodeId,
+        card: NodeId,
+        base: Type<'db>,
+        expected: Option<Type<'db>>,
+    ) -> Type<'db> {
+        let Some(kind) = expected.and_then(|ty| self.card_kind(ty)) else {
+            return self.lowerer.error(
+                node,
+                "the type of a card's value comes from where it goes",
+                "type not known",
+                Some(
+                    "give it a type, such as `exposure: float = card.value`; a card holds a \
+                     `str`, an `int`, a `float` or a `bool` (decision 0044)",
+                ),
+            );
+        };
+        let arguments = Arguments {
+            positional: Vec::new(),
+            keywords: Vec::new(),
+        };
+        let ty = self.header_call(node, &format!("_card_{kind}"), (card, base), &arguments);
+        self.read_value(node, ty)
     }
 
     /// `header.get(key, default)`, the call `node` on the `Header` `value` of type `base`: the
@@ -155,7 +240,13 @@ impl<'db> Body<'db> {
         let Some(header) = self.tree.child(target, Role::Value) else {
             return false;
         };
-        if self.tree.kind(target) != SyntaxKind::Subscript || !self.names_header(header) {
+        if self.tree.kind(target) != SyntaxKind::Subscript {
+            return false;
+        }
+        if let Some(header) = self.comments_of(header) {
+            return self.comment_store(target, header, value);
+        }
+        if !self.names_header(header) {
             return false;
         }
         let Some(key) = self.tree.child(target, Role::Index) else {
@@ -186,19 +277,41 @@ impl<'db> Body<'db> {
                 .error(written, &message, "not a card's type", None);
             return true;
         };
+        let suffix = self.key_suffix(key);
         let (function, positional) = match comment {
             Some(comment) => (
-                format!("_set_{kind}_commented"),
+                format!("_set_{kind}_commented{suffix}"),
                 vec![key, written, comment],
             ),
-            None => (format!("_set_{kind}"), vec![key, written]),
+            None => (format!("_set_{kind}{suffix}"), vec![key, written]),
         };
         let arguments = Arguments {
             positional,
             keywords: Vec::new(),
         };
-        self.header_call(target, &function, (header, base), &arguments);
-        self.forget_early(&[written]);
+        let ty = self.header_call(target, &function, (header, base), &arguments);
+        self.fallible_at(target, ty, "setting a header value can fail with");
+        self.forget_early(&[written, key]);
+        true
+    }
+
+    /// `header.comments[key] = comment`, the assignment of `value` to the subscript `target` of
+    /// the comments of the header variable `header`; returns `true`, as it always handles it.
+    fn comment_store(&mut self, target: NodeId, header: NodeId, value: NodeId) -> bool {
+        let Some(key) = self.tree.child(target, Role::Index) else {
+            return false;
+        };
+        self.change(header);
+        self.written_through(target);
+        let base = self.expression(header, None);
+        let function = format!("_set_comment{}", self.key_suffix(key));
+        let arguments = Arguments {
+            positional: vec![key, value],
+            keywords: Vec::new(),
+        };
+        let ty = self.header_call(target, &function, (header, base), &arguments);
+        self.fallible_at(target, ty, "setting a header comment can fail with");
+        self.forget_early(&[key]);
         true
     }
 
@@ -223,6 +336,11 @@ impl<'db> Body<'db> {
         receiver: (NodeId, Type<'db>),
         arguments: &Arguments,
     ) -> Type<'db> {
-        self.library_method(node, ("fits", "Header", function), receiver, arguments)
+        self.library_method(
+            node,
+            ("fits_header_access", "Header", function),
+            receiver,
+            arguments,
+        )
     }
 }

@@ -5,14 +5,18 @@ runtime, which read and write the bytes of a file. A header's cards are kept her
 read and changed here, card by card, as AstroPy's `Header` reads and changes them.
 
 A program reads a value as `header["EXPTIME"]`, typed by the context, and the checker sends the
-read to the function here for that type: `_get_float` where the context needs an `f64`. The
-functions whose names start with `_` are the compiler's; no program can import them.
+read to the function for that type in `<std>/fits_header_access.byn`: `_get_float` where the
+context needs an `f64`. `fits.Card` is `<std>/fits_card_class.byn`'s. The functions whose names
+start with `_` are the compiler's; no program can import them.
 
 `fits.CompImageHDU` writes a tile-compressed image (`<std>/fits_compimage.byn`).
 """
 
+from fits_card_class import Card as Card
+from fits_card_class import VerifyError as VerifyError
+from fits_card_class import card_from_image, card_records
 from fits_compimage import CompImageHDU as CompImageHDU
-from fits_header_edit import edit_keywords
+from fits_header_edit import edit_append, edit_image, edit_keywords, edit_starts
 from fits_header_ops import (
     entry_bool,
     entry_float,
@@ -24,14 +28,13 @@ from fits_header_ops import (
     op_count,
     op_index,
     op_insert,
+    op_insert_image,
     op_remove,
     op_rename,
     op_text,
     op_textfile,
     op_where,
 )
-from fits_header_values import has, set_bool, set_float, set_int, set_str
-from fits_header_values import value_bool, value_float, value_int, value_str
 from fits_tiles import tiles as _decoded
 
 
@@ -54,9 +57,25 @@ class Header(Struct):
 
     def __init__(self, cards: list[str] = []):
         """A header of the card images `cards`, each at most 80 characters, as a FITS file holds
-        them; `fits.Header()` is an empty one. AstroPy's `Header(cards)` takes `Card`s or
-        tuples, which wait for `Card` (card 206)."""
+        them; `fits.Header()` is an empty one."""
         self._cards = cards.copy()
+
+    def __init__(self, cards: list[Card]):
+        """A header of the cards `cards`, in order, as AstroPy's `Header(cards)` makes one."""
+        self._cards = []
+        for card in cards:
+            for record in card_records(card):
+                self._cards.append(record.copy())
+
+    @property
+    def cards(self) -> list[Card]:
+        """The header's cards, in order, each a copy, as AstroPy's `header.cards` lists them; a
+        long string with its `CONTINUE` records is one card."""
+        starts = edit_starts(self._cards)
+        listed: list[Card] = []
+        for card in range(len(starts) - 1):
+            listed.append(card_from_image(edit_image(self._cards, starts, card)))
+        return listed
 
     def append(
         self: InOut[Self],
@@ -152,6 +171,30 @@ class Header(Struct):
     ):
         """Appends the card `(keyword, value, comment)` of a `bool`."""
         op_append(self._cards, card[0], entry_bool(card[1]), card[2], (useblanks, bottom, end))
+
+    def append(
+        self: InOut[Self],
+        card: Card,
+        useblanks: bool = True,
+        bottom: bool = False,
+        end: bool = False,
+    ):
+        """Appends a copy of the card `card`, as `append` of a keyword places it."""
+        edit_append(self._cards, card.image, card.keyword, (useblanks, bottom, end))
+
+    def insert(
+        self: InOut[Self], key: int, card: Card, useblanks: bool = True, after: bool = False
+    ):
+        """Inserts a copy of the card `card` before the card at the index `key`, or after it
+        with `after`."""
+        op_insert_image(self._cards, key, card.image, (useblanks, after))
+
+    def insert(
+        self: InOut[Self], key: str, card: Card, useblanks: bool = True, after: bool = False
+    ) -> Raises[None, KeyError]:
+        """Inserts a copy of the card `card` before the first card `key`, or after it with
+        `after`."""
+        op_insert_image(self._cards, op_where(self._cards, key), card.image, (useblanks, after))
 
     def insert(
         self: InOut[Self], key: int, card: str, useblanks: bool = True, after: bool = False
@@ -394,96 +437,6 @@ class Header(Struct):
         `endcard`, as AstroPy's `totextfile` does. A file that is there already raises AstroPy's
         `OSError` unless `overwrite`."""
         op_textfile(self._cards, fileobj, endcard, overwrite)
-
-
-def _contains(header: Header, key: str) -> bool:
-    """`key in header`: whether a card has the keyword `key`, in any case."""
-    return has(header._cards, key)
-
-
-def _lacks(header: Header, key: str) -> bool:
-    """`key not in header`: whether no card has the keyword `key`, in any case."""
-    return not has(header._cards, key)
-
-
-def _get_str(header: Header, key: str) -> Raises[str, KeyError]:
-    """`header[key]` where the context needs a `str`: the card's string."""
-    return value_str(header._cards, key)
-
-
-def _get_float(header: Header, key: str) -> Raises[float, KeyError]:
-    """`header[key]` where the context needs a `float`: an integer or a real number."""
-    return value_float(header._cards, key)
-
-
-def _get_int(header: Header, key: str) -> Raises[int, KeyError]:
-    """`header[key]` where the context needs an `int`: an integer."""
-    return value_int(header._cards, key)
-
-
-def _get_bool(header: Header, key: str) -> Raises[bool, KeyError]:
-    """`header[key]` where the context needs a `bool`: the logical value `T` or `F`."""
-    return value_bool(header._cards, key)
-
-
-def _get_str_or(header: Header, key: str, default: str) -> Raises[str, KeyError]:
-    """`header.get(key, default)` of a `str`: `default` when there is no card `key`."""
-    return value_str(header._cards, key) if has(header._cards, key) else default.copy()
-
-
-def _get_float_or(header: Header, key: str, default: float) -> Raises[float, KeyError]:
-    """`header.get(key, default)` of a `float`: `default` when there is no card `key`."""
-    return value_float(header._cards, key) if has(header._cards, key) else default
-
-
-def _get_int_or(header: Header, key: str, default: int) -> Raises[int, KeyError]:
-    """`header.get(key, default)` of an `int`: `default` when there is no card `key`."""
-    return value_int(header._cards, key) if has(header._cards, key) else default
-
-
-def _get_bool_or(header: Header, key: str, default: bool) -> Raises[bool, KeyError]:
-    """`header.get(key, default)` of a `bool`: `default` when there is no card `key`."""
-    return value_bool(header._cards, key) if has(header._cards, key) else default
-
-
-def _set_str(header: InOut[Header], key: str, value: str):
-    """`header[key] = value` of a `str`, keeping the card's comment."""
-    set_str(header._cards, key, value, ("", False))
-
-
-def _set_str_commented(header: InOut[Header], key: str, value: str, comment: str):
-    """`header[key] = (value, comment)` of a `str`."""
-    set_str(header._cards, key, value, (comment.copy(), True))
-
-
-def _set_float(header: InOut[Header], key: str, value: float):
-    """`header[key] = value` of a `float`, keeping the card's comment."""
-    set_float(header._cards, key, value, ("", False))
-
-
-def _set_float_commented(header: InOut[Header], key: str, value: float, comment: str):
-    """`header[key] = (value, comment)` of a `float`."""
-    set_float(header._cards, key, value, (comment.copy(), True))
-
-
-def _set_int(header: InOut[Header], key: str, value: int):
-    """`header[key] = value` of an `int`, keeping the card's comment."""
-    set_int(header._cards, key, value, ("", False))
-
-
-def _set_int_commented(header: InOut[Header], key: str, value: int, comment: str):
-    """`header[key] = (value, comment)` of an `int`."""
-    set_int(header._cards, key, value, (comment.copy(), True))
-
-
-def _set_bool(header: InOut[Header], key: str, value: bool):
-    """`header[key] = value` of a `bool`, keeping the card's comment."""
-    set_bool(header._cards, key, value, ("", False))
-
-
-def _set_bool_commented(header: InOut[Header], key: str, value: bool, comment: str):
-    """`header[key] = (value, comment)` of a `bool`."""
-    set_bool(header._cards, key, value, (comment.copy(), True))
 
 
 def _tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:

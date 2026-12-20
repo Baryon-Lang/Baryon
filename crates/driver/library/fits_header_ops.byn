@@ -37,6 +37,7 @@ from fits_header_edit import (
     edit_parts,
     edit_remove_card,
     edit_set,
+    edit_set_card,
     edit_starts,
     edit_value_text,
 )
@@ -143,11 +144,16 @@ def op_insert(
     """`header.insert(at, card, useblanks, after)` before, or with `after` after, the card at the
     index `at`; at or past the end it is appended at the very end. A card no FITS file can hold
     panics, as `new_image` says."""
-    made = new_image(keyword, entry, comment)
+    op_insert_image(records, at, new_image(keyword, entry, comment)[0], flags)
+
+
+def op_insert_image(records: InOut[list[str]], at: int, image: str, flags: tuple[bool, bool]):
+    """`header.insert(at, card, useblanks, after)` of a card already written, its text
+    `image`: before, or with `after` after, the card at the index `at`."""
     place = at
     if flags[1]:
         place = len(edit_starts(records)) - 1 if at == -1 else at + 1
-    edit_insert(records, place, made[0], flags[0])
+    edit_insert(records, place, image, flags[0])
 
 
 def op_where(records: list[str], keyword: str) -> Raises[int, KeyError]:
@@ -184,6 +190,33 @@ def op_set(
     kept = note[0].copy() if note[1] else ""
     made = new_image(key, entry, kept)
     edit_append(records, made[0], made[1], (True, False, False))
+
+
+def op_set_at(
+    records: InOut[list[str]], card: int, entry: tuple[str, str, str], note: tuple[str, bool]
+) -> Raises[None, ValueError]:
+    """`header[index] = value`, or `(value, comment)` when `note` is `(comment, True)`, of the
+    card numbered `card`, as `AstroPy` sets a card by its index: its keyword kept, its value
+    set as `op_set` sets one, or a commentary card's text replaced. A bad value or comment
+    panics, as `new_image` says; a card that cannot be parsed raises `ValueError`."""
+    keyword = edit_keywords(records)[card].copy()
+    if card_commentary(keyword):
+        made = new_image(keyword, entry, "")
+        edit_remove_card(records, card)
+        edit_insert(records, card, made[0], False)
+        return
+    _sound_comment(note[0])
+    edit_set_card(records, card, entry, note[0], note[1])
+
+
+def op_comment(records: InOut[list[str]], card: int, comment: str) -> Raises[None, ValueError]:
+    """`header.comments[key] = comment` of the card numbered `card`: its comment set, its value
+    kept as written, as `AstroPy` sets a comment. A commentary card has no comment to set and
+    is left as it is. A comment that is not printable ASCII panics, as `new_image` says; a card
+    that cannot be parsed raises `ValueError`."""
+    _sound_comment(comment)
+    parts = edit_parts(records, edit_starts(records), card)
+    edit_set_card(records, card, (parts.kind.copy(), parts.value.copy(), ""), comment, True)
 
 
 def op_commentary(records: InOut[list[str]], keyword: str, text: str):
