@@ -121,11 +121,10 @@ fn bad_sky_apertures_raise_photutils_errors() -> io::Result<()> {
 /// what Photutils prints for the same system.
 #[test]
 fn the_reference_s_sky_aperture_example_runs() -> io::Result<()> {
-    let page = include_str!("../../../../docs/reference/photutils-aperture.md");
-    let section = page.split("## Sky apertures\n").nth(1).unwrap_or_default();
-    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let page = include_str!("../../../../docs/reference/photutils-sky-apertures.md");
+    let block = page.split("```python\n").nth(1).unwrap_or_default();
     let program = &block[..block.find("```").unwrap_or_default()];
-    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = page.split("```text\n").nth(1).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-sky-aperture-page", program, shown)
 }
