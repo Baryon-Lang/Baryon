@@ -1,0 +1,2472 @@
+"""Checks `q.to(unit, equivalencies=e)` and `q.to_value(...)` (roadmap 4.2.3.4, decision
+0094) against AstroPy 8.0.3: 872 values, single and in arrays, through every
+public equivalency of `astrobaryon.units`, to the bit where the maths library is glibc's, and
+AstroPy's message for 32 pairs of units no pair joins. Written by `record_public.py`; do
+not edit it by hand. Prints `done`, or each conversion that differs."""
+
+from astrobaryon import units as u
+from math import fabs, isnan
+
+SAME_LIBM: Final = 1
+"""1 where the system's maths library is glibc's, as where the values were recorded; the test
+sets it to 0 on other systems."""
+
+SLACK: Final = 1e-14
+"""How far a value may sit from AstroPy's under another maths library: this share of its size,
+the bound the chief designer approved for the platform's last-bit differences (2026-12-13)."""
+
+
+def same(got: f64, want: f64, what: str) -> int:
+    """0 when `got` is `want` to the bit, NaN matching NaN, or within `SLACK` under another
+    maths library; else prints both and gives 1."""
+    if got == want or (isnan(got) and isnan(want)):
+        return 0
+    if SAME_LIBM == 0 and fabs(got - want) <= SLACK * fabs(want):
+        return 0
+    print(what, got, want)
+    return 1
+
+
+def told(message: str, want: str) -> int:
+    """0 when `message` is AstroPy's `want`; else prints both and gives 1."""
+    if message == want:
+        return 0
+    print(message, "|", want)
+    return 1
+
+
+def group_0() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.spectral()`."""
+    e = u.spectral()
+    wrong = 0
+    q2 = 22.85528377225376 * u.nm
+    x2 = q2.to_value(u.nm, equivalencies=e)
+    wrong += same(x2, 22.85528377225376, '0.2')
+    n2 = Array([0.047159247451452294, 12.491984387278723, 0.06494704995222329])
+    m2 = n2 * u.nm
+    a2 = m2.to(u.nm, equivalencies=e)
+    wrong += same(a2.value[0], 0.047159247451452294, '0.2')
+    wrong += same(a2.value[1], 12.491984387278723, '0.2')
+    wrong += same(a2.value[2], 0.06494704995222329, '0.2')
+    q11 = 0.018016547640943622 * u.nm
+    x11 = q11.to_value(u.um, equivalencies=e)
+    wrong += same(x11, 1.8016547640943622e-05, '0.11')
+    n11 = Array([9.826494513387193, 17.42698370748564, 0.22232107032771467])
+    m11 = n11 * u.nm
+    a11 = m11.to(u.um, equivalencies=e)
+    wrong += same(a11.value[0], 0.009826494513387192, '0.11')
+    wrong += same(a11.value[1], 0.01742698370748564, '0.11')
+    wrong += same(a11.value[2], 0.00022232107032771467, '0.11')
+    q20 = 39.76283911771282 * u.nm
+    x20 = q20.to_value(u.AA, equivalencies=e)
+    wrong += same(x20, 397.62839117712815, '0.20')
+    n20 = Array([0.06092907649443437, 0.7224434493205295, 0.29151172762513633])
+    m20 = n20 * u.nm
+    a20 = m20.to(u.AA, equivalencies=e)
+    wrong += same(a20.value[0], 0.6092907649443435, '0.20')
+    wrong += same(a20.value[1], 7.224434493205294, '0.20')
+    wrong += same(a20.value[2], 2.9151172762513626, '0.20')
+    q29 = 0.211736139062238 * u.nm
+    x29 = q29.to_value(u.m, equivalencies=e)
+    wrong += same(x29, 2.11736139062238e-10, '0.29')
+    n29 = Array([1.031837946061219, 0.02428143183701887, 0.018607162521792505])
+    m29 = n29 * u.nm
+    a29 = m29.to(u.m, equivalencies=e)
+    wrong += same(a29.value[0], 1.031837946061219e-09, '0.29')
+    wrong += same(a29.value[1], 2.428143183701887e-11, '0.29')
+    wrong += same(a29.value[2], 1.8607162521792507e-11, '0.29')
+    q38 = 32.778181318760474 * u.nm
+    x38 = q38.to_value(u.Hz, equivalencies=e)
+    wrong += same(x38, 9146097981598962.0, '0.38')
+    n38 = Array([24.33409593142682, 0.0614120935180768, 0.7465450075231241])
+    m38 = n38 * u.nm
+    a38 = m38.to(u.Hz, equivalencies=e)
+    wrong += same(a38.value[0], 1.2319851900182008e+16, '0.38')
+    wrong += same(a38.value[1], 4.881651818493297e+18, '0.38')
+    wrong += same(a38.value[2], 4.015731871205554e+17, '0.38')
+    q47 = 1.3366224690209627 * u.nm
+    x47 = q47.to_value(u.GHz, equivalencies=e)
+    wrong += same(x47, 224291050.7254822, '0.47')
+    n47 = Array([0.10878296754234769, 16.66806359402973, 23.854529113184807])
+    m47 = n47 * u.nm
+    a47 = m47.to(u.GHz, equivalencies=e)
+    wrong += same(a47.value[0], 2755876813.9258103, '0.47')
+    wrong += same(a47.value[1], 17986039.96851689, '0.47')
+    wrong += same(a47.value[2], 12567527.808976935, '0.47')
+    q56 = 0.07695572520048012 * u.nm
+    x56 = q56.to_value(u.THz, equivalencies=e)
+    wrong += same(x56, 3895648.5332182874, '0.56')
+    n56 = Array([0.2522611703851142, 0.11378732603560074, 0.5345413213358088])
+    m56 = n56 * u.nm
+    a56 = m56.to(u.THz, equivalencies=e)
+    wrong += same(a56.value[0], 1188420.9430342459, '0.56')
+    wrong += same(a56.value[1], 2634673.5479679313, '0.56')
+    wrong += same(a56.value[2], 560840.567480965, '0.56')
+    q65 = 2.441479559872743 * u.nm
+    x65 = q65.to_value(u.eV, equivalencies=e)
+    wrong += same(x65, 507.8240279826986, '0.65')
+    n65 = Array([1.5813143012482869, 0.10397269109825341, 28.442508934740648])
+    m65 = n65 * u.nm
+    a65 = m65.to(u.eV, equivalencies=e)
+    wrong += same(a65.value[0], 784.0579088883679, '0.65')
+    wrong += same(a65.value[1], 11924.68879314051, '0.65')
+    wrong += same(a65.value[2], 43.59116093368322, '0.65')
+    q74 = 0.12106442458199615 * u.nm
+    x74 = q74.to_value(u.keV, equivalencies=e)
+    wrong += same(x74, 10.24117521404701, '0.74')
+    n74 = Array([0.010508331498589247, 0.015838262112064103, 0.09710015346159802])
+    m74 = n74 * u.nm
+    a74 = m74.to(u.keV, equivalencies=e)
+    wrong += same(a74.value[0], 117.98656946618522, '0.74')
+    wrong += same(a74.value[1], 78.28144120607823, '0.74')
+    wrong += same(a74.value[2], 12.768692325726812, '0.74')
+    q83 = 39.80398935108604 * u.nm
+    x83 = q83.to_value(u.J, equivalencies=e)
+    wrong += same(x83, 4.990569763316272e-18, '0.83')
+    n83 = Array([1.9117947308799355, 0.057898948590090454, 0.23913675677324794])
+    m83 = n83 * u.nm
+    a83 = m83.to(u.J, equivalencies=e)
+    wrong += same(a83.value[0], 1.0390476681744141e-16, '0.83')
+    wrong += same(a83.value[1], 3.430884162012077e-15, '0.83')
+    wrong += same(a83.value[2], 8.306735793997984e-16, '0.83')
+    q92 = 0.3139366073194932 * u.nm
+    x92 = q92.to_value(u.cm**-1, equivalencies=e)
+    wrong += same(x92, 31853564.5950426, '0.92')
+    n92 = Array([0.010221142995431977, 1.7141918511695253, 0.03707330669504834])
+    m92 = n92 * u.nm
+    a92 = m92.to(u.cm**-1, equivalencies=e)
+    wrong += same(a92.value[0], 978364161.8622485, '0.92')
+    wrong += same(a92.value[1], 5833652.746148218, '0.92')
+    wrong += same(a92.value[2], 269735852.86730415, '0.92')
+    q101 = 8.429500291808862 * u.um
+    x101 = q101.to_value(u.nm, equivalencies=e)
+    wrong += same(x101, 8429.500291808861, '0.101')
+    n101 = Array([0.11204271708449391, 0.09805183720369774, 0.73652772489157])
+    m101 = n101 * u.um
+    a101 = m101.to(u.nm, equivalencies=e)
+    wrong += same(a101.value[0], 112.0427170844939, '0.101')
+    wrong += same(a101.value[1], 98.05183720369773, '0.101')
+    wrong += same(a101.value[2], 736.52772489157, '0.101')
+    q110 = 5.3500669896095605 * u.um
+    x110 = q110.to_value(u.um, equivalencies=e)
+    wrong += same(x110, 5.3500669896095605, '0.110')
+    n110 = Array([26.934846136293785, 11.3267739431832, 59.53943840235812])
+    m110 = n110 * u.um
+    a110 = m110.to(u.um, equivalencies=e)
+    wrong += same(a110.value[0], 26.934846136293785, '0.110')
+    wrong += same(a110.value[1], 11.3267739431832, '0.110')
+    wrong += same(a110.value[2], 59.53943840235812, '0.110')
+    q119 = 42.02890300832269 * u.um
+    x119 = q119.to_value(u.AA, equivalencies=e)
+    wrong += same(x119, 420289.03008322685, '0.119')
+    n119 = Array([0.05753666509053859, 1.734502833814267, 0.02253299721672093])
+    m119 = n119 * u.um
+    a119 = m119.to(u.AA, equivalencies=e)
+    wrong += same(a119.value[0], 575.3666509053858, '0.119')
+    wrong += same(a119.value[1], 17345.028338142667, '0.119')
+    wrong += same(a119.value[2], 225.32997216720923, '0.119')
+    q128 = 43.97689556712819 * u.um
+    x128 = q128.to_value(u.m, equivalencies=e)
+    wrong += same(x128, 4.397689556712819e-05, '0.128')
+    n128 = Array([20.5555024604342, 3.487016988657058, 5.398354321728852])
+    m128 = n128 * u.um
+    a128 = m128.to(u.m, equivalencies=e)
+    wrong += same(a128.value[0], 2.05555024604342e-05, '0.128')
+    wrong += same(a128.value[1], 3.487016988657058e-06, '0.128')
+    wrong += same(a128.value[2], 5.398354321728852e-06, '0.128')
+    q137 = 13.096931118328495 * u.um
+    x137 = q137.to_value(u.Hz, equivalencies=e)
+    wrong += same(x137, 22890282867904.496, '0.137')
+    n137 = Array([0.04161296426404804, 55.75493186798086, 0.5126753983775548])
+    m137 = n137 * u.um
+    a137 = m137.to(u.Hz, equivalencies=e)
+    wrong += same(a137.value[0], 7204304314821640.0, '0.137')
+    wrong += same(a137.value[1], 5376967524771.847, '0.137')
+    wrong += same(a137.value[2], 584760764703635.6, '0.137')
+    q146 = 0.08768730480750553 * u.um
+    x146 = q146.to_value(u.GHz, equivalencies=e)
+    wrong += same(x146, 3418880.973227717, '0.146')
+    n146 = Array([0.022357905120009392, 0.5811149397473444, 0.10872296619202369])
+    m146 = n146 * u.um
+    a146 = m146.to(u.GHz, equivalencies=e)
+    wrong += same(a146.value[0], 13408790.152334007, '0.146')
+    wrong += same(a146.value[1], 515891.84427153604, '0.146')
+    wrong += same(a146.value[2], 2757397.7099789046, '0.146')
+    q155 = 37.07644068113124 * u.um
+    x155 = q155.to_value(u.THz, equivalencies=e)
+    wrong += same(x155, 8.085793902880459, '0.155')
+    n155 = Array([0.07977751591484791, 0.018378440605626472, 2.6336312409680365])
+    m155 = n155 * u.um
+    a155 = m155.to(u.THz, equivalencies=e)
+    wrong += same(a155.value[0], 3757.856515863308, '0.155')
+    wrong += same(a155.value[1], 16312.181453970581, '0.155')
+    wrong += same(a155.value[2], 113.83235941938709, '0.155')
+    q164 = 0.13970780051951773 * u.um
+    x164 = q164.to_value(u.eV, equivalencies=e)
+    wrong += same(x164, 8.874536566473195, '0.164')
+    n164 = Array([0.05732555571764481, 0.010530318322331764, 43.69531653681937])
+    m164 = n164 * u.um
+    a164 = m164.to(u.eV, equivalencies=e)
+    wrong += same(a164.value[0], 21.62808487088733, '0.164')
+    wrong += same(a164.value[1], 117.74021889752905, '0.164')
+    wrong += same(a164.value[2], 0.028374711126929672, '0.164')
+    q173 = 0.073752689855986 * u.um
+    x173 = q173.to_value(u.keV, equivalencies=e)
+    wrong += same(x173, 0.016810803602593936, '0.173')
+    n173 = Array([0.020756747836391587, 0.20394280635606618, 24.55667463175403])
+    m173 = n173 * u.um
+    a173 = m173.to(u.keV, equivalencies=e)
+    wrong += same(a173.value[0], 0.059731996269582296, '0.173')
+    wrong += same(a173.value[1], 0.006079361201725094, '0.173')
+    wrong += same(a173.value[2], 5.048900158202908e-05, '0.173')
+    q182 = 0.11110218447351938 * u.um
+    x182 = q182.to_value(u.J, equivalencies=e)
+    wrong += same(x182, 1.787944914460604e-18, '0.182')
+    n182 = Array([11.538504661190869, 0.05936477195708976, 2.7492588050526856])
+    m182 = n182 * u.um
+    a182 = m182.to(u.J, equivalencies=e)
+    wrong += same(a182.value[0], 1.7215799754627053e-20, '0.182')
+    wrong += same(a182.value[1], 3.346169439654848e-18, '0.182')
+    wrong += same(a182.value[2], 7.225386906093264e-20, '0.182')
+    q191 = 4.535060296714989 * u.um
+    x191 = q191.to_value(u.cm**-1, equivalencies=e)
+    wrong += same(x191, 2205.0423468996846, '0.191')
+    n191 = Array([3.108154356063682, 0.2617505675708168, 17.670528281730096])
+    m191 = n191 * u.um
+    a191 = m191.to(u.cm**-1, equivalencies=e)
+    wrong += same(a191.value[0], 3217.343430995006, '0.191')
+    wrong += same(a191.value[1], 38204.31066417647, '0.191')
+    wrong += same(a191.value[2], 565.9140372356153, '0.191')
+    q200 = 2.766869964354394 * u.AA
+    x200 = q200.to_value(u.nm, equivalencies=e)
+    wrong += same(x200, 0.2766869964354394, '0.200')
+    n200 = Array([0.029052000646347366, 4.538159306516983, 54.93983192391162])
+    m200 = n200 * u.AA
+    a200 = m200.to(u.nm, equivalencies=e)
+    wrong += same(a200.value[0], 0.002905200064634737, '0.200')
+    wrong += same(a200.value[1], 0.4538159306516983, '0.200')
+    wrong += same(a200.value[2], 5.493983192391163, '0.200')
+    q209 = 0.010500632801574022 * u.AA
+    x209 = q209.to_value(u.um, equivalencies=e)
+    wrong += same(x209, 1.0500632801574023e-06, '0.209')
+    n209 = Array([0.5770940582637935, 4.138907149674265, 37.71450046776003])
+    m209 = n209 * u.AA
+    a209 = m209.to(u.um, equivalencies=e)
+    wrong += same(a209.value[0], 5.770940582637936e-05, '0.209')
+    wrong += same(a209.value[1], 0.00041389071496742655, '0.209')
+    wrong += same(a209.value[2], 0.003771450046776004, '0.209')
+    q218 = 55.90799842859929 * u.AA
+    x218 = q218.to_value(u.AA, equivalencies=e)
+    wrong += same(x218, 55.90799842859929, '0.218')
+    n218 = Array([0.14040703193402143, 0.040693446970249326, 15.216189694092668])
+    m218 = n218 * u.AA
+    a218 = m218.to(u.AA, equivalencies=e)
+    wrong += same(a218.value[0], 0.14040703193402143, '0.218')
+    wrong += same(a218.value[1], 0.040693446970249326, '0.218')
+    wrong += same(a218.value[2], 15.216189694092668, '0.218')
+    q227 = 17.175250426081888 * u.AA
+    x227 = q227.to_value(u.m, equivalencies=e)
+    wrong += same(x227, 1.7175250426081892e-09, '0.227')
+    n227 = Array([0.011991401763392933, 1.707951580725043, 0.12849425144519025])
+    m227 = n227 * u.AA
+    a227 = m227.to(u.m, equivalencies=e)
+    wrong += same(a227.value[0], 1.1991401763392934e-12, '0.227')
+    wrong += same(a227.value[1], 1.7079515807250432e-10, '0.227')
+    wrong += same(a227.value[2], 1.2849425144519027e-11, '0.227')
+    q236 = 0.04746456197509878 * u.AA
+    x236 = q236.to_value(u.Hz, equivalencies=e)
+    wrong += same(x236, 6.316132405420266e+19, '0.236')
+    n236 = Array([0.0177304683390708, 16.775249488603983, 19.122327306291997])
+    m236 = n236 * u.AA
+    a236 = m236.to(u.Hz, equivalencies=e)
+    wrong += same(a236.value[0], 1.690832144232639e+20, '0.236')
+    wrong += same(a236.value[1], 1.7871117696560013e+17, '0.236')
+    wrong += same(a236.value[2], 1.5677613566490752e+17, '0.236')
+    q245 = 26.62711494373308 * u.AA
+    x245 = q245.to_value(u.GHz, equivalencies=e)
+    wrong += same(x245, 112589162.82650393, '0.245')
+    n245 = Array([0.6624523350077535, 0.15270768995148784, 0.05692012845988681])
+    m245 = n245 * u.AA
+    a245 = m245.to(u.GHz, equivalencies=e)
+    wrong += same(a245.value[0], 4525494773.8465, '0.245')
+    wrong += same(a245.value[1], 19631785281.752216, '0.245')
+    wrong += same(a245.value[2], 52668970733.48525, '0.245')
+    q254 = 0.012077281214763936 * u.AA
+    x254 = q254.to_value(u.THz, equivalencies=e)
+    wrong += same(x254, 248228432.10234854, '0.254')
+    n254 = Array([0.40403237655470775, 0.6154113564255007, 0.06249723725775916])
+    m254 = n254 * u.AA
+    a254 = m254.to(u.THz, equivalencies=e)
+    wrong += same(a254.value[0], 7420010.756474777, '0.254')
+    wrong += same(a254.value[1], 4871415.759067027, '0.254')
+    wrong += same(a254.value[2], 47968913.691905655, '0.254')
+    q263 = 0.03479934737029255 * u.AA
+    x263 = q263.to_value(u.eV, equivalencies=e)
+    wrong += same(x263, 356283.1139156445, '0.263')
+    n263 = Array([37.10555739437851, 0.7762159860529544, 9.993219712769307])
+    m263 = n263 * u.AA
+    a263 = m263.to(u.eV, equivalencies=e)
+    wrong += same(a263.value[0], 334.13916173102376, '0.263')
+    wrong += same(a263.value[1], 15972.899381222212, '0.263')
+    wrong += same(a263.value[2], 1240.6832031799881, '0.263')
+    q272 = 2.2767697476202757 * u.AA
+    x272 = q272.to_value(u.keV, equivalencies=e)
+    wrong += same(x272, 5.445618669291919, '0.272')
+    n272 = Array([0.81316476195292, 0.023466737729503015, 4.2919377874847715])
+    m272 = n272 * u.AA
+    a272 = m272.to(u.keV, equivalencies=e)
+    wrong += same(a272.value[0], 15.247118940008692, '0.272')
+    wrong += same(a272.value[1], 528.3401547430428, '0.272')
+    wrong += same(a272.value[2], 2.8887697019918694, '0.272')
+    q281 = 0.035818428854723944 * u.AA
+    x281 = q281.to_value(u.J, equivalencies=e)
+    wrong += same(x281, 5.5458765799185636e-14, '0.281')
+    n281 = Array([1.456931815731121, 9.883940785229996, 3.4607831318115436])
+    m281 = n281 * u.AA
+    a281 = m281.to(u.J, equivalencies=e)
+    wrong += same(a281.value[0], 1.3634446277447002e-15, '0.281')
+    wrong += same(a281.value[1], 2.0097711027542387e-16, '0.281')
+    wrong += same(a281.value[2], 5.739873842106728e-16, '0.281')
+    q290 = 1.5766813744789632 * u.AA
+    x290 = q290.to_value(u.cm**-1, equivalencies=e)
+    wrong += same(x290, 63424355.496713094, '0.290')
+    n290 = Array([2.823736891805461, 0.29771842373086926, 1.9553481800704393])
+    m290 = n290 * u.AA
+    a290 = m290.to(u.cm**-1, equivalencies=e)
+    wrong += same(a290.value[0], 35414064.352171734, '0.290')
+    wrong += same(a290.value[1], 335887845.7935063, '0.290')
+    wrong += same(a290.value[2], 51141786.93044714, '0.290')
+    q299 = 58.27742372561048 * u.m
+    x299 = q299.to_value(u.nm, equivalencies=e)
+    wrong += same(x299, 58277423725.61047, '0.299')
+    n299 = Array([0.12966429936079174, 0.4601600210053527, 0.635877173987453])
+    m299 = n299 * u.m
+    a299 = m299.to(u.nm, equivalencies=e)
+    wrong += same(a299.value[0], 129664299.36079173, '0.299')
+    wrong += same(a299.value[1], 460160021.0053526, '0.299')
+    wrong += same(a299.value[2], 635877173.987453, '0.299')
+    q308 = 2.512021815595237 * u.m
+    x308 = q308.to_value(u.um, equivalencies=e)
+    wrong += same(x308, 2512021.815595237, '0.308')
+    n308 = Array([0.09742169826446521, 1.1806102620860468, 0.034313226139146925])
+    m308 = n308 * u.m
+    a308 = m308.to(u.um, equivalencies=e)
+    wrong += same(a308.value[0], 97421.69826446522, '0.308')
+    wrong += same(a308.value[1], 1180610.2620860469, '0.308')
+    wrong += same(a308.value[2], 34313.22613914692, '0.308')
+    q317 = 0.8827352998764689 * u.m
+    x317 = q317.to_value(u.AA, equivalencies=e)
+    wrong += same(x317, 8827352998.764688, '0.317')
+    n317 = Array([0.017185336350863775, 37.146811765961615, 0.017398950914897002])
+    m317 = n317 * u.m
+    a317 = m317.to(u.AA, equivalencies=e)
+    wrong += same(a317.value[0], 171853363.50863773, '0.317')
+    wrong += same(a317.value[1], 371468117659.6161, '0.317')
+    wrong += same(a317.value[2], 173989509.14896998, '0.317')
+    q326 = 0.015368025396771297 * u.m
+    x326 = q326.to_value(u.m, equivalencies=e)
+    wrong += same(x326, 0.015368025396771297, '0.326')
+    n326 = Array([3.569348156362782, 0.023400776712077576, 0.24629994962806268])
+    m326 = n326 * u.m
+    a326 = m326.to(u.m, equivalencies=e)
+    wrong += same(a326.value[0], 3.569348156362782, '0.326')
+    wrong += same(a326.value[1], 0.023400776712077576, '0.326')
+    wrong += same(a326.value[2], 0.24629994962806268, '0.326')
+    q335 = 47.82049514411019 * u.m
+    x335 = q335.to_value(u.Hz, equivalencies=e)
+    wrong += same(x335, 6269120.741986377, '0.335')
+    n335 = Array([10.871673987101197, 1.353057968863865, 24.48107968689494])
+    m335 = n335 * u.m
+    a335 = m335.to(u.Hz, equivalencies=e)
+    wrong += same(a335.value[0], 27575556.290198885, '0.335')
+    wrong += same(a335.value[1], 221566603.13063273, '0.335')
+    wrong += same(a335.value[2], 12245883.83495533, '0.335')
+    q344 = 0.01993884080822245 * u.m
+    x344 = q344.to_value(u.GHz, equivalencies=e)
+    wrong += same(x344, 15.035601160744037, '0.344')
+    n344 = Array([91.89811158805963, 2.2521026658022296, 9.11038937196826])
+    m344 = n344 * u.m
+    a344 = m344.to(u.GHz, equivalencies=e)
+    wrong += same(a344.value[0], 0.0032622265334879006, '0.344')
+    wrong += same(a344.value[1], 0.13311669248133937, '0.344')
+    wrong += same(a344.value[2], 0.03290665697806845, '0.344')
+    q353 = 0.2318380482458458 * u.m
+    x353 = q353.to_value(u.THz, equivalencies=e)
+    wrong += same(x353, 0.0012931115503616298, '0.353')
+    n353 = Array([0.22385701459057242, 2.27935800769734, 0.025834586490666705])
+    m353 = n353 * u.m
+    a353 = m353.to(u.THz, equivalencies=e)
+    wrong += same(a353.value[0], 0.0013392140449487865, '0.353')
+    wrong += same(a353.value[1], 0.0001315249543896166, '0.353')
+    wrong += same(a353.value[2], 0.01160430642496664, '0.353')
+    q362 = 0.783326880269542 * u.m
+    x362 = q362.to_value(u.eV, equivalencies=e)
+    wrong += same(x362, 1.5827900402260858e-06, '0.362')
+    n362 = Array([4.5751503281041375, 19.5727670487449, 2.416251608476852])
+    m362 = n362 * u.m
+    a362 = m362.to(u.eV, equivalencies=e)
+    wrong += same(a362.value[0], 2.7099480791175917e-07, '0.362')
+    wrong += same(a362.value[1], 6.334525829915844e-08, '0.362')
+    wrong += same(a362.value[2], 5.131261909903372e-07, '0.362')
+    q371 = 0.10048855715032098 * u.m
+    x371 = q371.to_value(u.keV, equivalencies=e)
+    wrong += same(x371, 1.2338140973377906e-08, '0.371')
+    n371 = Array([91.97834706678775, 0.7338563040401032, 0.28468212758429945])
+    m371 = n371 * u.m
+    a371 = m371.to(u.keV, equivalencies=e)
+    wrong += same(a371.value[0], 1.3479715866515004e-11, '0.371')
+    wrong += same(a371.value[1], 1.689488769812692e-09, '0.371')
+    wrong += same(a371.value[2], 4.355180266681347e-09, '0.371')
+    q380 = 0.5314238912344792 * u.m
+    x380 = q380.to_value(u.J, equivalencies=e)
+    wrong += same(x380, 3.7379686723050485e-25, '0.380')
+    n380 = Array([2.0505450219219594, 35.20949743636817, 2.9325966023257366])
+    m380 = n380 * u.m
+    a380 = m380.to(u.J, equivalencies=e)
+    wrong += same(a380.value[0], 9.687404255513731e-26, '0.380')
+    wrong += same(a380.value[1], 5.641789862916683e-27, '0.380')
+    wrong += same(a380.value[2], 6.773675777887589e-26, '0.380')
+    q389 = 0.02052644745699739 * u.m
+    x389 = q389.to_value(u.cm**-1, equivalencies=e)
+    wrong += same(x389, 0.4871763621517973, '0.389')
+    n389 = Array([0.3162430814597155, 0.13897380928667596, 0.017017409331909292])
+    m389 = n389 * u.m
+    a389 = m389.to(u.cm**-1, equivalencies=e)
+    wrong += same(a389.value[0], 0.03162124513156771, '0.389')
+    wrong += same(a389.value[1], 0.07195600416602198, '0.389')
+    wrong += same(a389.value[2], 0.5876335113623335, '0.389')
+    q398 = 0.03794261717274877 * u.Hz
+    x398 = q398.to_value(u.nm, equivalencies=e)
+    wrong += same(x398, 7.901206620383519e+18, '0.398')
+    n398 = Array([0.0513453481826782, 0.010693843421755672, 0.03006645897134758])
+    m398 = n398 * u.Hz
+    a398 = m398.to(u.nm, equivalencies=e)
+    wrong += same(a398.value[0], 5.838746227474947e+18, '0.398')
+    wrong += same(a398.value[1], 2.803411703130971e+19, '0.398')
+    wrong += same(a398.value[2], 9.970993201616892e+18, '0.398')
+    q407 = 42.2317384669766 * u.Hz
+    x407 = q407.to_value(u.um, equivalencies=e)
+    wrong += same(x407, 7098747740030.28, '0.407')
+    n407 = Array([42.690707268994146, 17.38731435142666, 0.15221749120542918])
+    m407 = n407 * u.Hz
+    a407 = m407.to(u.um, equivalencies=e)
+    wrong += same(a407.value[0], 7022428935435.708, '0.407')
+    wrong += same(a407.value[1], 17242022082346.578, '0.407')
+    wrong += same(a407.value[2], 1969500716546478.0, '0.407')
+    q416 = 1.0941158867263256 * u.Hz
+    x416 = q416.to_value(u.AA, equivalencies=e)
+    wrong += same(x416, 2.7400430030954107e+18, '0.416')
+    n416 = Array([12.688334422714073, 1.4418993788500807, 25.529645065191893])
+    m416 = n416 * u.Hz
+    a416 = m416.to(u.AA, equivalencies=e)
+    wrong += same(a416.value[0], 2.3627408295869414e+17, '0.416')
+    wrong += same(a416.value[1], 2.0791496438474463e+18, '0.416')
+    wrong += same(a416.value[2], 1.1742915235776176e+17, '0.416')
+    q425 = 0.021038900354646933 * u.Hz
+    x425 = q425.to_value(u.m, equivalencies=e)
+    wrong += same(x425, 14249435709.399319, '0.425')
+    n425 = Array([1.3499584631449548, 1.4048545627567934, 20.70773410598724])
+    m425 = n425 * u.Hz
+    a425 = m425.to(u.m, equivalencies=e)
+    wrong += same(a425.value[0], 222075320.22991517, '0.425')
+    wrong += same(a425.value[1], 213397504.58702797, '0.425')
+    wrong += same(a425.value[2], 14477318.303663211, '0.425')
+    q434 = 69.53160811910772 * u.Hz
+    x434 = q434.to_value(u.Hz, equivalencies=e)
+    wrong += same(x434, 69.53160811910772, '0.434')
+    n434 = Array([0.32961748275779484, 0.3563493663315653, 0.09778324491672369])
+    m434 = n434 * u.Hz
+    a434 = m434.to(u.Hz, equivalencies=e)
+    wrong += same(a434.value[0], 0.32961748275779484, '0.434')
+    wrong += same(a434.value[1], 0.3563493663315653, '0.434')
+    wrong += same(a434.value[2], 0.09778324491672369, '0.434')
+    q443 = 29.619477134854712 * u.Hz
+    x443 = q443.to_value(u.GHz, equivalencies=e)
+    wrong += same(x443, 2.9619477134854715e-08, '0.443')
+    n443 = Array([0.5992721777468886, 4.02910174189239, 0.17882159664400527])
+    m443 = n443 * u.Hz
+    a443 = m443.to(u.GHz, equivalencies=e)
+    wrong += same(a443.value[0], 5.992721777468886e-10, '0.443')
+    wrong += same(a443.value[1], 4.02910174189239e-09, '0.443')
+    wrong += same(a443.value[2], 1.7882159664400527e-10, '0.443')
+    q452 = 0.044107745662751136 * u.Hz
+    x452 = q452.to_value(u.THz, equivalencies=e)
+    wrong += same(x452, 4.4107745662751136e-14, '0.452')
+    n452 = Array([0.03699013977517461, 0.04931982586711876, 14.521343345834762])
+    m452 = n452 * u.Hz
+    a452 = m452.to(u.THz, equivalencies=e)
+    wrong += same(a452.value[0], 3.699013977517461e-14, '0.452')
+    wrong += same(a452.value[1], 4.9319825867118764e-14, '0.452')
+    wrong += same(a452.value[2], 1.4521343345834761e-11, '0.452')
+    q461 = 15.364818296068355 * u.Hz
+    x461 = q461.to_value(u.eV, equivalencies=e)
+    wrong += same(x461, 6.354378269615459e-14, '0.461')
+    n461 = Array([0.011296808674728357, 6.684598740736821, 28.088071314738453])
+    m461 = n461 * u.Hz
+    a461 = m461.to(u.eV, equivalencies=e)
+    wrong += same(a461.value[0], 4.671984671440329e-17, '0.461')
+    wrong += same(a461.value[1], 2.7645279078963174e-14, '0.461')
+    wrong += same(a461.value[2], 1.1616292920525747e-13, '0.461')
+    q470 = 75.61020830075968 * u.Hz
+    x470 = q470.to_value(u.keV, equivalencies=e)
+    wrong += same(x470, 3.12698696027136e-16, '0.470')
+    n470 = Array([0.412405780750108, 0.20056939724745904, 2.8387548639794895])
+    m470 = n470 * u.Hz
+    a470 = m470.to(u.keV, equivalencies=e)
+    wrong += same(a470.value[0], 1.705573265472885e-18, '0.470')
+    wrong += same(a470.value[1], 8.294883771878054e-19, '0.470')
+    wrong += same(a470.value[2], 1.1740146790445457e-17, '0.470')
+    q479 = 49.535519931806434 * u.Hz
+    x479 = q479.to_value(u.J, equivalencies=e)
+    wrong += same(x479, 3.2822582998487263e-32, '0.479')
+    n479 = Array([0.028382018917065408, 0.01989298326692326, 33.0448231165989])
+    m479 = n479 * u.Hz
+    a479 = m479.to(u.J, equivalencies=e)
+    wrong += same(a479.value[0], 1.8806124834310242e-35, '0.479')
+    wrong += same(a479.value[1], 1.318123026194097e-35, '0.479')
+    wrong += same(a479.value[2], 2.1895731606492592e-32, '0.479')
+    q488 = 0.019337982516420382 * u.Hz
+    x488 = q488.to_value(u.cm**-1, equivalencies=e)
+    wrong += same(x488, 6.450456641047448e-13, '0.488')
+    n488 = Array([0.015797804768355288, 0.035663017988373964, 0.09289695932744983])
+    m488 = n488 * u.Hz
+    a488 = m488.to(u.cm**-1, equivalencies=e)
+    wrong += same(a488.value[0], 5.269580453673483e-13, '0.488')
+    wrong += same(a488.value[1], 1.1895902327327383e-12, '0.488')
+    wrong += same(a488.value[2], 3.0987090184720337e-12, '0.488')
+    q497 = 6.4376820041478595 * u.GHz
+    x497 = q497.to_value(u.nm, equivalencies=e)
+    wrong += same(x497, 46568385.6094229, '0.497')
+    n497 = Array([17.87913571942854, 0.97589349291298, 0.04011021864996692])
+    m497 = n497 * u.GHz
+    a497 = m497.to(u.nm, equivalencies=e)
+    wrong += same(a497.value[0], 16767726.51119973, '0.497')
+    wrong += same(a497.value[1], 307197927.0044506, '0.497')
+    wrong += same(a497.value[2], 7474216498.698825, '0.497')
+    q506 = 0.044656888337582246 * u.GHz
+    x506 = q506.to_value(u.um, equivalencies=e)
+    wrong += same(x506, 6713241.09583563, '0.506')
+    n506 = Array([74.08819828310696, 30.13233252028651, 17.574825918236826])
+    m506 = n506 * u.GHz
+    a506 = m506.to(u.um, equivalencies=e)
+    wrong += same(a506.value[0], 4046.4266232312525, '0.506')
+    wrong += same(a506.value[1], 9949.195197489791, '0.506')
+    wrong += same(a506.value[2], 17058.061308528533, '0.506')
+    q515 = 0.043374846089637153 * u.GHz
+    x515 = q515.to_value(u.AA, equivalencies=e)
+    wrong += same(x515, 69116662081.16516, '0.515')
+    n515 = Array([0.2250022879092268, 0.5897923730912371, 29.45405914215267])
+    m515 = n515 * u.GHz
+    a515 = m515.to(u.AA, equivalencies=e)
+    wrong += same(a515.value[0], 13323973759.811098, '0.515')
+    wrong += same(a515.value[1], 5083016866.235806, '0.515')
+    wrong += same(a515.value[2], 101783070.56189656, '0.515')
+    q524 = 0.14813468483874653 * u.GHz
+    x524 = q524.to_value(u.m, equivalencies=e)
+    wrong += same(x524, 2.0237830075133454, '0.524')
+    n524 = Array([1.4012651404210035, 0.02041532122187878, 5.654255064679926])
+    m524 = n524 * u.GHz
+    a524 = m524.to(u.m, equivalencies=e)
+    wrong += same(a524.value[0], 0.21394413473379406, '0.524')
+    wrong += same(a524.value[1], 14.684679939236869, '0.524')
+    wrong += same(a524.value[2], 0.053020681693808684, '0.524')
+    q533 = 0.13579489151543225 * u.GHz
+    x533 = q533.to_value(u.Hz, equivalencies=e)
+    wrong += same(x533, 135794891.51543224, '0.533')
+    n533 = Array([0.07012523257160781, 0.8193094623047721, 69.68332574544287])
+    m533 = n533 * u.GHz
+    a533 = m533.to(u.Hz, equivalencies=e)
+    wrong += same(a533.value[0], 70125232.57160781, '0.533')
+    wrong += same(a533.value[1], 819309462.3047721, '0.533')
+    wrong += same(a533.value[2], 69683325745.44287, '0.533')
+    q542 = 0.010743912764571553 * u.GHz
+    x542 = q542.to_value(u.GHz, equivalencies=e)
+    wrong += same(x542, 0.010743912764571553, '0.542')
+    n542 = Array([0.05074232607957642, 20.596089019412148, 13.913082625703296])
+    m542 = n542 * u.GHz
+    a542 = m542.to(u.GHz, equivalencies=e)
+    wrong += same(a542.value[0], 0.05074232607957642, '0.542')
+    wrong += same(a542.value[1], 20.596089019412148, '0.542')
+    wrong += same(a542.value[2], 13.913082625703296, '0.542')
+    q551 = 5.69536627404649 * u.GHz
+    x551 = q551.to_value(u.THz, equivalencies=e)
+    wrong += same(x551, 0.005695366274046491, '0.551')
+    n551 = Array([2.764144733341204, 29.420587691967132, 0.010620430839214347])
+    m551 = n551 * u.GHz
+    a551 = m551.to(u.THz, equivalencies=e)
+    wrong += same(a551.value[0], 0.0027641447333412042, '0.551')
+    wrong += same(a551.value[1], 0.02942058769196713, '0.551')
+    wrong += same(a551.value[2], 1.0620430839214348e-05, '0.551')
+    q560 = 19.64866551537699 * u.GHz
+    x560 = q560.to_value(u.eV, equivalencies=e)
+    wrong += same(x560, 8.12603512596064e-05, '0.560')
+    n560 = Array([2.3921767626452906, 0.45658313231648084, 39.750743361592676])
+    m560 = n560 * u.GHz
+    a560 = m560.to(u.eV, equivalencies=e)
+    wrong += same(a560.value[0], 9.89324816260402e-06, '0.560')
+    wrong += same(a560.value[1], 1.8882761112815817e-06, '0.560')
+    wrong += same(a560.value[2], 0.00016439586524924935, '0.560')
+    q569 = 78.72466923777839 * u.GHz
+    x569 = q569.to_value(u.keV, equivalencies=e)
+    wrong += same(x569, 3.2557907151769547e-07, '0.569')
+    n569 = Array([4.284409865027471, 2.602630035716832, 4.599254732349857])
+    m569 = n569 * u.GHz
+    a569 = m569.to(u.keV, equivalencies=e)
+    wrong += same(a569.value[0], 1.7718895479176022e-08, '0.569')
+    wrong += same(a569.value[1], 1.0763612965757891e-08, '0.569')
+    wrong += same(a569.value[2], 1.902098922650349e-08, '0.569')
+    q578 = 7.8467542255811695 * u.GHz
+    x578 = q578.to_value(u.J, equivalencies=e)
+    wrong += same(x578, 5.199314394850975e-24, '0.578')
+    n578 = Array([2.277392845855062, 0.4675615778914999, 6.3722226880077155])
+    m578 = n578 * u.GHz
+    a578 = m578.to(u.J, equivalencies=e)
+    wrong += same(a578.value[0], 1.5090164755743775e-24, '0.578')
+    wrong += same(a578.value[1], 3.0980958145537672e-25, '0.578')
+    wrong += same(a578.value[2], 4.2222794542160684e-24, '0.578')
+    q587 = 0.010384143360146706 * u.GHz
+    x587 = q587.to_value(u.cm**-1, equivalencies=e)
+    wrong += same(x587, 0.00034637773843352346, '0.587')
+    n587 = Array([0.2164998802500082, 0.03315358855005775, 21.84081740528957])
+    m587 = n587 * u.GHz
+    a587 = m587.to(u.cm**-1, equivalencies=e)
+    wrong += same(a587.value[0], 0.007221658666610224, '0.587')
+    wrong += same(a587.value[1], 0.0011058846767271827, '0.587')
+    wrong += same(a587.value[2], 0.7285312496183467, '0.587')
+    q596 = 56.729442296514705 * u.THz
+    x596 = q596.to_value(u.nm, equivalencies=e)
+    wrong += same(x596, 5284.600832721712, '0.596')
+    n596 = Array([2.2086261829183718, 0.06599350396309146, 0.04910661223857493])
+    m596 = n596 * u.THz
+    a596 = m596.to(u.nm, equivalencies=e)
+    wrong += same(a596.value[0], 135737.0750734598, '0.596')
+    wrong += same(a596.value[1], 4542757.089662438, '0.596')
+    wrong += same(a596.value[2], 6104930.565022823, '0.596')
+    q605 = 0.03327988410326089 * u.THz
+    x605 = q605.to_value(u.um, equivalencies=e)
+    wrong += same(x605, 9008.218209829198, '0.605')
+    n605 = Array([58.70774450604287, 0.014026418633610037, 44.394042439764235])
+    m605 = n605 * u.THz
+    a605 = m605.to(u.um, equivalencies=e)
+    wrong += same(a605.value[0], 5.106523177178812, '0.605')
+    wrong += same(a605.value[1], 21373.41439971275, '0.605')
+    wrong += same(a605.value[2], 6.752988498552964, '0.605')
+    q614 = 6.02323117980992 * u.THz
+    x614 = q614.to_value(u.AA, equivalencies=e)
+    wrong += same(x614, 497726.9658931815, '0.614')
+    n614 = Array([0.10512310935620922, 0.164304885497447, 0.717773832483959])
+    m614 = n614 * u.THz
+    a614 = m614.to(u.AA, equivalencies=e)
+    wrong += same(a614.value[0], 28518225.900658477, '0.614')
+    wrong += same(a614.value[1], 18246107.35659824, '0.614')
+    wrong += same(a614.value[2], 4176698.0688405046, '0.614')
+    q623 = 1.0310168533495905 * u.THz
+    x623 = q623.to_value(u.m, equivalencies=e)
+    wrong += same(x623, 0.00029077357661616066, '0.623')
+    n623 = Array([12.80079627794191, 3.6037374508597146, 2.0029298783258036])
+    m623 = n623 * u.THz
+    a623 = m623.to(u.m, equivalencies=e)
+    wrong += same(a623.value[0], 2.3419828852100138e-05, '0.623')
+    wrong += same(a623.value[1], 8.318931722633704e-05, '0.623')
+    wrong += same(a623.value[2], 0.00014967696135752322, '0.623')
+    q632 = 22.205216378100697 * u.THz
+    x632 = q632.to_value(u.Hz, equivalencies=e)
+    wrong += same(x632, 22205216378100.7, '0.632')
+    n632 = Array([0.7261767882058021, 0.020117843535768173, 2.0664334642961317])
+    m632 = n632 * u.THz
+    a632 = m632.to(u.Hz, equivalencies=e)
+    wrong += same(a632.value[0], 726176788205.8021, '0.632')
+    wrong += same(a632.value[1], 20117843535.768173, '0.632')
+    wrong += same(a632.value[2], 2066433464296.1318, '0.632')
+    q641 = 5.445958149315278 * u.THz
+    x641 = q641.to_value(u.GHz, equivalencies=e)
+    wrong += same(x641, 5445.958149315278, '0.641')
+    n641 = Array([0.07520594695599803, 0.018233267543596637, 0.022344258088040938])
+    m641 = n641 * u.THz
+    a641 = m641.to(u.GHz, equivalencies=e)
+    wrong += same(a641.value[0], 75.20594695599803, '0.641')
+    wrong += same(a641.value[1], 18.233267543596636, '0.641')
+    wrong += same(a641.value[2], 22.344258088040938, '0.641')
+    q650 = 3.361081439771312 * u.THz
+    x650 = q650.to_value(u.THz, equivalencies=e)
+    wrong += same(x650, 3.361081439771312, '0.650')
+    n650 = Array([9.15000460856327, 0.10975223817345334, 16.3853961113049])
+    m650 = n650 * u.THz
+    a650 = m650.to(u.THz, equivalencies=e)
+    wrong += same(a650.value[0], 9.15000460856327, '0.650')
+    wrong += same(a650.value[1], 0.10975223817345334, '0.650')
+    wrong += same(a650.value[2], 16.3853961113049, '0.650')
+    q659 = 0.43508139140289925 * u.THz
+    x659 = q659.to_value(u.eV, equivalencies=e)
+    wrong += same(x659, 0.0017993520559576564, '0.659')
+    n659 = Array([4.8238123404048405, 47.5158097203714, 17.525401189788283])
+    m659 = n659 * u.THz
+    a659 = m659.to(u.eV, equivalencies=e)
+    wrong += same(a659.value[0], 0.019949684872234977, '0.659')
+    wrong += same(a659.value[1], 0.19650959935372067, '0.659')
+    wrong += same(a659.value[2], 0.07247923557623837, '0.659')
+    q668 = 0.16270805742611583 * u.THz
+    x668 = q668.to_value(u.keV, equivalencies=e)
+    wrong += same(x668, 6.729064571264195e-07, '0.668')
+    n668 = Array([0.6292219414616348, 1.108755500917662, 1.5039905621794534])
+    m668 = n668 * u.THz
+    a668 = m668.to(u.keV, equivalencies=e)
+    wrong += same(a668.value[0], 2.602252857498598e-06, '0.668')
+    wrong += same(a668.value[1], 4.585444308931806e-06, '0.668')
+    wrong += same(a668.value[2], 6.220005184483919e-06, '0.668')
+    q677 = 33.58409232248658 * u.THz
+    x677 = q677.to_value(u.J, equivalencies=e)
+    wrong += same(x677, 2.2253055165287252e-20, '0.677')
+    n677 = Array([63.193128402785135, 2.1617971498419517, 0.22828800187294584])
+    m677 = n677 * u.THz
+    a677 = m677.to(u.J, equivalencies=e)
+    wrong += same(a677.value[0], 4.187221017948117e-20, '0.677')
+    wrong += same(a677.value[1], 1.4324219564922833e-21, '0.677')
+    wrong += same(a677.value[2], 1.5126523148134706e-22, '0.677')
+    q686 = 85.92108313981834 * u.THz
+    x686 = q686.to_value(u.cm**-1, equivalencies=e)
+    wrong += same(x686, 2866.0188355978703, '0.686')
+    n686 = Array([1.0282384049024589, 0.11085517580823968, 5.000360938303515])
+    m686 = n686 * u.THz
+    a686 = m686.to(u.cm**-1, equivalencies=e)
+    wrong += same(a686.value[0], 34.29834131792798, '0.686')
+    wrong += same(a686.value[1], 3.6977306416507543, '0.686')
+    wrong += same(a686.value[2], 166.79408720493947, '0.686')
+    q695 = 0.052739436810000144 * u.eV
+    x695 = q695.to_value(u.nm, equivalencies=e)
+    wrong += same(x695, 23508.82108958947, '0.695')
+    n695 = Array([51.823844620662896, 0.013211769006434212, 0.08152447335611833])
+    m695 = n695 * u.eV
+    a695 = m695.to(u.nm, equivalencies=e)
+    wrong += same(a695.value[0], 23.924160652443376, '0.695')
+    wrong += same(a695.value[1], 93843.75277286425, '0.695')
+    wrong += same(a695.value[2], 15208.218260007361, '0.695')
+    q704 = 0.4013164544701818 * u.eV
+    x704 = q704.to_value(u.um, equivalencies=e)
+    wrong += same(x704, 3.0894372022917493, '0.704')
+    n704 = Array([0.017444130598948365, 27.436978622008624, 57.14357034826212])
+    m704 = n704 * u.eV
+    a704 = m704.to(u.um, equivalencies=e)
+    wrong += same(a704.value[0], 71.07502304567403, '0.704')
+    wrong += same(a704.value[1], 0.045188721448266946, '0.704')
+    wrong += same(a704.value[2], 0.02169696392395106, '0.704')
+    q713 = 0.054375781653367435 * u.eV
+    x713 = q713.to_value(u.AA, equivalencies=e)
+    wrong += same(x713, 228013.6389092662, '0.713')
+    n713 = Array([1.4634158932002088, 0.2065519703342062, 5.9835903089741835])
+    m713 = n713 * u.eV
+    a713 = m713.to(u.AA, equivalencies=e)
+    wrong += same(a713.value[0], 8472.246270475489, '0.713')
+    wrong += same(a713.value[1], 60025.66726068541, '0.713')
+    wrong += same(a713.value[2], 2072.0703128228693, '0.713')
+    q722 = 96.64927238897715 * u.eV
+    x722 = q722.to_value(u.m, equivalencies=e)
+    wrong += same(x722, 1.2828259889449582e-08, '0.722')
+    n722 = Array([0.30979986117694325, 0.02540449534377824, 0.14460323065054304])
+    m722 = n722 * u.eV
+    a722 = m722.to(u.m, equivalencies=e)
+    wrong += same(a722.value[0], 4.002074047489204e-06, '0.722')
+    wrong += same(a722.value[1], 4.8804039110174635e-05, '0.722')
+    wrong += same(a722.value[2], 8.574096019530022e-06, '0.722')
+    q731 = 10.3531670630142 * u.eV
+    x731 = q731.to_value(u.Hz, equivalencies=e)
+    wrong += same(x731, 2503384657987624.0, '0.731')
+    n731 = Array([27.377634693434477, 0.13960481202946834, 25.537207503727714])
+    m731 = n731 * u.eV
+    a731 = m731.to(u.Hz, equivalencies=e)
+    wrong += same(a731.value[0], 6619882616245539.0, '0.731')
+    wrong += same(a731.value[1], 33756293363054.16, '0.731')
+    wrong += same(a731.value[2], 6174869301690386.0, '0.731')
+    q740 = 1.1513049461318394 * u.eV
+    x740 = q740.to_value(u.GHz, equivalencies=e)
+    wrong += same(x740, 278384.2974105944, '0.740')
+    n740 = Array([0.8421127732017621, 0.03721230752385787, 1.3137666844767595])
+    m740 = n740 * u.eV
+    a740 = m740.to(u.GHz, equivalencies=e)
+    wrong += same(a740.value[0], 203621.96262241574, '0.740')
+    wrong += same(a740.value[1], 8997.895926584397, '0.740')
+    wrong += same(a740.value[2], 317667.3709674375, '0.740')
+    q749 = 0.4865854654635338 * u.eV
+    x749 = q749.to_value(u.THz, equivalencies=e)
+    wrong += same(x749, 117.65584208457072, '0.749')
+    n749 = Array([0.1561839299052787, 0.034539905510704697, 3.7650902680316123])
+    m749 = n749 * u.eV
+    a749 = m749.to(u.THz, equivalencies=e)
+    wrong += same(a749.value[0], 37.765106229750884, '0.749')
+    wrong += same(a749.value[1], 8.351711994751353, '0.749')
+    wrong += same(a749.value[2], 910.3947763579058, '0.749')
+    q758 = 0.034266130657109595 * u.eV
+    x758 = q758.to_value(u.eV, equivalencies=e)
+    wrong += same(x758, 0.034266130657109595, '0.758')
+    n758 = Array([0.6951565303842326, 0.030674771685951382, 85.3051269732589])
+    m758 = n758 * u.eV
+    a758 = m758.to(u.eV, equivalencies=e)
+    wrong += same(a758.value[0], 0.6951565303842326, '0.758')
+    wrong += same(a758.value[1], 0.030674771685951382, '0.758')
+    wrong += same(a758.value[2], 85.3051269732589, '0.758')
+    q767 = 23.902069858476786 * u.eV
+    x767 = q767.to_value(u.keV, equivalencies=e)
+    wrong += same(x767, 0.023902069858476788, '0.767')
+    n767 = Array([3.1172908157315753, 4.221800409614986, 0.034544839758914134])
+    m767 = n767 * u.eV
+    a767 = m767.to(u.keV, equivalencies=e)
+    wrong += same(a767.value[0], 0.003117290815731575, '0.767')
+    wrong += same(a767.value[1], 0.004221800409614986, '0.767')
+    wrong += same(a767.value[2], 3.454483975891413e-05, '0.767')
+    q776 = 83.47776842262209 * u.eV
+    x776 = q776.to_value(u.J, equivalencies=e)
+    wrong += same(x776, 1.3374613002518814e-17, '0.776')
+    n776 = Array([6.1552504188875234, 22.685249010468507, 1.142457403810074])
+    m776 = n776 * u.eV
+    a776 = m776.to(u.J, equivalencies=e)
+    wrong += same(a776.value[0], 9.861798397560301e-19, '0.776')
+    wrong += same(a776.value[1], 3.634577590104426e-18, '0.776')
+    wrong += same(a776.value[2], 1.830418557724803e-19, '0.776')
+    q785 = 0.023587930705258983 * u.eV
+    x785 = q785.to_value(u.cm**-1, equivalencies=e)
+    wrong += same(x785, 190.24949149441488, '0.785')
+    n785 = Array([0.020665355311022603, 0.6526432404889181, 0.2419366096201391])
+    m785 = n785 * u.eV
+    a785 = m785.to(u.cm**-1, equivalencies=e)
+    wrong += same(a785.value[0], 166.67733124198568, '0.785')
+    wrong += same(a785.value[1], 5263.922731577336, '0.785')
+    wrong += same(a785.value[2], 1951.3503549445356, '0.785')
+    q794 = 0.011235231015095283 * u.keV
+    x794 = q794.to_value(u.nm, equivalencies=e)
+    wrong += same(x794, 110.35304771803911, '0.794')
+    n794 = Array([0.1629358964786041, 17.44143965474935, 0.9665989415506953])
+    m794 = n794 * u.keV
+    a794 = m794.to(u.nm, equivalencies=e)
+    wrong += same(a794.value[0], 7.609385108669483, '0.794')
+    wrong += same(a794.value[1], 0.07108598882170775, '0.794')
+    wrong += same(a794.value[2], 1.2826850217143306, '0.794')
+    q803 = 1.6773711418710515 * u.keV
+    x803 = q803.to_value(u.um, equivalencies=e)
+    wrong += same(x803, 0.0007391578127122183, '0.803')
+    n803 = Array([0.08135011639288053, 40.70674343676018, 1.3855694342773706])
+    m803 = n803 * u.keV
+    a803 = m803.to(u.um, equivalencies=e)
+    wrong += same(a803.value[0], 0.015240813895633332, '0.803')
+    wrong += same(a803.value[1], 3.0457901557715e-05, '0.803')
+    wrong += same(a803.value[2], 0.0008948248667008373, '0.803')
+    q812 = 88.07690561460987 * u.keV
+    x812 = q812.to_value(u.AA, equivalencies=e)
+    wrong += same(x812, 0.140768113466323, '0.812')
+    n812 = Array([2.440657943163273, 2.284519470103173, 0.2517328507367561])
+    m812 = n812 * u.keV
+    a812 = m812.to(u.AA, equivalencies=e)
+    wrong += same(a812.value[0], 5.079949805358942, '0.812')
+    wrong += same(a812.value[1], 5.427145623215061, '0.812')
+    wrong += same(a812.value[2], 49.25229189211141, '0.812')
+    q821 = 0.7823828387493503 * u.keV
+    x821 = q821.to_value(u.m, equivalencies=e)
+    wrong += same(x821, 1.5846998718861306e-09, '0.821')
+    n821 = Array([4.937982337538259, 50.19480369925205, 0.6107639054068233])
+    m821 = n821 * u.keV
+    a821 = m821.to(u.m, equivalencies=e)
+    wrong += same(a821.value[0], 2.5108270941084475e-10, '0.821')
+    wrong += same(a821.value[1], 2.4700604304793356e-11, '0.821')
+    wrong += same(a821.value[2], 2.029985684085501e-09, '0.821')
+    q830 = 3.507605835388916 * u.keV
+    x830 = q830.to_value(u.Hz, equivalencies=e)
+    wrong += same(x830, 8.481353175444682e+17, '0.830')
+    n830 = Array([0.1675207591923254, 0.11998964350076742, 19.543219881987756])
+    m830 = n830 * u.keV
+    a830 = m830.to(u.Hz, equivalencies=e)
+    wrong += same(a830.value[0], 4.05063393552941e+16, '0.830')
+    wrong += same(a830.value[1], 2.9013366714646012e+16, '0.830')
+    wrong += same(a830.value[2], 4.725529543034648e+18, '0.830')
+    q839 = 0.010670491054524271 * u.keV
+    x839 = q839.to_value(u.GHz, equivalencies=e)
+    wrong += same(x839, 2580113.257760304, '0.839')
+    n839 = Array([5.382912212477073, 0.08667990230310997, 7.8331996221517155])
+    m839 = n839 * u.keV
+    a839 = m839.to(u.GHz, equivalencies=e)
+    wrong += same(a839.value[0], 1301582382.0857089, '0.839')
+    wrong += same(a839.value[1], 20959107.127389163, '0.839')
+    wrong += same(a839.value[2], 1894059241.7466495, '0.839')
+    q848 = 55.10340411263343 * u.keV
+    x848 = q848.to_value(u.THz, equivalencies=e)
+    wrong += same(x848, 13323943.834660545, '0.848')
+    n848 = Array([40.454710212858934, 0.030514446594700605, 0.09955367338198194])
+    m848 = n848 * u.keV
+    a848 = m848.to(u.THz, equivalencies=e)
+    wrong += same(a848.value[0], 9781905.408635575, '0.848')
+    wrong += same(a848.value[1], 7378.360359416082, '0.848')
+    wrong += same(a848.value[2], 24071.9711247668, '0.848')
+    q857 = 2.3376318144868597 * u.keV
+    x857 = q857.to_value(u.eV, equivalencies=e)
+    wrong += same(x857, 2337.6318144868596, '0.857')
+    n857 = Array([0.021553270008392966, 3.5711885343828307, 0.6781909798869113])
+    m857 = n857 * u.keV
+    a857 = m857.to(u.eV, equivalencies=e)
+    wrong += same(a857.value[0], 21.553270008392968, '0.857')
+    wrong += same(a857.value[1], 3571.1885343828308, '0.857')
+    wrong += same(a857.value[2], 678.1909798869114, '0.857')
+    q866 = 0.029712804877757987 * u.keV
+    x866 = q866.to_value(u.keV, equivalencies=e)
+    wrong += same(x866, 0.029712804877757987, '0.866')
+    n866 = Array([0.03387784693788818, 0.20497041910474792, 1.1130996231562034])
+    m866 = n866 * u.keV
+    a866 = m866.to(u.keV, equivalencies=e)
+    wrong += same(a866.value[0], 0.03387784693788818, '0.866')
+    wrong += same(a866.value[1], 0.20497041910474792, '0.866')
+    wrong += same(a866.value[2], 1.1130996231562034, '0.866')
+    q875 = 0.309704463568454 * u.keV
+    x875 = q875.to_value(u.J, equivalencies=e)
+    wrong += same(x875, 4.962012549748812e-17, '0.875')
+    n875 = Array([4.015418877597484, 2.343147187774838, 3.0396408460742714])
+    m875 = n875 * u.keV
+    a875 = m875.to(u.J, equivalencies=e)
+    wrong += same(a875.value[0], 6.433410301409195e-16, '0.875')
+    wrong += same(a875.value[1], 3.754135674275656e-16, '0.875')
+    wrong += same(a875.value[2], 4.870041539332188e-16, '0.875')
+    q884 = 0.0753390139751194 * u.keV
+    x884 = q884.to_value(u.cm**-1, equivalencies=e)
+    wrong += same(x884, 607650.1274128918, '0.884')
+    n884 = Array([0.21753728296241837, 0.019815756723522288, 35.30305284245364])
+    m884 = n884 * u.keV
+    a884 = m884.to(u.cm**-1, equivalencies=e)
+    wrong += same(a884.value[0], 1754556.5137449533, '0.884')
+    wrong += same(a884.value[1], 159824.85650539206, '0.884')
+    wrong += same(a884.value[2], 284738323.8233708, '0.884')
+    q893 = 65.34638346468485 * u.J
+    x893 = q893.to_value(u.nm, equivalencies=e)
+    wrong += same(x893, 3.0398711479151154e-18, '0.893')
+    n893 = Array([0.01718351475036244, 0.01228939759075118, 0.17392983369431547])
+    m893 = n893 * u.J
+    a893 = m893.to(u.nm, equivalencies=e)
+    wrong += same(a893.value[0], 1.156018361788894e-14, '0.893')
+    wrong += same(a893.value[1], 1.6163899348849274e-14, '0.893')
+    wrong += same(a893.value[2], 1.1420961056285142e-15, '0.893')
+    q902 = 16.158442251577064 * u.J
+    x902 = q902.to_value(u.um, equivalencies=e)
+    wrong += same(x902, 1.2293548017941218e-20, '0.902')
+    n902 = Array([0.1095820828767407, 0.5748266291395271, 0.2132273533488813])
+    m902 = n902 * u.J
+    a902 = m902.to(u.um, equivalencies=e)
+    wrong += same(a902.value[0], 1.812746942749124e-18, '0.902')
+    wrong += same(a902.value[1], 3.455730400177339e-19, '0.902')
+    wrong += same(a902.value[2], 9.316093015039765e-19, '0.902')
+    q911 = 41.04401156169242 * u.J
+    x911 = q911.to_value(u.AA, equivalencies=e)
+    wrong += same(x911, 4.839794604782093e-17, '0.911')
+    n911 = Array([48.50381878799576, 6.081322055938786, 69.59452639937363])
+    m911 = n911 * u.J
+    a911 = m911.to(u.AA, equivalencies=e)
+    wrong += same(a911.value[0], 4.095442187410932e-17, '0.911')
+    wrong += same(a911.value[1], 3.2664704136315907e-16, '0.911')
+    wrong += same(a911.value[2], 2.854313348940049e-17, '0.911')
+    q920 = 0.015493501766774033 * u.J
+    x920 = q920.to_value(u.m, equivalencies=e)
+    wrong += same(x920, 1.28211548754516e-23, '0.920')
+    n920 = Array([0.04765961420832733, 87.83430550935118, 0.26641704898737495])
+    m920 = n920 * u.J
+    a920 = m920.to(u.m, equivalencies=e)
+    wrong += same(a920.value[0], 4.1679855998537366e-24, '0.920')
+    wrong += same(a920.value[1], 2.2615831543603925e-27, '0.920')
+    wrong += same(a920.value[2], 7.456151416357227e-25, '0.920')
+    q929 = 0.04406239431924059 * u.J
+    x929 = q929.to_value(u.Hz, equivalencies=e)
+    wrong += same(x929, 6.649853279811804e+31, '0.929')
+    n929 = Array([8.616009180973645, 0.041018866563630164, 35.51751884322754])
+    m929 = n929 * u.J
+    a929 = m929.to(u.Hz, equivalencies=e)
+    wrong += same(a929.value[0], 1.3003196443632044e+34, '0.929')
+    wrong += same(a929.value[1], 6.190527059788246e+31, '0.929')
+    wrong += same(a929.value[2], 5.360269064345408e+34, '0.929')
+    q938 = 0.18931481706831085 * u.J
+    x938 = q938.to_value(u.GHz, equivalencies=e)
+    wrong += same(x938, 2.857120627802452e+23, '0.938')
+    n938 = Array([0.1535552596162784, 9.168970390467093, 0.2332668712441104])
+    m938 = n938 * u.J
+    a938 = m938.to(u.GHz, equivalencies=e)
+    wrong += same(a938.value[0], 2.3174408984528845e+23, '0.938')
+    wrong += same(a938.value[1], 1.3837720070722605e+25, '0.938')
+    wrong += same(a938.value[2], 3.520440713174617e+23, '0.938')
+    q947 = 9.064689720626008 * u.J
+    x947 = q947.to_value(u.THz, equivalencies=e)
+    wrong += same(x947, 1.368034070787193e+22, '0.947')
+    n947 = Array([9.11192903257075, 0.11813022442662231, 0.9080723497716409])
+    m947 = n947 * u.J
+    a947 = m947.to(u.THz, equivalencies=e)
+    wrong += same(a947.value[0], 1.3751633813551987e+22, '0.947')
+    wrong += same(a947.value[1], 1.7828097462358183e+20, '0.947')
+    wrong += same(a947.value[2], 1.3704538726799334e+21, '0.947')
+    q956 = 0.012342925241076342 * u.J
+    x956 = q956.to_value(u.eV, equivalencies=e)
+    wrong += same(x956, 7.70384798975688e+16, '0.956')
+    n956 = Array([18.69671462333347, 0.011175179122288116, 17.29656402490697])
+    m956 = n956 * u.J
+    a956 = m956.to(u.eV, equivalencies=e)
+    wrong += same(a956.value[0], 1.166957139841391e+20, '0.956')
+    wrong += same(a956.value[1], 6.974998190048574e+16, '0.956')
+    wrong += same(a956.value[2], 1.0795666131844843e+20, '0.956')
+    q965 = 0.012442628180152803 * u.J
+    x965 = q965.to_value(u.keV, equivalencies=e)
+    wrong += same(x965, 77660776696564.94, '0.965')
+    n965 = Array([46.56765149086276, 0.013131116003811458, 0.11440246922249567])
+    m965 = n965 * u.J
+    a965 = m965.to(u.keV, equivalencies=e)
+    wrong += same(a965.value[0], 2.906524193565462e+17, '0.965')
+    wrong += same(a965.value[1], 81957979695586.17, '0.965')
+    wrong += same(a965.value[2], 714044049792924.9, '0.965')
+    q974 = 28.959098005255925 * u.J
+    x974 = q974.to_value(u.J, equivalencies=e)
+    wrong += same(x974, 28.959098005255925, '0.974')
+    n974 = Array([0.02084361364471086, 3.6057125531856835, 0.4273208337942385])
+    m974 = n974 * u.J
+    a974 = m974.to(u.J, equivalencies=e)
+    wrong += same(a974.value[0], 0.02084361364471086, '0.974')
+    wrong += same(a974.value[1], 3.6057125531856835, '0.974')
+    wrong += same(a974.value[2], 0.4273208337942385, '0.974')
+    q983 = 0.3578325975228372 * u.J
+    x983 = q983.to_value(u.cm**-1, equivalencies=e)
+    wrong += same(x983, 1.8013710075965571e+22, '0.983')
+    n983 = Array([59.89079794743145, 49.000156356696486, 0.33106260375867397])
+    m983 = n983 * u.J
+    a983 = m983.to(u.cm**-1, equivalencies=e)
+    wrong += same(a983.value[0], 3.014972581905176e+24, '0.983')
+    wrong += same(a983.value[1], 2.46672498927429e+24, '0.983')
+    wrong += same(a983.value[2], 1.666607738475368e+22, '0.983')
+    q992 = 42.121491307609226 * u.cm**-1
+    x992 = q992.to_value(u.nm, equivalencies=e)
+    wrong += same(x992, 237408.49835944685, '0.992')
+    n992 = Array([1.087146761828985, 1.5561026155467625, 30.2413940109622])
+    m992 = n992 * u.cm**-1
+    a992 = m992.to(u.nm, equivalencies=e)
+    wrong += same(a992.value[0], 9198390.089647401, '0.992')
+    wrong += same(a992.value[1], 6426311.414229154, '0.992')
+    wrong += same(a992.value[2], 330672.58726152306, '0.992')
+    q1001 = 0.01879678232971724 * u.cm**-1
+    x1001 = q1001.to_value(u.um, equivalencies=e)
+    wrong += same(x1001, 532005.9478579081, '0.1001')
+    n1001 = Array([22.92449036354792, 0.032272801407535474, 4.336230476017695])
+    m1001 = n1001 * u.cm**-1
+    a1001 = m1001.to(u.um, equivalencies=e)
+    wrong += same(a1001.value[0], 436.21471367149485, '0.1001')
+    wrong += same(a1001.value[1], 309858.443142933, '0.1001')
+    wrong += same(a1001.value[2], 2306.150481462368, '0.1001')
+    q1010 = 0.16265399826981386 * u.cm**-1
+    x1010 = q1010.to_value(u.AA, equivalencies=e)
+    wrong += same(x1010, 614801978.8245099, '0.1010')
+    n1010 = Array([68.38340111125551, 22.65352254840596, 66.54453844806858])
+    m1010 = n1010 * u.cm**-1
+    a1010 = m1010.to(u.AA, equivalencies=e)
+    wrong += same(a1010.value[0], 1462343.1764867362, '0.1010')
+    wrong += same(a1010.value[1], 4414324.517801608, '0.1010')
+    wrong += same(a1010.value[2], 1502752.9280714763, '0.1010')
+    q1019 = 1.163676965246051 * u.cm**-1
+    x1019 = q1019.to_value(u.m, equivalencies=e)
+    wrong += same(x1019, 0.008593450157265573, '0.1019')
+    n1019 = Array([0.8957885729891107, 0.08953740529522358, 70.95311120686675])
+    m1019 = n1019 * u.cm**-1
+    a1019 = m1019.to(u.m, equivalencies=e)
+    wrong += same(a1019.value[0], 0.011163348474776269, '0.1019')
+    wrong += same(a1019.value[1], 0.1116851662947782, '0.1019')
+    wrong += same(a1019.value[2], 0.00014093814675503915, '0.1019')
+    q1028 = 0.7171980628255624 * u.cm**-1
+    x1028 = q1028.to_value(u.Hz, equivalencies=e)
+    wrong += same(x1028, 21501057012.731377, '0.1028')
+    n1028 = Array([90.04388673204608, 53.387808127334935, 12.327786576940872])
+    m1028 = n1028 * u.cm**-1
+    a1028 = m1028.to(u.Hz, equivalencies=e)
+    wrong += same(a1028.value[0], 2699447813127.3677, '0.1028')
+    wrong += same(a1028.value[1], 1600526222572.6118, '0.1028')
+    wrong += same(a1028.value[2], 369577743960.05096, '0.1028')
+    q1037 = 0.8069277301509523 * u.cm**-1
+    x1037 = q1037.to_value(u.GHz, equivalencies=e)
+    wrong += same(x1037, 24.19108476503147, '0.1037')
+    n1037 = Array([0.8672628918514131, 0.055751405981995295, 0.02545166860569184])
+    m1037 = n1037 * u.cm**-1
+    a1037 = m1037.to(u.GHz, equivalencies=e)
+    wrong += same(a1037.value[0], 25.999887408032333, '0.1037')
+    wrong += same(a1037.value[1], 1.6713851036298273, '0.1037')
+    wrong += same(a1037.value[2], 0.7630218291501789, '0.1037')
+    q1046 = 0.43695654258220185 * u.cm**-1
+    x1046 = q1046.to_value(u.THz, equivalencies=e)
+    wrong += same(x1046, 0.013099627593989993, '0.1046')
+    n1046 = Array([53.913516112150894, 22.3646561927794, 81.62715347872492])
+    m1046 = n1046 * u.cm**-1
+    a1046 = m1046.to(u.THz, equivalencies=e)
+    wrong += same(a1046.value[0], 1.616286551468432, '0.1046')
+    wrong += same(a1046.value[1], 0.6704755252358258, '0.1046')
+    wrong += same(a1046.value[2], 2.4471204980930197, '0.1046')
+    q1055 = 5.505590140895502 * u.cm**-1
+    x1055 = q1055.to_value(u.eV, equivalencies=e)
+    wrong += same(x1055, 0.000682606180520659, '0.1055')
+    n1055 = Array([95.24172107153983, 0.05818441367789293, 0.021528410529983815])
+    m1055 = n1055 * u.cm**-1
+    a1055 = m1055.to(u.eV, equivalencies=e)
+    wrong += same(a1055.value[0], 0.011808468444453305, '0.1055')
+    wrong += same(a1055.value[1], 7.213947891159289e-06, '0.1055')
+    wrong += same(a1055.value[2], 2.669182723100911e-06, '0.1055')
+    q1064 = 0.014274496599222164 * u.cm**-1
+    x1064 = q1064.to_value(u.keV, equivalencies=e)
+    wrong += same(x1064, 1.7698120188920032e-09, '0.1064')
+    n1064 = Array([4.475603752930022, 2.208379349330058, 9.967485699069636])
+    m1064 = n1064 * u.cm**-1
+    a1064 = m1064.to(u.keV, equivalencies=e)
+    wrong += same(a1064.value[0], 5.549041438116516e-07, '0.1064')
+    wrong += same(a1064.value[1], 2.7380414346311963e-07, '0.1064')
+    wrong += same(a1064.value[2], 1.2358107247935354e-06, '0.1064')
+    q1073 = 1.113722123740539 * u.cm**-1
+    x1073 = q1073.to_value(u.J, equivalencies=e)
+    wrong += same(x1073, 2.2123486987195002e-23, '0.1073')
+    n1073 = Array([0.047954187804895715, 0.41888425292184017, 0.46567275448732237])
+    m1073 = n1073 * u.cm**-1
+    a1073 = m1073.to(u.J, equivalencies=e)
+    wrong += same(a1073.value[0], 9.525839769797677e-25, '0.1073')
+    wrong += same(a1073.value[1], 8.320908888415134e-24, '0.1073')
+    wrong += same(a1073.value[2], 9.250337139384717e-24, '0.1073')
+    q1082 = 2.493313951155348 * u.cm**-1
+    x1082 = q1082.to_value(u.cm**-1, equivalencies=e)
+    wrong += same(x1082, 2.493313951155348, '0.1082')
+    n1082 = Array([0.016755336114460718, 3.4893224591495535, 0.6510943723844])
+    m1082 = n1082 * u.cm**-1
+    a1082 = m1082.to(u.cm**-1, equivalencies=e)
+    wrong += same(a1082.value[0], 0.016755336114460718, '0.1082')
+    wrong += same(a1082.value[1], 3.4893224591495535, '0.1082')
+    wrong += same(a1082.value[2], 0.6510943723844, '0.1082')
+    return wrong
+
+
+def group_1() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.parallax()`."""
+    e = u.parallax()
+    wrong = 0
+    q2 = 0.06585180947958306 * u.mas
+    x2 = q2.to_value(u.pc, equivalencies=e)
+    wrong += same(x2, 15185.611570932513, '1.2')
+    n2 = Array([0.028849467870527275, 2.1176647391432244, 0.41053440262291113])
+    m2 = n2 * u.mas
+    a2 = m2.to(u.pc, equivalencies=e)
+    wrong += same(a2.value[0], 34662.684403326675, '1.2')
+    wrong += same(a2.value[1], 472.2182796529847, '1.2')
+    wrong += same(a2.value[2], 2435.849452837529, '1.2')
+    q11 = 3.406633737490826 * u.mas
+    x11 = q11.to_value(u.kpc, equivalencies=e)
+    wrong += same(x11, 0.29354491179804826, '1.11')
+    n11 = Array([59.87131786777268, 0.029400272508399106, 53.46962371511388])
+    m11 = n11 * u.mas
+    a11 = m11.to(u.kpc, equivalencies=e)
+    wrong += same(a11.value[0], 0.016702488530627054, '1.11')
+    wrong += same(a11.value[1], 34.01329017322267, '1.11')
+    wrong += same(a11.value[2], 0.018702207543632606, '1.11')
+    q20 = 28.249942244476973 * u.mas
+    x20 = q20.to_value(u.lyr, equivalencies=e)
+    wrong += same(x20, 115.45382107126564, '1.20')
+    n20 = Array([1.270268356975792, 12.811842587012817, 14.967282262938973])
+    m20 = n20 * u.mas
+    a20 = m20.to(u.lyr, equivalencies=e)
+    wrong += same(a20.value[0], 2567.6179047177425, '1.20')
+    wrong += same(a20.value[1], 254.57413756188618, '1.20')
+    wrong += same(a20.value[2], 217.9128929266944, '1.20')
+    q29 = 4.619931852815232 * u.arcsec
+    x29 = q29.to_value(u.pc, equivalencies=e)
+    wrong += same(x29, 0.21645340924036216, '1.29')
+    n29 = Array([0.2678179782210501, 0.013200282340129233, 2.1763990434604645])
+    m29 = n29 * u.arcsec
+    a29 = m29.to(u.pc, equivalencies=e)
+    wrong += same(a29.value[0], 3.7338792811535066, '1.29')
+    wrong += same(a29.value[1], 75.75595538286115, '1.29')
+    wrong += same(a29.value[2], 0.4594745632721859, '1.29')
+    q38 = 0.6863095432478956 * u.arcsec
+    x38 = q38.to_value(u.kpc, equivalencies=e)
+    wrong += same(x38, 0.0014570684756437945, '1.38')
+    n38 = Array([18.884920680246648, 0.023819410907722632, 98.73634972685879])
+    m38 = n38 * u.arcsec
+    a38 = m38.to(u.kpc, equivalencies=e)
+    wrong += same(a38.value[0], 5.295230077645947e-05, '1.38')
+    wrong += same(a38.value[1], 0.04198256639822206, '1.38')
+    wrong += same(a38.value[2], 1.0127982275690455e-05, '1.38')
+    q47 = 21.23944565402935 * u.arcsec
+    x47 = q47.to_value(u.lyr, equivalencies=e)
+    wrong += same(x47, 0.15356162445551774, '1.47')
+    n47 = Array([1.3646101858062396, 0.7130905062907545, 2.6299585828800347])
+    m47 = n47 * u.arcsec
+    a47 = m47.to(u.lyr, equivalencies=e)
+    wrong += same(a47.value[0], 2.3901065748241024, '1.47')
+    wrong += same(a47.value[1], 4.573842658673074, '1.47')
+    wrong += same(a47.value[2], 1.2401578482638063, '1.47')
+    return wrong
+
+
+def group_2() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.temperature()`."""
+    e = u.temperature()
+    wrong = 0
+    q2 = 0.14783526148570775 * u.K
+    x2 = q2.to_value(u.K, equivalencies=e)
+    wrong += same(x2, 0.14783526148570775, '2.2')
+    n2 = Array([0.040128809171011685, 0.22059395641854954, 0.01088619817070167])
+    m2 = n2 * u.K
+    a2 = m2.to(u.K, equivalencies=e)
+    wrong += same(a2.value[0], 0.040128809171011685, '2.2')
+    wrong += same(a2.value[1], 0.22059395641854954, '2.2')
+    wrong += same(a2.value[2], 0.01088619817070167, '2.2')
+    q11 = 0.20780105877760705 * u.K
+    x11 = q11.to_value(u.deg_C, equivalencies=e)
+    wrong += same(x11, -272.9421989412224, '2.11')
+    n11 = Array([0.07297748322927951, 5.834161779390497, 4.06617922447262])
+    m11 = n11 * u.K
+    a11 = m11.to(u.deg_C, equivalencies=e)
+    wrong += same(a11.value[0], -273.0770225167707, '2.11')
+    wrong += same(a11.value[1], -267.31583822060946, '2.11')
+    wrong += same(a11.value[2], -269.08382077552733, '2.11')
+    q20 = 0.38769447347604974 * u.deg_C
+    x20 = q20.to_value(u.K, equivalencies=e)
+    wrong += same(x20, 273.53769447347605, '2.20')
+    n20 = Array([43.85921607269036, 76.69844084317528, 6.413213866145335])
+    m20 = n20 * u.deg_C
+    a20 = m20.to(u.K, equivalencies=e)
+    wrong += same(a20.value[0], 317.0092160726903, '2.20')
+    wrong += same(a20.value[1], 349.84844084317524, '2.20')
+    wrong += same(a20.value[2], 279.5632138661453, '2.20')
+    q29 = 5.98379850881266 * u.deg_C
+    x29 = q29.to_value(u.deg_C, equivalencies=e)
+    wrong += same(x29, 5.98379850881266, '2.29')
+    n29 = Array([0.22376583104224484, 0.22022990284244157, 9.425954685538322])
+    m29 = n29 * u.deg_C
+    a29 = m29.to(u.deg_C, equivalencies=e)
+    wrong += same(a29.value[0], 0.22376583104224484, '2.29')
+    wrong += same(a29.value[1], 0.22022990284244157, '2.29')
+    wrong += same(a29.value[2], 9.425954685538322, '2.29')
+    return wrong
+
+
+def group_3() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.temperature_energy()`."""
+    e = u.temperature_energy()
+    wrong = 0
+    q2 = 2.9897138229235405 * u.K
+    x2 = q2.to_value(u.eV, equivalencies=e)
+    wrong += same(x2, 0.00025763360370574247, '3.2')
+    n2 = Array([0.08624664593806884, 5.804627684218733, 0.02498805574857864])
+    m2 = n2 * u.K
+    a2 = m2.to(u.eV, equivalencies=e)
+    wrong += same(a2.value[0], 7.4321609079057894e-06, '3.2')
+    wrong += same(a2.value[1], 0.0005002041121758683, '3.2')
+    wrong += same(a2.value[2], 2.153304039585647e-06, '3.2')
+    q11 = 16.61029404927199 * u.K
+    x11 = q11.to_value(u.keV, equivalencies=e)
+    wrong += same(x11, 1.4313643940480363e-06, '3.11')
+    n11 = Array([0.7740690768988121, 77.00865688207249, 0.015538835173995114])
+    m11 = n11 * u.K
+    a11 = m11.to(u.keV, equivalencies=e)
+    wrong += same(a11.value[0], 6.670411203558147e-08, '3.11')
+    wrong += same(a11.value[1], 6.636092604230084e-06, '3.11')
+    wrong += same(a11.value[2], 1.3390332119985956e-09, '3.11')
+    return wrong
+
+
+def group_4() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.mass_energy()`."""
+    e = u.mass_energy()
+    wrong = 0
+    q2 = 0.1769025888377228 * u.kg
+    x2 = q2.to_value(u.J, equivalencies=e)
+    wrong += same(x2, 1.5899211784985332e+16, '4.2')
+    n2 = Array([0.06935604252729144, 0.07599962806297753, 0.7979273339910977])
+    m2 = n2 * u.kg
+    a2 = m2.to(u.J, equivalencies=e)
+    wrong += same(a2.value[0], 6233410239809414.0, '4.2')
+    wrong += same(a2.value[1], 6830505930367302.0, '4.2')
+    wrong += same(a2.value[2], 7.1714132368016136e+16, '4.2')
+    q11 = 0.37330974876205947 * u.kg
+    try:
+        print(q11.to_value(u.erg / u.s, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'kg' (mass) and 'erg / s' (power/radiant flux) are not conve"
+            + 'rtible',
+        )
+    q21 = 0.04318452087826652 * u.kg
+    x21 = q21.to_value(u.eV, equivalencies=e)
+    wrong += same(x21, 2.422473961794793e+34, '4.21')
+    n21 = Array([0.039620368262464324, 0.013768294229054609, 47.690378876674416])
+    m21 = n21 * u.kg
+    a21 = m21.to(u.eV, equivalencies=e)
+    wrong += same(a21.value[0], 2.222539662836555e+34, '4.21')
+    wrong += same(a21.value[1], 7.723446640113134e+33, '4.21')
+    wrong += same(a21.value[2], 2.6752340585770937e+37, '4.21')
+    q30 = 0.05768872779700486 * u.solMass
+    x30 = q30.to_value(u.J, equivalencies=e)
+    wrong += same(x30, 1.0309516020376643e+46, '4.30')
+    n30 = Array([0.21140797738740805, 27.832425396060035, 9.861876481080927])
+    m30 = n30 * u.solMass
+    a30 = m30.to(u.J, equivalencies=e)
+    wrong += same(a30.value[0], 3.7780585791043647e+46, '4.30')
+    wrong += same(a30.value[1], 4.973915121101288e+48, '4.30')
+    wrong += same(a30.value[2], 1.762409702124825e+48, '4.30')
+    q39 = 14.591631226382516 * u.solMass
+    try:
+        print(q39.to_value(u.erg / u.s, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'solMass' (mass) and 'erg / s' (power/radiant flux) are not "
+            + 'convertible',
+        )
+    q49 = 0.018169480143044533 * u.solMass
+    x49 = q49.to_value(u.eV, equivalencies=e)
+    wrong += same(x49, 2.0266531316768214e+64, '4.49')
+    n49 = Array([0.9518807786048482, 18.930970668294623, 0.0805445172316254])
+    m49 = n49 * u.solMass
+    a49 = m49.to(u.eV, equivalencies=e)
+    wrong += same(a49.value[0], 1.061743179086485e+66, '4.49')
+    wrong += same(a49.value[1], 2.1115910135309207e+67, '4.49')
+    wrong += same(a49.value[2], 8.984065410884068e+64, '4.49')
+    q58 = 0.021499057156172105 * u.g / u.s
+    try:
+        print(q58.to_value(u.J, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'g / s' and 'J' (energy/torque/work) are not convertible",
+        )
+    q67 = 0.016178495525985388 * u.g / u.s
+    x67 = q67.to_value(u.erg / u.s, equivalencies=e)
+    wrong += same(x67, 1.45405066381498e+19, '4.67')
+    n67 = Array([0.7457965619658955, 0.024884561665933076, 39.05646739666328])
+    m67 = n67 * u.g / u.s
+    a67 = m67.to(u.erg / u.s, equivalencies=e)
+    wrong += same(a67.value[0], 6.702885223509625e+20, '4.67')
+    wrong += same(a67.value[1], 2.236512866785304e+19, '4.67')
+    wrong += same(a67.value[2], 3.51022023359168e+22, '4.67')
+    q76 = 0.27074508288823884 * u.g / u.s
+    try:
+        print(q76.to_value(u.eV, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'g / s' and 'eV' (energy/torque/work) are not convertible",
+        )
+    return wrong
+
+
+def group_5() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.dimensionless_angles()`."""
+    e = u.dimensionless_angles()
+    wrong = 0
+    q2 = 7.636442914624139 * u.rad
+    x2 = q2.to_value(u.one, equivalencies=e)
+    wrong += same(x2, 7.636442914624139, '5.2')
+    n2 = Array([16.2194256097016, 16.848474712252756, 0.28551599335506933])
+    m2 = n2 * u.rad
+    a2 = m2.to(u.one, equivalencies=e)
+    wrong += same(a2.value[0], 16.2194256097016, '5.2')
+    wrong += same(a2.value[1], 16.848474712252756, '5.2')
+    wrong += same(a2.value[2], 0.28551599335506933, '5.2')
+    q11 = 97.48778314817113 * u.rad
+    try:
+        print(q11.to_value(u.Hz, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'rad' (angle) and 'Hz' (frequency) are not convertible",
+        )
+    q20 = 0.03785417959834946 * u.deg
+    x20 = q20.to_value(u.one, equivalencies=e)
+    wrong += same(x20, 0.0006606800696324627, '5.20')
+    n20 = Array([2.029438365574404, 0.024527501776572237, 11.31512703881732])
+    m20 = n20 * u.deg
+    a20 = m20.to(u.one, equivalencies=e)
+    wrong += same(a20.value[0], 0.03542038144556569, '5.20')
+    wrong += same(a20.value[1], 0.0004280856632899441, '5.20')
+    wrong += same(a20.value[2], 0.19748622210879846, '5.20')
+    q29 = 0.013621148259046825 * u.deg
+    try:
+        print(q29.to_value(u.Hz, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'deg' (angle) and 'Hz' (frequency) are not convertible",
+        )
+    q38 = 13.876194397323617 * u.rad / u.s
+    try:
+        print(q38.to_value(u.one, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'rad / s' (angular frequency/angular speed/angular velocity)"
+            + " and '' (dimensionless) are not convertible",
+        )
+    q48 = 0.03203457962502025 * u.rad / u.s
+    x48 = q48.to_value(u.Hz, equivalencies=e)
+    wrong += same(x48, 0.03203457962502025, '5.48')
+    n48 = Array([19.55858310698086, 7.824087115983947, 0.03425787342435207])
+    m48 = n48 * u.rad / u.s
+    a48 = m48.to(u.Hz, equivalencies=e)
+    wrong += same(a48.value[0], 19.55858310698086, '5.48')
+    wrong += same(a48.value[1], 7.824087115983947, '5.48')
+    wrong += same(a48.value[2], 0.03425787342435207, '5.48')
+    return wrong
+
+
+def group_6() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.doppler_radio(1420.405751768 * u.MHz)`."""
+    e = u.doppler_radio(1420.405751768 * u.MHz)
+    wrong = 0
+    q2 = 0.05519181540488241 * u.MHz
+    x2 = q2.to_value(u.km / u.s, equivalencies=e)
+    wrong += same(x2, 299780.8091524921, '6.2')
+    n2 = Array([66.547538629685, 41.941136944897366, 0.01457134903164025])
+    m2 = n2 * u.MHz
+    a2 = m2.to(u.km / u.s, equivalencies=e)
+    wrong += same(a2.value[0], 285746.8585965826, '6.2')
+    wrong += same(a2.value[1], 290940.3138007986, '6.2')
+    wrong += same(a2.value[2], 299789.38255445415, '6.2')
+    q11 = 0.039056424056021145 * u.MHz
+    x11 = q11.to_value(u.m / u.s, equivalencies=e)
+    wrong += same(x11, 299784214.7065933, '6.11')
+    n11 = Array([0.22032602654890665, 0.03105607751087232, 0.29839266018823773])
+    m11 = n11 * u.MHz
+    a11 = m11.to(u.m / u.s, equivalencies=e)
+    wrong += same(a11.value[0], 299745955.73754555, '6.11')
+    wrong += same(a11.value[1], 299785903.2688598, '6.11')
+    wrong += same(a11.value[2], 299729478.90481144, '6.11')
+    q20 = 28.512096784435283 * u.GHz
+    x20 = q20.to_value(u.km / u.s, equivalencies=e)
+    wrong += same(x20, -5718003.208555338, '6.20')
+    n20 = Array([0.8511164206721866, 0.09906135053407725, 1.0490367112660584])
+    m20 = n20 * u.GHz
+    a20 = m20.to(u.km / u.s, equivalencies=e)
+    wrong += same(a20.value[0], 120154.8555192458, '6.20')
+    wrong += same(a20.value[1], 278884.4563726866, '6.20')
+    wrong += same(a20.value[2], 78381.57325017874, '6.20')
+    q29 = 0.039803391504052356 * u.GHz
+    x29 = q29.to_value(u.m / u.s, equivalencies=e)
+    wrong += same(x29, 291391508.79173094, '6.29')
+    n29 = Array([37.03034677275789, 0.4878351859577243, 5.667820325415667])
+    m29 = n29 * u.GHz
+    a29 = m29.to(u.m / u.s, equivalencies=e)
+    wrong += same(a29.value[0], -7515874766.509161, '6.29')
+    wrong += same(a29.value[1], 196829407.25544015, '6.29')
+    wrong += same(a29.value[2], -896464164.2670815, '6.29')
+    q38 = 3.692376383283329 * u.cm
+    x38 = q38.to_value(u.km / u.s, equivalencies=e)
+    wrong += same(x38, -1413861.06870207, '6.38')
+    n38 = Array([3.1926220994962367, 0.13286664851754224, 53.853998509851216])
+    m38 = n38 * u.cm
+    a38 = m38.to(u.km / u.s, equivalencies=e)
+    wrong += same(a38.value[0], -1682106.311705102, '6.38')
+    wrong += same(a38.value[1], -47322796.66969599, '6.38')
+    wrong += same(a38.value[2], 182299.71862675803, '6.38')
+    q47 = 96.24946980821869 * u.cm
+    x47 = q47.to_value(u.m / u.s, equivalencies=e)
+    wrong += same(x47, 234052316.0155024, '6.47')
+    n47 = Array([0.14952728205749902, 0.020413572604674544, 15.741449776283297])
+    m47 = n47 * u.cm
+    a47 = m47.to(u.m / u.s, equivalencies=e)
+    wrong += same(a47.value[0], -42016591041.11129, '6.47')
+    wrong += same(a47.value[1], -309663286208.39545, '6.47')
+    wrong += same(a47.value[2], -102168854.39818254, '6.47')
+    return wrong
+
+
+def group_7() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.doppler_radio(6562.8 * u.AA)`."""
+    e = u.doppler_radio(6562.8 * u.AA)
+    wrong = 0
+    q2 = 0.018788246031497292 * u.AA
+    x2 = q2.to_value(u.km / u.s, equivalencies=e)
+    wrong += same(x2, -104718253502.1949, '7.2')
+    n2 = Array([0.427956077058714, 1.4364920677881354, 0.04696946878095583])
+    m2 = n2 * u.AA
+    a2 = m2.to(u.km / u.s, equivalencies=e)
+    wrong += same(a2.value[0], -4597083090.581347, '7.2')
+    wrong += same(a2.value[1], -1369340867.2303333, '7.2')
+    wrong += same(a2.value[2], -41888143794.967255, '7.2')
+    q11 = 0.051540212452255034 * u.AA
+    x11 = q11.to_value(u.m / u.s, equivalencies=e)
+    wrong += same(x11, -38173348505654.84, '7.11')
+    n11 = Array([0.23222976510757665, 0.09113488699822461, 10.288759279200724])
+    m11 = n11 * u.AA
+    a11 = m11.to(u.m / u.s, equivalencies=e)
+    wrong += same(a11.value[0], -8471818079473.695, '7.11')
+    wrong += same(a11.value[1], -21588336658045.617, '7.11')
+    wrong += same(a11.value[2], -190926174635.98788, '7.11')
+    q20 = 0.31613155720387687 * u.nm
+    x20 = q20.to_value(u.km / u.s, equivalencies=e)
+    wrong += same(x20, -622060708.582885, '7.20')
+    n20 = Array([0.4089604462988335, 3.8725540690248352, 0.03023832458094224])
+    m20 = n20 * u.nm
+    a20 = m20.to(u.km / u.s, equivalencies=e)
+    wrong += same(a20.value[0], -480792685.1076017, '7.20')
+    wrong += same(a20.value[1], -50505900.8465699, '7.20')
+    wrong += same(a20.value[2], -6506270828.198697, '7.20')
+    q29 = 1.1440861903995512 * u.nm
+    x29 = q29.to_value(u.m / u.s, equivalencies=e)
+    wrong += same(x29, -171669588858.9176, '7.29')
+    n29 = Array([2.692686725995763, 33.66266029747054, 53.99438503368027])
+    m29 = n29 * u.nm
+    a29 = m29.to(u.m / u.s, equivalencies=e)
+    wrong += same(a29.value[0], -72767672998.26547, '7.29')
+    wrong += same(a29.value[1], -5544896957.441831, '7.29')
+    wrong += same(a29.value[2], -3344064106.224483, '7.29')
+    q38 = 34.88059491274722 * u.THz
+    x38 = q38.to_value(u.km / u.s, equivalencies=e)
+    wrong += same(x38, 276901.02117066225, '7.38')
+    n38 = Array([0.010625207356784764, 4.937149466200848, 5.568973878727146])
+    m38 = n38 * u.THz
+    a38 = m38.to(u.km / u.s, equivalencies=e)
+    wrong += same(a38.value[0], 299785.48488891585, '7.38')
+    wrong += same(a38.value[1], 296552.3055483217, '7.38')
+    wrong += same(a38.value[2], 296137.6518228689, '7.38')
+    q47 = 0.041734842081625326 * u.THz
+    x47 = q47.to_value(u.m / u.s, equivalencies=e)
+    wrong += same(x47, 299765068.25783867, '7.47')
+    n47 = Array([0.05910982488181408, 30.052291812300158, 1.9941319110960332])
+    m47 = n47 * u.THz
+    a47 = m47.to(u.m / u.s, equivalencies=e)
+    wrong += same(a47.value[0], 299753665.4041266, '7.47')
+    wrong += same(a47.value[1], 280069739.92942363, '7.47')
+    wrong += same(a47.value[2], 298483749.1093859, '7.47')
+    return wrong
+
+
+def group_8() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.doppler_radio(13.6 * u.eV)`."""
+    e = u.doppler_radio(13.6 * u.eV)
+    wrong = 0
+    q2 = 6.036386214964157 * u.eV
+    x2 = q2.to_value(u.km / u.s, equivalencies=e)
+    wrong += same(x2, 166728.99764548376, '8.2')
+    n2 = Array([0.11744226804188047, 61.52576257795568, 0.011444420951753768])
+    m2 = n2 * u.eV
+    a2 = m2.to(u.km / u.s, equivalencies=e)
+    wrong += same(a2.value[0], 297203.61195519334, '8.2')
+    wrong += same(a2.value[1], -1056454.5709389523, '8.2')
+    wrong += same(a2.value[2], 299540.18218474166, '8.2')
+    q11 = 0.027018861647393984 * u.eV
+    x11 = q11.to_value(u.m / u.s, equivalencies=e)
+    wrong += same(x11, 299196866.01870334, '8.11')
+    n11 = Array([42.69146606169341, 46.4470322891256, 3.457339889787352])
+    m11 = n11 * u.eV
+    a11 = m11.to(u.m / u.s, equivalencies=e)
+    wrong += same(a11.value[0], -641279567.4601947, '8.11')
+    wrong += same(a11.value[1], -724065628.526642, '8.11')
+    wrong += same(a11.value[2], 223580368.02200004, '8.11')
+    q20 = 0.08553826144106201 * u.nm
+    x20 = q20.to_value(u.km / u.s, equivalencies=e)
+    wrong += same(x20, -319212605.15948904, '8.20')
+    n20 = Array([6.927911503578024, 13.026225640179186, 90.1765160362987])
+    m20 = n20 * u.nm
+    a20 = m20.to(u.km / u.s, equivalencies=e)
+    wrong += same(a20.value[0], -3645196.5891248183, '8.20')
+    wrong += same(a20.value[1], -1798323.738971495, '8.20')
+    wrong += same(a20.value[2], -3285.7291198482862, '8.20')
+    q29 = 0.01580907987608629 * u.nm
+    x29 = q29.to_value(u.m / u.s, equivalencies=e)
+    wrong += same(x29, -1728487411812.3162, '8.29')
+    n29 = Array([15.903240423111031, 0.09565910271541418, 2.284415777660516])
+    m29 = n29 * u.nm
+    a29 = m29.to(u.m / u.s, equivalencies=e)
+    wrong += same(a29.value[0], -1418758873.2964723, '8.29')
+    wrong += same(a29.value[1], -285407832067.537, '8.29')
+    wrong += same(a29.value[2], -11664113267.189266, '8.29')
+    return wrong
+
+
+def group_9() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.doppler_optical(1.420405751768 * u.GHz)`."""
+    e = u.doppler_optical(1.420405751768 * u.GHz)
+    wrong = 0
+    q2 = 0.4790155100080916 * u.km / u.s
+    x2 = q2.to_value(u.MHz, equivalencies=e)
+    wrong += same(x2, 1420.4034822135789, '9.2')
+    n2 = Array([0.6672793734950916, 0.7800259174297822, 33.08265750866169])
+    m2 = n2 * u.km / u.s
+    a2 = m2.to(u.MHz, equivalencies=e)
+    wrong += same(a2.value[0], 1420.4025902296582, '9.2')
+    wrong += same(a2.value[1], 1420.4020560432164, '9.2')
+    wrong += same(a2.value[2], 1420.2490246362615, '9.2')
+    q11 = 70.06457456614105 * u.km / u.s
+    x11 = q11.to_value(u.cm, equivalencies=e)
+    wrong += same(x11, 21.11104676965176, '9.11')
+    n11 = Array([0.011067723035192633, 16.888051330519012, 53.778654257981636])
+    m11 = n11 * u.km / u.s
+    a11 = m11.to(u.cm, equivalencies=e)
+    wrong += same(a11.value[0], 21.10611483335427, '9.11')
+    wrong += same(a11.value[1], 21.107303013815134, '9.11')
+    wrong += same(a11.value[2], 21.109900201476584, '9.11')
+    q20 = 82.61558301467888 * u.km / u.s
+    x20 = q20.to_value(u.eV, equivalencies=e)
+    wrong += same(x20, 5.872707807243292e-06, '9.20')
+    n20 = Array([0.6438907512787629, 12.765788628709073, 14.117447284949064])
+    m20 = n20 * u.km / u.s
+    a20 = m20.to(u.eV, equivalencies=e)
+    wrong += same(a20.value[0], 5.8743135673294725e-06, '9.20')
+    wrong += same(a20.value[1], 5.874076053692241e-06, '9.20')
+    wrong += same(a20.value[2], 5.874049570798282e-06, '9.20')
+    q29 = 3.830780204327946 * u.m / u.s
+    x29 = q29.to_value(u.MHz, equivalencies=e)
+    wrong += same(x29, 1420.405733617903, '9.29')
+    n29 = Array([14.842565565151094, 2.9972016195288353, 34.787355671378776])
+    m29 = n29 * u.m / u.s
+    a29 = m29.to(u.MHz, equivalencies=e)
+    wrong += same(a29.value[0], 1420.405681444468, '9.29')
+    wrong += same(a29.value[1], 1420.4057375673676, '9.29')
+    wrong += same(a29.value[2], 1420.4055869467943, '9.29')
+    q38 = 14.233550598248883 * u.m / u.s
+    x38 = q38.to_value(u.cm, equivalencies=e)
+    wrong += same(x38, 21.106115056236185, '9.38')
+    n38 = Array([2.7961152966413776, 0.01162519979541468, 0.13014832388611794])
+    m38 = n38 * u.m / u.s
+    a38 = m38.to(u.cm, equivalencies=e)
+    wrong += same(a38.value[0], 21.10611425101308, '9.38')
+    wrong += same(a38.value[1], 21.106114054978242, '9.38')
+    wrong += same(a38.value[2], 21.106114063322558, '9.38')
+    q47 = 0.41924068792260544 * u.m / u.s
+    x47 = q47.to_value(u.eV, equivalencies=e)
+    wrong += same(x47, 5.874326175896895e-06, '9.47')
+    n47 = Array([0.26169847310700506, 1.6332740196351498, 0.016611693444605894])
+    m47 = n47 * u.m / u.s
+    a47 = m47.to(u.eV, equivalencies=e)
+    wrong += same(a47.value[0], 5.8743261789838784e-06, '9.47')
+    wrong += same(a47.value[1], 5.874326152108345e-06, '9.47')
+    wrong += same(a47.value[2], 5.874326183786267e-06, '9.47')
+    return wrong
+
+
+def group_10() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.doppler_optical(6562.8 * u.AA)`."""
+    e = u.doppler_optical(6562.8 * u.AA)
+    wrong = 0
+    q2 = 0.013684786713145793 * u.km / u.s
+    x2 = q2.to_value(u.AA, equivalencies=e)
+    wrong += same(x2, 6562.800299575643, '10.2')
+    n2 = Array([0.06620840246223726, 74.51599779738663, 6.403201373234067])
+    m2 = n2 * u.km / u.s
+    a2 = m2.to(u.AA, equivalencies=e)
+    wrong += same(a2.value[0], 6562.801449377701, '10.2')
+    wrong += same(a2.value[1], 6564.431240470849, '10.2')
+    wrong += same(a2.value[2], 6562.940173406138, '10.2')
+    q11 = 41.22530997384367 * u.km / u.s
+    x11 = q11.to_value(u.Hz, equivalencies=e)
+    wrong += same(x11, 456742912108026.7, '10.11')
+    n11 = Array([0.14753842221675148, 39.146477195566355, 0.02123593831874801])
+    m11 = n11 * u.km / u.s
+    a11 = m11.to(u.Hz, equivalencies=e)
+    wrong += same(a11.value[0], 456805495309395.94, '10.11')
+    wrong += same(a11.value[1], 456746078859372.4, '10.11')
+    wrong += same(a11.value[2], 456805687761417.56, '10.11')
+    q20 = 0.10708843519919256 * u.m / u.s
+    x20 = q20.to_value(u.AA, equivalencies=e)
+    wrong += same(x20, 6562.800002344288, '10.20')
+    n20 = Array([0.3291520633807579, 0.02687940790781987, 0.20705240584678844])
+    m20 = n20 * u.m / u.s
+    a20 = m20.to(u.AA, equivalencies=e)
+    wrong += same(a20.value[0], 6562.800007205516, '10.20')
+    wrong += same(a20.value[1], 6562.800000588421, '10.20')
+    wrong += same(a20.value[2], 6562.8000045326135, '10.20')
+    q29 = 0.1081228133038568 * u.m / u.s
+    x29 = q29.to_value(u.Hz, equivalencies=e)
+    wrong += same(x29, 456805719954710.1, '10.29')
+    n29 = Array([0.05374413914784944, 39.864402968070955, 0.0533033206630434])
+    m29 = n29 * u.m / u.s
+    a29 = m29.to(u.Hz, equivalencies=e)
+    wrong += same(a29.value[0], 456805720037569.06, '10.29')
+    wrong += same(a29.value[1], 456805659376489.1, '10.29')
+    wrong += same(a29.value[2], 456805720038240.75, '10.29')
+    return wrong
+
+
+def group_11() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.doppler_relativistic(1420405751.768 * u.Hz)`."""
+    e = u.doppler_relativistic(1420405751.768 * u.Hz)
+    wrong = 0
+    q2 = 44.36944046731267 * u.MHz
+    x2 = q2.to_value(u.km / u.s, equivalencies=e)
+    wrong += same(x2, 299207.97726986965, '11.2')
+    n2 = Array([0.4644275181107281, 7.903771009065775, 5.245508797821637])
+    m2 = n2 * u.MHz
+    a2 = m2.to(u.km / u.s, equivalencies=e)
+    wrong += same(a2.value[0], 299792.3938994587, '11.2')
+    wrong += same(a2.value[1], 299773.8935919542, '11.2')
+    wrong += same(a2.value[2], 299784.2809779145, '11.2')
+    q11 = 0.05521699795249542 * u.MHz
+    x11 = q11.to_value(u.m / u.s, equivalencies=e)
+    wrong += same(x11, 299792457.09390986, '11.11')
+    n11 = Array([1.6927537809420596, 3.8995906313982327, 11.163410194259074])
+    m11 = n11 * u.MHz
+    a11 = m11.to(u.m / u.s, equivalencies=e)
+    wrong += same(a11.value[0], 299791606.4447667, '11.11')
+    wrong += same(a11.value[1], 299787938.80982655, '11.11')
+    wrong += same(a11.value[2], 299755424.6674503, '11.11')
+    q20 = 23.045037868096948 * u.cm
+    x20 = q20.to_value(u.km / u.s, equivalencies=e)
+    wrong += same(x20, 26280.440461694805, '11.20')
+    n20 = Array([1.3035575720528056, 0.01614314692814816, 37.60154068773526])
+    m20 = n20 * u.cm
+    a20 = m20.to(u.km / u.s, equivalencies=e)
+    wrong += same(a20.value[0], -297513.99971292476, '11.20')
+    wrong += same(a20.value[1], -299792.1072398216, '11.20')
+    wrong += same(a20.value[2], 156141.8284332972, '11.20')
+    q29 = 0.01615307193795686 * u.cm
+    x29 = q29.to_value(u.m / u.s, equivalencies=e)
+    wrong += same(x29, -299792106.8083857, '11.29')
+    n29 = Array([0.5571123460331138, 3.2712421024426375, 0.03774709294892905])
+    m29 = n29 * u.cm
+    a29 = m29.to(u.m / u.s, equivalencies=e)
+    wrong += same(a29.value[0], -299374995.7406629, '11.29')
+    wrong += same(a29.value[1], -285727118.0678795, '11.29')
+    wrong += same(a29.value[2], -299790540.2156546, '11.29')
+    return wrong
+
+
+def group_12() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.doppler_relativistic(0.65628 * u.um)`."""
+    e = u.doppler_relativistic(0.65628 * u.um)
+    wrong = 0
+    q2 = 0.9492863011092967 * u.km / u.s
+    x2 = q2.to_value(u.nm, equivalencies=e)
+    wrong += same(x2, 656.2820780996433, '12.2')
+    n2 = Array([0.1945431746376127, 1.580372654616184, 2.301647755833075])
+    m2 = n2 * u.km / u.s
+    a2 = m2.to(u.nm, equivalencies=e)
+    wrong += same(a2.value[0], 656.2804258774117, '12.2')
+    wrong += same(a2.value[1], 656.2834596257237, '12.2')
+    wrong += same(a2.value[2], 656.285038589689, '12.2')
+    q11 = 38.27292910588871 * u.km / u.s
+    x11 = q11.to_value(u.THz, equivalencies=e)
+    wrong += same(x11, 456.74740585365123, '12.11')
+    n11 = Array([76.29925684125205, 0.6276790680500546, 0.052699857096493045])
+    m11 = n11 * u.km / u.s
+    a11 = m11.to(u.THz, equivalencies=e)
+    wrong += same(a11.value[0], 456.6894746907307, '12.11')
+    wrong += same(a11.value[1], 456.8047637008427, '12.11')
+    wrong += same(a11.value[2], 456.80563981859507, '12.11')
+    q20 = 0.0107757103093986 * u.km / u.s
+    x20 = q20.to_value(u.keV, equivalencies=e)
+    wrong += same(x20, 0.0018891965925630014, '12.20')
+    n20 = Array([0.029620628961700465, 5.937310074651677, 0.024981107537696917])
+    m20 = n20 * u.km / u.s
+    a20 = m20.to(u.keV, equivalencies=e)
+    wrong += same(a20.value[0], 0.00188919647380833, '12.20')
+    wrong += same(a20.value[1], 0.0018891592458000637, '12.20')
+    wrong += same(a20.value[2], 0.0018891965030451143, '12.20')
+    q29 = 0.06005283577981662 * u.m / u.s
+    x29 = q29.to_value(u.nm, equivalencies=e)
+    wrong += same(x29, 656.2800001314623, '12.29')
+    n29 = Array([0.3185252610670749, 4.7587792662534625, 0.16905447151504124])
+    m29 = n29 * u.m / u.s
+    a29 = m29.to(u.nm, equivalencies=e)
+    wrong += same(a29.value[0], 656.2800006972881, '12.29')
+    wrong += same(a29.value[1], 656.2800104175124, '12.29')
+    wrong += same(a29.value[2], 656.2800003700794, '12.29')
+    q38 = 0.5330823069470755 * u.m / u.s
+    x38 = q38.to_value(u.THz, equivalencies=e)
+    wrong += same(x38, 456.80571930718247, '12.38')
+    n38 = Array([2.5449982083651035, 25.323751352476446, 0.6358924338983032])
+    m38 = n38 * u.m / u.s
+    a38 = m38.to(u.THz, equivalencies=e)
+    wrong += same(a38.value[0], 456.805716241546, '12.38')
+    wrong += same(a38.value[1], 456.80568153265335, '12.38')
+    wrong += same(a38.value[2], 456.8057191505266, '12.38')
+    q47 = 10.049658471902012 * u.m / u.s
+    x47 = q47.to_value(u.keV, equivalencies=e)
+    wrong += same(x47, 0.0018891965971383489, '12.47')
+    n47 = Array([84.983154910168, 22.22795114407385, 0.23091936814917244])
+    m47 = n47 * u.m / u.s
+    a47 = m47.to(u.keV, equivalencies=e)
+    wrong += same(a47.value[0], 0.0018891961249313772, '12.47')
+    wrong += same(a47.value[1], 0.0018891965203946283, '12.47')
+    wrong += same(a47.value[2], 0.0018891966590129168, '12.47')
+    return wrong
+
+
+def group_13() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.spectral_density(5500.0 * u.AA)`."""
+    e = u.spectral_density(5500.0 * u.AA)
+    wrong = 0
+    q2 = 7.421266856604275 * u.erg / u.s / u.cm**2 / u.AA
+    x2 = q2.to_value(u.erg / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(x2, 7.421266856604275, '13.2')
+    n2 = Array([0.013976709926027007, 0.03159238262316187, 0.011578639560735848])
+    m2 = n2 * u.erg / u.s / u.cm**2 / u.AA
+    a2 = m2.to(u.erg / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(a2.value[0], 0.013976709926027007, '13.2')
+    wrong += same(a2.value[1], 0.03159238262316187, '13.2')
+    wrong += same(a2.value[2], 0.011578639560735848, '13.2')
+    q11 = 45.88937724104579 * u.erg / u.s / u.cm**2 / u.AA
+    x11 = q11.to_value(u.Jy, equivalencies=e)
+    wrong += same(x11, 46303822010813.734, '13.11')
+    n11 = Array([0.1404692630888684, 0.43531441989640723, 0.03586405621521933])
+    m11 = n11 * u.erg / u.s / u.cm**2 / u.AA
+    a11 = m11.to(u.Jy, equivalencies=e)
+    wrong += same(a11.value[0], 141737895502.30344, '13.11')
+    wrong += same(a11.value[1], 439245913313.3469, '13.11')
+    wrong += same(a11.value[2], 36187958421.23502, '13.11')
+    q20 = 0.19769566560341006 * u.erg / u.s / u.cm**2 / u.AA
+    x20 = q20.to_value(u.mJy, equivalencies=e)
+    wrong += same(x20, 199481131860333.66, '13.20')
+    n20 = Array([1.5680665202610244, 1.6175171629928962, 33.884854759746645])
+    m20 = n20 * u.erg / u.s / u.cm**2 / u.AA
+    a20 = m20.to(u.mJy, equivalencies=e)
+    wrong += same(a20.value[0], 1582228337375184.8, '13.20')
+    wrong += same(a20.value[1], 1632125588047152.0, '13.20')
+    wrong += same(a20.value[2], 3.419088202953845e+16, '13.20')
+    q29 = 16.526821217562027 * u.erg / u.s / u.cm**2 / u.AA
+    x29 = q29.to_value(u.W / u.m**2, equivalencies=e)
+    wrong += same(x29, 90.89751669659115, '13.29')
+    n29 = Array([2.1758021670222445, 6.282032169938809, 2.2065006199359436])
+    m29 = n29 * u.erg / u.s / u.cm**2 / u.AA
+    a29 = m29.to(u.W / u.m**2, equivalencies=e)
+    wrong += same(a29.value[0], 11.966911918622346, '13.29')
+    wrong += same(a29.value[1], 34.551176934663445, '13.29')
+    wrong += same(a29.value[2], 12.135753409647691, '13.29')
+    q38 = 0.041766308166057454 * u.erg / u.s / u.cm**2 / u.AA
+    x38 = q38.to_value(u.ph / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(x38, 11564105514.711433, '13.38')
+    n38 = Array([0.8569911583020087, 1.4011197566061118, 1.8382475948882746])
+    m38 = n38 * u.erg / u.s / u.cm**2 / u.AA
+    a38 = m38.to(u.ph / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(a38.value[0], 237280636353.51675, '13.38')
+    wrong += same(a38.value[1], 387937009891.32306, '13.38')
+    wrong += same(a38.value[2], 508967396996.9932, '13.38')
+    q47 = 1.0696042242416561 * u.erg / u.s / u.cm**2 / u.AA
+    try:
+        print(q47.to_value(u.erg / u.s / u.AA, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'erg / (Angstrom s cm2)' (power density/spectral flux densit"
+            + "y wav) and 'erg / (Angstrom s)' (yank) are not convertible",
+        )
+    q57 = 19.820568665480582 * u.erg / u.s / u.cm**2 / u.AA
+    try:
+        print(q57.to_value(u.W / u.Hz, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'erg / (Angstrom s cm2)' (power density/spectral flux densit"
+            + "y wav) and 'W / Hz' (energy/torque/work) are not convertible",
+        )
+    q67 = 4.126369338750018 * u.Jy
+    x67 = q67.to_value(u.erg / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(x67, 4.089436055139512e-12, '13.67')
+    n67 = Array([0.13103296135599596, 0.011192173228783344, 6.0053808862978855])
+    m67 = n67 * u.Jy
+    a67 = m67.to(u.erg / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(a67.value[0], 1.2986014401300178e-13, '13.67')
+    wrong += same(a67.value[1], 1.1091997099566131e-14, '13.67')
+    wrong += same(a67.value[2], 5.951629411998221e-12, '13.67')
+    q76 = 0.9536732517481595 * u.Jy
+    x76 = q76.to_value(u.Jy, equivalencies=e)
+    wrong += same(x76, 0.9536732517481595, '13.76')
+    n76 = Array([3.161403687711793, 0.012310267114529466, 0.633155556824643])
+    m76 = n76 * u.Jy
+    a76 = m76.to(u.Jy, equivalencies=e)
+    wrong += same(a76.value[0], 3.161403687711793, '13.76')
+    wrong += same(a76.value[1], 0.012310267114529466, '13.76')
+    wrong += same(a76.value[2], 0.633155556824643, '13.76')
+    q85 = 0.013662681587049723 * u.Jy
+    x85 = q85.to_value(u.mJy, equivalencies=e)
+    wrong += same(x85, 13.662681587049722, '13.85')
+    n85 = Array([3.659630149830174, 0.09797002051752997, 0.14902185036303175])
+    m85 = n85 * u.Jy
+    a85 = m85.to(u.mJy, equivalencies=e)
+    wrong += same(a85.value[0], 3659.630149830174, '13.85')
+    wrong += same(a85.value[1], 97.97002051752997, '13.85')
+    wrong += same(a85.value[2], 149.02185036303175, '13.85')
+    q94 = 2.6057606742404755 * u.Jy
+    x94 = q94.to_value(u.W / u.m**2, equivalencies=e)
+    wrong += same(x94, 1.4203407227096171e-11, '13.94')
+    n94 = Array([7.644706858628656, 59.333391445125, 2.315136635210546])
+    m94 = n94 * u.Jy
+    a94 = m94.to(u.W / u.m**2, equivalencies=e)
+    wrong += same(a94.value[0], 4.1669553815231695e-11, '13.94')
+    wrong += same(a94.value[1], 3.23412786596549e-10, '13.94')
+    wrong += same(a94.value[2], 1.261928186319307e-11, '13.94')
+    q103 = 0.15999140474712925 * u.Jy
+    x103 = q103.to_value(u.ph / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(x103, 0.043901355794821864, '13.103')
+    n103 = Array([0.10130442090258208, 0.024406823850021426, 2.689960319320823])
+    m103 = n103 * u.Jy
+    a103 = m103.to(u.ph / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(a103.value[0], 0.02779775221463855, '13.103')
+    wrong += same(a103.value[1], 0.006697188885583308, '13.103')
+    wrong += same(a103.value[2], 0.7381203086447368, '13.103')
+    q112 = 0.014468094906274861 * u.Jy
+    try:
+        print(q112.to_value(u.erg / u.s / u.AA, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'Jy' (spectral flux density) and 'erg / (Angstrom s)' (yank)"
+            + ' are not convertible',
+        )
+    q122 = 0.9276451571919226 * u.Jy
+    try:
+        print(q122.to_value(u.W / u.Hz, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'Jy' (spectral flux density) and 'W / Hz' (energy/torque/wor"
+            + 'k) are not convertible',
+        )
+    q132 = 80.98673100424188 * u.mJy
+    x132 = q132.to_value(u.erg / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(x132, 8.026185505172391e-14, '13.132')
+    n132 = Array([4.365318495976525, 6.524112196263181, 0.23749774924243497])
+    m132 = n132 * u.mJy
+    a132 = m132.to(u.erg / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(a132.value[0], 4.326246485493109e-15, '13.132')
+    wrong += same(a132.value[1], 6.4657177903653476e-15, '13.132')
+    wrong += same(a132.value[2], 2.353720132722553e-16, '13.132')
+    q141 = 11.25439663172575 * u.mJy
+    x141 = q141.to_value(u.Jy, equivalencies=e)
+    wrong += same(x141, 0.011254396631725751, '13.141')
+    n141 = Array([0.02283940983965051, 0.8612243117008593, 0.1290097575963197])
+    m141 = n141 * u.mJy
+    a141 = m141.to(u.Jy, equivalencies=e)
+    wrong += same(a141.value[0], 2.283940983965051e-05, '13.141')
+    wrong += same(a141.value[1], 0.0008612243117008593, '13.141')
+    wrong += same(a141.value[2], 0.0001290097575963197, '13.141')
+    q150 = 0.30233920303738093 * u.mJy
+    x150 = q150.to_value(u.mJy, equivalencies=e)
+    wrong += same(x150, 0.30233920303738093, '13.150')
+    n150 = Array([0.9446261775825042, 0.045883376899161256, 0.42557860852724855])
+    m150 = n150 * u.mJy
+    a150 = m150.to(u.mJy, equivalencies=e)
+    wrong += same(a150.value[0], 0.9446261775825042, '13.150')
+    wrong += same(a150.value[1], 0.045883376899161256, '13.150')
+    wrong += same(a150.value[2], 0.42557860852724855, '13.150')
+    q159 = 4.94146009243297 * u.mJy
+    x159 = q159.to_value(u.W / u.m**2, equivalencies=e)
+    wrong += same(x159, 2.6934772131261587e-14, '13.159')
+    n159 = Array([0.2493102109586672, 0.038558090296592316, 0.26547929089739664])
+    m159 = n159 * u.mJy
+    a159 = m159.to(u.W / u.m**2, equivalencies=e)
+    wrong += same(a159.value[0], 1.3589331081417705e-15, '13.159')
+    wrong += same(a159.value[1], 2.1017135756002472e-16, '13.159')
+    wrong += same(a159.value[2], 1.447067075749592e-15, '13.159')
+    q168 = 5.987787913638959 * u.mJy
+    x168 = q168.to_value(u.ph / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(x168, 0.0016430383121897978, '13.168')
+    n168 = Array([26.60122655217538, 0.018582913733457697, 4.615175995203011])
+    m168 = n168 * u.mJy
+    a168 = m168.to(u.ph / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(a168.value[0], 0.007299329068905299, '13.168')
+    wrong += same(a168.value[1], 5.099118348303933e-06, '13.168')
+    wrong += same(a168.value[2], 0.0012663960525964692, '13.168')
+    q177 = 3.010059526350075 * u.mJy
+    try:
+        print(q177.to_value(u.erg / u.s / u.AA, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'mJy' (spectral flux density) and 'erg / (Angstrom s)' (yank"
+            + ') are not convertible',
+        )
+    q187 = 7.608352767130354 * u.mJy
+    try:
+        print(q187.to_value(u.W / u.Hz, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'mJy' (spectral flux density) and 'W / Hz' (energy/torque/wo"
+            + 'rk) are not convertible',
+        )
+    q197 = 0.18802493312074908 * u.W / u.m**2
+    x197 = q197.to_value(u.erg / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(x197, 0.03418635147649983, '13.197')
+    n197 = Array([0.045535022457392674, 0.010850427983349335, 0.056151136679625784])
+    m197 = n197 * u.W / u.m**2
+    a197 = m197.to(u.erg / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(a197.value[0], 0.008279094992253213, '13.197')
+    wrong += same(a197.value[1], 0.001972805087881697, '13.197')
+    wrong += same(a197.value[2], 0.010209297578113778, '13.197')
+    q206 = 3.4608892869823653 * u.W / u.m**2
+    x206 = q206.to_value(u.Jy, equivalencies=e)
+    wrong += same(x206, 634935621976.2877, '13.206')
+    n206 = Array([25.537736957191687, 0.0494229891016158, 0.04273657513460998])
+    m206 = n206 * u.W / u.m**2
+    a206 = m206.to(u.Jy, equivalencies=e)
+    wrong += same(a206.value[0], 4685159666843.7295, '13.206')
+    wrong += same(a206.value[1], 9067154052.917732, '13.206')
+    wrong += same(a206.value[2], 7840462859.154212, '13.206')
+    q215 = 0.055863741805790276 * u.W / u.m**2
+    x215 = q215.to_value(u.mJy, equivalencies=e)
+    wrong += same(x215, 10248776169407.389, '13.215')
+    n215 = Array([3.742267510015089, 19.12121314862589, 0.014372585047423678])
+    m215 = n215 * u.W / u.m**2
+    a215 = m215.to(u.mJy, equivalencies=e)
+    wrong += same(a215.value[0], 686557341782193.5, '13.215')
+    wrong += same(a215.value[1], 3507982589656822.0, '13.215')
+    wrong += same(a215.value[2], 2636798079851.3027, '13.215')
+    q224 = 7.7227631097864915 * u.W / u.m**2
+    x224 = q224.to_value(u.W / u.m**2, equivalencies=e)
+    wrong += same(x224, 7.7227631097864915, '13.224')
+    n224 = Array([0.09425848833106347, 10.265656492874408, 16.930893399599412])
+    m224 = n224 * u.W / u.m**2
+    a224 = m224.to(u.W / u.m**2, equivalencies=e)
+    wrong += same(a224.value[0], 0.09425848833106347, '13.224')
+    wrong += same(a224.value[1], 10.265656492874408, '13.224')
+    wrong += same(a224.value[2], 16.930893399599412, '13.224')
+    q233 = 0.08256609096033084 * u.W / u.m**2
+    try:
+        print(q233.to_value(u.ph / u.s / u.cm**2 / u.AA, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'W / m2' (energy flux/irradiance) and 'ph / (Angstrom s cm2)"
+            + "' (photon flux density wav) are not convertible",
+        )
+    q243 = 0.06484247340197849 * u.W / u.m**2
+    try:
+        print(q243.to_value(u.erg / u.s / u.AA, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'W / m2' (energy flux/irradiance) and 'erg / (Angstrom s)' ("
+            + 'yank) are not convertible',
+        )
+    q253 = 19.77511256061378 * u.W / u.m**2
+    try:
+        print(q253.to_value(u.W / u.Hz, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'W / m2' (energy flux/irradiance) and 'W / Hz' (energy/torqu"
+            + 'e/work) are not convertible',
+        )
+    q263 = 0.15111973565217499 * u.ph / u.s / u.cm**2 / u.AA
+    x263 = q263.to_value(u.erg / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(x263, 5.458021323994621e-13, '13.263')
+    n263 = Array([0.35689081649685916, 0.509884334572361, 3.2344748195839035])
+    m263 = n263 * u.ph / u.s / u.cm**2 / u.AA
+    a263 = m263.to(u.erg / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(a263.value[0], 1.2889896070630623e-12, '13.263')
+    wrong += same(a263.value[1], 1.8415593164298265e-12, '13.263')
+    wrong += same(a263.value[2], 1.1682016555299951e-11, '13.263')
+    q272 = 1.0891920469349925 * u.ph / u.s / u.cm**2 / u.AA
+    x272 = q272.to_value(u.Jy, equivalencies=e)
+    wrong += same(x272, 3.969384600397343, '13.272')
+    n272 = Array([19.06896106659053, 73.95009502275123, 40.227455661270795])
+    m272 = n272 * u.ph / u.s / u.cm**2 / u.AA
+    a272 = m272.to(u.Jy, equivalencies=e)
+    wrong += same(a272.value[0], 69.49375054316621, '13.272')
+    wrong += same(a272.value[1], 269.4991844709535, '13.272')
+    wrong += same(a272.value[2], 146.6024687421772, '13.272')
+    q281 = 0.19191848840700768 * u.ph / u.s / u.cm**2 / u.AA
+    x281 = q281.to_value(u.mJy, equivalencies=e)
+    wrong += same(x281, 699.4159519967369, '13.281')
+    n281 = Array([57.52477111552795, 14.335680984309974, 0.7373036950947637])
+    m281 = n281 * u.ph / u.s / u.cm**2 / u.AA
+    a281 = m281.to(u.mJy, equivalencies=e)
+    wrong += same(a281.value[0], 209639.74282580003, '13.281')
+    wrong += same(a281.value[1], 52244.07531753241, '13.281')
+    wrong += same(a281.value[2], 2686.984303053663, '13.281')
+    q290 = 0.08308106504288919 * u.ph / u.s / u.cm**2 / u.AA
+    try:
+        print(q290.to_value(u.W / u.m**2, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'ph / (Angstrom s cm2)' (photon flux density wav) and 'W / m"
+            + "2' (energy flux/irradiance) are not convertible",
+        )
+    q300 = 2.357341636602076 * u.ph / u.s / u.cm**2 / u.AA
+    x300 = q300.to_value(u.ph / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(x300, 2.357341636602076, '13.300')
+    n300 = Array([0.2480123728260058, 0.2667382702855301, 5.340379577407785])
+    m300 = n300 * u.ph / u.s / u.cm**2 / u.AA
+    a300 = m300.to(u.ph / u.s / u.cm**2 / u.AA, equivalencies=e)
+    wrong += same(a300.value[0], 0.2480123728260058, '13.300')
+    wrong += same(a300.value[1], 0.2667382702855301, '13.300')
+    wrong += same(a300.value[2], 5.340379577407785, '13.300')
+    q309 = 1.4722625580075916 * u.ph / u.s / u.cm**2 / u.AA
+    try:
+        print(q309.to_value(u.erg / u.s / u.AA, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'ph / (Angstrom s cm2)' (photon flux density wav) and 'erg /"
+            + " (Angstrom s)' (yank) are not convertible",
+        )
+    q319 = 0.15703966414845424 * u.ph / u.s / u.cm**2 / u.AA
+    try:
+        print(q319.to_value(u.W / u.Hz, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'ph / (Angstrom s cm2)' (photon flux density wav) and 'W / H"
+            + "z' (energy/torque/work) are not convertible",
+        )
+    q329 = 0.9640632399832181 * u.erg / u.s / u.AA
+    try:
+        print(q329.to_value(u.erg / u.s / u.cm**2 / u.AA, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'erg / (Angstrom s)' (yank) and 'erg / (Angstrom s cm2)' (po"
+            + 'wer density/spectral flux density wav) are not convertible',
+        )
+    q339 = 20.714099366623863 * u.erg / u.s / u.AA
+    try:
+        print(q339.to_value(u.Jy, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'erg / (Angstrom s)' (yank) and 'Jy' (spectral flux density)"
+            + ' are not convertible',
+        )
+    q349 = 0.020818102512448075 * u.erg / u.s / u.AA
+    try:
+        print(q349.to_value(u.mJy, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'erg / (Angstrom s)' (yank) and 'mJy' (spectral flux density"
+            + ') are not convertible',
+        )
+    q359 = 0.04649633982257423 * u.erg / u.s / u.AA
+    try:
+        print(q359.to_value(u.W / u.m**2, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'erg / (Angstrom s)' (yank) and 'W / m2' (energy flux/irradi"
+            + 'ance) are not convertible',
+        )
+    q369 = 74.87671677057209 * u.erg / u.s / u.AA
+    try:
+        print(q369.to_value(u.ph / u.s / u.cm**2 / u.AA, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'erg / (Angstrom s)' (yank) and 'ph / (Angstrom s cm2)' (pho"
+            + 'ton flux density wav) are not convertible',
+        )
+    q379 = 0.570933026829635 * u.erg / u.s / u.AA
+    x379 = q379.to_value(u.erg / u.s / u.AA, equivalencies=e)
+    wrong += same(x379, 0.570933026829635, '13.379')
+    n379 = Array([0.011250529751213717, 3.321431247234579, 0.02780560199524618])
+    m379 = n379 * u.erg / u.s / u.AA
+    a379 = m379.to(u.erg / u.s / u.AA, equivalencies=e)
+    wrong += same(a379.value[0], 0.011250529751213717, '13.379')
+    wrong += same(a379.value[1], 3.321431247234579, '13.379')
+    wrong += same(a379.value[2], 0.02780560199524618, '13.379')
+    q388 = 1.7317578524634683 * u.erg / u.s / u.AA
+    x388 = q388.to_value(u.W / u.Hz, equivalencies=e)
+    wrong += same(x388, 1.7473980295067974e-18, '13.388')
+    n388 = Array([0.2545218330512235, 0.036891068938027384, 0.0502474197710701])
+    m388 = n388 * u.erg / u.s / u.AA
+    a388 = m388.to(u.W / u.Hz, equivalencies=e)
+    wrong += same(a388.value[0], 2.5682051847346717e-19, '13.388')
+    wrong += same(a388.value[1], 3.7224246494397424e-20, '13.388')
+    wrong += same(a388.value[2], 5.070122371373568e-20, '13.388')
+    q397 = 0.01627199573562499 * u.W / u.Hz
+    try:
+        print(q397.to_value(u.erg / u.s / u.cm**2 / u.AA, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'W / Hz' (energy/torque/work) and 'erg / (Angstrom s cm2)' ("
+            + 'power density/spectral flux density wav) are not convertible',
+        )
+    q407 = 1.7893041381578267 * u.W / u.Hz
+    try:
+        print(q407.to_value(u.Jy, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'W / Hz' (energy/torque/work) and 'Jy' (spectral flux densit"
+            + 'y) are not convertible',
+        )
+    q417 = 14.749139315726884 * u.W / u.Hz
+    try:
+        print(q417.to_value(u.mJy, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'W / Hz' (energy/torque/work) and 'mJy' (spectral flux densi"
+            + 'ty) are not convertible',
+        )
+    q427 = 0.043386217373929045 * u.W / u.Hz
+    try:
+        print(q427.to_value(u.W / u.m**2, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'W / Hz' (energy/torque/work) and 'W / m2' (energy flux/irra"
+            + 'diance) are not convertible',
+        )
+    q437 = 0.0170795504887017 * u.W / u.Hz
+    try:
+        print(q437.to_value(u.ph / u.s / u.cm**2 / u.AA, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'W / Hz' (energy/torque/work) and 'ph / (Angstrom s cm2)' (p"
+            + 'hoton flux density wav) are not convertible',
+        )
+    q447 = 10.380328333603183 * u.W / u.Hz
+    x447 = q447.to_value(u.erg / u.s / u.AA, equivalencies=e)
+    wrong += same(x447, 1.028741866438989e+19, '13.447')
+    n447 = Array([1.118768885502657, 2.2772374775331152, 17.42067253041286])
+    m447 = n447 * u.W / u.Hz
+    a447 = m447.to(u.erg / u.s / u.AA, equivalencies=e)
+    wrong += same(a447.value[0], 1.108755286343015e+18, '13.447')
+    wrong += same(a447.value[1], 2.2568549449235446e+18, '13.447')
+    wrong += same(a447.value[2], 1.7264747893902641e+19, '13.447')
+    q456 = 8.352980373943481 * u.W / u.Hz
+    x456 = q456.to_value(u.W / u.Hz, equivalencies=e)
+    wrong += same(x456, 8.352980373943481, '13.456')
+    n456 = Array([40.810835923148396, 22.57277256259493, 1.0892810381933133])
+    m456 = n456 * u.W / u.Hz
+    a456 = m456.to(u.W / u.Hz, equivalencies=e)
+    wrong += same(a456.value[0], 40.810835923148396, '13.456')
+    wrong += same(a456.value[1], 22.57277256259493, '13.456')
+    wrong += same(a456.value[2], 1.0892810381933133, '13.456')
+    return wrong
+
+
+def group_14() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.spectral_density(1400000000.0 * u.Hz)`."""
+    e = u.spectral_density(1400000000.0 * u.Hz)
+    wrong = 0
+    q2 = 20.415734547840987 * u.Jy
+    x2 = q2.to_value(u.mJy, equivalencies=e)
+    wrong += same(x2, 20415.734547840988, '14.2')
+    n2 = Array([10.074803590998332, 29.469966827689028, 29.388836943190093])
+    m2 = n2 * u.Jy
+    a2 = m2.to(u.mJy, equivalencies=e)
+    wrong += same(a2.value[0], 10074.803590998332, '14.2')
+    wrong += same(a2.value[1], 29469.966827689026, '14.2')
+    wrong += same(a2.value[2], 29388.836943190094, '14.2')
+    q11 = 0.013462617667400466 * u.Jy
+    try:
+        print(q11.to_value(u.erg / u.s / u.AA, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'Jy' (spectral flux density) and 'erg / (Angstrom s)' (yank)"
+            + ' are not convertible',
+        )
+    q21 = 0.01526496827854 * u.W / u.Hz
+    try:
+        print(q21.to_value(u.mJy, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'W / Hz' (energy/torque/work) and 'mJy' (spectral flux densi"
+            + 'ty) are not convertible',
+        )
+    q31 = 0.1847947239849548 * u.W / u.Hz
+    x31 = q31.to_value(u.erg / u.s / u.AA, equivalencies=e)
+    wrong += same(x31, 1208161.3441073005, '14.31')
+    n31 = Array([0.3154960273924724, 0.03746211354377843, 37.48389562840006])
+    m31 = n31 * u.W / u.Hz
+    a31 = m31.to(u.erg / u.s / u.AA, equivalencies=e)
+    wrong += same(a31.value[0], 2062667.6795493166, '14.31')
+    wrong += same(a31.value[1], 244921.91376544145, '14.31')
+    wrong += same(a31.value[2], 245064321.903869, '14.31')
+    return wrong
+
+
+def group_15() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.brightness_temperature(1.4 * u.GHz)`."""
+    e = u.brightness_temperature(1.4 * u.GHz)
+    wrong = 0
+    q2 = 0.03941902105090466 * u.Jy / u.sr
+    x2 = q2.to_value(u.K, equivalencies=e)
+    wrong += same(x2, 6.54602848456248e-07, '15.2')
+    n2 = Array([0.07649184086920219, 3.875062544635446, 1.9489161796951624])
+    m2 = n2 * u.Jy / u.sr
+    a2 = m2.to(u.K, equivalencies=e)
+    wrong += same(a2.value[0], 1.2702440492365464e-06, '15.2')
+    wrong += same(a2.value[1], 6.435032915679838e-05, '15.2')
+    wrong += same(a2.value[2], 3.23642254074101e-05, '15.2')
+    q11 = 44.49495004570535 * u.Jy / u.sr
+    x11 = q11.to_value(u.mK, equivalencies=e)
+    wrong += same(x11, 0.738895088343873, '15.11')
+    n11 = Array([0.2279969997694742, 0.19552955356196838, 13.843271038492555])
+    m11 = n11 * u.Jy / u.sr
+    a11 = m11.to(u.mK, equivalencies=e)
+    wrong += same(a11.value[0], 0.003786179400443308, '15.11')
+    wrong += same(a11.value[1], 0.0032470162704891824, '15.11')
+    wrong += same(a11.value[2], 0.22988507609173975, '15.11')
+    q20 = 40.142156069098995 * u.MJy / u.sr
+    x20 = q20.to_value(u.K, equivalencies=e)
+    wrong += same(x20, 666.6114227462381, '15.20')
+    n20 = Array([0.10028469081080113, 0.13442713688887398, 1.11829178880179])
+    m20 = n20 * u.MJy / u.sr
+    a20 = m20.to(u.K, equivalencies=e)
+    wrong += same(a20.value[0], 1.6653545042767612, '15.20')
+    wrong += same(a20.value[1], 2.2323331318562865, '15.20')
+    wrong += same(a20.value[2], 18.570653731089664, '15.20')
+    q29 = 0.06498100530076191 * u.MJy / u.sr
+    x29 = q29.to_value(u.mK, equivalencies=e)
+    wrong += same(x29, 1079.0920228713564, '15.29')
+    n29 = Array([0.4170768268910086, 38.77462586522012, 0.11862126605924055])
+    m29 = n29 * u.MJy / u.sr
+    a29 = m29.to(u.mK, equivalencies=e)
+    wrong += same(a29.value[0], 6926.089781767474, '15.29')
+    wrong += same(a29.value[1], 643901.848968314, '15.29')
+    wrong += same(a29.value[2], 1969.8565966311146, '15.29')
+    return wrong
+
+
+def group_16() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.brightness_temperature(1400.0 * u.MHz)`."""
+    e = u.brightness_temperature(1400.0 * u.MHz)
+    wrong = 0
+    q2 = 80.75487945739911 * u.K
+    x2 = q2.to_value(u.Jy / u.sr, equivalencies=e)
+    wrong += same(x2, 4862915.431550017, '16.2')
+    n2 = Array([3.201825377719906, 0.05106645438505507, 87.98252802128845])
+    m2 = n2 * u.K
+    a2 = m2.to(u.Jy / u.sr, equivalencies=e)
+    wrong += same(a2.value[0], 192808.2382521095, '16.2')
+    wrong += same(a2.value[1], 3075.131196185274, '16.2')
+    wrong += same(a2.value[2], 5298151.592774171, '16.2')
+    return wrong
+
+
+def group_17() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.brightness_temperature(1.4 * u.GHz, 2.5e-08 * u.sr)`."""
+    e = u.brightness_temperature(1.4 * u.GHz, 2.5e-08 * u.sr)
+    wrong = 0
+    q2 = 74.11407297600906 * u.Jy
+    x2 = q2.to_value(u.K, equivalencies=e)
+    wrong += same(x2, 49230.327884742175, '17.2')
+    n2 = Array([0.03073104493886215, 4.382063021718025, 18.87569955354266])
+    m2 = n2 * u.Jy
+    a2 = m2.to(u.K, equivalencies=e)
+    wrong += same(a2.value[0], 20.41311936898489, '17.2')
+    wrong += same(a2.value[1], 2910.788608805982, '17.2')
+    wrong += same(a2.value[2], 12538.197413271158, '17.2')
+    q11 = 2.3889127423579986 * u.Jy
+    x11 = q11.to_value(u.mK, equivalencies=e)
+    wrong += same(x11, 1586837.0590345587, '17.11')
+    n11 = Array([12.941860237733795, 1.9573949165453515, 16.351375120968207])
+    m11 = n11 * u.Jy
+    a11 = m11.to(u.mK, equivalencies=e)
+    wrong += same(a11.value[0], 8596640.251418695, '17.11')
+    wrong += same(a11.value[1], 1300201.0235309594, '17.11')
+    wrong += same(a11.value[2], 10861413.038685057, '17.11')
+    q20 = 1.6700973808588235 * u.mJy / u.beam
+    x20 = q20.to_value(u.K, equivalencies=e)
+    wrong += same(x20, 1.1093634225951081, '17.20')
+    n20 = Array([0.07299716544701804, 0.013007389730913477, 0.8515132473174188])
+    m20 = n20 * u.mJy / u.beam
+    a20 = m20.to(u.K, equivalencies=e)
+    wrong += same(a20.value[0], 0.04848842123110347, '17.20')
+    wrong += same(a20.value[1], 0.008640168265813491, '17.20')
+    wrong += same(a20.value[2], 0.56561830540885, '17.20')
+    q29 = 29.69562253535628 * u.mJy / u.beam
+    x29 = q29.to_value(u.mK, equivalencies=e)
+    wrong += same(x29, 19725.339270321278, '17.29')
+    n29 = Array([22.67363471932267, 1.4234216115086287, 11.463967389149884])
+    m29 = n29 * u.mJy / u.beam
+    a29 = m29.to(u.mK, equivalencies=e)
+    wrong += same(a29.value[0], 15060.978660995414, '17.29')
+    wrong += same(a29.value[1], 945.5088600444551, '17.29')
+    wrong += same(a29.value[2], 7614.948831789751, '17.29')
+    return wrong
+
+
+def group_18() -> Raises[int, u.UnitConversionError]:
+    """The conversions through `u.spectral() + u.parallax()`."""
+    e = u.spectral() + u.parallax()
+    wrong = 0
+    q2 = 0.017057851036655126 * u.nm
+    x2 = q2.to_value(u.eV, equivalencies=e)
+    wrong += same(x2, 72684.5357992482, '18.2')
+    n2 = Array([10.175587772983134, 17.642954646247734, 4.8906262773112354])
+    m2 = n2 * u.nm
+    a2 = m2.to(u.eV, equivalencies=e)
+    wrong += same(a2.value[0], 121.8447535408093, '18.2')
+    wrong += same(a2.value[1], 70.27405608593396, '18.2')
+    wrong += same(a2.value[2], 253.51394975402656, '18.2')
+    q11 = 0.018651120121813212 * u.nm
+    x11 = q11.to_value(u.pc, equivalencies=e)
+    wrong += same(x11, 6.044416381571133e-28, '18.11')
+    n11 = Array([2.0203279662243268, 0.05299144943039991, 78.98593516927785])
+    m11 = n11 * u.nm
+    a11 = m11.to(u.pc, equivalencies=e)
+    wrong += same(a11.value[0], 6.547437030825054e-26, '18.11')
+    wrong += same(a11.value[1], 1.7173359183167844e-27, '18.11')
+    wrong += same(a11.value[2], 2.55975982853991e-24, '18.11')
+    q20 = 49.485697513104974 * u.mas
+    try:
+        print(q20.to_value(u.eV, equivalencies=e))
+        wrong += 1
+    except u.UnitConversionError as error:
+        wrong += told(
+            error.message,
+            "'mas' (angle) and 'eV' (energy/torque/work) are not converti"
+            + 'ble',
+        )
+    q30 = 6.156115916367254 * u.mas
+    x30 = q30.to_value(u.pc, equivalencies=e)
+    wrong += same(x30, 162.44008618182477, '18.30')
+    n30 = Array([0.051715835828779685, 0.0442531450479857, 0.5647827015330917])
+    m30 = n30 * u.mas
+    a30 = m30.to(u.pc, equivalencies=e)
+    wrong += same(a30.value[0], 19336.43697282184, '18.30')
+    wrong += same(a30.value[1], 22597.263966564507, '18.30')
+    wrong += same(a30.value[2], 1770.5924726191492, '18.30')
+    return wrong
+
+def main() -> Raises[None, u.UnitConversionError]:
+    wrong = 0
+    wrong += group_0()
+    wrong += group_1()
+    wrong += group_2()
+    wrong += group_3()
+    wrong += group_4()
+    wrong += group_5()
+    wrong += group_6()
+    wrong += group_7()
+    wrong += group_8()
+    wrong += group_9()
+    wrong += group_10()
+    wrong += group_11()
+    wrong += group_12()
+    wrong += group_13()
+    wrong += group_14()
+    wrong += group_15()
+    wrong += group_16()
+    wrong += group_17()
+    wrong += group_18()
+    if wrong > 0:
+        print(wrong, "wrong")
+    else:
+        print("done")

@@ -47,7 +47,11 @@ pub enum ArrayFile {
     /// `INVALID_DATA` when the file is not FITS or has no such HDU. It reads the headers up to
     /// the HDU and skips the data before it.
     FitsHeader,
-    /// `fits.getdata(path, ext)`: the arguments of `FitsHeader`. The destination is a new
+    /// `fits.getdata(path, ext)`: the arguments of `FitsHeader`, an `ext` below 0 asking for
+    /// `AstroPy`'s choice (the primary HDU, or HDU 1 when the primary HDU has no data), then an
+    /// `Array[u8, 1]` passed `Borrow`: a tile-compressed image's pixels as the standard library
+    /// decoded them, the numbers of its `ZBITPIX` type in the machine's byte order, or an empty
+    /// array for an HDU that is not a compressed image. The destination is a new
     /// `Array[T, rank]`, its `T` a number type other than a complex one, its shape the HDU's
     /// axes reversed, as `AstroPy` gives them. An integer `T` reads an image stored as `T`, or
     /// as its other signedness shifted by `BZERO` as `AstroPy` writes it; a float `T` reads
@@ -55,14 +59,23 @@ pub enum ArrayFile {
     /// the kind `INVALID_DATA` when the HDU holds no image, one of another rank, or one `T`
     /// cannot read. It costs one pass over the pixels.
     FitsData,
-    /// `fits.writeto(path, data, header, overwrite)`: three or four arguments, the path, a
-    /// `str`, the array, passed `Borrow`, whose element type is one `FitsData` reads, the
-    /// `overwrite` flag, a `bool` passed `Owned`, then, when the program gave a header, its
-    /// cards, a `list[str]` passed `Borrow`; the destination has type `None`. The call writes
-    /// a FITS file of one image as `AstroPy`'s `writeto` does, the program's cards after the
-    /// mandatory ones, and fails with the kind `FILE_EXISTS` when the file exists and
+    /// `fits.writeto(path, data, header, overwrite, checksum)`: four or five arguments, the
+    /// path, a `str`, the array, passed `Borrow`, whose element type is one `FitsData` reads,
+    /// the `overwrite` and `checksum` flags, each a `bool` passed `Owned`, then, when the
+    /// program gave a header, its cards, a `list[str]` passed `Borrow`; the destination has
+    /// type `None`. The call writes a FITS file of one image as `AstroPy`'s `writeto` does, the
+    /// program's cards after the mandatory ones, with `CHECKSUM` and `DATASUM` cards when
+    /// `checksum` is true, and fails with the kind `FILE_EXISTS` when the file exists and
     /// `overwrite` is false. It costs one pass over the array's elements.
     FitsWrite,
+    /// `fits.getdata(path, checksum=flag)`'s check, made before the read: two arguments, the
+    /// path, a `str`, and the flag, a `bool` passed `Owned`; the destination has type `None`.
+    /// When the flag is true, the call checks the `CHECKSUM` and `DATASUM` cards of every HDU
+    /// of the file that has them, as `AstroPy` does when it opens a file with `checksum=True`,
+    /// and fails with the kind `INVALID_DATA` at the first that does not match, or when the
+    /// file is not FITS; it costs one pass over those HDUs. When it is false, the call does
+    /// nothing.
+    FitsVerify,
     /// `Dataset(path)` of the `netCDF4` module: one argument, the path, a `str`. The
     /// destination is a new `list[str]`: lines that describe the header of a `NetCDF` file,
     /// classic (CDF-1 or CDF-2) or NetCDF-4, each a tag and fields separated by tabs, which the
@@ -190,6 +203,7 @@ impl ArrayFile {
     /// assert_eq!(mir::ArrayFile::FitsHeader.name(), "fits.getheader");
     /// assert_eq!(mir::ArrayFile::FitsData.name(), "fits.getdata");
     /// assert_eq!(mir::ArrayFile::FitsWrite.name(), "fits.writeto");
+    /// assert_eq!(mir::ArrayFile::FitsVerify.name(), "fits.getdata(checksum=True)");
     /// assert_eq!(mir::ArrayFile::NetcdfOpen.name(), "netCDF4.Dataset");
     /// assert_eq!(mir::ArrayFile::NetcdfRead.name(), "netCDF4.Variable[:]");
     /// assert_eq!(mir::ArrayFile::NetcdfChunks.name(), "netCDF4.chunks");
@@ -211,6 +225,7 @@ impl ArrayFile {
             Self::FitsHeader => "fits.getheader",
             Self::FitsData => "fits.getdata",
             Self::FitsWrite => "fits.writeto",
+            Self::FitsVerify => "fits.getdata(checksum=True)",
             Self::NetcdfOpen => "netCDF4.Dataset",
             Self::NetcdfRead => "netCDF4.Variable[:]",
             Self::NetcdfChunks => "netCDF4.chunks",
