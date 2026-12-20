@@ -16,6 +16,7 @@ from astrobaryon_wcs_prm import Setup, Wcsprm, linear_matrix, setup, to_offsets,
 from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, sky_position
 from astrobaryon_wcs_solve import NoConvergence, Solution, failure, focal, focal_second, solve
+from astrobaryon_wcs_write import wcs_header
 
 
 class WCS(Struct):
@@ -88,6 +89,13 @@ class WCS(Struct):
         """The matrix from pixel offsets to intermediate world coordinates, degrees per pixel:
         `cd`, or `pc` with each row scaled by `cdelt`."""
         return linear_matrix(self.wcs)
+
+    def to_header(self, relax: bool = False) -> Raises[fits.Header, ValueError]:
+        """The system's FITS header cards, as AstroPy's `to_header(relax)` writes them, with
+        `relax` the SIP distortion's too. The values are written whole and the comments are
+        Baryon's own (card 203); see `astrobaryon_wcs_write`. Raises `ValueError` for a system
+        that cannot be set up."""
+        return wcs_header(self.wcs, self.sip, relax)
 
     def wcs_pix2world(
         self, x: Array[f64, 1], y: Array[f64, 1], origin: int,

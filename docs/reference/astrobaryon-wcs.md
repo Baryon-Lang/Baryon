@@ -167,6 +167,44 @@ gives it: 0 to 360 from a reference at or east of 0, -360 to 0 from one west of 
 Each point costs a few trigonometric functions each way; a system is made ready once per call.
 Mapping a million pixels makes one pass over the arrays.
 
+## Writing a header
+
+`w.to_header(relax=False)` gives the system's cards as a `fits.Header`, the cards AstroPy's
+`to_header` writes, in its order, so the header reads back in AstroPy as the same system:
+
+```python
+import fits
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([50.5, 50.5])
+    w.wcs.crval = Array([150.1, 2.2])
+    w.wcs.cdelt = Array([-0.0002, 0.0002])
+    header = w.to_header()
+    latpole: float = header["LATPOLE"]
+    print(header.keys())
+    print(latpole)
+```
+
+- **The cards:** `WCSAXES`, `CRPIXi`, each `PCi_j` that differs from the identity's, `CDELTi`,
+  `CUNITi` and `CTYPEi` where set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial axes,
+  `LATPOLE`, `MJDREF`, then `RADESYS` and `EQUINOX` for equatorial and ecliptic axes.
+- **What the system uses is written.** A `CD` matrix becomes `PCi_j` with `CDELTi` 1, celestial
+  axes are in degrees, `LONPOLE` and `LATPOLE` are the pole the transformation uses, and
+  `RADESYS` and `EQUINOX` take paper II's defaults: ICRS without an equinox, FK4 before 1984 and
+  FK5 after, an equinox of 1950 for FK4 and 2000 for FK5.
+- **`relax=True`** adds the SIP cards, `A_ORDER` and each `A_p_q` that is not 0, then `B`, `AP`
+  and `BP`, and writes `-SIP` after each celestial `CTYPEi`; without it, a header has neither,
+  as in AstroPy.
+- **Values are written whole**, each float as the shortest text that reads back as the same
+  number, where AstroPy rounds to 14 significant digits; the comments are Baryon's own words
+  (the chief designer, card 203). The values agree with AstroPy's to 12 significant digits,
+  and AstroPy reads every header the tests write back to the same world coordinates, to the
+  bit.
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon | Differences |
@@ -186,6 +224,7 @@ Mapping a million pixels makes one pass over the arrays.
 | `w.pixel_to_world(x_array, y_array)` | The same | A list of `SkyCoord`s, not one `SkyCoord` of many |
 | `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | A list in place of a `SkyCoord` of many; frames FK4, ITRS and planetary not built |
 | `w.pixel_to_world(...)` without celestial axes | `ValueError` | AstroPy gives plain numbers; `pixel_to_world_values` does that here |
+| `w.to_header(relax)` | The same | Values written whole, not to 14 digits; Baryon's own comments; no `key` |
 
 ## Validation
 
@@ -215,9 +254,16 @@ the first SIP system and an FK5 system with `EQUINOX` 1990 and no `RADESYS`: fra
 positions, a position's pixel from ICRS, Galactic and FK5 at J1975, and `pixel_to_skycoord` and
 `skycoord_to_pixel` from origin 1. They print the same to nine decimals.
 
+`tests/fixtures/wcs/to_header.py` wrote 39 headers to `to_header.fits`, every projection on
+equatorial and Galactic axes, `PC`, `CD` and `CROTA2` matrices, latitude axes first, ecliptic
+axes, frames and equinoxes given, defaulted or both, given poles, linear axes and SIP, and
+recorded the cards AstroPy's `to_header` writes for each, with `relax=True` too for SIP.
+`to_header` writes the same keywords in the same order, with the same values to 12 significant
+digits.
+
 ## Not built yet
 
 Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and of AstroPy's
-`WCS`: writing a header (`to_header`), `calc_footprint`, `sub` and `celestial`, more than two
+`WCS`: `to_header`'s `key` for alternate systems, `calc_footprint`, `sub` and `celestial`, more than two
 axes, spectral axes, the other projections (TPV, ZPN, the conic and polyconic ones), units
 other than degrees, SIN's slant parameters, the distortion paper's lookup tables, and FK4.
