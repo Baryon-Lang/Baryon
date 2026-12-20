@@ -1,0 +1,302 @@
+"""The fitters with tied parameters against the 48 fits AstroPy 8.0.3 recorded in `ties.txt`
+(see `record.py`). Each fit starts from the recorded model, with its fixed parameters, bounds
+and tied flags, and is run on the recorded data with the tie function of the recorded name. Its
+fitted parameters and `param_cov` must equal AstroPy's to within a bound relative to the larger
+of the value and 1, or for a covariance the geometric mean of its two variances, and its counts
+of calls and its status must be AstroPy's where the bound says so.
+
+`tolerances.txt` holds five lines: the bound for `LevMarLSQFitter` with the models'
+derivatives; for `TRFLSQFitter` with them; for `TRFLSQFitter` with derivatives by differences,
+whose counts are not compared; 1 where `LevMarLSQFitter`'s counts are compared, else 0; and the
+bound for `LevMarLSQFitter` with derivatives by differences. Prints `done`, or each
+difference."""
+
+from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError, TRFLSQFitter
+from astrobaryon.modeling.models import CompoundModel1D, Gaussian1D, Gaussian2D, Parameter
+
+
+def width(model: InOut[CompoundModel1D]):
+    """`stddev_1` tied to `stddev_0`."""
+    model.set_value("stddev_1", model.value("stddev_0"))
+
+
+def ratio(model: InOut[CompoundModel1D]):
+    """`amplitude_1` tied to half of `amplitude_0`."""
+    model.set_value("amplitude_1", 0.5 * model.value("amplitude_0"))
+
+
+def doublet(model: InOut[CompoundModel1D]):
+    """`mean_1` two above `mean_0`, and `stddev_1` tied to `stddev_0`."""
+    model.set_value("mean_1", model.value("mean_0") + 2.0)
+    model.set_value("stddev_1", model.value("stddev_0"))
+
+
+def elongated(model: InOut[Gaussian2D]):
+    """`y_stddev` tied to twice `x_stddev`."""
+    model.y_stddev.value = 2.0 * model.x_stddev.value
+
+
+class Data(Struct):
+    """The data and options of one recorded fit."""
+
+    levmar: bool  # `LevMarLSQFitter`, else `TRFLSQFitter`
+    estimate: bool  # `estimate_jacobian`
+    x: Array[f64, 1]  # the first input
+    y: Array[f64, 1]  # the second input of a `Gaussian2D`, else empty
+    z: Array[f64, 1]  # the data
+    weights: Array[f64, 1] | None  # the weights, or None
+
+
+class Outcome(Struct):
+    """What one fit gave: its parameters, counts and `param_cov`."""
+
+    parameters: Array[f64, 1]  # the fitted parameters
+    counts: list[str]  # the calls of the model, of `fit_deriv`, and the status, as text
+    cov: Array[f64, 2] | None  # `param_cov`
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of a line of the file."""
+    fields = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _bounds(text: str) -> Raises[list[f64 | None], ValueError]:
+    """The bounds of a line of the file, None for `None`."""
+    out: list[f64 | None] = []
+    for field in text.split(" "):
+        if field == "None":
+            out.append(None)
+        else:
+            out.append(float(field))
+    return out
+
+
+def _constrain(
+    parameter: InOut[Parameter], fixed: str, lower: f64 | None, upper: f64 | None, tied: bool
+):
+    """Sets the recorded constraints of one parameter."""
+    parameter.fixed = fixed == "1"
+    parameter.min = lower
+    parameter.max = upper
+    parameter.tied = tied
+
+
+def _values(parameters: list[Parameter]) -> Array[f64, 1]:
+    """The values of `parameters`."""
+    out: Array[f64, 1] = Array.zeros(len(parameters))
+    for k in range(len(parameters)):
+        out[k] = parameters[k].value
+    return out
+
+
+def _njev(njev: int | None) -> str:
+    """`njev` as the file writes it."""
+    if njev is None:
+        return "None"
+    return f"{njev}"
+
+
+def _compound(
+    tie: str, lines: list[str], start: int
+) -> Raises[CompoundModel1D, ValueError | KeyError]:
+    """The recorded sum of two `Gaussian1D` of the fit at line `start`, with its constraints
+    and the tied flags of the tie `tie`."""
+    p = _floats(lines[start + 1])
+    fixed = lines[start + 2].split(" ")
+    lower = _bounds(lines[start + 3])
+    upper = _bounds(lines[start + 4])
+    model = Gaussian1D(p[0], p[1], p[2]) + Gaussian1D(p[3], p[4], p[5])
+    tied = ["amplitude_1"] if tie == "ratio" else ["stddev_1"]
+    if tie == "doublet":
+        tied.append("mean_1")
+    names = model.param_names
+    for k in range(len(names)):
+        parameter = model.parameter(names[k])
+        _constrain(parameter, fixed[k], lower[k], upper[k], names[k] in tied)
+        model.set_parameter(names[k], parameter)
+    return model
+
+
+def _fit_compound(
+    tie: str, model: CompoundModel1D, data: Data
+) -> Raises[Outcome, ValueError | NonFiniteValueError]:
+    """The fit of the compound `model` with the tie `tie`."""
+    if data.levmar:
+        levmar = LevMarLSQFitter()
+        if tie == "width":
+            fitted = levmar(model, data.x, data.z, weights=data.weights,
+                            estimate_jacobian=data.estimate, tied=width)
+        elif tie == "ratio":
+            fitted = levmar(model, data.x, data.z, weights=data.weights,
+                            estimate_jacobian=data.estimate, tied=ratio)
+        else:
+            fitted = levmar(model, data.x, data.z, weights=data.weights,
+                            estimate_jacobian=data.estimate, tied=doublet)
+        info = levmar.fit_info
+        if info is None:
+            raise ValueError("no fit_info")
+        counts = [f"{info.nfev}", _njev(info.njev), f"{info.ierr}"]
+        return Outcome(_values(fitted.fit_parameters()), counts, info.param_cov)
+    trf = TRFLSQFitter()
+    if tie == "width":
+        fitted = trf(model, data.x, data.z, weights=data.weights,
+                     estimate_jacobian=data.estimate, tied=width)
+    elif tie == "ratio":
+        fitted = trf(model, data.x, data.z, weights=data.weights,
+                     estimate_jacobian=data.estimate, tied=ratio)
+    else:
+        fitted = trf(model, data.x, data.z, weights=data.weights,
+                     estimate_jacobian=data.estimate, tied=doublet)
+    found = trf.fit_info
+    if found is None:
+        raise ValueError("no fit_info")
+    counts = [f"{found.nfev}", f"{found.njev}", f"{found.status}"]
+    return Outcome(_values(fitted.fit_parameters()), counts, found.param_cov)
+
+
+def _fit_elongated(
+    lines: list[str], start: int, data: Data
+) -> Raises[Outcome, ValueError | NonFiniteValueError]:
+    """The fit of the recorded `Gaussian2D` with `y_stddev` tied to twice `x_stddev`."""
+    p = _floats(lines[start + 1])
+    fixed = lines[start + 2].split(" ")
+    lower = _bounds(lines[start + 3])
+    upper = _bounds(lines[start + 4])
+    spot = Gaussian2D(p[0], p[1], p[2], p[3], p[4], p[5])
+    _constrain(spot.amplitude, fixed[0], lower[0], upper[0], False)
+    _constrain(spot.x_mean, fixed[1], lower[1], upper[1], False)
+    _constrain(spot.y_mean, fixed[2], lower[2], upper[2], False)
+    _constrain(spot.x_stddev, fixed[3], lower[3], upper[3], False)
+    _constrain(spot.y_stddev, fixed[4], lower[4], upper[4], True)
+    _constrain(spot.theta, fixed[5], lower[5], upper[5], False)
+    if data.levmar:
+        levmar = LevMarLSQFitter()
+        fitted = levmar(spot, data.x, data.y, data.z, weights=data.weights,
+                        estimate_jacobian=data.estimate, tied=elongated)
+        info = levmar.fit_info
+        if info is None:
+            raise ValueError("no fit_info")
+        counts = [f"{info.nfev}", _njev(info.njev), f"{info.ierr}"]
+        return Outcome(_values(fitted.fit_parameters()), counts, info.param_cov)
+    trf = TRFLSQFitter()
+    fitted = trf(spot, data.x, data.y, data.z, weights=data.weights,
+                 estimate_jacobian=data.estimate, tied=elongated)
+    found = trf.fit_info
+    if found is None:
+        raise ValueError("no fit_info")
+    counts = [f"{found.nfev}", f"{found.njev}", f"{found.status}"]
+    return Outcome(_values(fitted.fit_parameters()), counts, found.param_cov)
+
+
+def _close(got: f64, want: f64, bound: f64, scale: f64) -> bool:
+    """Whether `got` is `want`, or within `bound` of it relative to the larger of `|want|` and
+    `scale`."""
+    return got == want or abs(got - want) <= bound * max(abs(want), scale)
+
+
+def _covariance(
+    case: int, got: Array[f64, 2] | None, text: str, bound: f64
+) -> Raises[int, ValueError]:
+    """How many entries of `param_cov` differ from the recorded `text`, printing each."""
+    if got is None:
+        if text != "None":
+            print(f"fit {case}: no param_cov")
+            return 1
+        return 0
+    if text == "None":
+        print(f"fit {case}: a param_cov where AstroPy has none")
+        return 1
+    n = got.shape[0]
+    want = _floats(text)
+    if len(want) != n * n:
+        print(f"fit {case}: param_cov of {n * n} entries, want {len(want)}")
+        return 1
+    wrong = 0
+    for i in range(n):
+        for j in range(n):
+            scale = (abs(want[i * n + i]) * abs(want[j * n + j])) ** 0.5
+            if not _close(got[i, j], want[i * n + j], bound, scale):
+                print(f"fit {case} param_cov {i} {j}: {got[i, j]}, want {want[i * n + j]}")
+                wrong += 1
+    return wrong
+
+
+def _checked(
+    case: int, got: Outcome, result: str, check: tuple[f64, bool]
+) -> Raises[int, ValueError]:
+    """How many differences the outcome `got` has from the recorded `result`, printing each."""
+    bound, counted = check
+    parts = result.split(";")
+    want = _floats(parts[0])
+    wrong = 0
+    for k in range(len(want)):
+        if not _close(got.parameters[k], want[k], bound, 1.0):
+            print(f"fit {case} parameter {k}: {got.parameters[k]}, want {want[k]}")
+            wrong += 1
+    fields = parts[1].split(" ")
+    if counted:
+        for k in range(3):
+            if got.counts[k] != fields[k]:
+                print(f"fit {case} count {k}: {got.counts[k]}, want {fields[k]}")
+                wrong += 1
+    elif (int(got.counts[2]) > 0) != (int(fields[2]) > 0):
+        print(f"fit {case} status: {got.counts[2]}, want {fields[2]}")
+        wrong += 1
+    return wrong + _covariance(case, got.cov, parts[2], bound)
+
+
+def _case(
+    case: int, lines: list[str], bounds: tuple[f64, f64, f64, f64, f64]
+) -> Raises[int, ValueError | KeyError | NonFiniteValueError]:
+    """How many differences one recorded fit has, its ten lines starting at `10 * case`."""
+    start = 10 * case
+    head = lines[start].split(" ")
+    tie = head[1].copy()
+    weights: Array[f64, 1] | None = None
+    if lines[start + 8] != "None":
+        weights = _floats(lines[start + 8])
+    y: Array[f64, 1] = Array.zeros(0)
+    if lines[start + 6] != "None":
+        y = _floats(lines[start + 6])
+    data = Data(
+        head[0] == "LevMarLSQFitter", head[2] == "1", _floats(lines[start + 5]), y,
+        _floats(lines[start + 7]), weights,
+    )
+    check = (bounds[4] if data.estimate else bounds[0], bounds[3] == 1.0)
+    if not data.levmar:
+        check = (bounds[2], False) if data.estimate else (bounds[1], True)
+    if tie == "elongated":
+        got = _fit_elongated(lines, start, data)
+    else:
+        got = _fit_compound(tie, _compound(tie, lines, start), data)
+    return _checked(case, got, lines[start + 9], check)
+
+
+def _tolerances(path: str) -> Raises[list[f64], OSError | ValueError]:
+    """The bounds a file holds, one a line."""
+    out: list[f64] = []
+    with open(path) as file:
+        for line in file:
+            out.append(float(line.strip()))
+    return out
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | NonFiniteValueError]:
+    given = _tolerances("tolerances.txt")
+    bounds = (given[0], given[1], given[2], given[3], given[4])
+    lines: list[str] = []
+    with open("ties.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 10
+    for case in range(cases):
+        wrong += _case(case, lines, bounds)
+    if cases != 48:
+        print(f"{cases} fits, want 48")
+    elif wrong == 0:
+        print("done")

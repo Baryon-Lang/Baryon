@@ -403,6 +403,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_ls_trig.byn`](crates/driver/library/astrobaryon_ls_trig.byn) | `trig_sum`, `extirpolate` and the low-rank NUFFT of `lombscargle/implementations/utils.py` |
 | [`crates/driver/library/astrobaryon_ls_methods.byn`](crates/driver/library/astrobaryon_ls_methods.byn) | The method choice of `lombscargle/implementations/main.py`, `autofrequency`, and the bootstrap of `lombscargle/_statistics.py` |
 | [`crates/driver/library/astrobaryon_ls_stats.byn`](crates/driver/library/astrobaryon_ls_stats.byn) | The single-frequency, naive, Davies and Baluev statistics of `lombscargle/_statistics.py` |
+| [`crates/driver/tests/fixtures/astrobaryon_tied/`](crates/driver/tests/fixtures/astrobaryon_tied/) | The script that records AstroPy's fits with tied parameters, and the program that checks them, with its results |
 | [`crates/driver/tests/fixtures/astrobaryon_functional/`](crates/driver/tests/fixtures/astrobaryon_functional/) | The script that records AstroPy's functional models, and the program that checks them, with its values |
 | [`crates/driver/tests/fixtures/astrobaryon_linear/`](crates/driver/tests/fixtures/astrobaryon_linear/) | The script that records AstroPy's linear fits, and the program that checks them, with its results |
 | [`crates/driver/tests/fixtures/astrobaryon_stats/`](crates/driver/tests/fixtures/astrobaryon_stats/) | The script that records AstroPy's statistics, kernels and convolutions, and the programs that check them, with its values |

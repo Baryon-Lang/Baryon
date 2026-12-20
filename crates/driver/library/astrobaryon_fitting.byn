@@ -42,7 +42,8 @@ class Limits(Struct):
     upper: Array[f64, 1]  # each parameter's upper bound, `inf` for none
     has_lower: list[bool]  # whether each parameter has a lower bound
     has_upper: list[bool]  # whether each parameter has an upper bound
-    has_fixed: bool  # whether any parameter is fixed
+    has_fixed: bool  # whether any parameter is fixed or tied, so the fit moves fewer
+    has_tied: bool  # whether any parameter is tied, so the fit's tie function sets it
     has_bounds: bool  # whether any parameter has a bound
     clip: bool  # whether the residuals clip the parameters to their bounds, as `LevMar` does
 
@@ -84,7 +85,8 @@ class TRFFitInfo(Struct):
 
 def limits_of(parameters: list[Parameter], clip: bool) -> Limits:
     """The constraints of a model whose parameters are `parameters`, as `model_to_fit_params`
-    reads them; `clip` for a fitter that keeps parameters within their bounds by clipping."""
+    reads them: a fixed or tied parameter is not moved by the fit. `clip` for a fitter that
+    keeps parameters within their bounds by clipping."""
     n = len(parameters)
     start: Array[f64, 1] = Array.zeros(n)
     lower: Array[f64, 1] = Array.zeros(n)
@@ -93,6 +95,7 @@ def limits_of(parameters: list[Parameter], clip: bool) -> Limits:
     has_lower: list[bool] = []
     has_upper: list[bool] = []
     has_fixed = False
+    has_tied = False
     has_bounds = False
     for i in range(n):
         start[i] = parameters[i].value
@@ -108,12 +111,14 @@ def limits_of(parameters: list[Parameter], clip: bool) -> Limits:
         if high is not None:
             upper[i] = high
             has_bounds = True
-        if parameters[i].fixed:
+        if parameters[i].tied:
+            has_tied = True
+        if parameters[i].fixed or parameters[i].tied:
             has_fixed = True
         else:
             free.append(i)
     return Limits(
-        start, free, lower, upper, has_lower, has_upper, has_fixed, has_bounds,
+        start, free, lower, upper, has_lower, has_upper, has_fixed, has_tied, has_bounds,
         clip and has_bounds,
     )
 
@@ -217,8 +222,9 @@ def _weighted_rows(
 
 
 def derivative_values(free: Array[f64, 1], limits: Limits) -> Array[f64, 1]:
-    """The parameter values `_wrap_deriv` takes the model's derivatives at: with a fixed
-    parameter, every value clipped to its bounds; without one, the free values as given."""
+    """The parameter values `_wrap_deriv` takes the model's derivatives at: with a fixed or
+    tied parameter, every value clipped to its bounds; without one, the free values as given.
+    A tied fit then applies its tie to them."""
     if limits.has_fixed:
         return full_values(free, limits, limits.has_bounds)
     return free.copy()

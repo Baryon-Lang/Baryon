@@ -81,15 +81,47 @@ class CompoundModel1D(Struct, Fittable1DModel):
         """Puts `parameter`'s value and constraints in place of the parameter called `name`,
         keeping its name. Raises `KeyError` for a name the compound does not have."""
         self.parameter_list[self._index(name)] = Parameter(
-            name, parameter.value, parameter.fixed, parameter.min, parameter.max,
+            name, parameter.value, parameter.fixed, parameter.min, parameter.max, parameter.tied,
         )
+
+    def value(self, name: str) -> f64:
+        """The value of the parameter called `name`, as `AstroPy`'s `model.mean_1.value`, for a
+        tie function, which cannot raise.
+
+        # Panics
+
+        Panics for a name the compound does not have; `parameter` raises `KeyError`."""
+        return self.parameter_list[self._position(name)].value
+
+    def set_value(self: InOut[Self], name: str, value: f64):
+        """Sets the value of the parameter called `name`, as `model.mean_1.value = value` does
+        in `AstroPy`, keeping its constraints: what a tie function does.
+
+        # Panics
+
+        Panics for a name the compound does not have; `set_parameter` raises `KeyError`."""
+        k = self._position(name)
+        self.parameter_list[k] = holding(self.parameter_list[k], value)
 
     def _index(self, name: str) -> Raises[int, KeyError]:
         """Where the parameter called `name` is in `parameter_list`."""
+        k = self._found(name)
+        if k < 0:
+            raise KeyError(f"'{name}'")
+        return k
+
+    def _position(self, name: str) -> int:
+        """Where the parameter called `name` is in `parameter_list`; panics without one."""
+        k = self._found(name)
+        assert k >= 0, f"the compound has no parameter '{name}'"
+        return k
+
+    def _found(self, name: str) -> int:
+        """Where the parameter called `name` is in `parameter_list`, or -1."""
         for k in range(len(self.parameter_list)):
             if self.parameter_list[k].name == name:
                 return k
-        raise KeyError(f"'{name}'")
+        return -1
 
     def submodel(self, index: int) -> Model1D:
         """A copy of leaf `index`, from 0, holding the compound's values of its parameters, as
@@ -283,7 +315,9 @@ def joined(left: Operand1D, right: Operand1D, operator: int) -> CompoundModel1D:
             for i in range(len(leaf_parameters)):
                 own = copied(tree.parameter_list[tree.starts[k] + i])
                 name = f"{leaf_parameters[i].name}_{offset + k}"
-                parameters.append(Parameter(name, own.value, own.fixed, own.min, own.max))
+                parameters.append(
+                    Parameter(name, own.value, own.fixed, own.min, own.max, own.tied)
+                )
             starts.append(len(parameters))
     steps.append(operator)
     return CompoundModel1D(leaves, steps, parameters, starts)

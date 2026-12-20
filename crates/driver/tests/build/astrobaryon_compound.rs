@@ -135,8 +135,9 @@ def main() -> Raises[None, KeyError | NonFiniteValueError | ValueError]:
 /// from astropy.modeling.models import Gaussian1D, Polynomial1D
 /// from astropy.modeling.fitting import LevMarLSQFitter
 /// x = np.array([0.1 * i for i in range(80)])
-/// y = np.array([0.3 + 0.05 * x[i] + 2.0 * math.exp(-0.5 * ((x[i] - 3.0) / 0.4) ** 2)
-///               + 1.2 * math.exp(-0.5 * ((x[i] - 5.0) / 0.6) ** 2)
+/// z = lambda i, mean, width: (float(x[i]) - mean) / width  # squared as Baryon squares, z * z
+/// y = np.array([0.3 + 0.05 * x[i] + 2.0 * math.exp(-0.5 * (z(i, 3.0, 0.4) * z(i, 3.0, 0.4)))
+///               + 1.2 * math.exp(-0.5 * (z(i, 5.0, 0.6) * z(i, 5.0, 0.6)))
 ///               + 0.02 * math.sin(7.0 * i) for i in range(80)])
 /// model = Polynomial1D(1, c0=0.2, c1=0.0)
 /// for centre in [2.8, 5.2]:
@@ -159,8 +160,8 @@ fn compound_models_fit_as_astropy() -> io::Result<()> {
         FITS,
         "0.3024937512758245 0.04934746684640294 2.0017587887143633 2.9994619588420073 \
          0.3989032194846597 1.19982473512818 4.9999606359036814 0.6015832320496363\n\
-         0.32596144947984146 0.03935049377747273 1.9889550816288648 3.0084343140549947 \
-         0.411864788989051 1.1643353519499444 5.2 0.6460842946232411\n",
+         0.32596144947984146 0.03935049377747273 1.9889550816288646 3.0084343140549947 \
+         0.411864788989051 1.1643353519499446 5.2 0.646084294623241\n",
     )
 }
 

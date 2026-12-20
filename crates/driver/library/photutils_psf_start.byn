@@ -122,6 +122,11 @@ def parameter_places[M: PSFModel](model: M) -> Raises[tuple[int, int, int], Valu
     free = 0
     parameters = model.fit_parameters()
     for p in range(len(parameters)):
+        if parameters[p].tied:
+            raise ValueError(
+                f"The PSF model's parameter '{parameters[p].name}' is tied, and PSF photometry "
+                + "does not take tied parameters yet."
+            )
         if parameters[p].name == "x_0":
             x = p
         elif parameters[p].name == "y_0":
