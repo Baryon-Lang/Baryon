@@ -1,0 +1,452 @@
+"""`SegmentationImage` of `photutils.segmentation` (roadmap 4.7.9): Photutils 3.1.1's image of
+source labels, from `segmentation/core.py`. Pixel value 0 is the background; every other value
+labels the source the pixel belongs to. The class measures its labels, their areas and bounding
+boxes once, when it is made or edited, and edits itself in place: labels can be renumbered,
+merged, kept or removed, by number, by a mask or at the image border.
+
+Internal to the standard library: `photutils.segmentation` re-exports the public names.
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from ndimage_measure import ObjectSlice
+from ndimage_morphology import grey_dilation
+from photutils_labels import (
+    LabelStats, index_of, label_stats, labels_where, list_text, relabelled,
+)
+from photutils_masks import BoundingBox
+
+
+def _checked(data: Array[int, 2]) -> Raises[LabelStats, ValueError]:
+    """The measurements of `data`, or Photutils' `ValueError` when a label is negative."""
+    stats = label_stats(data)
+    if len(stats.labels) > 0 and stats.labels[0] < 0:
+        raise ValueError("The segmentation image cannot contain negative integers.")
+    return stats
+
+
+def _bad_labels(stats: LabelStats, labels: list[int]) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError`, naming each label of `labels` that `stats` lacks once and
+    in increasing order, unless every one is there."""
+    missing: list[int] = []
+    for label in labels:
+        k = index_of(stats.labels, label)
+        if k >= len(stats.labels) or stats.labels[k] != label:
+            missing.append(label)
+    if len(missing) == 0:
+        return
+    ordered = sorted(missing)
+    bad: list[int] = []
+    for k in range(len(ordered)):
+        if k == 0 or ordered[k] != ordered[k - 1]:
+            bad.append(ordered[k])
+    if len(bad) == 1:
+        raise ValueError(f"label {list_text(bad)} is invalid")
+    raise ValueError(f"labels {list_text(bad)} are invalid")
+
+
+def _consecutive(labels: Array[int, 1], start: int) -> bool:
+    """Whether `labels` runs from `start` up by one with no gap."""
+    n = len(labels)
+    return n > 0 and labels[0] == start and labels[n - 1] - labels[0] + 1 == n
+
+
+def _dilated(mask: Array[bool, 2], footprint: Array[bool, 2]) -> Array[bool, 2]:
+    """`mask` grown by a footprint with False points, placed as Photutils' FFT convolution
+    `fftconvolve(mask, footprint, "same") > 0.5` places it: a pixel is set when the footprint,
+    reflected and centred on it at `(rows - 1) // 2, (columns - 1) // 2`, covers a set pixel.
+    Exact where the FFT rounds, since this counts instead of convolving."""
+    rows = mask.shape[0]
+    columns = mask.shape[1]
+    height = footprint.shape[0]
+    width = footprint.shape[1]
+    shift_rows = (height - 1) // 2
+    shift_columns = (width - 1) // 2
+    result: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            found = False
+            for a in range(height):
+                r = i + shift_rows - a
+                if found or r < 0 or r >= rows:
+                    continue
+                for b in range(width):
+                    c = j + shift_columns - b
+                    if footprint[a, b] and c >= 0 and c < columns and mask[r, c]:
+                        found = True
+            result[i, j] = found
+    return result
+
+
+def _grown(mask: Array[bool, 2], footprint: Array[bool, 2]) -> Raises[Array[bool, 2], ValueError]:
+    """`mask` grown by `footprint` as `make_source_mask` grows it: SciPy's `grey_dilation` for a
+    footprint that is all True, the FFT path's placement otherwise. Raises SciPy's `ValueError`
+    for an empty footprint, as Photutils does."""
+    rows = mask.shape[0]
+    columns = mask.shape[1]
+    if footprint.shape[0] < 1 or footprint.shape[1] < 1:
+        raise ValueError("All-zero footprint is not supported.")
+    full = True
+    for a in range(footprint.shape[0]):
+        for b in range(footprint.shape[1]):
+            full = full and footprint[a, b]
+    if not full:
+        return _dilated(mask, footprint)
+    values: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            if mask[i, j]:
+                values[i, j] = 1.0
+    try:
+        return grey_dilation(values, footprint) > 0.5
+    except RuntimeError:
+        return mask.copy()
+
+
+class SegmentationImage(Struct):
+    """An image of source labels, as Photutils' `SegmentationImage`: 0 is the background and
+    each other value labels one source. The labels, their areas and their bounding boxes are
+    measured when the image is made and after every edit; reading them costs nothing.
+
+    ```
+    segm = SegmentationImage(labels)
+    segm.remove_border_labels(2, relabel=True)
+    print(segm.n_labels, segm.areas)
+    ```
+    """
+
+    _data: Array[int, 2]  # the labels of every pixel, 0 for the background
+    _stats: LabelStats  # the sorted labels, their areas and bounds
+
+    def __init__(self, data: Array[int, 2]) -> Raises[None, ValueError]:
+        """The segmentation image `data`, which is copied. Raises Photutils' `ValueError` when a
+        label is negative."""
+        self._stats = _checked(data)
+        self._data = data.copy()
+
+    def __init__(self, data: Owned[Array[int, 2]], stats: Owned[LabelStats]) -> None:
+        """The segmentation image `data` with its measurements `stats`, already checked: how
+        `copy` and the detection functions make one without measuring again."""
+        self._stats = stats
+        self._data = data
+
+    @property
+    def data(self) -> Array[int, 2]:
+        """A copy of the labels of every pixel."""
+        return self._data.copy()
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        """The image's rows and columns."""
+        return (self._data.shape[0], self._data.shape[1])
+
+    @property
+    def labels(self) -> Array[int, 1]:
+        """The labels, each once, in increasing order."""
+        return self._stats.labels.copy()
+
+    @property
+    def n_labels(self) -> int:
+        """How many labels there are."""
+        return len(self._stats.labels)
+
+    @property
+    def max_label(self) -> int:
+        """The largest label, or 0 for an image with none."""
+        n = len(self._stats.labels)
+        if n == 0:
+            return 0
+        return self._stats.labels[n - 1]
+
+    @property
+    def areas(self) -> Array[int, 1]:
+        """How many pixels hold each label, in the order of `labels`."""
+        return self._stats.areas.copy()
+
+    @property
+    def background_area(self) -> int:
+        """How many pixels are background."""
+        total = 0
+        for k in range(len(self._stats.areas)):
+            total += self._stats.areas[k]
+        return self._data.shape[0] * self._data.shape[1] - total
+
+    @property
+    def slices(self) -> list[ObjectSlice]:
+        """Where each label lies, in the order of `labels`: Photutils' pairs of slices, as
+        `ndimage`'s `ObjectSlice`, `data[row_start:row_stop, column_start:column_stop]`."""
+        found: list[ObjectSlice] = []
+        for k in range(len(self._stats.labels)):
+            found.append(
+                ObjectSlice(
+                    row_start=self._stats.bounds[k, 0], row_stop=self._stats.bounds[k, 1],
+                    column_start=self._stats.bounds[k, 2], column_stop=self._stats.bounds[k, 3],
+                )
+            )
+        return found
+
+    @property
+    def bbox(self) -> list[BoundingBox]:
+        """The bounding box of each label, in the order of `labels`."""
+        found: list[BoundingBox] = []
+        for k in range(len(self._stats.labels)):
+            try:
+                box = BoundingBox(
+                    ixmin=self._stats.bounds[k, 2], ixmax=self._stats.bounds[k, 3],
+                    iymin=self._stats.bounds[k, 0], iymax=self._stats.bounds[k, 1],
+                )
+                found.append(box)
+            except ValueError:
+                pass
+        return found
+
+    @property
+    def is_consecutive(self) -> bool:
+        """Whether the labels run 1, 2, 3 and on with no gap; False with no labels."""
+        return _consecutive(self._stats.labels, 1)
+
+    @property
+    def missing_labels(self) -> Array[int, 1]:
+        """The numbers from 1 to `max_label` that are not labels, in increasing order."""
+        n = len(self._stats.labels)
+        if n == 0:
+            return Array.zeros(0, dtype=int)
+        largest = self._stats.labels[n - 1]
+        missing: Array[int, 1] = Array.zeros(largest - n, dtype=int)
+        place = 0
+        k = 0
+        for value in range(1, largest + 1):
+            if k < n and self._stats.labels[k] == value:
+                k += 1
+            else:
+                missing[place] = value
+                place += 1
+        return missing
+
+    def copy(self) -> SegmentationImage:
+        """An independent copy of the image."""
+        return SegmentationImage(
+            self._data.copy(),
+            LabelStats(
+                labels=self._stats.labels.copy(), areas=self._stats.areas.copy(),
+                bounds=self._stats.bounds.copy(),
+            ),
+        )
+
+    def check_label(self, label: int) -> Raises[None, ValueError]:
+        """Raises Photutils' `ValueError` unless `label` is a label of the image."""
+        _bad_labels(self._stats, [label])
+
+    def check_labels(self, labels: list[int]) -> Raises[None, ValueError]:
+        """Raises Photutils' `ValueError`, naming every one that is missing, unless each of
+        `labels` is a label of the image."""
+        _bad_labels(self._stats, labels)
+
+    def get_index(self, label: int) -> Raises[int, ValueError]:
+        """Where `label` sits in `labels`. Raises `ValueError` for a label the image lacks."""
+        _bad_labels(self._stats, [label])
+        return index_of(self._stats.labels, label)
+
+    def get_indices(self, labels: list[int]) -> Raises[Array[int, 1], ValueError]:
+        """Where each of `labels` sits in `labels`. Raises `ValueError` for any the image
+        lacks."""
+        _bad_labels(self._stats, labels)
+        places: Array[int, 1] = Array.zeros(len(labels), dtype=int)
+        for k in range(len(labels)):
+            places[k] = index_of(self._stats.labels, labels[k])
+        return places
+
+    def get_area(self, label: int) -> Raises[int, ValueError]:
+        """How many pixels hold `label`. Raises `ValueError` for a label the image lacks."""
+        _bad_labels(self._stats, [label])
+        return self._stats.areas[index_of(self._stats.labels, label)]
+
+    def get_areas(self, labels: list[int]) -> Raises[Array[int, 1], ValueError]:
+        """How many pixels hold each of `labels`. Raises `ValueError` for any the image
+        lacks."""
+        _bad_labels(self._stats, labels)
+        found: Array[int, 1] = Array.zeros(len(labels), dtype=int)
+        for k in range(len(labels)):
+            found[k] = self._stats.areas[index_of(self._stats.labels, labels[k])]
+        return found
+
+    def _set(self: InOut[Self], data: Owned[Array[int, 2]]) -> None:
+        """Replaces the labels by `data` and measures them again."""
+        self._stats = label_stats(data)
+        self._data = data
+
+    def relabel_consecutive(self: InOut[Self], start_label: int = 1) -> Raises[None, ValueError]:
+        """Renumbers the labels `start_label`, `start_label + 1` and on, keeping their order.
+        An image with no labels is left as it is, silently. Raises Photutils' `ValueError` for
+        a `start_label` below 1."""
+        n = len(self._stats.labels)
+        if n == 0:
+            return
+        if start_label <= 0:
+            raise ValueError("start_label must be > 0")
+        if _consecutive(self._stats.labels, start_label):
+            return
+        numbers: Array[int, 1] = Array.zeros(n, dtype=int)
+        for k in range(n):
+            numbers[k] = start_label + k
+        self._set(relabelled(self._data, self._stats.labels, numbers))
+
+    def reassign_labels(
+        self: InOut[Self], labels: list[int], new_label: int, relabel: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Gives every pixel of each of `labels` the label `new_label`, which may be a label
+        already used, merging the sources, or 0, removing them. With `relabel`, the labels left
+        are then renumbered from 1 in order. Raises Photutils' `ValueError` for a label the
+        image lacks or a negative `new_label`."""
+        _bad_labels(self._stats, labels)
+        if new_label < 0:
+            raise ValueError("new_label must be a nonnegative integer")
+        n = len(self._stats.labels)
+        if len(labels) == 0:
+            if relabel and n > 0:
+                self.relabel_consecutive()
+            return
+        numbers = self._stats.labels.copy()
+        for label in labels:
+            numbers[index_of(self._stats.labels, label)] = new_label
+        if relabel:
+            kept: list[int] = []
+            for k in range(n):
+                if numbers[k] != 0:
+                    kept.append(numbers[k])
+            ordered = sorted(kept)
+            distinct: list[int] = []
+            for k in range(len(ordered)):
+                if k == 0 or ordered[k] != ordered[k - 1]:
+                    distinct.append(ordered[k])
+            for k in range(n):
+                if numbers[k] != 0:
+                    low = 0
+                    high = len(distinct)
+                    while low < high:
+                        middle = (low + high) // 2
+                        if distinct[middle] < numbers[k]:
+                            low = middle + 1
+                        else:
+                            high = middle
+                    numbers[k] = low + 1
+        self._set(relabelled(self._data, self._stats.labels, numbers))
+
+    def reassign_label(
+        self: InOut[Self], label: int, new_label: int, relabel: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Gives every pixel of `label` the label `new_label`, as `reassign_labels`."""
+        self.reassign_labels([label], new_label, relabel)
+
+    def remove_labels(
+        self: InOut[Self], labels: list[int], relabel: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Makes every pixel of each of `labels` background, then with `relabel` renumbers the
+        rest from 1. Raises Photutils' `ValueError` for a label the image lacks."""
+        self.reassign_labels(labels, 0, relabel)
+
+    def remove_label(
+        self: InOut[Self], label: int, relabel: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Makes every pixel of `label` background, as `remove_labels`."""
+        self.reassign_labels([label], 0, relabel)
+
+    def keep_labels(
+        self: InOut[Self], labels: list[int], relabel: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Makes every pixel whose label is not one of `labels` background, then with
+        `relabel` renumbers the rest from 1. Raises Photutils' `ValueError` for a label the
+        image lacks."""
+        _bad_labels(self._stats, labels)
+        ordered = sorted(labels)
+        others: list[int] = []
+        for k in range(len(self._stats.labels)):
+            label = self._stats.labels[k]
+            low = 0
+            high = len(ordered)
+            while low < high:
+                middle = (low + high) // 2
+                if ordered[middle] < label:
+                    low = middle + 1
+                else:
+                    high = middle
+            if low >= len(ordered) or ordered[low] != label:
+                others.append(label)
+        self.reassign_labels(others, 0, relabel)
+
+    def keep_label(
+        self: InOut[Self], label: int, relabel: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Keeps `label` alone, as `keep_labels`."""
+        self.keep_labels([label], relabel)
+
+    def remove_masked_labels(
+        self: InOut[Self], mask: Array[bool, 2], partial_overlap: bool = True,
+        relabel: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Removes every label with a pixel under `mask`, or with `partial_overlap` False only
+        those wholly under it, then with `relabel` renumbers the rest from 1. Raises
+        Photutils' `ValueError` for a mask of another shape."""
+        if mask.shape[0] != self._data.shape[0] or mask.shape[1] != self._data.shape[1]:
+            raise ValueError("mask must have the same shape as the segmentation array")
+        masked = labels_where(self._data, mask, True)
+        if not partial_overlap:
+            inside = labels_where(self._data, mask, False)
+            wholly: list[int] = []
+            k = 0
+            for label in masked:
+                while k < len(inside) and inside[k] < label:
+                    k += 1
+                if k >= len(inside) or inside[k] != label:
+                    wholly.append(label)
+            masked = wholly
+        self.reassign_labels(masked, 0, relabel)
+
+    def remove_border_labels(
+        self: InOut[Self], border_width: int, partial_overlap: bool = True,
+        relabel: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Removes every label within `border_width` pixels of the image's edge, or with
+        `partial_overlap` False only those wholly inside that border, as
+        `remove_masked_labels`. Raises Photutils' `ValueError` for a width below 1 or not
+        smaller than half the image along either axis."""
+        rows = self._data.shape[0]
+        columns = self._data.shape[1]
+        if border_width <= 0:
+            raise ValueError("border_width must be a positive integer")
+        if 2 * border_width >= min(rows, columns):
+            raise ValueError(
+                "border_width must be smaller than half the array size in any dimension"
+            )
+        border: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+        for i in range(rows):
+            for j in range(columns):
+                near_row = i < border_width or i >= rows - border_width
+                near_column = j < border_width or j >= columns - border_width
+                border[i, j] = near_row or near_column
+        self.remove_masked_labels(border, partial_overlap, relabel)
+
+    def make_source_mask(self) -> Array[bool, 2]:
+        """True at every labelled pixel."""
+        return self._data != 0
+
+    def make_source_mask(self, *, size: int) -> Raises[Array[bool, 2], ValueError]:
+        """True at every pixel within a `size` by `size` box of a labelled pixel, as Photutils
+        grows the mask with SciPy's `grey_dilation`. Raises SciPy's `ValueError` for a size below 1,
+        as Photutils does."""
+        return self.make_source_mask(size=(size, size))
+
+    def make_source_mask(self, *, size: tuple[int, int]) -> Raises[Array[bool, 2], ValueError]:
+        """True at every pixel within a box of `size` rows and columns of a labelled pixel.
+        Raises SciPy's `ValueError` for a side below 1, as Photutils does."""
+        if size[0] < 1 or size[1] < 1:
+            raise ValueError("All-zero footprint is not supported.")
+        footprint: Array[bool, 2] = Array.zeros((size[0], size[1])) == 0.0
+        return _grown(self._data != 0, footprint)
+
+    def make_source_mask(
+        self, *, footprint: Array[bool, 2],
+    ) -> Raises[Array[bool, 2], ValueError]:
+        """True at every pixel the reflected `footprint`, centred on a labelled pixel, covers.
+        Raises SciPy's `ValueError` for an empty footprint, as Photutils does."""
+        return _grown(self._data != 0, footprint)

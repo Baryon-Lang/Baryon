@@ -40,6 +40,29 @@ Changes merged since 0.4.1. They become the notes of the next release.
   a mask, sigma clipping, `ddof`, a local background and Photutils' quality flags, matching
   Photutils 3.1.1 to the last bit
   ([Photutils' aperture statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.5).
+- Added: `astrobaryon.modeling.models`, AstroPy's `Gaussian1D`, `Gaussian2D`, `Moffat2D` and
+  `Const2D` with named parameters that a fitter can hold `fixed` or keep within bounds, called
+  on a point, a line of points or a grid, with `evaluate` and the analytic `fit_deriv`, matching
+  AstroPy 8.0.3 to the last bit ([Models](docs/reference/astrobaryon-modeling.md), roadmap
+  4.2.7.1).
+- Added: `photutils.centroids`, Photutils' `centroid_com`, `centroid_quadratic`,
+  `CentroidQuadratic` and `centroid_sources`, the centre of a source in an image or of many
+  sources at once, with masks, footprints and Photutils' errors; the centres of mass match
+  Photutils 3.1.1 to the last bit and the quadratic centroids to 1e-13 pixels
+  ([Photutils' centroids](docs/reference/photutils-centroids.md), roadmap 4.7.7).
+- Added: `photutils.segmentation`, Photutils' `detect_threshold`, `detect_sources`,
+  `deblend_sources`, `SourceFinder`, `make_2dgaussian_kernel` and `SegmentationImage`: a
+  detection threshold from the sigma-clipped background and noise, every connected group of
+  pixels above it labelled, blended sources split by multi-thresholding and a watershed, both in
+  one call, a kernel to smooth with first, and the labels measured and edited, matching
+  Photutils 3.1.1 to the last bit
+  ([Photutils' segmentation](docs/reference/photutils-segmentation.md), roadmap 4.7.9).
+- Added: `AperturePhotometry`'s `segmentation_image=`, `labels=` and `mask_method=`, which keep
+  neighbouring sources' light out of an aperture by leaving their pixels out, keeping only the
+  source's or the sky's, or reading each from its mirror across the centre, with the
+  `neighbor_pixels` and `uncorrected_pixels` flags, matching Photutils 3.1.1 to the last bit
+  ([masking neighbouring sources](docs/reference/photutils-aperture.md#masking-neighbouring-sources),
+  roadmap 4.7.9).
 - The standard library may pass a generic function as a value with its type arguments
   written, `residuals[M]`, where a `Callable` is expected: one instance per set of type
   arguments, called directly, so a model fitter can take a model a program writes. A program's

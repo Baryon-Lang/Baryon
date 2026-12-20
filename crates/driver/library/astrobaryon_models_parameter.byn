@@ -1,0 +1,48 @@
+"""The parameters of AstroBaryon's models (roadmap 4.2.7.1), as `AstroPy`'s `Parameter`: a
+named value with the constraints a fitter reads, whether it is held `fixed` and the `bounds` it
+must stay within.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports `Parameter`.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+FLOAT_EPSILON: Final = 1.1754943508222875e-38  # the smallest normal `f32`, `AstroPy`'s floor
+GAUSSIAN_SIGMA_TO_FWHM: Final = 2.3548200450309493  # 2 sqrt(2 ln 2), as `AstroPy` computes it
+
+
+class Parameter(Struct):
+    """One parameter of a model, as `AstroPy`'s `Parameter`: its `name`, its `value`, whether a
+    fitter holds it `fixed`, and the lower and upper bounds a fitter keeps it within, `None` for
+    no bound. Read the number as `model.amplitude.value` and change it the same way.
+
+    ```
+    from astrobaryon.modeling.models import Gaussian1D
+
+    line = Gaussian1D(amplitude=2.0, mean=0.5, stddev=0.1)
+    line.mean.fixed = True
+    print(line.mean.value, line.stddev.bounds)
+    ```
+    """
+
+    name: str  # the parameter's name, as the model's field
+    value: f64  # its value
+    fixed: bool  # whether a fitter leaves it as it is
+    min: f64 | None  # the lowest value a fitter may give it, or None
+    max: f64 | None  # the highest value a fitter may give it, or None
+
+    def __init__(
+        self, name: str, value: f64, fixed: bool = False, min: f64 | None = None,
+        max: f64 | None = None,
+    ):
+        """A parameter `name` holding `value`, free and unbounded unless told otherwise."""
+        self.name = name.copy()
+        self.value = value
+        self.fixed = fixed
+        self.min = min
+        self.max = max
+
+    @property
+    def bounds(self) -> tuple[f64 | None, f64 | None]:
+        """The lower and upper bounds, as `AstroPy`'s `bounds`."""
+        return (self.min, self.max)

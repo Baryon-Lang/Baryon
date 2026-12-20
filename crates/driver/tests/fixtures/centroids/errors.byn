@@ -1,0 +1,83 @@
+"""Photutils' errors and warned-about values for `photutils.centroids`, checked by
+`bad_centroids_raise_photutils_errors`: each line is what Photutils 3.1.1 prints for the same
+calls."""
+
+from math import exp, nan
+
+from photutils.centroids import CentroidQuadratic, centroid_com, centroid_quadratic
+from photutils.centroids import centroid_sources
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((9, 11))
+    for i in range(9):
+        for j in range(11):
+            dx = f64(j) - 6.3
+            dy = f64(i) - 3.6
+            image[i, j] = 10.0 * exp(-(dx * dx + dy * dy) / 4.0)
+    small: Array[bool, 2] = Array.zeros((2, 2)) != 0.0
+    try:
+        centroid_com(image, small)
+    except ValueError as error:
+        print(error.message)
+    blank: Array[f64, 2] = Array.zeros((5, 5)) + nan
+    try:
+        centroid_quadratic(blank)
+    except ValueError as error:
+        print(error.message)
+    try:
+        centroid_quadratic(image, fit_boxsize=4)
+    except ValueError as error:
+        print(error.message)
+    try:
+        centroid_quadratic(image, fit_boxsize=-1)
+    except ValueError as error:
+        print(error.message)
+    try:
+        centroid_quadratic(image[:2, :].copy(), fit_boxsize=3)
+    except ValueError as error:
+        print(error.message)
+    one = Array([1.0])
+    try:
+        centroid_sources(image, Array([1.0, 2.0]), one, box_size=3, centroid_func=centroid_com)
+    except ValueError as error:
+        print(error.message)
+    try:
+        centroid_sources(image, Array([nan]), one, box_size=3, centroid_func=centroid_com)
+    except ValueError as error:
+        print(error.message)
+    try:
+        centroid_sources(image, Array([11.0]), one, box_size=3, centroid_func=centroid_com)
+    except ValueError as error:
+        print(error.message)
+    try:
+        centroid_sources(image, one, one, box_size=4, centroid_func=centroid_com)
+    except ValueError as error:
+        print(error.message)
+    empty: Array[bool, 2] = Array.zeros((3, 3)) != 0.0
+    try:
+        centroid_sources(image, one, one, footprint=empty, centroid_func=centroid_com)
+    except ValueError as error:
+        print(error.message)
+    try:
+        centroid_sources(image, one, one, mask=empty, centroid_func=centroid_com)
+    except ValueError as error:
+        print(error.message)
+    everything: Array[bool, 2] = Array.zeros((9, 11)) == 0.0
+    try:
+        centroid_sources(
+            image, Array([1.5]), Array([2.0]), box_size=3, mask=everything,
+            centroid_func=centroid_com,
+        )
+    except ValueError as error:
+        print(error.message)
+    print(centroid_quadratic(image, fit_boxsize=21))
+    print(CentroidQuadratic(fit_boxsize=3)(image))
+    print(centroid_com(Array.zeros((3, 3))))
+    edge = image.copy()
+    edge[0, 4] = 50.0
+    print(centroid_quadratic(edge))
+    x, y = centroid_sources(
+        image, Array([6.0, 1.0]), Array([4.0, 8.0]), box_size=5, centroid_func=centroid_com,
+    )
+    print(x, y)

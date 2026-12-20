@@ -1,0 +1,116 @@
+"""`deblend_sources` against the 82 cases Photutils 3.1.1 recorded in `deblend.txt` (see
+`record.py`): every deblended segmentation image, with its labels, areas, slices and missing
+labels, exactly. Prints `done`, or each case that differs."""
+
+from photutils.segmentation import SegmentationImage, deblend_sources
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds."""
+    fields = line.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _image(line: str, rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+    """The image a line holds in row order."""
+    values = _floats(line)
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = values[i * columns + j]
+    return out
+
+
+def _labels(line: str, rows: int, columns: int) -> Raises[Array[int, 2], ValueError]:
+    """The labels a line holds in row order."""
+    fields = line.split(" ")
+    out: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = int(fields[i * columns + j])
+    return out
+
+
+def _ints(values: Array[int, 1]) -> str:
+    """Whole numbers separated by single spaces."""
+    text = ""
+    for k in range(len(values)):
+        if k > 0:
+            text += " "
+        text += f"{values[k]}"
+    return text
+
+
+def _summary(found: SegmentationImage | None) -> str:
+    """The summary `record.py` writes of a segmentation image, or `None`."""
+    if found is None:
+        return "None"
+    data = found.data
+    flat: Array[int, 1] = Array.zeros(data.shape[0] * data.shape[1], dtype=int)
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            flat[i * data.shape[1] + j] = data[i, j]
+    slices = found.slices
+    bounds: Array[int, 1] = Array.zeros(4 * len(slices), dtype=int)
+    for k in range(len(slices)):
+        bounds[4 * k] = slices[k].row_start
+        bounds[4 * k + 1] = slices[k].row_stop
+        bounds[4 * k + 2] = slices[k].column_start
+        bounds[4 * k + 3] = slices[k].column_stop
+    consecutive = 0
+    if found.is_consecutive:
+        consecutive = 1
+    tail = f"{consecutive} {found.background_area} {found.max_label}"
+    parts = [
+        _ints(flat), _ints(found.labels), _ints(found.areas), _ints(bounds),
+        _ints(found.missing_labels), tail,
+    ]
+    return " | ".join(parts)
+
+
+def _case(case: int, lines: list[str]) -> Raises[int, ValueError]:
+    """1 when one recorded case differs, 0 when it matches; its five lines from `5 * case`:
+    the image, the segmentation image to deblend, and `n_pixels n_levels contrast method mode
+    connectivity relabel labels`."""
+    header = lines[5 * case].split(" ")
+    rows = int(header[1])
+    columns = int(header[2])
+    data = _image(lines[5 * case + 1], rows, columns)
+    segm = SegmentationImage(_labels(lines[5 * case + 2], rows, columns))
+    settings = lines[5 * case + 3].split(" ")
+    labels: list[int] | None = None
+    if settings[7] != "None":
+        chosen: list[int] = []
+        for part in settings[7].split(","):
+            chosen.append(int(part))
+        labels = chosen
+    result = deblend_sources(
+        data, segm, int(settings[0]), labels=labels, n_levels=int(settings[1]),
+        contrast=float(settings[2]), contrast_method=settings[3], mode=settings[4],
+        connectivity=int(settings[5]), relabel=settings[6] == "1",
+    )
+    got = _summary(result)
+    want = lines[5 * case + 4].copy()
+    if got != want:
+        print(f"case {case}: {got}")
+        print(f"want: {want}")
+        return 1
+    return 0
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines: list[str] = []
+    with open("deblend.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 5
+    for case in range(cases):
+        wrong += _case(case, lines)
+    if cases != 82:
+        print(f"{cases} cases, want 82")
+    elif wrong == 0:
+        print("done")

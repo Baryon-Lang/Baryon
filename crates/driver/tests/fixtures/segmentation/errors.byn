@@ -1,0 +1,250 @@
+"""Bad arguments to `photutils.segmentation` raise Photutils' errors with its messages, and the
+small cases print Photutils' values: lookups by label, the background and noise given as
+images, an image with no labels, a copy edited apart from its original, an image with nothing
+above the threshold, and two stars deblended, or left whole with a contrast of 1."""
+
+from math import exp
+
+from photutils.aperture import AperturePhotometry, CircularAperture
+from photutils.segmentation import SegmentationImage, deblend_sources, detect_sources
+from photutils.segmentation import detect_threshold
+
+
+def _labels() -> Array[int, 2]:
+    """Labels 3, 5, 7 and 9 on a 4 by 5 image."""
+    data: Array[int, 2] = Array.zeros((4, 5), dtype=int)
+    data[0, 1] = 5
+    data[0, 2] = 5
+    data[1, 0] = 3
+    data[1, 2] = 9
+    data[3, 4] = 7
+    return data
+
+
+def _edits(segm: InOut[SegmentationImage]) -> None:
+    """Each bad edit of `segm`, printing its error."""
+    try:
+        segm.make_source_mask(size=0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.remove_border_labels(2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.remove_border_labels(0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.reassign_label(4, 2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.reassign_label(5, -1)
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.relabel_consecutive(0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.check_labels([8, 4, 8, 3])
+    except ValueError as error:
+        print(error.message)
+    try:
+        segm.remove_masked_labels(Array.zeros((2, 2)) != 0.0)
+    except ValueError as error:
+        print(error.message)
+
+
+def _lookups(segm: SegmentationImage) -> Raises[None, ValueError]:
+    """Lookups by label."""
+    print(segm.get_index(5), segm.get_indices([9, 3]), segm.get_area(5), segm.get_areas([9, 3]))
+    boxes = segm.bbox
+    print(boxes[1].ixmin, boxes[1].ixmax, boxes[1].iymin, boxes[1].iymax)
+    other = segm.copy()
+    other.keep_labels([3, 9], relabel=True)
+    print(other.data)
+    print(segm.labels, other.labels)
+
+
+def _detections() -> None:
+    """Bad detection arguments, and a threshold from images."""
+    data: Array[f64, 2] = Array.zeros((4, 5))
+    try:
+        detect_sources(data, 1.0, 0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        detect_sources(data, 1.0, 2, connectivity=6)
+    except ValueError as error:
+        print(error.message)
+    try:
+        detect_sources(data, 1.0, 2, mask=Array.zeros((2, 2)) != 0.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        detect_sources(data, 1.0, 2, mask=Array.zeros((4, 5)) == 0.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(detect_sources(data, 1.0, 2) is None)
+        detect_threshold(data, 2.0, background=Array.zeros((2, 2)), error=Array.zeros((4, 5)))
+    except ValueError as error:
+        print(error.message)
+    try:
+        detect_threshold(data, 2.0, background=Array.zeros((4, 5)), error=Array.zeros((2, 2)))
+    except ValueError as error:
+        print(error.message)
+    try:
+        ramp: Array[f64, 2] = Array.zeros((4, 5)) + 1.0
+        noise: Array[f64, 2] = Array.zeros((4, 5)) + 0.5
+        threshold = detect_threshold(data, 2.0, background=ramp, error=noise)
+        print(threshold[0, :])
+    except ValueError as error:
+        print(error.message)
+
+
+def _two_stars() -> Array[f64, 2]:
+    """Two overlapping stars on a 6 by 6 image."""
+    data: Array[f64, 2] = Array.zeros((6, 6))
+    for i in range(6):
+        for j in range(6):
+            a = (f64(i) - 1.5) * (f64(i) - 1.5) + (f64(j) - 1.5) * (f64(j) - 1.5)
+            b = (f64(i) - 4.0) * (f64(i) - 4.0) + (f64(j) - 4.0) * (f64(j) - 4.0)
+            data[i, j] = 10.0 * exp(-a / 2.0) + 8.0 * exp(-b / 1.5)
+    return data
+
+
+def _bad_deblends(data: Array[f64, 2], segm: SegmentationImage) -> None:
+    """Each bad argument to `deblend_sources`, printing its error."""
+    try:
+        deblend_sources(Array.zeros((5, 5)), segm, 2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, SegmentationImage(Array.zeros((6, 6), dtype=int)), 2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 2, n_levels=0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 2, contrast=1.5)
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 2, contrast_method="x")
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 2, mode="x")
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 2, connectivity=6)
+    except ValueError as error:
+        print(error.message)
+    try:
+        deblend_sources(data, segm, 2, labels=[3])
+    except ValueError as error:
+        print(error.message)
+
+
+def _deblends() -> None:
+    """Two stars deblended and left whole, bad arguments, and a source joined only through
+    its corners deblended with edge neighbours alone."""
+    data = _two_stars()
+    labels: Array[int, 2] = Array.zeros((6, 6), dtype=int)
+    for i in range(6):
+        for j in range(6):
+            if data[i, j] > 0.5:
+                labels[i, j] = 1
+    try:
+        segm = SegmentationImage(labels)
+        _bad_deblends(data, segm)
+        print(deblend_sources(data, segm, 2).data)
+        print(deblend_sources(data, segm, 2, contrast=1.0).labels)
+        line: Array[f64, 2] = Array.zeros((7, 7))
+        diagonal: Array[int, 2] = Array.zeros((7, 7), dtype=int)
+        for k in range(7):
+            line[k, k] = 10.0 - f64(abs(k - 3))
+            diagonal[k, k] = 1
+        line[0, 0] = 9.0
+        line[6, 6] = 9.0
+        line[1, 1] = 5.0
+        line[5, 5] = 5.0
+        deblend_sources(line, SegmentationImage(diagonal), 1, connectivity=4, contrast=0.0)
+    except ValueError as error:
+        print(error.message)
+
+
+def _masking(
+    data: Array[f64, 2], segm: SegmentationImage | None, labels: list[int] | None,
+    mask_method: str,
+) -> None:
+    """Photometry of two circles with segmentation masking, printing the fluxes and flags or
+    the error."""
+    positions: Array[f64, 2] = Array.zeros((2, 2))
+    positions[0, 0] = 1.5
+    positions[0, 1] = 1.5
+    positions[1, 0] = 3.5
+    positions[1, 1] = 3.5
+    try:
+        circles = CircularAperture(positions, 1.0)
+        found = AperturePhotometry(
+            data, circles, segmentation_image=segm, labels=labels, mask_method=mask_method,
+        )
+        print(found.flux, found.flags)
+    except ValueError as error:
+        print(error.message)
+
+
+def _maskings() -> None:
+    """Each bad segmentation argument to `AperturePhotometry`, then `"background_only"`,
+    which reads no labels, and `"mask"` with masking turned off for one source."""
+    data: Array[f64, 2] = Array.zeros((6, 6)) + 1.0
+    labels: Array[int, 2] = Array.zeros((6, 6), dtype=int)
+    for i in range(1, 3):
+        for j in range(1, 3):
+            labels[i, j] = 1
+            labels[i + 2, j + 2] = 2
+    try:
+        segm = SegmentationImage(labels)
+        wrong = SegmentationImage(Array.zeros((5, 5), dtype=int) + 1)
+        _masking(data, None, None, "x")
+        _masking(data, None, [1], "none")
+        _masking(data, None, [1, 2], "mask")
+        _masking(data, wrong, [1, 2], "mask")
+        _masking(data, segm, None, "mask")
+        _masking(data, segm, [1], "correct")
+        _masking(data, segm, [7, 5], "source_only")
+        _masking(data, segm, [1, 2, 3], "background_only")
+        _masking(data, segm, [9, 9], "background_only")
+        _masking(data, segm, [1, 0], "mask")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> None:
+    try:
+        segm = SegmentationImage(_labels())
+        _edits(segm)
+        _lookups(segm)
+        empty = SegmentationImage(Array.zeros((3, 3), dtype=int))
+        print(empty.n_labels, empty.max_label, empty.is_consecutive, empty.missing_labels)
+        print(empty.background_area)
+        empty.relabel_consecutive()
+        negative: Array[int, 2] = Array.zeros((1, 2), dtype=int)
+        negative[0, 1] = -1
+        SegmentationImage(negative)
+    except ValueError as error:
+        print(error.message)
+    _detections()
+    _deblends()
+    _maskings()

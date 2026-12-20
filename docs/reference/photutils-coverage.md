@@ -95,12 +95,12 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `CentroidQuadratic` | Not yet built | 4.7.7 |
-| `centroid_1dg` | Not yet built | 4.7.7 |
-| `centroid_2dg` | Not yet built | 4.7.7 |
-| `centroid_com` | Not yet built | 4.7.7 |
-| `centroid_quadratic` | Not yet built | 4.7.7 |
-| `centroid_sources` | Not yet built | 4.7.7 |
+| `CentroidQuadratic` | Mapped | [`CentroidQuadratic`](photutils-centroids.md#the-centroids); `centroid_sources` takes a function in its place |
+| `centroid_1dg` | Not yet built | 4.7.7, after the fitters of 4.2.7.1 |
+| `centroid_2dg` | Not yet built | 4.7.7, after the fitters of 4.2.7.1 |
+| `centroid_com` | Mapped | [`centroid_com`](photutils-centroids.md#the-centroids); images only |
+| `centroid_quadratic` | Mapped | [`centroid_quadratic`](photutils-centroids.md#the-centroids); one side for both axes, within 1e-13 pixels |
+| `centroid_sources` | Mapped | [`centroid_sources`](photutils-centroids.md#the-centroids); `centroid_func` must be given, a function of the image and the mask |
 | `centroid_symmetry` | Not yet built | 4.7.7 |
 
 ## `photutils.converters`
@@ -261,14 +261,14 @@ Baryon and in what order the rows are built.
 | --- | --- | --- |
 | `SEGMENTATION_FLAGS` | Not yet built | 4.7.9 |
 | `Segment` | Not yet built | 4.7.9 |
-| `SegmentationImage` | Not yet built | 4.7.9 |
+| `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; no polygons, patches, regions, colour maps or `Segment` objects yet (4.7.16) |
 | `SourceCatalog` | Not yet built | 4.7.10 |
-| `SourceFinder` | Not yet built | 4.7.9 |
-| `deblend_sources` | Not yet built | 4.7.9 |
-| `decode_segmentation_flags` | Not yet built | 4.7.9 |
-| `detect_sources` | Not yet built | 4.7.9 |
-| `detect_threshold` | Not yet built | 4.7.9 |
-| `make_2dgaussian_kernel` | Not yet built | 4.7.9 |
+| `SourceFinder` | Mapped | [`SourceFinder`](photutils-segmentation.md#detecting-and-deblending-in-one-call); one thread |
+| `deblend_sources` | Mapped | [`deblend_sources`](photutils-segmentation.md#deblending); one thread; no deblending record on the result yet (4.7.16) |
+| `decode_segmentation_flags` | Not yet built | 4.7.10, with the catalog flags it decodes |
+| `detect_sources` | Mapped | [`detect_sources`](photutils-segmentation.md#detecting-sources); images only |
+| `detect_threshold` | Mapped | [`detect_threshold`](photutils-segmentation.md#detecting-sources); background and error both numbers or both images |
+| `make_2dgaussian_kernel` | Mapped | [`make_2dgaussian_kernel`](photutils-segmentation.md#detecting-and-deblending-in-one-call); no `"integrate"` mode |
 
 ## `photutils.utils`
 

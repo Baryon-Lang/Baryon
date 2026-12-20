@@ -1,0 +1,177 @@
+"""AstroBaryon's `Moffat2D` and `Const2D` (roadmap 4.2.7.1), as `AstroPy` 8.0's
+`astropy.modeling.models` evaluates and differentiates them, in the same order of operations,
+so every value has `AstroPy`'s bits where the C library's `pow` and `log` are glibc's.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import log, pow, sqrt
+
+from astrobaryon_models_parameter import Parameter
+
+
+class Moffat2D(Struct):
+    """A two-dimensional Moffat profile, `amplitude * (1 + r**2 / gamma**2)**(-alpha)` at the
+    distance `r` from `(x_0, y_0)`, as `AstroPy`'s `Moffat2D`: the usual model of a star's light
+    blurred by the atmosphere, with wider wings than a Gaussian.
+
+    ```
+    from astrobaryon.modeling.models import Moffat2D
+
+    star = Moffat2D(amplitude=5.0, x_0=3.0, y_0=2.0, gamma=1.5, alpha=2.5)
+    print(star(3.0, 2.0), star.fwhm)
+    ```
+    """
+
+    amplitude: Parameter  # the peak value
+    x_0: Parameter  # the peak's x
+    y_0: Parameter  # the peak's y
+    gamma: Parameter  # the core width
+    alpha: Parameter  # the power, which sets the wings
+
+    def __init__(
+        self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, gamma: f64 = 1.0,
+        alpha: f64 = 1.0,
+    ):
+        """A Moffat profile with `AstroPy`'s defaults: height 1 at the origin, `gamma` and
+        `alpha` 1."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.gamma = Parameter("gamma", gamma)
+        self.alpha = Parameter("alpha", alpha)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_0", "y_0", "gamma", "alpha"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([
+            self.amplitude.value, self.x_0.value, self.y_0.value, self.gamma.value,
+            self.alpha.value,
+        ])
+
+    @property
+    def fwhm(self) -> f64:
+        """The full width at half maximum, `2 |gamma| sqrt(2**(1 / alpha) - 1)`."""
+        gamma = self.gamma.value
+        return 2.0 * abs(gamma) * sqrt(pow(2.0, 1.0 / self.alpha.value) - 1.0)
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The profile at `(x, y)`."""
+        return _moffat(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.gamma.value,
+            self.alpha.value,
+        )
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The profile at each point `(x[k], y[k])`."""
+        return self.evaluate(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.gamma.value,
+            self.alpha.value,
+        )
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The profile at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _moffat(
+                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
+                    self.gamma.value, self.alpha.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64,
+        gamma: f64, alpha: f64,
+    ) -> Array[f64, 1]:
+        """The profile of the parameters given, not the model's, at each point, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _moffat(x[k], y[k], amplitude, x_0, y_0, gamma, alpha)
+        return out
+
+    def fit_deriv(
+        self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64,
+        gamma: f64, alpha: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the profile of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, as `AstroPy`'s
+        `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((5, x.shape[0]))
+        g2 = gamma * gamma
+        for k in range(x.shape[0]):
+            dx = x[k] - x_0
+            dy = y[k] - y_0
+            rr = ((dx * dx) + (dy * dy)) / g2
+            d_a = pow(1.0 + rr, -alpha)
+            out[0, k] = d_a
+            out[1, k] = 2.0 * amplitude * alpha * d_a * dx / (g2 * (1.0 + rr))
+            out[2, k] = 2.0 * amplitude * alpha * d_a * dy / (g2 * (1.0 + rr))
+            out[3, k] = 2.0 * amplitude * alpha * d_a * rr / (gamma * (1.0 + rr))
+            out[4, k] = -amplitude * d_a * log(1.0 + rr)
+        return out
+
+
+class Const2D(Struct):
+    """A constant over the plane, as `AstroPy`'s `Const2D`: a flat background.
+
+    ```
+    from astrobaryon.modeling.models import Const2D
+
+    sky = Const2D(amplitude=3.5)
+    print(sky(10.0, 20.0))
+    ```
+    """
+
+    amplitude: Parameter  # the value everywhere
+
+    def __init__(self, amplitude: f64 = 1.0):
+        """A constant, 1 unless given."""
+        self.amplitude = Parameter("amplitude", amplitude)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameter's name."""
+        return ["amplitude"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameter's value."""
+        return Array([self.amplitude.value])
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """`amplitude`, wherever `(x, y)` is."""
+        return self.amplitude.value
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """`amplitude` at each point."""
+        return self.evaluate(x, y, self.amplitude.value)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """`amplitude` at each point of a grid."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        return out + self.amplitude.value
+
+    def evaluate(self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64) -> Array[f64, 1]:
+        """`amplitude` at each point, as `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        return out + amplitude
+
+
+def _moffat(
+    x: f64, y: f64, amplitude: f64, x_0: f64, y_0: f64, gamma: f64, alpha: f64,
+) -> f64:
+    """`AstroPy`'s `amplitude * (1 + rr_gg) ** (-alpha)`, `rr_gg` the squared distance over
+    `gamma**2`."""
+    dx = x - x_0
+    dy = y - y_0
+    rr = ((dx * dx) + (dy * dy)) / (gamma * gamma)
+    return amplitude * pow(1.0 + rr, -alpha)

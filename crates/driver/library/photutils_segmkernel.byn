@@ -1,0 +1,39 @@
+"""`make_2dgaussian_kernel` of `photutils.segmentation` (roadmap 4.7.9): Photutils 3.1.1's
+smoothing kernel, from `segmentation/utils.py`. Smoothing an image with a kernel about the size
+of a star before `detect_sources` lifts faint stars above the noise.
+
+Internal to the standard library: `photutils.segmentation` re-exports the public names.
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.convolution import Gaussian2DKernel, Kernel2D
+from astrobaryon.stats import gaussian_fwhm_to_sigma
+
+
+def make_2dgaussian_kernel(
+    fwhm: f64, size: tuple[int, int], mode: str = "oversample", oversampling: int = 10,
+) -> Raises[Kernel2D, ValueError]:
+    """A circular Gaussian kernel of full width at half maximum `fwhm` pixels, `size[0]` rows
+    by `size[1]` columns, normalized to sum to 1, as Photutils' `make_2dgaussian_kernel`: each
+    pixel the mean over an `oversampling` by `oversampling` grid by default, or by `mode`,
+    `"center"` or `"linear_interp"`. Raises Photutils' `ValueError` for an even size or one not
+    above 0, and `AstroPy`'s for an unknown mode."""
+    if size[0] % 2 != 1 or size[1] % 2 != 1:
+        raise ValueError("size must have an odd value for both axes")
+    if size[0] <= 0 or size[1] <= 0:
+        raise ValueError("size must be > 0")
+    kernel = Gaussian2DKernel(
+        fwhm * gaussian_fwhm_to_sigma, x_size=size[1], y_size=size[0], mode=mode,
+        factor=oversampling,
+    )
+    kernel.normalize("integral")
+    return kernel
+
+
+def make_2dgaussian_kernel(
+    fwhm: f64, size: int, mode: str = "oversample", oversampling: int = 10,
+) -> Raises[Kernel2D, ValueError]:
+    """A square circular Gaussian kernel of `size` pixels a side, as
+    `make_2dgaussian_kernel(fwhm, (size, size))`."""
+    return make_2dgaussian_kernel(fwhm, (size, size), mode, oversampling)

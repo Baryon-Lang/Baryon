@@ -1,0 +1,295 @@
+"""AstroBaryon's Gaussian models (roadmap 4.2.7.1): `Gaussian1D` and `Gaussian2D` of `AstroPy`
+8.0's `astropy.modeling.models`, evaluated and differentiated in the same order of operations,
+so every value has `AstroPy`'s bits where the C library's `exp`, `sin`, `cos` and `pow` are
+glibc's, as NumPy's are on a processor without AVX-512.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, exp, pow, sin
+
+from astrobaryon_models_parameter import FLOAT_EPSILON, GAUSSIAN_SIGMA_TO_FWHM, Parameter
+
+
+class Gaussian1D(Struct):
+    """A one-dimensional Gaussian, `amplitude * exp(-0.5 * (x - mean)**2 / stddev**2)`, as
+    `AstroPy`'s `Gaussian1D`. A fitter keeps `stddev` at least the smallest normal `f32`, as
+    `AstroPy` does.
+
+    ```
+    from astrobaryon.modeling.models import Gaussian1D
+
+    line = Gaussian1D(amplitude=2.0, mean=0.5, stddev=0.1)
+    print(line(0.5), line.fwhm)
+    ```
+    """
+
+    amplitude: Parameter  # the peak value
+    mean: Parameter  # the position of the peak
+    stddev: Parameter  # the standard deviation, the width
+
+    def __init__(self, amplitude: f64 = 1.0, mean: f64 = 0.0, stddev: f64 = 1.0):
+        """A Gaussian with `AstroPy`'s defaults: height 1 at 0, standard deviation 1."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.mean = Parameter("mean", mean)
+        self.stddev = Parameter("stddev", stddev, min=FLOAT_EPSILON)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "mean", "stddev"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.mean.value, self.stddev.value])
+
+    @property
+    def fwhm(self) -> f64:
+        """The full width at half maximum, `stddev * 2 sqrt(2 ln 2)`."""
+        return self.stddev.value * GAUSSIAN_SIGMA_TO_FWHM
+
+    def __call__(self, x: f64) -> f64:
+        """The Gaussian at `x`."""
+        return _gaussian1d(x, self.amplitude.value, self.mean.value, self.stddev.value)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The Gaussian at each point of `x`."""
+        return self.evaluate(x, self.amplitude.value, self.mean.value, self.stddev.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The Gaussian at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _gaussian1d(
+                    x[i, j], self.amplitude.value, self.mean.value, self.stddev.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], amplitude: f64, mean: f64, stddev: f64,
+    ) -> Array[f64, 1]:
+        """The Gaussian of the parameters given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _gaussian1d(x[k], amplitude, mean, stddev)
+        return out
+
+    def fit_deriv(
+        self, x: Array[f64, 1], amplitude: f64, mean: f64, stddev: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the Gaussian of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, one column per point
+        of `x`, as `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((3, x.shape[0]))
+        s2 = stddev * stddev
+        s3 = pow(stddev, 3.0)
+        for k in range(x.shape[0]):
+            d = x[k] - mean
+            e = exp(-0.5 / s2 * (d * d))
+            out[0, k] = e
+            out[1, k] = amplitude * e * d / s2
+            out[2, k] = amplitude * e * (d * d) / s3
+        return out
+
+
+class Gaussian2D(Struct):
+    """A two-dimensional Gaussian with its axes turned `theta` radians counterclockwise from
+    `x`, as `AstroPy`'s `Gaussian2D`: `amplitude * exp(-(a dx**2 + b dx dy + c dy**2))`, with
+    `a`, `b` and `c` from the standard deviations and `theta`. A fitter keeps both standard
+    deviations at least the smallest normal `f32`, as `AstroPy` does.
+
+    ```
+    from astrobaryon.modeling.models import Gaussian2D
+
+    star = Gaussian2D(amplitude=10.0, x_mean=5.0, y_mean=4.0, x_stddev=1.5, y_stddev=1.0)
+    print(star(5.0, 4.0), star.x_fwhm)
+    ```
+    """
+
+    amplitude: Parameter  # the peak value
+    x_mean: Parameter  # the peak's x
+    y_mean: Parameter  # the peak's y
+    x_stddev: Parameter  # the standard deviation along the first axis, before turning
+    y_stddev: Parameter  # the standard deviation along the second axis, before turning
+    theta: Parameter  # the turn of the axes, radians counterclockwise
+
+    def __init__(
+        self, amplitude: f64 = 1.0, x_mean: f64 = 0.0, y_mean: f64 = 0.0, x_stddev: f64 = 1.0,
+        y_stddev: f64 = 1.0, theta: f64 = 0.0,
+    ):
+        """A Gaussian with `AstroPy`'s defaults: height 1 at the origin, round, width 1."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_mean = Parameter("x_mean", x_mean)
+        self.y_mean = Parameter("y_mean", y_mean)
+        self.x_stddev = Parameter("x_stddev", x_stddev, min=FLOAT_EPSILON)
+        self.y_stddev = Parameter("y_stddev", y_stddev, min=FLOAT_EPSILON)
+        self.theta = Parameter("theta", theta)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_mean", "y_mean", "x_stddev", "y_stddev", "theta"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([
+            self.amplitude.value, self.x_mean.value, self.y_mean.value, self.x_stddev.value,
+            self.y_stddev.value, self.theta.value,
+        ])
+
+    @property
+    def x_fwhm(self) -> f64:
+        """The full width at half maximum along the first axis."""
+        return self.x_stddev.value * GAUSSIAN_SIGMA_TO_FWHM
+
+    @property
+    def y_fwhm(self) -> f64:
+        """The full width at half maximum along the second axis."""
+        return self.y_stddev.value * GAUSSIAN_SIGMA_TO_FWHM
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The Gaussian at `(x, y)`."""
+        shape = _shape(self.x_stddev.value, self.y_stddev.value, self.theta.value)
+        return _gaussian2d(x, y, self.amplitude.value, self.x_mean.value, self.y_mean.value, shape)
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The Gaussian at each point `(x[k], y[k])`."""
+        return self.evaluate(
+            x, y, self.amplitude.value, self.x_mean.value, self.y_mean.value,
+            self.x_stddev.value, self.y_stddev.value, self.theta.value,
+        )
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The Gaussian at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        shape = _shape(self.x_stddev.value, self.y_stddev.value, self.theta.value)
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _gaussian2d(
+                    x[i, j], y[i, j], self.amplitude.value, self.x_mean.value,
+                    self.y_mean.value, shape,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_mean: f64, y_mean: f64,
+        x_stddev: f64, y_stddev: f64, theta: f64,
+    ) -> Array[f64, 1]:
+        """The Gaussian of the parameters given, not the model's, at each point, as
+        `AstroPy`'s `evaluate`."""
+        shape = _shape(x_stddev, y_stddev, theta)
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _gaussian2d(x[k], y[k], amplitude, x_mean, y_mean, shape)
+        return out
+
+    def fit_deriv(
+        self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_mean: f64, y_mean: f64,
+        x_stddev: f64, y_stddev: f64, theta: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the Gaussian of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, as `AstroPy`'s
+        `fit_deriv`."""
+        rates = _rates(x_stddev, y_stddev, theta)
+        out: Array[f64, 2] = Array.zeros((6, x.shape[0]))
+        for k in range(x.shape[0]):
+            xd = x[k] - x_mean
+            yd = y[k] - y_mean
+            xd2 = xd * xd
+            yd2 = yd * yd
+            a = rates.shape.a
+            b = rates.shape.b
+            c = rates.shape.c
+            g = amplitude * exp(-((a * xd2) + (b * xd * yd) + (c * yd2)))
+            out[0, k] = g / amplitude
+            out[1, k] = g * ((2.0 * a * xd) + (b * yd))
+            out[2, k] = g * ((b * xd) + (2.0 * c * yd))
+            out[3, k] = g * (-(rates.da_dx * xd2 + rates.db_dx * xd * yd + rates.dc_dx * yd2))
+            out[4, k] = g * (-(rates.da_dy * xd2 + rates.db_dy * xd * yd + rates.dc_dy * yd2))
+            out[5, k] = g * (
+                -(rates.da_dtheta * xd2 + rates.db_dtheta * xd * yd + rates.dc_dtheta * yd2)
+            )
+        return out
+
+
+class _Shape(Struct, Copy):
+    """The coefficients `a`, `b` and `c` of a turned Gaussian's exponent, as `AstroPy` names
+    them."""
+
+    a: f64  # of dx**2
+    b: f64  # of dx dy
+    c: f64  # of dy**2
+
+
+class _Rates(Struct, Copy):
+    """`_Shape` and the rates of change of `a`, `b` and `c` with the standard deviations and
+    `theta`, which `fit_deriv` needs, as `AstroPy` computes them."""
+
+    shape: _Shape  # `a`, `b` and `c`
+    da_dx: f64  # of `a` with `x_stddev`
+    da_dy: f64  # of `a` with `y_stddev`
+    da_dtheta: f64  # of `a` with `theta`
+    db_dx: f64  # of `b` with `x_stddev`
+    db_dy: f64  # of `b` with `y_stddev`
+    db_dtheta: f64  # of `b` with `theta`
+    dc_dx: f64  # of `c` with `x_stddev`
+    dc_dy: f64  # of `c` with `y_stddev`
+    dc_dtheta: f64  # of `c` with `theta`
+
+
+def _gaussian1d(x: f64, amplitude: f64, mean: f64, stddev: f64) -> f64:
+    """`AstroPy`'s `amplitude * np.exp(-0.5 * (x - mean) ** 2 / stddev**2)`."""
+    d = x - mean
+    return amplitude * exp(-0.5 * (d * d) / (stddev * stddev))
+
+
+def _shape(x_stddev: f64, y_stddev: f64, theta: f64) -> _Shape:
+    """`a`, `b` and `c` of `Gaussian2D.evaluate`."""
+    cost = cos(theta)
+    sint = sin(theta)
+    cost2 = cost * cost
+    sint2 = sint * sint
+    sin2t = sin(2.0 * theta)
+    xstd2 = x_stddev * x_stddev
+    ystd2 = y_stddev * y_stddev
+    return _Shape(
+        a=0.5 * ((cost2 / xstd2) + (sint2 / ystd2)),
+        b=0.5 * ((sin2t / xstd2) - (sin2t / ystd2)),
+        c=0.5 * ((sint2 / xstd2) + (cost2 / ystd2)),
+    )
+
+
+def _gaussian2d(
+    x: f64, y: f64, amplitude: f64, x_mean: f64, y_mean: f64, shape: _Shape,
+) -> f64:
+    """The Gaussian of `shape` at `(x, y)`."""
+    xd = x - x_mean
+    yd = y - y_mean
+    return amplitude * exp(-((shape.a * (xd * xd)) + (shape.b * xd * yd) + (shape.c * (yd * yd))))
+
+
+def _rates(x_stddev: f64, y_stddev: f64, theta: f64) -> _Rates:
+    """The terms of `Gaussian2D.fit_deriv` that do not depend on the point."""
+    cost = cos(theta)
+    sint = sin(theta)
+    cost2 = cost * cost
+    sint2 = sint * sint
+    cos2t = cos(2.0 * theta)
+    sin2t = sin(2.0 * theta)
+    xstd2 = x_stddev * x_stddev
+    ystd2 = y_stddev * y_stddev
+    xstd3 = pow(x_stddev, 3.0)
+    ystd3 = pow(y_stddev, 3.0)
+    da_dtheta = sint * cost * ((1.0 / ystd2) - (1.0 / xstd2))
+    return _Rates(
+        shape=_shape(x_stddev, y_stddev, theta), da_dx=-cost2 / xstd3, da_dy=-sint2 / ystd3,
+        da_dtheta=da_dtheta, db_dx=-sin2t / xstd3, db_dy=sin2t / ystd3,
+        db_dtheta=(cos2t / xstd2) - (cos2t / ystd2), dc_dx=-sint2 / xstd3,
+        dc_dy=-cost2 / ystd3, dc_dtheta=-da_dtheta,
+    )
