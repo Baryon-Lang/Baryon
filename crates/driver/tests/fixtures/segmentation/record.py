@@ -79,21 +79,10 @@ from pathlib import Path
 import numpy as np
 import photutils
 from astropy.stats import SigmaClip
-from photutils.aperture import (
-    AperturePhotometry,
-    CircularAnnulus,
-    CircularAperture,
-    EllipticalAperture,
-    RectangularAperture,
-)
-from photutils.segmentation import (
-    SegmentationImage,
-    SourceFinder,
-    deblend_sources,
-    detect_sources,
-    detect_threshold,
-    make_2dgaussian_kernel,
-)
+from photutils.aperture import (AperturePhotometry, CircularAnnulus, CircularAperture,
+                                EllipticalAperture, RectangularAperture)
+from photutils.segmentation import (SegmentationImage, SourceFinder, deblend_sources,
+                                    detect_sources, detect_threshold, make_2dgaussian_kernel)
 
 HERE = Path(__file__).parent
 

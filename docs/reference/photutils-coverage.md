@@ -58,14 +58,14 @@ Baryon and in what order the rows are built.
 | `ScalarAngle` | Not provided | A descriptor that checks `theta`: an angle is a number of radians, taken as given |
 | `ScalarAngleOrValue` | Not provided | A descriptor that checks `theta`, as for `ScalarAngle` |
 | `SkyAperture` | Not provided | An abstract base class, as for `Aperture` |
-| `SkyCircularAnnulus` | Mapped | [`SkyCircularAnnulus`](photutils-aperture.md#sky-apertures) |
-| `SkyCircularAperture` | Mapped | [`SkyCircularAperture`](photutils-aperture.md#sky-apertures) |
+| `SkyCircularAnnulus` | Mapped | [`SkyCircularAnnulus`](photutils-sky-apertures.md) |
+| `SkyCircularAperture` | Mapped | [`SkyCircularAperture`](photutils-sky-apertures.md) |
 | `SkyCoordPositions` | Not provided | A descriptor that checks positions: a sky aperture takes one `SkyCoord` or a list of them |
-| `SkyEllipticalAnnulus` | Mapped | [`SkyEllipticalAnnulus`](photutils-aperture.md#sky-apertures) |
-| `SkyEllipticalAperture` | Mapped | [`SkyEllipticalAperture`](photutils-aperture.md#sky-apertures) |
-| `SkyPolygonAperture` | Mapped | [Sky apertures](photutils-aperture.md#sky-apertures); offsets in arcseconds, `vertices()` a method; `from_vertices`, `from_regular_polygon` and the regular-polygon properties wait for class methods |
-| `SkyRectangularAnnulus` | Mapped | [`SkyRectangularAnnulus`](photutils-aperture.md#sky-apertures) |
-| `SkyRectangularAperture` | Mapped | [`SkyRectangularAperture`](photutils-aperture.md#sky-apertures) |
+| `SkyEllipticalAnnulus` | Mapped | [`SkyEllipticalAnnulus`](photutils-sky-apertures.md) |
+| `SkyEllipticalAperture` | Mapped | [`SkyEllipticalAperture`](photutils-sky-apertures.md) |
+| `SkyPolygonAperture` | Mapped | [Sky apertures](photutils-sky-apertures.md); offsets in arcseconds, `vertices()` a method; `from_vertices`, `from_regular_polygon` and the regular-polygon properties wait for class methods |
+| `SkyRectangularAnnulus` | Mapped | [`SkyRectangularAnnulus`](photutils-sky-apertures.md) |
+| `SkyRectangularAperture` | Mapped | [`SkyRectangularAperture`](photutils-sky-apertures.md) |
 | `aperture_photometry` | Mapped | [`aperture_photometry`](photutils-aperture.md), every shape but the polygon so far, which is 4.7.4 |
 | `aperture_to_region` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |
 | `decode_aperture_flags` | Mapped | [`decode_aperture_flags`](photutils-aperture.md) |

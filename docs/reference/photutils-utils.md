@@ -3,11 +3,11 @@
 `photutils.morphology` and `photutils.utils` are Photutils-Baryon's ports of Photutils 3.1.1's
 morphology of one source and its utilities (roadmap 4.7.14): the Gini coefficient, the
 properties of a whole image as one source, each pixel's total error, a circular footprint, a
-cutout of an image, inverse-distance-weighted interpolation, an image's limiting depth, a
-table of random colours, and the areas of pixels on the sky. This page describes each, what it costs, and what differs from
-Photutils. What is not yet built is listed under [Not built yet](#not-built-yet).
-[Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
-what Baryon has for it.
+cutout of an image, inverse-distance-weighted interpolation, an image's limiting depth, a table
+of random colours, and the areas of pixels on the sky. This page describes each, what it costs,
+and what differs from Photutils. What is not yet built is listed under [Not built
+yet](#not-built-yet). [Photutils-Baryon coverage](photutils-coverage.md) lists every public name
+of Photutils and what Baryon has for it.
 
 ```python
 from math import exp

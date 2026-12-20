@@ -65,7 +65,8 @@ def inputs(rng, first_zero):
     norm = str(rng.choice(["max", "sum", "none"]))
     text = (f"{rows} {columns} {floats(data)} "
             f"{'None' if error is None else floats(error)} "
-            f"{'None' if mask is None else ints(mask)} {float(xc)!r} {float(yc)!r} {method} {subpixels} "
+            f"{'None' if mask is None else ints(mask)} {float(xc)!r} {float(yc)!r} "
+            f"{method} {subpixels} "
             f"{count} {floats(sizes)} {norm}")
     keywords = {"error": error, "mask": mask, "method": method, "subpixels": subpixels}
     return text, data, (xc, yc), sizes, norm, keywords
