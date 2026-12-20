@@ -115,6 +115,13 @@ class PreparedBounds(Struct):
     fixed_count: int  # number of coordinates with equal finite lower and upper bounds
     has_bounds: bool  # whether any coordinate has a finite bound
 
+    def fixed(self, index: int) -> bool:
+        """Whether coordinate `index` is fixed: equal finite lower and upper bounds, as
+        `fixed_count` counts. Equal infinite bounds, `(-inf, -inf)`, are not; comparing the
+        finite-difference bounds alone took them for fixed and packed the free coordinates
+        out of place (roadmap 1.9.1107)."""
+        return self.bound_kinds[index] == 2 and self.lower[index] == self.upper[index]
+
 
 def prepare_bounds(
     n: int, bounds: tuple[Array[f64, 1], Array[f64, 1]] | None
@@ -124,7 +131,8 @@ def prepare_bounds(
 
     # Errors
 
-    Raises `ValueError` when `checked_bounds` rejects empty, mismatched or inverted bounds.
+    Raises `ValueError` when `checked_bounds` rejects empty, mismatched or inverted bounds,
+    and for a lower bound of `+inf` or an upper bound of `-inf` (roadmap 1.9.1107).
     """
     lower = Array.zeros(n)
     upper = Array.zeros(n)
@@ -140,6 +148,9 @@ def prepare_bounds(
     for index in range(n):
         lbi = raw_lower[index]
         ubi = raw_upper[index]
+        if lbi == math.inf or ubi == -math.inf:
+            # No value lies there; SciPy fails with a `KeyError` on its bound map.
+            raise ValueError("A lower bound of +inf or an upper bound of -inf leaves no value.")
         has_lower = not math.isnan(lbi) and lbi > -math.inf
         has_upper = not math.isnan(ubi) and ubi < math.inf
         if has_lower:

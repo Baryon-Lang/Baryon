@@ -11,7 +11,7 @@ from optimize_lbfgsb_blas import vector_copy
 from optimize_lbfgsb_matrix import initialize_active, new_lbfgsb_state, projected_gradient_norm
 from optimize_lbfgsb_matrix import reset_history, validate_problem
 from optimize_lbfgsb_step import check_new_x, prepare_step, start_line_search
-from optimize_lbfgsb_step import status_and_message, step_line_search
+from optimize_lbfgsb_step import nan_outcome, status_and_message, step_line_search
 from optimize_minimize_bounds import arrays_equal, clip_vector, eval_packed, forward_diff_grad
 from optimize_minimize_bounds import prepare_bounds
 from optimize_minpack import EPSILON
@@ -50,7 +50,7 @@ class LbfgsbResult(Struct):
     nit: int  # number of iterations performed
     nfev: int  # total objective evaluations
     njev: int  # total gradient evaluations
-    status: int  # termination code (`0` converged, `1` maxiter/maxfun, `2` error/abnormal)
+    status: int  # `0` converged, `1` maxiter/maxfun, `2` error/abnormal, `3` NaN (Baryon's)
     success: bool  # whether optimization converged (`status == 0`)
 
 
@@ -84,7 +84,8 @@ def lbfgsb_fd[*Ts](
 
     # Errors
 
-    Raises `ValueError` if `bounds` has invalid shapes/order or if `maxls <= 0`.
+    Raises `ValueError` if `bounds` has invalid shapes/order, if `maxls <= 0`, or if `eps` is
+    not finite.
     """
     n_full = len(x0)
     eff_ftol, eff_gtol = _effective_tolerances(tol, ftol, gtol)
@@ -105,6 +106,10 @@ def lbfgsb_fd[*Ts](
         )
     if maxls <= 0:
         raise ValueError("maxls must be positive.")
+    if not math.isfinite(eps):
+        # SciPy takes a NaN step for its bound's distance and reports success at `x0`; a
+        # non-finite step is refused, as `least_squares` refuses its `diff_step` (1.9.1109).
+        raise ValueError(f"`eps` must be finite, got {eps}")
 
     has_fixed = prep_full.fixed_count > 0
     n_sub = n_full - prep_full.fixed_count
@@ -120,7 +125,7 @@ def lbfgsb_fd[*Ts](
         sub_nbd = Array.zeros(n_sub, int)
         cursor = 0
         for index in range(n_full):
-            if prep_full.fd_lower[index] == prep_full.fd_upper[index]:
+            if prep_full.fixed(index):
                 fixed_template[index] = prep_full.fd_lower[index]
             else:
                 free_positions[cursor] = index
@@ -188,11 +193,16 @@ def lbfgsb_fd[*Ts](
     state.nfgv = 1
     state.sbgnrm = projected_gradient_norm(n_sub, lower, upper, bound_kinds, x, g)
     outcome = (4, 401) if state.sbgnrm <= eff_gtol else (0, 0)
+    if f != f:
+        outcome = (9, 901)
 
     while outcome[0] == 0:
         prepare_step(state, x, g, lower, upper, bound_kinds)
         ls_outcome = start_line_search(state, x, f, g, lower, upper, bound_kinds)
         while ls_outcome[0] == 3:
+            ls_outcome = nan_outcome(0.0, x, n_sub)
+            if ls_outcome[0] == 9:
+                break
             if not arrays_equal(x, x_cached):
                 f_cached = eval_packed(fun, x, args, has_fixed, free_positions, fixed_template)
                 nfev += 1
@@ -214,7 +224,19 @@ def lbfgsb_fd[*Ts](
                 x_cached = x.copy()
             f = f_cached
             vector_copy(g_cached, g, n_sub)
+            ls_outcome = nan_outcome(f, x, n_sub)
+            if ls_outcome[0] == 9:
+                break
             ls_outcome = step_line_search(state, x, f, g, lower, upper, bound_kinds, maxls)
+        if ls_outcome[0] == 9:
+            # A NaN step or trial point goes back to the line search's start; a NaN value is
+            # reported where it was met.
+            if ls_outcome[1] != 901:
+                f = state.fold
+                vector_copy(state.t, x, n_sub)
+                vector_copy(state.r, g, n_sub)
+            outcome = ls_outcome
+            break
         if ls_outcome[0] == 7 or ls_outcome[0] == 8:
             if state.col > 0:
                 f = state.fold
@@ -233,7 +255,7 @@ def lbfgsb_fd[*Ts](
         out_x = Array.zeros(n_full)
         out_jac = Array.fill(n_full, math.nan)
         for index in range(n_full):
-            if prep_full.fd_lower[index] == prep_full.fd_upper[index]:
+            if prep_full.fixed(index):
                 out_x[index] = prep_full.fd_lower[index]
         for cursor in range(n_sub):
             pos = free_positions[cursor]
@@ -313,11 +335,16 @@ def lbfgsb_jac[*Ts](
     state.nfgv = 1
     state.sbgnrm = projected_gradient_norm(n, prep.lower, prep.upper, prep.bound_kinds, x, g)
     outcome = (4, 401) if state.sbgnrm <= eff_gtol else (0, 0)
+    if f != f:
+        outcome = (9, 901)
 
     while outcome[0] == 0:
         prepare_step(state, x, g, prep.lower, prep.upper, prep.bound_kinds)
         ls_outcome = start_line_search(state, x, f, g, prep.lower, prep.upper, prep.bound_kinds)
         while ls_outcome[0] == 3:
+            ls_outcome = nan_outcome(0.0, x, n)
+            if ls_outcome[0] == 9:
+                break
             if not arrays_equal(x, x_cached):
                 f_cached = fun(x, *args)
                 g_cached = jac(x, *args).copy()
@@ -329,9 +356,21 @@ def lbfgsb_jac[*Ts](
                 x_cached = x.copy()
             f = f_cached
             vector_copy(g_cached, g, n)
+            ls_outcome = nan_outcome(f, x, n)
+            if ls_outcome[0] == 9:
+                break
             ls_outcome = step_line_search(
                 state, x, f, g, prep.lower, prep.upper, prep.bound_kinds, maxls
             )
+        if ls_outcome[0] == 9:
+            # A NaN step or trial point goes back to the line search's start; a NaN value is
+            # reported where it was met.
+            if ls_outcome[1] != 901:
+                f = state.fold
+                vector_copy(state.t, x, n)
+                vector_copy(state.r, g, n)
+            outcome = ls_outcome
+            break
         if ls_outcome[0] == 7 or ls_outcome[0] == 8:
             if state.col > 0:
                 f = state.fold

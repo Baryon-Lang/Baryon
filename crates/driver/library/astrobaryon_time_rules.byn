@@ -7,6 +7,8 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from math import isfinite
+
 from erfa import ErfaError, fairhead
 from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
 from astrobaryon_time_arithmetic import day_frac
@@ -134,6 +136,16 @@ def checked_precision(precision: int) -> Raises[int, ValueError]:
     if precision < 0 or precision > 9:
         raise ValueError("precision attribute must be an int between 0 and 9")
     return precision
+
+
+def checked_finite(val: float, val2: float, format: str) -> Raises[None, ValueError]:
+    """Raises `ValueError` with AstroPy's message when `val` or `val2`, the two parts of a
+    date in `format`, is NaN or infinite."""
+    if not (isfinite(val) and isfinite(val2)):
+        raise ValueError(
+            f"Input values did not match the format class {format}:\n"
+            + f"TypeError: Input values for {format} class must be finite doubles"
+        )
 
 
 def delta_scale_code(scale: str | None) -> Raises[int, ValueError]:

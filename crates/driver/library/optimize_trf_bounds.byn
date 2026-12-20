@@ -157,7 +157,8 @@ def make_strictly_feasible(
     x: Array[f64, 1], lb: Array[f64, 1], ub: Array[f64, 1], rstep: f64 = 1e-10
 ) -> Array[f64, 1]:
     """Shifts coordinates on or within relative distance `rstep` of a bound into the strict
-    interior, using `nextafter_f64` when `rstep == 0.0`."""
+    interior, using `nextafter_f64` when `rstep == 0.0`. Unlike SciPy's, it never moves a
+    finite start to an infinity (roadmap 1.9.1114)."""
     x_new = x.copy()
     active = find_active_constraints(x, lb, ub, rstep)
     for i in range(len(x)):
@@ -173,6 +174,14 @@ def make_strictly_feasible(
                 x_new[i] = ub[i] - rstep * max(1.0, abs(ub[i]))
         if x_new[i] < lb[i] or x_new[i] > ub[i]:
             x_new[i] = 0.5 * (lb[i] + ub[i])
+            # Bounds near the largest `f64` overflow `lb + ub`; halving each first does not
+            # (roadmap 1.9.1114). SciPy's midpoint is `inf` there.
+            if not math.isfinite(x_new[i]) and math.isfinite(lb[i]) and math.isfinite(ub[i]):
+                x_new[i] = 0.5 * lb[i] + 0.5 * ub[i]
+        # A shift past the largest `f64`, `ub - rstep * |ub|` at `ub = -f64::MAX`, leaves no
+        # finite point strictly inside: the start stays where it was, on its bound.
+        if not math.isfinite(x_new[i]) and math.isfinite(x[i]):
+            x_new[i] = x[i]
     return x_new
 
 

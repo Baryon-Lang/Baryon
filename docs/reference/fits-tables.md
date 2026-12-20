@@ -160,7 +160,11 @@ it:
   no number left for `TNULL`, and is a `ValueError`.
 - **Text must be ASCII**, all the standard allows in a table. Text that is not raises
   `ValueError` with Python's message, as AstroPy does: `'ascii' codec can't encode character
-  '\xe9' in position 3: ordinal not in range(128)`.
+  '\xe9' in position 3: ordinal not in range(128)`. So must a column's name.
+- **A column's name fits one card**: at most 68 characters once each quote is doubled. A longer
+  one raises `ValueError` with AstroPy's message, `Column name must be a string able to fit in
+  a single FITS card...`, where AstroPy raises `AssertionError`. A table has at most 999
+  columns.
 - **A file already there** raises `OSError` with the kind `FILE_EXISTS` and AstroPy's message,
   `File bright.fits already exists. If you mean to replace it then use the argument
   "overwrite=True".`, unless `overwrite=True`.

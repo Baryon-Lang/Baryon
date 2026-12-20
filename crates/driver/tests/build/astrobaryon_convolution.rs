@@ -157,3 +157,57 @@ def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
     )
     .unwrap();
 }
+
+/// One oversampled point is the kernel's centre, `[1.]` as in `AstroPy`, not NaN (roadmap
+/// 1.9.1118, Neon's issue #1536), and a width of 0 raises `ValueError` where `AstroPy` raises
+/// `ZeroDivisionError` (roadmap 1.9.1119, Neon's issue #1537); before, the weights were all NaN
+/// or all 0.
+#[test]
+fn one_point_kernels_and_zero_widths() {
+    let program = "\
+from astrobaryon.convolution import (
+    Box1DKernel, Box2DKernel, Gaussian1DKernel, Gaussian2DKernel, Tophat2DKernel,
+)
+
+
+def zero(kind: str) -> Raises[None, ValueError]:
+    if kind == \"gauss1\":
+        k1 = Gaussian1DKernel(0.0)
+        print(k1.array)
+    elif kind == \"gauss2\":
+        k2 = Gaussian2DKernel(0.0)
+        print(k2.array)
+    elif kind == \"gauss2y\":
+        k3 = Gaussian2DKernel(1.0, 0.0)
+        print(k3.array)
+    elif kind == \"box1\":
+        k4 = Box1DKernel(0.0)
+        print(k4.array)
+    elif kind == \"box2\":
+        k5 = Box2DKernel(0.0)
+        print(k5.array)
+    else:
+        k6 = Tophat2DKernel(0.0)
+        print(k6.array)
+
+
+def main() -> Raises[None, ValueError]:
+    line = Gaussian1DKernel(1.0, x_size=1, mode=\"oversample\", factor=1)
+    print(line.array)
+    image = Gaussian2DKernel(1.0, x_size=1, y_size=1, mode=\"oversample\", factor=1)
+    print(image.array)
+    for kind in [\"gauss1\", \"gauss2\", \"gauss2y\", \"box1\", \"box2\", \"tophat\"]:
+        try:
+            zero(kind)
+        except ValueError as error:
+            print(kind, error.message)
+";
+    prints(
+        "astrobaryon-kernel-edges",
+        program,
+        "[1.]\n[[1.]]\ngauss1 stddev must not be 0\ngauss2 x_stddev must not be 0\n\
+         gauss2y y_stddev must not be 0\nbox1 width must not be 0\nbox2 width must not be 0\n\
+         tophat radius must not be 0\n",
+    )
+    .unwrap();
+}

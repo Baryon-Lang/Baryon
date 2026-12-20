@@ -13,7 +13,7 @@ caller.
     # "10d41m05.25s"
 """
 
-from math import copysign, floor, fmod, isnan, nan
+from math import copysign, floor, fmod, isfinite, isnan, nan
 
 
 def angle_units() -> list[str]:
@@ -76,11 +76,16 @@ def _marked(text: str) -> tuple[str, str]:
 
 
 def _part(text: str, whole: str) -> Raises[f64, ValueError]:
-    """The number the part `text` of the angle text `whole` holds."""
+    """The number the part `text` of the angle text `whole` holds. `"nan"` and `"inf"` are not
+    angles, as AstroPy's parser takes digits only, though `float` reads them."""
+    number = nan
     try:
-        return float(text)
+        number = float(text)
     except ValueError:
         raise ValueError(f"Cannot parse '{whole}' as an angle")
+    if not isfinite(number):
+        raise ValueError(f"Cannot parse '{whole}' as an angle")
+    return number
 
 
 def angle_parse(text: str, unit: str) -> Raises[tuple[f64, str], ValueError]:

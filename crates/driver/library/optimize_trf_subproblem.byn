@@ -191,7 +191,14 @@ def _phi_and_deriv(
         denom = s[i] * s[i] + alpha
         vals[i] = suf[i] / denom
         num = suf[i] * suf[i]
-        denom_sum += num / (denom * denom * denom)
+        cube = denom * denom * denom
+        if cube == math.inf and denom < math.inf:
+            # `denom ** 3` overflows once a singular value passes about 5.6e51, which made
+            # `phi_prime` 0 and the radius NaN, as in SciPy (roadmap 1.9.1115); the same term
+            # as `vals[i] ** 2 / denom` does not overflow.
+            denom_sum += vals[i] * vals[i] / denom
+        else:
+            denom_sum += num / cube
     p_norm = norm2(vals)
     phi = p_norm - delta
     phi_prime = -denom_sum / p_norm if p_norm != 0.0 else 0.0

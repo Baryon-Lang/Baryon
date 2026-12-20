@@ -67,6 +67,15 @@ def _check_initial_residuals(f0: Array[f64, 1]) -> Raises[None, ValueError]:
             raise ValueError("Residuals are not finite in the initial point.")
 
 
+def _check_cost(cost: f64) -> Raises[None, ValueError]:
+    """Raises `ValueError` when the robust loss of finite residuals is not finite: `f_scale`
+    squared overflowed, or a residual over `f_scale` squared did (roadmap 1.9.1117). SciPy
+    raises there too, `OverflowError` or `array must not contain infs or NaNs`; going on with a
+    NaN or infinite cost gave a status and `x` computed from nothing."""
+    if not math.isfinite(cost):
+        raise ValueError("The robust loss of the residuals is not finite.")
+
+
 def _svd_factor(
     matrix: Array[f64, 2]
 ) -> Raises[tuple[Array[f64, 2], Array[f64, 1], Array[f64, 2]], ValueError]:
@@ -85,8 +94,9 @@ def _trf_init(
     scales: Owned[tuple[Array[f64, 1], Array[f64, 1]]],
     tolerances: tuple[f64, f64, f64],
     options: Owned[tuple[str, f64, int | None]],
-) -> _TrfState:
-    """Initializes `_TrfState` at `x`, computing robust cost, gradient and initial radius."""
+) -> Raises[_TrfState, ValueError]:
+    """Initializes `_TrfState` at `x`, computing robust cost, gradient and initial radius.
+    Raises `ValueError` when that cost is not finite (`_check_cost`)."""
     lb, ub, has_bounds = bounds_info
     scale, scale_inv = scales
     ftol, xtol, gtol = tolerances
@@ -96,6 +106,7 @@ def _trf_init(
     f_true = f0.copy()
     jac = j0.copy()
     cost = scale_for_robust_loss(jac, f, loss, f_scale)
+    _check_cost(cost)
     g = mat_t_vec(jac, f)
     delta = 0.0
     if has_bounds:
@@ -211,6 +222,7 @@ def _trf_step_to_next_jac[*Ts](
         x_new = state.x.copy()
         f_new = state.f_true.copy()
         cost_new = state.cost
+        retried = False  # whether the last trial's residuals were not finite
         while actual_reduction <= 0.0 and state.nfev < state.max_nfev:
             p_h, alpha_next = solve_lsq_trust_region(
                 n, sv_rows, uf, s, vt, state.delta, state.alpha
@@ -247,6 +259,19 @@ def _trf_step_to_next_jac[*Ts](
                     step[i] = d[i] * step_h[i]
                     x_new[i] = state.x[i] + step[i]
 
+            # Residuals that were not finite at each smaller step shrink the radius until the
+            # step is nothing. SciPy then calls `fun` at `x` itself and may report success;
+            # Baryon stops at `x` with status -3 (roadmap 1.9.1116).
+            moved = False
+            nan_point = False
+            for i in range(n):
+                if x_new[i] != x_new[i]:
+                    nan_point = True
+                if x_new[i] != state.x[i]:
+                    moved = True
+            if retried and not moved:
+                state.status = -3
+                return False
             f_new = fun(x_new, *args).copy()
             assert len(f_new) == m, f"Residual length changed: expected {m}, got {len(f_new)}."
             state.nfev += 1
@@ -256,11 +281,19 @@ def _trf_step_to_next_jac[*Ts](
             for i in range(m):
                 if not math.isfinite(f_new[i]):
                     all_finite = False
+            retried = not all_finite
+            # A trial point holding a NaN is called as SciPy calls it, so residuals that stay
+            # NaN there run out the evaluations as SciPy's do; finite residuals at such a point
+            # would be accepted, so Baryon stops at `x` with status -3 instead.
+            if all_finite and nan_point:
+                state.status = -3
+                return False
             if not all_finite:
                 state.delta = 0.25 * step_h_norm
                 continue
 
             cost_new = loss_cost(f_new, state.loss, state.f_scale)
+            _check_cost(cost_new)
             actual_reduction = state.cost - cost_new
             delta_new, ratio = update_tr_radius(
                 state.delta,

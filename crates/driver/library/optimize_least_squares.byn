@@ -32,7 +32,7 @@ class LeastSquaresResult(Struct):
     optimality: f64  # infinity norm of `grad` (Coleman-Li scaled when bounded)
     nfev: int  # the calls of `fun`, not counting finite-difference Jacobian calls
     njev: int | None  # Jacobian evaluations (`None` for `"lm"`, `int` for `"trf"`)
-    status: int  # SciPy's reason for stopping: -1 for bad input, 0 for `max_nfev`, 1 to 4
+    status: int  # -1 bad input, -3 NaN trial point (Baryon's), 0 `max_nfev`, 1 to 4
     success: bool  # whether `status` is positive
 
 
@@ -75,6 +75,8 @@ def _status(info: int) -> int:
 
 def _message(status: int) -> str:
     """SciPy's `message` for `status`."""
+    if status == -3:
+        return "Stopped because no finite trial point near `x` gave finite residuals."
     if status == -1:
         return "Improper input parameters status returned from `leastsq`"
     if status == 0:
