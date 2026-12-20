@@ -61,6 +61,9 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         let name = self.tree.text(attribute, self.text);
+        if name == "value" && self.is_card(base) {
+            return self.card_value(node, value, base, expected);
+        }
         if let Some(ty) = self.quantity_attribute(node, (value, base), name) {
             return ty;
         }

@@ -215,7 +215,7 @@ import h5by
 
 
 def headers() -> None:
-    hdr = fits.Header([])
+    hdr = fits.Header()
     for i in prange(100):
         hdr[f"K{i}"] = f"val_{i}"
     for i in simd(range(50)):

@@ -1,0 +1,116 @@
+2 30.0 made here 2
+seconds seconds []
+SIMPLE||SIMPLE  =                    T
+NAXIS|axes|NAXIS   =                    3 / axes
+EXPTIME|s|EXPTIME =                30.0  / s
+OBJECT|changed|OBJECT  = 'M33     '           / changed
+RATIO|half|RATIO   =                  0.5 / half
+FILTER|band|FILTER  = 'V       '           / band
+NOTE||NOTE    =
+HISTORY||HISTORY made again
+COMMENT||COMMENT a comment
+V True 30.0
+SIMPLE  =                    T                                                  
+NAXIS   =                    3 / axes                                           
+EXPTIME =                30.0  / s                                              
+OBJECT  = 'M33     '           / changed                                        
+RATIO   =                  0.5 / half                                           
+FILTER  = 'V       '           / band                                           
+NOTE    =                                                                       
+HISTORY made again                                                              
+COMMENT a comment                                                               
+SIMPLE|NAXIS|EXPTIME|OBJECT|RATIO|FILTER|NOTE|HISTORY|COMMENT
+IndexError Header index out of range.
+IndexError Header index out of range.
+KeyError Keyword 'NOPE' not found.
+IndexError list index out of range
+exception ok SIMPLE  =                    T
+fix+ignore ok SIMPLE  =                    T
+silentfix ok SIMPLE  =                    T
+exception ok BITPIX  =                    8
+fix+ignore ok BITPIX  =                    8
+silentfix ok BITPIX  =                    8
+exception ok NAXIS   =                    0
+fix+ignore ok NAXIS   =                    0
+silentfix ok NAXIS   =                    0
+exception ok INT     =                   42 / an integer
+fix+ignore ok INT     =                   42 / an integer
+silentfix ok INT     =                   42 / an integer
+exception ok NEGINT  =                   -7
+fix+ignore ok NEGINT  =                   -7
+silentfix ok NEGINT  =                   -7
+exception ok FLT     =                1.5D3
+fix+ignore ok FLT     =                1.5D3
+silentfix ok FLT     =                1.5D3
+exception VerifyError |Verification reported errors:|Card 'FLT2' is not FITS standard (invalid value string: '-1.5e-3 / lower-case exponent').|Note: astropy.io.fits uses zero-based indexing.|
+fix+ignore ok FLT2    =              -1.5E-3 / lower-case exponent
+silentfix ok FLT2    =              -1.5E-3 / lower-case exponent
+exception VerifyError |Verification reported errors:|Card 'SPACED' is not FITS standard (invalid value string: '-  1.5 E + 3 / spaces inside').|Note: astropy.io.fits uses zero-based indexing.|
+fix+ignore ok SPACED  =              -1.5E+3 / spaces inside
+silentfix ok SPACED  =              -1.5E+3 / spaces inside
+exception ok LEAD0   =                 0012
+fix+ignore ok LEAD0   =                 0012
+silentfix ok LEAD0   =                 0012
+exception ok PLUS    =                   +5
+fix+ignore ok PLUS    =                   +5
+silentfix ok PLUS    =                   +5
+exception ok DOT     =                   .5
+fix+ignore ok DOT     =                   .5
+silentfix ok DOT     =                   .5
+exception ok TRAILDOT=                   5.
+fix+ignore ok TRAILDOT=                   5.
+silentfix ok TRAILDOT=                   5.
+exception ok BOOLT   =                    T
+fix+ignore ok BOOLT   =                    T
+silentfix ok BOOLT   =                    T
+exception ok BOOLF   = F / short
+fix+ignore ok BOOLF   = F / short
+silentfix ok BOOLF   = F / short
+exception ok UNDEF   =
+fix+ignore ok UNDEF   =
+silentfix ok UNDEF   =
+exception ok UNDEF2  =                      / comment only
+fix+ignore ok UNDEF2  =                      / comment only
+silentfix ok UNDEF2  =                      / comment only
+exception ok SNAME   = 'O''Neil'
+fix+ignore ok SNAME   = 'O''Neil'
+silentfix ok SNAME   = 'O''Neil'
+exception ok SLEAD   = '  lead'
+fix+ignore ok SLEAD   = '  lead'
+silentfix ok SLEAD   = '  lead'
+exception ok STRAIL  = 'trail   '           / kept spaces
+fix+ignore ok STRAIL  = 'trail   '           / kept spaces
+silentfix ok STRAIL  = 'trail   '           / kept spaces
+exception ok SEMPTY  = ''
+fix+ignore ok SEMPTY  = ''
+silentfix ok SEMPTY  = ''
+exception ok SSLASH  = 'a/b'               / slash inside
+fix+ignore ok SSLASH  = 'a/b'               / slash inside
+silentfix ok SSLASH  = 'a/b'               / slash inside
+exception ok SQUOTE  = 'it''s' / c'omment
+fix+ignore ok SQUOTE  = 'it''s' / c'omment
+silentfix ok SQUOTE  = 'it''s' / c'omment
+exception VerifyError |Verification reported errors:|Card keyword 'lower' is not upper case.|Note: astropy.io.fits uses zero-based indexing.|
+fix+ignore ok LOWER   =                    1 / lower-case keyword
+silentfix ok LOWER   =                    1 / lower-case keyword
+exception VerifyError |Verification reported errors:|Card 'SHORT' is not FITS standard (equal sign not at column 8).|Note: astropy.io.fits uses zero-based indexing.|
+fix+ignore ok SHORT   =                    5
+silentfix ok SHORT   =                    5
+exception ok KEY      = 5 / equals at column 10
+fix+ignore ok KEY      = 5 / equals at column 10
+silentfix ok KEY      = 5 / equals at column 10
+exception VerifyError |Verification reported errors:|Card 'BAD' is not FITS standard (invalid value string: 'abc / unparsable').|Note: astropy.io.fits uses zero-based indexing.|
+fix+ignore ok BAD     = 'abc     '           / unparsable
+silentfix ok BAD     = 'abc     '           / unparsable
+exception ok COMMENT   a comment card
+fix+ignore ok COMMENT   a comment card
+silentfix ok COMMENT   a comment card
+exception ok HISTORY a history card
+fix+ignore ok HISTORY a history card
+silentfix ok HISTORY a history card
+exception ok         blank keyword text
+fix+ignore ok         blank keyword text
+silentfix ok         blank keyword text
+exception ok 
+fix+ignore ok 
+silentfix ok 

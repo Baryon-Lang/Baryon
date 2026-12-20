@@ -11,10 +11,11 @@ this file.
 
 from fits_card_match import number_text
 from fits_card_parse import CardParts as CardParts
-from fits_card_format import card_image
-from fits_header_edit import edit_find, edit_insert, edit_parts, edit_remove_card, edit_starts
+from fits_card_format import card_image, card_lookup
+from fits_header_edit import edit_find, edit_insert, edit_keywords, edit_parts, edit_remove_card
+from fits_header_edit import edit_starts
 from fits_header_ops import entry_bool, entry_float, entry_int, entry_str
-from fits_header_ops import op_set
+from fits_header_ops import op_comment, op_set, op_set_at
 
 
 def _parts(records: list[str], key: str) -> Raises[CardParts, KeyError]:
@@ -23,15 +24,34 @@ def _parts(records: list[str], key: str) -> Raises[CardParts, KeyError]:
     card = edit_find(records, key)
     if card < 0:
         raise KeyError(f"Keyword '{key}' not found.")
+    parts = parts_at(records, card)
+    if parts.kind == "commentary":
+        raise KeyError(f"Keyword '{key}' has no value.")
+    return parts
+
+
+def parts_at(records: list[str], card: int) -> Raises[CardParts, KeyError]:
+    """The card numbered `card`, read; a card whose value cannot be read raises `KeyError`. A
+    commentary card reads as its text, as `AstroPy`'s `header[index]` and `Card.value` give it."""
+    parts = CardParts("", False, False, "", "", "", "")
     try:
         parts = edit_parts(records, edit_starts(records), card)
     except ValueError as error:
         raise KeyError(error.message)
-    if parts.kind == "commentary":
-        raise KeyError(f"Keyword '{key}' has no value.")
     if parts.kind == "unparsable":
         raise KeyError(f"Unparsable card ({parts.keyword}), fix it first with .verify('fix').")
     return parts
+
+
+def card_at(records: list[str], at: int, message: str) -> Raises[int, IndexError]:
+    """The number of the card at the index `at`, counted from the end when negative, as
+    `AstroPy`'s `header[index]` counts; an index past either end raises `IndexError` with
+    `message`, `AstroPy`'s."""
+    count = len(edit_starts(records)) - 1
+    place = at + count if at < 0 else at
+    if place < 0 or place >= count:
+        raise IndexError(message.copy())
+    return place
 
 
 def _wrong(key: str, kind: str) -> KeyError:
@@ -39,42 +59,61 @@ def _wrong(key: str, kind: str) -> KeyError:
     return KeyError(f"Keyword '{key}' does not hold {kind}.")
 
 
+def read_str(parts: CardParts, name: str) -> Raises[str, KeyError]:
+    """The string of the card `parts`, without the spaces at its end, or a commentary card's
+    text; a card of another type raises `KeyError`, naming the card `name`."""
+    if parts.kind == "commentary":
+        return parts.value.copy()
+    if parts.kind != "str":
+        raise _wrong(name, "a string")
+    return parts.value.rstrip()
+
+
+def read_float(parts: CardParts, name: str) -> Raises[float, KeyError]:
+    """The integer or real number of the card `parts`."""
+    if parts.kind != "float" and parts.kind != "int":
+        raise _wrong(name, "a number")
+    try:
+        return float(number_text(parts.value))
+    except ValueError:
+        raise _wrong(name, "a number")
+
+
+def read_int(parts: CardParts, name: str) -> Raises[int, KeyError]:
+    """The integer of the card `parts`."""
+    if parts.kind != "int":
+        raise _wrong(name, "an integer")
+    try:
+        return int(number_text(parts.value))
+    except ValueError:
+        raise _wrong(name, "an integer")
+
+
+def read_bool(parts: CardParts, name: str) -> Raises[bool, KeyError]:
+    """The logical value `T` or `F` of the card `parts`."""
+    if parts.kind != "bool":
+        raise _wrong(name, "a logical value")
+    return parts.value == "T"
+
+
 def value_str(records: list[str], key: str) -> Raises[str, KeyError]:
     """The string of the card `key`, without the spaces at its end."""
-    parts = _parts(records, key)
-    if parts.kind != "str":
-        raise _wrong(key, "a string")
-    return parts.value.rstrip()
+    return read_str(_parts(records, key), key)
 
 
 def value_float(records: list[str], key: str) -> Raises[float, KeyError]:
     """The integer or real number of the card `key`."""
-    parts = _parts(records, key)
-    if parts.kind != "float" and parts.kind != "int":
-        raise _wrong(key, "a number")
-    try:
-        return float(number_text(parts.value))
-    except ValueError:
-        raise _wrong(key, "a number")
+    return read_float(_parts(records, key), key)
 
 
 def value_int(records: list[str], key: str) -> Raises[int, KeyError]:
     """The integer of the card `key`."""
-    parts = _parts(records, key)
-    if parts.kind != "int":
-        raise _wrong(key, "an integer")
-    try:
-        return int(number_text(parts.value))
-    except ValueError:
-        raise _wrong(key, "an integer")
+    return read_int(_parts(records, key), key)
 
 
 def value_bool(records: list[str], key: str) -> Raises[bool, KeyError]:
     """The logical value `T` or `F` of the card `key`."""
-    parts = _parts(records, key)
-    if parts.kind != "bool":
-        raise _wrong(key, "a logical value")
-    return parts.value == "T"
+    return read_bool(_parts(records, key), key)
 
 
 def has(records: list[str], key: str) -> bool:
@@ -90,11 +129,83 @@ def _set(records: InOut[list[str]], key: str, entry: tuple[str, str, str], note:
     try:
         op_set(records, key, entry, note)
     except ValueError:
-        card = edit_find(records, key)
-        kept = note[0].copy() if note[1] else ""
-        image = card_image(key.strip().upper(), False, entry[2], entry[1], entry[0] == "str", kept)
-        edit_remove_card(records, card)
-        edit_insert(records, card, image, False)
+        _replace(records, edit_find(records, key), key.strip().upper(), entry, note)
+
+
+def _replace(
+    records: InOut[list[str]],
+    card: int,
+    keyword: str,
+    entry: tuple[str, str, str],
+    note: tuple[str, bool],
+):
+    """The card numbered `card`, one `AstroPy` cannot set, replaced by a card `keyword` holding
+    `entry`, as 0.4.0 replaces it."""
+    kept = note[0].copy() if note[1] else ""
+    image = card_image(keyword, False, entry[2], entry[1], entry[0] == "str", kept)
+    edit_remove_card(records, card)
+    edit_insert(records, card, image, False)
+
+
+def set_at(
+    records: InOut[list[str]], at: int, entry: tuple[str, str, str], note: tuple[str, bool]
+) -> Raises[None, IndexError]:
+    """`header[index] = value` of the card at the index `at`, as `op_set_at` sets it; a card
+    `AstroPy` cannot set is replaced, as `_set` replaces one. An index past either end raises
+    `AstroPy`'s `IndexError`."""
+    card = card_at(records, at, "list index out of range")
+    try:
+        op_set_at(records, card, entry, note)
+    except ValueError:
+        _replace(records, card, edit_keywords(records)[card], entry, note)
+
+
+def _named(records: list[str], key: str) -> Raises[int, KeyError]:
+    """The number of the first card `key`; none raises `AstroPy`'s `KeyError`."""
+    card = edit_find(records, key)
+    if card < 0:
+        raise KeyError(f"Keyword '{card_lookup(key)}' not found.")
+    return card
+
+
+def _comment(records: list[str], card: int) -> Raises[str, KeyError]:
+    """The comment of the card numbered `card`; a card that cannot be read raises `KeyError`."""
+    try:
+        parts = edit_parts(records, edit_starts(records), card)
+        return parts.comment.copy()
+    except ValueError as error:
+        raise KeyError(error.message)
+
+
+def comment_of(records: list[str], key: str) -> Raises[str, KeyError]:
+    """`header.comments[key]`: the comment of the first card `key`, as `AstroPy` reads it."""
+    return _comment(records, _named(records, key))
+
+
+def comment_at(records: list[str], at: int) -> Raises[str, IndexError | KeyError]:
+    """`header.comments[index]`: the comment of the card at the index `at`."""
+    return _comment(records, card_at(records, at, "Header index out of range."))
+
+
+def _set_comment(records: InOut[list[str]], card: int, comment: str) -> Raises[None, KeyError]:
+    """The comment of the card numbered `card` set to `comment`, as `op_comment` sets it; a
+    card that cannot be read raises `KeyError`."""
+    try:
+        op_comment(records, card, comment)
+    except ValueError as error:
+        raise KeyError(error.message)
+
+
+def set_comment(records: InOut[list[str]], key: str, comment: str) -> Raises[None, KeyError]:
+    """`header.comments[key] = comment` of the first card `key`."""
+    _set_comment(records, _named(records, key), comment)
+
+
+def set_comment_at(
+    records: InOut[list[str]], at: int, comment: str
+) -> Raises[None, IndexError | KeyError]:
+    """`header.comments[index] = comment` of the card at the index `at`."""
+    _set_comment(records, card_at(records, at, "Header index out of range."), comment)
 
 
 def set_str(records: InOut[list[str]], key: str, value: str, note: tuple[str, bool]):

@@ -113,6 +113,55 @@ error: reading a header value can fail with `KeyError`, which is not handled her
     );
 }
 
+/// A card's value and a header value read by index take their type from where they go, as a
+/// value read by keyword does (decision 0044, amended for card 206). A caller that lets nothing
+/// pass on is told that a card's value raises `KeyError` when the card holds another type, and a
+/// read by index `IndexError` too, for an index past the end.
+#[test]
+fn index_reads_and_card_values_are_checked() {
+    let program = r#"
+import fits
+
+def main() -> None:
+    header = fits.Header()
+    card = fits.Card("EXPTIME", 30.0)
+    print(card.value)
+    exposure: float = card.value
+    print(exposure)
+    first: int = header[0]
+"#;
+    assert_eq!(
+        check_one(program),
+        r"error: the type of a card's value comes from where it goes
+ --> main.byn:6:11
+  |
+6 |     print(card.value)
+  |           ^^^^^^^^^^ type not known
+  = note: give it a type, such as `exposure: float = card.value`; a card holds a `str`, an `int`, a `float` or a `bool` (decision 0044)
+
+error: reading a header value can fail with `KeyError`, which is not handled here
+ --> main.byn:7:23
+  |
+7 |     exposure: float = card.value
+  |                       ^^^^^^^^^^ can fail with `KeyError`
+  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError]`
+
+error: reading a header value can fail with `IndexError`, which is not handled here
+ --> main.byn:9:18
+  |
+9 |     first: int = header[0]
+  |                  ^^^^^^^^^ can fail with `IndexError`
+  = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, IndexError]`
+
+error: reading a header value can fail with `KeyError`, which is not handled here
+ --> main.byn:9:18
+  |
+9 |     first: int = header[0]
+  |                  ^^^^^^^^^ can fail with `KeyError`
+  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError]`"
+    );
+}
+
 /// A binary table read into a frame checks (decision 0079); a column of a type the reader has
 /// not got is an error at the call, and a caller that lets only `OSError` pass on is told
 /// that the read can fail with `ValueError` too.

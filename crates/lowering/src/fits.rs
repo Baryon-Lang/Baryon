@@ -14,8 +14,9 @@
 //! - `fits.writeto(filename, data, header, overwrite, checksum=checksum)` borrows the array
 //!   and the header's cards; an `overwrite` or `checksum` left out is `False`, and a header
 //!   left out passes no cards, which tells the runtime to write `AstroPy`'s `EXTEND` card.
-//! - `header[key]`, `key in header` and `header[key] = value` are calls the checker recorded
-//!   on the subscript, the comparison or the target, of functions of `<std>/fits.byn`:
+//! - `header[key]`, `key in header`, `header[key] = value`, `header.comments[key]` and
+//!   `card.value` are calls the checker recorded on the subscript, the comparison, the
+//!   attribute or the target, of functions of `<std>/fits_header_access.byn`:
 //!   [`Builder::is_library_access`] finds them, and [`Builder::call`] lowers each.
 //!
 //! Each call's error edge goes where any failing call's does (the `errors` module).
@@ -155,15 +156,16 @@ impl<'db> Builder<'db> {
         self.raising_call(Builtin::ArrayFile(ArrayFile::FitsData), given, place, node);
     }
 
-    /// Whether `node`, a subscript or a comparison, is a read of a `Header`, or the target of a
-    /// write to one: a call of a library function the checker recorded at it. A `NetCDF`
+    /// Whether `node`, a subscript, a comparison or an attribute, is a read of a `Header` or of
+    /// a `Card`'s value, or the target of a write to a header: a call of a library function the
+    /// checker recorded at it. A `NetCDF`
     /// `ds.variables[name]` is one too, and `var[:]` and the target of `var[:] = values`, each
     /// a built-in call (decision 0047), as are an HDF5 dataset's `dset[...]` and the target of
     /// `f.attrs[name] = values` of an array (decision 0052).
     pub(crate) fn is_library_access(&self, node: NodeId) -> bool {
         matches!(
             self.tree.kind(node),
-            SyntaxKind::Subscript | SyntaxKind::Compare
+            SyntaxKind::Subscript | SyntaxKind::Compare | SyntaxKind::Attribute
         ) && self
             .typed
             .call(node)

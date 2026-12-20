@@ -1,0 +1,76 @@
+"""Takes the steps `record.py`'s `record_access` takes with AstroPy, and prints what it prints:
+reads and writes by index, comments read and set, `Card`s made, listed, appended, inserted and
+read, errors, and each card of `cards.fits`'s first header verified three ways."""
+
+import fits
+
+
+def verified(card: InOut[fits.Card], option: str) -> str:
+    """What `card.verify(option)` does, as `record.py` prints it: `ok` and the card's text,
+    fixed when the option fixes, or the error's type and message, its lines joined by `|`."""
+    try:
+        card.verify(option)
+        return f"{option} ok {card.image.rstrip()}"
+    except fits.VerifyError as error:
+        message = error.message.replace("\n", "|")
+        return f"{option} VerifyError {message}"
+    except ValueError as error:
+        return f"{option} ValueError {error.message}"
+
+
+def main() -> Raises[None, OSError | KeyError | IndexError | ValueError]:
+    header = fits.Header()
+    header["NAXIS"] = 2
+    header["EXPTIME"] = (30.0, "seconds")
+    header["OBJECT"] = "M31"
+    header.add_history("made here")
+    naxis: int = header[0]
+    exposure: float = header[1]
+    last: str = header[-1]
+    first: int = header[-4]
+    print(f"{naxis} {exposure} {last} {first}")
+    note: str = header.comments[-1]
+    print(f"{header.comments['EXPTIME']} {header.comments[1]} [{note}]")
+    header.comments["OBJECT"] = "the target"
+    header[0] = 3
+    header[2] = ("M33", "changed")
+    header[-1] = "made again"
+    header.comments[0] = "axes"
+    header.comments[1] = "s"
+    card = fits.Card("FILTER", "V", "band")
+    header.append(card)
+    header.insert(0, fits.Card("SIMPLE", True))
+    header.insert("OBJECT", fits.Card("RATIO", 0.5, "half"), after=True)
+    header.append(fits.Card("NOTE"))
+    header.append(fits.Card("COMMENT", "a comment"))
+    for each in header.cards:
+        print(f"{each.keyword}|{each.comment}|{each.image.rstrip()}")
+    band: str = card.value
+    cards = header.cards
+    simple: bool = cards[0].value
+    seconds: float = cards[2].value
+    print(f"{band} {simple} {seconds}")
+    print(header.tostring(sep="\n", endcard=False, padding=False))
+    print("|".join(fits.Header(header.cards).keys()))
+    try:
+        missing: int = header[99]
+        print(missing)
+    except IndexError as error:
+        print(f"IndexError {error.message}")
+    try:
+        print(header.comments[-99])
+    except IndexError as error:
+        print(f"IndexError {error.message}")
+    try:
+        print(header.comments["NOPE"])
+    except KeyError as error:
+        print(f"KeyError {error.message}")
+    try:
+        header[99] = 1
+    except IndexError as error:
+        print(f"IndexError {error.message}")
+    read = fits.getheader("cards.fits", 0)
+    cards = read.cards
+    for index in range(len(cards)):
+        for option in ["exception", "fix+ignore", "silentfix"]:
+            print(verified(cards[index], option))

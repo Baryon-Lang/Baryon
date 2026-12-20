@@ -240,6 +240,14 @@ def edit_set(
     card = edit_find(records, key)
     if card < 0:
         return False
+    return edit_set_card(records, card, entry, comment, given)
+
+
+def edit_set_card(
+    records: InOut[list[str]], card: int, entry: tuple[str, str, str], comment: str, given: bool
+) -> Raises[bool, ValueError]:
+    """`edit_set` of the card numbered `card`: whether it is a card that is not commentary, whose
+    value, and comment when `given`, it then sets."""
     starts = edit_starts(records)
     parts = edit_parts(records, starts, card)
     if card_commentary(parts.keyword):
