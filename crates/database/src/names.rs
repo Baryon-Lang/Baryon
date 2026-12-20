@@ -126,12 +126,14 @@ pub const BUILTINS: [&str; 66] = [
 /// `astropy.units` and `astropy.constants` are. `astrobaryon.stats` is roadmap 4.2.9.1's sigma
 /// clipping and robust statistics and `astrobaryon.convolution` its convolution with kernels,
 /// named as `astropy.stats` and `astropy.convolution` are, and `astrobaryon.modeling.models`
-/// roadmap 4.2.7.1's two-dimensional models, named as `astropy.modeling.models` is, and
+/// and `astrobaryon.modeling.fitting` roadmap 4.2.7.1's models and the fitters that fit them to
+/// data, named as `astropy.modeling.models` and `astropy.modeling.fitting` are, and
 /// `astrobaryon.wcs` and `astrobaryon.wcs.utils` roadmap 3.32.1's celestial world coordinate
 /// systems and their helpers, named as `astropy.wcs` and `astropy.wcs.utils` are, and
 /// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, named as
 /// `astropy.visualization` is, and `astrobaryon.nddata` roadmap 4.2.15.1's cutouts and image
-/// containers, named as `astropy.nddata` is.
+/// containers, named as `astropy.nddata` is, and `astrobaryon.timeseries` roadmap 4.2.9.2's
+/// Lomb-Scargle and box least squares periodograms, named as `astropy.timeseries` is.
 /// `AstroBaryon`'s modules keep `AstroPy`'s paths under the `astrobaryon` package (decision 0039;
 /// the chief designer, 2026-12-09), so `astropy.utils.iers` becomes `astrobaryon.utils.iers`.
 /// Their files are `<std>/astrobaryon.utils.iers.byn` and `<std>/astrobaryon.coordinates.byn`,
@@ -144,8 +146,8 @@ pub const BUILTINS: [&str; 66] = [
 /// 4.7.7's centroids, `photutils.segmentation` roadmap 4.7.9's source segmentation, and
 /// `photutils.morphology`, `photutils.profiles`, `photutils.psf_matching` and `photutils.utils`
 /// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
-/// utilities.
-pub const STANDARD_MODULES: [&str; 51] = [
+/// utilities, and `photutils.isophote` roadmap 4.7.13's elliptical isophote fitting.
+pub const STANDARD_MODULES: [&str; 54] = [
     "math",
     "random",
     "sys",
@@ -183,10 +185,12 @@ pub const STANDARD_MODULES: [&str; 51] = [
     "astrobaryon.stats",
     "astrobaryon.convolution",
     "astrobaryon.modeling.models",
+    "astrobaryon.modeling.fitting",
     "astrobaryon.wcs",
     "astrobaryon.wcs.utils",
     "astrobaryon.visualization",
     "astrobaryon.nddata",
+    "astrobaryon.timeseries",
     "photutils.datasets",
     "photutils.aperture",
     "photutils.background",
@@ -197,6 +201,7 @@ pub const STANDARD_MODULES: [&str; 51] = [
     "photutils.profiles",
     "photutils.psf_matching",
     "photutils.utils",
+    "photutils.isophote",
 ];
 
 /// What a name refers to.

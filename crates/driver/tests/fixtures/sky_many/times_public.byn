@@ -1,0 +1,88 @@
+"""Checks `SkyCoord` arrays in frames at many times, one per position, against one-position
+`SkyCoord`s in frames at that position's time: 240 positions at 60 distinct times, into `GCRS`,
+`CIRS`, `ITRS` (read back through ICRS) and `AltAz` with refraction, from one such frame into
+another at the same times, and back to ICRS. Each array element must hold the bits the
+one-position transform gives, and a frame with another count of times must raise. Prints `done`, or how many values differ."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, CIRS, EarthLocation, GCRS, ITRS, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from math import isnan
+
+
+def same(a: f64, b: f64) -> bool:
+    """Whether `a` and `b` are the same value, NaN counting as equal to NaN."""
+    return a == b or (isnan(a) and isnan(b))
+
+
+def main() -> Raises[None, ValueError | IERSRangeError]:
+    """Transforms the positions both ways and counts the differences."""
+    table = IERS_A.open()
+    n = 240
+    ra = Array.zeros(n)
+    dec = Array.zeros(n)
+    dist = Array.zeros(n)
+    dates = Array.zeros(n)
+    for i in range(n):
+        ra[i] = (i * 137.50776405003785) % 360.0
+        dec[i] = ((i * 0.6180339887498949) % 1.0) * 180.0 - 90.0
+        dist[i] = 1.0 + ((i * 0.7548776662466927) % 1.0) * 5000.0
+        dates[i] = 2459000.5 + (i % 60) * 3.217
+    times = Time(dates, format="jd")
+    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
+    near = SkyCoord(ra=ra * u.deg, dec=dec * u.deg, distance=dist * u.pc)
+    far = SkyCoord(ra=ra * u.deg, dec=dec * u.deg)
+    seen = AltAz(obstime=times, location=site, table=table, pressure=1013.0 * u.hPa,
+                 temperature=12.0 * u.deg_C)
+    alt = far.transform_to(seen)
+    gcrs = near.transform_to(GCRS(obstime=times))
+    cirs = far.transform_to(CIRS(obstime=times, table=table))
+    itrs = near.transform_to(ITRS(obstime=times, table=table))
+    back = alt.transform_to("icrs")
+    itrs_back = itrs.transform_to("icrs")
+    across = alt.transform_to(GCRS(obstime=times))
+    wrong = 0
+    for i in range(n):
+        t = times.at(i)
+        one = SkyCoord(ra=ra[i] * u.deg, dec=dec[i] * u.deg, distance=dist[i] * u.pc)
+        bare = SkyCoord(ra=ra[i] * u.deg, dec=dec[i] * u.deg)
+        frame = AltAz(obstime=t, location=site, table=table, pressure=1013.0 * u.hPa,
+                      temperature=12.0 * u.deg_C)
+        a1 = bare.transform_to(frame)
+        if not same(alt.az.degree[i], a1.az.degree) or not same(alt.alt.degree[i], a1.alt.degree):
+            wrong += 1
+        g1 = one.transform_to(GCRS(obstime=t))
+        if not same(gcrs.ra.degree[i], g1.ra.degree) or not same(
+            gcrs.distance.value[i], g1.distance.value
+        ):
+            wrong += 1
+        c1 = bare.transform_to(CIRS(obstime=t, table=table))
+        if not same(cirs.dec.degree[i], c1.dec.degree):
+            wrong += 1
+        k1 = one.transform_to(ITRS(obstime=t, table=table))
+        k2 = k1.transform_to("icrs")
+        if not same(itrs_back.ra.degree[i], k2.ra.degree) or not same(
+            itrs_back.distance.value[i], k2.distance.value
+        ):
+            wrong += 1
+        b1 = a1.transform_to("icrs")
+        if not same(back.ra.degree[i], b1.ra.degree) or not same(back.dec.degree[i], b1.dec.degree):
+            wrong += 1
+        x1 = a1.transform_to(GCRS(obstime=t))
+        if not same(across.ra.degree[i], x1.ra.degree):
+            wrong += 1
+    message = ""
+    try:
+        short = Time(Array([2459000.5, 2459001.5]), format="jd")
+        wrongly = far.transform_to(GCRS(obstime=short))
+        message = wrongly.frame_name
+    except ValueError as error:
+        message = error.message
+    if message != "240 positions cannot be paired with a frame of 2 times":
+        wrong += 1
+        print(message)
+    if wrong > 0:
+        print(wrong)
+    else:
+        print("done")

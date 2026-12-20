@@ -37,3 +37,13 @@ fn equivalencies_match_astropy() {
     let program = include_str!("../fixtures/astrobaryon_equivalencies/equivalencies.byn");
     passes_with("astrobaryon-equivalencies", program, &EQUIVALENCIES).unwrap();
 }
+
+/// `q.to(unit, equivalencies=e)` and `q.to_value(...)` through every public equivalency of
+/// `astrobaryon.units` give `AstroPy`'s value for single values and arrays, to the bit where
+/// the maths library is glibc's and elsewhere within 1e-14 of it, and units no pair joins
+/// raise `AstroPy`'s message (decision 0094).
+#[test]
+fn conversions_through_the_public_names_match_astropy() {
+    let program = include_str!("../fixtures/astrobaryon_equivalencies/public.byn");
+    passes_with("astrobaryon-equivalencies-public", program, &[]).unwrap();
+}

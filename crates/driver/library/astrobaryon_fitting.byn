@@ -1,0 +1,449 @@
+"""The parts of AstroBaryon's fitters that do not depend on how many inputs a model takes
+(roadmap 4.2.7.1): the constraints of `AstroPy` 8.0's `astropy/modeling/fitting.py`, which hold
+`fixed` parameters out of a fit and keep the rest within their `bounds`, the residuals and
+Jacobians a fitter minimizes, and the two runs, MINPACK's Levenberg-Marquardt as SciPy's
+`leastsq` drives it and SciPy's `least_squares` by Trust Region Reflective.
+
+Internal to the standard library: `astrobaryon.modeling.fitting` holds the fitters.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import math
+
+from astrobaryon_models_parameter import Parameter
+from linalg import LinAlgError, svd
+from optimize_least_squares import LeastSquaresResult, least_squares
+from optimize_lmdif import covariance, message
+from optimize_minpack import EPSILON, larger
+from optimize_trust import Trust, factored, judged, proposed, trust
+
+
+DEFAULT_MAXITER: Final = 100  # `AstroPy`'s calls of the model a fit may make
+DEFAULT_ACC: Final = 1e-07  # `AstroPy`'s relative change of the parameters that ends a fit
+DEFAULT_EPS: Final = 1.4901161193847656e-08  # `AstroPy`'s difference step, √ε
+LEASTSQ_FTOL: Final = 1.49012e-08  # `leastsq`'s relative reduction of the sum that ends a fit
+
+
+class NonFiniteValueError(Exception):
+    """A fit met a residual that is not a finite number, from data or weights that are not
+    finite or from parameters that make the model so, as `AstroPy`'s `NonFiniteValueError`."""
+
+    message: str
+
+
+class Limits(Struct):
+    """What a fitter holds constant about a model's parameters: their values at the start,
+    which of them it moves, their bounds, and how it applies them."""
+
+    start: Array[f64, 1]  # every parameter's value at the start, in the model's order
+    free: list[int]  # the positions of the parameters the fit moves, in order
+    lower: Array[f64, 1]  # each parameter's lower bound, `-inf` for none
+    upper: Array[f64, 1]  # each parameter's upper bound, `inf` for none
+    has_lower: list[bool]  # whether each parameter has a lower bound
+    has_upper: list[bool]  # whether each parameter has an upper bound
+    has_fixed: bool  # whether any parameter is fixed
+    has_bounds: bool  # whether any parameter has a bound
+    clip: bool  # whether the residuals clip the parameters to their bounds, as `LevMar` does
+
+
+class Points(Struct):
+    """The data a fit matches: the inputs `x` and, for a two-input model, `y`, each raveled,
+    the measured values, and the weights, `1 / sigma` for Gaussian errors."""
+
+    x: Array[f64, 1]  # the first input at each point
+    y: Array[f64, 1]  # the second input at each point, empty for a one-input model
+    measured: Array[f64, 1]  # the value measured at each point
+    weights: Array[f64, 1] | None  # each residual's weight, or None for all 1
+
+
+class LevMarFitInfo(Struct):
+    """What `leastsq` gave for the last fit of `LevMarLSQFitter`, with the names of `AstroPy`'s
+    `fit_info` dictionary, read as fields."""
+
+    fvec: Array[f64, 1]  # the residuals at the solution
+    fjac: Array[f64, 2]  # MINPACK's factors of the final Jacobian, transposed, as `leastsq`
+    qtf: Array[f64, 1]  # the first `n` elements of Qᵀ fvec
+    ipvt: Array[int, 1]  # the column pivots of the factors, counted from 1 as `leastsq`'s
+    message: str  # `leastsq`'s words for why the fit stopped
+    cov_x: Array[f64, 2] | None  # (Jᵀ J)⁻¹ of the free parameters, or None where singular
+    param_cov: Array[f64, 2] | None  # `cov_x` scaled by the reduced chi-square without weights
+    nfev: int  # the calls of the model, as MINPACK counts them
+    njev: int | None  # the calls of `fit_deriv`, or None where differences estimated it
+    ierr: int  # MINPACK's `info`: 1 to 4 for success
+
+
+class TRFFitInfo(Struct):
+    """What `least_squares` gave for the last fit of `TRFLSQFitter`, its `OptimizeResult`, with
+    `AstroPy`'s `param_cov` added: read `fit_info.x`, `fit_info.status` and the rest as
+    `least_squares`'s result's fields."""
+
+    result: Embed[LeastSquaresResult]  # `least_squares`'s result
+    param_cov: Array[f64, 2] | None  # the free parameters' covariance, as `AstroPy` forms it
+
+
+def limits_of(parameters: list[Parameter], clip: bool) -> Limits:
+    """The constraints of a model whose parameters are `parameters`, as `model_to_fit_params`
+    reads them; `clip` for a fitter that keeps parameters within their bounds by clipping."""
+    n = len(parameters)
+    start: Array[f64, 1] = Array.zeros(n)
+    lower: Array[f64, 1] = Array.zeros(n)
+    upper: Array[f64, 1] = Array.zeros(n)
+    free: list[int] = []
+    has_lower: list[bool] = []
+    has_upper: list[bool] = []
+    has_fixed = False
+    has_bounds = False
+    for i in range(n):
+        start[i] = parameters[i].value
+        lower[i] = -math.inf
+        upper[i] = math.inf
+        low = parameters[i].min
+        high = parameters[i].max
+        has_lower.append(low is not None)
+        has_upper.append(high is not None)
+        if low is not None:
+            lower[i] = low
+            has_bounds = True
+        if high is not None:
+            upper[i] = high
+            has_bounds = True
+        if parameters[i].fixed:
+            has_fixed = True
+        else:
+            free.append(i)
+    return Limits(
+        start, free, lower, upper, has_lower, has_upper, has_fixed, has_bounds,
+        clip and has_bounds,
+    )
+
+
+def free_values(limits: Limits) -> Array[f64, 1]:
+    """The starting values of the parameters a fit moves, `model_to_fit_params`'s values."""
+    values: Array[f64, 1] = Array.zeros(len(limits.free))
+    for k in range(len(limits.free)):
+        values[k] = limits.start[limits.free[k]]
+    return values
+
+
+def free_bounds(limits: Limits) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The bounds of the parameters a fit moves, `-inf` and `inf` for none, as
+    `model_to_fit_params` gives them to `least_squares`."""
+    n = len(limits.free)
+    lower: Array[f64, 1] = Array.zeros(n)
+    upper: Array[f64, 1] = Array.zeros(n)
+    for k in range(n):
+        lower[k] = limits.lower[limits.free[k]]
+        upper[k] = limits.upper[limits.free[k]]
+    return (lower, upper)
+
+
+def _fmax(a: f64, b: f64) -> f64:
+    """NumPy's `fmax`: the larger, or the one that is a number when the other is NaN."""
+    if math.isnan(a):
+        return b
+    if math.isnan(b) or a >= b:
+        return a
+    return b
+
+
+def _fmin(a: f64, b: f64) -> f64:
+    """NumPy's `fmin`: the smaller, or the one that is a number when the other is NaN."""
+    if math.isnan(a):
+        return b
+    if math.isnan(b) or a <= b:
+        return a
+    return b
+
+
+def full_values(free: Array[f64, 1], limits: Limits, clip: bool) -> Array[f64, 1]:
+    """Every parameter's value from the values `free` of those a fit moves, the fixed ones
+    keeping their start, each clipped to its bounds when `clip`, as
+    `fitter_to_model_params_array` builds them."""
+    if not limits.has_fixed and not clip:
+        return free.copy()
+    values = limits.start.copy()
+    for k in range(len(limits.free)):
+        i = limits.free[k]
+        value = free[k]
+        if clip:
+            if limits.has_lower[i]:
+                value = _fmax(value, limits.lower[i])
+            if limits.has_upper[i]:
+                value = _fmin(value, limits.upper[i])
+        values[i] = value
+    return values
+
+
+def weighted(fitted: Array[f64, 1], points: Points) -> Array[f64, 1]:
+    """The residuals `weights * (fitted - measured)`, or `fitted - measured` without weights,
+    as `objective_function` gives them."""
+    match points.weights:
+        case None:
+            return fitted - points.measured
+        case weights:
+            return weights * (fitted - points.measured)
+
+
+def free_jacobian(
+    rows: Array[f64, 2] | None, points: Points, limits: Limits
+) -> Array[f64, 2]:
+    """The Jacobian of the residuals, one row per point and one column per parameter a fit
+    moves, from the model's derivatives `rows`, one row per parameter, each times the point's
+    weight, as `_wrap_deriv` forms it. Empty for a model without derivatives."""
+    m = len(points.measured)
+    n = len(limits.free)
+    out: Array[f64, 2] = Array.zeros((m, n))
+    if rows is None:
+        return out
+    ones: Array[f64, 1] = Array.zeros(m) + 1.0
+    match points.weights:
+        case None:
+            _weighted_rows(out, rows, ones, limits)
+        case weights:
+            _weighted_rows(out, rows, weights, limits)
+    return out
+
+
+def _weighted_rows(
+    out: InOut[Array[f64, 2]], rows: Array[f64, 2], weights: Array[f64, 1], limits: Limits
+):
+    """Fills `out`, the free Jacobian, with the free parameters' `rows`, each value times its
+    point's weight."""
+    for k in range(len(limits.free)):
+        row = limits.free[k]
+        for i in range(len(weights)):
+            out[i, k] = weights[i] * rows[row, i]
+
+
+def derivative_values(free: Array[f64, 1], limits: Limits) -> Array[f64, 1]:
+    """The parameter values `_wrap_deriv` takes the model's derivatives at: with a fixed
+    parameter, every value clipped to its bounds; without one, the free values as given."""
+    if limits.has_fixed:
+        return full_values(free, limits, limits.has_bounds)
+    return free.copy()
+
+
+def finite(values: Array[f64, 1]) -> bool:
+    """Whether every value is a finite number."""
+    for i in range(len(values)):
+        if not math.isfinite(values[i]):
+            return False
+    return True
+
+
+def non_finite() -> NonFiniteValueError:
+    """`AstroPy`'s error for a residual that is not finite, with its message."""
+    return NonFiniteValueError(
+        "Objective function has encountered a non-finite value, this will cause the fit to "
+        + "fail!\nThis can be caused by non-finite values in the input data or weights, which "
+        + "can be removed with fit(..., filter_non_finite=True), or by diverging model "
+        + "parameters that yield non-finite model values."
+    )
+
+
+def checked(values: Owned[Array[f64, 1]]) -> Raises[Array[f64, 1], NonFiniteValueError]:
+    """`values`, or `AstroPy`'s error when one is not finite."""
+    if not finite(values):
+        raise non_finite()
+    return values
+
+
+def _improper(n: int, m: int):
+    """Panics with `leastsq`'s message when there are fewer residuals than parameters."""
+    assert n <= m, (
+        f"Improper input: func input vector length N={n} must not exceed func output vector "
+        + f"length M={m}"
+    )
+
+
+def levmar_jac[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    x0: Array[f64, 1],
+    settings: tuple[int, f64],
+    args: tuple[*Ts],
+) -> Raises[tuple[Trust, int, int], NonFiniteValueError]:
+    """MINPACK's `lmder` as `leastsq` runs it with `Dfun`, from `x0`, with `settings`
+    (`maxfev`, `xtol`), `ftol` 1.49012e-08, `gtol` 0 and `factor` 100: the Jacobian from `jac`
+    each iteration. Gives the final state, MINPACK's `info` and the calls of `jac`."""
+    maxfev, xtol = settings
+    state = trust(x0, checked(fun(x0, *args)))
+    m = len(state.fvec)
+    _improper(len(x0), m)
+    njev = 0
+    while True:
+        rows = jac(state.x, *args)
+        njev += 1
+        for i in range(m):
+            for j in range(len(x0)):
+                state.fjac[i, j] = rows[i, j]
+        if factored(state, 100.0) <= 0.0:
+            return (state, 4, njev)
+        ratio = 0.0
+        while ratio < 0.0001:
+            pnorm = proposed(state)
+            trial = checked(fun(state.wa2, *args))
+            for i in range(m):
+                state.wa4[i] = trial[i]
+            state.nfev += 1
+            ratio, info = judged(state, pnorm, (LEASTSQ_FTOL, xtol), maxfev)
+            if info != 0:
+                return (state, info, njev)
+    return (state, 0, njev)
+
+
+def levmar_fd[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    x0: Array[f64, 1],
+    settings: tuple[int, f64, f64],
+    args: tuple[*Ts],
+) -> Raises[tuple[Trust, int], NonFiniteValueError]:
+    """MINPACK's `lmdif` as `leastsq` runs it without `Dfun`, from `x0`, with `settings`
+    (`maxfev`, `xtol`, `epsfcn`), `ftol` 1.49012e-08, `gtol` 0 and `factor` 100: the Jacobian
+    by forward differences, `n` calls of `fun`, each iteration. Gives the final state and
+    MINPACK's `info`."""
+    maxfev, xtol, epsfcn = settings
+    n = len(x0)
+    state = trust(x0, checked(fun(x0, *args)))
+    m = len(state.fvec)
+    _improper(n, m)
+    eps = math.sqrt(larger(epsfcn, EPSILON))
+    while True:
+        for j in range(n):
+            temp = state.x[j]
+            h = eps * abs(temp)
+            if h == 0.0:
+                h = eps
+            state.x[j] = temp + h
+            shifted = checked(fun(state.x, *args))
+            state.x[j] = temp
+            for i in range(m):
+                state.fjac[i, j] = (shifted[i] - state.fvec[i]) / h
+        state.nfev += n
+        if factored(state, 100.0) <= 0.0:
+            return (state, 4)
+        ratio = 0.0
+        while ratio < 0.0001:
+            pnorm = proposed(state)
+            trial = checked(fun(state.wa2, *args))
+            for i in range(m):
+                state.wa4[i] = trial[i]
+            state.nfev += 1
+            ratio, info = judged(state, pnorm, (LEASTSQ_FTOL, xtol), maxfev)
+            if info != 0:
+                return (state, info)
+    return (state, 0)
+
+
+def levmar_info(
+    fit: Trust, info: int, njev: int | None, settings: tuple[int, f64]
+) -> LevMarFitInfo:
+    """`leastsq`'s `fit_info` from the state `fit` a fit ended with, MINPACK's `info`, the
+    calls of the derivatives, and `settings` (`maxfev`, `xtol`); its `param_cov` is None, for
+    the fitter to set."""
+    maxfev, xtol = settings
+    n = len(fit.x)
+    m = len(fit.fvec)
+    found: Array[f64, 2] | None = None
+    if info >= 1 and info <= 4:
+        found = covariance(fit)
+    factors: Array[f64, 2] = Array.zeros((n, m))
+    pivots: Array[int, 1] = Array.zeros(n)
+    for j in range(n):
+        pivots[j] = fit.ipvt[j] + 1
+        for i in range(m):
+            factors[j, i] = fit.fjac[i, j]
+    words = message(info, (LEASTSQ_FTOL, xtol, 0.0, 0.0), maxfev)
+    return LevMarFitInfo(
+        fit.fvec.copy(), factors, fit.qtf.copy(), pivots, words, found, None, fit.nfev, njev,
+        info,
+    )
+
+
+def scaled_cov(
+    cov_x: Array[f64, 2] | None, residuals: Array[f64, 1], counts: tuple[int, int], plain: bool
+) -> Array[f64, 2] | None:
+    """`AstroPy`'s `param_cov`: `cov_x` when the length of the fitter's second array, the
+    first of `counts`, exceeds the number of free parameters, the second, scaled by the sum of
+    the squared `residuals` over the degrees of freedom when `plain` (no weights); else None."""
+    length, n = counts
+    if cov_x is None or length <= n:
+        return None
+    if not plain:
+        return cov_x.copy()
+    return cov_x * ((residuals * residuals).sum() / f64(length - n))
+
+
+def trf_cov(jac: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+    """The covariance `AstroPy` forms after a `least_squares` fit: the Moore-Penrose inverse of
+    Jᵀ J from the singular value decomposition of the Jacobian `jac`, dropping the singular
+    values at most ε × max(m, n) × the largest."""
+    try:
+        _, s, vt = svd(jac, False)
+    except LinAlgError as error:
+        raise ValueError(error.message)
+    n = vt.shape[1]
+    largest = max(jac.shape[0], jac.shape[1])
+    threshold = 2.220446049250313e-16 * f64(largest) * s[0]
+    kept = 0
+    for k in range(len(s)):
+        if s[k] > threshold:
+            kept += 1
+    out: Array[f64, 2] = Array.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            total = 0.0
+            for k in range(kept):
+                total += (vt[k, i] / (s[k] * s[k])) * vt[k, j]
+            out[i, j] = total
+    return out
+
+
+def trf_run_jac[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    x0: Array[f64, 1],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]],
+    settings: tuple[int, f64],
+    args: tuple[*Ts],
+) -> Raises[LeastSquaresResult, NonFiniteValueError | ValueError]:
+    """`least_squares` by Trust Region Reflective with the analytic `jac`, as `TRFLSQFitter`
+    calls it, with `settings` (`max_nfev`, `xtol`); `AstroPy`'s error where a residual is not
+    finite."""
+    maxiter, xtol = settings
+    try:
+        fit = least_squares(
+            fun, x0, jac=jac, bounds=bounds, xtol=xtol, max_nfev=maxiter, args=args
+        )
+    except ValueError as error:
+        if error.message == "Residuals are not finite in the initial point.":
+            raise non_finite()
+        raise error
+    if fit.status == -3:
+        raise non_finite()
+    return fit
+
+
+def trf_run_fd[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    x0: Array[f64, 1],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]],
+    settings: tuple[int, f64, f64],
+    args: tuple[*Ts],
+) -> Raises[LeastSquaresResult, NonFiniteValueError | ValueError]:
+    """`least_squares` by Trust Region Reflective with a two-point Jacobian of step
+    `diff_step`, as `TRFLSQFitter` calls it for a model without derivatives, with `settings`
+    (`max_nfev`, `xtol`, `diff_step`); `AstroPy`'s error where a residual is not finite."""
+    maxiter, xtol, step = settings
+    try:
+        fit = least_squares(
+            fun, x0, bounds=bounds, xtol=xtol, diff_step=step, max_nfev=maxiter, args=args
+        )
+    except ValueError as error:
+        if error.message == "Residuals are not finite in the initial point.":
+            raise non_finite()
+        raise error
+    if fit.status == -3:
+        raise non_finite()
+    return fit

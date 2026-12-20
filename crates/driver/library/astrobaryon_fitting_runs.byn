@@ -1,0 +1,238 @@
+"""The fits of AstroBaryon's fitters for each kind of model (roadmap 4.2.7.1): the residuals
+and Jacobians of a one-input and a two-input model, as `AstroPy` 8.0's `objective_function`
+and `_wrap_deriv` give them, the points a fitter takes from lines or grids, and the runs of
+`LevMarLSQFitter` and `TRFLSQFitter` that move a model's free parameters to fit them.
+
+Internal to the standard library: `astrobaryon.modeling.fitting` holds the fitters.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import math
+
+from astrobaryon_fitting import (
+    LevMarFitInfo, Limits, NonFiniteValueError, Points, TRFFitInfo, derivative_values,
+    free_bounds, free_jacobian, free_values, full_values, levmar_fd, levmar_info, levmar_jac,
+    limits_of, scaled_cov, trf_cov, trf_run_fd, trf_run_jac, weighted,
+)
+from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, FittableModel
+from optimize_least_squares import LeastSquaresResult
+
+
+class Options(Struct, Copy):
+    """The settings of one fit, with `AstroPy`'s names."""
+
+    maxiter: int  # the calls of the model a fit may make
+    acc: f64  # the relative change of the parameters that ends a fit
+    epsilon: f64  # the relative step of a difference, where differences estimate derivatives
+    estimate_jacobian: bool  # whether to estimate derivatives even where the model has them
+    length: int  # the length of the fitter's second array, which `param_cov` compares
+
+
+def residuals_1d[M: Fittable1DModel](
+    free: Array[f64, 1], model: M, points: Points, limits: Limits
+) -> Array[f64, 1]:
+    """The residuals of the one-input `model` at the free parameter values `free`."""
+    values = full_values(free, limits, limits.clip)
+    return weighted(model.fit_evaluate(points.x, values), points)
+
+
+def jacobian_1d[M: Fittable1DModel](
+    free: Array[f64, 1], model: M, points: Points, limits: Limits
+) -> Array[f64, 2]:
+    """The Jacobian of `residuals_1d`, from the model's derivatives."""
+    values = derivative_values(free, limits)
+    return free_jacobian(model.fit_derivatives(points.x, values), points, limits)
+
+
+def residuals_2d[M: Fittable2DModel](
+    free: Array[f64, 1], model: M, points: Points, limits: Limits
+) -> Array[f64, 1]:
+    """The residuals of the two-input `model` at the free parameter values `free`."""
+    values = full_values(free, limits, limits.clip)
+    return weighted(model.fit_evaluate(points.x, points.y, values), points)
+
+
+def jacobian_2d[M: Fittable2DModel](
+    free: Array[f64, 1], model: M, points: Points, limits: Limits
+) -> Array[f64, 2]:
+    """The Jacobian of `residuals_2d`, from the model's derivatives."""
+    values = derivative_values(free, limits)
+    return free_jacobian(model.fit_derivatives(points.x, points.y, values), points, limits)
+
+
+def raveled(values: Array[f64, 2]) -> Array[f64, 1]:
+    """The elements of `values` row by row, as NumPy's `ravel`."""
+    rows = values.shape[0]
+    columns = values.shape[1]
+    out: Array[f64, 1] = Array.zeros(rows * columns)
+    for i in range(rows):
+        for j in range(columns):
+            out[i * columns + j] = values[i, j]
+    return out
+
+
+def points_of(
+    arrays: Owned[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]],
+    weights: Array[f64, 1] | None,
+    keep_finite: bool,
+) -> Raises[Points, ValueError]:
+    """The points of a fit from `arrays` (the inputs `x` and `y`, `y` empty for a one-input
+    model, and the measured values) and `weights`. With `keep_finite`, the points where any of
+    them is not finite are left out, as `filter_non_finite=True` does, and `ValueError` is
+    raised with `AstroPy`'s message when none is left. Panics when the lengths differ."""
+    x, y, measured = arrays
+    m = len(measured)
+    assert len(x) == m and (len(y) == 0 or len(y) == m), "x, y and z should have the same shape"
+    if weights is not None:
+        assert len(weights) == m, "the weights should have the shape of the data"
+    if not keep_finite:
+        return Points(x, y, measured, _copied(weights))
+    kept: list[int] = []
+    for i in range(m):
+        good = math.isfinite(x[i]) and math.isfinite(measured[i])
+        if len(y) > 0:
+            good = good and math.isfinite(y[i])
+        if weights is not None:
+            good = good and math.isfinite(weights[i])
+        if good:
+            kept.append(i)
+    if len(kept) == 0:
+        raise ValueError("All input data or weights are non-finite.")
+    return Points(
+        _taken(x, kept), _taken(y, kept) if len(y) > 0 else y, _taken(measured, kept),
+        _taken(weights, kept) if weights is not None else None,
+    )
+
+
+def _copied(values: Array[f64, 1] | None) -> Array[f64, 1] | None:
+    """A copy of `values`, or None."""
+    if values is None:
+        return None
+    return values.copy()
+
+
+def _taken(values: Array[f64, 1], kept: list[int]) -> Array[f64, 1]:
+    """The elements of `values` at the positions `kept`, in order."""
+    out: Array[f64, 1] = Array.zeros(len(kept))
+    for k in range(len(kept)):
+        out[k] = values[kept[k]]
+    return out
+
+
+def levmar_1d[M: Fittable1DModel](
+    model: M, points: Owned[Points], options: Options
+) -> Raises[tuple[M, LevMarFitInfo], NonFiniteValueError]:
+    """`LevMarLSQFitter`'s fit of the one-input `model` to `points`: the fitted model and the
+    fit's `fit_info`."""
+    limits = limits_of(model.fit_parameters(), True)
+    x0 = free_values(limits)
+    plain = points.weights is None
+    deriving = not options.estimate_jacobian
+    if deriving:
+        deriving = model.fit_derivatives(points.x, limits.start) is not None
+    args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), True))
+    settings = (options.maxiter, options.acc)
+    if deriving:
+        state, info, njev = levmar_jac(residuals_1d[M], jacobian_1d[M], x0, settings, args)
+        fit = levmar_info(state, info, njev, settings)
+        return levmar_done(model, limits, fit, state.x, (options, plain))
+    step = options.epsilon * options.epsilon
+    state, info = levmar_fd(residuals_1d[M], x0, (options.maxiter, options.acc, step), args)
+    fit = levmar_info(state, info, None, settings)
+    return levmar_done(model, limits, fit, state.x, (options, plain))
+
+
+def levmar_2d[M: Fittable2DModel](
+    model: M, points: Owned[Points], options: Options
+) -> Raises[tuple[M, LevMarFitInfo], NonFiniteValueError]:
+    """`LevMarLSQFitter`'s fit of the two-input `model` to `points`: the fitted model and the
+    fit's `fit_info`."""
+    limits = limits_of(model.fit_parameters(), True)
+    x0 = free_values(limits)
+    plain = points.weights is None
+    deriving = not options.estimate_jacobian
+    if deriving:
+        deriving = model.fit_derivatives(points.x, points.y, limits.start) is not None
+    args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), True))
+    settings = (options.maxiter, options.acc)
+    if deriving:
+        state, info, njev = levmar_jac(residuals_2d[M], jacobian_2d[M], x0, settings, args)
+        fit = levmar_info(state, info, njev, settings)
+        return levmar_done(model, limits, fit, state.x, (options, plain))
+    step = options.epsilon * options.epsilon
+    state, info = levmar_fd(residuals_2d[M], x0, (options.maxiter, options.acc, step), args)
+    fit = levmar_info(state, info, None, settings)
+    return levmar_done(model, limits, fit, state.x, (options, plain))
+
+
+def trf_1d[M: Fittable1DModel](
+    model: M, points: Owned[Points], options: Options
+) -> Raises[tuple[M, TRFFitInfo], NonFiniteValueError | ValueError]:
+    """`TRFLSQFitter`'s fit of the one-input `model` to `points`: the fitted model and the
+    fit's `fit_info`."""
+    limits = limits_of(model.fit_parameters(), False)
+    x0 = free_values(limits)
+    plain = points.weights is None
+    deriving = not options.estimate_jacobian
+    if deriving:
+        deriving = model.fit_derivatives(points.x, limits.start) is not None
+    args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), False))
+    bounds = free_bounds(limits)
+    if deriving:
+        settings = (options.maxiter, options.acc)
+        fit = trf_run_jac(residuals_1d[M], jacobian_1d[M], x0, bounds, settings, args)
+    else:
+        settings_fd = (options.maxiter, options.acc, options.epsilon)
+        fit = trf_run_fd(residuals_1d[M], x0, bounds, settings_fd, args)
+    return trf_done(model, limits, fit, (options, plain))
+
+
+def trf_2d[M: Fittable2DModel](
+    model: M, points: Owned[Points], options: Options
+) -> Raises[tuple[M, TRFFitInfo], NonFiniteValueError | ValueError]:
+    """`TRFLSQFitter`'s fit of the two-input `model` to `points`: the fitted model and the
+    fit's `fit_info`."""
+    limits = limits_of(model.fit_parameters(), False)
+    x0 = free_values(limits)
+    plain = points.weights is None
+    deriving = not options.estimate_jacobian
+    if deriving:
+        deriving = model.fit_derivatives(points.x, points.y, limits.start) is not None
+    args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), False))
+    bounds = free_bounds(limits)
+    if deriving:
+        settings = (options.maxiter, options.acc)
+        fit = trf_run_jac(residuals_2d[M], jacobian_2d[M], x0, bounds, settings, args)
+    else:
+        settings_fd = (options.maxiter, options.acc, options.epsilon)
+        fit = trf_run_fd(residuals_2d[M], x0, bounds, settings_fd, args)
+    return trf_done(model, limits, fit, (options, plain))
+
+
+
+def levmar_done[M: FittableModel](
+    model: M, limits: Limits, fit: Owned[LevMarFitInfo], x: Array[f64, 1],
+    settings: tuple[Options, bool],
+) -> tuple[M, LevMarFitInfo]:
+    """The model fitted by `LevMarLSQFitter`, holding the free values `x` clipped to their
+    bounds, as `fitter_to_model_params` puts them back, and `fit` with its `param_cov`;
+    `settings` holds the fit's options and whether it had no weights."""
+    options, plain = settings
+    counts = (options.length, len(limits.free))
+    fit.param_cov = scaled_cov(fit.cov_x, fit.fvec, counts, plain)
+    return (model.with_parameters(full_values(x, limits, limits.has_bounds)), fit)
+
+
+def trf_done[M: FittableModel](
+    model: M, limits: Limits, fit: Owned[LeastSquaresResult], settings: tuple[Options, bool]
+) -> Raises[tuple[M, TRFFitInfo], ValueError]:
+    """The model fitted by `TRFLSQFitter`, holding the free values `least_squares` found, as
+    they are, and `fit` with `AstroPy`'s `param_cov`; `settings` holds the fit's options and
+    whether it had no weights."""
+    options, plain = settings
+    counts = (options.length, len(limits.free))
+    cov_x = trf_cov(fit.jac)
+    param_cov = scaled_cov(cov_x, fit.fun, counts, plain)
+    fitted = model.with_parameters(full_values(fit.x, limits, False))
+    return (fitted, TRFFitInfo(fit, param_cov))

@@ -411,3 +411,21 @@ def variadic_args():
     u = variadic_args_keep(t)
     show(u[0])
     variadic_args_call(variadic_args_show, (NEW2,))
+
+
+# site: callable_defaulted
+# A function whose extra parameters, one borrowed and one `Owned`, have defaults of the kind,
+# passed where a shorter `Callable` is expected (roadmap 1.7.36): each call through the
+# `Callable` makes both defaults, drops the borrowed one and moves the other in.
+def callable_defaulted_both(k: int, x: ITEM = NEW1, y: Owned[ITEM] = NEW2):
+    show(x)
+    show(y)
+
+
+def callable_defaulted_apply(f: Callable[[int], None]):
+    f(1)
+    f(2)
+
+
+def callable_defaulted():
+    callable_defaulted_apply(callable_defaulted_both)

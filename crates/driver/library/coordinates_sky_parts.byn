@@ -171,9 +171,9 @@ def bearing(apart: f64, lat1: f64, lat2: f64) -> f64:
     return wrap_longitude(atan2(y, x))
 
 
-def equinox_time(equinox1: f64, equinox2: f64) -> Time:
+def equinox_time(equinox1: f64, equinox2: f64) -> Time[f64]:
     """The equinox `equinox1 + equinox2`, a two-part TT Julian date, as a `Time` in TT."""
-    time: Time | None = None
+    time: Time[f64] | None = None
     try:
         time = Time(equinox1, equinox2, format="jd", scale="tt")
     except ValueError as error:
@@ -184,7 +184,7 @@ def equinox_time(equinox1: f64, equinox2: f64) -> Time:
 
 def moved_place(
     lon: f64, lat: f64, pm_lon_coslat: f64, pm_lat: f64, distance_pc: f64,
-    radial_velocity_km_s: f64, start: Time | None, end: Time, moved: bool, code: int,
+    radial_velocity_km_s: f64, start: Time[f64] | None, end: Time[f64], moved: bool, code: int,
 ) -> Raises[tuple[f64, f64, f64, f64, f64, f64], ValueError]:
     """The position `lon`, `lat` (degrees) in the frame numbered `code` moved from `start` to
     `end` by its proper motion in mas/yr, and its radial velocity in km/s and distance in

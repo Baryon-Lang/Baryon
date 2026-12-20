@@ -124,8 +124,10 @@ the Jacobian is singular or there are no more points than parameters, is all inf
 SciPy's is. A `sigma` whose length differs from `ydata`'s, or more parameters than points,
 panics with SciPy's message.
 
-`pcov` agrees with SciPy's to about 15 digits rather than to the bit: SciPy multiplies the
-inverted factor with OpenBLAS, whose sums are ordered differently.
+`pcov` is SciPy's to the bit where OpenBLAS runs its SkylakeX kernel, as it does on a recent
+Intel or AMD processor: SciPy inverts the factor and multiplies it by its transpose in OpenBLAS,
+and Baryon takes the same fused multiply-adds in the same order. OpenBLAS's older Haswell kernel
+can give a different last bit.
 
 ## Least squares
 
