@@ -129,6 +129,7 @@ mod reductions;
 pub(crate) mod relations;
 mod selection;
 mod shared;
+mod shorter_callables;
 mod shown_parameters;
 mod source_order;
 mod spread_calls;

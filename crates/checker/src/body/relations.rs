@@ -1,6 +1,7 @@
 //! Relations between types: when a value of one type may stand where another is expected, and
 //! substituting a generic class's type arguments into its fields and methods.
 
+use super::shorter_callables::shown;
 use database::File;
 use syntax::NodeId;
 use types::{Nominal, Parameter, Signature, Type, TypeDb, TypeKind};
@@ -33,8 +34,8 @@ pub(crate) fn compatible<'db>(db: &'db dyn TypeDb, expected: Type<'db>, found: T
             })
         }
         (TypeKind::Union(members), _) => members.contains(&found),
-        (TypeKind::Callable { .. }, TypeKind::Function { callable, .. }) => {
-            compatible(db, expected, *callable)
+        (TypeKind::Callable { .. }, TypeKind::Function { .. }) => {
+            compatible(db, expected, shown(db, expected, found))
         }
         // Frames with the same columns are one table, whatever names their rows (decision
         // 0045), on their own or inside another type, such as `list[DataFrame[Trade]]`.

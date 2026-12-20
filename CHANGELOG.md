@@ -15,6 +15,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - A `Callable` parameter may default to a named module-level function, `func: Centroid =
   com`; a call that leaves the argument out passes that function, called directly (decision 0026
   amendment of 2026-12-20, roadmap 1.7.36).
+- A function whose parameters past a `Callable`'s all have defaults fits that shorter
+  `Callable`, as in Python: a call through it passes the defaults it leaves out, called directly
+  (decision 0026 amendment of 2026-12-20, roadmap 1.7.36).
 - The standard library may pass a generic function as a value with its type arguments
   written, `residuals[M]`, where a `Callable` is expected: one instance per set of type
   arguments, called directly, so a model fitter can take a model a program writes. A program's
