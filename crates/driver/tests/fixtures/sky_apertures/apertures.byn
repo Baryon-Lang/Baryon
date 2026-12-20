@@ -123,7 +123,10 @@ def main() -> Raises[None, OSError | KeyError | ValueError]:
         for k in range(3):
             lon = float(words[1 + 2 * k])
             lat = float(words[2 + 2 * k])
-            places.append(SkyCoord(lon=lon * u.deg, lat=lat * u.deg, frame=frame))
+            if frame == "galactic":
+                places.append(SkyCoord(l=lon * u.deg, b=lat * u.deg, frame=frame))
+            else:
+                places.append(SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame=frame))
         t = _floats(lines[first + 9])
         arc = u.arcsec
         angle = t[7] * u.deg

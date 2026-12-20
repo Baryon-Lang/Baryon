@@ -59,7 +59,10 @@ def celestial_frame(prm: Wcsprm) -> Raises[CelestialFrame, ValueError]:
 
 def sky_position(frame: CelestialFrame, lon: f64, lat: f64) -> Raises[SkyCoord, ValueError]:
     """The position at longitude `lon` and latitude `lat`, degrees, in `frame`, as AstroPy
-    realizes a frame on the angles. Raises `ValueError` for a latitude past ±90 degrees."""
+    realizes a frame on the angles, named `l` and `b` in the Galactic frame and `ra` and `dec`
+    in the others. Raises `ValueError` for a latitude past ±90 degrees."""
+    if frame.name == "galactic":
+        return SkyCoord(l=lon * u.deg, b=lat * u.deg, frame=frame.name)
     return SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame=frame.name, equinox=frame.equinox)
 
 
