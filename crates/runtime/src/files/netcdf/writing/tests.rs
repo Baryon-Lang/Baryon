@@ -413,3 +413,73 @@ fn a_write_of_values_changes_only_its_bytes_in_place() {
     fs::remove_file(&link).unwrap();
     fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn a_record_past_one_buffer_is_filled_in_pieces() {
+    // A record of 1.2 MB, more than one buffer, is written variable by variable, not made whole
+    // first: a variable of a billion values made a record of 4 GB, asked for at once (roadmap
+    // 1.9.906, Neon's issue #1250).
+    let path = file("big-record");
+    apply(
+        &path,
+        &[
+            "C\t1",
+            "D\tt\t0",
+            "D\tx\t300000",
+            "V\ta\tf4\tt,x",
+            "V\tb\ti1\tt",
+        ],
+    );
+    write(
+        &path,
+        ("b", &[Item::Index(1)]),
+        Pixel::I64,
+        &[],
+        &longs(&[5]),
+    )
+    .unwrap();
+    let header = read_header(&path).unwrap();
+    let after = fs::read(&path).unwrap();
+    let begin = usize::try_from(header.variables[0].begin).unwrap();
+    // `NC_FILL_FLOAT`, 9.9692100e36.
+    let fill_a = [0x7C, 0xF0, 0, 0];
+    let mut record = fill_a.repeat(300_000);
+    record.extend([0x81; 4]);
+    let mut written = record.clone();
+    let b = written.len() - 4;
+    written[b] = 5;
+    assert_eq!(after.len(), begin + 2 * record.len());
+    assert!(
+        after[begin..begin + record.len()] == record[..],
+        "record 0 is not filled"
+    );
+    assert!(
+        after[begin + record.len()..] == written[..],
+        "record 1 is not filled"
+    );
+    fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn a_record_variable_placed_past_2_to_the_64_is_refused() {
+    // Neon's 124-byte file (roadmap 1.9.1074, issue #1477): two record variables of one `i4`,
+    // the second said to begin at 2^64 - 2, where adding its size overflowed.
+    let mut bytes = b"CDF\x02\0\0\0\0\0\0\0\x0a\0\0\0\x01\0\0\0\x03rec\0\0\0\0\0".to_vec();
+    bytes.extend([0; 8]);
+    bytes.extend(b"\0\0\0\x0b\0\0\0\x02");
+    for (name, begin) in [(b"v1", 0_u64), (b"v2", u64::MAX - 1)] {
+        bytes.extend(b"\0\0\0\x02");
+        bytes.extend(name);
+        // Two bytes of padding, one dimension, the first, and no attributes.
+        bytes.extend(b"\0\0\0\0\0\x01\0\0\0\0");
+        bytes.extend([0; 8]);
+        bytes.extend(b"\0\0\0\x04\0\0\0\x04");
+        bytes.extend(begin.to_be_bytes());
+    }
+    let path = file("past-64");
+    fs::write(&path, &bytes).unwrap();
+    let failure = os(write(&path, ("v1", &[]), Pixel::I64, &[1], &longs(&[42])).unwrap_err());
+    assert_eq!(failure.kind, ErrorKind::InvalidData);
+    assert_eq!(failure.strerror, "a record past 2^64 bytes");
+    fs::remove_file(&path).unwrap();
+}

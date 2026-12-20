@@ -233,6 +233,12 @@ fn makes_one_directory_or_every_missing_one() {
     // A path written with a `/` at its end names the same directory.
     make_directories(&format!("{directory}/x/y/"), false).unwrap();
     assert!(is_directory(&join(&directory, "x/y")));
+    // `new/.` makes `new`, its parents first, and then exists (roadmap 1.9.916).
+    make_directories(&format!("{directory}/dot/sub/."), true).unwrap();
+    assert!(is_directory(&join(&directory, "dot/sub")));
+    make_directories(&format!("{directory}/dot/sub/./"), true).unwrap();
+    let failure = make_directories(&format!("{directory}/dot/sub/."), false).unwrap_err();
+    assert_eq!(failure.kind, ErrorKind::FileExists);
 
     // `exist_ok` forgives a directory, never a file.
     let file = join(&directory, "file");

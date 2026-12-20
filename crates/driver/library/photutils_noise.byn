@@ -15,6 +15,8 @@ from math import exp, floor, lgamma, log, sqrt
 from random import Philox
 from time import time
 
+POISSON_LAM_MAX: Final = 9.223372006484771e18  # NumPy's largest Poisson mean
+
 
 def generator(seed: int | None) -> Philox:
     """A generator for `seed`, or, with no seed, for the clock's nanoseconds, as NumPy takes
@@ -55,8 +57,8 @@ def standard_normal(draws: InOut[NormalDraws]) -> f64:
 
 
 def poisson(generator: InOut[Philox], lam: f64) -> int:
-    """One Poisson number of mean `lam`, which must be 0 or more and finite, by NumPy's
-    methods: multiplication below 10, PTRS from 10 up."""
+    """One Poisson number of mean `lam`, which must be 0 or more and at most
+    `POISSON_LAM_MAX`, by NumPy's methods: multiplication below 10, PTRS from 10 up."""
     if lam == 0.0:
         return 0
     if lam < 10.0:
@@ -79,7 +81,13 @@ def poisson(generator: InOut[Philox], lam: f64) -> int:
         u = generator.uniform() - 0.5
         v = generator.uniform()
         us = 0.5 - abs(u)
-        k = floor((2.0 * a / us + b) * u + lam + 0.43)
+        estimate = (2.0 * a / us + b) * u + lam + 0.43
+        # A `us` near zero makes the estimate huge; NumPy's cast to an integer makes it
+        # negative and draws again, and so does this, where `floor` would panic (roadmap
+        # 1.9.1023).
+        if not abs(estimate) < 9.2e18:
+            continue
+        k = floor(estimate)
         if us >= 0.07 and v <= vr:
             return k
         if k < 0 or (us < 0.013 and v > us):

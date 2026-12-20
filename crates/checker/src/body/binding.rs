@@ -273,7 +273,12 @@ impl<'db> Body<'db> {
         }
         let current = self.expression(target, None);
         self.change(target);
-        if self.path_part_changed(target) || self.property_changed(target) {
+        // `q.value += 5.0` changes a quantity's part as `q.value = ...` does (roadmap
+        // 1.9.1008, Neon's issue #1379).
+        if self.path_part_changed(target)
+            || self.property_changed(target)
+            || self.unit_part_changed(target, current)
+        {
             self.expression(value, None);
             return;
         }
@@ -463,19 +468,30 @@ impl<'db> Body<'db> {
                     self.bind(target, item, None);
                 }
             }
-            SyntaxKind::Attribute | SyntaxKind::Subscript => {
-                // Typed first, so `change` can tell a frame's column, `df["price"]`, from an
-                // index (roadmap 1.9.109).
-                let held = self.expression(target, None);
-                if self.unit_part_changed(target, held) || self.shared_part_target(target) {
-                    return;
-                }
-                self.change(target);
-                self.assigned_complex_part(target);
-                self.assigned_state_element(target);
-                self.expect(value.unwrap_or(target), held, ty, "the target holds");
-            }
+            SyntaxKind::Attribute | SyntaxKind::Subscript => self.bind_part(target, ty, value),
             _ => {}
         }
+    }
+
+    /// Binds `ty`, the value `value` when there is one, to the field or element `target` of a
+    /// tuple of targets or a loop. Typed first, so `change` can tell a frame's column,
+    /// `df["price"]`, from an index (roadmap 1.9.109). The targets an assignment refuses are
+    /// refused here too (roadmap 1.9.882).
+    fn bind_part(&mut self, target: NodeId, ty: Type<'db>, value: Option<NodeId>) {
+        let held = self.expression(target, None);
+        if self.unit_part_changed(target, held) || self.shared_part_target(target) {
+            return;
+        }
+        self.change(target);
+        if self.array_element_unassignable(target)
+            || self.frame_attribute_assigned(target)
+            || self.path_part_changed(target)
+            || self.property_changed(target)
+        {
+            return;
+        }
+        self.assigned_complex_part(target);
+        self.assigned_state_element(target);
+        self.expect(value.unwrap_or(target), held, ty, "the target holds");
     }
 }

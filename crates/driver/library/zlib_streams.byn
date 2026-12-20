@@ -14,7 +14,9 @@ def decode_stream(data: Array[u8, 1], wbits: int, output: InOut[_Output]) -> int
     window = wbits
     container = 0
     if wbits < 0:
-        window = -wbits
+        # Below -15 is refused either way; -16 stands in, so negating it cannot overflow
+        # (roadmap 1.9.1076).
+        window = -max(wbits, -16)
         container = 2
     elif wbits >= 32:
         window = wbits - 32

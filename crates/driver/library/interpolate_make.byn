@@ -96,6 +96,10 @@ def make_interp_spline(
         "For periodic case t is constructed automatically and can not be passed manually"
     )
     assert k >= 0, "Expect non-negative k."
+    # The knots below number `n + 2 * k`, which must fit in an `int` (roadmap 1.9.1069).
+    assert t is not None or k <= (9223372036854775807 - n) // 2, (
+        "Maximum allowed dimension exceeded"
+    )
     knots: Array[f64, 1] = Array.zeros(0)
     if t is not None:
         knots = t.copy()
@@ -110,7 +114,7 @@ def make_interp_spline(
     m = len(knots)
     for i in range(m - 1):
         assert not (knots[i + 1] < knots[i]), "Expect t to be a 1-D sorted array_like."
-    assert m >= n + k + 1, f"Got {m} knots, need at least {n + k + 1}."
+    assert m - n - 1 >= k, f"Got {m} knots, need at least {n + k + 1}."
     assert not (x[0] < knots[k] or x[n - 1] > knots[m - k - 1]), f"Out of bounds w/ x = {x}."
     if periodic:
         return periodic_spline(x, y, knots, k)

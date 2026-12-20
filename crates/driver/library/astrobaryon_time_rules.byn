@@ -90,10 +90,12 @@ def at_geocentre(jd1: f64, jd2: f64, source: int, target: int) -> tuple[f64, f64
 
 def with_table(
     jd1: f64, jd2: f64, source: int, target: int, orientation: IERS_A | None,
-) -> Raises[tuple[f64, f64], IERSRangeError]:
+) -> Raises[tuple[f64, f64], IERSRangeError | ValueError]:
     """`at_geocentre` with UT1 − UTC read from `orientation`, which a change to or from UT1
-    needs, as AstroPy reads it. Raises `IERSRangeError` for a date past the table's end. The
-    table of `dtdb` is read only when the path passes between TT and TDB."""
+    needs, as AstroPy reads it. Raises `IERSRangeError` for a date past the table's end, and
+    `ValueError` with ERFA's message for a date ERFA refuses, as AstroPy's `ErfaError`, a
+    `ValueError`, is raised (roadmap 1.9.1011). The table of `dtdb` is read only when the path
+    passes between TT and TDB."""
     if source == target:
         return (jd1, jd2)
     codes = steps(scale_name(source), scale_name(target))
@@ -111,7 +113,7 @@ def with_table(
             )
         moved = along(table, codes, jd1, jd2, dut1, 0.0, 0.0, 0.0)
     except ErfaError as error:
-        assert False, error.message
+        raise ValueError(error.message)
     return moved
 
 

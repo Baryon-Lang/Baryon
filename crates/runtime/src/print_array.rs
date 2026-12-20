@@ -69,11 +69,18 @@ pub(crate) struct Plan {
 impl Plan {
     /// The plan for an array of shape `lengths`. A summarized dimension longer than twice
     /// [`EDGE_ITEMS`] keeps its first and last [`EDGE_ITEMS`] positions; every other dimension
-    /// keeps all of them.
+    /// keeps all of them. An array with no elements keeps no position along any dimension, so
+    /// `(0, 2**32)` lists none of its 2**32 columns (roadmap 1.9.985).
     pub(crate) fn new(lengths: &[usize]) -> Self {
         let count = lengths
             .iter()
             .try_fold(1_usize, |count, &length| count.checked_mul(length));
+        if count == Some(0) {
+            return Self {
+                summarized: false,
+                kept: vec![Vec::new(); lengths.len()],
+            };
+        }
         let summarized = count.is_none_or(|count| count > THRESHOLD);
         let kept = lengths
             .iter()

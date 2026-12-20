@@ -41,9 +41,12 @@ def main() -> Raises[None, ValueError]:
   quantities of angle, with the names AstroPy gives them in each frame: `ra` and `dec` in ICRS
   and FK5, `l` and `b` in `"galactic"`, `lon` and `lat` in `"barycentricmeanecliptic"`. An
   angle in any unit, `30.0 * u.arcmin` too, is converted to degrees, as AstroPy converts it.
+  A name the frame does not use, such as `ra=` with `frame="galactic"`, raises AstroPy's
+  `ValueError`, `Unrecognized keyword argument(s) 'ra', 'dec'`.
 - **`distance=`** is a quantity of length, `pm_ra_cosdec=` and `pm_dec=` (or `pm_l_cosb=` and
   `pm_b=`, `pm_lon_coslat=` and `pm_lat=`) a proper motion in any unit of angle per time, and
-  `radial_velocity=` a speed. Each is optional; a proper motion needs both its components.
+  `radial_velocity=` a speed. Each is optional; a proper motion needs both its components. A
+  negative distance raises `ValueError`, as in AstroPy; a distance of zero is a distance.
 - **`equinox=`** sets the equinox of FK5 and of the ecliptic as a Julian epoch, `"J2025.5"`,
   J2000 unless given. **`obstime=`** is the `Time` the position was observed at, which
   [`apply_space_motion`](#moving-a-position) starts from.
@@ -266,7 +269,8 @@ by its radial velocity and distance when it has them, from its `obstime` to `new
 through ERFA's `pmsafe` in TDB, as AstroPy does. A coordinate without an `obstime` raises
 AstroPy's `ValueError`, `This object has no associated `obstime`. apply_space_motion() must
 receive an obstime`, and one without a proper motion `SkyCoord requires velocity data to
-evolve the position.`
+evolve the position.` The moved coordinate holds the proper motion and the radial velocity
+at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as in AstroPy.
 
 ## For AstroPy users
 

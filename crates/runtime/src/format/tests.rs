@@ -116,3 +116,50 @@ fn an_f32_keeps_its_own_shortest_digits() {
     let written = super::complex(real, imaginary, true, &FormatSpec::DEFAULT);
     assert_eq!(written, "(0.1+0.2j)");
 }
+
+/// A precision past the 65535 Rust's formatting takes is written as Python writes it, the exact
+/// digits and then zeros (roadmap 1.9.921, Neon's issue #1266): it panicked in a runtime function
+/// that cannot unwind, which ended the program.
+#[test]
+fn a_precision_past_65535_writes_zeros_after_the_exact_digits() {
+    let zeros = |count: usize| "0".repeat(count);
+    assert_eq!(
+        float(1.5, false, &spec(".65536e")),
+        format!("1.5{}e+00", zeros(65535))
+    );
+    assert_eq!(
+        float(1.5, false, &spec(".65536%")),
+        format!("150.{}%", zeros(65536))
+    );
+    assert_eq!(float(1.5, false, &spec(".65537g")), "1.5");
+    assert_eq!(float(1.5, false, &spec(".65537")), "1.5");
+    assert_eq!(
+        float(0.001, false, &spec(".65535g")),
+        "0.001000000000000000020816681711721685132943093776702880859375"
+    );
+    let tiny = float(5e-324, false, &spec(".70000f"));
+    assert_eq!(tiny.len(), 70002);
+    assert!(tiny.starts_with("0.000") && tiny.ends_with(&zeros(68000)));
+    assert_eq!(
+        super::complex(1.0, 2.0, false, &spec(".65536f")),
+        format!("1.{0}+2.{0}j", zeros(65536))
+    );
+}
+
+/// Zero padding is counted, not grown a zero at a time (roadmap 1.9.922, Neon's issue #1267):
+/// a width of a million took seconds and gigabytes. A separator never leads, so a grouped
+/// number can come out one longer than the width, as in Python.
+#[test]
+fn zero_padding_fills_the_width_at_once() {
+    let padded = signed(1, &spec("01000000d"));
+    assert_eq!(padded.len(), 1_000_000);
+    assert!(padded.starts_with("0000") && padded.ends_with("01"));
+    let grouped = signed(1, &spec("0100000,d"));
+    assert_eq!(grouped.len(), 100_001);
+    assert!(grouped.starts_with("0,000") && grouped.ends_with(",001"));
+    assert_eq!(float(1.5, false, &spec("01000000f")).len(), 1_000_000);
+    assert_eq!(signed(-1, &spec("010,d")), "-0,000,001");
+    assert_eq!(signed(1, &spec("04,d")), "0,001");
+    assert_eq!(signed(1, &spec("05,d")), "0,001");
+    assert_eq!(signed(255, &spec("#012_x")), "0x0_0000_00ff");
+}

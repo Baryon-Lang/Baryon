@@ -15,7 +15,7 @@ from math import isfinite, log10
 
 from ndimage_filters import convolve
 from photutils_daofind import (
-    Ranges, brightest, candidates, checked_positions, checked_ranges, in_range,
+    Ranges, brightest, candidates, checked_ranges, checked_shape, in_range,
 )
 from photutils_irafstats import IRAFMeasures, iraf_measures
 from photutils_starkernel import Positions, StarKernel, cutout, star_kernel
@@ -78,7 +78,7 @@ class IRAFStarFinder(Struct):
         self.exclude_border = exclude_border
         self.ranges = checked_ranges(sharpness_range, roundness_range, peak_max, n_brightest)
         self.min_n_pixels = _least_pixels(min_n_pixels)
-        checked_positions(xycoords)
+        checked_shape(xycoords)
         self.xycoords = xycoords
         self.kernel = star_kernel(fwhm, 1.0, 0.0, sigma_radius, True)
         self.min_separation = _separation(min_separation, fwhm)
@@ -99,7 +99,7 @@ class IRAFStarFinder(Struct):
         self.exclude_border = exclude_border
         self.ranges = checked_ranges(sharpness_range, roundness_range, peak_max, n_brightest)
         self.min_n_pixels = _least_pixels(min_n_pixels)
-        checked_positions(xycoords)
+        checked_shape(xycoords)
         self.xycoords = xycoords
         self.kernel = star_kernel(fwhm, 1.0, 0.0, sigma_radius, True)
         self.min_separation = _separation(min_separation, fwhm)

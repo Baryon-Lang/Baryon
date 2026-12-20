@@ -84,7 +84,8 @@ impl<'db> Builder<'db> {
     /// [`convert_owned`](Self::convert_owned) once every argument is computed. A conditional
     /// whose branches are names, fields or literals has its condition computed here, so a
     /// later argument cannot change which branch it takes; any other conditional is built
-    /// here.
+    /// here, and so is one the checker gave a unit step, so that its unit conversion is
+    /// applied (roadmap 1.9.461).
     pub(crate) fn owned_argument(
         &mut self,
         index: usize,
@@ -99,6 +100,7 @@ impl<'db> Builder<'db> {
             self.tree.child(argument, Role::Else),
         ) && self.plain_branch(value)
             && self.plain_branch(other)
+            && self.unit_step(argument).is_none()
         {
             let computed = self.operand(condition);
             let decided = self.temporary(self.boolean_type(), condition);

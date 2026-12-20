@@ -174,6 +174,7 @@ impl<'db> Body<'db> {
                 item,
                 parameters,
                 arguments: type_arguments,
+                owner,
             }) => {
                 let Declaration::Function(signature) = &self.db.declaration(item).declaration
                 else {
@@ -182,8 +183,11 @@ impl<'db> Body<'db> {
                 if is_property(self.db, item) {
                     return self.property_called(node, &callee, arguments);
                 }
-                // A method defined more than once is picked by its arguments (decision 0086).
-                let overloads = self.operator_methods(base, &callee);
+                // A method defined more than once is picked by its arguments (decision 0086),
+                // among those of the struct that defines it, which may be one `base` embeds
+                // (roadmap 1.9.988).
+                let defines = Type::new(self.db, TypeKind::Struct(owner));
+                let overloads = self.operator_methods(defines, &callee);
                 let (item, signature) = if overloads.len() > 1 {
                     match self.choose_method(node, &callee, &overloads, 1, arguments) {
                         Ok(chosen) => chosen,
@@ -193,10 +197,13 @@ impl<'db> Body<'db> {
                         }
                     }
                 } else {
+                    // The method's type parameters are named in the file that defines it,
+                    // which for one promoted from an embedded struct may be another file than
+                    // `base`'s: substituted in `base`'s, `T` stayed open (roadmap 1.9.858).
                     let signature = relations::substitute_signature(
                         self.db,
                         signature,
-                        nominal.file,
+                        item.file(self.db),
                         &parameters,
                         &type_arguments,
                     );
@@ -310,72 +317,6 @@ impl<'db> Body<'db> {
             }
             _ => None,
         }
-    }
-
-    /// `Point.origin()` or `Point.at(2.5)`: a method of the struct `nominal`, of type `ty`,
-    /// called through its class, as Python calls a function found on a class. No receiver is
-    /// passed, so each argument goes to the parameter at its position, `self` included when
-    /// the method has one: `Point.norm(p)` is `p.norm()`. The struct's type arguments, written
-    /// as in `Pair[f64].both(1.5)`, are substituted into the method's signature. A method
-    /// reached through an embedded struct is reported, since its class is not the one named.
-    fn struct_function(
-        &mut self,
-        node: NodeId,
-        (nominal, ty): (&types::Nominal<'db>, Type<'db>),
-        attribute: NodeId,
-        arguments: &Arguments,
-    ) -> Type<'db> {
-        let callee = self.tree.text(attribute, self.text).to_owned();
-        let (item, parameters, type_arguments) =
-            match self.member(attribute, nominal, ty, attribute) {
-                Some(Member::Method {
-                    item,
-                    parameters,
-                    arguments,
-                }) if self.typed.promotion(attribute).is_empty() => (item, parameters, arguments),
-                Some(Member::Method { .. } | Member::Field(_) | Member::Copy) => {
-                    self.untyped(arguments);
-                    let message = format!("`{callee}` is not a function of `{}`", self.show(ty));
-                    return self.lowerer.error(
-                        attribute,
-                        &message,
-                        "not defined by this class",
-                        Some("a class's own methods can be called through it, as `Point.origin()`"),
-                    );
-                }
-                None => return self.untyped(arguments),
-            };
-        let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
-            return self.untyped(arguments);
-        };
-        // Through the class, each argument is matched from `self` on (decision 0086, point 6).
-        let overloads = self.operator_methods(ty, &callee);
-        let (item, signature) = if overloads.len() > 1 {
-            match self.choose_method(node, &callee, &overloads, 0, arguments) {
-                Ok(chosen) => chosen,
-                Err(error) => {
-                    self.untyped(arguments);
-                    return error;
-                }
-            }
-        } else {
-            let signature = relations::substitute_signature(
-                self.db,
-                signature,
-                nominal.file,
-                &parameters,
-                &type_arguments,
-            );
-            (item, signature)
-        };
-        self.check_call(
-            node,
-            &callee,
-            &signature,
-            None,
-            Callee::Method(item),
-            arguments,
-        )
     }
 
     /// Reports the call of a method reached through an embedded field, `function`, that takes

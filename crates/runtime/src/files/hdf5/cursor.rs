@@ -6,6 +6,7 @@
 //! address of all one bits is the undefined address, which says a structure is absent.
 
 use super::super::{ErrorKind, OsFailure};
+use std::collections::HashSet;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 
@@ -149,9 +150,18 @@ impl<'a> Cursor<'a> {
         Ok(taken)
     }
 
-    /// The next `size` bytes as a little-endian unsigned number, `size` at most 8.
+    /// The next `size` bytes as a little-endian unsigned number. A field wider than 8 bytes,
+    /// which a heap ID or chunk record can declare, reads when its value fits `u64` and fails
+    /// otherwise, instead of dropping its upper bytes (roadmap 1.9.915).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the bytes run out or the number does not fit `u64`.
     pub(super) fn sized(&mut self, size: usize) -> Result<u64, Failure> {
         let bytes = self.take(size)?;
+        if bytes.iter().skip(8).any(|&byte| byte != 0) {
+            return Err("the HDF5 file has a number too large to read".to_owned());
+        }
         Ok(bytes
             .iter()
             .rev()
@@ -320,6 +330,32 @@ fn finish(mut a: u32, mut b: u32, mut c: u32) -> u32 {
     c ^= b;
     c = c.wrapping_sub(b.rotate_left(24));
     c
+}
+
+/// The addresses of the nodes a walk of one tree has read so far.
+///
+/// A tree's nodes each have one parent, so a node reached twice makes the tree a loop or a
+/// graph whose paths multiply with its depth: a file of a few kilobytes then took 2^32 node
+/// reads or more (roadmap 1.9.998 and 1.9.919, Neon's issues #1248 and #1264). A walk refuses
+/// the second visit instead.
+#[derive(Default)]
+pub(super) struct Visited(HashSet<u64>);
+
+impl Visited {
+    /// Notes the node `what` at `address`.
+    ///
+    /// # Errors
+    ///
+    /// The node was reached before in the same walk.
+    pub(super) fn first(&mut self, address: u64, what: &str) -> Result<(), Failure> {
+        if self.0.insert(address) {
+            Ok(())
+        } else {
+            Err(format!(
+                "the HDF5 file has a {what} at {address} that two nodes point to"
+            ))
+        }
+    }
 }
 
 /// Checks the checksum in the last four bytes of `bytes`, the structure `what`.

@@ -9,9 +9,10 @@
 
 use crate::builder::Builder;
 use crate::math::float_constant;
-use mir::{BinaryOperator, Elementwise, Operand, Place, Rvalue};
+use mir::TerminatorKind;
+use mir::{BinaryOperator, Elementwise, Operand, Piece, Place, Projection, Rvalue};
 use syntax::NodeId;
-use types::{Type, TypeKind, UnitStep};
+use types::{FormatSpec, Type, TypeKind, UnitStep};
 
 impl<'db> Builder<'db> {
     /// The number a unit read as a value is in the compiled program, when `node` is one: the
@@ -42,6 +43,46 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// The text of `node`, a `Quantity[unit] | None` borrowed at `place`, as `print` and an
+    /// f-string write it (1.9.484): `None`, or the number followed by a space and its unit,
+    /// `1.5 pc`, as [`Builder::unit_text`] writes a quantity that cannot be missing. A new
+    /// `str` dropped with the statement's temporaries. `None` for any other expression, and
+    /// for a quantity whose unit is the plain number one, which is written as it is.
+    ///
+    /// Cost: one test and one new `str`.
+    pub(crate) fn optional_quantity_text(&mut self, node: NodeId, place: &Place) -> Option<Place> {
+        let TypeKind::Optional(inner) = self.typed.expression(node)?.kind(self.db) else {
+            return None;
+        };
+        let TypeKind::Quantity { unit, .. } = inner.kind(self.db) else {
+            return None;
+        };
+        let name = unit.to_string();
+        if name.is_empty() {
+            return None;
+        }
+        let text = self.temporary(Type::new(self.db, TypeKind::Str), node);
+        let present = self.temporary(self.boolean_type(), node);
+        self.assign(Place::from(present), Rvalue::IsPresent(place.clone()), node);
+        let (there, gone, end) = (self.new_block(), self.new_block(), self.new_block());
+        self.branch(Operand::Copy(Place::from(present)), (there, gone), node);
+        self.start(there);
+        let value = place.clone().project(Projection::Value);
+        let shown = vec![
+            Piece::Value(value, FormatSpec::default()),
+            Piece::Text(format!(" {name}")),
+        ];
+        self.assign(Place::from(text), Rvalue::Format(shown), node);
+        self.terminate(TerminatorKind::Goto(end), node);
+        self.start(gone);
+        let missing = Rvalue::Format(vec![Piece::Text("None".to_owned())]);
+        self.assign(Place::from(text), missing, node);
+        self.terminate(TerminatorKind::Goto(end), node);
+        self.start(end);
+        self.drop_later(text);
+        Some(Place::from(text))
+    }
+
     /// The unit step the checker recorded at `node`, unless it is the one being built now.
     pub(crate) fn unit_step(&self, node: NodeId) -> Option<UnitStep> {
         if self.converting == Some(node) {
@@ -57,6 +98,16 @@ impl<'db> Builder<'db> {
     /// it, and a read with no factor, `positions.value`, is a new array with the same
     /// elements. Cost for an array: one pass and one allocation, or neither when it fuses.
     pub(crate) fn unit_write(&mut self, place: Place, to: Type<'db>, node: NodeId, step: UnitStep) {
+        // A quantity given where `Quantity[unit] | None` is named is converted as a number or
+        // an array, then moved into the optional, which owns it from there (1.9.463).
+        if let TypeKind::Optional(inner) = to.kind(self.db) {
+            let inner = *inner;
+            let converted = self.temporary(inner, node);
+            self.unit_write(Place::from(converted), inner, node, step);
+            let value = self.take(Place::from(converted), inner);
+            let rvalue = self.coerce(value, inner, to);
+            return self.assign(place, rvalue, node);
+        }
         let ty = self.ty(node);
         if self.is_array(ty) {
             let element = self.element(ty);
@@ -64,15 +115,6 @@ impl<'db> Builder<'db> {
                 self.assign(place, Rvalue::Elementwise(Box::new(tree)), node);
             }
             return;
-        }
-        // A quantity given where `Quantity[unit] | None` is named is converted as a number,
-        // then made the optional's value.
-        if let TypeKind::Optional(inner) = to.kind(self.db) {
-            let inner = *inner;
-            let number = self.temporary(inner, node);
-            self.unit_write(Place::from(number), inner, node, step);
-            let rvalue = self.coerce(Operand::Copy(Place::from(number)), inner, to);
-            return self.assign(place, rvalue, node);
         }
         let source = step.inner.map_or(node, |key| key.0);
         let Some(factor) = step.factor else {

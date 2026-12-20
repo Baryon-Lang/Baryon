@@ -16,7 +16,7 @@ images together into the file.
 from math import isfinite
 from backend_bases import RendererBase
 from colors import to_rgb
-from font import Font, load, math_layout
+from font import Font, is_math_label, load, math_layout
 from pdf_file import code, number, text_string, write_pdf
 
 KAPPA: Final = 0.5522847498  # a quarter circle's Bezier control distance, as a fraction of r
@@ -154,7 +154,7 @@ class RendererPDF(Struct, RendererBase):
         """Writes `text` in black as `RendererSVG.draw_text` describes, in the embedded DejaVu
         Sans with its own advances and kerning; a mathtext label from
         `LogFormatterSciNotation` is laid out as `font.math_layout` places it."""
-        if text.startswith("$\\mathdefault{"):
+        if is_math_label(text):
             coefficient, exponent, at_ten, at_exponent, width = math_layout(text, size)
             left = x - _shift(anchor, width)
             if coefficient != "":
@@ -171,7 +171,7 @@ class RendererPDF(Struct, RendererBase):
     def get_text_width_height_descent(self: Self, text: str, size: f64) -> tuple[f64, f64, f64]:
         """How wide `text` is in DejaVu Sans at `size` points, from the font's advances and
         kerning, and the line box `RendererSVG` gives it, as the PNG renderer measures it."""
-        if text.startswith("$\\mathdefault{"):
+        if is_math_label(text):
             return (math_layout(text, size)[4], 1.1762 * size, 0.3224 * size)
         return (self.font.width(text) / 2048.0 * size, size, 492.0 / 2048.0 * size)
 

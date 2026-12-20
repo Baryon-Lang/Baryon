@@ -45,9 +45,13 @@ class Moments(Struct):
     size: int
 
 
-def moments(maxp1: int) -> Moments:
-    """Room for `maxp1` rows of moments: 25 × `maxp1` numbers."""
-    return Moments(Array.zeros(25 * maxp1), 0, maxp1)
+def moments(maxp1: int, limit: int) -> Moments:
+    """Room for `maxp1` rows of moments, 25 numbers a row, but no more than `limit` + 1: with
+    at most `limit` pieces no piece is halved `limit` times, so no more rows are ever filled,
+    and a huge `maxp1` overflowed 25 × `maxp1` (roadmap 1.9.1060, Neon's issue #1460). A
+    `maxp1` below 1 keeps its size, which `qawoe` refuses with code 6, and no room."""
+    size = maxp1 if maxp1 <= limit else limit + 1
+    return Moments(Array.zeros(25 * max(size, 0)), 0, size)
 
 
 def solve(

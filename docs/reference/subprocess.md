@@ -44,7 +44,7 @@ Five keywords change how the program runs. Each is written with a value or left 
 | `input` | `str` | the program reads this program's standard input | the program reads the text as its standard input |
 | `cwd` | `str` | the program runs in this program's directory | the program runs in that directory |
 | `env` | `dict[str, str]` | the program gets a copy of this program's environment | the `dict` is the program's whole environment |
-| `timeout` | `float` or `int` | the program runs as long as it takes | after that many seconds the program is ended and the call raises `OSError` with the kind `TIMEOUT` |
+| `timeout` | `float` or `int` | the program runs as long as it takes | after that many seconds the program is ended and the call raises `OSError` with the kind `TIMEOUT`; zero or less times out at once, even for a program that would end at once, where Python may let it finish |
 
 ```python
 import subprocess

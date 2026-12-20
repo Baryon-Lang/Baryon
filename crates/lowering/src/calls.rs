@@ -84,9 +84,15 @@ impl<'db> Builder<'db> {
                     vec![Argument::Borrow(place.clone()); arguments.len()];
                 let mut owned = Vec::new();
                 for (position, argument) in order {
+                    // A field of a generic type takes its value's own type, except where the
+                    // value is wrapped, as a `T` stored in a `T | None` field is: the wrapped
+                    // value must have the field's layout once `T` is fixed (roadmap 1.9.865).
+                    let given = self.ty(argument);
                     let to = match fields.get(position) {
-                        Some(&field) if !self.is_generic(field) => field,
-                        _ => self.ty(argument),
+                        Some(&field) if !self.is_generic(field) || self.converts(given, field) => {
+                            field
+                        }
+                        _ => given,
                     };
                     computed[position] = self.owned_argument(position, argument, to, &mut owned);
                 }

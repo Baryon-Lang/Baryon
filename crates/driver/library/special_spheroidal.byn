@@ -282,16 +282,24 @@ def spheroidal_coefficients(m: f64, n: f64, gamma2: f64, cv: f64) -> Array[f64, 
     return vector
 
 
+# The largest |c| the spheroidal functions take; past it they are NaN. Their matrices have about
+# |c| rows, so a larger c took memory and time without end, and from 2^63 its row count
+# overflowed (roadmap 1.9.937, Neon's issue #1293). The tested range ends at c = 250.
+LARGEST_C: Final = 1.0e5
+
+
 def _valid(m: f64, n: f64, c: f64) -> bool:
     """Whether m and n are whole numbers with 0 ≤ m ≤ n and n − m at most 198, as SciPy
-    requires, and c is finite."""
-    if not (m >= 0.0 and n >= m and n - m <= 198.0 and abs(c) < inf):
+    requires, and |c| is at most `LARGEST_C`."""
+    if not (m >= 0.0 and n >= m and n - m <= 198.0 and abs(c) <= LARGEST_C):
         return False
     return is_integer(m) and is_integer(n) and m < 1.0e6
 
 
 def _cv(m: f64, n: f64, gamma2: f64) -> f64:
-    """λ_mn for whole 0 ≤ m ≤ n, from the matrix of n's parity."""
+    """λ_mn for whole 0 ≤ m ≤ n, from the matrix of n's parity; NaN past `LARGEST_C`."""
+    if abs(gamma2) > LARGEST_C * LARGEST_C:
+        return nan
     parity = int(n - m) % 2
     index = int(n - m) // 2
     size = index + int(sqrt(abs(gamma2))) + 25

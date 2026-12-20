@@ -50,6 +50,71 @@ def coverage(
     return covered
 
 
+def whole_pixel(value: f64) -> int:
+    """`floor(value)` for a position in pixels, held within a billion pixels of the image, far
+    past any edge, so a point plotted at 1e20 or NaN is off the image rather than past what an
+    `int` holds (roadmap 1.9.912). NaN is taken as far before the image."""
+    if not (value > -1.0e9):
+        return -1000000000
+    if not (value < 1.0e9):
+        return 1000000000
+    return floor(value)
+
+
+def clip_lines(x: list[f64], y: list[f64], low: f64, high: f64) -> tuple[list[f64], list[f64]]:
+    """The lines through `(x[i], y[i])`, broken at any point that is not finite, cut to the
+    square from `low` to `high` in both x and y, with a NaN breaking a line where it leaves the
+    square. A line inside it comes back unchanged. matplotlib cuts a path to the image before
+    stroking it too; a segment a stroke reaches 1e20 pixels along lost the line's width to
+    rounding and filled half the image (roadmap 1.9.912)."""
+    xs: list[f64] = []
+    ys: list[f64] = []
+    going = False  # whether the last point kept continues the line
+    for k in range(len(x)):
+        if not (isfinite(x[k]) and isfinite(y[k])):
+            if going:
+                xs.append(nan)
+                ys.append(nan)
+                going = False
+            continue
+        if k == 0 or not (isfinite(x[k - 1]) and isfinite(y[k - 1])):
+            if low <= x[k] and x[k] <= high and low <= y[k] and y[k] <= high:
+                xs.append(x[k])
+                ys.append(y[k])
+                going = True
+            continue
+        ax = x[k - 1]
+        ay = y[k - 1]
+        dx = x[k] - ax
+        dy = y[k] - ay
+        enter = 0.0
+        leave = 1.0
+        for p, q in [(-dx, ax - low), (dx, high - ax), (-dy, ay - low), (dy, high - ay)]:
+            if p == 0.0:
+                if q < 0.0:
+                    enter = 2.0
+            elif p < 0.0:
+                enter = max(enter, q / p)
+            else:
+                leave = min(leave, q / p)
+        if not (enter <= leave):
+            if going:
+                xs.append(nan)
+                ys.append(nan)
+                going = False
+            continue
+        if not going:
+            xs.append(ax + dx * enter if enter > 0.0 else ax)
+            ys.append(ay + dy * enter if enter > 0.0 else ay)
+        xs.append(ax + dx * leave if leave < 1.0 else x[k])
+        ys.append(ay + dy * leave if leave < 1.0 else y[k])
+        going = leave >= 1.0
+        if not going:
+            xs.append(nan)
+            ys.append(nan)
+    return (xs, ys)
+
+
 def union(
     x: list[f64], y: list[f64], left: int, top: int, width: int, height: int
 ) -> Array[f64, 1]:
@@ -66,10 +131,10 @@ def union(
                 piece_x = x[first:k]
                 piece_y = y[first:k]
                 x0, x1, y0, y1 = bounds(piece_x, piece_y)
-                piece_left = max(floor(x0), left)
-                piece_top = max(floor(y0), top)
-                across = min(floor(x1) + 1, left + width) - piece_left
-                down = min(floor(y1) + 1, top + height) - piece_top
+                piece_left = max(whole_pixel(x0), left)
+                piece_top = max(whole_pixel(y0), top)
+                across = min(whole_pixel(x1) + 1, left + width) - piece_left
+                down = min(whole_pixel(y1) + 1, top + height) - piece_top
                 if across > 0 and down > 0:
                     part = coverage(piece_x, piece_y, piece_left, piece_top, across, down)
                     for row in range(down):
@@ -129,8 +194,11 @@ def stroke(
 
 def circle(cx: f64, cy: f64, radius: f64, xs: InOut[list[f64]], ys: InOut[list[f64]]) -> None:
     """Appends a circle of `radius` pixels centred on `(cx, cy)`, as a polygon whose sides
-    stray less than a twentieth of a pixel from it, then a NaN."""
-    sides = max(8, ceil(pi / sqrt(0.1 / max(radius, 0.1))))
+    stray less than a twentieth of a pixel from it, then a NaN. A circle wider than about
+    340,000 pixels, or of a radius that is not a number, takes 4096 sides, so a huge marker
+    neither runs for ever nor fills memory (roadmap 1.9.911)."""
+    needed = pi / sqrt(0.1 / max(radius, 0.1))
+    sides = max(8, ceil(needed)) if needed < 4096.0 else 4096
     for k in range(sides):
         angle = 2.0 * pi * float(k) / float(sides)
         xs.append(cx + radius * cos(angle))
@@ -156,7 +224,9 @@ def _dash(
     period = 0.0
     for length in dashes:
         period += length
-    if period <= 0.0:
+    # A pattern shorter than a quarter of a pixel looks solid, and cutting a line into such
+    # dashes took a step per dash, for ever once a step no longer moved (roadmap 1.9.910).
+    if not (period >= 0.25):
         _pieces(x, y, half, projecting, xs, ys)
         return
     which = 0  # the dash pattern's entry being drawn; even ones are on

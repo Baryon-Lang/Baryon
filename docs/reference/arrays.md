@@ -253,9 +253,11 @@ indices.
 `None` among the indices adds a dimension of length 1 to the view, for
 [broadcasting](array-arithmetic.md#broadcasting): `x[:, None]` is a vector seen as a column.
 
-A view, or a frame's column `df["a"]`, is not yet a target of unpacking or of a `for` loop, as in
+A view, a frame's column `df["a"]`, the elements an array chooses, `a[a < 0.0]`, or an element
+of an array with missing values is not yet a target of unpacking or of a `for` loop, as in
 `a[0:2], n = pair` or `for a.T in mats:`. That is a compile error that says to assign it in a
-statement of its own, `a[0:2] = value`, which writes the elements.
+statement of its own, `a[0:2] = value`, which writes the elements. A target that an assignment
+refuses, such as an element of a text array or a property, is refused the same way there.
 
 ### Transpose and reshape
 

@@ -400,6 +400,16 @@ fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
                 );
             }
         }
+        // A compact dataset's values are in its header, so they are all there or the header
+        // is cut short: before, the missing ones read as zeros, and a shape of 800 GB with a
+        // few bytes in the header asked for all 800 GB (roadmap 1.9.869, Neon's issue #1322).
+        Layout::Compact(stored) if needed > stored.len() as u64 => {
+            return Err(
+                "the dataset needs more bytes than its header holds for it, so the file is \
+                 damaged"
+                    .to_owned(),
+            );
+        }
         // HDF5 writes no chunk of 4 GiB or more, and no chunk without a length on every axis.
         Layout::Chunked { chunk, .. }
             if chunk.len() != dataset.shape.len()

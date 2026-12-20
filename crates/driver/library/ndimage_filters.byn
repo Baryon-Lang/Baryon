@@ -14,7 +14,7 @@ Internal to the standard library: `ndimage` re-exports the public names. SciPy i
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import exp
+from math import exp, isinf, isnan
 
 from ndimage_lines import OUTSIDE, axis_index, origin_inside, extended
 from ndimage_lines import line_count, line_of, mapping, mode_code, set_line
@@ -235,6 +235,19 @@ def gaussian_kernel(sigma: f64, radius: int) -> Array[f64, 1]:
     return weights
 
 
+def _radius(reach: f64) -> Raises[int, ValueError]:
+    """`int(reach)`, the kernel's radius from `truncate * sigma + 0.5`, or `ValueError` with
+    Python's and NumPy's messages for one that is NaN, infinite or past any array, where SciPy
+    raises them (roadmap 1.9.1049)."""
+    if isnan(reach):
+        raise ValueError("cannot convert float NaN to integer")
+    if isinf(reach):
+        raise ValueError("cannot convert float infinity to integer")
+    if not abs(reach) < 4.6e18:
+        raise ValueError("Maximum allowed size exceeded")
+    return int(reach)
+
+
 def _gaussian_weights(
     sigma: f64, order: int, truncate: f64, radius: int | None,
 ) -> Raises[Array[f64, 1], ValueError]:
@@ -244,8 +257,10 @@ def _gaussian_weights(
         raise ValueError("order must be non-negative")
     if order > 0:
         raise ValueError("derivative orders of the Gaussian are not provided yet; order must be 0")
-    reach = int(truncate * sigma + 0.5)
-    if radius is not None:
+    reach = 0
+    if radius is None:
+        reach = _radius(truncate * sigma + 0.5)
+    else:
         reach = radius
     if reach < 0:
         raise ValueError("Radius must be a nonnegative integer.")

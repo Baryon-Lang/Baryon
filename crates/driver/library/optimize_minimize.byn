@@ -102,10 +102,13 @@ def _largest(value: f64, best: f64) -> f64:
 
 def _converged(state: _Simplex, tolerances: tuple[f64, f64]) -> bool:
     """SciPy's test: every point within `xatol` of the best in every coordinate, and every
-    value within `fatol` of the least."""
+    value within `fatol` of the least. Panics with SciPy's message on a simplex of no
+    coordinates, `x0` empty, where SciPy raises `ValueError`; the step after it indexed `-1`
+    (roadmap 1.9.917)."""
     xatol, fatol = tolerances
     count = len(state.fsim)
     n = state.sim.shape[1]
+    assert n > 0, "zero-size array to reduction operation maximum which has no identity"
     spread = -math.inf
     rise = -math.inf
     for i in range(1, count):

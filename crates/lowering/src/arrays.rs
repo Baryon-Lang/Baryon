@@ -36,16 +36,18 @@ impl<'db> Builder<'db> {
         } else {
             vec![index]
         };
-        if indices
-            .iter()
-            .any(|&index| matches!(self.tree.kind(index), SyntaxKind::Slice | SyntaxKind::None))
-        {
-            return self.view(node, value, &indices);
-        }
         let (array, unchecked) = match self.unchecked_base(value) {
             Some(array) => (array, true),
             None => (value, false),
         };
+        if indices
+            .iter()
+            .any(|&index| matches!(self.tree.kind(index), SyntaxKind::Slice | SyntaxKind::None))
+        {
+            // `v.unchecked[0:2]` views `v`: viewed as written, `.unchecked` was read as a
+            // field (roadmap 1.9.1015).
+            return self.view(node, (array, unchecked), &indices);
+        }
         if self.is_text_array(value) {
             let base = self.borrow(value);
             let length = self.text_array_length(&base, node);

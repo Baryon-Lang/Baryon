@@ -88,7 +88,9 @@ def Polygon(
     edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
 ) -> Patch:
     """The polygon through the rows `(x, y)` of `xy`, back to the first when `closed`, as
-    matplotlib's `Polygon`; painted as `Circle` says."""
+    matplotlib's `Polygon`; painted as `Circle` says. Panics with matplotlib's message when
+    `xy` does not have two columns (roadmap 1.9.1021)."""
+    assert xy.shape[1] == 2, "'vertices' must be 2D with shape (N, 2)"
     xs: list[f64] = []
     ys: list[f64] = []
     for k in range(xy.shape[0]):
@@ -108,7 +110,10 @@ def outline_patch(
     matplotlib's defaults: the face `facecolor`, else `color`, else `"C0"`, when `fill`; the
     edge `edgecolor`, else `color`, else black without `fill` and none with it, as matplotlib's
     `patch.force_edgecolor` off leaves it. A loop drawn the other way round from the one around
-    it is a hole, by the nonzero rule."""
+    it is a hole, by the nonzero rule. An `alpha` outside 0 to 1, NaN included, panics with
+    matplotlib's message, as `fill_between` does: NaN reached the PDF as `/ca nan` (roadmap
+    1.9.1022)."""
+    assert 0.0 <= alpha and alpha <= 1.0, f"alpha ({alpha}) is outside 0-1 range"
     face = ""
     if fill:
         face = to_hex(_first(facecolor, color, "C0"))

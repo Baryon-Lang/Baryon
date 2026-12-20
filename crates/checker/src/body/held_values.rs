@@ -83,8 +83,18 @@ impl Body<'_> {
     /// Whether `node` is an element that `statement` stores a copy value into, `xs[0] = n` or
     /// `cat.lives[0] += n`: the store writes inside the buffer the held display shares, frees
     /// nothing and moves no buffer, so the display still holds what it held (roadmap 1.9.417).
+    ///
+    /// A dict's entry is not one: storing it may make the dict's table, grow it or add an owned
+    /// key, so `d["b"] = len([d])` would change a dict the display already holds, whose table
+    /// was then lost (roadmap 1.9.886, Neon's issue #1343).
     fn copy_element_store(&self, statement: NodeId, node: NodeId) -> bool {
+        let in_dict = self
+            .tree
+            .child(node, Role::Value)
+            .and_then(|value| self.typed.expressions.get(&types::Key(value)).copied())
+            .is_some_and(|ty| matches!(ty.kind(self.db), types::TypeKind::Dict { .. }));
         if self.tree.kind(node) != SyntaxKind::Subscript
+            || in_dict
             || !self
                 .tree
                 .children_with(statement, Role::Target)

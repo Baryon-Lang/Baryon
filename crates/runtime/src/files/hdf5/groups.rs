@@ -7,7 +7,7 @@
 //! its own header, or, past eight links, in a fractal heap indexed by a version 2 B-tree, which
 //! [`super::dense`] reads.
 
-use super::cursor::{Failure, Source, UNDEFINED, name};
+use super::cursor::{Failure, Source, UNDEFINED, Visited, name};
 use super::dense;
 use super::header::Message;
 use super::messages::{LINK, LINK_INFO, SYMBOL_TABLE, dense as dense_info, link};
@@ -40,7 +40,13 @@ pub(super) fn links(source: &mut Source, messages: &[Message]) -> Result<Vec<Lin
         let heap = cursor.address()?;
         let names = local_heap(source, heap)?;
         let mut found = Vec::new();
-        symbols(source, tree, &names, &mut found, 0)?;
+        symbols(
+            source,
+            tree,
+            &names,
+            &mut found,
+            (0, &mut Visited::default()),
+        )?;
         return Ok(found);
     }
     let mut found = messages
@@ -73,19 +79,22 @@ fn local_heap(source: &mut Source, address: u64) -> Result<Vec<u8>, Failure> {
 }
 
 /// Adds the entries under the group B-tree node at `address` to `found`, `depth` nodes
-/// below the root, naming each from `names`.
+/// below the root, naming each from `names`. `visited` holds the nodes and symbol table nodes
+/// read so far, each of which may be read once.
 fn symbols(
     source: &mut Source,
     address: u64,
     names: &[u8],
     found: &mut Vec<Link>,
-    depth: usize,
+    (depth, visited): (usize, &mut Visited),
 ) -> Result<(), Failure> {
+    visited.first(address, "B-tree node")?;
     let (level, children) = node(source, address, 0, depth)?;
     for child in children {
         if level > 0 {
-            symbols(source, child.address, names, found, depth + 1)?;
+            symbols(source, child.address, names, found, (depth + 1, visited))?;
         } else {
+            visited.first(child.address, "symbol table node")?;
             entries(source, child.address, names, found)?;
         }
     }

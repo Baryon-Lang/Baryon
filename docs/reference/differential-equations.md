@@ -198,7 +198,9 @@ floats at `t`, as near a singularity: `dy/dt = y * y` from `y(0) = 1` stops just
 `t = 1` with `status` -1 and the message `Required step size is less than spacing between
 numbers.`, keeping the steps it took. It never raises. A `max_step` or `first_step` that is not
 positive, a negative `atol`, or a `first_step` longer than `t_span` is a mistake in the program
-and panics with SciPy's message, where SciPy raises `ValueError`.
+and panics with SciPy's message, where SciPy raises `ValueError`. So is a `t_span` holding an
+infinite or NaN time, which panics with `` `t_span` must hold finite times.``, where SciPy's run
+never ends (roadmap 1.9.918).
 
 `solve_ivp` takes SciPy's steps and calls `fun` as many times. SciPy forms its sums with BLAS,
 whose rounding depends on the processor, so a step's size can differ from SciPy's in its last

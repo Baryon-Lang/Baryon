@@ -55,7 +55,8 @@ class BSpline(Struct):
         """
         n = len(t) - k - 1
         assert k >= 0, "Spline order cannot be negative."
-        assert n >= k + 1, f"Need at least {2 * k + 2} knots for degree {k}"
+        # `n - 1 >= k`, not `n >= k + 1`, which overflowed for the largest `k` (roadmap 1.9.1069).
+        assert n - 1 >= k, f"Need at least {2 * k + 2} knots for degree {k}"
         for i in range(len(t) - 1):
             assert not (t[i + 1] - t[i] < 0.0), "Knots must be in a non-decreasing order."
         assert t[k] != t[n], "Need at least two internal knots."
@@ -98,6 +99,8 @@ class BSpline(Struct):
         Panics with SciPy's message for `nu > k`, or where an inner knot is repeated so often
         that the derivative does not exist."""
         if nu < 0:
+            # SciPy cannot build an antiderivative of order 2^63 either.
+            assert nu != -9223372036854775807 - 1, "Maximum allowed dimension exceeded"
             return self.antiderivative(-nu)
         t, c, k = derivative_parts(self.t, self.c, self.k, nu)
         result = BSpline(t, c, k, self.extrapolate)
@@ -110,7 +113,9 @@ class BSpline(Struct):
         knots, the ends repeated, for each order. A negative `nu` gives the derivative of order
         `-nu`. A periodic spline's antiderivative is not periodic, and does not extrapolate."""
         if nu < 0:
-            return self.derivative(-nu)
+            # `-nu` overflowed for the smallest `int` (roadmap 1.9.1068); any order past `k`
+            # is refused the same way.
+            return self.derivative(-max(nu, -9223372036854775807))
         t, c, k = antiderivative_parts(self.t, self.c, self.k, nu)
         return BSpline(t, c, k, False if self._periodic else self.extrapolate)
 

@@ -28,7 +28,7 @@ print(efunc(model, 1.0))  # 1.7610...: H(z = 1) is 1.76 times H0
 ```
 """
 
-from math import exp, floor, pi, sqrt
+from math import exp, floor, isinf, isnan, pi, sqrt
 
 # 4 σ / c³, the radiation constant over c², in g cm⁻³ K⁻⁴: AstroPy's `a_B_c2`, from CODATA
 # 2022's Stefan-Boltzmann constant and speed of light, as AstroPy rounds it.
@@ -130,18 +130,27 @@ def flrw(
         raise ValueError("Om0 cannot be negative.")
     if Neff < 0.0:
         raise ValueError("Neff cannot be negative.")
-    n_nu = int(floor(Neff))
+    # Python's `floor`, which AstroPy takes of `Neff`, refuses NaN and infinity (roadmap
+    # 1.9.1044).
+    if isnan(Neff):
+        raise ValueError("cannot convert float NaN to integer")
+    if isinf(Neff):
+        raise ValueError("cannot convert float infinity to integer")
+    species = _species(Neff)
     masses: list[f64] = []
-    if n_nu != 0 and Tcmb0 != 0.0:
+    if species != 0.0 and Tcmb0 != 0.0:
         if len(m_nu) == 1:
-            for _ in range(n_nu):
+            # A count no memory holds ends in the out-of-memory panic, where AstroPy raises
+            # `MemoryError`; the count itself is held below the largest `int`.
+            for _ in range(int(min(species, 9.0e18))):
                 masses.append(m_nu[0])
-        elif len(m_nu) == n_nu:
+        elif f64(len(m_nu)) == species:
             for mass in m_nu:
                 masses.append(mass)
         else:
             raise ValueError(
-                f"unexpected number of neutrino masses — expected {n_nu}, got {len(m_nu)}."
+                f"unexpected number of neutrino masses — expected {species:.0f}, "
+                + f"got {len(m_nu)}."
             )
         for mass in masses:
             if mass < 0.0:
@@ -171,7 +180,7 @@ def checked(
     neutrino species, or none when `Tcmb0 = 0` or `Neff < 1`. Derives the photon and neutrino
     densities, and `Ode0` or `Ok0`, as AstroPy does when it makes a model.
     """
-    n_nu = int(floor(Neff))
+    species = _species(Neff)
     critical_density0 = 3.0 * (H0 * H0) / (8.0 * pi * G) * CRITICAL_DENSITY_CGS
     Ogamma0 = A_B_C2 * Tcmb0**4.0 / critical_density0
     nu_y: list[f64] = []
@@ -182,7 +191,7 @@ def checked(
         else:
             n_massless += 1
     massive = len(nu_y) > 0
-    neff_per_nu = Neff / f64(n_nu) if n_nu > 0 else 0.0
+    neff_per_nu = Neff / species if species > 0.0 else 0.0
     w0, wa, wp, wz = w
     shape = Shape(
         Om0=Om0,
@@ -302,3 +311,11 @@ def efunc(model: FLRW, z: f64) -> f64:
 def inv_efunc(model: FLRW, z: f64) -> f64:
     """`1 / E(z)`, AstroPy's `inv_efunc`, as its array form computes it."""
     return _e_squared(model, z) ** -0.5
+
+
+def _species(Neff: f64) -> f64:
+    """The number of neutrino species, `floor(Neff)` for a finite `Neff`, as a float, so that
+    an `Neff` past any `int`, which AstroPy takes, is taken too (roadmap 1.9.1044)."""
+    if not abs(Neff) < 4503599627370496.0:
+        return Neff
+    return f64(floor(Neff))

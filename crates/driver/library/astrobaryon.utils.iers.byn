@@ -207,14 +207,19 @@ def _mjd_utc(jd1: f64, jd2: f64) -> tuple[f64, f64]:
 
 
 def _floor(x: f64) -> f64:
-    """`x` rounded down to a whole number, as an `f64`."""
-    if abs(x) >= 4503599627370496.0:
+    """`x` rounded down to a whole number, as an `f64`. A number past 2⁵², which is whole
+    already, an infinity and NaN are themselves, as NumPy's `floor` gives them (roadmap
+    1.9.1070)."""
+    if not abs(x) < 4503599627370496.0:
         return x
     return f64(floor(x))
 
 
 def _after(days: list[f64], mjd: f64) -> int:
-    """How many of `days` are at or before `mjd`: NumPy's `searchsorted(days, mjd, "right")`."""
+    """How many of `days` are at or before `mjd`: NumPy's `searchsorted(days, mjd, "right")`,
+    which sorts NaN after every number."""
+    if mjd != mjd:
+        return len(days)
     low = 0
     high = len(days)
     while low < high:

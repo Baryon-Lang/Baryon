@@ -38,24 +38,8 @@ fn lower(program: &str, names: &[&str]) -> String {
         .join("\n\n")
 }
 
-/// The body of a `prange` loop becomes `body0`, which runs one iteration: it reads `xs` and
-/// `factor` through borrows, writes `ys[i]` through an `InOut` borrow, and adds into a private
-/// `total` that the loop reduces with `Add`. `y` is private to each iteration. The loop counts
-/// `len(xs) - 0` iterations, and `i` is the iteration number itself.
-#[test]
-fn prange_bodies_are_outlined() {
-    let program = "
-def scale(xs: Array[f64, 1], ys: InOut[Array[f64, 1]], factor: f64) -> f64:
-    total = 0.0
-    for i in prange(len(xs)):
-        y = xs[i] * factor
-        ys[i] = y
-        total += y
-    return total
-";
-    assert_eq!(
-        lower(program, &["scale"]),
-        "\
+/// The lowered body of `scale` in `prange_bodies_are_outlined`.
+const OUTLINED: &str = "\
 fn(_1: Array[f64, 1], _2: InOut[Array[f64, 1]], _3: f64) -> f64 {
     let _0: f64; // return
     let _1: Array[f64, 1]; // parameter xs
@@ -68,17 +52,42 @@ fn(_1: Array[f64, 1], _2: InOut[Array[f64, 1]], _3: f64) -> f64 {
     let _8: i64;
     let _9: i64;
     let _10: i64;
+    let _11: i64;
+    let _12: i64;
+    let _13: bool;
+    let _14: i64;
+    let _15: tuple[i64, bool];
+    let _16: bool;
 
     bb0: {
         _4 = 0.0_f64;
         _7 = 0_i64;
         _9 = len(_1, 0);
         _8 = copy _9;
-        _10 = Subtract(copy _8, copy _7);
-        parallel_for body0(copy _10; _1, inout _2, _3, reduce Add _4) -> bb1;
+        _10 = copy _7;
+        _11 = copy _8;
+        _12 = 0_i64;
+        _13 = Less(copy _10, copy _11);
+        branch copy _13 -> [true: bb1, false: bb2];
     }
 
     bb1: {
+        _15 = CheckedSubtract(copy _11, copy _10);
+        _16 = Not(copy _15.1);
+        assert(copy _16, no overflow: Subtract) -> bb3;
+    }
+
+    bb2: {
+        parallel_for body0(copy _12; _1, inout _2, _3, reduce Add _4) -> bb4;
+    }
+
+    bb3: {
+        _14 = copy _15.0;
+        _12 = copy _14;
+        goto -> bb2;
+    }
+
+    bb4: {
         _0 = copy _4;
         return;
     }
@@ -135,26 +144,29 @@ body0: fn(_1: Owned[i64], _2: Array[f64, 1], _3: InOut[Array[f64, 1]], _4: f64, 
         goto -> bb1;
     }
 }
-"
-    );
+";
+
+/// The body of a `prange` loop becomes `body0`, which runs one iteration: it reads `xs` and
+/// `factor` through borrows, writes `ys[i]` through an `InOut` borrow, and adds into a private
+/// `total` that the loop reduces with `Add`. `y` is private to each iteration. The loop counts
+/// `len(xs) - 0` iterations when `0 < len(xs)` and none otherwise, so the difference never
+/// wraps (roadmap 1.9.908), and `i` is the iteration number itself.
+#[test]
+fn prange_bodies_are_outlined() {
+    let program = "
+def scale(xs: Array[f64, 1], ys: InOut[Array[f64, 1]], factor: f64) -> f64:
+    total = 0.0
+    for i in prange(len(xs)):
+        y = xs[i] * factor
+        ys[i] = y
+        total += y
+    return total
+";
+    assert_eq!(lower(program, &["scale"]), OUTLINED);
 }
 
-/// `prange(1, n, 2)` runs `(n - 1 + 1) // 2` iterations, passes the start in, and computes
-/// `i = start + iteration * 2`. `continue` ends the iteration, and `*=` reduces with `Multiply`.
-#[test]
-fn prange_with_a_start_and_a_step() {
-    let program = "
-def odd(n: i64) -> i64:
-    product = 1
-    for i in prange(1, n, 2):
-        if i == 5:
-            continue
-        product *= i
-    return product
-";
-    assert_eq!(
-        lower(program, &["odd"]),
-        "\
+/// The lowered body of `odd` in `prange_with_a_start_and_a_step`.
+const STEPPED: &str = "\
 fn(_1: i64) -> i64 {
     let _0: i64; // return
     let _1: i64; // parameter n
@@ -165,18 +177,61 @@ fn(_1: i64) -> i64 {
     let _6: i64;
     let _7: i64;
     let _8: i64;
+    let _9: bool;
+    let _10: i64;
+    let _11: i64;
+    let _12: i64;
+    let _13: i64;
+    let _14: i64;
+    let _15: tuple[i64, bool];
+    let _16: bool;
+    let _17: bool;
+    let _18: i64;
+    let _19: i64;
+    let _20: tuple[i64, bool];
+    let _21: bool;
 
     bb0: {
         _2 = 1_i64;
         _4 = 1_i64;
         _5 = copy _1;
-        _6 = Subtract(copy _5, copy _4);
-        _7 = Add(copy _6, 1_i64);
-        _8 = FloorDivide(copy _7, 2_i64);
-        parallel_for body0(copy _8; _4, reduce Multiply _2) -> bb1;
+        _6 = copy _4;
+        _7 = copy _5;
+        _8 = 0_i64;
+        _9 = Less(copy _6, copy _7);
+        branch copy _9 -> [true: bb1, false: bb2];
     }
 
     bb1: {
+        _10 = FloorDivide(copy _7, 2_i64);
+        _11 = Remainder(copy _7, 2_i64);
+        _12 = FloorDivide(copy _6, 2_i64);
+        _13 = Remainder(copy _6, 2_i64);
+        _15 = CheckedSubtract(copy _10, copy _12);
+        _16 = Not(copy _15.1);
+        assert(copy _16, no overflow: Subtract) -> bb3;
+    }
+
+    bb2: {
+        parallel_for body0(copy _8; _4, reduce Multiply _2) -> bb5;
+    }
+
+    bb3: {
+        _14 = copy _15.0;
+        _17 = Greater(copy _11, copy _13);
+        _18 = i64(copy _17);
+        _20 = CheckedAdd(copy _14, copy _18);
+        _21 = Not(copy _20.1);
+        assert(copy _21, no overflow: Add) -> bb4;
+    }
+
+    bb4: {
+        _19 = copy _20.0;
+        _8 = copy _19;
+        goto -> bb2;
+    }
+
+    bb5: {
         _0 = copy _2;
         return;
     }
@@ -220,8 +275,23 @@ body0: fn(_1: Owned[i64], _2: i64, _3: InOut[i64]) -> None {
         goto -> bb1;
     }
 }
-"
-    );
+";
+
+/// `prange(1, n, 2)` runs `(n // 2 - 1 // 2) + (n % 2 > 1 % 2)` iterations when `1 < n` and none
+/// otherwise, a count that never wraps (roadmap 1.9.908), passes the start in, and computes
+/// `i = start + iteration * 2`. `continue` ends the iteration, and `*=` reduces with `Multiply`.
+#[test]
+fn prange_with_a_start_and_a_step() {
+    let program = "
+def odd(n: i64) -> i64:
+    product = 1
+    for i in prange(1, n, 2):
+        if i == 5:
+            continue
+        product *= i
+    return product
+";
+    assert_eq!(lower(program, &["odd"]), STEPPED);
 }
 
 /// A `simd` loop lowers as the `range` loop inside it, with its header block marked.

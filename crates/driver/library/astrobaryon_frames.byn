@@ -22,7 +22,7 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import atan2, copysign, cos, fma, fmod, hypot, sin
+from math import atan2, copysign, cos, fma, fmod, hypot, inf, sin
 
 from erfa import ErfaError, Mat3, bp06, c2s, ecm06, p2s, pmsafe, rxp, s2c, s2p, tr
 
@@ -235,12 +235,34 @@ def space_motion(
     radial_velocity: f64, has_radial_velocity: bool, start1: f64, start2: f64, end1: f64,
     end2: f64,
 ) -> Raises[tuple[f64, f64, f64], ErfaError]:
+    """The position, longitude, latitude and distance, that [`space_motion_full`] gives, a
+    `distance` of 0.0 meaning none: AstroPy's catalogs mark a missing distance that way.
+
+    # Errors
+
+    `ErfaError` from `pmsafe`, as [`space_motion_full`] raises it.
+    """
+    moved = space_motion_full(
+        lon, lat, (pm_lon_coslat, pm_lat), distance, distance != 0.0, radial_velocity,
+        has_radial_velocity, (start1, start2, end1, end2),
+    )
+    return (moved[0], moved[1], moved[2])
+
+
+def space_motion_full(
+    lon: f64, lat: f64, motion: tuple[f64, f64], distance: f64, has_distance: bool,
+    radial_velocity: f64, has_radial_velocity: bool, dates: tuple[f64, f64, f64, f64],
+) -> Raises[tuple[f64, f64, f64, f64, f64, f64], ErfaError]:
     """An ICRS position at `lon`, `lat` (degrees) with proper motion `pm_lon_coslat`, `pm_lat`
-    (mas a year), `distance` (parsecs, or 0.0 for none) and, when `has_radial_velocity`,
-    `radial_velocity` (km/s) at the TDB date `start1 + start2`, moved to `end1 + end2`, as
-    AstroPy's `SkyCoord.apply_space_motion`: `(lon, lat, distance)`, the angles in radians, the
-    longitude in 0 to 2π, and the distance in parsecs, 0.0 for none. ERFA's `pmsafe` raises a
-    parallax too small for the motion, as AstroPy relies on.
+    (mas a year) in `motion`, `distance` (parsecs) when `has_distance` and, when
+    `has_radial_velocity`, `radial_velocity` (km/s) at the TDB date `start1 + start2`, moved to
+    `end1 + end2`, the four parts of `dates`, as AstroPy's `SkyCoord.apply_space_motion`:
+    `(lon, lat, distance, pm_lon_coslat, pm_lat, radial_velocity)`, the angles in radians, the
+    longitude in 0 to 2π, the distance in parsecs, 0.0 for none, and the motion at the new
+    date in mas a year and km/s, as AstroPy keeps it. ERFA's `pmsafe` raises a parallax too
+    small for the motion, as AstroPy relies on. A distance of zero is a distance: its parallax
+    is infinite, and a radial velocity carries the star through the origin to the opposite
+    side of the sky, as in AstroPy (roadmap 1.9.460).
 
     AstroPy turns the proper motion into a rate of longitude two ways, and the last bits differ.
     With a radial velocity it divides by the cosine of the latitude. Without one it stores the
@@ -252,6 +274,8 @@ def space_motion(
 
     `ErfaError` from `pmsafe`, which ERFA documents as unable to happen.
     """
+    pm_lon_coslat, pm_lat = motion
+    start1, start2, end1, end2 = dates
     lon_radians = lon * DEG_TO_RAD
     lat_radians = lat * DEG_TO_RAD
     pm_lon = 0.0
@@ -260,14 +284,14 @@ def space_motion(
         pm_lon = pm_lon_coslat / cos(lat_radians)
     else:
         scale = 1.0
-        if distance != 0.0:
+        if has_distance:
             scale = distance
         pm_lon, pm_lat_rate = _proper_motion_through_cartesian(
             lon_radians, lat_radians, pm_lon_coslat, pm_lat, scale
         )
     parallax = 0.0
-    if distance != 0.0:
-        parallax = 1.0 / distance
+    if has_distance:
+        parallax = 1.0 / distance if distance != 0.0 else inf
     else:
         # A direction-only coordinate reaches `pmsafe` through a Cartesian vector, as AstroPy
         # represents it with a distance of one.
@@ -281,10 +305,15 @@ def space_motion(
         lon_radians, lat_radians, pm_lon * MAS_PER_YEAR_TO_RAD,
         pm_lat_rate * MAS_PER_YEAR_TO_RAD, parallax, velocity, start1, start2, end1, end2,
     )
-    if distance != 0.0:
-        return (wrap_longitude(moved[0]), moved[1], 1.0 / moved[4])
+    pm_lon_after = moved[2] / MAS_PER_YEAR_TO_RAD * cos(moved[1])
+    pm_lat_after = moved[3] / MAS_PER_YEAR_TO_RAD
+    if has_distance:
+        return (
+            wrap_longitude(moved[0]), moved[1], 1.0 / moved[4], pm_lon_after, pm_lat_after,
+            moved[5],
+        )
     theta, phi, length = p2s(s2c(moved[0], moved[1]))
-    return (wrap_longitude(theta), phi, 0.0)
+    return (wrap_longitude(theta), phi, 0.0, pm_lon_after, pm_lat_after, moved[5])
 
 
 def _proper_motion_through_cartesian(

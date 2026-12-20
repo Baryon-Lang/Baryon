@@ -148,6 +148,16 @@ def approximate_width(text: str) -> f64:
     return width
 
 
+def is_math_label(text: str) -> bool:
+    """Whether `text` is a mathtext label `math_layout` lays out: `$\\mathdefault{` and `}$`
+    around a body that holds `^{` and ends in `}`. Any other text, `$\\mathdefault{}$` among
+    them, is drawn as it is written; slicing it as a label ran past its end (roadmap 1.9.1088)."""
+    if not (len(text) >= 16 and text.startswith("$\\mathdefault{") and text.endswith("}$")):
+        return False
+    body = text[14 : len(text) - 2]
+    return body.find("^{") >= 0 and body.endswith("}")
+
+
 def math_layout(text: str, size: f64) -> tuple[str, str, f64, f64, f64]:
     """The pieces of the mathtext label `text`, `$\\mathdefault{c\\times10^{e}}$` or
     `$\\mathdefault{10^{e}}$`, and where they go at `size` points: the coefficient `c` (`""`

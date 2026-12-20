@@ -26,11 +26,11 @@ from astrobaryon_frames_dated import ARCSEC_TO_RAD, Instant, cirs_to_itrs, refra
 from astrobaryon_time_scales import along, steps
 from coordinates_dated import DatedFrame, instant_of
 from coordinates_dated_many import FROM_ICRS, TO_ICRS, HeldMany
-from coordinates_dated_times import step
+from coordinates_dated_times import checked_times, step
 from coordinates_frames import ALTAZ_FRAME, GCRS_FRAME, ITRS_FRAME
 from erfa import PV, Vec3, apco, apcs, bpn2xy, epv00, era00, ErfaError, fairhead, pnm06a, s06
 from erfa import sp00
-from math import ceil, floor, isnan, nan
+from math import ceil, floor, inf, isnan, nan
 
 _COLUMNS: Final[int] = 14
 """The values held at each support time: the Earth's barycentric position and velocity (au,
@@ -65,16 +65,31 @@ def _mjd(jd1: f64, jd2: f64) -> f64:
     return (jd1 - 2400000.5) + jd2
 
 
-def support_times(jd1: Array[f64, 1], jd2: Array[f64, 1], resolution: f64) -> Array[f64, 1]:
+def support_times(
+    jd1: Array[f64, 1], jd2: Array[f64, 1], resolution: f64,
+) -> Raises[Array[f64, 1], ValueError]:
     """The support times for the UTC dates `jd1 + jd2` at `resolution` days, as AstroPy's
     `_get_support_points`: each date's MJD divided by `resolution`, rounded down and up, the
-    distinct results in order, times `resolution`, read back as AstroPy reads an MJD."""
+    distinct results in order, times `resolution`, read back as AstroPy reads an MJD.
+
+    A `resolution` that is not a positive, finite number of days raises `ValueError`, and so
+    do `jd1` and `jd2` of different lengths. AstroPy takes a negative resolution and
+    interpolates on support times in falling order, which gives wrong frames, and divides
+    by a zero one. A quotient of 2**52 or more is whole already, and NaN stays NaN, so they
+    are kept as they are."""
+    if not (resolution > 0.0 and resolution < inf):
+        given = f"got {resolution}"
+        raise ValueError(f"the resolution must be a positive, finite number of days, {given}")
+    if jd1.shape[0] != jd2.shape[0]:
+        rows = f"({jd1.shape[0]},) ({jd2.shape[0]},)"
+        raise ValueError(f"shape mismatch: objects cannot be broadcast to a single shape {rows}")
     n = jd1.shape[0]
     scaled = Array.zeros(2 * n)
     for i in range(n):
         s = _mjd(jd1[i], jd2[i]) / resolution
-        scaled[2 * i] = float(floor(s))
-        scaled[2 * i + 1] = float(ceil(s))
+        whole = not abs(s) < 4503599627370496.0
+        scaled[2 * i] = s if whole else float(floor(s))
+        scaled[2 * i + 1] = s if whole else float(ceil(s))
     order = scaled.argsort()
     kept: list[f64] = []
     for k in range(2 * n):
@@ -263,6 +278,7 @@ def _moved_interpolated(
     """Every row of `h` moved by `kind` with `frame` remade at the row's UTC time by
     `row_frame`, the rows in parallel; a row whose frame fails raises the first such row's
     error."""
+    checked_times(h, jd1, jd2)
     support = support_of(jd1, jd2, resolution, table, frame.code != GCRS_FRAME)
     shared = scales()
     n = h.lon.shape[0]

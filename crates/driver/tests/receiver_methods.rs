@@ -75,6 +75,36 @@ error: no `__init__` builds a `Box[i64]`
     );
 }
 
+/// Overloads for one receiver type name it once in the note (roadmap 1.9.898, Neon's issue
+/// #1356).
+#[test]
+fn overloads_for_one_receiver_type_name_it_once() {
+    let program = r"
+class Box[V](Struct):
+    v: V
+
+    def m(self: Box[f64], x: i64) -> f64:
+        return self.v + float(x)
+
+    def m(self: Box[f64], s: str) -> f64:
+        return self.v + float(len(s))
+
+
+def main():
+    b = Box[i64](1)
+    print(b.m(2))
+";
+    assert_eq!(
+        check(program),
+        r"error: `Box[i64]` has no field or method `m`
+  --> main.byn:13:11
+   |
+13 |     print(b.m(2))
+   |           ^^^ not defined on this struct
+   = note: `m` is defined only for `Box[f64]` (decision 0087)"
+    );
+}
+
 /// A receiver with a type parameter in it is not built yet; two definitions clash when they
 /// exist for one receiver type, counting one for every type, and take the same parameter types
 /// or are properties. Definitions for different receiver types do not clash.

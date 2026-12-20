@@ -170,6 +170,9 @@ def ordered_floats(
         return ordered(column, start, ascending)
     buckets = valid // 16 + 1
     scale = f64(buckets - 1) / spread
+    # A spread among the smallest numbers makes the scale infinite (roadmap 1.9.996).
+    if scale - scale != 0.0:
+        return ordered(column, start, ascending)
     places = Array.fill((buckets + 1,), 0)
     for at in start:
         value = column[at]
@@ -229,7 +232,8 @@ def ordered_integers(
         high = max(high, column[at])
     limit = 4 * count + 1024
     if low < -limit or high > limit or high - low > limit:
-        if low < -4611686018427387904 or high > 4611686018427387904 or high - low > limit:
+        # Inside (-2**62, 2**62) the span fits in `i64` (roadmap 1.9.987).
+        if low <= -4611686018427387904 or high >= 4611686018427387904 or high - low > limit:
             return ordered(column, start, ascending)
     places = Array.fill((high - low + 2,), 0)
     for at in start:

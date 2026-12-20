@@ -147,12 +147,12 @@ const BAD_INPUT: [(&str, &str); 2] = [
     (
         "Array.zeros((2, 2))",
         "panic: assertion failed: rows == columns + 1, \"`initial_simplex` should be an array \
-         of shape (N+1,N)\"\n  --> <std>/optimize_minimize.byn:219:9\n",
+         of shape (N+1,N)\"\n  --> <std>/optimize_minimize.byn:222:9\n",
     ),
     (
         "Array.zeros((4, 3))",
         "panic: assertion failed: columns == n, \"Size of `initial_simplex` is not consistent \
-         with `x0`\"\n  --> <std>/optimize_minimize.byn:220:9\n",
+         with `x0`\"\n  --> <std>/optimize_minimize.byn:223:9\n",
     ),
 ];
 

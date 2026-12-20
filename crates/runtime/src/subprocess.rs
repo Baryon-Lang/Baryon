@@ -160,14 +160,16 @@ fn wait(child: &mut Child, timeout: Option<f64>, program: &str) -> Result<ExitSt
     let Some(seconds) = timeout else {
         return child.wait().map_err(failed);
     };
-    let limit = Duration::try_from_secs_f64(seconds.max(0.0));
+    // Checked before the child is: a program quick enough to end before the first look ran
+    // to the end with no time at all (roadmap 1.9.923).
+    if seconds.is_nan() || seconds <= 0.0 {
+        return Err(timed_out(child, seconds, program));
+    }
+    let limit = Duration::try_from_secs_f64(seconds);
     let Some(deadline) = limit
         .ok()
         .and_then(|limit| Instant::now().checked_add(limit))
     else {
-        if seconds.is_nan() {
-            return Err(timed_out(child, seconds, program));
-        }
         return child.wait().map_err(failed);
     };
     let mut pause = Duration::from_micros(500);
