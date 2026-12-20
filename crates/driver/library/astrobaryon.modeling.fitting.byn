@@ -222,7 +222,7 @@ class LinearLSQFitter(Struct):
     linear in its parameters, a struct with the trait `Linear1DModel` or `Linear2DModel`, such
     as the polynomials, `Linear1D` and `Planar2D`. A model with a domain is mapped to its window
     first, and a series without a domain is given the range of the points, as in `AstroPy`. The
-    solve is not LAPACK's, so a fit agrees with `AstroPy`'s to about 1e-12 of each parameter
+    solve is not LAPACK's, so a fit agrees with `AstroPy`'s within 1e-11 of each parameter
     where the problem is well conditioned rather than to the last bit. `AstroPy`'s
     `calc_uncertainties` is not offered yet, and a fit of low rank warns of nothing: read
     `fit_info.rank`.

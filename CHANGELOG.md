@@ -12,12 +12,26 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- `astrobaryon.modeling.models` holds AstroPy's functional models: `Lorentz1D`, `Moffat1D`,
+  `Voigt1D`, `Const1D`, `Linear1D`, `PowerLaw1D`, `BrokenPowerLaw1D`,
+  `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box1D`, `Trapezoid1D`, `Box2D`, `Planar2D`,
+  `AiryDisk2D`, `Sersic1D`, `Sersic2D`, and `Polynomial1D`, `Chebyshev1D`, `Legendre1D`,
+  `Polynomial2D`, `Chebyshev2D` and `Legendre2D`, whose coefficients are a list of parameters.
+  Values and derivatives are AstroPy 8.0.3's to the last bit, but for `AiryDisk2D` and the
+  Sersic profiles, within 1e-13, and `Voigt1D`, within 1e-12, since their special functions are
+  Baryon's own. `astrobaryon.modeling.fitting` gains `LinearLSQFitter`, which solves the
+  polynomials, `Const1D`, `Linear1D` and `Planar2D` in one step, within 1e-11 of AstroPy
+  ([Models](docs/reference/astrobaryon-modeling.md), roadmap 4.2.7.3; `BlackBody` is roadmap
+  4.2.7.4).
+- `special.wofz`, the Faddeeva function of a complex argument, within 16 ULP of |w(z)| of
+  mpmath's values where SciPy's is within 62
+  ([Gamma and error functions](docs/reference/special-gamma-functions.md), roadmap 4.2.7.3).
 - `astrobaryon.modeling.fitting` holds AstroPy's `LevMarLSQFitter` and `TRFLSQFitter`, which fit
   `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D` or a program's own model, through the new
   traits `Fittable1DModel` and `Fittable2DModel`, to data on lines of points or grids, with
   `fixed` and bounded parameters, weights, `estimate_jacobian` and `filter_non_finite`.
   `LevMarLSQFitter` gives AstroPy 8.0.3's fits to the last bit, `param_cov` included, and
-  `TRFLSQFitter` agrees to 1e-10 ([Fitting](docs/reference/astrobaryon-fitting.md), roadmap
+  `TRFLSQFitter` agrees within 1e-12 with the model's derivatives ([Fitting](docs/reference/astrobaryon-fitting.md), roadmap
   4.2.7.1; `tied` parameters are roadmap 4.2.7.2).
 - `@default_types(f64)` on a generic class names the type argument each type parameter takes
   where nothing else says, so a bare `SkyCoord` in an annotation is `SkyCoord[f64]` and

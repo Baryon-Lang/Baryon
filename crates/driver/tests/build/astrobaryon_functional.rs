@@ -19,7 +19,7 @@ use std::process::Command;
 ///
 /// The second line bounds `AiryDisk2D` and the Sersic profiles, and the third `Voigt1D`, on
 /// every platform: they go through Baryon's `j1`, `gammaincinv` and `wofz` where `AstroPy` goes
-/// through SciPy's, both within a few units in the last place of the truth but not the same.
+/// through `SciPy`'s, both within a few units in the last place of the truth but not the same.
 /// A Sersic profile multiplies the error of `b_n` by `b_n (r / r_eff)**(1 / n)`, and
 /// `Voigt1D`'s derivative in `fwhm_G` loses digits to cancellation on both sides. The recorded
 /// Airy and Sersic values differ by up to 1.3e-14 of their scale, bounded at 1e-13, and
@@ -53,7 +53,7 @@ fn functional_models_match_astropy() -> io::Result<()> {
 
 /// Fits by `LevMarLSQFitter` of a Lorentzian, a Moffat profile and a power law, the steps of the
 /// script in [`functional_models_fit_as_astropy`].
-const FITS: &str = r#"from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError
+const FITS: &str = r"from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError
 from astrobaryon.modeling.models import Box1D, Lorentz1D, Moffat1D, PowerLaw1D
 from math import sin
 
@@ -73,11 +73,11 @@ def main() -> Raises[None, NonFiniteValueError | ValueError]:
         y[i] = 2.0 * (x[i] / 1.5) ** -1.7 * (1.0 + 0.01 * sin(3.0 * i))
     power = fitter(PowerLaw1D(1.0, 1.5, 1.0), x, y)
     print(power.amplitude.value, power.x_0.value, power.alpha.value)
-"#;
+";
 
 /// `LevMarLSQFitter` fits a Lorentzian, a Moffat profile and a power law to data and gives
 /// `AstroPy` 8.0.3's parameters to the last bit on Linux, as this script printed them, run with
-/// NumPy's AVX-512 code off:
+/// `NumPy`'s AVX-512 code off:
 ///
 /// ```text
 /// import numpy as np, math

@@ -21,8 +21,7 @@ const TOLERANCE: &str = "1e-11";
 fn linear_fits_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/astrobaryon_linear/fits.byn");
     let directory = package("astrobaryon-linear", &[("main.byn", program)])?;
-    let fixtures =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_linear");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_linear");
     fs::copy(fixtures.join("fits.txt"), directory.join("fits.txt"))?;
     fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;

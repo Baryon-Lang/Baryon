@@ -2,8 +2,9 @@
 
 `astrobaryon.modeling.fitting` is AstroPy's fitters with AstroPy's names: it moves a model's
 parameters until the model matches data in the least-squares sense, a line profile to a
-spectrum or a star's image to its pixels (roadmap 4.2.7.1). It holds `LevMarLSQFitter` and
-`TRFLSQFitter`. They fit the models of [`astrobaryon.modeling.models`](astrobaryon-modeling.md),
+spectrum or a star's image to its pixels (roadmap 4.2.7.1 and 4.2.7.3). It holds
+`LevMarLSQFitter` and `TRFLSQFitter`, which fit any model step by step, and `LinearLSQFitter`,
+which solves a model linear in its parameters, such as a polynomial, in one step. They fit the models of [`astrobaryon.modeling.models`](astrobaryon-modeling.md),
 and any model of a program's own that has the [fitting traits](#a-model-of-your-own).
 
 ```python
@@ -60,6 +61,7 @@ take past.
 | --- | --- | --- | --- |
 | `LevMarLSQFitter` | MINPACK's Levenberg-Marquardt, `lmder`, or `lmdif` for a model without derivatives, as SciPy's `leastsq` runs it | Each try is clipped to the bounds, as AstroPy does: a fit can end on a bound without knowing it | To the last bit where the C library is glibc, counts of calls included |
 | `TRFLSQFitter` | SciPy's `least_squares` by Trust Region Reflective (roadmap 3.20.6), Photutils' default | Every step stays within the bounds | Within 1e-12 with the model's derivatives. With derivatives by differences, parameters within 1.1e-7 and `param_cov` within 4.4e-7, the largest differences measured: its singular value decompositions are Jacobi's, not LAPACK's, and a difference magnifies their last bits until the two fits stop at points the stopping tolerance `acc` apart |
+| `LinearLSQFitter` | One least-squares solve by singular value decomposition, as NumPy's `lstsq`, for a model with the trait `Linear1DModel` or `Linear2DModel` ([linear models](#linear-models)) | Refused: a bound raises `ValueError` with AstroPy's message | Within 1e-11 of each parameter: measured against exact solutions, ours are within 1.2e-13 and AstroPy's within 5.2e-13, since the decompositions differ in their last bits |
 
 A fitter is a value: make one, call it on a model and the data, and read what the fit did in its
 `fit_info`, which is None before the first fit. The call returns a copy of the model holding the
@@ -109,6 +111,45 @@ without converging raises nothing, as in AstroPy, which only warns: read `fit_in
 `TRFLSQFitter`'s is a `TRFFitInfo`: the fields of `least_squares`'s result, `x`, `fun`, `jac`,
 `cost`, `nfev`, `njev`, `status`, `success`, `message` and the rest, read directly, and
 `param_cov`, which AstroPy forms from `jac` by its singular values.
+
+## Linear models
+
+`LinearLSQFitter` fits the polynomials, `Const1D`, `Linear1D` and `Planar2D` in one solve, with
+no starting values and no iterations: the model's `fit_deriv` is the matrix of the system, and
+its singular value decomposition gives the coefficients that minimize the squared residuals.
+
+```python
+from astrobaryon.modeling.fitting import LinearLSQFitter
+from astrobaryon.modeling.models import Chebyshev1D
+from linalg import LinAlgError
+
+
+def main() -> Raises[None, ValueError | LinAlgError]:
+    x = Array([0.0, 1.0, 2.0, 3.0, 4.0])
+    y = Array([1.0, 3.1, 4.9, 7.2, 8.8])
+    fitter = LinearLSQFitter()
+    fitted = fitter(Chebyshev1D(1, domain=(0.0, 4.0)), x, y)
+    print(fitted.parameters)
+    info = fitter.fit_info
+    if info is not None:
+        print(info.rank, info.residuals)
+```
+
+It prints what AstroPy 8.0.3 prints:
+
+```text
+[5.   3.94]
+2 [0.091]
+```
+
+It takes the calls of the other fitters, `fitter(model, x, y)`, `fitter(model, x, y, z)` and
+the same on grids, with two keywords: `weights`, as the other fitters take it, and `rcond`, the ratio to the largest
+singular value below which a singular value counts as zero, by default ε times the larger side
+of the system, as `lstsq` has it. A fixed coefficient keeps its value and the rest are fitted
+around it. A series with no domain is given the range of the points first. Its `fit_info` is a
+`LinearFitInfo` with the names of AstroPy's dictionary: `residuals`, `rank`, `singular_values`
+and `params`. A system of lower rank than its free coefficients still gives an answer, the
+smallest one, as in AstroPy, which also warns: read `fit_info.rank`.
 
 ## A model of your own
 
@@ -168,8 +209,10 @@ derivatives once per accepted step, or the model once more per free parameter wh
 estimate them, and factors the points-by-parameters Jacobian, about 2mn² operations for m
 points and n parameters: a fit of `Gaussian2D` to a 25 by 25 cutout factors 625 by 6 numbers
 per step and takes 5 to 10 steps. `TRFLSQFitter` also decomposes that matrix by its singular
-values each step, a few times the cost. The data are copied once per fit, and a grid is
-flattened into lines of points.
+values each step, a few times the cost. `LinearLSQFitter` makes one singular value
+decomposition of the points-by-coefficients matrix, about 4mn² + 8n³ operations, and no
+further calls of the model. The data are copied once per fit, and a grid is flattened into
+lines of points.
 
 ## For AstroPy users
 
@@ -183,6 +226,7 @@ flattened into lines of points.
 | A warning when a fit may have failed | `fit_info.ierr` or `fit_info.success` | Baryon has no warnings yet |
 | `model.x_stddev.tied = function` | Not yet | Roadmap 4.2.7.2: a parameter that holds a function needs a language change (decision 0026) |
 | `LevMarLSQFitter(calc_uncertainties=True)`, `model.cov_matrix`, `model.stds` | `fitter.fit_info.param_cov` | The covariance is in `fit_info`; the models do not hold it |
-| `LMLSQFitter`, `DogBoxLSQFitter`, `SLSQPLSQFitter`, `SimplexLSQFitter`, `LinearLSQFitter`, `FittingWithOutlierRemoval` | Not yet | Roadmap 4.2.7 |
+| `LinearLSQFitter(calc_uncertainties=True)` | `LinearLSQFitter()` | Uncertainties of a linear fit are not provided yet |
+| `LMLSQFitter`, `DogBoxLSQFitter`, `SLSQPLSQFitter`, `SimplexLSQFitter`, `FittingWithOutlierRemoval` | Not yet | Roadmap 4.2.7 |
 | A subclass of `Fittable2DModel` with `evaluate` and `fit_deriv` | A struct that names `Fittable2DModel` and has its four methods | Traits, not inheritance (decision 0031); the values come as one array |
 | Parameters and data with units | Not yet | Units on parameters follow roadmap 4.2.3 |
