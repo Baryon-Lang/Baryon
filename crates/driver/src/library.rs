@@ -92,6 +92,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "astrobaryon_wcs_sphere",
     "astrobaryon_wcs_trig",
     "astrobaryon_wcs_wcs",
+    "astrobaryon_wcs_write",
     "axis",
     "backend_agg",
     "backend_bases",
