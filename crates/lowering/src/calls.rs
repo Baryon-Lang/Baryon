@@ -316,16 +316,8 @@ impl<'db> Builder<'db> {
             .collect();
         // Each `Callable` parameter is an implicit type parameter after the written ones, and
         // its argument is the type of the function passed (decision 0026).
-        for (&argument, (_, ty)) in arguments.iter().zip(&parameters) {
-            if matches!(ty.kind(self.db), TypeKind::Callable { .. }) {
-                let Some(argument) = argument else {
-                    return self.unsupported(node, "a default for a `Callable` parameter");
-                };
-                // A function's own type, or the `Callable` type of a parameter this body
-                // received and passes on, which monomorphization replaces by the function the
-                // instance received (`monomorphize::forward_callables`).
-                type_arguments.push(self.ty(argument));
-            }
+        if !self.callable_arguments(item, arguments, &parameters, &mut type_arguments, node) {
+            return;
         }
         // The arguments passed come first, then each default left out, in parameter order
         // (decision 0027).

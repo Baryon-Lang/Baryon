@@ -296,6 +296,7 @@ mod axes;
 mod axis_lines;
 mod boolean_chains;
 mod builder;
+mod callable_defaults;
 mod calls;
 mod changed_arguments;
 mod chosen_rows;

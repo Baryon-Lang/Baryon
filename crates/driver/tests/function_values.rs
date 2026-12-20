@@ -1,7 +1,8 @@
 //! Function values that cannot be shown or compared yet (issue #928): `print(f)`, `str(f)` and
 //! `f"{f}"` with `f` a function, or a tuple that holds one, and `f == sq`. A function's text is
 //! not built, so printing one printed `None`, and the backend could not build `==` on two. And
-//! a `Callable` parameter, which cannot be given another function (issue #1552).
+//! a `Callable` parameter, which cannot be given another function (issue #1552), and a
+//! `Callable` parameter's default function, which must fit it (roadmap 1.7.36).
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -161,5 +162,33 @@ error: `f` is a `Callable` parameter, so it cannot be reassigned
 17 |     f = cube
    |         ^^^^ another function
    = note: a `Callable` parameter holds the function passed for it for the whole call, compiled into the code that calls it (decision 0026); give the new value another name"
+    );
+}
+
+/// A `Callable` parameter's default function must fit the `Callable`, as an argument must (the
+/// decision 0026 amendment of 2026-12-20, roadmap 1.7.36): the error is at the default.
+#[test]
+fn a_default_function_must_fit_its_callable() {
+    let program = r"
+def com(data: Array[f64, 1]) -> f64:
+    return data.sum()
+
+
+def centroid(data: Array[f64, 1], func: Callable[[Array[f64, 1], f64], f64] = com) -> f64:
+    return func(data, 1.0)
+
+
+def main():
+    print(centroid(Array([1.0])))
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: expected `Callable[[Array[f64, 1], f64], f64]`, found `Callable[[Array[f64, 1]], f64]`
+ --> main.byn:5:79
+  |
+5 | def centroid(data: Array[f64, 1], func: Callable[[Array[f64, 1], f64], f64] = com) -> f64:
+  |                                                                               ^^^ the \
+parameter's type is `Callable[[Array[f64, 1], f64], f64]`"
     );
 }

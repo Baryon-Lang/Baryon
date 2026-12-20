@@ -1,29 +1,41 @@
-"""The models AstroBaryon's convolution kernels sample (roadmap 4.2.9.1): the Gaussian, box
-and disk models of `AstroPy` 8.0's `astropy.modeling`, centred on 0, sampled on a kernel's
+"""The models AstroBaryon's convolution kernels sample (roadmap 4.2.9.1 and 4.2.9.4): the
+Gaussian, box, disk, ring, trapezoid, Ricker wavelet, Airy and Moffat models of `AstroPy` 8.0's
+`astropy.modeling`, centred on 0, sampled on a kernel's
 pixels as `astropy.convolution`'s `discretize_model` samples them, in the same order of
-operations, so that every weight has `AstroPy`'s bits where the C library's `exp`, `sin` and
-`cos` are glibc's, as NumPy's are on a processor without AVX-512.
+operations, so that every weight has `AstroPy`'s bits where the C library's `exp`, `sin`,
+`cos` and `pow` are glibc's, as NumPy's are on a processor without AVX-512. The Airy disk is
+the exception: it goes through Baryon's Bessel function `j1` where `AstroPy` goes through
+SciPy's, and the two differ in their last bits.
 
 Internal to the standard library: `astrobaryon.convolution` re-exports the public names.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import ceil, cos, exp, isinf, isnan, pi, sin, sqrt
+from math import ceil, cos, exp, isinf, isnan, pi, pow, sin, sqrt
+from special import j1
 
 GAUSSIAN_1D: Final = 0  # `Gaussian1D(amplitude, 0, a)`
 GAUSSIAN_2D: Final = 1  # `Gaussian2D(amplitude, 0, 0, a, b, theta)`
 BOX: Final = 2  # `Box1D(amplitude, 0, a)` or `Box2D(amplitude, 0, 0, a, a)`
 DISK: Final = 3  # `Disk2D(amplitude, 0, 0, a)`
+RING: Final = 4  # `Ring2D(amplitude, 0, 0, a, b)`: inner radius `a`, width `b`
+TRAPEZOID: Final = 5  # `Trapezoid1D(amplitude, 0, a, b)`: top width `a`, slope `b`
+TRAPEZOID_DISK: Final = 6  # `TrapezoidDisk2D(amplitude, 0, 0, a, b)`: radius `a`, slope `b`
+RICKER_1D: Final = 7  # `RickerWavelet1D(amplitude, 0, a)`: width `a`
+RICKER_2D: Final = 8  # `RickerWavelet2D(amplitude, 0, 0, a)`: width `a`
+AIRY: Final = 9  # `AiryDisk2D(amplitude, 0, 0, a)`: radius `a` of the first zero
+MOFFAT: Final = 10  # `Moffat2D(amplitude, 0, 0, a, b)`: core width `a`, power `b`
+AIRY_ZERO_OVER_PI: Final = 1.2196698912665045  # the first zero of J1 over π, `AstroPy`'s `_rz`
 
 
 class Model(Struct, Copy):
     """One of the models a kernel samples, centred on 0, with `AstroPy`'s parameters."""
 
-    kind: int  # `GAUSSIAN_1D`, `GAUSSIAN_2D`, `BOX` or `DISK`
+    kind: int  # one of the kinds above, `GAUSSIAN_1D` to `MOFFAT`
     amplitude: f64  # the model's height
-    a: f64  # the standard deviation along x, the box's width or the disk's radius
-    b: f64  # the standard deviation along y, for `GAUSSIAN_2D`
+    a: f64  # the standard deviation along x, or the width or radius each kind names
+    b: f64  # the standard deviation along y, a ring's width, a slope or Moffat's power
     theta: f64  # the rotation of `GAUSSIAN_2D`, radians counterclockwise
 
 
@@ -49,9 +61,57 @@ def value(model: Model, x: f64, y: f64) -> f64:
         if x >= -half and x <= half and y >= -half and y <= half:
             return model.amplitude
         return 0.0
-    if x * x + y * y <= model.a * model.a:
-        return model.amplitude
-    return 0.0
+    if model.kind == DISK:
+        if x * x + y * y <= model.a * model.a:
+            return model.amplitude
+        return 0.0
+    return _shape(model, x, y)
+
+
+def _shape(model: Model, x: f64, y: f64) -> f64:
+    """`value` for the kinds of roadmap 4.2.9.4, `RING` to `MOFFAT`, each `evaluate` of
+    `astropy.modeling` operation for operation, a parameter's square a product as NumPy squares
+    an array."""
+    if model.kind == RING:
+        squared = x * x + y * y
+        outer = model.a + model.b
+        if squared >= model.a * model.a and squared <= outer * outer:
+            return model.amplitude
+        return 0.0
+    if model.kind == TRAPEZOID:
+        x2 = 0.0 - model.a / 2.0
+        x3 = 0.0 + model.a / 2.0
+        x1 = x2 - model.amplitude / model.b
+        x4 = x3 + model.amplitude / model.b
+        if x >= x1 and x < x2:
+            return model.b * (x - x1)
+        if x >= x2 and x < x3:
+            return model.amplitude
+        if x >= x3 and x < x4:
+            return model.b * (x4 - x)
+        return 0.0
+    if model.kind == TRAPEZOID_DISK:
+        r = sqrt(x * x + y * y)
+        if r <= model.a:
+            return model.amplitude
+        if r > model.a and r <= model.a + model.amplitude / model.b:
+            return model.amplitude + model.b * (model.a - r)
+        return 0.0
+    if model.kind == RICKER_1D:
+        ratio = (x * x) / (2.0 * (model.a * model.a))
+        return model.amplitude * (1.0 - 2.0 * ratio) * exp(-ratio)
+    if model.kind == RICKER_2D:
+        ratio = (x * x + y * y) / (2.0 * (model.a * model.a))
+        return model.amplitude * (1.0 - ratio) * exp(-ratio)
+    if model.kind == AIRY:
+        r = sqrt(x * x + y * y) / (model.a / AIRY_ZERO_OVER_PI)
+        if not r > 0.0:
+            return 1.0 * model.amplitude
+        turned = pi * r
+        ratio = 2.0 * j1(turned) / turned
+        return (ratio * ratio) * model.amplitude
+    ratio = (x * x + y * y) / (model.a * model.a)
+    return model.amplitude * pow(1.0 + ratio, -model.b)
 
 
 def _range(size: int) -> f64:

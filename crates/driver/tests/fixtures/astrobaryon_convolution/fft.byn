@@ -1,0 +1,163 @@
+"""`convolve_fft` against the 160 cases AstroPy 8.0.3 recorded in `fft.txt` (see `record.py`):
+lines and images, kernels of odd and even sizes, each boundary, NaN treatment and padding, masks,
+`crop` and `min_wt`. The shapes and NaN values must match, and each value must be within the
+bound in `tolerance.txt` of the largest value of its case: the transforms are Baryon's and
+NumPy's pocketfft, which round differently. Prints `done` and the largest difference seen, or
+each value that differs."""
+
+from astrobaryon.convolution import convolve_fft
+from math import isnan
+
+
+def _floats(line: str, start: int) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line from field `start`."""
+    fields = line.split(" ")
+    values: Array[f64, 1] = Array.zeros(len(fields) - start)
+    for i in range(start, len(fields)):
+        values[i - start] = float(fields[i])
+    return values
+
+
+def _image(values: Array[f64, 1], rows: int, columns: int) -> Array[f64, 2]:
+    """`values` as a `rows` by `columns` image, in C order."""
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = values[i * columns + j]
+    return image
+
+
+def _flags(line: str) -> Array[bool, 1]:
+    """The `0` and `1` flags of one line."""
+    fields = line.split(" ")
+    flags: Array[bool, 1] = Array.zeros(len(fields)) != 0.0
+    for i in range(len(fields)):
+        flags[i] = fields[i] == "1"
+    return flags
+
+
+def _mask_image(flags: Array[bool, 1], rows: int, columns: int) -> Array[bool, 2]:
+    """`flags` as a `rows` by `columns` mask, in C order."""
+    mask: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            mask[i, j] = flags[i * columns + j]
+    return mask
+
+
+def _flat(image: Array[f64, 2]) -> Array[f64, 1]:
+    """The pixels of `image` in C order."""
+    values: Array[f64, 1] = Array.zeros(image.shape[0] * image.shape[1])
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            values[i * image.shape[1] + j] = image[i, j]
+    return values
+
+
+def _switch(field: str) -> bool | None:
+    """`True`, `False` or None, as the header writes a padding switch."""
+    if field == "None":
+        return None
+    return field == "True"
+
+
+def _worst(case: int, got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> f64:
+    """The largest difference of `got` from `want` relative to the case's largest value, or
+    -1 after printing each value past `bound` or NaN where the other is not."""
+    scale = 0.0
+    for i in range(len(want)):
+        if not isnan(want[i]):
+            scale = max(scale, abs(want[i]))
+    scale = max(scale, 1e-300)
+    worst = 0.0
+    wrong = False
+    for i in range(len(want)):
+        if isnan(want[i]) or isnan(got[i]):
+            if isnan(want[i]) != isnan(got[i]):
+                print(f"case {case} value {i}: {got[i]}, want {want[i]}")
+                wrong = True
+            continue
+        difference = abs(got[i] - want[i]) / scale
+        worst = max(worst, difference)
+        if difference > bound:
+            print(f"case {case} value {i}: {got[i]}, want {want[i]}")
+            wrong = True
+    if wrong:
+        return -1.0
+    return worst
+
+
+def _case(
+    case: int, block: list[str], bound: f64,
+) -> Raises[f64, ValueError | IndexError]:
+    """The largest difference of one recorded case, its five lines `block`, or -1."""
+    header = block[0].split(" ")
+    ndim = int(header[0])
+    at = 1 + 2 * ndim
+    boundary: str | None = None
+    if header[at] != "None":
+        boundary = header[at].copy()
+    fill_value = float(header[at + 1])
+    nan_treatment = header[at + 2].copy()
+    normalize = header[at + 3] == "1"
+    preserve = header[at + 4] == "1"
+    psf_pad = _switch(header[at + 5])
+    fft_pad = _switch(header[at + 6])
+    dealias = header[at + 7] == "1"
+    crop = header[at + 8] == "1"
+    min_wt = float(header[at + 9])
+    data = _floats(block[1], 0)
+    kernel = _floats(block[2], 0)
+    want_fields = block[4].split(" ")
+    want = _floats(block[4], ndim)
+    if ndim == 1:
+        mask: Array[bool, 1] | None = None
+        if block[3] != "None":
+            mask = _flags(block[3])
+        got = convolve_fft(
+            data, kernel, boundary, fill_value, nan_treatment, normalize, preserve_nan=preserve,
+            mask=mask, crop=crop, fft_pad=fft_pad, psf_pad=psf_pad, min_wt=min_wt,
+            dealias=dealias,
+        )
+        if len(got) != int(want_fields[0]):
+            print(f"case {case}: {len(got)} values, want {want_fields[0]}")
+            return -1.0
+        return _worst(case, got, want, bound)
+    rows = int(header[1])
+    columns = int(header[2])
+    image_mask: Array[bool, 2] | None = None
+    if block[3] != "None":
+        image_mask = _mask_image(_flags(block[3]), rows, columns)
+    weights = _image(kernel, int(header[3]), int(header[4]))
+    result = convolve_fft(
+        _image(data, rows, columns), weights, boundary, fill_value, nan_treatment, normalize,
+        preserve_nan=preserve, mask=image_mask, crop=crop, fft_pad=fft_pad, psf_pad=psf_pad,
+        min_wt=min_wt, dealias=dealias,
+    )
+    if result.shape[0] != int(want_fields[0]) or result.shape[1] != int(want_fields[1]):
+        print(f"case {case}: {result.shape[0]} by {result.shape[1]}")
+        return -1.0
+    return _worst(case, _flat(result), want, bound)
+
+
+def main() -> Raises[None, OSError | ValueError | IndexError]:
+    bound = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            bound = float(line.strip())
+    lines: list[str] = []
+    with open("fft.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    worst = 0.0
+    wrong = 0
+    cases = len(lines) // 5
+    for case in range(cases):
+        difference = _case(case, lines[5 * case:5 * case + 5], bound)
+        if difference < 0.0:
+            wrong += 1
+        worst = max(worst, difference)
+    if cases != 160:
+        print(f"{cases} cases, want 160")
+    elif wrong == 0:
+        print(f"done {worst}")
