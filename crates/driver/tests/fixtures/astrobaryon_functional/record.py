@@ -8,7 +8,7 @@ code, whose `power`, `exp` and `log` can round the last bit differently from the
 so every value is what NumPy gives on any other processor; the script checks that it is off.
 It writes `models.txt` beside itself: 20 cases of each model, with random parameters at 1 to
 20 random points, and the points where a model's pieces meet: a box's edges or corners, a
-trapezoid's corners, a broken power law's break, a disk's or a profile's middle. Each
+trapezoid's corners, a broken power law's break, a disk's, a line's or a profile's middle. Each
 model draws from its own generator, seeded from its name, so adding a model leaves the others'
 cases as they were. Per case five lines: the model's name and its parameters in the order of
 `param_names`; the x values; the y values, or `-` for a model of `x` alone; the model's values
@@ -118,6 +118,13 @@ def sersic(rng):
     """Parameters and points for `Sersic1D`, at radii from 0."""
     p = [amplitude(rng), float(rng.uniform(0.5, 10)), float(rng.uniform(0.5, 8))]
     return p, np.concatenate([[0.0], points(rng, 0, 40)])
+
+
+def voigt(rng):
+    """Parameters and points for `Voigt1D`, with its middle among the points."""
+    p = [float(rng.uniform(-3, 3)), amplitude(rng), float(rng.uniform(0.05, 4)),
+         float(rng.uniform(0.05, 4))]
+    return p, np.concatenate([points(rng, -20, 20), [p[0]]])
 
 
 def plane_points(rng, low, high):
@@ -244,6 +251,7 @@ DRAWS = {
     "ExponentialCutoffPowerLaw1D": cutoff,
     "LogParabola1D": parabola,
     "Sersic1D": sersic,
+    "Voigt1D": voigt,
     "Box2D": box2d,
     "Planar2D": planar,
     "AiryDisk2D": airy,

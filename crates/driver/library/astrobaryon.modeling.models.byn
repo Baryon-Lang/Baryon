@@ -47,3 +47,4 @@ from astrobaryon_models_radial import Sersic1D as Sersic1D
 from astrobaryon_models_radial import Sersic2D as Sersic2D
 from astrobaryon_models_series_2d import Chebyshev2D as Chebyshev2D
 from astrobaryon_models_series_2d import Legendre2D as Legendre2D
+from astrobaryon_models_voigt import Voigt1D as Voigt1D

@@ -17,16 +17,18 @@ use std::process::Command;
 /// differences in its maths functions (2026-12-13), with the case's largest value as the floor
 /// for values far out in a model's tail. On Linux it is 0, every bit.
 ///
-/// The second line bounds `AiryDisk2D` and the Sersic profiles on every platform: they go
-/// through Baryon's `j1` and `gammaincinv` where `AstroPy` goes through SciPy's, both within a
-/// few units in the last place of the truth but not the same, and a Sersic profile multiplies
-/// the error of `b_n` by `b_n (r / r_eff)**(1 / n)`. The recorded cases differ by up to 1.3e-14
-/// of their scale; the bound is 1e-13.
+/// The second line bounds `AiryDisk2D`, the Sersic profiles and `Voigt1D` on every platform:
+/// they go through Baryon's `j1`, `gammaincinv` and `wofz` where `AstroPy` goes through
+/// SciPy's, both within a few units in the last place of the truth but not the same. A Sersic
+/// profile multiplies the error of `b_n` by `b_n (r / r_eff)**(1 / n)`, and `Voigt1D`'s
+/// derivative in `fwhm_G` loses digits to cancellation on both sides. The recorded values
+/// differ by up to 1.3e-14 of their scale and `Voigt1D`'s derivatives by up to 3e-13; the bound
+/// is 1e-12.
 fn tolerance() -> &'static str {
     if cfg!(target_os = "linux") {
-        "0\n1e-13\n"
+        "0\n1e-12\n"
     } else {
-        "1e-14\n1e-13\n"
+        "1e-14\n1e-12\n"
     }
 }
 

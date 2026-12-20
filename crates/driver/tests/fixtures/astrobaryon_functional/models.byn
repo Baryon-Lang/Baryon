@@ -5,15 +5,15 @@ are called with its parameters, a polynomial's coefficients after its settings; 
 must equal AstroPy's to within the bound in `tolerance.txt`, relative to the larger of the
 value and the case's largest value. Its first line bounds the models of arithmetic and the C
 library alone: 0, the last bit, where the C library is glibc, as AstroPy's was. Its second
-bounds `AiryDisk2D` and the Sersic profiles, which go through Baryon's own `j1` and
-`gammaincinv` where AstroPy goes through SciPy's. A model AstroPy gives no `fit_deriv` must
+bounds `AiryDisk2D`, the Sersic profiles and `Voigt1D`, which go through Baryon's own `j1`,
+`gammaincinv` and `wofz` where AstroPy goes through SciPy's. A model AstroPy gives no `fit_deriv` must
 give None. Prints `done`, or each value that differs."""
 
 from astrobaryon.modeling.models import (
     AiryDisk2D, Box1D, Box2D, BrokenPowerLaw1D, Chebyshev1D, Chebyshev2D, Const1D,
     ExponentialCutoffPowerLaw1D, Fittable1DModel, Fittable2DModel, Legendre1D, Legendre2D,
     Linear1D, LogParabola1D, Lorentz1D, Moffat1D, Planar2D, Polynomial1D, Polynomial2D,
-    PowerLaw1D, Sersic1D, Sersic2D, Trapezoid1D,
+    PowerLaw1D, Sersic1D, Sersic2D, Trapezoid1D, Voigt1D,
 )
 
 
@@ -223,6 +223,9 @@ def _checked(case: Case, kind: str, p: Array[f64, 1]) -> int:
         return _checked_polynomial(case, kind, p)
     if kind == "Polynomial2D" or kind == "Chebyshev2D" or kind == "Legendre2D":
         return _checked_polynomial_2d(case, kind, p)
+    if kind == "Voigt1D":
+        voigt = Voigt1D(p[0], p[1], p[2], p[3])
+        return _calls(case, voigt(x), voigt(g), voigt(x[0])) + _fitted(case, voigt, p)
     if kind == "Sersic1D":
         sersic = Sersic1D(p[0], p[1], p[2])
         return _calls(case, sersic(x), sersic(g), sersic(x[0])) + _fitted(case, sersic, p)
@@ -275,6 +278,7 @@ def main() -> Raises[None, OSError | ValueError]:
         for k in range(values.shape[0]):
             scale = max(scale, abs(values[k]))
         special = head[0] == "AiryDisk2D" or head[0] == "Sersic1D" or head[0] == "Sersic2D"
+        special = special or head[0] == "Voigt1D"
         bound = float(bounds[1]) if special else float(bounds[0])
         x = _floats(lines[5 * number + 1])
         case = Case(number, x, y, values, derivatives, bound, scale)
