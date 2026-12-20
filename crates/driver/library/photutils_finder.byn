@@ -1,0 +1,114 @@
+"""`SourceFinder` of `photutils.segmentation` (roadmap 4.7.9): Photutils 3.1.1's detection and
+deblending in one call, from `segmentation/finder.py`.
+
+Internal to the standard library: `photutils.segmentation` re-exports the public names.
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from photutils_deblend import deblend_sources
+from photutils_detect_sources import detect_sources
+from photutils_segmimage import SegmentationImage
+
+
+def _check(
+    n_levels: int, contrast: f64, contrast_method: str | None, mode: str, connectivity: int,
+) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` for each deblending setting it refuses."""
+    if n_levels < 1:
+        raise ValueError(f"n_levels must be a positive integer, got {n_levels}")
+    if contrast < 0.0 or contrast > 1.0:
+        raise ValueError("contrast must be >= 0 and <= 1")
+    if contrast_method is not None:
+        if contrast_method != "basin" and contrast_method != "saddle":
+            raise ValueError("contrast_method must be None, 'basin', or 'saddle'")
+    if mode != "exponential" and mode != "linear" and mode != "sinh":
+        raise ValueError("mode must be 'exponential', 'linear', or 'sinh'")
+    if connectivity != 4 and connectivity != 8:
+        raise ValueError(f"Invalid connectivity={connectivity}. Options are 4 or 8")
+
+
+class SourceFinder(Struct):
+    """Sources found and split in one call, as Photutils' `SourceFinder`: `detect_sources`
+    with `n_pixels[0]` pixels, then, with `deblend`, `deblend_sources` with `n_pixels[1]` and
+    the deblending settings.
+
+    ```
+    finder = SourceFinder(5)
+    segm = finder(image, threshold)
+    ```
+    """
+
+    n_pixels: tuple[int, int]  # the fewest pixels a source has, and a deblended part
+    connectivity: int  # 4 or 8: the neighbours that join pixels
+    n_levels: int  # how many thresholds cut each source
+    contrast: f64  # the least fraction of the flux a deblended part keeps
+    contrast_method: str | None  # "basin", "saddle", or None for "basin"
+    mode: str  # "exponential", "linear" or "sinh"
+    deblend: bool  # whether to split blended sources
+    relabel: bool  # whether to number the labels 1, 2, 3 and on after deblending
+
+    def __init__(
+        self, n_pixels: tuple[int, int], *, connectivity: int = 8, deblend: bool = True,
+        n_levels: int = 32, contrast: f64 = 0.001, contrast_method: str | None = None,
+        mode: str = "exponential", relabel: bool = True,
+    ) -> Raises[None, ValueError]:
+        """A finder whose sources have at least `n_pixels[0]` pixels and whose deblended parts
+        at least `n_pixels[1]`. Raises Photutils' `ValueError` for `n_levels` below 1, a
+        `contrast` outside 0 to 1, an unknown `contrast_method` or `mode`, and a connectivity
+        other than 4 or 8."""
+        _check(n_levels, contrast, contrast_method, mode, connectivity)
+        self.n_pixels = n_pixels
+        self.connectivity = connectivity
+        self.deblend = deblend
+        self.n_levels = n_levels
+        self.contrast = contrast
+        self.contrast_method = None
+        if contrast_method is not None:
+            self.contrast_method = contrast_method.copy()
+        self.mode = mode.copy()
+        self.relabel = relabel
+
+    def __init__(
+        self, n_pixels: int, *, connectivity: int = 8, deblend: bool = True, n_levels: int = 32,
+        contrast: f64 = 0.001, contrast_method: str | None = None, mode: str = "exponential",
+        relabel: bool = True,
+    ) -> Raises[None, ValueError]:
+        """A finder whose sources and deblended parts have at least `n_pixels` pixels."""
+        _check(n_levels, contrast, contrast_method, mode, connectivity)
+        self.n_pixels = (n_pixels, n_pixels)
+        self.connectivity = connectivity
+        self.deblend = deblend
+        self.n_levels = n_levels
+        self.contrast = contrast
+        self.contrast_method = None
+        if contrast_method is not None:
+            self.contrast_method = contrast_method.copy()
+        self.mode = mode.copy()
+        self.relabel = relabel
+
+    def __call__(
+        self, data: Array[f64, 2], threshold: Array[f64, 2], mask: Array[bool, 2] | None = None,
+    ) -> Raises[SegmentationImage | None, ValueError]:
+        """The sources of `data` above the `threshold` image, split where they blend; None
+        when there are none. Raises the `ValueError`s of `detect_sources` and
+        `deblend_sources`."""
+        found = detect_sources(
+            data, threshold, self.n_pixels[0], connectivity=self.connectivity, mask=mask,
+        )
+        if found is None or not self.deblend:
+            return found
+        segm = found
+        return deblend_sources(
+            data, segm, self.n_pixels[1], n_levels=self.n_levels, contrast=self.contrast,
+            contrast_method=self.contrast_method, mode=self.mode,
+            connectivity=self.connectivity, relabel=self.relabel,
+        )
+
+    def __call__(
+        self, data: Array[f64, 2], threshold: f64, mask: Array[bool, 2] | None = None,
+    ) -> Raises[SegmentationImage | None, ValueError]:
+        """The sources of `data` above one `threshold` for every pixel, split where they
+        blend."""
+        level = Array.zeros((data.shape[0], data.shape[1])) + threshold
+        return self(data, level, mask)

@@ -88,7 +88,7 @@ def frames_at_times(
     return frames
 
 
-def step(h: HeldMany, i: int, kind: int, frame: DatedFrame) -> Held:
+def step(h: HeldMany, i: int, kind: int, frame: DatedFrame) -> Held[f64]:
     """Row `i` of `h` moved by `kind`, `FROM_ICRS` or `TO_ICRS`, with `frame`, as
     `coordinates_dated_many` moves it."""
     if kind == FROM_ICRS:
@@ -121,21 +121,26 @@ def _moved_at_times(
     out_lon = Array.zeros(n)
     out_lat = Array.zeros(n)
     out_distance = Array.zeros(n)
-    out_vector = Array.zeros((n, 3))
+    out_x = Array.zeros(n)
+    out_y = Array.zeros(n)
+    out_z = Array.zeros(n)
     for i in prange(n):
         moved = step(h, i, kind, frames[int(groups.group[i])])
         out_lon[i] = moved.lon
         out_lat[i] = moved.lat
         out_distance[i] = moved.distance
-        for axis in range(3):
-            out_vector[i, axis] = moved.vector[axis]
+        out_x[i] = moved.x
+        out_y[i] = moved.y
+        out_z[i] = moved.z
     is_vector = False
     unit_code = h.unit_code
     if n > 0:
         first = step(h, 0, kind, frames[int(groups.group[0])])
         is_vector = first.is_vector
         unit_code = first.unit_code
-    return HeldMany(out_lon, out_lat, unit_code, out_distance, h.in_au, is_vector, out_vector)
+    return Held(
+        out_lon, out_lat, unit_code, out_distance, h.in_au, is_vector, out_x, out_y, out_z,
+    )
 
 
 def from_icrs_at_times(

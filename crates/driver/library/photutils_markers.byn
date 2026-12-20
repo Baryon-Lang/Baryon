@@ -1,0 +1,355 @@
+"""The deblending markers of `photutils.segmentation`'s `deblend_sources` (roadmap 4.7.9):
+Photutils 3.1.1's `_markers_core`, from `segmentation/_deblend_markers.pyx`.
+
+One source is cut into levels: each pixel's level is how many of the multi-thresholds lie
+below its value. Adding the pixels from the highest level down, with a union-find over their
+neighbours, builds the tree of the source's connected parts at every threshold: a part at one
+level is the parent of the parts above it that it joins. A part is kept when it has at least
+`n_pixels` pixels.
+
+The markers are the parts where the source splits. With the basin method, the walk starts at
+the lowest level with two kept parts and follows each kept part up while it has one kept child;
+a part that ends without splitting is a marker, and one that splits sends the walk on to its
+children. With the saddle method, a part passes when, besides being kept, its flux above its
+threshold is more than `contrast` of the source's; every part that passes beside another under
+one parent, and has no split above it, is a marker.
+
+Each marker is filled with its part's pixels, and the markers are numbered in the order of
+their first pixel in row order.
+
+Internal to the standard library: `photutils.segmentation` re-exports the public names.
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+class _Tree(Struct):
+    """The parts of a source at every level, as Photutils' `_Nodes`, one entry per part: its
+    level, one of its pixels, its first child and next sibling (-1 for none), its pixel count,
+    its flux for the saddle method, and whether it is kept."""
+
+    level: list[int]  # the threshold below the part, as an index
+    pixel: list[int]  # a pixel of the part, its union-find root when made
+    child: list[int]  # the part's most recently linked child, or -1
+    sibling: list[int]  # the next child of the same parent, or -1
+    area: list[int]  # how many pixels the part has
+    flux: list[f64]  # the sum of the part's values, for the saddle method
+    kept: list[bool]  # whether the part has at least `n_pixels` pixels
+
+
+def _find(parent: InOut[Array[int, 1]], start: int) -> int:
+    """The root of `start`'s set, halving the path to it."""
+    root = start
+    while parent[root] != root:
+        root = parent[root]
+    x = start
+    while parent[x] != root:
+        following = parent[x]
+        parent[x] = root
+        x = following
+    return root
+
+
+def _union(
+    parent: InOut[Array[int, 1]], size: InOut[Array[int, 1]], flux: InOut[Array[f64, 1]],
+    a: int, b: int,
+) -> None:
+    """Joins the sets of `a` and `b`, the smaller under the larger, `a`'s on a tie."""
+    root_a = _find(parent, a)
+    root_b = _find(parent, b)
+    if root_a == root_b:
+        return
+    if size[root_a] < size[root_b]:
+        swap = root_a
+        root_a = root_b
+        root_b = swap
+    parent[root_b] = root_a
+    size[root_a] += size[root_b]
+    flux[root_a] += flux[root_b]
+
+
+def _neighbours(p: int, rows: int, columns: int, eight: bool) -> list[int]:
+    """The neighbours of pixel `p` in Photutils' order: row above, then the same row, then the
+    row below, each left to right, without the corners unless `eight`."""
+    y = p // columns
+    x = p % columns
+    found: list[int] = []
+    for dy in range(-1, 2):
+        if y + dy < 0 or y + dy >= rows:
+            continue
+        for dx in range(-1, 2):
+            if x + dx < 0 or x + dx >= columns:
+                continue
+            if dy == 0 and dx == 0:
+                continue
+            if not eight and dy != 0 and dx != 0:
+                continue
+            found.append(p + dy * columns + dx)
+    return found
+
+
+def _order(levels: Array[int, 1], largest: int, active: int) -> Array[int, 1]:
+    """The pixels above level 0, the highest level first and in row order within a level: a
+    counting sort."""
+    counts: Array[int, 1] = Array.zeros(largest + 1, dtype=int)
+    for p in range(len(levels)):
+        if levels[p] > 0:
+            counts[levels[p]] += 1
+    fill: Array[int, 1] = Array.zeros(largest + 1, dtype=int)
+    i = 0
+    for v in range(largest, 0, -1):
+        fill[v] = i
+        i += counts[v]
+    order: Array[int, 1] = Array.zeros(active, dtype=int)
+    for p in range(len(levels)):
+        v = levels[p]
+        if v > 0:
+            order[fill[v]] = p
+            fill[v] += 1
+    return order
+
+
+def _add(
+    tree: InOut[_Tree], level: int, root: int, area: int, flux: f64, n_pixels: int,
+) -> bool:
+    """Adds a part with no children yet and says whether it is kept."""
+    kept = area >= n_pixels
+    tree.level.append(level)
+    tree.pixel.append(root)
+    tree.child.append(-1)
+    tree.sibling.append(-1)
+    tree.area.append(area)
+    tree.flux.append(flux)
+    tree.kept.append(kept)
+    return kept
+
+
+def _tree(
+    levels: Array[int, 1], values: Array[f64, 1], rows: int, columns: int, n_pixels: int,
+    eight: bool, order: Array[int, 1],
+) -> tuple[_Tree, list[int], list[int], list[int]]:
+    """The tree of a source's parts, and for each snapshot, one per level present from the
+    highest down, the first and one past the last of its parts and how many are kept."""
+    total = rows * columns
+    parent: Array[int, 1] = Array.zeros(total, dtype=int)
+    size: Array[int, 1] = Array.zeros(total, dtype=int)
+    flux: Array[f64, 1] = Array.zeros(total)
+    added: Array[bool, 1] = Array.zeros(total) != 0.0
+    stamp: Array[int, 1] = Array.zeros(total, dtype=int) - 1
+    node_of_root: Array[int, 1] = Array.zeros(total, dtype=int)
+    tree = _Tree(level=[], pixel=[], child=[], sibling=[], area=[], flux=[], kept=[])
+    starts: list[int] = []
+    stops: list[int] = []
+    kept_counts: list[int] = []
+    active = len(order)
+    i = 0
+    previous_start = 0
+    previous_stop = 0
+    snapshot = 0
+    while i < active:
+        v = levels[order[i]]
+        batch_start = i
+        while i < active and levels[order[i]] == v:
+            p = order[i]
+            parent[p] = p
+            size[p] = 1
+            flux[p] = values[p]
+            added[p] = True
+            for neighbour in _neighbours(p, rows, columns, eight):
+                if added[neighbour]:
+                    _union(parent, size, flux, p, neighbour)
+            i += 1
+        kept = 0
+        for node in range(previous_start, previous_stop):
+            root = _find(parent, tree.pixel[node])
+            if stamp[root] != snapshot:
+                stamp[root] = snapshot
+                node_of_root[root] = len(tree.level)
+                if _add(tree, v - 1, root, size[root], flux[root], n_pixels):
+                    kept += 1
+            above = node_of_root[root]
+            tree.sibling[node] = tree.child[above]
+            tree.child[above] = node
+        for j in range(batch_start, i):
+            root = _find(parent, order[j])
+            if stamp[root] != snapshot:
+                stamp[root] = snapshot
+                node_of_root[root] = len(tree.level)
+                if _add(tree, v - 1, root, size[root], flux[root], n_pixels):
+                    kept += 1
+        starts.append(previous_stop)
+        stops.append(len(tree.level))
+        kept_counts.append(kept)
+        previous_start = previous_stop
+        previous_stop = len(tree.level)
+        snapshot += 1
+    return tree, starts, stops, kept_counts
+
+
+def _basin_markers(
+    tree: _Tree, starts: list[int], stops: list[int], kept_counts: list[int],
+) -> list[int]:
+    """The basin method's marker parts: from the lowest snapshot with two kept parts, each
+    chain of single kept children followed up to where it ends or splits."""
+    base = -1
+    for s in range(len(starts) - 1, -1, -1):
+        if kept_counts[s] >= 2:
+            base = s
+            break
+    final: list[int] = []
+    if base < 0:
+        return final
+    stack: list[int] = []
+    for node in range(starts[base], stops[base]):
+        if tree.kept[node]:
+            stack.append(node)
+    while len(stack) > 0:
+        node = stack.pop()
+        chain = node
+        while True:
+            n_kept = 0
+            first = -1
+            child = tree.child[chain]
+            while child != -1:
+                if tree.kept[child]:
+                    n_kept += 1
+                    if n_kept == 1:
+                        first = child
+                    elif n_kept == 2:
+                        stack.append(first)
+                        stack.append(child)
+                    else:
+                        stack.append(child)
+                child = tree.sibling[child]
+            if n_kept >= 2:
+                break
+            if n_kept == 1:
+                chain = first
+                continue
+            final.append(node)
+            break
+    return final
+
+
+def _passes(tree: _Tree, node: int, threshold: f64, limit: f64) -> bool:
+    """Whether a part passes the saddle test: kept, and its flux above `threshold` more than
+    `limit`."""
+    prominence = tree.flux[node] - threshold * f64(tree.area[node])
+    return tree.kept[node] and prominence > limit
+
+
+def _saddle_markers(
+    tree: _Tree, starts: list[int], stops: list[int], thresholds: Array[f64, 1], limit: f64,
+) -> list[int]:
+    """The saddle method's marker parts: each part that passes beside another under one parent,
+    or among the lowest snapshot's parts, and has no split above it."""
+    n = len(tree.level)
+    passer: list[bool] = []
+    split: list[bool] = []
+    for node in range(n):
+        passer.append(False)
+        split.append(False)
+    last = len(starts) - 1
+    for node in range(starts[last], stops[last]):
+        passer[node] = _passes(tree, node, thresholds[0], limit)
+    for node in range(n):
+        child = tree.child[node]
+        while child != -1:
+            passer[child] = _passes(tree, child, thresholds[tree.level[node] + 1], limit)
+            child = tree.sibling[child]
+    final: list[int] = []
+    for node in range(n):
+        n_pass = 0
+        child = tree.child[node]
+        while child != -1:
+            if passer[child]:
+                n_pass += 1
+            child = tree.sibling[child]
+        splitting = n_pass >= 2
+        if splitting:
+            child = tree.child[node]
+            while child != -1:
+                if passer[child] and not split[child]:
+                    final.append(child)
+                child = tree.sibling[child]
+        split[node] = splitting
+        child = tree.child[node]
+        while child != -1:
+            if split[child]:
+                split[node] = True
+            child = tree.sibling[child]
+    n_pass = 0
+    for node in range(starts[last], stops[last]):
+        if passer[node]:
+            n_pass += 1
+    if n_pass >= 2:
+        for node in range(starts[last], stops[last]):
+            if passer[node] and not split[node]:
+                final.append(node)
+    return final
+
+
+def deblend_markers(
+    levels: Array[int, 1], values: Array[f64, 1], rows: int, columns: int, n_pixels: int,
+    eight: bool, saddle: bool, thresholds: Array[f64, 1], limit: f64,
+) -> tuple[Array[int, 1], int]:
+    """The markers of one source, row by row, numbered from 1 in the order of their first
+    pixel, and how many there are; no markers and 0 when there are fewer than two. `levels`
+    holds each pixel's level, 0 outside the source; `values` the source's data, read by the
+    saddle method with its `thresholds` and flux `limit`."""
+    total = rows * columns
+    markers: Array[int, 1] = Array.zeros(total, dtype=int)
+    largest = 0
+    active = 0
+    for p in range(total):
+        if levels[p] > 0:
+            active += 1
+            largest = max(largest, levels[p])
+    if active == 0:
+        return markers, 0
+    order = _order(levels, largest, active)
+    tree, starts, stops, kept_counts = _tree(
+        levels, values, rows, columns, n_pixels, eight, order,
+    )
+    final: list[int] = []
+    if saddle:
+        final = _saddle_markers(tree, starts, stops, thresholds, limit)
+    else:
+        final = _basin_markers(tree, starts, stops, kept_counts)
+    if len(final) < 2:
+        return markers, 0
+    first_pixels: list[int] = []
+    for m in range(len(final)):
+        node = final[m]
+        floor = tree.level[node] + 1
+        label = m + 1
+        p = tree.pixel[node]
+        markers[p] = label
+        flood: list[int] = [p]
+        smallest = p
+        while len(flood) > 0:
+            p = flood.pop()
+            smallest = min(smallest, p)
+            for neighbour in _neighbours(p, rows, columns, eight):
+                if markers[neighbour] == 0 and levels[neighbour] >= floor:
+                    markers[neighbour] = label
+                    flood.append(neighbour)
+        first_pixels.append(smallest)
+    ranks: list[int] = []
+    for m in range(len(final)):
+        ranks.append(m)
+    for m in range(1, len(final)):
+        j = m
+        while j > 0 and first_pixels[ranks[j - 1]] > first_pixels[ranks[j]]:
+            swap = ranks[j - 1]
+            ranks[j - 1] = ranks[j]
+            ranks[j] = swap
+            j -= 1
+    numbers: Array[int, 1] = Array.zeros(len(final) + 1, dtype=int)
+    for m in range(len(final)):
+        numbers[ranks[m] + 1] = m + 1
+    for i in range(active):
+        p = order[i]
+        if markers[p] != 0:
+            markers[p] = numbers[markers[p]]
+    return markers, len(final)
