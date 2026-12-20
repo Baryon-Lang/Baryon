@@ -29,8 +29,9 @@ const EQUIVALENCIES: [(&str, &str); 3] = [
 /// Every conversion through `spectral`, `parallax`, `temperature`, `temperature_energy`,
 /// `mass_energy`, `dimensionless_angles`, the three Doppler conventions from a rest frequency,
 /// wavelength and energy, `spectral_density` at a wavelength and a frequency, and
-/// `brightness_temperature` with and without a beam gives `AstroPy`'s value to the bit, and
-/// units no pair joins raise `AstroPy`'s message.
+/// `brightness_temperature` with and without a beam gives `AstroPy`'s value, to the bit where
+/// the maths library is glibc's and elsewhere within 1e-14 of it, and units no pair joins raise
+/// `AstroPy`'s message.
 #[test]
 fn equivalencies_match_astropy() {
     let program = include_str!("../fixtures/astrobaryon_equivalencies/equivalencies.byn");

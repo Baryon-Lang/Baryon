@@ -13,6 +13,11 @@ Both files were written with AstroPy 8.0.3:
 python3 record.py
 ```
 
+Every check asks for AstroPy's value to the last bit where the maths library is glibc's, as on
+the Linux x86_64 machine that recorded them. Elsewhere the test sets the program's `SAME_LIBM`
+to 0 and `check` allows `SLACK`, 1e-14 of the value, since the Doppler and brightness
+conversions go through `pow` and `sqrt`.
+
 The values come from a fixed seed, so the files come out the same each time. The program
 imports the library's three equivalency files as its own modules, since no program can import
 them until `astrobaryon.units` names them.
