@@ -7,8 +7,8 @@ any odd-sized array, and interpolates over NaN pixels as it goes. Every value is
 are glibc's, as NumPy's are on a processor without AVX-512; elsewhere they can differ in the
 last bit.
 
-`convolve_fft(data, kernel)` does the same by fast Fourier transforms, which is faster for a
-large kernel, and agrees with `AstroPy`'s to the rounding of the transforms.
+`convolve_fft(data, kernel)` does the same by fast Fourier transforms, whose cost does not grow
+with the kernel's size, and agrees with `AstroPy`'s to the rounding of the transforms.
 `interpolate_replace_nans` fills only the NaN pixels. The kernels are `AstroPy`'s, and add,
 subtract and scale as `AstroPy`'s do.
 
@@ -185,8 +185,8 @@ def convolve_fft(
     dealias: bool = False,
 ) -> Raises[Array[f64, 1], ValueError | IndexError]:
     """`array` convolved with `kernel` by fast Fourier transforms, as `AstroPy`'s
-    `convolve_fft`, which is faster than `convolve` once the kernel is more than a few tens of
-    weights, of any length, odd or even.
+    `convolve_fft`, whose cost grows with the padded length rather than with the kernel's, so
+    it suits a large kernel; the kernel may have any length, odd or even.
 
     Outside the data is `fill_value` (`boundary="fill"` or None), or the data repeat
     (`"wrap"`). The data are padded by the kernel's length (`psf_pad`, on with `"fill"`), then

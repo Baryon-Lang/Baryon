@@ -27,7 +27,7 @@ fn kernel_bounds() -> &'static str {
 }
 
 /// How far a value of `convolve_fft` may stray from `AstroPy`'s, relative to the largest value
-/// of its case: Baryon's transforms and NumPy's pocketfft round differently, and the recorded
+/// of its case: Baryon's transforms and `NumPy`'s pocketfft round differently, and the recorded
 /// values differ by up to 1.2e-15 of the largest.
 const TRANSFORM_BOUND: &str = "1e-14";
 
@@ -64,7 +64,7 @@ fn other_kernels_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
-/// `+`, `-` and `*` of kernels give `AstroPy`'s weights and flags in 80 cases, and NumPy's
+/// `+`, `-` and `*` of kernels give `AstroPy`'s weights and flags in 80 cases, and `NumPy`'s
 /// messages where `AstroPy` refuses a pair.
 #[test]
 fn kernel_arithmetic_matches_astropy() -> io::Result<()> {

@@ -12,6 +12,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- `astrobaryon.convolution` gains AstroPy's `convolve_fft`, with its boundaries, NaN
+  treatment, normalization, padding, `crop` and `min_wt`, within about 1e-15 of AstroPy's largest
+  value since the transforms are Baryon's own; `interpolate_replace_nans`; the `Ring2DKernel`,
+  `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel`,
+  `RickerWavelet2DKernel`, `AiryDisk2DKernel` and `Moffat2DKernel` kernels, AstroPy's to the
+  last bit but for the Airy kernel; and `+`, `-` and `*` of kernels
+  ([Convolution](docs/reference/astrobaryon-convolution.md), roadmap 4.2.9.4).
 - `@default_types(f64)` on a generic class names the type argument each type parameter takes
   where nothing else says, so a bare `SkyCoord` in an annotation is `SkyCoord[f64]` and
   `SkyCoord.from_name("M31")` needs no type argument, as the chief designer chose (card 182)
