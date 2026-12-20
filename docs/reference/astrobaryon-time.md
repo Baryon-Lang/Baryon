@@ -1,9 +1,9 @@
 # Times and intervals: `astrobaryon.time`
 
 `astrobaryon.time` is AstroPy's `Time` and `TimeDelta` for one time at a time, with AstroPy's
-names, scales, formats and error messages, and AstroPy's results to the last bit (roadmap
-4.2.2.2). [What builds today](status.md#fundamental-astronomy) lists what is in and what is
-not.
+names, scales, formats and error messages, and AstroPy's results to the last bit (roadmaps
+4.2.2.2 and 4.2.2.3). [What builds today](status.md#fundamental-astronomy) lists what is in
+and what is not.
 
 ```python
 from astrobaryon.time import Time, TimeDelta
@@ -37,27 +37,49 @@ other fields are the module's own.
 
 | Call | Reads |
 | --- | --- |
-| `Time("2025-01-15 08:00:00.5")` | ISO text. Text holding a `T`, `"2025-01-15T08:00:00.5"`, is read as ISOT |
-| `Time(text, format="iso")`, `format="isot"` | The form named |
-| `Time(2460690.5, format="jd")` | A Julian date |
-| `Time(60690.0, format="mjd")` | A modified Julian date |
-| `Time(2460690.0, 0.25, format="jd")` | Two numbers whose sum is the date, AstroPy's `val` and `val2`, which keep a precision one `f64` cannot |
+| `Time("2025-01-15 08:00:00.5")` | Text with no format named: the first of ISO, ISOT (`"2025-01-15T08:00:00.5"`), day-of-year, FITS, Besselian and Julian year text that reads it, as AstroPy guesses |
+| `Time(text, format="iso")` | Text in the format named, from the text formats below |
+| `Time(2460690.5, format="jd")` | A number in the format named, from the number formats below |
+| `Time(2460690.0, 0.25, format="jd")` | Two numbers whose sum is the value, AstroPy's `val` and `val2`, which keep a precision one `f64` cannot |
 
-Every form takes `scale=`, one of `"utc"` (the default), `"ut1"`, `"tai"`, `"tt"`, `"tdb"`,
-`"tcg"` and `"tcb"`, and `precision=`, the digits of seconds that `iso` and `isot` print, 0 to 9
-(default 3). Text is read by AstroPy's rules: a time of day may be left out, seconds may carry a
-fraction, and in UTC a leap second, `23:59:60`, is accepted on the days that had one.
+| Format | Number or text | Own scale | Example |
+| --- | --- | --- | --- |
+| `jd`, `mjd` | Number | UTC | `2460690.5`, `60690.0` |
+| `unix` | Number | UTC | `1736928000.0`: seconds from 1970-01-01 00:00:00 UTC, 86,400 to every day, so leap seconds are left out |
+| `unix_tai` | Number | TAI | `1736928037.0`: seconds from 1970-01-01 00:00:00 TAI, leap seconds counted |
+| `gps` | Number | TAI | `1420963218.0`: seconds from 1980-01-06 00:00:19 TAI, which was midnight UTC |
+| `cxcsec` | Number | TT | `853315269.184`: Chandra X-ray Center seconds from 1998-01-01 00:00:00 TT |
+| `decimalyear` | Number | UTC | `2025.0392694063928`: the year and the fraction of it elapsed, of 365 or 366 days |
+| `jyear`, `byear` | Number | TT | `2025.0399269906457`, `2025.0417393328569`: Julian and Besselian epoch years |
+| `iso`, `isot` | Text | UTC | `"2025-01-15 08:00:00.000"`, `"2025-01-15T08:00:00.000"` |
+| `yday` | Text | UTC | `"2025:015:08:00:00.000"`: the year, the day of the year and the time of day |
+| `fits` | Text | UTC | `"2025-01-15T08:00:00.000"`, or with a signed five-digit year, `"+12025-01-15"` |
+| `jyear_str`, `byear_str` | Text | TT | `"J2025.040"`, `"B2025.042"`, the letter in either case |
+| `datetime` | Text, named only | UTC | `"2025-01-15 08:00:00.500000"`: what Python's `str` writes for a `datetime` |
 
-The constructor raises `ValueError` with AstroPy's message for text in neither form, a date
-that does not exist, a Julian or modified Julian date that is NaN or infinite, an unknown scale
-or format and a precision outside 0 to 9.
+Every form takes `scale=`, one of `"utc"`, `"ut1"`, `"tai"`, `"tt"`, `"tdb"`, `"tcg"` and `"tcb"`;
+without it the time is in its format's own scale, from the table. A count of seconds measures from
+its epoch in the epoch's scale, so `Time(0.0, format="unix", scale="tt")` is 1970-01-01 00:00:00 UTC
+told in TT, whose `iso` is `"1970-01-01 00:00:40.184"`. `precision=` sets the digits of seconds that
+the text formats write, 0 to 9 (default 3). Text is read by AstroPy's rules: a time of day may be
+left out, seconds may carry a fraction, and in UTC a leap second, `23:59:60`, is accepted on the
+days that had one. FITS text that names its scale, as older files do, `"2000-01-01T00:00:00(TT)"`,
+is read in that scale, which must agree with any `scale=`.
+
+The constructor raises `ValueError` with AstroPy's message for text no format reads, a date
+that does not exist, a number that is NaN or infinite, an unknown scale or format and a
+precision outside 0 to 9.
 
 ## Reading a time
 
 | Member | Gives |
 | --- | --- |
 | `t.jd`, `t.mjd` | The date as one `f64`, as AstroPy's `t.jd` and `t.mjd` |
-| `t.iso`, `t.isot` | The date as text, `"2025-01-15 08:00:00.500"` and `"2025-01-15T08:00:00.500"`, with `precision` digits of seconds |
+| `t.iso`, `t.isot`, `t.yday`, `t.fits` | The date as text, `"2025-01-15 08:00:00.500"`, `"2025-01-15T08:00:00.500"`, `"2025:015:08:00:00.500"` and `"2025-01-15T08:00:00.500"`, with `precision` digits of seconds |
+| `t.unix`, `t.unix_tai`, `t.gps`, `t.cxcsec` | Seconds from each format's epoch, the time changed to the epoch's scale first |
+| `t.decimalyear`, `t.jyear`, `t.byear` | The decimal, Julian and Besselian year |
+| `t.jyear_str`, `t.byear_str` | The Julian and Besselian year as text, `"J2025.040"`, with `precision` digits |
+| `t.datetime`, `t.to_datetime(leap_second_strict="raise")` | The text Python's `str` writes for AstroPy's `datetime`, `"2025-01-15 08:00:00.500000"`, the microseconds left off when zero; in a leap second the property panics and the method raises `ValueError`, or moves to the next second for `"warn"` and `"silent"` |
 | `t.scale`, `t.format` | Their names, `"utc"` and `"iso"` |
 | `t.utc`, `t.ut1`, `t.tai`, `t.tt`, `t.tdb`, `t.tcg`, `t.tcb` | The same instant in another scale |
 | `t.to_scale("ut1", table)` | The same, in the scale named, with UT1 − UTC from an Earth orientation table the program read; raises `IERSRangeError` past the table's end |
@@ -143,7 +165,9 @@ times in parallel, one `prange` across the cores.
 | `from astropy.time import Time, TimeDelta` | `from astrobaryon.time import Time, TimeDelta` |
 | `Time("2025-01-15 08:00:00")` | The same |
 | `Time(2460690.5, format="jd", scale="tt")` | The same |
-| `t.tt`, `t.jd`, `t.iso`, `t.mjd` | The same |
+| `t.tt`, `t.jd`, `t.iso`, `t.mjd`, `t.unix`, `t.yday`, `t.jyear` and the other formats | The same |
+| `Time(1736928000, format="unix")` | The same, with `1736928000.0`: the value is an `f64` |
+| `t.datetime`, `Time(datetime_object)` | Text: `t.datetime` is `str(t.datetime)`, and `Time(text, format="datetime")` reads it, as the list below says |
 | `(t2 - t1).sec`, `TimeDelta(30, format="sec")` | The same, with `30.0`: the value is an `f64` |
 | `Time(["2025-01-01", "2025-01-02"])` | Not yet: one `Time` per date ([Many times at once](#many-times-at-once)) |
 | `t.ut1`, `Time(..., scale="ut1")` | The same, from the default table at each use ([UT1](#ut1)) |
@@ -162,21 +186,34 @@ These also differ from AstroPy, each on purpose:
   comparison cannot raise yet. `t.to_scale` raises instead.
 - **The adding of intervals whose scales cannot meet raises `ValueError`**, with AstroPy's
   message, where AstroPy raises `TypeError`, which Baryon does not have yet.
-- **The supported formats are `iso`, `isot`, `jd` and `mjd`** for a `Time`, and `jd` and `sec`
-  for a `TimeDelta`. An unknown format's message lists only these.
+- **The supported formats are the sixteen in the table** for a `Time`, and `jd` and `sec` for a
+  `TimeDelta`. An unknown format's message lists only these; AstroPy's also lists `galexsec`,
+  `plot_date`, `stardate`, `ymdhms`, `datetime64` and `astropy_time`, which are not built.
+- **`datetime` is text.** Baryon has no `datetime` type, so `t.datetime` gives the text
+  `str(t.datetime)` gives in Python, and `Time(text, format="datetime")` reads that text, or
+  `datetime.isoformat()`'s, with a time of day left out or cut after the hour or minute; time
+  zones are not read. `"warn"` moves a leap second on without printing a warning.
+- **A number format reads a number only.** AstroPy also reads `Time("1736928000",
+  format="unix")` from text, through `Decimal`; here that raises `ValueError`.
 - **A number needs its format named.** `Time(2460690.5)` raises `ValueError`, "A number needs
-  its format named: format="jd" or format="mjd"", where AstroPy tries its formats in turn.
-- **`t.value` is not built**, since its type would depend on the format; read `t.jd`, `t.mjd`,
-  `t.iso` or `t.isot`.
+  its format named, such as format="jd" or "unix"", where AstroPy tries its formats in turn.
+- **FITS text naming the local scale**, `(LOCAL)`, raises `ValueError`: Baryon has no local
+  scale.
+- **Day-of-year text of a year outside 1 to 9999 is `"?"`**, as `iso` gives for a date ERFA
+  cannot write; AstroPy raises there.
+- **`t.value` is not built**, since its type would depend on the format; read the format's own
+  member, `t.jd`, `t.unix`, `t.yday` and the rest.
 - **A time remembers no earlier change of scale.** AstroPy keeps TDB − TT from a change and
   reuses it when the time changes again; Baryon works it out each time, as a fresh AstroPy
   `Time` does.
 
 ## Accuracy
 
-Every result above is checked against AstroPy 8.0.2 by
-`crates/driver/tests/build/astrobaryon_time.rs`: about 1,400 checks of every constructor,
-member, scale pair, operator and error message on random inputs, each to the last bit. TDB goes
+Every result above is checked against AstroPy by `crates/driver/tests/build/astrobaryon_time.rs`
+to the last bit: about 1,400 checks against AstroPy 8.0.2 of every constructor, member, scale
+pair, operator and error message on random inputs, and about 4,400 against AstroPy 8.0.3 of
+the formats of roadmap 4.2.2.3, at random dates from 1800 to 2200 and at leap seconds, UTC
+before 1972, the turn of a year and five-digit FITS years. TDB goes
 through `sin` and `cos`, so on macOS, whose maths library rounds a few results differently from
 glibc's, TDB and TCB may differ from AstroPy on Linux in the last bit or two ([ERFA's
 Accuracy](erfa.md#accuracy)).

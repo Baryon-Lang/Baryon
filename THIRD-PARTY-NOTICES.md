@@ -298,7 +298,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 | File | Holds |
 | --- | --- |
-| [`crates/driver/library/astrobaryon.time.byn`](crates/driver/library/astrobaryon.time.byn) | The `Time` and `TimeDelta` classes of `astropy/time/core.py`: their constructors, scale attributes, arithmetic and comparisons |
+| [`crates/driver/library/astrobaryon.time.byn`](crates/driver/library/astrobaryon.time.byn) | The `Time` class of `astropy/time/core.py`: its constructors, format and scale attributes, arithmetic and comparisons |
+| [`crates/driver/library/astrobaryon_time_delta.byn`](crates/driver/library/astrobaryon_time_delta.byn) | The `TimeDelta` class of `astropy/time/core.py`: its constructors, attributes, arithmetic and comparisons |
+| [`crates/driver/library/astrobaryon_time_choices.byn`](crates/driver/library/astrobaryon_time_choices.byn) | The guessing of a format and the default scale of each format, from `Time._get_time_fmt` in `astropy/time/core.py` and `_default_scale` in `formats.py` |
+| [`crates/driver/library/astrobaryon_time_counts.byn`](crates/driver/library/astrobaryon_time_counts.byn) | The `unix`, `unix_tai`, `gps`, `cxcsec`, `decimalyear`, `jyear`, `byear`, `jyear_str` and `byear_str` formats of `astropy/time/formats.py` |
+| [`crates/driver/library/astrobaryon_time_texts.byn`](crates/driver/library/astrobaryon_time_texts.byn) | The `yday`, `fits` and `datetime` formats of `astropy/time/formats.py`, with the day-of-year fast parser of `astropy/time/src/parse_times.c` |
 | [`crates/driver/library/astrobaryon_time_rules.byn`](crates/driver/library/astrobaryon_time_rules.byn) | The scale and format names of `astropy/time/core.py` and `formats.py`, with AstroPy's error messages |
 | [`crates/driver/library/astrobaryon_time_arithmetic.byn`](crates/driver/library/astrobaryon_time_arithmetic.byn) | `two_sum`, `two_product` and `day_frac` of `astropy/time/utils.py` |
 | [`crates/driver/library/astrobaryon_time_deltas.byn`](crates/driver/library/astrobaryon_time_deltas.byn) | The `TimeDelta` formats, the scale offsets and `Time.__add__` and `__sub__` of `astropy/time/core.py` and `formats.py` |
@@ -308,6 +312,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/astrobaryon_time/`](crates/driver/tests/fixtures/astrobaryon_time/) | The programs that check `Time`, `TimeDelta` and the engine against AstroPy, with its values |
 | [`crates/driver/library/astrobaryon.units.byn`](crates/driver/library/astrobaryon.units.byn) | Every unit `astropy.units` names, with AstroPy's names, aliases and decomposed scales, generated from AstroPy |
 | [`crates/driver/tests/fixtures/astrobaryon_units/`](crates/driver/tests/fixtures/astrobaryon_units/) | The script that generates the table, and the program that checks it against AstroPy, with its output |
+| [`crates/driver/library/astrobaryon_units_equivalencies.byn`](crates/driver/library/astrobaryon_units_equivalencies.byn) | The pair matching of `UnitBase._apply_equivalencies` in `astropy/units/core.py`, and the pair functions of `astropy/units/equivalencies.py` |
+| [`crates/driver/library/astrobaryon_units_equivalency_kinds.byn`](crates/driver/library/astrobaryon_units_equivalency_kinds.byn) | The equivalency functions of `astropy/units/equivalencies.py`: their pairs, units and constants |
+| [`crates/driver/library/astrobaryon_units_physical.byn`](crates/driver/library/astrobaryon_units_physical.byn) | AstroPy's physical types by irreducible units, from `astropy/units/physical.py`, generated |
+| [`crates/driver/tests/fixtures/astrobaryon_equivalencies/`](crates/driver/tests/fixtures/astrobaryon_equivalencies/) | The script that writes the physical-type table and the program that checks the equivalencies against AstroPy, with AstroPy's results |
 | [`crates/driver/library/astrobaryon.constants.byn`](crates/driver/library/astrobaryon.constants.byn) | Every constant `astropy.constants` gives by default, with AstroPy's names, values, units and sources, generated from AstroPy |
 | [`crates/driver/tests/fixtures/astrobaryon_constants/`](crates/driver/tests/fixtures/astrobaryon_constants/) | The script that generates the constants, and the program that checks them against AstroPy, with its output |
 | [`crates/driver/library/astrobaryon_stats_bounds.byn`](crates/driver/library/astrobaryon_stats_bounds.byn) | The clipping bounds of `astropy/stats/sigma_clipping.py`, with `compute_bounds.c` and `wirth_select.c` of `astropy/stats/src/` translated |

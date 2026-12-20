@@ -1,0 +1,279 @@
+"""AstroPy's unit equivalencies, for `astrobaryon.units` (roadmap 4.2.3.4): pairs of units of
+different kinds that convert into each other through a formula, such as a wavelength and the
+frequency of the same light, `c / λ`.
+
+An `Equivalencies` value holds the pairs one or more of AstroPy's equivalency functions give,
+in AstroPy's order, and `converted` applies the first pair that joins two units as AstroPy's
+`UnitBase._apply_equivalencies` does: the value is divided by the scale from the pair's unit
+to the value's, the pair's function is applied, and the result is multiplied by the scale from
+the pair's other unit to the target. Each scale is AstroPy's, one decomposed scale divided by
+the other, so the result has AstroPy's bits.
+
+A unit is given here by its scale in AstroPy's irreducible units and by those units and their
+powers as text, `"kg:1 m:2 s:-2"` for a joule: each irreducible unit's name, a colon and its
+power, a whole number or a fraction such as `1/2`, sorted by name and separated by spaces.
+
+The compiler reads this file for `<std>/astrobaryon.units.byn`; a program cannot import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan, pi
+from astrobaryon_units_physical import physical_type
+
+# The speed of light in m / s and Planck's constant in J s, AstroPy's CODATA 2018 values.
+C: Final = 299792458.0
+H: Final = 6.62607015e-34
+# Boltzmann's constant in J / K and the elementary charge in C.
+K_B: Final = 1.380649e-23
+E_CHARGE: Final = 1.602176634e-19
+# The speed of light in km / s, AstroPy's `ckms`.
+CKMS: Final = 299792.458
+# The speed of light in Å / s and Planck's constant in erg s, as AstroPy computes them for
+# `spectral_density`.
+C_AA_S: Final = 2.9979245799999995e18
+H_CGS: Final = 6.62607015e-27
+
+# The scales of an arcsecond, a parsec, an electronvolt, an ångström and a jansky in their
+# irreducible units, as AstroPy decomposes them.
+ARCSEC: Final = 4.84813681109536e-06
+PARSEC: Final = 3.085677581491367e16
+ELECTRONVOLT: Final = 1.602176634e-19
+ANGSTROM: Final = 1.0000000000000002e-10
+JANSKY: Final = 1e-26
+
+
+class UnitConversionError(Exception):
+    """Two units that neither scale into each other nor join through a pair of the
+    equivalencies given, AstroPy's `UnitConversionError`."""
+
+    message: str
+
+
+class Pair(Struct):
+    """One pair of an equivalency: a unit, another unit, and the functions from the first to the
+    second and back, numbered as `_applied` numbers them, with the numbers they use."""
+
+    from_scale: f64  # the first unit's scale in irreducible units
+    from_units: str  # the first unit's irreducible units, as this module writes them
+    to_scale: f64  # the second unit's scale, 1.0 for `dimensionless_angles`
+    to_units: str  # the second unit's irreducible units, `"-"` for `dimensionless_angles`
+    forward: int  # the function from the first unit to the second
+    backward: int  # the function back
+    a: f64  # the first number the functions use, such as a rest frequency
+    b: f64  # the second
+    c: f64  # the third
+
+
+def _copied(pair: Pair) -> Pair:
+    """A copy of `pair`."""
+    return Pair(
+        pair.from_scale, pair.from_units.copy(), pair.to_scale, pair.to_units.copy(),
+        pair.forward, pair.backward, pair.a, pair.b, pair.c,
+    )
+
+
+class Equivalencies(Struct):
+    """The pairs of one or more of AstroPy's equivalencies, `u.spectral()` or
+    `u.spectral() + u.parallax()`, tried in order by `q.to(unit, equivalencies=...)`."""
+
+    pairs: list[Pair]  # every pair, in AstroPy's order
+    names: list[str]  # the name of each equivalency, as AstroPy's `Equivalency.name`
+
+    def __add__(self, other: Equivalencies) -> Equivalencies:
+        """The pairs of both, this one's first, as AstroPy's `Equivalency.__add__`."""
+        pairs: list[Pair] = []
+        for pair in self.pairs:
+            pairs.append(_copied(pair))
+        for pair in other.pairs:
+            pairs.append(_copied(pair))
+        names: list[str] = []
+        for name in self.names:
+            names.append(name.copy())
+        for name in other.names:
+            names.append(name.copy())
+        return Equivalencies(pairs, names)
+
+
+def _applied(code: int, x: f64, pair: Pair) -> f64:
+    """The function numbered `code` applied to `x`, with the numbers `pair` holds: each is the
+    lambda of AstroPy's equivalency, its operations in AstroPy's order."""
+    hc = H * C
+    two_pi = 2.0 * pi
+    if code == 0:
+        return x
+    if code == 1:
+        return C / x
+    if code == 2:
+        return hc / x
+    if code == 3:
+        return H * x
+    if code == 4:
+        return x / H
+    if code == 5:
+        return 1.0 / x
+    if code == 6:
+        return x / C
+    if code == 7:
+        return C * x
+    if code == 8:
+        return x / hc
+    if code == 9:
+        return hc * x
+    if code == 10:
+        return x * two_pi
+    if code == 11:
+        return x / two_pi
+    if code == 12:
+        return two_pi / x
+    if code == 13:
+        return two_pi * x / C
+    if code == 14:
+        return C * x / two_pi
+    if code == 15:
+        return x * two_pi / hc
+    if code == 16:
+        return hc * x / two_pi
+    if code == 17:
+        d = 1.0 / x
+        return d if not d < 0.0 else nan
+    if code == 18:
+        return x - 273.15
+    if code == 19:
+        return x + 273.15
+    if code == 20:
+        return x / (E_CHARGE / K_B)
+    if code == 21:
+        return x * (E_CHARGE / K_B)
+    if code == 22:
+        return x * C**2
+    if code == 23:
+        return x / C**2
+    return _applied_more(code, x, pair)
+
+
+def _applied_more(code: int, x: f64, pair: Pair) -> f64:
+    """`_applied` for the functions that use the pair's numbers: the Doppler conventions, with
+    the rest value in the pair's unit in `a`, spectral density, with the wavelength in Å or
+    the frequency in Hz in `a`, and brightness temperature, with the beam in `a` and the
+    factors to janskys and to kelvins in `b` and `c`."""
+    if code == 30:
+        return (1.0 - x / pair.a) * CKMS
+    if code == 31:
+        return pair.a * (1.0 - x / CKMS)
+    if code == 32:
+        return (1.0 - pair.a / x) * CKMS
+    if code == 33:
+        return pair.a / (1.0 - x / CKMS)
+    if code == 34:
+        return (pair.a / x - 1.0) * CKMS
+    if code == 35:
+        return pair.a / (1.0 + x / CKMS)
+    if code == 36:
+        return (x / pair.a - 1.0) * CKMS
+    if code == 37:
+        return pair.a * (1.0 + x / CKMS)
+    if code == 38:
+        rest2 = pair.a**2
+        return (rest2 - x**2) / (rest2 + x**2) * CKMS
+    if code == 39:
+        voverc = x / CKMS
+        return pair.a * ((1.0 - voverc) / (1.0 + voverc)) ** 0.5
+    if code == 40:
+        rest2 = pair.a**2
+        return (x**2 - rest2) / (rest2 + x**2) * CKMS
+    if code == 41:
+        voverc = x / CKMS
+        return pair.a * ((1.0 + voverc) / (1.0 - voverc)) ** 0.5
+    return _applied_density(code, x, pair)
+
+
+def _applied_density(code: int, x: f64, pair: Pair) -> f64:
+    """`_applied` for spectral density and brightness temperature."""
+    hc = C_AA_S * H_CGS
+    w = pair.a
+    if code == 50:
+        return x * (w**2 / C_AA_S)
+    if code == 51:
+        return x / (w**2 / C_AA_S)
+    if code == 52:
+        return x * w
+    if code == 53:
+        return x / w
+    if code == 54:
+        return hc * x / w
+    if code == 55:
+        return x * w / hc
+    if code == 56:
+        return H_CGS * x * w
+    if code == 57:
+        return x / (w * H_CGS)
+    if code == 58:
+        return x * w**2 / C_AA_S
+    if code == 59:
+        return C_AA_S * x / w**2
+    if code == 60:
+        return x * hc * C_AA_S / w**3
+    if code == 61:
+        return x * w**3 / (hc * C_AA_S)
+    if code == 70:
+        return x / pair.b
+    if code == 71:
+        return x / pair.c
+    if code == 72:
+        return x / pair.a / pair.b
+    if code == 73:
+        return x * pair.a / pair.c
+    return x
+
+
+def _without_angles(units: str) -> str:
+    """`units` with its radians left out."""
+    kept: list[str] = []
+    for part in units.split(" "):
+        if part != "" and not part.startswith("rad:"):
+            kept.append(part.copy())
+    return " ".join(kept)
+
+
+def _described(name: str, units: str) -> str:
+    """A unit as AstroPy's message names it: `'nm' (length)`, or `'nm'` alone where AstroPy
+    knows no physical type for its irreducible units."""
+    kind = physical_type(units)
+    if kind == "":
+        return f"'{name}'"
+    return f"'{name}' ({kind})"
+
+
+def converted(
+    value: f64, unit_scale: f64, unit_units: str, unit_name: str, other_scale: f64,
+    other_units: str, other_name: str, equivalencies: Equivalencies,
+) -> Raises[f64, UnitConversionError]:
+    """`value` in the unit `unit_name`, of scale `unit_scale` in the irreducible units
+    `unit_units`, as a number in the unit `other_name`, as AstroPy's `Quantity.to` gives it
+    with `equivalencies`: by the scale when the two units are of one kind, else through the
+    first pair that joins them, either way round. Raises `UnitConversionError` with AstroPy's
+    message when none does."""
+    if unit_units == other_units:
+        scale = unit_scale / other_scale
+        return value if scale == 1.0 else scale * value
+    for pair in equivalencies.pairs:
+        if pair.to_units == "-":
+            if _without_angles(unit_units) == _without_angles(other_units):
+                ratio = other_scale / unit_scale
+                return value / ratio
+        else:
+            if pair.from_units == unit_units and pair.to_units == other_units:
+                scale1 = pair.from_scale / unit_scale
+                scale2 = pair.to_scale / other_scale
+                return _applied(pair.forward, value / scale1, pair) * scale2
+            if pair.to_units == unit_units and pair.from_units == other_units:
+                scale1 = pair.to_scale / unit_scale
+                scale2 = pair.from_scale / other_scale
+                return _applied(pair.backward, value / scale1, pair) * scale2
+    message = (
+        f"{_described(unit_name, unit_units)} and {_described(other_name, other_units)} are not "
+        + "convertible"
+    )
+    raise UnitConversionError(message)

@@ -370,10 +370,17 @@ pub fn direct_calls<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
             Callee::Value(Operand::Constant(constant)) => constant.ty,
             _ => continue,
         };
-        if let TypeKind::Function { item, .. } = ty.kind(db) {
+        // A generic function's instance, `residuals[Gaussian]`, calls that instance (decision
+        // 0092).
+        if let TypeKind::Function {
+            item,
+            type_arguments,
+            ..
+        } = ty.kind(db)
+        {
             *callee = Callee::Function {
                 item: *item,
-                type_arguments: Vec::new(),
+                type_arguments: type_arguments.clone(),
             };
         }
     }
