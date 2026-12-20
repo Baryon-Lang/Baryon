@@ -1,8 +1,9 @@
 """`Ellipse.fit_image` against the 40 cases Photutils 3.1.1 recorded in `fit.txt` (see
-`record.py`): every isophote's 34 quantities to the last bit, NaN meeting NaN and None meeting
-None, or the same error; `build_ellipse_model` of the fits in `model.txt`, every pixel to the
-last bit; and `EllipseGeometry.find_center` of each image from the five starts of
-`centre.txt`. Prints `done`, or each case that differs."""
+`record.py`): every isophote's 34 quantities, NaN meeting NaN and None meeting None, or the
+same error; `build_ellipse_model` of the fits in `model.txt`, every pixel; both within the
+bound in `tolerance.txt`, relative: 0, the last bit, on Linux; and
+`EllipseGeometry.find_center` of each image from the five starts of `centre.txt`.
+Prints `done`, or each case that differs."""
 
 from math import isnan
 
@@ -10,21 +11,32 @@ from photutils.isophote import Ellipse, EllipseGeometry, Isophote, IsophoteList
 from photutils.isophote import build_ellipse_model
 
 
-def _same(got: f64, want: str) -> Raises[bool, ValueError]:
-    """Whether `got` is the recorded float to the bit, NaN matching NaN."""
+def _same(got: f64, want: str, bound: f64) -> Raises[bool, ValueError]:
+    """Whether `got` is the recorded float within `bound` of it, relative to its size, NaN
+    matching NaN; a bound of 0 asks for every bit."""
     expected = float(want)
     if isnan(expected):
         return isnan(got)
-    return got == expected
+    return got == expected or abs(got - expected) <= bound * abs(expected)
 
 
-def _optional(got: f64 | None, want: str) -> Raises[bool, ValueError]:
-    """Whether `got` is the recorded float or, for `None`, missing."""
+def _optional(got: f64 | None, want: str, bound: f64) -> Raises[bool, ValueError]:
+    """Whether `got` is the recorded float within `bound` or, for `None`, missing."""
     if got is None:
         return want == "None"
     if want == "None":
         return False
-    return _same(got, want)
+    return _same(got, want, bound)
+
+
+def _tolerance() -> Raises[list[f64], OSError | ValueError]:
+    """The bounds in `tolerance.txt`, relative, which the test writes: 0, every bit, on Linux."""
+    bounds: list[f64] = []
+    with open("tolerance.txt") as file:
+        for line in file:
+            for word in line.strip().split(" "):
+                bounds.append(float(word))
+    return bounds
 
 
 def _count(value: int | None) -> f64 | None:
@@ -93,7 +105,7 @@ def _fitted(lines: list[str], at: int) -> Raises[IsophoteList, ValueError | Inde
 
 
 def _compare(
-    case: int, isolist: IsophoteList, lines: list[str], at: int,
+    case: int, isolist: IsophoteList, lines: list[str], at: int, bound: f64,
 ) -> Raises[int, ValueError]:
     """1 when the isophotes differ from the recorded ones from line `at`, else 0."""
     count = int(lines[at])
@@ -104,14 +116,14 @@ def _compare(
         want = lines[at + 1 + k].split(" ")
         got = _values(isolist.isophotes[k])
         for q in range(34):
-            if not _optional(got[q], want[q]):
+            if not _optional(got[q], want[q], bound):
                 print(f"case {case}: isophote {k} quantity {q} {got[q]}, want {want[q]}")
                 return 1
     return 0
 
 
 def _model(
-    case: int, isolist: IsophoteList, rows: int, columns: int, models: list[str],
+    case: int, isolist: IsophoteList, rows: int, columns: int, models: list[str], bound: f64,
 ) -> Raises[int, ValueError]:
     """1 when the case's recorded model, if any, differs, else 0; and the models checked."""
     for k in range(0, len(models) - 1, 2):
@@ -124,7 +136,7 @@ def _model(
             want = models[k + 1].split(" ")
             for i in range(rows):
                 for j in range(columns):
-                    if not _same(model[i, j], want[i * columns + j]):
+                    if not _same(model[i, j], want[i * columns + j], bound):
                         wanted = want[i * columns + j].copy()
                         print(f"case {case}: model pixel {i} {j} {model[i, j]}, want {wanted}")
                         return 1
@@ -175,6 +187,7 @@ def _read(name: str) -> Raises[list[str], OSError]:
 
 
 def main() -> Raises[None, OSError | ValueError]:
+    bound = _tolerance()[0]
     lines = _read("fit.txt")
     models = _read("model.txt")
     centres = _read("centre.txt")
@@ -190,9 +203,9 @@ def main() -> Raises[None, OSError | ValueError]:
                 print(f"case {cases}: no error, want {result}")
                 wrong += 1
             else:
-                wrong += _compare(cases, isolist, lines, at + 4)
+                wrong += _compare(cases, isolist, lines, at + 4, bound)
                 header = lines[at].split(" ")
-                wrong += _model(cases, isolist, int(header[1]), int(header[2]), models)
+                wrong += _model(cases, isolist, int(header[1]), int(header[2]), models, bound)
         except IndexError:
             if result != "error IndexError":
                 print(f"case {cases}: IndexError, want {result}")

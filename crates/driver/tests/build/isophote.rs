@@ -11,15 +11,42 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// `EllipseSample` and the harmonic fits give Photutils' values to the last bit in 60
-/// recorded cases: every integrator, mask or none, ellipses on, partly off and wholly off the
-/// image, linear and geometric steps and up to three passes of clipping.
+/// The bounds `sample.byn` reads, both relative: samples, means and gradients, then harmonic
+/// fits. On Linux both are 0, every bit, as the C library is glibc, as Photutils' was when
+/// recording. Elsewhere samples get 1e-14, the bound the chief designer approved for the
+/// platform's last-bit differences in its maths functions (2026-12-13); harmonic fits stay
+/// exact until the chief designer rules on their bound.
+fn sample_tolerance() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "0 0"
+    } else {
+        "1e-14 0"
+    }
+}
+
+/// The bound `fit.byn` reads, relative, for each isophote's quantities and each model pixel: 0,
+/// every bit, on Linux, and elsewhere 1e-7, the bound the chief designer approved for fitted
+/// isophotes on platforms whose maths functions are not glibc's (2026-12-20), since each fit
+/// iterates on samples the last-bit differences have moved.
+fn fit_tolerance() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "0"
+    } else {
+        "1e-7"
+    }
+}
+
+/// `EllipseSample` and the harmonic fits give Photutils' values, to the last bit on Linux and
+/// elsewhere within [`sample_tolerance`], in 60 recorded cases: every integrator, mask or none,
+/// ellipses on, partly off and wholly off the image, linear and geometric steps and up to three
+/// passes of clipping.
 #[test]
 fn samples_and_harmonics_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/isophote/sample.byn");
     let directory = package("photutils-isophote-sample", &[("main.byn", program)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/isophote");
     fs::copy(fixtures.join("sample.txt"), directory.join("sample.txt"))?;
+    fs::write(directory.join("tolerance.txt"), sample_tolerance())?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -28,10 +55,11 @@ fn samples_and_harmonics_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
-/// `Ellipse.fit_image` gives Photutils' isophotes to the last bit, all 34 quantities of each,
-/// in 40 recorded fits of galaxy images: every integrator, masks, fixed parameters, linear and
-/// geometric steps, inner and outer limits and isophotes measured without fitting; and
-/// `build_ellipse_model` of every fifth fit gives Photutils' image to the last bit, and
+/// `Ellipse.fit_image` gives Photutils' isophotes, to the last bit on Linux and elsewhere
+/// within [`fit_tolerance`], all 34 quantities of each, in 40 recorded fits of galaxy images:
+/// every integrator, masks, fixed parameters, linear and geometric steps, inner and outer limits
+/// and isophotes measured without fitting; and
+/// `build_ellipse_model` of every fifth fit gives Photutils' image within the same bound, and
 /// `find_center` finds Photutils' centres, or raises its error, from five starts on each image.
 #[test]
 fn image_fits_match_photutils() -> io::Result<()> {
@@ -41,6 +69,7 @@ fn image_fits_match_photutils() -> io::Result<()> {
     fs::copy(fixtures.join("fit.txt"), directory.join("fit.txt"))?;
     fs::copy(fixtures.join("model.txt"), directory.join("model.txt"))?;
     fs::copy(fixtures.join("centre.txt"), directory.join("centre.txt"))?;
+    fs::write(directory.join("tolerance.txt"), fit_tolerance())?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;

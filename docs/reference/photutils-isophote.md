@@ -337,6 +337,14 @@ inverts and multiplies in the order of the OpenBLAS that SciPy ships, fused mult
 included; on processors without FMA it can differ in the last bit. The page's example runs and
 prints what the page shows.
 
+Those bits hold on Linux, whose C library is glibc, as Photutils' was when recording. On other
+platforms the sines, cosines and arctangents can differ in their last bit, and each fit iterates
+on samples those bits have moved. There the tests allow 1e-14 of each sample, mean and gradient,
+the bound the chief designer approved for the platform's maths functions (2026-12-13), and 1e-7
+of each isophote quantity and model pixel, the bound approved for fitted isophotes (2026-12-20);
+the worst seen on macOS is 7.4e-8 and 3.4e-8. Harmonic fits there are still checked to the bit,
+and differ by up to 1.5e-5 of a coefficient, until the chief designer rules on their bound.
+
 ## Not built yet
 
 Row 4.7.17 of the [roadmap](../../ROADMAP.md) adds these:
