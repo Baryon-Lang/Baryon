@@ -90,6 +90,7 @@
 
 mod callables;
 mod copies;
+mod defaults;
 mod overflow;
 mod spread;
 mod states;
@@ -99,6 +100,7 @@ mod units;
 
 pub use callables::forward_callables;
 pub use copies::{CopyMethod, own_copies};
+pub use defaults::{Defaulted, extra_defaults};
 use mir::{
     Body, Callee, Elementwise, LocalKind, Operand, Projection, Rvalue, StatementKind,
     TerminatorKind,
