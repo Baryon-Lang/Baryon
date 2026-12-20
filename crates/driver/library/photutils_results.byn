@@ -179,7 +179,7 @@ class AperturePhotometry(Struct):
         """The names of each aperture's flags, by its `id`."""
         decoded: dict[int, list[str]] = {}
         for k in range(self.measured.flags.shape[0]):
-            decoded[k + 1] = _names(self.measured.flags[k])
+            decoded[k + 1] = flag_names(self.measured.flags[k])
         return decoded
 
 
@@ -188,7 +188,7 @@ def decode_aperture_flags(flags: int) -> Raises[list[str], ValueError]:
     `decode_aperture_flags`; `ValueError` for a negative value."""
     if flags < 0:
         raise ValueError("Flag value must be a nonnegative integer")
-    return _names(flags)
+    return flag_names(flags)
 
 
 def decode_aperture_flags(flags: Array[int, 1]) -> Raises[list[list[str]], ValueError]:
@@ -199,7 +199,7 @@ def decode_aperture_flags(flags: Array[int, 1]) -> Raises[list[list[str]], Value
     return decoded
 
 
-def _names(flags: int) -> list[str]:
+def flag_names(flags: int) -> list[str]:
     """The names of the bits set in `flags`, which is not negative."""
     every = _flag_names()
     names: list[str] = []

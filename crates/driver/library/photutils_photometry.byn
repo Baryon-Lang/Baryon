@@ -191,14 +191,14 @@ class Fractions(Struct):
 def box_bounds(cx: f64, cy: f64, shape: Shape) -> tuple[int, int, int, int]:
     """The bounding box of `shape` centred on (`cx`, `cy`) as `(ixmin, ixmax, iymin, iymax)`,
     Photutils' `BoundingBox.from_float` of its extents."""
-    grid = _grid(cx, cy, shape)
+    grid = source_grid(cx, cy, shape)
     return (grid.ixmin, grid.ixmax, grid.iymin, grid.iymax)
 
 
 def fractions(cx: f64, cy: f64, shape: Shape, use_exact: bool, subpixels: int) -> Fractions:
     """The fractions of every pixel of the bounding box of `shape` centred on (`cx`, `cy`), as
     Photutils' `to_mask` computes them. Cost: one fraction per pixel of the box."""
-    grid = _grid(cx, cy, shape)
+    grid = source_grid(cx, cy, shape)
     rows = grid.iymax - grid.iymin
     columns = grid.ixmax - grid.ixmin
     data: Array[f64, 2] = Array.zeros((rows, columns))
@@ -233,7 +233,7 @@ class Sums(Struct):
     flags: Array[int, 1]  # the bits `NO_OVERLAP` to `ALL_MASKED` that apply
 
 
-class _Grid(Struct):
+class Grid(Struct):
     """One source's pixel grid: the lower edges of its bounding box relative to the centre, the
     pixel size, and the box's first pixel, as Photutils' `_source_grid_setup` sets them."""
 
@@ -249,7 +249,7 @@ class _Grid(Struct):
     iymax: int  # one past the box's last row
 
 
-def _grid(cx: f64, cy: f64, shape: Shape) -> _Grid:
+def source_grid(cx: f64, cy: f64, shape: Shape) -> Grid:
     """The bounding box of `shape` about (`cx`, `cy`): from `floor(c + off - ext + 0.5)` to
     `ceil(c + off + ext + 0.5)` on each axis, Photutils' `BoundingBox.from_float`."""
     x_low = float(floor(cx + shape.off_x - shape.ext_x + 0.5))
@@ -260,7 +260,7 @@ def _grid(cx: f64, cy: f64, shape: Shape) -> _Grid:
     gymin = y_low - 0.5 - cy
     dx = (x_high - 0.5 - cx - gxmin) / (x_high - x_low)
     dy = (y_high - 0.5 - cy - gymin) / (y_high - y_low)
-    return _Grid(
+    return Grid(
         gxmin=gxmin, gymin=gymin, dx=dx, dy=dy, pixel_radius=0.5 * sqrt(dx * dx + dy * dy),
         norm=1.0 / (dx * dy),
         ixmin=int(x_low), iymin=int(y_low), ixmax=int(x_high), iymax=int(y_high),
@@ -268,7 +268,7 @@ def _grid(cx: f64, cy: f64, shape: Shape) -> _Grid:
 
 
 def pixel_frac(
-    code: int, p: Array[f64, 1], grid: _Grid, ix: int, iy: int, use_exact: bool, subpixels: int,
+    code: int, p: Array[f64, 1], grid: Grid, ix: int, iy: int, use_exact: bool, subpixels: int,
 ) -> f64:
     """The fraction of pixel (`ix`, `iy`) of `grid` inside the shape of `code` and parameters
     `p`."""
@@ -319,7 +319,7 @@ def aperture_sums(
     areas: Array[f64, 1] = Array.zeros(count) + nan
     flags: Array[int, 1] = Array.zeros(count)
     for k in range(count):
-        grid = _grid(positions[k, 0], positions[k, 1], shape)
+        grid = source_grid(positions[k, 0], positions[k, 1], shape)
         if grid.ixmin >= columns or grid.ixmax <= 0 or grid.iymin >= rows or grid.iymax <= 0:
             flags[k] = NO_OVERLAP | NO_PIXELS
             continue
@@ -372,7 +372,7 @@ def aperture_sums(
 
 
 def _weighted_outside(
-    shape: Shape, grid: _Grid, rows: int, columns: int, use_exact: bool, subpixels: int,
+    shape: Shape, grid: Grid, rows: int, columns: int, use_exact: bool, subpixels: int,
 ) -> bool:
     """Whether a pixel of the bounding box off the image has a positive fraction, Photutils'
     `_resolve_outside_weights` for a method other than `"exact"`, whose tight box makes every

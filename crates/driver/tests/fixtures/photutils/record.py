@@ -33,6 +33,10 @@ itself:
 - `flags.txt`: `AperturePhotometry` of 20 random apertures of five positions for each of the
   seven shapes on images with NaN and infinite pixels, as `flag_lines` describes: fluxes,
   errors, areas and quality flags.
+- `aperture_stats.txt`: `ApertureStats` of 8 random apertures of five positions for each of
+  the seven shapes on the images of `flags.txt`, as `stats_lines` describes: every statistic
+  Photutils-Baryon builds (roadmap 4.7.5). Recorded with AstroPy 8.0.3, whose `SigmaClip` this
+  uses.
 - `gaussians.txt`: the noiseless `make_4gaussians_image` and `make_100gaussians_image`, as
   `<image> <what> <index> <value>` lines: the sum of each row, the sum of each column, and every
   97th pixel in row-major order.
@@ -47,14 +51,24 @@ import sys
 
 import numpy as np
 import photutils
+from astropy.stats import SigmaClip
 from photutils.aperture import (
-    AperturePhotometry, CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture,
-    PolygonAperture, RectangularAnnulus, RectangularAperture, aperture_photometry,
+    AperturePhotometry, ApertureStats, CircularAnnulus, CircularAperture, EllipticalAnnulus,
+    EllipticalAperture, PolygonAperture, RectangularAnnulus, RectangularAperture,
+    aperture_photometry,
 )
 from photutils.datasets import make_4gaussians_image, make_100gaussians_image
 from photutils.geometry import circular_overlap_grid
 
 HERE = pathlib.Path(__file__).resolve().parent
+STATISTICS = (
+    "sum", "sum_err", "sum_aper_area", "center_aper_area", "min", "max", "mean", "median",
+    "mode", "std", "var", "mad_std", "mean_err", "median_err", "biweight_location",
+    "biweight_midvariance", "gini", "x_centroid", "y_centroid", "covariance_xx",
+    "covariance_xy", "covariance_yy", "semimajor_axis", "semiminor_axis", "fwhm",
+    "orientation", "eccentricity", "elongation", "ellipticity", "ellipse_cxx", "ellipse_cxy",
+    "ellipse_cyy",
+)
 KINDS = (
     "aperture", "annulus", "ellipse", "elliptical_annulus", "rectangle", "rectangular_annulus",
     "polygon",
@@ -281,6 +295,70 @@ def flag_lines():
     return lines
 
 
+def stats_lines():
+    """The lines of `aperture_stats.txt`: for each of the seven shapes, 8 calls of
+    `ApertureStats` on `flag_images`. Each call's arguments line is the kind, the shape's
+    arguments as in `aperture_lines`, then `sum_method subpixels error mask clip sigma maxiters
+    cenfunc stdfunc ddof background b1 ... b5 x1 y1 ... x5 y5`: `clip` 1 for a `SigmaClip` of
+    those four arguments, `background` 0 for no `local_bkg`, 1 for the one value `b1`, 5 for
+    all five. Then one line per position: the `STATISTICS` in that order, the two
+    `covariance_eigvals`, the 16 `moments` and 16 `moments_central` in row-major order, the
+    bounding box `xmin xmax ymin ymax` and the flags."""
+    data, error, mask = flag_images()
+    rng = np.random.default_rng(4751)
+    methods = ("exact", "center", "subpixel")
+    lines = []
+    for kind in KINDS:
+        for case in range(8):
+            r = float(rng.uniform(0.4, 12.0))
+            method = methods[case % 3]
+            subpixels = int(rng.integers(1, 9))
+            with_error = case % 2 == 0
+            with_mask = case % 4 < 2
+            clip = [case % 4 != 3, float(rng.uniform(1.0, 3.0)), int(rng.integers(1, 11))]
+            clip += [("median", "mean")[case % 2], ("std", "mad_std")[case // 4]]
+            ddof = int(rng.integers(0, 3))
+            background = (0, 1, 5)[case % 3]
+            levels = [float(value) for value in rng.uniform(-2.0, 2.0, 5)]
+            positions = [
+                (float(rng.uniform(-r - 3.0, 56.0 + r)), float(rng.uniform(-r - 3.0, 40.0 + r)))
+                for _ in range(5)
+            ]
+            radii, aperture = make_aperture(kind, rng, positions, r)
+            clipper = None
+            if clip[0]:
+                clipper = SigmaClip(
+                    sigma=clip[1], maxiters=clip[2], cenfunc=clip[3], stdfunc=clip[4],
+                )
+            local_bkg = None if background == 0 else np.array(levels[:background])
+            stats = ApertureStats(
+                data, aperture, error=error if with_error else None,
+                mask=mask if with_mask else None, sigma_clip=clipper, sum_method=method,
+                subpixels=subpixels, ddof=ddof, local_bkg=local_bkg,
+            )
+            flat = [value for position in positions for value in position]
+            arguments = [kind] + [repr(value) for value in radii] + [method, str(subpixels)]
+            arguments += [str(int(with_error)), str(int(with_mask)), str(int(clip[0]))]
+            arguments += [repr(clip[1]), str(clip[2]), clip[3], clip[4], str(ddof)]
+            arguments += [str(background)] + [repr(value) for value in levels]
+            lines.append(" ".join(arguments + [repr(value) for value in flat]))
+            columns = [np.asarray(getattr(stats, name)).ravel() for name in STATISTICS]
+            eigvals = np.asarray(stats.covariance_eigvals)
+            moments = np.asarray(stats.moments).reshape(5, 16)
+            central = np.asarray(stats.moments_central).reshape(5, 16)
+            for k in range(5):
+                values = [float(column[k]) for column in columns]
+                values += [float(value) for value in eigvals[k]]
+                values += [float(value) for value in moments[k]]
+                values += [float(value) for value in central[k]]
+                line = [repr(value) for value in values]
+                line += [str(int(getattr(stats, name)[k])) for name in (
+                    "bbox_xmin", "bbox_xmax", "bbox_ymin", "bbox_ymax", "flags",
+                )]
+                lines.append(" ".join(line))
+    return lines
+
+
 def main():
     if photutils.__version__ != "3.1.1":
         sys.exit(f"Photutils 3.1.1 is needed, not {photutils.__version__}")
@@ -296,6 +374,7 @@ def main():
         (HERE / f"{kind}.txt").write_text("\n".join(aperture_lines(kind)) + "\n")
     (HERE / "masks.txt").write_text("\n".join(mask_lines()) + "\n")
     (HERE / "flags.txt").write_text("\n".join(flag_lines()) + "\n")
+    (HERE / "aperture_stats.txt").write_text("\n".join(stats_lines()) + "\n")
     print(f"{len(names)} names, {len(lines)} image lines")
 
 
