@@ -338,35 +338,35 @@ where.
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
 | `BitFlagNameMap` | Not yet built | Roadmap 4.2.15 |
-| `CCDData` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
-| `Covariance` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
+| `CCDData` | Mapped | [`CCDData`](astrobaryon-nddata.md#nddata-and-ccddata) |
+| `Covariance` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `Cutout2D` | Mapped | [`Cutout2D`](astrobaryon-nddata.md) |
-| `FlagCollection` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
-| `IncompatibleUncertaintiesException` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
+| `FlagCollection` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
+| `IncompatibleUncertaintiesException` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `InvalidBitFlag` | Not yet built | Roadmap 4.2.15 |
-| `InverseVariance` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
-| `MissingDataAssociationException` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
+| `InverseVariance` | Mapped | [`InverseVariance`](astrobaryon-nddata.md#nddata-and-ccddata) |
+| `MissingDataAssociationException` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `NDArithmeticMixin` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
-| `NDData` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
-| `NDDataArray` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
+| `NDData` | Mapped | [`NDData`](astrobaryon-nddata.md#nddata-and-ccddata) |
+| `NDDataArray` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `NDDataBase` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
-| `NDDataRef` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
+| `NDDataRef` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `NDIOMixin` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
 | `NDSlicingMixin` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
-| `NDUncertainty` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
+| `NDUncertainty` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `NoOverlapError` | Not yet built | Roadmap 4.2.15: `extract_array` and `Cutout2D` raise `ValueError` with AstroPy's message meanwhile |
 | `PartialOverlapError` | Not yet built | Roadmap 4.2.15: `extract_array` and `Cutout2D` raise `ValueError` with AstroPy's message meanwhile |
-| `StdDevUncertainty` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
-| `UnknownUncertainty` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
-| `VarianceUncertainty` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
+| `StdDevUncertainty` | Mapped | [`StdDevUncertainty`](astrobaryon-nddata.md#nddata-and-ccddata) |
+| `UnknownUncertainty` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
+| `VarianceUncertainty` | Mapped | [`VarianceUncertainty`](astrobaryon-nddata.md#nddata-and-ccddata) |
 | `add_array` | Not yet built | Roadmap 4.2.15 |
 | `bitfield_to_boolean_mask` | Not yet built | Roadmap 4.2.15 |
 | `block_reduce` | Not yet built | Roadmap 4.2.15 |
 | `block_replicate` | Not yet built | Roadmap 4.2.15 |
 | `extend_bit_flag_map` | Not yet built | Roadmap 4.2.15 |
 | `extract_array` | Mapped | [`extract_array`](astrobaryon-nddata.md) |
-| `fits_ccddata_reader` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
-| `fits_ccddata_writer` | Not yet built | Roadmap 4.2.15.1 and 4.2.15: `NDData` and `CCDData` wait for cards 203 and 204 |
+| `fits_ccddata_reader` | Not yet built | Roadmap 4.2.15: `CCDData.read` reads meanwhile |
+| `fits_ccddata_writer` | Not yet built | Roadmap 4.2.15: `CCDData.write` writes meanwhile |
 | `interpret_bit_flags` | Not yet built | Roadmap 4.2.15 |
 | `overlap_slices` | Mapped | [`overlap_slices`](astrobaryon-nddata.md) |
 | `reshape_as_blocks` | Not yet built | Roadmap 4.2.15 |

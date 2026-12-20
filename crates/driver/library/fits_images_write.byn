@@ -1,0 +1,137 @@
+"""Writing several images to one FITS file (roadmap 4.2.15.1): what AstroPy 8's
+`HDUList.writeto` writes for a `PrimaryHDU` and the `ImageHDU`s after it, as `CCDData.write`
+makes them. A program cannot import this file.
+
+Each image is two-dimensional, of `f64` (`BITPIX = -64`) or `u8` (`BITPIX = 8`). The primary
+header starts with `SIMPLE`, `BITPIX`, `NAXIS`, `NAXIS1` and `NAXIS2`, then `EXTEND` when
+images follow; an extension's starts with `XTENSION`, `BITPIX`, `NAXIS`, `NAXIS1`, `NAXIS2`,
+`PCOUNT` and `GCOUNT`. Each comment is AstroPy's. The program's own cards follow, without the
+ones these replace, as AstroPy drops them. Each header ends with `END` and blank cards to a
+whole block of 2,880 bytes, and each image with 0 bytes to one.
+
+Cost: the file is built in memory once, the size of its images, then written in one call; each
+pixel's bytes are copied once, turned around to big-endian.
+"""
+
+from os import ErrorKind
+from pathlib import Path
+
+
+class Image(Struct):
+    """One image of the file, as `fits_images_write` takes it."""
+
+    raw: Array[u8, 1]  # the pixels' bytes in memory's order, row after row
+    bitpix: int  # -64 for `f64` pixels, 8 for `u8`
+    shape: tuple[int, int]  # `(rows, columns)`: `NAXIS2` and `NAXIS1`
+    cards: list[str]  # the program's own cards, each 80 characters
+
+
+def image_f64(pixels: Array[f64, 2], cards: Owned[list[str]]) -> Image:
+    """The image of the `f64` pixels `pixels`, with the cards `cards`."""
+    rows, columns = pixels.shape
+    return Image(pixels.tobytes(), -64, (rows, columns), cards)
+
+
+def image_bool(pixels: Array[bool, 2], cards: Owned[list[str]]) -> Image:
+    """The image of the flags `pixels` as AstroPy writes a mask, 1 for true and 0 for false,
+    one byte each, with the cards `cards`."""
+    rows, columns = pixels.shape
+    return Image(pixels.astype(u8).tobytes(), 8, (rows, columns), cards)
+
+
+def _card(key: str, value: str, comment: str) -> str:
+    """One 80-character card: the keyword in 8 columns, `= `, the value, which a number fills
+    right-justified to column 30, then ` / comment` when there is one, and spaces to the end."""
+    card = f"{key:<8}= {value:>20}"
+    if comment != "":
+        card = card + " / " + comment
+    return f"{card:<80}"
+
+
+def _replaced(card: str) -> bool:
+    """Whether AstroPy drops the program's `card` because the header's first cards replace it:
+    `SIMPLE`, `XTENSION`, `BITPIX`, `NAXIS` and each `NAXISn`, `EXTEND`, `PCOUNT`, `GCOUNT`,
+    `BSCALE`, `BZERO` and `END`."""
+    key = card[:8].rstrip()
+    fixed = ["SIMPLE", "XTENSION", "BITPIX", "NAXIS", "EXTEND", "PCOUNT", "GCOUNT", "BSCALE"]
+    if key in fixed or key == "BZERO" or key == "END":
+        return True
+    if not key.startswith("NAXIS") or len(key) == 5:
+        return False
+    for place in range(5, len(key)):
+        if key[place] < "0" or key[place] > "9":
+            return False
+    return True
+
+
+def _first(image: Image, primary: bool, extended: bool) -> list[str]:
+    """The cards a header starts with: the primary image's, with `EXTEND` when `extended`, or
+    an extension's."""
+    rows, columns = image.shape
+    cards: list[str] = []
+    if primary:
+        cards.append(_card("SIMPLE", "T", "conforms to FITS standard"))
+    else:
+        cards.append(_card("XTENSION", f"{"'IMAGE   '":<20}", "Image extension"))
+    cards.append(_card("BITPIX", f"{image.bitpix}", "array data type"))
+    cards.append(_card("NAXIS", "2", "number of array dimensions"))
+    cards.append(_card("NAXIS1", f"{columns}", ""))
+    cards.append(_card("NAXIS2", f"{rows}", ""))
+    if primary and extended:
+        cards.append(_card("EXTEND", "T", ""))
+    if not primary:
+        cards.append(_card("PCOUNT", "0", "number of parameters"))
+        cards.append(_card("GCOUNT", "1", "number of groups"))
+    return cards
+
+
+def _header(image: Image, primary: bool, extended: bool) -> str:
+    """The header of `image`: its first cards, the program's own, `END`, then blank cards to a
+    whole block."""
+    text = "".join(_first(image, primary, extended))
+    for card in image.cards:
+        if not _replaced(card):
+            text = text + card
+    text = text + f"{'END':<80}"
+    while len(text) % 2880 != 0:
+        text = text + f"{'':<80}"
+    return text
+
+
+def _place(out: InOut[Array[u8, 1]], raw: Array[u8, 1], at: int, width: int):
+    """Copies the pixels' bytes `raw` into `out` from `at`, each value's `width` bytes turned
+    around, memory's little-endian order to FITS's big-endian one."""
+    for start in range(0, len(raw), width):
+        for part in range(width):
+            out[at + start + part] = raw[start + width - 1 - part]
+
+
+def fits_images_write(
+    path: str, images: list[Image], overwrite: bool
+) -> Raises[None, OSError]:
+    """Writes the FITS file `path` of `images`, the first as the primary image and the rest as
+    image extensions, replacing a file that is there already when `overwrite`.
+
+    Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false,
+    and as the operating system does when the file cannot be written."""
+    if not overwrite and Path(path).exists():
+        message = f"File {path} already exists. If you mean to replace it then use the "
+        message = message + 'argument "overwrite=True".'
+        raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
+    extended = len(images) > 1
+    heads: list[Array[u8, 1]] = []
+    total = 0
+    for index in range(len(images)):
+        head = _header(images[index], index == 0, extended).encode()
+        total += len(head) + (len(images[index].raw) + 2879) // 2880 * 2880
+        heads.append(head)
+    out = Array.zeros(total, u8)
+    at = 0
+    for index in range(len(images)):
+        for place in range(len(heads[index])):
+            out[at + place] = heads[index][place]
+        at += len(heads[index])
+        width = 8 if images[index].bitpix == -64 else 1
+        _place(out, images[index].raw, at, width)
+        at += (len(images[index].raw) + 2879) // 2880 * 2880
+    out.tofile(path)

@@ -10,7 +10,7 @@ units, so a conversion's factor is AstroPy's, and each prints with AstroPy's nam
 AstroPy's equivalencies, which this module names too (record 0094).
 
 GENERATED FILE: do not edit it by hand. `crates/driver/tests/fixtures/astrobaryon_units/record.py`
-writes it from AstroPy 8.0.2; change that script and run it again. The table is
+writes it from AstroPy 8.0.3; change that script and run it again. The table is
 one file, exempt from the 500-line rule (the chief designer, 2026-12-13): the language has no
 `from m import *` to re-export a table split across files.
 

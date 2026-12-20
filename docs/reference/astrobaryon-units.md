@@ -19,7 +19,7 @@ def main():
     print(1.0 * u.meter, 3.0 * u.parsec, 1.0 * u.μm)            # 1.0 m 3.0 pc 1.0 um
 ```
 
-Every line prints what AstroPy 8.0.2 prints. The module may also be imported as
+Every line prints what AstroPy 8.0.3 prints. The module may also be imported as
 `import astrobaryon.units as u`, or a unit taken by name, `from astrobaryon.units import Mpc`.
 
 ## What it holds
@@ -142,6 +142,13 @@ own.
 
 Every unit `astropy.units` names is in the table except AstroPy's function units of a
 physical unit, `ABmag`, `STmag`, `M_bol` and `m_bol` ([Magnitudes](#magnitudes)).
+
+## Units as text
+
+A unit decided when the program runs, such as a FITS file's `BUNIT`, is text, as `NDData` and
+`CCDData` hold it ([card 204](astrobaryon-nddata.md#units-are-text)). That text is read as
+AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, from a second table
+`record.py` generates, and written back as AstroPy's `str(unit)` writes it.
 
 ## For AstroPy users
 
