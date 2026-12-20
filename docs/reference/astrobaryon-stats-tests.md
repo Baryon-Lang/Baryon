@@ -15,7 +15,9 @@ The rest of AstroPy's `astropy.stats` (roadmap 4.2.9.3), with AstroPy's names:
   for a number of events, frequentist or Bayesian above a known background.
 
 Angles are plain radians. Results computed by plain arithmetic are AstroPy 8.0.3's to the bit;
-those that call a special function of SciPy can differ in their last bits (see
+the circular statistics, which call the C library's `sin`, `cos` and `atan2`, are too on Linux,
+and within 1e-14 elsewhere, where that library rounds a last bit differently; those that call a
+special function of SciPy can differ in their last bits (see
 [What differs from AstroPy](#what-differs-from-astropy)).
 
 ```python
