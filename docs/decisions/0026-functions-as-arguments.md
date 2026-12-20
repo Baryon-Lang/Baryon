@@ -171,5 +171,8 @@ direct and costs nothing at run time.
 
 ### Not added
 
-Everything else in "Not in version 0" stands: no closures, lambdas, methods or generic
-functions as arguments or defaults, and no stored `Callable` values.
+Closures, lambdas and methods stay out as arguments and as defaults, and stored `Callable`
+values stay out. Generic functions as arguments are a separate amendment: the chief designer
+answered card 199 on 2026-12-20 with "Pass generic functions as values", so library code may pass
+a generic function, with its type written out, where a `Callable` is expected; its record comes
+with the compiler change, before the fitters of roadmap row 4.2.7.1.
