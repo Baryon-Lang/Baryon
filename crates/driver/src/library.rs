@@ -40,6 +40,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "astrobaryon_convolution_core",
     "astrobaryon_convolution_fft",
     "astrobaryon_convolution_kernels",
+    "astrobaryon_convolution_model_kernels",
     "astrobaryon_convolution_models",
     "astrobaryon_convolution_shapes",
     "astrobaryon_fitting",

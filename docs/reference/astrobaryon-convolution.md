@@ -90,16 +90,17 @@ and the Ricker wavelet keeps its height, 1/√(2π) for width 1, since a wavelet
 | `RickerWavelet1DKernel(width, x_size=None, mode="center", factor=10)`, `RickerWavelet2DKernel(width, x_size=None, y_size=None, mode="center", factor=10)` | The Ricker wavelet, a "Mexican hat": the negative second derivative of a Gaussian of standard deviation `width`, centre 1/(√(2π) width³) or 1/(π width⁴), not normalized; it finds peaks of that width and removes smooth backgrounds |
 | `AiryDisk2DKernel(radius, x_size=None, y_size=None, mode="center", factor=10)` | The Airy pattern of a round aperture, its first dark ring at `radius` pixels, 8 radii wide by default |
 | `Moffat2DKernel(gamma, alpha, x_size=None, y_size=None, mode="center", factor=10)` | A Moffat profile of core width `gamma` and power `alpha`, 4 FWHM wide by default |
+| `Model1DKernel(model, x_size, mode="center", factor=10)`, `Model2DKernel(model, x_size, y_size=None, mode="center", factor=10)` | Any fittable model, the library's or a program's own, sampled at `x_size` pixels, or on `y_size` rows of them, centred on 0 and not normalized |
 | `CustomKernel(array)` | A kernel of any odd-sized weights, kept as given |
 | `Kernel1D(array)`, `Kernel2D(array)` | What every kernel is: `kernel.array`, `shape` (images), `center`, `dimension`, `separable`, `is_bool`, `truncation` (how far the weights' sum is from 1) and `kernel.normalize(mode="integral")`, which divides by the sum, or by the largest weight with `"peak"` |
 | `KernelSizeError` | The error for an even kernel, or, with no boundary, a kernel as long as the data |
 | `KernelArithmeticError` | AstroPy's error for a kernel operation it does not support; Baryon refuses those when it compiles, so nothing raises it |
 
-Every kernel but `CustomKernel` and the Ricker wavelets is normalized to sum to 1. Its weights are
-its model sampled at each pixel: at the pixel's centre (`mode="center"`), as the mean of the model
-at its edges or corners (`"linear_interp"`, which the box kernels always use), or as the mean of
-`factor` samples across it each way (`"oversample"`), each as AstroPy's `discretize_model` computes
-it.
+Every kernel but `CustomKernel`, the Ricker wavelets and the model kernels has weights normalized to
+sum to 1. Its weights are its model sampled at each pixel: at the pixel's centre (`mode="center"`),
+as the mean of the model at its edges or corners (`"linear_interp"`, which the box kernels always
+use), or as the mean of `factor` samples across it each way (`"oversample"`), each as AstroPy's
+`discretize_model` computes it.
 
 ### Boundaries and missing values
 
@@ -174,7 +175,8 @@ operations per transform, where `convolve` would take 41 billion multiply-adds.
 | `normalize_kernel=my_function` | Not yet | True or False |
 | `kernel1 + kernel2`, `kernel1 - kernel2`, `2 * kernel` | The same | `2 * kernel` leaves `kernel` as it was, where AstroPy scales the original's weights too |
 | `kernel1 * kernel2` | Does not compile | AstroPy raises `KernelArithmeticError` |
-| `convolve(kernel1, kernel2)`, `discretize_model` with your own model, `Model1DKernel`, `Model2DKernel` | Not yet | Convolve their `array`s; the model kernels are roadmap 4.2.9.4's next part |
+| `Model1DKernel(Gaussian1D(1, 0, 2), x_size=9)`, `Model2DKernel(model, x_size=9)` | `Model1DKernel(Gaussian1D(1.0, 0.0, 2.0), 9)` | None, to the last bit where the model's values are AstroPy's; `x_size` must be given, where AstroPy raises `AttributeError` without it; a polynomial makes a kernel, where AstroPy raises `TypeError` since its polynomials are not `Fittable1DModel`s |
+| `convolve(kernel1, kernel2)`, `discretize_model` with your own model | Not yet | Convolve their `array`s; sample a model through `Model1DKernel` |
 | `convolve_fft(data, kernel, ...)` | The same | Within about 1e-15 of the largest value, not to the bit; no warnings, so `boundary=None` and `boundary="fill", psf_pad=False` run without AstroPy's; an unknown boundary raises `ValueError`, where AstroPy runs it without padding; `"extend"` raises `ValueError`, not `NotImplementedError` |
 | `convolve_fft(..., return_fft=True)`, `fftn=`, `ifftn=`, `complex_dtype=`, `normalize_kernel=my_function` | Not yet | The result in real space only |
 | `interpolate_replace_nans(data, kernel, convolve=convolve_fft)` | `interpolate_replace_nans(data, kernel, fft=True)` | A switch, not a function |
@@ -207,3 +209,9 @@ library.
 them. The kernels and the arithmetic match to the last bit on Linux, and the Airy kernel within
 1e-15 of its largest weight. `convolve_fft` matches within 1.2e-15 of each case's largest value,
 held to 1e-14: Baryon's transforms are its own, and round differently from NumPy's pocketfft.
+
+[`record_models.py`](../../crates/driver/tests/fixtures/astrobaryon_convolution/record_models.py)
+writes 160 model kernels of ten of the library's models, each sampling mode and odd or even
+size, and `crates/driver/tests/build/astrobaryon_convolution_model_kernels.rs` checks them: every
+weight matches to the last bit on Linux, as the models' values do. It also builds kernels of a
+program's own models.

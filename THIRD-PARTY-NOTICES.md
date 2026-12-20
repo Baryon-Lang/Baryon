@@ -325,6 +325,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_convolution_core.byn`](crates/driver/library/astrobaryon_convolution_core.byn) | The padding and normalization of `convolve.py`, with `convolve1d` and `convolve2d` of `astropy/convolution/src/convolve.c` translated |
 | [`crates/driver/library/astrobaryon_convolution_kernels.byn`](crates/driver/library/astrobaryon_convolution_kernels.byn) | `Kernel1D`, `Kernel2D` and their normalization from `astropy/convolution/core.py`, and five kernels of `kernels.py` |
 | [`crates/driver/library/astrobaryon_convolution_models.byn`](crates/driver/library/astrobaryon_convolution_models.byn) | `discretize_model` of `astropy/convolution/utils.py` and the Gaussian, box, disk, ring, trapezoid, Ricker wavelet, Airy and Moffat models of `astropy/modeling/functional_models.py` |
+| [`crates/driver/library/astrobaryon_convolution_model_kernels.byn`](crates/driver/library/astrobaryon_convolution_model_kernels.byn) | `Model1DKernel` and `Model2DKernel` of `astropy/convolution/kernels.py`, with the sampling of `discretize_model` of `astropy/convolution/utils.py` |
 | [`crates/driver/library/astrobaryon_convolution_shapes.byn`](crates/driver/library/astrobaryon_convolution_shapes.byn) | `Ring2DKernel`, `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel`, `RickerWavelet2DKernel`, `AiryDisk2DKernel` and `Moffat2DKernel` of `astropy/convolution/kernels.py` |
 | [`crates/driver/library/astrobaryon_convolution_arithmetic.byn`](crates/driver/library/astrobaryon_convolution_arithmetic.byn) | `add_kernel_arrays_1D` and `add_kernel_arrays_2D` of `astropy/convolution/utils.py` |
 | [`crates/driver/library/astrobaryon_convolution_fft.byn`](crates/driver/library/astrobaryon_convolution_fft.byn) | `convolve_fft` of `astropy/convolution/convolve.py`, with `human_file_size` of `astropy/utils/console.py` |
@@ -352,7 +353,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/astrobaryon_functional/`](crates/driver/tests/fixtures/astrobaryon_functional/) | The script that records AstroPy's functional models, and the program that checks them, with its values |
 | [`crates/driver/tests/fixtures/astrobaryon_linear/`](crates/driver/tests/fixtures/astrobaryon_linear/) | The script that records AstroPy's linear fits, and the program that checks them, with its results |
 | [`crates/driver/tests/fixtures/astrobaryon_stats/`](crates/driver/tests/fixtures/astrobaryon_stats/) | The script that records AstroPy's statistics, kernels and convolutions, and the programs that check them, with its values |
-| [`crates/driver/tests/fixtures/astrobaryon_convolution/`](crates/driver/tests/fixtures/astrobaryon_convolution/) | The script that records AstroPy's other kernels, kernel arithmetic, `convolve_fft` and `interpolate_replace_nans`, and the programs that check them, with their results |
+| [`crates/driver/tests/fixtures/astrobaryon_convolution/`](crates/driver/tests/fixtures/astrobaryon_convolution/) | The scripts that record AstroPy's other kernels, model kernels, kernel arithmetic, `convolve_fft` and `interpolate_replace_nans`, and the programs that check them, with their results |
 
 ## Apache parquet-testing
 

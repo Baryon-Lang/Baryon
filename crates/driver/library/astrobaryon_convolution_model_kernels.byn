@@ -1,0 +1,144 @@
+"""AstroBaryon's kernels of a program's own models (roadmap 4.2.9.4): `Model1DKernel` and
+`Model2DKernel` of `AstroPy` 8.0's `astropy.convolution`, which sample any `Fittable1DModel`
+or `Fittable2DModel` as `discretize_model` does, with no normalization.
+
+`AstroPy` calls the model on every sample point at once; a Baryon model gives the same values
+through `fit_evaluate` with its parameters' values, so `Gaussian1D`, a polynomial or a
+program's own model all sample alike, and each kernel is the model's values to the last bit
+where the model's are `AstroPy`'s.
+
+Internal to the standard library: `astrobaryon.convolution` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_convolution_kernels import Kernel1D, Kernel2D
+from astrobaryon_convolution_models import (
+    first_sample, line_means, mode_error, oversampled_axis, pixel_means, positive_factor,
+)
+from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel
+
+
+def Model1DKernel[M: Fittable1DModel](
+    model: M, x_size: int, mode: str = "center", factor: int = 10,
+) -> Raises[Kernel1D, ValueError]:
+    """`model` sampled at `x_size` pixels centred on 0, as `AstroPy`'s `Model1DKernel`, and not
+    normalized. `mode` is `"center"`, `"linear_interp"` or `"oversample"`, with `factor`
+    samples a pixel; `"integrate"` is not provided. `x_size` must be given, as `AstroPy`
+    needs it: it has no default size for a model's kernel. The kernel is neither separable nor
+    marked boolean."""
+    kernel = Kernel1D(_line(model, max(x_size, 0), mode, factor))
+    kernel.is_bool = False
+    return kernel
+
+
+def Model2DKernel[M: Fittable2DModel](
+    model: M, x_size: int, y_size: int | None = None, mode: str = "center", factor: int = 10,
+) -> Raises[Kernel2D, ValueError]:
+    """`model` sampled on `y_size` rows of `x_size` pixels centred on the origin, `x` along a
+    row and `y_size` `x_size` by default, as `AstroPy`'s `Model2DKernel`, and not normalized,
+    with `mode` and `factor` as `Model1DKernel` takes them."""
+    rows = x_size
+    if y_size is not None:
+        rows = y_size
+    kernel = Kernel2D(_image(model, max(rows, 0), max(x_size, 0), mode, factor))
+    kernel.is_bool = False
+    return kernel
+
+
+def _values[M: Fittable1DModel](model: M) -> Array[f64, 1]:
+    """The values of `model`'s parameters, in its order."""
+    parameters = model.fit_parameters()
+    values: Array[f64, 1] = Array.zeros(len(parameters))
+    for k in range(len(parameters)):
+        values[k] = parameters[k].value
+    return values
+
+
+def _values_2d[M: Fittable2DModel](model: M) -> Array[f64, 1]:
+    """The values of `model`'s parameters, in its order."""
+    parameters = model.fit_parameters()
+    values: Array[f64, 1] = Array.zeros(len(parameters))
+    for k in range(len(parameters)):
+        values[k] = parameters[k].value
+    return values
+
+
+def _steps(first: f64, count: int) -> Array[f64, 1]:
+    """NumPy's `arange` of `count` points from `first` in steps of 1."""
+    points: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        points[k] = first + float(k)
+    return points
+
+
+def _line[M: Fittable1DModel](
+    model: M, size: int, mode: str, factor: int,
+) -> Raises[Array[f64, 1], ValueError]:
+    """`model` sampled at `size` pixels with `mode`, as `discretize_model` samples it: one call
+    on every point, then the pixels' means."""
+    first = first_sample(size)
+    values = _values(model)
+    if mode == "center":
+        return model.fit_evaluate(_steps(first, size), values)
+    if mode == "linear_interp":
+        edges = model.fit_evaluate(_steps(first - 0.5, size + 1), values)
+        weights: Array[f64, 1] = Array.zeros(size)
+        for i in range(size):
+            weights[i] = 0.5 * (edges[i + 1] + edges[i])
+        return weights
+    if mode == "oversample":
+        positive_factor(factor)
+        points = model.fit_evaluate(oversampled_axis(first, size, factor), values)
+        return line_means(points, size, factor)
+    raise mode_error(mode, 1)
+
+
+def _grid(xs: Array[f64, 1], ys: Array[f64, 1]) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """NumPy's `meshgrid(xs, ys)`, each grid flattened row by row: `x` along a row."""
+    count = xs.shape[0] * ys.shape[0]
+    x: Array[f64, 1] = Array.zeros(count)
+    y: Array[f64, 1] = Array.zeros(count)
+    for i in range(ys.shape[0]):
+        for j in range(xs.shape[0]):
+            x[i * xs.shape[0] + j] = xs[j]
+            y[i * xs.shape[0] + j] = ys[i]
+    return (x, y)
+
+
+def _shaped(flat: Array[f64, 1], rows: int, columns: int) -> Array[f64, 2]:
+    """The `rows` by `columns` grid whose rows follow one another in `flat`."""
+    grid: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            grid[i, j] = flat[i * columns + j]
+    return grid
+
+
+def _image[M: Fittable2DModel](
+    model: M, rows: int, columns: int, mode: str, factor: int,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`model` sampled on `rows` by `columns` pixels with `mode`, as `discretize_model` samples
+    it: one call on every point of the grid, then the pixels' means."""
+    x0 = first_sample(columns)
+    y0 = first_sample(rows)
+    values = _values_2d(model)
+    if mode == "center":
+        x, y = _grid(_steps(x0, columns), _steps(y0, rows))
+        return _shaped(model.fit_evaluate(x, y, values), rows, columns)
+    if mode == "linear_interp":
+        x, y = _grid(_steps(x0 - 0.5, columns + 1), _steps(y0 - 0.5, rows + 1))
+        corners = _shaped(model.fit_evaluate(x, y, values), rows + 1, columns + 1)
+        weights: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                right = 0.5 * (corners[i + 1, j + 1] + corners[i, j + 1])
+                left = 0.5 * (corners[i + 1, j] + corners[i, j])
+                weights[i, j] = 0.5 * (right + left)
+        return weights
+    if mode == "oversample":
+        positive_factor(factor)
+        x, y = _grid(oversampled_axis(x0, columns, factor), oversampled_axis(y0, rows, factor))
+        points = _shaped(model.fit_evaluate(x, y, values), rows * factor, columns * factor)
+        return pixel_means(points, rows, columns, factor)
+    raise mode_error(mode, 2)
