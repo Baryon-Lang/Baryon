@@ -95,10 +95,11 @@ and the Ricker wavelet keeps its height, 1/√(2π) for width 1, since a wavelet
 | `KernelSizeError` | The error for an even kernel, or, with no boundary, a kernel as long as the data |
 | `KernelArithmeticError` | AstroPy's error for a kernel operation it does not support; Baryon refuses those when it compiles, so nothing raises it |
 
-Every kernel but `CustomKernel` and the Ricker wavelets is normalized to sum to 1. Its weights are its model sampled at
-each pixel: at the pixel's centre (`mode="center"`), as the mean of the model at its edges or
-corners (`"linear_interp"`, which the box kernels always use), or as the mean of `factor`
-samples across it each way (`"oversample"`), each as AstroPy's `discretize_model` computes it.
+Every kernel but `CustomKernel` and the Ricker wavelets is normalized to sum to 1. Its weights are
+its model sampled at each pixel: at the pixel's centre (`mode="center"`), as the mean of the model
+at its edges or corners (`"linear_interp"`, which the box kernels always use), or as the mean of
+`factor` samples across it each way (`"oversample"`), each as AstroPy's `discretize_model` computes
+it.
 
 ### Boundaries and missing values
 
