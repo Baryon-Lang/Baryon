@@ -2,6 +2,7 @@
 //! decorators.
 
 use crate::{Checker, Scope};
+use source::Span;
 use syntax::{Flags, NodeId, Role, SyntaxKind};
 
 /// The bases that say what a class is: a struct, a copy struct, an error type, an enum or a
@@ -197,8 +198,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Checks a class's decorators: only `@layout("C")` exists, and only on a class with the
-    /// base `Struct` (decision 0017). Which bases may be combined is checked with the bases.
+    /// Checks a class's decorators: `@layout("C")`, only on a class with the base `Struct`
+    /// (decision 0017), and `@default_types(...)`, only on a generic class (decision 0091).
+    /// Which bases may be combined is checked with the bases.
     fn class_decorators(&mut self, id: NodeId) {
         let is_struct = self
             .tree
@@ -216,14 +218,21 @@ impl Checker<'_> {
                 .then(|| self.tree.child(value, Role::Function))
                 .flatten();
             let named = call.unwrap_or(value);
-            if self.tree.kind(named) != SyntaxKind::Name || self.text(named) != "layout" {
+            let name = (self.tree.kind(named) == SyntaxKind::Name).then(|| self.text(named));
+            if name == Some("default_types") && call.is_some() {
+                self.default_types(id, span);
+                continue;
+            }
+            if name != Some("layout") {
                 self.error(
                     "this decorator is not supported",
                     span,
                     "",
                     &[
-                        "the only class decorator is `@layout(\"C\")`, which keeps a struct's \
-                         fields in the order written without the padding warning",
+                        "the class decorators are `@layout(\"C\")`, which keeps a struct's fields \
+                         in the order written without the padding warning, and \
+                         `@default_types(...)`, which gives a generic class's default type \
+                         arguments",
                     ],
                 );
                 continue;
@@ -251,6 +260,22 @@ impl Checker<'_> {
                     ],
                 );
             }
+        }
+    }
+
+    /// Checks `@default_types(...)` on the class `id`, at `span`: it applies only to a class
+    /// with type parameters, whose declaration checks the types it names (decision 0091).
+    fn default_types(&mut self, id: NodeId, span: Span) {
+        if self.tree.child(id, Role::TypeParameters).is_none() {
+            self.error(
+                "`@default_types` applies only to a generic class",
+                span,
+                "",
+                &[
+                    "it names the type argument each type parameter takes where nothing else \
+                     says, as `@default_types(f64)` on `class SkyCoord[V]`",
+                ],
+            );
         }
     }
 
