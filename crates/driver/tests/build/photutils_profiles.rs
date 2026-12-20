@@ -9,11 +9,23 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// `RadialProfile`, `CurveOfGrowth`, `EllipticalCurveOfGrowth` and `EnsquaredCurveOfGrowth`
-/// give Photutils' values in 140 recorded cases: sources on and off the image, non-finite
-/// pixels, error images, masks, every method, both normalizations, and the curves read at sizes
-/// and enclosed fluxes. Every value has Photutils' bits, but the sizes found from an enclosed
-/// flux, which `SciPy` finds through LAPACK, to 1e-12 relative.
+/// How far, relative to the value, a result may stray from Photutils' where the C library is
+/// not glibc, as Photutils' was when it recorded them: 1e-14, the bound the chief designer
+/// approved for the platform's last-bit differences in its maths functions (2026-12-13). On
+/// Linux it is 0, every bit.
+fn tolerance() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "0"
+    } else {
+        "1e-14"
+    }
+}
+
+/// `RadialProfile`, `CurveOfGrowth`, `EllipticalCurveOfGrowth` and `EnsquaredCurveOfGrowth` give
+/// Photutils' values in 140 recorded cases: sources on and off the image, non-finite pixels, error
+/// images, masks, every method, both normalizations, and the curves read at sizes and enclosed
+/// fluxes. Every value has Photutils' bits on Linux and is within [`tolerance`] elsewhere, but the
+/// sizes found from an enclosed flux, which `SciPy` finds through LAPACK, to 1e-12 relative.
 #[test]
 fn profiles_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/profiles/profiles.byn");
@@ -23,6 +35,7 @@ fn profiles_match_photutils() -> io::Result<()> {
         fixtures.join("profiles.txt"),
         directory.join("profiles.txt"),
     )?;
+    fs::write(directory.join("tolerance.txt"), tolerance())?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;

@@ -120,5 +120,6 @@ bits. Cost: the spline filter of the PSF and `(order + 1) ** 2` multiply-adds an
 and shape from 1 by 1 to 11 by 11, 30 kernels and 30 Wiener kernels of noisy off-centre
 Gaussian PSFs of 5 to 17 pixels a side with every window, penalty and a regularization from
 1e-6 to 0.1, and 30 resized PSFs of every order. Windows and resized PSFs have Photutils' bits;
-kernels agree to 1e-11 of their largest value. Photutils' error messages are checked too, and
-the page's example runs and prints what the page shows.
+off Linux the C library's `cos` can round a window's last bit differently, so there the test
+allows 1e-14 of its largest value. Kernels agree to 1e-11 of their largest value. Photutils'
+error messages are checked too, and the page's example runs and prints what the page shows.

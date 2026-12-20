@@ -1,6 +1,7 @@
 """Checks Photutils-Baryon's `ImageDepth` and `make_random_cmap` against the results Photutils
-3.1.1 recorded in `depth.txt` (see `record.py`), from the same random draws: every value to the
-bit, NaN matching NaN. Prints `done`, or each case that differs."""
+3.1.1 recorded in `depth.txt` (see `record.py`), from the same random draws: every value within
+the relative bound in `tolerance.txt`, 0, the bit, where the C library is glibc's, as Photutils'
+was, NaN matching NaN. Prints `done`, or each case that differs."""
 
 from math import isnan
 
@@ -13,6 +14,7 @@ class Reader(Struct):
 
     words: list[str]  # the case's words
     at: int  # the next word to read
+    bound: f64  # how far, relative to the recorded value, a result may stray
 
     def number(self: InOut[Self]) -> Raises[f64, ValueError]:
         """The next word as a float."""
@@ -58,19 +60,19 @@ class Reader(Struct):
         return found
 
 
-def _same(got: f64, want: f64) -> bool:
-    """Whether `got` is `want` to the bit, NaN matching NaN."""
+def _same(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` is `want`, or within `bound` of it relative to its size, NaN matching NaN."""
     if isnan(want):
         return isnan(got)
-    return got == want
+    return got == want or abs(got - want) <= bound * abs(want)
 
 
-def _matches(got: Array[f64, 1], want: Array[f64, 1]) -> bool:
-    """Whether `got` is `want`, value for value."""
+def _matches(got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> bool:
+    """Whether `got` is `want`, value for value, within `bound`."""
     if got.shape[0] != want.shape[0]:
         return False
     for k in range(got.shape[0]):
-        if not _same(got[k], want[k]):
+        if not _same(got[k], want[k], bound):
             return False
     return True
 
@@ -84,7 +86,7 @@ def _cmap(reader: InOut[Reader]) -> Raises[bool, ValueError]:
     colors = make_random_cmap(count, seed=seed)
     for k in range(count):
         for c in range(4):
-            if not _same(colors[k, c], want[4 * k + c]):
+            if not _same(colors[k, c], want[4 * k + c], reader.bound):
                 return False
     return True
 
@@ -128,21 +130,28 @@ def _depth(reader: InOut[Reader]) -> Raises[bool, ValueError]:
     depth = _depth_of(reader, radius, n_sigma, pad, apertures, iterations, overlap, seed, zeropoint)
     reader.at += 1
     flux, magnitude = depth(data, mask)
-    good = _same(flux, reader.number()) and _same(magnitude, reader.number())
+    bound = reader.bound
+    want_flux = reader.number()
+    want_magnitude = reader.number()
+    good = _same(flux, want_flux, bound) and _same(magnitude, want_magnitude, bound)
     for k in range(iterations):
         good = depth.n_apertures_used[k] == reader.whole() and good
-    good = _matches(depth.flux_limits, reader.floats(iterations)) and good
-    good = _matches(depth.mag_limits, reader.floats(iterations)) and good
+    good = _matches(depth.flux_limits, reader.floats(iterations), bound) and good
+    good = _matches(depth.mag_limits, reader.floats(iterations), bound) and good
     count = reader.whole()
-    return _matches(depth.fluxes[0], reader.floats(count)) and good
+    return _matches(depth.fluxes[0], reader.floats(count), bound) and good
 
 
 def main() -> Raises[None, OSError | ValueError]:
+    bound = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            bound = float(line.strip())
     wrong = 0
     cases = 0
     with open("depth.txt") as file:
         for line in file:
-            reader = Reader(words=line.strip().split(" "), at=0)
+            reader = Reader(words=line.strip().split(" "), at=0, bound=bound)
             cases += 1
             good = False
             if reader.word() == "cmap":
