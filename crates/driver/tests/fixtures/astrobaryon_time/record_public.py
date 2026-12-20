@@ -27,6 +27,12 @@ from record import number, quoted, wrap
 SCALES = ["tai", "tcb", "tcg", "tdb", "tt", "utc"]
 """The scales `astrobaryon.time` has: AstroPy's, less UT1, which waits for row 4.2.2.1."""
 
+ALLOWED = (
+    "['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', 'gps', 'iso', 'isot', "
+    "'jd', 'jyear', 'jyear_str', 'mjd', 'unix', 'unix_tai', 'yday']"
+)
+"""The formats `Time` reads, as its error for another lists them (roadmap 4.2.2.3)."""
+
 DELTA_SCALES = [None, "tai", "tcb", "tcg", "tdb", "tt"]
 """The scales an interval may have, `None` first."""
 
@@ -309,8 +315,8 @@ def refused():
             message = str(error)
         if name is None and precision == 12:
             message = "precision attribute must be an int between 0 and 9"
-        if name == "abc":
-            message = "Format 'abc' is not one of the allowed formats ['iso', 'isot', 'jd', 'mjd']"
+        if name == "abc":  # AstroPy also lists formats this module does not read
+            message = f"Format 'abc' is not one of the allowed formats {ALLOWED}"
         lines.append(f"text_refused({quoted(value)}, {scale_text(name)}, {quoted(scale)}, "
                      f"{precision}, {quoted(message)})")
     try:
