@@ -648,7 +648,8 @@ convention leaves AstroPy a choice: the order of the tiles, how wide the numbers
 tile are taken to be, which `ZBLANK` a tile uses and what a missing whole number reads as, and
 the gzipped and plain fallbacks for floats that did not quantize. The codecs themselves are
 written from the convention, section 10 of the FITS standard 4.0, not from AstroPy's or
-CFITSIO's C code. AstroPy is under the BSD 3-clause license quoted in
+CFITSIO's C code; the quantizer of floats is ported from CFITSIO, under
+[CFITSIO's quantizer](#cfitsios-quantizer). AstroPy is under the BSD 3-clause license quoted in
 [AstroPy's time, units, statistics and convolution](#astropys-time-units-statistics-and-convolution).
 
 The writer follows AstroPy's `compressed.py`, `header.py`, `_tiled_compression.py` and
@@ -664,6 +665,47 @@ AstroPy's own tiles, again without CFITSIO's code.
 | [`crates/driver/library/fits_tiles_header.byn`](crates/driver/library/fits_tiles_header.byn) | The `Z` keywords and the codec's settings, with AstroPy's defaults |
 | [`crates/driver/library/fits_tiles_write.byn`](crates/driver/library/fits_tiles_write.byn) | The tiles cut, compressed and written with AstroPy's header |
 | [`crates/driver/library/fits_compimage.byn`](crates/driver/library/fits_compimage.byn) | `CompImageHDU`, its defaults and its type conversions |
+
+## CFITSIO's quantizer
+
+The quantizer of floats in tile-compressed FITS images (roadmap 4.2.5.3) is ported from
+CFITSIO's `quantize.c`, the functions `fits_quantize_float`, `fits_quantize_double`,
+`FnNoise5_float` and `FnNoise5_double`, as AstroPy 8.0.3 bundles them, so a quantized image
+matches AstroPy's file byte for byte (the chief designer, card 205). `quantize.c` says its
+algorithms were written by Richard White at STScI and made available for use in CFITSIO.
+CFITSIO is distributed under this notice, which applies to the ported code:
+
+```text
+Copyright (Unpublished--all rights reserved under the copyright laws of
+the United States), U.S. Government as represented by the Administrator
+of the National Aeronautics and Space Administration.  No copyright is
+claimed in the United States under Title 17, U.S. Code.
+
+Permission to freely use, copy, modify, and distribute this software
+and its documentation without fee is hereby granted, provided that this
+copyright notice and disclaimer of warranty appears in all copies.
+
+DISCLAIMER:
+
+THE SOFTWARE IS PROVIDED 'AS IS' WITHOUT ANY WARRANTY OF ANY KIND,
+EITHER EXPRESSED, IMPLIED, OR STATUTORY, INCLUDING, BUT NOT LIMITED TO,
+ANY WARRANTY THAT THE SOFTWARE WILL CONFORM TO SPECIFICATIONS, ANY
+IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE, AND FREEDOM FROM INFRINGEMENT, AND ANY WARRANTY THAT THE
+DOCUMENTATION WILL CONFORM TO THE SOFTWARE, OR ANY WARRANTY THAT THE
+SOFTWARE WILL BE ERROR FREE.  IN NO EVENT SHALL NASA BE LIABLE FOR ANY
+DAMAGES, INCLUDING, BUT NOT LIMITED TO, DIRECT, INDIRECT, SPECIAL OR
+CONSEQUENTIAL DAMAGES, ARISING OUT OF, RESULTING FROM, OR IN ANY WAY
+CONNECTED WITH THIS SOFTWARE, WHETHER OR NOT BASED UPON WARRANTY,
+CONTRACT, TORT , OR OTHERWISE, WHETHER OR NOT INJURY WAS SUSTAINED BY
+PERSONS OR PROPERTY OR OTHERWISE, AND WHETHER OR NOT LOSS WAS SUSTAINED
+FROM, OR AROSE OUT OF THE RESULTS OF, OR USE OF, THE SOFTWARE OR
+SERVICES PROVIDED HEREUNDER.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/fits_quantize.byn`](crates/driver/library/fits_quantize.byn) | `noises` and `quantized`, ported from CFITSIO |
 
 ## AstroPy's FITS headers
 

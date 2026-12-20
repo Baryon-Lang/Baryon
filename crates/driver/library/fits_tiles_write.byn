@@ -281,8 +281,7 @@ def _compressed(
             done = False
             if quantize:
                 wholes_tile, scale, offset, done, blanked = quantized(
-                    values, min(tile[2], pixels.columns - corner[2]), level, method, row + seed,
-                    randoms,
+                    values, level, method, row + seed, bitpix == -32, randoms
                 )
                 if done:
                     coded.tiles.append(_coded(wholes_tile, 4, codec, 4))

@@ -1,18 +1,21 @@
 """Writes the fixture of `tests/build/fits_compressed.rs`'s write tests (roadmap 4.2.5.3).
 
-`images.fits` holds every image the test compresses, one HDU each from HDU 1 on, and
+`images.fits` holds every image the test compresses, one HDU each from HDU 1 on,
+`readback.fits` what AstroPy reads back from the file it writes for each, in the same HDU, and
 `cases.txt` one line each: its name, HDU, type, rank, `compression_type`, tile shape,
 `quantize_level`, `quantize_method`, `dither_seed`, then what Baryon's file must match:
 
 - `crc <crc32> <bytes>`: the CRC-32 and length of the file AstroPy 8.0.3 writes for it, which
-  Baryon's must equal byte for byte (Rice, PLIO and uncompressed tiles, and the 64-bit whole
-  numbers Rice and PLIO narrow to 32 bits);
+  Baryon's must equal byte for byte (Rice, PLIO and uncompressed tiles of whole numbers or of
+  floats that every tile quantized, and the 64-bit whole numbers Rice and PLIO narrow to 32
+  bits);
 - `exact`: AstroPy's gzip tiles carry the time of writing, so the test reads the file back and
   checks every pixel, NaN for NaN;
-- `within <bound>`: quantized floats, read back within `bound` of each pixel, NaN for NaN: half
-  the step, or for a step from the noise, twice the half step the noise of 2 the images hold
-  gives, since Baryon estimates each tile's noise from few pixels;
-- `seed <zdither0>`: as `within`, and the header's `ZDITHER0` is the one AstroPy picks.
+- `quantized`: floats quantized into gzip tiles, or with a tile that did not quantize and fell
+  back to gzip, which carry the time too, so the test reads the file back and checks every
+  pixel against `readback.fits`'s, bit for bit, NaN for NaN: the same whole numbers, steps
+  and zero points as AstroPy's;
+- `seed <zdither0>`: as `quantized`, and the header's `ZDITHER0` is the one AstroPy picks.
 
 Run with AstroPy 8.0.3 and NumPy: `python3 record.py`.
 """
@@ -90,8 +93,12 @@ cases = [
     ("cube_i64", whole("i8", (12, 40), 2**35).reshape(2, 12, 20), "GZIP_1", (1, 5, 20), 16.0, -1,
      0),
     ("cube_f64", floats("f8", (12, 40), 2.0).reshape(3, 4, 40), "RICE_1", (1, 2, 40), -0.5, 1, 77),
+    ("quant_tile_f32", floats("f4", (12, 40), 2.0), "RICE_1", (12, 40), 16.0, 1, 5),
+    ("quant_tile_f64", floats("f8", (12, 40), 2.0), "RICE_1", (6, 40), 4.0, 2, 9),
+    ("quant_plain_f64", floats("f8", (12, 40), 2.0), "GZIP_2", (3, 40), 16.0, -1, 0),
 ]
 hdus = [fits.PrimaryHDU()]
+backs = [fits.PrimaryHDU()]
 lines = []
 for number, (name, data, codec, tile, level, method, seed) in enumerate(cases, start=1):
     hdus.append(fits.ImageHDU(data))
@@ -101,18 +108,22 @@ for number, (name, data, codec, tile, level, method, seed) in enumerate(cases, s
         settings["tile_shape"] = tile
     fits.CompImageHDU(data, **settings).writeto("astropy.fits", overwrite=True)
     raw = open("astropy.fits", "rb").read()
+    backs.append(fits.ImageHDU(fits.getdata("astropy.fits", 1)))
     shown = tile if tile is not None else (1,) * (data.ndim - 1) + (data.shape[-1],)
-    if codec in ("RICE_1", "PLIO_1", "NOCOMPRESS") and data.dtype.kind != "f":
+    quantized = data.dtype.kind == "f" and level != 0.0
+    whole = not quantized
+    if quantized:
+        with fits.open("astropy.fits", disable_image_compression=True) as written:
+            whole = bool(np.all(written[1].data["ZSCALE"] != 0))
+    if codec in ("RICE_1", "PLIO_1", "NOCOMPRESS") and (data.dtype.kind != "f" or whole):
         check = f"crc {zlib.crc32(raw)} {len(raw)}"
-    elif data.dtype.kind != "f" or level == 0.0:
+    elif not quantized:
         check = "exact"
-    elif level < 0:
-        check = f"within {-level / 2 * (1 + 1e-6)}"
     else:
-        check = f"within {2.0 / level / 2 * 2}"
+        check = "quantized"
     if seed == -1:
         with fits.open("astropy.fits", disable_image_compression=True) as written:
-            check = check.replace("within", f"seed {written[1].header['ZDITHER0']}")
+            check = f"seed {written[1].header['ZDITHER0']}"
     dtype = data.dtype.newbyteorder("=").name
     kind = {"uint8": "u8", "int8": "i8", "int16": "i16", "uint16": "u16", "int32": "i32",
             "uint32": "u32", "int64": "i64", "uint64": "u64", "float32": "f32",
@@ -121,4 +132,5 @@ for number, (name, data, codec, tile, level, method, seed) in enumerate(cases, s
     lines.append(f"{name} {number} {kind} {data.ndim} {codec} {tiles} {level} {method} {seed} "
                  + check)
 fits.HDUList(hdus).writeto("images.fits", overwrite=True)
+fits.HDUList(backs).writeto("readback.fits", overwrite=True)
 open("cases.txt", "w").write("\n".join(lines) + "\n")

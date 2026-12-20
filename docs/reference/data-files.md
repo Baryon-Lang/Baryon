@@ -271,25 +271,26 @@ compressed image, with AstroPy's header cards in AstroPy's order, and with
 images are stored with `BZERO`, as AstroPy stores them, and `RICE_1` and `PLIO_1` keep 64-bit
 whole numbers in 32 bits, raising `ValueError` when one does not fit.
 
-- **Whole numbers are written byte for byte as AstroPy writes them** with `RICE_1`, `PLIO_1`
-  and `NOCOMPRESS`. Gzip tiles hold the same bytes before compressing, but the compressor is
-  Baryon's own, so the files differ by about a per cent in size either way.
+- **Every file is written byte for byte as AstroPy writes it** with `RICE_1`, `PLIO_1` and
+  `NOCOMPRESS`, quantized floats included. Gzip tiles hold the same bytes before compressing,
+  but the compressor is Baryon's own, so the files differ by about a per cent in size either
+  way.
 - **The same file twice needs a fixed seed.** As in AstroPy, `dither_seed=0` takes the dither
   from the clock, and gzip records the time of writing in each tile, so a file with dithered
   floats or gzip tiles differs from one run to the next. Give `dither_seed` and a codec other
   than gzip for a reproducible file.
-- **Quantized floats are Baryon's own.** A tile's step is its noise, estimated as Stoehr and
-  others' DER_SNR does from second differences along each row, divided by `quantize_level`, and
-  `ZZERO` is the tile's smallest value. Every pixel reads back within half a step, by AstroPy
-  too, but the steps differ from AstroPy's, whose estimate runs a few per cent low, so the
-  bytes do too. A tile of fewer than 9 pixels, without noise, or of NaNs alone is gzipped whole,
-  as AstroPy does; a NaN is stored as `ZBLANK`.
+- **Quantized floats are AstroPy's.** The quantizer is ported from CFITSIO's, which AstroPy
+  runs (the chief designer, card 205): a tile's step is the smallest of its second, third and
+  fifth order median-difference noise estimates, divided by `quantize_level`, and `ZZERO` is
+  the tile's smallest value moved to a whole number of steps, worked in the image's own float
+  type as CFITSIO works it. Every pixel reads back within half a step. A tile of fewer than 9
+  pixels or without noise is gzipped whole, as AstroPy does; a NaN is stored as `ZBLANK`.
 - **Not written yet:** `HCOMPRESS_1` (roadmap 4.2.5.4), images of more than three dimensions,
   `fits.open`'s HDU lists, headers of the image's own and heaps of more than 2 GiB, roadmap
   4.2.5's later work.
 - **Cost.** Each tile is cut from the image once and compressed once, and the file is built in
   memory, then written in one call. A 2048 by 2048 image of `f32`s, dithered and `RICE_1`-coded,
-  writes in 0.19 s where AstroPy takes 0.33 s; one of `i16`s coded `RICE_1` in 0.11 s, AstroPy's
+  writes in 0.31 s where AstroPy takes 0.33 s, the same bytes; one of `i16`s coded `RICE_1` in 0.11 s, AstroPy's
   0.08 s, the same bytes; and coded `GZIP_2` in 1.9 s, AstroPy's 0.78 s, since Baryon's gzip at
   level 9 is slower than the C library AstroPy calls.
 - **Refusals raise `ValueError`** where AstroPy warns and writes something else, or writes a
