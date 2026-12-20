@@ -17,8 +17,7 @@
 //! | a user trait, `class Body(Protocol)` | structs that name it, or a trait that requires it, among their bases (decision 0031) | calling the methods it and the traits it requires list |
 
 use super::Body;
-use super::relations;
-use super::shorter_callables::shown;
+use super::relations::{self, shown};
 use crate::traits::{self, Trait, bound};
 use database::File;
 use syntax::{NodeId, Operator};

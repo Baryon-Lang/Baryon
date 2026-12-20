@@ -1,10 +1,13 @@
 //! Relations between types: when a value of one type may stand where another is expected, and
 //! substituting a generic class's type arguments into its fields and methods.
 
-use super::shorter_callables::shown;
 use database::File;
 use syntax::NodeId;
 use types::{Nominal, Parameter, Signature, Type, TypeDb, TypeKind};
+
+mod shorter_callables;
+
+pub(crate) use shorter_callables::shown;
 
 /// Whether a value of type `found` may stand where `expected` is needed.
 ///
