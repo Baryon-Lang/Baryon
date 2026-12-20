@@ -49,6 +49,9 @@ def main():
   ([Definitions for one receiver type](overloads.md#definitions-for-one-receiver-type)).
 
 Not built yet, each reported where the property is defined: a property whose `self` is `InOut`
-or `Owned`, one that raises, and one with type parameters of its own. A property of an
-[embedded struct](generics.md#embedded-structs) is read through the embedded field by name,
-`outer.inner.double`, not through the outer struct.
+or `Owned`, one that raises, and one with type parameters of its own.
+
+A property of an [embedded struct](generics.md#embedded-structs) is read through the outer
+struct as its fields and methods are: `outer.double` runs `Inner.double` with `outer.inner` as
+`self` (roadmap 1.7.37, card 202). So a wide class can keep its properties in embedded structs,
+one file each, with every name still read on the outer struct.

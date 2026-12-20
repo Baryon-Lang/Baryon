@@ -286,7 +286,8 @@ is an error, because in Python it means `T` is exactly `Body` or exactly `Charge
 ### Embedded structs
 
 A field written `Embed[T]`, where `T` is a struct, is stored exactly like a field of type `T`. The
-fields and methods of `T` can also be reached directly through the outer struct:
+fields, methods and [properties](properties.md) of `T` can also be reached directly through the
+outer struct:
 
 ```python
 class Ion(Struct, Copy, ChargedBody):
@@ -312,8 +313,9 @@ ion.energy()    # ion.particle.energy()
   reached too, one depth further.
 - A promoted method satisfies a trait the outer struct names, as `energy` and `mass` do for `Ion`
   above. Embedding alone implements nothing: the trait must be named.
-- A promoted method receives the embedded struct as `self`, not the outer one, so it cannot call
-  a method the outer struct defines. One that takes `self` as `Owned` must be called on the field
-  by name, which moves the whole struct, and does not satisfy a trait for the outer struct.
+- A promoted method or property receives the embedded struct as `self`, not the outer one, so it
+  cannot call a method the outer struct defines. A method that takes `self` as `Owned` must be
+  called on the field by name, which moves the whole struct, and does not satisfy a trait for
+  the outer struct.
 - A struct cannot embed itself, directly or through another struct, and only structs can be
   embedded.
