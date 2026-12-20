@@ -127,10 +127,17 @@ def filtered_mesh(
 ) -> Raises[Array[f64, 2], ValueError]:
     """`mesh` median-filtered over `size` boxes, NaN past its edges, as `_filter_grid` filters
     it: everywhere, or with a `threshold` at or above the lowest box background `lowest`, only
-    where the background mesh `levels` is above it."""
+    where the background mesh `levels` is above it.
+
+    Past the edges every box is NaN, which `nanmedian` leaves out, so a filter wider than
+    2n - 1 boxes along an axis of n boxes covers that whole axis from every box, as 2n - 1 do:
+    the footprint is cut to that, and a `filter_size` of a billion boxes costs no more than the
+    mesh (issue #1480; Photutils allocates the whole footprint and runs out of memory)."""
     if size[0] == 1 and size[1] == 1:
         return mesh.copy()
-    footprint: Array[bool, 2] = Array.zeros((size[0], size[1])) == 0.0
+    rows = min(size[0], 2 * mesh.shape[0] - 1)
+    columns = min(size[1], 2 * mesh.shape[1] - 1)
+    footprint: Array[bool, 2] = Array.zeros((rows, columns)) == 0.0
     limit = 0.0
     selective = False
     if threshold is not None:
