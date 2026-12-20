@@ -1,6 +1,7 @@
 """`AperturePhotometry`'s segmentation masking against the 80 cases Photutils 3.1.1 recorded in
-`masking.txt` (see `record.py`): every flux, error and area to the last bit, NaN meeting NaN,
-and every flag. Prints `done`, or each case that differs."""
+`masking.txt` (see `record.py`): every flux, error and area within the relative bound in
+`tolerance.txt`, 0, the last bit, where the C library is glibc, as Photutils' was, NaN meeting
+NaN, and every flag. Prints `done`, or each case that differs."""
 
 from math import isnan
 
@@ -110,15 +111,16 @@ def _measured(inputs: Inputs) -> Raises[AperturePhotometry, ValueError]:
     )
 
 
-def _same(got: f64, want: str) -> Raises[bool, ValueError]:
-    """Whether `got` is the recorded float to the bit, NaN matching NaN."""
+def _same(got: f64, want: str, bound: f64) -> Raises[bool, ValueError]:
+    """Whether `got` is the recorded float, or within `bound` of it relative to its size, NaN
+    matching NaN."""
     expected = float(want)
     if isnan(expected):
         return isnan(got)
-    return got == expected
+    return got == expected or abs(got - expected) <= bound * abs(expected)
 
 
-def _case(case: int, lines: list[str]) -> Raises[int, ValueError]:
+def _case(case: int, lines: list[str], bound: f64) -> Raises[int, ValueError]:
     """1 when one recorded case differs, 0 when it matches; its six lines from `6 * case`."""
     inputs = _inputs(lines, 6 * case)
     found = _measured(inputs)
@@ -128,8 +130,9 @@ def _case(case: int, lines: list[str]) -> Raises[int, ValueError]:
     area = found.area
     flags = found.flags
     for k in range(inputs.positions.shape[0]):
-        right = _same(flux[k], want[4 * k]) and _same(flux_err[k], want[4 * k + 1])
-        right = right and _same(area[k], want[4 * k + 2]) and flags[k] == int(want[4 * k + 3])
+        right = _same(flux[k], want[4 * k], bound) and _same(flux_err[k], want[4 * k + 1], bound)
+        right = right and _same(area[k], want[4 * k + 2], bound)
+        right = right and flags[k] == int(want[4 * k + 3])
         if not right:
             print(
                 f"case {case} aperture {k}: got {flux[k]} {flux_err[k]} {area[k]} {flags[k]}, "
@@ -140,6 +143,10 @@ def _case(case: int, lines: list[str]) -> Raises[int, ValueError]:
 
 
 def main() -> Raises[None, OSError | ValueError]:
+    bound = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            bound = float(line.strip())
     lines: list[str] = []
     with open("masking.txt") as file:
         for line in file:
@@ -147,7 +154,7 @@ def main() -> Raises[None, OSError | ValueError]:
     wrong = 0
     cases = len(lines) // 6
     for case in range(cases):
-        wrong += _case(case, lines)
+        wrong += _case(case, lines, bound)
     if cases != 80:
         print(f"{cases} cases, want 80")
     elif wrong == 0:

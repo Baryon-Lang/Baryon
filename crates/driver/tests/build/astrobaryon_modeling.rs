@@ -10,10 +10,12 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far, relative to the value, a model's value may stray from `AstroPy`'s where the C
-/// library is not glibc, as `AstroPy`'s was when it recorded them: 1e-14, the bound the chief
-/// designer approved for the platform's last-bit differences in its maths functions
-/// (2026-12-13). On Linux it is 0, every bit.
+/// How far a model's value may stray from `AstroPy`'s where the C library is not glibc, as
+/// `AstroPy`'s was when it recorded them: 1e-14 of the larger of the value and the model's
+/// amplitude, the bound the chief designer approved for the platform's last-bit differences in
+/// its maths functions (2026-12-13), with the amplitude as the floor for values far out in a
+/// model's tail, such as 1e-22, whose exponent's rounding moves their last bits. On Linux it is
+/// 0, every bit.
 fn tolerance() -> &'static str {
     if cfg!(target_os = "linux") {
         "0"

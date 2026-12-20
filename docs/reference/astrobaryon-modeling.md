@@ -78,7 +78,7 @@ row per parameter and one column per point: a fit of a 25 by 25 cutout with `Gau
 | AstroPy | AstroBaryon | Differences |
 | --- | --- | --- |
 | `from astropy.modeling.models import Gaussian2D` | `from astrobaryon.modeling.models import Gaussian2D` | None |
-| `g(x, y)`, `g.evaluate(...)`, `g.fit_deriv(...)`, `g.x_fwhm` | The same | None, to the last bit where the C library is glibc; `fit_deriv` gives one array with a row per parameter rather than a list of arrays |
+| `g(x, y)`, `g.evaluate(...)`, `g.fit_deriv(...)`, `g.x_fwhm` | The same | None, to the last bit where the C library is glibc, elsewhere within 1e-14 of the value or of the amplitude when the value is smaller; `fit_deriv` gives one array with a row per parameter rather than a list of arrays |
 | `g.amplitude * 2`, `g.amplitude = 3.0` | `g.amplitude.value * 2`, `g.amplitude.value = 3.0` | A parameter is not a number: read and set its `value` |
 | `g.param_names` | The same | A list rather than a tuple |
 | `print(g.amplitude)` | `print(g.amplitude.value)` | Printing a parameter shows every field, not AstroPy's `Parameter('amplitude', value=1.0)` |

@@ -1,15 +1,19 @@
 """The two-dimensional models against the 100 cases AstroPy 8.0.3 recorded in `models.txt`
 (see `record.py`). Each model is called on the points as a line, one point at a time and as a
 one-row grid, and its `evaluate` and `fit_deriv` are called with its parameters; every value
-must equal AstroPy's to within the relative bound in `tolerance.txt`: 0, the last bit, where
-the C library is glibc, as AstroPy's was. Prints `done`, or each value that differs."""
+must equal AstroPy's to within the bound in `tolerance.txt`, relative to the larger of the
+value and the model's amplitude: 0, the last bit, where the C library is glibc, as AstroPy's
+was. The amplitude is the model's scale: a value far out in its tail, such as 1e-22, carries the
+rounding of an exponent near 50, so its last bits are measured against the peak. Prints
+`done`, or each value that differs."""
 
 from astrobaryon.modeling.models import Const2D, Gaussian1D, Gaussian2D, Moffat2D
 
 
-def _same(got: f64, want: f64, bound: f64) -> bool:
-    """Whether `got` is `want`, or within `bound` of it relative to `|want|`."""
-    return got == want or abs(got - want) <= bound * abs(want)
+def _same(got: f64, want: f64, bound: f64, amplitude: f64) -> bool:
+    """Whether `got` is `want`, or within `bound` of it relative to the larger of `|want|` and
+    `|amplitude|`."""
+    return got == want or abs(got - want) <= bound * max(abs(want), abs(amplitude))
 
 
 def _floats(fields: list[str]) -> Raises[Array[f64, 1], ValueError]:
@@ -29,15 +33,15 @@ def _grid(line: Array[f64, 1]) -> Array[f64, 2]:
 
 
 def _compare(
-    case: int, what: str, got: Array[f64, 1], want: Array[f64, 1], bound: f64,
+    case: int, what: str, got: Array[f64, 1], want: Array[f64, 1], bound: f64, amplitude: f64,
 ) -> int:
-    """How many of `got` miss `want`, printing each."""
+    """How many of `got` miss `want`, the values of a model of `amplitude`, printing each."""
     if got.shape[0] != want.shape[0]:
         print(f"case {case} {what}: {got.shape[0]} values, want {want.shape[0]}")
         return 1
     wrong = 0
     for k in range(got.shape[0]):
-        if not _same(got[k], want[k], bound):
+        if not _same(got[k], want[k], bound, amplitude):
             print(f"case {case} {what} {k}: {got[k]}, want {want[k]}")
             wrong += 1
     return wrong
@@ -69,12 +73,12 @@ def _gaussian1d(
     single: Array[f64, 1] = Array.zeros(x.shape[0])
     for k in range(x.shape[0]):
         single[k] = model(x[k])
-    wrong = _compare(case, "line", model(x), values, bound)
-    wrong += _compare(case, "point", single, values, bound)
-    wrong += _compare(case, "grid", _row(model(_grid(x))), values, bound)
-    wrong += _compare(case, "evaluate", model.evaluate(x, p[0], p[1], p[2]), values, bound)
+    wrong = _compare(case, "line", model(x), values, bound, p[0])
+    wrong += _compare(case, "point", single, values, bound, p[0])
+    wrong += _compare(case, "grid", _row(model(_grid(x))), values, bound, p[0])
+    wrong += _compare(case, "evaluate", model.evaluate(x, p[0], p[1], p[2]), values, bound, p[0])
     deriv = _flat(model.fit_deriv(x, p[0], p[1], p[2]))
-    return wrong + _compare(case, "fit_deriv", deriv, derivatives, bound)
+    return wrong + _compare(case, "fit_deriv", deriv, derivatives, bound, p[0])
 
 
 def _gaussian2d(
@@ -86,13 +90,13 @@ def _gaussian2d(
     single: Array[f64, 1] = Array.zeros(x.shape[0])
     for k in range(x.shape[0]):
         single[k] = model(x[k], y[k])
-    wrong = _compare(case, "line", model(x, y), values, bound)
-    wrong += _compare(case, "point", single, values, bound)
-    wrong += _compare(case, "grid", _row(model(_grid(x), _grid(y))), values, bound)
+    wrong = _compare(case, "line", model(x, y), values, bound, p[0])
+    wrong += _compare(case, "point", single, values, bound, p[0])
+    wrong += _compare(case, "grid", _row(model(_grid(x), _grid(y))), values, bound, p[0])
     evaluated = model.evaluate(x, y, p[0], p[1], p[2], p[3], p[4], p[5])
-    wrong += _compare(case, "evaluate", evaluated, values, bound)
+    wrong += _compare(case, "evaluate", evaluated, values, bound, p[0])
     deriv = _flat(model.fit_deriv(x, y, p[0], p[1], p[2], p[3], p[4], p[5]))
-    return wrong + _compare(case, "fit_deriv", deriv, derivatives, bound)
+    return wrong + _compare(case, "fit_deriv", deriv, derivatives, bound, p[0])
 
 
 def _moffat2d(
@@ -104,13 +108,13 @@ def _moffat2d(
     single: Array[f64, 1] = Array.zeros(x.shape[0])
     for k in range(x.shape[0]):
         single[k] = model(x[k], y[k])
-    wrong = _compare(case, "line", model(x, y), values, bound)
-    wrong += _compare(case, "point", single, values, bound)
-    wrong += _compare(case, "grid", _row(model(_grid(x), _grid(y))), values, bound)
+    wrong = _compare(case, "line", model(x, y), values, bound, p[0])
+    wrong += _compare(case, "point", single, values, bound, p[0])
+    wrong += _compare(case, "grid", _row(model(_grid(x), _grid(y))), values, bound, p[0])
     evaluated = model.evaluate(x, y, p[0], p[1], p[2], p[3], p[4])
-    wrong += _compare(case, "evaluate", evaluated, values, bound)
+    wrong += _compare(case, "evaluate", evaluated, values, bound, p[0])
     deriv = _flat(model.fit_deriv(x, y, p[0], p[1], p[2], p[3], p[4]))
-    return wrong + _compare(case, "fit_deriv", deriv, derivatives, bound)
+    return wrong + _compare(case, "fit_deriv", deriv, derivatives, bound, p[0])
 
 
 def _const2d(
@@ -122,10 +126,10 @@ def _const2d(
     single: Array[f64, 1] = Array.zeros(x.shape[0])
     for k in range(x.shape[0]):
         single[k] = model(x[k], y[k])
-    wrong = _compare(case, "line", model(x, y), values, bound)
-    wrong += _compare(case, "point", single, values, bound)
-    wrong += _compare(case, "grid", _row(model(_grid(x), _grid(y))), values, bound)
-    return wrong + _compare(case, "evaluate", model.evaluate(x, y, p[0]), values, bound)
+    wrong = _compare(case, "line", model(x, y), values, bound, p[0])
+    wrong += _compare(case, "point", single, values, bound, p[0])
+    wrong += _compare(case, "grid", _row(model(_grid(x), _grid(y))), values, bound, p[0])
+    return wrong + _compare(case, "evaluate", model.evaluate(x, y, p[0]), values, bound, p[0])
 
 
 def _case(case: int, lines: list[str], bound: f64) -> Raises[int, ValueError]:
