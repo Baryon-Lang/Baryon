@@ -142,6 +142,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   AstroPy (roadmap 1.9.1118).
 - Changed: a convolution kernel of width, standard deviation or radius 0 raises `ValueError`
   instead of giving weights of NaN or 0 (roadmap 1.9.1119).
+- Fixed: `Array[f64, 1].zeros(n)` and `Array[f64].zeros((n,))`, the element type written on
+  the class, build the array `Array.zeros(n, dtype=f64)` builds; they passed the checker and
+  then failed to build (roadmap 1.9.486; #1668; found by Claude).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 

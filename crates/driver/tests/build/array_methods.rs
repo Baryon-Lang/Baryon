@@ -301,3 +301,27 @@ fn extremes_of_an_empty_fixed_array_panic() {
         assert_eq!(report, expected);
     }
 }
+
+/// `Array[f64, 1].zeros(n)`, `Array[f64].ones((n,))` and `Array[i64, 2].fill(shape, value)`,
+/// the element type written on the class, build the array `Array.zeros(n, dtype=f64)` builds,
+/// and a `prange` loop stores into one element by element (roadmap 1.9.486, issue #1668).
+/// Before, the call was not lowered, the stores were refused as indexing strings, and under
+/// `prange` the checker refused them as writes every iteration shares.
+#[test]
+fn an_array_class_with_its_element_type_creates_arrays() {
+    let program = "\
+def main() -> None:
+    n = 4
+    days = Array[f64, 1].zeros(n)
+    for i in range(n):
+        days[i] = 1.0 * i
+    grid = Array[f64].ones((n,))
+    for i in prange(n):
+        grid[i] = 2.0 * i
+    flags = Array[i64, 2].fill((2, 3), 7)
+    print(days[2], grid[3], grid.sum(), flags[1, 2])
+";
+    let (printed, status, report) = run("typed-array-class", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!((printed.as_str(), status), ("2.0 6.0 12.0 7\n", Some(0)));
+}

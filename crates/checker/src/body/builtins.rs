@@ -426,7 +426,17 @@ impl<'db> Body<'db> {
                     return;
                 };
                 let method = self.tree.text(attribute, self.text);
-                let owner = match self.lowerer.definition(value) {
+                // `Array[f64, 1].zeros(n)` names the class through a subscript.
+                let class = (self.tree.kind(value) == SyntaxKind::Subscript)
+                    .then(|| self.tree.child(value, Role::Value))
+                    .flatten()
+                    .filter(|&class| {
+                        matches!(
+                            self.lowerer.definition(class),
+                            Some(Definition::Builtin("Array"))
+                        )
+                    });
+                let owner = match self.lowerer.definition(class.unwrap_or(value)) {
                     Some(Definition::Builtin("Array")) => "Array",
                     Some(Definition::Item(..)) => "Fixed",
                     _ => {
