@@ -79,13 +79,8 @@ impl<'db> Body<'db> {
         if self.quantity_parts(base).is_some() || matches!(base.kind(self.db), TypeKind::Unit(_)) {
             return self.no_member(node, base, name, false);
         }
-        if self.is_text_array(base) {
-            let what = format!("`{name}`");
-            return self.text_array_unbuilt(node, &what);
-        }
-        if self.is_optional_array(base) {
-            let what = format!("`{name}`");
-            return self.optional_array_unbuilt(node, &what);
+        if let Some(ty) = self.unbuilt_array_attribute(node, base, name) {
+            return ty;
         }
         if let Some(ty) = self.array_attribute(node, base, name) {
             return ty;
@@ -141,6 +136,24 @@ impl<'db> Body<'db> {
             Some(Member::Method { .. } | Member::Copy) => self.method_value(node, name),
             None => self.lowerer.unknown(),
         }
+    }
+
+    /// Reports the attribute `name` of `base`, an array of text or of optional elements, whose
+    /// attributes are not built yet, and returns the unknown type; `None` for any other type.
+    fn unbuilt_array_attribute(
+        &mut self,
+        node: NodeId,
+        base: Type<'db>,
+        name: &str,
+    ) -> Option<Type<'db>> {
+        let what = format!("`{name}`");
+        if self.is_text_array(base) {
+            return Some(self.text_array_unbuilt(node, &what));
+        }
+        if self.is_optional_array(base) {
+            return Some(self.optional_array_unbuilt(node, &what));
+        }
+        None
     }
 
     /// Reports the attribute `name` read from a union not narrowed to one member, such as
