@@ -22,7 +22,7 @@ and a question for the chief designer. The rows themselves, with status and owne
 | --- | --- | --- |
 | 1. Compound models | One library struct per input count, `CompoundModel1D` and `CompoundModel2D`, holding a run-time tree of the library's models | None |
 | 2. Units on parameters | Fixed-unit models now, such as `BlackBody(temperature: Quantity[u.K])`; `Parameter(unit=)` after the run-time unit of row 4.2.3 | None now |
-| 3. Tied parameters | The tie is a function passed to the fitter, `fitter(model, x, y, tied=tie)`, with a `tied` flag on each parameter | None |
+| 3. Tied parameters | The tie is a function passed to the fitter, `fitter(model, x, y, tied=tie)`, with a `tied` flag on each parameter (chosen, card 218) | None |
 
 None of the three needs a compiler change. Each is a choice of API that departs from AstroPy's
 spelling where Baryon has no inheritance, no dynamic attributes and no closures.
@@ -253,6 +253,10 @@ parameter plus a function on the fitter's call, and the model does not keep the 
 
 ### Question 3 for the chief designer
 
+**Answered 2026-12-20 (card 218): A, "Pass the function to the fitter".** A `tied` flag on
+each parameter, the tie function passed to the fitter as `tied=`, and decision 0026 as it
+stands. Row 4.2.7.2 no longer waits on I.90.
+
 **Where should a tie's function live?** Recommended: **A, a function passed to the fitter**,
 because it works with the language as it is, costs nothing at run time and is checked at
 compile time. Why not: the model does not carry its ties, so code that fits the same model
@@ -265,4 +269,4 @@ nothing new but covers linear ties only.
 - **4.2.7.5**, compound models: built after this study's question 1 is answered, on the models
   of 4.2.7.3.
 - **4.2.7.4**, `BlackBody`: built after question 2.
-- **4.2.7.2**, `tied`: built after question 3; under option A it no longer waits on I.90.
+- **4.2.7.2**, `tied`: question 3 is answered (option A), so it no longer waits on I.90.
