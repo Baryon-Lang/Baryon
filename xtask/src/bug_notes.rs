@@ -166,7 +166,7 @@ fn counts(fixed: &[Fixed]) -> String {
     }
     let found: Vec<String> = finders
         .iter()
-        .map(|(finder, count)| format!("{finder} {count}"))
+        .map(|(finder, count)| format!("{} {count}", capitalized(finder)))
         .collect();
     let mut paragraph = format!(
         "This release fixes {} bugs, each named with who found it at the end of its entry under \
@@ -178,6 +178,14 @@ fn counts(fixed: &[Fixed]) -> String {
         let _ = write!(paragraph, " Found by {}.", found.join(", "));
     }
     format!("### Bugs fixed\n\n{}", paragraph_wrapped(&paragraph))
+}
+
+/// `name` with its first letter in upper case, as the notes write a finder: `neon` as Neon.
+fn capitalized(name: &str) -> String {
+    let mut letters = name.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
 }
 
 /// The fixes grouped by kind, each with its labels: what the release pull request reads to end
@@ -404,7 +412,7 @@ mod tests {
         assert_eq!(
             counts(&fixed),
             "### Bugs fixed\n\nThis release fixes 3 bugs, each named with who found it at the end \
-             of its entry under Fixed: memory\nsafety 2; wrong results 1. Found by neon 2, claude \
+             of its entry under Fixed: memory\nsafety 2; wrong results 1. Found by Neon 2, Claude \
              1.\n"
         );
     }
