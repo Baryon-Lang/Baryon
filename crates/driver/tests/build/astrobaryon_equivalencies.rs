@@ -1,0 +1,38 @@
+//! `AstroPy`'s unit equivalencies (roadmap 4.2.3.4), built and run against the conversions
+//! `AstroPy` 8.0.3 gives through each of them.
+//!
+//! The equivalencies are three files of the standard library, which no program can import
+//! until the public `astrobaryon.units` names them, so the test puts those same files into its
+//! package, where the program imports them as its own modules, as the cosmology core's tests
+//! do. `tests/fixtures/astrobaryon_equivalencies/record.py` wrote the program and the
+//! physical-type table; its `README.md` says how.
+
+use super::erfa::passes_with;
+
+/// The equivalencies' files, each the name a program imports it by and the text the library
+/// holds.
+const EQUIVALENCIES: [(&str, &str); 3] = [
+    (
+        "astrobaryon_units_equivalencies.byn",
+        include_str!("../../library/astrobaryon_units_equivalencies.byn"),
+    ),
+    (
+        "astrobaryon_units_equivalency_kinds.byn",
+        include_str!("../../library/astrobaryon_units_equivalency_kinds.byn"),
+    ),
+    (
+        "astrobaryon_units_physical.byn",
+        include_str!("../../library/astrobaryon_units_physical.byn"),
+    ),
+];
+
+/// Every conversion through `spectral`, `parallax`, `temperature`, `temperature_energy`,
+/// `mass_energy`, `dimensionless_angles`, the three Doppler conventions from a rest frequency,
+/// wavelength and energy, `spectral_density` at a wavelength and a frequency, and
+/// `brightness_temperature` with and without a beam gives `AstroPy`'s value to the bit, and
+/// units no pair joins raise `AstroPy`'s message.
+#[test]
+fn equivalencies_match_astropy() {
+    let program = include_str!("../fixtures/astrobaryon_equivalencies/equivalencies.byn");
+    passes_with("astrobaryon-equivalencies", program, &EQUIVALENCIES).unwrap();
+}

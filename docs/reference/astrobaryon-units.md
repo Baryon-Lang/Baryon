@@ -104,7 +104,7 @@ physical unit, `ABmag`, `STmag`, `M_bol` and `m_bol` ([Magnitudes](#magnitudes))
 | `u.Quantity(5.0, u.km)` | `5.0 * u.km` |
 | `u.Unit("km / s")`, units parsed from text | Not yet: units are known when the program is compiled (roadmap 4.2.3) |
 | `q.si`, `q.cgs`, `q.decompose()` | Not yet (roadmap 3.35.1) |
-| `u.spectral()`, `u.parallax()` and other equivalencies | Not yet |
+| `u.spectral()`, `u.parallax()` and other equivalencies | Not yet: the library's conversions are built and match AstroPy to the bit; `q.to(unit, equivalencies=...)` waits for card 210 (roadmap 4.2.3.4) |
 | `u.percent`, `u.one`, `u.dimensionless_unscaled` | The same |
 | `u.mag`, `u.mmag`, `u.dex`, `u.dB` | The same, as plain units ([Magnitudes](#magnitudes)) |
 | `u.Magnitude(flux)`, `u.ABmag`, `u.STmag` | Not yet ([Magnitudes](#magnitudes)) |
