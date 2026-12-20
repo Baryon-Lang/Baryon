@@ -12,6 +12,10 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from special_faddeeva import faddeeva, weideman_coefficients
 
+from astrobaryon_models_compound import (
+    ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT, CompoundModel1D, joined,
+)
+from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
 
@@ -115,6 +119,26 @@ class Voigt1D(Struct, Fittable1DModel):
             out[2, k] = w.real / fwhm_L - dwdz.imag * s
             out[3, k] = (-w.real - s * (2.0 * dx * dwdz.real - fwhm_L * dwdz.imag)) / fwhm_G
         return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,

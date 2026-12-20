@@ -10,6 +10,10 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import cos, exp, pow, sin
 
+from astrobaryon_models_compound import (
+    ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT, CompoundModel1D, joined,
+)
+from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, copied, holding
 from astrobaryon_models_parameter import FLOAT_EPSILON, GAUSSIAN_SIGMA_TO_FWHM, Parameter
 
@@ -96,6 +100,26 @@ class Gaussian1D(Struct, Fittable1DModel):
             out[1, k] = amplitude * e * d / s2
             out[2, k] = amplitude * e * (d * d) / s3
         return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,

@@ -2,13 +2,14 @@
 
 `astrobaryon.modeling.models` is AstroPy's models with AstroPy's names: a line profile, a star's
 image or a flat sky written as a value that holds its parameters, called on points to give the model
-there (roadmap 4.2.7.1, 4.2.7.3 and 4.2.7.4). It holds the models Photutils fits to stars,
+there (roadmap 4.2.7.1, 4.2.7.3, 4.2.7.4 and 4.2.7.5). It holds the models Photutils fits to stars,
 `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's other functional models: line
 profiles, power laws, boxes, planes, the Airy disk, the Sersic profiles of galaxies, the polynomial
-series in one and two dimensions, and the black body ([what it holds](#what-it-holds)). Values and
-derivatives have AstroPy 8.0.3's bits, but for the four models [accuracy](#accuracy) lists. The
-fitters that move the parameters to fit data, `LevMarLSQFitter`, `TRFLSQFitter` and
-`LinearLSQFitter`, are in [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md).
+series in one and two dimensions, the black body, and compounds of one-input models joined by
+arithmetic ([what it holds](#what-it-holds)). Values and derivatives have AstroPy 8.0.3's bits, but
+for the four models [accuracy](#accuracy) lists. The fitters that move the parameters to fit data,
+`LevMarLSQFitter`, `TRFLSQFitter` and `LinearLSQFitter`, are in
+[`astrobaryon.modeling.fitting`](astrobaryon-fitting.md).
 
 ```python
 from astrobaryon.modeling.models import Const2D, Gaussian1D, Gaussian2D, Moffat2D
@@ -102,6 +103,7 @@ Sersic profile: both sit within the bounds of [accuracy](#accuracy).
 | `Polynomial2D` | `degree`, then `x_domain`, `y_domain`, `x_window`, `y_window`, `coefficients` | Every power `x**i y**j` with `i + j <= degree` |
 | `BlackBody` | `temperature=5000 K`, `scale=1.0` | The Planck function `2 h nu**3 / (c**2 (exp(h nu / k T) - 1))` times `scale`, per unit frequency or, for a `scale` in `erg / (cm2 AA s sr)`, per unit wavelength ([black bodies](#black-bodies)) |
 | `Chebyshev2D`, `Legendre2D` | `x_degree`, `y_degree`, then `x_domain`, `x_window`, `y_domain`, `y_window`, `coefficients` | Every product `P_i(x) P_j(y)` with `i <= x_degree` and `j <= y_degree` |
+| `CompoundModel1D`, `Model1D`, `Operand1D` | Built by `+`, `-`, `*`, `/` and `**` | One-input models joined by arithmetic, as AstroPy's `CompoundModel`, and the unions of the models it joins ([compound models](#compound-models)) |
 | `FittableModel`, `Fittable1DModel`, `Fittable2DModel` | — | The traits a fitter fits a model by, which every model here has and a program's own model can name ([a model of your own](astrobaryon-fitting.md#a-model-of-your-own)) |
 | `Linear1DModel`, `Linear2DModel` | — | The traits of a model linear in its parameters, which `LinearLSQFitter` solves in one step: the polynomials, `Const1D`, `Linear1D` and `Planar2D` |
 | `Parameter` | `name`, `value`, `fixed=False`, `min=None`, `max=None` | One parameter: `model.amplitude.value` reads or sets the number, `fixed` holds it during a fit, `min` and `max` bound it, and `bounds` gives both |
@@ -212,6 +214,62 @@ It prints what AstroPy 8.0.3 prints, to the last digit:
   the model's unit, so a fitter fits a black body as any other model, by differences, since
   AstroPy gives it no `fit_deriv`.
 
+## Compound models
+
+Two one-input models joined by `+`, `-`, `*`, `/` or `**` make a `CompoundModel1D`, as they make
+AstroPy's `CompoundModel`, and so do a compound and a model, so a sum of as many lines as a peak
+finder returns is built in a loop. A compound holds its models, its leaves, in one list, so it
+has one type however it was built, and a fitter fits it as any other model (the chief designer,
+2026-12-20, card 216: a run-time tree in one struct):
+
+```python
+from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError
+from astrobaryon.modeling.models import Const1D, Gaussian1D
+from math import exp
+
+
+def main() -> Raises[None, KeyError | NonFiniteValueError | ValueError]:
+    x = Array.zeros(60)
+    y = Array.zeros(60)
+    for i in range(60):
+        x[i] = 0.1 * i
+        y[i] = 0.5 + 2.0 * exp(-0.5 * ((x[i] - 2.0) / 0.3) ** 2)
+        y[i] += 1.0 * exp(-0.5 * ((x[i] - 4.0) / 0.4) ** 2)
+    model = Const1D(0.4) + Gaussian1D(1.5, 2.1, 0.5)
+    for centre in [3.9]:
+        model = model + Gaussian1D(1.0, centre, 0.5)
+    print(model.param_names)
+    floor = model.parameter("amplitude_0")
+    floor.fixed = True
+    model.set_parameter("amplitude_0", floor)
+    fitted = LevMarLSQFitter()(model, x, y)
+    print(f"{fitted.parameter('mean_1').value:.6f} {fitted.parameter('mean_2').value:.6f}")
+```
+
+It prints what AstroPy 8.0.3 prints for the same fit:
+
+```text
+['amplitude_0', 'amplitude_1', 'mean_1', 'stddev_1', 'amplitude_2', 'mean_2', 'stddev_2']
+1.999060 4.001934
+```
+
+- The leaves are every one-input model here but `BlackBody`: the union `Model1D`. `Operand1D`
+  is that union and `CompoundModel1D`, the type each operator takes on its right. Each leaf is
+  copied in, so the models a compound was built from stay as they were.
+- `param_names` gives each leaf's names followed by `_` and the leaf's number from 0, as
+  AstroPy names them, and `parameters` their values. `parameter("mean_1")` gives a copy of one
+  parameter, to read its value, `fixed` and bounds, and `set_parameter("mean_1", p)` puts
+  another's value and constraints in its place; both raise `KeyError` for a name the compound
+  does not have. `submodel(1)` gives a copy of a leaf, holding the compound's values, as a
+  `Model1D` to take apart with `match`, and `n_submodels` counts the leaves.
+- Values join the leaves' values point by point, as NumPy does, so they are AstroPy's to the
+  last bit. `fit_derivatives` follows AstroPy's sum, difference, product and quotient rules
+  from the leaves' derivatives, and is None, so that a fitter estimates by differences, when a
+  leaf has none or the compound has `**`, as in AstroPy.
+- A variable keeps the type it first held, so a loop that grows a compound starts from one:
+  `model = Const1D(0.4) + Gaussian1D(...)`, then `model = model + ...` in the loop, where
+  AstroPy can start from a single model.
+
 ## Accuracy
 
 Every model gives AstroPy 8.0.3's bits, values and derivatives, where the C library is glibc;
@@ -234,8 +292,9 @@ One `exp` per point for a Gaussian, and a `sin`, a `cos` and a `sin` of twice th
 `Gaussian2D`'s shape; one `pow` per point for a Moffat or a power law; one `j1` per point for
 `AiryDisk2D`; one `gammaincinv` per call for a Sersic profile; one `wofz` per point for `Voigt1D`,
 about 32 complex terms; and one term per coefficient per point for a polynomial; one `pow` and one
-`expm1` per point for a black body. `fit_deriv` makes one array of one row per parameter and one
-column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 by 625 numbers.
+`expm1` per point for a black body. A compound makes an array per leaf and per operator, and its
+derivatives a row per parameter per operator. `fit_deriv` makes one array of one row per parameter
+and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 by 625 numbers.
 
 ## For AstroPy users
 
@@ -252,4 +311,6 @@ column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 by 625 nu
 | `Voigt1D(method="humlicek2")` | `Voigt1D()` | One method, Baryon's `wofz`; AstroPy's other method, `humlicek2`, is deprecated |
 | `BlackBody(temperature=5000 * u.K, scale=...)` | `BlackBody(temperature=5000.0 * u.K, scale=...)` | A function that builds a `BlackBodyNu` or a `BlackBodyLambda`; the temperature is in kelvins only; a `scale` in another unit of surface brightness, such as `u.Jy / u.sr`, does not compile; a negative temperature raises when the model is built rather than when it is called ([black bodies](#black-bodies)) |
 | `g.amplitude.tied`, `Gaussian2D(cov_matrix=...)`, parameters with units | Not yet | Tied parameters are roadmap 4.2.7.2, since a parameter that holds a function needs a language change (decision 0026); `cov_matrix` is not provided; parameters with units on any model are idea I.91, after the run-time unit of roadmap 4.2.3 |
-| `Gaussian1D() + Const1D()`, the other models of `astropy.modeling` | Not yet | Compound models and the rest of `astropy.modeling`, such as the rotations, projections and spline models, are roadmap 4.2.7 |
+| `g = Gaussian1D() + Const1D()`, `g.amplitude_0`, `g[1]` | `g = Gaussian1D() + Const1D()`, `g.parameter("amplitude_0")`, `g.submodel(1)` | A parameter is read by name and set with `set_parameter`; a leaf is a copy, its parameters not shared with the compound; a union on the left of an operator takes the operator's method, `left.__add__(right)`, for now ([compound models](#compound-models)) |
+| `model2d + model2d`, `\|`, `&`, `fix_inputs`, compounds of a program's own model or of `BlackBody` | Not yet | Compounds of two-input models, composition, joins, fixed inputs and leaves of other types are roadmap 4.2.7.5's next steps |
+| The other models of `astropy.modeling` | Not yet | Such as the rotations, projections and spline models, roadmap 4.2.7 |

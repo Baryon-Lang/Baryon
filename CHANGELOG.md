@@ -12,6 +12,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `astrobaryon.modeling.models` builds compound models: one-input models joined by `+`, `-`,
+  `*`, `/` and `**` make a `CompoundModel1D`, which grows in a loop, names its parameters as
+  AstroPy does (`amplitude_1`), reads and sets them by name, and gives AstroPy 8.0.3's values
+  and chain-rule derivatives to the last bit, so `LevMarLSQFitter` fits a sum of lines on a
+  baseline as AstroPy does
+  ([Compound models](docs/reference/astrobaryon-modeling.md#compound-models), roadmap 4.2.7.5).
 - `astrobaryon.modeling.models` holds AstroPy's `BlackBody`, the Planck function of a
   temperature in kelvins, per unit frequency or, given a `scale` in `erg / (cm2 AA s sr)`, per
   unit wavelength, called on frequencies, wavelengths or photon energies, with
