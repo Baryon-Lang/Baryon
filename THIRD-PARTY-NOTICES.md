@@ -618,6 +618,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils.centroids.byn`](crates/driver/library/photutils.centroids.byn) | The names `photutils.centroids` re-exports |
 | [`crates/driver/library/photutils.datasets.byn`](crates/driver/library/photutils.datasets.byn) | `make_4gaussians_image`, `make_100gaussians_image`, `make_noise_image` and `apply_poisson_noise` |
 | [`crates/driver/library/photutils.detection.byn`](crates/driver/library/photutils.detection.byn) | `find_peaks`, and the names the module re-exports |
+| [`crates/driver/library/photutils.isophote.byn`](crates/driver/library/photutils.isophote.byn) | The names `photutils.isophote` re-exports |
 | [`crates/driver/library/photutils.segmentation.byn`](crates/driver/library/photutils.segmentation.byn) | The names `photutils.segmentation` re-exports |
 | [`crates/driver/library/photutils_aperstats.byn`](crates/driver/library/photutils_aperstats.byn) | `ApertureStats` and its properties, from `aperture/stats.py` |
 | [`crates/driver/library/photutils_apsegment.byn`](crates/driver/library/photutils_apsegment.byn) | The segmentation masking of one aperture pixel, from `aperture/_batch_overlap.pxd`'s `_classify_seg_pixel` |
@@ -641,6 +642,16 @@ by Photutils itself.
 | [`crates/driver/library/photutils_idw.byn`](crates/driver/library/photutils_idw.byn) | The inverse-distance filling of left-out boxes, from `utils/interpolation.py`'s `ShepardIDWInterpolator` |
 | [`crates/driver/library/photutils_iraffind.byn`](crates/driver/library/photutils_iraffind.byn) | `IRAFStarFinder` and its catalog's filters, from `detection/irafstarfinder.py` |
 | [`crates/driver/library/photutils_irafstats.byn`](crates/driver/library/photutils_irafstats.byn) | The `starfind` sky and moments of `_IRAFStarFinderCatalog`, from `detection/irafstarfinder.py` and `core.py` |
+| [`crates/driver/library/photutils_isoellipse.byn`](crates/driver/library/photutils_isoellipse.byn) | `Ellipse`, `fit_image` and `fit_isophote`, from `isophote/ellipse.py` |
+| [`crates/driver/library/photutils_isoellsample.byn`](crates/driver/library/photutils_isoellsample.byn) | `EllipseSample`, from `isophote/sample.py` |
+| [`crates/driver/library/photutils_isofit.byn`](crates/driver/library/photutils_isofit.byn) | The fitter and its correctors, from `isophote/fitter.py` |
+| [`crates/driver/library/photutils_isogeometry.byn`](crates/driver/library/photutils_isogeometry.byn) | `EllipseGeometry`, from `isophote/geometry.py` |
+| [`crates/driver/library/photutils_isoharmonics.byn`](crates/driver/library/photutils_isoharmonics.byn) | The harmonic functions and fits, from `isophote/harmonics.py` |
+| [`crates/driver/library/photutils_isointegrate.byn`](crates/driver/library/photutils_isointegrate.byn) | The four integrators, from `isophote/integrator.py` |
+| [`crates/driver/library/photutils_isolist.byn`](crates/driver/library/photutils_isolist.byn) | `IsophoteList`, from `isophote/isophote.py` |
+| [`crates/driver/library/photutils_isomodel.byn`](crates/driver/library/photutils_isomodel.byn) | `build_ellipse_model`, from `isophote/model.py` and `isophote/_ellipse_model.pyx` |
+| [`crates/driver/library/photutils_isoresult.byn`](crates/driver/library/photutils_isoresult.byn) | `Isophote` and the central pixel's, from `isophote/isophote.py` |
+| [`crates/driver/library/photutils_isosample.byn`](crates/driver/library/photutils_isosample.byn) | The sampling, clipping and gradient of `EllipseSample`, from `isophote/sample.py` |
 | [`crates/driver/library/photutils_labels.byn`](crates/driver/library/photutils_labels.byn) | The label measurements and relabelling of `segmentation/core.py` and its `_label_stats` kernel |
 | [`crates/driver/library/photutils_local.byn`](crates/driver/library/photutils_local.byn) | `LocalBackground`, from `background/local_background.py`, with the ring statistics of `aperture/stats.py` and `aperture/_batch_stats.pyx` |
 | [`crates/driver/library/photutils_markers.byn`](crates/driver/library/photutils_markers.byn) | `_markers_core`, the deblending markers, from `segmentation/_deblend_markers.pyx` |
@@ -658,11 +669,13 @@ by Photutils itself.
 | [`crates/driver/library/photutils_shapes.byn`](crates/driver/library/photutils_shapes.byn) | The circular and elliptical apertures and annuli |
 | [`crates/driver/library/photutils_starfinder.byn`](crates/driver/library/photutils_starfinder.byn) | `StarFinder`, its kernel's preparation and its catalog's filters, from `detection/starfinder.py` |
 | [`crates/driver/library/photutils_starkernel.byn`](crates/driver/library/photutils_starkernel.byn) | `_StarFinderKernel`, the cutouts and `StarFinderBase._find_stars`, from `detection/core.py` and `utils/cutouts.py` |
+| [`crates/driver/library/photutils_symmetry.byn`](crates/driver/library/photutils_symmetry.byn) | `centroid_symmetry`, `_asymmetry`, `_negative_mean` and `_is_lower_inside`, from `centroids/core.py` |
 | [`crates/driver/library/photutils_watershed.byn`](crates/driver/library/photutils_watershed.byn) | The heap, `_watershed_core` and `_contrast_core`, from `segmentation/_deblend_watershed.pyx` |
 | [`crates/driver/tests/fixtures/background/`](crates/driver/tests/fixtures/background/) | `Background2D`'s values recorded from Photutils, and the program that checks against them |
 | [`crates/driver/tests/fixtures/centroids/`](crates/driver/tests/fixtures/centroids/) | The centroids recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/detection/`](crates/driver/tests/fixtures/detection/) | The tables of `find_peaks` and the three star finders recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/photutils/`](crates/driver/tests/fixtures/photutils/) | Photutils' public names and values recorded from Photutils, and the programs that check against them |
+| [`crates/driver/tests/fixtures/isophote/`](crates/driver/tests/fixtures/isophote/) | The samples, harmonic fits, image fits, models and centres recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/segmentation/`](crates/driver/tests/fixtures/segmentation/) | The thresholds, segmentation images, deblended images, kernels, finder results and segmentation-masked photometry recorded from Photutils, and the programs that check against them and its messages |
 
 ```text
