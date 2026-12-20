@@ -77,19 +77,8 @@ impl<'db> Body<'db> {
             self.untyped(arguments);
             return self.lowerer.unknown();
         }
-        if self.quantity_parts(base).is_some() && matches!(callee.as_str(), "to" | "to_value") {
-            let target = if let (&[unit], true) = (
-                arguments.positional.as_slice(),
-                arguments.keywords.is_empty(),
-            ) {
-                Some((unit, self.expression(unit, None)))
-            } else {
-                self.untyped(arguments);
-                None
-            };
-            if let Some(result) = self.quantity_conversion(node, (value, base), &callee, target) {
-                return result;
-            }
+        if let Some(result) = self.quantity_to(node, (value, base), &callee, arguments) {
+            return result;
         }
         // A method of a quantity's array, such as `sum`, is the array's, in its unit (0078).
         let written = base;
