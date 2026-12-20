@@ -1,11 +1,12 @@
 # Fitting models: `astrobaryon.modeling.fitting`
 
 `astrobaryon.modeling.fitting` is AstroPy's fitters with AstroPy's names: it moves a model's
-parameters until the model matches data in the least-squares sense, a line profile to a
-spectrum or a star's image to its pixels (roadmap 4.2.7.1 and 4.2.7.3). It holds
-`LevMarLSQFitter` and `TRFLSQFitter`, which fit any model step by step, and `LinearLSQFitter`,
-which solves a model linear in its parameters, such as a polynomial, in one step. They fit the models of [`astrobaryon.modeling.models`](astrobaryon-modeling.md),
-and any model of a program's own that has the [fitting traits](#a-model-of-your-own).
+parameters until the model matches data in the least-squares sense, a line profile to a spectrum or
+a star's image to its pixels (roadmap 4.2.7.1 and 4.2.7.3). It holds `LevMarLSQFitter` and
+`TRFLSQFitter`, which fit any model step by step, and `LinearLSQFitter`, which solves a model linear
+in its parameters, such as a polynomial, in one step. They fit the models of
+[`astrobaryon.modeling.models`](astrobaryon-modeling.md), and any model of a program's own that has
+the [fitting traits](#a-model-of-your-own).
 
 ```python
 import math
@@ -142,14 +143,14 @@ It prints what AstroPy 8.0.3 prints:
 2 [0.091]
 ```
 
-It takes the calls of the other fitters, `fitter(model, x, y)`, `fitter(model, x, y, z)` and
-the same on grids, with two keywords: `weights`, as the other fitters take it, and `rcond`, the ratio to the largest
-singular value below which a singular value counts as zero, by default ε times the larger side
-of the system, as `lstsq` has it. A fixed coefficient keeps its value and the rest are fitted
-around it. A series with no domain is given the range of the points first. Its `fit_info` is a
-`LinearFitInfo` with the names of AstroPy's dictionary: `residuals`, `rank`, `singular_values`
-and `params`. A system of lower rank than its free coefficients still gives an answer, the
-smallest one, as in AstroPy, which also warns: read `fit_info.rank`.
+It takes the calls of the other fitters, `fitter(model, x, y)`, `fitter(model, x, y, z)` and the
+same on grids, with two keywords: `weights`, as the other fitters take it, and `rcond`, the ratio to
+the largest singular value below which a singular value counts as zero, by default ε times the
+larger side of the system, as `lstsq` has it. A fixed coefficient keeps its value and the rest are
+fitted around it. A series with no domain is given the range of the points first. Its `fit_info` is
+a `LinearFitInfo` with the names of AstroPy's dictionary: `residuals`, `rank`, `singular_values` and
+`params`. A system of lower rank than its free coefficients still gives an answer, the smallest one,
+as in AstroPy, which also warns: read `fit_info.rank`.
 
 ## A model of your own
 
