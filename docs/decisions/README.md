@@ -123,3 +123,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0088. GPU arrays run on Metal and CUDA first, then Vulkan, chosen automatically by default](0088-gpu-backends.md) | Rejected |
 | [0089. The standard library may call system and GPU vendor libraries, hidden from users](0089-system-libraries-hidden-from-users.md) | Accepted |
 | [0090. A generic `Copy` struct copies for the type arguments that make every field a copy type](0090-generic-copy-structs.md) | Accepted |
+| [0093. GPU arrays: Vulkan first, then Metal, then CUDA, on a device array type with visible copies](0093-gpu-backends-and-device-arrays.md) | Accepted |
