@@ -1,0 +1,330 @@
+"""AstroBaryon's convolution by fast Fourier transforms (roadmap 4.2.9.4): `convolve_fft` of
+`AstroPy` 8.0's `astropy.convolution`, step for step on an image; a line is an image of one
+row that is never padded along its rows.
+
+`AstroPy` transforms with NumPy's pocketfft and Baryon with its own `fft` module, so the
+results agree to the rounding of the transforms, about 1e-15 of the largest value, rather than
+to the last bit. Every other step keeps `AstroPy`'s order: NumPy's pairwise sum of a complex
+array for the kernel's sum, its complex division by a real-valued divisor, the padding to
+SciPy's fast lengths, and the weights that interpolate over NaN values.
+
+Internal to the standard library: `astrobaryon.convolution` re-exports `convolve_fft`.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, floor, isfinite, isinf, isnan, log, nan, pow
+
+from fft import fftn, ifftn
+
+MAX_NORMALIZATION: Final = 100.0  # `AstroPy`'s bound: a kernel summing below 1/100 is refused
+EPSILON: Final = 2.220446049250313e-16  # `np.finfo(complex).eps`
+GIGABYTE: Final = 1000000000  # `AstroPy`'s size bound without `allow_huge`, in bytes
+
+
+class Settings(Struct, Copy):
+    """The keywords of `convolve_fft` that steer the work, after its checks."""
+
+    fill_value: f64  # the value outside the data, 0 with `"wrap"`
+    nan_fill: f64  # the value NaN values take with `"fill"`, the `fill_value` given
+    interpolate: bool  # whether NaN values are interpolated over rather than filled
+    normalize_kernel: bool  # whether the kernel is normalized to sum to 1
+    normalization_zero_tol: f64  # below this the kernel's sum counts as 0
+    preserve_nan: bool  # whether NaN values stay NaN in the result
+    crop: bool  # whether the result is cut back to the data's shape
+    psf_pad: bool  # whether each axis is padded by the kernel's size
+    fft_pad: bool  # whether each axis is padded to a fast length
+    dealias: bool  # whether each axis is padded by half again
+    min_wt: f64  # the smallest weight an interpolated value may have, or 0
+    allow_huge: bool  # whether arrays past a gigabyte are allowed
+
+
+def fft_settings(
+    boundary: str | None, fill_value: f64, nan_treatment: str, normalize_kernel: bool,
+    normalization_zero_tol: f64, preserve_nan: bool, crop: bool, fft_pad: bool | None,
+    psf_pad: bool | None, min_wt: f64, allow_huge: bool, dealias: bool,
+) -> Raises[Settings, ValueError]:
+    """The settings `convolve_fft`'s keywords give, with `AstroPy`'s defaults for `fft_pad` and
+    `psf_pad` by boundary: both on for `"fill"` and None, both off for `"wrap"`, where the
+    data repeat as the transform repeats them. Raises `ValueError` with `AstroPy`'s messages
+    for an unknown NaN treatment, padding asked for with `"wrap"`, and `"extend"`, which has
+    no transform form, and for an unknown boundary, which `AstroPy` takes as no padding."""
+    if nan_treatment != "interpolate" and nan_treatment != "fill":
+        raise ValueError("nan_treatment must be one of 'interpolate','fill'")
+    fill = fill_value
+    psf = False
+    fast = False
+    if boundary is None or boundary == "fill":
+        psf = psf_pad is None or psf_pad
+        fast = fft_pad is None or fft_pad
+    elif boundary == "wrap":
+        if psf_pad is not None and psf_pad:
+            raise ValueError("With boundary='wrap', psf_pad cannot be enabled.")
+        if fft_pad is not None and fft_pad:
+            raise ValueError("With boundary='wrap', fft_pad cannot be enabled.")
+        if dealias:
+            raise ValueError("With boundary='wrap', dealias cannot be enabled.")
+        fill = 0.0
+    elif boundary == "extend":
+        raise ValueError("The 'extend' option is not implemented for fft-based convolution")
+    else:
+        raise ValueError(
+            f"Invalid boundary option: must be one of None, 'fill', 'wrap', got '{boundary}'"
+        )
+    return Settings(
+        fill_value=fill, nan_fill=fill_value, interpolate=nan_treatment == "interpolate",
+        normalize_kernel=normalize_kernel, normalization_zero_tol=normalization_zero_tol,
+        preserve_nan=preserve_nan, crop=crop, psf_pad=psf, fft_pad=fast, dealias=dealias,
+        min_wt=min_wt, allow_huge=allow_huge,
+    )
+
+
+def fast_length(n: int) -> int:
+    """SciPy's `next_fast_len(n)` for a complex transform: the smallest length from `n` up
+    whose only prime factors are 2, 3, 5, 7 and 11."""
+    candidate = max(n, 1)
+    while True:
+        rest = candidate
+        for prime in [2, 3, 5, 7, 11]:
+            while rest % prime == 0:
+                rest = rest // prime
+        if rest == 1:
+            return candidate
+        candidate += 1
+
+
+def complex_sum(values: Array[f64, 1]) -> f64:
+    """The real part of NumPy's sum of `values` as a complex array, whose pairwise sum adds the
+    real parts four at a time where a real array's adds them eight at a time, so the two can
+    differ in the last bit."""
+    if len(values) == 0:
+        return 0.0
+    return 0.0 + _pairwise(values, 0, 2 * len(values))
+
+
+def _pairwise(values: Array[f64, 1], start: int, doubles: int) -> f64:
+    """NumPy's `pairwise_sum_CDOUBLE` over `doubles` interleaved parts from complex `start`,
+    the real parts only: below 8 parts a running sum, up to 128 four running sums of every
+    fourth number, beyond that the halves, each a multiple of 8 parts, summed apart."""
+    count = doubles // 2
+    if doubles < 8:
+        total = -0.0
+        for i in range(count):
+            total += values[start + i]
+        return total
+    if doubles <= 128:
+        lanes = [values[start], values[start + 1], values[start + 2], values[start + 3]]
+        whole = (doubles - doubles % 8) // 2
+        i = 4
+        while i < whole:
+            for lane in range(4):
+                lanes[lane] += values[start + i + lane]
+            i += 4
+        total = (lanes[0] + lanes[1]) + (lanes[2] + lanes[3])
+        while i < count:
+            total += values[start + i]
+            i += 1
+        return total
+    half = doubles // 2
+    half -= half % 8
+    return _pairwise(values, start, half) + _pairwise(values, start + half // 2, doubles - half)
+
+
+def human_size(size: int) -> str:
+    """`AstroPy`'s `human_file_size` of `size` bytes, two to four characters: `"1.1G"`."""
+    suffixes = " kMGTPEZY"
+    scale = 0
+    if size != 0:
+        scale = int(floor(log(float(size)) / log(1000.0)))
+    suffix = "?"
+    if scale <= 7:
+        suffix = suffixes[scale].copy()
+    value = float(size) / float(int(pow(1000.0, float(scale))))
+    text = f"{value}"
+    if suffix == " ":
+        text = text[:text.find(".")]
+    elif text[2] == ".":
+        text = text[:2]
+    else:
+        text = text[:3]
+    return f"{text:>3}{suffix}"
+
+
+def check_size(elements: int, settings: Settings) -> Raises[None, ValueError]:
+    """Raises `ValueError` with `AstroPy`'s message for complex arrays of `elements` past a
+    gigabyte, unless `allow_huge`."""
+    size = elements * 16
+    if size > GIGABYTE and not settings.allow_huge:
+        raise ValueError(
+            f"Size Error: Arrays will be {human_size(size)}.  "
+            f"Use allow_huge=True to override this exception."
+        )
+
+
+def padded_length(data: int, kernel: int, settings: Settings) -> int:
+    """The length an axis of `data` values and a kernel of `kernel` weights is transformed at:
+    their sum with `psf_pad`, else the larger, then half again with `dealias`, then the next
+    fast length with `fft_pad`."""
+    length = max(data, kernel)
+    if settings.psf_pad:
+        length = data + kernel
+    if settings.dealias:
+        length += int(ceil(float(length) / 2.0))
+    if settings.fft_pad:
+        length = fast_length(length)
+    return length
+
+
+def first_index(length: int, inner: int) -> int:
+    """Where an axis of `inner` values starts inside one of `length`, `AstroPy`'s slice
+    `center - inner // 2` with `center = length - (length + 1) // 2`."""
+    return length - (length + 1) // 2 - inner // 2
+
+
+def kernel_scale(kernel: Array[f64, 2], settings: Settings) -> Raises[f64, ValueError]:
+    """What the kernel is divided by before the transform: its sum, as NumPy sums a complex
+    array, or 1 for a kernel `normalize_kernel=False` cannot scale and `"fill"` may use as it
+    is. Raises `ValueError` with `AstroPy`'s messages for a kernel summing below 1/100 that
+    must be normalized, and for one summing to about 0 with NaN values to interpolate."""
+    flat: Array[f64, 1] = Array.zeros(kernel.shape[0] * kernel.shape[1])
+    for i in range(kernel.shape[0]):
+        for j in range(kernel.shape[1]):
+            weight = kernel[i, j]
+            if isfinite(weight):
+                flat[i * kernel.shape[1] + j] = weight
+    total = complex_sum(flat)
+    if settings.normalize_kernel:
+        if total < 1.0 / MAX_NORMALIZATION:
+            raise ValueError(
+                f"The kernel can't be normalized, because its sum is close to zero. The sum "
+                f"of the given kernel is < 0.01. For a zero-sum kernel, set "
+                f"normalize_kernel=False or pass a custom normalization function to "
+                f"normalize_kernel."
+            )
+        return total
+    if abs(total) < settings.normalization_zero_tol:
+        if settings.interpolate:
+            raise ValueError("Cannot interpolate NaNs with an unnormalizable kernel")
+        return 1.0
+    return total
+
+
+def divided(value: complex128, divisor: f64) -> complex128:
+    """`value / divisor` as NumPy divides by a complex number with no imaginary part: times
+    the reciprocal, `(a + b·0) · (1 / d)`, so that a divisor of 0 gives NaN as NumPy does."""
+    ratio = 0.0 / divisor
+    scale = 1.0 / (divisor + 0.0 * ratio)
+    real = (value.real + value.imag * ratio) * scale
+    return complex(real, (value.imag - value.real * ratio) * scale)
+
+
+def _filled(rows: int, columns: int, value: f64) -> Array[complex128, 2]:
+    """A complex array of `rows` by `columns` with every element `value`."""
+    out = Array.zeros((rows, columns), complex128)
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = complex(value, 0.0)
+    return out
+
+
+def shifted(values: Array[complex128, 2]) -> Array[complex128, 2]:
+    """NumPy's `ifftshift`: each axis rolled back by half its length, so the kernel's centre
+    moves to index 0."""
+    rows = values.shape[0]
+    columns = values.shape[1]
+    out = Array.zeros((rows, columns), complex128)
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = values[(i + rows // 2) % rows, (j + columns // 2) % columns]
+    return out
+
+
+def convolved(
+    data: Array[f64, 2], kernel: Array[f64, 2], settings: Settings, line: bool,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`convolve_fft` of an image, or of a line held as one row when `line`, whose rows are
+    then never padded. NaN and infinite values are interpolated over or filled; the result is
+    the real part, cropped to the data's shape unless `crop` is False."""
+    check_size(data.shape[0] * data.shape[1], settings)
+    scale = kernel_scale(kernel, settings)
+    rows = 1
+    if not line:
+        rows = padded_length(data.shape[0], kernel.shape[0], settings)
+    columns = padded_length(data.shape[1], kernel.shape[1], settings)
+    check_size(rows * columns, settings)
+    top = first_index(rows, data.shape[0])
+    left = first_index(columns, data.shape[1])
+    ktop = first_index(rows, kernel.shape[0])
+    kleft = first_index(columns, kernel.shape[1])
+    outside = settings.fill_value
+    if not isfinite(outside):
+        outside = 0.0
+    weight_outside = 0.0
+    if isfinite(settings.fill_value):
+        weight_outside = 1.0
+    missing: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1]), bool)
+    big = _filled(rows, columns, outside)
+    weights = _filled(rows, columns, weight_outside)
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            value = data[i, j]
+            if isnan(value) or isinf(value):
+                missing[i, j] = True
+                value = 0.0
+                if not settings.interpolate:
+                    value = settings.nan_fill
+            big[top + i, left + j] = complex(value, 0.0)
+            weights[top + i, left + j] = complex(0.0 if missing[i, j] else 1.0, 0.0)
+    placed = Array.zeros((rows, columns), complex128)
+    for i in range(kernel.shape[0]):
+        for j in range(kernel.shape[1]):
+            weight = kernel[i, j]
+            if not isfinite(weight):
+                weight = 0.0
+            placed[ktop + i, kleft + j] = divided(complex(weight, 0.0), scale)
+    kernel_fft = fftn(shifted(placed))
+    product = fftn(big)
+    for i in range(rows):
+        for j in range(columns):
+            product[i, j] = product[i, j] * kernel_fft[i, j]
+            if isnan(product[i, j].real) or isnan(product[i, j].imag):
+                raise ValueError("Encountered NaNs in convolve.  This is disallowed.")
+    if not settings.normalize_kernel:
+        for i in range(rows):
+            for j in range(columns):
+                product[i, j] = product[i, j] * complex(scale, 0.0)
+    result = ifftn(product)
+    if settings.interpolate:
+        smoothed = fftn(weights)
+        for i in range(rows):
+            for j in range(columns):
+                smoothed[i, j] = smoothed[i, j] * kernel_fft[i, j]
+        spread = ifftn(smoothed)
+        for i in range(data.shape[0]):
+            for j in range(data.shape[1]):
+                weights[top + i, left + j] = complex(spread[top + i, left + j].real, 0.0)
+        for i in range(rows):
+            for j in range(columns):
+                weight = weights[i, j].real
+                result[i, j] = divided(result[i, j], weight)
+                if settings.min_wt > 0.0:
+                    if weight < settings.min_wt:
+                        result[i, j] = complex(nan, nan)
+                elif weight < 10.0 * EPSILON:
+                    result[i, j] = complex(0.0, 0.0)
+    if settings.preserve_nan:
+        for i in range(data.shape[0]):
+            for j in range(data.shape[1]):
+                if missing[i, j]:
+                    result[top + i, left + j] = complex(nan, nan)
+    if not settings.crop:
+        out: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                out[i, j] = result[i, j].real
+        return out
+    cropped: Array[f64, 2] = Array.zeros((data.shape[0], data.shape[1]))
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            cropped[i, j] = result[top + i, left + j].real
+    return cropped

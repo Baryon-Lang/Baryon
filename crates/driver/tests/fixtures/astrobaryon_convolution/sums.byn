@@ -1,0 +1,146 @@
+"""Kernel arithmetic against the 80 cases AstroPy 8.0.3 recorded in `sums.txt` (see
+`record.py`): `+`, `-` and `*` of kernels of every length or shape, odd or even, with AstroPy's
+bits, flags and NumPy's messages where AstroPy refuses a pair. Prints `done`, or each
+difference."""
+
+from astrobaryon.convolution import Kernel1D, Kernel2D
+
+
+def _floats(fields: list[str], start: int) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of `fields` from `start`."""
+    values: Array[f64, 1] = Array.zeros(len(fields) - start)
+    for i in range(start, len(fields)):
+        values[i - start] = float(fields[i])
+    return values
+
+
+def _line_kernel(text: str, separable: bool, is_bool: bool) -> Raises[Kernel1D, ValueError]:
+    """A `Kernel1D` of the recorded weights and flags."""
+    kernel = Kernel1D(_floats(text.split(" "), 1))
+    kernel.separable = separable
+    kernel.is_bool = is_bool
+    return kernel
+
+
+def _image_kernel(text: str, separable: bool, is_bool: bool) -> Raises[Kernel2D, ValueError]:
+    """A `Kernel2D` of the recorded shape, weights and flags."""
+    fields = text.split(" ")
+    rows = int(fields[0])
+    columns = int(fields[1])
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = float(fields[2 + i * columns + j])
+    kernel = Kernel2D(image)
+    kernel.separable = separable
+    kernel.is_bool = is_bool
+    return kernel
+
+
+def _differs(got: Array[f64, 1], want: str) -> Raises[bool, ValueError]:
+    """Whether a line's weights differ from the recorded length and weights."""
+    fields = want.split(" ")
+    if fields[0] == "error" or int(fields[0]) != len(got):
+        return True
+    for i in range(len(got)):
+        if got[i] != float(fields[1 + i]):
+            return True
+    return False
+
+
+def _image_differs(got: Array[f64, 2], want: str) -> Raises[bool, ValueError]:
+    """Whether an image's weights differ from the recorded shape and weights."""
+    fields = want.split(" ")
+    if fields[0] == "error" or int(fields[0]) != got.shape[0] or int(fields[1]) != got.shape[1]:
+        return True
+    for i in range(got.shape[0]):
+        for j in range(got.shape[1]):
+            if got[i, j] != float(fields[2 + i * got.shape[1] + j]):
+                return True
+    return False
+
+
+def _flags(separable: bool, is_bool: bool) -> str:
+    """The flags as the recording writes them."""
+    return f"{1 if separable else 0} {1 if is_bool else 0}"
+
+
+def _line_case(case: int, block: list[str]) -> Raises[int, ValueError]:
+    """How many of one line case's results the port misses."""
+    head = block[0].split(" ")
+    scale = float(head[1])
+    first = _line_kernel(block[1], head[2] == "1", head[3] == "1")
+    second = _line_kernel(block[2], head[4] == "1", head[5] == "1")
+    results = block[3].split(" | ")
+    wrong = 0
+    for k in range(2):
+        try:
+            total = first + second
+            if k == 1:
+                total = first - second
+            if _differs(total.array, results[k]):
+                print(f"case {case} operation {k}: {total.array}")
+                wrong += 1
+            if _flags(total.separable, total.is_bool) != block[4]:
+                print(f"case {case}: flags {total.separable} {total.is_bool}")
+                wrong += 1
+        except ValueError as error:
+            if results[k] != "error " + error.message:
+                print(f"case {case} operation {k}: {error.message}")
+                wrong += 1
+    product = first * scale
+    if _differs(product.array, results[2]) or _flags(product.separable, product.is_bool) != (
+        _flags(first.separable, first.is_bool)
+    ):
+        print(f"case {case} product: {product.array}")
+        wrong += 1
+    return wrong
+
+
+def _image_case(case: int, block: list[str]) -> Raises[int, ValueError]:
+    """How many of one image case's results the port misses."""
+    head = block[0].split(" ")
+    scale = float(head[1])
+    first = _image_kernel(block[1], head[2] == "1", head[3] == "1")
+    second = _image_kernel(block[2], head[4] == "1", head[5] == "1")
+    results = block[3].split(" | ")
+    wrong = 0
+    for k in range(2):
+        try:
+            total = first + second
+            if k == 1:
+                total = first - second
+            if _image_differs(total.array, results[k]):
+                print(f"case {case} operation {k}: {total.array}")
+                wrong += 1
+            if _flags(total.separable, total.is_bool) != block[4]:
+                print(f"case {case}: flags {total.separable} {total.is_bool}")
+                wrong += 1
+        except ValueError as error:
+            if results[k] != "error " + error.message:
+                print(f"case {case} operation {k}: {error.message}")
+                wrong += 1
+    product = scale * first
+    if _image_differs(product.array, results[2]):
+        print(f"case {case} product: {product.array}")
+        wrong += 1
+    return wrong
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines: list[str] = []
+    with open("sums.txt") as file:
+        for line in file:
+            lines.append(line.rstrip("\n"))
+    wrong = 0
+    cases = len(lines) // 5
+    for case in range(cases):
+        block = lines[5 * case:5 * case + 5]
+        if block[0].startswith("1 "):
+            wrong += _line_case(case, block)
+        else:
+            wrong += _image_case(case, block)
+    if cases != 80:
+        print(f"{cases} cases, want 80")
+    elif wrong == 0:
+        print("done")
