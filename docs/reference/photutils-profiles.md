@@ -90,7 +90,8 @@ reaches it. Both raise `ValueError` when fewer than two values of the curve are 
 
 SciPy finds that size as an eigenvalue of the cubic's companion matrix, through LAPACK. Baryon
 finds it by bisection of the interval's monotone cubic to the last bit, so the sizes agree with
-Photutils' to about 1e-12 relative; every other value has Photutils' bits.
+Photutils' within 1e-14 relative (2.2e-15 seen), the bound the chief designer approved
+(2026-12-20); every other value has Photutils' bits.
 
 ## For Photutils users
 
@@ -113,7 +114,7 @@ Photutils' to about 1e-12 relative; every other value has Photutils' bits.
 curves of growth of circles, ellipses and squares, of noisy sources centred on and off the image,
 with NaN and infinite pixels, error images, masks, every method, a first radius of 0, either
 normalization, and the curves read at sizes and enclosed fluxes in and out of range. Every value
-has Photutils' bits on Linux, but the sizes found from an enclosed flux, which agree to 1e-12
+has Photutils' bits on Linux, but the sizes found from an enclosed flux, which agree to 1e-14
 relative; elsewhere the C library's `asin` and `sin` can round a last bit differently, so the
 test allows 1e-14 of the value there.
 Photutils' error messages are checked too, and the page's example runs and prints what the page

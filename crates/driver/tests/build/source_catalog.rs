@@ -28,7 +28,7 @@ fn tolerance() -> &'static str {
 /// parameters; its Kron, circular and flux-radius photometry agree too, as do its cutouts,
 /// `make_cutouts` and 35 catalogs of a second image measured with a detection catalog. Quadratic
 /// centroids whose 3 x 3 box has a masked pixel, whose pseudo-inverse comes from a singular value
-/// decomposition, agree within 1e-12.
+/// decomposition, agree within 1e-13.
 #[test]
 fn catalogs_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/catalog/catalog.byn");

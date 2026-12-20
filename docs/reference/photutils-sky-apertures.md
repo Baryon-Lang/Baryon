@@ -93,30 +93,29 @@ the other sky apertures.
 
 ## Validation
 
-`crates/driver/tests/build/sky_apertures.rs` checks the sky apertures against 40 random
-systems that `tests/fixtures/sky_apertures/record.py` recorded with Photutils 3.1.1: `TAN` with
-a sheared matrix, `SIN` in FK5, Galactic `TAN`, `ZEA` with unequal pixel sides and a turn, and
-`TAN` with a SIP distortion. At three positions in each, `to_sky` of all six pixel shapes and
-`to_pixel` of all six sky shapes, from ICRS positions in half the systems and Galactic ones in
-the other half, agree within 1e-11 degrees on the sky (seen 4e-14), 1e-8 pixels (seen 6e-10,
-from the SIP iteration), 1e-8 of each size (seen 6e-10) and 1e-6 degrees of each angle (seen
-3e-7). They are not bit-exact because [`astrobaryon.wcs`](astrobaryon-wcs.md) is written from
-the FITS papers rather than from wcslib, and Photutils finds sizes and angles from differences
-over a pixel or an arcsecond, about 1e-4 degrees, which magnify the systems' last-bit
-differences ten thousand times; angles of near-round shapes magnify them most. The tests also
-check Photutils' eleven sky aperture error messages. With `wcs=`, `aperture_photometry`,
-`AperturePhotometry` and `ApertureStats` measure an image through sky apertures in 20 of the
-systems within 1e-8 of each sum, flux and area (seen 3e-10), with the sky centres and centroids
-within 1e-11 degrees. `SkyPolygonAperture` in 20 systems, pentagons and notched squares with
-corners in either order, keeps Photutils' offsets and perimeter within 1e-9 arcseconds (seen
-2e-10), its corners on the sky within 1e-11 degrees, its pixels within 1e-8 (seen 4e-10) and
-its sums within 1e-8; `PolygonAperture.to_sky` agrees as closely. With `as_ellipse=True`, circles
-and rings through all 40 systems keep their sizes within 1e-8 of Photutils' (seen 6e-10). The
-image of a circle is often round to within a millionth, where its angle means nothing: the
-Jacobian's last-bit differences turn it by up to a quarter of a degree. So the test checks how
-far the angle moves the ellipse's edge, within 1e-8 of the major axis (seen 3e-10), and the
-angle itself, within 1e-6 degrees, only for ellipses more than 1% from round. An angle 180
-degrees from Photutils' is the same ellipse.
+`crates/driver/tests/build/sky_apertures.rs` checks the sky apertures against 40 random systems that
+`tests/fixtures/sky_apertures/record.py` recorded with Photutils 3.1.1: `TAN` with a sheared matrix,
+`SIN` in FK5, Galactic `TAN`, `ZEA` with unequal pixel sides and a turn, and `TAN` with a SIP
+distortion. At three positions in each, `to_sky` of all six pixel shapes and `to_pixel` of all six
+sky shapes, from ICRS positions in half the systems and Galactic ones in the other half, agree
+within 1e-11 degrees on the sky (seen 4e-14), 1e-8 pixels (seen 6e-10, from the SIP iteration), 1e-8
+of each size (seen 6e-10) and 1e-6 degrees of each angle (seen 3e-7), bounds the chief designer
+approved (2026-12-20). They are not bit-exact because [`astrobaryon.wcs`](astrobaryon-wcs.md) is
+written from the FITS papers rather than from wcslib, and Photutils finds sizes and angles from
+differences over a pixel or an arcsecond, about 1e-4 degrees, which magnify the systems' last-bit
+differences ten thousand times; angles of near-round shapes magnify them most. The tests also check
+Photutils' eleven sky aperture error messages. With `wcs=`, `aperture_photometry`,
+`AperturePhotometry` and `ApertureStats` measure an image through sky apertures in 20 of the systems
+within 1e-8 of each sum, flux and area (seen 3e-10), with the sky centres and centroids within 1e-11
+degrees. `SkyPolygonAperture` in 20 systems, pentagons and notched squares with corners in either
+order, keeps Photutils' offsets and perimeter within 1e-9 arcseconds (seen 2e-10), its corners on
+the sky within 1e-11 degrees, its pixels within 1e-8 (seen 4e-10) and its sums within 1e-8;
+`PolygonAperture.to_sky` agrees as closely. With `as_ellipse=True`, circles and rings through all 40
+systems keep their sizes within 1e-8 of Photutils' (seen 6e-10). The image of a circle is often
+round to within a millionth, where its angle means nothing: the Jacobian's last-bit differences turn
+it by up to a quarter of a degree. So the test checks how far the angle moves the ellipse's edge,
+within 1e-8 of the major axis (seen 3e-10), and the angle itself, within 1e-6 degrees, only for
+ellipses more than 1% from round. An angle 180 degrees from Photutils' is the same ellipse.
 
 ## Not built yet
 

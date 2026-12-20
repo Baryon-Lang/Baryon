@@ -208,7 +208,7 @@ to the bit; `all_pix2world` within 1e-11 degrees; `all_world2pix` within 1e-8 pi
 largest difference seen is 1.6e-9: the iteration stops 1e-4 pixels from the true pixel, and its
 start, `wcs_world2pix`, differs from AstroPy's in the last bits). The seven systems for which
 AstroPy raises `NoConvergence` raise it here after the same iterations, for the same divergent
-and slow points.
+and slow points. The chief designer approved the 1e-8-pixel bound (2026-12-20).
 
 `tests/fixtures/wcs/skycoords.py` recorded AstroPy's `SkyCoord` results for the four headers,
 the first SIP system and an FK5 system with `EQUINOX` 1990 and no `RADESYS`: frames, three

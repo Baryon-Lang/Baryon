@@ -324,7 +324,7 @@ source, and up to 16 passes over a Gaussian window per source.
 | `catalog.data_cutout` and the other cutouts | The same | Always a list, even for one source; copies, not views |
 | `catalog.make_cutouts(shape)` | The same | Always a list |
 | `SourceCatalog(data, segm, detection_catalog=detection)` | The same | None |
-| Quadratic centroids with a masked pixel in the 3 x 3 box | Within 1e-12 | The pseudo-inverse comes from Baryon's singular value decomposition, not LAPACK's |
+| Quadratic centroids with a masked pixel in the 3 x 3 box | Within 1e-13 | The pseudo-inverse comes from Baryon's singular value decomposition, not LAPACK's |
 | `decode_segmentation_flags(flags, return_bit_values=True)` | Not built | Names only |
 | Photutils' warnings | No warning | The values alone |
 
@@ -343,17 +343,18 @@ NumPy's `add.reduceat`, the perimeter's dot product as NumPy's two-lane `einsum`
 quadratic fit with the very pseudo-inverse NumPy gives. On processors that fuse multiply-adds,
 such as Apple silicon, the perimeter and some fits can differ in the last bit, as can the C
 library's maths functions off Linux, so there the test allows 1e-14 of the value. Quadratic
-centroids whose box has a masked pixel agree within 1e-12. Photutils' own error messages are
+centroids whose box has a masked pixel agree within 1e-13 (3.9e-14 seen), the bound the
+chief designer approved (2026-12-20). Photutils' own error messages are
 checked too, and the page's example runs and prints what the page shows.
 
 `crates/driver/tests/build/sky_apertures.rs` checks the sky properties against 20 catalogs that
 `tests/fixtures/sky_apertures/catalog.py` recorded with Photutils 3.1.1 through tangent-plane
 systems with shear, `SIN` in FK5, Galactic `TAN`, `ZEA` with a `PC` matrix and `TAN` with SIP
-distortion: every sky centroid and corner within 1e-11 degrees (6e-14 seen), every error
-within 1e-8 of itself (1e-9 seen) and every orientation within 1e-6 degrees (6e-7 seen). The
-errors and the orientation take Photutils' Jacobian, central differences half a pixel wide,
-which magnify the systems' last-bit differences; the page's sky example prints what Photutils
-prints.
+distortion: every sky centroid and corner within 1e-11 degrees (6e-14 seen), every error within 1e-8
+of itself (1e-9 seen) and every orientation within 1e-6 degrees (6e-7 seen), bounds the chief
+designer approved (2026-12-20). The errors and the orientation take Photutils' Jacobian, central
+differences half a pixel wide, which magnify the systems' last-bit differences; the page's sky
+example prints what Photutils prints.
 
 ## Not built yet
 

@@ -2,7 +2,7 @@
 `EnsquaredCurveOfGrowth` against the results Photutils 3.1.1 recorded in `profiles.txt` (see
 `record.py`): every value within the relative bound in `tolerance.txt`, 0, the bit, where the C
 library is glibc's, as Photutils' was, NaN matching NaN, except a size found from an enclosed
-flux, to 1e-12 relative. Prints `done`, or each case that differs."""
+flux, to 1e-14 relative. Prints `done`, or each case that differs."""
 
 from math import isnan
 
@@ -73,11 +73,11 @@ def _same(got: f64, want: f64, bound: f64) -> bool:
 
 
 def _close(got: f64, want: f64) -> bool:
-    """Whether `got` is `want` to 1e-12 relative, NaN matching NaN: a size found as a root,
+    """Whether `got` is `want` to 1e-14 relative, NaN matching NaN: a size found as a root,
     which SciPy finds through LAPACK."""
     if isnan(want):
         return isnan(got)
-    return abs(got - want) <= 1e-12 * abs(want)
+    return abs(got - want) <= 1e-14 * abs(want)
 
 
 def _matches(got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> bool:
@@ -91,7 +91,7 @@ def _matches(got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> bool:
 
 
 def _near(got: Array[f64, 1], want: Array[f64, 1]) -> bool:
-    """Whether `got` is `want` to 1e-12 relative, value for value."""
+    """Whether `got` is `want` to 1e-14 relative, value for value."""
     if got.shape[0] != want.shape[0]:
         return False
     for k in range(got.shape[0]):

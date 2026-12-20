@@ -277,12 +277,13 @@ clipper, none or another. Every value has Photutils' bits on Linux; elsewhere th
 `log10` can round a magnitude's last bit differently, so there the test allows 1e-14 of the value.
 
 `crates/driver/tests/build/sky_apertures.rs` checks `compute_pixel_areas` and
-`compute_pixel_area_map` against 20 systems that `tests/fixtures/sky_apertures/areas.py`
-recorded with Photutils 3.1.1: tangent-plane systems with shear, `SIN` in FK5, Galactic `TAN`,
-`ZEA` with a `PC` matrix and `TAN` with SIP distortion, six positions each, one not finite, and
-a map of each with every kind of step. Every area is within 1e-8 of itself (8e-10 seen): the
-Jacobian's half-pixel differences magnify the systems' last-bit differences. Photutils' error
-messages are checked too, and the page's pixel area example prints what Photutils prints.
+`compute_pixel_area_map` against 20 systems that `tests/fixtures/sky_apertures/areas.py` recorded
+with Photutils 3.1.1: tangent-plane systems with shear, `SIN` in FK5, Galactic `TAN`, `ZEA` with a
+`PC` matrix and `TAN` with SIP distortion, six positions each, one not finite, and a map of each
+with every kind of step. Every area is within 1e-8 of itself (8e-10 seen), the bound the chief
+designer approved (2026-12-20): the Jacobian's half-pixel differences magnify the systems' last-bit
+differences. Photutils' error messages are checked too, and the page's pixel area example prints
+what Photutils prints.
 
 ## Not built yet
 

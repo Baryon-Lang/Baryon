@@ -124,11 +124,11 @@ the system's keywords.
 
 ## Validation
 
-`crates/driver/tests/build/astrobaryon_nddata.rs` checks `Cutout2D` against 240 random cutouts
-that `tests/fixtures/nddata/cutouts.py` recorded with AstroPy 8.0.3: images of 3 to 13 pixels a
-side, positions on, near and off them and on half-pixel ties, sizes of every kind with ties for
-the rounding half to even, the three modes and three fill values, and TAN systems with and
-without SIP distortions for half of them. Everything has AstroPy's bits, the errors' messages
-included; a sky position's pixel, which AstroBaryon's world coordinate system finds within
-rounding errors of wcslib's, is within 1e-8 pixels. The errors and the page's example are
-checked too.
+`crates/driver/tests/build/astrobaryon_nddata.rs` checks `Cutout2D` against 240 random cutouts that
+`tests/fixtures/nddata/cutouts.py` recorded with AstroPy 8.0.3: images of 3 to 13 pixels a side,
+positions on, near and off them and on half-pixel ties, sizes of every kind with ties for the
+rounding half to even, the three modes and three fill values, and TAN systems with and without SIP
+distortions for half of them. Everything has AstroPy's bits, the errors' messages included; a sky
+position's pixel, which AstroBaryon's world coordinate system finds within rounding errors of
+wcslib's, is within 1e-8 pixels, the bound the chief designer approved (2026-12-20). The errors and
+the page's example are checked too.

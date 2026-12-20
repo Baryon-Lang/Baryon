@@ -25,7 +25,7 @@ fn tolerance() -> &'static str {
 /// Photutils' values in 140 recorded cases: sources on and off the image, non-finite pixels, error
 /// images, masks, every method, both normalizations, and the curves read at sizes and enclosed
 /// fluxes. Every value has Photutils' bits on Linux and is within [`tolerance`] elsewhere, but the
-/// sizes found from an enclosed flux, which `SciPy` finds through LAPACK, to 1e-12 relative.
+/// sizes found from an enclosed flux, which `SciPy` finds through LAPACK, to 1e-14 relative.
 #[test]
 fn profiles_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/profiles/profiles.byn");

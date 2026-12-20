@@ -356,12 +356,12 @@ def _flags(values: Array[bool, 1]) -> Array[f64, 1]:
 
 def _same(got: f64, want: str, near: bool, bound: f64) -> Raises[bool, ValueError]:
     """Whether `got` is the recorded float, or within `bound` of it relative to its size, NaN
-    matching NaN, or within 1e-12 of it, relative, when `near`."""
+    matching NaN, or within 1e-13 of it, relative, when `near`."""
     expected = float(want)
     if isnan(expected):
         return isnan(got)
     if near:
-        return abs(got - expected) <= 1.0e-12 * abs(expected)
+        return abs(got - expected) <= 1.0e-13 * abs(expected)
     return got == expected or abs(got - expected) <= bound * abs(expected)
 
 
