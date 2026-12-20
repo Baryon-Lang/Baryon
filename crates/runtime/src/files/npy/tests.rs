@@ -162,3 +162,35 @@ fn headers_are_checked_against_the_program() {
         Err("the .npy file holds an array of rank 2, not rank 1 as the program asks".to_owned())
     );
 }
+
+#[test]
+fn a_type_of_three_bytes_that_starts_with_a_letter_of_two_is_another_type() {
+    // `é1` is three bytes, `é` two of them: looking at its first byte as text cut `é` in two
+    // and panicked (roadmap 1.9.863, Neon's issue #1316).
+    let header = Header {
+        descr: "é1".to_owned(),
+        fortran_order: false,
+        shape: vec![1],
+        offset: 128,
+    };
+    assert_eq!(
+        check(&header, "|u1", 1),
+        Err("the .npy file holds elements of type 'é1', not '|u1' as the program asks".to_owned())
+    );
+}
+
+#[test]
+fn a_shape_numpy_cannot_hold_is_refused_even_with_no_element() {
+    // `NumPy` refuses both shapes as too big; before, the first read as an empty array and the
+    // second asked to read `i64::MAX` elements (roadmap 1.9.986, Neon's issue #1236).
+    let refused = Err(
+        "the .npy file holds an array larger than memory can hold, as NumPy refuses it".to_owned(),
+    );
+    assert_eq!(element_count(&[0, 1 << 32, 1 << 32], 8), refused);
+    assert_eq!(element_count(&[1 << 32, 1 << 32, 0], 8), refused);
+    assert_eq!(element_count(&[1 << 61, 0], 8), refused);
+    assert_eq!(element_count(&[1 << 61, 0], 1), Ok(0));
+    assert_eq!(element_count(&[3, 0, 4], 8), Ok(0));
+    assert_eq!(element_count(&[3, 4], 8), Ok(12));
+    assert_eq!(element_count(&[], 8), Ok(1));
+}

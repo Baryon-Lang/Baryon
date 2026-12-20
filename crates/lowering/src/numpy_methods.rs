@@ -14,6 +14,10 @@ use mir::{
 use syntax::{NodeId, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
 
+/// The most decimals `round` counts powers of ten for: ten to the 309th is already infinite in
+/// an `f64`, so any larger count gives the same result.
+const LARGEST_DECIMALS: i128 = 400;
+
 impl<'db> Builder<'db> {
     /// `a.clip(lo, hi)` into `place`: a new array of `a`'s shape whose elements are `a`'s,
     /// raised to `lo` and then lowered to `hi`, as `NumPy`'s `minimum(maximum(a, lo), hi)`.
@@ -317,6 +321,9 @@ impl<'db> Builder<'db> {
 
     /// Ten to the power of `|decimals|` as the float type `float`, made as `NumPy` makes it by
     /// multiplying 1 by 10 that many times in an `f64`, and whether `decimals` is negative.
+    /// `decimals` is first held to −400 to 400: ten to the 309th is already infinite, so the
+    /// result is the same, where counting to `|decimals|` took forever and `-decimals`
+    /// overflowed at the smallest `int` (roadmap 1.9.874, Neon's issue #1327).
     fn power_of_ten(&mut self, decimals: Local, float: Type<'db>, node: NodeId) -> (Local, Local) {
         let (int, boolean) = (self.int_type(), self.boolean_type());
         let double = Type::new(
@@ -330,6 +337,7 @@ impl<'db> Builder<'db> {
                 value: ConstantValue::Integer(value),
             })
         };
+        let decimals = self.clamped(decimals, LARGEST_DECIMALS, node);
         let negative = self.temporary(boolean, node);
         let less = Rvalue::Binary(BinaryOperator::Less, copy(decimals), integer(0));
         self.assign(Place::from(negative), less, node);
@@ -366,6 +374,33 @@ impl<'db> Builder<'db> {
             node,
         );
         (scale, negative)
+    }
+
+    /// The `int` in `value` held to `-bound` to `bound`, as a new local.
+    fn clamped(&mut self, value: Local, bound: i128, node: NodeId) -> Local {
+        let (int, boolean) = (self.int_type(), self.boolean_type());
+        let integer = |value: i128| Operand::Constant(Constant::integer(int, value));
+        let held = self.temporary(int, node);
+        self.assign(
+            Place::from(held),
+            Rvalue::Use(Operand::Copy(Place::from(value))),
+            node,
+        );
+        for (operator, limit) in [
+            (BinaryOperator::Greater, bound),
+            (BinaryOperator::Less, -bound),
+        ] {
+            let past = self.temporary(boolean, node);
+            let test = Rvalue::Binary(operator, Operand::Copy(Place::from(value)), integer(limit));
+            self.assign(Place::from(past), test, node);
+            let (cut, kept) = (self.new_block(), self.new_block());
+            self.branch(Operand::Copy(Place::from(past)), (cut, kept), node);
+            self.start(cut);
+            self.assign(Place::from(held), Rvalue::Use(integer(limit)), node);
+            self.terminate(mir::TerminatorKind::Goto(kept), node);
+            self.start(kept);
+        }
+        held
     }
 
     /// Whether the float in `value` is NaN, `value != value`, as a new local of `boolean`.

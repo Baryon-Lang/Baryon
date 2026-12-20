@@ -41,7 +41,16 @@ pub(super) fn attributes(
         .map(|data| {
             let (name, datatype, shape, bytes) = attribute(source, data)?;
             let shape = shape.map(|(shape, _)| shape).unwrap_or_default();
-            let count = shape.iter().product::<u64>();
+            // A shape whose product passes `u64` holds more values than any file can, so
+            // it counts as `u64::MAX` and fails as cut short (roadmap 1.9.993).
+            let count = if shape.contains(&0) {
+                0
+            } else {
+                shape
+                    .iter()
+                    .try_fold(1_u64, |count, &length| count.checked_mul(length))
+                    .unwrap_or(u64::MAX)
+            };
             let values = values(source, datatype, count, &bytes)?;
             Ok(Attribute {
                 name,

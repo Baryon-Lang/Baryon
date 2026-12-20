@@ -83,4 +83,62 @@ impl<'db> Expander<'_, '_, 'db> {
             next,
         );
     }
+
+    /// Checks, before integer `//` of `left` by `right` of type `ty`, that it is not the signed
+    /// minimum divided by `-1`, whose quotient does not fit: a debug build panics with
+    /// `integer overflow in '//'`, as lowering checks the same operator on two integers, and a
+    /// release build drops the check and wraps (decision 0030). Before, whole-array `//`,
+    /// `//=` and `//` of an array with missing values wrapped in a debug build too (roadmap
+    /// 1.9.928). Nothing is written for an unsigned type or a constant divisor other than
+    /// `-1`, which cannot overflow.
+    ///
+    /// Cost: two compares and an `or` per element whose divisor is not a constant.
+    pub(super) fn floor_division_overflow(
+        &mut self,
+        (left, right): (&Operand<'db>, &Operand<'db>),
+        ty: Type<'db>,
+    ) {
+        let TypeKind::Primitive(Primitive::Integer(integer)) = ty.kind(self.db) else {
+            return;
+        };
+        let constant = match right {
+            Operand::Constant(Constant {
+                value: ConstantValue::Integer(value),
+                ..
+            }) => Some(*value),
+            _ => None,
+        };
+        if !integer.is_signed() || constant.is_some_and(|value| value != -1) {
+            return;
+        }
+        let minimum = -(1_i128 << (integer.bits() - 1));
+        let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
+        let compare = |value: &Operand<'db>, constant: i128| {
+            Rvalue::Binary(
+                BinaryOperator::NotEqual,
+                value.clone(),
+                Operand::Constant(Constant::integer(ty, constant)),
+            )
+        };
+        let not_minimum = self.local(bool);
+        self.assign(Place::from(not_minimum), compare(left, minimum));
+        let not_minus_one = self.local(bool);
+        self.assign(Place::from(not_minus_one), compare(right, -1));
+        let fits = self.local(bool);
+        let either = Rvalue::Binary(
+            BinaryOperator::BitOr,
+            Operand::Copy(Place::from(not_minimum)),
+            Operand::Copy(Place::from(not_minus_one)),
+        );
+        self.assign(Place::from(fits), either);
+        let next = self.new_block();
+        self.finish(
+            TerminatorKind::Assert {
+                condition: Operand::Copy(Place::from(fits)),
+                check: Check::NoOverflow(BinaryOperator::FloorDivide),
+                target: next,
+            },
+            next,
+        );
+    }
 }

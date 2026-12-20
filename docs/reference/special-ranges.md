@@ -46,7 +46,7 @@ Roadmap 3.18.29.
 | `erf`, `erfc`, `erfcx`, `erfinv`, `erfcinv`, `ndtr`, `ndtri`, `log_ndtr`, `dawsn`, `owens_t` | Any argument | |
 | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div` | Any argument | |
 | `zeta`, `zetac` | Any x | |
-| Hurwitz `zeta(x, q)` | x above 1 to 60, q to 900 | NaN for x below 1, as SciPy gives; not tested past x = 60 |
+| Hurwitz `zeta(x, q)` | x above 1 to 60, q to 900 | NaN for x below 1, as SciPy gives, and for q below −1e6; not tested past x = 60 |
 | `exp1`, `expi`, `expn`, `shichi`, `sici`, `spence`, `fresnel` | The tests' ranges: `expn` to order 59 and x 150, `sici` to 6e9, `fresnel` to 8e7, `spence` to 9e9, the others to where the value overflows | Not tested further |
 | `lambertw` | Branches −3 to 40, \|z\| to 9e289 | Not tested further |
 
@@ -62,7 +62,7 @@ Roadmap 3.18.23.
 | `jvp`, `yvp`, `ivp`, `kvp` | Derivative order to 120 | ±∞ or NaN where the derivative is within 2ⁿ of the largest `f64`, from n of about 140; NaN past n = 10,000 |
 | `j0`, `j1`, `y0`, `y1`, `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` | Any x | |
 | `jn`, `yn` | Order to 30, \|x\| to 60 | Not tested further |
-| The Bessel functions of a `complex128` | Orders −18 to 100, \|z\| to 300 | Not tested further |
+| The Bessel functions of a `complex128` | Orders −18 to 100, \|z\| to 300 | Not tested further; NaN for orders past 1.2e7 where \|z\| is below their square |
 | `struve`, `modstruve` | Orders −60 to 170, any x | From order 170 to 400 the power series is formed by logarithms, about 4,000 ULP (6e-13) off, and `struve` from order −60 to −600 about 8,500 ULP (1.2e-12) off; not tested past 400 or −600 |
 | `ber`, `bei`, `berp`, `beip`, `ker`, `kei`, `kerp`, `keip`, `kelvin` | Any x | |
 | `airy`, `airye` | \|x\| to 1e210 | |
@@ -88,7 +88,7 @@ Roadmap 3.18.25, with 3.18.21 for `pbdv` and `pbvv` at large orders.
 | `pbwa` | a from −6 to 5.5, \|x\| to 5 | NaN past \|x\| = 5 |
 | `mathieu_a`, `mathieu_b`, `mathieu_cem`, `mathieu_sem` | Order to 39, q from −810 to 195 | Not tested further; NaN past \|q\| = 2⁴⁶ |
 | `mathieu_modcem1`, `mathieu_modcem2`, `mathieu_modsem1`, `mathieu_modsem2` | Order to 12, q to 188 | Not tested further |
-| The spheroidal functions (`pro_` and `obl_`) | c to 195 for the prolate and to 250 for the oblate functions, the tests' orders | Not tested past c = 250 |
+| The spheroidal functions (`pro_` and `obl_`) | c to 195 for the prolate and to 250 for the oblate functions, the tests' orders | Not tested past c = 250; NaN past \|c\| = 1e5 |
 
 ## Orthogonal polynomials and Legendre functions
 

@@ -12,11 +12,12 @@ gives AstroPy's bits.
 from astrobaryon import units as u
 from astrobaryon.time import Time
 from astrobaryon_frames import J2000_TT1, J2000_TT2, rotate, rotate_with_distance
-from astrobaryon_frames import space_motion, wrap_longitude
+from astrobaryon_frames import space_motion_full, wrap_longitude
 from coordinates_angle import Latitude, Longitude
 from coordinates_angles import angle_to, angle_wrap, latitude_check
 from coordinates_dated_paths import AU_TO_PC, Held, held_radians
-from coordinates_frames import ICRS_FRAME, equinox_parts, frame_code
+from coordinates_frames import ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, equinox_parts
+from coordinates_frames import frame_code
 from erfa import ErfaError, Mat3
 from math import atan2, cos, hypot, isnan, nan, sin, sqrt
 
@@ -55,30 +56,43 @@ def no_attribute(name: str) -> str:
     return f"'SkyCoord' object has no attribute '{name}'"
 
 
-def angle_given(
-    first: Quantity[u.deg] | None, second: Quantity[u.deg] | None, third: Quantity[u.deg] | None,
-) -> Quantity[u.deg] | None:
-    """The last of three angles given by keyword, `ra`, `l` and `lon` or `dec`, `b` and `lat`,
-    or `None` when none is given; a NaN given is kept, as AstroPy keeps it."""
-    found: Quantity[u.deg] | None = None
-    for given in [first, second, third]:
-        if given is not None:
-            found = given
-    return found
+def keyword_parts(
+    frame: str,
+    angles: list[Quantity[u.deg] | None],
+    motions: list[Quantity[u.mas / u.yr] | None],
+) -> Raises[tuple[f64, f64, f64, f64], ValueError]:
+    """The longitude and latitude in degrees, and the proper motion in mas/yr, NaN for none,
+    that `SkyCoord(...)` was given by keyword: `angles` are `ra`, `dec`, `l`, `b`, `lon` and
+    `lat`, and `motions` their proper motions, in that order, each `None` when not given.
 
-
-def motion_given(
-    first: Quantity[u.mas / u.yr] | None,
-    second: Quantity[u.mas / u.yr] | None,
-    third: Quantity[u.mas / u.yr] | None,
-) -> Quantity[u.mas / u.yr] | None:
-    """The last of three proper motion components given by keyword, or `None` when none is
-    given; a NaN given is kept."""
-    found: Quantity[u.mas / u.yr] | None = None
-    for given in [first, second, third]:
-        if given is not None:
-            found = given
-    return found
+    Raises `ValueError` as AstroPy does for a name `frame` does not use, such as `ra` in
+    `"galactic"`, which takes `l` and `b` (roadmap 1.9.465), and for a missing longitude or
+    latitude and a proper motion in one coordinate only. A NaN given is kept, as AstroPy keeps
+    it."""
+    names = ["ra", "dec", "l", "b", "lon", "lat"]
+    motion_names = ["pm_ra_cosdec", "pm_dec", "pm_l_cosb", "pm_b", "pm_lon_coslat", "pm_lat"]
+    code = frame_code(frame)
+    family = 2 if code == GALACTIC_FRAME else (4 if code == ECLIPTIC_FRAME else 0)
+    wrong: list[str] = []
+    for k in range(6):
+        if angles[k] is not None and k // 2 != family // 2:
+            wrong.append(f"'{names[k]}'")
+    for k in range(6):
+        if motions[k] is not None and k // 2 != family // 2:
+            wrong.append(f"'{motion_names[k]}'")
+    if len(wrong) > 0:
+        raise ValueError(f"Unrecognized keyword argument(s) {', '.join(wrong)}")
+    first = angles[family]
+    second = angles[family + 1]
+    if first is None or second is None:
+        raise ValueError("SkyCoord needs both a longitude and a latitude")
+    moving = motions[family]
+    rising = motions[family + 1]
+    if (moving is None) != (rising is None):
+        raise ValueError("A proper motion needs both of its components")
+    pm_lon = nan if moving is None else moving.value
+    pm_lat = nan if rising is None else rising.value
+    return (first.value, second.value, pm_lon, pm_lat)
 
 
 class NewPlace(Struct, Copy):
@@ -171,11 +185,12 @@ def equinox_time(equinox1: f64, equinox2: f64) -> Time:
 def moved_place(
     lon: f64, lat: f64, pm_lon_coslat: f64, pm_lat: f64, distance_pc: f64,
     radial_velocity_km_s: f64, start: Time | None, end: Time, moved: bool, code: int,
-) -> Raises[tuple[f64, f64, f64], ValueError]:
+) -> Raises[tuple[f64, f64, f64, f64, f64, f64], ValueError]:
     """The position `lon`, `lat` (degrees) in the frame numbered `code` moved from `start` to
     `end` by its proper motion in mas/yr, and its radial velocity in km/s and distance in
     parsecs, each NaN for none, as AstroPy's `apply_space_motion` moves it with ERFA's
-    `pmsafe` between the two times in TDB: `(lon, lat)` in radians and the new distance.
+    `pmsafe` between the two times in TDB: `(lon, lat)` in radians, the new distance, and the
+    motion at `end`, as `space_motion_full` gives them.
 
     Raises `ValueError` with AstroPy's messages for no `start` and for no proper motion or one
     a transform `moved`, for a frame other than ICRS, which is not built yet, and with ERFA's
@@ -189,14 +204,17 @@ def moved_place(
         raise ValueError("SkyCoord requires velocity data to evolve the position.")
     if code != ICRS_FRAME:
         raise ValueError("apply_space_motion is built for ICRS coordinates only")
-    distance = 0.0 if isnan(distance_pc) else distance_pc
+    has_distance = not isnan(distance_pc)
+    distance = distance_pc if has_distance else 0.0
     has_velocity = not isnan(radial_velocity_km_s)
     velocity = radial_velocity_km_s if has_velocity else 0.0
     first = start.tdb
     last = end.tdb
     try:
-        return space_motion(lon, lat, pm_lon_coslat, pm_lat, distance, velocity, has_velocity,
-                            first.jd1, first.jd2, last.jd1, last.jd2)
+        return space_motion_full(
+            lon, lat, (pm_lon_coslat, pm_lat), distance, has_distance, velocity, has_velocity,
+            (first.jd1, first.jd2, last.jd1, last.jd2),
+        )
     except ErfaError as error:
         raise ValueError(error.message)
 

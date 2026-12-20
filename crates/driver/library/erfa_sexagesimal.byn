@@ -27,7 +27,8 @@ def a2af(ndp: int, angle: f64) -> tuple[str, tuple[int, int, int, int]]:
     """The angle `angle`, in radians, as a sign and degrees, arcminutes, arcseconds and fraction,
     as ERFA's `eraA2af`: `("+", (d, m, s, f))` or `("-", ...)`, rounded to `ndp` decimal places
     of an arcsecond, so `f` counts units of 10^−ndp″. A negative `ndp` rounds to coarser units,
-    as `d2tf` describes. The degrees are not reduced: 2π gives 360°, and more gives more.
+    as `d2tf` describes. The degrees are not reduced: 2π gives 360°, and more gives more. It
+    panics as `d2tf` does, for `ndp` outside −18 to 18 or an angle that is not finite.
 
     ```python
     from erfa import a2af
@@ -45,7 +46,8 @@ def a2af(ndp: int, angle: f64) -> tuple[str, tuple[int, int, int, int]]:
 def a2tf(ndp: int, angle: f64) -> tuple[str, tuple[int, int, int, int]]:
     """The angle `angle`, in radians, as a sign and hours, minutes, seconds and fraction of time,
     as ERFA's `eraA2tf`: `("+", (h, m, s, f))` or `("-", ...)`, rounded to `ndp` decimal places
-    of a second. The hours are not reduced: 2π gives 24 hours.
+    of a second. The hours are not reduced: 2π gives 24 hours. It panics as `d2tf` does, for
+    `ndp` outside −18 to 18 or an angle that is not finite.
 
     ```python
     from erfa import a2tf

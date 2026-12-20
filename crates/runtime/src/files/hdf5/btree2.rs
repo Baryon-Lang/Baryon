@@ -7,7 +7,7 @@
 //! count of records below it. Those counts are stored in as few bytes as their largest possible
 //! value needs, which the reader works out from the node size as the HDF5 library does.
 
-use super::cursor::{Failure, Source, checked};
+use super::cursor::{Failure, Source, Visited, checked};
 
 /// The bytes before a node's records and its checksum: signature, version and type.
 const PREFIX: u64 = 4 + 1 + 1 + 4;
@@ -36,7 +36,13 @@ pub(super) fn records(source: &mut Source, address: u64) -> Result<Vec<Vec<u8>>,
     }
     let shape = Shape::new(source, node_size, record, depth)?;
     let mut found = Vec::new();
-    shape.node(source, root, usize::from(count), depth, &mut found)?;
+    shape.node(
+        source,
+        (root, usize::from(count)),
+        depth,
+        &mut found,
+        &mut Visited::default(),
+    )?;
     Ok(found)
 }
 
@@ -87,15 +93,17 @@ impl Shape {
     }
 
     /// Adds the records of the node at `address`, which holds `count` records `level` levels
-    /// above the leaves, and of every node below it, to `found`.
+    /// above the leaves, and of every node below it, to `found`. `visited` holds the nodes
+    /// read so far, each of which may be read once.
     fn node(
         &self,
         source: &mut Source,
-        address: u64,
-        count: usize,
+        (address, count): (u64, usize),
         level: u16,
         found: &mut Vec<Vec<u8>>,
+        visited: &mut Visited,
     ) -> Result<(), Failure> {
+        visited.first(address, "B-tree node")?;
         let bytes = source.bytes(address, self.node_size)?;
         let (signature, what) = if level == 0 {
             (b"BTLF", "B-tree leaf")
@@ -128,7 +136,7 @@ impl Shape {
         checked(&bytes[..end.min(bytes.len())], what)?;
         let mut records = records.into_iter();
         for (child, below) in children {
-            self.node(source, child, below, level - 1, found)?;
+            self.node(source, (child, below), level - 1, found, visited)?;
             found.extend(records.next());
         }
         Ok(())

@@ -205,6 +205,22 @@ fn a_negative_timeout_has_already_passed() {
     assert_eq!(failure.kind, ErrorKind::Timeout);
 }
 
+/// A timeout of zero or less passes before the child is looked at, so a program that ends at
+/// once times out too, every time (roadmap 1.9.923): it raced the first look.
+#[test]
+fn a_timeout_of_zero_has_passed_even_for_a_quick_program() {
+    for seconds in [0.0, -0.0, f64::NEG_INFINITY] {
+        for _ in 0..10 {
+            let failure = run(&Request {
+                timeout: Some(seconds),
+                ..request(&["true"])
+            })
+            .unwrap_err();
+            assert_eq!(failure.kind, ErrorKind::Timeout);
+        }
+    }
+}
+
 #[test]
 fn a_signal_gives_a_negative_return_code() {
     let done = run(&request(&["sh", "-c", "kill -9 $$"])).unwrap();

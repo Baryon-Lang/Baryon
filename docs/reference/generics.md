@@ -193,6 +193,11 @@ not fit in `u8`". Under `VectorSpace` a literal is an `f64`, which is what scale
 1.7.32), since an integer instance checks its divisor and a float one does not; so does `/`
 under `Number`, which gives an `f64` for integers. Under `Float`, `/` and `/=` build.
 
+Two more forms build for most instances and stop the build, with an error naming roadmap item
+1.7.32, for an instance Python refuses with `TypeError`: `T(y)` where `y`'s type parameter is
+given `complex` and `T` a real type, and fill, alignment or width, `f"{x:>6}"`, on an unbounded
+`T` given a list, tuple, dict, struct, array, optional or enum.
+
 A `VectorSpace` state is also read by position. `len(y)` is its number of elements and `y[i]` reads
 element `i` as an `f64`, with the bounds check an `Array` has. An `f64` state has length 1, and
 `y[0]` is the number itself. Elements are only read: `y[i] = x` and passing `y[i]` as `InOut`
@@ -210,6 +215,25 @@ def norm[S: VectorSpace](y: S) -> f64:
 
 `norm(Vec3(1.0, 2.0, 2.0))`, `norm(Array([1.0, 2.0]))` and `norm(3.0)` are `9.0`, `5.0` and
 `9.0`.
+
+### A generic struct that holds itself
+
+A struct may hold itself through an optional or a container, as [Structs that hold
+themselves](structs.md#structs-that-hold-themselves) shows. A generic struct may hold itself
+with its own type parameters, `next: Node[T] | None`, with concrete ones, `Node[i64]`, or with
+its parameters in another order. It cannot hold itself with a type argument built from its
+parameters, as `next: Node[list[T]] | None`: a `Node[i64]` would hold a `Node[list[i64]]`, which
+holds a `Node[list[list[i64]]]`, a new type at every step that the compiler would lay out for
+ever. The error is at the class, and through another struct too:
+
+```text
+error: `Node` holds itself with a larger type argument, which would make a new type at every step
+ --> main.byn:1:7
+  |
+1 | class Node[T](Struct):
+  |       ^^^^
+  = note: through the field `next`; hold `Node[T]` there instead
+```
 
 ### Traits
 

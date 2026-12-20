@@ -163,6 +163,7 @@ fn read(
             count.checked_mul(i64::try_from(length).ok()?)
         })
         .unwrap_or(i64::MAX);
+    fits::image_in_file(path, hdu)?;
     let size = pixel.size();
     let (pointer, layout) = match memory::array_layout(count, size, size)
         .and_then(|layout| Ok((memory::allocate_zeroed(layout)?, layout)))

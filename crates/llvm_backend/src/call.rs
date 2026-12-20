@@ -157,7 +157,15 @@ impl<'db> Function<'_, '_, 'db> {
                         ("ptr".to_owned(), address)
                     }
                 }
-                Argument::InOut(place) => ("ptr".to_owned(), self.place(place)?.0),
+                Argument::InOut(place) => {
+                    // A parameter of a type that takes no bytes, such as `T | None` with `T`
+                    // fixed to `None`, has no slot and no parameter (roadmap 1.9.889).
+                    let (address, ty) = self.place(place)?;
+                    if matches!(self.types.repr(ty)?, Repr::Empty) {
+                        continue;
+                    }
+                    ("ptr".to_owned(), address)
+                }
                 Argument::Spread(_) => {
                     return Err(Unsupported::new("a `*args` left by monomorphization"));
                 }

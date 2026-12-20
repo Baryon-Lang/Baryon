@@ -25,6 +25,8 @@ pub(super) enum Member<'db> {
         parameters: Vec<NodeId>,
         /// The struct's type arguments.
         arguments: Vec<Type<'db>>,
+        /// The struct that defines the method: the one named, or one it embeds.
+        owner: Nominal<'db>,
     },
     /// `copy`, which every struct has unless it defines its own: a new struct holding a copy
     /// of each field. It is how to keep a struct and also move it (language reference,
@@ -126,6 +128,7 @@ impl<'db> Body<'db> {
                 item,
                 parameters,
                 arguments,
+                ..
             }) if is_property(self.db, item) => self.property_read(
                 node,
                 (value, base),
@@ -377,7 +380,11 @@ impl<'db> Body<'db> {
     ) -> Option<Member<'db>> {
         let wanted = self.tree.text(attribute, self.text);
         match embed::lookup(self.db, self.lowerer.package, nominal, wanted) {
-            Lookup::Found { path, member, .. } => {
+            Lookup::Found {
+                path,
+                member,
+                owner,
+            } => {
                 if !path.is_empty() {
                     self.typed.promotions.insert(Key(node), path);
                 }
@@ -391,6 +398,7 @@ impl<'db> Body<'db> {
                         item,
                         parameters,
                         arguments,
+                        owner,
                     },
                 })
             }

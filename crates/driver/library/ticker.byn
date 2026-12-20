@@ -39,8 +39,12 @@ class MaxNLocator(Struct):
         The first and last ticks may fall just outside the range; an axis draws only the ones
         inside. A range too narrow for `f64` to split is widened first, as matplotlib's
         `nonsingular` widens it. Costs a few dozen operations plus one per tick.
+
+        Panics with matplotlib's message when the range is wider than the largest `f64`, as
+        from -1e308 to 1e308, where matplotlib raises `ValueError` (roadmap 1.9.913).
         """
         low, high = _nonsingular(vmin, vmax)
+        assert isfinite(high - low), "arange: cannot compute length"
         scale, offset = _scale_range(low, high, self.nbins)
         low -= offset
         high -= offset

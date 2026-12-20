@@ -10,10 +10,11 @@
 
 use crate::builder::{Builder, Loop};
 use mir::{
-    BinaryOperator, BlockId, Check, Constant, Local, Operand, Place, Rvalue, TerminatorKind,
+    BinaryOperator, BlockId, Check, Constant, Local, Operand, Place, Projection, Rvalue,
+    TerminatorKind,
 };
 use syntax::{NodeId, Role};
-use types::Type;
+use types::{Type, TypeKind};
 
 /// What one pass of a loop runs, from the current block: the body of a `for` statement, or the
 /// rest of a comprehension. It gets the block that starts the next pass and the block after the
@@ -88,8 +89,8 @@ impl<'db> Builder<'db> {
     ///
     /// A constant step decides the direction of the test when lowering. A step computed at run
     /// time is checked to be non-zero, a panic where Python raises `ValueError`, and its sign
-    /// picks the test on each pass, a branch LLVM moves out of the loop. Adding the step can wrap
-    /// only when `stop` is within one step of the counter type's limit.
+    /// picks the test on each pass, a branch LLVM moves out of the loop. A step other than one
+    /// ends the loop where adding it would pass the counter type's limit (`step_or_end`).
     ///
     /// `statement` is the `for` statement, or a comprehension's `for` clause, which never reaches
     /// the `prange` and `simd` paths: those need a statement whose body they can outline or
@@ -189,21 +190,56 @@ impl<'db> Builder<'db> {
         self.assign(Place::from(variable), value, target);
         pass(self, next, end);
         self.start(next);
+        self.advance(counter, (ty, step), (header, end), (iterator, statement));
+        self.start(end);
+    }
+
+    /// Adds the step, a constant or the run-time local of [`Self::runtime_step`], to the
+    /// counter `counter` of type `ty`, then goes back to `header`, or to `end` when the sum
+    /// passes the type's limit: the counter was then the last value below `stop`, as in
+    /// `range(0, 2**63 - 1, 10**18)`, where the wrapped sum went on forever (roadmap 1.9.909,
+    /// Neon's issue #1254). A step of one cannot pass the limit, since the counter is below
+    /// `stop`, so it keeps a plain add, and the loops that matter most for speed keep one
+    /// exit. `node` is the iterator and `statement` the loop.
+    fn advance(
+        &mut self,
+        counter: Local,
+        (ty, step): (Type<'db>, Result<(Local, Local), i128>),
+        (header, end): (BlockId, BlockId),
+        (node, statement): (NodeId, NodeId),
+    ) {
         let step = match step {
+            Err(constant @ (1 | -1)) => {
+                let one = Operand::Constant(Constant::integer(ty, constant));
+                let added = Rvalue::Binary(
+                    BinaryOperator::Add,
+                    Operand::Copy(Place::from(counter)),
+                    one,
+                );
+                self.assign(Place::from(counter), added, node);
+                return self.terminate(TerminatorKind::Goto(header), statement);
+            }
             Err(constant) => Operand::Constant(Constant::integer(ty, constant)),
             Ok((local, _)) => Operand::Copy(Place::from(local)),
         };
-        self.assign(
-            Place::from(counter),
-            Rvalue::Binary(
-                BinaryOperator::Add,
-                Operand::Copy(Place::from(counter)),
-                step,
-            ),
-            iterator,
+        let boolean = self.boolean_type();
+        let pair = self.temporary(Type::new(self.db, TypeKind::Tuple(vec![ty, boolean])), node);
+        let sum = Rvalue::CheckedBinary(
+            BinaryOperator::Add,
+            Operand::Copy(Place::from(counter)),
+            step,
         );
-        self.terminate(TerminatorKind::Goto(header), statement);
-        self.start(end);
+        self.assign(Place::from(pair), sum, node);
+        let at = |field| Operand::Copy(Place::from(pair).project(Projection::Field(field)));
+        self.assign(Place::from(counter), Rvalue::Use(at(0)), node);
+        self.terminate(
+            TerminatorKind::Branch {
+                condition: at(1),
+                then: end,
+                otherwise: header,
+            },
+            node,
+        );
     }
 
     /// Computes the run-time step at `node` into a new local of the counter type `ty`, panics

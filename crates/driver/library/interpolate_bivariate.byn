@@ -192,8 +192,9 @@ def _validate_fit_inputs(
     assert mx > kx, "mx must be > kx"
     assert my > ky, "my must be > ky"
     degrees_ok = 1 <= kx and kx <= 5 and 1 <= ky and ky <= 5
+    assert degrees_ok, "Error on entry, no approximation returned."
     bounds_ok = not (xb > x[0] or xe < x[mx - 1] or yb > y[0] or ye < y[my - 1])
-    assert degrees_ok and bounds_ok, "Error on entry, no approximation returned."
+    assert bounds_ok, "Error on entry, no approximation returned."
     assert s == 0.0, "smoothing s > 0 is not built yet"
     return (xb, xe, yb, ye)
 

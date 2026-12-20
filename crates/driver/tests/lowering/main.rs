@@ -260,7 +260,8 @@ error: lowering does not handle the built-in `str` yet
 }
 
 /// A `range` with a negative step tests the counter against the stop the other way, and
-/// `break` leaves the loop.
+/// `break` leaves the loop. A step other than 1 or -1 adds with an overflow check and leaves the
+/// loop when the next value would not fit (roadmap 1.9.909).
 #[test]
 fn a_negative_step_counts_down() {
     let program = "\
@@ -283,6 +284,7 @@ fn(_1: i64) -> i64 {
     let _5: i64;
     let _6: bool;
     let _7: bool;
+    let _8: tuple[i64, bool];
 
     bb0: {
         _2 = 0_i64;
@@ -303,8 +305,9 @@ fn(_1: i64) -> i64 {
     }
 
     bb3: {
-        _4 = Add(copy _4, -2_i64);
-        goto -> bb1;
+        _8 = CheckedAdd(copy _4, -2_i64);
+        _4 = copy _8.0;
+        branch copy _8.1 -> [true: bb4, false: bb1];
     }
 
     bb4: {

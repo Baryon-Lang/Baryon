@@ -113,10 +113,19 @@ def held_angles(lon: f64, lat: f64, distance: f64, like: Held) -> Held:
     return Held(lon, lat, 2, distance, like.in_au, False, Vec3.zeros())
 
 
-def held_degrees(lon: f64, lat: f64, distance: Quantity[u.pc] | None) -> Held:
-    """A position as `SkyCoord` makes it: `lon` and `lat` in degrees, at `distance`, if any."""
+def held_degrees(
+    lon: f64, lat: f64, distance: Quantity[u.pc] | None,
+) -> Raises[Held, ValueError]:
+    """A position as `SkyCoord` makes it: `lon` and `lat` in degrees, at `distance`, if any.
+    A negative distance raises `ValueError` with AstroPy's message: it would put the position
+    on the opposite side of the sky (roadmap 1.9.464)."""
     if distance is None:
         return Held(lon, lat, 0, nan, False, False, Vec3.zeros())
+    if distance.value < 0.0:
+        raise ValueError(
+            "Distance must be >= 0. To allow negative distance values, you must explicitly "
+            + "pass in a `Distance` object with the argument 'allow_negative=True'."
+        )
     return Held(lon, lat, 0, distance.value, False, False, Vec3.zeros())
 
 

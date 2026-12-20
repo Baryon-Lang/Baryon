@@ -1,6 +1,6 @@
 //! Tests of the unit arithmetic, most of them against values recorded from `AstroPy`.
 
-use super::{BaseUnit, Decomposed, Dimension, Exponent, IncompatibleUnits};
+use super::{BaseUnit, Decomposed, Dimension, Exponent, IncompatibleUnits, Unit};
 use std::collections::HashMap;
 
 /// The recorded values: see `tests/fixtures/units/README.md`.
@@ -160,6 +160,28 @@ fn a_negative_scale_is_a_unit() {
     assert_eq!(squared.scale().to_bits(), (0.4_f64 * 0.4).to_bits());
     assert!(magnitude.power(Exponent::new(1, 2).unwrap()).is_none());
     assert_eq!(magnitude.to_string(), "-0.4 dex");
+}
+
+/// A fractional power of a unit made of negative scales is a unit when the signs cancel, as
+/// in `(mag / mmag) ** 0.5`, whose scale is the square root of 1,000 (roadmap 1.9.1113,
+/// Neon's issue #1531), and is not when they do not, as in `mag ** 0.5`.
+#[test]
+fn negative_scales_whose_signs_cancel_take_fractional_powers() {
+    let dex = Decomposed::new(1.0, Dimension::base(BaseUnit::Dex)).unwrap();
+    let magnitude = Unit::named("mag", Decomposed::new(-0.4, dex.dimension()).unwrap());
+    let millimagnitude = Unit::named("mmag", Decomposed::new(-0.0004, dex.dimension()).unwrap());
+    let half = Exponent::new(1, 2).unwrap();
+    let root = magnitude
+        .divide(&millimagnitude)
+        .unwrap()
+        .power(half)
+        .unwrap();
+    let plain = Decomposed::new(1.0, Dimension::DIMENSIONLESS).unwrap();
+    assert_eq!(
+        root.decomposed().conversion_factor(&plain),
+        Ok(31.622_776_601_683_793)
+    );
+    assert!(magnitude.power(half).is_none());
 }
 
 #[test]

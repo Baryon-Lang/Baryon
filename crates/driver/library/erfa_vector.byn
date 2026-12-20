@@ -135,7 +135,15 @@ def d2tf(ndp: int, days: f64) -> tuple[str, tuple[int, int, int, int]]:
     """An interval of `days` as a sign and hours, minutes, seconds and fraction, as `eraD2tf`:
     `("+", (h, m, s, f))` or `("-", ...)`, rounded to `ndp` decimal places of a second. A
     negative `ndp` rounds to coarser units: −1 to 10 s, −2 to a minute, −3 to 10 minutes, −4 to
-    an hour and −5 to 10 hours. The hours are not reduced below 24: 1.5 days give 36 hours."""
+    an hour and −5 to 10 hours. The hours are not reduced below 24: 1.5 days give 36 hours.
+
+    # Panics
+
+    When `ndp` is outside −18 to 18, whose scale would not fit an `int`, or `days` is not finite
+    or holds more hours than an `int` (roadmap 1.9.1065, 1.9.1066). ERFA's C code overflows
+    there instead."""
+    assert -18 <= ndp and ndp <= 18, "ndp must be between -18 and 18"
+    assert fabs(days) < 3.8e17, "days must be finite and below 3.8e17 in size"
     sign = "+" if days >= 0.0 else "-"
     a = DAYSEC * fabs(days)
     if ndp < 0:

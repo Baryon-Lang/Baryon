@@ -163,3 +163,50 @@ def main() -> Raises[None, OSError | ValueError]:
          illegal compression level -131073; the valid range is [-131072, 22]\n"
     );
 }
+
+/// Frames whose sequences read on past the start of their bit stream are refused as soon as
+/// they do, and a block may not give more than 128 KiB (Neon's issue #1292): the 21-byte frame
+/// of 98,047 sequences ran for seconds and asked for a gigabyte, and the 18-byte one of 100
+/// copied megabytes, before either was refused.
+#[test]
+fn sequences_past_their_stream_are_refused_at_once() {
+    let program = "\
+from compression.zstd import decompress
+from os import ErrorKind
+
+
+def frame(values: list[int]) -> Array[u8, 1]:
+    data = Array.zeros(len(values), u8)
+    for i in range(len(values)):
+        data[i] = u8(values[i])
+    return data
+
+
+def attempt(data: Array[u8, 1]) -> Raises[None, OSError]:
+    try:
+        decompress(data)
+        print(\"no error\")
+    except OSError as error:
+        print(error.kind == ErrorKind.INVALID_DATA, error.strerror)
+
+
+def main() -> Raises[None, OSError]:
+    # The magic number, a frame header, a block header, literals, a sequence count, then
+    # tables of one symbol each and a one-byte bit stream.
+    attempt(frame([
+        0x28, 0xB5, 0x2F, 0xFD, 0x00, 0x88, 0x65, 0x00, 0x00, 0x0D, 0x00, 0x20, 0x41,
+        0xFF, 0xFF, 0xFF, 0x54, 0x01, 0x00, 0x34, 0x01,
+    ]))
+    attempt(frame([
+        0x28, 0xB5, 0x2F, 0xFD, 0x00, 0x88, 0x4D, 0x00, 0x00, 0x45, 0x06, 0x41, 0x64,
+        0x54, 0x01, 0x00, 0x34, 0x01,
+    ]))
+";
+    let (output, _) = run("zstd_sequences", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "True Unable to decompress Zstandard data: Data corruption detected\n\
+         True Unable to decompress Zstandard data: Data corruption detected\n"
+    );
+}

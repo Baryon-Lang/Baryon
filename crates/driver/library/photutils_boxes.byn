@@ -15,7 +15,7 @@ from photutils_photometry import Shape, polygon_shape, rectangle_shape
 from photutils_plot import plot_shapes
 from photutils_polygon import Polygon, numpy_sum, signed_area, simple_polygon
 from photutils_shapes import checked_positions, inner_size, one_position, outer_size
-from photutils_shapes import positive_size
+from photutils_shapes import finite_theta, positive_size
 
 
 class RectangularAperture(Struct):
@@ -36,7 +36,7 @@ class RectangularAperture(Struct):
         self.positions = checked_positions(positions)
         self.w = positive_size(w, "w")
         self.h = positive_size(h, "h")
-        self.theta = theta
+        self.theta = finite_theta(theta)
 
     def __init__(
         self, positions: tuple[f64, f64], w: f64, h: f64, theta: f64 = 0.0,
@@ -45,7 +45,7 @@ class RectangularAperture(Struct):
         self.positions = checked_positions(one_position(positions))
         self.w = positive_size(w, "w")
         self.h = positive_size(h, "h")
-        self.theta = theta
+        self.theta = finite_theta(theta)
 
     @property
     def area(self) -> f64:
@@ -103,7 +103,7 @@ class RectangularAnnulus(Struct):
         self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
         self.h_out = positive_size(h_out, "h_out")
         self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
-        self.theta = theta
+        self.theta = finite_theta(theta)
 
     def __init__(
         self, positions: tuple[f64, f64], w_in: f64, w_out: f64, h_out: f64,
@@ -115,7 +115,7 @@ class RectangularAnnulus(Struct):
         self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
         self.h_out = positive_size(h_out, "h_out")
         self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
-        self.theta = theta
+        self.theta = finite_theta(theta)
 
     @property
     def area(self) -> f64:

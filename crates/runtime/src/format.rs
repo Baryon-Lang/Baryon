@@ -255,10 +255,27 @@ pub(crate) fn complex(real: f64, imaginary: f64, single: bool, spec: &FormatSpec
     pad(&body, "", spec, b'>')
 }
 
+/// More digits than any `f64` has after its point, 1074 for the smallest, or in all, 767: past
+/// this many, every digit of the exact value is a zero. Rust's formatting takes a precision of
+/// at most 65535 and panics past it, which ended the program from a runtime function that
+/// cannot unwind (roadmap 1.9.921), so a longer precision is formatted to this many digits and
+/// the zeros are written after them, as Python writes them.
+const EXACT_DIGITS: usize = 1100;
+
+/// `text` with `count` zeros added at its end.
+fn zeros_after(mut text: String, count: usize) -> String {
+    text.extend(std::iter::repeat_n('0', count));
+    text
+}
+
 /// `value`, not negative, in fixed point with `precision` digits after the point; a point with
 /// no digits after it when `alternate` and the precision is 0.
 fn fixed(value: f64, precision: usize, alternate: bool) -> String {
-    let mut text = format!("{value:.precision$}");
+    let shown = precision.min(EXACT_DIGITS);
+    let mut text = format!("{value:.shown$}");
+    if value.is_finite() {
+        text = zeros_after(text, precision - shown);
+    }
     if alternate && precision == 0 {
         text.push('.');
     }
@@ -268,8 +285,10 @@ fn fixed(value: f64, precision: usize, alternate: bool) -> String {
 /// `value`, not negative, in scientific notation with `precision` digits after the point and a
 /// signed exponent of at least two digits, as `1.500000e+03`.
 fn exponent(value: f64, precision: usize, alternate: bool) -> String {
-    let text = format!("{value:.precision$e}");
+    let shown = precision.min(EXACT_DIGITS);
+    let text = format!("{value:.shown$e}");
     let (mantissa, power) = text.split_once('e').unwrap_or((&text, "0"));
+    let mantissa = zeros_after(mantissa.to_owned(), precision - shown);
     let power: i32 = power.parse().unwrap_or(0);
     let point = if alternate && precision == 0 { "." } else { "" };
     let sign = if power < 0 { '-' } else { '+' };
@@ -282,7 +301,8 @@ fn exponent(value: f64, precision: usize, alternate: bool) -> String {
 /// after the point, and scientific notation starts one exponent sooner.
 fn general(value: f64, precision: usize, alternate: bool, keep_point: bool) -> String {
     let precision = precision.max(1);
-    let rounded = format!("{value:.*e}", precision - 1);
+    // Rounded past every digit `value` has, the exponent no longer changes.
+    let rounded = format!("{value:.*e}", (precision - 1).min(EXACT_DIGITS));
     let power: i64 = rounded
         .split_once('e')
         .and_then(|(_, power)| power.parse().ok())
@@ -358,11 +378,28 @@ fn number(
     let width = usize::try_from(spec.width).unwrap_or(0);
     let mut digits = digits.to_owned();
     if zero_padded {
-        // Lengthen the digits until the whole number, grouped, fills the width.
+        // Lengthen the digits until the whole number, grouped, fills the width: the fewest
+        // digits whose grouped length, one separator per `group` after the first, reaches it.
+        // Counted, not grown a zero at a time, which took time and memory growing as the square
+        // of the width (roadmap 1.9.922).
         let fixed = sign.chars().count() + prefix.len() + rest.chars().count();
-        while fixed + grouped(&digits).chars().count() < width {
-            digits.insert(0, '0');
+        let wanted = width.saturating_sub(fixed);
+        let grouped_length = |count: usize| {
+            if spec.grouping == 0 || count == 0 {
+                count
+            } else {
+                count + (count - 1) / group
+            }
+        };
+        let mut count = digits.len().max(if spec.grouping == 0 {
+            wanted
+        } else {
+            wanted.saturating_mul(group) / (group + 1)
+        });
+        while grouped_length(count) < wanted {
+            count += 1;
         }
+        digits = zeros_after(String::new(), count - digits.len()) + &digits;
     }
     // The prefix goes with the sign, so `=` pads after both: `+0x        1`.
     let body = format!("{}{rest}", grouped(&digits));

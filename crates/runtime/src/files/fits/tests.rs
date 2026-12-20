@@ -286,3 +286,49 @@ fn an_f32_image_read_as_f32_keeps_its_bits() {
         .collect();
     assert_eq!(bits, [0x7FAA_A9DE, 1.5_f32.to_bits()]);
 }
+
+#[test]
+fn an_image_larger_than_its_file_is_refused_before_memory_is_asked_for() {
+    // Neon's 2,880-byte file names 10**11 bytes of image; a negative PCOUNT or GCOUNT counts
+    // nothing (roadmap 1.9.999, issue #1249).
+    let path = file("huge-image");
+    let huge = [
+        "SIMPLE  =                    T",
+        "BITPIX  =                    8",
+    ];
+    let mut cards = huge.to_vec();
+    cards.extend([
+        "NAXIS   =                    1",
+        "NAXIS1  =         100000000000",
+    ]);
+    fs::write(&path, block(&cards)).unwrap();
+    let hdu = read_hdu(&path, 0).unwrap();
+    let failure = image_in_file(&path, &hdu).unwrap_err();
+    assert_eq!(failure.kind, ErrorKind::InvalidData);
+    assert_eq!(failure.strerror, "the file ends inside the FITS image");
+    let mut cards = huge.to_vec();
+    cards.extend([
+        "NAXIS   =                    1",
+        "NAXIS1  =                    3",
+    ]);
+    let mut written = block(&cards);
+    written.extend(data(&[1, 2, 3]));
+    fs::write(&path, &written).unwrap();
+    image_in_file(&path, &read_hdu(&path, 0).unwrap()).unwrap();
+    for keyword in [
+        "PCOUNT  =                  -10",
+        "GCOUNT  =                   -1",
+    ] {
+        let mut negative = cards.clone();
+        negative.push(keyword);
+        fs::write(&path, block(&negative)).unwrap();
+        let failure = read_hdu(&path, 0).unwrap_err();
+        assert_eq!(failure.kind, ErrorKind::InvalidData);
+        let (name, count) = keyword.split_once('=').unwrap();
+        assert_eq!(
+            failure.strerror,
+            format!("the FITS header has {} = {}", name.trim_end(), count.trim())
+        );
+    }
+    fs::remove_file(&path).unwrap();
+}

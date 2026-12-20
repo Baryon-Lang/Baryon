@@ -1,12 +1,17 @@
-//! `cargo xtask bug-notes <version> <after> <issues.json>...`: writes the "Bugs fixed" part of a
-//! release's notes from the GitHub issues closed since the last release, grouped by the kind of
-//! bug, each line with its labels beside it.
+//! `cargo xtask bug-notes [--list] <version> <after> <issues.json>...`: writes the "Bugs fixed"
+//! part of a release's notes from the GitHub issues closed since the last release.
 //!
 //! Every bug is a GitHub issue labelled `bug`, with a kind label, a release label and a
 //! found-by label ([the labels](../../docs/agent-lanes.md#bug-labels)), so the release notes can
-//! list each fix with its labels (the chief designer, 2026-12-15). The release pull request runs
-//! this command and pastes its output into the release's section of `CHANGELOG.md`, which the
-//! release workflow turns into the notes on GitHub ([release checklist](../../docs/releasing.md)).
+//! show each fix with its labels (the chief designer, 2026-12-15). From 0.4.2 on the notes name
+//! each fix once (the chief designer, 2026-12-20): every entry under "Fixed" ends with the issues
+//! it closes and who found them, and "Bugs fixed" is one paragraph of counts by kind and by
+//! finder, which this command prints. That keeps the notes free of a second copy of every fix
+//! and leaves room for the known-issues lists under GitHub's 125,000-character limit on a
+//! release's text. With `--list`, it prints instead every fix grouped by kind with its labels,
+//! the list the release pull request reads to end each "Fixed" entry, and the form the notes
+//! used up to 0.4.1. The release pull request pastes the counts into the release's section of
+//! `CHANGELOG.md` ([release checklist](../../docs/releasing.md)).
 //!
 //! The command reads issues from files rather than from GitHub, so it needs no network and no
 //! token, and its tests run on fixed data. Each file is one page of
@@ -54,16 +59,23 @@ struct Fixed {
     labels: Vec<String>,
 }
 
-/// Reads the issue files named after `<version> <after>`, prints the notes, and names issues
-/// whose release label is not this release's on standard error.
+/// Reads the issue files named after `<version> <after>`, prints the counts (or, after
+/// `--list`, the list), and names issues whose release label is not this release's on standard
+/// error.
 ///
 /// # Errors
 ///
 /// A missing argument, a file that cannot be read or is not a JSON array, a malformed `<after>`,
 /// or a listed issue without a kind label.
 pub(crate) fn write(arguments: &[String]) -> Outcome {
+    let (list, arguments) = match arguments {
+        [flag, rest @ ..] if flag == "--list" => (true, rest),
+        _ => (false, arguments),
+    };
     let [version, after, files @ ..] = arguments else {
-        return Err("usage: cargo xtask bug-notes <version> <after> <issues.json>...".into());
+        return Err(
+            "usage: cargo xtask bug-notes [--list] <version> <after> <issues.json>...".into(),
+        );
     };
     if files.is_empty() {
         return Err("bug-notes needs at least one file of issues".into());
@@ -76,8 +88,12 @@ pub(crate) fn write(arguments: &[String]) -> Outcome {
             _ => return Err(format!("{file}: not a JSON array of issues").into()),
         }
     }
-    let (notes, relabel) = notes(&issues, version, after)?;
-    print!("{notes}");
+    let (fixed, relabel) = fixes(&issues, version, after)?;
+    if list {
+        print!("{}", listing(&fixed));
+    } else {
+        print!("{}", counts(&fixed));
+    }
     if !relabel.is_empty() {
         let numbers: Vec<String> = relabel.iter().map(|number| format!("#{number}")).collect();
         eprintln!(
@@ -88,10 +104,10 @@ pub(crate) fn write(arguments: &[String]) -> Outcome {
     Ok(())
 }
 
-/// The notes for the fixes in `issues` closed after `after`, and the numbers of those whose
+/// The fixes in `issues` closed after `after`, in number order, and the numbers of those whose
 /// release label is not `release: <version>`. An issue that appears twice, from overlapping
 /// pages, is listed once.
-fn notes(issues: &[Value], version: &str, after: &str) -> Result<(String, Vec<u64>), String> {
+fn fixes(issues: &[Value], version: &str, after: &str) -> Result<(Vec<Fixed>, Vec<u64>), String> {
     if !is_timestamp(after) {
         return Err(format!(
             "`{after}` is not a time such as 2026-12-13T04:26:00Z"
@@ -120,6 +136,61 @@ fn notes(issues: &[Value], version: &str, after: &str) -> Result<(String, Vec<u6
         .filter(|issue| !issue.labels.contains(&release))
         .map(|issue| issue.number)
         .collect();
+    Ok((fixed, relabel))
+}
+
+/// The "Bugs fixed" part as from 0.4.2: one paragraph with the number of fixes of each kind, in
+/// [`KINDS`] order and separated by semicolons, since a kind's name may hold a comma, and of
+/// each finder, from the `found-by:` labels in the order first met.
+fn counts(fixed: &[Fixed]) -> String {
+    let kinds: Vec<String> = KINDS
+        .iter()
+        .filter_map(|(kind, heading)| {
+            let count = fixed
+                .iter()
+                .filter(|issue| kind_of(issue) == Some(kind))
+                .count();
+            (count > 0).then(|| format!("{} {count}", heading.to_lowercase()))
+        })
+        .collect();
+    let mut finders: Vec<(String, usize)> = Vec::new();
+    for issue in fixed {
+        for label in &issue.labels {
+            if let Some(finder) = label.strip_prefix("found-by: ") {
+                match finders.iter_mut().find(|(name, _)| name == finder) {
+                    Some((_, count)) => *count += 1,
+                    None => finders.push((finder.to_owned(), 1)),
+                }
+            }
+        }
+    }
+    let found: Vec<String> = finders
+        .iter()
+        .map(|(finder, count)| format!("{} {count}", capitalized(finder)))
+        .collect();
+    let mut paragraph = format!(
+        "This release fixes {} bugs, each named with who found it at the end of its entry under \
+         Fixed: {}.",
+        fixed.len(),
+        kinds.join("; ")
+    );
+    if !found.is_empty() {
+        let _ = write!(paragraph, " Found by {}.", found.join(", "));
+    }
+    format!("### Bugs fixed\n\n{}", paragraph_wrapped(&paragraph))
+}
+
+/// `name` with its first letter in upper case, as the notes write a finder: `neon` as Neon.
+fn capitalized(name: &str) -> String {
+    let mut letters = name.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
+}
+
+/// The fixes grouped by kind, each with its labels: what the release pull request reads to end
+/// each "Fixed" entry, and the notes' form up to 0.4.1.
+fn listing(fixed: &[Fixed]) -> String {
     let mut text = String::from(
         "### Bugs fixed\n\nEach fix names its issue, with its labels: the kind of bug and who \
          found it.\n",
@@ -137,7 +208,7 @@ fn notes(issues: &[Value], version: &str, after: &str) -> Result<(String, Vec<u6
             text.push_str(&wrapped(&line(issue)));
         }
     }
-    Ok((text, relabel))
+    text
 }
 
 /// The issue as the notes list it, or None when it is not a bug closed as done after `after`.
@@ -189,6 +260,11 @@ fn line(issue: &Fixed) -> String {
         issue.title.trim(),
         tags.join(" ")
     )
+}
+
+/// `text` as a paragraph wrapped at [`WIDTH`] columns.
+fn paragraph_wrapped(text: &str) -> String {
+    wrapped(text).replace("\n  ", "\n")
 }
 
 /// `text` as a Markdown list item wrapped at [`WIDTH`] columns, continuation lines indented two
@@ -271,7 +347,8 @@ mod tests {
                 LATER,
             ),
         ];
-        let (text, relabel) = notes(&issues, "0.4.1", AFTER).unwrap();
+        let (fixed, relabel) = fixes(&issues, "0.4.1", AFTER).unwrap();
+        let text = listing(&fixed);
         assert_eq!(
             text,
             "### Bugs fixed\n\nEach fix names its issue, with its labels: the kind of bug and who \
@@ -296,7 +373,8 @@ mod tests {
             issue(8, &["bug", "tooling"], LATER),
             issue(8, &["bug", "tooling"], LATER),
         ];
-        let (text, relabel) = notes(&issues, "0.4.1", AFTER).unwrap();
+        let (fixed, relabel) = fixes(&issues, "0.4.1", AFTER).unwrap();
+        let text = listing(&fixed);
         assert!(text.contains("#### Tests and tools (1)"));
         for number in ["#4]", "#5]", "#6]", "#7]"] {
             assert!(!text.contains(number), "{number} listed");
@@ -307,7 +385,8 @@ mod tests {
     #[test]
     fn lists_an_issue_of_two_kinds_under_the_more_severe() {
         let issues = [issue(9, &["bug", "crash-or-leak", "memory-safety"], LATER)];
-        let (text, _) = notes(&issues, "0.4.1", AFTER).unwrap();
+        let (fixed, _) = fixes(&issues, "0.4.1", AFTER).unwrap();
+        let text = listing(&fixed);
         assert!(text.contains("#### Memory safety (1)"));
         assert!(!text.contains("#### Crashes"));
     }
@@ -316,10 +395,26 @@ mod tests {
     fn refuses_a_bug_without_a_kind_and_a_malformed_time() {
         let issues = [issue(10, &["bug", "release: 0.4.1"], LATER)];
         assert_eq!(
-            notes(&issues, "0.4.1", AFTER),
+            fixes(&issues, "0.4.1", AFTER).map(|_| ()),
             Err(String::from("these bugs have no kind label: #10"))
         );
-        assert!(notes(&[], "0.4.1", "2026-12-13").is_err());
+        assert!(fixes(&[], "0.4.1", "2026-12-13").is_err());
+    }
+
+    #[test]
+    fn counts_fixes_by_kind_and_by_finder() {
+        let issues = [
+            issue(11, &["bug", "wrong-result", "found-by: neon"], LATER),
+            issue(12, &["bug", "memory-safety", "found-by: neon"], LATER),
+            issue(13, &["bug", "memory-safety", "found-by: claude"], LATER),
+        ];
+        let (fixed, _) = fixes(&issues, "0.4.2", AFTER).unwrap();
+        assert_eq!(
+            counts(&fixed),
+            "### Bugs fixed\n\nThis release fixes 3 bugs, each named with who found it at the end \
+             of its entry under Fixed: memory\nsafety 2; wrong results 1. Found by Neon 2, Claude \
+             1.\n"
+        );
     }
 
     #[test]

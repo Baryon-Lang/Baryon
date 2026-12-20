@@ -114,7 +114,8 @@ over its elements, `shape`, `size`, and the methods whose result is in the array
 integers. `value` and `unit` cannot be assigned.
 
 `print` and an f-string write a quantity as its number, a space and its unit, and a format
-specification applies to the number: `f"{v:.1f}"` is `220.0 km / s`.
+specification applies to the number: `f"{v:.1f}"` is `220.0 km / s`. A `Quantity[u.pc] | None`
+prints the same way when it holds a quantity, `1.5 pc`, and `None` when it holds none.
 
 ## Defining units
 

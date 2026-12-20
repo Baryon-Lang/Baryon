@@ -207,6 +207,39 @@ def main():
     );
 }
 
+/// An augmented assignment changes a quantity's `value` as a plain one would, so it is refused
+/// too, for one number and for an array (roadmap 1.9.1008, Neon's issue #1379).
+#[test]
+fn value_is_not_changed_in_place() {
+    let program = r"
+import units as u
+
+
+def main():
+    q = 10.0 * u.m
+    q.value += 5.0
+    qa = Array([1.0, 2.0]) * u.m
+    qa.value -= Array([10.0, 20.0])
+    print(q, qa)
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: a quantity's `value` and `unit` cannot be assigned
+ --> main.byn:6:5
+  |
+6 |     q.value += 5.0
+  |     ^^^^^^^ read from the quantity
+  = note: build a new quantity, such as `3.0 * u.km`, and assign that
+
+error: a quantity's `value` and `unit` cannot be assigned
+ --> main.byn:8:5
+  |
+8 |     qa.value -= Array([10.0, 20.0])
+  |     ^^^^^^^^ read from the quantity
+  = note: build a new quantity, such as `3.0 * u.km`, and assign that"
+    );
+}
+
 /// A quantity has `value`, `unit`, `to` and `to_value`; `value` and `unit` are not assigned, and
 /// any other name is reported.
 #[test]

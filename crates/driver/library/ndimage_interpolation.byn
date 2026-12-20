@@ -13,7 +13,7 @@ Internal to the standard library: `ndimage` re-exports the public names. SciPy i
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import floor, isnan
+from math import floor, isnan, nan
 
 from ndimage_lines import CONSTANT, MIRROR, NEAREST, WRAP
 from ndimage_splines import GRID_CONSTANT, PREPAD, filtered_image, interpolation_mode
@@ -42,11 +42,20 @@ def reach(x: f64, length: int, order: int, mode: int) -> Reach:
     """Where coordinate `x` on an axis of `length` points reads the image: mapped inside
     unless the mode is "nearest" or "grid-constant", then the points from
     `floor(x) - order // 2` for an odd order, `floor(x + 0.5) - order // 2` for an even one,
-    each mapped inside if the spline reaches past the edge. A NaN coordinate reads `cval`."""
+    each mapped inside if the spline reaches past the edge. A NaN coordinate reads `cval`,
+    except under "nearest" and "grid-constant" (see `_nan_reach`), and so does any coordinate
+    on an empty axis, where SciPy reads memory outside the array or raises (roadmap
+    1.9.1048)."""
     indices: Array[int, 1] = Array.zeros(order + 1, dtype=int)
+    if length == 0:
+        return Reach(outside=True, indices=indices, weights=Array.zeros(order + 1))
     cc = x
     if mode != GRID_CONSTANT and mode != NEAREST:
         cc = mapped_coordinate(cc, length, mode)
+    else:
+        if isnan(cc):
+            return _nan_reach(order, mode)
+        cc = _pulled_in(cc, -order - 3, length + order + 2)
     if isnan(cc) or not (cc > -1.0 or mode == GRID_CONSTANT or mode == NEAREST):
         return Reach(outside=True, indices=indices, weights=Array.zeros(order + 1))
     start = floor(cc + 0.5) - order // 2
@@ -62,6 +71,35 @@ def reach(x: f64, length: int, order: int, mode: int) -> Reach:
             index = int(mapped_coordinate(f64(index), length, spline))
         indices[k] = index
     return Reach(outside=False, indices=indices, weights=spline_weights(cc, order))
+
+
+def _pulled_in(cc: f64, low: int, high: int) -> f64:
+    """`cc` moved by a whole number of points to within `low` to `high`, its fraction kept.
+    Every point of a spline that far past the edge reads the edge, or `cval`, so the value is
+    the same, bit for bit, since the weights depend only on the fraction, and the start point
+    fits an `int` however large `cc` is (roadmap 1.9.1049). Past 2**52 every float is whole,
+    so the bound itself is used; subtracting a whole number nearer than `cc` is exact."""
+    if cc > f64(high):
+        if cc >= 4503599627370496.0:
+            return f64(high)
+        return cc - f64(floor(cc) - high)
+    if cc < f64(low):
+        if cc <= -4503599627370496.0:
+            return f64(low)
+        return cc - f64(floor(cc) - low)
+    return cc
+
+
+def _nan_reach(order: int, mode: int) -> Reach:
+    """Where a NaN coordinate reads under "nearest" or "grid-constant", as SciPy's
+    `map_coordinate` leaves it unmapped: a spline of order 1 or more weighs its points by NaN,
+    so the value is NaN, as from `affine_transform` with a zero on the diagonal (roadmap
+    1.9.1051); order 0 under "nearest" reads the first point, where SciPy's cast of NaN to an
+    integer is clamped, and under "grid-constant" reads `cval`."""
+    indices: Array[int, 1] = Array.zeros(order + 1, dtype=int)
+    if order >= 1:
+        return Reach(outside=False, indices=indices, weights=Array.zeros(order + 1) + nan)
+    return Reach(outside=mode == GRID_CONSTANT, indices=indices, weights=Array.zeros(1))
 
 
 def value_at(
@@ -91,6 +129,9 @@ def _padded(input: Array[f64, 2], mode: int, cval: f64) -> Array[f64, 2]:
     rows = input.shape[0]
     columns = input.shape[1]
     padded: Array[f64, 2] = Array.zeros((rows + 2 * PREPAD, columns + 2 * PREPAD))
+    # An empty axis has no edge pixel to repeat; nothing reads it (roadmap 1.9.1048).
+    if rows == 0 or columns == 0:
+        return padded
     for i in range(rows + 2 * PREPAD):
         row = min(max(i - PREPAD, 0), rows - 1)
         for j in range(columns + 2 * PREPAD):

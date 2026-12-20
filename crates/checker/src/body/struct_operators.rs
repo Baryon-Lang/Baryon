@@ -140,27 +140,30 @@ impl<'db> Body<'db> {
         true
     }
 
-    /// Whether a link of the comparison chain `chain` before `link` has a struct operand: the
-    /// chain's first operand or the right operand of an earlier link is a struct. The right
-    /// operand of the link just before `link` is the left operand of `link`.
+    /// Whether a link of the comparison chain `chain` before `link` is a struct's comparison,
+    /// where the message for the chain was given: a link other than `is`, `is not`, `in` and
+    /// `not in` with a struct operand. A struct beside an `is` before `link` gave none, and
+    /// `a is not None == b` called no `__eq__` (roadmap 1.9.877).
     fn struct_before(&self, chain: NodeId, link: NodeId) -> bool {
         let links: Vec<NodeId> = self.tree.children_with(chain, Role::Item).collect();
         let Some(position) = links.iter().position(|&other| other == link) else {
             return false;
         };
-        if position == 0 {
-            return false;
-        }
-        self.tree
-            .child(chain, Role::Left)
-            .into_iter()
-            .chain(
-                links[..position]
-                    .iter()
-                    .filter_map(|&earlier| self.tree.child(earlier, Role::Right)),
-            )
-            .filter_map(|operand| self.typed.expressions.get(&Key(operand)))
-            .any(|&ty| self.defines_operators(ty))
+        let operands: Vec<Option<NodeId>> = std::iter::once(self.tree.child(chain, Role::Left))
+            .chain(links.iter().map(|&each| self.tree.child(each, Role::Right)))
+            .collect();
+        let is_struct = |operand: Option<NodeId>| {
+            operand
+                .and_then(|operand| self.typed.expressions.get(&Key(operand)))
+                .is_some_and(|&ty| self.defines_operators(ty))
+        };
+        links[..position]
+            .iter()
+            .enumerate()
+            .any(|(index, &earlier)| {
+                comparison_dunders(self.tree.node(earlier).operator()).is_some()
+                    && (is_struct(operands[index]) || is_struct(operands[index + 1]))
+            })
     }
 
     /// The comparison method for `left` and `right`: `forward` on the left operand's class

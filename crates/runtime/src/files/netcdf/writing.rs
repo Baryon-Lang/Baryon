@@ -18,7 +18,7 @@
 //! still define everything first and write values after.
 
 use super::encoding::store;
-use super::storage::{BUFFER, fill, slot};
+use super::storage::slot;
 use super::streaming::{check, rewrite};
 use super::{
     Attribute, Header, Item, Kind, SubscriptFailure, Values, Variable, is_whole, read_header,
@@ -27,6 +27,7 @@ use super::{
 use crate::files::fields::unescaped;
 use crate::files::fits::Pixel;
 use crate::files::{ErrorKind, OsFailure};
+use records::add_records;
 use std::fs;
 use std::io::{self, Seek, SeekFrom, Write};
 
@@ -284,56 +285,6 @@ fn put(
     Ok(())
 }
 
-/// Writes the records from `header`'s last one up to `needed` at the end of the records in
-/// `file`, each filled for every record variable, through a buffer of about a megabyte.
-///
-/// # Errors
-///
-/// The first error the operating system gives.
-fn add_records(file: &mut fs::File, header: &Header, needed: u64) -> io::Result<()> {
-    let step = header.record_size();
-    let records: Vec<&Variable> = header
-        .variables
-        .iter()
-        .filter(|variable| header.is_record(variable))
-        .collect();
-    let Some(first) = records.iter().map(|variable| variable.begin).min() else {
-        return Ok(());
-    };
-    let too_large = || io::Error::new(io::ErrorKind::InvalidData, "a record past 2^64 bytes");
-    let one = usize::try_from(step).map_err(|_| too_large())?;
-    // One record, each variable's fill value at its place in it.
-    let mut record = vec![0_u8; one];
-    for variable in &records {
-        let size = slot(header, variable);
-        let at = usize::try_from(variable.begin - first).map_err(|_| too_large())?;
-        let place = record.get_mut(at..at + size).ok_or_else(too_large)?;
-        place.copy_from_slice(&filled(&fill(variable), size));
-    }
-    let start = header
-        .records
-        .checked_mul(step)
-        .and_then(|offset| offset.checked_add(first))
-        .ok_or_else(too_large)?;
-    file.seek(SeekFrom::Start(start))?;
-    let per_block = (BUFFER / one.max(1)).max(1);
-    let block = record.repeat(per_block);
-    let mut left = needed - header.records;
-    while left > 0 {
-        let count = left.min(per_block as u64);
-        // At most `per_block`, which is a `usize`.
-        let count = usize::try_from(count).unwrap_or(per_block);
-        file.write_all(&block[..count * one])?;
-        left -= count as u64;
-    }
-    Ok(())
-}
-
-/// `size` bytes of the fill value `fill` repeated.
-fn filled(fill: &[u8], size: usize) -> Vec<u8> {
-    fill.iter().copied().cycle().take(size).collect()
-}
-
 /// Adds the dimension `name` of `length`, 0 for the unlimited one, to `header`.
 fn add_dimension(header: &mut Header, name: &str, length: u64) -> Result<(), String> {
     if header.dimensions.iter().any(|(known, _)| known == name) {
@@ -454,6 +405,8 @@ fn set_attribute(header: &mut Header, owner: &str, attribute: Attribute) -> Resu
     }
     Ok(())
 }
+
+mod records;
 
 #[cfg(test)]
 mod tests;

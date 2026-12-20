@@ -78,13 +78,28 @@ impl<'db> Builder<'db> {
         let Some((place, to)) = self.target(target) else {
             return;
         };
-        let rvalue = self.coerce(self.take(source, from), from, to);
+        let rvalue = self.part_as(source, from, to, target);
         if !self.needs_drop(to) {
             return self.assign(place, rvalue, target);
         }
         let temporary: Local = self.temporary(to, target);
         self.assign(Place::from(temporary), rvalue, target);
         self.replace(place, mir::Operand::Move(Place::from(temporary)), target);
+    }
+
+    /// The rvalue that moves the part at `source`, of type `from`, out as a value of type `to`
+    /// for the target `target`: a member stored in a generic's `T | None` with `T` fixed to its
+    /// union goes into the union first, as an assignment puts it there (roadmap 1.9.881).
+    pub(crate) fn part_as(
+        &mut self,
+        source: Place,
+        from: Type<'db>,
+        to: Type<'db>,
+        target: NodeId,
+    ) -> Rvalue<'db> {
+        let operand = self.take(source, from);
+        let (operand, from) = self.through_union(operand, from, to, target);
+        self.coerce(operand, from, to)
     }
 
     /// Where each part of a value of type `ty` lives, and its type: the fields of a tuple, or

@@ -9,7 +9,7 @@ Internal to the standard library: `astrobaryon.convolution` re-exports the publi
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import ceil, cos, exp, pi, sin, sqrt
+from math import ceil, cos, exp, isinf, isnan, pi, sin, sqrt
 
 GAUSSIAN_1D: Final = 0  # `Gaussian1D(amplitude, 0, a)`
 GAUSSIAN_2D: Final = 1  # `Gaussian2D(amplitude, 0, 0, a, b, theta)`
@@ -86,6 +86,7 @@ def sample_line(
     `factor` values spread across it (`"oversample"`). `AstroPy`'s `"integrate"`, which
     integrates the model over each pixel with `SciPy`, is not provided yet: it raises
     `ValueError`."""
+    size = max(size, 0)
     first = _range(size)
     weights: Array[f64, 1] = Array.zeros(size)
     if mode == "center":
@@ -99,6 +100,7 @@ def sample_line(
             weights[i] = 0.5 * (right + left)
         return weights
     if mode == "oversample":
+        _positive_factor(factor)
         last = first + float(size)
         inverse = 1.0 / float(factor)
         points = _linspace(
@@ -124,6 +126,8 @@ def sample_image(
 ) -> Raises[Array[f64, 2], ValueError]:
     """`model` sampled on `rows` by `columns` pixels, `x` along a row, as `discretize_model`
     with `mode` samples a two-dimensional model."""
+    rows = max(rows, 0)
+    columns = max(columns, 0)
     x0 = _range(columns)
     y0 = _range(rows)
     weights: Array[f64, 2] = Array.zeros((rows, columns))
@@ -144,6 +148,7 @@ def sample_image(
                 weights[i, j] = 0.5 * (right + left)
         return weights
     if mode == "oversample":
+        _positive_factor(factor)
         inverse = 1.0 / float(factor)
         xs = _linspace(
             x0 - 0.5 * (1.0 - inverse), x0 + float(columns) - 0.5 * (1.0 + inverse),
@@ -190,8 +195,23 @@ def _oversampled(
             weights[i, j] = total / float(factor)
 
 
-def odd_size(width: f64) -> int:
-    """`AstroPy`'s `_round_up_to_odd_integer`: `width` rounded up, then up to odd."""
+def _positive_factor(factor: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for an oversampling `factor` below 1, where `AstroPy` divides by
+    zero or asks for a negative number of samples (roadmap 1.9.1041)."""
+    if factor < 1:
+        raise ValueError(f"factor must be a positive integer, got {factor}")
+
+
+def odd_size(width: f64) -> Raises[int, ValueError]:
+    """`AstroPy`'s `_round_up_to_odd_integer`: `width` rounded up, then up to odd. Raises
+    `ValueError` with Python's and NumPy's messages for a width that is NaN, infinite or past
+    any array's size, where `AstroPy` raises them (roadmap 1.9.1042)."""
+    if isnan(width):
+        raise ValueError("cannot convert float NaN to integer")
+    if isinf(width):
+        raise ValueError("cannot convert float infinity to integer")
+    if not abs(width) < 9.2e18:
+        raise ValueError("Maximum allowed size exceeded")
     size = int(ceil(width))
     if size % 2 == 0:
         return size + 1

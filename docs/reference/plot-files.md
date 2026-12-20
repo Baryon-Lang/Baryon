@@ -39,6 +39,11 @@ takes the color by the share of it the shape covers, worked out exactly. Lines a
 whose sides all run straight across or down, such as the axes' frame, ticks and grid lines, are
 moved onto the pixel grid first, as matplotlib's snapping moves them, so they stay sharp.
 
+A line is cut to a margin around the image before it is drawn, as matplotlib cuts a path, so a
+point at 1e20 or a bar of NaN height costs no more than one on the image. A dash pattern shorter
+than a quarter of a pixel is drawn as a solid line, which is how it looks, and a marker wider
+than the image is filled where each point puts it.
+
 Text is drawn from the outlines of DejaVu Sans, compiled into Baryon, so a PNG looks the same on
 every machine whether or not the font is installed. Its widths and kerning are the font's own,
 so text is placed more exactly than in an SVG file, whose viewer draws the text. The font has
