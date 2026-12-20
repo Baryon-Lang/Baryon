@@ -24,6 +24,22 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `obstime` for all
   ([Sky coordinates](docs/reference/sky-coordinates.md#many-positions-in-one-skycoord),
   roadmap 4.2.16).
+- `astrobaryon.time`'s `Time` reads and writes AstroPy's other formats: `unix`, `unix_tai`,
+  `gps`, `cxcsec`, `decimalyear`, `jyear`, `byear`, `jyear_str`, `byear_str`, `yday`, `fits`
+  and `datetime` as text, as `Time(value, format=...)` and as properties such as `t.unix` and
+  `t.yday`, with each format's own default scale. Text with no format named is read by the
+  first of ISO, ISOT, day-of-year, FITS and epoch-year text that reads it, as AstroPy guesses.
+  An unknown format's error lists the sixteen formats `Time` reads. About 4,400 checks match
+  AstroPy 8.0.3 to the last bit (roadmap 4.2.2.3).
+- Added: a property of an embedded struct is read through the outer struct, `outer.double` for
+  `outer.inner.double`, as its fields and methods are (roadmap 1.7.37, card 202).
+- Added: `ApertureStats` in `photutils.aperture`, Photutils' statistics of the pixels in each
+  aperture of every shape: the sum, its error and area, the minimum, maximum, mean, median,
+  mode, standard deviation, `mad_std`, biweight and Gini statistics, the centroid, the image
+  moments, and the covariance, axes, orientation and ellipse of the light, with an error image,
+  a mask, sigma clipping, `ddof`, a local background and Photutils' quality flags, matching
+  Photutils 3.1.1 to the last bit
+  ([Photutils' aperture statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.5).
 
 ### Tests and tools
 
@@ -152,6 +168,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   AstroPy (roadmap 1.9.1118).
 - Changed: a convolution kernel of width, standard deviation or radius 0 raises `ValueError`
   instead of giving weights of NaN or 0 (roadmap 1.9.1119).
+- Fixed: `Array[f64, 1].zeros(n)` and `Array[f64].zeros((n,))`, the element type written on
+  the class, build the array `Array.zeros(n, dtype=f64)` builds; they passed the checker and
+  then failed to build (roadmap 1.9.486; #1668; found by Claude).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 

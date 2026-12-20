@@ -150,6 +150,45 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// `Array[f64, 1].zeros(n)`, `Array[f64].zeros((n,))`, or the same with `ones` or `fill`:
+    /// the element type written on the class instead of as `dtype`. `class` is the subscript.
+    /// The array is the one `Array.zeros(n, dtype=f64)` makes, so lowering builds it the same
+    /// way; a rank written on the class must match the shape's.
+    pub(super) fn typed_array_function(
+        &mut self,
+        node: NodeId,
+        class: NodeId,
+        name: &str,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let written = self.lowerer.arguments(class);
+        let written = match written.as_slice() {
+            &[element] => {
+                let element = self.lowerer.lower(element);
+                Type::new(self.db, TypeKind::Array { element, rank: 1 })
+            }
+            _ => self.lowerer.lower(class),
+        };
+        let &TypeKind::Array {
+            rank: written_rank, ..
+        } = written.kind(self.db)
+        else {
+            self.untyped(arguments);
+            return written;
+        };
+        let ty = self.array_function(node, name, arguments, Some(written));
+        let ranked = self.lowerer.arguments(class).len() == 2;
+        match ty.kind(self.db) {
+            &TypeKind::Array { rank, .. } if ranked && rank != written_rank => {
+                let message = format!(
+                    "the shape gives {rank} dimension(s), but the class says {written_rank}"
+                );
+                self.lowerer.error(node, &message, "ranks differ", None)
+            }
+            _ => ty,
+        }
+    }
+
     /// The rank a shape argument gives: the length of a tuple written out, or 1 for a single
     /// integer. Reports a shape that is neither, and an entry that is not an integer.
     fn shape(&mut self, shape: NodeId) -> Option<u32> {

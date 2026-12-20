@@ -298,7 +298,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 | File | Holds |
 | --- | --- |
-| [`crates/driver/library/astrobaryon.time.byn`](crates/driver/library/astrobaryon.time.byn) | The `Time` and `TimeDelta` classes of `astropy/time/core.py`: their constructors, scale attributes, arithmetic and comparisons |
+| [`crates/driver/library/astrobaryon.time.byn`](crates/driver/library/astrobaryon.time.byn) | The `Time` class of `astropy/time/core.py`: its constructors, format and scale attributes, arithmetic and comparisons |
+| [`crates/driver/library/astrobaryon_time_delta.byn`](crates/driver/library/astrobaryon_time_delta.byn) | The `TimeDelta` class of `astropy/time/core.py`: its constructors, attributes, arithmetic and comparisons |
+| [`crates/driver/library/astrobaryon_time_choices.byn`](crates/driver/library/astrobaryon_time_choices.byn) | The guessing of a format and the default scale of each format, from `Time._get_time_fmt` in `astropy/time/core.py` and `_default_scale` in `formats.py` |
+| [`crates/driver/library/astrobaryon_time_counts.byn`](crates/driver/library/astrobaryon_time_counts.byn) | The `unix`, `unix_tai`, `gps`, `cxcsec`, `decimalyear`, `jyear`, `byear`, `jyear_str` and `byear_str` formats of `astropy/time/formats.py` |
+| [`crates/driver/library/astrobaryon_time_texts.byn`](crates/driver/library/astrobaryon_time_texts.byn) | The `yday`, `fits` and `datetime` formats of `astropy/time/formats.py`, with the day-of-year fast parser of `astropy/time/src/parse_times.c` |
 | [`crates/driver/library/astrobaryon_time_rules.byn`](crates/driver/library/astrobaryon_time_rules.byn) | The scale and format names of `astropy/time/core.py` and `formats.py`, with AstroPy's error messages |
 | [`crates/driver/library/astrobaryon_time_arithmetic.byn`](crates/driver/library/astrobaryon_time_arithmetic.byn) | `two_sum`, `two_product` and `day_frac` of `astropy/time/utils.py` |
 | [`crates/driver/library/astrobaryon_time_deltas.byn`](crates/driver/library/astrobaryon_time_deltas.byn) | The `TimeDelta` formats, the scale offsets and `Time.__add__` and `__sub__` of `astropy/time/core.py` and `formats.py` |
@@ -602,6 +606,9 @@ recorded names and values were written by Photutils itself.
 | [`crates/driver/library/photutils.background.byn`](crates/driver/library/photutils.background.byn) | The names `photutils.background` re-exports |
 | [`crates/driver/library/photutils.datasets.byn`](crates/driver/library/photutils.datasets.byn) | `make_4gaussians_image`, `make_100gaussians_image`, `make_noise_image` and `apply_poisson_noise` |
 | [`crates/driver/library/photutils.detection.byn`](crates/driver/library/photutils.detection.byn) | `find_peaks`, and the names the module re-exports |
+| [`crates/driver/library/photutils_aperstats.byn`](crates/driver/library/photutils_aperstats.byn) | `ApertureStats` and its properties, from `aperture/stats.py` |
+| [`crates/driver/library/photutils_apshape.byn`](crates/driver/library/photutils_apshape.byn) | `ApertureStats`' checks and quality flags, from `aperture/stats.py`, and the covariance, its floor and eigenvalues, from `utils/_moments.py` |
+| [`crates/driver/library/photutils_apstats.byn`](crates/driver/library/photutils_apstats.byn) | Each aperture's pixel gathering, sigma clipping, statistics, moments and clipped sums, from `aperture/_batch_stats.pyx` |
 | [`crates/driver/library/photutils_background.byn`](crates/driver/library/photutils_background.byn) | `Background2D`, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_boxes.byn`](crates/driver/library/photutils_boxes.byn) | The rectangular apertures and annuli, and polygon apertures |
 | [`crates/driver/library/photutils_boxstats.byn`](crates/driver/library/photutils_boxstats.byn) | Each box's sigma clipping, median, median absolute deviation and biweight sums, from `aperture/_batch_stats.pyx` |
