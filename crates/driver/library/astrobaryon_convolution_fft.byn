@@ -27,15 +27,15 @@ class Settings(Struct, Copy):
 
     fill_value: f64  # the value outside the data, 0 with `"wrap"`
     nan_fill: f64  # the value NaN values take with `"fill"`, the `fill_value` given
+    normalization_zero_tol: f64  # below this the kernel's sum counts as 0
+    min_wt: f64  # the smallest weight an interpolated value may have, or 0
     interpolate: bool  # whether NaN values are interpolated over rather than filled
     normalize_kernel: bool  # whether the kernel is normalized to sum to 1
-    normalization_zero_tol: f64  # below this the kernel's sum counts as 0
     preserve_nan: bool  # whether NaN values stay NaN in the result
     crop: bool  # whether the result is cut back to the data's shape
     psf_pad: bool  # whether each axis is padded by the kernel's size
     fft_pad: bool  # whether each axis is padded to a fast length
     dealias: bool  # whether each axis is padded by half again
-    min_wt: f64  # the smallest weight an interpolated value may have, or 0
     allow_huge: bool  # whether arrays past a gigabyte are allowed
 
 
