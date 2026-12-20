@@ -1,22 +1,22 @@
 """Writes every image in `images.fits` with `fits.CompImageHDU`, as `cases.txt` says, and
 checks each file (see `record.py`): byte for byte against the CRC-32 and length of AstroPy's
-file, or read back pixel for pixel, exactly or within the quantization's bound, and the dither
-seed AstroPy picks. Prints `done`, or each image that differs."""
+file, or read back pixel for pixel, exactly as the image or as AstroPy reads back its own
+file, and the dither seed AstroPy picks. Prints `done`, or each image that differs."""
 
 import fits
 import zlib
 from math import isnan
 
 
-def same(written: Array[f64, 1], wanted: Array[f64, 1], bound: f64) -> bool:
-    """Whether every pixel of `written` is within `bound` of `wanted`'s, NaN where it is NaN."""
+def same(written: Array[f64, 1], wanted: Array[f64, 1]) -> bool:
+    """Whether every pixel of `written` equals `wanted`'s, NaN where it is NaN."""
     if len(written) != len(wanted):
         return False
     for index in range(len(wanted)):
         if isnan(wanted[index]) or isnan(written[index]):
             if not (isnan(wanted[index]) and isnan(written[index])):
                 return False
-        elif abs(written[index] - wanted[index]) > bound:
+        elif written[index] != wanted[index]:
             return False
     return True
 
@@ -246,17 +246,14 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
             if check == "crc":
                 good = crc("ours.fits") == f"{parts[10]} {parts[11]}"
             elif check == "exact":
-                good = same(read("ours.fits", 1, rank), read("images.fits", ext, rank), 0.0)
-            elif check == "within":
-                bound = float(parts[10])
-                good = same(read("ours.fits", 1, rank), read("images.fits", ext, rank), bound)
+                good = same(read("ours.fits", 1, rank), read("images.fits", ext, rank))
             else:
-                header = fits.getheader("ours.fits", 1)
-                dither: int = header["ZDITHER0"]
-                bound = float(parts[11])
-                good = dither == int(parts[10])
+                if check == "seed":
+                    header = fits.getheader("ours.fits", 1)
+                    dither: int = header["ZDITHER0"]
+                    good = dither == int(parts[10])
                 written = read("ours.fits", 1, rank)
-                good = good and same(written, read("images.fits", ext, rank), bound)
+                good = good and same(written, read("readback.fits", ext, rank))
             if not good:
                 print(name, "differs")
     print("done")

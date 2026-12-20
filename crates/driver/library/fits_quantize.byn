@@ -18,15 +18,21 @@ sequence, the next number picks the next start.
 zeros come back exactly. The whole number in `ZBLANK` marks a missing pixel, which reads as NaN.
 `quantized` turns a tile of floats into whole numbers, `dequantized` turns them back. A program
 cannot import this file.
+
+The writing side is ported from CFITSIO's `quantize.c` (`fits_quantize_float`,
+`fits_quantize_double` and `FnNoise5_float` and `_double`), which AstroPy 8.0.3 runs, so a
+quantized tile matches AstroPy's byte for byte (the chief designer, card 205): the step comes
+from CFITSIO's median-difference noise estimates and the zero point is CFITSIO's. CFITSIO is
+NASA's, under the notice quoted in THIRD-PARTY-NOTICES.md, "CFITSIO's quantizer".
 """
 
-from math import floor, isnan, nan, sqrt
-from stats import median
+from math import isnan, nan
 
 N_RANDOM: Final = 10000
 ZERO_VALUE: Final = -2147483646
 BLANK_VALUE: Final = -2147483648
-FEWEST: Final = 9
+NULL_VALUE: Final = -2147483647
+RESERVED: Final = 10
 
 
 def random_values() -> Array[f64, 1]:
@@ -89,84 +95,209 @@ def dequantized(
     return values
 
 
-def noise(values: Array[f64, 1], width: int) -> f64:
-    """The noise of the pixels `values`, a tile of rows `width` pixels long, NaNs left out, as
-    the DER_SNR estimate of Stoehr and others (2008) gives it: `1.482602 / sqrt(6)` times the
-    median of `|2 F[i] - F[i - 2] - F[i + 2]|` over each row's numbers. A smooth slope or curve
-    adds nothing to it, so it measures the scatter alone; rows are taken apart so the jump
-    from the end of one row to the start of the next does not count. Zero when no row has five
-    numbers."""
-    spreads: list[f64] = []
-    for start in range(0, len(values), width):
-        numbers: list[f64] = []
-        for index in range(start, min(start + width, len(values))):
-            if not isnan(values[index]):
-                numbers.append(values[index])
-        for index in range(2, len(numbers) - 2):
-            spread = 2.0 * numbers[index] - numbers[index - 2] - numbers[index + 2]
-            spreads.append(abs(spread))
-    if len(spreads) == 0:
-        return 0.0
-    return 1.482602 / sqrt(6.0) * median(Array(spreads))
+def _narrow(value: f64, single: bool) -> f64:
+    """`value`, the exact result of one step of arithmetic on two `f32`s, rounded to the
+    nearest `f32` when `single`, as C works `float`s; rounding the exact `f64` result once more
+    gives the same as C's own `f32` step for adding, taking away and multiplying."""
+    return float(f32(value)) if single else value
+
+
+def _lowest_half(values: InOut[Array[f64, 1]], count: int) -> f64:
+    """The middle of the first `count` of `values` once sorted, the lower of the two middles of
+    an even count, found in place without sorting them all: CFITSIO's `quick_select`, from
+    Numerical Recipes in C, section 8.5, in Nicolas Devillard's public-domain code. `values`
+    is left partly reordered. Cost: about `2 * count` comparisons."""
+    low = 0
+    high = count - 1
+    median = (low + high) // 2
+    while True:
+        if high <= low:
+            return values[median]
+        if high == low + 1:
+            if values[low] > values[high]:
+                values[low], values[high] = values[high], values[low]
+            return values[median]
+        middle = (low + high) // 2
+        if values[middle] > values[high]:
+            values[middle], values[high] = values[high], values[middle]
+        if values[low] > values[high]:
+            values[low], values[high] = values[high], values[low]
+        if values[middle] > values[low]:
+            values[middle], values[low] = values[low], values[middle]
+        values[middle], values[low + 1] = values[low + 1], values[middle]
+        rising = low + 1
+        falling = high
+        while True:
+            rising += 1
+            while values[low] > values[rising]:
+                rising += 1
+            falling -= 1
+            while values[falling] > values[low]:
+                falling -= 1
+            if falling < rising:
+                break
+            values[rising], values[falling] = values[falling], values[rising]
+        values[low], values[falling] = values[falling], values[low]
+        if falling <= median:
+            low = rising
+        if falling >= median:
+            high = falling - 1
+
+
+def _nint(value: f64) -> int:
+    """CFITSIO's `NINT`: `value` rounded half away from zero, by cutting off the fraction of
+    `value + 0.5`, or of `value - 0.5` below zero."""
+    return int(value + 0.5) if value >= 0.0 else int(value - 0.5)
+
+
+def noises(values: Array[f64, 1], single: bool) -> tuple[f64, f64, f64]:
+    """The second, third and fifth order noise of the tile `values`, as CFITSIO's
+    `FnNoise5_float` (`single`) and `FnNoise5_double` measure a tile that AstroPy hands over as
+    one row: each the median absolute difference of the values two apart, `|F[i] - F[i + 2]|`,
+    or of `|2 F[i] - F[i - 2] - F[i + 2]|` or `|6 F[i] - 4 F[i - 2] - 4 F[i + 2] + F[i - 4] +
+    F[i + 4]|`, scaled to the spread of Gaussian noise. A run of equal values is left out, as a
+    flat background says nothing of the noise. Zeros for fewer than 9 values.
+
+    CFITSIO takes the second order median over as many differences as the third order has,
+    the ones it left out counted as zeros, so this does too. Cost: one pass, and three
+    selections of a median.
+    """
+    count = len(values)
+    if count < 9:
+        return (0.0, 0.0, 0.0)
+    v1 = values[0]
+    v2 = values[1]
+    v3 = values[2]
+    v4 = values[3]
+    v5 = values[4]
+    v6 = values[5]
+    v7 = values[6]
+    v8 = values[7]
+    seconds = Array.zeros(count)
+    thirds = Array.zeros(count)
+    fifths = Array.zeros(count)
+    pairs = 0
+    kept = 0
+    for index in range(8, count):
+        v9 = values[index]
+        if not (v5 == v6 and v6 == v7):
+            seconds[pairs] = abs(_narrow(v5 - v7, single))
+            pairs += 1
+        if not (v3 == v4 and v4 == v5 and v5 == v6 and v6 == v7):
+            third = _narrow(_narrow(_narrow(2.0 * v5, single) - v3, single) - v7, single)
+            thirds[kept] = abs(third)
+            fifth = _narrow(_narrow(6.0 * v5, single) - _narrow(4.0 * v3, single), single)
+            fifth = _narrow(_narrow(fifth - _narrow(4.0 * v7, single), single) + v1, single)
+            fifths[kept] = abs(_narrow(fifth + v9, single))
+            kept += 1
+        v1 = v2
+        v2 = v3
+        v3 = v4
+        v4 = v5
+        v5 = v6
+        v6 = v7
+        v7 = v8
+        v8 = v9
+    if kept == 0:
+        return (0.0, 0.0, 0.0)
+    second = 0.0
+    if pairs == 1 and kept == 1:
+        second = seconds[0]
+    elif pairs > 1:
+        second = _lowest_half(seconds, kept)
+    third = _lowest_half(thirds, kept)
+    fifth = _lowest_half(fifths, kept)
+    return (1.0483579 * second, 0.6052697 * third, 0.1772048 * fifth)
 
 
 def quantized(
     values: Array[f64, 1],
-    width: int,
     level: f64,
     dither: int,
     row: int,
+    single: bool,
     randoms: Array[f64, 1],
 ) -> tuple[Array[i64, 1], f64, f64, bool, bool]:
-    """The whole numbers of one tile of floats `values`, rows `width` long, its `ZSCALE` and
-    `ZZERO`, whether it could be quantized, and whether a NaN was kept as `BLANK_VALUE`.
+    """The whole numbers of one tile of floats `values`, its `ZSCALE` and `ZZERO`, whether it
+    could be quantized, and whether a NaN was kept as `BLANK_VALUE`, as AstroPy 8.0.3 quantizes
+    a tile through CFITSIO's `fits_quantize_float` (`single`, an `f32` image) or
+    `fits_quantize_double`, so the file matches AstroPy's byte for byte.
 
-    `level` is AstroPy's `quantize_level`: above 0, the step `ZSCALE` is the tile's `noise`
-    divided by it; below 0, the step is `-level` itself. `ZZERO` is the smallest number, so the
-    whole numbers start at 0. `dither` and `row` are as `dequantized` takes them. A tile of
-    fewer than `FEWEST` pixels, with no noise, with nothing but NaNs or too wide a range for
-    32 bits cannot be quantized: the caller then compresses its floats whole, as AstroPy does.
-    Cost: a sort of the tile's differences for the noise, then one pass.
+    `level` is AstroPy's `quantize_level`, rounded to an `f32` as CFITSIO takes it: above 0,
+    the step `ZSCALE` is the smallest of the tile's `noises` that is not zero, divided by it;
+    below 0, the step is `-level` itself. A NaN is first replaced by the tile's smallest number,
+    or 0 in a tile of nothing else, as AstroPy does, and kept as `BLANK_VALUE` after.
+
+    `ZZERO` is the smallest number, moved to a whole number of steps; for
+    `SUBTRACTIVE_DITHER_2`, it puts the smallest number just above the reserved whole numbers;
+    for a range too wide for that, the middle of the range. `dither` is 1 or 2 to dither, and
+    `row`, the tile's 0-based row plus `ZDITHER0`, picks the first random number, as
+    `dequantized` takes them. A tile of 1 pixel, with no noise or too wide a range for 32 bits
+    cannot be quantized: the caller then compresses its floats whole, as AstroPy does.
+    Cost: sorts of the tile's differences for the noise, then one pass.
     """
     count = len(values)
     nothing = Array.fill((0,), i64(0))
+    if count <= 1:
+        return (nothing, 0.0, 0.0, False, False)
+    filled = values.copy()
     low = 0.0
-    high = 0.0
     found = False
     for index in range(count):
         value = values[index]
-        if not isnan(value):
-            if not found or value < low:
-                low = value
-            if not found or value > high:
-                high = value
+        if not isnan(value) and (not found or value < low):
+            low = value
             found = True
-    if count < FEWEST or not found:
-        return (nothing, 0.0, 0.0, False, False)
-    scale = -level
-    if level > 0.0:
-        scale = noise(values, width) / level
-    if not scale > 0.0 or (high - low) / scale > 2147483000.0:
-        return (nothing, 0.0, 0.0, False, False)
-    whole = Array.fill((count,), i64(0))
     blanked = False
+    for index in range(count):
+        if isnan(filled[index]):
+            filled[index] = low
+            blanked = True
+    lowest = filled[0]
+    highest = filled[0]
+    for index in range(count):
+        lowest = min(lowest, filled[index])
+        highest = max(highest, filled[index])
+    step = float(f32(level))
+    delta = -step
+    if step >= 0.0:
+        second, third, fifth = noises(filled, single)
+        spread = third
+        if second != 0.0 and second < spread:
+            spread = second
+        if fifth != 0.0 and fifth < spread:
+            spread = fifth
+        delta = spread / step
+        if delta == 0.0:
+            return (nothing, 0.0, 0.0, False, False)
+    span = _narrow(highest - lowest, single)
+    if span / delta > 2.0 * 2147483647.0 - float(RESERVED):
+        return (nothing, 0.0, 0.0, False, False)
+    if dither == 2:
+        zero = lowest - delta * float(NULL_VALUE + RESERVED)
+    elif span / delta < 2147483647.0 - float(RESERVED):
+        zero = float(int(lowest / delta + 0.5)) * delta
+    else:
+        zero = _narrow(lowest + highest, single) / 2.0
+    whole = Array.fill((count,), i64(0))
+    dithered = dither > 0 and row > 0
     start = (row - 1) % N_RANDOM
     following = int(randoms[start] * 500.0)
     for index in range(count):
-        value = values[index]
-        shift = 0.5 if dither <= 0 else randoms[following]
-        if isnan(value):
-            whole[index] = BLANK_VALUE
-            blanked = True
+        value = filled[index]
+        if not dithered:
+            whole[index] = _nint((value - zero) / delta)
         elif dither == 2 and value == 0.0:
             whole[index] = ZERO_VALUE
         else:
-            whole[index] = floor((value - low) / scale + shift)
-        if dither > 0:
+            whole[index] = _nint((value - zero) / delta + randoms[following] - 0.5)
+        if isnan(values[index]):
+            whole[index] = BLANK_VALUE
+        if dithered:
             following += 1
             if following == N_RANDOM:
                 start += 1
                 if start == N_RANDOM:
                     start = 0
                 following = int(randoms[start] * 500.0)
-    return (whole, scale, low, True, blanked)
+    return (whole, delta, zero, True, blanked)

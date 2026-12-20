@@ -113,10 +113,12 @@ def main() -> Raises[None, OSError]:
 }
 
 /// Every image `fits_compressed_write/record.py` lists, of one, two or three dimensions, is
-/// written as `AstroPy` writes it: byte for byte with `RICE_1`, `PLIO_1` and `NOCOMPRESS` whole
-/// numbers, including 64-bit ones narrowed to 32 bits; pixel for pixel with gzip, whose tiles carry the time; within half a
-/// step with quantized floats, dithered or not, with NaNs and exact zeros; and with the dither
-/// seed `AstroPy` takes from the first tile's bytes.
+/// written as `AstroPy` writes it: byte for byte with `RICE_1`, `PLIO_1` and `NOCOMPRESS` tiles
+/// of whole numbers, including 64-bit ones narrowed to 32 bits, and of quantized floats,
+/// dithered or not, with NaNs and exact zeros (the chief designer, card 205); pixel for pixel
+/// with gzip, whose tiles carry the time, quantized floats reading back bit for bit as
+/// `AstroPy`'s own file does; and with the dither seed `AstroPy` takes from the first tile's
+/// bytes.
 #[test]
 fn compressed_images_are_written_as_astropy_writes_them() -> io::Result<()> {
     let program = include_str!("../fixtures/fits_compressed_write/write.byn");
