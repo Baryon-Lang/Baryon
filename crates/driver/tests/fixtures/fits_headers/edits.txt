@@ -110,8 +110,6 @@ get str:it's a 'quoted' value that is long enough to need more than one card, re
 get str:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 get float:2.0
 case hierarch
-error ValueError: Illegal keyword name: 'KEY=BAD'.
-error ValueError: Keyword 'END' not allowed.
 HIERARCH ESO DET DIT = 2.5 / integration time                                   
 HIERARCH ESO OBS NAME = 'my obs  ' / the name                                   
 HIERARCH ESO TEL =                    F                                         

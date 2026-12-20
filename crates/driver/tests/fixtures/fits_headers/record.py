@@ -134,8 +134,6 @@ CASES = {
         "append\tlower.case\ts\tdot\t-\t1\t0\t0",
         "append\tESO INS FILTER NAME AND MORE WORDS\ts\t" + "z" * 40 + "\tc\t1\t0\t0",
         "append\tESO A LONG STRING\ts\t" + LONG + "\t-\t1\t0\t0",
-        "append\tKEY=BAD\ti\t1\t-\t1\t0\t0",
-        "append\tEND\ti\t1\t-\t1\t0\t0",
         "append\tTAB KEY \ti\t1\t-\t1\t0\t0",
         "set\teso det dit\tf\t2.5\t-",
         "set\tHIERARCH ESO TEL\tb\tF\t-",

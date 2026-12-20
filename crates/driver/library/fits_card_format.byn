@@ -70,16 +70,35 @@ def card_new_keyword(keyword: str) -> Raises[tuple[str, bool], ValueError]:
     `HIERARCH ` a program may write before it. `AstroPy` warns when it makes a HIERARCH card the
     program did not ask for; Baryon has no warnings yet (roadmap 1.7.23)."""
     name = keyword.rstrip()
-    upper = name.upper()
-    if len(name) <= 8 and card_standard(upper):
-        if upper == "END":
+    if card_keyword_standard(name):
+        if name.upper() == "END":
             raise ValueError("Keyword 'END' not allowed.")
+    elif not card_keyword_legal(name):
+        raise ValueError(f"Illegal keyword name: {py_repr(name)}.")
+    return card_keyword_made(name)
+
+
+def card_keyword_standard(name: str) -> bool:
+    """Whether `name`, without the spaces at its end, is a standard keyword in any case: at most
+    8 of the letters, digits, `_` and `-`."""
+    return len(name) <= 8 and card_standard(name.upper())
+
+
+def card_keyword_legal(name: str) -> bool:
+    """Whether `name`, without the spaces at its end, can be a HIERARCH card's keyword: printable
+    characters without `=`."""
+    return name != "" and card_printable(name) and name.find("=") < 0
+
+
+def card_keyword_made(name: str) -> tuple[str, bool]:
+    """The keyword a new card gets from `name`, a keyword `card_new_keyword` accepts without
+    the spaces at its end, and whether it makes a HIERARCH card."""
+    upper = name.upper()
+    if card_keyword_standard(name):
         return (upper, False)
-    if name != "" and card_printable(name) and name.find("=") < 0:
-        if upper.startswith("HIERARCH "):
-            return (name[9:].strip(), True)
-        return (name, True)
-    raise ValueError(f"Illegal keyword name: {py_repr(name)}.")
+    if upper.startswith("HIERARCH "):
+        return (name[9:].strip(), True)
+    return (name.copy(), True)
 
 
 def card_lookup(keyword: str) -> str:
@@ -103,6 +122,11 @@ def card_str_value(value: str) -> Raises[str, ValueError]:
             + f"{py_repr(value)} contains characters not representable in ASCII or "
             + "non-printable characters."
         )
+    return card_str_text(value)
+
+
+def card_str_text(value: str) -> str:
+    """A string of printable ASCII as a card holds it, as `card_str_value` writes it."""
     if value == "":
         return "''"
     escaped = value.replace("'", "''")

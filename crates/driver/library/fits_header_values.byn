@@ -13,7 +13,7 @@ from fits_card_match import number_text
 from fits_card_parse import CardParts as CardParts
 from fits_card_format import card_image
 from fits_header_edit import edit_find, edit_insert, edit_parts, edit_remove_card, edit_starts
-from fits_header_ops import entry_bool, entry_int, entry_unchecked_float, entry_unchecked_str
+from fits_header_ops import entry_bool, entry_float, entry_int, entry_str
 from fits_header_ops import op_set
 
 
@@ -83,12 +83,12 @@ def has(records: list[str], key: str) -> bool:
 
 
 def _set(records: InOut[list[str]], key: str, entry: tuple[str, str, str], note: tuple[str, bool]):
-    """`header[key] = value` as 0.4.0 writes it, never failing: a value, keyword or comment
-    `AstroPy` refuses is written as it is, and a card `AstroPy` cannot set, unparsable or
-    following no convention, is replaced. Whether these raise `ValueError`, as in `AstroPy`, is
-    the chief designer's to settle (roadmap 4.2.5.5)."""
+    """`header[key] = value`. A value, keyword or comment no card can hold panics with
+    `AstroPy`'s message, where `AstroPy` raises `ValueError` (the chief designer, card 207); an
+    existing card `AstroPy` cannot set, unparsable or following no convention, is replaced, as
+    0.4.0 replaces it."""
     try:
-        op_set(records, key, entry, note, False)
+        op_set(records, key, entry, note)
     except ValueError:
         card = edit_find(records, key)
         kept = note[0].copy() if note[1] else ""
@@ -99,7 +99,7 @@ def _set(records: InOut[list[str]], key: str, entry: tuple[str, str, str], note:
 
 def set_str(records: InOut[list[str]], key: str, value: str, note: tuple[str, bool]):
     """`header[key] = value` of a `str`, with the comment `note[0]` when `note[1]`."""
-    _set(records, key, entry_unchecked_str(value), note)
+    _set(records, key, entry_str(value), note)
 
 
 def set_int(records: InOut[list[str]], key: str, value: int, note: tuple[str, bool]):
@@ -109,7 +109,7 @@ def set_int(records: InOut[list[str]], key: str, value: int, note: tuple[str, bo
 
 def set_float(records: InOut[list[str]], key: str, value: float, note: tuple[str, bool]):
     """`header[key] = value` of a `float`, with the comment `note[0]` when `note[1]`."""
-    _set(records, key, entry_unchecked_float(value), note)
+    _set(records, key, entry_float(value), note)
 
 
 def set_bool(records: InOut[list[str]], key: str, value: bool, note: tuple[str, bool]):
