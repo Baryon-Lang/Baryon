@@ -1,0 +1,482 @@
+"""Reading and writing a two-part date as day-of-year, FITS, `datetime` and epoch-year text, for
+AstroBaryon's `Time` (roadmap 4.2.2.3): AstroPy 8's `TimeYearDayTime`, `TimeFITS`,
+`TimeDatetime`, `TimeJulianEpochString` and `TimeBesselianEpochString`, step for step.
+
+Day-of-year text, `2024:096:12:34:56.789`, is read as AstroPy reads it: first by its fast parser,
+fields at fixed places, then by its slower `strptime` one. FITS text, `2024-04-05T12:34:56.789`,
+or with a signed five-digit year, `+12000-01-01`, is read by AstroPy's patterns, which match the
+start of the text and ignore the rest, so `2024-04-05T12` reads as midnight; the time scale FITS
+text once carried, `2024-04-05T00:00:00(TT)`, is still read. Epoch-year text is a `J` or `B` and
+a year. `datetime` text is what Python's `str` writes for a `datetime`, which AstroPy's
+`Time.datetime` gives: Baryon has no `datetime` type.
+
+The compiler reads this file for `<std>/astrobaryon.time.byn`; a program cannot import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from erfa import ErfaError, cal2jd, d2dtf, epb, epb2jd, epj, epj2jd, jd2cal
+from astrobaryon_time_arithmetic import day_frac
+from astrobaryon_time_formats import (
+    Fields, calendar_date, digits, failed, last_dot, number, refused,
+)
+
+
+class Clock(Struct, Copy):
+    """A date and time of day as `erfa`'s `d2dtf` writes them, with the fraction of the second
+    as a whole number of the digits asked for."""
+
+    year: int  # the year
+    month: int  # the month, 1 to 12
+    day: int  # the day of the month
+    hour: int  # the hour
+    minute: int  # the minute
+    second: int  # the whole second, 60 in a leap second
+    fraction: int  # the fraction of the second, in the digits asked for
+    ok: bool  # whether `erfa` could write the date; the rest is meaningless when it is false
+
+
+def clock(jd1: f64, jd2: f64, scale: str, precision: int) -> Clock:
+    """`erfa`'s calendar date and time of day of the two-part date in `scale`, rounded to
+    `precision` digits of the second."""
+    try:
+        year, month, day, hmsf = d2dtf(scale.upper(), precision, jd1, jd2)
+        hour, minute, second, fraction = hmsf
+        return Clock(year, month, day, hour, minute, second, fraction, True)
+    except ErfaError:
+        return Clock(0, 0, 0, 0, 0, 0, 0, False)
+
+
+def _padded(value: int, width: int) -> str:
+    """`value`, at least zero, with zeros in front up to `width` digits."""
+    text = f"{value:d}"
+    while len(text) < width:
+        text = "0" + text
+    return text
+
+
+def _seconds(written: Clock, precision: int) -> str:
+    """The second of `written` as AstroPy writes it, two digits and, for a `precision` above
+    0, a point and that many digits."""
+    text = _padded(written.second, 2)
+    if precision > 0:
+        text = text + "." + _padded(written.fraction, precision)
+    return text
+
+
+def _is_leap(year: int) -> bool:
+    """Whether `year` is a leap year of the Gregorian calendar, as AstroPy's C parser asks."""
+    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+
+
+def _days_before(month: int, leap: bool) -> int:
+    """The days of the year before the first of `month`, 1 to 13."""
+    days = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365]
+    extra = 1 if leap and month > 2 else 0
+    return days[month - 1] + extra
+
+
+def _from_day_of_year(year: int, day_of_year: int) -> tuple[int, int]:
+    """The month and day of the month of `day_of_year`, 1 to 365 or 366, as AstroPy's
+    `convert_day_of_year_to_month_day`."""
+    leap = _is_leap(year)
+    month = 1
+    while day_of_year > _days_before(month + 1, leap):
+        month += 1
+    return (month, day_of_year - _days_before(month, leap))
+
+
+def _fast_yday(text: str) -> Fields:
+    """AstroPy's fast parser for day-of-year text: `YYYY:DDD`, then optionally `:hh:mm`, `:ss`
+    and `.fff...`, every field at its fixed place, the fraction added digit by digit."""
+    data = text.encode()
+    size = len(data)
+    if size != 8 and size != 14 and size < 17:
+        return failed()
+    if int(data[4]) != 58:
+        return failed()
+    year = digits(data, 0, 3)
+    day_of_year = digits(data, 5, 7)
+    if year < 0 or day_of_year < 1 or day_of_year > (366 if _is_leap(year) else 365):
+        return failed()
+    month, day = _from_day_of_year(year, day_of_year)
+    if size == 8:
+        return Fields(year, month, day, 0, 0, 0.0, True)
+    if int(data[8]) != 58 or int(data[11]) != 58:
+        return failed()
+    hour = digits(data, 9, 10)
+    minute = digits(data, 12, 13)
+    if hour < 0 or minute < 0:
+        return failed()
+    if size == 14:
+        return Fields(year, month, day, hour, minute, 0.0, True)
+    if int(data[14]) != 58:
+        return failed()
+    whole = digits(data, 15, 16)
+    if whole < 0:
+        return failed()
+    fraction = 0.0
+    if size > 17:
+        if int(data[17]) != 46:
+            return failed()
+        weight = 0.1
+        index = 18
+        while index < size:
+            digit = int(data[index]) - 48
+            if digit < 0 or digit > 9:
+                return failed()
+            fraction += float(digit) * weight
+            weight /= 10.0
+            index += 1
+    return Fields(year, month, day, hour, minute, float(whole) + fraction, True)
+
+
+def _slow_yday(text: str, fraction: f64, has_fraction: bool) -> Fields:
+    """AstroPy's `strptime` parser for day-of-year text, with any fraction of a second cut
+    off: `YYYY:DDD:hh:mm:ss`, `YYYY:DDD:hh:mm` or `YYYY:DDD`, where the day has one to three
+    digits, 1 to 366, and a day past the year's end runs into the next year, as `strptime`
+    counts it. A fraction needs the seconds."""
+    parts = text.split(":")
+    if len(parts) != 2 and len(parts) != 4 and len(parts) != 5:
+        return failed()
+    if has_fraction and len(parts) != 5:
+        return failed()
+    year = number(parts[0], 4)
+    day_of_year = number(parts[1], 3)
+    if year < 0 or day_of_year < 1 or day_of_year > 366:
+        return failed()
+    hour = 0
+    minute = 0
+    second = 0
+    if len(parts) > 2:
+        hour = number(parts[2], 2)
+        minute = number(parts[3], 2)
+        if len(parts) == 5:
+            second = number(parts[4], 2)
+    if hour < 0 or minute < 0 or second < 0:
+        return failed()
+    try:
+        zero, start = cal2jd(year, 1, 1)
+        year, month, day, _ = jd2cal(zero, start + float(day_of_year - 1))
+        return Fields(year, month, day, hour, minute, float(second) + fraction, True)
+    except ErfaError:
+        return failed()
+
+
+def from_yday(text: str, scale: str) -> Raises[tuple[f64, f64], ValueError]:
+    """The two-part date of day-of-year text in `scale`, as AstroPy's `TimeYearDayTime` reads
+    it. A trailing `Z` needs the UTC scale. Raises `ValueError` with AstroPy's message for text
+    in neither form, or for a date `erfa` refuses."""
+    fast = _fast_yday(text)
+    if fast.ok:
+        try:
+            return calendar_date(fast, scale)
+        except ErfaError:
+            pass
+    plain = text.copy()
+    if plain.endswith("Z"):
+        if scale != "utc":
+            message = "Time input terminating in 'Z' must have scale='UTC'"
+            raise refused("yday", "ValueError", message)
+        plain = plain[: len(plain) - 1]
+    fraction = 0.0
+    has_fraction = False
+    last = last_dot(plain)
+    if last >= 0:
+        try:
+            fraction = float(plain[last:])
+        except ValueError as error:
+            raise refused("yday", "ValueError", error.message)
+        plain = plain[:last]
+        has_fraction = True
+    slow = _slow_yday(plain, fraction, has_fraction)
+    if not slow.ok:
+        raise refused("yday", "ValueError", f"Time {plain} does not match yday format")
+    try:
+        return calendar_date(slow, scale)
+    except ErfaError as error:
+        raise refused("yday", "ErfaError", error.message)
+
+
+def to_yday(jd1: f64, jd2: f64, scale: str, precision: int) -> str:
+    """Day-of-year text of a two-part date in `scale`, as AstroPy's `Time.yday`, with
+    `precision` digits of the second. A date outside the years 1 to 9999, which AstroPy's
+    `datetime` step refuses, or one `erfa` cannot write, gives `"?"`."""
+    written = clock(jd1, jd2, scale, precision)
+    if not written.ok or written.year < 1 or written.year > 9999:
+        return "?"
+    leap = _is_leap(written.year)
+    day_of_year = _days_before(written.month, leap) + written.day
+    return (
+        f"{written.year:d}:{_padded(day_of_year, 3)}:{_padded(written.hour, 2)}:"
+        + f"{_padded(written.minute, 2)}:{_seconds(written, precision)}"
+    )
+
+
+class Fits(Struct):
+    """FITS text as AstroPy's patterns read it: the date and time, and the time scale the text
+    named, if it named one."""
+
+    fields: Fields  # the date and time; `fields.ok` is false for text no pattern matches
+    scale: str  # the scale the text named, as AstroPy translates it, or `""` for none
+
+
+def _word(data: Array[u8, 1], start: int) -> int:
+    """Where the run of letters, digits and `_` starting at `start` ends, a regular
+    expression's `\\w+`, or `start` for none."""
+    index = start
+    while index < len(data):
+        byte = int(data[index])
+        if not (
+            (byte >= 48 and byte <= 57) or (byte >= 65 and byte <= 90)
+            or (byte >= 97 and byte <= 122) or byte == 95
+        ):
+            break
+        index += 1
+    return index
+
+
+def _fits_tail(text: str, start: int) -> tuple[bool, str]:
+    """Whether the rest of `text` from `start` is what AstroPy's FITS patterns allow after the
+    date: nothing, a newline, or a scale in brackets with an optional realization, `(TT)` or
+    `(TT(TAI))`, and the scale named, upper case, or `""`."""
+    data = text.encode()
+    size = len(data)
+    if size > start and int(data[size - 1]) == 10:
+        size -= 1
+    if start == size:
+        return (True, "")
+    if int(data[start]) != 40:
+        return (False, "")
+    end = _word(data, start + 1)
+    if end == start + 1 or end >= size:
+        return (False, "")
+    scale = text[start + 1 : end].upper()
+    if int(data[end]) == 41:
+        return (end + 1 == size, scale)
+    if int(data[end]) != 40:
+        return (False, "")
+    inner = _word(data, end + 1)
+    if inner == end + 1 or inner + 2 != size:
+        return (False, "")
+    return (int(data[inner]) == 41 and int(data[inner + 1]) == 41, scale)
+
+
+def _fits_pattern(text: str, long: bool, with_time: bool) -> Fits:
+    """FITS text read by one of AstroPy's four patterns: a four-digit year or, if `long`, a
+    signed five-digit one, then `-MM-DD`, and, if `with_time`, `Thh:mm:ss` with an optional
+    point and digits."""
+    data = text.encode()
+    size = len(data)
+    year = 0
+    at = 0
+    if long:
+        if size < 6 or (int(data[0]) != 43 and int(data[0]) != 45):
+            return Fits(failed(), "")
+        year = digits(data, 1, 5)
+        if year >= 0 and int(data[0]) == 45:
+            year = -year
+        at = 6
+    else:
+        if size < 4:
+            return Fits(failed(), "")
+        year = digits(data, 0, 3)
+        at = 4
+    if size < at + 6 or int(data[at]) != 45 or int(data[at + 3]) != 45:
+        return Fits(failed(), "")
+    month = digits(data, at + 1, at + 2)
+    day = digits(data, at + 4, at + 5)
+    if (year < 0 and not long) or month < 0 or day < 0 or (long and digits(data, 1, 5) < 0):
+        return Fits(failed(), "")
+    at += 6
+    hour = 0
+    minute = 0
+    second = 0.0
+    if with_time:
+        if size < at + 9 or int(data[at]) != 84 or int(data[at + 3]) != 58:
+            return Fits(failed(), "")
+        if int(data[at + 6]) != 58:
+            return Fits(failed(), "")
+        hour = digits(data, at + 1, at + 2)
+        minute = digits(data, at + 4, at + 5)
+        whole = digits(data, at + 7, at + 8)
+        if hour < 0 or minute < 0 or whole < 0:
+            return Fits(failed(), "")
+        end = at + 9
+        if end < size and int(data[end]) == 46:
+            end += 1
+            while end < size and int(data[end]) >= 48 and int(data[end]) <= 57:
+                end += 1
+        try:
+            second = float(text[at + 7 : end])
+        except ValueError:
+            return Fits(failed(), "")
+        at = end
+    matched, scale = _fits_tail(text, at)
+    if not matched:
+        return Fits(failed(), "")
+    return Fits(Fields(year, month, day, hour, minute, second, True), scale)
+
+
+def fits_fields(text: str) -> Raises[Fits, ValueError]:
+    """FITS text read as AstroPy's `TimeFITS.parse_string` reads it, the first of its four
+    patterns that matches, with a named scale translated from FITS's old names, `TDT` and
+    `ET` to TT, `GMT` and `UT` to UTC and `IAT` to TAI. Raises `ValueError` with AstroPy's
+    message for text no pattern matches."""
+    for long in [False, True]:
+        for with_time in [True, False]:
+            read = _fits_pattern(text, long, with_time)
+            if read.fields.ok:
+                scale = read.scale.lower()
+                if read.scale == "TDT" or read.scale == "ET":
+                    scale = "tt"
+                elif read.scale == "GMT" or read.scale == "UT":
+                    scale = "utc"
+                elif read.scale == "IAT":
+                    scale = "tai"
+                return Fits(read.fields, scale)
+    raise refused("fits", "ValueError", f"Time {text} does not match fits format")
+
+
+def from_fits(fields: Fields, scale: str) -> Raises[tuple[f64, f64], ValueError]:
+    """The two-part date of FITS text's `fields` in `scale`. Raises `ValueError` with
+    AstroPy's message for a date `erfa` refuses."""
+    try:
+        return calendar_date(fields, scale)
+    except ErfaError as error:
+        raise refused("fits", "ErfaError", error.message)
+
+
+def to_fits(jd1: f64, jd2: f64, scale: str, precision: int) -> str:
+    """FITS text of a two-part date in `scale`, as AstroPy's `Time.fits`, with `precision`
+    digits of the second, and a signed five-digit year before the year 1 or from the year
+    10000 on, as AstroPy decides it from the Julian date. A date `erfa` cannot write gives
+    `"?"`."""
+    written = clock(jd1, jd2, scale, precision)
+    if not written.ok:
+        return "?"
+    jd = jd1 + jd2
+    year = _padded(written.year, 4)
+    if jd < 1721425.5 or jd >= 5373484.5:
+        sign = "-" if written.year < 0 else "+"
+        year = sign + _padded(abs(written.year), 5)
+    return (
+        f"{year}-{_padded(written.month, 2)}-{_padded(written.day, 2)}T"
+        + f"{_padded(written.hour, 2)}:{_padded(written.minute, 2)}:"
+        + _seconds(written, precision)
+    )
+
+
+def from_datetime(text: str, scale: str) -> Raises[tuple[f64, f64], ValueError]:
+    """The two-part date of `datetime` text in `scale`: `YYYY-MM-DD`, then optionally one
+    character, `hh`, `:mm`, `:ss` and a point or comma and digits, as Python's
+    `datetime.fromisoformat` reads the text `str` writes for a `datetime`. The second, below
+    60, and its first six digits of fraction become seconds as AstroPy's `TimeDatetime` adds
+    them. Raises `ValueError` for text in no such form, or for a date `erfa` refuses."""
+    data = text.encode()
+    size = len(data)
+    wrong = refused("datetime", "ValueError", f"Time {text} does not match datetime format")
+    if size < 10 or int(data[4]) != 45 or int(data[7]) != 45:
+        raise wrong
+    year = digits(data, 0, 3)
+    month = digits(data, 5, 6)
+    day = digits(data, 8, 9)
+    fields = [0, 0, 0]
+    count = 0
+    at = 10
+    if size > 10:
+        at = 11
+        while count < 3 and at < size:
+            if count > 0:
+                if int(data[at]) != 58:
+                    break
+                at += 1
+            if at + 1 >= size:
+                raise wrong
+            fields[count] = digits(data, at, at + 1)
+            if fields[count] < 0:
+                raise wrong
+            at += 2
+            count += 1
+        if count == 0:
+            raise wrong
+    if year < 0 or month < 0 or day < 0:
+        raise wrong
+    micro = 0
+    if at < size:
+        if count < 3 or (int(data[at]) != 46 and int(data[at]) != 44) or at + 1 >= size:
+            raise wrong
+        place = 100000
+        index = at + 1
+        while index < size:
+            digit = int(data[index]) - 48
+            if digit < 0 or digit > 9:
+                raise wrong
+            if place > 0:
+                micro += digit * place
+                place = place // 10
+            index += 1
+    if fields[2] > 59:
+        raise refused("datetime", "ValueError", "second must be in 0..59")
+    second = float(fields[2]) + float(micro) / 1e6
+    try:
+        return calendar_date(Fields(year, month, day, fields[0], fields[1], second, True), scale)
+    except ErfaError as error:
+        raise refused("datetime", "ErfaError", error.message)
+
+
+def _next_day(year: int, month: int, day: int) -> Raises[tuple[int, int, int], ErfaError]:
+    """The date after `year`-`month`-`day`."""
+    zero, start = cal2jd(year, month, day)
+    after_year, after_month, after_day, _ = jd2cal(zero, start + 1.0)
+    return (after_year, after_month, after_day)
+
+
+def to_datetime(
+    jd1: f64, jd2: f64, scale: str, leap_second_strict: str,
+) -> Raises[str, ValueError]:
+    """The text Python's `str` writes for the `datetime` AstroPy's `Time.to_datetime` gives
+    for a two-part date in `scale`: `2024-04-05 12:34:56.789000`, the microseconds left off
+    when they are zero. A time in a leap second, which `datetime` cannot hold, raises for a
+    `leap_second_strict` of `"raise"` and otherwise moves to the next second, as AstroPy's
+    `"silent"` and `"warn"` do, with no warning printed. Raises `ValueError` with AstroPy's
+    and `datetime`'s messages, and for a date `erfa` refuses."""
+    year = 0
+    month = 0
+    day = 0
+    hmsf = (0, 0, 0, 0)
+    try:
+        year, month, day, hmsf = d2dtf(scale.upper(), 6, jd1, jd2)
+    except ErfaError as error:
+        raise ValueError(error.message)
+    hour, minute, second, micro = hmsf
+    if year < 1 or year > 9999:
+        raise ValueError(f"year {year} is out of range")
+    if second >= 60:
+        try:
+            year, month, day = _next_day(year, month, day)
+        except ErfaError as error:
+            raise ValueError(error.message)
+        hour = 0
+        minute = 0
+        second = 0
+    text = f"{_padded(year, 4)}-{_padded(month, 2)}-{_padded(day, 2)} {_padded(hour, 2)}:"
+    text = text + f"{_padded(minute, 2)}:{_padded(second, 2)}"
+    if micro != 0:
+        text = text + "." + _padded(micro, 6)
+    if hmsf[2] >= 60:
+        message = (
+            f"Time {text} is within a leap second but `datetime` does not support leap "
+            + "seconds. Use the `leap_second_strict` argument of the `Time.to_datetime()` "
+            + "method with value of 'raise', 'warn', or 'silent' to control how leap seconds "
+            + "are handled."
+        )
+        if leap_second_strict == "raise":
+            raise ValueError(message)
+        if leap_second_strict != "warn" and leap_second_strict != "silent":
+            raise ValueError(
+                "leap_second_strict must be 'raise', 'warn', or 'silent', not "
+                + f"'{leap_second_strict}'"
+            )
+    return text

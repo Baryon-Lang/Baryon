@@ -20,6 +20,18 @@ JD: Final = 0  # the `jd` format
 MJD: Final = 1  # the `mjd` format
 ISO: Final = 2  # the `iso` format
 ISOT: Final = 3  # the `isot` format
+UNIX: Final = 4  # the `unix` format, seconds from 1970 in UTC without leap seconds
+UNIX_TAI: Final = 5  # the `unix_tai` format, seconds from 1970 in TAI
+GPS: Final = 6  # the `gps` format, seconds from 1980-01-06 00:00:19 TAI
+CXCSEC: Final = 7  # the `cxcsec` format, Chandra's seconds from 1998 in TT
+DECIMALYEAR: Final = 8  # the `decimalyear` format
+JYEAR: Final = 9  # the `jyear` format, a Julian year such as 2000.0
+BYEAR: Final = 10  # the `byear` format, a Besselian year such as 1950.0
+JYEAR_STR: Final = 11  # the `jyear_str` format, text such as `J2000.000`
+BYEAR_STR: Final = 12  # the `byear_str` format, text such as `B1950.000`
+YDAY: Final = 13  # the `yday` format, text such as `2000:001:00:00:00.000`
+FITS: Final = 14  # the `fits` format, text such as `2000-01-01T00:00:00.000`
+DATETIME: Final = 15  # the `datetime` format, as text such as `2000-01-01 00:00:00`
 SEC: Final = 1  # a `TimeDelta`'s `sec` format; its `jd` format is `JD`
 NO_SCALE: Final = -1  # a `TimeDelta` with no scale, AstroPy's `scale=None`
 TDB_TT: Final = 10  # the engine's step from TT to TDB, which reads `dtdb`'s table
@@ -115,15 +127,37 @@ def with_table(
     return moved
 
 
+def format_names() -> list[str]:
+    """The names of the `Time` formats, each at the place of its number."""
+    return [
+        "jd", "mjd", "iso", "isot", "unix", "unix_tai", "gps", "cxcsec", "decimalyear", "jyear",
+        "byear", "jyear_str", "byear_str", "yday", "fits", "datetime",
+    ]
+
+
 def format_name(code: int) -> str:
     """The name of the `Time` format numbered `code`."""
-    if code == JD:
-        return "jd"
-    if code == MJD:
-        return "mjd"
-    if code == ISO:
-        return "iso"
-    return "isot"
+    return format_names()[code].copy()
+
+
+def format_code(name: str) -> int:
+    """The number of the `Time` format called `name`, or −1 for a name this module does not
+    know."""
+    names = format_names()
+    code = 0
+    while code < len(names):
+        if names[code] == name:
+            return code
+        code += 1
+    return -1
+
+
+def known_formats() -> str:
+    """The formats a `Time` reads, sorted as AstroPy lists them in its error."""
+    return (
+        "['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', 'gps', 'iso', "
+        + "'isot', 'jd', 'jyear', 'jyear_str', 'mjd', 'unix', 'unix_tai', 'yday']"
+    )
 
 
 def bad_format(name: str, allowed: str) -> ValueError:

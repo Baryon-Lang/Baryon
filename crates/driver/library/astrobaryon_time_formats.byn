@@ -40,7 +40,7 @@ def to_mjd(jd1: f64, jd2: f64) -> f64:
     return (jd1 - DJM0) + jd2
 
 
-def _digits(data: Array[u8, 1], first: int, last: int) -> int:
+def digits(data: Array[u8, 1], first: int, last: int) -> int:
     """The whole number written in `data[first]` to `data[last]`, or −1 if a byte there is not
     a digit."""
     value = 0
@@ -69,7 +69,7 @@ class Fields(Struct, Copy):
     ok: bool
 
 
-def _failed() -> Fields:
+def failed() -> Fields:
     """The `Fields` of text that could not be read."""
     return Fields(0, 0, 0, 0, 0, 0.0, False)
 
@@ -81,51 +81,51 @@ def _fast(text: str, separator: int) -> Fields:
     data = text.encode()
     size = len(data)
     if size != 10 and size != 16 and size < 19:
-        return _failed()
+        return failed()
     if int(data[4]) != 45 or int(data[7]) != 45:
-        return _failed()
-    year = _digits(data, 0, 3)
-    month = _digits(data, 5, 6)
-    day = _digits(data, 8, 9)
+        return failed()
+    year = digits(data, 0, 3)
+    month = digits(data, 5, 6)
+    day = digits(data, 8, 9)
     if year < 0 or month < 0 or day < 0:
-        return _failed()
+        return failed()
     if size == 10:
         return Fields(year, month, day, 0, 0, 0.0, True)
     if int(data[10]) != separator or int(data[13]) != 58:
-        return _failed()
-    hour = _digits(data, 11, 12)
-    minute = _digits(data, 14, 15)
+        return failed()
+    hour = digits(data, 11, 12)
+    minute = digits(data, 14, 15)
     if hour < 0 or minute < 0:
-        return _failed()
+        return failed()
     if size == 16:
         return Fields(year, month, day, hour, minute, 0.0, True)
     if int(data[16]) != 58:
-        return _failed()
-    whole = _digits(data, 17, 18)
+        return failed()
+    whole = digits(data, 17, 18)
     if whole < 0:
-        return _failed()
+        return failed()
     fraction = 0.0
     if size > 19:
         if int(data[19]) != 46:
-            return _failed()
+            return failed()
         weight = 0.1
         index = 20
         while index < size:
             digit = int(data[index]) - 48
             if digit < 0 or digit > 9:
-                return _failed()
+                return failed()
             fraction += float(digit) * weight
             weight /= 10.0
             index += 1
     return Fields(year, month, day, hour, minute, float(whole) + fraction, True)
 
 
-def _number(text: str, widest: int) -> int:
+def number(text: str, widest: int) -> int:
     """A field of AstroPy's pattern: one to `widest` digits, four for a year, else −1."""
     size = len(text)
     if size < 1 or size > widest or (widest == 4 and size != 4):
         return -1
-    return _digits(text.encode(), 0, size - 1)
+    return digits(text.encode(), 0, size - 1)
 
 
 def _slow(text: str, separator: str, fraction: f64, has_fraction: bool) -> Fields:
@@ -135,37 +135,37 @@ def _slow(text: str, separator: str, fraction: f64, has_fraction: bool) -> Field
     seconds. Ranges are left to `erfa`, as in AstroPy."""
     parts = text.split(separator)
     if len(parts) > 2:
-        return _failed()
+        return failed()
     date = parts[0].split("-")
     if len(date) != 3:
-        return _failed()
-    year = _number(date[0], 4)
-    month = _number(date[1], 2)
-    day = _number(date[2], 2)
+        return failed()
+    year = number(date[0], 4)
+    month = number(date[1], 2)
+    day = number(date[2], 2)
     if year < 0 or month < 0 or day < 0:
-        return _failed()
+        return failed()
     if len(parts) == 1:
         if has_fraction:
-            return _failed()
+            return failed()
         return Fields(year, month, day, 0, 0, 0.0, True)
     clock = parts[1].split(":")
     if len(clock) < 2 or len(clock) > 3:
-        return _failed()
-    hour = _number(clock[0], 2)
-    minute = _number(clock[1], 2)
+        return failed()
+    hour = number(clock[0], 2)
+    minute = number(clock[1], 2)
     if hour < 0 or minute < 0:
-        return _failed()
+        return failed()
     if len(clock) == 2:
         if has_fraction:
-            return _failed()
+            return failed()
         return Fields(year, month, day, hour, minute, 0.0, True)
-    second = _number(clock[2], 2)
+    second = number(clock[2], 2)
     if second < 0:
-        return _failed()
+        return failed()
     return Fields(year, month, day, hour, minute, float(second) + fraction, True)
 
 
-def _date(fields: Fields, scale: str) -> Raises[tuple[f64, f64], ErfaError]:
+def calendar_date(fields: Fields, scale: str) -> Raises[tuple[f64, f64], ErfaError]:
     """`erfa`'s date of `fields` in `scale`, split by `day_frac`; raises `ErfaError` for fields
     `erfa` refuses, such as a 13th month."""
     d1, d2 = dtf2d(
@@ -175,7 +175,7 @@ def _date(fields: Fields, scale: str) -> Raises[tuple[f64, f64], ErfaError]:
     return day_frac(d1, d2)
 
 
-def _last_dot(text: str) -> int:
+def last_dot(text: str) -> int:
     """Where the last `.` of `text` is, or −1."""
     data = text.encode()
     index = len(data) - 1
@@ -184,7 +184,7 @@ def _last_dot(text: str) -> int:
     return index
 
 
-def _refused(name: str, kind: str, message: str) -> ValueError:
+def refused(name: str, kind: str, message: str) -> ValueError:
     """AstroPy's error for text a string format cannot read, with the inner error's kind."""
     return ValueError(f"Input values did not match the format class {name}:\n{kind}: {message}")
 
@@ -198,32 +198,32 @@ def from_iso(text: str, scale: str, isot: bool) -> Raises[tuple[f64, f64], Value
     fast = _fast(text, 84 if isot else 32)
     if fast.ok:
         try:
-            return _date(fast, scale)
+            return calendar_date(fast, scale)
         except ErfaError:
             pass
     plain = text.copy()
     if plain.endswith("Z"):
         if scale != "utc":
             message = "Time input terminating in 'Z' must have scale='UTC'"
-            raise _refused(name, "ValueError", message)
+            raise refused(name, "ValueError", message)
         plain = plain[: len(plain) - 1]
     fraction = 0.0
     has_fraction = False
-    last = _last_dot(plain)
+    last = last_dot(plain)
     if last >= 0:
         try:
             fraction = float(plain[last:])
         except ValueError as error:
-            raise _refused(name, "ValueError", error.message)
+            raise refused(name, "ValueError", error.message)
         plain = plain[:last]
         has_fraction = True
     slow = _slow(plain, "T" if isot else " ", fraction, has_fraction)
     if not slow.ok:
-        raise _refused(name, "ValueError", f"Time {plain} does not match {name} format")
+        raise refused(name, "ValueError", f"Time {plain} does not match {name} format")
     try:
-        return _date(slow, scale)
+        return calendar_date(slow, scale)
     except ErfaError as error:
-        raise _refused(name, "ErfaError", error.message)
+        raise refused(name, "ErfaError", error.message)
 
 
 def to_iso(jd1: f64, jd2: f64, scale: str, precision: int, isot: bool) -> str:

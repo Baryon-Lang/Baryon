@@ -10,6 +10,16 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.1. They become the notes of the next release.
 
+### Added
+
+- `astrobaryon.time`'s `Time` reads and writes AstroPy's other formats: `unix`, `unix_tai`,
+  `gps`, `cxcsec`, `decimalyear`, `jyear`, `byear`, `jyear_str`, `byear_str`, `yday`, `fits`
+  and `datetime` as text, as `Time(value, format=...)` and as properties such as `t.unix` and
+  `t.yday`, with each format's own default scale. Text with no format named is read by the
+  first of ISO, ISOT, day-of-year, FITS and epoch-year text that reads it, as AstroPy guesses.
+  An unknown format's error lists the sixteen formats `Time` reads. About 4,400 checks match
+  AstroPy 8.0.3 to the last bit (roadmap 4.2.2.3).
+
 ### Fixed
 
 - Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, on a NaN objective, a NaN
