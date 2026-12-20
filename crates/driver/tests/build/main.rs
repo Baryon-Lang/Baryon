@@ -25,6 +25,7 @@ mod astrobaryon_blocks;
 mod astrobaryon_bls;
 mod astrobaryon_constants;
 mod astrobaryon_convolution;
+mod astrobaryon_equivalencies;
 mod astrobaryon_lombscargle;
 mod astrobaryon_modeling;
 mod astrobaryon_nddata;

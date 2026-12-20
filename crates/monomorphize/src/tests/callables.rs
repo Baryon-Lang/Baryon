@@ -41,6 +41,7 @@ fn callable_parameters_become_direct_calls_and_vector_arithmetic_whole_array() {
         &database,
         TypeKind::Function {
             item: lorenz,
+            type_arguments: Vec::new(),
             callable: concrete,
         },
     );
@@ -123,7 +124,14 @@ fn callables_passed_on_and_copied_keep_their_function() {
         let (file, node) = named(&database, name);
         let package = Package::new(&database, vec![file]);
         let item = Item::new(&database, package, file, node);
-        let ty = Type::new(&database, TypeKind::Function { item, callable });
+        let ty = Type::new(
+            &database,
+            TypeKind::Function {
+                item,
+                type_arguments: Vec::new(),
+                callable,
+            },
+        );
         (item, ty)
     };
     let ((_, square), (cube_item, cube), (apply, _)) =

@@ -256,7 +256,14 @@ impl<'db> Body<'db> {
                         returns: signature.returns,
                     },
                 );
-                Type::new(self.db, TypeKind::Function { item, callable })
+                Type::new(
+                    self.db,
+                    TypeKind::Function {
+                        item,
+                        type_arguments: Vec::new(),
+                        callable,
+                    },
+                )
             }
             (Some(Kind::Function), Declaration::Function(_)) => {
                 let shown = self.tree.text(node, self.text);
@@ -290,6 +297,7 @@ impl<'db> Body<'db> {
         }
         let library = self.netcdf_item(node, expected);
         let special = library.or_else(|| self.h5by_item(node, expected));
+        let special = special.or_else(|| self.function_instance(node));
         if let Some(ty) = special.or_else(|| self.class_subscripted(node)) {
             return ty;
         }
