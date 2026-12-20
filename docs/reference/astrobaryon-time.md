@@ -2,8 +2,8 @@
 
 `astrobaryon.time` is AstroPy's `Time` and `TimeDelta` for one time at a time, with AstroPy's
 names, scales, formats and error messages, and AstroPy's results to the last bit (roadmaps
-4.2.2.2 and 4.2.2.3). [What builds today](status.md#fundamental-astronomy) lists what is in and what is
-not.
+4.2.2.2 and 4.2.2.3). [What builds today](status.md#fundamental-astronomy) lists what is in
+and what is not.
 
 ```python
 from astrobaryon.time import Time, TimeDelta
@@ -57,14 +57,14 @@ other fields are the module's own.
 | `jyear_str`, `byear_str` | Text | TT | `"J2025.040"`, `"B2025.042"`, the letter in either case |
 | `datetime` | Text, named only | UTC | `"2025-01-15 08:00:00.500000"`: what Python's `str` writes for a `datetime` |
 
-Every form takes `scale=`, one of `"utc"`, `"ut1"`, `"tai"`, `"tt"`, `"tdb"`, `"tcg"` and
-`"tcb"`; without it the time is in its format's own scale, from the table. A count of seconds
-measures from its epoch in the epoch's scale, so `Time(0.0, format="unix", scale="tt")` is
-1970-01-01 00:00:00 UTC told in TT, whose `iso` is `"1970-01-01 00:00:40.184"`. `precision=` sets the digits of seconds that the text formats
-write, 0 to 9 (default 3). Text is read by AstroPy's rules: a time of day may be left out,
-seconds may carry a fraction, and in UTC a leap second, `23:59:60`, is accepted on the days that
-had one. FITS text that names its scale, as older files do, `"2000-01-01T00:00:00(TT)"`, is read
-in that scale, which must agree with any `scale=`.
+Every form takes `scale=`, one of `"utc"`, `"ut1"`, `"tai"`, `"tt"`, `"tdb"`, `"tcg"` and `"tcb"`;
+without it the time is in its format's own scale, from the table. A count of seconds measures from
+its epoch in the epoch's scale, so `Time(0.0, format="unix", scale="tt")` is 1970-01-01 00:00:00 UTC
+told in TT, whose `iso` is `"1970-01-01 00:00:40.184"`. `precision=` sets the digits of seconds that
+the text formats write, 0 to 9 (default 3). Text is read by AstroPy's rules: a time of day may be
+left out, seconds may carry a fraction, and in UTC a leap second, `23:59:60`, is accepted on the
+days that had one. FITS text that names its scale, as older files do, `"2000-01-01T00:00:00(TT)"`,
+is read in that scale, which must agree with any `scale=`.
 
 The constructor raises `ValueError` with AstroPy's message for text no format reads, a date
 that does not exist, a number that is NaN or infinite, an unknown scale or format and a

@@ -203,7 +203,8 @@ impl Unit {
             .collect()
     }
 
-    /// A unit of the given parts, or `None` when `scale` is not finite and positive.
+    /// A unit of the given parts, or `None` when `scale` is not finite and positive, or when
+    /// the named units' scales raised to their powers have no real product.
     ///
     /// The scale in base units is `scale` times each named unit's scale raised to its power,
     /// multiplied in `AstroPy`'s order: the highest power first, then by name, as its
@@ -221,10 +222,26 @@ impl Unit {
                 .unwrap_or(std::cmp::Ordering::Equal)
                 .then_with(|| left.0.0.cmp(&right.0.0))
         });
-        let base_scale = ordered.iter().fold(scale, |product, ((_, bits), power)| {
-            let power = f64::from(power.numerator()) / f64::from(power.denominator());
-            product * f64::from_bits(*bits).powf(power)
-        });
+        // A negative scale, such as `mag`'s, is raised by its size, and the signs are
+        // counted together: `(mag / mmag) ** 0.5` has a real scale though neither unit's
+        // square root does (roadmap 1.9.1113). The powers of the negative scales must add up
+        // to a whole number, or the scale is not real.
+        let mut negative = Exponent::ZERO;
+        let mut base_scale = scale;
+        for ((_, bits), power) in ordered {
+            let named_scale = f64::from_bits(*bits);
+            if named_scale < 0.0 {
+                negative = negative.checked_add(*power)?;
+            }
+            let exponent = f64::from(power.numerator()) / f64::from(power.denominator());
+            base_scale *= named_scale.abs().powf(exponent);
+        }
+        if negative.denominator() != 1 {
+            return None;
+        }
+        if negative.numerator() % 2 != 0 {
+            base_scale = -base_scale;
+        }
         let base_scale = Decomposed::new(base_scale, decomposed.dimension())?;
         let (factors, named_scales) = named
             .into_iter()

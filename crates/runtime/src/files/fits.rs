@@ -279,6 +279,13 @@ fn describe(cards: Vec<String>, offset: u64) -> Result<Hdu, String> {
     }
     let pcount = integer("PCOUNT")?.unwrap_or(0);
     let gcount = integer("GCOUNT")?.unwrap_or(1);
+    // Both count, so neither is below zero; before, the size took their magnitudes (roadmap
+    // 1.9.999, Neon's issue #1249).
+    for (keyword, count) in [("PCOUNT", pcount), ("GCOUNT", gcount)] {
+        if count < 0 {
+            return Err(format!("the FITS header has {keyword} = {count}"));
+        }
+    }
     // The lengths come from the file, so a corrupt header can name more data than a `u64`
     // counts; that is invalid data, never an overflow.
     let too_big = || "the FITS header describes more data than a file can hold".to_owned();
@@ -324,6 +331,36 @@ fn value<'a>(cards: &'a [String], keyword: &str) -> Option<&'a str> {
 /// `size` rounded up to a whole number of blocks.
 fn padded(size: u64) -> u64 {
     size.div_ceil(BLOCK as u64) * BLOCK as u64
+}
+
+/// Checks that the file at `path` holds every byte of `hdu`'s image, before memory is asked
+/// for it: a header of 2,880 bytes can name an image of 800 GB, which ended the program when
+/// the reader asked for that much (roadmap 1.9.999, Neon's issue #1249).
+///
+/// # Errors
+///
+/// Fails as the operating system does, and with `INVALID_DATA` when the file ends before the
+/// image does.
+pub(crate) fn image_in_file(path: &str, hdu: &Hdu) -> Result<(), OsFailure> {
+    let length = fs::metadata(path)
+        .map_err(|error| OsFailure::from_io(&error, path))?
+        .len();
+    let end = hdu
+        .axes
+        .iter()
+        .try_fold(hdu.bitpix.unsigned_abs() / 8, |bytes, &axis| {
+            bytes.checked_mul(axis as u64)
+        })
+        .and_then(|bytes| bytes.checked_add(hdu.offset));
+    if end.is_some_and(|end| end <= length) {
+        Ok(())
+    } else {
+        Err(OsFailure::new(
+            ErrorKind::InvalidData,
+            "the file ends inside the FITS image".to_owned(),
+            path,
+        ))
+    }
 }
 
 /// Reads the image of `hdu`, in the file at `path`, into `memory`, as elements of `pixel`,

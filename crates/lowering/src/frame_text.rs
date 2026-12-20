@@ -22,6 +22,7 @@ impl<'db> Builder<'db> {
     /// array with missing values with `None` for each gap (the library's `optional_shown`),
     /// a tuple, a list, a dict or a `T | None` that holds such an array or a frame (the
     /// `shown_holders` module),
+    /// a `Quantity[unit] | None` with its unit ([`Builder::optional_quantity_text`]),
     /// a text array's elements as `NumPy` shows them, which the library's `text_shown` writes,
     /// each into a new `str` dropped with the statement's temporaries, a `Path`'s text
     /// ([`Builder::text_place`]), and any other value as it is.
@@ -32,6 +33,9 @@ impl<'db> Builder<'db> {
                 return Place::from(shown);
             }
             return place;
+        }
+        if let Some(shown) = self.optional_quantity_text(node, &place) {
+            return shown;
         }
         // The type the checker gave, in which an array with missing values is still one.
         if let Some(shown) = self

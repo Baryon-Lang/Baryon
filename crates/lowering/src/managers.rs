@@ -284,12 +284,21 @@ impl<'db> Builder<'db> {
         let returns = self.returns;
         let held = self.temporary(returns, value);
         self.enter();
+        // A value that can raise part way through being built, `[make(i) for i in ...]`, is
+        // marked before it is built, so the error drops what was built (roadmap 1.9.1001,
+        // Neon's issue #1371); any other is marked once built, as `build_temporary` does.
+        let raises = self.raises_while_built(value);
+        if raises {
+            self.drop_later(held);
+        }
         // The value's own temporaries, such as the `str` that `f.read().strip()` strips, are
         // dropped once it is built, as a statement drops them.
         self.enter();
         self.write(Place::from(held), returns, value);
         self.leave(value);
-        self.drop_later(held);
+        if !raises {
+            self.drop_later(held);
+        }
         self.exit_from(0);
         self.forget();
         let moved = mir::Rvalue::Use(Operand::Move(Place::from(held)));

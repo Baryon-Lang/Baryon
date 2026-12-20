@@ -8,6 +8,9 @@
 //! not bounded, and a slice there with no end takes as many records as the array has rows.
 
 use crate::files::{ErrorKind, OsFailure};
+use slices::{count, indices, resolve};
+
+mod slices;
 
 /// Why a subscript picks no values, sorted by the error `netCDF4` raises for it: an index
 /// past its axis, or more indexes than axes, is an `IndexError`; a step of 0 is a
@@ -123,8 +126,11 @@ pub(crate) fn is_whole(items: &[Item]) -> bool {
 /// The positions along one axis of a variable that a subscript picks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Axis {
-    /// The positions, in the order the values are read or written.
+    /// The positions, in the order the values are read or written. A read that picks no value
+    /// at all lists none on any axis, since it reads nothing (roadmap 1.9.906 and 1.9.868).
     pub(crate) positions: Vec<u64>,
+    /// How many positions the subscript picks along the axis, listed or not.
+    pub(crate) picked: usize,
     /// Whether the result keeps the axis: a slice keeps it, an integer drops it.
     pub(crate) kept: bool,
 }
@@ -142,13 +148,13 @@ impl Selection {
         self.axes
             .iter()
             .filter(|axis| axis.kept)
-            .map(|axis| axis.positions.len())
+            .map(|axis| axis.picked)
             .collect()
     }
 
     /// The number of values picked, which [`select`] has checked fits in an `i64`.
     pub(crate) fn count(&self) -> usize {
-        self.axes.iter().map(|axis| axis.positions.len()).product()
+        self.axes.iter().map(|axis| axis.picked).product()
     }
 
     /// Calls `run` for each stretch of picked values that lie together in a variable's slot, in
@@ -259,7 +265,7 @@ pub(crate) fn select(
         )));
     }
     let mut kept = 0;
-    let mut axes = Vec::with_capacity(lengths.len());
+    let mut picks = Vec::with_capacity(lengths.len());
     for (axis, &length) in lengths.iter().enumerate() {
         let item = items.get(axis).copied().unwrap_or(WHOLE);
         let unbounded = record && axis == 0 && writing.is_some();
@@ -275,7 +281,9 @@ pub(crate) fn select(
                     Some(position) if unbounded && position >= MOST_RECORDS => {
                         return Err(too_many_records(name));
                     }
-                    Some(position) if unbounded || position < length => vec![position],
+                    Some(position) if unbounded || position < length => {
+                        Positions::Listed(vec![position])
+                    }
                     _ => {
                         return Err(Refusal::Index(format!(
                             "index {index} is out of bounds for the dimension {} of length \
@@ -312,7 +320,7 @@ pub(crate) fn select(
                     if matches!(last, Some(None)) || last.flatten() >= Some(MOST_RECORDS) {
                         return Err(too_many_records(name));
                     }
-                    (0..count).map(|row| start + row * stride).collect()
+                    Positions::Listed((0..count).map(|row| start + row * stride).collect())
                 } else {
                     // A write's explicit stop may pass the records written, up to the most a
                     // file holds.
@@ -335,36 +343,95 @@ pub(crate) fn select(
                             names[axis]
                         )));
                     }
-                    indices(start, stop, stride, length)
+                    Positions::Later {
+                        slice: (start, stop, stride),
+                        length,
+                        count,
+                    }
                 }
             }
         };
         let is_kept = matches!(item, Item::Slice { .. });
         kept += usize::from(is_kept);
-        axes.push(Axis {
-            positions,
-            kept: is_kept,
-        });
+        picks.push((positions, is_kept));
     }
-    if !countable(&axes) {
+    listed(name, picks, writing.is_none())
+}
+
+/// The selection of `picks`, each item's positions and whether the result keeps its axis,
+/// in a subscript of the variable `name`, with the positions listed.
+///
+/// A read, as `reading` says, that picks nothing lists nothing: `v[:]` of a variable of shape
+/// (0, 2 * 10**9) listed two billion positions along the second axis, and took gigabytes,
+/// before it read no value (roadmap 1.9.906 and 1.9.868, Neon's issues #1250 and #1321).
+///
+/// # Errors
+///
+/// A [`Refusal`] when the values picked are more than an `i64` counts, found before any
+/// position is listed.
+fn listed(name: &str, picks: Vec<(Positions, bool)>, reading: bool) -> Result<Selection, Refusal> {
+    let empty = reading && picks.iter().any(|(positions, _)| positions.count() == 0);
+    if !countable(picks.iter().map(|(positions, _)| positions.count())) {
         return Err(Refusal::Data(format!(
             "the values picked of the NetCDF variable {name} are more than an array can hold"
         )));
     }
+    let axes = picks
+        .into_iter()
+        .map(|(positions, kept)| Axis {
+            picked: usize::try_from(positions.count()).unwrap_or(usize::MAX),
+            positions: match positions {
+                _ if empty => Vec::new(),
+                Positions::Listed(positions) => positions,
+                Positions::Later {
+                    slice: (start, stop, stride),
+                    length,
+                    ..
+                } => indices(start, stop, stride, length),
+            },
+            kept,
+        })
+        .collect();
     Ok(Selection { axes })
 }
 
-/// Whether the number of values `axes` pick fits in an `i64`, as an array's length must: a
-/// product that wrapped would size the result's memory far smaller than the shape it is given
-/// with, and compiled code reads by the shape (roadmap 1.9.114, Neon's 1.9.965).
-fn countable(axes: &[Axis]) -> bool {
-    axes.iter()
-        .try_fold(1_i64, |count, axis| {
-            i64::try_from(axis.positions.len())
+/// Whether the number of values picked, `counts` positions along the axes, fits in an `i64`,
+/// as an array's length must: a product that wrapped would size the result's memory far
+/// smaller than the shape it is given with, and compiled code reads by the shape (roadmap
+/// 1.9.114, Neon's 1.9.965). Checked before any position is listed.
+fn countable(mut counts: impl Iterator<Item = u64>) -> bool {
+    counts
+        .try_fold(1_i64, |count, length| {
+            i64::try_from(length)
                 .ok()
                 .and_then(|length| count.checked_mul(length))
         })
         .is_some()
+}
+
+/// The positions an item picks along one axis, before [`select`] lists them.
+enum Positions {
+    /// Listed already: an index's one, or a write's rows past the records written.
+    Listed(Vec<u64>),
+    /// A slice's, `count` of them, listed only when the read or write takes values.
+    Later {
+        /// The slice's start, stop and stride.
+        slice: (Option<i64>, Option<i64>, i64),
+        /// The length of the axis it picks along.
+        length: u64,
+        /// How many positions it picks.
+        count: u64,
+    },
+}
+
+impl Positions {
+    /// How many positions there are.
+    fn count(&self) -> u64 {
+        match self {
+            Self::Listed(positions) => positions.len() as u64,
+            Self::Later { count, .. } => *count,
+        }
+    }
 }
 
 /// The item `:`, which picks a whole axis.
@@ -388,73 +455,6 @@ fn too_many_records(name: &str) -> Refusal {
         "a NetCDF classic file holds at most {MOST_RECORDS} records, fewer than a write of \
          the variable {name} needs"
     ))
-}
-
-/// How many positions `start:stop:stride` takes along an axis of `length`, worked out from
-/// the bounds, as `len(range(...))` is, without listing them; `stride` is not 0.
-fn count(start: Option<i64>, stop: Option<i64>, stride: i64, length: u64) -> u64 {
-    let (start, stop) = bounds(start, stop, stride, length);
-    let (start, stop, stride) = (i128::from(start), i128::from(stop), i128::from(stride));
-    let span = if stride > 0 {
-        stop - start
-    } else {
-        start - stop
-    };
-    if span <= 0 {
-        return 0;
-    }
-    let count = (span - 1) / stride.abs() + 1;
-    u64::try_from(count).unwrap_or(u64::MAX)
-}
-
-/// The first position `start:stop:stride` takes along an axis of `length` and the bound it
-/// stops before, as Python's `slice.indices` gives them; `stride` is not 0.
-fn bounds(start: Option<i64>, stop: Option<i64>, stride: i64, length: u64) -> (i64, i64) {
-    let length = i64::try_from(length).unwrap_or(i64::MAX);
-    let range = if stride > 0 {
-        (0, length)
-    } else {
-        (-1, length - 1)
-    };
-    let (first, last) = if stride > 0 {
-        (range.0, range.1)
-    } else {
-        (range.1, range.0)
-    };
-    let start = start.map_or(first, |start| {
-        resolve(Some(start), length.unsigned_abs(), range)
-    });
-    let stop = stop.map_or(last, |stop| {
-        resolve(Some(stop), length.unsigned_abs(), range)
-    });
-    (start, stop)
-}
-
-/// The positions `start:stop:stride` takes along an axis of `length`, as Python's
-/// `slice.indices` and `range` give them; `stride` is not 0. Cost: one position each, so the
-/// caller checks [`count`] first where the length is not the file's own.
-fn indices(start: Option<i64>, stop: Option<i64>, stride: i64, length: u64) -> Vec<u64> {
-    let (start, stop) = bounds(start, stop, stride, length);
-    let mut positions = Vec::new();
-    let mut at = Some(start);
-    while let Some(position) =
-        at.filter(|&at| (stride > 0 && at < stop) || (stride < 0 && at > stop))
-    {
-        positions.push(position.unsigned_abs());
-        at = position.checked_add(stride);
-    }
-    positions
-}
-
-/// A slice's `bound` along an axis of `length`, counted from the end when negative and held
-/// within `(lower, upper)`, as `slice.indices` holds it; a bound left out is `lower`.
-fn resolve(bound: Option<i64>, length: u64, (lower, upper): (i64, i64)) -> i64 {
-    let length = i64::try_from(length).unwrap_or(i64::MAX);
-    match bound {
-        None => lower,
-        Some(bound) if bound < 0 => (bound + length).max(lower),
-        Some(bound) => bound.min(upper),
-    }
 }
 
 #[cfg(test)]

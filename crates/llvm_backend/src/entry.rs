@@ -30,7 +30,7 @@ impl<'db> Function<'_, '_, 'db> {
     ) -> Result<(String, BTreeMap<String, String>), Unsupported> {
         let signature = self.entry_signature("define i32 @main()");
         self.run(symbol, errors, "")?;
-        let text = format!("{signature} {{\nstart:\n{}}}\n", self.code);
+        let text = self.finished(&signature);
         Ok((text, self.calls))
     }
 
@@ -65,8 +65,22 @@ impl<'db> Function<'_, '_, 'db> {
         }
         self.line_label("unknown");
         self.exit(2);
-        let text = format!("{signature} {{\nstart:\n{}}}\n", self.code);
+        let text = self.finished(&signature);
         Ok((text, self.calls))
+    }
+
+    /// The whole C `main` with `signature`, as text: the slots that printing or dropping an
+    /// unhandled error asked for, the code, the failure blocks it jumps to, and the printers it
+    /// outlined after the function, as [`write_body`](Self::write_body) writes any function's
+    /// (roadmap 1.9.1089).
+    fn finished(&mut self, signature: &str) -> String {
+        self.code.push_str(&self.failures);
+        let mut text = format!("{signature} {{\nstart:\n{}{}}}\n", self.slots, self.code);
+        for helper in &self.helpers {
+            text.push('\n');
+            text.push_str(helper);
+        }
+        text
     }
 
     /// `signature` with the artificial subprogram of a C `main` added when line tables are on,

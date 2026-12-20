@@ -60,7 +60,10 @@ def _prepared(kernel: Array[f64, 2]) -> Array[f64, 2]:
 
 def _checked_kernel(kernel: Array[f64, 2]) -> Raises[None, ValueError]:
     """Raises Photutils' `ValueError` for a kernel with a value that is not finite or with no
-    positive value."""
+    positive value, and NumPy's for an empty kernel, whose maximum Photutils cannot take
+    (roadmap 1.9.1194)."""
+    if kernel.shape[0] == 0 or kernel.shape[1] == 0:
+        raise ValueError("zero-size array to reduction operation maximum which has no identity")
     largest = kernel[0, 0]
     for i in range(kernel.shape[0]):
         for j in range(kernel.shape[1]):

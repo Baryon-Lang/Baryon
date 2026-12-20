@@ -16,10 +16,18 @@
 # `sys.exit` ends the process from one thread while another may be inside a file's write or
 # open, holding the registry of open files (roadmap 1.13.17 makes such an exit write out every
 # open file first). Helgrind reports the thread that is cut off as exiting with a lock held,
-# which is what ending a process does to every thread; it is not a race.
+# which is what ending a process does to every thread; it is not a race. An optimized runtime may
+# inline the `OpenFile` method into the exported entry point, so a second entry matches that
+# entry point, which compiled code always calls by name.
 {
    exit-while-another-thread-uses-a-file
    Helgrind:Misc
    ...
    fun:*OpenFile*
+}
+{
+   exit-while-another-thread-uses-a-file-inlined
+   Helgrind:Misc
+   ...
+   fun:baryon_rt_file_*
 }

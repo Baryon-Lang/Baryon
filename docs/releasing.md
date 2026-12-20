@@ -15,28 +15,31 @@ Only the chief designer approves a release and creates its tag. Version tags are
 3. **Fix, then hunt again.** When the findings are fixed and merged, the hunts run again, and
    again after each round of fixes, until a full pass finds nothing at all, of any severity.
    The release waits for that clean pass and for every bug issue labelled for it to be closed.
-4. **Release pull request.** It writes the notes in [`CHANGELOG.md`](../CHANGELOG.md) for
-   everything since the last release, with a "Bugs fixed" part that lists every bug issue closed
-   since the last release commit under its kind, each with its labels
-   ([bug labels](agent-lanes.md#bug-labels)). Fetch the closed bug issues one page at a time,
-   `gh api "repos/Baryon-Lang/Baryon/issues?state=closed&labels=bug&per_page=100&page=N" >
-   pageN.json`, until a page comes back empty, and run `cargo xtask bug-notes <version> <after>
-   page*.json`, where `<after>` is the last release commit's time in UTC, from
-   `TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd v<last version>`. It
-   prints the part to paste and names on standard error any issue whose release label still
-   needs to become `release: <version>`. It sets the workspace version in `Cargo.toml` and
-   `Cargo.lock` and the VS Code extension's version in `editors/vscode/package.json` to the new
-   version, and checks [What builds today](reference/status.md), the README, the guides and the
-   VS Code setup guide against `main`. It refreshes the Earth orientation table the release
-   carries (roadmap 4.2.2.1): download <https://maia.usno.navy.mil/ser7/finals2000A.all> and run
-   `python3 -I crates/driver/tests/fixtures/iers/make_finals.py finals2000A.all <today's date>`,
-   which rewrites `crates/driver/library/iers_finals.byn`, so a release's table predicts about a
-   year past its tag ([Earth orientation data](reference/earth-orientation.md)). It also
-   refreshes each dataset in `data/`: set the `TAG` in its `generate.py` to the upstream's newest
-   release, run the script, and review the change, as
-   [the OpenNGC extract's README](../data/openngc/README.md#refreshing-it) says
-   ([decision 0085](decisions/0085-data-folder-outside-the-release.md)). It merges green on Linux
-   and macOS; its squash commit is the release commit.
+4. **Release pull request.** It writes the notes in [`CHANGELOG.md`](../CHANGELOG.md) for everything
+   since the last release. From 0.4.2 on each fix is named once (the chief designer, 2026-12-20):
+   every entry under "Fixed" ends with the bug issues it closes and who found them, such as `(#1636,
+   #1637; found by Neon)`, and the "Bugs fixed" part is one paragraph that counts the fixes by kind
+   and by finder ([bug labels](agent-lanes.md#bug-labels)). Fetch the closed bug issues one page at
+   a time, `gh api "repos/Baryon-Lang/Baryon/issues?state=closed&labels=bug&per_page=100&page=N" >
+   pageN.json`, until a page comes back empty. `cargo xtask bug-notes <version> <after> page*.json`
+   prints the counts to paste, and `cargo xtask bug-notes --list <version> <after> page*.json`
+   prints every fix under its kind with its labels, to read while ending each "Fixed" entry.
+   `<after>` is the last release commit's time in UTC, from `TZ=UTC git log -1
+   --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd v<last version>`. Both name on standard error
+   any issue whose release label still needs to become `release: <version>`. Naming each fix once
+   keeps the notes, known issues included, under GitHub's limit of 125,000 characters for a
+   release's text, which 0.4.1's full notes went over. It sets the workspace version in `Cargo.toml`
+   and `Cargo.lock` and the VS Code extension's version in `editors/vscode/package.json` to the new
+   version, and checks [What builds today](reference/status.md), the README, the guides and the VS
+   Code setup guide against `main`. It refreshes the Earth orientation table the release carries
+   (roadmap 4.2.2.1): download <https://maia.usno.navy.mil/ser7/finals2000A.all> and run `python3 -I
+   crates/driver/tests/fixtures/iers/make_finals.py finals2000A.all <today's date>`, which rewrites
+   `crates/driver/library/iers_finals.byn`, so a release's table predicts about a year past its tag
+   ([Earth orientation data](reference/earth-orientation.md)). It also refreshes each dataset in
+   `data/`: set the `TAG` in its `generate.py` to the upstream's newest release, run the script, and
+   review the change, as [the OpenNGC extract's README](../data/openngc/README.md#refreshing-it)
+   says ([decision 0085](decisions/0085-data-folder-outside-the-release.md)). It merges green on
+   Linux and macOS; its squash commit is the release commit.
 5. **Dry run.** Start the release workflow by hand (Actions, Release, Run workflow) on the
    release commit. Both builds and both clean-machine tests pass before anyone tags.
 6. **Release branch.** Push a branch named `release-<version>`, such as `release-0.4.0`, that

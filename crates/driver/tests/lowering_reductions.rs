@@ -38,19 +38,8 @@ fn lower(program: &str, names: &[&str]) -> String {
         .join("\n\n")
 }
 
-/// An array listed in `accumulate=` is passed last, `InOut`, and listed as accumulated; in the
-/// body, `bins[values[i]] += 1` checks the index, then adds with `Accumulate`.
-#[test]
-fn accumulate_adds_with_accumulate_statements() {
-    let program = "
-def histogram(bins: InOut[Array[i64, 1]], values: Array[i64, 1]):
-    for i in prange(len(values), accumulate=bins):
-        bins[values[i]] += 1
-        bins[0] -= 1
-";
-    assert_eq!(
-        lower(program, &["histogram"]),
-        "\
+/// The lowered body in `accumulate_adds_with_accumulate_statements`.
+const ACCUMULATED: &str = "\
 fn(_1: InOut[Array[i64, 1]], _2: Array[i64, 1]) -> None {
     let _0: None; // return
     let _1: Array[i64, 1]; // parameter bins
@@ -60,16 +49,41 @@ fn(_1: InOut[Array[i64, 1]], _2: Array[i64, 1]) -> None {
     let _5: i64;
     let _6: i64;
     let _7: i64;
+    let _8: i64;
+    let _9: i64;
+    let _10: bool;
+    let _11: i64;
+    let _12: tuple[i64, bool];
+    let _13: bool;
 
     bb0: {
         _4 = 0_i64;
         _6 = len(_2, 0);
         _5 = copy _6;
-        _7 = Subtract(copy _5, copy _4);
-        parallel_for body0(copy _7; _2, accumulate _1) -> bb1;
+        _7 = copy _4;
+        _8 = copy _5;
+        _9 = 0_i64;
+        _10 = Less(copy _7, copy _8);
+        branch copy _10 -> [true: bb1, false: bb2];
     }
 
     bb1: {
+        _12 = CheckedSubtract(copy _8, copy _7);
+        _13 = Not(copy _12.1);
+        assert(copy _13, no overflow: Subtract) -> bb3;
+    }
+
+    bb2: {
+        parallel_for body0(copy _9; _2, accumulate _1) -> bb4;
+    }
+
+    bb3: {
+        _11 = copy _12.0;
+        _9 = copy _11;
+        goto -> bb2;
+    }
+
+    bb4: {
         _0 = None;
         return;
     }
@@ -136,25 +150,23 @@ body0: fn(_1: Owned[i64], _2: Array[i64, 1], _3: InOut[Array[i64, 1]]) -> None {
         goto -> bb1;
     }
 }
-"
-    );
+";
+
+/// An array listed in `accumulate=` is passed last, `InOut`, and listed as accumulated; in the
+/// body, `bins[values[i]] += 1` checks the index, then adds with `Accumulate`.
+#[test]
+fn accumulate_adds_with_accumulate_statements() {
+    let program = "
+def histogram(bins: InOut[Array[i64, 1]], values: Array[i64, 1]):
+    for i in prange(len(values), accumulate=bins):
+        bins[values[i]] += 1
+        bins[0] -= 1
+";
+    assert_eq!(lower(program, &["histogram"]), ACCUMULATED);
 }
 
-/// `accumulate=atoms.forces`: the body reaches `atoms` through its own borrowed parameter, for
-/// the bounds check's length, and the add goes to the accumulated parameter `_3`.
-#[test]
-fn accumulate_of_a_field_adds_through_its_own_parameter() {
-    let program = "
-class Atoms(Struct):
-    forces: Array[f64, 1]
-
-def push(atoms: InOut[Atoms], n: i64):
-    for i in prange(n, accumulate=atoms.forces):
-        atoms.forces[0] += 1.0
-";
-    assert_eq!(
-        lower(program, &["push"]),
-        "\
+/// The lowered body in `accumulate_of_a_field_adds_through_its_own_parameter`.
+const FIELD_ACCUMULATED: &str = "\
 fn(_1: InOut[Atoms], _2: i64) -> None {
     let _0: None; // return
     let _1: Atoms; // parameter atoms
@@ -163,15 +175,40 @@ fn(_1: InOut[Atoms], _2: i64) -> None {
     let _4: i64;
     let _5: i64;
     let _6: i64;
+    let _7: i64;
+    let _8: i64;
+    let _9: bool;
+    let _10: i64;
+    let _11: tuple[i64, bool];
+    let _12: bool;
 
     bb0: {
         _4 = 0_i64;
         _5 = copy _2;
-        _6 = Subtract(copy _5, copy _4);
-        parallel_for body0(copy _6; _1, accumulate _1.0) -> bb1;
+        _6 = copy _4;
+        _7 = copy _5;
+        _8 = 0_i64;
+        _9 = Less(copy _6, copy _7);
+        branch copy _9 -> [true: bb1, false: bb2];
     }
 
     bb1: {
+        _11 = CheckedSubtract(copy _7, copy _6);
+        _12 = Not(copy _11.1);
+        assert(copy _12, no overflow: Subtract) -> bb3;
+    }
+
+    bb2: {
+        parallel_for body0(copy _8; _1, accumulate _1.0) -> bb4;
+    }
+
+    bb3: {
+        _10 = copy _11.0;
+        _8 = copy _10;
+        goto -> bb2;
+    }
+
+    bb4: {
         _0 = None;
         return;
     }
@@ -209,24 +246,25 @@ body0: fn(_1: Owned[i64], _2: Atoms, _3: InOut[Array[f64, 1]]) -> None {
         goto -> bb1;
     }
 }
-"
-    );
+";
+
+/// `accumulate=atoms.forces`: the body reaches `atoms` through its own borrowed parameter, for
+/// the bounds check's length, and the add goes to the accumulated parameter `_3`.
+#[test]
+fn accumulate_of_a_field_adds_through_its_own_parameter() {
+    let program = "
+class Atoms(Struct):
+    forces: Array[f64, 1]
+
+def push(atoms: InOut[Atoms], n: i64):
+    for i in prange(n, accumulate=atoms.forces):
+        atoms.forces[0] += 1.0
+";
+    assert_eq!(lower(program, &["push"]), FIELD_ACCUMULATED);
 }
 
-/// `low = min(low, xs[i])` on a shared `low` is a `Min` reduction: each iteration lowers the
-/// `min` as written, against the chunk's private `low`.
-#[test]
-fn min_is_a_reduction() {
-    let smallest = "
-def smallest(xs: Array[f64, 1]) -> f64:
-    low = xs[0]
-    for i in prange(len(xs)):
-        low = min(low, xs[i])
-    return low
-";
-    assert_eq!(
-        lower(smallest, &["smallest"]),
-        "\
+/// The lowered body in `min_is_a_reduction`.
+const MINIMUM: &str = "\
 fn(_1: Array[f64, 1]) -> f64 {
     let _0: f64; // return
     let _1: Array[f64, 1]; // parameter xs
@@ -241,6 +279,12 @@ fn(_1: Array[f64, 1]) -> f64 {
     let _10: i64;
     let _11: i64;
     let _12: i64;
+    let _13: i64;
+    let _14: i64;
+    let _15: bool;
+    let _16: i64;
+    let _17: tuple[i64, bool];
+    let _18: bool;
 
     bb0: {
         _4 = len(_1, 0);
@@ -256,11 +300,30 @@ fn(_1: Array[f64, 1]) -> f64 {
         _9 = 0_i64;
         _11 = len(_1, 0);
         _10 = copy _11;
-        _12 = Subtract(copy _10, copy _9);
-        parallel_for body0(copy _12; _1, reduce Min _2) -> bb2;
+        _12 = copy _9;
+        _13 = copy _10;
+        _14 = 0_i64;
+        _15 = Less(copy _12, copy _13);
+        branch copy _15 -> [true: bb2, false: bb3];
     }
 
     bb2: {
+        _17 = CheckedSubtract(copy _13, copy _12);
+        _18 = Not(copy _17.1);
+        assert(copy _18, no overflow: Subtract) -> bb4;
+    }
+
+    bb3: {
+        parallel_for body0(copy _14; _1, reduce Min _2) -> bb5;
+    }
+
+    bb4: {
+        _16 = copy _17.0;
+        _14 = copy _16;
+        goto -> bb3;
+    }
+
+    bb5: {
         _0 = copy _2;
         return;
     }
@@ -313,6 +376,18 @@ body0: fn(_1: Owned[i64], _2: Array[f64, 1], _3: InOut[f64]) -> None {
         goto -> bb1;
     }
 }
-"
-    );
+";
+
+/// `low = min(low, xs[i])` on a shared `low` is a `Min` reduction: each iteration lowers the
+/// `min` as written, against the chunk's private `low`.
+#[test]
+fn min_is_a_reduction() {
+    let smallest = "
+def smallest(xs: Array[f64, 1]) -> f64:
+    low = xs[0]
+    for i in prange(len(xs)):
+        low = min(low, xs[i])
+    return low
+";
+    assert_eq!(lower(smallest, &["smallest"]), MINIMUM);
 }

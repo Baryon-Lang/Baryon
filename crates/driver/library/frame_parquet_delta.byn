@@ -15,6 +15,8 @@ format's version 2. A program cannot import this file.
   the one before, delta-packed, then what is left of each as `DELTA_LENGTH_BYTE_ARRAY`.
   A column of bytes of one length, such as a decimal stored as bytes, takes it too, each
   value then having to be that length.
+- Parquet's hybrid of runs of one value and groups of eight bit-packed values, for the levels
+  that say which values are there and for positions in a dictionary.
 - `BYTE_STREAM_SPLIT`, for floats and whole numbers: the first byte of every value, then the
   second byte of every value, and so on, which compresses better than the bytes in order.
 
@@ -79,6 +81,22 @@ def parquet_width(physical: int, length: int) -> int:
     return -1
 
 
+def parquet_counts_agree(plan: list[int], column: int, width: int) -> bool:
+    """Whether the rows the footer of the file `plan` plans counts are the values its row
+    groups count in column `column`, of values `width` bytes wide, and fit in an array's
+    length. `parquet_column` checks this before it asks for memory for them: a footer of
+    2^61 rows over no values asked for 2^58 bytes (roadmap 1.9.907, Neon's issue #1251)."""
+    rows = plan[0]
+    columns = plan[2]
+    total = 0
+    for group in range(plan[1]):
+        left = plan[4 + 4 * columns + 5 * (columns * group + column)]
+        if left < 0 or left > rows - total:
+            return False
+        total += left
+    return total == rows and rows <= 9223372036854775807 // max(width, 8)
+
+
 def parquet_grow(raw: InOut[Array[u8, 1]], used: int, more: int) -> None:
     """Makes room in `raw` for `more` bytes after its first `used`: when it is too short it
     is replaced by an array twice as long as is needed, holding the same first bytes, so
@@ -106,6 +124,82 @@ def parquet_reserve(raw: InOut[Array[u8, 1]], used: int, more: int, done: int, t
     longer = Array.zeros(max(guess + guess // 8, need + need // 2), u8)
     parquet_copy(longer, 0, raw, 0, used)
     raw = longer
+
+
+def parquet_hybrid(
+    data: Array[u8, 1], start: int, end: int, width: int, out: InOut[Array[i32, 1]]
+) -> bool:
+    """Decodes `len(out)` numbers of `width` bits each from the bytes of `data` from `start`
+    to `end`, in Parquet's mix of runs of one value and groups of eight packed values.
+    False when the bytes end before the numbers do. A number past `i32`, which 32 bits can
+    hold, is given as -1, which no position in a dictionary is: before, it panicked (roadmap
+    1.9.920, Neon's issue #1265)."""
+    count = len(out)
+    at = start
+    done = 0
+    mask = (1 << width) - 1
+    while done < count:
+        head = 0
+        shift = 0
+        while True:
+            if at >= end or shift > 28:
+                return False
+            byte = int(data[at])
+            at += 1
+            head = head | ((byte & 127) << shift)
+            if byte < 128:
+                break
+            shift += 7
+        if head & 1 == 1:
+            packed = (head >> 1) * 8
+            take = min(packed, count - done)
+            if width == 1:
+                for k in range(take):
+                    spot = at + (k >> 3)
+                    if spot >= end:
+                        return False
+                    out[done + k] = i32((int(data[spot]) >> (k & 7)) & 1)
+            else:
+                # A value of up to 25 bits lies in four bytes from the one it starts in, so
+                # it is read from them at once wherever four are left before `end`.
+                fast = 0
+                if width >= 2 and width <= 25:
+                    fast = max(0, min(take, ((end - at - 3) * 8) // width))
+                for k in range(fast):
+                    low = k * width
+                    spot = at + (low >> 3)
+                    four = int(data[spot]) | (int(data[spot + 1]) << 8)
+                    four = four | (int(data[spot + 2]) << 16) | (int(data[spot + 3]) << 24)
+                    out[done + k] = i32((four >> (low & 7)) & mask)
+                for k in range(fast, take):
+                    low = k * width
+                    spot = at + (low >> 3)
+                    shift = low & 7
+                    value = 0
+                    for part in range((shift + width + 7) >> 3):
+                        if spot + part >= end:
+                            return False
+                        value = value | (int(data[spot + part]) << (8 * part))
+                    value = (value >> shift) & mask
+                    out[done + k] = i32(value) if value <= 2147483647 else i32(-1)
+            at += (packed * width + 7) >> 3
+            done += take
+        else:
+            run = head >> 1
+            value = 0
+            for part in range((width + 7) >> 3):
+                if at >= end:
+                    return False
+                value = value | (int(data[at]) << (8 * part))
+                at += 1
+            value = value & mask
+            if value > 2147483647:
+                value = -1
+            take = min(run, count - done)
+            for k in range(take):
+                out[done + k] = i32(value)
+            done += take
+    return True
 
 
 def _varint(page: Array[u8, 1], cur: InOut[list[int]], stop: int) -> None:

@@ -20,8 +20,105 @@ Changes merged since 0.4.1. They become the notes of the next release.
   An unknown format's error lists the sixteen formats `Time` reads. About 4,400 checks match
   AstroPy 8.0.3 to the last bit (roadmap 4.2.2.3).
 
+### Tests and tools
+
+- Release notes name each fix once, from 0.4.2 on: an entry under Fixed ends with the bug issues
+  it closes and who found them, and `cargo xtask bug-notes` prints "Bugs fixed" as counts by kind
+  and by finder; `--list` prints the full list by kind with labels, the form up to 0.4.1
+  (roadmap 0.11.8).
+
 ### Fixed
 
+- Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
+  `None`, in `print` and in an f-string, as `AstroPy` prints it (roadmap 1.9.484).
+- Fixed: the nightly race check no longer reports a thread cut off inside a file's write
+  when another thread ends the program with `sys.exit` (roadmap 1.9.483).
+- Fixed: preview features stop with an error instead of crashing or hanging at the edge of
+  their inputs: ERFA dates, intervals and years past an `int`, `Time` scales ERFA refuses, a
+  NaN time in the Earth orientation table, Photutils apertures, boxes, datasets and star
+  finders, convolution kernels, cosmology `Neff` and `z_at_value` bounds, `ndimage` radii,
+  sizes and empty axes, FITS table headers whose sizes overflow, `RectBivariateSpline`
+  degrees, catalog column bounds and numeric names, and interpolated frames at a bad
+  resolution or with rows and times of different counts (roadmap 1.9.1010, 1.9.1011,
+  1.9.1065 to 1.9.1067, 1.9.1070, 1.9.1017 to 1.9.1019, 1.9.1023, 1.9.1194, 1.9.1041,
+  1.9.1042, 1.9.1044, 1.9.1084, 1.9.1048, 1.9.1049, 1.9.1052 to 1.9.1054, 1.9.1110,
+  1.9.1120, 1.9.1121, 1.9.1063, 1.9.1064).
+- Fixed: preview features give the reference library's result: a Poisson mean below zero,
+  `sigma_clip` clipping every value, an affine transform at NaN, an ECSV delimiter other than
+  a space or a comma, `apply_space_motion` keeping the new motion and taking a distance of
+  zero, and `SkyCoord` refusing a negative distance and names its frame does not use
+  (roadmap 1.9.1024, 1.9.1043, 1.9.1051, 1.9.1123, 1.9.459, 1.9.460, 1.9.464, 1.9.465).
+- Fixed: units convert once and everywhere: a conditional `Owned` argument, a `Final`
+  default in another unit, an optional array quantity and an overloaded call's argument;
+  `q.value += x` is refused like `q.value = x`; `(u.mag / u.mmag) ** 0.5` is a unit; and a
+  note for a method of other receiver types names each type once (roadmap 1.9.461 to
+  1.9.463, 1.9.984, 1.9.1008, 1.9.1113, 1.9.898).
+- Fixed: compiler forms that gave a wrong result now build right or are refused: `range`,
+  `prange` and `simd` loops count without wrapping, a negative index into a tuple with an
+  unpacked part, a property called through its class or a union and a call of a value that
+  may be `None` are check errors, floor division over integer arrays panics at the smallest
+  value by -1, embedded and promoted generic methods and trait calls with their own type
+  arguments take the right instance, a chained struct comparison with `None` builds, and an
+  `unchecked` view takes slices (roadmap 1.9.885, 1.9.908, 1.9.884, 1.9.895, 1.9.896,
+  1.9.927, 1.9.928, 1.9.858, 1.9.866, 1.9.893, 1.9.877, 1.9.1015, 1.9.876, 1.9.992).
+- Fixed: `os.makedirs` of a path ending in `/.`, `subprocess.run` with a timeout of zero,
+  `special.betainc` and `betaincinv` with large parameters, radial Mathieu functions that
+  overflow, and a patch `alpha` outside 0 to 1 behave as Python, SciPy and matplotlib do
+  (roadmap 1.9.916, 1.9.923, 1.9.942, 1.9.947, 1.9.1022, 1.9.948).
+- Fixed: a type parameter's instance that Python refuses with `TypeError`, a complex value
+  converted to a real type or a width on a list, stops the build with an error naming roadmap
+  item 1.7.32 (roadmap 1.9.450).
+- Fixed: compressed and scientific files at the edge of their formats read as Python and
+  their libraries read them: `gzip.open` refuses zeros before the first member and reads
+  headers longer than a block, gzip and lzma text files refuse reads once closed, Zstandard
+  frames past the format's block, window, stream and content-size limits are refused,
+  `zlib.decompress` refuses a negative `bufsize`, and HDF5 attribute shapes, wide number
+  fields and shuffle sizes that overflow are refused or read as the HDF5 library reads them
+  (roadmap 1.9.925, 1.9.926, 1.9.930, 1.9.943, 1.9.944, 1.9.945, 1.9.946, 1.9.991,
+  1.9.993, 1.9.994, 1.9.914, 1.9.915).
+- Fixed: plots, frames, printing and formatting given inputs at the edge finish instead of
+  hanging or stopping: an empty array with a long dimension prints `[]`, frame keys at
+  plus or minus 2**62 or a tiny float spread sort and group, a hair-thin dashed line, a huge
+  marker and points at 1e20 or NaN draw in PNG output, a mathtext-like title that is not a
+  power of ten is drawn as written, a format precision past 65535 and a huge zero-padded
+  width are written as Python writes them, and Nelder-Mead with an empty `x0` and a
+  `Polygon` without two columns panic with their library's message (roadmap 1.9.985,
+  1.9.987, 1.9.996, 1.9.910, 1.9.911, 1.9.912, 1.9.1088, 1.9.921, 1.9.922, 1.9.917,
+  1.9.1021).
+- Fixed: programs that clang refused, or that hung `baryon build`, now build or get a clear
+  error: a generic constructor storing a `T` in a `T | None` field, a union member unpacked
+  into a `T | None` of the union, an `InOut[T | None]` argument with `T` fixed to `None`, an
+  error left unhandled by `main` or a test that holds an array, a generic struct holding a
+  frame or text array as a union member, a method defined once per signature called through
+  an embedded field, and a generic struct holding itself with a larger type argument, which
+  is now an error (roadmap 1.9.865, 1.9.881, 1.9.889, 1.9.1089, 1.9.1090, 1.9.988, 1.9.888).
+- Fixed: a target of unpacking or of a `for` loop gets an assignment's checks, so an element
+  of a text array, a property and a frame's `shape` are refused instead of losing the write,
+  and a dict's entry stored while the dict is held, `d["b"] = len([d])`, is refused instead
+  of leaking its table (roadmap 1.9.882, 1.9.886).
+- Fixed: damaged or hostile files hung or ended the program instead of raising an error: HDF5
+  headers and B-trees that loop or share nodes, an HDF5 compact dataset shorter than its
+  shape, FITS images larger than their file, NetCDF headers and records that claim gigabytes,
+  Parquet footers and dictionary pages that cannot be true, Zstandard sequences past their bit
+  stream, and `.npy` headers with a shape `NumPy` refuses or a type that starts with a letter
+  of two bytes; each now raises `OSError` or `ValueError` (roadmap 1.9.997, 1.9.998, 1.9.919,
+  1.9.869, 1.9.999, 1.9.906, 1.9.868, 1.9.1074, 1.9.1075, 1.9.907, 1.9.920, 1.9.936,
+  1.9.986, 1.9.863).
+- Fixed: a value returned from inside a `with` block, or a nested list stored into a mask or
+  position selection, leaked what it held when building it raised part way (roadmap 1.9.1001,
+  1.9.1073).
+- Fixed: a `range` whose next value would pass the largest `int`, as with a huge step, wrapped
+  around and looped for ever; it stops (roadmap 1.9.909).
+- Fixed: library calls given arguments at the edge of their type hung or crashed on an
+  overflow: `Array.round` with huge `decimals`, `zlib` with the smallest `wbits`, `a85encode`
+  with a huge `wrapcol`, `perm` past 2^53, `zeta` far below zero, `quad` with an infinite or
+  huge frequency or `maxp1`, and spheroidal and complex Bessel functions far out; they answer
+  as NumPy, Python and SciPy do, or give NaN (roadmap 1.9.874, 1.9.1076, 1.9.1087, 1.9.939,
+  1.9.940, 1.9.1059, 1.9.1060, 1.9.937, 1.9.938).
+- Changed: `solve_ivp` with an infinite or NaN time, a plot whose data is wider than the largest
+  `f64`, a spline of the largest degree and a derivative of the smallest or largest order
+  panic with a message, where they hung, crashed or overflowed (roadmap 1.9.918, 1.9.913,
+  1.9.1069, 1.9.1068).
 - Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, on a NaN objective, a NaN
   line-search step or a NaN trial point, where SciPy reports success; an objective that falls
   to `-inf` ends as in SciPy. `least_squares(method="trf")` stops with status -3 when residuals

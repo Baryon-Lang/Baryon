@@ -34,7 +34,9 @@ def main():
   changing the kept value does not change the struct.
 - **Read-only.** `t.jd = 2.0` and `t.jd += 1.0` are errors: assign the fields the property is
   computed from. Python's setters, `@jd.setter`, are an error too.
-- **Not a call.** `t.jd()` is an error that says to drop the parentheses.
+- **Not a call.** `t.jd()` is an error that says to drop the parentheses, and so is `u.jd()` on
+  a union whose members have the property. `Time.jd(t)`, through the class, is an error that
+  says to read it from a value: `t.jd`.
 - **A use of the whole struct.** The method reads all of `self`, so the ownership rules count
   `b.key` as a use of `b`, as they count `b.method()`: a statement that also moves or changes a
   field of `b`, `d[b.key] = take(b.s)`, is an error, and so is a read in a `prange` body that

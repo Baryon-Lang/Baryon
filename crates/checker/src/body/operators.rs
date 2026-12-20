@@ -469,10 +469,11 @@ impl<'db> Body<'db> {
     }
 
     /// Whether reading `node` again gives the same value and does nothing else: a name, a field
-    /// of one, or a constant.
+    /// of one, a constant or `None`, which was refused as computed twice in `a is not None ==
+    /// b` instead of reaching the rule for a chain with a struct (roadmap 1.9.877).
     fn read_again(&mut self, node: NodeId) -> bool {
         match self.tree.kind(node) {
-            SyntaxKind::Name => true,
+            SyntaxKind::Name | SyntaxKind::None => true,
             SyntaxKind::Attribute => match self.tree.child(node, Role::Value) {
                 Some(value) => self.read_again(value),
                 None => false,

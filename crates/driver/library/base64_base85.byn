@@ -110,7 +110,9 @@ def a85encode(
     width = 0
     if wrapcol != 0:
         width = max(2 if adobe else 1, wrapcol)
-        lines = (len(text) + width - 1) // width
+        # Not `(len(text) + width - 1) // width`, which overflows for a `wrapcol` near the
+        # largest int (roadmap 1.9.1087).
+        lines = (len(text) - 1) // width + 1 if len(text) > 0 else 0
         if adobe and lines > 0 and len(text) - (lines - 1) * width + 2 > width:
             lines += 1
     breaks = lines - 1 if lines > 0 else 0

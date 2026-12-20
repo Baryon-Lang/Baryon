@@ -60,13 +60,22 @@ def checked_ranges(
     )
 
 
+def checked_shape(xycoords: Array[f64, 2] | None) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` when `xycoords` is not an N by 2 array of x and y, as
+    the finders' constructors check it. The values are checked against the image, and rounded,
+    only when stars are found, so a NaN or huge one no `int` holds is refused there, not
+    rounded here (roadmap 1.9.1194)."""
+    if xycoords is not None and xycoords.shape[1] != 2:
+        raise ValueError("xycoords must be shaped as an Nx2 array")
+
+
 def checked_positions(xycoords: Array[f64, 2] | None) -> Raises[Positions | None, ValueError]:
-    """`xycoords`, an N by 2 array of x and y, rounded half away from zero as Photutils rounds
-    them. Raises Photutils' `ValueError` for another shape."""
+    """`xycoords`, an N by 2 array of x and y already checked by `within_image`, rounded half
+    away from zero as Photutils rounds them. Raises Photutils' `ValueError` for another
+    shape."""
+    checked_shape(xycoords)
     if xycoords is None:
         return None
-    if xycoords.shape[1] != 2:
-        raise ValueError("xycoords must be shaped as an Nx2 array")
     positions = Positions(x=[], y=[])
     for i in range(xycoords.shape[0]):
         positions.x.append(round_half_away(xycoords[i, 0]))
@@ -78,11 +87,12 @@ def within_image(
     xycoords: Array[f64, 2], rows: int, columns: int,
 ) -> Raises[None, ValueError]:
     """Raises Photutils' `ValueError` when a given position is half a pixel or more off the
-    image."""
+    image, or NaN, which Photutils lets through to garbage (roadmap 1.9.1194)."""
     for i in range(xycoords.shape[0]):
         x = xycoords[i, 0]
         y = xycoords[i, 1]
-        if x <= -0.5 or x >= f64(columns) - 0.5 or y <= -0.5 or y >= f64(rows) - 0.5:
+        inside = -0.5 < x and x < f64(columns) - 0.5 and -0.5 < y and y < f64(rows) - 0.5
+        if not inside:
             raise ValueError(
                 f"xycoords must be within the bounds of the input data with shape "
                 f"({rows}, {columns})"
@@ -165,7 +175,7 @@ class DAOStarFinder(Struct):
         self.exclude_border = exclude_border
         self.ranges = checked_ranges(sharpness_range, roundness_range, peak_max, n_brightest)
         self.min_separation = _separation(min_separation, fwhm)
-        checked_positions(xycoords)
+        checked_shape(xycoords)
         self.xycoords = xycoords
         self.scale_threshold = scale_threshold
         self.kernel = star_kernel(fwhm, ratio, theta, sigma_radius, True)
@@ -188,7 +198,7 @@ class DAOStarFinder(Struct):
         self.exclude_border = exclude_border
         self.ranges = checked_ranges(sharpness_range, roundness_range, peak_max, n_brightest)
         self.min_separation = _separation(min_separation, fwhm)
-        checked_positions(xycoords)
+        checked_shape(xycoords)
         self.xycoords = xycoords
         self.scale_threshold = scale_threshold
         self.kernel = star_kernel(fwhm, ratio, theta, sigma_radius, True)

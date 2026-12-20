@@ -110,38 +110,38 @@ const BAD_INPUT: [(&str, &str); 13] = [
     ),
     (
         "print(BSpline(Array([0.0, 1.0, 2.0]), Array([1.0, 2.0]), 1)(0.5))",
-        "panic: assertion failed: n >= k + 1, f\"Need at least {2 * k + 2} knots for degree {k}\"\n  \
-         --> <std>/interpolate_bspline.byn:58:9\n",
+        "panic: assertion failed: n - 1 >= k, f\"Need at least {2 * k + 2} knots for degree {k}\"\n  \
+         --> <std>/interpolate_bspline.byn:59:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 1.0, 0.5, 2.0]), Array([1.0, 2.0]), 1)(0.5))",
         "panic: assertion failed: not (t[i + 1] - t[i] < 0.0), \"Knots must be in a non-decreasing order.\"\n  \
-         --> <std>/interpolate_bspline.byn:60:13\n",
+         --> <std>/interpolate_bspline.byn:61:13\n",
     ),
     (
         "print(BSpline(Array([0.0, 0.0, 1.0, 1.0]), Array([1.0]), 1)(0.5))",
         "panic: assertion failed: len(c) >= n, \"Knots, coefficients and degree are inconsistent.\"\n  \
-         --> <std>/interpolate_bspline.byn:64:9\n",
+         --> <std>/interpolate_bspline.byn:65:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 0.0, 1.0, 1.0]), Array([1.0, 2.0]), 1)(0.5, -1))",
         "panic: assertion failed: nu >= 0, f\"Cannot do derivative order nu= {nu}\"\n  \
-         --> <std>/interpolate_bspline.byn:80:9\n",
+         --> <std>/interpolate_bspline.byn:81:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 0.0, 1.0, 1.0]), Array([1.0, 2.0]), 1).derivative(2)(0.5))",
         "panic: assertion failed: nu <= k, f\"Order of derivative (n = {nu}) must be <= order of spline (k = {k})\"\n  \
-         --> <std>/interpolate_bspline.byn:175:5\n",
+         --> <std>/interpolate_bspline.byn:180:5\n",
     ),
     (
         "print(make_interp_spline(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, 2.0, 0.0, 1.0]), bc_type=\"cubic\")(0.5))",
         "panic: assertion failed: known, f\"Unknown boundary condition : {name}\"\n  \
-         --> <std>/interpolate_make.byn:117:5\n",
+         --> <std>/interpolate_make.byn:121:5\n",
     ),
     (
         "print(make_interp_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0]), 5, bc_type=\"clamped\")(0.5))",
         "panic: assertion failed: count - n == 2 * sides, ( \"The number of derivatives at boundaries does not match: \" f\"expected {count - n}, got {sides}+{sides}\" )\n  \
-         --> <std>/interpolate_make.byn:123:5\n",
+         --> <std>/interpolate_make.byn:127:5\n",
     ),
     (
         "print(make_interp_spline(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, 2.0, 0.0, 1.5]), bc_type=\"periodic\")(0.5))",
@@ -161,12 +161,12 @@ const BAD_INPUT: [(&str, &str); 13] = [
     (
         "print(make_interp_spline(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, nan, 0.0, 1.0]))(0.5))",
         "panic: assertion failed: isfinite(values[i]), \"array must not contain infs or NaNs\"\n  \
-         --> <std>/interpolate_make.byn:143:9\n",
+         --> <std>/interpolate_make.byn:147:9\n",
     ),
     (
         "print(make_interp_spline(Array([0.0, 0.5, 1.0, 2.5]), Array([1.0, 2.0, 3.0, 4.0]), 2, t=Array([0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0]))(0.5))",
         "panic: assertion failed: not (x[0] < knots[k] or x[n - 1] > knots[m - k - 1]), f\"Out of bounds w/ x = {x}.\"\n  \
-         --> <std>/interpolate_make.byn:114:5\n",
+         --> <std>/interpolate_make.byn:118:5\n",
     ),
 ];
 

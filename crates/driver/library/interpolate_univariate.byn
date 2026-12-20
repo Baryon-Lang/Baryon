@@ -122,6 +122,8 @@ class FitpackSpline(Struct):
         that the derivative does not exist."""
         mode = 1 if self.ext == 3 else self.ext
         if n < 0:
+            # SciPy cannot build an antiderivative of order 2^63 either (roadmap 1.9.1068).
+            assert n != -9223372036854775807 - 1, "Maximum allowed dimension exceeded"
             t, c, k = antiderivative_parts(self.t, self.c, self.k, -n)
             return UnivariateSpline(Array.zeros(0), Array.zeros(0), ext=mode, _tck=(t, c, k))
         t, c, k = derivative_parts(self.t, self.c, self.k, n)
@@ -134,7 +136,9 @@ class FitpackSpline(Struct):
         has no data. A negative `n` gives the derivative of order `-n`, keeping the spline's
         `ext` even where it is 3, as SciPy does."""
         if n < 0:
-            t, c, k = derivative_parts(self.t, self.c, self.k, -n)
+            # `-n` overflowed for the smallest `int` (roadmap 1.9.1068); any order past `k` is
+            # refused the same way.
+            t, c, k = derivative_parts(self.t, self.c, self.k, -max(n, -9223372036854775807))
             return UnivariateSpline(Array.zeros(0), Array.zeros(0), ext=self.ext, _tck=(t, c, k))
         t, c, k = antiderivative_parts(self.t, self.c, self.k, n)
         return UnivariateSpline(Array.zeros(0), Array.zeros(0), ext=self.ext, _tck=(t, c, k))

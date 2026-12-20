@@ -36,9 +36,10 @@ Commands:
                        examples, dependencies, lint, test, docs
   ci --shard K/N       Run part K of N: part 1 runs every check with its share of the tests,
                        the others only their share; CI runs the parts on N machines at once
-  bug-notes <version> <after> <issues.json>...
+  bug-notes [--list] <version> <after> <issues.json>...
                        Write the \"Bugs fixed\" part of a release's notes from closed bug
-                       issues, grouped by kind with their labels
+                       issues: counts by kind and finder, or with --list every fix by kind
+                       with its labels
   check-architecture   Verify crate dependencies follow docs/architecture.md
   check-conflicts      Verify no file holds a leftover merge-conflict marker
   check-dependencies   Verify external crates pass the license, advisory, ban and source rules

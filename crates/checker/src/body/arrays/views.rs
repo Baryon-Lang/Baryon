@@ -220,6 +220,11 @@ impl<'db> Body<'db> {
     /// the memory under it or leaving the frame's columns of different lengths (roadmap
     /// 1.9.879 and 1.9.880, Neon's issues #1336 and #1337). An assignment of its own writes
     /// the elements, or checks the column's length.
+    ///
+    /// The elements an array chooses, `xs[xs < 0.0]`, and an element of an array with missing
+    /// values, `values[1]`, are reported too: an assignment writes them through the array, and
+    /// a bound part was compiled as a plain store that clang refused or that was lost (roadmap
+    /// 1.9.882, Neon's issue #1339).
     pub(in crate::body) fn shared_part_target(&mut self, target: NodeId) -> bool {
         let (label, hint) = if self.is_array_view(target) {
             let text = self.tree.text(target, self.text);
@@ -241,6 +246,12 @@ impl<'db> Body<'db> {
                 label,
                 format!("assign it in a statement of its own: `{text} = value`"),
             )
+        } else if self.is_selection(target) || self.is_missing_values_element(target) {
+            let text = self.tree.text(target, self.text);
+            (
+                "written through its array",
+                format!("assign it in a statement of its own: `{text} = value`"),
+            )
         } else {
             return false;
         };
@@ -248,5 +259,16 @@ impl<'db> Body<'db> {
         let message = format!("`{text}` cannot be a target of unpacking or of a loop yet");
         self.lowerer.error(target, &message, label, Some(&hint));
         true
+    }
+
+    /// Whether `target` names an element of an array with missing values, `values[1]`, which
+    /// is stored as its value and a bit of the validity bitmap, not as a place of its own.
+    fn is_missing_values_element(&self, target: NodeId) -> bool {
+        self.tree.kind(target) == SyntaxKind::Subscript
+            && self
+                .tree
+                .child(target, Role::Value)
+                .and_then(|value| self.typed.expression(value))
+                .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::OptionalArray(_)))
     }
 }

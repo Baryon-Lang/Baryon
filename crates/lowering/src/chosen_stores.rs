@@ -132,11 +132,20 @@ impl<'db> Builder<'db> {
         }
         let array = Type::new(self.db, TypeKind::Array { element: ty, rank });
         let built = self.temporary(array, value);
+        // A list whose element can raise, `[[fail()]]`, is marked before it is built, so the
+        // error drops the array already allocated for it (roadmap 1.9.1073, Neon's issue
+        // #1475); any other is marked once built, as `build_temporary` does.
+        let raises = self.raises_while_built(value);
+        if raises {
+            self.drop_later(built);
+        }
         // `Array(value)` reads its type from the call; here `target` stands in for the call.
         self.retyped = Some((target, array));
         self.array_from_list(&Place::from(built), value, target);
         self.retyped = None;
-        self.drop_later(built);
+        if !raises {
+            self.drop_later(built);
+        }
         (Place::from(built), array)
     }
 

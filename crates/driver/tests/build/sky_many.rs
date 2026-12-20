@@ -77,6 +77,16 @@ fn transforms_at_a_time_each_match_the_scalar_ones_to_the_bit() -> io::Result<()
     passes("sky_times", include_str!("../fixtures/sky_many/times.byn"))
 }
 
+/// A resolution that is not a positive, finite number of days, and times whose count differs
+/// from the positions', raise `ValueError` instead of panicking or moving only some rows.
+#[test]
+fn bad_resolutions_and_row_counts_are_refused() -> io::Result<()> {
+    passes(
+        "sky_refused",
+        include_str!("../fixtures/sky_many/refused.byn"),
+    )
+}
+
 /// Positions with a time each, through frames interpolated at 300 s, print what `AstroPy`
 /// 8.0.2 prints under `ErfaAstromInterpolator(300 * u.s)`; the program and its expected output
 /// are written by `tests/fixtures/sky_interpolated/generate.py`. Off Linux each number is

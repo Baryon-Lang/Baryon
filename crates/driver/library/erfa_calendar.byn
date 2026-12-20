@@ -41,9 +41,10 @@ def _month_days(month: int) -> int:
 
 def cal2jd_status(iy: int, im: int, id: int) -> tuple[int, f64, f64]:
     """`eraCal2jd` with its status: `(status, djm0, djm)`. The status is 0, or −1 for a year
-    before −4799, −2 for a month out of range (neither computes the date), or −3 for a day out
-    of range, which does."""
-    if iy < -4799:
+    before −4799 or past 2³¹ − 1, the largest ERFA's C `int` holds, −2 for a month out of range
+    (neither computes the date), or −3 for a day out of range, which does. The day is added as
+    a float, so no day overflows (roadmap 1.9.1067)."""
+    if iy < -4799 or iy > 2147483647:
         return (-1, 0.0, 0.0)
     if im < 1 or im > 12:
         return (-2, 0.0, 0.0)
@@ -55,10 +56,9 @@ def cal2jd_status(iy: int, im: int, id: int) -> tuple[int, f64, f64]:
         quotient(1461 * (iypmy + 4800), 4)
         + quotient(367 * (im - 2 - 12 * my), 12)
         - quotient(3 * quotient(iypmy + 4900, 100), 4)
-        + id
         - 2432076
     )
-    return (status, DJM0, float(djm))
+    return (status, DJM0, float(djm) + float(id))
 
 
 def cal2jd(iy: int, im: int, id: int) -> Raises[tuple[f64, f64], ErfaError]:
@@ -89,9 +89,11 @@ def cal2jd(iy: int, im: int, id: int) -> Raises[tuple[f64, f64], ErfaError]:
 
 def jd2cal_status(dj1: f64, dj2: f64) -> tuple[int, int, int, int, f64]:
     """`eraJd2cal` with its status: `(status, iy, im, id, fd)`. The status is 0, or −1 for a date
-    outside Julian date −68569.5 to 10⁹, which computes nothing."""
+    outside Julian date −68569.5 to 10⁹, NaN, or a part past 10¹⁸, which computes nothing."""
     dj = dj1 + dj2
-    if dj < -68569.5 or dj > 1e9:
+    # Written so that NaN fails it, and so that parts too large to round to an `int` do too,
+    # even when their sum is in range (roadmap 1.9.1010).
+    if not (-68569.5 <= dj and dj <= 1e9 and fabs(dj1) < 1e18 and fabs(dj2) < 1e18):
         return (-1, 0, 0, 0, 0.0)
     d = dnint(dj1)
     f1 = dj1 - d
@@ -146,8 +148,8 @@ def jd2cal(dj1: f64, dj2: f64) -> Raises[tuple[int, int, int, f64], ErfaError]:
 
     # Errors
 
-    `ErfaError` for a Julian date before −68569.5 (4713 BC November 24 is 0.5 after it) or
-    after 10⁹.
+    `ErfaError` for a Julian date before −68569.5 (4713 BC November 24 is 0.5 after it), after
+    10⁹ or NaN, or with a part past 10¹⁸.
 
     ```python
     from erfa import jd2cal
@@ -360,6 +362,10 @@ def d2dtf(
     # Errors
 
     `ErfaError` for a date that `jd2cal` cannot take.
+
+    # Panics
+
+    When `ndp` is outside −18 to 18, as `d2tf` panics.
 
     ```python
     from erfa import d2dtf
