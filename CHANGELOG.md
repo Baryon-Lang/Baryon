@@ -49,6 +49,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Added: `astrobaryon.nddata`'s `Cutout2D`, `extract_array` and `overlap_slices` (roadmap
   4.2.15.1): cutouts placed by pixel or `SkyCoord` and sized in pixels or angles, in the trim,
   partial and strict modes, with the cut world coordinate system, matching AstroPy 8.0.3 exactly.
+- Added: `astrobaryon.nddata`'s `NDData` and `CCDData` with `StdDevUncertainty`,
+  `VarianceUncertainty` and `InverseVariance` (roadmap 4.2.15.1, card 204): units held as text in
+  AstroPy's spelling and kept as AstroPy writes them, every name of its unit registry read, an
+  uncertainty's unit checked against the image's, and `CCDData.write` and `CCDData.read` writing
+  AstroPy 8.0.3's files byte for byte and reading them as it does.
 - Added: `photutils.aperture`'s seven sky apertures from Photutils, `SkyCircularAperture`,
   `SkyCircularAnnulus`, `SkyEllipticalAperture`, `SkyEllipticalAnnulus`, `SkyRectangularAperture`,
   `SkyRectangularAnnulus` and `SkyPolygonAperture`, placed at `SkyCoord` positions and sized in
@@ -172,6 +177,57 @@ Changes merged since 0.4.1. They become the notes of the next release.
   it closes and who found them, and `cargo xtask bug-notes` prints "Bugs fixed" as counts by kind
   and by finder; `--list` prints the full list by kind with labels, the form up to 0.4.1
   (roadmap 0.11.8).
+- Added: `fits.getdata` reads tile-compressed images, the binary tables with `ZIMAGE = T` that
+  AstroPy's `CompImageHDU` writes, coded as `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1` or
+  `NOCOMPRESS`, with quantized floats dithered or not, `ZBLANK` and `BLANK`, matching
+  AstroPy 8.0.3 to the last bit
+  ([compressed images](docs/reference/data-files.md#compressed-images), roadmap 4.2.5.3).
+  `HCOMPRESS_1` raises `OSError` for now (roadmap 4.2.5.4).
+- Added: `fits.CompImageHDU(data, compression_type, tile_shape, quantize_level,
+  quantize_method, dither_seed)` and its `writeto(filename, overwrite)` write an image of
+  one, two or three dimensions and any number type tile-compressed, with the same codecs;
+  whole numbers come out byte for byte as AstroPy 8.0.3 writes them, and quantized floats
+  read back within half a step
+  ([compressed images](docs/reference/data-files.md#compressed-images), roadmap 4.2.5.3).
+- Changed: `fits.CompImageHDU` quantizes floats with CFITSIO's quantizer, ported, so a
+  quantized float image written with `RICE_1`, `PLIO_1` or `NOCOMPRESS` matches AstroPy 8.0.3's
+  file byte for byte, where its steps came from Baryon's own noise estimate (the chief
+  designer, card 205; [compressed images](docs/reference/data-files.md#compressed-images)).
+- Added: `WCS.to_header(relax=False)` writes a system's FITS cards, the ones AstroPy 8.0.3
+  writes, in its order, with values written whole and Baryon's own comments, and the SIP cards
+  with `relax=True` (the chief designer, card 203;
+  [writing a header](docs/reference/astrobaryon-wcs.md#writing-a-header)).
+- Added: the rest of `fits.Header` (roadmap 4.2.5.5): `fits.Header()`, `append`, `insert`,
+  `remove`, `rename_keyword`, `count`, `index`, `keys`, `add_comment`, `add_history`,
+  `add_blank`, `tostring` and `totextfile`, with long strings over `CONTINUE` cards and
+  HIERARCH keywords, every card read, placed, written and fixed as AstroPy 8.0.3 does it, to
+  the character ([FITS headers](docs/reference/fits-headers.md)).
+- Added: `header[index]` and `header.comments[key]` read and set, by keyword or by index
+  counted from the end when negative, `header.cards`, and `fits.Card` made of any card value,
+  appended, inserted and read, its `value` typed by the context as `header[key]` is, and its
+  `verify(option)` fixing a card or raising `fits.VerifyError` with AstroPy's report (the
+  chief designer, card 206;
+  [FITS headers](docs/reference/fits-headers.md#index-access-comments-and-cards)).
+- Added: `checksum=True` on `fits.writeto` and `CompImageHDU.writeto` writes AstroPy's
+  `CHECKSUM` and `DATASUM` cards, placed as AstroPy places them, and on `fits.getdata` checks
+  every HDU's sums first, raising `OSError` with AstroPy's words where AstroPy warns
+  ([checksums](docs/reference/data-files.md#checksums), roadmap 4.2.5.5).
+
+### Changed
+
+- Changed: `fits.getheader` reads a header with a long string on `CONTINUE` cards, joining the
+  string as AstroPy does, where it raised `OSError`; `header[key] = value` writes a long string
+  over `CONTINUE` cards and a keyword longer than 8 characters as a HIERARCH card, as AstroPy
+  does, where it wrote a card the FITS standard does not allow (roadmap 4.2.5.5).
+- Changed: `header[key] = value` of a float that is not a number or is infinite, of text or a
+  comment that is not printable ASCII, or with a keyword that has `=` in it or is `END` stops
+  the program with AstroPy's message, where it wrote a card no FITS reader accepts; `append`,
+  `insert`, `add_comment`, `add_history` and `add_blank` do the same, where AstroPy raises
+  `ValueError` (the chief designer, card 207;
+  [FITS headers](docs/reference/fits-headers.md#errors)).
+- Changed: `fits.getdata(path)` with no `ext` reads HDU 1 when the primary HDU holds no data, as
+  AstroPy chooses, where it raised `OSError`; a compressed image always sits there. A plain
+  image reads in about 60% of the time it took, converted a chunk at a time.
 
 ### Fixed
 

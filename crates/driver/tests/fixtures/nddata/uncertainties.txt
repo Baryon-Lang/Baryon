@@ -1,0 +1,60 @@
+1 / s|std|adu2|!! Unit adu2 of uncertainty incompatible with unit 1 / s of data
+1 / s|ivar|adu2|!! Unit adu2 of uncertainty incompatible with unit 1 / s of data
+electron / s|std|-|electron / s
+1 / s|var|s|!! Unit s of uncertainty incompatible with unit 1 / s of data
+adu|var|-|adu2
+electron / s|std|s|!! Unit s of uncertainty incompatible with unit electron / s of data
+1e-17 erg|var|1e-17 erg|!! Unit 1e-17 erg of uncertainty incompatible with unit 1e-17 erg of data
+1 / s|var|1 / s|!! Unit 1 / s of uncertainty incompatible with unit 1 / s of data
+erg / (s cm2)|var|erg / (s cm2)|!! Unit erg / (s cm2) of uncertainty incompatible with unit erg / (s cm2) of data
+electron / s|ivar|-|s2 / electron2
+1 / s|std|1 / s|1 / s
+erg / (s cm2)|var|-|erg2 / (s2 cm4)
+km / s|var|-|km2 / s2
+1 / s|var|1 / s|!! Unit 1 / s of uncertainty incompatible with unit 1 / s of data
+km / s|std|km / s|km / s
+1e-17 erg|std|s|!! Unit s of uncertainty incompatible with unit 1e-17 erg of data
+electron / s|var|s|!! Unit s of uncertainty incompatible with unit electron / s of data
+1e-17 erg|ivar|1e+34 / erg2|1e+34 / erg2
+erg / (s cm2)|std|-|erg / (s cm2)
+electron / s|std|electron / s|electron / s
+erg / (s cm2)|std|adu2|!! Unit adu2 of uncertainty incompatible with unit erg / (s cm2) of data
+1e-17 erg|std|1e-17 erg|1e-17 erg
+electron / s|ivar|adu2|!! Unit adu2 of uncertainty incompatible with unit electron / s of data
+1e-17 erg|var|adu2|!! Unit adu2 of uncertainty incompatible with unit 1e-17 erg of data
+erg / (s cm2)|std|adu2|!! Unit adu2 of uncertainty incompatible with unit erg / (s cm2) of data
+adu|ivar|adu|!! Unit adu of uncertainty incompatible with unit adu of data
+adu|std|s|!! Unit s of uncertainty incompatible with unit adu of data
+1 / s|var|adu2|!! Unit adu2 of uncertainty incompatible with unit 1 / s of data
+erg / (s cm2)|ivar|s|!! Unit s of uncertainty incompatible with unit erg / (s cm2) of data
+m2|ivar|m2|!! Unit m2 of uncertainty incompatible with unit m2 of data
+1 / s|var|-|1 / s2
+1e-17 erg|var|1e-17 erg|!! Unit 1e-17 erg of uncertainty incompatible with unit 1e-17 erg of data
+1 / s|std|1 / s|1 / s
+adu|var|s|!! Unit s of uncertainty incompatible with unit adu of data
+km / s|var|s|!! Unit s of uncertainty incompatible with unit km / s of data
+1e-17 erg|std|s|!! Unit s of uncertainty incompatible with unit 1e-17 erg of data
+1e-17 erg|var|adu2|!! Unit adu2 of uncertainty incompatible with unit 1e-17 erg of data
+adu|ivar|1 / adu2|1 / adu2
+adu|var|adu2|adu2
+adu|var|adu2|adu2
+electron / s|std|adu2|!! Unit adu2 of uncertainty incompatible with unit electron / s of data
+km / s|std|adu2|!! Unit adu2 of uncertainty incompatible with unit km / s of data
+1 / s|std|s|!! Unit s of uncertainty incompatible with unit 1 / s of data
+erg / (s cm2)|var|-|erg2 / (s2 cm4)
+m2|var|m2|!! Unit m2 of uncertainty incompatible with unit m2 of data
+1 / s|var|1 / s|!! Unit 1 / s of uncertainty incompatible with unit 1 / s of data
+m2|var|-|m4
+km / s|ivar|-|s2 / km2
+1 / s|ivar|-|s2
+1 / s|var|1 / s|!! Unit 1 / s of uncertainty incompatible with unit 1 / s of data
+electron / s|ivar|s2 / electron2|s2 / electron2
+erg / (s cm2)|ivar|adu2|!! Unit adu2 of uncertainty incompatible with unit erg / (s cm2) of data
+1 / s|ivar|adu2|!! Unit adu2 of uncertainty incompatible with unit 1 / s of data
+adu|var|s|!! Unit s of uncertainty incompatible with unit adu of data
+electron / s|var|-|electron2 / s2
+electron / s|ivar|s|!! Unit s of uncertainty incompatible with unit electron / s of data
+1e-17 erg|var|-|1e-34 erg2
+erg / (s cm2)|var|erg2 / (s2 cm4)|erg2 / (s2 cm4)
+erg / (s cm2)|var|s|!! Unit s of uncertainty incompatible with unit erg / (s cm2) of data
+adu|var|adu2|adu2
