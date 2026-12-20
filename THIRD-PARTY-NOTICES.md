@@ -352,6 +352,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon.modeling.fitting.byn`](crates/driver/library/astrobaryon.modeling.fitting.byn) | `LevMarLSQFitter`, `TRFLSQFitter` and `LinearLSQFitter` of `astropy/modeling/fitting.py` |
 | [`crates/driver/tests/fixtures/astrobaryon_modeling/`](crates/driver/tests/fixtures/astrobaryon_modeling/) | The script that records AstroPy's models, and the program that checks them, with its values |
 | [`crates/driver/tests/fixtures/astrobaryon_fitting/`](crates/driver/tests/fixtures/astrobaryon_fitting/) | The script that records AstroPy's fits, and the program that checks them, with its results |
+| [`crates/driver/tests/fixtures/astrobaryon_tied/`](crates/driver/tests/fixtures/astrobaryon_tied/) | The script that records AstroPy's fits with tied parameters, and the program that checks them, with its results |
 | [`crates/driver/tests/fixtures/astrobaryon_functional/`](crates/driver/tests/fixtures/astrobaryon_functional/) | The script that records AstroPy's functional models, and the program that checks them, with its values |
 | [`crates/driver/tests/fixtures/astrobaryon_linear/`](crates/driver/tests/fixtures/astrobaryon_linear/) | The script that records AstroPy's linear fits, and the program that checks them, with its results |
 | [`crates/driver/tests/fixtures/astrobaryon_stats/`](crates/driver/tests/fixtures/astrobaryon_stats/) | The script that records AstroPy's statistics, kernels and convolutions, and the programs that check them, with its values |

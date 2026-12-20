@@ -260,7 +260,9 @@ It prints what AstroPy 8.0.3 prints for the same fit:
   AstroPy names them, and `parameters` their values. `parameter("mean_1")` gives a copy of one
   parameter, to read its value, `fixed` and bounds, and `set_parameter("mean_1", p)` puts
   another's value and constraints in its place; both raise `KeyError` for a name the compound
-  does not have. `submodel(1)` gives a copy of a leaf, holding the compound's values, as a
+  does not have. `value("mean_1")` and `set_value("mean_1", 2.0)` read and set a value alone
+  and panic for an unknown name, for a [tie function](astrobaryon-fitting.md#tied-parameters),
+  which cannot raise. `submodel(1)` gives a copy of a leaf, holding the compound's values, as a
   `Model1D` to take apart with `match`, and `n_submodels` counts the leaves.
 - Values join the leaves' values point by point, as NumPy does, so they are AstroPy's to the
   last bit. `fit_derivatives` follows AstroPy's sum, difference, product and quotient rules
@@ -310,7 +312,8 @@ one array of one row per parameter and one column per point: a fit of a 25 by 25
 | `Polynomial1D(-1)` | The same | Stops the program with AstroPy's message, rather than raising |
 | `Voigt1D(method="humlicek2")` | `Voigt1D()` | One method, Baryon's `wofz`; AstroPy's other method, `humlicek2`, is deprecated |
 | `BlackBody(temperature=5000 * u.K, scale=...)` | `BlackBody(temperature=5000.0 * u.K, scale=...)` | A function that builds a `BlackBodyNu` or a `BlackBodyLambda`; the temperature is in kelvins only; a `scale` in another unit of surface brightness, such as `u.Jy / u.sr`, does not compile; a negative temperature raises when the model is built rather than when it is called ([black bodies](#black-bodies)) |
-| `g.amplitude.tied`, `Gaussian2D(cov_matrix=...)`, parameters with units | Not yet | Tied parameters are roadmap 4.2.7.2, since a parameter that holds a function needs a language change (decision 0026); `cov_matrix` is not provided; parameters with units on any model are idea I.91, after the run-time unit of roadmap 4.2.3 |
+| `g.amplitude.tied = function` | `g.amplitude.tied = True`, and the function passed to the fitter as `tied=` | The function goes to the fitter, not the parameter ([tied parameters](astrobaryon-fitting.md#tied-parameters)) |
+| `Gaussian2D(cov_matrix=...)`, parameters with units | Not yet | `cov_matrix` is not provided; parameters with units on any model are idea I.91, after the run-time unit of roadmap 4.2.3 |
 | `g = Gaussian1D() + Const1D()`, `g.amplitude_0`, `g[1]` | `g = Gaussian1D() + Const1D()`, `g.parameter("amplitude_0")`, `g.submodel(1)` | A parameter is read by name and set with `set_parameter`; a leaf is a copy, its parameters not shared with the compound; a union on the left of an operator takes the operator's method, `left.__add__(right)`, for now ([compound models](#compound-models)) |
 | `model2d + model2d`, `\|`, `&`, `fix_inputs`, compounds of a program's own model or of `BlackBody` | Not yet | Compounds of two-input models, composition, joins, fixed inputs and leaves of other types are roadmap 4.2.7.5's next steps |
 | The other models of `astropy.modeling` | Not yet | Such as the rotations, projections and spline models, roadmap 4.2.7 |

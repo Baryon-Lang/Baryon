@@ -12,6 +12,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- Added: tied parameters in `LevMarLSQFitter` and `TRFLSQFitter`: flag a parameter
+  `tied = True` and pass the function that sets the tied values as `tied=`, as AstroPy's
+  `tied`; the function runs on every call of the model and its derivatives, and
+  `CompoundModel1D.value` and `set_value` read and set parameters by name inside it. 48 recorded
+  AstroPy fits match, `LevMarLSQFitter`'s to the last bit
+  ([Tied parameters](docs/reference/astrobaryon-fitting.md#tied-parameters), roadmap 4.2.7.2).
 - `astrobaryon.modeling.models` holds AstroPy's functional models: `Lorentz1D`, `Moffat1D`,
   `Voigt1D`, `Const1D`, `Linear1D`, `PowerLaw1D`, `BrokenPowerLaw1D`,
   `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box1D`, `Trapezoid1D`, `Box2D`, `Planar2D`,
