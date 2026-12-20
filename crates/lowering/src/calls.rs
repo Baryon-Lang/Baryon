@@ -3,7 +3,6 @@
 //! `print` is lowered with the streams it writes to (the `streams` module).
 
 use crate::builder::Builder;
-use crate::constants::DefaultArgument;
 use crate::frames::erase;
 use mir::{Argument, Operand, Place, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -461,46 +460,5 @@ fn unbuilt(name: &str) -> String {
         "`copy` of a struct that is not `Copy`".to_owned()
     } else {
         format!("the built-in `{name}`")
-    }
-}
-
-impl<'db> Builder<'db> {
-    /// Appends to `type_arguments` the type of the function passed to each `Callable`
-    /// parameter of `item` among `parameters`, in order: the type of the argument written, or,
-    /// for one the call `node` leaves out, the type of the module-level function the parameter
-    /// defaults to (the decision 0026 amendment of 2026-12-20), as if the call had written it.
-    /// Returns `false` after reporting a default lowering cannot build.
-    fn callable_arguments(
-        &mut self,
-        item: Item<'db>,
-        arguments: &[Option<NodeId>],
-        parameters: &[(Mode, Type<'db>)],
-        type_arguments: &mut Vec<Type<'db>>,
-        node: NodeId,
-    ) -> bool {
-        for (position, (&argument, &(_, ty))) in arguments.iter().zip(parameters).enumerate() {
-            if !matches!(ty.kind(self.db), TypeKind::Callable { .. }) {
-                continue;
-            }
-            let Some(argument) = argument else {
-                match self.default_value(item, (position, ty), node) {
-                    Some(DefaultArgument::Constant(constant))
-                        if matches!(constant.ty.kind(self.db), TypeKind::Function { .. }) =>
-                    {
-                        type_arguments.push(constant.ty);
-                    }
-                    _ => {
-                        self.unsupported(node, "this default for a `Callable`");
-                        return false;
-                    }
-                }
-                continue;
-            };
-            // A function's own type, or the `Callable` type of a parameter this body received
-            // and passes on, which monomorphization replaces by the function the instance
-            // received (`monomorphize::forward_callables`).
-            type_arguments.push(self.ty(argument));
-        }
-        true
     }
 }
