@@ -1,8 +1,9 @@
 """The `astrobaryon.modeling.models` module: `AstroPy`'s models with `AstroPy`'s names (roadmap
-4.2.7.1, 4.2.7.3): so far `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D`, `Lorentz1D`,
-`Moffat1D`, `Const1D`, `Linear1D`, `Box1D`, `Trapezoid1D`, `PowerLaw1D`, `BrokenPowerLaw1D`,
-`ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box2D`, `Planar2D`, `AiryDisk2D`, `Sersic1D`
-and `Sersic2D`.
+4.2.7.1, 4.2.7.3, 4.2.7.4): so far `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D`,
+`Lorentz1D`, `Moffat1D`, `Const1D`, `Linear1D`, `Box1D`, `Trapezoid1D`, `PowerLaw1D`,
+`BrokenPowerLaw1D`, `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box2D`, `Planar2D`,
+`AiryDisk2D`, `Sersic1D`, `Sersic2D`, the polynomial series and `BlackBody`, a function that
+builds a `BlackBodyNu` or a `BlackBodyLambda`.
 
 A model holds its parameters as `Parameter` fields, `model.amplitude.value`, and is called on
 points, a line of points or a grid to give its values there, as in `AstroPy`. `evaluate` and
@@ -14,6 +15,9 @@ Sersic profiles, which go through Baryon's own `j1` and `gammaincinv`.
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from astrobaryon_models_blackbody import BlackBodyNu as BlackBodyNu
+from astrobaryon_models_blackbody_lambda import BlackBody as BlackBody
+from astrobaryon_models_blackbody_lambda import BlackBodyLambda as BlackBodyLambda
 from astrobaryon_models_boxes import Box1D as Box1D
 from astrobaryon_models_boxes import Trapezoid1D as Trapezoid1D
 from astrobaryon_models_fittable import Fittable1DModel as Fittable1DModel

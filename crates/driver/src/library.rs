@@ -46,6 +46,8 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "astrobaryon_frames_bodies",
     "astrobaryon_frames_dated",
     "astrobaryon_frames_many",
+    "astrobaryon_models_blackbody",
+    "astrobaryon_models_blackbody_lambda",
     "astrobaryon_models_boxes",
     "astrobaryon_models_fittable",
     "astrobaryon_models_gaussian",

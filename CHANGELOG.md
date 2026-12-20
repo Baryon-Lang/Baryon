@@ -21,8 +21,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
   Sersic profiles, within 1e-13, and `Voigt1D`, within 1e-12, since their special functions are
   Baryon's own. `astrobaryon.modeling.fitting` gains `LinearLSQFitter`, which solves the
   polynomials, `Const1D`, `Linear1D` and `Planar2D` in one step, within 1e-11 of AstroPy
-  ([Models](docs/reference/astrobaryon-modeling.md), roadmap 4.2.7.3; `BlackBody` is roadmap
-  4.2.7.4).
+  ([Models](docs/reference/astrobaryon-modeling.md), roadmap 4.2.7.3).
+- `astrobaryon.modeling.models` holds AstroPy's `BlackBody`, the Planck function of a
+  temperature in kelvins, per unit frequency or, given a `scale` in `erg / (cm2 AA s sr)`, per
+  unit wavelength, called on frequencies, wavelengths or photon energies, with
+  `bolometric_flux`, `lambda_max` and `nu_max`, and fitted by the fitters. Values are AstroPy
+  8.0.3's to the last bit for the units it converts as AstroPy does
+  ([Black bodies](docs/reference/astrobaryon-modeling.md#black-bodies), roadmap 4.2.7.4).
 - `special.wofz`, the Faddeeva function of a complex argument, within 16 ULP of |w(z)| of
   mpmath's values where SciPy's is within 62
   ([Gamma and error functions](docs/reference/special-gamma-functions.md), roadmap 4.2.7.3).

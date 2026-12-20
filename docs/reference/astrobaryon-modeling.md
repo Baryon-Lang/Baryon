@@ -2,10 +2,10 @@
 
 `astrobaryon.modeling.models` is AstroPy's models with AstroPy's names: a line profile, a star's
 image or a flat sky written as a value that holds its parameters, called on points to give the model
-there (roadmap 4.2.7.1 and 4.2.7.3). It holds the models Photutils fits to stars, `Gaussian1D`,
+there (roadmap 4.2.7.1, 4.2.7.3 and 4.2.7.4). It holds the models Photutils fits to stars, `Gaussian1D`,
 `Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's other functional models: line profiles, power
-laws, boxes, planes, the Airy disk, the Sersic profiles of galaxies and the polynomial series in one
-and two dimensions ([what it holds](#what-it-holds)). Values and derivatives have AstroPy 8.0.3's
+laws, boxes, planes, the Airy disk, the Sersic profiles of galaxies, the polynomial series in one
+and two dimensions, and the black body ([what it holds](#what-it-holds)). Values and derivatives have AstroPy 8.0.3's
 bits, but for the four models [accuracy](#accuracy) lists. The fitters that move the parameters to
 fit data, `LevMarLSQFitter`, `TRFLSQFitter` and `LinearLSQFitter`, are in
 [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md).
@@ -100,6 +100,7 @@ Sersic profile: both sit within the bounds of [accuracy](#accuracy).
 | `Sersic2D` | `amplitude=1.0`, `r_eff=1.0`, `n=4.0`, `x_0=0.0`, `y_0=0.0`, `ellip=0.0`, `theta=0.0` | The same on an ellipse of ellipticity `ellip` turned `theta` radians |
 | `Polynomial1D`, `Chebyshev1D`, `Legendre1D` | `degree`, then `domain`, `window` and `coefficients` | The series `c0 + c1 P1(x) + ...` of powers, Chebyshev or Legendre polynomials ([polynomials](#polynomials)) |
 | `Polynomial2D` | `degree`, then `x_domain`, `y_domain`, `x_window`, `y_window`, `coefficients` | Every power `x**i y**j` with `i + j <= degree` |
+| `BlackBody` | `temperature=5000 K`, `scale=1.0` | The Planck function `2 h nu**3 / (c**2 (exp(h nu / k T) - 1))` times `scale`, per unit frequency or, for a `scale` in `erg / (cm2 AA s sr)`, per unit wavelength ([black bodies](#black-bodies)) |
 | `Chebyshev2D`, `Legendre2D` | `x_degree`, `y_degree`, then `x_domain`, `x_window`, `y_domain`, `y_window`, `coefficients` | Every product `P_i(x) P_j(y)` with `i <= x_degree` and `j <= y_degree` |
 | `FittableModel`, `Fittable1DModel`, `Fittable2DModel` | — | The traits a fitter fits a model by, which every model here has and a program's own model can name ([a model of your own](astrobaryon-fitting.md#a-model-of-your-own)) |
 | `Linear1DModel`, `Linear2DModel` | — | The traits of a model linear in its parameters, which `LinearLSQFitter` solves in one step: the polynomials, `Const1D`, `Linear1D` and `Planar2D` |
@@ -158,10 +159,65 @@ polynomial whose degree does not match its coefficients is a mistake in the prog
 data. The sums run in AstroPy's order, Horner's rule for powers and Clenshaw's for the series,
 so they keep its bits.
 
+## Black bodies
+
+`BlackBody(temperature, scale)` is AstroPy's black body: the Planck function of a temperature in
+kelvins times `scale`, a surface brightness in `erg / (cm2 Hz s sr)`. Given a `scale` in
+`erg / (cm2 AA s sr)` it gives its values in that unit instead, per unit wavelength, as AstroPy's
+does. A Baryon value has one type, so the two kinds are two structs, `BlackBodyNu` and
+`BlackBodyLambda`, and `BlackBody`, under AstroPy's class name, is the function that builds the
+one its `scale` asks for (the chief designer, 2026-12-20, card 217: models whose parameters have
+fixed units now):
+
+```python
+from astrobaryon import units as u
+from astrobaryon.modeling.models import BlackBody
+
+
+def main() -> Raises[None, ValueError]:
+    sun = BlackBody(temperature=5778.0 * u.K)
+    print(sun(6000.0 * u.AA))
+    print(sun(Array([1.0, 2.0]) * u.eV))
+    print(sun.lambda_max.to(u.nm), sun.bolometric_flux)
+    slam = u.erg / (u.cm ** 2 * u.AA * u.s * u.sr)
+    star = BlackBody(temperature=9500.0 * u.K, scale=2.0 * slam)
+    print(star(5500.0))
+```
+
+It prints what AstroPy 8.0.3 prints, to the last digit:
+
+```text
+2.9455199417788118e-05 erg / (Hz s sr cm2)
+[3.23114312e-05 3.05857685e-05] erg / (Hz s sr cm2)
+501.51816462187134 nm 20117407539.97121 erg / (s cm2)
+32198546.81505872 erg / (Angstrom s sr cm2)
+```
+
+- The temperature is a quantity in kelvins: another unit of temperature, such as `u.deg_C`, does
+  not compile. Its parameter holds the number of kelvins, `sun.temperature.value`, with a lower
+  bound of 0, as does `scale`. `BlackBody` raises `ValueError` with AstroPy's message for a
+  temperature below zero; `BlackBodyNu(...)` and `BlackBodyLambda(...)` build without the
+  check and stop the program with the same message when called.
+- A black body is called on a frequency, a wavelength or a photon energy, one quantity or an
+  array of them, and on a plain number or array: Hz for `BlackBodyNu`, Å for `BlackBodyLambda`,
+  as AstroPy takes a number without a unit. It converts as AstroPy does, through `c / λ` and
+  `E / h`, for every unit of frequency, wavelengths in Å and energies in eV given to
+  `BlackBodyNu`, and every unit of length, frequencies in Hz and energies in eV given to
+  `BlackBodyLambda`. Another unit is converted to the one named first, as a quantity in a
+  parameter is ([units](units.md#where-a-unit-is-converted-for-you)), so a wavelength in μm
+  given to `BlackBodyNu` can differ from AstroPy's result in its last bits.
+- `bolometric_flux` in `erg / (cm2 s)`, `lambda_max` in metres and `nu_max` in Hz are
+  AstroPy's properties.
+- `evaluate(x, temperature, scale)` takes plain numbers, Hz or Å, and returns plain numbers in
+  the model's unit, so a fitter fits a black body as any other model, by differences, since
+  AstroPy gives it no `fit_deriv`.
+
 ## Accuracy
 
 Every model gives AstroPy 8.0.3's bits, values and derivatives, where the C library is glibc;
-elsewhere each is within 1e-14 of the value, or of the amplitude where the value is smaller.
+elsewhere each is within 1e-14 of the value, or of the amplitude where the value is smaller. A
+black body given a unit it converts to another first is within 1e-15 of its largest value in
+the recorded cases, and is held to 1e-14 ([black bodies](#black-bodies)).
 Four models use special functions whose last bits differ from SciPy's, and are held to wider
 bounds, each of the value or of the amplitude where the value is smaller, on every platform (the
 chief designer, 2026-12-20, card 214):
@@ -177,7 +233,8 @@ chief designer, 2026-12-20, card 214):
 One `exp` per point for a Gaussian, and a `sin`, a `cos` and a `sin` of twice the angle per call for
 `Gaussian2D`'s shape; one `pow` per point for a Moffat or a power law; one `j1` per point for
 `AiryDisk2D`; one `gammaincinv` per call for a Sersic profile; one `wofz` per point for `Voigt1D`,
-about 32 complex terms; and one term per coefficient per point for a polynomial. `fit_deriv` makes
+about 32 complex terms; and one term per coefficient per point for a polynomial; one `pow` and one `expm1` per point for a black
+body. `fit_deriv` makes
 one array of one row per parameter and one column per point: a fit of a 25 by 25 cutout with
 `Gaussian2D` holds 6 by 625 numbers.
 
@@ -193,5 +250,6 @@ one array of one row per parameter and one column per point: a fit of a 25 by 25
 | `Polynomial1D(2, c0=1.0, c1=-2.0)`, `p.c1` | `Polynomial1D(2, coefficients=[1.0, -2.0, 0.0])`, `p.coefficients[1]` | A list of coefficients, not one attribute per coefficient ([polynomials](#polynomials)) |
 | `Polynomial1D(-1)` | The same | Stops the program with AstroPy's message, rather than raising |
 | `Voigt1D(method="humlicek2")` | `Voigt1D()` | One method, Baryon's `wofz`; AstroPy's other method, `humlicek2`, is deprecated |
-| `g.amplitude.tied`, `Gaussian2D(cov_matrix=...)`, parameters with units, `BlackBody` | Not yet | Tied parameters are roadmap 4.2.7.2, since a parameter that holds a function needs a language change (decision 0026); `cov_matrix` is not provided; parameters with units are idea I.91, and `BlackBody`, which needs them, roadmap 4.2.7.4 |
+| `BlackBody(temperature=5000 * u.K, scale=...)` | `BlackBody(temperature=5000.0 * u.K, scale=...)` | A function that builds a `BlackBodyNu` or a `BlackBodyLambda`; the temperature is in kelvins only; a `scale` in another unit of surface brightness, such as `u.Jy / u.sr`, does not compile; a negative temperature raises when the model is built rather than when it is called ([black bodies](#black-bodies)) |
+| `g.amplitude.tied`, `Gaussian2D(cov_matrix=...)`, parameters with units | Not yet | Tied parameters are roadmap 4.2.7.2, since a parameter that holds a function needs a language change (decision 0026); `cov_matrix` is not provided; parameters with units on any model are idea I.91, after the run-time unit of roadmap 4.2.3 |
 | `Gaussian1D() + Const1D()`, the other models of `astropy.modeling` | Not yet | Compound models and the rest of `astropy.modeling`, such as the rotations, projections and spline models, are roadmap 4.2.7 |
