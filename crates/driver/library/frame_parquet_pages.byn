@@ -15,10 +15,10 @@ with a Thrift header that says what it is and how many bytes follow:
   version 2 keeps the levels outside and says how many bytes they take.
 
 Levels and dictionary positions are in Parquet's hybrid of runs and bit-packed groups, which
-`parquet_hybrid` of `<std>/frame_parquet_delta.byn` decodes. The delta encodings and the split byte streams are decoded by
-`<std>/frame_parquet_delta.byn`. Values written plainly are their bytes, lowest first: 4 for
-`INT32` and `FLOAT`, 8 for `INT64` and `DOUBLE`, a bit for a `BOOLEAN`, and a length in 4
-bytes and then the bytes for a `BYTE_ARRAY`.
+`parquet_hybrid` of `<std>/frame_parquet_delta.byn` decodes. The delta encodings and the split
+byte streams are decoded by `<std>/frame_parquet_delta.byn`. Values written plainly are their
+bytes, lowest first: 4 for `INT32` and `FLOAT`, 8 for `INT64` and `DOUBLE`, a bit for a
+`BOOLEAN`, and a length in 4 bytes and then the bytes for a `BYTE_ARRAY`.
 
 The codecs are the library's own: Snappy and LZ4 raw blocks (`<std>/parquet_snappy.byn`,
 `<std>/parquet_lz4.byn`), gzip (`zlib`) and Zstandard (`compression.zstd`). Brotli and LZO

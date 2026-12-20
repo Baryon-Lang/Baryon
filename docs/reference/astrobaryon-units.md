@@ -80,12 +80,13 @@ def main():
     print((0.65 * u.mag).to(u.mmag))               # 650.0 mmag
 ```
 
-A magnitude's scale is negative, -0.4 dex, since a brighter source has a smaller magnitude;
-a fractional power of a magnitude, which has no real value, is a compile error, where AstroPy
+A magnitude's scale is negative, -0.4 dex, since a brighter source has a smaller magnitude; a
+fractional power of a magnitude, which has no real value, is a compile error, where AstroPy
 gives a complex scale. A fractional power of a unit whose negative scales cancel, such as
-`(u.mag / u.mmag) ** 0.5`, has a real scale and is a unit, as in AstroPy. AstroPy's magnitudes of a physical unit, `u.Magnitude(flux)`, `ABmag`,
-`STmag` and `mag(ct / s)`, in which subtracting magnitudes divides fluxes, are not built: they
-wait for a decision record of their own.
+`(u.mag / u.mmag) ** 0.5`, has a real scale and is a unit, as in AstroPy. AstroPy's magnitudes
+of a physical unit, `u.Magnitude(flux)`, `ABmag`, `STmag` and `mag(ct / s)`, in which
+subtracting magnitudes divides fluxes, are not built: they wait for a decision record of their
+own.
 
 ## Not in the table
 

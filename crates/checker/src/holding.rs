@@ -122,11 +122,11 @@ impl<'db> Classes<'db> {
         }
     }
 
-    /// Reports the generic struct `entry`, the class `nominal` names, when its fields hold the
-    /// same class with a type argument built from its type parameters, as `class Node[T](Struct)`
-    /// with a field `next: Node[list[T]] | None`, and returns whether it did. `Node[i64]` would then hold a
-    /// `Node[list[i64]]`, which holds a `Node[list[list[i64]]]`, a new type at every step, so
-    /// no stage could finish laying them out (roadmap 1.9.888, Neon's issue #1345). Fields are
+    /// Reports the generic struct `entry`, the class `nominal` names, when its fields hold the same
+    /// class with a type argument built from its type parameters, as `class Node[T](Struct)` with a
+    /// field `next: Node[list[T]] | None`, and returns whether it did. `Node[i64]` would then hold
+    /// a `Node[list[i64]]`, which holds a `Node[list[list[i64]]]`, a new type at every step, so no
+    /// stage could finish laying them out (roadmap 1.9.888, Neon's issue #1345). Fields are
     /// followed through containers, optionals and other structs, each other class once.
     fn holds_another_instance(
         &self,

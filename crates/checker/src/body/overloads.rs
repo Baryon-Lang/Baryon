@@ -345,9 +345,8 @@ impl<'db> Body<'db> {
 
     /// Each argument's type and literal kind, checked without an expected type. The check is a
     /// trial: what it reports is discarded, and the ownership state it changed, such as a move
-    /// or a borrow, is put back, and so are the unit steps it recorded, since the chosen
-    /// overload's check reads the arguments again. Cost: one copy of the body's unit steps
-    /// for each call with overloads.
+    /// or a borrow, is put back, and so are its unit steps, which the chosen overload's check
+    /// would apply again, squaring a factor (roadmap 1.9.984); each call copies the steps once.
     /// The flag says whether the check of an argument reported an error; an argument whose
     /// error was reported before the body's check, such as an undefined name, has the type
     /// `Unknown` instead.
@@ -357,8 +356,6 @@ impl<'db> Body<'db> {
     ) -> (Vec<(Option<String>, Given<'db>)>, bool) {
         let before = self.lowerer.diagnostics.len();
         let state = self.state.clone();
-        // The chosen overload checks the arguments again, and a unit step this trial left
-        // would be applied twice, squaring its factor (roadmap 1.9.984, Neon's issue #1229).
         let units = self.typed.units.clone();
         let mut given = Vec::new();
         for &argument in &arguments.positional {

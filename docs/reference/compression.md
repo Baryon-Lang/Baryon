@@ -89,13 +89,13 @@ times as long as C zlib; making it faster is a later roadmap step. Memory is the
 | 24 to 31, or 16 | A gzip member, its CRC-32 and length checked |
 | 40 to 47, or 32 | A zlib stream or a gzip member, told apart by the first two bytes |
 
-Bytes after the stream are ignored, as in Python. A gzip file may hold several members one
-after another; `decompress` reads the first only, as Python's does, and
-[`gzip.decompress`](#gzipdecompress) reads them all. `bufsize` is the size the output buffer starts at; it doubles as
-the output grows, so the argument only saves copies when the size is known. A negative
-`bufsize` panics with the message of Python's `ValueError`, `bufsize must be non-negative`. A gzip member
-records its length in its last 4 bytes, so for one the buffer starts at that length when it is
-larger, and does not grow.
+Bytes after the stream are ignored, as in Python. A gzip file may hold several members one after
+another; `decompress` reads the first only, as Python's does, and
+[`gzip.decompress`](#gzipdecompress) reads them all. `bufsize` is the size the output buffer
+starts at; it doubles as the output grows, so the argument only saves copies when the size is
+known. A negative `bufsize` panics with the message of Python's `ValueError`, `bufsize must be
+non-negative`. A gzip member records its length in its last 4 bytes, so for one the buffer
+starts at that length when it is larger, and does not grow.
 
 **Cost.** One pass over `data` and one over the output, plus the copies of the output each
 time its buffer doubles, about as many bytes again in all; a gzip member alone in `data`

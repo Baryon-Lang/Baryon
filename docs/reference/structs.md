@@ -245,21 +245,6 @@ a `Link`. For the same reason a struct declared `Copy`, which is copied by its b
 itself: two copies would free the same allocation twice, and the checker says so at the class,
 also for `next: Node[i64] | None` in a generic `class Node[T](Struct, Copy)`.
 
-A generic struct may hold itself with its own type parameters, `next: Node[T] | None`, with
-concrete ones, `Node[i64]`, or with its parameters in another order. It cannot hold itself with
-a type argument built from its parameters, as `next: Node[list[T]] | None`: a `Node[i64]` would
-hold a `Node[list[i64]]`, which holds a `Node[list[list[i64]]]`, a new type at every step that
-the compiler would lay out for ever. The error is at the class, and through another struct too:
-
-```text
-error: `Node` holds itself with a larger type argument, which would make a new type at every step
- --> main.byn:1:7
-  |
-1 | class Node[T](Struct):
-  |       ^^^^
-  = note: through the field `next`; hold `Node[T]` there instead
-```
-
 ### Field layout
 
 A struct stores its fields in the order they are declared, each at the next offset its alignment
