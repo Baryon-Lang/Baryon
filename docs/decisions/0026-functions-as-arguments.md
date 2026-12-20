@@ -1,7 +1,7 @@
 # 0026. A function passed as an argument is a compile-time argument, compiled once per function
 
-Status: Accepted, amended 2026-11-19, by [0077](0077-callable-modes.md) on 2026-12-08, and on
-2026-12-20
+Status: Accepted, amended 2026-11-19, by [0077](0077-callable-modes.md) on 2026-12-08, on
+2026-12-20, and by [0092](0092-generic-functions-as-values.md) on 2026-12-20
 Date: 2026-11-08
 Roadmap: 1.9.12
 
@@ -174,5 +174,5 @@ direct and costs nothing at run time.
 Closures, lambdas and methods stay out as arguments and as defaults, and stored `Callable`
 values stay out. Generic functions as arguments are a separate amendment: the chief designer
 answered card 199 on 2026-12-20 with "Pass generic functions as values", so library code may pass
-a generic function, with its type written out, where a `Callable` is expected; its record comes
-with the compiler change, before the fitters of roadmap row 4.2.7.1.
+a generic function, with its type written out, where a `Callable` is expected
+([decision 0092](0092-generic-functions-as-values.md), roadmap row 1.7.38).

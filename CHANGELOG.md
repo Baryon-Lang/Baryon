@@ -12,6 +12,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- `astrobaryon.time`'s `Time` reads and writes AstroPy's other formats: `unix`, `unix_tai`,
+  `gps`, `cxcsec`, `decimalyear`, `jyear`, `byear`, `jyear_str`, `byear_str`, `yday`, `fits`
+  and `datetime` as text, as `Time(value, format=...)` and as properties such as `t.unix` and
+  `t.yday`, with each format's own default scale. Text with no format named is read by the
+  first of ISO, ISOT, day-of-year, FITS and epoch-year text that reads it, as AstroPy guesses.
+  An unknown format's error lists the sixteen formats `Time` reads. About 4,400 checks match
+  AstroPy 8.0.3 to the last bit (roadmap 4.2.2.3).
 - Added: a property of an embedded struct is read through the outer struct, `outer.double` for
   `outer.inner.double`, as its fields and methods are (roadmap 1.7.37, card 202).
 - Added: `ApertureStats` in `photutils.aperture`, Photutils' statistics of the pixels in each
@@ -44,6 +51,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `neighbor_pixels` and `uncorrected_pixels` flags, matching Photutils 3.1.1 to the last bit
   ([masking neighbouring sources](docs/reference/photutils-aperture.md#masking-neighbouring-sources),
   roadmap 4.7.9).
+- The standard library may pass a generic function as a value with its type arguments
+  written, `residuals[M]`, where a `Callable` is expected: one instance per set of type
+  arguments, called directly, so a model fitter can take a model a program writes. A program's
+  own file gets an error for the form
+  ([decision 0092](docs/decisions/0092-generic-functions-as-values.md), roadmap 1.7.38).
 
 ### Tests and tools
 

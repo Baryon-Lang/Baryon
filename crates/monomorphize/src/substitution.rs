@@ -64,7 +64,6 @@ impl<'db> Substitution<'_, 'db> {
             | TypeKind::TextArray
             | TypeKind::OptionalArray(_)
             | TypeKind::None
-            | TypeKind::Function { .. }
             | TypeKind::Standard(_)
             | TypeKind::Unit(_)
             | TypeKind::Quantity { .. }
@@ -118,6 +117,23 @@ impl<'db> Substitution<'_, 'db> {
                 value: self.ty(*value),
                 errors: list(errors),
             },
+            // A generic function's instance may name the body's own type parameters,
+            // `residuals[M]` in `fit[M]`, so each instance of `fit` passes its own (decision
+            // 0092). A plain function's type names none, and is kept.
+            TypeKind::Function {
+                item,
+                type_arguments,
+                callable,
+            } => {
+                if type_arguments.is_empty() {
+                    return ty;
+                }
+                TypeKind::Function {
+                    item: *item,
+                    type_arguments: list(type_arguments),
+                    callable: self.ty(*callable),
+                }
+            }
         };
         Type::new(self.db, kind)
     }
