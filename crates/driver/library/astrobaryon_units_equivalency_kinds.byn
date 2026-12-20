@@ -1,0 +1,377 @@
+"""AstroPy's equivalency functions, for `astrobaryon.units` (roadmap 4.2.3.4): `spectral()`,
+`spectral_density(wav)`, `doppler_radio(rest)`, `doppler_optical(rest)`,
+`doppler_relativistic(rest)`, `parallax()`, `temperature()`, `temperature_energy()`,
+`mass_energy()`, `brightness_temperature(frequency, beam_area)` and `dimensionless_angles()`,
+each giving AstroPy's pairs in AstroPy's order, with the functions
+`astrobaryon_units_equivalencies` numbers. A function AstroPy calls with a quantity of one of
+several kinds has one form here for each, named by its unit, such as `doppler_radio_hz`,
+`doppler_radio_aa` and `doppler_radio_ev`, which `astrobaryon.units` gives one name.
+
+A function that takes a quantity, such as a rest frequency, takes it in Hz, Å, eV or GHz, so
+the compiler converts it there on the way in, as AstroPy's `rest.to_value` does for that unit,
+and the other units of the pairs are reached by `converted` with `spectral()` from it. AstroPy
+keeps the argument's own unit, so a rest given in another unit of its kind, such as GHz for
+`doppler_radio`, can give results that differ from AstroPy's in the last bit; one given in Hz,
+Å or eV gives AstroPy's bits.
+
+The compiler reads this file for `<std>/astrobaryon.units.byn`; a program cannot import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from astrobaryon_units_equivalencies import (
+    ANGSTROM, ARCSEC, C, ELECTRONVOLT, JANSKY, K_B, PARSEC, Equivalencies, Pair,
+    UnitConversionError, converted,
+)
+
+# The units of AstroPy's spectral density pairs, by AstroPy's names for them, each in its
+# irreducible units and with its scale in them.
+F_LA_SCALE: Final = 9999999.999999998
+F_NU_SCALE: Final = 0.001
+NU_F_NU_SCALE: Final = 0.001
+PHOT_F_LA_SCALE: Final = 99999999999999.98
+PHOT_F_NU_SCALE: Final = 10000.0
+LA_PHOT_F_LA_SCALE: Final = 10000.0
+L_NU_SCALE: Final = 1.0000000000000001e-07
+L_LA_SCALE: Final = 999.9999999999999
+NU_L_NU_SCALE: Final = 1.0000000000000001e-07
+PHOT_L_LA_SCALE: Final = 9999999999.999998
+PHOT_L_NU_SCALE: Final = 1.0
+S_LA_SCALE: Final = 9999999.999999998
+S_NU_SCALE: Final = 0.001
+NU_S_NU_SCALE: Final = 0.001
+PHOT_S_LA_SCALE: Final = 99999999999999.98
+PHOT_S_NU_SCALE: Final = 10000.0
+SL_NU_SCALE: Final = 1.0000000000000001e-07
+SL_LA_SCALE: Final = 999.9999999999999
+NU_SL_NU_SCALE: Final = 1.0000000000000001e-07
+PHOT_SL_LA_SCALE: Final = 9999999999.999998
+PHOT_SL_NU_SCALE: Final = 1.0
+
+# The scale of km / s in m / s.
+KM_PER_S: Final = 1000.0
+
+
+def _plain(
+    from_scale: f64, from_units: str, to_scale: f64, to_units: str, forward: int, backward: int,
+) -> Pair:
+    """A pair whose functions use no numbers."""
+    return Pair(
+        from_scale, from_units.copy(), to_scale, to_units.copy(), forward, backward, 0.0, 0.0,
+        0.0,
+    )
+
+
+def spectral() -> Equivalencies:
+    """AstroPy's `u.spectral()`: wavelength, frequency, energy, wave number and angular wave
+    number of light, each into the others."""
+    return Equivalencies(
+        [
+            _plain(1.0, "m:1", 1.0, "s:-1", 1, 1),
+            _plain(1.0, "m:1", 1.0, "kg:1 m:2 s:-2", 2, 2),
+            _plain(1.0, "s:-1", 1.0, "kg:1 m:2 s:-2", 3, 4),
+            _plain(1.0, "m:1", 1.0, "m:-1", 5, 5),
+            _plain(1.0, "s:-1", 1.0, "m:-1", 6, 7),
+            _plain(1.0, "kg:1 m:2 s:-2", 1.0, "m:-1", 8, 9),
+            _plain(1.0, "m:-1", 1.0, "m:-1 rad:1", 10, 11),
+            _plain(1.0, "m:1", 1.0, "m:-1 rad:1", 12, 12),
+            _plain(1.0, "s:-1", 1.0, "m:-1 rad:1", 13, 14),
+            _plain(1.0, "kg:1 m:2 s:-2", 1.0, "m:-1 rad:1", 15, 16),
+        ],
+        ["spectral"],
+    )
+
+
+def parallax() -> Equivalencies:
+    """AstroPy's `u.parallax()`: a parallax angle and the distance `1 / p`, in arcseconds and
+    parsecs; a negative parallax gives NaN, as AstroPy gives it."""
+    return Equivalencies([_plain(ARCSEC, "rad:1", PARSEC, "m:1", 17, 17)], ["parallax"])
+
+
+def temperature() -> Equivalencies:
+    """AstroPy's `u.temperature()`: kelvins and degrees Celsius. AstroPy's pairs with degrees
+    Fahrenheit are left out, since `astropy.units` names no such unit."""
+    return Equivalencies([_plain(1.0, "K:1", 1.0, "deg_C:1", 18, 19)], ["temperature"])
+
+
+def temperature_energy() -> Equivalencies:
+    """AstroPy's `u.temperature_energy()`: a temperature and the energy `k T`, in kelvins and
+    electronvolts."""
+    pair = _plain(1.0, "K:1", ELECTRONVOLT, "kg:1 m:2 s:-2", 20, 21)
+    return Equivalencies([pair], ["temperature_energy"])
+
+
+def mass_energy() -> Equivalencies:
+    """AstroPy's `u.mass_energy()`: a mass and the energy `m c²`, and the same per area, per
+    volume and per time."""
+    return Equivalencies(
+        [
+            _plain(1.0, "kg:1", 1.0, "kg:1 m:2 s:-2", 22, 23),
+            _plain(1.0, "kg:1 m:-2", 1.0, "kg:1 s:-2", 22, 23),
+            _plain(1.0, "kg:1 m:-3", 1.0, "kg:1 m:-1 s:-2", 22, 23),
+            _plain(1.0, "kg:1 s:-1", 1.0, "kg:1 m:2 s:-3", 22, 23),
+        ],
+        ["mass_energy"],
+    )
+
+
+def dimensionless_angles() -> Equivalencies:
+    """AstroPy's `u.dimensionless_angles()`: an angle as a plain number, one radian as 1, at
+    any power and inside any unit, `rad / s` as `1 / s`."""
+    return Equivalencies([_plain(1.0, "rad:1", 1.0, "-", 0, 0)], ["dimensionless_angles"])
+
+
+class _Rest(Struct, Copy):
+    """A rest frequency, wavelength or energy in the three units AstroPy's Doppler pairs use."""
+
+    hz: f64  # in Hz
+    angstrom: f64  # in Å
+    ev: f64  # in eV
+
+
+def _rest(value: f64, scale: f64, units: str, name: str) -> _Rest:
+    """`value`, in the unit `name` of scale `scale` in irreducible units `units`, in Hz, Å and
+    eV, each as AstroPy's `rest.to_value(unit, equivalencies=spectral())` gives it."""
+    light = spectral()
+    hz = 0.0
+    angstrom = 0.0
+    ev = 0.0
+    try:
+        hz = converted(value, scale, units, name, 1.0, "s:-1", "Hz", light)
+        angstrom = converted(value, scale, units, name, ANGSTROM, "m:1", "Angstrom", light)
+        ev = converted(value, scale, units, name, ELECTRONVOLT, "kg:1 m:2 s:-2", "eV", light)
+    except UnitConversionError as error:
+        assert False, error.message
+    return _Rest(hz, angstrom, ev)
+
+
+def _doppler(
+    name: str, rest: _Rest, energy: int, frequency: int, wavelength: int,
+) -> Equivalencies:
+    """The three pairs of a Doppler convention called `name`, from energy, frequency and
+    wavelength to a speed in km / s, with the forward functions numbered as given and each
+    backward one the number after."""
+    return Equivalencies(
+        [
+            Pair(
+                ELECTRONVOLT, "kg:1 m:2 s:-2", KM_PER_S, "m:1 s:-1", energy, energy + 1, rest.ev,
+                0.0, 0.0,
+            ),
+            Pair(1.0, "s:-1", KM_PER_S, "m:1 s:-1", frequency, frequency + 1, rest.hz, 0.0, 0.0),
+            Pair(
+                ANGSTROM, "m:1", KM_PER_S, "m:1 s:-1", wavelength, wavelength + 1, rest.angstrom,
+                0.0, 0.0,
+            ),
+        ],
+        [name.copy()],
+    )
+
+
+def doppler_radio_hz(rest: Quantity[u.Hz]) -> Equivalencies:
+    """AstroPy's `u.doppler_radio(rest)`: a frequency, wavelength or energy and the radio
+    velocity `c (f0 - f) / f0` from the rest frequency `rest`."""
+    return _doppler("doppler_radio", _rest(rest.value, 1.0, "s:-1", "Hz"), 30, 30, 32)
+
+
+def doppler_radio_aa(rest: Quantity[u.AA]) -> Equivalencies:
+    """`doppler_radio` from a rest wavelength."""
+    rest_in = _rest(rest.value, ANGSTROM, "m:1", "Angstrom")
+    return _doppler("doppler_radio", rest_in, 30, 30, 32)
+
+
+def doppler_radio_ev(rest: Quantity[u.eV]) -> Equivalencies:
+    """`doppler_radio` from a rest energy."""
+    return _doppler(
+        "doppler_radio", _rest(rest.value, ELECTRONVOLT, "kg:1 m:2 s:-2", "eV"), 30, 30, 32,
+    )
+
+
+def doppler_optical_hz(rest: Quantity[u.Hz]) -> Equivalencies:
+    """AstroPy's `u.doppler_optical(rest)`: a frequency, wavelength or energy and the optical
+    velocity `c (λ - λ0) / λ0` from the rest frequency `rest`."""
+    return _doppler("doppler_optical", _rest(rest.value, 1.0, "s:-1", "Hz"), 34, 34, 36)
+
+
+def doppler_optical_aa(rest: Quantity[u.AA]) -> Equivalencies:
+    """`doppler_optical` from a rest wavelength."""
+    rest_in = _rest(rest.value, ANGSTROM, "m:1", "Angstrom")
+    return _doppler("doppler_optical", rest_in, 34, 34, 36)
+
+
+def doppler_optical_ev(rest: Quantity[u.eV]) -> Equivalencies:
+    """`doppler_optical` from a rest energy."""
+    rest_in = _rest(rest.value, ELECTRONVOLT, "kg:1 m:2 s:-2", "eV")
+    return _doppler("doppler_optical", rest_in, 34, 34, 36)
+
+
+def doppler_relativistic_hz(rest: Quantity[u.Hz]) -> Equivalencies:
+    """AstroPy's `u.doppler_relativistic(rest)`: a frequency, wavelength or energy and the
+    relativistic velocity from the rest frequency `rest`."""
+    rest_in = _rest(rest.value, 1.0, "s:-1", "Hz")
+    return _doppler("doppler_relativistic", rest_in, 38, 38, 40)
+
+
+def doppler_relativistic_aa(rest: Quantity[u.AA]) -> Equivalencies:
+    """`doppler_relativistic` from a rest wavelength."""
+    rest_in = _rest(rest.value, ANGSTROM, "m:1", "Angstrom")
+    return _doppler("doppler_relativistic", rest_in, 38, 38, 40)
+
+
+def doppler_relativistic_ev(rest: Quantity[u.eV]) -> Equivalencies:
+    """`doppler_relativistic` from a rest energy."""
+    rest_in = _rest(rest.value, ELECTRONVOLT, "kg:1 m:2 s:-2", "eV")
+    return _doppler("doppler_relativistic", rest_in, 38, 38, 40)
+
+
+def _density(w_aa: f64, w_hz: f64) -> Equivalencies:
+    """AstroPy's spectral density pairs at the wavelength `w_aa` in Å, the frequency `w_hz` in
+    Hz of the same light."""
+    return Equivalencies(
+        [
+        Pair(F_LA_SCALE, "kg:1 m:-1 s:-3", F_NU_SCALE, "kg:1 s:-2", 50, 51, w_aa, 0.0, 0.0),
+        Pair(F_NU_SCALE, "kg:1 s:-2", NU_F_NU_SCALE, "kg:1 s:-3", 52, 53, w_hz, 0.0, 0.0),
+        Pair(F_LA_SCALE, "kg:1 m:-1 s:-3", NU_F_NU_SCALE, "kg:1 s:-3", 52, 53, w_aa, 0.0, 0.0),
+        Pair(
+            PHOT_F_LA_SCALE, "m:-3 ph:1 s:-1", F_LA_SCALE, "kg:1 m:-1 s:-3", 54, 55, w_aa, 0.0, 0.0,
+        ),
+        Pair(PHOT_F_LA_SCALE, "m:-3 ph:1 s:-1", F_NU_SCALE, "kg:1 s:-2", 56, 57, w_aa, 0.0, 0.0),
+        Pair(
+            PHOT_F_LA_SCALE, "m:-3 ph:1 s:-1", PHOT_F_NU_SCALE, "m:-2 ph:1", 58, 59, w_aa, 0.0, 0.0,
+        ),
+        Pair(PHOT_F_NU_SCALE, "m:-2 ph:1", F_NU_SCALE, "kg:1 s:-2", 54, 55, w_aa, 0.0, 0.0),
+        Pair(PHOT_F_NU_SCALE, "m:-2 ph:1", F_LA_SCALE, "kg:1 m:-1 s:-3", 60, 61, w_aa, 0.0, 0.0),
+        Pair(
+            LA_PHOT_F_LA_SCALE, "m:-2 ph:1 s:-1", NU_F_NU_SCALE, "kg:1 s:-3", 54, 55, w_aa, 0.0,
+            0.0,
+        ),
+        Pair(L_LA_SCALE, "kg:1 m:1 s:-3", L_NU_SCALE, "kg:1 m:2 s:-2", 50, 51, w_aa, 0.0, 0.0),
+        Pair(L_NU_SCALE, "kg:1 m:2 s:-2", NU_L_NU_SCALE, "kg:1 m:2 s:-3", 52, 53, w_hz, 0.0, 0.0),
+        Pair(L_LA_SCALE, "kg:1 m:1 s:-3", NU_L_NU_SCALE, "kg:1 m:2 s:-3", 52, 53, w_aa, 0.0, 0.0),
+        Pair(
+            PHOT_L_LA_SCALE, "m:-1 ph:1 s:-1", L_LA_SCALE, "kg:1 m:1 s:-3", 54, 55, w_aa, 0.0, 0.0,
+        ),
+        Pair(
+            PHOT_L_LA_SCALE, "m:-1 ph:1 s:-1", L_NU_SCALE, "kg:1 m:2 s:-2", 56, 57, w_aa, 0.0, 0.0,
+        ),
+        Pair(PHOT_L_LA_SCALE, "m:-1 ph:1 s:-1", PHOT_L_NU_SCALE, "ph:1", 58, 59, w_aa, 0.0, 0.0),
+        Pair(PHOT_L_NU_SCALE, "ph:1", L_NU_SCALE, "kg:1 m:2 s:-2", 54, 55, w_aa, 0.0, 0.0),
+        Pair(PHOT_L_NU_SCALE, "ph:1", L_LA_SCALE, "kg:1 m:1 s:-3", 60, 61, w_aa, 0.0, 0.0),
+        Pair(
+            S_LA_SCALE, "kg:1 m:-1 rad:-2 s:-3", S_NU_SCALE, "kg:1 rad:-2 s:-2", 50, 51, w_aa, 0.0,
+            0.0,
+        ),
+        Pair(
+            S_NU_SCALE, "kg:1 rad:-2 s:-2", NU_S_NU_SCALE, "kg:1 rad:-2 s:-3", 52, 53, w_hz, 0.0,
+            0.0,
+        ),
+        Pair(
+            S_LA_SCALE, "kg:1 m:-1 rad:-2 s:-3", NU_S_NU_SCALE, "kg:1 rad:-2 s:-3", 52, 53, w_aa,
+            0.0, 0.0,
+        ),
+        Pair(
+            PHOT_S_LA_SCALE, "m:-3 ph:1 rad:-2 s:-1", S_LA_SCALE, "kg:1 m:-1 rad:-2 s:-3", 54, 55,
+            w_aa, 0.0, 0.0,
+        ),
+        Pair(
+            PHOT_S_LA_SCALE, "m:-3 ph:1 rad:-2 s:-1", S_NU_SCALE, "kg:1 rad:-2 s:-2", 56, 57, w_aa,
+            0.0, 0.0,
+        ),
+        Pair(
+            PHOT_S_LA_SCALE, "m:-3 ph:1 rad:-2 s:-1", PHOT_S_NU_SCALE, "m:-2 ph:1 rad:-2", 58, 59,
+            w_aa, 0.0, 0.0,
+        ),
+        Pair(
+            PHOT_S_NU_SCALE, "m:-2 ph:1 rad:-2", S_NU_SCALE, "kg:1 rad:-2 s:-2", 54, 55, w_aa, 0.0,
+            0.0,
+        ),
+        Pair(
+            PHOT_S_NU_SCALE, "m:-2 ph:1 rad:-2", S_LA_SCALE, "kg:1 m:-1 rad:-2 s:-3", 60, 61, w_aa,
+            0.0, 0.0,
+        ),
+        Pair(
+            SL_LA_SCALE, "kg:1 m:1 rad:-2 s:-3", SL_NU_SCALE, "kg:1 m:2 rad:-2 s:-2", 50, 51, w_aa,
+            0.0, 0.0,
+        ),
+        Pair(
+            SL_NU_SCALE, "kg:1 m:2 rad:-2 s:-2", NU_SL_NU_SCALE, "kg:1 m:2 rad:-2 s:-3", 52, 53,
+            w_hz, 0.0, 0.0,
+        ),
+        Pair(
+            SL_LA_SCALE, "kg:1 m:1 rad:-2 s:-3", NU_SL_NU_SCALE, "kg:1 m:2 rad:-2 s:-3", 52, 53,
+            w_aa, 0.0, 0.0,
+        ),
+        Pair(
+            PHOT_SL_LA_SCALE, "m:-1 ph:1 rad:-2 s:-1", SL_LA_SCALE, "kg:1 m:1 rad:-2 s:-3", 54, 55,
+            w_aa, 0.0, 0.0,
+        ),
+        Pair(
+            PHOT_SL_LA_SCALE, "m:-1 ph:1 rad:-2 s:-1", SL_NU_SCALE, "kg:1 m:2 rad:-2 s:-2", 56, 57,
+            w_aa, 0.0, 0.0,
+        ),
+        Pair(
+            PHOT_SL_LA_SCALE, "m:-1 ph:1 rad:-2 s:-1", PHOT_SL_NU_SCALE, "ph:1 rad:-2", 58, 59,
+            w_aa, 0.0, 0.0,
+        ),
+        Pair(
+            PHOT_SL_NU_SCALE, "ph:1 rad:-2", SL_NU_SCALE, "kg:1 m:2 rad:-2 s:-2", 54, 55, w_aa, 0.0,
+            0.0,
+        ),
+        Pair(
+            PHOT_SL_NU_SCALE, "ph:1 rad:-2", SL_LA_SCALE, "kg:1 m:1 rad:-2 s:-3", 60, 61, w_aa, 0.0,
+            0.0,
+        ),
+        ],
+        ["spectral_density"],
+    )
+
+
+def spectral_density_aa(wav: Quantity[u.AA]) -> Equivalencies:
+    """AstroPy's `u.spectral_density(wav)`: flux, luminosity and surface brightness per unit
+    wavelength, per unit frequency, in photons and times the wavelength or frequency, each
+    into the others at the wavelength `wav`."""
+    w = _rest(wav.value, ANGSTROM, "m:1", "Angstrom")
+    return _density(w.angstrom, w.hz)
+
+
+def spectral_density_hz(wav: Quantity[u.Hz]) -> Equivalencies:
+    """`spectral_density` at the frequency `wav`."""
+    w = _rest(wav.value, 1.0, "s:-1", "Hz")
+    return _density(w.angstrom, w.hz)
+
+
+def _brightness(frequency: f64) -> tuple[f64, f64]:
+    """AstroPy's `factor_Jy` and `factor_K` of `brightness_temperature` at `frequency` in GHz:
+    the janskys per steradian of one kelvin, and the kelvins of one jansky per steradian,
+    with AstroPy's quantity arithmetic, whose square of an array is a product."""
+    q = (2.0 * K_B) * (frequency * frequency) / (C * C)
+    return (9.999999999999999e43 * q, 1.0000000000000001e-44 * (1.0 / q))
+
+
+def brightness_temperature(frequency: Quantity[u.GHz]) -> Equivalencies:
+    """AstroPy's `u.brightness_temperature(frequency)`: a surface brightness in Jy / sr and the
+    Rayleigh-Jeans brightness temperature in kelvins, at `frequency`."""
+    factor_jy, factor_k = _brightness(frequency.value)
+    pair = Pair(JANSKY, "kg:1 rad:-2 s:-2", 1.0, "K:1", 70, 71, 0.0, factor_jy, factor_k)
+    return Equivalencies([pair], ["brightness_temperature"])
+
+
+def brightness_temperature_beam(
+    frequency: Quantity[u.GHz], beam_area: Quantity[u.sr],
+) -> Equivalencies:
+    """AstroPy's `u.brightness_temperature(frequency, beam_area)`: a flux density in janskys,
+    or janskys per beam, and the brightness temperature in kelvins of a beam of solid angle
+    `beam_area`, at `frequency`."""
+    factor_jy, factor_k = _brightness(frequency.value)
+    beam = beam_area.value
+    return Equivalencies(
+        [
+            Pair(JANSKY, "kg:1 s:-2", 1.0, "K:1", 72, 73, beam, factor_jy, factor_k),
+            Pair(
+                JANSKY, "beam:-1 kg:1 s:-2", 1.0, "K:1", 72, 73, beam, factor_jy,
+                factor_k,
+            ),
+        ],
+        ["brightness_temperature"],
+    )
