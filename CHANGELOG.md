@@ -308,6 +308,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `CHECKSUM` and `DATASUM` cards, placed as AstroPy places them, and on `fits.getdata` checks
   every HDU's sums first, raising `OSError` with AstroPy's words where AstroPy warns
   ([checksums](docs/reference/fits-compressed.md#checksums), roadmap 4.2.5.5).
+- Added: the rest of `astropy.stats` in `astrobaryon.stats`: the circular statistics
+  `circmean`, `circvar`, `circstd`, `circmoment`, `circcorrcoef`, `rayleightest`, `vtest` and
+  `vonmisesmle`; `kuiper`, `kuiper_two` and `kuiper_false_positive_probability`; `bootstrap`,
+  `jackknife_resampling` and `jackknife_stats`; and `binom_conf_interval` and
+  `poisson_conf_interval` with every interval, AstroPy 8.0.3's results (roadmap 4.2.9.3).
 
 ### Changed
 

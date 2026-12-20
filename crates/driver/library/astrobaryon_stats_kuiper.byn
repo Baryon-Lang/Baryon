@@ -1,0 +1,163 @@
+"""AstroBaryon's Kuiper tests (roadmap 4.2.9.3), from AstroPy 8.0.3's `astropy/stats/funcs.py`:
+`kuiper` of a sample against a distribution, `kuiper_two` of two samples against each other,
+and `kuiper_false_positive_probability`, the chance that a Kuiper statistic so large comes from
+the same distribution. Internal to `astrobaryon.stats`, which re-exports it.
+
+Kuiper's statistic is the largest distance above plus the largest distance below between two
+cumulative distributions, so unlike the Kolmogorov-Smirnov statistic it treats every point of
+a circle alike. The statistics follow AstroPy's arithmetic to the bit; the probability calls
+SciPy's `factorial` and `comb`, whose last bit can differ from SciPy's for large samples.
+"""
+
+from math import ceil, exp, floor, inf, isnan, sqrt
+from special_gamma import factorial
+from special_helpers import comb
+
+
+def _sorted(data: Array[f64, 1]) -> Array[f64, 1]:
+    """The elements of `data` rising, NaNs last, as `numpy.sort` orders them."""
+    order = data.argsort()
+    ordered = Array.zeros(len(data))
+    for i in range(len(data)):
+        ordered[i] = data[order[i]]
+    return ordered
+
+
+def _between(d: f64, n: f64) -> f64:
+    """The probability for 3/N ≤ D, from the sum over t of Stephens's terms, or from the
+    asymptotic series for large N, as AstroPy computes them."""
+    if (d > 0.5 and n % 2.0 == 0.0) or (d > (n - 1.0) / (2.0 * n) and n % 2.0 == 1.0):
+        count = max(0, int(floor(n * (1.0 - d))) + 1)
+        terms = Array.zeros(count)
+        for k in range(count):
+            t = f64(k)
+            y = d + t / n
+            tt = y ** (t - 3.0) * (
+                y**3.0 * n
+                - y**2.0 * t * (3.0 - 2.0 / n)
+                + y * t * (t - 1.0) * (3.0 - 2.0 / n) / n
+                - t * (t - 1.0) * (t - 2.0) / n**2.0
+            )
+            first = comb(n, t)
+            second = (1.0 - d - t / n) ** (n - t - 1.0)
+            if first == inf and second == 0.0:
+                first = 0.0
+            terms[k] = tt * first * second
+        return terms.sum()
+    z = d * sqrt(n)
+    count = max(0, int(ceil(18.82 / z - 1.0)))
+    s1 = Array.zeros(count)
+    s2 = Array.zeros(count)
+    for k in range(count):
+        m = f64(k + 1)
+        e = exp(-2.0 * m**2.0 * z**2.0)
+        s1[k] = 2.0 * (4.0 * m**2.0 * z**2.0 - 1.0) * e
+        s2[k] = m**2.0 * (4.0 * m**2.0 * z**2.0 - 3.0) * e
+    return s1.sum() - 8.0 * d / 3.0 * s2.sum()
+
+
+def kuiper_false_positive_probability(D: f64, N: f64) -> Raises[f64, ValueError]:
+    """The probability that a Kuiper statistic at least `D` arises by chance from `N` points
+    of the distribution tested, as AstroPy's `kuiper_false_positive_probability`: Stephens's
+    exact formulas for small `D` and for large `D`, and the asymptotic series between. `N`
+    need not be whole, as `kuiper_two`'s effective number is not. Raises AstroPy's
+    `ValueError` for `D` outside 0 to 2.
+
+    ```
+    from astrobaryon.stats import kuiper_false_positive_probability
+
+
+    def main() -> Raises[None, ValueError]:
+        print(kuiper_false_positive_probability(0.3, 40.0))
+    ```
+    """
+    if D < 0.0 or D > 2.0:
+        raise ValueError("Must have 0<=D<=2 by definition of the Kuiper test")
+    if D < 2.0 / N:
+        return 1.0 - factorial(N) * (D - 1.0 / N) ** (N - 1.0)
+    if D < 3.0 / N:
+        k = -(N * D - 1.0) / 2.0
+        r = sqrt(k**2.0 - (N * D - 2.0) ** 2.0 / 2.0)
+        a = -k + r
+        b = -k - r
+        spread = b ** (N - 1.0) * (1.0 - a) - a ** (N - 1.0) * (1.0 - b)
+        return 1.0 - (factorial(N - 1.0) * spread / N ** (N - 2.0) / (b - a))
+    return _between(D, N)
+
+
+def _statistic(cdfv: Array[f64, 1]) -> f64:
+    """Kuiper's D of a sorted sample whose distribution function values are `cdfv`."""
+    n = len(cdfv)
+    above = Array.zeros(n)
+    below = Array.zeros(n)
+    for i in range(n):
+        above[i] = cdfv[i] - f64(i) / f64(n)
+        below[i] = f64(i + 1) / f64(n) - cdfv[i]
+    return above.max() + below.max()
+
+
+def kuiper(data: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
+    """Kuiper's test of the sample `data` against the uniform distribution on 0 to 1, as
+    AstroPy's `kuiper` with its default distribution: the statistic D and its false positive
+    probability. Raises `ValueError` when D is out of range, as for NaN data.
+
+    ```
+    from astrobaryon.stats import kuiper
+
+
+    def main() -> Raises[None, ValueError]:
+        print(kuiper(Array([0.1, 0.4, 0.45, 0.8, 0.95])))
+    ```
+    """
+    cdfv = _sorted(data)
+    d = _statistic(cdfv)
+    return (d, kuiper_false_positive_probability(d, f64(len(data))))
+
+
+def kuiper(
+    data: Array[f64, 1], cdf: Callable[[Array[f64, 1]], Array[f64, 1]]
+) -> Raises[tuple[f64, f64], ValueError]:
+    """Kuiper's test of the sample `data` against the distribution whose cumulative
+    distribution function is `cdf`, called once on the sorted sample, as AstroPy's `kuiper`.
+    AstroPy's extra `args` to `cdf` are not taken: close over them in the function passed."""
+    cdfv = cdf(_sorted(data))
+    d = _statistic(cdfv)
+    return (d, kuiper_false_positive_probability(d, f64(len(data))))
+
+
+def kuiper_two(data1: Array[f64, 1], data2: Array[f64, 1]) -> Raises[
+    tuple[f64, f64], ValueError
+]:
+    """Kuiper's test that the samples `data1` and `data2` come from one distribution, as
+    AstroPy's `kuiper_two`: the statistic D, the sum of the largest distances each way between
+    their empirical distribution functions, and its false positive probability for the
+    effective number n₁n₂/(n₁ + n₂). Raises AstroPy's `ValueError` for NaN data."""
+    first = _sorted(data1)
+    second = _sorted(data2)
+    n1 = len(first)
+    n2 = len(second)
+    if isnan(first[n1 - 1]) or isnan(second[n2 - 1]):
+        raise ValueError("kuiper_two only accepts non-nan inputs")
+    i = 0
+    j = 0
+    d = 0.0
+    lowest = 0.0
+    highest = 0.0
+    step1 = 1.0 / f64(n1)
+    step2 = 1.0 / f64(n2)
+    while i < n1 and j < n2:
+        a = first[i]
+        b = second[j]
+        if a <= b:
+            while i < n1 and first[i] == a:
+                d += step1
+                i += 1
+        if a >= b:
+            while j < n2 and second[j] == b:
+                d -= step2
+                j += 1
+        lowest = min(lowest, d)
+        highest = max(highest, d)
+    distance = highest - lowest
+    effective = f64(n1 * n2) / f64(n1 + n2)
+    return (distance, kuiper_false_positive_probability(distance, effective))
