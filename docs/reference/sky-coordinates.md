@@ -299,7 +299,7 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `ITRS(obstime=t)`, `c.x`, `c.y`, `c.z` | The same, and `table=` | `obstime` is required and `location` is not taken; `x`, `y` and `z` are parsecs and stop the program for a direction, whose components `unit_vector` gives as plain numbers; `earth_location` is not built |
 | `get_body(body, time, location)`, `get_sun(time)` | The same, and `table=` after `location` | The built-in ephemeris only, and `location` is required to be an `EarthLocation` or left out; `time.location` is not read |
 | `SkyCoord.from_name(name)`, `frame=` | `SkyCoord.from_name(name, catalogs)`, `frame=` | Offline, from the program's catalogs or the settings file's ([Star catalogs](catalogs.md#a-skycoord-from-a-name)); AstroPy's to the bit for the same position |
-| `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)`, `c.transform_to(frame)`, `c.ra` | The same | One `obstime` for all; arrays of length 1 are not broadcast; `len(c)`, indexing, `separation`, `apply_space_motion`, `x`, `y`, `z` and `secz` of many are not built |
+| `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)`, `c.transform_to(frame)`, `c.ra` | The same | A frame of many times pairs time `i` with position `i`, without broadcasting; arrays of length 1 are not broadcast; `len(c)`, indexing, `separation`, `apply_space_motion`, `x`, `y`, `z` and `secz` of many are not built |
 | `SkyCoord([...], [...])` | `SkyCoord(Angle(...), Angle(...))` for one position | Lists are not read |
 
 ## Side by side with AstroPy
@@ -455,10 +455,10 @@ for `SkyCoord` and `Time` to hold arrays, which will choose how a program turns 
 
 ## Not built yet
 
-- Many positions with a time each in one `SkyCoord`, which wait for `Time` to hold arrays;
-  `len`, indexing, `separation`, `position_angle`, `apply_space_motion`, `x`, `y`, `z`,
-  `secz`, `SkyCoord.from_name` and `get_body` for many positions; velocities of many positions
-  carried through a transform.
+- A frame of many times broadcast against positions of another count; `obstime` taken from
+  the positions when a frame is given none; `len`, indexing, `separation`, `position_angle`,
+  `apply_space_motion`, `x`, `y`, `z`, `secz`, `SkyCoord.from_name` and `get_body` for many
+  positions; velocities of many positions carried through a transform.
 - A position made directly in a dated frame.
 - `get_body` with a JPL ephemeris (roadmap 4.2.4.7) or for an array of times.
 - `GCRS(obsgeoloc=..., obsgeovel=...)`, `CIRS(location=...)`, `ITRS(location=...)`,

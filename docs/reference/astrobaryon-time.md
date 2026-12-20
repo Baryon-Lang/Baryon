@@ -153,10 +153,52 @@ products keep the two `f64`s exact with ERFA's `day_frac`, so results match Astr
 
 ## Many times at once
 
-A `Time` holds one time. Holding an array of times in one `Time`, as AstroPy does, waits for
-the chief designer's answer on how a struct may carry either a number or an array. Until then,
-a loop over single times works, and the engine behind this module already converts arrays of
-times in parallel, one `prange` across the cores.
+A `Time` holds one time or many, `Time[Array[f64, 1]]`, chosen from what it is built from
+([decision 0084](../decisions/0084-one-time-or-many.md)):
+
+```python
+from astrobaryon.time import Time
+
+
+def main() -> Raises[None, ValueError]:
+    nights = Time(["2025-01-01 00:00:00", "2025-06-01 12:00:00.5"])
+    print(nights.tdb.jd2[1])   # 0.0008065380810412748, as AstroPy
+    print(nights.isot[1])      # 2025-06-01T12:00:00.500
+    dates = Time(Array([2460000.5, 2460001.25]), format="jd")
+    print(dates.at(1).iso)     # 2023-02-25 18:00:00.000
+    print(dates.yday[1])       # 2023:056:18:00:00.000
+    print(dates.unix[0])       # 1677283200.0
+```
+
+- **Making them**: a `list[str]` of texts in any text format one `Time` reads, or an array of
+  numbers in any number format, with an optional `val2` array of the same length. The arrays
+  are copied, and each format's own scale is the default, as for one time. Texts with no
+  format named take the first of AstroPy's guesses that reads every text, as AstroPy guesses
+  for an array, and FITS texts with no scale named take the scale of the first that names one,
+  so texts naming two scales are refused. A text or number that cannot be read raises one
+  time's `ValueError` for the first such value, and no texts with no format raise AstroPy's
+  `cannot guess format from input values with zero-size array or all elements masked`.
+- **Reading them**: `jd1` and `jd2` are arrays, and every format a single time reads out,
+  `jd`, `mjd`, `unix`, `gps`, `decimalyear`, `jyear` and the rest, gives an `Array[f64, 1]`,
+  and every text format, `iso`, `yday`, `fits`, `jyear_str`, `datetime` and the rest, an
+  `Array[str, 1]`, each element as the single time writes it. `t.datetime` panics for a time
+  in a leap second, and `t.to_datetime(leap_second_strict)` raises for the first. `scale`,
+  `format` and `precision` are shared by every time. `t.at(i)` is the time at `i`, one `Time`,
+  as AstroPy's `t[i]`; a negative `i` counts from the end.
+- **Changing scale**: `t.tt`, `t.tdb`, `t.ut1` and the rest, and `t.to_scale(scale, table)`,
+  run the one-time change on every element in parallel, with the path and ERFA's `dtdb` table
+  found once for them all, so each element holds the bits a single time gets, at any thread
+  count. `t.ut1` reads the default Earth orientation table once for all the times. A date past
+  the table's end raises from `to_scale` for the first such date.
+
+Cost: a `Time` of many holds two arrays of 8 bytes per time, and each change of scale makes
+two new ones. For 1,000,000 times built with `baryon build --release`, on 4 cores, making them
+from Julian dates takes 0.013 s, UTC to TT 0.06 s and UTC to TDB 3.9 s, against AstroPy 8.0.3's
+0.03, 0.10 to 0.13 and 13.6 s on the same machine; on one core 0.02, 0.20 and 15.1 s. TDB is
+ERFA's `dtdb` series for every time.
+
+Arithmetic and comparisons of many times, intervals holding many, and `len(t)` and `t.shape` are
+not built yet.
 
 ## For AstroPy users
 
@@ -169,7 +211,8 @@ times in parallel, one `prange` across the cores.
 | `Time(1736928000, format="unix")` | The same, with `1736928000.0`: the value is an `f64` |
 | `t.datetime`, `Time(datetime_object)` | Text: `t.datetime` is `str(t.datetime)`, and `Time(text, format="datetime")` reads it, as the list below says |
 | `(t2 - t1).sec`, `TimeDelta(30, format="sec")` | The same, with `30.0`: the value is an `f64` |
-| `Time(["2025-01-01", "2025-01-02"])` | Not yet: one `Time` per date ([Many times at once](#many-times-at-once)) |
+| `Time(["2025-01-01 00:00:00", "2025-01-02 00:00:00"])`, `Time(array, format="jd")` | The same ([Many times at once](#many-times-at-once)) |
+| `t[i]`, `len(t)`, `t1 - t2` for many | `t.at(i)`; the rest not built |
 | `t.ut1`, `Time(..., scale="ut1")` | The same, from the default table at each use ([UT1](#ut1)) |
 | `iers.earth_orientation_table.set(table)` | `t.to_scale("ut1", table)`, or `iers_file` in the settings file |
 | `Time(..., location=...)` | Not yet: TDB is taken at the geocentre until `EarthLocation` exists (roadmap 4.2.4.1) |
@@ -213,7 +256,8 @@ Every result above is checked against AstroPy by `crates/driver/tests/build/astr
 to the last bit: about 1,400 checks against AstroPy 8.0.2 of every constructor, member, scale
 pair, operator and error message on random inputs, and about 4,400 against AstroPy 8.0.3 of
 the formats of roadmap 4.2.2.3, at random dates from 1800 to 2200 and at leap seconds, UTC
-before 1972, the turn of a year and five-digit FITS years. TDB goes
+before 1972, the turn of a year and five-digit FITS years. Many times are checked against
+single times, element by element, in every scale and format, to the last bit. TDB goes
 through `sin` and `cos`, so on macOS, whose maths library rounds a few results differently from
 glibc's, TDB and TCB may differ from AstroPy on Linux in the last bit or two ([ERFA's
 Accuracy](erfa.md#accuracy)).

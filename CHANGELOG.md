@@ -20,8 +20,18 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - `SkyCoord`, `Angle`, `Longitude` and `Latitude` hold arrays as well as one value:
   `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)` holds one position per element, transforms into
   every frame one position does, in parallel, and gives each element the bits one position
-  gets; AstroPy's messages for out-of-range latitudes and arrays of different lengths. One
-  `obstime` for all
+  gets; AstroPy's messages for out-of-range latitudes and arrays of different lengths
+  ([Many positions on the sky](docs/reference/sky-coordinate-arrays.md),
+  roadmap 4.2.16).
+- Added: a `Time` holds many times, `Time(["2025-01-01 00:00:00", ...])` or
+  `Time(array, format="unix")`, in every format one time reads: every format and scale, and
+  `to_scale`, give arrays, each element with one time's bits, texts with no format named are
+  guessed over the whole array as AstroPy guesses, and `t.at(i)` gives one time
+  ([Times](docs/reference/astrobaryon-time.md#many-times-at-once), roadmaps 4.2.2.2 and
+  4.2.2.3).
+- Added: `GCRS`, `CIRS`, `ITRS` and `AltAz` take a `Time` of many times, one per position of a
+  `SkyCoord` array: `stars.transform_to(AltAz(obstime=times, location=site, table=table))`
+  gives each position the bits a frame at its own time gives it
   ([Many positions on the sky](docs/reference/sky-coordinate-arrays.md),
   roadmap 4.2.16).
 - `astrobaryon.time`'s `Time` reads and writes AstroPy's other formats: `unix`, `unix_tai`,

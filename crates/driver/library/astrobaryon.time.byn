@@ -1,5 +1,5 @@
-"""The `astrobaryon.time` module: AstroPy's `Time` and `TimeDelta` for one time, with AstroPy's
-names, scales and results to the last bit (roadmap 4.2.2.2).
+"""The `astrobaryon.time` module: AstroPy's `Time`, for one time or many, and `TimeDelta`, with
+AstroPy's names, scales and results to the last bit (roadmap 4.2.2.2).
 
 A `Time` is one instant, held as AstroPy holds it: two `f64`s of Julian days, `jd1 + jd2`, in
 one of the scales UTC, UT1, TAI, TT, TDB, TCG and TCB, with the format it was given in and the
@@ -8,8 +8,9 @@ precision it prints with. It reads and writes AstroPy's formats JD, MJD, ISO, IS
 day-of-year text, FITS text and `datetime` text (roadmap 4.2.2.3). `t.tt`, `t.ut1` and the
 other scales run AstroPy's chain of ERFA routines, so the two parts have AstroPy's bits. A
 `TimeDelta`, from the internal file `astrobaryon_time_delta`, is an interval, two `f64`s of
-days, with a scale or none. The engine, the internal files `astrobaryon_time_*`, also converts
-arrays of times in parallel; holding many times in one `Time` waits for card 166.
+days, with a scale or none. A `Time[Array[f64, 1]]` holds many times, one per element
+(decision 0084), each read, written and changed by the one-time step in parallel through
+`astrobaryon_time_many`.
 
 AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
 notice is in `THIRD-PARTY-NOTICES.md`.
@@ -26,50 +27,57 @@ from astrobaryon_time_counts import (
 from astrobaryon_time_delta import TimeDelta as TimeDelta, delta as _delta
 from astrobaryon_time_deltas import from_sec as _from_sec
 from astrobaryon_time_formats import to_iso as _to_iso, to_jd as _to_jd, to_mjd as _to_mjd
+from astrobaryon_time_many import (
+    at_geocentre_many as _convert_many, datetimes as _datetimes, moved_many as _moved_many,
+    numbers_in as _numbers_in, numbers_written as _numbers_written, texts_in as _texts_in,
+    texts_written as _texts_written,
+)
 from astrobaryon_time_rules import (
-    JD as _JD, UNIX as _UNIX, UNIX_TAI as _UNIX_TAI, GPS as _GPS, CXCSEC as _CXCSEC,
-    JYEAR as _JYEAR, BYEAR as _BYEAR, JYEAR_STR as _JYEAR_STR, BYEAR_STR as _BYEAR_STR,
-    NO_SCALE as _NO_SCALE, scale_name as _scale_name, scale_code as _scale_code,
-    delta_scales as _delta_scales, at_geocentre as _convert, with_table as _with_table,
-    format_name as _format_name, checked_precision as _checked_precision,
-    rescaled as _rescaled,
+    JD as _JD, MJD as _MJD, ISO as _ISO, ISOT as _ISOT, UNIX as _UNIX, UNIX_TAI as _UNIX_TAI,
+    GPS as _GPS, CXCSEC as _CXCSEC, DECIMALYEAR as _DECIMALYEAR, JYEAR as _JYEAR,
+    BYEAR as _BYEAR, JYEAR_STR as _JYEAR_STR, BYEAR_STR as _BYEAR_STR, YDAY as _YDAY,
+    FITS as _FITS, DATETIME as _DATETIME, NO_SCALE as _NO_SCALE, scale_name as _scale_name,
+    scale_code as _scale_code, delta_scales as _delta_scales, at_geocentre as _convert,
+    with_table as _with_table, format_name as _format_name,
+    checked_precision as _checked_precision, rescaled as _rescaled,
 )
 from astrobaryon_time_texts import (
     to_datetime as _to_datetime, to_fits as _to_fits, to_yday as _to_yday,
 )
 
 
-class _TimeParts(Struct, Copy):
+class _TimeParts[V](Struct, Copy):
     """A `Time`'s fields, for building one whose parts are already split, without parsing or
     checking: what AstroPy's `replicate` and `_set_scale` give."""
 
-    jd1: f64  # the first part of the Julian date
-    jd2: f64  # the second part
+    jd1: V  # the first part of the Julian date
+    jd2: V  # the second part
     scale_code: int  # the scale, numbered as `_scale_name` numbers it
     format_code: int  # the format, numbered as `_format_name` numbers it
     precision: int  # the digits of the second, 0 to 9
 
 
-def _made(jd1: f64, jd2: f64, scale: int, format: int, precision: int) -> Time:
+def _made(jd1: f64, jd2: f64, scale: int, format: int, precision: int) -> Time[f64]:
     """A `Time` of the two parts `jd1 + jd2`, already split as `day_frac` splits them, in
     `scale`, keeping `format` and `precision`."""
     return Time(_TimeParts(jd1, jd2, scale, format, precision))
 
 
-class Time(Struct, Copy):
+@default_types(f64)
+class Time[V](Struct, Copy):
     """One instant, as AstroPy's `astropy.time.Time` holds it: two `f64`s of Julian days in a
     time scale. Build one from text, `Time("2025-01-15 08:00:00")`, or a number with its
     format, `Time(1736928000.0, format="unix")`; the scale is the format's own, UTC for most,
     unless `scale=` names another. Read it in any format, `t.jd`, `t.unix`, `t.yday` and the
     rest, and in another scale as `t.tt` and the rest, each AstroPy's result to the last bit."""
 
-    jd1: f64  # the first part of the Julian date, a whole or half day, as AstroPy's `jd1`
-    jd2: f64  # the second part, from −0.5 to 0.5 days, as AstroPy's `jd2`
+    jd1: V  # the first part of the Julian date, a whole or half day, as AstroPy's `jd1`
+    jd2: V  # the second part, from −0.5 to 0.5 days, as AstroPy's `jd2`
     scale_code: int  # the scale, numbered as `_scale_name` numbers it
     format_code: int  # the format the time was given in, numbered as `_format_name` does
     precision: int  # the digits of the second text formats write, 0 to 9
 
-    def __init__(self, parts: _TimeParts):
+    def __init__(self: Time[f64], parts: _TimeParts[f64]):
         """A time of the fields `parts` holds, for this module's own use."""
         self.jd1 = parts.jd1
         self.jd2 = parts.jd2
@@ -78,7 +86,7 @@ class Time(Struct, Copy):
         self.precision = parts.precision
 
     def __init__(
-        self, val: str, format: str | None = None, scale: str | None = None,
+        self: Time[f64], val: str, format: str | None = None, scale: str | None = None,
         precision: int = 3,
     ) -> Raises[None, ValueError]:
         """A time read from text: ISO, `"2025-01-15 08:00:00.5"`, ISOT, day-of-year,
@@ -98,8 +106,8 @@ class Time(Struct, Copy):
         self.precision = digits
 
     def __init__(
-        self, val: f64, val2: f64 = 0.0, format: str | None = None, scale: str | None = None,
-        precision: int = 3,
+        self: Time[f64], val: f64, val2: f64 = 0.0, format: str | None = None,
+        scale: str | None = None, precision: int = 3,
     ) -> Raises[None, ValueError]:
         """A time from a number in the format named: `jd`, `mjd`, `unix`, `unix_tai`, `gps`,
         `cxcsec`, `decimalyear`, `jyear` or `byear`, given as one number or as two whose sum is
@@ -116,93 +124,93 @@ class Time(Struct, Copy):
         self.precision = digits
 
     @property
-    def scale(self) -> str:
+    def scale(self: Time[f64]) -> str:
         """The time scale: `"utc"`, `"tai"`, `"tt"`, `"tdb"`, `"tcg"` or `"tcb"`."""
         return _scale_name(self.scale_code)
 
     @property
-    def format(self) -> str:
+    def format(self: Time[f64]) -> str:
         """The format the time was given in, such as `"jd"`, `"unix"` or `"iso"`."""
         return _format_name(self.format_code)
 
     @property
-    def jd(self) -> f64:
+    def jd(self: Time[f64]) -> f64:
         """The Julian date, `jd1 + jd2`, in the time's scale."""
         return _to_jd(self.jd1, self.jd2)
 
     @property
-    def mjd(self) -> f64:
+    def mjd(self: Time[f64]) -> f64:
         """The modified Julian date, the Julian date less 2400000.5, as AstroPy computes it."""
         return _to_mjd(self.jd1, self.jd2)
 
     @property
-    def iso(self) -> str:
+    def iso(self: Time[f64]) -> str:
         """The date as `"2025-01-15 08:00:00.000"`, with `precision` digits of the second."""
         return _to_iso(self.jd1, self.jd2, self.scale, self.precision, False)
 
     @property
-    def isot(self) -> str:
+    def isot(self: Time[f64]) -> str:
         """The date as `"2025-01-15T08:00:00.000"`, with `precision` digits of the second."""
         return _to_iso(self.jd1, self.jd2, self.scale, self.precision, True)
 
     @property
-    def unix(self) -> f64:
+    def unix(self: Time[f64]) -> f64:
         """Seconds from 1970-01-01 00:00:00 UTC, 86,400 to a day, so leap seconds left out."""
         return _to_count(self.jd1, self.jd2, self.scale_code, _UNIX)
 
     @property
-    def unix_tai(self) -> f64:
+    def unix_tai(self: Time[f64]) -> f64:
         """Seconds from 1970-01-01 00:00:00 TAI, leap seconds counted."""
         return _to_count(self.jd1, self.jd2, self.scale_code, _UNIX_TAI)
 
     @property
-    def gps(self) -> f64:
+    def gps(self: Time[f64]) -> f64:
         """GPS time: seconds from 1980-01-06 00:00:19 TAI, midnight UTC that day."""
         return _to_count(self.jd1, self.jd2, self.scale_code, _GPS)
 
     @property
-    def cxcsec(self) -> f64:
+    def cxcsec(self: Time[f64]) -> f64:
         """Chandra X-ray Center seconds from 1998-01-01 00:00:00 TT."""
         return _to_count(self.jd1, self.jd2, self.scale_code, _CXCSEC)
 
     @property
-    def decimalyear(self) -> f64:
+    def decimalyear(self: Time[f64]) -> f64:
         """The year and its fraction elapsed, of 365 or 366 days, in the time's scale."""
         return _to_decimal_year(self.jd1, self.jd2, self.scale_code)
 
     @property
-    def jyear(self) -> f64:
+    def jyear(self: Time[f64]) -> f64:
         """The Julian epoch year, `2000.0` at 2000-01-01 12:00 TT in the TT scale."""
         return _to_epoch_year(self.jd1, self.jd2, _JYEAR)
 
     @property
-    def byear(self) -> f64:
+    def byear(self: Time[f64]) -> f64:
         """The Besselian epoch year, such as `1950.0`."""
         return _to_epoch_year(self.jd1, self.jd2, _BYEAR)
 
     @property
-    def jyear_str(self) -> str:
+    def jyear_str(self: Time[f64]) -> str:
         """The Julian epoch year as text, `"J2000.000"`, with `precision` digits."""
         return _to_epoch_text(self.jd1, self.jd2, _JYEAR_STR, self.precision)
 
     @property
-    def byear_str(self) -> str:
+    def byear_str(self: Time[f64]) -> str:
         """The Besselian epoch year as text, `"B1950.000"`, with `precision` digits."""
         return _to_epoch_text(self.jd1, self.jd2, _BYEAR_STR, self.precision)
 
     @property
-    def yday(self) -> str:
+    def yday(self: Time[f64]) -> str:
         """The date as `"2025:015:08:00:00.000"`: year, day of the year and time of day."""
         return _to_yday(self.jd1, self.jd2, self.scale, self.precision)
 
     @property
-    def fits(self) -> str:
+    def fits(self: Time[f64]) -> str:
         """The date as FITS writes it, `"2025-01-15T08:00:00.000"`, or `"+12025-01-15T..."`
         with a signed five-digit year outside the years 1 to 9999."""
         return _to_fits(self.jd1, self.jd2, self.scale, self.precision)
 
     @property
-    def datetime(self) -> str:
+    def datetime(self: Time[f64]) -> str:
         """The text Python's `str` writes for AstroPy's `t.datetime`,
         `"2025-01-15 08:00:00.500000"`. A time in a leap second panics with AstroPy's
         message, since a property cannot raise yet; `to_datetime` raises instead."""
@@ -213,55 +221,57 @@ class Time(Struct, Copy):
             assert False, error.message
         return text
 
-    def to_datetime(self, leap_second_strict: str = "raise") -> Raises[str, ValueError]:
+    def to_datetime(self: Time[f64], leap_second_strict: str = "raise") -> Raises[str, ValueError]:
         """`datetime` text, as AstroPy's `t.to_datetime()`: a time in a leap second raises
         `ValueError` for `"raise"` and moves to the next second for `"warn"` and `"silent"`,
         printing no warning. Raises `ValueError` for a year outside 1 to 9999 too."""
         return _to_datetime(self.jd1, self.jd2, self.scale, leap_second_strict)
 
-    def _in(self, scale: int) -> Time:
+    def _in(self: Time[f64], scale: int) -> Time[f64]:
         """The same instant in the scale numbered `scale`, keeping format and precision."""
         jd1, jd2 = _convert(self.jd1, self.jd2, self.scale_code, scale)
         return _made(jd1, jd2, scale, self.format_code, self.precision)
 
     @property
-    def tai(self) -> Time:
+    def tai(self: Time[f64]) -> Time[f64]:
         """The same instant in International Atomic Time."""
         return self._in(0)
 
     @property
-    def tcb(self) -> Time:
+    def tcb(self: Time[f64]) -> Time[f64]:
         """The same instant in Barycentric Coordinate Time."""
         return self._in(1)
 
     @property
-    def tcg(self) -> Time:
+    def tcg(self: Time[f64]) -> Time[f64]:
         """The same instant in Geocentric Coordinate Time."""
         return self._in(2)
 
     @property
-    def tdb(self) -> Time:
+    def tdb(self: Time[f64]) -> Time[f64]:
         """The same instant in Barycentric Dynamical Time, at the geocentre."""
         return self._in(3)
 
     @property
-    def tt(self) -> Time:
+    def tt(self: Time[f64]) -> Time[f64]:
         """The same instant in Terrestrial Time."""
         return self._in(4)
 
     @property
-    def ut1(self) -> Time:
+    def ut1(self: Time[f64]) -> Time[f64]:
         """The same instant in Universal Time, UT1, from the default Earth orientation table,
         read at each use (card 168). Past the table's end it panics with AstroPy's message;
         `to_scale` raises instead."""
         return self._in(5)
 
     @property
-    def utc(self) -> Time:
+    def utc(self: Time[f64]) -> Time[f64]:
         """The same instant in Coordinated Universal Time."""
         return self._in(6)
 
-    def to_scale(self, scale: str, table: IERS_A) -> Raises[Time, IERSRangeError | ValueError]:
+    def to_scale(
+        self: Time[f64], scale: str, table: IERS_A,
+    ) -> Raises[Time[f64], IERSRangeError | ValueError]:
         """The same instant in `scale`, reading UT1 − UTC from `table`, an Earth orientation
         table the program read once (card 168). Raises `IERSRangeError` for a date past the
         table's end and `ValueError` for an unknown scale."""
@@ -269,7 +279,7 @@ class Time(Struct, Copy):
         jd1, jd2 = _with_table(self.jd1, self.jd2, self.scale_code, code, table)
         return _made(jd1, jd2, code, self.format_code, self.precision)
 
-    def _shifted(self, other: TimeDelta, sign: f64) -> Time:
+    def _shifted(self: Time[f64], other: TimeDelta, sign: f64) -> Time[f64]:
         """This time moved by `other`, forward for a `sign` of 1.0 and back for −1.0, as
         AstroPy's `Time.__add__` and `Time.__sub__` move it: in the time's own scale when the
         difference can be given in it, otherwise in the difference's scale, or in TAI for a
@@ -289,29 +299,29 @@ class Time(Struct, Copy):
         a, b = _convert(a, b, work, self.scale_code)
         return _made(a, b, self.scale_code, self.format_code, self.precision)
 
-    def __add__(self, other: TimeDelta) -> Time:
+    def __add__(self: Time[f64], other: TimeDelta) -> Time[f64]:
         """`t + dt`: this time moved forward by `dt`, in this time's scale."""
         return self._shifted(other, 1.0)
 
-    def __radd__(self, other: TimeDelta) -> Time:
+    def __radd__(self: Time[f64], other: TimeDelta) -> Time[f64]:
         """`dt + t`: this time moved forward by `dt`, as `t + dt`."""
         return self._shifted(other, 1.0)
 
-    def __sub__(self, other: TimeDelta) -> Time:
+    def __sub__(self: Time[f64], other: TimeDelta) -> Time[f64]:
         """`t - dt`: this time moved back by `dt`, in this time's scale."""
         return self._shifted(other, -1.0)
 
-    def __add__(self, other: Quantity[_second]) -> Time:
+    def __add__(self: Time[f64], other: Quantity[_second]) -> Time[f64]:
         """`t + 5.0 * u.min`: as `t + TimeDelta(other)`, an interval of no scale."""
         d1, d2 = _from_sec(other.value, 0.0)
         return self._shifted(_delta(d1, d2, _NO_SCALE, _JD), 1.0)
 
-    def __sub__(self, other: Quantity[_second]) -> Time:
+    def __sub__(self: Time[f64], other: Quantity[_second]) -> Time[f64]:
         """`t - 5.0 * u.min`: as `t - TimeDelta(other)`."""
         d1, d2 = _from_sec(other.value, 0.0)
         return self._shifted(_delta(d1, d2, _NO_SCALE, _JD), -1.0)
 
-    def __sub__(self, other: Time) -> TimeDelta:
+    def __sub__(self: Time[f64], other: Time[f64]) -> TimeDelta:
         """`t - other`: the interval from `other` to this time, in days, in this time's scale,
         or in TAI for a UTC time, as AstroPy gives it."""
         scale = self.scale_code if self.scale_code != 6 else 0
@@ -321,32 +331,234 @@ class Time(Struct, Copy):
         jd1, jd2 = _day_frac(a - c, b - d)
         return _delta(jd1, jd2, scale, _JD)
 
-    def _after(self, other: Time) -> f64:
+    def _after(self: Time[f64], other: Time[f64]) -> f64:
         """How far this time is after `other`, in days, with `other` in this time's scale:
         AstroPy's `(jd1 - other.jd1) + (jd2 - other.jd2)`, whose sign decides a comparison."""
         c, d = _convert(other.jd1, other.jd2, other.scale_code, self.scale_code)
         return (self.jd1 - c) + (self.jd2 - d)
 
-    def __eq__(self, other: Time) -> bool:
+    def __eq__(self: Time[f64], other: Time[f64]) -> bool:
         """Whether the two times are the same instant, compared in this time's scale."""
         return self._after(other) == 0.0
 
-    def __ne__(self, other: Time) -> bool:
+    def __ne__(self: Time[f64], other: Time[f64]) -> bool:
         """Whether the two times are different instants."""
         return self._after(other) != 0.0
 
-    def __lt__(self, other: Time) -> bool:
+    def __lt__(self: Time[f64], other: Time[f64]) -> bool:
         """Whether this time is before `other`."""
         return self._after(other) < 0.0
 
-    def __le__(self, other: Time) -> bool:
+    def __le__(self: Time[f64], other: Time[f64]) -> bool:
         """Whether this time is before `other` or the same instant."""
         return self._after(other) <= 0.0
 
-    def __gt__(self, other: Time) -> bool:
+    def __gt__(self: Time[f64], other: Time[f64]) -> bool:
         """Whether this time is after `other`."""
         return self._after(other) > 0.0
 
-    def __ge__(self, other: Time) -> bool:
+    def __ge__(self: Time[f64], other: Time[f64]) -> bool:
         """Whether this time is after `other` or the same instant."""
         return self._after(other) >= 0.0
+
+    # Many times, `Time[Array[f64, 1]]`, one element each (decision 0084, roadmap 4.2.2.2).
+    # Each form is a short call into `astrobaryon_time_many` (card 181), which runs the one-time
+    # step on every element, so each element holds one time's bits.
+
+    def __init__(self: Time[Array[f64, 1]], parts: _TimeParts[Array[f64, 1]]):
+        """Times of the fields `parts` holds, for this module's own use."""
+        self.jd1 = parts.jd1.copy()
+        self.jd2 = parts.jd2.copy()
+        self.scale_code = parts.scale_code
+        self.format_code = parts.format_code
+        self.precision = parts.precision
+
+    def __init__(
+        self: Time[Array[f64, 1]], val: list[str], format: str | None = None,
+        scale: str | None = None, precision: int = 3,
+    ) -> Raises[None, ValueError]:
+        """Times read from texts, `Time(["2025-01-15 08:00:00", ...])`, in any text format one
+        time reads. Without `format`, the format is the one the first text is guessed in, as
+        one time guesses it; with no scale named, FITS texts take the first one's scale. Raises
+        one time's `ValueError` for the first text that cannot be read, and for an unknown
+        scale or format or a precision outside 0 to 9."""
+        digits = _checked_precision(precision)
+        jd1, jd2, code, kind = _texts_in(val, format, scale)
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self.scale_code = code
+        self.format_code = kind
+        self.precision = digits
+
+    def __init__(
+        self: Time[Array[f64, 1]], val: Array[f64, 1], val2: Array[f64, 1] | None = None,
+        format: str | None = None, scale: str | None = None, precision: int = 3,
+    ) -> Raises[None, ValueError]:
+        """Times from numbers in the format named, `jd`, `mjd`, `unix` and the rest, one per
+        element of `val`, or of `val + val2`. Raises one time's `ValueError` for the first
+        element it refuses, and AstroPy's for a `val2` of another length."""
+        digits = _checked_precision(precision)
+        jd1, jd2, code, kind = _numbers_in(val, val2, format, scale)
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self.scale_code = code
+        self.format_code = kind
+        self.precision = digits
+
+    @property
+    def scale(self: Time[Array[f64, 1]]) -> str:
+        """The time scale of every time, named as one time's."""
+        return _scale_name(self.scale_code)
+
+    @property
+    def format(self: Time[Array[f64, 1]]) -> str:
+        """The format the times were given in."""
+        return _format_name(self.format_code)
+
+    @property
+    def jd(self: Time[Array[f64, 1]]) -> Array[f64, 1]:
+        """The Julian dates, `jd1 + jd2`, in the times' scale."""
+        return _numbers_written(self.jd1, self.jd2, self.scale_code, _JD)
+
+    @property
+    def mjd(self: Time[Array[f64, 1]]) -> Array[f64, 1]:
+        """The modified Julian dates, as AstroPy computes them."""
+        return _numbers_written(self.jd1, self.jd2, self.scale_code, _MJD)
+
+    @property
+    def iso(self: Time[Array[f64, 1]]) -> Array[str, 1]:
+        """The dates as ISO text, `"2025-01-15 08:00:00.000"`."""
+        return _texts_written(self.jd1, self.jd2, self.scale_code, self.precision, _ISO)
+
+    @property
+    def isot(self: Time[Array[f64, 1]]) -> Array[str, 1]:
+        """The dates as ISOT text, `"2025-01-15T08:00:00.000"`."""
+        return _texts_written(self.jd1, self.jd2, self.scale_code, self.precision, _ISOT)
+
+    @property
+    def unix(self: Time[Array[f64, 1]]) -> Array[f64, 1]:
+        """Seconds from 1970-01-01 00:00:00 UTC, leap seconds left out."""
+        return _numbers_written(self.jd1, self.jd2, self.scale_code, _UNIX)
+
+    @property
+    def unix_tai(self: Time[Array[f64, 1]]) -> Array[f64, 1]:
+        """Seconds from 1970-01-01 00:00:00 TAI, leap seconds counted."""
+        return _numbers_written(self.jd1, self.jd2, self.scale_code, _UNIX_TAI)
+
+    @property
+    def gps(self: Time[Array[f64, 1]]) -> Array[f64, 1]:
+        """GPS times: seconds from 1980-01-06 00:00:19 TAI."""
+        return _numbers_written(self.jd1, self.jd2, self.scale_code, _GPS)
+
+    @property
+    def cxcsec(self: Time[Array[f64, 1]]) -> Array[f64, 1]:
+        """Chandra X-ray Center seconds from 1998-01-01 00:00:00 TT."""
+        return _numbers_written(self.jd1, self.jd2, self.scale_code, _CXCSEC)
+
+    @property
+    def decimalyear(self: Time[Array[f64, 1]]) -> Array[f64, 1]:
+        """The years and their fractions elapsed, in the times' scale."""
+        return _numbers_written(self.jd1, self.jd2, self.scale_code, _DECIMALYEAR)
+
+    @property
+    def jyear(self: Time[Array[f64, 1]]) -> Array[f64, 1]:
+        """The Julian epoch years."""
+        return _numbers_written(self.jd1, self.jd2, self.scale_code, _JYEAR)
+
+    @property
+    def byear(self: Time[Array[f64, 1]]) -> Array[f64, 1]:
+        """The Besselian epoch years."""
+        return _numbers_written(self.jd1, self.jd2, self.scale_code, _BYEAR)
+
+    @property
+    def jyear_str(self: Time[Array[f64, 1]]) -> Array[str, 1]:
+        """The Julian epoch years as text, `"J2000.000"`."""
+        return _texts_written(self.jd1, self.jd2, self.scale_code, self.precision, _JYEAR_STR)
+
+    @property
+    def byear_str(self: Time[Array[f64, 1]]) -> Array[str, 1]:
+        """The Besselian epoch years as text, `"B1950.000"`."""
+        return _texts_written(self.jd1, self.jd2, self.scale_code, self.precision, _BYEAR_STR)
+
+    @property
+    def yday(self: Time[Array[f64, 1]]) -> Array[str, 1]:
+        """The dates as day-of-year text, `"2025:015:08:00:00.000"`."""
+        return _texts_written(self.jd1, self.jd2, self.scale_code, self.precision, _YDAY)
+
+    @property
+    def fits(self: Time[Array[f64, 1]]) -> Array[str, 1]:
+        """The dates as FITS writes them."""
+        return _texts_written(self.jd1, self.jd2, self.scale_code, self.precision, _FITS)
+
+    @property
+    def datetime(self: Time[Array[f64, 1]]) -> Array[str, 1]:
+        """`datetime` text of each time; a time in a leap second panics."""
+        return _texts_written(self.jd1, self.jd2, self.scale_code, self.precision, _DATETIME)
+
+    def to_datetime(
+        self: Time[Array[f64, 1]], leap_second_strict: str = "raise",
+    ) -> Raises[Array[str, 1], ValueError]:
+        """`datetime` text of each time, as one time's `to_datetime`. Raises its `ValueError`
+        for the first time that raises."""
+        return _datetimes(self.jd1, self.jd2, self.scale_code, leap_second_strict)
+
+    def at(self: Time[Array[f64, 1]], index: int) -> Time[f64]:
+        """The time at `index`, one `Time`, as AstroPy's `t[index]`; a negative index counts
+        from the end."""
+        i = index if index >= 0 else self.jd1.shape[0] + index
+        return _made(self.jd1[i], self.jd2[i], self.scale_code, self.format_code, self.precision)
+
+    def copy(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """A copy of the times, holding arrays of its own, as AstroPy's `t.copy()`."""
+        jd1 = self.jd1.copy()
+        jd2 = self.jd2.copy()
+        return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))
+
+    def _in(self: Time[Array[f64, 1]], scale: int) -> Time[Array[f64, 1]]:
+        """The same instants in the scale numbered `scale`, keeping format and precision."""
+        jd1, jd2 = _convert_many(self.jd1, self.jd2, self.scale_code, scale)
+        return Time(_TimeParts(jd1, jd2, scale, self.format_code, self.precision))
+
+    @property
+    def tai(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """The same instants in International Atomic Time."""
+        return self._in(0)
+
+    @property
+    def tcb(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """The same instants in Barycentric Coordinate Time."""
+        return self._in(1)
+
+    @property
+    def tcg(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """The same instants in Geocentric Coordinate Time."""
+        return self._in(2)
+
+    @property
+    def tdb(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """The same instants in Barycentric Dynamical Time, at the geocentre."""
+        return self._in(3)
+
+    @property
+    def tt(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """The same instants in Terrestrial Time."""
+        return self._in(4)
+
+    @property
+    def ut1(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """The same instants in UT1, from the default Earth orientation table, read once."""
+        return self._in(5)
+
+    @property
+    def utc(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """The same instants in Coordinated Universal Time."""
+        return self._in(6)
+
+    def to_scale(
+        self: Time[Array[f64, 1]], scale: str, table: IERS_A,
+    ) -> Raises[Time[Array[f64, 1]], IERSRangeError | ValueError]:
+        """The same instants in `scale`, with UT1 − UTC from `table`, as one time's
+        `to_scale`. Raises `IERSRangeError` for the first date past the table's end."""
+        code = _scale_code(scale)
+        jd1, jd2 = _moved_many(self.jd1, self.jd2, self.scale_code, code, table)
+        return Time(_TimeParts(jd1, jd2, code, self.format_code, self.precision))
