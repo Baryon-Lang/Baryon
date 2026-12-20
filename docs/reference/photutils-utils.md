@@ -273,7 +273,8 @@ messages are checked too, and the page's example runs and prints what the page s
 against 56 cases that `tests/fixtures/depth/record.py` recorded by running Photutils 3.1.1 with
 Baryon's random draws in place of NumPy's: 20 colour tables and 36 depths of noisy images with
 and without masked sources, with padding, overlapping and separated apertures, and the default
-clipper, none or another. Every value has Photutils' bits.
+clipper, none or another. Every value has Photutils' bits on Linux; elsewhere the C library's
+`log10` can round a magnitude's last bit differently, so there the test allows 1e-14 of the value.
 
 `crates/driver/tests/build/sky_apertures.rs` checks `compute_pixel_areas` and
 `compute_pixel_area_map` against 20 systems that `tests/fixtures/sky_apertures/areas.py`

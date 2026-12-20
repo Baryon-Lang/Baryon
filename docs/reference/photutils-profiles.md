@@ -113,7 +113,9 @@ Photutils' to about 1e-12 relative; every other value has Photutils' bits.
 curves of growth of circles, ellipses and squares, of noisy sources centred on and off the image,
 with NaN and infinite pixels, error images, masks, every method, a first radius of 0, either
 normalization, and the curves read at sizes and enclosed fluxes in and out of range. Every value
-has Photutils' bits, but the sizes found from an enclosed flux, which agree to 1e-12 relative.
+has Photutils' bits on Linux, but the sizes found from an enclosed flux, which agree to 1e-12
+relative; elsewhere the C library's `asin` and `sin` can round a last bit differently, so the
+test allows 1e-14 of the value there.
 Photutils' error messages are checked too, and the page's example runs and prints what the page
 shows.
 
