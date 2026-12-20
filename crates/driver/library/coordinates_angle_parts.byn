@@ -1,0 +1,74 @@
+"""The helpers behind `Angle`, `Longitude` and `Latitude` for one angle (roadmap 4.2.4.1): unit
+names checked against the engine's, angles made where a check cannot fail, wrap angles, the
+latitude range check and `to_string`'s precision, kept out of `coordinates_angle` so each of
+its methods is a short call (card 181).
+"""
+
+from astrobaryon.units import deg as _deg
+from coordinates_angle import Angle
+from coordinates_angles import angle_units
+from math import nan
+
+
+def known_unit(unit: str) -> str:
+    """`unit` as the engine names it, `"degree"` read as `"deg"` and `"radian"` as `"rad"`, or
+    `""` when it is not an angle unit."""
+    if unit == "degree":
+        return "deg"
+    if unit == "radian":
+        return "rad"
+    if unit in angle_units():
+        return unit.copy()
+    return ""
+
+
+def checked_unit(unit: str) -> Raises[str, ValueError]:
+    """`unit` as the engine names it. Raises `ValueError` when it is not an angle unit."""
+    known = known_unit(unit)
+    if known == "":
+        units = ", ".join(angle_units())
+        raise ValueError(f"'{unit}' is not an angle unit; the units are {units}")
+    return known
+
+
+def made_angle(value: f64, unit: str) -> Angle[f64]:
+    """The angle `value` in `unit`, a unit the engine knows, made without a check that cannot
+    fail."""
+    try:
+        return Angle(value, unit)
+    except ValueError:
+        return Angle(nan * _deg)
+
+
+def wrap_or_full(wrap_angle: Angle[f64] | None) -> Angle[f64]:
+    """`wrap_angle`, or 360° when it is `None`, as a new `Angle`."""
+    if wrap_angle is None:
+        return made_angle(360.0, "deg")
+    return made_angle(wrap_angle.value, wrap_angle.unit)
+
+
+def wrapped_at(angle: Angle[f64], wrap_angle: Angle[f64] | None) -> tuple[Angle[f64], Angle[f64]]:
+    """`angle` wrapped at `wrap_angle`, or at 360° when it is `None`, and the wrap angle."""
+    wrap = made_angle(360.0, "deg")
+    if wrap_angle is not None:
+        wrap = made_angle(wrap_angle.value, wrap_angle.unit)
+    return (angle.wrap_at(wrap), wrap)
+
+
+def checked_latitude(angle: Angle[f64]) -> Raises[None, ValueError]:
+    """Nothing when `angle` lies from -90° to 90°, ends included, or is NaN, as AstroPy lets
+    it be. Raises `ValueError` with AstroPy's message otherwise."""
+    degrees = angle.degree
+    if degrees < -90.0 or degrees > 90.0:
+        raise ValueError(
+            f"Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got {degrees} deg"
+        )
+
+
+def precision_digits(precision: int | None) -> int:
+    """`Angle.to_string`'s `precision` as `angle_string` takes it: -1 for `None`, all the
+    digits that matter, and -2 for a negative one, which `angle_string` refuses where the
+    seconds or a decimal angle are written."""
+    if precision is None:
+        return -1
+    return precision if precision >= 0 else -2

@@ -22,7 +22,7 @@ Changes merged since 0.4.1. They become the notes of the next release.
   every frame one position does, in parallel, and gives each element the bits one position
   gets; AstroPy's messages for out-of-range latitudes and arrays of different lengths. One
   `obstime` for all
-  ([Sky coordinates](docs/reference/sky-coordinates.md#many-positions-in-one-skycoord),
+  ([Many positions on the sky](docs/reference/sky-coordinate-arrays.md),
   roadmap 4.2.16).
 - `astrobaryon.time`'s `Time` reads and writes AstroPy's other formats: `unix`, `unix_tai`,
   `gps`, `cxcsec`, `decimalyear`, `jyear`, `byear`, `jyear_str`, `byear_str`, `yday`, `fits`
