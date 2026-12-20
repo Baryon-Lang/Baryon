@@ -172,3 +172,59 @@ fn frames_are_written_as_astropy_writes_them() {
         )
     );
 }
+
+/// Column names a FITS header cannot hold raise `ValueError` before anything is written: a
+/// name past 68 characters, or past them once its quotes are doubled, with `AstroPy`'s message
+/// (roadmap 1.9.1111, Neon's issue #1529), and a name that is not ASCII, with Python's (roadmap
+/// 1.9.1112, issue #1530). Before, the long card made the header never fill whole blocks, and
+/// the write ran until memory ran out, or the file could not be read. A name of exactly 68
+/// characters still fills one card and reads back.
+#[test]
+fn column_names_must_fit_one_card() {
+    let (output, _directory) = run("fits-table-names", NAMES).unwrap();
+    let card = "Column name must be a string able to fit in a single FITS card--typically this \
+                means a maximum of 68 characters, though it may be fewer if the string contains \
+                special characters like quotes.";
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        format!(
+            "long {card}\nwrote fits\nquotes {card}\nunicode 'ascii' codec can't encode \
+             character '\\xe9' in position 3: ordinal not in range(128)\n1\n"
+        )
+    );
+}
+
+/// The program of [`column_names_must_fit_one_card`].
+const NAMES: &str = r#"
+import fits
+
+
+class Long(Struct):
+    c69_abcdefghijklmnopqrstuvwxyz0123456789_abcdefghijklmnopqrstuvwxyz01: int
+
+
+class Fits(Struct):
+    c68_abcdefghijklmnopqrstuvwxyz0123456789_abcdefghijklmnopqrstuvwxyz0: int
+
+
+def write(kind: str) -> Raises[None, OSError | ValueError]:
+    if kind == "long":
+        fits.writeto("long.fits", DataFrame([Long(1)]), overwrite=True)
+    elif kind == "fits":
+        fits.writeto("fits.fits", DataFrame([Fits(1)]), overwrite=True)
+    elif kind == "quotes":
+        fits.writeto("quotes.fits", DataFrame({"'''''''''''''''''''''''''''''''''''": Array([1, 2])}), overwrite=True)
+    else:
+        fits.writeto("uni.fits", DataFrame({"café": Array([1, 2])}), overwrite=True)
+    print("wrote", kind)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for kind in ["long", "fits", "quotes", "unicode"]:
+        try:
+            write(kind)
+        except ValueError as error:
+            print(kind, error.message)
+    back: DataFrame[Fits] = fits.getdata("fits.fits", 1)
+    print(len(back))
+"#;

@@ -66,6 +66,13 @@ def status_and_message(major: int, minor: int) -> tuple[int, str]:
         if minor == 712:
             return (2, "ERROR: N <= 0")
         return (2, "ERROR: INVALID NBD")
+    if major == 9:
+        # Baryon's own failures on NaN, which SciPy reports as converged (roadmap 1.9.1108).
+        if minor == 901:
+            return (3, "ABNORMAL: THE FUNCTION VALUE IS NaN")
+        if minor == 902:
+            return (3, "ABNORMAL: THE LINE SEARCH STEP IS NaN")
+        return (3, "ABNORMAL: A TRIAL POINT IS NaN")
     return (2, "ABNORMAL: ")
 
 
@@ -192,7 +199,7 @@ def step_line_search(
     if outcome[0] == 4 or outcome[0] == 6:
         state.nfgv += 1
         return outcome
-    if outcome[0] == 7:
+    if outcome[0] == 7 or outcome[0] == 9:
         vector_copy(state.t, x, state.n)
         vector_copy(state.r, g, state.n)
         return outcome
@@ -232,3 +239,15 @@ def check_new_x(
         return (4, 402)
     update_compact_bfgs(state, g)
     return (1, 0)
+
+
+def nan_outcome(f: f64, x: Array[f64, 1], n: int) -> tuple[int, int]:
+    """`(9, 901)` when the function value `f` is NaN, `(9, 903)` when the point `x` holds a
+    NaN, else `(0, 0)`. L-BFGS-B stops on either with status 3 and `success=False`, where
+    SciPy runs on and may report convergence (roadmap 1.9.1108)."""
+    if f != f:
+        return (9, 901)
+    for index in range(n):
+        if x[index] != x[index]:
+            return (9, 903)
+    return (0, 0)

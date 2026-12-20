@@ -30,6 +30,7 @@ from astrobaryon_time_rules import (
     scale_name as _scale_name, scale_code as _scale_code, delta_scales as _delta_scales,
     at_geocentre as _convert, with_table as _with_table, format_name as _format_name,
     bad_format as _bad_format, checked_precision as _checked_precision,
+    checked_finite as _checked_finite,
     delta_scale_code as _delta_scale_code, rescaled as _rescaled, joined as _sum_parts,
     longer as _longer,
 )
@@ -105,7 +106,7 @@ class Time(Struct, Copy):
         """A time from a Julian date, `format="jd"`, or a modified Julian date,
         `format="mjd"`, given as one number or as two whose sum is the date, as AstroPy takes
         `val` and `val2`. A number needs its format named. Raises `ValueError` for no format,
-        an unknown scale or format, and a precision outside 0 to 9."""
+        an unknown scale or format, a NaN or infinite value, and a precision outside 0 to 9."""
         code = _scale_code(scale)
         digits = _checked_precision(precision)
         if format is None:
@@ -120,6 +121,7 @@ class Time(Struct, Copy):
             )
         elif format != "jd":
             raise _bad_format(format, "['iso', 'isot', 'jd', 'mjd']")
+        _checked_finite(val, val2, format)
         jd1 = 0.0
         jd2 = 0.0
         if kind == _MJD:

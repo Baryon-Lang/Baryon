@@ -165,6 +165,14 @@ def _image(
     return kernel
 
 
+def _nonzero(name: str, value: f64) -> Raises[None, ValueError]:
+    """Raises `ValueError` when the width `value` named `name` is 0, where `AstroPy` divides by
+    it and raises `ZeroDivisionError`; without the check the kernel's weights were all NaN or
+    all 0."""
+    if value == 0.0:
+        raise ValueError(f"{name} must not be 0")
+
+
 def Gaussian1DKernel(
     stddev: f64, x_size: int | None = None, mode: str = "center", factor: int = 10,
 ) -> Raises[Kernel1D, ValueError]:
@@ -172,6 +180,7 @@ def Gaussian1DKernel(
     deviations rounded up to odd by default, and normalized to sum to 1, as `AstroPy`'s
     `Gaussian1DKernel`. `mode` is `"center"`, `"linear_interp"` or `"oversample"`, with
     `factor` samples a pixel; `AstroPy`'s `"integrate"` is not provided."""
+    _nonzero("stddev", stddev)
     model = Model(
         kind=GAUSSIAN_1D, amplitude=1.0 / (sqrt(2.0 * pi) * stddev), a=stddev, b=0.0, theta=0.0,
     )
@@ -188,6 +197,8 @@ def Gaussian2DKernel(
     y = x_stddev
     if y_stddev is not None:
         y = y_stddev
+    _nonzero("x_stddev", x_stddev)
+    _nonzero("y_stddev", y)
     model = Model(
         kind=GAUSSIAN_2D, amplitude=1.0 / (2.0 * pi * x_stddev * y), a=x_stddev, b=y,
         theta=theta,
@@ -200,6 +211,7 @@ def Box1DKernel(
 ) -> Raises[Kernel1D, ValueError]:
     """A box `width` pixels wide, sampled as the mean of each pixel's two edges, normalized,
     as `AstroPy`'s `Box1DKernel`, which always samples it so."""
+    _nonzero("width", width)
     model = Model(kind=BOX, amplitude=1.0 / width, a=width, b=0.0, theta=0.0)
     return _line(model, width, x_size, "linear_interp", factor, True, True)
 
@@ -209,6 +221,7 @@ def Box2DKernel(
 ) -> Raises[Kernel2D, ValueError]:
     """A square box `width` pixels wide, sampled as the mean of each pixel's corners,
     normalized, as `AstroPy`'s `Box2DKernel`."""
+    _nonzero("width", width)
     model = Model(kind=BOX, amplitude=1.0 / (width * width), a=width, b=0.0, theta=0.0)
     return _image(model, width, (x_size, y_size), "linear_interp", factor, (True, True))
 
@@ -219,6 +232,7 @@ def Tophat2DKernel(
 ) -> Raises[Kernel2D, ValueError]:
     """A disk of `radius` pixels, normalized, as `AstroPy`'s `Tophat2DKernel`: by default as
     wide as its diameter rounded up to odd, sampled at each pixel's centre."""
+    _nonzero("radius", radius)
     model = Model(
         kind=DISK, amplitude=1.0 / (pi * (radius * radius)), a=radius, b=0.0, theta=0.0,
     )

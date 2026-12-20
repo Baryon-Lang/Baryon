@@ -64,8 +64,12 @@ def _range(size: int) -> f64:
 
 def _linspace(start: f64, stop: f64, count: int) -> Array[f64, 1]:
     """NumPy's `linspace(start, stop, count)`: `k * step + start` with `step = (stop - start) /
-    (count - 1)`, and `stop` itself last."""
+    (count - 1)`, and `stop` itself last; one point is `start` alone, as in NumPy, where the
+    step `0 / 0` was NaN."""
     points: Array[f64, 1] = Array.zeros(count)
+    if count == 1:
+        points[0] = start
+        return points
     step = (stop - start) / float(count - 1)
     for k in range(count):
         points[k] = float(k) * step + start

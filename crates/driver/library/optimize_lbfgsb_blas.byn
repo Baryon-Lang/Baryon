@@ -320,7 +320,9 @@ def search_line(
     """MINPACK-2 `dcsrch` More-Thuente line search step. Returns a `(task_major, task_minor)`
     code matching `_lbfgsb`: `(3, 301)` to request an evaluation at `stp[0]`, `(4, 401)` on
     strong Wolfe convergence, `(6, 601..604)` on line-search warnings, or `(7, 703..710)` on
-    invalid inputs."""
+    invalid inputs. A step that comes out NaN, as an infinite trial value makes it, gives
+    `(9, 902)`, where SciPy clamps it to `stpmin` and so goes back to the start (roadmap
+    1.9.1108)."""
     stpmin, stpmax = limits
     step = stp[0]
     if start:
@@ -410,6 +412,8 @@ def search_line(
         state.stmin = step + EXTRAPE_LOWER * (step - state.stx)
         state.stmax = step + EXTRAPE_UPPER * (step - state.stx)
 
+    if step != step:
+        return (9, 902)
     step = smaller(stpmax, larger(stpmin, step))
     if state.bracketed and (
         step <= state.stmin
