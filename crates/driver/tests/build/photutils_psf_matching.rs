@@ -8,11 +8,23 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// The five windows, `make_kernel`, `make_wiener_kernel` and `resize_psf` give Photutils'
-/// values in 130 recorded cases: windows of every kind and shape, kernels with every window and
-/// penalty, and PSFs resized with every spline order. Windows and resized PSFs have Photutils'
-/// bits; kernels, whose Fourier transforms are Baryon's rather than `SciPy`'s, agree to 1e-11 of
-/// their largest value.
+/// How far, relative to the value, a result may stray from Photutils' where the C library is
+/// not glibc, as Photutils' was when it recorded them: 1e-14, the bound the chief designer
+/// approved for the platform's last-bit differences in its maths functions (2026-12-13). On
+/// Linux it is 0, every bit. For the windows it is a fraction of their largest value, 1.
+fn tolerance() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "0"
+    } else {
+        "1e-14"
+    }
+}
+
+/// The five windows, `make_kernel`, `make_wiener_kernel` and `resize_psf` give Photutils' values in
+/// 130 recorded cases: windows of every kind and shape, kernels with every window and penalty, and
+/// PSFs resized with every spline order. Resized PSFs have Photutils' bits, and windows on Linux
+/// too, elsewhere within [`tolerance`]; kernels, whose Fourier transforms are Baryon's rather than
+/// `SciPy`'s, agree to 1e-11 of their largest value.
 #[test]
 fn psf_matching_matches_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/psf_matching/matching.byn");
@@ -22,6 +34,7 @@ fn psf_matching_matches_photutils() -> io::Result<()> {
         fixtures.join("matching.txt"),
         directory.join("matching.txt"),
     )?;
+    fs::write(directory.join("tolerance.txt"), tolerance())?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;

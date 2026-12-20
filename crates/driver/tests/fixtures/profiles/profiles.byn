@@ -1,6 +1,7 @@
 """Checks Photutils-Baryon's `RadialProfile`, `CurveOfGrowth`, `EllipticalCurveOfGrowth` and
 `EnsquaredCurveOfGrowth` against the results Photutils 3.1.1 recorded in `profiles.txt` (see
-`record.py`): every value to the bit, NaN matching NaN, except a size found from an enclosed
+`record.py`): every value within the relative bound in `tolerance.txt`, 0, the bit, where the C
+library is glibc's, as Photutils' was, NaN matching NaN, except a size found from an enclosed
 flux, to 1e-12 relative. Prints `done`, or each case that differs."""
 
 from math import isnan
@@ -18,6 +19,7 @@ class Reader(Struct):
 
     words: list[str]  # the case's words
     at: int  # the next word to read
+    bound: f64  # how far, relative to the recorded value, a result may stray
 
     def number(self: InOut[Self]) -> Raises[f64, ValueError]:
         """The next word as a float."""
@@ -63,11 +65,11 @@ class Reader(Struct):
         return found
 
 
-def _same(got: f64, want: f64) -> bool:
-    """Whether `got` is `want` to the bit, NaN matching NaN."""
+def _same(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` is `want`, or within `bound` of it relative to its size, NaN matching NaN."""
     if isnan(want):
         return isnan(got)
-    return got == want
+    return got == want or abs(got - want) <= bound * abs(want)
 
 
 def _close(got: f64, want: f64) -> bool:
@@ -78,12 +80,12 @@ def _close(got: f64, want: f64) -> bool:
     return abs(got - want) <= 1e-12 * abs(want)
 
 
-def _matches(got: Array[f64, 1], want: Array[f64, 1]) -> bool:
-    """Whether `got` is `want`, value for value."""
+def _matches(got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> bool:
+    """Whether `got` is `want`, value for value, within `bound`."""
     if got.shape[0] != want.shape[0]:
         return False
     for k in range(got.shape[0]):
-        if not _same(got[k], want[k]):
+        if not _same(got[k], want[k], bound):
             return False
     return True
 
@@ -162,14 +164,15 @@ def _radial(reader: InOut[Reader]) -> Raises[bool, ValueError]:
     if given.norm != "none":
         rp.normalize(given.norm)
     count = given.sizes.shape[0] - 1
-    good = _same(rp.normalization_value, reader.number())
-    good = _matches(rp.radius, reader.floats(count)) and good
-    good = _matches(rp.area, reader.floats(count)) and good
-    good = _matches(rp.profile, reader.floats(count)) and good
-    good = _matches(rp.profile_error, _errors(reader, count)) and good
+    bound = reader.bound
+    good = _same(rp.normalization_value, reader.number(), bound)
+    good = _matches(rp.radius, reader.floats(count), bound) and good
+    good = _matches(rp.area, reader.floats(count), bound) and good
+    good = _matches(rp.profile, reader.floats(count), bound) and good
+    good = _matches(rp.profile_error, _errors(reader, count), bound) and good
     pixels = reader.whole()
-    good = _matches(rp.data_radius, reader.floats(pixels)) and good
-    return _matches(rp.data_profile, reader.floats(pixels)) and good
+    good = _matches(rp.data_radius, reader.floats(pixels), bound) and good
+    return _matches(rp.data_profile, reader.floats(pixels), bound) and good
 
 
 def _growth(reader: InOut[Reader], kind: str) -> Raises[bool, ValueError]:
@@ -235,13 +238,14 @@ def _growth(reader: InOut[Reader], kind: str) -> Raises[bool, ValueError]:
             size_at = ellipse.calc_radius_at_ee(ee)
         except ValueError:
             failed = True
-    good = _same(normalization, reader.number())
-    good = _matches(area, reader.floats(count)) and good
-    good = _matches(profile, reader.floats(count)) and good
-    good = _matches(error, _errors(reader, count)) and good
+    bound = reader.bound
+    good = _same(normalization, reader.number(), bound)
+    good = _matches(area, reader.floats(count), bound) and good
+    good = _matches(profile, reader.floats(count), bound) and good
+    good = _matches(error, _errors(reader, count), bound) and good
     if reader.words[reader.at] == "error":
         return failed and good
-    good = _matches(ee_at, reader.floats(at.shape[0])) and good
+    good = _matches(ee_at, reader.floats(at.shape[0]), bound) and good
     return _near(size_at, reader.floats(ee.shape[0])) and good and not failed
 
 
@@ -254,11 +258,15 @@ def _checked(reader: InOut[Reader]) -> Raises[bool, ValueError]:
 
 
 def main() -> Raises[None, OSError | ValueError]:
+    bound = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            bound = float(line.strip())
     wrong = 0
     cases = 0
     with open("profiles.txt") as file:
         for line in file:
-            reader = Reader(words=line.strip().split(" "), at=0)
+            reader = Reader(words=line.strip().split(" "), at=0, bound=bound)
             cases += 1
             if not _checked(reader):
                 print(f"case {cases - 1} ({reader.words[0]}) differs")

@@ -341,7 +341,8 @@ Photutils' bits, as do `kron_photometry`, `circular_photometry`, `flux_radius`, 
 the same images itself. They do because Baryon sums in Photutils' order: per-source sums as
 NumPy's `add.reduceat`, the perimeter's dot product as NumPy's two-lane `einsum`, and the
 quadratic fit with the very pseudo-inverse NumPy gives. On processors that fuse multiply-adds,
-such as Apple silicon, the perimeter and some fits can differ in the last bit. Quadratic
+such as Apple silicon, the perimeter and some fits can differ in the last bit, as can the C
+library's maths functions off Linux, so there the test allows 1e-14 of the value. Quadratic
 centroids whose box has a masked pixel agree within 1e-12. Photutils' own error messages are
 checked too, and the page's example runs and prints what the page shows.
 

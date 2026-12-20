@@ -1,5 +1,6 @@
 """`SourceCatalog` against the 60 catalogs Photutils 3.1.1 recorded in `catalog.txt` (see
-`record.py`): every quantity of every source to the last bit, NaN meeting NaN, the flags of
+`record.py`): every quantity of every source within the relative bound in `tolerance.txt`, 0,
+the last bit, where the C library is glibc's, as Photutils' was, NaN meeting NaN, the flags of
 deblended sources included, the cutouts, and the 35 catalogs of a second image measured with a
 detection catalog. Prints `done`, or each quantity that differs."""
 
@@ -353,20 +354,20 @@ def _flags(values: Array[bool, 1]) -> Array[f64, 1]:
     return found
 
 
-def _same(got: f64, want: str, near: bool) -> Raises[bool, ValueError]:
-    """Whether `got` is the recorded float to the bit, NaN matching NaN, or within 1e-12 of
-    it, relative, when `near`."""
+def _same(got: f64, want: str, near: bool, bound: f64) -> Raises[bool, ValueError]:
+    """Whether `got` is the recorded float, or within `bound` of it relative to its size, NaN
+    matching NaN, or within 1e-12 of it, relative, when `near`."""
     expected = float(want)
     if isnan(expected):
         return isnan(got)
     if near:
         return abs(got - expected) <= 1.0e-12 * abs(expected)
-    return got == expected
+    return got == expected or abs(got - expected) <= bound * abs(expected)
 
 
 def _checked(
     catalog: SourceCatalog, results: list[Array[f64, 1]], lines: list[str], start: int,
-    case: str,
+    case: str, bound: f64,
 ) -> Raises[tuple[int, int], ValueError]:
     """Checks the quantity lines from `start` to the next case or detection catalog against
     `catalog`, printing each that differs; the count of those and the next line."""
@@ -400,7 +401,7 @@ def _checked(
             for k in range(got.shape[0]):
                 near = "_quad" in parts[0] and len(partial) > k + 1
                 near = near and partial[k + 1] == "1"
-                if not _same(got[k], parts[k + 1], near):
+                if not _same(got[k], parts[k + 1], near, bound):
                     want = parts[k + 1].copy()
                     print(f"case {case} {parts[0]}[{k}]: got {got[k]}, want {want}")
                     wrong += 1
@@ -410,6 +411,10 @@ def _checked(
 
 
 def main() -> Raises[None, OSError | ValueError]:
+    bound = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            bound = float(line.strip())
     lines: list[str] = []
     with open("catalog.txt") as file:
         for line in file:
@@ -422,12 +427,14 @@ def main() -> Raises[None, OSError | ValueError]:
         start = at
         catalog = _catalog(lines, at)
         settings = lines[at + 5].split(" ")
-        found, at = _checked(catalog, _results(catalog, settings), lines, at + 8, f"{cases}")
+        found, at = _checked(
+            catalog, _results(catalog, settings), lines, at + 8, f"{cases}", bound,
+        )
         wrong += found
         if at < len(lines) and lines[at].startswith("detection "):
             measured = _detected(lines, start, at, catalog)
             results = _results(measured, settings)
-            found, at = _checked(measured, results, lines, at + 4, f"{cases} detected")
+            found, at = _checked(measured, results, lines, at + 4, f"{cases} detected", bound)
             wrong += found
             detections += 1
         cases += 1
