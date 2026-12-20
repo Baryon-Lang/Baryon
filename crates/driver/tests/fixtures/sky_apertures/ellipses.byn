@@ -58,8 +58,10 @@ def _place(w: WCS, lon: f64, lat: f64) -> Raises[SkyCoord, ValueError]:
     """The sky position, in the system's frame."""
     frame = w.pixel_to_world(0.0, 0.0).frame_name
     if frame == "fk5":
-        return SkyCoord(lon=lon * u.deg, lat=lat * u.deg, frame=frame, equinox="J2000")
-    return SkyCoord(lon=lon * u.deg, lat=lat * u.deg, frame=frame)
+        return SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame=frame, equinox="J2000")
+    if frame == "galactic":
+        return SkyCoord(l=lon * u.deg, b=lat * u.deg, frame=frame)
+    return SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame=frame)
 
 
 def _sky_ellipse(

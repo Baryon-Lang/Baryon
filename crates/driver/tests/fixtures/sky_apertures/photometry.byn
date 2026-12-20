@@ -76,9 +76,11 @@ def _places(w: WCS, numbers: Array[f64, 1]) -> Raises[list[SkyCoord], ValueError
         lon = numbers[2 * k] * u.deg
         lat = numbers[2 * k + 1] * u.deg
         if frame == "fk5":
-            places.append(SkyCoord(lon=lon, lat=lat, frame=frame, equinox="J2000"))
+            places.append(SkyCoord(ra=lon, dec=lat, frame=frame, equinox="J2000"))
+        elif frame == "galactic":
+            places.append(SkyCoord(l=lon, b=lat, frame=frame))
         else:
-            places.append(SkyCoord(lon=lon, lat=lat, frame=frame))
+            places.append(SkyCoord(ra=lon, dec=lat, frame=frame))
     return places
 
 
