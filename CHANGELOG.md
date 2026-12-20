@@ -24,8 +24,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Added: `photutils.isophote`, Photutils' elliptical isophote fitting: `Ellipse.fit_image` and
   `fit_isophote` with `Isophote` and `IsophoteList` and their tables, isophotes fitted outward
   and inward with their intensities, geometry errors, harmonic deviations and fluxes;
-  `build_ellipse_model`; `EllipseGeometry.find_center`; and the pieces they are built from, `EllipseGeometry`, `EllipseSample` with any of the four integrators, and the
-  harmonic fits with `leastsq`'s covariance, all matching Photutils 3.1.1 to the last bit
+  `build_ellipse_model`; `EllipseGeometry.find_center`; and the pieces they are built from,
+  `EllipseGeometry`, `EllipseSample` with any of the four integrators, and the harmonic fits
+  with `leastsq`'s covariance, all matching Photutils 3.1.1 to the last bit
   ([Photutils' isophotes](docs/reference/photutils-isophote.md), roadmap 4.7.13).
 - Added: `astrobaryon.modeling.models`, AstroPy's `Gaussian1D`, `Gaussian2D`, `Moffat2D` and
   `Const2D` with named parameters that a fitter can hold `fixed` or keep within bounds, called
