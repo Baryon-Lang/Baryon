@@ -27,9 +27,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
   AstroPy 8.0.3 to the last bit ([Models](docs/reference/astrobaryon-modeling.md), roadmap
   4.2.7.1).
 - Added: `photutils.centroids`, Photutils' `centroid_com`, `centroid_quadratic`,
-  `CentroidQuadratic` and `centroid_sources`, the centre of a source in an image or of many
-  sources at once, with masks, footprints and Photutils' errors; the centres of mass match
-  Photutils 3.1.1 to the last bit and the quadratic centroids to 1e-13 pixels
+  `CentroidQuadratic`, `centroid_symmetry` and `centroid_sources`, the centre of a source in an
+  image or of many sources at once, with masks, footprints and Photutils' errors; the centres of
+  mass and of symmetry match Photutils 3.1.1 to the last bit and the quadratic centroids to
+  1e-13 pixels
   ([Photutils' centroids](docs/reference/photutils-centroids.md), roadmap 4.7.7).
 - Added: `photutils.segmentation`, Photutils' `detect_threshold`, `detect_sources`,
   `deblend_sources`, `SourceFinder`, `make_2dgaussian_kernel` and `SegmentationImage`: a

@@ -1,0 +1,485 @@
+"""`centroid_symmetry` of `photutils.centroids` (roadmap 4.7.7): Photutils 3.1.1's centroid of
+an image as its centre of symmetry, from `centroids/core.py`.
+
+The image is interpolated by a bicubic spline, SciPy's `RectBivariateSpline`. The asymmetry of a
+point is the mean absolute difference of the spline at pairs of points mirrored through it, on a
+half-disk of offsets within `radius`; the centroid is the point of least asymmetry, found from
+the best of a 5 by 5 grid about the image's peak by Nelder-Mead within the bounds that keep the
+disk inside the image, restarted with a smaller simplex while a step inward still lowers the
+asymmetry. Where that point's mean value over the disk is less than half the peak's, the search
+was drawn off the source, and the centroid becomes the point of greatest mean value instead,
+found by L-BFGS-B from the peak.
+
+Nonfinite and masked pixels are filled with the mean of their neighbours, weighted by a Gaussian
+of 1 pixel, and the mirrored pairs that land on filled pixels are weighted down by how far they
+reach into them, as Photutils does.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, floor, hypot, inf, isnan, nan
+
+from interpolate_bispev import pardeu_1d
+from interpolate_bivariate import RectBivariateSpline
+from ndimage_filters import gaussian_filter
+from ndimage_interpolation import map_coordinates
+from optimize_minimize import minimize
+from optimize_lbfgsb import LbfgsbResult
+from photutils_centroids import filled
+
+# Nelder-Mead's tolerance on the centroid, in pixels, and the first simplex's side.
+_XATOL: Final = 1.0e-5
+_FIRST_STEP: Final = 0.25
+
+
+class _Offsets(Struct):
+    """The offsets of the half-disk the asymmetry is measured on, in Photutils' order, and their
+    mirror images."""
+
+    x: Array[f64, 1]  # each offset's column part
+    y: Array[f64, 1]  # each offset's row part
+
+
+class _Image(Struct):
+    """What the asymmetry and the mean read: the bicubic spline of the filled image as its knots
+    and coefficients, the offsets, the pixels that were not filled as 1.0 and the rest as 0.0,
+    and whether any was filled. Each search is handed its own copy, `_duplicate`, since
+    `minimize` takes its arguments."""
+
+    rows_knots: Array[f64, 1]  # the spline's knots along the rows, the image's y
+    columns_knots: Array[f64, 1]  # its knots along the columns, the image's x
+    coefficients: Array[f64, 1]  # its coefficients, in row order
+    offsets: _Offsets  # the half-disk's offsets
+    good: Array[f64, 2]  # 1.0 for each pixel that was finite and unmasked
+    weighted: bool  # whether any pixel was filled, so pairs are weighted by `good`
+    scale: f64  # the filled image's range, which the mean is divided by
+
+
+def centroid_symmetry(
+    data: Array[f64, 2], *, mask: Array[bool, 2] | None = None, radius: f64 | None = None,
+) -> Raises[Array[f64, 1], ValueError | RuntimeError]:
+    """The centroid of an image as its centre of symmetry, `(x, y)` in pixels, as Photutils'
+    `centroid_symmetry`: the point about which the image, interpolated by a bicubic spline,
+    differs least from itself turned half a turn, over a disk of `radius` pixels, 0.3 times the
+    image's shorter side unless given. Masked and nonfinite pixels are filled from their
+    neighbours and count for less. An image with no two different finite values gives NaN for
+    both.
+
+    ```
+    from photutils.centroids import centroid_symmetry
+
+    xy = centroid_symmetry(image, radius=4.0)
+    ```
+
+    Raises Photutils' `ValueError` for an image under 4 pixels on a side, a mask of another
+    shape, and a radius under 1 or not under half the shorter side less one half.
+    """
+    values = filled(data, mask, nan)
+    rows = values.shape[0]
+    columns = values.shape[1]
+    if min(rows, columns) < 4:
+        raise ValueError("data must have at least 4 pixels along each axis")
+    half_size = f64(min(rows, columns) - 1) / 2.0
+    reach = 0.3 * f64(min(rows, columns))
+    if radius is not None:
+        reach = radius
+    if not (1.0 <= reach and reach < half_size):
+        raise ValueError(
+            "radius must be at least 1 and less than half of the smaller dimension of data "
+            + "minus one half"
+        )
+    if not _varies(values):
+        return Array([nan, nan])
+    good = _good(values)
+    weighted = _any_bad(values)
+    smooth = values.copy()
+    if weighted:
+        smooth = _fill(values, good)
+    rows_axis: Array[f64, 1] = Array.zeros(rows)
+    for i in range(rows):
+        rows_axis[i] = f64(i)
+    columns_axis: Array[f64, 1] = Array.zeros(columns)
+    for j in range(columns):
+        columns_axis[j] = f64(j)
+    spline = RectBivariateSpline(rows_axis, columns_axis, smooth)
+    image = _Image(
+        rows_knots=spline.tck[0].copy(), columns_knots=spline.tck[1].copy(),
+        coefficients=spline.tck[2].copy(), offsets=_offsets(reach), good=good,
+        weighted=weighted, scale=_range(smooth),
+    )
+    return _search(image, values, reach)
+
+
+def _varies(values: Array[f64, 2]) -> bool:
+    """Whether the finite values of `values` are not all equal, and there is one."""
+    low = inf
+    high = -inf
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            value = values[i, j]
+            if not isnan(value):
+                low = min(low, value)
+                high = max(high, value)
+    return low <= high and high - low != 0.0
+
+
+def _good(values: Array[f64, 2]) -> Array[f64, 2]:
+    """1.0 for each value that is not NaN, 0.0 for the rest."""
+    out: Array[f64, 2] = Array.zeros((values.shape[0], values.shape[1]))
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            if not isnan(values[i, j]):
+                out[i, j] = 1.0
+    return out
+
+
+def _any_bad(values: Array[f64, 2]) -> bool:
+    """Whether any value is NaN, a masked or nonfinite pixel."""
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            if isnan(values[i, j]):
+                return True
+    return False
+
+
+def _fill(
+    values: Array[f64, 2], good: Array[f64, 2],
+) -> Raises[Array[f64, 2], ValueError | RuntimeError]:
+    """`values` with each NaN replaced by the Gaussian-weighted mean of its finite neighbours,
+    `sigma` 1 with zeros past the edge, or 0 where it has none, as Photutils fills them."""
+    zeroed = values.copy()
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            if isnan(values[i, j]):
+                zeroed[i, j] = 0.0
+    total = gaussian_filter(zeroed, 1.0, mode="constant")
+    weight = gaussian_filter(good, 1.0, mode="constant")
+    out = values.copy()
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            if isnan(values[i, j]):
+                out[i, j] = 0.0
+                if weight[i, j] > 0.0:
+                    out[i, j] = total[i, j] / weight[i, j]
+    return out
+
+
+def _range(values: Array[f64, 2]) -> f64:
+    """The largest value less the least, NumPy's `ptp`."""
+    low = values[0, 0]
+    high = values[0, 0]
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            low = min(low, values[i, j])
+            high = max(high, values[i, j])
+    return high - low
+
+
+def _offsets(radius: f64) -> _Offsets:
+    """The offsets within `radius` of the upper half-disk, `y > 0` or `y == 0` and `x > 0`, on a
+    grid of half a pixel below a radius of 6 and of one pixel from 6, in row order."""
+    spacing = 1.0
+    if radius < 6.0:
+        spacing = 0.5
+    steps = int(radius / spacing)
+    count = 0
+    for a in range(-steps, steps + 1):
+        for b in range(-steps, steps + 1):
+            if _kept(f64(b) * spacing, f64(a) * spacing, radius):
+                count += 1
+    x: Array[f64, 1] = Array.zeros(count)
+    y: Array[f64, 1] = Array.zeros(count)
+    k = 0
+    for a in range(-steps, steps + 1):
+        for b in range(-steps, steps + 1):
+            dx = f64(b) * spacing
+            dy = f64(a) * spacing
+            if _kept(dx, dy, radius):
+                x[k] = dx
+                y[k] = dy
+                k += 1
+    return _Offsets(x=x, y=y)
+
+
+def _kept(dx: f64, dy: f64, radius: f64) -> bool:
+    """Whether the offset `(dx, dy)` is on the upper half-disk of `radius`."""
+    return hypot(dx, dy) <= radius and (dy > 0.0 or (dy == 0.0 and dx > 0.0))
+
+
+def asymmetry(xy: Array[f64, 1], image: _Image) -> f64:
+    """The mean absolute difference of the spline at the pairs of points mirrored through `xy`,
+    weighted where pixels were filled, as Photutils' `_asymmetry`; infinite where every pair
+    reaches into filled pixels."""
+    count = image.offsets.x.shape[0]
+    x1: Array[f64, 1] = Array.zeros(count)
+    y1: Array[f64, 1] = Array.zeros(count)
+    x2: Array[f64, 1] = Array.zeros(count)
+    y2: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        x1[k] = xy[0] + image.offsets.x[k]
+        y1[k] = xy[1] + image.offsets.y[k]
+        x2[k] = xy[0] - image.offsets.x[k]
+        y2[k] = xy[1] - image.offsets.y[k]
+    first = _spline(image, y1, x1, 0, 0)
+    second = _spline(image, y2, x2, 0, 0)
+    difference: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        difference[k] = abs(first[k] - second[k])
+    if not image.weighted:
+        return difference.sum() / f64(count)
+    weights = _weights(image.good, x1, y1)
+    other = _weights(image.good, x2, y2)
+    weighted: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        weights[k] = weights[k] * other[k]
+        weighted[k] = weights[k] * difference[k]
+    total = weights.sum()
+    if total <= 0.0:
+        return inf
+    return weighted.sum() / total
+
+
+def _weights(
+    good: Array[f64, 2], x: Array[f64, 1], y: Array[f64, 1],
+) -> Array[f64, 1]:
+    """How far each point `(x[k], y[k])` lies among unfilled pixels: `good` interpolated
+    linearly there, nearest pixel past the edge, as `2 * frac - 1` cut to `[0, 1]`."""
+    count = x.shape[0]
+    points: Array[f64, 2] = Array.zeros((2, count))
+    for k in range(count):
+        points[0, k] = y[k]
+        points[1, k] = x[k]
+    out: Array[f64, 1] = Array.zeros(count)
+    try:
+        fraction = map_coordinates(good, points, order=1, mode="nearest")
+        for k in range(count):
+            out[k] = min(max(2.0 * fraction[k] - 1.0, 0.0), 1.0)
+    except RuntimeError:
+        return out
+    return out
+
+
+def negative_mean(xy: Array[f64, 1], image: _Image) -> f64:
+    """Minus the mean of the spline over the whole disk about `xy`, both halves and the centre,
+    over the image's range, as the value of Photutils' `_negative_mean`."""
+    x, y = _disk(xy, image.offsets)
+    values = _spline(image, y, x, 0, 0)
+    return -(values.sum() / f64(values.shape[0])) / image.scale
+
+
+def negative_mean_gradient(xy: Array[f64, 1], image: _Image) -> Array[f64, 1]:
+    """The gradient of `negative_mean` in `x` and `y`, from the spline's derivatives, as the
+    gradient of Photutils' `_negative_mean`."""
+    x, y = _disk(xy, image.offsets)
+    along_x = _spline(image, y, x, 0, 1)
+    along_y = _spline(image, y, x, 1, 0)
+    count = f64(along_x.shape[0])
+    return Array([
+        -(along_x.sum() / count) / image.scale, -(along_y.sum() / count) / image.scale,
+    ])
+
+
+def _disk(xy: Array[f64, 1], offsets: _Offsets) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The points of the whole disk about `xy`: the offsets, their mirror images, then the
+    centre, as Photutils concatenates them."""
+    count = offsets.x.shape[0]
+    x: Array[f64, 1] = Array.zeros(2 * count + 1)
+    y: Array[f64, 1] = Array.zeros(2 * count + 1)
+    for k in range(count):
+        x[k] = xy[0] + offsets.x[k]
+        y[k] = xy[1] + offsets.y[k]
+        x[count + k] = xy[0] + -offsets.x[k]
+        y[count + k] = xy[1] + -offsets.y[k]
+    x[2 * count] = xy[0] + 0.0
+    y[2 * count] = xy[1] + 0.0
+    return (x, y)
+
+
+def _search(
+    image: _Image, values: Array[f64, 2], radius: f64,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The centre of symmetry of the filled image: Nelder-Mead from the best point of a grid
+    about the peak, restarted while a step inward lowers the asymmetry, then L-BFGS-B on the
+    mean from the peak where the symmetric point's mean is under half the peak's."""
+    rows = values.shape[0]
+    columns = values.shape[1]
+    x_center = f64(columns - 1) / 2.0
+    y_center = f64(rows - 1) / 2.0
+    x_margin = x_center - radius
+    y_margin = y_center - radius
+    lower = Array([x_center - x_margin, y_center - y_margin])
+    upper = Array([x_center + x_margin, y_center + y_margin])
+    peak = _peak(values, lower, upper)
+    if peak[0] < 0:
+        return Array([nan, nan])
+    x_peak = f64(peak[1])
+    y_peak = f64(peak[0])
+    xy_peak = Array([_clip(x_peak, lower[0], upper[0]), _clip(y_peak, lower[1], upper[1])])
+    start = _best_on_grid(image, x_peak, y_peak, lower, upper)
+    if isnan(start[0]):
+        return Array([nan, nan])
+    centre = _nelder_mead(image, start, lower, upper, x_center, y_center, x_margin, y_margin)
+    peak_mean = -negative_mean(xy_peak, image)
+    centre_mean = -negative_mean(centre, image)
+    if peak_mean > 0.0 and centre_mean < 0.5 * peak_mean:
+        result: LbfgsbResult = minimize(
+            negative_mean, xy_peak, (_duplicate(image),), method="L-BFGS-B",
+            jac=negative_mean_gradient, bounds=(lower, upper), ftol=0.0, gtol=1.0e-10,
+        )
+        return result.x
+    return centre
+
+
+def _clip(value: f64, low: f64, high: f64) -> f64:
+    """`value` cut to `[low, high]`, as NumPy's `clip`."""
+    return min(max(value, low), high)
+
+
+def _peak(values: Array[f64, 2], lower: Array[f64, 1], upper: Array[f64, 1]) -> tuple[int, int]:
+    """The row and column of the largest finite pixel in the box of whole pixels about the
+    bounds, the first in row order, or `(-1, -1)` where there is none."""
+    row_start = int(floor(lower[1]))
+    row_stop = min(values.shape[0], int(ceil(upper[1])) + 1)
+    column_start = int(floor(lower[0]))
+    column_stop = min(values.shape[1], int(ceil(upper[0])) + 1)
+    best_row = -1
+    best_column = -1
+    best = -inf
+    for i in range(row_start, row_stop):
+        for j in range(column_start, column_stop):
+            value = values[i, j]
+            if not isnan(value) and (best_row < 0 or value > best):
+                best = value
+                best_row = i
+                best_column = j
+    return (best_row, best_column)
+
+
+def _grid(peak: f64, low: f64, high: f64) -> Array[f64, 1]:
+    """The peak and the points half and one pixel each side of it, cut to `[low, high]`,
+    sorted with repeats removed, as NumPy's `unique` of the clipped steps."""
+    kept: list[f64] = []
+    for k in range(5):
+        value = _clip(peak + (-1.0 + 0.5 * f64(k)), low, high)
+        if len(kept) == 0 or value != kept[len(kept) - 1]:
+            kept.append(value)
+    out: Array[f64, 1] = Array.zeros(len(kept))
+    for k in range(len(kept)):
+        out[k] = kept[k]
+    return out
+
+
+def _best_on_grid(
+    image: _Image, x_peak: f64, y_peak: f64, lower: Array[f64, 1], upper: Array[f64, 1],
+) -> Array[f64, 1]:
+    """The point of least asymmetry on the grid about the peak, the first in row order, or NaN
+    for both where every asymmetry is infinite."""
+    x_grid = _grid(x_peak, lower[0], upper[0])
+    y_grid = _grid(y_peak, lower[1], upper[1])
+    best = inf
+    found = False
+    out = Array([nan, nan])
+    for a in range(y_grid.shape[0]):
+        for b in range(x_grid.shape[0]):
+            value = asymmetry(Array([x_grid[b], y_grid[a]]), image)
+            if not found or value < best:
+                best = value
+                found = True
+                out = Array([x_grid[b], y_grid[a]])
+    if best == inf:
+        return Array([nan, nan])
+    return out
+
+
+def _nelder_mead(
+    image: _Image, start: Array[f64, 1], lower: Array[f64, 1], upper: Array[f64, 1],
+    x_center: f64, y_center: f64, x_margin: f64, y_margin: f64,
+) -> Array[f64, 1]:
+    """The point of least asymmetry by Nelder-Mead within the bounds from `start`, its first
+    simplex a quarter pixel each way toward the image's centre, restarted from the result with a
+    simplex a quarter the size while a step of `10 * xatol` inward from a bound it rests on
+    lowers the asymmetry, as Photutils' loop."""
+    x_init = start[0]
+    y_init = start[1]
+    step = _FIRST_STEP
+    centre = start.copy()
+    while True:
+        x_step = min(step, x_margin)
+        if not x_init <= x_center:
+            x_step = -x_step
+        y_step = min(step, y_margin)
+        if not y_init <= y_center:
+            y_step = -y_step
+        simplex: Array[f64, 2] = Array.zeros((3, 2))
+        simplex[0, 0] = x_init
+        simplex[0, 1] = y_init
+        simplex[1, 0] = x_init + x_step
+        simplex[1, 1] = y_init
+        simplex[2, 0] = x_init
+        simplex[2, 1] = y_init + y_step
+        result = minimize(
+            asymmetry, Array([x_init, y_init]), (_duplicate(image),), method="Nelder-Mead",
+            bounds=(lower.copy(), upper.copy()), xatol=_XATOL, fatol=inf,
+            initial_simplex=simplex,
+        )
+        centre = result.x.copy()
+        step = step / 4.0
+        if step < _XATOL or not _lower_inside(image, centre, result.fun, lower, upper):
+            break
+        x_init = centre[0]
+        y_init = centre[1]
+    return centre
+
+
+def _lower_inside(
+    image: _Image, xy: Array[f64, 1], value: f64, lower: Array[f64, 1], upper: Array[f64, 1],
+) -> bool:
+    """Whether a step of `10 * xatol` inward from each bound `xy` rests on, along one axis or
+    both, lowers the asymmetry below `value`, as Photutils' `_is_lower_inside`."""
+    step = 10.0 * _XATOL
+    inward = Array([0.0, 0.0])
+    for axis in range(2):
+        if abs(xy[axis] - lower[axis]) <= 0.1 * step:
+            inward[axis] += 1.0
+        if abs(xy[axis] - upper[axis]) <= 0.1 * step:
+            inward[axis] -= 1.0
+    axes = 0
+    for axis in range(2):
+        if inward[axis] != 0.0:
+            axes += 1
+            trial = Array([0.0, 0.0])
+            trial[axis] = inward[axis]
+            if asymmetry(_moved(xy, trial, step), image) < value:
+                return True
+    if axes == 2:
+        return asymmetry(_moved(xy, inward, step), image) < value
+    return False
+
+
+def _moved(xy: Array[f64, 1], trial: Array[f64, 1], step: f64) -> Array[f64, 1]:
+    """`xy + step * trial`, as NumPy computes it."""
+    return Array([xy[0] + step * trial[0], xy[1] + step * trial[1]])
+
+
+def _spline(
+    image: _Image, rows: Array[f64, 1], columns: Array[f64, 1], row_order: int,
+    column_order: int,
+) -> Array[f64, 1]:
+    """The bicubic spline, or its derivative of `row_order` along the rows and `column_order`
+    along the columns, at each point `(rows[k], columns[k])`, as SciPy's
+    `RectBivariateSpline.ev(rows, columns, dx, dy)`."""
+    return pardeu_1d(
+        image.rows_knots, image.columns_knots, image.coefficients, 3, 3, row_order,
+        column_order, rows, columns,
+    )
+
+
+def _duplicate(image: _Image) -> _Image:
+    """A copy of `image` for one search to own."""
+    offsets = _Offsets(x=image.offsets.x.copy(), y=image.offsets.y.copy())
+    return _Image(
+        rows_knots=image.rows_knots.copy(), columns_knots=image.columns_knots.copy(),
+        coefficients=image.coefficients.copy(), offsets=offsets, good=image.good.copy(),
+        weighted=image.weighted, scale=image.scale,
+    )
