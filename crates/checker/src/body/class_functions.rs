@@ -2,11 +2,12 @@
 //! generic struct's with its type arguments written, `Pair[f64].both(1.5)`, and one with no
 //! type arguments written, `Pair.both(1.5)` or `Pair.total(p)`, whose type arguments are found
 //! from the arguments, as a call of its constructor `Pair(x, x)` finds them (the `generics`
-//! module).
+//! module), or, where they leave one open, from the class's `@default_types` (decision 0091).
 
 use super::calls::Arguments;
 use super::members::Member;
 use super::{Body, relations};
+use crate::outline::{Kind, outline};
 use crate::properties::is_property;
 use database::File;
 use syntax::NodeId;
@@ -17,8 +18,9 @@ impl<'db> Body<'db> {
     /// type parameters `parameters`, called through its class `value` with no type arguments
     /// written. The method is checked as a generic function whose type parameters are the
     /// class's, then its own, so each takes the type of the first argument that fixes it,
-    /// exactly as the constructor's do. A class type parameter no argument fixes is an error
-    /// that asks for it to be written, `Pair[f64].empty()`.
+    /// exactly as the constructor's do. A class type parameter no argument fixes takes the
+    /// class's default, `@default_types(f64)`, or is an error that asks for it to be written,
+    /// `Pair[f64].empty()`.
     ///
     /// The checker records the class with the type arguments found as the type of `value`,
     /// where lowering reads them (`types::Call`), and the method's own type arguments in the
@@ -74,6 +76,7 @@ impl<'db> Body<'db> {
                 .collect(),
             ..signature.clone()
         };
+        let before = self.lowerer.diagnostics.len();
         let returns = self.check_call(
             node,
             &callee,
@@ -93,6 +96,23 @@ impl<'db> Body<'db> {
             .iter()
             .zip(&found)
             .find(|(_, ty)| matches!(ty.kind(self.db), TypeKind::Unknown));
+        if unfixed.is_some()
+            && let Some(Kind::Class(written)) = outline(self.db, file).get(name).map(|e| &e.kind)
+            && let Some(defaults) = self.lowerer.default_arguments(file, name, written)
+        {
+            // The class's `@default_types` say what its arguments left open (decision 0091):
+            // the call is checked again as `Class[defaults].function(...)`.
+            self.lowerer.diagnostics.truncate(before);
+            self.typed.calls.remove(&Key(node));
+            let nominal = Nominal {
+                file,
+                name,
+                arguments: defaults,
+            };
+            let ty = Type::new(self.db, TypeKind::Struct(nominal.clone()));
+            self.typed.expressions.insert(Key(value), ty);
+            return self.struct_function(node, (&nominal, ty), attribute, arguments);
+        }
         if let Some((&parameter, _)) = unfixed {
             let tree = self.db.parse(file).tree();
             let written = tree.text(parameter, file.source(self.db).text());

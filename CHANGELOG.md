@@ -12,6 +12,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- `@default_types(f64)` on a generic class names the type argument each type parameter takes
+  where nothing else says, so a bare `SkyCoord` in an annotation is `SkyCoord[f64]` and
+  `SkyCoord.from_name("M31")` needs no type argument, as the chief designer chose (card 182)
+  ([Generics](docs/reference/generics.md#default-type-arguments), decision 0091, roadmap
+  1.7.35).
 - `astrobaryon.time`'s `Time` reads and writes AstroPy's other formats: `unix`, `unix_tai`,
   `gps`, `cxcsec`, `decimalyear`, `jyear`, `byear`, `jyear_str`, `byear_str`, `yday`, `fits`
   and `datetime` as text, as `Time(value, format=...)` and as properties such as `t.unix` and
