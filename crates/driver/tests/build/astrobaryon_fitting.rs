@@ -18,15 +18,17 @@ use std::process::Command;
 /// `AstroPy`'s. Elsewhere the models' last bits can differ (1e-14, the bound the chief designer
 /// approved for the platform's maths functions, 2026-12-13), and a fit's iterations carry such a
 /// difference on, so the bound is 1e-10 and only success is compared. `TRFLSQFitter` runs on
-/// `least_squares` (roadmap 3.20.6), whose singular value decompositions are not LAPACK's: with
-/// a model's derivatives its fits agree with `AstroPy`'s to 1e-12, checked at 1e-10, with its
-/// counts; with derivatives by differences, each difference carries √ε of error, so the fits
-/// agree to 5e-8, checked at 1e-6, and the counts can differ where a stopping test is close.
+/// `least_squares` (roadmap 3.20.6), whose singular value decompositions are Jacobi's, not
+/// LAPACK's: with a model's derivatives its fits agree with `AstroPy`'s to 1e-12, checked at
+/// 1e-11 on Linux, with its counts. With derivatives by differences, each difference magnifies
+/// those last-bit differences by 1/√ε, the two fits take slightly different steps and stop at
+/// points that differ by up to the stopping tolerance `acc`, 1e-7: the parameters agree to
+/// 1.1e-7 and `param_cov` to 4.4e-7 of its scale, checked at 5e-7, and the counts can differ.
 fn tolerances() -> &'static str {
     if cfg!(target_os = "linux") {
-        "0\n1e-10\n1e-6\n1\n"
+        "0\n1e-11\n5e-7\n1\n"
     } else {
-        "1e-10\n1e-10\n1e-6\n0\n"
+        "1e-10\n1e-10\n5e-7\n0\n"
     }
 }
 

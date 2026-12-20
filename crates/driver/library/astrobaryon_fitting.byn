@@ -14,7 +14,7 @@ import math
 from astrobaryon_models_parameter import Parameter
 from linalg import LinAlgError, svd
 from optimize_least_squares import LeastSquaresResult, least_squares
-from optimize_lmdif import message
+from optimize_lmdif import covariance, message
 from optimize_minpack import EPSILON, larger
 from optimize_trust import Trust, factored, judged, proposed, trust
 
@@ -347,7 +347,7 @@ def levmar_info(
     m = len(fit.fvec)
     found: Array[f64, 2] | None = None
     if info >= 1 and info <= 4:
-        found = cov_x(fit)
+        found = covariance(fit)
     factors: Array[f64, 2] = Array.zeros((n, m))
     pivots: Array[int, 1] = Array.zeros(n)
     for j in range(n):
@@ -359,44 +359,6 @@ def levmar_info(
         fit.fvec.copy(), factors, fit.qtf.copy(), pivots, words, found, None, fit.nfev, njev,
         info,
     )
-
-
-def cov_x(fit: Trust) -> Array[f64, 2] | None:
-    """`leastsq`'s `cov_x`, (Rᵀ R)⁻¹ in the original column order, from the factors `fit` ends
-    with, or None where R is singular: R⁻¹ by LAPACK's unblocked `dtrti2`, its rows put back in
-    the original order by `ipvt`, and R⁻¹ R⁻ᵀ, with fused multiply-adds in the order OpenBLAS
-    takes them in `dtrti2`'s updates and in NumPy's `invR @ invR.T` for the few parameters of
-    a model, as SciPy's `leastsq` forms it."""
-    n = len(fit.ipvt)
-    inverse: Array[f64, 2] = Array.zeros((n, n))
-    for i in range(n):
-        for j in range(i, n):
-            inverse[i, j] = fit.fjac[i, j]
-    for j in range(n):
-        if inverse[j, j] == 0.0:
-            return None
-        inverse[j, j] = 1.0 / inverse[j, j]
-        ajj = -inverse[j, j]
-        for k in range(j):
-            if inverse[k, j] != 0.0:
-                temp = inverse[k, j]
-                for i in range(k):
-                    inverse[i, j] = math.fma(temp, inverse[i, k], inverse[i, j])
-                inverse[k, j] *= inverse[k, k]
-        for i in range(j):
-            inverse[i, j] *= ajj
-    rows: Array[f64, 2] = Array.zeros((n, n))
-    for i in range(n):
-        for j in range(n):
-            rows[fit.ipvt[i], j] = inverse[i, j]
-    out: Array[f64, 2] = Array.zeros((n, n))
-    for i in range(n):
-        for j in range(n):
-            total = 0.0
-            for k in range(n):
-                total = math.fma(rows[i, k], rows[j, k], total)
-            out[i, j] = total
-    return out
 
 
 def scaled_cov(

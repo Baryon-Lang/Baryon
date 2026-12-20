@@ -59,7 +59,7 @@ take past.
 | Name | Method | Bounds | Matches AstroPy |
 | --- | --- | --- | --- |
 | `LevMarLSQFitter` | MINPACK's Levenberg-Marquardt, `lmder`, or `lmdif` for a model without derivatives, as SciPy's `leastsq` runs it | Each try is clipped to the bounds, as AstroPy does: a fit can end on a bound without knowing it | To the last bit where the C library is glibc, counts of calls included |
-| `TRFLSQFitter` | SciPy's `least_squares` by Trust Region Reflective (roadmap 3.20.6), Photutils' default | Every step stays within the bounds | To 1e-10 of each parameter, 1e-6 where derivatives come from differences: its singular value decompositions are not LAPACK's |
+| `TRFLSQFitter` | SciPy's `least_squares` by Trust Region Reflective (roadmap 3.20.6), Photutils' default | Every step stays within the bounds | Within 1e-12 with the model's derivatives. With derivatives by differences, parameters within 1.1e-7 and `param_cov` within 4.4e-7, the largest differences measured: its singular value decompositions are Jacobi's, not LAPACK's, and a difference magnifies their last bits until the two fits stop at points the stopping tolerance `acc` apart |
 
 A fitter is a value: make one, call it on a model and the data, and read what the fit did in its
 `fit_info`, which is None before the first fit. The call returns a copy of the model holding the

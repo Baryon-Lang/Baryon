@@ -85,6 +85,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
+  OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
   `None`, in `print` and in an f-string, as `AstroPy` prints it (roadmap 1.9.484).
 - Fixed: the nightly race check no longer reports a thread cut off inside a file's write
