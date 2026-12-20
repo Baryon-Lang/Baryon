@@ -19,6 +19,8 @@ from astrobaryon_models_boxes import Trapezoid1D as Trapezoid1D
 from astrobaryon_models_fittable import Fittable1DModel as Fittable1DModel
 from astrobaryon_models_fittable import Fittable2DModel as Fittable2DModel
 from astrobaryon_models_fittable import FittableModel as FittableModel
+from astrobaryon_models_fittable import Linear1DModel as Linear1DModel
+from astrobaryon_models_fittable import Linear2DModel as Linear2DModel
 from astrobaryon_models_gaussian import Gaussian1D as Gaussian1D
 from astrobaryon_models_gaussian import Gaussian2D as Gaussian2D
 from astrobaryon_models_moffat import Const2D as Const2D
@@ -26,6 +28,10 @@ from astrobaryon_models_moffat import Moffat2D as Moffat2D
 from astrobaryon_models_parameter import Parameter as Parameter
 from astrobaryon_models_planes import Box2D as Box2D
 from astrobaryon_models_planes import Planar2D as Planar2D
+from astrobaryon_models_polynomial_2d import Polynomial2D as Polynomial2D
+from astrobaryon_models_polynomials import Chebyshev1D as Chebyshev1D
+from astrobaryon_models_polynomials import Legendre1D as Legendre1D
+from astrobaryon_models_polynomials import Polynomial1D as Polynomial1D
 from astrobaryon_models_powerlaws import BrokenPowerLaw1D as BrokenPowerLaw1D
 from astrobaryon_models_powerlaws import (
     ExponentialCutoffPowerLaw1D as ExponentialCutoffPowerLaw1D,
@@ -39,3 +45,5 @@ from astrobaryon_models_profiles import Moffat1D as Moffat1D
 from astrobaryon_models_radial import AiryDisk2D as AiryDisk2D
 from astrobaryon_models_radial import Sersic1D as Sersic1D
 from astrobaryon_models_radial import Sersic2D as Sersic2D
+from astrobaryon_models_series_2d import Chebyshev2D as Chebyshev2D
+from astrobaryon_models_series_2d import Legendre2D as Legendre2D

@@ -1,16 +1,18 @@
 """The functional models against the cases AstroPy 8.0.3 recorded in `models.txt` (see
 `record.py`). Each model is called on the points as a line, as a one-row grid and at its first
 point alone, and its `evaluate` and `fit_deriv`, through `fit_evaluate` and `fit_derivatives`,
-are called with its parameters; every value must equal AstroPy's to within the bound in
-`tolerance.txt`, relative to the larger of the value and the case's largest value. Its first
-line bounds the models of arithmetic and the C library alone: 0, the last bit, where the C
-library is glibc, as AstroPy's was. Its second bounds `AiryDisk2D` and the Sersic profiles,
-which go through Baryon's own `j1` and `gammaincinv` where AstroPy goes through SciPy's. A
-model AstroPy gives no `fit_deriv` must give None. Prints `done`, or each value that differs."""
+are called with its parameters, a polynomial's coefficients after its settings; every value
+must equal AstroPy's to within the bound in `tolerance.txt`, relative to the larger of the
+value and the case's largest value. Its first line bounds the models of arithmetic and the C
+library alone: 0, the last bit, where the C library is glibc, as AstroPy's was. Its second
+bounds `AiryDisk2D` and the Sersic profiles, which go through Baryon's own `j1` and
+`gammaincinv` where AstroPy goes through SciPy's. A model AstroPy gives no `fit_deriv` must
+give None. Prints `done`, or each value that differs."""
 
 from astrobaryon.modeling.models import (
-    AiryDisk2D, Box1D, Box2D, BrokenPowerLaw1D, Const1D, ExponentialCutoffPowerLaw1D,
-    Fittable1DModel, Fittable2DModel, Linear1D, LogParabola1D, Lorentz1D, Moffat1D, Planar2D,
+    AiryDisk2D, Box1D, Box2D, BrokenPowerLaw1D, Chebyshev1D, Chebyshev2D, Const1D,
+    ExponentialCutoffPowerLaw1D, Fittable1DModel, Fittable2DModel, Legendre1D, Legendre2D,
+    Linear1D, LogParabola1D, Lorentz1D, Moffat1D, Planar2D, Polynomial1D, Polynomial2D,
     PowerLaw1D, Sersic1D, Sersic2D, Trapezoid1D,
 )
 
@@ -101,6 +103,81 @@ def _fitted_2d[M: Fittable2DModel](case: Case, model: M, p: Array[f64, 1]) -> in
     return wrong + _derivatives(case, found, case.derivatives)
 
 
+def _span(p: Array[f64, 1], at: int) -> tuple[f64, f64] | None:
+    """The domain or window at `p[at]` and `p[at + 1]`, or None for two NaNs."""
+    if p[at] != p[at]:
+        return None
+    return (p[at], p[at + 1])
+
+
+def _window(p: Array[f64, 1], at: int) -> tuple[f64, f64]:
+    """The window at `p[at]` and `p[at + 1]`."""
+    return (p[at], p[at + 1])
+
+
+def _tail(p: Array[f64, 1], start: int) -> list[f64]:
+    """The values of `p` from `start`: a polynomial's coefficients."""
+    out: list[f64] = []
+    for k in range(start, p.shape[0]):
+        out.append(p[k])
+    return out
+
+
+def _coefficients(p: Array[f64, 1], start: int) -> Array[f64, 1]:
+    """The values of `p` from `start`, as a fitter's values."""
+    out: Array[f64, 1] = Array.zeros(p.shape[0] - start)
+    for k in range(start, p.shape[0]):
+        out[k - start] = p[k]
+    return out
+
+
+def _checked_polynomial(case: Case, kind: str, p: Array[f64, 1]) -> int:
+    """How many values one one-dimensional polynomial misses."""
+    x = case.x.copy()
+    g = _grid(x)
+    degree = int(p[0])
+    domain = _span(p, 1)
+    window = _window(p, 3)
+    c = _coefficients(p, 5)
+    if kind == "Polynomial1D":
+        power = Polynomial1D(degree, domain, window, _tail(p, 5))
+        return _calls(case, power(x), power(g), power(x[0])) + _fitted(case, power, c)
+    if kind == "Chebyshev1D":
+        series = Chebyshev1D(degree, domain, window, _tail(p, 5))
+        return _calls(case, series(x), series(g), series(x[0])) + _fitted(case, series, c)
+    legendre = Legendre1D(degree, domain, window, _tail(p, 5))
+    return _calls(case, legendre(x), legendre(g), legendre(x[0])) + _fitted(case, legendre, c)
+
+
+def _checked_polynomial_2d(case: Case, kind: str, p: Array[f64, 1]) -> int:
+    """How many values one two-dimensional polynomial misses."""
+    x = case.x.copy()
+    y = case.y.copy()
+    gx = _grid(x)
+    gy = _grid(y)
+    if kind == "Polynomial2D":
+        c = _coefficients(p, 9)
+        surface = Polynomial2D(
+            int(p[0]), _span(p, 1), _span(p, 3), _window(p, 5), _window(p, 7), _tail(p, 9)
+        )
+        calls = _calls(case, surface(x, y), surface(gx, gy), surface(x[0], y[0]))
+        return calls + _fitted_2d(case, surface, c)
+    c = _coefficients(p, 10)
+    if kind == "Chebyshev2D":
+        series = Chebyshev2D(
+            int(p[0]), int(p[1]), _span(p, 2), _window(p, 4), _span(p, 6), _window(p, 8),
+            _tail(p, 10),
+        )
+        calls = _calls(case, series(x, y), series(gx, gy), series(x[0], y[0]))
+        return calls + _fitted_2d(case, series, c)
+    legendre = Legendre2D(
+        int(p[0]), int(p[1]), _span(p, 2), _window(p, 4), _span(p, 6), _window(p, 8),
+        _tail(p, 10),
+    )
+    calls = _calls(case, legendre(x, y), legendre(gx, gy), legendre(x[0], y[0]))
+    return calls + _fitted_2d(case, legendre, c)
+
+
 def _calls(case: Case, line: Array[f64, 1], grid: Array[f64, 2], first: f64) -> int:
     """How many values the model's calls on a line, a grid and the first point miss."""
     wrong = _compare(case, "line", line, case.values)
@@ -142,6 +219,10 @@ def _checked(case: Case, kind: str, p: Array[f64, 1]) -> int:
     if kind == "LogParabola1D":
         curve = LogParabola1D(p[0], p[1], p[2], p[3])
         return _calls(case, curve(x), curve(g), curve(x[0])) + _fitted(case, curve, p)
+    if kind == "Polynomial1D" or kind == "Chebyshev1D" or kind == "Legendre1D":
+        return _checked_polynomial(case, kind, p)
+    if kind == "Polynomial2D" or kind == "Chebyshev2D" or kind == "Legendre2D":
+        return _checked_polynomial_2d(case, kind, p)
     if kind == "Sersic1D":
         sersic = Sersic1D(p[0], p[1], p[2])
         return _calls(case, sersic(x), sersic(g), sersic(x[0])) + _fitted(case, sersic, p)

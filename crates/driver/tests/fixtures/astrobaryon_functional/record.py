@@ -13,7 +13,10 @@ model draws from its own generator, seeded from its name, so adding a model leav
 cases as they were. Per case five lines: the model's name and its parameters in the order of
 `param_names`; the x values; the y values, or `-` for a model of `x` alone; the model's values
 there; and `fit_deriv` of the parameters at the points, one parameter's row after another, or
-`None` for a model without one.
+`None` for a model without one. A polynomial's parameters are its settings, the degrees,
+domains (two NaNs for none) and windows in `AstroPy`'s order of arguments, then its
+coefficients; its `fit_deriv`, one row per point in `AstroPy`, is written turned, one row per
+coefficient, as every other model's is.
 
 Every float is written with `repr`, so it reads back to the same bits.
 """
@@ -158,6 +161,75 @@ def sersic2d(rng):
     return p, (np.concatenate([x, [p[3]]]), np.concatenate([y, [p[4]]]))
 
 
+def span(rng):
+    """A random domain or window, `(low, high)` with `low < high`."""
+    low = float(rng.uniform(-10, 5))
+    return [low, low + float(rng.uniform(0.5, 10))]
+
+
+def maybe_span(rng):
+    """A random domain half the time, else None, written as two NaNs."""
+    return span(rng) if rng.uniform() < 0.5 else [math.nan, math.nan]
+
+
+def polynomial(rng):
+    """Settings and points for `Polynomial1D`, `Chebyshev1D` or `Legendre1D`: the degree, the
+    domain (NaN for none), the window and the coefficients."""
+    degree = int(rng.integers(0, 7))
+    settings = [float(degree)] + maybe_span(rng) + span(rng)
+    coefficients = [float(c) for c in rng.uniform(-5, 5, degree + 1)]
+    return settings + coefficients, points(rng, -10, 10)
+
+
+def polynomial_2d(rng):
+    """Settings and points for `Polynomial2D`: the degree, the x and y domains (NaN for none),
+    the x and y windows and the coefficients."""
+    degree = int(rng.integers(0, 5))
+    settings = [float(degree)] + maybe_span(rng) + maybe_span(rng) + span(rng) + span(rng)
+    count = (degree + 1) * (degree + 2) // 2
+    return settings + [float(c) for c in rng.uniform(-5, 5, count)], plane_points(rng, -10, 10)
+
+
+def series_2d(rng):
+    """Settings and points for `Chebyshev2D` or `Legendre2D`: the x and y degrees, then the x
+    domain and window and the y domain and window (NaN for no domain), in `AstroPy`'s order of
+    arguments, and the coefficients."""
+    x_degree, y_degree = int(rng.integers(0, 4)), int(rng.integers(0, 4))
+    settings = [float(x_degree), float(y_degree)] + maybe_span(rng) + span(rng)
+    settings += maybe_span(rng) + span(rng)
+    count = (x_degree + 1) * (y_degree + 1)
+    return settings + [float(c) for c in rng.uniform(-5, 5, count)], plane_points(rng, -10, 10)
+
+
+def spans(values):
+    """`values` read as `(low, high)` pairs, None for a pair of NaNs."""
+    pairs = [values[k:k + 2] for k in range(0, len(values), 2)]
+    return [None if math.isnan(pair[0]) else tuple(pair) for pair in pairs]
+
+
+def polynomial_model(kind, values):
+    """The polynomial `kind` of the settings and coefficients `values` writes."""
+    model_class = getattr(models, kind)
+    if kind.endswith("1D"):
+        domain, window = spans(values[1:5])
+        model = model_class(int(values[0]), domain=domain, window=window)
+        model.parameters = values[5:]
+    elif kind == "Polynomial2D":
+        x_domain, y_domain, x_window, y_window = spans(values[1:9])
+        model = model_class(int(values[0]), x_domain, y_domain, x_window, y_window)
+        model.parameters = values[9:]
+    else:
+        x_domain, x_window, y_domain, y_window = spans(values[2:10])
+        model = model_class(int(values[0]), int(values[1]), x_domain, x_window, y_domain,
+                            y_window)
+        model.parameters = values[10:]
+    return model
+
+
+# The polynomials, whose settings come before their coefficients.
+POLYNOMIALS = ("Polynomial1D", "Chebyshev1D", "Legendre1D", "Polynomial2D", "Chebyshev2D",
+               "Legendre2D")
+
 # Each model's name and how to draw its parameters and points: one array of points for a
 # model of `x`, a pair of arrays for a model of `(x, y)`.
 DRAWS = {
@@ -176,6 +248,12 @@ DRAWS = {
     "Planar2D": planar,
     "AiryDisk2D": airy,
     "Sersic2D": sersic2d,
+    "Polynomial1D": polynomial,
+    "Chebyshev1D": polynomial,
+    "Legendre1D": polynomial,
+    "Polynomial2D": polynomial_2d,
+    "Chebyshev2D": series_2d,
+    "Legendre2D": series_2d,
 }
 
 
@@ -187,7 +265,10 @@ def cases():
         model_class = getattr(models, kind)
         for _ in range(CASES):
             values, at = draw(rng)
-            model = model_class(*values)
+            if kind in POLYNOMIALS:
+                model = polynomial_model(kind, values)
+            else:
+                model = model_class(*values)
             inputs = at if isinstance(at, tuple) else (at,)
             lines.append(" ".join([kind] + [repr(v) for v in values]))
             lines.append(text(inputs[0]))
@@ -196,7 +277,10 @@ def cases():
             if model.fit_deriv is None:
                 lines.append("None")
             else:
-                lines.append(text(model.fit_deriv(*inputs, *values)))
+                derivatives = np.asarray(model.fit_deriv(*inputs, *model.parameters))
+                if not model.col_fit_deriv:
+                    derivatives = derivatives.T
+                lines.append(text(derivatives))
     return lines
 
 

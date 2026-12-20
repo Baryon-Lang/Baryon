@@ -26,6 +26,7 @@ mod astrobaryon_convolution;
 mod astrobaryon_equivalencies;
 mod astrobaryon_fitting;
 mod astrobaryon_functional;
+mod astrobaryon_linear;
 mod astrobaryon_modeling;
 mod astrobaryon_refused_values;
 mod astrobaryon_settings;
