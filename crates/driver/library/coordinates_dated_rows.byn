@@ -1,0 +1,165 @@
+"""Dated frames at many times, one per position (roadmaps 4.2.16 and 4.2.2.2): what a `GCRS`,
+`CIRS`, `ITRS` or `AltAz` frame made from a `Time` of many times holds, and the transforms of
+many positions through such frames, each position with its own time's frame.
+
+A frame of many times holds, beside its first time's frame, each time's UTC and the Earth
+orientation values the program's table gives for it (`Rows`), so a transform remakes the
+frame of each distinct time without reading the table again, by the calls `instant_of` and the
+frame's own constructor make for one time: each position gets exactly the bits a one-time
+frame gives it. Holding numbers, not frames, keeps a frame of one time a copy type
+(decision 0090). The frames of the distinct times are made in parallel, and the positions
+moved in parallel.
+"""
+
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from astrobaryon_frames_dated import instant
+from coordinates_dated import DatedFrame, frame_with, gcrs_frame
+from coordinates_dated_many import BETWEEN, FROM_ICRS, HeldMany
+from coordinates_dated_paths import Held, between
+from coordinates_dated_times import step, time_groups
+from coordinates_frames import GCRS_FRAME
+from erfa import ErfaError
+
+
+class Rows[V](Struct, Copy):
+    """Each time's UTC, as a two-part Julian date, and UT1 − UTC (seconds) and polar motion
+    (arcseconds) for it, as `instant_of` reads them from a table; zeros for a frame of one
+    time, which needs none."""
+
+    utc1: V  # UTC, first part
+    utc2: V  # UTC, second part
+    dut1: V  # UT1 − UTC, seconds
+    xp: V  # polar motion x, arcseconds
+    yp: V  # polar motion y, arcseconds
+
+
+class RowFrames(Struct):
+    """The frame each position is moved with: `frames[group[i]]` for position `i`."""
+
+    group: Array[i64, 1]  # each position's frame
+    frames: list[DatedFrame]  # one frame per distinct time
+
+
+def first_time(obstime: Time[Array[f64, 1]]) -> Raises[Time[f64], ValueError]:
+    """The first of `obstime`'s times, whose frame a frame of many times keeps for its place,
+    air and kind. Raises `ValueError` for no times."""
+    if obstime.jd1.shape[0] == 0:
+        raise ValueError("A frame needs at least one time")
+    return obstime.at(0)
+
+
+def gcrs_rows(obstime: Time[Array[f64, 1]]) -> Rows[Array[f64, 1]]:
+    """The rows of a GCRS frame at `obstime`: each time's UTC, which groups equal times; GCRS
+    reads no Earth orientation values."""
+    utc = obstime.utc
+    n = utc.jd1.shape[0]
+    return Rows(utc.jd1.copy(), utc.jd2.copy(), Array.zeros(n), Array.zeros(n), Array.zeros(n))
+
+
+def table_rows(
+    obstime: Time[Array[f64, 1]], table: IERS_A,
+) -> Raises[Rows[Array[f64, 1]], IERSRangeError | ValueError]:
+    """Each of `obstime`'s times in UTC with UT1 − UTC and polar motion from `table`, as
+    `instant_of` reads them for one time. Raises the `IERSRangeError` of the first time outside
+    `table`."""
+    utc = obstime.to_scale("utc", table)
+    n = utc.jd1.shape[0]
+    dut1 = Array.zeros(n)
+    xp = Array.zeros(n)
+    yp = Array.zeros(n)
+    first = n
+    for i in prange(n):
+        try:
+            dut1[i] = table.ut1_utc(utc.jd1[i], utc.jd2[i])
+            x, y = table.pm_xy(utc.jd1[i], utc.jd2[i])
+            xp[i] = x
+            yp[i] = y
+        except IERSRangeError:
+            first = min(first, i)
+    if first < n:
+        table.ut1_utc(utc.jd1[first], utc.jd2[first])
+        table.pm_xy(utc.jd1[first], utc.jd2[first])
+    return Rows(utc.jd1.copy(), utc.jd2.copy(), dut1, xp, yp)
+
+
+def _frame_of_row(
+    frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]], row: int,
+) -> Raises[DatedFrame, ValueError]:
+    """`frame` remade at time `row` of `obstime` from that row's values."""
+    if frame.code == GCRS_FRAME:
+        return gcrs_frame(obstime.at(row))
+    try:
+        when = instant(rows.utc1[row], rows.utc2[row], rows.dut1[row], rows.xp[row],
+                       rows.yp[row])
+        return frame_with(frame, obstime.at(row), when)
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+def row_frames(
+    frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]],
+) -> Raises[RowFrames, ValueError]:
+    """`frame` remade at each distinct time of `obstime`, the frames in parallel. Raises the
+    `ValueError` of the first time ERFA refuses."""
+    groups = time_groups(rows.utc1, rows.utc2)
+    count = len(groups.first)
+    frames: list[DatedFrame] = []
+    for g in range(count):
+        frames.append(frame)
+    failed = Array.zeros(count).astype(i64)
+    for g in prange(count):
+        try:
+            frames[g] = _frame_of_row(frame, obstime, rows, groups.first[g])
+        except ValueError:
+            failed[g] = 1
+    for g in range(count):
+        if failed[g] == 1:
+            _frame_of_row(frame, obstime, rows, groups.first[g])
+    return RowFrames(groups.group, frames)
+
+
+def one_frame(frame: DatedFrame, n: int) -> RowFrames:
+    """`frame` for every one of `n` positions."""
+    return RowFrames(Array.zeros(n).astype(i64), [frame])
+
+
+def _row_step(
+    h: HeldMany, i: int, kind: int, source: DatedFrame, target: DatedFrame,
+) -> Held[f64]:
+    """Position `i` of `h` moved by `kind` with its own frames, as one position moves."""
+    if kind == BETWEEN:
+        return between(Held(h.lon[i], h.lat[i], h.unit_code, h.distance[i], h.in_au,
+                            h.is_vector, h.x[i], h.y[i], h.z[i]), source, target)
+    return step(h, i, kind, target if kind == FROM_ICRS else source)
+
+
+def rows_moved(h: HeldMany, kind: int, source: RowFrames, target: RowFrames) -> HeldMany:
+    """Every position of `h` moved by `kind`, `FROM_ICRS` into its `target` frame, `TO_ICRS`
+    out of its `source` frame, or `BETWEEN` the two, in parallel."""
+    n = h.lon.shape[0]
+    out_lon = Array.zeros(n)
+    out_lat = Array.zeros(n)
+    out_distance = Array.zeros(n)
+    out_x = Array.zeros(n)
+    out_y = Array.zeros(n)
+    out_z = Array.zeros(n)
+    for i in prange(n):
+        moved = _row_step(h, i, kind, source.frames[int(source.group[i])],
+                          target.frames[int(target.group[i])])
+        out_lon[i] = moved.lon
+        out_lat[i] = moved.lat
+        out_distance[i] = moved.distance
+        out_x[i] = moved.x
+        out_y[i] = moved.y
+        out_z[i] = moved.z
+    is_vector = False
+    unit_code = h.unit_code
+    if n > 0:
+        first = _row_step(h, 0, kind, source.frames[int(source.group[0])],
+                          target.frames[int(target.group[0])])
+        is_vector = first.is_vector
+        unit_code = first.unit_code
+    return Held(
+        out_lon, out_lat, unit_code, out_distance, h.in_au, is_vector, out_x, out_y, out_z,
+    )

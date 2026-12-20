@@ -153,6 +153,9 @@ unit `astropy.units` names, for the compile-time quantities of decision 0078: `5
 and `Quantity[u.Mpc]`. Each unit is defined by AstroPy's own decomposition into its irreducible
 units, so a conversion's factor is AstroPy's, and each prints with AstroPy's name.
 
+`q.to(u.Hz, equivalencies=u.spectral())` converts between units of different kinds through
+AstroPy's equivalencies, which this module names too (record 0094).
+
 GENERATED FILE: do not edit it by hand. `crates/driver/tests/fixtures/astrobaryon_units/record.py`
 writes it from AstroPy {astropy.__version__}; change that script and run it again. The table is
 one file, exempt from the 500-line rule (the chief designer, 2026-12-13): the language has no
@@ -163,6 +166,22 @@ one file, exempt from the 500-line rule (the chief designer, 2026-12-13): the la
 AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
+
+# AstroPy's unit equivalencies (roadmap 4.2.3.4, record 0094), for
+# `q.to(unit, equivalencies=u.spectral())`.
+from astrobaryon_units_equivalencies import Equivalencies as Equivalencies
+from astrobaryon_units_equivalencies import UnitConversionError as UnitConversionError
+from astrobaryon_units_equivalency_kinds import dimensionless_angles as dimensionless_angles
+from astrobaryon_units_equivalency_kinds import mass_energy as mass_energy
+from astrobaryon_units_equivalency_kinds import parallax as parallax
+from astrobaryon_units_equivalency_kinds import spectral as spectral
+from astrobaryon_units_equivalency_kinds import temperature as temperature
+from astrobaryon_units_equivalency_kinds import temperature_energy as temperature_energy
+from astrobaryon_units_equivalency_names import brightness_temperature as brightness_temperature
+from astrobaryon_units_equivalency_names import doppler_optical as doppler_optical
+from astrobaryon_units_equivalency_names import doppler_radio as doppler_radio
+from astrobaryon_units_equivalency_names import doppler_relativistic as doppler_relativistic
+from astrobaryon_units_equivalency_names import spectral_density as spectral_density
 
 # AstroPy's irreducible units: every other unit is a number times a product of their powers.
 '''

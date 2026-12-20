@@ -77,7 +77,7 @@ def _fits(val: str, scale: str | None) -> Raises[Reading, ValueError]:
     return Reading(jd1, jd2, code, FITS)
 
 
-def _text_in(val: str, format: int, scale: str | None) -> Raises[Reading, ValueError]:
+def text_in(val: str, format: int, scale: str | None) -> Raises[Reading, ValueError]:
     """`val` read as text in the format `format`. Raises `ValueError` with AstroPy's message
     for text the format cannot read, and for a number format, which this module reads only
     from a number."""
@@ -116,6 +116,37 @@ def _inner(message: str) -> str:
     return message[index + 2 :]
 
 
+def guessed_formats() -> list[int]:
+    """The format codes AstroPy tries, in order, on text with no format named; −1 stands for
+    `datetime64`, which reads no text, so its line in the message is fixed."""
+    return [ISO, ISOT, YDAY, -1, FITS, BYEAR_STR, JYEAR_STR]
+
+
+def guess_start() -> str:
+    """The first lines of AstroPy's message for text no format reads."""
+    return (
+        "Input values did not match any of the formats where the format keyword is optional:"
+        + "\n- 'datetime': Input values for datetime class must be datetime objects"
+        + "\n- 'ymdhms': input must be dict or table-like"
+    )
+
+
+def guess_line(format: int, message: str) -> str:
+    """The line of AstroPy's message for text no format reads that says why the format coded
+    `format` refused it, from that format's own error `message`."""
+    if format < 0:
+        return "\n- 'datetime64': Input values for datetime64 class must be datetime64 objects"
+    return f"\n- '{format_name(format)}': {_inner(message)}"
+
+
+def guess_end() -> str:
+    """The last line of AstroPy's message for text no format reads."""
+    return (
+        "\n- 'astropy_time': Input values for astropy_time class must all be the same astropy "
+        + "Time type."
+    )
+
+
 def read_text(val: str, format: str | None, scale: str | None) -> Raises[Reading, ValueError]:
     """`val` read as text in the format named or, with none named, in the first of ISO, ISOT,
     day-of-year, FITS, Besselian and Julian year text that reads it, as AstroPy guesses.
@@ -127,28 +158,17 @@ def read_text(val: str, format: str | None, scale: str | None) -> Raises[Reading
         code = format_code(format)
         if code < 0:
             raise bad_format(format, known_formats())
-        return _text_in(val, code, scale)
-    lines = (
-        "Input values did not match any of the formats where the format keyword is optional:"
-        + "\n- 'datetime': Input values for datetime class must be datetime objects"
-        + "\n- 'ymdhms': input must be dict or table-like"
-    )
-    for code in [ISO, ISOT, YDAY, -1, FITS, BYEAR_STR, JYEAR_STR]:
+        return text_in(val, code, scale)
+    lines = guess_start()
+    for code in guessed_formats():
         if code < 0:
-            lines += (
-                "\n- 'datetime64': Input values for datetime64 class must be datetime64 "
-                + "objects"
-            )
+            lines += guess_line(code, "")
             continue
         try:
-            return _text_in(val, code, scale)
+            return text_in(val, code, scale)
         except ValueError as error:
-            lines += f"\n- '{format_name(code)}': {_inner(error.message)}"
-    lines += (
-        "\n- 'astropy_time': Input values for astropy_time class must all be the same astropy "
-        + "Time type."
-    )
-    raise ValueError(lines)
+            lines += guess_line(code, error.message)
+    raise ValueError(lines + guess_end())
 
 
 def read_number(

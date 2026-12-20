@@ -7,8 +7,8 @@ spends nearly all its time remaking the same frame. Here the rows are grouped by
 time, each group's frame is made once with `frame_at`, and the rows run in parallel through the
 one-position transform with their group's frame, so each row gets the bits it would get alone.
 
-No program can import this file until `Time` and `SkyCoord` hold arrays; its tests put it in
-their package.
+`coordinates_dated_rows` uses its grouping and steps for the public frames of many times; a
+program cannot import it, and its tests put it in their package.
 """
 
 from astrobaryon.time import Time
