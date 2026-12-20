@@ -126,7 +126,8 @@ pub const BUILTINS: [&str; 66] = [
 /// `astropy.units` and `astropy.constants` are. `astrobaryon.stats` is roadmap 4.2.9.1's sigma
 /// clipping and robust statistics and `astrobaryon.convolution` its convolution with kernels,
 /// named as `astropy.stats` and `astropy.convolution` are, and `astrobaryon.modeling.models`
-/// roadmap 4.2.7.1's two-dimensional models, named as `astropy.modeling.models` is.
+/// and `astrobaryon.modeling.fitting` roadmap 4.2.7.1's models and the fitters that fit them to
+/// data, named as `astropy.modeling.models` and `astropy.modeling.fitting` are.
 /// `AstroBaryon`'s modules keep `AstroPy`'s paths under the `astrobaryon` package (decision 0039;
 /// the chief designer, 2026-12-09), so `astropy.utils.iers` becomes `astrobaryon.utils.iers`.
 /// Their files are `<std>/astrobaryon.utils.iers.byn` and `<std>/astrobaryon.coordinates.byn`,
@@ -137,7 +138,7 @@ pub const BUILTINS: [&str; 66] = [
 /// and aperture photometry, `photutils.background` roadmap 4.7.3's background estimation,
 /// `photutils.detection` roadmap 4.7.8's peak and star finders, `photutils.centroids` roadmap
 /// 4.7.7's centroids, and `photutils.segmentation` roadmap 4.7.9's source segmentation.
-pub const STANDARD_MODULES: [&str; 43] = [
+pub const STANDARD_MODULES: [&str; 44] = [
     "math",
     "random",
     "sys",
@@ -175,6 +176,7 @@ pub const STANDARD_MODULES: [&str; 43] = [
     "astrobaryon.stats",
     "astrobaryon.convolution",
     "astrobaryon.modeling.models",
+    "astrobaryon.modeling.fitting",
     "photutils.datasets",
     "photutils.aperture",
     "photutils.background",
