@@ -121,3 +121,20 @@ fn other_time_formats_match_astropy() {
     let program = include_str!("../fixtures/astrobaryon_time/formats.byn");
     passes_with("astrobaryon-time-formats", program, &[]).unwrap();
 }
+
+/// `Time[Array[f64, 1]]`, the public array form, gives each time the bits a one-time `Time`
+/// gives, in every scale and format, and raises `AstroPy`'s messages for what it refuses.
+#[test]
+fn many_times_match_single_times_to_the_bit() {
+    let program = include_str!("../fixtures/astrobaryon_time/many.byn");
+    passes_with("astrobaryon-time-public-many", program, &[]).unwrap();
+}
+
+/// The formats of roadmap 4.2.2.3 on `Time[Array[f64, 1]]`: every number and text format read
+/// and written for many times gives each the bits one time gets, guessing over the whole
+/// array as `AstroPy` guesses.
+#[test]
+fn many_times_in_every_format_match_single_times() {
+    let program = include_str!("../fixtures/astrobaryon_time/many_formats.byn");
+    passes_with("astrobaryon-time-many-formats", program, &[]).unwrap();
+}

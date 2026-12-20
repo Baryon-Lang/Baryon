@@ -19,6 +19,15 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `LevMarLSQFitter` gives AstroPy 8.0.3's fits to the last bit, `param_cov` included, and
   `TRFLSQFitter` agrees to 1e-10 ([Fitting](docs/reference/astrobaryon-fitting.md), roadmap
   4.2.7.1; `tied` parameters are roadmap 4.2.7.2).
+- Added: `q.to(unit, equivalencies=e)` and `q.to_value(unit, equivalencies=e)` convert between
+  units of different kinds through AstroPy's equivalencies, which `astrobaryon.units` names:
+  `u.spectral()`, `u.doppler_radio(rest)`, `u.parallax()`, `u.spectral_density(wav)`,
+  `u.brightness_temperature(frequency)` and the rest, joined with `+`. Any target unit
+  compiles; the first pair that joins the units converts the value with AstroPy's arithmetic,
+  and units no pair joins raise `u.UnitConversionError` with AstroPy's message. Single values
+  and arrays match AstroPy 8.0.3 to the last bit
+  ([Equivalencies](docs/reference/astrobaryon-units.md#equivalencies), decision 0094, roadmap
+  4.2.3.4).
 - `@default_types(f64)` on a generic class names the type argument each type parameter takes
   where nothing else says, so a bare `SkyCoord` in an annotation is `SkyCoord[f64]` and
   `SkyCoord.from_name("M31")` needs no type argument, as the chief designer chose (card 182)
@@ -27,8 +36,18 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - `SkyCoord`, `Angle`, `Longitude` and `Latitude` hold arrays as well as one value:
   `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)` holds one position per element, transforms into
   every frame one position does, in parallel, and gives each element the bits one position
-  gets; AstroPy's messages for out-of-range latitudes and arrays of different lengths. One
-  `obstime` for all
+  gets; AstroPy's messages for out-of-range latitudes and arrays of different lengths
+  ([Many positions on the sky](docs/reference/sky-coordinate-arrays.md),
+  roadmap 4.2.16).
+- Added: a `Time` holds many times, `Time(["2025-01-01 00:00:00", ...])` or
+  `Time(array, format="unix")`, in every format one time reads: every format and scale, and
+  `to_scale`, give arrays, each element with one time's bits, texts with no format named are
+  guessed over the whole array as AstroPy guesses, and `t.at(i)` gives one time
+  ([Times](docs/reference/astrobaryon-time.md#many-times-at-once), roadmaps 4.2.2.2 and
+  4.2.2.3).
+- Added: `GCRS`, `CIRS`, `ITRS` and `AltAz` take a `Time` of many times, one per position of a
+  `SkyCoord` array: `stars.transform_to(AltAz(obstime=times, location=site, table=table))`
+  gives each position the bits a frame at its own time gives it
   ([Many positions on the sky](docs/reference/sky-coordinate-arrays.md),
   roadmap 4.2.16).
 - `astrobaryon.time`'s `Time` reads and writes AstroPy's other formats: `unix`, `unix_tai`,
@@ -47,6 +66,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   a mask, sigma clipping, `ddof`, a local background and Photutils' quality flags, matching
   Photutils 3.1.1 to the last bit
   ([Photutils' aperture statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.5).
+- A `Callable` parameter may default to a named module-level function, `func: Centroid =
+  com`; a call that leaves the argument out passes that function, called directly (decision 0026
+  amendment of 2026-12-20, roadmap 1.7.36).
 - Added: `astrobaryon.modeling.models`, AstroPy's `Gaussian1D`, `Gaussian2D`, `Moffat2D` and
   `Const2D` with named parameters that a fitter can hold `fixed` or keep within bounds, called
   on a point, a line of points or a grid, with `evaluate` and the analytic `fit_deriv`, matching

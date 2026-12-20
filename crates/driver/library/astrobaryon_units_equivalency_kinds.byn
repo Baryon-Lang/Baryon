@@ -349,7 +349,7 @@ def _brightness(frequency: f64) -> tuple[f64, f64]:
     return (9.999999999999999e43 * q, 1.0000000000000001e-44 * (1.0 / q))
 
 
-def brightness_temperature(frequency: Quantity[u.GHz]) -> Equivalencies:
+def brightness_temperature_one(frequency: Quantity[u.GHz]) -> Equivalencies:
     """AstroPy's `u.brightness_temperature(frequency)`: a surface brightness in Jy / sr and the
     Rayleigh-Jeans brightness temperature in kelvins, at `frequency`."""
     factor_jy, factor_k = _brightness(frequency.value)

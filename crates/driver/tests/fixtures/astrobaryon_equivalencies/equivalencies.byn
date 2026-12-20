@@ -6,7 +6,7 @@ do not edit it by hand. Prints `done`, or each conversion that differs and how m
 from astrobaryon import units as u
 from astrobaryon_units_equivalencies import Equivalencies, UnitConversionError, converted
 from astrobaryon_units_equivalency_kinds import (
-    brightness_temperature, brightness_temperature_beam, dimensionless_angles,
+    brightness_temperature_beam, brightness_temperature_one, dimensionless_angles,
     doppler_optical_aa, doppler_optical_ev, doppler_optical_hz, doppler_radio_aa,
     doppler_radio_ev, doppler_radio_hz, doppler_relativistic_aa, doppler_relativistic_ev,
     doppler_relativistic_hz, mass_energy, parallax, spectral, spectral_density_aa,
@@ -251,7 +251,7 @@ def equivalencies() -> list[Equivalencies]:
     made.append(doppler_relativistic_ev(13.6 * u.eV))
     made.append(spectral_density_aa(5500.0 * u.AA))
     made.append(spectral_density_hz(1400000000.0 * u.Hz))
-    made.append(brightness_temperature(1.4 * u.GHz))
+    made.append(brightness_temperature_one(1.4 * u.GHz))
     made.append(brightness_temperature_beam(1.4 * u.GHz, 2.5e-08 * u.sr))
     made.append(spectral() + parallax())
     return made

@@ -407,7 +407,9 @@ impl<'db> Function<'_, '_, 'db> {
                 ];
                 ("baryon_rt_fits_cards", parameters)
             }
-            (ArrayFile::FitsData, [path, Argument::Owned(ext)]) => {
+            // The decoded pixels of a tile-compressed image are not read yet: lowering passes an
+            // empty array until the standard library decodes such images (roadmap 4.2.5.3).
+            (ArrayFile::FitsData, [path, Argument::Owned(ext), Argument::Borrow(_)]) => {
                 let (bytes, length) = self.text_argument(path)?;
                 let (ext, _) = self.value(ext)?;
                 let (out, ty) = self.place(destination)?;
@@ -429,6 +431,9 @@ impl<'db> Function<'_, '_, 'db> {
                     path,
                     Argument::Borrow(array),
                     Argument::Owned(overwrite),
+                    // The `checksum` flag, always false until `CHECKSUM` cards are written
+                    // (roadmap 4.2.5.5).
+                    Argument::Owned(_),
                     cards @ ..,
                 ],
             ) => {
