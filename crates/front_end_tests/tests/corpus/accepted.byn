@@ -86,3 +86,8 @@ def solve[S: VectorSpace](state: S, *, tolerance: f64 = 1e-9) -> Raises[S, Conve
 @test
 def test_solve():
     solve(1.0, tolerance=1e-6)
+
+
+@default_types(f64)
+class OneOrMany[V](Struct, Copy):
+    value: V

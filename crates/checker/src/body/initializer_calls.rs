@@ -5,7 +5,8 @@
 //! as `Grid(xs)`, the class's type arguments are found from the arguments, as a call of the
 //! constructor `Pair(x, x)` finds them; written as `Grid[f64](xs)`, they are substituted into
 //! `__init__`'s parameters first, so `Grid[f64]([])` makes the `[]` a `list[f64]`. A class type
-//! parameter no argument fixes is an error that asks for it to be written:
+//! parameter no argument fixes takes the class's `@default_types` (decision 0091), or is an
+//! error that asks for it to be written:
 //!
 //! ```text
 //! error: `Grid` does not say what `T` is from its arguments
@@ -92,6 +93,25 @@ impl<'db> Body<'db> {
             .iter()
             .zip(&found)
             .find(|(_, ty)| relations::is_unknown(self.db, **ty));
+        if unfixed.is_some()
+            && let Some(Kind::Class(written)) = outline(self.db, file).get(name).map(|e| &e.kind)
+            && let Some(defaults) = self.lowerer.default_arguments(file, name, written)
+        {
+            // The class's `@default_types` say what the arguments left open (decision 0091):
+            // the call is checked again as `Class[defaults](...)`.
+            self.lowerer.diagnostics.truncate(before);
+            self.typed.calls.remove(&Key(node));
+            let built = Type::new(
+                self.db,
+                TypeKind::Struct(Nominal {
+                    file,
+                    name,
+                    arguments: defaults,
+                }),
+            );
+            let class = (file, name);
+            return self.written_initialized(node, (callee, built), class, initializer, arguments);
+        }
         match unfixed {
             Some((&parameter, _)) if self.lowerer.diagnostics.len() == before => {
                 let tree = self.db.parse(file).tree();

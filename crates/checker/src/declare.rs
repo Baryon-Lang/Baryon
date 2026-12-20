@@ -30,6 +30,9 @@ impl<'db> Lowerer<'db> {
             self.bounds(entry.statement);
             self.variadic(entry.statement, entry.kind == Kind::Function);
         }
+        if let Kind::Class(class) = &entry.kind {
+            self.check_default_types(entry.statement, class);
+        }
         match &entry.kind {
             Kind::Function => Declaration::Function(self.signature(entry)),
             Kind::Class(class) if class.base == Base::Enum => self.enumeration(entry.statement),

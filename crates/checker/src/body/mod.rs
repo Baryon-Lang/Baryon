@@ -79,6 +79,7 @@ mod frame_schema;
 mod frame_sort;
 mod frame_stack;
 mod frames;
+mod function_instances;
 mod function_notes;
 mod generics;
 mod h5by;

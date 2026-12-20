@@ -110,3 +110,14 @@ fn time_and_time_delta_match_astropy() {
     let program = include_str!("../fixtures/astrobaryon_time/public.byn");
     passes_with("astrobaryon-time-public", program, &[]).unwrap();
 }
+
+/// `astrobaryon.time`'s other formats (roadmap 4.2.2.3), as a program imports them: times in
+/// every scale read back as Unix time, `unix_tai`, GPS time, `cxcsec`, decimal, Julian and
+/// Besselian years and their text, day-of-year, FITS and `datetime` text; times built from a
+/// number or text in each of those formats, named or guessed, with and without a scale; and the
+/// errors `AstroPy` 8.0.3 raises, with its messages.
+#[test]
+fn other_time_formats_match_astropy() {
+    let program = include_str!("../fixtures/astrobaryon_time/formats.byn");
+    passes_with("astrobaryon-time-formats", program, &[]).unwrap();
+}
