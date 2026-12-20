@@ -10,6 +10,13 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.1. They become the notes of the next release.
 
+### Tests and tools
+
+- Release notes name each fix once, from 0.4.2 on: an entry under Fixed ends with the bug issues
+  it closes and who found them, and `cargo xtask bug-notes` prints "Bugs fixed" as counts by kind
+  and by finder; `--list` prints the full list by kind with labels, the form up to 0.4.1
+  (roadmap 0.11.8).
+
 ### Fixed
 
 - Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, on a NaN objective, a NaN

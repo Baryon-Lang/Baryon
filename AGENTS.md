@@ -52,7 +52,7 @@ undocumented code is unfinished code.
 | --- | --- |
 | Every check CI runs | `cargo xtask ci` |
 | Part K of N of every check, as each Linux CI machine runs it (part 1 runs every check with its share of the tests) | `cargo xtask ci --shard K/N` |
-| The "Bugs fixed" part of a release's notes, from closed bug issues saved as JSON pages (see [the release checklist](docs/releasing.md)) | `cargo xtask bug-notes <version> <after> <page.json>...` |
+| The "Bugs fixed" counts of a release's notes, or with `--list` every fix by kind with its labels, from closed bug issues saved as JSON pages (see [the release checklist](docs/releasing.md)) | `cargo xtask bug-notes [--list] <version> <after> <page.json>...` |
 | Crate dependency rules only | `cargo xtask check-architecture` |
 | External dependency licenses, advisories, duplicates and sources only | `cargo xtask check-dependencies` |
 | Documentation links only | `cargo xtask check-links` |
