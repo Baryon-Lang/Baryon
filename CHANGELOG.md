@@ -133,6 +133,36 @@ Changes merged since 0.4.1. They become the notes of the next release.
   one call, a kernel to smooth with first, and the labels measured and edited, matching
   Photutils 3.1.1 to the last bit
   ([Photutils' segmentation](docs/reference/photutils-segmentation.md), roadmap 4.7.9).
+- Added: `SourceCatalog` in `photutils.segmentation`, Photutils' catalog of the sources of a
+  segmentation image: centroids, windowed and quadratic centroids, moments, the shape of the
+  light, fluxes and their errors, Kron radii and fluxes, the local background, circular
+  photometry, flux radii, Photutils' quality flags and `decode_segmentation_flags`, and a table
+  of the default columns, matching Photutils 3.1.1 to the last bit
+  ([Photutils' source catalog](docs/reference/photutils-catalog.md), roadmap 4.7.10).
+- Added: Photutils' `ImageDepth` and `make_random_cmap` in `photutils.utils`: an image's
+  limiting flux and magnitude from random apertures on its blank sky, and a table of random
+  colours for labels, matching Photutils 3.1.1 to the last bit from the same random draws, which
+  come from Baryon's `Philox` generator rather than NumPy's PCG64
+  ([Photutils' morphology and utilities](docs/reference/photutils-utils.md), roadmap 4.7.14).
+- Added: `photutils.psf_matching`, Photutils' `make_kernel`, `make_wiener_kernel`,
+  `create_matching_kernel`, `resize_psf` and the split cosine bell, Hann, Tukey, cosine bell and
+  top-hat windows: the kernel that gives an image another image's point spread function,
+  tapered by a window, and a PSF resampled to another pixel scale, matching Photutils 3.1.1 to
+  the last bit, the kernels to about 1e-12
+  ([Photutils' PSF matching](docs/reference/photutils-psf-matching.md), roadmap 4.7.14).
+- Added: `photutils.profiles`, Photutils' `RadialProfile`, `CurveOfGrowth`,
+  `EllipticalCurveOfGrowth` and `EnsquaredCurveOfGrowth`: the mean value in annuli about a
+  source and the flux inside circles, ellipses and squares of growing size, normalized, read at
+  a size or turned into the size enclosing a flux, matching Photutils 3.1.1 to the last bit, the
+  sizes from an enclosed flux to 1e-12
+  ([Photutils' radial profiles and curves of growth](docs/reference/photutils-profiles.md),
+  roadmap 4.7.14).
+- Added: `photutils.morphology` and `photutils.utils`, Photutils' `gini`, `data_properties`,
+  `calc_total_error`, `circular_footprint`, `CutoutImage` and `ShepardIDWInterpolator`: how
+  unevenly a source's light is spread, an image measured as one source, each pixel's total
+  error, a round footprint, a cutout of an image in any mode, and weighted inverse-distance
+  interpolation, matching Photutils 3.1.1 to the last bit
+  ([Photutils' morphology and utilities](docs/reference/photutils-utils.md), roadmap 4.7.14).
 - Added: `AperturePhotometry`'s `segmentation_image=`, `labels=` and `mask_method=`, which keep
   neighbouring sources' light out of an aperture by leaving their pixels out, keeping only the
   source's or the sky's, or reading each from its mirror across the centre, with the

@@ -1,0 +1,333 @@
+"""The measurements of Photutils-Baryon's `SourceCatalog` (roadmap 4.7.10) and the first half of
+its properties, as Photutils 3.1.1's: labels, bounding boxes, moments, the centroids of every
+kind and the sky properties. `photutils_catalog_values.byn` holds the rest, and
+`photutils_catalog.byn` the catalog itself, which reads both halves as its own (roadmap 1.7.37,
+card 202).
+
+Internal to the standard library. Photutils is copyright (c) 2011-2026, Photutils Developers,
+under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import sqrt
+from coordinates_sky import SkyCoord
+from ndimage_measure import ObjectSlice
+from photutils_catkron import Kron
+from photutils_catmeasure import Inputs, Measured
+from photutils_catsky import CatalogSky, sky_angles, sky_error_column
+from photutils_catsky import sky_error_pairs, sky_icrs, sky_part
+from photutils_catview import box_edge, centroids, column, roots
+from photutils_catwin import Centred, errors, positions
+from photutils_masks import BoundingBox
+
+
+class CatalogCore(Struct):
+    """What `SourceCatalog` measured, with the properties of each source's label, bounding box,
+    centroids and sky positions. `SourceCatalog` embeds it through `CatalogValues`, so each is
+    read on the catalog itself (roadmap 1.7.37, card 202)."""
+
+    local_bkg_width: int  # the local background annulus's width, pixels; 0 for none
+    aperture_mask_method: str  # how Kron apertures treat other sources' pixels
+    kron_params: Array[f64, 1]  # the Kron scale, minimum radius and, optionally, circular radius
+    inputs: Inputs  # the checked images; read the catalog through its properties
+    measured: Measured  # everything measured; read it through the properties
+    kron_measured: Kron  # the Kron radii and photometry
+    flagged: Array[int, 1]  # each source's flag bits
+    windowed: Centred  # the windowed centroids, on the image
+    quadratic: Centred  # the quadratic centroids, from each bounding box's first pixel
+    shape_counts: Array[int, 1]  # the unmasked pixels the shapes are of, the detection's
+    sky: CatalogSky | None  # the sky properties, given `wcs`
+
+    @property
+    def n_labels(self) -> int:
+        """How many sources the catalog holds."""
+        return self.inputs.labels.shape[0]
+
+    @property
+    def label(self) -> Array[int, 1]:
+        """Each source's label."""
+        return self.inputs.labels.copy()
+
+    @property
+    def labels(self) -> Array[int, 1]:
+        """Each source's label, as `label`."""
+        return self.inputs.labels.copy()
+
+    @property
+    def slices(self) -> list[ObjectSlice]:
+        """Where each source lies: its rows and columns, as `ndimage`'s `ObjectSlice`."""
+        found: list[ObjectSlice] = []
+        for k in range(self.inputs.boxes.shape[0]):
+            found.append(
+                ObjectSlice(
+                    row_start=self.inputs.boxes[k, 0], row_stop=self.inputs.boxes[k, 1],
+                    column_start=self.inputs.boxes[k, 2], column_stop=self.inputs.boxes[k, 3],
+                )
+            )
+        return found
+
+    @property
+    def bbox(self) -> list[BoundingBox]:
+        """Each source's bounding box."""
+        found: list[BoundingBox] = []
+        for k in range(self.inputs.boxes.shape[0]):
+            try:
+                found.append(
+                    BoundingBox(
+                        ixmin=self.inputs.boxes[k, 2], ixmax=self.inputs.boxes[k, 3],
+                        iymin=self.inputs.boxes[k, 0], iymax=self.inputs.boxes[k, 1],
+                    )
+                )
+            except ValueError:
+                pass
+        return found
+
+    @property
+    def bbox_xmin(self) -> Array[int, 1]:
+        """Each bounding box's first column."""
+        return box_edge(self.inputs.boxes, 2, 0)
+
+    @property
+    def bbox_xmax(self) -> Array[int, 1]:
+        """Each bounding box's last column."""
+        return box_edge(self.inputs.boxes, 3, 1)
+
+    @property
+    def bbox_ymin(self) -> Array[int, 1]:
+        """Each bounding box's first row."""
+        return box_edge(self.inputs.boxes, 0, 0)
+
+    @property
+    def bbox_ymax(self) -> Array[int, 1]:
+        """Each bounding box's last row."""
+        return box_edge(self.inputs.boxes, 1, 1)
+
+    @property
+    def moments(self) -> Array[f64, 3]:
+        """Each source's raw image moments to third order, `[p, q]` the sum of
+        `value * y**p * x**q` over its pixels, with `x` and `y` from its box's first pixel."""
+        return self.measured.moments.copy()
+
+    @property
+    def moments_central(self) -> Array[f64, 3]:
+        """Each source's central image moments to third order, about its cutout centroid."""
+        return self.measured.central.copy()
+
+    @property
+    def cutout_centroid(self) -> Array[f64, 2]:
+        """Each source's centroid `(x, y)` from its box's first pixel: the first moments over
+        the zeroth."""
+        return centroids(self.measured.moments, self.inputs.boxes, False)
+
+    @property
+    def centroid(self) -> Array[f64, 2]:
+        """Each source's centroid `(x, y)` on the image."""
+        return centroids(self.measured.moments, self.inputs.boxes, True)
+
+    @property
+    def x_centroid(self) -> Array[f64, 1]:
+        """Each source's centroid's `x`."""
+        return column(centroids(self.measured.moments, self.inputs.boxes, True), 0)
+
+    @property
+    def y_centroid(self) -> Array[f64, 1]:
+        """Each source's centroid's `y`."""
+        return column(centroids(self.measured.moments, self.inputs.boxes, True), 1)
+
+    @property
+    def centroid_err(self) -> Array[f64, 2]:
+        """Each centroid's 1-sigma error `(x, y)`, from the error image's propagation through
+        the first moments, floored at the variance of a uniform pixel; NaN without `error`."""
+        found: Array[f64, 2] = Array.zeros((self.n_labels, 2))
+        for k in range(self.n_labels):
+            found[k, 0] = sqrt(self.measured.centroid_cov[k, 0, 0])
+            found[k, 1] = sqrt(self.measured.centroid_cov[k, 1, 1])
+        return found
+
+    @property
+    def x_centroid_err(self) -> Array[f64, 1]:
+        """Each centroid's 1-sigma error in `x`."""
+        return roots(self.measured.centroid_cov, 0)
+
+    @property
+    def y_centroid_err(self) -> Array[f64, 1]:
+        """Each centroid's 1-sigma error in `y`."""
+        return roots(self.measured.centroid_cov, 1)
+
+    @property
+    def centroid_win(self) -> Array[f64, 2]:
+        """Each source's windowed centroid `(x, y)` on the image, SExtractor's `XWIN_IMAGE`:
+        the centroid weighted by a Gaussian of FWHM the half-light diameter, stepped until it
+        settles. Its isophotal centroid where it wanders or its window has no positive flux."""
+        return positions(self.windowed, self.inputs.boxes, 0)
+
+    @property
+    def x_centroid_win(self) -> Array[f64, 1]:
+        """Each windowed centroid's `x`."""
+        return self.windowed.x.copy()
+
+    @property
+    def y_centroid_win(self) -> Array[f64, 1]:
+        """Each windowed centroid's `y`."""
+        return self.windowed.y.copy()
+
+    @property
+    def cutout_centroid_win(self) -> Array[f64, 2]:
+        """Each windowed centroid `(x, y)` from its bounding box's first pixel."""
+        return positions(self.windowed, self.inputs.boxes, -1)
+
+    @property
+    def centroid_win_err(self) -> Array[f64, 2]:
+        """Each windowed centroid's 1-sigma error `(x, y)`; NaN without `error`."""
+        return errors(self.windowed)
+
+    @property
+    def x_centroid_win_err(self) -> Array[f64, 1]:
+        """Each windowed centroid's 1-sigma error in `x`."""
+        return column(errors(self.windowed), 0)
+
+    @property
+    def y_centroid_win_err(self) -> Array[f64, 1]:
+        """Each windowed centroid's 1-sigma error in `y`."""
+        return column(errors(self.windowed), 1)
+
+    @property
+    def centroid_win_fallback(self) -> Array[bool, 1]:
+        """Whether each source fell back from its windowed centroid, or has no half-light
+        radius to size a window from."""
+        return self.windowed.fallback.copy()
+
+    @property
+    def centroid_quad(self) -> Array[f64, 2]:
+        """Each source's quadratic centroid `(x, y)` on the image: the peak of the quadratic
+        fit to the 3 x 3 pixels about its brightest pixel. Its isophotal centroid where the fit
+        has no maximum inside the bounding box, its brightest pixel where that is on the box's
+        edge."""
+        return positions(self.quadratic, self.inputs.boxes, 1)
+
+    @property
+    def x_centroid_quad(self) -> Array[f64, 1]:
+        """Each quadratic centroid's `x`."""
+        return column(positions(self.quadratic, self.inputs.boxes, 1), 0)
+
+    @property
+    def y_centroid_quad(self) -> Array[f64, 1]:
+        """Each quadratic centroid's `y`."""
+        return column(positions(self.quadratic, self.inputs.boxes, 1), 1)
+
+    @property
+    def cutout_centroid_quad(self) -> Array[f64, 2]:
+        """Each quadratic centroid `(x, y)` from its bounding box's first pixel."""
+        return positions(self.quadratic, self.inputs.boxes, 0)
+
+    @property
+    def centroid_quad_err(self) -> Array[f64, 2]:
+        """Each quadratic centroid's 1-sigma error `(x, y)`, from the error image through the
+        fit; NaN without `error` or for a peak on the box's edge."""
+        return errors(self.quadratic)
+
+    @property
+    def x_centroid_quad_err(self) -> Array[f64, 1]:
+        """Each quadratic centroid's 1-sigma error in `x`."""
+        return column(errors(self.quadratic), 0)
+
+    @property
+    def y_centroid_quad_err(self) -> Array[f64, 1]:
+        """Each quadratic centroid's 1-sigma error in `y`."""
+        return column(errors(self.quadratic), 1)
+
+    @property
+    def centroid_quad_fallback(self) -> Array[bool, 1]:
+        """Whether each source's quadratic fit failed."""
+        return self.quadratic.fallback.copy()
+
+    @property
+    def sky_centroid(self) -> list[SkyCoord] | None:
+        """The centroid's position on the sky, in the frame of `wcs`. `None` without `wcs`."""
+        return sky_part(self.sky, 0)
+
+    @property
+    def sky_centroid_icrs(self) -> list[SkyCoord] | None:
+        """The centroid's position on the sky in ICRS. `None` without `wcs`."""
+        return sky_icrs(self.sky)
+
+    @property
+    def sky_centroid_err(self) -> Array[f64, 2] | None:
+        """The centroid's 1-sigma errors `(east, north)` on the sky, arcseconds: its pixel error
+        covariance carried by the Jacobian of `wcs`; NaN without `error`. `None` without `wcs`."""
+        return sky_error_pairs(self.sky, 0)
+
+    @property
+    def sky_centroid_ra_err(self) -> Array[f64, 1] | None:
+        """The centroid's error along east (the longitude), arcseconds. `None` without `wcs`."""
+        return sky_error_column(self.sky, 0, 0)
+
+    @property
+    def sky_centroid_dec_err(self) -> Array[f64, 1] | None:
+        """The centroid's error along north (the latitude), arcseconds. `None` without `wcs`."""
+        return sky_error_column(self.sky, 0, 1)
+
+    @property
+    def sky_centroid_win(self) -> list[SkyCoord] | None:
+        """The windowed centroid's position on the sky. `None` without `wcs`."""
+        return sky_part(self.sky, 1)
+
+    @property
+    def sky_centroid_win_err(self) -> Array[f64, 2] | None:
+        """The windowed centroid's errors `(east, north)`, arcseconds. `None` without `wcs`."""
+        return sky_error_pairs(self.sky, 1)
+
+    @property
+    def sky_centroid_win_ra_err(self) -> Array[f64, 1] | None:
+        """The windowed centroid's error along east, arcseconds. `None` without `wcs`."""
+        return sky_error_column(self.sky, 1, 0)
+
+    @property
+    def sky_centroid_win_dec_err(self) -> Array[f64, 1] | None:
+        """The windowed centroid's error along north, arcseconds. `None` without `wcs`."""
+        return sky_error_column(self.sky, 1, 1)
+
+    @property
+    def sky_centroid_quad(self) -> list[SkyCoord] | None:
+        """The quadratic centroid's position on the sky. `None` without `wcs`."""
+        return sky_part(self.sky, 2)
+
+    @property
+    def sky_centroid_quad_err(self) -> Array[f64, 2] | None:
+        """The quadratic centroid's errors `(east, north)`, arcseconds. `None` without `wcs`."""
+        return sky_error_pairs(self.sky, 2)
+
+    @property
+    def sky_centroid_quad_ra_err(self) -> Array[f64, 1] | None:
+        """The quadratic centroid's error along east, arcseconds. `None` without `wcs`."""
+        return sky_error_column(self.sky, 2, 0)
+
+    @property
+    def sky_centroid_quad_dec_err(self) -> Array[f64, 1] | None:
+        """The quadratic centroid's error along north, arcseconds. `None` without `wcs`."""
+        return sky_error_column(self.sky, 2, 1)
+
+    @property
+    def sky_bbox_ll(self) -> list[SkyCoord] | None:
+        """The bounding box's lower-left outer corner on the sky. `None` without `wcs`."""
+        return sky_part(self.sky, 3)
+
+    @property
+    def sky_bbox_ul(self) -> list[SkyCoord] | None:
+        """The bounding box's upper-left outer corner on the sky. `None` without `wcs`."""
+        return sky_part(self.sky, 4)
+
+    @property
+    def sky_bbox_lr(self) -> list[SkyCoord] | None:
+        """The bounding box's lower-right outer corner on the sky. `None` without `wcs`."""
+        return sky_part(self.sky, 5)
+
+    @property
+    def sky_bbox_ur(self) -> list[SkyCoord] | None:
+        """The bounding box's upper-right outer corner on the sky. `None` without `wcs`."""
+        return sky_part(self.sky, 6)
+
+    @property
+    def sky_orientation(self) -> Array[f64, 1] | None:
+        """The major axis's position angle on the sky, degrees from north toward east, -90 to
+        90. `None` without `wcs`."""
+        return sky_angles(self.sky)
