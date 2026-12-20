@@ -106,8 +106,6 @@ append	LONGKEYWORD	i	12	-	1	0	0
 append	lower.case	s	dot	-	1	0	0
 append	ESO INS FILTER NAME AND MORE WORDS	s	zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz	c	1	0	0
 append	ESO A LONG STRING	s	the quick brown fox jumps over the lazy dog and keeps on running far away the quick brown fox jumps over the lazy dog and keeps on running far away 	-	1	0	0
-append	KEY=BAD	i	1	-	1	0	0
-append	END	i	1	-	1	0	0
 append	TAB KEY 	i	1	-	1	0	0
 set	eso det dit	f	2.5	-
 set	HIERARCH ESO TEL	b	F	-

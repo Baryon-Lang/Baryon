@@ -36,7 +36,7 @@ fn run(
     Ok((ran, wanted, directory))
 }
 
-/// 139 edits in seven headers, appends, inserts, sets, renames and removals of every type of
+/// 137 edits in seven headers, appends, inserts, sets, renames and removals of every type of
 /// value, with long strings, HIERARCH keywords, commentary and blank cards and the errors
 /// `AstroPy` raises, print what they print in `AstroPy`, to the character.
 #[test]
@@ -55,5 +55,81 @@ fn headers_read_as_astropy_reads_them() -> io::Result<()> {
     let (ran, wanted, _directory) = run("fits-cards", "cards.byn", &["cards.fits"], "cards.txt")?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), wanted);
+    Ok(())
+}
+
+/// The program of `a_value_no_card_can_hold_panics`: each case, named by the first argument,
+/// writes one value, keyword or comment that no FITS card can hold.
+const BAD_VALUES: &str = r#"import sys
+import fits
+
+
+def main() -> Raises[None, ValueError]:
+    which = sys.argv[1].copy()
+    header = fits.Header()
+    if which == "nan":
+        header["BAD"] = float("nan")
+    elif which == "inf":
+        header["BAD"] = (float("-inf"), "minus")
+    elif which == "text":
+        header["BAD"] = "café"
+    elif which == "comment":
+        header["BADC"] = (1, "café")
+    elif which == "keyword":
+        header["KEY=BAD"] = 1
+    elif which == "append":
+        header.append(("KEY=BAD", 1))
+    elif which == "insert":
+        header.insert(0, ("END", 1))
+    elif which == "history":
+        header.add_history("café")
+    print(header.tostring())
+"#;
+
+/// A NaN or infinite float, text or a comment that is not printable ASCII, and a keyword no card
+/// can hold stop the program with `AstroPy`'s message, as `header[key] = value`, `append`,
+/// `insert` or `add_history` writes them: a bug in the program, where `AstroPy` raises
+/// `ValueError` (the chief designer, card 207). The message is the failed `assert`'s source
+/// text, as every panic of an `assert` prints it until idea I.28 prints its value.
+#[test]
+fn a_value_no_card_can_hold_panics() -> io::Result<()> {
+    let directory = package("fits-bad-values", &[("main.byn", BAD_VALUES)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let values = r#"card_printable(text), f"FITS header values must contain standard printable ASCII characters; {text!r} contains characters not representable in ASCII or non-printable characters.""#;
+    let comments = r#"card_printable(comment), f"FITS header comments must contain standard printable ASCII characters; {comment!r} contains characters not representable in ASCII or non-printable characters.""#;
+    let illegal = r#"standard or card_keyword_legal(name), f"Illegal keyword name: {name!r}.""#;
+    let cases = [
+        (
+            "nan",
+            r#"value == value, "Floating point nan values are not allowed in FITS headers.""#,
+        ),
+        (
+            "inf",
+            r#"value != -inf, "Floating point -inf values are not allowed in FITS headers.""#,
+        ),
+        ("text", values),
+        ("comment", comments),
+        ("keyword", illegal),
+        ("append", illegal),
+        (
+            "insert",
+            r#"not standard or name.upper() != "END", "Keyword 'END' not allowed.""#,
+        ),
+        ("history", values),
+    ];
+    for (case, message) in cases {
+        let ran = Command::new(&executable)
+            .arg(case)
+            .current_dir(&directory)
+            .output()?;
+        assert_eq!(ran.status.code(), Some(101), "{case}: {}", stderr(&ran));
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), "", "{case}");
+        let report = stderr(&ran);
+        assert!(
+            report.contains(&format!("panic: assertion failed: {message}")),
+            "{case}: {report}"
+        );
+    }
     Ok(())
 }

@@ -9,19 +9,21 @@ behavior is `AstroPy` 8.0.3's (`header.py`, BSD-3-Clause; `THIRD-PARTY-NOTICES.m
 cannot import this file.
 """
 
+from math import inf
 from os import ErrorKind
 from pathlib import Path
 
 from fits_card_format import (
     card_bool_value,
-    card_check_comment,
     card_float_text,
-    card_float_value,
     card_image,
     card_int_value,
+    card_keyword_legal,
+    card_keyword_made,
+    card_keyword_standard,
     card_lookup,
-    card_new_keyword,
-    card_str_value,
+    card_printable,
+    card_str_text,
 )
 from fits_card_parse import card_blanks, card_commentary, card_padded
 from fits_card_verify import card_checked
@@ -40,9 +42,10 @@ from fits_header_edit import (
 )
 
 
-def entry_str(value: str) -> Raises[tuple[str, str, str], ValueError]:
-    """A string as a new value; text that is not printable ASCII raises `ValueError`."""
-    return ("str", value.copy(), card_str_value(value))
+def entry_str(value: str) -> tuple[str, str, str]:
+    """A string as a new value. Text that is not printable ASCII panics with `AstroPy`'s
+    message, a bug in the calling program, where `AstroPy` raises `ValueError` (card 207)."""
+    return ("str", value.copy(), _sound_text(value))
 
 
 def entry_int(value: int) -> tuple[str, str, str]:
@@ -50,10 +53,13 @@ def entry_int(value: int) -> tuple[str, str, str]:
     return ("int", f"{value}", card_int_value(value))
 
 
-def entry_float(value: float) -> Raises[tuple[str, str, str], ValueError]:
-    """A float as a new value; not a number or an infinity raises `ValueError`."""
-    text = card_float_value(value)
-    return ("float", card_float_text(value), text)
+def entry_float(value: float) -> tuple[str, str, str]:
+    """A float as a new value. Not a number or an infinity panics with `AstroPy`'s message,
+    where `AstroPy` raises `ValueError` (card 207)."""
+    assert value == value, "Floating point nan values are not allowed in FITS headers."
+    assert value != inf, "Floating point inf values are not allowed in FITS headers."
+    assert value != -inf, "Floating point -inf values are not allowed in FITS headers."
+    return ("float", card_float_text(value), f"{card_float_text(value):>20}")
 
 
 def entry_bool(value: bool) -> tuple[str, str, str]:
@@ -73,42 +79,40 @@ def _commentary_text(entry: tuple[str, str, str]) -> str:
     return entry[1].copy()
 
 
-def entry_unchecked_str(value: str) -> tuple[str, str, str]:
-    """A string as a new value, not checked to be printable ASCII, as `header[key] = value`
-    writes one until roadmap 4.2.5.5's header-write errors are settled."""
-    if value == "":
-        return ("str", "", "''")
-    escaped = value.replace("'", "''")
-    quoted = f"'{escaped:<8}'"
-    return ("str", value.copy(), f"{quoted:<20}")
+def _sound_text(text: str) -> str:
+    """`text` as a card holds it; text that is not printable ASCII panics with `AstroPy`'s
+    message (card 207). A panic prints an `assert`'s message as its source text (idea I.28), so
+    each message here is one literal, longer than a line, that reads as `AstroPy`'s."""
+    assert card_printable(text), f"FITS header values must contain standard printable ASCII characters; {text!r} contains characters not representable in ASCII or non-printable characters."
+    return card_str_text(text)
 
 
-def entry_unchecked_float(value: float) -> tuple[str, str, str]:
-    """A float as a new value, not checked to be finite, as `header[key] = value` writes one
-    until roadmap 4.2.5.5's header-write errors are settled: `nan` or `inf` as Python writes
-    them."""
-    return ("float", card_float_text(value), f"{card_float_text(value):>20}")
+def _sound_comment(comment: str):
+    """Panics with `AstroPy`'s message when `comment` is not printable ASCII (card 207)."""
+    assert card_printable(comment), f"FITS header comments must contain standard printable ASCII characters; {comment!r} contains characters not representable in ASCII or non-printable characters."
 
 
-def new_image(
-    keyword: str, entry: tuple[str, str, str], comment: str, checked: bool
-) -> Raises[tuple[str, str], ValueError]:
+def _sound_keyword(keyword: str) -> tuple[str, bool]:
+    """`keyword` as a new card holds it, and whether it needs `HIERARCH`; a keyword no card can
+    hold, `END` or one with `=` in it, panics with `AstroPy`'s message (card 207)."""
+    name = keyword.rstrip()
+    standard = card_keyword_standard(name)
+    assert not standard or name.upper() != "END", "Keyword 'END' not allowed."
+    assert standard or card_keyword_legal(name), f"Illegal keyword name: {name!r}."
+    return card_keyword_made(name)
+
+
+def new_image(keyword: str, entry: tuple[str, str, str], comment: str) -> tuple[str, str]:
     """The image of a new card `keyword` holding `entry` with `comment`, and its keyword, as
-    `AstroPy`'s `Card(keyword, value, comment)` writes it. When `checked`, a bad keyword or
-    comment raises `AstroPy`'s `ValueError`; otherwise a keyword `AstroPy` refuses is written
-    upper case in the first 8 columns, and the comment as it is."""
-    named = (keyword.rstrip().upper(), False)
-    try:
-        named = card_new_keyword(keyword)
-    except ValueError as error:
-        if checked:
-            raise error
-    if checked:
-        card_check_comment(comment)
+    `AstroPy`'s `Card(keyword, value, comment)` writes it. A keyword, comment or commentary
+    text no card can hold panics with `AstroPy`'s message: a program that writes one has a bug,
+    as decision 0065 says of nonsensical arguments, where `AstroPy` raises `ValueError` (the
+    chief designer, card 207)."""
+    named = _sound_keyword(keyword)
+    _sound_comment(comment)
     if card_commentary(named[0]):
         text = _commentary_text(entry)
-        if checked:
-            card_str_value(text)
+        _sound_text(text)
         return (card_image(named[0], False, text, text, True, ""), named[0].copy())
     string = entry[0] == "str"
     return (card_image(named[0], named[1], entry[2], entry[1], string, comment), named[0].copy())
@@ -120,10 +124,11 @@ def op_append(
     entry: tuple[str, str, str],
     comment: str,
     flags: tuple[bool, bool, bool],
-) -> Raises[None, ValueError]:
+):
     """`header.append((keyword, value, comment), useblanks, bottom, end)`: `entry` is the
-    value's entry; `flags` the three choices."""
-    made = new_image(keyword, entry, comment, True)
+    value's entry; `flags` the three choices. A card no FITS file can hold panics, as
+    `new_image` says."""
+    made = new_image(keyword, entry, comment)
     edit_append(records, made[0], made[1], flags)
 
 
@@ -134,10 +139,11 @@ def op_insert(
     entry: tuple[str, str, str],
     comment: str,
     flags: tuple[bool, bool],
-) -> Raises[None, ValueError]:
+):
     """`header.insert(at, card, useblanks, after)` before, or with `after` after, the card at the
-    index `at`; at or past the end it is appended at the very end."""
-    made = new_image(keyword, entry, comment, True)
+    index `at`; at or past the end it is appended at the very end. A card no FITS file can hold
+    panics, as `new_image` says."""
+    made = new_image(keyword, entry, comment)
     place = at
     if flags[1]:
         place = len(edit_starts(records)) - 1 if at == -1 else at + 1
@@ -158,35 +164,33 @@ def op_set(
     key: str,
     entry: tuple[str, str, str],
     note: tuple[str, bool],
-    checked: bool,
 ) -> Raises[None, ValueError]:
     """`header[key] = value`, or `header[key] = (value, comment)` when `note` is `(comment,
     True)`, as `AstroPy`'s `_update` sets it: an existing card that is not commentary gets the
     value; a commentary keyword gets a new commentary card, after the last of its kind; any
-    other keyword a new card, appended. When `checked`, a bad keyword or comment raises
-    `ValueError`, as `new_image` says."""
+    other keyword a new card, appended. A bad keyword or comment panics, as `new_image` says;
+    an existing card that cannot be parsed raises `AstroPy`'s `ValueError`."""
     lookup = key.strip().upper()
     if lookup.startswith("HIERARCH "):
         lookup = lookup[9:].copy()
     if card_commentary(lookup):
         text = _commentary_text(entry)
-        if checked:
-            card_str_value(text)
+        _sound_text(text)
         edit_commentary(records, lookup, text)
         return
-    if checked:
-        card_check_comment(note[0])
+    _sound_comment(note[0])
     if edit_set(records, key, entry, note[0], note[1]):
         return
     kept = note[0].copy() if note[1] else ""
-    made = new_image(key, entry, kept, checked)
+    made = new_image(key, entry, kept)
     edit_append(records, made[0], made[1], (True, False, False))
 
 
-def op_commentary(records: InOut[list[str]], keyword: str, text: str) -> Raises[None, ValueError]:
+def op_commentary(records: InOut[list[str]], keyword: str, text: str):
     """`header.add_comment(text)`, `add_history` or `add_blank`: a commentary card after the
-    last of its kind. Text that is not printable ASCII raises `ValueError`."""
-    card_str_value(text)
+    last of its kind. Text that is not printable ASCII panics with `AstroPy`'s message
+    (card 207)."""
+    _sound_text(text)
     edit_commentary(records, keyword, text)
 
 
@@ -248,7 +252,7 @@ def op_rename(
     kind = "str" if value[1] else "int"
     plain = parts.value.rstrip() if parts.kind == "str" else parts.value.copy()
     edit_remove_card(records, card)
-    made = new_image(new, (kind, plain, value[0].copy()), parts.comment, True)
+    made = new_image(new, (kind, plain, value[0].copy()), parts.comment)
     edit_insert(records, card, made[0], True)
 
 

@@ -51,8 +51,8 @@ header does not grow into another 2,880-byte block, as in AstroPy.
 - **Keywords.** A keyword of at most 8 characters, each a letter, digit, `_` or `-`, is a
   standard keyword, written upper case. Any other keyword of printable characters, such as
   `ESO DET DIT`, makes a HIERARCH card, `HIERARCH ESO DET DIT = 1.5`; a program may write
-  `HIERARCH ` before it. A keyword with `=` in it, or `END`, raises `ValueError`. A header
-  finds a keyword in any case.
+  `HIERARCH ` before it. A keyword with `=` in it, or `END`, stops the program, as
+  [Errors](#errors) says. A header finds a keyword in any case.
 - **Values** are written right-justified to column 30, a string in quotes at least 8
   characters wide, a float as Python's shortest text for it, so a file matches AstroPy's byte
   for byte.
@@ -78,12 +78,25 @@ case with no spaces, and a value that matched nothing written as a string.
 
 ## Errors
 
+A value, keyword or comment that no FITS card can hold is a bug in the program, so it stops
+the program, where AstroPy raises `ValueError` (the chief designer, card 207; decision 0065
+says the same of nonsensical arguments). It does so wherever a program writes one:
+`header[key] = value`, `append`, `insert`, `add_comment`, `add_history` and `add_blank`.
+
+| Bad input | The panic's message |
+| --- | --- |
+| A float that is not a number, or is infinite | `"Floating point nan values are not allowed in FITS headers."`, or `inf` or `-inf` |
+| Text or a comment that is not printable ASCII | AstroPy's message, `FITS header values must contain standard printable ASCII characters; {text!r} contains ...` |
+| A keyword with `=` in it | AstroPy's message, `Illegal keyword name: {name!r}.` |
+| The keyword `END` | `"Keyword 'END' not allowed."` |
+
+A panic prints the failed `assert` as its source text, so where AstroPy's message names the
+text or the keyword, the panic shows the placeholder, `{text!r}`, with the backtrace's line in
+the program (idea I.28 prints the value). An error that depends on what the header holds is
+raised, as in AstroPy:
+
 | Error | Raised by | Message |
 | --- | --- | --- |
-| `ValueError` | `append`, `insert`, `add_comment` and the like, for a keyword with `=` in it | `Illegal keyword name: 'KEY=BAD'.` |
-| `ValueError` | the same, for `END` | `Keyword 'END' not allowed.` |
-| `ValueError` | the same, for a float that is not a number or is infinite | `Floating point nan values are not allowed in FITS headers.` |
-| `ValueError` | the same, for text or a comment that is not printable ASCII | AstroPy's message, naming the text |
 | `KeyError` | `remove`, `count` and `insert` of a missing keyword | `Keyword 'NOPE' not found.` |
 | `ValueError` | `index` and `rename_keyword` of a missing keyword | `The keyword 'NOPE' is not in the  header.` |
 | `ValueError` | `rename_keyword` to a keyword the header has, without `force` | `Intended keyword A already exists in header.` |
@@ -120,6 +133,3 @@ These wait on decisions or on parts of Baryon that are still to come:
   `update`, `pop`, `popitem`, `setdefault`, `copy`, `clear`, `strip`, `items`, `values`,
   `tofile`, wildcards and slices.
 - Complex values in cards a program writes; they read as no type.
-- Whether a value, keyword or comment a card cannot hold raises `ValueError` from
-  `header[key] = value`, as in AstroPy, or stops the program, is still to be settled; until it
-  is, `header[key] = value` writes such a value as it is, as before.

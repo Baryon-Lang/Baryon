@@ -64,11 +64,13 @@ class Header(Struct):
         useblanks: bool = True,
         bottom: bool = False,
         end: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Appends a card with the keyword `card` and no value, as AstroPy's `append` does: after
         the last card that is not commentary, or not blank with `bottom`, or at the very end with
-        `end`; with `useblanks` a blank card at the end makes room for it. A bad keyword raises
-        `ValueError`."""
+        `end`; with `useblanks` a blank card at the end makes room for it. A keyword, value or
+        comment no card can hold, here and in every `append`, `insert` and `add_comment`,
+        `add_history` or `add_blank`, panics with AstroPy's message, where AstroPy raises
+        `ValueError` (card 207)."""
         op_append(self._cards, card, entry_undefined(), "", (useblanks, bottom, end))
 
     def append(
@@ -77,7 +79,7 @@ class Header(Struct):
         useblanks: bool = True,
         bottom: bool = False,
         end: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Appends the card `(keyword, value)` of a `str`, as `append` of a keyword places it."""
         op_append(self._cards, card[0], entry_str(card[1]), "", (useblanks, bottom, end))
 
@@ -87,7 +89,7 @@ class Header(Struct):
         useblanks: bool = True,
         bottom: bool = False,
         end: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Appends the card `(keyword, value, comment)` of a `str`."""
         op_append(self._cards, card[0], entry_str(card[1]), card[2], (useblanks, bottom, end))
 
@@ -97,7 +99,7 @@ class Header(Struct):
         useblanks: bool = True,
         bottom: bool = False,
         end: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Appends the card `(keyword, value)` of an `int`, as `append` of a keyword places it."""
         op_append(self._cards, card[0], entry_int(card[1]), "", (useblanks, bottom, end))
 
@@ -107,7 +109,7 @@ class Header(Struct):
         useblanks: bool = True,
         bottom: bool = False,
         end: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Appends the card `(keyword, value, comment)` of an `int`."""
         op_append(self._cards, card[0], entry_int(card[1]), card[2], (useblanks, bottom, end))
 
@@ -117,7 +119,7 @@ class Header(Struct):
         useblanks: bool = True,
         bottom: bool = False,
         end: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Appends the card `(keyword, value)` of a `float`, as `append` of a keyword places it."""
         op_append(self._cards, card[0], entry_float(card[1]), "", (useblanks, bottom, end))
 
@@ -127,7 +129,7 @@ class Header(Struct):
         useblanks: bool = True,
         bottom: bool = False,
         end: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Appends the card `(keyword, value, comment)` of a `float`."""
         op_append(self._cards, card[0], entry_float(card[1]), card[2], (useblanks, bottom, end))
 
@@ -137,7 +139,7 @@ class Header(Struct):
         useblanks: bool = True,
         bottom: bool = False,
         end: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Appends the card `(keyword, value)` of a `bool`, as `append` of a keyword places it."""
         op_append(self._cards, card[0], entry_bool(card[1]), "", (useblanks, bottom, end))
 
@@ -147,13 +149,13 @@ class Header(Struct):
         useblanks: bool = True,
         bottom: bool = False,
         end: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Appends the card `(keyword, value, comment)` of a `bool`."""
         op_append(self._cards, card[0], entry_bool(card[1]), card[2], (useblanks, bottom, end))
 
     def insert(
         self: InOut[Self], key: int, card: str, useblanks: bool = True, after: bool = False
-    ) -> Raises[None, ValueError]:
+    ):
         """Inserts a card with the keyword `card` and no value before the card at the index
         `key`, or after it with `after`, as AstroPy's `insert` does; at or past the end it is
         appended at the very end. With `useblanks` a blank card at the end makes room for it."""
@@ -165,7 +167,7 @@ class Header(Struct):
         card: tuple[str, str],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Inserts `(keyword, value)` of a `str` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_str(card[1]), "", (useblanks, after))
 
@@ -175,7 +177,7 @@ class Header(Struct):
         card: tuple[str, str, str],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Inserts `(keyword, value, comment)` of a `str` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_str(card[1]), card[2], (useblanks, after))
 
@@ -185,7 +187,7 @@ class Header(Struct):
         card: tuple[str, int],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Inserts `(keyword, value)` of an `int` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_int(card[1]), "", (useblanks, after))
 
@@ -195,7 +197,7 @@ class Header(Struct):
         card: tuple[str, int, str],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Inserts `(keyword, value, comment)` of an `int` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_int(card[1]), card[2], (useblanks, after))
 
@@ -205,7 +207,7 @@ class Header(Struct):
         card: tuple[str, float],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Inserts `(keyword, value)` of a `float` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_float(card[1]), "", (useblanks, after))
 
@@ -215,7 +217,7 @@ class Header(Struct):
         card: tuple[str, float, str],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Inserts `(keyword, value, comment)` of a `float` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_float(card[1]), card[2], (useblanks, after))
 
@@ -225,7 +227,7 @@ class Header(Struct):
         card: tuple[str, bool],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Inserts `(keyword, value)` of a `bool` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_bool(card[1]), "", (useblanks, after))
 
@@ -235,13 +237,13 @@ class Header(Struct):
         card: tuple[str, bool, str],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, ValueError]:
+    ):
         """Inserts `(keyword, value, comment)` of a `bool` before the card at the index `key`."""
         op_insert(self._cards, key, card[0], entry_bool(card[1]), card[2], (useblanks, after))
 
     def insert(
         self: InOut[Self], key: str, card: str, useblanks: bool = True, after: bool = False
-    ) -> Raises[None, KeyError | ValueError]:
+    ) -> Raises[None, KeyError]:
         """Inserts a card with the keyword `card` and no value before the first card `key`, or
         after it with `after`, as AstroPy's `insert`; a missing `key` raises `KeyError`."""
         at = op_where(self._cards, key)
@@ -253,7 +255,7 @@ class Header(Struct):
         card: tuple[str, str],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, KeyError | ValueError]:
+    ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value)` of a `str` before the first card `key`."""
         at = op_where(self._cards, key)
         op_insert(self._cards, at, card[0], entry_str(card[1]), "", (useblanks, after))
@@ -264,7 +266,7 @@ class Header(Struct):
         card: tuple[str, str, str],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, KeyError | ValueError]:
+    ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value, comment)` of a `str` before the first card `key`."""
         at = op_where(self._cards, key)
         op_insert(self._cards, at, card[0], entry_str(card[1]), card[2], (useblanks, after))
@@ -275,7 +277,7 @@ class Header(Struct):
         card: tuple[str, int],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, KeyError | ValueError]:
+    ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value)` of an `int` before the first card `key`."""
         at = op_where(self._cards, key)
         op_insert(self._cards, at, card[0], entry_int(card[1]), "", (useblanks, after))
@@ -286,7 +288,7 @@ class Header(Struct):
         card: tuple[str, int, str],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, KeyError | ValueError]:
+    ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value, comment)` of an `int` before the first card `key`."""
         at = op_where(self._cards, key)
         op_insert(self._cards, at, card[0], entry_int(card[1]), card[2], (useblanks, after))
@@ -297,7 +299,7 @@ class Header(Struct):
         card: tuple[str, float],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, KeyError | ValueError]:
+    ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value)` of a `float` before the first card `key`."""
         at = op_where(self._cards, key)
         op_insert(self._cards, at, card[0], entry_float(card[1]), "", (useblanks, after))
@@ -308,7 +310,7 @@ class Header(Struct):
         card: tuple[str, float, str],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, KeyError | ValueError]:
+    ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value, comment)` of a `float` before the first card `key`."""
         at = op_where(self._cards, key)
         op_insert(self._cards, at, card[0], entry_float(card[1]), card[2], (useblanks, after))
@@ -319,7 +321,7 @@ class Header(Struct):
         card: tuple[str, bool],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, KeyError | ValueError]:
+    ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value)` of a `bool` before the first card `key`."""
         at = op_where(self._cards, key)
         op_insert(self._cards, at, card[0], entry_bool(card[1]), "", (useblanks, after))
@@ -330,7 +332,7 @@ class Header(Struct):
         card: tuple[str, bool, str],
         useblanks: bool = True,
         after: bool = False,
-    ) -> Raises[None, KeyError | ValueError]:
+    ) -> Raises[None, KeyError]:
         """Inserts `(keyword, value, comment)` of a `bool` before the first card `key`."""
         at = op_where(self._cards, key)
         op_insert(self._cards, at, card[0], entry_bool(card[1]), card[2], (useblanks, after))
@@ -364,16 +366,16 @@ class Header(Struct):
         """The keyword of each card, in order, as AstroPy's `keys` gives them."""
         return edit_keywords(self._cards)
 
-    def add_comment(self: InOut[Self], value: str) -> Raises[None, ValueError]:
+    def add_comment(self: InOut[Self], value: str):
         """Adds a `COMMENT` card after the last one, or at the end, in cards of 72 characters
         when `value` is longer."""
         op_commentary(self._cards, "COMMENT", value)
 
-    def add_history(self: InOut[Self], value: str) -> Raises[None, ValueError]:
+    def add_history(self: InOut[Self], value: str):
         """Adds a `HISTORY` card after the last one, or at the end."""
         op_commentary(self._cards, "HISTORY", value)
 
-    def add_blank(self: InOut[Self], value: str = "") -> Raises[None, ValueError]:
+    def add_blank(self: InOut[Self], value: str = ""):
         """Adds a card with a blank keyword after the last one, or at the end."""
         op_commentary(self._cards, "", value)
 

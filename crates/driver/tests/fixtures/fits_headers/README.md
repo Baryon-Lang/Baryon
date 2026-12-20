@@ -6,7 +6,7 @@ them again with AstroPy: `python3 record.py` in this directory.
 
 | File | Holds |
 | --- | --- |
-| `ops.txt` | 139 header edits in seven headers, one a line, tab-separated: appends, inserts, sets, renames and removals of each type of value, commentary and blank cards, long strings, HIERARCH keywords, counts, indexes, reads and the header's text |
+| `ops.txt` | 137 header edits in seven headers, one a line, tab-separated: appends, inserts, sets, renames and removals of each type of value, commentary and blank cards, long strings, HIERARCH keywords, counts, indexes, reads and the header's text |
 | `edits.txt` | What AstroPy prints for them, its errors' messages included |
 | `edits.byn` | The program that does the same edits on a `fits.Header` and prints the same |
 | `cards.fits` | Two headers of every kind of card: numbers written every way AstroPy reads, strings, logical values, no value, unparsable text, a lower-case keyword, `=` out of place, commentary, HIERARCH and long strings on `CONTINUE` cards |
