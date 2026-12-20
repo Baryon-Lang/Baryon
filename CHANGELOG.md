@@ -28,6 +28,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   a mask, sigma clipping, `ddof`, a local background and Photutils' quality flags, matching
   Photutils 3.1.1 to the last bit
   ([Photutils' aperture statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.5).
+- A `Callable` parameter may default to a named module-level function, `func: Centroid =
+  com`; a call that leaves the argument out passes that function, called directly (decision 0026
+  amendment of 2026-12-20, roadmap 1.7.36).
 - The standard library may pass a generic function as a value with its type arguments
   written, `residuals[M]`, where a `Callable` is expected: one instance per set of type
   arguments, called directly, so a model fitter can take a model a program writes. A program's

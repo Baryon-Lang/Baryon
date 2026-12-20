@@ -40,6 +40,7 @@ mod bsplines;
 mod built_in_argument_order;
 mod builtins;
 mod bz2;
+mod callable_defaults;
 mod callable_modes;
 mod calls_side_by_side;
 mod catalogs;
