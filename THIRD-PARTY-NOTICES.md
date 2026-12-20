@@ -661,7 +661,6 @@ by Photutils itself.
 | [`crates/driver/library/photutils_shapes.byn`](crates/driver/library/photutils_shapes.byn) | The circular and elliptical apertures and annuli |
 | [`crates/driver/library/photutils_starfinder.byn`](crates/driver/library/photutils_starfinder.byn) | `StarFinder`, its kernel's preparation and its catalog's filters, from `detection/starfinder.py` |
 | [`crates/driver/library/photutils_starkernel.byn`](crates/driver/library/photutils_starkernel.byn) | `_StarFinderKernel`, the cutouts and `StarFinderBase._find_stars`, from `detection/core.py` and `utils/cutouts.py` |
-| [`crates/driver/library/photutils_symmetry.byn`](crates/driver/library/photutils_symmetry.byn) | `centroid_symmetry`, `_asymmetry`, `_negative_mean` and `_is_lower_inside`, from `centroids/core.py` |
 | [`crates/driver/library/photutils_watershed.byn`](crates/driver/library/photutils_watershed.byn) | The heap, `_watershed_core` and `_contrast_core`, from `segmentation/_deblend_watershed.pyx` |
 | [`crates/driver/tests/fixtures/background/`](crates/driver/tests/fixtures/background/) | `Background2D`'s values recorded from Photutils, and the program that checks against them |
 | [`crates/driver/tests/fixtures/centroids/`](crates/driver/tests/fixtures/centroids/) | The centroids recorded from Photutils, and the programs that check against them and its messages |

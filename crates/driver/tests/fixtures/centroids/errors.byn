@@ -5,10 +5,10 @@ calls."""
 from math import exp, nan
 
 from photutils.centroids import CentroidQuadratic, centroid_com, centroid_quadratic
-from photutils.centroids import centroid_sources, centroid_symmetry
+from photutils.centroids import centroid_sources
 
 
-def main() -> Raises[None, ValueError | RuntimeError]:
+def main() -> Raises[None, ValueError]:
     image: Array[f64, 2] = Array.zeros((9, 11))
     for i in range(9):
         for j in range(11):
@@ -81,21 +81,3 @@ def main() -> Raises[None, ValueError | RuntimeError]:
         image, Array([6.0, 1.0]), Array([4.0, 8.0]), box_size=5, centroid_func=centroid_com,
     )
     print(x, y)
-    try:
-        centroid_symmetry(image[:3, :].copy())
-    except ValueError as error:
-        print(error.message)
-    try:
-        centroid_symmetry(image, radius=0.5)
-    except ValueError as error:
-        print(error.message)
-    try:
-        centroid_symmetry(image, radius=4.0)
-    except ValueError as error:
-        print(error.message)
-    try:
-        centroid_symmetry(image, mask=small)
-    except ValueError as error:
-        print(error.message)
-    print(centroid_symmetry(Array.zeros((6, 6)) + 1.0))
-    print(centroid_symmetry(image, radius=2.0))

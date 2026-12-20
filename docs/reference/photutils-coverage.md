@@ -101,7 +101,7 @@ Baryon and in what order the rows are built.
 | `centroid_com` | Mapped | [`centroid_com`](photutils-centroids.md#the-centroids); images only |
 | `centroid_quadratic` | Mapped | [`centroid_quadratic`](photutils-centroids.md#the-centroids); one side for both axes, within 1e-13 pixels |
 | `centroid_sources` | Mapped | [`centroid_sources`](photutils-centroids.md#the-centroids); `centroid_func` must be given, a function of the image and the mask |
-| `centroid_symmetry` | Mapped | [`centroid_symmetry`](photutils-centroids.md#the-centroids) |
+| `centroid_symmetry` | Not yet built | 4.7.7 |
 
 ## `photutils.converters`
 
