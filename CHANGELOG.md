@@ -352,6 +352,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `Array[f64, 1].zeros(n)` and `Array[f64].zeros((n,))`, the element type written on
   the class, build the array `Array.zeros(n, dtype=f64)` builds; they passed the checker and
   then failed to build (roadmap 1.9.486; #1668; found by Claude).
+- Fixed: `Background2D` with a huge odd `filter_size` gives Photutils' result instead of
+  panicking out of memory: the median filter's footprint is cut to the mesh, past whose edges
+  every box is left out anyway (roadmap 1.9.1077; #1480; found by Neon).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
