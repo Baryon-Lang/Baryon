@@ -10,6 +10,14 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.1. They become the notes of the next release.
 
+### Added
+
+- The standard library may pass a generic function as a value with its type arguments
+  written, `residuals[M]`, where a `Callable` is expected: one instance per set of type
+  arguments, called directly, so a model fitter can take a model a program writes. A program's
+  own file gets an error for the form
+  ([decision 0092](docs/decisions/0092-generic-functions-as-values.md), roadmap 1.7.38).
+
 ### Fixed
 
 - Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, on a NaN objective, a NaN
