@@ -1,0 +1,239 @@
+"""AstroBaryon's two-dimensional box and plane (roadmap 4.2.7.3): `Box2D` and `Planar2D` of
+`AstroPy` 8.0's `astropy.modeling.models`, with `AstroPy`'s comparisons and arithmetic, so every
+value is `AstroPy`'s to the bit. `Box2D` has no derivatives, as in `AstroPy`: a fitter estimates
+them by differences.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_fittable import Fittable2DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+
+
+class Box2D(Struct, Fittable2DModel):
+    """A rectangle, `amplitude` where `x` is within `x_width / 2` of `x_0` and `y` within
+    `y_width / 2` of `y_0`, the edges included, and 0 elsewhere, as `AstroPy`'s `Box2D`: a
+    detector's pixel or a square aperture.
+
+    ```
+    from astrobaryon.modeling.models import Box2D
+
+    pixel = Box2D(amplitude=2.0, x_0=1.0, y_0=0.0, x_width=1.0, y_width=0.5)
+    print(pixel(1.2, 0.1), pixel(2.0, 0.0))
+    ```
+    """
+
+    amplitude: Parameter  # the value inside
+    x_0: Parameter  # the middle's x
+    y_0: Parameter  # the middle's y
+    x_width: Parameter  # the width in x
+    y_width: Parameter  # the width in y
+
+    def __init__(
+        self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, x_width: f64 = 1.0,
+        y_width: f64 = 1.0,
+    ):
+        """A box with `AstroPy`'s defaults: height 1, a unit square about the origin."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.x_width = Parameter("x_width", x_width)
+        self.y_width = Parameter("y_width", y_width)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_0", "y_0", "x_width", "y_width"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([
+            self.amplitude.value, self.x_0.value, self.y_0.value, self.x_width.value,
+            self.y_width.value,
+        ])
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The box at `(x, y)`."""
+        return _box2d(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.x_width.value,
+            self.y_width.value,
+        )
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The box at each point `(x[k], y[k])`."""
+        return self.evaluate(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.x_width.value,
+            self.y_width.value,
+        )
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The box at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _box2d(
+                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
+                    self.x_width.value, self.y_width.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, x_width: f64,
+        y_width: f64,
+    ) -> Array[f64, 1]:
+        """The box of the parameters given, not the model's, at each point, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _box2d(x[k], y[k], amplitude, x_0, y_0, x_width, y_width)
+        return out
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [
+            copied(self.amplitude), copied(self.x_0), copied(self.y_0), copied(self.x_width),
+            copied(self.y_width),
+        ]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Box2D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Box2D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.x_width = holding(self.x_width, values[3])
+        model.y_width = holding(self.y_width, values[4])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3], values[4])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """None: as in `AstroPy`, this model has no `fit_deriv`, so a fitter estimates its
+        derivatives by differences."""
+        return None
+
+
+class Planar2D(Struct, Fittable2DModel):
+    """A plane, `slope_x * x + slope_y * y + intercept`, as `AstroPy`'s `Planar2D`: a sloping
+    background under an image.
+
+    ```
+    from astrobaryon.modeling.models import Planar2D
+
+    sky = Planar2D(slope_x=0.5, slope_y=-0.25, intercept=10.0)
+    print(sky(2.0, 4.0))
+    ```
+    """
+
+    slope_x: Parameter  # the slope along x
+    slope_y: Parameter  # the slope along y
+    intercept: Parameter  # the value at the origin
+
+    def __init__(self, slope_x: f64 = 1.0, slope_y: f64 = 1.0, intercept: f64 = 0.0):
+        """A plane with `AstroPy`'s defaults: slopes 1, through the origin."""
+        self.slope_x = Parameter("slope_x", slope_x)
+        self.slope_y = Parameter("slope_y", slope_y)
+        self.intercept = Parameter("intercept", intercept)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["slope_x", "slope_y", "intercept"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.slope_x.value, self.slope_y.value, self.intercept.value])
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The plane at `(x, y)`."""
+        return _planar2d(x, y, self.slope_x.value, self.slope_y.value, self.intercept.value)
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The plane at each point `(x[k], y[k])`."""
+        return self.evaluate(x, y, self.slope_x.value, self.slope_y.value, self.intercept.value)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The plane at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _planar2d(
+                    x[i, j], y[i, j], self.slope_x.value, self.slope_y.value, self.intercept.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], slope_x: f64, slope_y: f64, intercept: f64,
+    ) -> Array[f64, 1]:
+        """The plane of the parameters given, not the model's, at each point, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _planar2d(x[k], y[k], slope_x, slope_y, intercept)
+        return out
+
+    def fit_deriv(
+        self, x: Array[f64, 1], y: Array[f64, 1], slope_x: f64, slope_y: f64, intercept: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the plane of the parameters given with respect to
+        each parameter, one row per parameter in the order of `param_names`, one column per
+        point of `x`, as `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((3, x.shape[0]))
+        for k in range(x.shape[0]):
+            out[0, k] = x[k]
+            out[1, k] = y[k]
+            out[2, k] = 1.0
+        return out
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.slope_x), copied(self.slope_y), copied(self.intercept)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Planar2D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Planar2D()
+        model.slope_x = holding(self.slope_x, values[0])
+        model.slope_y = holding(self.slope_y, values[1])
+        model.intercept = holding(self.intercept, values[2])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, y, values[0], values[1], values[2])
+
+
+
+def _box2d(x: f64, y: f64, amplitude: f64, x_0: f64, y_0: f64, x_width: f64, y_width: f64) -> f64:
+    """`amplitude` where both `x` and `y` are within their half widths of the middle, the
+    edges included, else 0, as `AstroPy`'s `np.select`."""
+    inside_x = x >= x_0 - x_width / 2.0 and x <= x_0 + x_width / 2.0
+    if inside_x and y >= y_0 - y_width / 2.0 and y <= y_0 + y_width / 2.0:
+        return amplitude
+    return 0.0
+
+
+def _planar2d(x: f64, y: f64, slope_x: f64, slope_y: f64, intercept: f64) -> f64:
+    """`AstroPy`'s `slope_x * x + slope_y * y + intercept`."""
+    return slope_x * x + slope_y * y + intercept

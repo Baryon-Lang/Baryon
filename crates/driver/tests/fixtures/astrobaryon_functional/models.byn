@@ -2,13 +2,16 @@
 `record.py`). Each model is called on the points as a line, as a one-row grid and at its first
 point alone, and its `evaluate` and `fit_deriv`, through `fit_evaluate` and `fit_derivatives`,
 are called with its parameters; every value must equal AstroPy's to within the bound in
-`tolerance.txt`, relative to the larger of the value and the case's largest value: 0, the last
-bit, where the C library is glibc, as AstroPy's was. A model AstroPy gives no `fit_deriv` must
-give None. Prints `done`, or each value that differs."""
+`tolerance.txt`, relative to the larger of the value and the case's largest value. Its first
+line bounds the models of arithmetic and the C library alone: 0, the last bit, where the C
+library is glibc, as AstroPy's was. Its second bounds `AiryDisk2D` and the Sersic profiles,
+which go through Baryon's own `j1` and `gammaincinv` where AstroPy goes through SciPy's. A
+model AstroPy gives no `fit_deriv` must give None. Prints `done`, or each value that differs."""
 
 from astrobaryon.modeling.models import (
-    Box1D, BrokenPowerLaw1D, Const1D, ExponentialCutoffPowerLaw1D, Fittable1DModel, Linear1D,
-    LogParabola1D, Lorentz1D, Moffat1D, PowerLaw1D, Trapezoid1D,
+    AiryDisk2D, Box1D, Box2D, BrokenPowerLaw1D, Const1D, ExponentialCutoffPowerLaw1D,
+    Fittable1DModel, Fittable2DModel, Linear1D, LogParabola1D, Lorentz1D, Moffat1D, Planar2D,
+    PowerLaw1D, Sersic1D, Sersic2D, Trapezoid1D,
 )
 
 
@@ -16,7 +19,8 @@ class Case(Struct):
     """One recorded case: its number, points, values and derivatives, and the bound."""
 
     number: int  # the case's place in the file, from 0
-    x: Array[f64, 1]  # the points
+    x: Array[f64, 1]  # the points, or their x
+    y: Array[f64, 1]  # the points' y, or empty for a model of `x` alone
     values: Array[f64, 1]  # AstroPy's values there
     derivatives: Array[f64, 1] | None  # AstroPy's `fit_deriv`, rows one after another
     bound: f64  # how far a value may stray, relative to the case's scale
@@ -90,6 +94,13 @@ def _fitted[M: Fittable1DModel](case: Case, model: M, p: Array[f64, 1]) -> int:
     return wrong + _derivatives(case, found, case.derivatives)
 
 
+def _fitted_2d[M: Fittable2DModel](case: Case, model: M, p: Array[f64, 1]) -> int:
+    """How many values `evaluate` and `fit_deriv` of a model of `(x, y)` miss."""
+    wrong = _compare(case, "evaluate", model.fit_evaluate(case.x, case.y, p), case.values)
+    found = model.fit_derivatives(case.x, case.y, p)
+    return wrong + _derivatives(case, found, case.derivatives)
+
+
 def _calls(case: Case, line: Array[f64, 1], grid: Array[f64, 2], first: f64) -> int:
     """How many values the model's calls on a line, a grid and the first point miss."""
     wrong = _compare(case, "line", line, case.values)
@@ -131,6 +142,34 @@ def _checked(case: Case, kind: str, p: Array[f64, 1]) -> int:
     if kind == "LogParabola1D":
         curve = LogParabola1D(p[0], p[1], p[2], p[3])
         return _calls(case, curve(x), curve(g), curve(x[0])) + _fitted(case, curve, p)
+    if kind == "Sersic1D":
+        sersic = Sersic1D(p[0], p[1], p[2])
+        return _calls(case, sersic(x), sersic(g), sersic(x[0])) + _fitted(case, sersic, p)
+    return _checked_2d(case, kind, p)
+
+
+def _checked_2d(case: Case, kind: str, p: Array[f64, 1]) -> int:
+    """How many values one model of `(x, y)` misses."""
+    x = case.x.copy()
+    y = case.y.copy()
+    gx = _grid(x)
+    gy = _grid(y)
+    if kind == "Box2D":
+        box = Box2D(p[0], p[1], p[2], p[3], p[4])
+        calls = _calls(case, box(x, y), box(gx, gy), box(x[0], y[0]))
+        return calls + _fitted_2d(case, box, p)
+    if kind == "Planar2D":
+        plane = Planar2D(p[0], p[1], p[2])
+        calls = _calls(case, plane(x, y), plane(gx, gy), plane(x[0], y[0]))
+        return calls + _fitted_2d(case, plane, p)
+    if kind == "AiryDisk2D":
+        disk = AiryDisk2D(p[0], p[1], p[2], p[3])
+        calls = _calls(case, disk(x, y), disk(gx, gy), disk(x[0], y[0]))
+        return calls + _fitted_2d(case, disk, p)
+    if kind == "Sersic2D":
+        galaxy = Sersic2D(p[0], p[1], p[2], p[3], p[4], p[5], p[6])
+        calls = _calls(case, galaxy(x, y), galaxy(gx, gy), galaxy(x[0], y[0]))
+        return calls + _fitted_2d(case, galaxy, p)
     print(f"case {case.number}: unknown model {kind}")
     return 1
 
@@ -138,20 +177,26 @@ def _checked(case: Case, kind: str, p: Array[f64, 1]) -> int:
 def main() -> Raises[None, OSError | ValueError]:
     """Checks every case in `models.txt`."""
     with open("tolerance.txt") as file:
-        bound = float(file.read().strip())
+        bounds = file.read().strip().split("\n")
     with open("models.txt") as file:
         lines = file.read().strip().split("\n")
     wrong = 0
-    for number in range(len(lines) // 4):
-        head = lines[4 * number].split(" ")
-        values = _floats(lines[4 * number + 2])
+    for number in range(len(lines) // 5):
+        head = lines[5 * number].split(" ")
+        y: Array[f64, 1] = Array.zeros(0)
+        if lines[5 * number + 2] != "-":
+            y = _floats(lines[5 * number + 2])
+        values = _floats(lines[5 * number + 3])
         derivatives: Array[f64, 1] | None = None
-        if lines[4 * number + 3] != "None":
-            derivatives = _floats(lines[4 * number + 3])
+        if lines[5 * number + 4] != "None":
+            derivatives = _floats(lines[5 * number + 4])
         scale = 1e-300
         for k in range(values.shape[0]):
             scale = max(scale, abs(values[k]))
-        case = Case(number, _floats(lines[4 * number + 1]), values, derivatives, bound, scale)
+        special = head[0] == "AiryDisk2D" or head[0] == "Sersic1D" or head[0] == "Sersic2D"
+        bound = float(bounds[1]) if special else float(bounds[0])
+        x = _floats(lines[5 * number + 1])
+        case = Case(number, x, y, values, derivatives, bound, scale)
         wrong += _checked(case, head[0].copy(), _floats(" ".join(head[1:])))
     if wrong == 0:
         print("done")

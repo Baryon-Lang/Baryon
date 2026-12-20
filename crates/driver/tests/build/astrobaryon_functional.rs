@@ -16,11 +16,17 @@ use std::process::Command;
 /// largest value, the bound the chief designer approved for the platform's last-bit
 /// differences in its maths functions (2026-12-13), with the case's largest value as the floor
 /// for values far out in a model's tail. On Linux it is 0, every bit.
+///
+/// The second line bounds `AiryDisk2D` and the Sersic profiles on every platform: they go
+/// through Baryon's `j1` and `gammaincinv` where `AstroPy` goes through SciPy's, both within a
+/// few units in the last place of the truth but not the same, and a Sersic profile multiplies
+/// the error of `b_n` by `b_n (r / r_eff)**(1 / n)`. The recorded cases differ by up to 1.3e-14
+/// of their scale; the bound is 1e-13.
 fn tolerance() -> &'static str {
     if cfg!(target_os = "linux") {
-        "0"
+        "0\n1e-13\n"
     } else {
-        "1e-14"
+        "1e-14\n1e-13\n"
     }
 }
 
@@ -102,11 +108,11 @@ fn functional_models_fit_as_astropy() -> io::Result<()> {
     )
 }
 
-/// The functional models' defaults, parameter names and properties, as `AstroPy`'s; the box
-/// includes both its ends and has no derivatives.
+/// The functional models' defaults, parameter names and properties, as `AstroPy`'s; the boxes
+/// include their edges and have no derivatives.
 const DEFAULTS: &str = r#"from astrobaryon.modeling.models import (
-    Box1D, BrokenPowerLaw1D, Const1D, ExponentialCutoffPowerLaw1D, Linear1D, LogParabola1D,
-    Lorentz1D, Moffat1D, PowerLaw1D, Trapezoid1D,
+    AiryDisk2D, Box1D, Box2D, BrokenPowerLaw1D, Const1D, ExponentialCutoffPowerLaw1D, Linear1D,
+    LogParabola1D, Lorentz1D, Moffat1D, Planar2D, PowerLaw1D, Sersic1D, Sersic2D, Trapezoid1D,
 )
 
 
@@ -121,6 +127,11 @@ def main():
     print(" ".join(LogParabola1D().param_names), LogParabola1D().beta.value)
     box = Box1D(2.0, 1.0, 0.5)
     print(box(0.75), box(1.26), box.fit_derivatives(Array([0.0]), box.parameters) is None)
+    print(" ".join(Box2D().param_names), Box2D()(0.5, -0.5), Box2D()(0.5, 0.51))
+    print(" ".join(Planar2D().param_names), Planar2D()(2.0, 3.0))
+    print(" ".join(AiryDisk2D().param_names), AiryDisk2D()(0.0, 0.0))
+    print(" ".join(Sersic1D().param_names), Sersic1D()(1.0), Sersic1D().n.value)
+    print(" ".join(Sersic2D().param_names), Sersic2D()(0.6, 0.8))
 "#;
 
 /// [`DEFAULTS`] prints `AstroPy`'s names and defaults.
@@ -137,6 +148,11 @@ fn functional_model_defaults_are_astropys() -> io::Result<()> {
          amplitude x_break alpha_1 alpha_2\n\
          amplitude x_0 alpha x_cutoff\n\
          amplitude x_0 alpha beta 0.0\n\
-         2.0 0.0 True\n",
+         2.0 0.0 True\n\
+         amplitude x_0 y_0 x_width y_width 1.0 0.0\n\
+         slope_x slope_y intercept 5.0\n\
+         amplitude x_0 y_0 radius 1.0\n\
+         amplitude r_eff n 1.0 4.0\n\
+         amplitude r_eff n x_0 y_0 ellip theta 1.0\n",
     )
 }
