@@ -89,7 +89,7 @@ error: this decorator is not supported
    |
 48 | @dataclass
    | ^^^^^^^^^^
-   = note: the only class decorator is `@layout("C")`, which keeps a struct's fields in the order written without the padding warning
+   = note: the class decorators are `@layout("C")`, which keeps a struct's fields in the order written without the padding warning, and `@default_types(...)`, which gives a generic class's default type arguments
 
 error: `@layout` takes one argument, `"C"`
   --> definitions.byn:53:1
@@ -105,17 +105,31 @@ error: `@layout` takes one argument, `"C"`
    | ^^^^^^^
    = note: C layout is the only one: fields in the order written, each at the next offset its alignment allows
 
-error: `@layout` applies only to structs
+error: `@default_types` applies only to a generic class
   --> definitions.byn:63:1
    |
-63 | @layout("C")
-   | ^^^^^^^^^^^^
-   = note: enums and error types are never shared with other programs byte for byte, so their layout is the compiler's
+63 | @default_types(f64)
+   | ^^^^^^^^^^^^^^^^^^^
+   = note: it names the type argument each type parameter takes where nothing else says, as `@default_types(f64)` on `class SkyCoord[V]`
 
 error: this decorator is not supported
   --> definitions.byn:68:1
    |
-68 | @layout("C")
+68 | @default_types
+   | ^^^^^^^^^^^^^^
+   = note: the class decorators are `@layout("C")`, which keeps a struct's fields in the order written without the padding warning, and `@default_types(...)`, which gives a generic class's default type arguments
+
+error: `@layout` applies only to structs
+  --> definitions.byn:73:1
+   |
+73 | @layout("C")
+   | ^^^^^^^^^^^^
+   = note: enums and error types are never shared with other programs byte for byte, so their layout is the compiler's
+
+error: this decorator is not supported
+  --> definitions.byn:78:1
+   |
+78 | @layout("C")
    | ^^^^^^^^^^^^
    = note: the only function decorators are `@test` and `@bench`, which mark test and benchmark functions, and `@property` on a struct's method
 

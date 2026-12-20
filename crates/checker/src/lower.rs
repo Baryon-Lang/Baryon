@@ -361,6 +361,12 @@ impl<'db> Lowerer<'db> {
             }
             Kind::Class(class) => {
                 let expected = class.type_parameters.len();
+                if subscript.is_none()
+                    && expected > 0
+                    && let Some(defaults) = self.default_arguments(file, name, class)
+                {
+                    return self.built(file, name, class.base, defaults);
+                }
                 let arguments = subscript.map(|subscript| self.arguments(subscript));
                 let found = arguments.as_ref().map_or(0, Vec::len);
                 if found != expected {
@@ -375,17 +381,7 @@ impl<'db> Lowerer<'db> {
                     .map(|argument| self.lower(argument))
                     .collect();
                 self.written_bounds(node, written, file, &class.type_parameters, &arguments);
-                let nominal = Nominal {
-                    file,
-                    name,
-                    arguments,
-                };
-                let kind = if class.base == Base::Enum {
-                    TypeKind::Enum(nominal)
-                } else {
-                    TypeKind::Struct(nominal)
-                };
-                Type::new(self.db, kind)
+                self.built(file, name, class.base, arguments)
             }
             Kind::Alias => {
                 if subscript.is_some() {
@@ -407,6 +403,21 @@ impl<'db> Lowerer<'db> {
             }
             Kind::Unsupported => self.unknown(),
         }
+    }
+
+    /// The class `name` of `file`, with the base `base`, given `arguments`.
+    fn built(&self, file: File, name: NodeId, base: Base, arguments: Vec<Type<'db>>) -> Type<'db> {
+        let nominal = Nominal {
+            file,
+            name,
+            arguments,
+        };
+        let kind = if base == Base::Enum {
+            TypeKind::Enum(nominal)
+        } else {
+            TypeKind::Struct(nominal)
+        };
+        Type::new(self.db, kind)
     }
 
     /// The type arguments of a subscript: the items of `X[A, B]`, or the one index of `X[A]`.
