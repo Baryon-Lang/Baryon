@@ -1,0 +1,277 @@
+"""Array forms of `astrobaryon.time`'s steps, for a `Time` that holds many times,
+`Time[Array[f64, 1]]` (decision 0084, roadmaps 4.2.2.2, 4.2.2.3 and 4.2.16): reading many
+dates from text or numbers in every format one `Time` reads, writing them back in every format,
+and changing their scale. The compiler reads this file for `<std>/astrobaryon.time.byn`; a
+program cannot import it.
+
+Each date runs the one-time step whole in a `prange` loop, so every element holds exactly the
+bits a one-time `Time` gets, at any thread count. A step that refuses a date is found by a
+reduction to the lowest such index and run again outside the loop, so the error raised is the
+one a serial loop would raise first.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from erfa import ErfaError, fairhead
+from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
+from astrobaryon_time_choices import (
+    guess_end, guess_line, guess_start, guessed_formats, read_number, text_in,
+)
+from astrobaryon_time_counts import to_count, to_decimal_year, to_epoch_text, to_epoch_year
+from astrobaryon_time_formats import to_iso, to_jd, to_mjd
+from astrobaryon_time_rules import (
+    BYEAR, DATETIME, DECIMALYEAR, FITS, ISO, ISOT, JD, JYEAR, MJD, TDB_TT, TT_TDB, YDAY,
+    bad_format, format_code, known_formats, scale_code, scale_name,
+)
+from astrobaryon_time_scales import along, passes_ut1, steps, steps_to_utc
+from astrobaryon_time_texts import fits_fields, to_datetime, to_fits, to_yday
+from astrobaryon_time_ut1 import dut1_for
+
+
+def _fits_scale(values: list[str]) -> str | None:
+    """The scale the first FITS text naming a known scale names, which all the texts are then
+    read in, as AstroPy reads an array of FITS texts; `None` when none names one."""
+    for value in values:
+        try:
+            read = fits_fields(value)
+            if read.scale != "":
+                return scale_name(scale_code(read.scale))
+        except ValueError:
+            continue
+    return None
+
+
+def _all_in(
+    values: list[str], format: int, scale: str | None,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], int], ValueError]:
+    """The two-part dates of `values` read in the format coded `format`, each as `text_in`
+    reads one, and their scale. Raises the `ValueError` of the first text that cannot be
+    read."""
+    named: str | None = scale.copy() if scale is not None else None
+    if format == FITS and scale is None:
+        named = _fits_scale(values)
+    n = len(values)
+    jd1: Array[f64, 1] = Array.zeros(n)
+    jd2: Array[f64, 1] = Array.zeros(n)
+    refused = n
+    for i in prange(n):
+        try:
+            read = text_in(values[i], format, named)
+            jd1[i] = read.jd1
+            jd2[i] = read.jd2
+        except ValueError:
+            refused = min(refused, i)
+    if refused < n:
+        text_in(values[refused], format, named)
+    code = 6
+    if n > 0:
+        first = text_in(values[0], format, named)
+        code = first.scale
+    elif named is not None:
+        code = scale_code(named)
+    return (jd1, jd2, code)
+
+
+def texts_in(
+    values: list[str], format: str | None, scale: str | None,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], int, int], ValueError]:
+    """The two-part dates of `values`, and the scale and format they were read in, as AstroPy
+    reads an array of texts: in the format named or, with none named, the first of AstroPy's
+    guesses that reads every text, each as `text_in` reads one. FITS texts with no scale
+    named take the scale the first that names one names. Raises `ValueError` with AstroPy's
+    message for an unknown scale or format, and for texts no format reads, each format's
+    line naming the first text it refused, and AstroPy's for no texts and no format."""
+    if scale is not None:
+        scale_code(scale)
+    if format is not None:
+        code = format_code(format)
+        if code < 0:
+            raise bad_format(format, known_formats())
+        jd1, jd2, scale_read = _all_in(values, code, scale)
+        return (jd1, jd2, scale_read, code)
+    if len(values) == 0:
+        raise ValueError(
+            "cannot guess format from input values with zero-size array or all elements masked"
+        )
+    lines = guess_start()
+    for code in guessed_formats():
+        if code < 0:
+            lines += guess_line(code, "")
+            continue
+        try:
+            jd1, jd2, scale_read = _all_in(values, code, scale)
+            return (jd1, jd2, scale_read, code)
+        except ValueError as error:
+            lines += guess_line(code, error.message)
+    raise ValueError(lines + guess_end())
+
+
+def numbers_in(
+    val: Array[f64, 1], val2: Array[f64, 1] | None, format: str | None, scale: str | None,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], int, int], ValueError]:
+    """The two-part dates of the numbers `val[i] + val2[i]` and their scale and format: each read
+    in the format named, each as `read_number` reads one. Raises its `ValueError` for the first
+    number it refuses, and AstroPy's when `val2` has another length; AstroPy would also
+    broadcast an array of length 1, which is not built."""
+    n = val.shape[0]
+    second: Array[f64, 1] = Array.zeros(n)
+    if val2 is not None:
+        if val2.shape[0] != n:
+            raise ValueError(
+                "Input val and val2 have inconsistent shape; they cannot be broadcast together."
+            )
+        second = val2.copy()
+    probe = read_number(val[0] if n > 0 else 2000.0, second[0] if n > 0 else 0.0, format, scale)
+    jd1: Array[f64, 1] = Array.zeros(n)
+    jd2: Array[f64, 1] = Array.zeros(n)
+    refused = n
+    for i in prange(n):
+        try:
+            read = read_number(val[i], second[i], format, scale)
+            jd1[i] = read.jd1
+            jd2[i] = read.jd2
+        except ValueError:
+            refused = min(refused, i)
+    if refused < n:
+        read_number(val[refused], second[refused], format, scale)
+    return (jd1, jd2, probe.scale, probe.format)
+
+
+def _number_of(jd1: f64, jd2: f64, scale: int, format: int) -> f64:
+    """One date written as a number in the number format `format`, as `Time`'s member of that
+    name writes it."""
+    if format == JD:
+        return to_jd(jd1, jd2)
+    if format == MJD:
+        return to_mjd(jd1, jd2)
+    if format == DECIMALYEAR:
+        return to_decimal_year(jd1, jd2, scale)
+    if format == JYEAR or format == BYEAR:
+        return to_epoch_year(jd1, jd2, format)
+    return to_count(jd1, jd2, scale, format)
+
+
+def numbers_written(
+    jd1: Array[f64, 1], jd2: Array[f64, 1], scale: int, format: int,
+) -> Array[f64, 1]:
+    """The dates `jd1 + jd2` in scale `scale` written in the number format `format`, each as
+    one time writes it."""
+    n = jd1.shape[0]
+    out: Array[f64, 1] = Array.zeros(n)
+    for i in prange(n):
+        out[i] = _number_of(jd1[i], jd2[i], scale, format)
+    return out
+
+
+def _text_of(jd1: f64, jd2: f64, scale: str, precision: int, format: int) -> str:
+    """One date written as text in the text format `format`, as `Time`'s member of that name
+    writes it; a `datetime` in a leap second panics with AstroPy's message."""
+    if format == ISO or format == ISOT:
+        return to_iso(jd1, jd2, scale, precision, format == ISOT)
+    if format == YDAY:
+        return to_yday(jd1, jd2, scale, precision)
+    if format == FITS:
+        return to_fits(jd1, jd2, scale, precision)
+    if format == DATETIME:
+        text = ""
+        try:
+            text = to_datetime(jd1, jd2, scale, "raise")
+        except ValueError as error:
+            assert False, error.message
+        return text
+    return to_epoch_text(jd1, jd2, format, precision)
+
+
+def texts_written(
+    jd1: Array[f64, 1], jd2: Array[f64, 1], scale: int, precision: int, format: int,
+) -> Array[str, 1]:
+    """The dates `jd1 + jd2` in scale `scale` written in the text format `format`, each as one
+    time writes it."""
+    name = scale_name(scale)
+    texts: list[str] = []
+    for i in range(jd1.shape[0]):
+        texts.append(_text_of(jd1[i], jd2[i], name, precision, format))
+    return Array(texts)
+
+
+def datetimes(
+    jd1: Array[f64, 1], jd2: Array[f64, 1], scale: int, leap_second_strict: str,
+) -> Raises[Array[str, 1], ValueError]:
+    """`datetime` text of each date, as `to_datetime` writes one. Raises its `ValueError` for
+    the first date that raises."""
+    name = scale_name(scale)
+    texts: list[str] = []
+    for i in range(jd1.shape[0]):
+        texts.append(to_datetime(jd1[i], jd2[i], name, leap_second_strict))
+    return Array(texts)
+
+
+def moved_many(
+    jd1: Array[f64, 1], jd2: Array[f64, 1], source: int, target: int,
+    orientation: IERS_A | None,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], IERSRangeError]:
+    """The dates `jd1 + jd2` in scale `source` as the same instants in `target`, at the
+    geocentre, each as `with_table` moves one, with UT1 − UTC from `orientation`: the path and
+    `dtdb`'s table found once for them all. Raises `IERSRangeError` for the first date past
+    the table's end."""
+    n = jd1.shape[0]
+    if source == target:
+        return (jd1.copy(), jd2.copy())
+    first_name = scale_name(source)
+    last_name = scale_name(target)
+    codes = steps(first_name, last_name)
+    to_utc = steps_to_utc(first_name)
+    table: Array[f64, 1] = Array.zeros(0)
+    if TDB_TT in codes or TT_TDB in codes or TDB_TT in to_utc or TT_TDB in to_utc:
+        table = fairhead()
+    out1: Array[f64, 1] = Array.zeros(n)
+    out2: Array[f64, 1] = Array.zeros(n)
+    first = n
+    for i in prange(n):
+        try:
+            dut1 = 0.0
+            if orientation is not None:
+                dut1 = dut1_for(
+                    orientation, table, jd1[i], jd2[i], first_name, last_name, 0.0, 0.0, 0.0,
+                )
+            a, b = along(table, codes, jd1[i], jd2[i], dut1, 0.0, 0.0, 0.0)
+            out1[i] = a
+            out2[i] = b
+        except IERSRangeError:
+            first = min(first, i)
+        except ErfaError:
+            first = min(first, i)
+    if first < n:
+        try:
+            if orientation is not None:
+                dut1_for(
+                    orientation, table, jd1[first], jd2[first], first_name, last_name, 0.0,
+                    0.0, 0.0,
+                )
+            along(table, codes, jd1[first], jd2[first], 0.0, 0.0, 0.0, 0.0)
+        except ErfaError as error:
+            assert False, error.message
+    return (out1, out2)
+
+
+def at_geocentre_many(
+    jd1: Array[f64, 1], jd2: Array[f64, 1], source: int, target: int,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`moved_many` with the default Earth orientation table, read once when the change passes
+    UT1, as `at_geocentre` moves one date: for the scale attributes, which cannot raise yet
+    (decision 0083), so a table that cannot be read and a date past its end panic with their
+    messages."""
+    moved = (Array.zeros(0), Array.zeros(0))
+    try:
+        orientation: IERS_A | None = None
+        if passes_ut1(scale_name(source), scale_name(target)):
+            orientation = earth_orientation_table()
+        moved = moved_many(jd1, jd2, source, target, orientation)
+    except OSError as error:
+        assert False, f"{error.filename}: {error.strerror}"
+    except ValueError as error:
+        assert False, error.message
+    except IERSRangeError as error:
+        assert False, error.message
+    return moved

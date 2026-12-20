@@ -10,7 +10,10 @@ from astrobaryon import units as u
 from coordinates_angle import Latitude, Longitude
 from coordinates_angle_many import angles_wrap, latitudes_check
 from coordinates_angles import angle_to
+from astrobaryon.time import Time
+from coordinates_dated import DatedFrame
 from coordinates_dated_many import HeldMany, held_at
+from coordinates_dated_rows import RowFrames, Rows, one_frame, row_frames
 from coordinates_dated_paths import Held
 from coordinates_sky_parts import held_parsecs, turned, unit_name
 from erfa import Mat3
@@ -192,6 +195,50 @@ def many_velocities(
             + f"(({count},) vs ({n},))"
         )
     return radial_velocity.value.copy()
+
+
+def times_copy(obstime: Time[Array[f64, 1]] | None) -> Time[Array[f64, 1]] | None:
+    """A copy of `obstime`, or `None`."""
+    if obstime is None:
+        return None
+    return obstime.copy()
+
+
+def rows_copy(rows: Rows[Array[f64, 1]] | None) -> Rows[Array[f64, 1]] | None:
+    """A copy of `rows`, or `None`."""
+    if rows is None:
+        return None
+    return Rows(rows.utc1.copy(), rows.utc2.copy(), rows.dut1.copy(), rows.xp.copy(),
+                rows.yp.copy())
+
+
+def row_frames_for(
+    frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]], n: int,
+) -> Raises[RowFrames, ValueError]:
+    """`frame` remade at each of `obstime`'s times for `n` positions, one time each. Raises
+    `ValueError` when there are not `n` times, where AstroPy cannot broadcast the two, and the
+    error of a time ERFA refuses."""
+    count = rows.utc1.shape[0]
+    if count != n:
+        raise ValueError(f"{n} positions cannot be paired with a frame of {count} times")
+    return row_frames(frame, obstime, rows)
+
+
+def frames_of(
+    here: DatedFrame, obstime: Time[Array[f64, 1]] | None, rows: Rows[Array[f64, 1]] | None,
+    n: int,
+) -> RowFrames:
+    """The frame each of `n` positions in `here` is in: `here` itself, or remade at each
+    position's time when the positions hold `rows`. The times were read once already, so a
+    time ERFA refuses panics with its message."""
+    if obstime is None or rows is None:
+        return one_frame(here, n)
+    frames = one_frame(here, n)
+    try:
+        frames = row_frames(here, obstime, rows)
+    except ValueError as error:
+        assert False, error.message
+    return frames
 
 
 def many_made(

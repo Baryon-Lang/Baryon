@@ -19,11 +19,13 @@
 //! Each call's error edge goes where any failing call's does (the `errors` module).
 
 use crate::builder::Builder;
-use mir::{Argument, ArrayFile, Builtin, Constant, ConstantValue, Operand, Place, Projection};
+use mir::{
+    Argument, ArrayFile, Builtin, Constant, ConstantValue, Operand, Place, Projection, Rvalue,
+};
 use syntax::{NodeId, SyntaxKind};
-use types::{Primitive, Type, TypeKind};
+use types::{Integer, Primitive, Type, TypeKind};
 
-impl Builder<'_> {
+impl<'db> Builder<'db> {
     /// The call `node` of the `fits` built-in `name` into `place`; `arguments` are as the
     /// checker recorded them, `None` for one left out.
     pub(crate) fn fits_call(
@@ -51,7 +53,10 @@ impl Builder<'_> {
                     |ext| self.operand_as(ext, int),
                 ));
                 if name == "fits.getdata" {
-                    (ArrayFile::FitsData, vec![path, ext], place)
+                    // No decoded pixels: an empty `Array[u8, 1]`, as for any HDU that is not a
+                    // tile-compressed image, which the standard library does not decode yet.
+                    let decoded = self.no_decoded_pixels(node);
+                    (ArrayFile::FitsData, vec![path, ext, decoded], place)
                 } else {
                     // The `Header`'s one field, its cards.
                     let cards = place.project(Projection::Field(0));
@@ -71,7 +76,12 @@ impl Builder<'_> {
                     },
                     |overwrite| self.operand(overwrite),
                 ));
-                let mut given = vec![path, data, overwrite];
+                // The `checksum` flag: false, as `CHECKSUM` cards are not written yet.
+                let checksum = Argument::Owned(Operand::Constant(Constant {
+                    ty: bool,
+                    value: ConstantValue::Bool(false),
+                }));
+                let mut given = vec![path, data, overwrite, checksum];
                 if let Some(header) = header {
                     let cards = self.borrow(header).project(Projection::Field(0));
                     given.push(Argument::Borrow(cards));
@@ -81,6 +91,31 @@ impl Builder<'_> {
             _ => return self.unsupported(node, "these arguments of a `fits` function"),
         };
         self.raising_call(Builtin::ArrayFile(method), given, place, node);
+    }
+
+    /// An empty `Array[u8, 1]`, borrowed: the decoded pixels `FitsData` takes for an HDU that is
+    /// not a tile-compressed image. Dropped when the statement ends.
+    fn no_decoded_pixels(&mut self, node: NodeId) -> Argument<'db> {
+        let byte = Type::new(
+            self.db,
+            TypeKind::Primitive(Primitive::Integer(Integer::U8)),
+        );
+        let bytes = Type::new(
+            self.db,
+            TypeKind::Array {
+                element: byte,
+                rank: 1,
+            },
+        );
+        let decoded = self.temporary(bytes, node);
+        let length = Operand::Constant(Constant::integer(self.int_type(), 0));
+        self.assign(
+            Place::from(decoded),
+            Rvalue::NewArray(bytes, vec![length]),
+            node,
+        );
+        self.drop_later(decoded);
+        Argument::Borrow(Place::from(decoded))
     }
 
     /// Whether `node`, a subscript or a comparison, is a read of a `Header`, or the target of a

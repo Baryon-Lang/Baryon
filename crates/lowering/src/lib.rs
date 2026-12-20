@@ -393,6 +393,7 @@ mod text;
 mod text_arrays;
 mod text_methods;
 mod unions;
+mod unit_equivalencies;
 mod units;
 mod unpacking;
 mod user_iterators;

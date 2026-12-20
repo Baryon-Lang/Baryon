@@ -124,7 +124,7 @@ EQUIVALENCIES = [
     (u.doppler_relativistic(REST_EV * u.eV), f"doppler_relativistic_ev({REST_EV} * u.eV)"),
     (u.spectral_density(WAV_AA * u.AA), f"spectral_density_aa({WAV_AA} * u.AA)"),
     (u.spectral_density(WAV_HZ * u.Hz), f"spectral_density_hz({WAV_HZ} * u.Hz)"),
-    (u.brightness_temperature(NU_GHZ * u.GHz), f"brightness_temperature({NU_GHZ} * u.GHz)"),
+    (u.brightness_temperature(NU_GHZ * u.GHz), f"brightness_temperature_one({NU_GHZ} * u.GHz)"),
     (
         u.brightness_temperature(NU_GHZ * u.GHz, BEAM_SR * u.sr),
         f"brightness_temperature_beam({NU_GHZ} * u.GHz, {BEAM_SR} * u.sr)",
@@ -214,7 +214,7 @@ do not edit it by hand. Prints `done`, or each conversion that differs and how m
 from astrobaryon import units as u
 from astrobaryon_units_equivalencies import Equivalencies, UnitConversionError, converted
 from astrobaryon_units_equivalency_kinds import (
-    brightness_temperature, brightness_temperature_beam, dimensionless_angles,
+    brightness_temperature_beam, brightness_temperature_one, dimensionless_angles,
     doppler_optical_aa, doppler_optical_ev, doppler_optical_hz, doppler_radio_aa,
     doppler_radio_ev, doppler_radio_hz, doppler_relativistic_aa, doppler_relativistic_ev,
     doppler_relativistic_hz, mass_energy, parallax, spectral, spectral_density_aa,
