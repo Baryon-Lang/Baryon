@@ -2,13 +2,13 @@
 
 `astrobaryon.modeling.models` is AstroPy's models with AstroPy's names: a line profile, a star's
 image or a flat sky written as a value that holds its parameters, called on points to give the model
-there (roadmap 4.2.7.1, 4.2.7.3, 4.2.7.4 and 4.2.7.5). It holds the models Photutils fits to stars, `Gaussian1D`,
-`Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's other functional models: line profiles, power
-laws, boxes, planes, the Airy disk, the Sersic profiles of galaxies, the polynomial series in one
-and two dimensions, the black body, and compounds of one-input models joined by arithmetic
-([what it holds](#what-it-holds)). Values and derivatives have AstroPy 8.0.3's
-bits, but for the four models [accuracy](#accuracy) lists. The fitters that move the parameters to
-fit data, `LevMarLSQFitter`, `TRFLSQFitter` and `LinearLSQFitter`, are in
+there (roadmap 4.2.7.1, 4.2.7.3, 4.2.7.4 and 4.2.7.5). It holds the models Photutils fits to stars,
+`Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's other functional models: line
+profiles, power laws, boxes, planes, the Airy disk, the Sersic profiles of galaxies, the polynomial
+series in one and two dimensions, the black body, and compounds of one-input models joined by
+arithmetic ([what it holds](#what-it-holds)). Values and derivatives have AstroPy 8.0.3's bits, but
+for the four models [accuracy](#accuracy) lists. The fitters that move the parameters to fit data,
+`LevMarLSQFitter`, `TRFLSQFitter` and `LinearLSQFitter`, are in
 [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md).
 
 ```python
@@ -293,11 +293,10 @@ chief designer, 2026-12-20, card 214):
 One `exp` per point for a Gaussian, and a `sin`, a `cos` and a `sin` of twice the angle per call for
 `Gaussian2D`'s shape; one `pow` per point for a Moffat or a power law; one `j1` per point for
 `AiryDisk2D`; one `gammaincinv` per call for a Sersic profile; one `wofz` per point for `Voigt1D`,
-about 32 complex terms; and one term per coefficient per point for a polynomial; one `pow` and one `expm1` per point for a black
-body. A compound makes an array per leaf and per operator, and its derivatives a row per
-parameter per operator. `fit_deriv` makes
-one array of one row per parameter and one column per point: a fit of a 25 by 25 cutout with
-`Gaussian2D` holds 6 by 625 numbers.
+about 32 complex terms; and one term per coefficient per point for a polynomial; one `pow` and one
+`expm1` per point for a black body. A compound makes an array per leaf and per operator, and its
+derivatives a row per parameter per operator. `fit_deriv` makes one array of one row per parameter
+and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 by 625 numbers.
 
 ## For AstroPy users
 
