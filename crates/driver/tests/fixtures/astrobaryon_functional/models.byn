@@ -5,8 +5,8 @@ are called with its parameters, a polynomial's coefficients after its settings; 
 must equal AstroPy's to within the bound in `tolerance.txt`, relative to the larger of the
 value and the case's largest value. Its first line bounds the models of arithmetic and the C
 library alone: 0, the last bit, where the C library is glibc, as AstroPy's was. Its second
-bounds `AiryDisk2D`, the Sersic profiles and `Voigt1D`, which go through Baryon's own `j1`,
-`gammaincinv` and `wofz` where AstroPy goes through SciPy's. A model AstroPy gives no `fit_deriv` must
+bounds `AiryDisk2D` and the Sersic profiles, and its third `Voigt1D`, which go through
+Baryon's own `j1`, `gammaincinv` and `wofz` where AstroPy goes through SciPy's. A model AstroPy gives no `fit_deriv` must
 give None. Prints `done`, or each value that differs."""
 
 from astrobaryon.modeling.models import (
@@ -278,8 +278,11 @@ def main() -> Raises[None, OSError | ValueError]:
         for k in range(values.shape[0]):
             scale = max(scale, abs(values[k]))
         special = head[0] == "AiryDisk2D" or head[0] == "Sersic1D" or head[0] == "Sersic2D"
-        special = special or head[0] == "Voigt1D"
-        bound = float(bounds[1]) if special else float(bounds[0])
+        bound = float(bounds[0])
+        if special:
+            bound = float(bounds[1])
+        elif head[0] == "Voigt1D":
+            bound = float(bounds[2])
         x = _floats(lines[5 * number + 1])
         case = Case(number, x, y, values, derivatives, bound, scale)
         wrong += _checked(case, head[0].copy(), _floats(" ".join(head[1:])))
