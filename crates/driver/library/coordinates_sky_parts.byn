@@ -14,12 +14,12 @@ from astrobaryon.time import Time
 from astrobaryon_frames import space_motion_full, wrap_longitude
 from coordinates_angle import Latitude, Longitude
 from coordinates_angles import angle_to, angle_wrap, latitude_check
-from coordinates_dated_paths import AU_TO_PC, Held, held_radians, held_vector
+from coordinates_dated_paths import AU_TO_PC, EQUINOX, OBSTIME, Held, held_radians, held_vector
 from coordinates_frame_paths import FrameStep, stepped, stepped_with_distance
 from coordinates_frames import ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, SUPERGALACTIC_FRAME
 from coordinates_frames import CIRS_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GCRS_FRAME
 from coordinates_frames import TRUE_ECLIPTIC_FRAME
-from coordinates_frames import default_equinox, equinox_parts, frame_code
+from coordinates_frames import default_equinox, equinox_parts, frame_code, is_fk4
 from erfa import ErfaError
 from math import atan2, cos, hypot, isnan, nan, sin, sqrt
 
@@ -276,3 +276,31 @@ def equatorial_frames() -> list[int]:
 def ecliptic_frames() -> list[int]:
     """The frames whose longitude and latitude AstroPy calls `lon` and `lat`."""
     return [ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME]
+
+
+class Target(Struct, Copy):
+    """The equinox, a two-part TT Julian date, and the time of observation a transform gives
+    the coordinate in its new frame."""
+
+    equinox1: f64
+    equinox2: f64
+    obstime: Time[f64] | None  # `None` keeps the coordinate's own, or none
+
+
+def frame_target(
+    given: int, own: tuple[f64, f64], code: int, frame_given: bool, equinox: tuple[f64, f64],
+    obstime: Time[f64] | None,
+) -> Target:
+    """Where a coordinate with the attributes `given` set and the equinox `own` goes in the
+    frame numbered `code`, made with `equinox`, `frame_given` saying whether that was given
+    or is the frame's default, and with `obstime` or none. The equinox is the frame's when given,
+    else the coordinate's when it was given one, else the frame's default, as AstroPy's
+    `SkyCoord` merges them. Into FK4 or FK4NoETerms without an `obstime`, a coordinate that
+    carries none takes the equinox the frame was made with, not the one it is given, as AstroPy
+    fills in FK4's `obstime`."""
+    to = equinox
+    if not frame_given:
+        to = own if given & EQUINOX != 0 else default_equinox(code)
+    if obstime is not None or not is_fk4(code) or given & OBSTIME != 0:
+        return Target(to[0], to[1], obstime)
+    return Target(to[0], to[1], equinox_time(equinox[0], equinox[1]))

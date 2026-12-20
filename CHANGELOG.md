@@ -16,8 +16,7 @@ Changes merged since 0.4.1. They become the notes of the next release.
   Julian equinox and a time of observation, `Supergalactic` with `sgl` and `sgb`, and
   `BarycentricTrueEcliptic`, each by class or by name, as a property, and for many positions.
   Every transform takes AstroPy's path and attributes and gives AstroPy 8.0.3's values to the
-  last bit ([More frames](docs/reference/sky-coordinates.md#fk4-supergalactic-and-the-true-ecliptic),
-  roadmap 4.2.4.9).
+  last bit ([More sky frames](docs/reference/sky-frames.md), roadmap 4.2.4.9).
 - `astrobaryon.modeling.fitting` holds AstroPy's `LevMarLSQFitter` and `TRFLSQFitter`, which fit
   `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D` or a program's own model, through the new
   traits `Fittable1DModel` and `Fittable2DModel`, to data on lines of points or grids, with

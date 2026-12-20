@@ -38,18 +38,14 @@ fn new_frames_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
-/// The example of the page's section on these frames, read from the page itself, prints what
-/// the page shows.
+/// The example of the page on these frames, read from the page itself, prints what the page
+/// shows.
 #[test]
 fn the_reference_s_frames_example_runs() -> io::Result<()> {
-    let page = include_str!("../../../../docs/reference/sky-coordinates.md");
-    let section = page
-        .split("## FK4, supergalactic and the true ecliptic")
-        .nth(1)
-        .unwrap_or_default();
-    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let page = include_str!("../../../../docs/reference/sky-frames.md");
+    let block = page.split("```python\n").nth(1).unwrap_or_default();
     let program = &block[..block.find("```").unwrap_or_default()];
-    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = page.split("```text\n").nth(1).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("sky-frames-page", program, shown)
 }

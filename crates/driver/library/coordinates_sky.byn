@@ -27,18 +27,17 @@ from coordinates_dated_frames import CIRS, GCRS, ITRS, AltAz
 from coordinates_dated_rows import Rows
 from coordinates_dated_paths import Attributes, Held, attributes_made, held_degrees
 from coordinates_dated_paths import held_radians, merged
-from coordinates_dated_paths import EQUINOX, OBSTIME
 from coordinates_frames import (
     ALTAZ_FRAME, BarycentricMeanEcliptic, BarycentricTrueEcliptic, ECLIPTIC_FRAME, FK4_FRAME,
     FK4_NO_E_FRAME, FK5, FK5_FRAME, GALACTIC_FRAME, Galactic, ICRS, ICRS_FRAME, ITRS_FRAME,
     SUPERGALACTIC_FRAME, Supergalactic, TRUE_ECLIPTIC_FRAME, default_equinox, frame_code,
-    frame_name, is_fk4,
+    frame_name,
 )
 from coordinates_frames_fk4 import FK4, FK4NoETerms
 from coordinates_sky_parts import bearing, equinox_time, held_latitude, held_length
 from coordinates_sky_parts import held_longitude, held_parsecs, held_unit, keyword_parts
 from coordinates_sky_parts import ecliptic_frames, equatorial_frames, new_place, no_attribute
-from coordinates_sky_parts import sides, unit_name, vincenty
+from coordinates_sky_parts import frame_target, sides, unit_name, vincenty
 from coordinates_sky_many import held_copy, many_angles, many_latitudes, many_longitudes
 from coordinates_sky_many import many_made, many_parsecs, many_rates, rows_copy, times_copy
 from coordinates_sky_steps import many_dated_to, many_rows_to, many_to, sky_dated_to
@@ -386,30 +385,20 @@ class SkyCoord[V](Struct, Copy):
             return self._dated_to(frame)
         return self._to(other.frame_code, other.equinox1, other.equinox2, other.obstime)
 
-    def _equinox_in(self: SkyCoord[f64], code: int) -> tuple[f64, f64]:
-        """The equinox the coordinate takes into the frame numbered `code` when the frame sets
-        none: its own when it was given one, else the frame's default, as AstroPy takes a frame
-        attribute the new frame does not set from the coordinate."""
-        if self.attributes.given & EQUINOX != 0:
-            return (self.equinox1, self.equinox2)
-        return default_equinox(code)
-
-    def _seen_in(
-        self: SkyCoord[f64], code: int, obstime: Time[f64] | None, equinox: tuple[f64, f64],
-    ) -> Time[f64] | None:
-        """The time of observation a transform into the frame numbered `code` gives: the
-        frame's `obstime`, else none when the coordinate carry their own, else, into FK4 or
-        FK4NoETerms, the frame's own `equinox`, as AstroPy fills in the frame's `obstime` from
-        the equinox the frame was made with, not the one the transform gives it."""
-        if obstime is not None or not is_fk4(code) or self.attributes.given & OBSTIME != 0:
-            return obstime
-        return equinox_time(equinox[0], equinox[1])
+    def _into(
+        self: SkyCoord[f64], code: int, frame_given: bool, equinox: tuple[f64, f64],
+        obstime: Time[f64] | None,
+    ) -> SkyCoord[f64]:
+        """The coordinate in the frame numbered `code` made with `equinox`, given or its default,
+        and `obstime`, at the equinox and time of observation `frame_target` finds."""
+        to = frame_target(self.attributes.given, (self.equinox1, self.equinox2), code,
+                          frame_given, equinox, obstime)
+        return self._to(code, to.equinox1, to.equinox2, to.obstime)
 
     def _as(self: SkyCoord[f64], code: int) -> SkyCoord[f64]:
-        """The coordinate in the frame numbered `code` at the equinox `_equinox_in` gives."""
-        equinox = self._equinox_in(code)
-        seen = self._seen_in(code, None, default_equinox(code))
-        return self._to(code, equinox[0], equinox[1], seen)
+        """The coordinate in the frame numbered `code` made with no attributes, as AstroPy's
+        transform by name or by property makes it."""
+        return self._into(code, False, default_equinox(code), None)
 
     def transform_to(self: SkyCoord[f64], frame: str) -> Raises[SkyCoord[f64], ValueError]:
         """The coordinate in the frame AstroPy calls `frame`, a frame with an equinox at the
@@ -446,26 +435,19 @@ class SkyCoord[V](Struct, Copy):
     def transform_to(self: SkyCoord[f64], frame: BarycentricTrueEcliptic) -> SkyCoord[f64]:
         """The coordinate in the barycentric true ecliptic of `frame`'s equinox, or its own
         when `frame` gives none."""
-        if frame.has_equinox:
-            return self._to(TRUE_ECLIPTIC_FRAME, frame.equinox1, frame.equinox2)
-        return self._as(TRUE_ECLIPTIC_FRAME)
+        made = (frame.equinox1, frame.equinox2)
+        return self._into(TRUE_ECLIPTIC_FRAME, frame.has_equinox, made, None)
 
     def transform_to(self: SkyCoord[f64], frame: FK4) -> SkyCoord[f64]:
         """The coordinate in FK4 at `frame`'s equinox, or its own, or B1950, observed at
         `frame`'s `obstime`, or its own, or the equinox: `transform_to(FK4(equinox="B1975"))`."""
-        equinox = self._equinox_in(FK4_FRAME)
-        if frame.has_equinox:
-            equinox = (frame.equinox1, frame.equinox2)
-        seen = self._seen_in(FK4_FRAME, frame.obstime, (frame.equinox1, frame.equinox2))
-        return self._to(FK4_FRAME, equinox[0], equinox[1], seen)
+        made = (frame.equinox1, frame.equinox2)
+        return self._into(FK4_FRAME, frame.has_equinox, made, frame.obstime)
 
     def transform_to(self: SkyCoord[f64], frame: FK4NoETerms) -> SkyCoord[f64]:
         """The coordinate in FK4NoETerms, its equinox and `obstime` found as `FK4`'s are."""
-        equinox = self._equinox_in(FK4_NO_E_FRAME)
-        if frame.has_equinox:
-            equinox = (frame.equinox1, frame.equinox2)
-        seen = self._seen_in(FK4_NO_E_FRAME, frame.obstime, (frame.equinox1, frame.equinox2))
-        return self._to(FK4_NO_E_FRAME, equinox[0], equinox[1], seen)
+        made = (frame.equinox1, frame.equinox2)
+        return self._into(FK4_NO_E_FRAME, frame.has_equinox, made, frame.obstime)
 
     def transform_to(self: SkyCoord[f64], frame: GCRS) -> SkyCoord[f64]:
         """The coordinate in the GCRS at `frame`'s time, seen from its `get_body` observer."""
@@ -713,30 +695,20 @@ class SkyCoord[V](Struct, Copy):
         """The positions in the dated `frame`, by `many_dated_to`."""
         return many_dated_to(self, frame)
 
-    def _equinox_in(self: SkyCoord[Array[f64, 1]], code: int) -> tuple[f64, f64]:
-        """The equinox the positions take into the frame numbered `code` when the frame sets
-        none, as one position's `_equinox_in` finds it."""
-        if self.attributes.given & EQUINOX != 0:
-            return (self.equinox1, self.equinox2)
-        return default_equinox(code)
-
-    def _seen_in(
-        self: SkyCoord[Array[f64, 1]], code: int, obstime: Time[f64] | None,
-        equinox: tuple[f64, f64],
-    ) -> Time[f64] | None:
-        """The time of observation a transform into the frame numbered `code` gives: the
-        frame's `obstime`, else none when the positions carry their own, else, into FK4 or
-        FK4NoETerms, the frame's own `equinox`, as AstroPy fills in the frame's `obstime` from
-        the equinox the frame was made with, not the one the transform gives it."""
-        if obstime is not None or not is_fk4(code) or self.attributes.given & OBSTIME != 0:
-            return obstime
-        return equinox_time(equinox[0], equinox[1])
+    def _into(
+        self: SkyCoord[Array[f64, 1]], code: int, frame_given: bool, equinox: tuple[f64, f64],
+        obstime: Time[f64] | None,
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the frame numbered `code` made with `equinox`, given or its default,
+        and `obstime`, at the equinox and time of observation `frame_target` finds."""
+        to = frame_target(self.attributes.given, (self.equinox1, self.equinox2), code,
+                          frame_given, equinox, obstime)
+        return self._to(code, to.equinox1, to.equinox2, to.obstime)
 
     def _as(self: SkyCoord[Array[f64, 1]], code: int) -> SkyCoord[Array[f64, 1]]:
-        """The positions in the frame numbered `code` at the equinox `_equinox_in` gives."""
-        equinox = self._equinox_in(code)
-        seen = self._seen_in(code, None, default_equinox(code))
-        return self._to(code, equinox[0], equinox[1], seen)
+        """The positions in the frame numbered `code` made with no attributes, as AstroPy's
+        transform by name or by property makes it."""
+        return self._into(code, False, default_equinox(code), None)
 
     def transform_to(
         self: SkyCoord[Array[f64, 1]], frame: str
@@ -779,27 +751,20 @@ class SkyCoord[V](Struct, Copy):
     ) -> SkyCoord[Array[f64, 1]]:
         """The positions in the barycentric true ecliptic of `frame`'s equinox, or their own
         when it gives none."""
-        if frame.has_equinox:
-            return self._to(TRUE_ECLIPTIC_FRAME, frame.equinox1, frame.equinox2)
-        return self._as(TRUE_ECLIPTIC_FRAME)
+        made = (frame.equinox1, frame.equinox2)
+        return self._into(TRUE_ECLIPTIC_FRAME, frame.has_equinox, made, None)
 
     def transform_to(self: SkyCoord[Array[f64, 1]], frame: FK4) -> SkyCoord[Array[f64, 1]]:
         """The positions in FK4, its equinox and `obstime` found as one position's are."""
-        equinox = self._equinox_in(FK4_FRAME)
-        if frame.has_equinox:
-            equinox = (frame.equinox1, frame.equinox2)
-        seen = self._seen_in(FK4_FRAME, frame.obstime, (frame.equinox1, frame.equinox2))
-        return self._to(FK4_FRAME, equinox[0], equinox[1], seen)
+        made = (frame.equinox1, frame.equinox2)
+        return self._into(FK4_FRAME, frame.has_equinox, made, frame.obstime)
 
     def transform_to(
         self: SkyCoord[Array[f64, 1]], frame: FK4NoETerms
     ) -> SkyCoord[Array[f64, 1]]:
         """The positions in FK4NoETerms, its equinox and `obstime` found as `FK4`'s are."""
-        equinox = self._equinox_in(FK4_NO_E_FRAME)
-        if frame.has_equinox:
-            equinox = (frame.equinox1, frame.equinox2)
-        seen = self._seen_in(FK4_NO_E_FRAME, frame.obstime, (frame.equinox1, frame.equinox2))
-        return self._to(FK4_NO_E_FRAME, equinox[0], equinox[1], seen)
+        made = (frame.equinox1, frame.equinox2)
+        return self._into(FK4_NO_E_FRAME, frame.has_equinox, made, frame.obstime)
 
     def transform_to(self: SkyCoord[Array[f64, 1]], frame: GCRS) -> SkyCoord[Array[f64, 1]]:
         """The positions in the GCRS at `frame`'s time."""
