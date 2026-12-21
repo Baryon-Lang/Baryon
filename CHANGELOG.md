@@ -494,7 +494,7 @@ Changes merged since 0.4.1. They become the notes of the next release.
   for a ring with no pixels, and `biweight_location` with `M` for data with a NaN, as AstroPy
   8.0.3; `histogram` raises when a rule's edges fall; and the `inverse` of a `LinearStretch` of
   slope 0 stops the program, where it gave NaN (roadmap 1.9.2000 to 1.9.2002, 1.9.2004 and
-  1.9.2006; #PRX; found by Claude).
+  1.9.2006; #1870; found by Claude).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
