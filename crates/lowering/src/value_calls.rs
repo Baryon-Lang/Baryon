@@ -7,7 +7,7 @@
 //! call of the function the instance received, whose signature has the same modes.
 
 use crate::builder::Builder;
-use mir::{Argument, Callee, Operand, Place, Rvalue, TerminatorKind};
+use mir::{Argument, Callee, Operand, Place, Projection, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Mode, Type, TypeKind};
 
@@ -21,7 +21,7 @@ impl<'db> Builder<'db> {
             return self.unsupported(node, "this call");
         };
         let (parameters, modes) = self.callable_parts(function);
-        let callee = self.operand(function);
+        let callee = self.called_function(function);
         let mut passed = Vec::with_capacity(arguments.len());
         let mut changed = Vec::new();
         let mut owned = Vec::new();
@@ -76,6 +76,26 @@ impl<'db> Builder<'db> {
         }
         self.start(next);
         self.copy_back(&views, node);
+    }
+
+    /// The function the call of `function` calls, as an operand. One read from an element, as
+    /// in `pairs[k][0](x)`, is copied into a temporary first: the call becomes a direct one,
+    /// which reads no place, and `k` must still be checked (roadmap 1.9.495).
+    fn called_function(&mut self, function: NodeId) -> Operand<'db> {
+        let callee = self.operand(function);
+        let (Operand::Copy(place) | Operand::Move(place)) = &callee else {
+            return callee;
+        };
+        if place
+            .projections
+            .iter()
+            .all(|projection| matches!(projection, Projection::Field(_)))
+        {
+            return callee;
+        }
+        let temporary = self.temporary(self.ty(function), function);
+        self.assign(Place::from(temporary), Rvalue::Use(callee), function);
+        Operand::Copy(Place::from(temporary))
     }
 
     /// The `Owned` argument `argument` for the parameter type `to`, at `index` among the

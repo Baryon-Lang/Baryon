@@ -487,6 +487,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
   as a shorter `Callable`; a trait method that takes a `Callable` compiles on a union receiver;
   and a call through a local that holds a function may leave out the function's defaults
   (roadmap 1.9.1209, 1.9.1210 and 1.9.1212; #1785; found by Neon).
+- Fixed: a function that received a function no longer runs it in place of a named one of the
+  same signature: a left-out `Callable` argument runs its default, and a name, argument or tuple
+  item that may be either function is reported when building; an expression whose value is a
+  function is computed, so its side effects and errors happen; a function in a dict is refused;
+  and `t[0](x)` calls a received function held in a tuple (roadmap 1.9.491, 1.9.492, 1.9.495 and
+  1.9.498; #1785; found by Claude).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
