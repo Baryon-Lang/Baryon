@@ -150,20 +150,21 @@ from astrobaryon.coordinates import Galactocentric, SkyCoord
 def main() -> Raises[None, ValueError]:
     sirius = SkyCoord(ra=101.287155 * u.deg, dec=-16.716116 * u.deg, distance=2.64 * u.pc)
     centred = sirius.galactocentric
-    print(centred.x, centred.y, centred.z)
+    print(f"{centred.x.value:.10f} {centred.y.value:.10f} {centred.z.value:.10f} pc")
     frame = Galactocentric(galcen_distance=8.0 * u.kpc, z_sun=25.0 * u.pc)
     there = sirius.transform_to(frame)
-    print(there.x.value, there.y.value, there.z.value)
+    print(f"{there.x.value:.10f} {there.y.value:.10f} {there.z.value:.10f}")
     back = centred.icrs
-    print(back.ra.degree, back.dec.degree, back.distance)
+    print(f"{back.ra.degree:.10f} {back.dec.degree:.10f} {back.distance.value:.10f} pc")
 ```
 
-It prints AstroPy 8.0.3's values, to the last bit:
+It prints AstroPy 8.0.3's values, here to ten decimal places; the tests below check every
+bit:
 
 ```text
--8123.745569744818 pc -1.9147097452482205 pc 20.396538834851295 pc
--8001.733368320193 -1.9147097452482205 24.597538522320452
-101.28715500000168 -16.71611600000088 2.639999999999944 pc
+-8123.7455697448 -1.9147097452 20.3965388349 pc
+-8001.7333683202 -1.9147097452 24.5975385223
+101.2871550000 -16.7161160000 2.6400000000 pc
 ```
 
 The steps are AstroPy's `get_matrix_vectors`: the ICRS axes turned to point x at the centre,
