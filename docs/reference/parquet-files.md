@@ -188,9 +188,10 @@ lists them in its `Raises`, as with any [error](errors.md).
   | uses a codec the reader lacks | `trades.parquet: the file is compressed with Brotli, which is not read yet` |
   | is damaged | `trades.parquet: the metadata of the file is damaged`, or `the pages of the column 'price' are damaged` |
 
-  Rows count from 1. A damaged file is an error and never a read outside the file's bytes,
-  but the reader does not check the pages' checksums, so a file whose values were changed
-  without breaking its structure is read as it stands.
+  Rows count from 1. A damaged file is an error, never memory for rows its bytes do not hold
+  and never a read outside the file's bytes, but the reader does not check the pages'
+  checksums, so a file whose values were changed without breaking its structure is read as it
+  stands.
 
 ## Cost
 

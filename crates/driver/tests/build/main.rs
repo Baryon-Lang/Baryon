@@ -116,6 +116,7 @@ mod frame_order;
 mod frame_outer;
 mod frame_parquet;
 mod frame_parquet_apache;
+mod frame_parquet_backing;
 mod frame_parquet_bits;
 mod frame_parquet_damaged;
 mod frame_parquet_dates;
