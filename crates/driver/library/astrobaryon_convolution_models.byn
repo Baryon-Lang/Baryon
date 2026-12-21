@@ -114,7 +114,7 @@ def _shape(model: Model, x: f64, y: f64) -> f64:
     return model.amplitude * pow(1.0 + ratio, -model.b)
 
 
-def _range(size: int) -> f64:
+def first_sample(size: int) -> f64:
     """The first sample of a kernel `size` samples wide, `AstroPy`'s `x_range[0]`: the samples
     run from it in steps of 1, centred on 0."""
     if size % 2 == 0:
@@ -147,7 +147,7 @@ def sample_line(
     integrates the model over each pixel with `SciPy`, is not provided yet: it raises
     `ValueError`."""
     size = max(size, 0)
-    first = _range(size)
+    first = first_sample(size)
     weights: Array[f64, 1] = Array.zeros(size)
     if mode == "center":
         for i in range(size):
@@ -160,25 +160,12 @@ def sample_line(
             weights[i] = 0.5 * (right + left)
         return weights
     if mode == "oversample":
-        _positive_factor(factor)
-        last = first + float(size)
-        inverse = 1.0 / float(factor)
-        points = _linspace(
-            first - 0.5 * (1.0 - inverse), last - 0.5 * (1.0 + inverse), size * factor,
-        )
-        for i in range(size):
-            chunk: Array[f64, 1] = Array.zeros(factor)
-            for k in range(factor):
-                chunk[k] = value(model, points[i * factor + k], 0.0)
-            weights[i] = chunk.sum() / float(factor)
-        return weights
-    if mode == "integrate":
-        raise ValueError(
-            f"mode='integrate' is not provided yet; 'oversample' with a large factor is close"
-        )
-    raise ValueError(
-        f"Invalid (mode, ndim) combination for discretize_model. Got mode='{mode}', ndim=1"
-    )
+        positive_factor(factor)
+        points = oversampled_axis(first, size, factor)
+        for k in range(size * factor):
+            points[k] = value(model, points[k], 0.0)
+        return line_means(points, size, factor)
+    raise mode_error(mode, 1)
 
 
 def sample_image(
@@ -188,8 +175,8 @@ def sample_image(
     with `mode` samples a two-dimensional model."""
     rows = max(rows, 0)
     columns = max(columns, 0)
-    x0 = _range(columns)
-    y0 = _range(rows)
+    x0 = first_sample(columns)
+    y0 = first_sample(rows)
     weights: Array[f64, 2] = Array.zeros((rows, columns))
     if mode == "center":
         for i in range(rows):
@@ -208,43 +195,55 @@ def sample_image(
                 weights[i, j] = 0.5 * (right + left)
         return weights
     if mode == "oversample":
-        _positive_factor(factor)
-        inverse = 1.0 / float(factor)
-        xs = _linspace(
-            x0 - 0.5 * (1.0 - inverse), x0 + float(columns) - 0.5 * (1.0 + inverse),
-            columns * factor,
-        )
-        ys = _linspace(
-            y0 - 0.5 * (1.0 - inverse), y0 + float(rows) - 0.5 * (1.0 + inverse), rows * factor,
-        )
-        _oversampled(model, xs, ys, factor, weights)
-        return weights
-    if mode == "integrate":
-        raise ValueError(
-            f"mode='integrate' is not provided yet; 'oversample' with a large factor is close"
-        )
-    raise ValueError(
-        f"Invalid (mode, ndim) combination for discretize_model. Got mode='{mode}', ndim=2"
+        positive_factor(factor)
+        xs = oversampled_axis(x0, columns, factor)
+        ys = oversampled_axis(y0, rows, factor)
+        points: Array[f64, 2] = Array.zeros((rows * factor, columns * factor))
+        for m in range(rows * factor):
+            for k in range(columns * factor):
+                points[m, k] = value(model, xs[k], ys[m])
+        return pixel_means(points, rows, columns, factor)
+    raise mode_error(mode, 2)
+
+
+def oversampled_axis(first: f64, size: int, factor: int) -> Array[f64, 1]:
+    """The `factor` points per pixel along an axis of `size` pixels from `first`, as
+    `discretize_model`'s `"oversample"` spreads them: NumPy's `linspace` from half a pixel
+    less half a step before `first` to the same distance before the axis's end."""
+    inverse = 1.0 / float(factor)
+    return _linspace(
+        first - 0.5 * (1.0 - inverse), first + float(size) - 0.5 * (1.0 + inverse),
+        size * factor,
     )
 
 
-def _oversampled(
-    model: Model, xs: Array[f64, 1], ys: Array[f64, 1], factor: int,
-    weights: InOut[Array[f64, 2]],
-) -> None:
-    """Fills `weights` with the means of `model` over `factor` by `factor` points per pixel, in
-    NumPy's order: `values.mean(axis=3).mean(axis=1)`, the first mean a pairwise sum along each
-    pixel row of points, the second a running sum down the pixel's rows, as NumPy adds along an
+def line_means(points: Array[f64, 1], size: int, factor: int) -> Array[f64, 1]:
+    """The means of each pixel's `factor` values of `points`, as NumPy's `values.reshape(size,
+    factor).mean(axis=1)`: a pairwise sum along each pixel, divided by `factor`."""
+    weights: Array[f64, 1] = Array.zeros(size)
+    chunk: Array[f64, 1] = Array.zeros(factor)
+    for i in range(size):
+        for k in range(factor):
+            chunk[k] = points[i * factor + k]
+        weights[i] = chunk.sum() / float(factor)
+    return weights
+
+
+def pixel_means(
+    points: Array[f64, 2], rows: int, columns: int, factor: int,
+) -> Array[f64, 2]:
+    """The means of the `factor` by `factor` values of `points` in each pixel, in NumPy's
+    order: `values.mean(axis=3).mean(axis=1)`, the first mean a pairwise sum along each pixel
+    row of points, the second a running sum down the pixel's rows, as NumPy adds along an
     axis that is not the last (a pairwise sum when the kernel is one pixel wide)."""
-    rows = weights.shape[0]
-    columns = weights.shape[1]
+    weights: Array[f64, 2] = Array.zeros((rows, columns))
     chunk: Array[f64, 1] = Array.zeros(factor)
     means: Array[f64, 1] = Array.zeros(factor)
     for i in range(rows):
         for j in range(columns):
             for m in range(factor):
                 for k in range(factor):
-                    chunk[k] = value(model, xs[j * factor + k], ys[i * factor + m])
+                    chunk[k] = points[i * factor + m, j * factor + k]
                 means[m] = chunk.sum() / float(factor)
             total = means[0]
             if columns == 1:
@@ -253,9 +252,23 @@ def _oversampled(
                 for m in range(1, factor):
                     total += means[m]
             weights[i, j] = total / float(factor)
+    return weights
 
 
-def _positive_factor(factor: int) -> Raises[None, ValueError]:
+def mode_error(mode: str, ndim: int) -> ValueError:
+    """The error for a sampling `mode` that is not provided, in `ndim` dimensions: `AstroPy`'s
+    message for an unknown mode, and for `"integrate"`, which integrates the model over each
+    pixel with `SciPy`, a message that it is not provided yet."""
+    if mode == "integrate":
+        return ValueError(
+            "mode='integrate' is not provided yet; 'oversample' with a large factor is close"
+        )
+    return ValueError(
+        f"Invalid (mode, ndim) combination for discretize_model. Got mode='{mode}', ndim={ndim}"
+    )
+
+
+def positive_factor(factor: int) -> Raises[None, ValueError]:
     """Raises `ValueError` for an oversampling `factor` below 1, where `AstroPy` divides by
     zero or asks for a negative number of samples (roadmap 1.9.1041)."""
     if factor < 1:

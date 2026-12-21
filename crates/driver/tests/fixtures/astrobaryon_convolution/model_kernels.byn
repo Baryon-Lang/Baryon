@@ -1,0 +1,141 @@
+"""`Model1DKernel` and `Model2DKernel` against the 160 kernels AstroPy 8.0.3 recorded in
+`models.txt` (see `record_models.py`). Each weight must equal AstroPy's to within the relative
+bound on the first line of `tolerance.txt`, 0 where the C library is glibc, and each mode
+AstroPy refuses must raise its message. Prints `done`, or each weight or error that differs."""
+
+from astrobaryon.convolution import Kernel1D, Kernel2D, Model1DKernel, Model2DKernel
+from astrobaryon.modeling.models import (
+    Box1D, Box2D, Gaussian1D, Gaussian2D, Linear1D, Lorentz1D, Moffat1D, Moffat2D, Planar2D,
+    Trapezoid1D,
+)
+
+
+def _numbers(header: list[str]) -> Raises[list[f64], ValueError]:
+    """A model line's parameters, after its kind."""
+    out: list[f64] = []
+    for k in range(1, len(header)):
+        out.append(float(header[k]))
+    return out
+
+
+def _line(header: list[str], sizes: list[str]) -> Raises[Kernel1D, ValueError]:
+    """The kernel of the one-dimensional model a case describes."""
+    p = _numbers(header)
+    x_size = int(sizes[0])
+    factor = int(sizes[3])
+    if header[0] == "Gaussian1D":
+        return Model1DKernel(Gaussian1D(p[0], p[1], p[2]), x_size, sizes[2], factor)
+    if header[0] == "Lorentz1D":
+        return Model1DKernel(Lorentz1D(p[0], p[1], p[2]), x_size, sizes[2], factor)
+    if header[0] == "Moffat1D":
+        return Model1DKernel(Moffat1D(p[0], p[1], p[2], p[3]), x_size, sizes[2], factor)
+    if header[0] == "Box1D":
+        return Model1DKernel(Box1D(p[0], p[1], p[2]), x_size, sizes[2], factor)
+    if header[0] == "Trapezoid1D":
+        return Model1DKernel(Trapezoid1D(p[0], p[1], p[2], p[3]), x_size, sizes[2], factor)
+    return Model1DKernel(Linear1D(p[0], p[1]), x_size, sizes[2], factor)
+
+
+def _image(header: list[str], sizes: list[str]) -> Raises[Kernel2D, ValueError]:
+    """The kernel of the two-dimensional model a case describes."""
+    p = _numbers(header)
+    x_size = int(sizes[0])
+    y_size: int | None = None
+    if sizes[1] != "None":
+        y_size = int(sizes[1])
+    mode = sizes[2].copy()
+    factor = int(sizes[3])
+    if header[0] == "Gaussian2D":
+        gaussian = Gaussian2D(p[0], p[1], p[2], p[3], p[4], p[5])
+        return Model2DKernel(gaussian, x_size, y_size, mode, factor)
+    if header[0] == "Moffat2D":
+        moffat = Moffat2D(p[0], p[1], p[2], p[3], p[4])
+        return Model2DKernel(moffat, x_size, y_size, mode, factor)
+    if header[0] == "Box2D":
+        return Model2DKernel(Box2D(p[0], p[1], p[2], p[3], p[4]), x_size, y_size, mode, factor)
+    return Model2DKernel(Planar2D(p[0], p[1], p[2]), x_size, y_size, mode, factor)
+
+
+def _wrong(
+    case: int, got: Array[f64, 1], shape: list[int], want: list[str], bound: f64,
+) -> Raises[int, ValueError]:
+    """How many weights differ from the recorded ones, after the `shape` fields, by more than
+    `bound` of themselves, printing each; a shape that differs counts once."""
+    for k in range(len(shape)):
+        if shape[k] != int(want[k]):
+            print(f"kernel {case}: shape {shape}, want {want[0:len(shape)]}")
+            return 1
+    wrong = 0
+    for i in range(len(got)):
+        expected = float(want[len(shape) + i])
+        if got[i] != expected and abs(got[i] - expected) > bound * abs(expected):
+            print(f"kernel {case} weight {i}: {got[i]}, want {expected}")
+            wrong += 1
+    return wrong
+
+
+def _flat(array: Array[f64, 2]) -> Array[f64, 1]:
+    """The weights of an image kernel, row after row."""
+    flat: Array[f64, 1] = Array.zeros(array.shape[0] * array.shape[1])
+    for i in range(array.shape[0]):
+        for j in range(array.shape[1]):
+            flat[i * array.shape[1] + j] = array[i, j]
+    return flat
+
+
+def _kernel(
+    case: int, header: list[str], sizes: list[str], want: list[str], bound: f64,
+) -> Raises[int, ValueError]:
+    """How many weights and flags of one recorded kernel the port misses."""
+    if header[0].endswith("1D"):
+        line = _line(header, sizes)
+        flags = 0
+        if line.is_bool or line.separable:
+            print(f"kernel {case}: is_bool {line.is_bool}, separable {line.separable}")
+            flags = 1
+        return flags + _wrong(case, line.array, [len(line.array)], want, bound)
+    image = _image(header, sizes)
+    flags = 0
+    if image.is_bool or image.separable:
+        print(f"kernel {case}: is_bool {image.is_bool}, separable {image.separable}")
+        flags = 1
+    shape = [image.array.shape[0], image.array.shape[1]]
+    return flags + _wrong(case, _flat(image.array), shape, want, bound)
+
+
+def _case(case: int, lines: list[str], bound: f64) -> Raises[int, ValueError]:
+    """How many weights, flags or errors of one recorded case the port misses."""
+    header = lines[3 * case].split(" ")
+    sizes = lines[3 * case + 1].split(" ")
+    want = lines[3 * case + 2].copy()
+    if want.startswith("error "):
+        try:
+            _kernel(case, header, sizes, [], bound)
+        except ValueError as error:
+            if "error " + error.message == want:
+                return 0
+            print(f"kernel {case}: error {error.message}, want {want}")
+            return 1
+        print(f"kernel {case}: no error, want {want}")
+        return 1
+    return _kernel(case, header, sizes, want.split(" "), bound)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bound = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            bound = float(line.strip())
+            break
+    lines: list[str] = []
+    with open("models.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 3
+    for case in range(cases):
+        wrong += _case(case, lines, bound)
+    if cases != 160:
+        print(f"{cases} kernels, want 160")
+    elif wrong == 0:
+        print("done")

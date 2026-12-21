@@ -17,13 +17,17 @@ Changes merged since 0.4.1. They become the notes of the next release.
   value since the transforms are Baryon's own; `interpolate_replace_nans`; the `Ring2DKernel`,
   `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel`,
   `RickerWavelet2DKernel`, `AiryDisk2DKernel` and `Moffat2DKernel` kernels, AstroPy's to the
-  last bit but for the Airy kernel; and `+`, `-` and `*` of kernels
+  last bit but for the Airy kernel; `Model1DKernel` and `Model2DKernel`, which sample any
+  fittable model, a program's own included; and `+`, `-` and `*` of kernels
   ([Convolution](docs/reference/astrobaryon-convolution.md), roadmap 4.2.9.4).
 - A guide page, [Measuring with AstroBaryon](docs/guide/astronomy-measurements.md), finds,
   centres and measures the stars in an image with Photutils-Baryon and fits one with
   `LevMarLSQFitter`, then writes many times in the new formats and a spectral line through unit
   equivalencies; every program runs in CI and prints what AstroPy 8.0.3 and Photutils 3.1.1 do
   (roadmap 4.2.12.2).
+- Added: [Measuring with AstroBaryon](docs/guide/astronomy-measurements.md) sees a star from the
+  Sun, the Earth and the centre of the Galaxy, in HCRS, the true ecliptic of date, FK4,
+  supergalactic coordinates and Galactocentric x, y and z (roadmap 4.2.12.2).
 - Added: a tuple may hold a module-level function, `args=(scale, tie)`, called directly through
   an index or a spread `fun(x, *args)`, and a function passed as a value may take a `Callable`
   itself, compiled once per function its call passes, so a function one call receives reaches a

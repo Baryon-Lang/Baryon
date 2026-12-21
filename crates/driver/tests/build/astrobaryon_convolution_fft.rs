@@ -18,7 +18,7 @@ use std::process::Command;
 /// (2026-12-13). The second is `AiryDisk2DKernel`'s on every platform, relative to its largest
 /// weight: Baryon's `j1` and `SciPy`'s differ in their last bits, and the recorded weights
 /// differ by under 1e-15 of the largest.
-fn kernel_bounds() -> &'static str {
+pub(super) fn kernel_bounds() -> &'static str {
     if cfg!(target_os = "linux") {
         "0\n1e-14\n"
     } else {
@@ -41,7 +41,12 @@ const TRANSFORM_BOUND: &str = "1e-14";
 /// # Panics
 ///
 /// When the program does not build or does not exit with status 0.
-fn printed(name: &str, program: &str, recorded: &str, bounds: &str) -> io::Result<String> {
+pub(super) fn printed(
+    name: &str,
+    program: &str,
+    recorded: &str,
+    bounds: &str,
+) -> io::Result<String> {
     let directory = package(name, &[("main.byn", program)])?;
     let fixtures =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_convolution");
