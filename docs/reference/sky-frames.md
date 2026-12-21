@@ -23,25 +23,26 @@ from astrobaryon.time import Time
 def main() -> Raises[None, ValueError]:
     m31 = SkyCoord(ra=10.684708 * u.deg, dec=41.26875 * u.deg)
     old = m31.fk4
-    print(old.ra.degree, old.dec.degree)
+    print(f"{old.ra.degree:.10f} {old.dec.degree:.10f}")
     seen = FK4(equinox="B1975", obstime=Time("1980-01-01"))
     later = m31.transform_to(seen)
-    print(later.ra.degree, later.dec.degree)
-    print(m31.supergalactic.sgl.degree)
+    print(f"{later.ra.degree:.10f} {later.dec.degree:.10f}")
+    print(f"{m31.supergalactic.sgl.degree:.10f}")
     true = m31.transform_to(BarycentricTrueEcliptic(equinox="J2025.5"))
-    print(true.lon.degree, true.lat.degree)
+    print(f"{true.lon.degree:.10f} {true.lat.degree:.10f}")
     catalog = SkyCoord(ra=10.0 * u.deg, dec=40.0 * u.deg, frame="fk4")
-    print(catalog.icrs.ra.degree, catalog.icrs.dec.degree)
+    print(f"{catalog.icrs.ra.degree:.10f} {catalog.icrs.dec.degree:.10f}")
 ```
 
-It prints AstroPy 8.0.3's values, to the last bit:
+It prints AstroPy 8.0.3's values, here to ten decimal places; the tests below check every
+bit:
 
 ```text
-10.00039602628786 40.994925422631525
-10.341950568828736 41.13195090869838
-336.1929717507474
-28.204327617123806 33.35042103368333
-10.682800242243749 40.2738269232856
+10.0003960263 40.9949254226
+10.3419505688 41.1319509087
+336.1929717507
+28.2043276171 33.3504210337
+10.6828002422 40.2738269233
 ```
 
 A transform takes AstroPy's path through its graph, and gives each frame on the way the
