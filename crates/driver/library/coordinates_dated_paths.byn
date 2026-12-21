@@ -38,8 +38,8 @@ from astrobaryon_frames_bodies import aticq_near, atciqz_near, gcrs_astrom_at, o
 from astrobaryon_frames_dated import HALF_PI, aticq, atciqz, cirs_to_itrs, minus, observer_astrom
 from astrobaryon_frames_dated import plus
 from coordinates_dated import Air, Carried, DatedFrame, same_frame, with_air
-from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, ECLIPTIC_FRAME, FK5_FRAME, GCRS_FRAME
-from coordinates_frames import ITRS_FRAME
+from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GCRS_FRAME, ITRS_FRAME
+from coordinates_frames import frame_has_equinox, is_fk4
 from erfa import Astrom, PV, Vec3, atioq, atoiq, c2i06a, c2s, ir, p2s, pn, rxp, s2c, s2p, sxp
 from erfa import trxp
 from math import isnan, nan, sqrt
@@ -48,7 +48,7 @@ OBSTIME: Final = 1  # the attribute `obstime`, of every dated frame
 LOCATION: Final = 2  # `location`, of CIRS, ITRS and AltAz
 OBSGEO: Final = 4  # `obsgeoloc` and `obsgeovel`, of GCRS
 AIR: Final = 8  # `pressure`, `temperature`, `relative_humidity` and `obswl`, of AltAz
-EQUINOX: Final = 16  # `equinox`, of FK5 and the ecliptic
+EQUINOX: Final = 16  # `equinox`, of FK5, FK4 and the ecliptics
 AU_TO_PC: Final = 4.84813681109536e-06  # AstroPy's factor from au to pc, `u.au.to(u.pc)`
 PC_TO_AU: Final = 206264.80624709636  # AstroPy's factor from pc to au, `u.pc.to(u.au)`
 
@@ -103,7 +103,9 @@ def attributes_made(obstime_given: bool, equinox_given: bool) -> Attributes:
 
 def frame_attributes(code: int) -> int:
     """The kinds of attribute the frame numbered `code` has, which a transform into it sets."""
-    if code == FK5_FRAME or code == ECLIPTIC_FRAME:
+    if is_fk4(code):
+        return EQUINOX | OBSTIME
+    if frame_has_equinox(code):
         return EQUINOX
     if code == GCRS_FRAME:
         return OBSTIME | OBSGEO
