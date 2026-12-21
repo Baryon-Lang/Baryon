@@ -74,6 +74,7 @@ def kron(
         circ_radius = kron_params[2]
     numerator: Array[f64, 1] = Array.zeros(count) + nan
     denominator: Array[f64, 1] = Array.zeros(count) + nan
+    masked = inputs.plane != 0
     for k in range(count):
         a = ellipses.a[k] * _KRON_SCALE
         b = ellipses.b[k] * _KRON_SCALE
@@ -81,7 +82,9 @@ def kron(
         skip = skip or not isfinite(ellipses.ycen[k]) or not isfinite(a) or not isfinite(b)
         if skip or not isfinite(ellipses.theta[k]):
             continue
-        numerator[k], denominator[k] = _kron_sums(inputs, ellipses, k, a, b, circ_radius, method)
+        numerator[k], denominator[k] = _kron_sums(
+            inputs, ellipses, k, a, b, circ_radius, method, masked,
+        )
     measured = numerator / denominator
     radius: Array[f64, 1] = Array.zeros(count)
     for k in range(count):
@@ -114,9 +117,11 @@ def kron_radius(measured: f64, a: f64, b: f64, kron_params: Array[f64, 1]) -> f6
 
 def _kron_sums(
     inputs: Inputs, ellipses: Ellipses, k: int, a: f64, b: f64, circ_radius: f64, method: int,
+    masked: Array[bool, 2],
 ) -> tuple[f64, f64]:
     """Source `k`'s sums of value times ellipse radius and of value inside 6 ellipse radii, as
-    Photutils' `_kron_radius_source`; NaN for a box too large or off the image."""
+    Photutils' `_kron_radius_source`; NaN for a box too large or off the image. `masked`
+    marks the pixels the plane leaves out, made once for every source."""
     xc = ellipses.xcen[k]
     yc = ellipses.ycen[k]
     circular = a == 0.0 and b == 0.0
@@ -148,7 +153,6 @@ def _kron_sums(
     yoff = yc - float(y0)
     ccx = int(xoff + 0.5) + x0
     ccy = int(yoff + 0.5) + y0
-    masked = inputs.plane != 0
     label = inputs.labels[k]
     numerator = 0.0
     denominator = 0.0
