@@ -356,16 +356,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
-- Fixed: in `astrobaryon.wcs`, the poles and the antimeridian of the ARC, ZEA, AIT, CAR, CEA and
-  MER maps come back from their own pixels, not as NaN; Galactic axes give Galactic positions
-  whatever `RADESYS` says; and a matrix without an inverse has a pixel area of 0 (issues #1831 to
-  #1833, roadmap 1.9.1293 to 1.9.1295).
-- Fixed: `CCDData.read` reads a mask stored as any type of number, not bytes alone, and counts a
-  file's extensions once (issue #1835, roadmap 1.9.1297).
-- Fixed: in `astrobaryon.visualization`, a `HistEqStretch` of a constant image gives NaN, and a
-  percentile of NaN raises `ValueError`; both stopped the program. The inverse of a `SinhStretch`
-  too steep to undo stops the program with AstroPy's message, where it gave NaN for every value
-  (issues #1834, #1836 and #1837, roadmap 1.9.1296, 1.9.1298 and 1.9.1299).
+- Fixed: `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below
+  0 and for more bins than memory can hold, with Python's message where AstroPy fails, where
+  it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
@@ -461,6 +454,16 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `f64`, a spline of the largest degree and a derivative of the smallest or largest order
   panic with a message, where they hung, crashed or overflowed (roadmap 1.9.918, 1.9.913,
   1.9.1069, 1.9.1068).
+- Fixed: in `astrobaryon.wcs`, the poles and the antimeridian of the ARC, ZEA, AIT, CAR, CEA and
+  MER maps come back from their own pixels, not as NaN; Galactic axes give Galactic positions
+  whatever `RADESYS` says; and a matrix without an inverse has a pixel area of 0 (issues #1831 to
+  #1833, roadmap 1.9.1293 to 1.9.1295).
+- Fixed: `CCDData.read` reads a mask stored as any type of number, not bytes alone, and counts a
+  file's extensions once (issue #1835, roadmap 1.9.1297).
+- Fixed: in `astrobaryon.visualization`, a `HistEqStretch` of a constant image gives NaN, and a
+  percentile of NaN raises `ValueError`; both stopped the program. The inverse of a `SinhStretch`
+  too steep to undo stops the program with AstroPy's message, where it gave NaN for every value
+  (issues #1834, #1836 and #1837, roadmap 1.9.1296, 1.9.1298 and 1.9.1299).
 - Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, on a NaN objective, a NaN
   line-search step or a NaN trial point, where SciPy reports success; an objective that falls
   to `-inf` ends as in SciPy. `least_squares(method="trf")` stops with status -3 when residuals
