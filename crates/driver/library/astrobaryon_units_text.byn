@@ -9,22 +9,25 @@ program cannot import this file.
 What is read: the names in `astrobaryon_units_names.byn`, AstroPy's whole registry; products
 written with spaces, `*` or `.`; divisions, `km/s/Mpc` dividing by both; powers written `m2`,
 `s-1`, `m**2`, `m^2`, `m(-1)`, `m(1/2)` or `m(0.5)`; parentheses around a product, which take no
-power; and a number in front, `2`, `.5`, `1.5e-3`, `10**-17`, `10^3`, `10-17` or `3 10**8`. The same unit twice adds its powers, `m m` is `m2`,
-and a unit divided by itself cancels. The text written has the number first, AstroPy's
-six-digit `g` form, then the units in AstroPy's order: the higher power first, then by name.
+power; and a number in front, `2`, `.5`, `1.5e-3`, `10**-17`, `10^3`, `10-17` or `3 10**8`.
+The same unit twice adds its powers, `m m` is `m2`, and a unit divided by itself cancels.
+The text written has the number first, AstroPy's six-digit `g` form, then the units in AstroPy's
+order: the higher power first, then by name.
 
 Not read, though AstroPy reads them: functions such as `sqrt(m)`, AstroPy's logarithmic units of
 other units, `mag(AB)`, structured units, `m, s`, superscripts and symbols such as `m²` and `°`,
-a decimal power that is no simple fraction, and a power past 2147483647; each raises `ValueError`. AstroPy suggests a near name when a name is
-unknown ("Did you mean adu?"); these functions never do.
+a decimal power that is no simple fraction, and a power past 2147483647; each raises
+`ValueError`. AstroPy suggests a near name when a name is unknown ("Did you
+mean adu?"); these functions never do.
 
 Cost: the name table is about 36,000 characters, searched once for each name in the text.
 """
 
 from astrobaryon_units_names import unit_names
 
-# The largest numerator or denominator of a unit's power, 2³¹ − 1: the product of two is within an
-# `i64`, and so is the sum of two such products, so no step of adding or comparing powers overflows.
+# The largest numerator or denominator of a unit's power, 2³¹ − 1: the product of two is within
+# an `i64`, and so is the sum of two such products, so no step of adding or comparing powers
+# overflows.
 _LARGEST: Final = 2147483647
 
 

@@ -74,6 +74,28 @@ m**0.5	!! 'm**0.5' did not parse as unit: Syntax error parsing unit 'm**0.5' If 
 dimensionless	!! 'dimensionless' did not parse as unit: At col 0, dimensionless is not a valid unit.  If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
 u.m	m u
 solMass/yr	solMass / yr
+.5 m	0.5 m
+2. m	2 m
+2 . m	2 m
+(m) (s)	m s
+(m)(s)	m s
+(m / s)	!! '(m / s)' did not parse as unit: Syntax error parsing unit '(m / s)' If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+((m)) s	m s
+0 m	!! '0 m' did not parse as unit: cannot create a unit with a scale of 0. If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+1e-400 m	!! '1e-400 m' did not parse as unit: cannot create a unit with a scale of 0. If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+-2 m	-2 m
+2.5e-3 m**(1/2) / (s kg)	0.0025 m(1/2) / (kg s)
+%%	!! '%%' did not parse as unit: At col 0, %% is not a valid unit.  If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+%m	!! '%m' did not parse as unit: At col 0, %m is not a valid unit.  If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+% m	m %
+mag(1/2)	!! 'mag(1/2)' did not parse as unit: Syntax error parsing unit 'mag(1/2)' If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+dB(1/2)	!! 'dB(1/2)' did not parse as unit: Syntax error parsing unit 'dB(1/2)' If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+dex(1/2)	!! 'dex(1/2)' did not parse as unit: Syntax error parsing unit 'dex(1/2)' If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+d %	d %
+erg-1 W %	W % / erg
+km %	km %
+% electron	electron %
+m2147483647	m2147483647
 A	A
 AA	Angstrom
 AB	AB

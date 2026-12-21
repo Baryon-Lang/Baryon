@@ -558,7 +558,8 @@ class Time[V](Struct, Copy):
         self: Time[Array[f64, 1]], scale: str, table: IERS_A,
     ) -> Raises[Time[Array[f64, 1]], IERSRangeError | ValueError]:
         """The same instants in `scale`, with UT1 − UTC from `table`, as one time's
-        `to_scale`. Raises `IERSRangeError` for the first date past the table's end."""
+        `to_scale`. Raises, for the first date refused, `IERSRangeError` past the table's end
+        and `ValueError` with ERFA's message for a date ERFA refuses."""
         code = _scale_code(scale)
         jd1, jd2 = _moved_many(self.jd1, self.jd2, self.scale_code, code, table)
         return Time(_TimeParts(jd1, jd2, code, self.format_code, self.precision))

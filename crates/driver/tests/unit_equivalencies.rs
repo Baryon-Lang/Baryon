@@ -44,7 +44,8 @@ def main() -> Raises[None, u.UnitConversionError]:
 }
 
 /// The call can fail, so its error must be handled; the unit, the equivalencies and the
-/// quantity's numbers are checked.
+/// quantity's numbers are checked, which must be `f64`: the library converts no others (issue
+/// #1770).
 #[test]
 fn wrong_conversions_are_reported() {
     let program = r"
@@ -58,6 +59,8 @@ def main():
     print(wavelength.to_value(u.THz, equivalencies=2.0))
     grid = Array([[1.0, 2.0]]) * u.nm
     print(grid.to(u.THz, equivalencies=u.spectral()))
+    single = Array([1.0, 2.0], dtype=f32) * u.nm
+    print(single.to(u.THz, equivalencies=u.spectral()))
 ";
     assert_eq!(
         check(program),
@@ -85,6 +88,12 @@ error: `to` with `equivalencies=` converts a quantity of one `f64` or of an `Arr
   --> main.byn:10:11
    |
 10 |     print(grid.to(u.THz, equivalencies=u.spectral()))
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet"
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+
+error: `to` with `equivalencies=` converts a quantity of one `f64` or of an `Array[f64, 1]`, not of `Array[f32, 1]`
+  --> main.byn:12:11
+   |
+12 |     print(single.to(u.THz, equivalencies=u.spectral()))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet"
     );
 }

@@ -153,11 +153,17 @@ AstroPy's `str(unit)` writes it, so `"erg/s/cm2"` and `"erg s-1 cm-2"` are both 
 `"erg / (s cm2)"`, and two units are the same when their texts are. Every name in AstroPy's unit
 registry is known, from a table generated from AstroPy itself; products are written with spaces,
 `*` or `.`, powers as `m2`, `s-1`, `m**2`, `m^2` or `m(1/2)`, and a number may come first,
-`10**-17 erg/s/cm2/Angstrom`. A unit AstroPy does not know raises its `ValueError`:
+`10**-17 erg/s/cm2/Angstrom` or `.5 m`. A unit AstroPy does not know raises its `ValueError`, and
+so does text its grammar refuses, such as `0 m`, `(m / s)` or `1/m/s`:
 
 ```text
 'counts' did not parse as unit: At col 0, counts is not a valid unit.  If this is meant ...
 ```
+
+A power is a fraction whose numerator and denominator are at most 2,147,483,647, so that adding
+and multiplying powers stays exact; a larger one, written or reached by a product, a power or a
+variance's square, raises `ValueError`. A decimal power must be a fraction with a denominator up
+to 100, `m(0.5)` or `m(0.3333333333333333)`; another, `m(0.123456)`, raises `ValueError`.
 
 ### Uncertainties
 
@@ -218,7 +224,7 @@ file in memory, the size of its images, and writes it in one call.
 | An uncertainty in a unit convertible to the image's, `km` on `m` | `ValueError` | Its unit must be the one the image gives it (card 204) |
 | An uncertainty of another shape | `ValueError`, `dimensions of uncertainty ... do not match` | AstroPy lets it through |
 | `Unit(text)` suggesting a near name | Never suggests | The rest of the message is AstroPy's; functions such as `sqrt(m)` are not read |
-| `(m/s)**2`, `1/m/s` | Read | AstroPy refuses these two forms |
+| `m**2147483648`, `m(0.123456)` | `ValueError` | A power's parts are at most 2,147,483,647, and a decimal power is a fraction with a denominator up to 100 |
 | `ccd.header`, `to_hdu`, `flags`, `psf`, `as_image_hdu`, `key_uncertainty_type`, `wcs_relax=False` | Not built | Use `meta`; the rest wait for 4.2.15 |
 | Arithmetic and uncertainty propagation | Not built | Roadmap 4.2.15 |
 
@@ -233,7 +239,7 @@ position's pixel, which AstroBaryon's world coordinate system finds within round
 wcslib's, is within 1e-8 pixels, the bound the chief designer approved (2026-12-20). The errors and
 the page's example are checked too.
 
-`tests/fixtures/nddata/containers.py` recorded the containers with AstroPy 8.0.3: 5,131 unit
+`tests/fixtures/nddata/containers.py` recorded the containers with AstroPy 8.0.3: 5,153 unit
 texts (hand-picked ones, every name in AstroPy's unit registry, and 400 random products,
 quotients and powers) with what AstroPy writes or raises for each; 60 random uncertainties on
 images in seven units; three files `CCDData.write` wrote, which AstroBaryon writes again byte
