@@ -181,7 +181,7 @@ def main() -> None:
 "#;
 
 /// What `FIT` prints, as `AstroPy` 8.0.3 prints it.
-const FIT_PRINTED: &str = r#"ValueError: `bounds` must contain 2 elements.
+const FIT_PRINTED: &str = r"ValueError: `bounds` must contain 2 elements.
 ValueError: Each lower bound must be strictly less than each upper bound.
 ValueError: `max_nfev` must be None or positive integer.
 ValueError: Initial guess is outside of provided bounds
@@ -201,7 +201,7 @@ ValueError: x, y and z should have the same shape
 3.0
 1.0000000000000002e+160
 3
-"#;
+";
 
 /// The program `ring_and_sersic_edges_match_astropy` runs.
 const SHAPES: &str = r#"from astrobaryon.convolution import Ring2DKernel
@@ -229,7 +229,7 @@ def main() -> None:
 "#;
 
 /// What `SHAPES` prints, as `AstroPy` 8.0.3 and `SciPy` 1.18.1 print it.
-const SHAPES_PRINTED: &str = r#"ValueError: r_in=2.0 and width=-3.0 must both be >=0
+const SHAPES_PRINTED: &str = r"ValueError: r_in=2.0 and width=-3.0 must both be >=0
 ValueError: r_in=2.0 and width=-1.0 must both be >=0
 ValueError: r_in=-1.0 and width=3.0 must both be >=0
 ValueError: the ring's area must not be 0
@@ -238,4 +238,4 @@ nan 0.0 inf
 nan inf 0.0
 [nan nan nan nan]
 [nan nan nan]
-"#;
+";
