@@ -156,7 +156,10 @@ def transit_stats(
     ids: list[int] = []
     for j in range(len(t)):
         if m_in[j]:
-            ids.append(int(rint((t[j] - transit_time) / period)))
+            transit = rint((t[j] - transit_time) / period)
+            if not (abs(transit) < 9.2e18):
+                raise ValueError(f"cannot number transit {transit} as an integer")
+            ids.append(int(transit))
     if len(ids) == 0:
         raise ValueError("zero-size array to reduction operation minimum which has no identity")
     first = ids[0]
