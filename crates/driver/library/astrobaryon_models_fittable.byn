@@ -2,7 +2,9 @@
 `AstroPy`'s base classes `Fittable1DModel` and `Fittable2DModel` are. A struct that names one
 and has its four methods, two of them `FittableModel`'s, can be fitted by `LevMarLSQFitter` and
 `TRFLSQFitter`, whether it is one of `astrobaryon.modeling.models` or a program's own model, and
-each fit is compiled for that model, so its calls cost what direct calls do.
+each fit is compiled for that model, so its calls cost what direct calls do. A model linear in
+its parameters names `Linear1DModel` or `Linear2DModel` too, with two methods more, for
+`LinearLSQFitter` (roadmap 4.2.7.3).
 
 Internal to the standard library: `astrobaryon.modeling.models` re-exports the traits.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
@@ -61,6 +63,40 @@ class Fittable2DModel(FittableModel, Protocol):
         """The derivatives of the model of `values` with respect to each parameter, one row
         per parameter and one column per point, or None for a model without them, which a
         fitter then estimates by differences."""
+        ...
+
+
+class Linear1DModel(Fittable1DModel, Protocol):
+    """A model of one input that is linear in its parameters, as `AstroPy`'s models with
+    `linear = True`, which `LinearLSQFitter` fits in one solve. Its `fit_derivatives` at any
+    values are the columns of the system the fitter solves, at the points as `fit_mapped` gives
+    them. A model with a domain, as the polynomials have, maps the points from it to its window
+    first."""
+
+    def fit_domain(self, x: Array[f64, 1]) -> Self:
+        """A copy of the model with the domain the fitter gives it: where it has none, the
+        range of `x`, as `LinearLSQFitter` sets it, and otherwise its own."""
+        ...
+
+    def fit_mapped(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The points `x` mapped from the model's domain to its window, as `LinearLSQFitter`
+        gives them to `fit_deriv`, or `x` itself for a model without a domain."""
+        ...
+
+
+class Linear2DModel(Fittable2DModel, Protocol):
+    """A model of two inputs that is linear in its parameters, as `Linear1DModel` is of one."""
+
+    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Self:
+        """A copy of the model with the domains the fitter gives it: where it has none, the
+        range of `x` and of `y`, as `LinearLSQFitter` sets them, and otherwise its own."""
+        ...
+
+    def fit_mapped(
+        self, x: Array[f64, 1], y: Array[f64, 1]
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """The points mapped from the model's domains to its windows, as `LinearLSQFitter`
+        gives them to `fit_deriv`, or the points themselves for a model without domains."""
         ...
 
 

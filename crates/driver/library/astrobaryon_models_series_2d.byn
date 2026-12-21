@@ -1,0 +1,331 @@
+"""AstroBaryon's Chebyshev and Legendre series in two variables (roadmap 4.2.7.3): `Chebyshev2D`
+and `Legendre2D` of `AstroPy` 8.0's `astropy.modeling.models`, summed by `AstroPy`'s `imhorner`
+in its order of operations, so every value and derivative is `AstroPy`'s to the bit.
+
+The coefficients are the list `coefficients`, in the order of `param_names`, as in the
+one-dimensional series: every product of a polynomial in `x` up to `x_degree` and one in `y` up
+to `y_degree`, named `ci_j`. The series have no domains until `LinearLSQFitter` gives them the
+ranges of the points.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+from astrobaryon_models_fittable import Linear2DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_series_terms import (
+    chebyshev_rows, chebyshev_terms, legendre_rows, legendre_terms, series_steps, series_sum,
+)
+from astrobaryon_models_windows import (
+    low_high, mapped_all, named_coefficients, raveled, turned, window_of,
+)
+
+
+class Chebyshev2D(Struct, Linear2DModel):
+    """A Chebyshev series in two variables, the sum of `ci_j Ti(x) Tj(y)`, as `AstroPy`'s
+    `Chebyshev2D`: a smooth surface over a rectangle mapped to (-1, 1) on each side.
+
+    ```
+    from astrobaryon.modeling.models import Chebyshev2D
+
+    surface = Chebyshev2D(1, 1, coefficients=[1.0, 0.5, 0.25, 0.125])
+    print(surface(0.5, -0.5), surface.param_names)
+    ```
+    """
+
+    x_degree: int  # the highest degree in `x`, at least 0
+    y_degree: int  # the highest degree in `y`, at least 0
+    x_domain: tuple[f64, f64] | None  # the range `x` is mapped from, or None
+    x_window: tuple[f64, f64]  # the range `x` is mapped to
+    y_domain: tuple[f64, f64] | None  # the range `y` is mapped from, or None
+    y_window: tuple[f64, f64]  # the range `y` is mapped to
+    coefficients: list[Parameter]  # `AstroPy`'s parameters, in the order of `param_names`
+
+    def __init__(
+        self, x_degree: int, y_degree: int, x_domain: tuple[f64, f64] | None = None,
+        x_window: tuple[f64, f64] | None = None, y_domain: tuple[f64, f64] | None = None,
+        y_window: tuple[f64, f64] | None = None, coefficients: list[f64] | None = None,
+    ):
+        """A series of degrees `x_degree` and `y_degree` with every coefficient 0 unless
+        `coefficients` gives them in the order of `param_names`, no domains unless given, and
+        windows (-1, 1) unless given, in `AstroPy`'s order of arguments.
+
+        Stops the program with `AstroPy`'s message for a negative degree, and for a list of
+        coefficients of another length than `param_names`."""
+        assert x_degree >= 0 and y_degree >= 0, "Degree of polynomial must be positive or null"
+        self.x_degree = x_degree
+        self.y_degree = y_degree
+        self.x_domain = x_domain
+        self.x_window = (-1.0, 1.0) if x_window is None else x_window
+        self.y_domain = y_domain
+        self.y_window = (-1.0, 1.0) if y_window is None else y_window
+        self.coefficients = named_coefficients(_series_names(x_degree, y_degree), coefficients)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The coefficients' names in `AstroPy`'s order, `ci_j` for the `i`th polynomial in `x`
+        times the `j`th in `y`, `i` changing fastest."""
+        return _series_names(self.x_degree, self.y_degree)
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The coefficients' values, in the order of `param_names`."""
+        out: Array[f64, 1] = Array.zeros(len(self.coefficients))
+        for i in range(len(self.coefficients)):
+            out[i] = self.coefficients[i].value
+        return out
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The series at `(x, y)`."""
+        return self.evaluate(Array([x]), Array([y]), self.parameters)[0]
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The series at each point `(x[k], y[k])`."""
+        return self.evaluate(x, y, self.parameters)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The series at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        found = self.evaluate(raveled(x), raveled(y), self.parameters)
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = found[i * x.shape[1] + j]
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """The series of the coefficient `values`, not the model's, at each point, mapped from
+        the domains to the windows first, as `AstroPy`'s `evaluate` with its `imhorner`."""
+        steps = series_steps(self.x_degree, self.y_degree)
+        x_window = window_of(self.x_domain, self.x_window)
+        y_window = window_of(self.y_domain, self.y_window)
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            terms = chebyshev_terms(
+                x_window.mapped(x[k]), y_window.mapped(y[k]), self.x_degree, self.y_degree
+            )
+            out[k] = series_sum(terms, values, steps)
+        return out
+
+    def fit_deriv(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
+        """The derivatives with respect to each coefficient at each point, not mapped, as
+        `AstroPy`'s `fit_deriv`: one row per point and one column per coefficient, each the
+        product of `Ti(x)` and `Tj(y)` from `AstroPy`'s `_chebderiv1d`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], len(self.coefficients)))
+        for k in range(x.shape[0]):
+            along = chebyshev_rows(x[k], self.x_degree)
+            across = chebyshev_rows(y[k], self.y_degree)
+            for j in range(self.y_degree + 1):
+                for i in range(self.x_degree + 1):
+                    out[k, j * (self.x_degree + 1) + i] = along[i] * across[j]
+        return out
+
+    def with_parameters(self, values: Array[f64, 1]) -> Chebyshev2D:
+        """A copy holding the coefficient `values`, with the same degrees, domains, windows and
+        constraints, as a fitter gives it."""
+        model = Chebyshev2D(0, 0, self.x_domain, self.x_window, self.y_domain, self.y_window)
+        model.x_degree = self.x_degree
+        model.y_degree = self.y_degree
+        model.coefficients = []
+        for i in range(len(self.coefficients)):
+            model.coefficients.append(holding(self.coefficients[i], values[i]))
+        return model
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The coefficients, with their values and constraints, for a fitter."""
+        out: list[Parameter] = []
+        for i in range(len(self.coefficients)):
+            out.append(copied(self.coefficients[i]))
+        return out
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate`, for a fitter."""
+        return self.evaluate(x, y, values)
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
+        return turned(self.fit_deriv(x, y))
+
+    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Chebyshev2D:
+        """A copy with the range of `x` and of `y` as its domains where it has none, as
+        `LinearLSQFitter` sets them."""
+        model = self.with_parameters(self.parameters)
+        if self.x_domain is None:
+            model.x_domain = low_high(x)
+        if self.y_domain is None:
+            model.y_domain = low_high(y)
+        return model
+
+    def fit_mapped(
+        self, x: Array[f64, 1], y: Array[f64, 1]
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """The points mapped from the domains to the windows, as `LinearLSQFitter` maps them."""
+        return (
+            mapped_all(window_of(self.x_domain, self.x_window), x),
+            mapped_all(window_of(self.y_domain, self.y_window), y),
+        )
+
+
+class Legendre2D(Struct, Linear2DModel):
+    """A Legendre series in two variables, the sum of `ci_j Pi(x) Pj(y)`, as `AstroPy`'s
+    `Legendre2D`.
+
+    ```
+    from astrobaryon.modeling.models import Legendre2D
+
+    surface = Legendre2D(1, 1, coefficients=[1.0, 0.5, 0.25, 0.125])
+    print(surface(0.5, -0.5), surface.x_degree)
+    ```
+    """
+
+    x_degree: int  # the highest degree in `x`, at least 0
+    y_degree: int  # the highest degree in `y`, at least 0
+    x_domain: tuple[f64, f64] | None  # the range `x` is mapped from, or None
+    x_window: tuple[f64, f64]  # the range `x` is mapped to
+    y_domain: tuple[f64, f64] | None  # the range `y` is mapped from, or None
+    y_window: tuple[f64, f64]  # the range `y` is mapped to
+    coefficients: list[Parameter]  # `AstroPy`'s parameters, in the order of `param_names`
+
+    def __init__(
+        self, x_degree: int, y_degree: int, x_domain: tuple[f64, f64] | None = None,
+        x_window: tuple[f64, f64] | None = None, y_domain: tuple[f64, f64] | None = None,
+        y_window: tuple[f64, f64] | None = None, coefficients: list[f64] | None = None,
+    ):
+        """A series of degrees `x_degree` and `y_degree` with every coefficient 0 unless
+        `coefficients` gives them in the order of `param_names`, no domains unless given, and
+        windows (-1, 1) unless given, in `AstroPy`'s order of arguments.
+
+        Stops the program with `AstroPy`'s message for a negative degree, and for a list of
+        coefficients of another length than `param_names`."""
+        assert x_degree >= 0 and y_degree >= 0, "Degree of polynomial must be positive or null"
+        self.x_degree = x_degree
+        self.y_degree = y_degree
+        self.x_domain = x_domain
+        self.x_window = (-1.0, 1.0) if x_window is None else x_window
+        self.y_domain = y_domain
+        self.y_window = (-1.0, 1.0) if y_window is None else y_window
+        self.coefficients = named_coefficients(_series_names(x_degree, y_degree), coefficients)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The coefficients' names in `AstroPy`'s order, `ci_j` for the `i`th polynomial in `x`
+        times the `j`th in `y`, `i` changing fastest."""
+        return _series_names(self.x_degree, self.y_degree)
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The coefficients' values, in the order of `param_names`."""
+        out: Array[f64, 1] = Array.zeros(len(self.coefficients))
+        for i in range(len(self.coefficients)):
+            out[i] = self.coefficients[i].value
+        return out
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The series at `(x, y)`."""
+        return self.evaluate(Array([x]), Array([y]), self.parameters)[0]
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The series at each point `(x[k], y[k])`."""
+        return self.evaluate(x, y, self.parameters)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The series at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        found = self.evaluate(raveled(x), raveled(y), self.parameters)
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = found[i * x.shape[1] + j]
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """The series of the coefficient `values`, not the model's, at each point, mapped from
+        the domains to the windows first, as `AstroPy`'s `evaluate` with its `imhorner`."""
+        steps = series_steps(self.x_degree, self.y_degree)
+        x_window = window_of(self.x_domain, self.x_window)
+        y_window = window_of(self.y_domain, self.y_window)
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            terms = legendre_terms(
+                x_window.mapped(x[k]), y_window.mapped(y[k]), self.x_degree, self.y_degree
+            )
+            out[k] = series_sum(terms, values, steps)
+        return out
+
+    def fit_deriv(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
+        """The derivatives with respect to each coefficient at each point, not mapped, as
+        `AstroPy`'s `fit_deriv`: one row per point and one column per coefficient, each the
+        product of `Pi(x)` and `Pj(y)` from `AstroPy`'s `_legendderiv1d`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], len(self.coefficients)))
+        for k in range(x.shape[0]):
+            along = legendre_rows(x[k], self.x_degree)
+            across = legendre_rows(y[k], self.y_degree)
+            for j in range(self.y_degree + 1):
+                for i in range(self.x_degree + 1):
+                    out[k, j * (self.x_degree + 1) + i] = along[i] * across[j]
+        return out
+
+    def with_parameters(self, values: Array[f64, 1]) -> Legendre2D:
+        """A copy holding the coefficient `values`, with the same degrees, domains, windows and
+        constraints, as a fitter gives it."""
+        model = Legendre2D(0, 0, self.x_domain, self.x_window, self.y_domain, self.y_window)
+        model.x_degree = self.x_degree
+        model.y_degree = self.y_degree
+        model.coefficients = []
+        for i in range(len(self.coefficients)):
+            model.coefficients.append(holding(self.coefficients[i], values[i]))
+        return model
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The coefficients, with their values and constraints, for a fitter."""
+        out: list[Parameter] = []
+        for i in range(len(self.coefficients)):
+            out.append(copied(self.coefficients[i]))
+        return out
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate`, for a fitter."""
+        return self.evaluate(x, y, values)
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
+        return turned(self.fit_deriv(x, y))
+
+    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Legendre2D:
+        """A copy with the range of `x` and of `y` as its domains where it has none, as
+        `LinearLSQFitter` sets them."""
+        model = self.with_parameters(self.parameters)
+        if self.x_domain is None:
+            model.x_domain = low_high(x)
+        if self.y_domain is None:
+            model.y_domain = low_high(y)
+        return model
+
+    def fit_mapped(
+        self, x: Array[f64, 1], y: Array[f64, 1]
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """The points mapped from the domains to the windows, as `LinearLSQFitter` maps them."""
+        return (
+            mapped_all(window_of(self.x_domain, self.x_window), x),
+            mapped_all(window_of(self.y_domain, self.y_window), y),
+        )
+
+
+def _series_names(x_degree: int, y_degree: int) -> list[str]:
+    """`Chebyshev2D`'s and `Legendre2D`'s coefficient names, as `AstroPy`'s
+    `_generate_coeff_names`: `ci_j`, `j` outer."""
+    names: list[str] = []
+    for j in range(y_degree + 1):
+        for i in range(x_degree + 1):
+            names.append(f"c{i}_{j}")
+    return names

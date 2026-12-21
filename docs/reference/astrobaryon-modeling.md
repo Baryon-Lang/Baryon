@@ -1,10 +1,13 @@
 # Models: `astrobaryon.modeling.models`
 
 `astrobaryon.modeling.models` is AstroPy's models with AstroPy's names: a line profile, a star's
-image or a flat sky written as a value that holds its parameters, called on points to give the
-model there (roadmap 4.2.7.1). It holds `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`,
-the models Photutils fits to stars, and every value and derivative has AstroPy 8.0.3's bits.
-The fitters that move the parameters to fit data, `LevMarLSQFitter` and `TRFLSQFitter`, are in
+image or a flat sky written as a value that holds its parameters, called on points to give the model
+there (roadmap 4.2.7.1 and 4.2.7.3). It holds the models Photutils fits to stars, `Gaussian1D`,
+`Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's other functional models: line profiles, power
+laws, boxes, planes, the Airy disk, the Sersic profiles of galaxies and the polynomial series in one
+and two dimensions ([what it holds](#what-it-holds)). Values and derivatives have AstroPy 8.0.3's
+bits, but for the four models [accuracy](#accuracy) lists. The fitters that move the parameters to
+fit data, `LevMarLSQFitter`, `TRFLSQFitter` and `LinearLSQFitter`, are in
 [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md).
 
 ```python
@@ -42,6 +45,35 @@ Every line is what AstroPy 8.0.3 prints, but for `param_names`, which AstroPy gi
 `fixed` and the lower bound on each standard deviation are what a fitter reads: a fixed
 parameter keeps its value, and a bounded one stays within its bounds.
 
+A second example shows the models of roadmap 4.2.7.3:
+
+```python
+from astrobaryon.modeling.models import Lorentz1D, Polynomial1D, Sersic1D, Voigt1D
+
+
+def main():
+    trend = Polynomial1D(2, coefficients=[1.0, -2.0, 0.5])
+    print(trend(2.0), trend.param_names)
+    line = Lorentz1D(amplitude=3.0, x_0=1.0, fwhm=0.5)
+    print(line(1.25))
+    profile = Voigt1D(x_0=0.0, amplitude_L=1.0, fwhm_L=0.5, fwhm_G=0.3)
+    print(profile(0.1))
+    galaxy = Sersic1D(amplitude=2.0, r_eff=1.5, n=4.0)
+    print(galaxy(3.0))
+```
+
+It prints:
+
+```text
+-1.0 ['c0', 'c1', 'c2']
+1.5
+0.7754209256686398
+0.4686357893873312
+```
+
+AstroPy 8.0.3 prints 0.7754209256686395 for the Voigt profile and 0.46863578938733097 for the
+Sersic profile: both sit within the bounds of [accuracy](#accuracy).
+
 ## What it holds
 
 | Name | Parameters, in order, with defaults | The model |
@@ -50,7 +82,27 @@ parameter keeps its value, and a bounded one stays within its bounds.
 | `Gaussian2D` | `amplitude=1.0`, `x_mean=0.0`, `y_mean=0.0`, `x_stddev=1.0`, `y_stddev=1.0`, `theta=0.0` | An elliptical Gaussian whose `x_stddev` axis is turned `theta` radians counterclockwise from the x axis; `x_fwhm` and `y_fwhm` |
 | `Moffat2D` | `amplitude=1.0`, `x_0=0.0`, `y_0=0.0`, `gamma=1.0`, `alpha=1.0` | `amplitude * (1 + r**2 / gamma**2)**(-alpha)`, `r` the distance from `(x_0, y_0)`; `fwhm` is `2 abs(gamma) sqrt(2**(1 / alpha) - 1)` |
 | `Const2D` | `amplitude=1.0` | `amplitude` everywhere |
+| `Lorentz1D` | `amplitude=1.0`, `x_0=0.0`, `fwhm=1.0` | `amplitude * (fwhm / 2)**2 / ((x - x_0)**2 + (fwhm / 2)**2)` |
+| `Moffat1D` | `amplitude=1.0`, `x_0=0.0`, `gamma=1.0`, `alpha=1.0` | `amplitude * (1 + ((x - x_0) / gamma)**2)**(-alpha)`; `fwhm` as `Moffat2D`'s |
+| `Voigt1D` | `x_0=0.0`, `amplitude_L=1.0`, `fwhm_L=2/π`, `fwhm_G=ln 2` | A Lorentzian of height `amplitude_L` and width `fwhm_L` smoothed by a Gaussian of width `fwhm_G`, by the Faddeeva function `special.wofz` |
+| `Const1D` | `amplitude=1.0` | `amplitude` everywhere |
+| `Linear1D` | `slope=1.0`, `intercept=0.0` | `slope * x + intercept` |
+| `PowerLaw1D` | `amplitude=1.0`, `x_0=1.0`, `alpha=1.0` | `amplitude * (x / x_0)**(-alpha)` |
+| `BrokenPowerLaw1D` | `amplitude=1.0`, `x_break=1.0`, `alpha_1=1.0`, `alpha_2=1.0` | `amplitude * (x / x_break)**(-alpha_1)` below the break, `alpha_2` above |
+| `ExponentialCutoffPowerLaw1D` | `amplitude=1.0`, `x_0=1.0`, `alpha=1.0`, `x_cutoff=1.0` | `amplitude * (x / x_0)**(-alpha) * exp(-x / x_cutoff)` |
+| `LogParabola1D` | `amplitude=1.0`, `x_0=1.0`, `alpha=1.0`, `beta=0.0` | `amplitude * (x / x_0)**(-alpha - beta * ln(x / x_0))` |
+| `Box1D` | `amplitude=1.0`, `x_0=0.0`, `width=1.0` | `amplitude` within `width / 2` of `x_0`, edges included, 0 elsewhere |
+| `Trapezoid1D` | `amplitude=1.0`, `x_0=0.0`, `width=1.0`, `slope=1.0` | A flat top of `width` about `x_0` with sides of `slope` down to 0 |
+| `Box2D` | `amplitude=1.0`, `x_0=0.0`, `y_0=0.0`, `x_width=1.0`, `y_width=1.0` | `amplitude` within the rectangle, edges included, 0 elsewhere |
+| `Planar2D` | `slope_x=1.0`, `slope_y=1.0`, `intercept=0.0` | `slope_x * x + slope_y * y + intercept` |
+| `AiryDisk2D` | `amplitude=1.0`, `x_0=0.0`, `y_0=0.0`, `radius=1.0` | The image of a point through a round aperture, `amplitude * (2 J1(πr') / (πr'))**2`, its first zero at `radius` |
+| `Sersic1D` | `amplitude=1.0`, `r_eff=1.0`, `n=4.0` | A galaxy's brightness at radius `r`, `amplitude * exp(-b_n ((r / r_eff)**(1 / n) - 1))`, `b_n` from `special.gammaincinv` |
+| `Sersic2D` | `amplitude=1.0`, `r_eff=1.0`, `n=4.0`, `x_0=0.0`, `y_0=0.0`, `ellip=0.0`, `theta=0.0` | The same on an ellipse of ellipticity `ellip` turned `theta` radians |
+| `Polynomial1D`, `Chebyshev1D`, `Legendre1D` | `degree`, then `domain`, `window` and `coefficients` | The series `c0 + c1 P1(x) + ...` of powers, Chebyshev or Legendre polynomials ([polynomials](#polynomials)) |
+| `Polynomial2D` | `degree`, then `x_domain`, `y_domain`, `x_window`, `y_window`, `coefficients` | Every power `x**i y**j` with `i + j <= degree` |
+| `Chebyshev2D`, `Legendre2D` | `x_degree`, `y_degree`, then `x_domain`, `x_window`, `y_domain`, `y_window`, `coefficients` | Every product `P_i(x) P_j(y)` with `i <= x_degree` and `j <= y_degree` |
 | `FittableModel`, `Fittable1DModel`, `Fittable2DModel` | — | The traits a fitter fits a model by, which every model here has and a program's own model can name ([a model of your own](astrobaryon-fitting.md#a-model-of-your-own)) |
+| `Linear1DModel`, `Linear2DModel` | — | The traits of a model linear in its parameters, which `LinearLSQFitter` solves in one step: the polynomials, `Const1D`, `Linear1D` and `Planar2D` |
 | `Parameter` | `name`, `value`, `fixed=False`, `min=None`, `max=None` | One parameter: `model.amplitude.value` reads or sets the number, `fixed` holds it during a fit, `min` and `max` bound it, and `bounds` gives both |
 
 Each model is called on one point, `model(x)` or `model(x, y)`; on a line of points, two arrays
@@ -63,16 +115,71 @@ of the same length; or on a grid, two two-dimensional arrays of the same shape s
 - `fit_deriv(x, ..., amplitude, ...)`, the derivatives of that model with respect to each
   parameter: one row per parameter, in the order of `param_names`, and one column per point.
   `Const2D` has none, as in AstroPy: a fitter differentiates it numerically.
+- `fwhm` on `Lorentz1D`, `Moffat1D` and `Voigt1D` reads the width; `input_units` and the other
+  members of AstroPy's `Model` class are not provided.
 
 The standard deviations of both Gaussians start with the lower bound AstroPy gives them,
 1.1754943508222875e-38, the smallest normal `f32`, so a fit never makes one zero or negative.
 
+## Polynomials
+
+A polynomial model holds its degree and a list of coefficients, `model.coefficients`, one
+`Parameter` each, named `c0`, `c1` and so on as `param_names` gives them. AstroPy names each as
+an attribute, `model.c1`; here `model.coefficients[1]` is that parameter, and its `value`,
+`fixed`, `min` and `max` are set the same way. The constructor takes the values as a list in
+the order of `param_names` rather than as keywords:
+
+```python
+from astrobaryon.modeling.models import Chebyshev2D, Polynomial1D
+
+
+def main():
+    trend = Polynomial1D(2, coefficients=[1.0, -2.0, 0.5])
+    trend.coefficients[2].fixed = True
+    print(trend.param_names, trend.coefficients[2].fixed)
+    surface = Chebyshev2D(1, 1, x_domain=(0.0, 100.0), y_domain=(0.0, 50.0))
+    print(surface.param_names)
+```
+
+It prints:
+
+```text
+['c0', 'c1', 'c2'] True
+['c0_0', 'c1_0', 'c0_1', 'c1_1']
+```
+
+A point is first mapped from the model's `domain` to its `window`, as AstroPy does, so that a
+series stays well conditioned far from 0. Windows are `(-1, 1)` unless given. `Polynomial1D` and
+`Polynomial2D` keep AstroPy's default domain `(-1, 1)`, which maps nothing; the Chebyshev and
+Legendre series have no domain unless given, and `LinearLSQFitter` then sets it to the range of
+the points, as AstroPy's does. A negative degree, or a list of coefficients of the
+wrong length, stops the program with AstroPy's message, since AstroPy raises there and a
+polynomial whose degree does not match its coefficients is a mistake in the program, not in its
+data. The sums run in AstroPy's order, Horner's rule for powers and Clenshaw's for the series,
+so they keep its bits.
+
+## Accuracy
+
+Every model gives AstroPy 8.0.3's bits, values and derivatives, where the C library is glibc;
+elsewhere each is within 1e-14 of the value, or of the amplitude where the value is smaller.
+Four models use special functions whose last bits differ from SciPy's, and are held to wider
+bounds, each of the value or of the amplitude where the value is smaller, on every platform (the
+chief designer, 2026-12-20, card 214):
+
+| Models | Bound | Why |
+| --- | --- | --- |
+| `AiryDisk2D` | 1e-13 | Baryon's Bessel function `j1` against SciPy's: measured against exact values, ours is within 3.1 ulp, SciPy's within 19.8; the two differ by up to 1.3e-14 |
+| `Sersic1D`, `Sersic2D` | 1e-13 | Baryon's `gammaincinv` against SciPy's for `b_n`: ours within 6.7 ulp of exact values, SciPy's within 4.0; the two differ by up to 1.3e-14 |
+| `Voigt1D` | 1e-12 | Baryon's own Faddeeva function `wofz` against SciPy's: the values differ by up to 2.0e-15, the derivatives, which subtract nearly equal terms, by up to 3.0e-13 |
+
 ## Cost
 
-One `exp` per point for a Gaussian, and a `sin`, a `cos` and a `sin` of twice the angle per call
-for `Gaussian2D`'s shape; one `pow` per point for a Moffat. `fit_deriv` makes one array of one
-row per parameter and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds
-6 by 625 numbers.
+One `exp` per point for a Gaussian, and a `sin`, a `cos` and a `sin` of twice the angle per call for
+`Gaussian2D`'s shape; one `pow` per point for a Moffat or a power law; one `j1` per point for
+`AiryDisk2D`; one `gammaincinv` per call for a Sersic profile; one `wofz` per point for `Voigt1D`,
+about 32 complex terms; and one term per coefficient per point for a polynomial. `fit_deriv` makes
+one array of one row per parameter and one column per point: a fit of a 25 by 25 cutout with
+`Gaussian2D` holds 6 by 625 numbers.
 
 ## For AstroPy users
 
@@ -83,5 +190,8 @@ row per parameter and one column per point: a fit of a 25 by 25 cutout with `Gau
 | `g.amplitude * 2`, `g.amplitude = 3.0` | `g.amplitude.value * 2`, `g.amplitude.value = 3.0` | A parameter is not a number: read and set its `value` |
 | `g.param_names` | The same | A list rather than a tuple |
 | `print(g.amplitude)` | `print(g.amplitude.value)` | Printing a parameter shows every field, not AstroPy's `Parameter('amplitude', value=1.0)` |
-| `g.amplitude.tied`, `Gaussian2D(cov_matrix=...)`, parameters with units | Not yet | Tied parameters are roadmap 4.2.7.2, since a parameter that holds a function needs a language change (decision 0026); `cov_matrix` is not provided; units on parameters follow roadmap 4.2.3 |
-| `Gaussian1D() + Const1D()`, the other models of `astropy.modeling` | Not yet | Compound models and the rest of `astropy.modeling` are roadmap 4.2.7 |
+| `Polynomial1D(2, c0=1.0, c1=-2.0)`, `p.c1` | `Polynomial1D(2, coefficients=[1.0, -2.0, 0.0])`, `p.coefficients[1]` | A list of coefficients, not one attribute per coefficient ([polynomials](#polynomials)) |
+| `Polynomial1D(-1)` | The same | Stops the program with AstroPy's message, rather than raising |
+| `Voigt1D(method="humlicek2")` | `Voigt1D()` | One method, Baryon's `wofz`; AstroPy's other method, `humlicek2`, is deprecated |
+| `g.amplitude.tied`, `Gaussian2D(cov_matrix=...)`, parameters with units, `BlackBody` | Not yet | Tied parameters are roadmap 4.2.7.2, since a parameter that holds a function needs a language change (decision 0026); `cov_matrix` is not provided; parameters with units are idea I.91, and `BlackBody`, which needs them, roadmap 4.2.7.4 |
+| `Gaussian1D() + Const1D()`, the other models of `astropy.modeling` | Not yet | Compound models and the rest of `astropy.modeling`, such as the rotations, projections and spline models, are roadmap 4.2.7 |

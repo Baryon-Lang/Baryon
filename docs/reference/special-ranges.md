@@ -44,6 +44,7 @@ Roadmap 3.18.29.
 | Function | Accurate where | Outside |
 | --- | --- | --- |
 | `erf`, `erfc`, `erfcx`, `erfinv`, `erfcinv`, `ndtr`, `ndtri`, `log_ndtr`, `dawsn`, `owens_t` | Any argument | |
+| `wofz` | The upper half plane, and below it down to Im z = −3 | Not tested further below the axis, where w grows as 2 exp(−z²) until it overflows, as SciPy's does |
 | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div` | Any argument | |
 | `zeta`, `zetac` | Any x | |
 | Hurwitz `zeta(x, q)` | x above 1 to 60, q to 900 | NaN for x below 1, as SciPy gives, and for q below −1e6; not tested past x = 60 |

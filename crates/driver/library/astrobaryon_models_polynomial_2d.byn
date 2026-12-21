@@ -1,0 +1,248 @@
+"""AstroBaryon's polynomial in two variables (roadmap 4.2.7.3): `Polynomial2D` of `AstroPy` 8.0's
+`astropy.modeling.models`, summed by `AstroPy`'s `multivariate_horner` in its order of
+operations, so every value and derivative is `AstroPy`'s to the bit.
+
+The coefficients are the list `coefficients`, in the order of `param_names`, as in the
+one-dimensional polynomials: the terms `x**i y**j` with `i + j <= degree`, named `ci_j`. The
+domains and windows are (-1, 1), the identity, unless given.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+from math import pow
+
+from astrobaryon_models_fittable import Linear2DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_windows import (
+    low_high, mapped_all, named_coefficients, raveled, turned, window_of,
+)
+
+
+class Polynomial2D(Struct, Linear2DModel):
+    """A polynomial in two variables, the sum of `ci_j x**i y**j` over `i + j <= degree`, as
+    `AstroPy`'s `Polynomial2D`: a sloping, curving background or a distortion map.
+
+    ```
+    from astrobaryon.modeling.models import Polynomial2D
+
+    surface = Polynomial2D(1, coefficients=[1.0, 2.0, 3.0])
+    print(surface(1.0, 1.0), surface.param_names)
+    ```
+    """
+
+    degree: int  # the highest total power, at least 0
+    x_domain: tuple[f64, f64] | None  # the range `x` is mapped from, or None
+    y_domain: tuple[f64, f64] | None  # the range `y` is mapped from, or None
+    x_window: tuple[f64, f64]  # the range `x` is mapped to
+    y_window: tuple[f64, f64]  # the range `y` is mapped to
+    coefficients: list[Parameter]  # `AstroPy`'s parameters, in the order of `param_names`
+
+    def __init__(
+        self, degree: int, x_domain: tuple[f64, f64] | None = None,
+        y_domain: tuple[f64, f64] | None = None, x_window: tuple[f64, f64] | None = None,
+        y_window: tuple[f64, f64] | None = None, coefficients: list[f64] | None = None,
+    ):
+        """A polynomial of `degree` with every coefficient 0 unless `coefficients` gives them
+        in the order of `param_names`, and `AstroPy`'s domains and windows (-1, 1) unless
+        given.
+
+        Stops the program with `AstroPy`'s message for a negative degree, and for a list of
+        coefficients of another length than `param_names`."""
+        assert degree >= 0, "Degree of polynomial must be positive or null"
+        self.degree = degree
+        self.x_domain = (-1.0, 1.0) if x_domain is None else x_domain
+        self.y_domain = (-1.0, 1.0) if y_domain is None else y_domain
+        self.x_window = (-1.0, 1.0) if x_window is None else x_window
+        self.y_window = (-1.0, 1.0) if y_window is None else y_window
+        self.coefficients = named_coefficients(_polynomial_names(degree), coefficients)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The coefficients' names in `AstroPy`'s order: `c0_0` to `cn_0`, then `c0_1` to
+        `c0_n`, then the mixed terms `ci_j`, `i` before `j`."""
+        return _polynomial_names(self.degree)
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The coefficients' values, in the order of `param_names`."""
+        out: Array[f64, 1] = Array.zeros(len(self.coefficients))
+        for i in range(len(self.coefficients)):
+            out[i] = self.coefficients[i].value
+        return out
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The polynomial at `(x, y)`."""
+        return self.evaluate(Array([x]), Array([y]), self.parameters)[0]
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The polynomial at each point `(x[k], y[k])`."""
+        return self.evaluate(x, y, self.parameters)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The polynomial at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        found = self.evaluate(raveled(x), raveled(y), self.parameters)
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = found[i * x.shape[1] + j]
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """The polynomial of the coefficient `values`, not the model's, at each point, mapped
+        from the domains to the windows first, as `AstroPy`'s `evaluate` with its
+        `multivariate_horner`."""
+        order = _polynomial_order(self.degree)
+        steps = _polynomial_steps(self.degree)
+        ordered: Array[f64, 1] = Array.zeros(len(order))
+        for n in range(len(order)):
+            ordered[n] = values[order[n]]
+        x_window = window_of(self.x_domain, self.x_window)
+        y_window = window_of(self.y_domain, self.y_window)
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _horner_2d(x_window.mapped(x[k]), y_window.mapped(y[k]), ordered, steps)
+        return out
+
+    def fit_deriv(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
+        """The derivatives with respect to each coefficient at each point, not mapped, as
+        `AstroPy`'s `fit_deriv`: one row per point and one column per coefficient, the powers
+        `x**i` and `y**j` by the C library's `pow` and each mixed term `x**i * y**j` with
+        NumPy's first and second powers the point itself and its square."""
+        degree = self.degree
+        out: Array[f64, 2] = Array.zeros((x.shape[0], len(self.coefficients)))
+        for k in range(x.shape[0]):
+            for i in range(degree + 1):
+                out[k, i] = pow(x[k], f64(i))
+            for i in range(1, degree + 1):
+                out[k, degree + i] = pow(y[k], f64(i))
+            column = 2 * degree + 1
+            for i in range(1, degree):
+                for j in range(1, degree):
+                    if i + j <= degree:
+                        out[k, column] = _power(x[k], i) * _power(y[k], j)
+                        column += 1
+        return out
+
+    def with_parameters(self, values: Array[f64, 1]) -> Polynomial2D:
+        """A copy holding the coefficient `values`, with the same degree, domains, windows and
+        constraints, as a fitter gives it."""
+        model = Polynomial2D(0, self.x_domain, self.y_domain, self.x_window, self.y_window)
+        model.degree = self.degree
+        model.coefficients = []
+        for i in range(len(self.coefficients)):
+            model.coefficients.append(holding(self.coefficients[i], values[i]))
+        return model
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The coefficients, with their values and constraints, for a fitter."""
+        out: list[Parameter] = []
+        for i in range(len(self.coefficients)):
+            out.append(copied(self.coefficients[i]))
+        return out
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate`, for a fitter."""
+        return self.evaluate(x, y, values)
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
+        return turned(self.fit_deriv(x, y))
+
+    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Polynomial2D:
+        """A copy with the range of `x` and of `y` as its domains where it has none, as
+        `LinearLSQFitter` sets them."""
+        model = self.with_parameters(self.parameters)
+        if self.x_domain is None:
+            model.x_domain = low_high(x)
+        if self.y_domain is None:
+            model.y_domain = low_high(y)
+        return model
+
+    def fit_mapped(
+        self, x: Array[f64, 1], y: Array[f64, 1]
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """The points mapped from the domains to the windows, as `LinearLSQFitter` maps them."""
+        return (
+            mapped_all(window_of(self.x_domain, self.x_window), x),
+            mapped_all(window_of(self.y_domain, self.y_window), y),
+        )
+
+
+def _polynomial_names(degree: int) -> list[str]:
+    """`Polynomial2D`'s coefficient names, as `AstroPy`'s `_generate_coeff_names`."""
+    names: list[str] = []
+    for i in range(degree + 1):
+        names.append(f"c{i}_0")
+    for i in range(1, degree + 1):
+        names.append(f"c0_{i}")
+    for i in range(1, degree):
+        for j in range(1, degree):
+            if i + j < degree + 1:
+                names.append(f"c{i}_{j}")
+    return names
+
+
+def _polynomial_order(degree: int) -> list[int]:
+    """Where each coefficient of `AstroPy`'s `invlex_coeff` order stands in `param_names`: `cj_i`
+    for each `i` and `j` with `i + j <= degree`, `i` outer, read backward."""
+    names = _polynomial_names(degree)
+    forward: list[int] = []
+    for i in range(degree + 1):
+        for j in range(degree + 1):
+            if i + j <= degree:
+                wanted = f"c{j}_{i}"
+                for n in range(len(names)):
+                    if names[n] == wanted:
+                        forward.append(n)
+    out: list[int] = []
+    for n in range(len(forward)):
+        out.append(forward[len(forward) - 1 - n])
+    return out
+
+
+def _polynomial_steps(degree: int) -> list[bool]:
+    """For each step of `AstroPy`'s `multivariate_horner`, whether the power of `y` changes
+    there, `karr[n, 1] != 0`, from its `_invlex` exponents `(j, i)` read backward."""
+    powers: list[int] = []
+    for i in range(degree + 1):
+        for j in range(degree + 1):
+            if i + j <= degree:
+                powers.append(i)
+    out: list[bool] = []
+    for n in range(len(powers) - 1):
+        out.append(powers[len(powers) - 2 - n] != powers[len(powers) - 1 - n])
+    return out
+
+
+def _horner_2d(x: f64, y: f64, ordered: Array[f64, 1], steps: list[bool]) -> f64:
+    """`AstroPy`'s `multivariate_horner` at one point, of the coefficients in `invlex_coeff`
+    order: `r1` gathers powers of `x`, `r2` of `y`, each started at the first coefficient times
+    0, as `AstroPy` starts them, so a zero keeps its sign."""
+    r0 = ordered[0]
+    r1 = r0 * 0.0
+    r2 = r0 * 0.0
+    for n in range(len(steps)):
+        if steps[n]:
+            r2 = y * (r0 + r1 + r2)
+            r1 = 0.0
+        else:
+            r1 = x * (r0 + r1)
+        r0 = ordered[n + 1]
+    return r0 + r1 + r2
+
+
+def _power(x: f64, n: int) -> f64:
+    """`x ** n` of an array and a whole number `n` from 1, as NumPy gives it: `x` itself for 1,
+    `x * x` for 2, and the C library's `pow` above."""
+    if n == 1:
+        return x
+    if n == 2:
+        return x * x
+    return pow(x, f64(n))
