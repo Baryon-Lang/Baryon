@@ -332,6 +332,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `CHECKSUM` and `DATASUM` cards, placed as AstroPy places them, and on `fits.getdata` checks
   every HDU's sums first, raising `OSError` with AstroPy's words where AstroPy warns
   ([checksums](docs/reference/fits-compressed.md#checksums), roadmap 4.2.5.5).
+- Added: the rest of `astropy.stats` in `astrobaryon.stats`: the circular statistics
+  `circmean`, `circvar`, `circstd`, `circmoment`, `circcorrcoef`, `rayleightest`, `vtest` and
+  `vonmisesmle`; `kuiper`, `kuiper_two` and `kuiper_false_positive_probability`; `bootstrap`,
+  `jackknife_resampling` and `jackknife_stats`; and `binom_conf_interval` and
+  `poisson_conf_interval` with every interval, AstroPy 8.0.3's results (roadmap 4.2.9.3).
 
 ### Changed
 
@@ -351,6 +356,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below
+  0 and for more bins than memory can hold, with Python's message where AstroPy fails, where
+  it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
@@ -380,6 +388,16 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `q.value += x` is refused like `q.value = x`; `(u.mag / u.mmag) ** 0.5` is a unit; and a
   note for a method of other receiver types names each type once (roadmap 1.9.461 to
   1.9.463, 1.9.984, 1.9.1008, 1.9.1113, 1.9.898).
+- Fixed: a function whose left-out parameter is a `Callable` with a default compiles when passed
+  as a shorter `Callable`; a trait method that takes a `Callable` compiles on a union receiver;
+  and a call through a local that holds a function may leave out the function's defaults
+  (roadmap 1.9.1209, 1.9.1210 and 1.9.1212; #1785; found by Neon).
+- Fixed: a function that received a function no longer runs it in place of a named one of the
+  same signature: a left-out `Callable` argument runs its default, and a name, argument or tuple
+  item that may be either function is reported when building; an expression whose value is a
+  function is computed, so its side effects and errors happen; a function in a dict is refused;
+  and `t[0](x)` calls a received function held in a tuple (roadmap 1.9.491, 1.9.492, 1.9.495 and
+  1.9.498; #1785; found by Claude).
 - Fixed: compiler forms that gave a wrong result now build right or are refused: `range`,
   `prange` and `simd` loops count without wrapping, a negative index into a tuple with an
   unpacked part, a property called through its class or a union and a call of a value that
@@ -454,6 +472,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Changed: `least_squares(method="trf")` raises `ValueError` when a robust loss overflows for
   finite residuals, where it returned a status computed from a NaN or infinite cost (roadmap
   1.9.1117).
+- Fixed: a default function brings its own default functions along, so a left-out `Callable`
+  parameter whose default itself leaves one out compiles (roadmap 1.9.1307; #1852; found by
+  Neon).
 - Changed: `minimize(method="L-BFGS-B")` raises `ValueError` for an `eps` that is NaN or
   infinite; SciPy reports a false success at `x0` (roadmap 1.9.1109).
 - Fixed: `least_squares(method="trf")` stalled at the start when a singular value passed about
@@ -483,19 +504,6 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a method of a generic struct that builds the same struct at other type arguments,
   `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
   `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).
-- Fixed: a function whose left-out parameter is a `Callable` with a default compiles when passed
-  as a shorter `Callable`; a trait method that takes a `Callable` compiles on a union receiver;
-  and a call through a local that holds a function may leave out the function's defaults
-  (roadmap 1.9.1209, 1.9.1210 and 1.9.1212; #1785; found by Neon).
-- Fixed: a default function brings its own default functions along, so a left-out `Callable`
-  parameter whose default itself leaves one out compiles (roadmap 1.9.1307; #1852; found by
-  Neon).
-- Fixed: a function that received a function no longer runs it in place of a named one of the
-  same signature: a left-out `Callable` argument runs its default, and a name, argument or tuple
-  item that may be either function is reported when building; an expression whose value is a
-  function is computed, so its side effects and errors happen; a function in a dict is refused;
-  and `t[0](x)` calls a received function held in a tuple (roadmap 1.9.491, 1.9.492, 1.9.495 and
-  1.9.498; #1785; found by Claude).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 

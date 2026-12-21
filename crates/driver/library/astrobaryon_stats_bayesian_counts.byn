@@ -1,0 +1,92 @@
+"""The Kraft, Burrows and Nousek interval (roadmap 4.2.9.3), from AstroPy 8.0.3's
+`_scipy_kraft_burrows_nousek` in `astropy/stats/funcs.py`: the shortest Bayesian interval for
+a source's rate S given N counts over a known background B (Kraft, Burrows and Nousek 1991,
+ApJ 374, 344). Internal to `astrobaryon.stats`, for `poisson_conf_interval`.
+
+The posterior of S is equation 7 of the paper, normalized by equation 8. AstroPy searches with
+SciPy's `brentq` for the upper end S_max whose interval, from the S_min of equal density, holds
+the confidence level, integrating with SciPy's `quad`; the same `brentq` and QUADPACK steps run
+here, so the ends are AstroPy's but for the last bits of `gammaln`. A subdivision warning of
+`quad` is ignored, as SciPy's is a warning.
+
+AstroPy fails with "math domain error" for no counts or no background, where a logarithm of 0
+is taken; here 0⁰ is 1 there, which gives the interval of the paper: for no counts, [0, −ln(1 −
+CL)] above the background.
+"""
+
+from math import exp, log, nan, sqrt
+from integrate_quad import qags
+from optimize import brentq
+from special_gamma import gammaln
+
+
+def _power_log(n: int, x: f64) -> f64:
+    """n ln x, with 0 ln 0 = 0, as 0⁰ = 1."""
+    return 0.0 if n == 0 else f64(n) * log(x)
+
+
+def _scale(n: int, b: f64) -> f64:
+    """Equation 8: 1 / Σₖ₌₀ⁿ Bᵏ e⁻ᴮ / k!, summed pairwise as NumPy sums it."""
+    terms = Array.zeros(n + 1)
+    for k in range(n + 1):
+        terms[k] = exp(_power_log(k, b) - b - gammaln(f64(k) + 1.0))
+    return 1.0 / terms.sum()
+
+
+def _density(s: f64, n: int, b: f64, scale: f64) -> f64:
+    """Equation 7: the posterior density of the source rate `s`."""
+    total = s + b
+    return scale * exp(_power_log(n, total) - total - gammaln(f64(n) + 1.0))
+
+
+def _above(x: f64, n: int, b: f64, scale: f64, level: f64) -> f64:
+    """How far the density at `x` is above `level`."""
+    return _density(x, n, b, scale) - level
+
+
+def _integral(low: f64, high: f64, n: int, b: f64, scale: f64) -> f64:
+    """The posterior's integral from `low` to `high`, as SciPy's `quad` with `limit=500`
+    computes it, backwards when `high < low`."""
+    if low == high:
+        return 0.0
+    first = min(low, high)
+    last = max(low, high)
+    result, _, _ier = qags(_density, first, last, (n, b, scale), (1.49e-8, 1.49e-8), 500, (0, 0.0))
+    return -result if high < low else result
+
+
+def _s_min(s_max: f64, n: int, b: f64, scale: f64) -> Raises[f64, ValueError]:
+    """The lower end of equal density to `s_max`: 0 when the density at 0 is no lower,
+    otherwise the root between 0 and N − B. Raises `ValueError` from `brentq`."""
+    level = _density(s_max, n, b, scale)
+    if _density(0.0, n, b, scale) >= level:
+        return 0.0
+    try:
+        return brentq(_above, 0.0, f64(n) - b, (n, b, scale, level))
+    except RuntimeError as error:
+        raise ValueError(error.message)
+
+
+def _excess(s: f64, n: int, b: f64, scale: f64, confidence_level: f64) -> f64:
+    """How much more than `confidence_level` the interval with upper end `s` holds; NaN when
+    its lower end cannot be found, which SciPy would raise."""
+    try:
+        low = _s_min(s, n, b, scale)
+        return _integral(low, s, n, b, scale) - confidence_level
+    except ValueError:
+        return nan
+
+
+def kraft_burrows_nousek(n: int, b: f64, confidence_level: f64) -> Raises[
+    tuple[f64, f64], ValueError
+]:
+    """The (S_min, S_max) interval of the source rate after `n` counts over the background
+    `b`, holding `confidence_level` of the posterior. Raises `ValueError` from `brentq`."""
+    scale = _scale(n, b)
+    count = f64(n)
+    top = max(100.0, sqrt(count) * 10.0 + count)
+    try:
+        s_max = brentq(_excess, count - b, top, (n, b, scale, confidence_level))
+    except RuntimeError as error:
+        raise ValueError(error.message)
+    return (_s_min(s_max, n, b, scale), s_max)

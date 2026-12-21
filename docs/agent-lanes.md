@@ -107,7 +107,7 @@ number. The blocks start well clear of the numbers in use on 2026-12-05.
 | Numbered thing | Where it lives | Claude | Neon |
 | --- | --- | --- | --- |
 | Work items in a phase | Phase tables in [`ROADMAP.md`](../ROADMAP.md) | 1 to 99 within each phase: 0.11, 1.19, 2.8, 3.36, 4.4 are next | 100 and up within each phase: 0.100, 1.100, 3.100 |
-| Bug rows | Under row 1.9 | 1.9.1 to 1.9.499: 1.9.84 is next, 1.9.82 and 1.9.83 are reserved | 1.9.500 to 1.9.999 (full), then 1.9.1000 to 1.9.1999 |
+| Bug rows | Under row 1.9 | 1.9.1 to 1.9.499 (full), then 1.9.2000 to 1.9.2999 | 1.9.500 to 1.9.999 (full), then 1.9.1000 to 1.9.1999 |
 | Ideas | [Ideas](../ROADMAP.md#ideas) table | I.1 to I.499: I.82 is next | I.500 and up |
 | Decisions needed | [Decisions needed](../ROADMAP.md#decisions-needed) table | D.1 to D.99: D.26 is next | D.100 and up |
 | Decision records | [`docs/decisions/`](decisions/README.md) | 0001 to 0499: 0071 is reserved, 0072 is next | 0500 to 0999 |
@@ -117,7 +117,7 @@ A row nested under another, such as 3.100.2 under 3.100, belongs to the parent's
 the parent's range. A decision record from either agent is a proposal until the chief designer
 approves it, and its number does not change when it is approved. When a block fills, the planner
 gives the agent the next one in this table: Neon's first bug-row block, 1.9.500 to 1.9.999,
-filled on 2026-12-13.
+filled on 2026-12-13, and Claude's, 1.9.1 to 1.9.499, on 2026-12-21.
 
 ## How the agents coordinate
 
