@@ -487,7 +487,7 @@ Changes merged since 0.4.1. They become the notes of the next release.
   negative `acc`; a NaN `rcond` keeps every singular value; the singular value decomposition
   converges on columns of extreme scale; `Ring2DKernel` refuses a negative radius or width; and
   `gammaincinv` and `gammainccinv` are NaN at a shape of 0, so a Sersic profile of index 0 is NaN
-  (roadmap 1.9.1196 to 1.9.1205, #PRNUM).
+  (roadmap 1.9.1196 to 1.9.1205, #1775).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
