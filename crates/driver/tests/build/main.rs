@@ -89,6 +89,7 @@ mod examples;
 mod extreme_arguments;
 mod fft;
 mod fft_special_values;
+mod field_defaults;
 mod files;
 mod fitpack_splines;
 mod fits;

@@ -12,6 +12,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- A struct field may have a default, as a Python dataclass field does: `radius: f64 = 3.0`
+  lets the struct be built without it, and each struct built gets a fresh value (decision
+  0097). Error types, `Copy` structs and generic structs take defaults too; a struct that
+  defines `__init__` cannot yet.
 - `astrobaryon.convolution` gains AstroPy's `convolve_fft`, with its boundaries, NaN
   treatment, normalization, padding, `crop` and `min_wt`, within about 1e-15 of AstroPy's largest
   value since the transforms are Baryon's own; `interpolate_replace_nans`; the `Ring2DKernel`,

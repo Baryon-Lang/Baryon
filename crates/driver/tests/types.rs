@@ -269,8 +269,8 @@ def twice() -> i64:
     );
 }
 
-/// A struct field with a default, an assignment that is not a field, an annotated enum member,
-/// and an enum used as an error type.
+/// An assignment in a struct that is not a field, an annotated enum member, and an enum used
+/// as an error type. A field with a default is a field (decision 0097).
 #[test]
 fn struct_and_enum_bodies_are_checked() {
     let program = r"
@@ -289,14 +289,7 @@ def fail() -> Raises[None, Boundary]:
 ";
     assert_eq!(
         check_one(program),
-        r"error: a struct field has no default value
- --> main.byn:2:17
-  |
-2 |     mass: f64 = 1.0
-  |                 ^^^ remove this default
-  = note: every field is given when a struct is built: `Particle(position, velocity, 1.0)`
-
-error: a struct field needs a type, and no value
+        r"error: a struct field needs a type, and no value
  --> main.byn:3:5
   |
 3 |     charge = 0.0

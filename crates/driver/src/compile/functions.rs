@@ -161,6 +161,22 @@ pub(super) fn file_functions(
                         push(method, method_name, symbol, false, true);
                     }
                 }
+                // Each field default is a function of its own (decision 0097), named as a
+                // parameter's is, with the field's name after a colon: `main.Options:radius`.
+                for field in tree.children_with(statement, Role::Body) {
+                    let target = tree
+                        .child(field, Role::Target)
+                        .filter(|&target| tree.kind(target) == SyntaxKind::Name);
+                    if tree.kind(field) != SyntaxKind::AnnotatedAssign
+                        || tree.child(field, Role::Value).is_none()
+                    {
+                        continue;
+                    }
+                    if let Some(target) = target {
+                        let symbol = format!("{module}.{own}:{}", tree.text(target, text));
+                        push(field, target, symbol, false, true);
+                    }
+                }
             }
             _ => {}
         }

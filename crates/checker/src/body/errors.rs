@@ -380,6 +380,9 @@ impl<'db> Body<'db> {
                 .map(|&ty| self.show(ty))
                 .collect();
             let message = format!("{what} `{shown}`, which is not handled here");
+            if self.field_default_fails(node, &message, &shown) {
+                continue;
+            }
             // `__init__` returns nothing; the call of the class gives the struct (decision 0068).
             let returned = if self.initializer.is_some() {
                 "None".to_owned()
