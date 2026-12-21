@@ -356,14 +356,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
-- Fixed: `DataFrame.read_parquet` asks for memory in proportion to the file, and past that only for
-  pages whose bytes hold the values they claim, so a small damaged file raises `ValueError` and no
-  longer fills gigabytes; a text longer than its page allows no longer stops the program (issue
-  #1787, roadmap 1.9.1261).
-- Fixed: a Zstandard frame cut short no longer asks for the memory its header claims (issue #1788,
-  roadmap 1.9.1262).
-- Fixed: a `byplot` marker of NaN or infinite size is left out of a PNG, where it stopped the
-  program (issue #1786, roadmap 1.9.1260).
+- Fixed: `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below
+  0 and for more bins than memory can hold, with Python's message where AstroPy fails, where
+  it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
@@ -476,6 +471,14 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Changed: `minimize(method="L-BFGS-B")` raises `ValueError` for a lower bound of `inf` or an
   upper bound of `-inf`; before, the finite-difference path moved a fixed coordinate off its
   bound (roadmap 1.9.1107).
+- Fixed: `DataFrame.read_parquet` asks for memory in proportion to the file, and past that only for
+  pages whose bytes hold the values they claim, so a small damaged file raises `ValueError` and no
+  longer fills gigabytes; a text longer than its page allows no longer stops the program (issue
+  #1787, roadmap 1.9.1261).
+- Fixed: a Zstandard frame cut short no longer asks for the memory its header claims (issue #1788,
+  roadmap 1.9.1262).
+- Fixed: a `byplot` marker of NaN or infinite size is left out of a PNG, where it stopped the
+  program (issue #1786, roadmap 1.9.1260).
 - Fixed: `fits.writeto` of a frame with a column name past 68 characters ran until memory ran
   out or wrote a corrupt file, and one with a name that is not ASCII wrote a corrupt file; both
   raise `ValueError` (roadmap 1.9.1111, 1.9.1112).
