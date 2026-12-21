@@ -59,8 +59,10 @@ def main():
     print(wavelength.to_value(u.THz, equivalencies=2.0))
     grid = Array([[1.0, 2.0]]) * u.nm
     print(grid.to(u.THz, equivalencies=u.spectral()))
-    single = Array([1.0, 2.0], dtype=f32) * u.nm
-    print(single.to(u.THz, equivalencies=u.spectral()))
+
+
+def single(q: Quantity[Array[f32, 1], u.nm]) -> Raises[Array[f32, 1], u.UnitConversionError]:
+    return q.to_value(u.THz, equivalencies=u.spectral())
 ";
     assert_eq!(
         check(program),
@@ -90,10 +92,10 @@ error: `to` with `equivalencies=` converts a quantity of one `f64` or of an `Arr
 10 |     print(grid.to(u.THz, equivalencies=u.spectral()))
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
 
-error: `to` with `equivalencies=` converts a quantity of one `f64` or of an `Array[f64, 1]`, not of `Array[f32, 1]`
-  --> main.byn:12:11
+error: `to_value` with `equivalencies=` converts a quantity of one `f64` or of an `Array[f64, 1]`, not of `Array[f32, 1]`
+  --> main.byn:14:12
    |
-12 |     print(single.to(u.THz, equivalencies=u.spectral()))
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet"
+14 |     return q.to_value(u.THz, equivalencies=u.spectral())
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet"
     );
 }
