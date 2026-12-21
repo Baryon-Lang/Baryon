@@ -350,7 +350,7 @@ bit, it moves from its own answers by as much. There the tests, as the chief des
 | --- | --- | --- |
 | Samples, means and gradients | 1e-14 relative (the platform bound of 2026-12-13) | within it |
 | Intensity, ellipticity, angle, centre, gradient, `a3` to `b4` | 3 times the larger of the two sides' stated errors | 1.6 times |
-| Every other isophote quantity | the same shape: missing, NaN or finite as Photutils' | |
+| Every other isophote quantity, and those whose stated error is 0 on both sides (the central pixel) | the same shape: missing, NaN or finite as Photutils' | |
 | Model images | 1e-6 of each pixel | 5.8e-7 |
 | Harmonic fits | 1e-4 of the largest coefficient; covariances 1e-4 of the root of their diagonal entries | 3.2e-5 |
 
