@@ -38,17 +38,18 @@ from astrobaryon_frames_bodies import aticq_near, atciqz_near, gcrs_astrom_at, o
 from astrobaryon_frames_dated import HALF_PI, aticq, atciqz, cirs_to_itrs, minus, observer_astrom
 from astrobaryon_frames_dated import plus
 from coordinates_dated import Air, Carried, DatedFrame, same_frame, with_air
-from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GCRS_FRAME, ITRS_FRAME
-from coordinates_frames import frame_has_equinox, is_fk4
+from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GCRS_FRAME, HCRS_FRAME, ITRS_FRAME
+from coordinates_frames import PRECESSED_FRAME, frame_has_equinox, is_fk4, is_geocentric
+from coordinates_frames import is_heliocentric
 from erfa import Astrom, PV, Vec3, atioq, atoiq, c2i06a, c2s, ir, p2s, pn, rxp, s2c, s2p, sxp
 from erfa import trxp
 from math import isnan, nan, sqrt
 
-OBSTIME: Final = 1  # the attribute `obstime`, of every dated frame
+OBSTIME: Final = 1  # the attribute `obstime`, of every dated frame and FK4
 LOCATION: Final = 2  # `location`, of CIRS, ITRS and AltAz
-OBSGEO: Final = 4  # `obsgeoloc` and `obsgeovel`, of GCRS
+OBSGEO: Final = 4  # `obsgeoloc` and `obsgeovel`, of GCRS and `PrecessedGeocentric`
 AIR: Final = 8  # `pressure`, `temperature`, `relative_humidity` and `obswl`, of AltAz
-EQUINOX: Final = 16  # `equinox`, of FK5, FK4 and the ecliptics
+EQUINOX: Final = 16  # `equinox`, of FK5, FK4, the ecliptics and `PrecessedGeocentric`
 AU_TO_PC: Final = 4.84813681109536e-06  # AstroPy's factor from au to pc, `u.au.to(u.pc)`
 PC_TO_AU: Final = 206264.80624709636  # AstroPy's factor from pc to au, `u.pc.to(u.au)`
 
@@ -103,7 +104,11 @@ def attributes_made(obstime_given: bool, equinox_given: bool) -> Attributes:
 
 def frame_attributes(code: int) -> int:
     """The kinds of attribute the frame numbered `code` has, which a transform into it sets."""
-    if is_fk4(code):
+    if code == HCRS_FRAME:
+        return OBSTIME
+    if code == PRECESSED_FRAME:
+        return EQUINOX | OBSTIME | OBSGEO
+    if is_fk4(code) or is_heliocentric(code) or is_geocentric(code):
         return EQUINOX | OBSTIME
     if frame_has_equinox(code):
         return EQUINOX
@@ -146,7 +151,7 @@ def held_degrees(
     return held(lon, lat, 0, distance.value, False, False, Vec3.zeros())
 
 
-def _held_vector(p: Vec3, like: Held[f64]) -> Held[f64]:
+def held_at_vector(p: Vec3, like: Held[f64]) -> Held[f64]:
     """The position at the vector `p`, as AstroPy's frames hold a turned one, with its angles
     taken as `SphericalRepresentation.from_cartesian` takes them, the longitude wrapped into 0
     to 2π. The next step in the same transform reads the vector itself; `SkyCoord` keeps only
@@ -174,7 +179,7 @@ def _through_degrees(h: Held[f64]) -> tuple[f64, f64]:
     return ((h.lon * RAD_TO_DEG) * DEG_TO_RAD, (h.lat * RAD_TO_DEG) * DEG_TO_RAD)
 
 
-def _vector(h: Held[f64]) -> Vec3:
+def position_vector(h: Held[f64]) -> Vec3:
     """The position as a vector, AstroPy's `coordinate.cartesian`: a unit vector without a
     distance, else parsecs."""
     if h.is_vector:
@@ -185,16 +190,20 @@ def _vector(h: Held[f64]) -> Vec3:
     return s2p(lon, lat, h.distance)
 
 
-def _observer(astrom: Astrom, h: Held[f64]) -> Vec3:
-    """The observer's barycentric position from `astrom`, in au, converted to parsecs unless
-    `h` is held in au, as AstroPy converts one vector to the other's unit before adding or
-    subtracting it."""
+def in_unit_of(v: Vec3, h: Held[f64]) -> Vec3:
+    """The vector `v`, in au, converted to parsecs unless `h` is held in au, as AstroPy converts
+    one vector to the other's unit before adding or subtracting it."""
     if h.in_au:
-        return astrom.eb
-    return Vec3(astrom.eb[0] * AU_TO_PC, astrom.eb[1] * AU_TO_PC, astrom.eb[2] * AU_TO_PC)
+        return v
+    return Vec3(v[0] * AU_TO_PC, v[1] * AU_TO_PC, v[2] * AU_TO_PC)
 
 
-def _in_au(distance: f64, h: Held[f64]) -> f64:
+def _observer(astrom: Astrom, h: Held[f64]) -> Vec3:
+    """The observer's barycentric position from `astrom`, in `h`'s unit."""
+    return in_unit_of(astrom.eb, h)
+
+
+def distance_in_au(distance: f64, h: Held[f64]) -> f64:
     """`distance`, in `h`'s unit, in au, as AstroPy's `to_value(u.au)` gives it."""
     if h.in_au:
         return distance
@@ -226,8 +235,8 @@ def from_icrs(h: Held[f64], frame: DatedFrame) -> Held[f64]:
             lon, lat = held_radians(h)
         theta, phi = atciqz(lon, lat, astrom)
     else:
-        seen_lon, seen_lat, seen = _spherical(minus(_vector(h), _observer(astrom, h)))
-        theta, phi = atciqz_near(seen_lon, seen_lat, _in_au(seen, h), astrom)
+        seen_lon, seen_lat, seen = _spherical(minus(position_vector(h), _observer(astrom, h)))
+        theta, phi = atciqz_near(seen_lon, seen_lat, distance_in_au(seen, h), astrom)
         distance = seen
     if frame.code == ALTAZ_FRAME:
         result = atioq(theta, phi, astrom)
@@ -249,7 +258,7 @@ def to_icrs(h: Held[f64], frame: DatedFrame) -> Held[f64]:
     if isnan(h.distance):
         lon, lat = aticq(lon, lat, astrom)
         return held_angles(wrap_longitude(lon), lat, nan, h)
-    lon, lat = aticq_near(lon, lat, _in_au(h.distance, h), astrom)
+    lon, lat = aticq_near(lon, lat, distance_in_au(h.distance, h), astrom)
     position = s2p(wrap_longitude(lon), lat, h.distance)
     lon, lat, distance = _spherical(plus(position, _observer(astrom, h)))
     return held_angles(lon, lat, distance, h)
@@ -302,13 +311,13 @@ def _itrs_at_site(frame: DatedFrame) -> DatedFrame:
 def turn_in(h: Held[f64], frame: DatedFrame) -> Held[f64]:
     """The CIRS position `h` at an ITRS `frame`'s time and place turned into it, AstroPy's
     `cirs_to_itrs`."""
-    return _held_vector(rxp(frame.turn, _vector(h)), h)
+    return held_at_vector(rxp(frame.turn, position_vector(h)), h)
 
 
 def turn_out(h: Held[f64], frame: DatedFrame) -> Held[f64]:
     """The ITRS position `h` turned back into the CIRS at `frame`'s time and place, AstroPy's
     `itrs_to_cirs`."""
-    return _held_vector(trxp(frame.turn, _vector(h)), h)
+    return held_at_vector(trxp(frame.turn, position_vector(h)), h)
 
 
 def _refracted(p: Vec3, astrom: Astrom) -> Vec3:
@@ -344,20 +353,20 @@ def _itrs_to_observed(h: Held[f64], source: DatedFrame, target: DatedFrame) -> H
     the ITRS at the frame's time and place, then turned onto the horizon, with refraction when
     the frame's pressure is above zero."""
     there = between(h, source, _itrs_at_site(target))
-    p = rxp(target.turn, _vector(there))
+    p = rxp(target.turn, position_vector(there))
     if target.air.pressure > 0.0:
         p = _refracted(p, target.astrom)
-    return _held_vector(p, h)
+    return held_at_vector(p, h)
 
 
 def _observed_to_itrs(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[f64]:
     """The position `h` in the `AltAz` frame `source` in the ITRS frame `target`, AstroPy's
     `observed_to_itrs`: refraction taken out, turned back into the ITRS at the frame's time and
     place, then moved to `target`."""
-    p = _vector(h)
+    p = position_vector(h)
     if source.air.pressure > 0.0:
         p = _unrefracted(p, source.astrom)
-    here = _held_vector(trxp(source.turn, p), h)
+    here = held_at_vector(trxp(source.turn, p), h)
     return between(here, _itrs_at_site(source), target)
 
 
@@ -403,9 +412,9 @@ def between(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[f64]:
         return turn_in(between(h, source, cirs_of(target)), target)
     if source.code == GCRS_FRAME and target.code == CIRS_FRAME:
         there = between(h, source, _gcrs_of(target))
-        return _held_vector(rxp(target.c2i, _vector(there)), h)
+        return held_at_vector(rxp(target.c2i, position_vector(there)), h)
     if source.code == CIRS_FRAME and target.code == GCRS_FRAME:
-        turned = _held_vector(trxp(source.c2i, _vector(h)), h)
+        turned = held_at_vector(trxp(source.c2i, position_vector(h)), h)
         return between(turned, _gcrs_of(source), target)
     if source.code == CIRS_FRAME and target.code == ALTAZ_FRAME:
         there = between(h, source, _cirs_at_site(target))

@@ -16,7 +16,8 @@ from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from astrobaryon_frames_dated import instant
 from coordinates_dated import DatedFrame, frame_with, gcrs_frame
 from coordinates_dated_many import BETWEEN, FROM_ICRS, HeldMany
-from coordinates_dated_paths import Held, between
+from coordinates_dated_more import between_any
+from coordinates_dated_paths import Held
 from coordinates_dated_times import step, time_groups
 from coordinates_frames import GCRS_FRAME
 from erfa import ErfaError
@@ -129,7 +130,7 @@ def _row_step(
 ) -> Held[f64]:
     """Position `i` of `h` moved by `kind` with its own frames, as one position moves."""
     if kind == BETWEEN:
-        return between(Held(h.lon[i], h.lat[i], h.unit_code, h.distance[i], h.in_au,
+        return between_any(Held(h.lon[i], h.lat[i], h.unit_code, h.distance[i], h.in_au,
                             h.is_vector, h.x[i], h.y[i], h.z[i]), source, target)
     return step(h, i, kind, target if kind == FROM_ICRS else source)
 

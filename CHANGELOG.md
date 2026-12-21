@@ -28,6 +28,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `BarycentricTrueEcliptic`, each by class or by name, as a property, and for many positions.
   Every transform takes AstroPy's path and attributes and gives AstroPy 8.0.3's values to the
   last bit ([More sky frames](docs/reference/sky-frames.md), roadmap 4.2.4.9).
+- `SkyCoord` has six frames centred on the Sun or the Earth: `HCRS`, `HeliocentricMeanEcliptic`
+  and `HeliocentricTrueEcliptic`, `GeocentricMeanEcliptic` and `GeocentricTrueEcliptic`, and
+  `PrecessedGeocentric`, each with a time of observation and all but HCRS an equinox, by class
+  or by name, as a property, and for many positions, AstroPy 8.0.3's values to the last bit
+  ([More sky frames](docs/reference/sky-frames.md#frames-centred-on-the-sun-or-the-earth)).
 - `astrobaryon.modeling.models` holds AstroPy's functional models: `Lorentz1D`, `Moffat1D`,
   `Voigt1D`, `Const1D`, `Linear1D`, `PowerLaw1D`, `BrokenPowerLaw1D`,
   `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box1D`, `Trapezoid1D`, `Box2D`, `Planar2D`,

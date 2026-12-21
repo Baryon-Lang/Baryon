@@ -2,8 +2,8 @@
 (roadmap 4.2.16): ICRS into and out of `GCRS`, `CIRS`, `ITRS` and `AltAz`, and from one dated
 frame to another, for every position of a catalog at once.
 
-Each position runs the scalar path whole, `from_icrs`, `to_icrs` or `between`, in a `prange`
-loop, so it gets exactly the bits a one-position `SkyCoord` gets, at any thread count: the
+Each position runs the scalar path whole, `from_icrs_any`, `to_icrs_any` or `between_any`, in a
+`prange` loop, so it gets exactly the bits a one-position `SkyCoord` gets, at any thread count: the
 positions are independent and nothing is reduced across them. The frame, made once, is shared
 read-only by every thread, so its cost, mostly ERFA's `epv00` and `pnm06a`, is paid once per
 array and not once per position.
@@ -13,7 +13,8 @@ their package.
 """
 
 from coordinates_dated import DatedFrame
-from coordinates_dated_paths import Held, between, cirs_of, from_icrs, to_icrs, turn_in
+from coordinates_dated_more import between_any, from_icrs_any, to_icrs_any
+from coordinates_dated_paths import Held, cirs_of, from_icrs, to_icrs, turn_in
 from coordinates_dated_paths import turn_out
 from coordinates_frames import ITRS_FRAME
 
@@ -52,12 +53,12 @@ def _step(
     if kind == FROM_ICRS:
         if target.code == ITRS_FRAME:
             return turn_in(from_icrs(h, cirs), target)
-        return from_icrs(h, target)
+        return from_icrs_any(h, target)
     if kind == TO_ICRS:
         if source.code == ITRS_FRAME:
             return to_icrs(turn_out(h, source), cirs)
-        return to_icrs(h, source)
-    return between(h, source, target)
+        return to_icrs_any(h, source)
+    return between_any(h, source, target)
 
 
 def _moved(h: HeldMany, kind: int, source: DatedFrame, target: DatedFrame) -> HeldMany:

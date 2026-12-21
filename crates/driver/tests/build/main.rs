@@ -232,6 +232,7 @@ mod sky_engine;
 mod sky_frames;
 mod sky_itrs;
 mod sky_many;
+mod sky_solar;
 mod slices;
 mod snappy;
 mod solve_ivp;

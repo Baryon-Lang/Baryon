@@ -25,22 +25,29 @@ def turned_many(
 ) -> HeldMany:
     """Every position of `h` carried through the steps of a path by `turned`, in parallel,
     held in radians after: the one path of `paths` for all, or each position's own;
-    `has_motion` says, for each, whether it has a proper motion. A turn keeps the vector it was
-    given, as the scalar one does."""
+    `has_motion` says, for each, whether it has a proper motion. Each keeps the vector its
+    turn ends with, as one position does."""
     n = h.lon.shape[0]
     out_lon = Array.zeros(n)
     out_lat = Array.zeros(n)
     out_distance = Array.zeros(n)
+    out_x = Array.zeros(n)
+    out_y = Array.zeros(n)
+    out_z = Array.zeros(n)
     each = len(paths) > 1
     for i in prange(n):
         moved = turned(held_at(h, i), paths[i if each else 0], has_motion[i])
         out_lon[i] = moved.lon
         out_lat[i] = moved.lat
         out_distance[i] = moved.distance
-    return Held(
-        out_lon, out_lat, 2, out_distance, h.in_au, h.is_vector, h.x.copy(), h.y.copy(),
-        h.z.copy(),
-    )
+        out_x[i] = moved.x
+        out_y[i] = moved.y
+        out_z[i] = moved.z
+    is_vector = False
+    if n > 0:
+        first = turned(held_at(h, 0), paths[0], has_motion[0])
+        is_vector = first.is_vector
+    return Held(out_lon, out_lat, 2, out_distance, h.in_au, is_vector, out_x, out_y, out_z)
 
 
 def fk4_times(

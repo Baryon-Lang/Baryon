@@ -23,25 +23,31 @@ from coordinates_angle import Angle, Latitude, Longitude
 from coordinates_angles import angle_to
 from coordinates_catalog import Catalogs, NameResolveError
 from coordinates_dated import DatedFrame, seen_from
+from coordinates_dated_more import is_dated_more
 from coordinates_dated_frames import CIRS, GCRS, ITRS, AltAz
 from coordinates_dated_rows import Rows
 from coordinates_dated_paths import Attributes, Held, attributes_made, held_degrees
 from coordinates_dated_paths import held_radians, merged
 from coordinates_frames import (
     ALTAZ_FRAME, BarycentricMeanEcliptic, BarycentricTrueEcliptic, ECLIPTIC_FRAME, FK4_FRAME,
-    FK4_NO_E_FRAME, FK5, FK5_FRAME, GALACTIC_FRAME, Galactic, ICRS, ICRS_FRAME, ITRS_FRAME,
+    FK4_NO_E_FRAME, FK5, FK5_FRAME, GALACTIC_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, Galactic,
+    HCRS_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS, ICRS_FRAME, ITRS_FRAME, PRECESSED_FRAME,
     SUPERGALACTIC_FRAME, Supergalactic, TRUE_ECLIPTIC_FRAME, default_equinox, frame_code,
     frame_name,
 )
 from coordinates_frames_fk4 import FK4, FK4NoETerms
+from coordinates_frames_solar import GeocentricMeanEcliptic, GeocentricTrueEcliptic, HCRS
+from coordinates_frames_solar import HeliocentricMeanEcliptic, HeliocentricTrueEcliptic
+from coordinates_frames_solar import PrecessedGeocentric
 from coordinates_sky_parts import bearing, equinox_time, held_latitude, held_length
 from coordinates_sky_parts import held_longitude, held_parsecs, held_unit, keyword_parts
 from coordinates_sky_parts import ecliptic_frames, equatorial_frames, new_place, no_attribute
-from coordinates_sky_parts import frame_target, sides, unit_name, vincenty
+from coordinates_sky_parts import frame_target, many_place_frame, place_frame, sides, unit_name
+from coordinates_sky_parts import vincenty
 from coordinates_sky_many import held_copy, many_angles, many_latitudes, many_longitudes
 from coordinates_sky_many import many_made, many_parsecs, many_rates, rows_copy, times_copy
 from coordinates_sky_steps import many_dated_to, many_rows_to, many_to, sky_dated_to
-from coordinates_sky_steps import sky_space_moved, sky_to
+from coordinates_sky_steps import many_more_to, sky_more_to, sky_space_moved, sky_to
 from math import isnan, nan, sin
 
 
@@ -115,6 +121,7 @@ class SkyCoord[V](Struct, Copy):
         self.obstime = obstime
         self.rows = None
         self.attributes = attributes_made(obstime is not None, equinox is not None)
+        self.attributes.dated = place_frame(where, obstime)
 
     def __init__(
         self: SkyCoord[f64],
@@ -140,6 +147,7 @@ class SkyCoord[V](Struct, Copy):
         self.obstime = obstime
         self.rows = None
         self.attributes = attributes_made(obstime is not None, equinox is not None)
+        self.attributes.dated = place_frame(where, obstime)
 
     def __init__(
         self: SkyCoord[f64],
@@ -167,6 +175,7 @@ class SkyCoord[V](Struct, Copy):
         self.obstime = obstime
         self.rows = None
         self.attributes = attributes_made(obstime is not None, equinox is not None)
+        self.attributes.dated = place_frame(where, obstime)
 
     def from_name(
         name: str, catalogs: InOut[Catalogs], frame: str = "icrs"
@@ -390,7 +399,10 @@ class SkyCoord[V](Struct, Copy):
         obstime: Time[f64] | None,
     ) -> SkyCoord[f64]:
         """The coordinate in the frame numbered `code` made with `equinox`, given or its default,
-        and `obstime`, at the equinox and time of observation `frame_target` finds."""
+        and `obstime`, at the equinox and time of observation `frame_target` finds, or for a
+        frame of `coordinates_dated_more` `sky_more_to` finds."""
+        if is_dated_more(code):
+            return sky_more_to(self, code, frame_given, equinox, obstime)
         to = frame_target(self.attributes.given, (self.equinox1, self.equinox2), code,
                           frame_given, equinox, obstime)
         return self._to(code, to.equinox1, to.equinox2, to.obstime)
@@ -448,6 +460,41 @@ class SkyCoord[V](Struct, Copy):
         """The coordinate in FK4NoETerms, its equinox and `obstime` found as `FK4`'s are."""
         made = (frame.equinox1, frame.equinox2)
         return self._into(FK4_NO_E_FRAME, frame.has_equinox, made, frame.obstime)
+
+    def transform_to(self: SkyCoord[f64], frame: HCRS) -> SkyCoord[f64]:
+        """The coordinate in HCRS at `frame`'s `obstime`, else its own, else J2000 TT. Only a
+        position with a distance can move to the Sun's centre."""
+        return self._into(HCRS_FRAME, False, default_equinox(HCRS_FRAME), frame.obstime)
+
+    def transform_to(self: SkyCoord[f64], frame: HeliocentricMeanEcliptic) -> SkyCoord[f64]:
+        """The coordinate in the heliocentric mean ecliptic, its equinox and time found
+        as for HCRS."""
+        return self._into(HELIO_MEAN_FRAME, frame.has_equinox, (frame.equinox1, frame.equinox2),
+                          frame.obstime)
+
+    def transform_to(self: SkyCoord[f64], frame: HeliocentricTrueEcliptic) -> SkyCoord[f64]:
+        """The coordinate in the heliocentric true ecliptic, its equinox and time found
+        as for HCRS."""
+        return self._into(HELIO_TRUE_FRAME, frame.has_equinox, (frame.equinox1, frame.equinox2),
+                          frame.obstime)
+
+    def transform_to(self: SkyCoord[f64], frame: GeocentricMeanEcliptic) -> SkyCoord[f64]:
+        """The coordinate in the geocentric mean ecliptic, its equinox and time found
+        as for HCRS."""
+        return self._into(GEO_MEAN_FRAME, frame.has_equinox, (frame.equinox1, frame.equinox2),
+                          frame.obstime)
+
+    def transform_to(self: SkyCoord[f64], frame: GeocentricTrueEcliptic) -> SkyCoord[f64]:
+        """The coordinate in the geocentric true ecliptic, its equinox and time found
+        as for HCRS."""
+        return self._into(GEO_TRUE_FRAME, frame.has_equinox, (frame.equinox1, frame.equinox2),
+                          frame.obstime)
+
+    def transform_to(self: SkyCoord[f64], frame: PrecessedGeocentric) -> SkyCoord[f64]:
+        """The coordinate in the precessed GCRS, its equinox and time found
+        as for HCRS."""
+        return self._into(PRECESSED_FRAME, frame.has_equinox, (frame.equinox1, frame.equinox2),
+                          frame.obstime)
 
     def transform_to(self: SkyCoord[f64], frame: GCRS) -> SkyCoord[f64]:
         """The coordinate in the GCRS at `frame`'s time, seen from its `get_body` observer."""
@@ -510,6 +557,36 @@ class SkyCoord[V](Struct, Copy):
     def fk4noeterms(self: SkyCoord[f64]) -> SkyCoord[f64]:
         """The coordinate in FK4NoETerms at its equinox, B1950 unless it was given one."""
         return self._as(FK4_NO_E_FRAME)
+
+    @property
+    def hcrs(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in HCRS at its `obstime`, J2000 TT unless given one."""
+        return self._as(HCRS_FRAME)
+
+    @property
+    def heliocentricmeanecliptic(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in the heliocentric mean ecliptic of its equinox and `obstime`."""
+        return self._as(HELIO_MEAN_FRAME)
+
+    @property
+    def heliocentrictrueecliptic(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in the heliocentric true ecliptic of its equinox and `obstime`."""
+        return self._as(HELIO_TRUE_FRAME)
+
+    @property
+    def geocentricmeanecliptic(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in the geocentric mean ecliptic of its equinox and `obstime`."""
+        return self._as(GEO_MEAN_FRAME)
+
+    @property
+    def geocentrictrueecliptic(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in the geocentric true ecliptic of its equinox and `obstime`."""
+        return self._as(GEO_TRUE_FRAME)
+
+    @property
+    def precessedgeocentric(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in the precessed GCRS of its equinox and `obstime`."""
+        return self._as(PRECESSED_FRAME)
 
     # Comparing two positions.
 
@@ -598,6 +675,7 @@ class SkyCoord[V](Struct, Copy):
         self.obstime = times_copy(obstime)
         self.rows = None
         self.attributes = attributes_made(obstime is not None, equinox is not None)
+        self.attributes.dated = many_place_frame(where, self.obstime)
 
     def __init__(self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]]):
         """A copy of the positions `other`, as AstroPy's `SkyCoord(other)` makes one."""
@@ -701,6 +779,8 @@ class SkyCoord[V](Struct, Copy):
     ) -> SkyCoord[Array[f64, 1]]:
         """The positions in the frame numbered `code` made with `equinox`, given or its default,
         and `obstime`, at the equinox and time of observation `frame_target` finds."""
+        if is_dated_more(code):
+            return many_more_to(self, code, frame_given, equinox, obstime)
         to = frame_target(self.attributes.given, (self.equinox1, self.equinox2), code,
                           frame_given, equinox, obstime)
         return self._to(code, to.equinox1, to.equinox2, to.obstime)
@@ -765,6 +845,51 @@ class SkyCoord[V](Struct, Copy):
         """The positions in FK4NoETerms, its equinox and `obstime` found as `FK4`'s are."""
         made = (frame.equinox1, frame.equinox2)
         return self._into(FK4_NO_E_FRAME, frame.has_equinox, made, frame.obstime)
+
+    def transform_to(self: SkyCoord[Array[f64, 1]], frame: HCRS) -> SkyCoord[Array[f64, 1]]:
+        """The positions in HCRS at `frame`'s `obstime`, else their own, else J2000 TT. Only a
+        position with a distance can move to the Sun's centre."""
+        return self._into(HCRS_FRAME, False, default_equinox(HCRS_FRAME), frame.obstime)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: HeliocentricMeanEcliptic
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the heliocentric mean ecliptic, its equinox and time found
+        as for HCRS."""
+        return self._into(HELIO_MEAN_FRAME, frame.has_equinox, (frame.equinox1, frame.equinox2),
+                          frame.obstime)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: HeliocentricTrueEcliptic
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the heliocentric true ecliptic, its equinox and time found
+        as for HCRS."""
+        return self._into(HELIO_TRUE_FRAME, frame.has_equinox, (frame.equinox1, frame.equinox2),
+                          frame.obstime)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: GeocentricMeanEcliptic
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the geocentric mean ecliptic, its equinox and time found
+        as for HCRS."""
+        return self._into(GEO_MEAN_FRAME, frame.has_equinox, (frame.equinox1, frame.equinox2),
+                          frame.obstime)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: GeocentricTrueEcliptic
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the geocentric true ecliptic, its equinox and time found
+        as for HCRS."""
+        return self._into(GEO_TRUE_FRAME, frame.has_equinox, (frame.equinox1, frame.equinox2),
+                          frame.obstime)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: PrecessedGeocentric
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the precessed GCRS, its equinox and time found
+        as for HCRS."""
+        return self._into(PRECESSED_FRAME, frame.has_equinox, (frame.equinox1, frame.equinox2),
+                          frame.obstime)
 
     def transform_to(self: SkyCoord[Array[f64, 1]], frame: GCRS) -> SkyCoord[Array[f64, 1]]:
         """The positions in the GCRS at `frame`'s time."""
@@ -850,3 +975,33 @@ class SkyCoord[V](Struct, Copy):
     def fk4noeterms(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
         """The positions in FK4NoETerms at their equinox, B1950 unless given one."""
         return self._as(FK4_NO_E_FRAME)
+
+    @property
+    def hcrs(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in HCRS at their `obstime`, J2000 TT unless given one."""
+        return self._as(HCRS_FRAME)
+
+    @property
+    def heliocentricmeanecliptic(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the heliocentric mean ecliptic of their equinox and `obstime`."""
+        return self._as(HELIO_MEAN_FRAME)
+
+    @property
+    def heliocentrictrueecliptic(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the heliocentric true ecliptic of their equinox and `obstime`."""
+        return self._as(HELIO_TRUE_FRAME)
+
+    @property
+    def geocentricmeanecliptic(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the geocentric mean ecliptic of their equinox and `obstime`."""
+        return self._as(GEO_MEAN_FRAME)
+
+    @property
+    def geocentrictrueecliptic(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the geocentric true ecliptic of their equinox and `obstime`."""
+        return self._as(GEO_TRUE_FRAME)
+
+    @property
+    def precessedgeocentric(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the precessed GCRS of their equinox and `obstime`."""
+        return self._as(PRECESSED_FRAME)
