@@ -127,3 +127,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0092. The standard library may pass a generic function as a value, its type arguments written](0092-generic-functions-as-values.md) | Accepted |
 | [0093. GPU arrays: Vulkan first, then Metal, then CUDA, on a device array type with visible copies](0093-gpu-backends-and-device-arrays.md) | Accepted |
 | [0094. A unit conversion may go through AstroPy's equivalencies, checked when it runs](0094-unit-equivalencies.md) | Accepted |
+| [0095. A function a call receives can be handed on to a function value and its extra arguments](0095-functions-handed-on-to-function-values.md) | Accepted |

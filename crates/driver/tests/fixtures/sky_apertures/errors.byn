@@ -1,0 +1,49 @@
+"""The errors of `photutils.aperture`'s sky apertures, printed one message a line in the order
+`record.py` raised them in Photutils 3.1.1 (see `errors.txt`): sizes that are not above zero or
+not ordered, a position on the far side of a SIN projection, and a pixel outside it."""
+
+import fits
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from photutils.aperture import CircularAperture, EllipticalAperture, SkyCircularAnnulus
+from photutils.aperture import SkyCircularAperture, SkyEllipticalAnnulus, SkyEllipticalAperture
+from photutils.aperture import SkyRectangularAnnulus, SkyRectangularAperture
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    w = WCS(fits.getheader("systems.fits", ext=1))
+    lon = w.wcs.crval[0]
+    lat = w.wcs.crval[1]
+    far = SkyCoord(ra=((lon + 180.0) % 360.0) * u.deg, dec=-lat * u.deg, frame="fk5")
+    near = SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame="fk5")
+    arc = u.arcsec
+    nan = float("nan")
+    for attempt in range(11):
+        try:
+            if attempt == 0:
+                SkyCircularAperture(near, 0.0 * arc)
+            elif attempt == 1:
+                SkyCircularAperture(near, nan * arc)
+            elif attempt == 2:
+                SkyCircularAnnulus(near, 2.0 * arc, 1.0 * arc)
+            elif attempt == 3:
+                SkyEllipticalAperture(near, -1.0 * arc, 1.0 * arc)
+            elif attempt == 4:
+                SkyEllipticalAnnulus(near, 1.0 * arc, 2.0 * arc, 1.0 * arc, b_in=3.0 * arc)
+            elif attempt == 5:
+                SkyRectangularAperture(near, 1.0 * arc, 0.0 * arc)
+            elif attempt == 6:
+                SkyRectangularAnnulus(near, 1.0 * arc, 2.0 * arc, 1.0 * arc, h_in=3.0 * arc)
+            elif attempt == 7:
+                SkyCircularAperture(far, 1.0 * arc).to_pixel(w)
+            elif attempt == 8:
+                SkyEllipticalAperture(far, 2.0 * arc, 1.0 * arc).to_pixel(w)
+            elif attempt == 9:
+                CircularAperture((1.0e7, 1.0e7), 2.0).to_sky(w)
+            else:
+                EllipticalAperture((1.0e7, 1.0e7), 2.0, 1.0).to_sky(w)
+            print("no error")
+        except ValueError as error:
+            print(error.message)

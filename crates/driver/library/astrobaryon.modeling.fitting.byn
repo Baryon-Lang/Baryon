@@ -1,7 +1,8 @@
 """The `astrobaryon.modeling.fitting` module: `AstroPy`'s fitters with `AstroPy`'s names (roadmap
 4.2.7.1), which move a model's parameters until it matches data in the least-squares sense:
-`LevMarLSQFitter`, MINPACK's Levenberg-Marquardt as SciPy's `leastsq` runs it, and
-`TRFLSQFitter`, SciPy's `least_squares` by Trust Region Reflective.
+`LevMarLSQFitter`, MINPACK's Levenberg-Marquardt as SciPy's `leastsq` runs it,
+`TRFLSQFitter`, SciPy's `least_squares` by Trust Region Reflective, and `LinearLSQFitter`, one
+solve for a model linear in its parameters (roadmap 4.2.7.3).
 
 A fitter is called on a model and the data, `fitter(model, x, y)` for a model of one input and
 `fitter(model, x, y, z)` for one of two, and gives a copy of the model holding the fitted
@@ -22,7 +23,11 @@ from astrobaryon_fitting import TRFFitInfo as TRFFitInfo
 from astrobaryon_fitting_runs import (
     Options, levmar_1d, levmar_2d, points_of, raveled, trf_1d, trf_2d,
 )
-from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel
+from astrobaryon_fitting_linear import LinearFitInfo as LinearFitInfo
+from astrobaryon_fitting_linear import linear_1d, linear_2d
+from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, Linear1DModel
+from astrobaryon_models_fittable import Linear2DModel
+from linalg import LinAlgError
 
 
 class LevMarLSQFitter(Struct):
@@ -121,8 +126,9 @@ class TRFLSQFitter(Struct):
     """The Trust Region Reflective fitter, as `AstroPy`'s `TRFLSQFitter` and Photutils'
     default: SciPy's `least_squares` with the model's derivatives, or two-point differences
     for a model without them, keeping every step within the parameters' bounds. Its singular
-    value decompositions are not LAPACK's, so a fit agrees with `AstroPy`'s to about 1e-10 of
-    each parameter rather than to the last bit.
+    value decompositions are not LAPACK's, so a fit agrees with `AstroPy`'s to about 1e-12 of
+    each parameter with the model's derivatives, and to about 1e-7 with differences, rather
+    than to the last bit.
 
     ```
     from astrobaryon.modeling.fitting import TRFLSQFitter
@@ -207,5 +213,82 @@ class TRFLSQFitter(Struct):
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
         fitted, info = trf_2d(model, points, options)
+        self.fit_info = info
+        return fitted
+
+
+class LinearLSQFitter(Struct):
+    """The linear least-squares fitter, as `AstroPy`'s `LinearLSQFitter`: one solve for a model
+    linear in its parameters, a struct with the trait `Linear1DModel` or `Linear2DModel`, such
+    as the polynomials, `Linear1D` and `Planar2D`. A model with a domain is mapped to its window
+    first, and a series without a domain is given the range of the points, as in `AstroPy`. The
+    solve is not LAPACK's, so a fit agrees with `AstroPy`'s within 1e-11 of each parameter
+    where the problem is well conditioned rather than to the last bit. `AstroPy`'s
+    `calc_uncertainties` is not offered yet, and a fit of low rank warns of nothing: read
+    `fit_info.rank`.
+
+    ```
+    from astrobaryon.modeling.fitting import LinearLSQFitter
+    from astrobaryon.modeling.models import Polynomial1D
+    from linalg import LinAlgError
+
+
+    def main() -> Raises[None, ValueError | LinAlgError]:
+        x = Array([0.0, 1.0, 2.0, 3.0, 4.0])
+        y = Array([1.0, 3.1, 4.9, 7.2, 8.8])
+        fitter = LinearLSQFitter()
+        line = fitter(Polynomial1D(1), x, y)
+        print(line.coefficients[0].value, line.coefficients[1].value)
+    ```
+    """
+
+    fit_info: LinearFitInfo | None  # what the last fit found, or None before the first
+
+    def __init__(self):
+        """A fitter that has not fitted yet."""
+        self.fit_info = None
+
+    def __call__[M: Linear1DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, rcond: f64 | None = None,
+    ) -> Raises[M, ValueError | LinAlgError]:
+        """A copy of the one-input `model` fitted to the values `y` at the points `x`, each
+        point's equation times its weight when `weights` are given (`1 / sigma` for Gaussian
+        errors). Singular values below `rcond` times the largest are taken as 0, or below
+        `eps * max(m, n)` times it without `rcond`, as NumPy's `lstsq`.
+
+        # Errors
+
+        Raises `ValueError` with `AstroPy`'s message for a parameter with bounds, which this
+        fitter cannot hold, or for weights that make the equations NaN, and `LinAlgError` where
+        the solve does not converge, as for NaN data.
+
+        # Panics
+
+        Panics when `x`, `y` and `weights` differ in length."""
+        fitted, info = linear_1d(model, x, y, weights, rcond)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Linear2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, rcond: f64 | None = None,
+    ) -> Raises[M, ValueError | LinAlgError]:
+        """A copy of the two-input `model` fitted to the values `z` at the points
+        `(x[k], y[k])`, with the options of the one-input form."""
+        fitted, info = linear_2d(model, x, y, z, weights, rcond)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Linear2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2],
+        weights: Array[f64, 2] | None = None, rcond: f64 | None = None,
+    ) -> Raises[M, ValueError | LinAlgError]:
+        """A copy of the two-input `model` fitted to an image `z` on the grid `x`, `y`, such as
+        `mgrid` gives, with the options of the one-input form."""
+        plain: Array[f64, 1] | None = None
+        if weights is not None:
+            plain = raveled(weights)
+        fitted, info = linear_2d(model, raveled(x), raveled(y), raveled(z), plain, rcond)
         self.fit_info = info
         return fitted

@@ -358,7 +358,10 @@ pub fn direct_calls<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
         direct_calls(db, outlined);
     }
     for block in &mut body.blocks {
-        let TerminatorKind::Call { callee, .. } = &mut block.terminator.kind else {
+        let TerminatorKind::Call {
+            callee, arguments, ..
+        } = &mut block.terminator.kind
+        else {
             continue;
         };
         let ty = match callee {
@@ -377,12 +380,17 @@ pub fn direct_calls<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
         if let TypeKind::Function {
             item,
             type_arguments,
-            ..
+            callable,
         } = ty.kind(db)
         {
+            // A function that takes a `Callable` itself is compiled once per function it is
+            // given here, as at a direct call (decisions 0026 and 0095): its written type
+            // arguments come first, then the type of each argument its `Callable` parameters
+            // receive, in parameter order.
+            let received = callables::received(db, &body.locals, *callable, arguments);
             *callee = Callee::Function {
                 item: *item,
-                type_arguments: type_arguments.clone(),
+                type_arguments: type_arguments.iter().copied().chain(received).collect(),
             };
         }
     }

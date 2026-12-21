@@ -1,0 +1,170 @@
+"""Photutils-Baryon's PSF-matching windows (roadmap 4.7.14), from Photutils 3.1.1's
+`psf_matching/windows.py`: tapers that keep the low spatial frequencies of a matching kernel and
+roll off the high ones, where the noise is. Internal to `photutils.psf_matching`, which
+re-exports them.
+
+Every window is a split cosine bell: 1 out to a normalized radius `beta`, a half cosine falling
+to 0 over the next `alpha`, and 0 beyond. The radius is normalized so the array's edge midpoints
+sit at 1. The other four are its special cases.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, hypot, pi
+
+
+class SplitCosineBellWindow(Struct, Copy):
+    """The split cosine bell window, as Photutils' `SplitCosineBellWindow(alpha, beta)`: 1 inside
+    the normalized radius `beta`, then a half cosine falling to 0 over a width `alpha`. Call it
+    on a shape `(rows, columns)` for the window as an image.
+
+    ```
+    from photutils.psf_matching import SplitCosineBellWindow
+
+    window = SplitCosineBellWindow(alpha=0.4, beta=0.3)
+    print(window((5, 5)))
+    ```
+    """
+
+    alpha: f64  # the width of the taper, in normalized radius
+    beta: f64  # the radius inside which the window is 1
+
+    def __init__(self, alpha: f64, beta: f64) -> Raises[None, ValueError]:
+        """The window of taper `alpha` past radius `beta`. Raises `ValueError` with Photutils'
+        message when either is outside [0, 1]. `alpha + beta` above 1 is allowed, the taper
+        then cut off by the array's edges, where Photutils also warns."""
+        checked_window(alpha, beta)
+        self.alpha = alpha
+        self.beta = beta
+
+    def __call__(self, shape: tuple[int, int]) -> Array[f64, 2]:
+        """The window as an image of `shape`."""
+        return window_image(shape, self.alpha, self.beta)
+
+
+class HanningWindow(Struct, Copy):
+    """The Hann window, as Photutils' `HanningWindow()`: a cosine bell falling from the centre
+    to 0 at the normalized radius 1, a `SplitCosineBellWindow(alpha=1, beta=0)`."""
+
+    alpha: f64  # the width of the taper: 1
+    beta: f64  # the radius inside which the window is 1: 0
+
+    def __init__(self):
+        """The Hann window."""
+        self.alpha = 1.0
+        self.beta = 0.0
+
+    def __call__(self, shape: tuple[int, int]) -> Array[f64, 2]:
+        """The window as an image of `shape`."""
+        return window_image(shape, self.alpha, self.beta)
+
+
+class TukeyWindow(Struct, Copy):
+    """The Tukey window, as Photutils' `TukeyWindow(alpha)`: flat, then a taper of width
+    `alpha` ending at the normalized radius 1, a `SplitCosineBellWindow(alpha, 1 - alpha)`."""
+
+    alpha: f64  # the width of the taper
+    beta: f64  # the radius inside which the window is 1: `1 - alpha`
+
+    def __init__(self, alpha: f64) -> Raises[None, ValueError]:
+        """The Tukey window of taper `alpha`. Raises `ValueError` with Photutils' message when
+        `alpha` is outside [0, 1]."""
+        checked_window(alpha, 1.0 - alpha)
+        self.alpha = alpha
+        self.beta = 1.0 - alpha
+
+    def __call__(self, shape: tuple[int, int]) -> Array[f64, 2]:
+        """The window as an image of `shape`."""
+        return window_image(shape, self.alpha, self.beta)
+
+
+class CosineBellWindow(Struct, Copy):
+    """The cosine bell window, as Photutils' `CosineBellWindow(alpha)`: a taper of width
+    `alpha` from the centre, a `SplitCosineBellWindow(alpha, 0)`."""
+
+    alpha: f64  # the width of the taper
+    beta: f64  # the radius inside which the window is 1: 0
+
+    def __init__(self, alpha: f64) -> Raises[None, ValueError]:
+        """The cosine bell of taper `alpha`. Raises `ValueError` with Photutils' message when
+        `alpha` is outside [0, 1]."""
+        checked_window(alpha, 0.0)
+        self.alpha = alpha
+        self.beta = 0.0
+
+    def __call__(self, shape: tuple[int, int]) -> Array[f64, 2]:
+        """The window as an image of `shape`."""
+        return window_image(shape, self.alpha, self.beta)
+
+
+class TopHatWindow(Struct, Copy):
+    """The top-hat window, as Photutils' `TopHatWindow(beta)`: 1 out to the normalized radius
+    `beta` and 0 beyond, a `SplitCosineBellWindow(0, beta)`."""
+
+    alpha: f64  # the width of the taper: 0
+    beta: f64  # the radius inside which the window is 1
+
+    def __init__(self, beta: f64) -> Raises[None, ValueError]:
+        """The top hat of radius `beta`. Raises `ValueError` with Photutils' message when
+        `beta` is outside [0, 1]."""
+        checked_window(0.0, beta)
+        self.alpha = 0.0
+        self.beta = beta
+
+    def __call__(self, shape: tuple[int, int]) -> Array[f64, 2]:
+        """The window as an image of `shape`."""
+        return window_image(shape, self.alpha, self.beta)
+
+
+Window = SplitCosineBellWindow | HanningWindow | TukeyWindow | CosineBellWindow | TopHatWindow
+
+
+def checked_window(alpha: f64, beta: f64) -> Raises[None, ValueError]:
+    """`ValueError` with Photutils' message when `alpha` or `beta` is outside [0, 1]."""
+    if not (alpha >= 0.0 and alpha <= 1.0):
+        raise ValueError(f"alpha must be between 0.0 and 1.0, inclusive. Got: {alpha}")
+    if not (beta >= 0.0 and beta <= 1.0):
+        raise ValueError(f"beta must be between 0.0 and 1.0, inclusive. Got: {beta}")
+
+
+def window_image(shape: tuple[int, int], alpha: f64, beta: f64) -> Array[f64, 2]:
+    """The split cosine bell of taper `alpha` past radius `beta` as an image of `shape`, as
+    Photutils' `SplitCosineBellWindow.__call__`: the distance of each pixel from the centre,
+    each axis divided by its half length (1 for a length of 1), then 1 inside `beta`, 0 past
+    `alpha + beta`, and `(1 + cos(pi (r - beta) / alpha)) / 2` between. Cost: one cosine a
+    pixel."""
+    rows, columns = shape
+    y_centre = float(rows - 1) / 2.0
+    x_centre = float(columns - 1) / 2.0
+    y_scale = y_centre if y_centre != 0.0 else 1.0
+    x_scale = x_centre if x_centre != 0.0 else 1.0
+    outer = beta + alpha
+    found: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            distance = hypot((float(j) - x_centre) / x_scale, (float(i) - y_centre) / y_scale)
+            value = 1.0
+            if alpha > 0.0:
+                value = 0.5 * (1.0 + cos(pi * (distance - beta) / alpha))
+            if distance < beta:
+                value = 1.0
+            if distance > outer:
+                value = 0.0
+            found[i, j] = value
+    return found
+
+
+def window_of(window: Window, shape: tuple[int, int]) -> Array[f64, 2]:
+    """Any of the five windows as an image of `shape`."""
+    match window:
+        case SplitCosineBellWindow(alpha=alpha, beta=beta):
+            return window_image(shape, alpha, beta)
+        case HanningWindow(alpha=alpha, beta=beta):
+            return window_image(shape, alpha, beta)
+        case TukeyWindow(alpha=alpha, beta=beta):
+            return window_image(shape, alpha, beta)
+        case CosineBellWindow(alpha=alpha, beta=beta):
+            return window_image(shape, alpha, beta)
+        case TopHatWindow(alpha=alpha, beta=beta):
+            return window_image(shape, alpha, beta)

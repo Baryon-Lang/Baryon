@@ -1,0 +1,52 @@
+"""`astrobaryon.wcs`'s `SkyCoord` results for the systems `skycoords.py` used, printed as AstroPy
+8.0.3 prints them in `skycoords.txt`: the frame, three pixels' positions, a position's pixel
+from three frames, and `pixel_to_skycoord` and `skycoord_to_pixel` from origin 1."""
+
+import fits
+from astrobaryon.coordinates import FK5, ICRS, Galactic, SkyCoord
+
+from astrobaryon.wcs import WCS, NoConvergence
+from astrobaryon.wcs.utils import pixel_to_skycoord, skycoord_to_pixel
+
+
+def _degrees(c: SkyCoord) -> str:
+    """The position's longitude and latitude, degrees, nine decimals, in its own frame."""
+    if c.frame_name == "galactic":
+        return f"{c.l.degree:.9f} {c.b.degree:.9f}"
+    return f"{c.ra.degree:.9f} {c.dec.degree:.9f}"
+
+
+def _pixel(pair: tuple[f64, f64]) -> str:
+    """A pixel to nine decimals."""
+    return f"{pair[0]:.9f} {pair[1]:.9f}"
+
+
+def _lines(name: str, w: WCS) -> Raises[None, ValueError | NoConvergence]:
+    """Prints one system's lines."""
+    print(f"{name} {w.pixel_to_world(0.0, 0.0).frame_name}")
+    for x, y in [(0.25, 0.5), (4.5, 3.25), (9.0, 7.0)]:
+        print(_degrees(w.pixel_to_world(x, y)))
+    middle = w.pixel_to_world(4.5, 3.25)
+    print(_pixel(w.world_to_pixel(middle.transform_to(ICRS()))))
+    print(_pixel(w.world_to_pixel(middle.transform_to(Galactic()))))
+    print(_pixel(w.world_to_pixel(middle.transform_to(FK5(equinox="J1975")))))
+    print(_degrees(pixel_to_skycoord(4.5, 3.25, w, origin=1, mode="wcs")))
+    print(_pixel(skycoord_to_pixel(middle.transform_to(ICRS()), w, origin=1)))
+
+
+def _all() -> Raises[None, OSError | KeyError | ValueError | NoConvergence]:
+    """Prints every system's lines."""
+    for name in ["cd", "pc", "crota", "pv"]:
+        _lines(name, WCS(fits.getheader(f"{name}.fits")))
+    _lines("sip", WCS(fits.getheader("sip.fits", ext=0)))
+    w = WCS(fits.getheader("cd.fits"))
+    w.wcs.radesys = ""
+    w.wcs.equinox = 1990.0
+    _lines("equinox", w)
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    try:
+        _all()
+    except NoConvergence as error:
+        print(error.message)

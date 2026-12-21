@@ -421,6 +421,8 @@ impl<'db> Body<'db> {
                                     "a variable keeps one type for its whole scope; to fill it in later, declare it optional: `{name}: {} | None = None`",
                                     self.show(ty)
                                 )
+                            } else if let Some(note) = self.function_note(held, ty) {
+                                note
                             } else {
                                 "a variable keeps one type for its whole scope; give this value a new name".to_owned()
                             };

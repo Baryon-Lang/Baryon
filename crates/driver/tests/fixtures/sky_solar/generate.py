@@ -289,7 +289,8 @@ for _ in range(6):
             names = ("ra", "dec")
         emit(*shown(names[0], names[1], distance, there))
 
-# The Sun, a body with its distance in au, from the GCRS to HCRS and the heliocentric ecliptic.
+# The Sun, a body with its distance in au, from the GCRS to HCRS and the heliocentric ecliptic
+# (at the origin there) and the geocentric true ecliptic.
 for seen in [FIRST, SECOND]:
     sun = get_sun(Time(seen))
     program.append(f'    sun = get_sun(Time("{seen}"))')
@@ -298,9 +299,14 @@ for seen in [FIRST, SECOND]:
         ("sun.heliocentricmeanecliptic", sun.heliocentricmeanecliptic),
         ("sun.geocentrictrueecliptic", sun.geocentrictrueecliptic),
     ]:
-        names = ("ra", "dec") if call == "sun.hcrs" else ("lon", "lat")
         program.append(f"    there = {call}")
-        emit(*shown(names[0], names[1], True, there))
+        if call == "sun.geocentrictrueecliptic":
+            emit(*shown("lon", "lat", True, there))
+        else:
+            # The Sun sits at these frames' origin: its distance is rounding noise near 1e-21 pc,
+            # so its direction is noise too, and only the distance's smallness is checked.
+            near = bool(there.distance.to_value(u.pc) < 1e-15)
+            emit("print(there.distance.value < 1e-15)", str(near))
 
 # Arrays: each element holds the bits one position gets.
 for _ in range(3):

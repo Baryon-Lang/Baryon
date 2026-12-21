@@ -370,3 +370,45 @@ def main():
     )
     .unwrap();
 }
+
+/// A method of a generic struct that builds the same struct with other type arguments infers
+/// them afresh: inside `Sum[A, B].plus[C]`, `Sum(self, other)` is a `Sum[Sum[A, B], C]`, as
+/// the same call in a module-level function is. Before, the struct's own `A` and `B` were
+/// substituted one after the other, so the `B` inside `Sum[A, B]` became `C` and the call was
+/// typed `Sum[Sum[A, C], C]` (issue #1697).
+#[test]
+fn a_generic_struct_builds_itself_at_other_type_arguments() {
+    let program = "\
+class Model(Protocol):
+    def value(self) -> f64: ...
+
+
+class Leaf(Struct, Model):
+    v: f64
+
+    def value(self) -> f64:
+        return self.v
+
+
+class Sum[A: Model, B: Model](Struct, Model):
+    left: A
+    right: B
+
+    def value(self) -> f64:
+        return self.left.value() + self.right.value()
+
+    def plus[C: Model](self: Owned[Self], other: Owned[C]) -> Sum[Sum[A, B], C]:
+        out: Sum[Sum[A, B], C] = Sum(self, other)
+        return out
+
+
+def main() -> None:
+    s = Sum(Leaf(1.0), Leaf(2.0))
+    t = s.plus(Leaf(3.0))
+    print(t.value())
+";
+    assert_eq!(
+        output("generic-struct-builds-itself", program).unwrap(),
+        "6.0\n"
+    );
+}

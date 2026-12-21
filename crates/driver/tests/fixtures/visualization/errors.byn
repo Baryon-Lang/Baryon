@@ -1,0 +1,99 @@
+"""Prints the errors AstroBaryon's stretches, intervals and normalizations raise for bad
+parameters and images with no finite value: AstroPy 8.0.3's messages, and NumPy's where AstroPy
+lets NumPy's error through."""
+
+from math import inf, nan
+
+from astrobaryon.visualization import (
+    AsinhStretch,
+    AsymmetricPercentileInterval,
+    HistEqStretch,
+    ImageNormalize,
+    InvertedLogStretch,
+    InvertedPowerDistStretch,
+    LogStretch,
+    ManualInterval,
+    MinMaxInterval,
+    PercentileInterval,
+    PowerDistStretch,
+    PowerStretch,
+    SinhStretch,
+    SymmetricInterval,
+    ZScaleInterval,
+    simple_norm,
+)
+
+
+def main():
+    empty = Array([nan])
+    image: Array[f64, 2] = Array.zeros((2, 2))
+    try:
+        PowerStretch(0.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        PowerDistStretch(1.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        InvertedPowerDistStretch(-1.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        LogStretch(0.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        InvertedLogStretch(-2.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        AsinhStretch(0.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        SinhStretch(-0.5)
+    except ValueError as error:
+        print(error.message)
+    try:
+        HistEqStretch(empty)
+    except ValueError as error:
+        print(error.message)
+    try:
+        MinMaxInterval().get_limits(empty)
+    except ValueError as error:
+        print(error.message)
+    try:
+        ManualInterval(vmax=1.0).get_limits(empty)
+    except ValueError as error:
+        print(error.message)
+    try:
+        SymmetricInterval().get_limits(empty)
+    except ValueError as error:
+        print(error.message)
+    try:
+        PercentileInterval(90.0).get_limits(empty)
+    except ValueError as error:
+        print(error.message)
+    try:
+        AsymmetricPercentileInterval(-1.0, 50.0).get_limits(Array.linspace(0.0, 2.0, 3))
+    except ValueError as error:
+        print(error.message)
+    try:
+        ZScaleInterval().get_limits(Array([inf]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        norm = ImageNormalize(vmin=2.0, vmax=1.0)
+        norm(image)
+    except ValueError as error:
+        print(error.message)
+    try:
+        simple_norm(image, "cube")
+    except ValueError as error:
+        print(error.message)
+    try:
+        unset = ImageNormalize()
+        unset.inverse(Array([0.5]))
+    except ValueError as error:
+        print(error.message)

@@ -1,0 +1,213 @@
+"""AstroBaryon's one-dimensional box and trapezoid (roadmap 4.2.7.3): `Box1D` and `Trapezoid1D`
+of `AstroPy` 8.0's `astropy.modeling.models`, with `AstroPy`'s comparisons and arithmetic, so
+every value is `AstroPy`'s to the bit. Neither has derivatives, as in `AstroPy`: a fitter
+estimates them by differences.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_fittable import Fittable1DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+
+
+class Box1D(Struct, Fittable1DModel):
+    """A box, `amplitude` from `x_0 - width / 2` to `x_0 + width / 2`, both ends included, and
+    0 elsewhere, as `AstroPy`'s `Box1D`: a slit, a filter's passband or a transit's dip.
+
+    ```
+    from astrobaryon.modeling.models import Box1D
+
+    window = Box1D(amplitude=2.0, x_0=1.0, width=0.5)
+    print(window(1.2), window(2.0))
+    ```
+    """
+
+    amplitude: Parameter  # the value inside
+    x_0: Parameter  # the middle
+    width: Parameter  # the width
+
+    def __init__(self, amplitude: f64 = 1.0, x_0: f64 = 0.0, width: f64 = 1.0):
+        """A box with `AstroPy`'s defaults: height 1, width 1, about 0."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_0 = Parameter("x_0", x_0)
+        self.width = Parameter("width", width)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_0", "width"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.x_0.value, self.width.value])
+
+    def __call__(self, x: f64) -> f64:
+        """The box at `x`."""
+        return _box1d(x, self.amplitude.value, self.x_0.value, self.width.value)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The box at each point of `x`."""
+        return self.evaluate(x, self.amplitude.value, self.x_0.value, self.width.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The box at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _box1d(x[i, j], self.amplitude.value, self.x_0.value, self.width.value)
+        return out
+
+    def evaluate(self, x: Array[f64, 1], amplitude: f64, x_0: f64, width: f64) -> Array[f64, 1]:
+        """The box of the parameters given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _box1d(x[k], amplitude, x_0, width)
+        return out
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.x_0), copied(self.width)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Box1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Box1D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.width = holding(self.width, values[2])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1], values[2])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """None: as in `AstroPy`, this model has no `fit_deriv`, so a fitter estimates its
+        derivatives by differences."""
+        return None
+
+
+class Trapezoid1D(Struct, Fittable1DModel):
+    """A trapezoid, flat at `amplitude` for `width` about `x_0` and falling to 0 with `slope` on
+    each side, as `AstroPy`'s `Trapezoid1D`.
+
+    ```
+    from astrobaryon.modeling.models import Trapezoid1D
+
+    dip = Trapezoid1D(amplitude=1.0, x_0=0.0, width=2.0, slope=2.0)
+    print(dip(0.0), dip(1.25))
+    ```
+    """
+
+    amplitude: Parameter  # the height of the flat top
+    x_0: Parameter  # the middle
+    width: Parameter  # the width of the flat top
+    slope: Parameter  # the slope of each side
+
+    def __init__(self, amplitude: f64 = 1.0, x_0: f64 = 0.0, width: f64 = 1.0, slope: f64 = 1.0):
+        """A trapezoid with `AstroPy`'s defaults: height 1, top width 1, slope 1, about 0."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_0 = Parameter("x_0", x_0)
+        self.width = Parameter("width", width)
+        self.slope = Parameter("slope", slope)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_0", "width", "slope"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.x_0.value, self.width.value, self.slope.value])
+
+    def __call__(self, x: f64) -> f64:
+        """The trapezoid at `x`."""
+        return _trapezoid1d(
+            x, self.amplitude.value, self.x_0.value, self.width.value, self.slope.value,
+        )
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The trapezoid at each point of `x`."""
+        return self.evaluate(
+            x, self.amplitude.value, self.x_0.value, self.width.value, self.slope.value,
+        )
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The trapezoid at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _trapezoid1d(
+                    x[i, j], self.amplitude.value, self.x_0.value, self.width.value,
+                    self.slope.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], amplitude: f64, x_0: f64, width: f64, slope: f64,
+    ) -> Array[f64, 1]:
+        """The trapezoid of the parameters given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _trapezoid1d(x[k], amplitude, x_0, width, slope)
+        return out
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.x_0), copied(self.width), copied(self.slope)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Trapezoid1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Trapezoid1D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.width = holding(self.width, values[2])
+        model.slope = holding(self.slope, values[3])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1], values[2], values[3])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """None: as in `AstroPy`, this model has no `fit_deriv`, so a fitter estimates its
+        derivatives by differences."""
+        return None
+
+
+
+def _box1d(x: f64, amplitude: f64, x_0: f64, width: f64) -> f64:
+    """`amplitude` where `x_0 - width / 2.0 <= x <= x_0 + width / 2.0`, else 0, as
+    `AstroPy`'s `np.select`."""
+    if x >= x_0 - width / 2.0 and x <= x_0 + width / 2.0:
+        return amplitude
+    return 0.0
+
+
+def _trapezoid1d(x: f64, amplitude: f64, x_0: f64, width: f64, slope: f64) -> f64:
+    """`AstroPy`'s pieces: rising from `x1` to `x2`, flat to `x3`, falling to `x4`, with
+    each piece's end excluded, and 0 outside."""
+    x2 = x_0 - width / 2.0
+    x3 = x_0 + width / 2.0
+    x1 = x2 - amplitude / slope
+    x4 = x3 + amplitude / slope
+    if x >= x1 and x < x2:
+        return slope * (x - x1)
+    if x >= x2 and x < x3:
+        return amplitude
+    if x >= x3 and x < x4:
+        return slope * (x4 - x)
+    return 0.0

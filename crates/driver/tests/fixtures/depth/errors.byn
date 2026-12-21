@@ -1,0 +1,32 @@
+"""The errors of `ImageDepth` and `make_random_cmap`, each with Photutils' message."""
+
+from photutils.utils import ImageDepth, make_random_cmap
+
+
+def _tried(case: int) -> Raises[None, ValueError]:
+    """Raises case `case`'s error."""
+    data: Array[f64, 2] = Array.zeros((10, 10))
+    if case == 0:
+        ImageDepth(0.0)
+    elif case == 1:
+        ImageDepth(1.0, mask_pad=-1.0)
+    elif case == 2:
+        ImageDepth(1.0, n_apertures=0)
+    elif case == 3:
+        ImageDepth(1.0, n_iters=0)
+    elif case == 4:
+        wide = ImageDepth(5.0)
+        wide(data, None)
+    elif case == 5:
+        many = ImageDepth(1.0, n_apertures=100)
+        many(data, None)
+    else:
+        make_random_cmap(0)
+
+
+def main() -> Raises[None, ValueError]:
+    for case in range(7):
+        try:
+            _tried(case)
+        except ValueError as error:
+            print(error.message)

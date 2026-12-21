@@ -116,7 +116,14 @@ impl Body<'_> {
                     "this function has no return type, so it cannot return `{}`",
                     self.show(found)
                 );
-                let note = format!("declare what it returns: `-> {}`", self.show(found));
+                // A tuple that holds a function cannot be returned at all (decision 0026).
+                let note = if relations::holds_function(self.db, found) {
+                    "a function, or a tuple that holds one, cannot be returned in version 0 \
+                     (decision 0026); return what it computes"
+                        .to_owned()
+                } else {
+                    format!("declare what it returns: `-> {}`", self.show(found))
+                };
                 self.lowerer
                     .error(value, &message, "returns a value", Some(&note));
             } else {

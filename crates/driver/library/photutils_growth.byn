@@ -1,0 +1,320 @@
+"""Photutils-Baryon's curves of growth (roadmap 4.7.14): `CurveOfGrowth`,
+`EllipticalCurveOfGrowth` and `EnsquaredCurveOfGrowth`, from Photutils 3.1.1's
+`profiles/curve_of_growth.py`. Internal to `photutils.profiles`, which re-exports them.
+
+A curve of growth is the flux inside apertures of growing size about one centre. Each class
+reads it at a size, or finds the size that encloses a flux, through the monotone cubic through
+its finite values (SciPy's `PchipInterpolator`, as Photutils).
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite
+
+from photutils_photometry import Shape, circle_shape, ellipse_shape, rectangle_shape
+from photutils_profile import (
+    Measured,
+    checked_setup,
+    enclosed_at,
+    measured,
+    normalization,
+    positive_sizes,
+    sizes_at,
+)
+from photutils_shapes import positive_size
+
+
+class CurveOfGrowth(Struct):
+    """The flux inside circles of growing radius about a centre, as Photutils'
+    `CurveOfGrowth`. Pixels that are NaN or infinite in the data or the error, or marked in
+    `mask`, are left out. The curve is measured when it is made.
+
+    ```
+    from photutils.profiles import CurveOfGrowth
+
+    data: Array[f64, 2] = Array.zeros((21, 21))
+    for i in range(21):
+        for j in range(21):
+            data[i, j] = 100.0 / (1.0 + float((i - 10) * (i - 10) + (j - 10) * (j - 10)))
+    cog = CurveOfGrowth(data, (10.0, 10.0), Array([1.0, 2.0, 4.0, 8.0]))
+    cog.normalize()
+    print(cog.profile)
+    print(cog.calc_radius_at_ee(Array([0.5])))
+    ```
+    """
+
+    data: Array[f64, 2]  # the image
+    xycen: tuple[f64, f64]  # the centre, (x, y) pixels
+    radii: Array[f64, 1]  # the circles' radii, increasing and above 0
+    error: Array[f64, 2] | None  # each pixel's 1-sigma error, or None
+    mask: Array[bool, 2]  # the pixels left out: the given mask and every non-finite pixel
+    method: str  # `"exact"`, `"center"` or `"subpixel"`
+    subpixels: int  # samples a side with `"subpixel"`
+    normalization_value: f64  # what the curve is divided by; 1 until `normalize`
+    area: Array[f64, 1]  # each circle's unmasked area, square pixels
+    _measured: Measured  # each circle's flux, error and area
+
+    def __init__(
+        self, data: Array[f64, 2], xycen: tuple[f64, f64], radii: Array[f64, 1],
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        method: str = "exact", subpixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """The curve of growth of `data` about `xycen` (`x`, `y`) at `radii`. Raises
+        `ValueError` with Photutils' messages for a radius not above 0, a bad method, an error
+        or mask of another shape than `data`, fewer than two radii, radii not increasing, a
+        size the apertures refuse, or a centre that is not finite. Cost: the pixels of each
+        circle's box."""
+        positive_sizes(radii, "radii")
+        setup = checked_setup(data, error, mask, radii, "radii", method, subpixels)
+        shapes: list[Shape] = []
+        for k in range(radii.shape[0]):
+            shapes.append(circle_shape(0.0, positive_size(radii[k], "r")))
+        self._measured = measured(data, error, setup, xycen, shapes, 0)
+        self.area = self._measured.areas.copy()
+        self.data = data.copy()
+        self.xycen = xycen
+        self.radii = setup.radii.copy()
+        self.error = _copied(error)
+        self.mask = setup.mask.copy()
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.normalization_value = 1.0
+
+    @property
+    def radius(self) -> Array[f64, 1]:
+        """The radii, the curve's sizes."""
+        return self.radii.copy()
+
+    @property
+    def profile(self) -> Array[f64, 1]:
+        """The flux inside each circle, over `normalization_value`."""
+        return self._measured.fluxes / self.normalization_value
+
+    @property
+    def profile_error(self) -> Array[f64, 1]:
+        """The error of `profile`; empty without an error image."""
+        return self._measured.errors / self.normalization_value
+
+    def normalize(self: InOut[Self], method: str = "max") -> Raises[None, ValueError]:
+        """Divides the curve by its largest value (`"max"`) or its sum (`"sum"`), NaN values
+        ignored. Leaves it as it is when that is not finite and above 0, where Photutils warns.
+        Raises `ValueError` with Photutils' message for another method."""
+        self.normalization_value = normalization(
+            self._measured.fluxes, method, self.normalization_value,
+        )
+
+    def unnormalize(self: InOut[Self]) -> None:
+        """Undoes `normalize`."""
+        self.normalization_value = 1.0
+
+    def calc_ee_at_radius(self, radius: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+        """The (normalized) enclosed flux at each of `radius`, interpolated; NaN outside the
+        finite part of the curve. Raises `ValueError` with Photutils' message when fewer than
+        two of its values are finite."""
+        return enclosed_at(self.radii, self.profile, radius)
+
+    def calc_radius_at_ee(self, ee: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+        """The smallest radius enclosing each (normalized) flux of `ee`; NaN where the curve
+        never reaches it. Raises `ValueError` with Photutils' message when fewer than two of
+        the curve's values are finite."""
+        return sizes_at(self.radii, self.profile, ee)
+
+
+class EllipticalCurveOfGrowth(Struct):
+    """The flux inside ellipses of growing semimajor axis about a centre, all of one axis
+    ratio and rotation, as Photutils' `EllipticalCurveOfGrowth`. Pixels that are NaN or
+    infinite in the data or the error, or marked in `mask`, are left out.
+
+    ```
+    from photutils.profiles import EllipticalCurveOfGrowth
+
+    data: Array[f64, 2] = Array.ones((21, 21))
+    cog = EllipticalCurveOfGrowth(data, (10.0, 10.0), Array([2.0, 4.0, 6.0]), 0.5, theta=0.3)
+    print(cog.profile)
+    print(cog.calc_ee_at_radius(Array([3.0])))
+    ```
+    """
+
+    data: Array[f64, 2]  # the image
+    xycen: tuple[f64, f64]  # the centre, (x, y) pixels
+    radii: Array[f64, 1]  # the semimajor axes, increasing and above 0
+    axis_ratio: f64  # semiminor over semimajor axis, in (0, 1]
+    theta: f64  # the semimajor axis's angle from the x axis, radians anticlockwise
+    error: Array[f64, 2] | None  # each pixel's 1-sigma error, or None
+    mask: Array[bool, 2]  # the pixels left out: the given mask and every non-finite pixel
+    method: str  # `"exact"`, `"center"` or `"subpixel"`
+    subpixels: int  # samples a side with `"subpixel"`
+    normalization_value: f64  # what the curve is divided by; 1 until `normalize`
+    area: Array[f64, 1]  # each ellipse's unmasked area, square pixels
+    _measured: Measured  # each ellipse's flux, error and area
+
+    def __init__(
+        self, data: Array[f64, 2], xycen: tuple[f64, f64], radii: Array[f64, 1],
+        axis_ratio: f64, theta: f64 = 0.0, error: Array[f64, 2] | None = None,
+        mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """The curve of growth of `data` about `xycen` (`x`, `y`) at semimajor axes `radii`.
+        Raises `ValueError` with Photutils' messages for a radius not above 0, an axis ratio
+        outside (0, 1], a `theta` that is not finite, and as `CurveOfGrowth`. Cost: the pixels
+        of each ellipse's box."""
+        positive_sizes(radii, "radii")
+        if not (axis_ratio > 0.0 and axis_ratio <= 1.0):
+            raise ValueError("axis_ratio must be in the range 0 < axis_ratio <= 1")
+        if not isfinite(theta):
+            raise ValueError("'theta' must be a finite angle")
+        setup = checked_setup(data, error, mask, radii, "radii", method, subpixels)
+        shapes: list[Shape] = []
+        for k in range(radii.shape[0]):
+            a = positive_size(radii[k], "a")
+            b = positive_size(radii[k] * axis_ratio, "b")
+            shapes.append(ellipse_shape(0.0, 0.0, a, b, theta))
+        self._measured = measured(data, error, setup, xycen, shapes, 0)
+        self.area = self._measured.areas.copy()
+        self.data = data.copy()
+        self.xycen = xycen
+        self.radii = setup.radii.copy()
+        self.axis_ratio = axis_ratio
+        self.theta = theta
+        self.error = _copied(error)
+        self.mask = setup.mask.copy()
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.normalization_value = 1.0
+
+    @property
+    def radius(self) -> Array[f64, 1]:
+        """The semimajor axes, the curve's sizes."""
+        return self.radii.copy()
+
+    @property
+    def profile(self) -> Array[f64, 1]:
+        """The flux inside each ellipse, over `normalization_value`."""
+        return self._measured.fluxes / self.normalization_value
+
+    @property
+    def profile_error(self) -> Array[f64, 1]:
+        """The error of `profile`; empty without an error image."""
+        return self._measured.errors / self.normalization_value
+
+    def normalize(self: InOut[Self], method: str = "max") -> Raises[None, ValueError]:
+        """As `CurveOfGrowth.normalize`."""
+        self.normalization_value = normalization(
+            self._measured.fluxes, method, self.normalization_value,
+        )
+
+    def unnormalize(self: InOut[Self]) -> None:
+        """Undoes `normalize`."""
+        self.normalization_value = 1.0
+
+    def calc_ee_at_radius(self, radius: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+        """As `CurveOfGrowth.calc_ee_at_radius`, at semimajor axes."""
+        return enclosed_at(self.radii, self.profile, radius)
+
+    def calc_radius_at_ee(self, ee: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+        """As `CurveOfGrowth.calc_radius_at_ee`, giving semimajor axes."""
+        return sizes_at(self.radii, self.profile, ee)
+
+
+class EnsquaredCurveOfGrowth(Struct):
+    """The flux inside squares of growing half side about a centre, as Photutils'
+    `EnsquaredCurveOfGrowth`. Pixels that are NaN or infinite in the data or the error, or
+    marked in `mask`, are left out.
+
+    ```
+    from photutils.profiles import EnsquaredCurveOfGrowth
+
+    data: Array[f64, 2] = Array.ones((21, 21))
+    cog = EnsquaredCurveOfGrowth(data, (10.0, 10.0), Array([1.0, 2.0, 3.0]))
+    print(cog.profile)
+    print(cog.calc_half_size_at_ee(Array([10.0])))
+    ```
+    """
+
+    data: Array[f64, 2]  # the image
+    xycen: tuple[f64, f64]  # the centre, (x, y) pixels
+    half_sizes: Array[f64, 1]  # the squares' half sides, increasing and above 0
+    error: Array[f64, 2] | None  # each pixel's 1-sigma error, or None
+    mask: Array[bool, 2]  # the pixels left out: the given mask and every non-finite pixel
+    method: str  # `"exact"`, `"center"` or `"subpixel"`
+    subpixels: int  # samples a side with `"subpixel"`
+    normalization_value: f64  # what the curve is divided by; 1 until `normalize`
+    area: Array[f64, 1]  # each square's unmasked area, square pixels
+    _measured: Measured  # each square's flux, error and area
+
+    def __init__(
+        self, data: Array[f64, 2], xycen: tuple[f64, f64], half_sizes: Array[f64, 1],
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        method: str = "exact", subpixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """The curve of growth of `data` about `xycen` (`x`, `y`) at `half_sizes`. Raises
+        `ValueError` with Photutils' messages as `CurveOfGrowth`, naming the sizes
+        `half_sizes`. Cost: the pixels of each square."""
+        positive_sizes(half_sizes, "half_sizes")
+        setup = checked_setup(data, error, mask, half_sizes, "half_sizes", method, subpixels)
+        shapes: list[Shape] = []
+        for k in range(half_sizes.shape[0]):
+            side = positive_size(2.0 * half_sizes[k], "w")
+            shapes.append(rectangle_shape(0.0, 0.0, side, side, 0.0))
+        self._measured = measured(data, error, setup, xycen, shapes, 0)
+        self.area = self._measured.areas.copy()
+        self.data = data.copy()
+        self.xycen = xycen
+        self.half_sizes = setup.radii.copy()
+        self.error = _copied(error)
+        self.mask = setup.mask.copy()
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.normalization_value = 1.0
+
+    @property
+    def radii(self) -> Array[f64, 1]:
+        """The half sides, under Photutils' base-class name."""
+        return self.half_sizes.copy()
+
+    @property
+    def radius(self) -> Array[f64, 1]:
+        """The half sides, the curve's sizes."""
+        return self.half_sizes.copy()
+
+    @property
+    def half_size(self) -> Array[f64, 1]:
+        """The half sides, the curve's sizes."""
+        return self.half_sizes.copy()
+
+    @property
+    def profile(self) -> Array[f64, 1]:
+        """The flux inside each square, over `normalization_value`."""
+        return self._measured.fluxes / self.normalization_value
+
+    @property
+    def profile_error(self) -> Array[f64, 1]:
+        """The error of `profile`; empty without an error image."""
+        return self._measured.errors / self.normalization_value
+
+    def normalize(self: InOut[Self], method: str = "max") -> Raises[None, ValueError]:
+        """As `CurveOfGrowth.normalize`."""
+        self.normalization_value = normalization(
+            self._measured.fluxes, method, self.normalization_value,
+        )
+
+    def unnormalize(self: InOut[Self]) -> None:
+        """Undoes `normalize`."""
+        self.normalization_value = 1.0
+
+    def calc_ee_at_half_size(
+        self, half_size: Array[f64, 1],
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """As `CurveOfGrowth.calc_ee_at_radius`, at half sides."""
+        return enclosed_at(self.half_sizes, self.profile, half_size)
+
+    def calc_half_size_at_ee(self, ee: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+        """As `CurveOfGrowth.calc_radius_at_ee`, giving half sides."""
+        return sizes_at(self.half_sizes, self.profile, ee)
+
+
+def _copied(image: Array[f64, 2] | None) -> Array[f64, 2] | None:
+    """A copy of `image`, or None."""
+    if image is None:
+        return None
+    return image.copy()

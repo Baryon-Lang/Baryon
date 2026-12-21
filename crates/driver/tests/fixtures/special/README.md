@@ -3312,6 +3312,51 @@ for name in FUNCTIONS:
 open("bessel_complex.txt", "w").write("\n".join(lines) + "\n")
 ```
 
+## The Faddeeva function
+
+`faddeeva.txt` holds the real (`_re`) and imaginary (`_im`) parts of the Faddeeva function
+w(z) = e^(−z²) erfc(−iz), `wofz`, for
+[`../../build/special_complex.rs`](../../build/special_complex.rs) (roadmap 4.2.7.3). Each case gives the real and imaginary parts of z, then |w(z)|, the size its
+error is measured against, then the reference. The points cover the upper half plane at every
+scale from 10⁻³ to 300, the strip near the real axis out into the wings, where Re w is tiny
+beside Im w, the boundaries |z| = 8 and Im z = 0.8 between the function's three methods, and
+the lower half plane down to Im z = −3. The script recorded the cases with mpmath 1.4.1; run it
+from this directory with `python3 -I`:
+
+```python
+"""Writes faddeeva.txt: the Faddeeva function at 50 digits."""
+import random
+
+import mpmath as mp
+
+mp.mp.dps = 50
+random.seed(4273)
+points = []
+for _ in range(60):
+    r = 10 ** random.uniform(-3, 2.5)
+    t = random.uniform(0, mp.pi)
+    points.append((float(r * mp.cos(t)), float(r * mp.sin(t))))
+for _ in range(50):
+    points.append((random.choice([-1, 1]) * 10 ** random.uniform(-2, 1.6),
+                   10 ** random.uniform(-4, -0.1)))
+for _ in range(30):
+    t = random.uniform(0.05, mp.pi - 0.05)
+    r = random.uniform(7.5, 8.5)
+    points.append((float(r * mp.cos(t)), float(r * mp.sin(t))))
+for _ in range(20):
+    points.append((random.uniform(-6, 6), random.uniform(0.7, 0.9)))
+for _ in range(40):
+    points.append((random.uniform(-4, 4), -random.uniform(0.01, 3)))
+points += [(0.0, 0.0), (1.0, 0.0), (5.0, 0.0), (20.0, 0.0), (0.0, 1.0), (0.0, 100.0)]
+lines = []
+for x, y in points:
+    z = mp.mpc(x, y)
+    w = mp.exp(-z * z) * mp.erfc(-1j * z)
+    for part, value in (("re", w.real), ("im", w.imag)):
+        lines.append(f"wofz_{part} {x!r} {y!r} {float(abs(w))!r} {float(value)!r}")
+open("faddeeva.txt", "w").write("\n".join(lines) + "\n")
+```
+
 ## Fitted coefficients
 
 Some functions are a ratio of fitted polynomials rather than a series (roadmap 3.18.17): one
