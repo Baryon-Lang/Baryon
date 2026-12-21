@@ -1,6 +1,7 @@
 //! The functions of `special` that take a complex argument (roadmap 3.18.6), each an overload of
-//! the real function's name (decision 0067), built and run and checked against the values
-//! mpmath records, as [`super::special`] checks the other families, with its tolerances.
+//! the real function's name (decision 0067), and the Faddeeva function `wofz` (4.2.7.3), built
+//! and run and checked against the values mpmath records, as [`super::special`] checks the other
+//! families, with its tolerances.
 
 use super::special::check;
 
@@ -82,4 +83,30 @@ def main() -> Raises[None, OSError | ValueError]:
 #[test]
 fn complex_bessel_functions_match_the_recorded_values() {
     check("special-bessel-complex", BESSEL, "bessel_complex.txt").unwrap();
+}
+
+/// The program: reads `cases.txt`, one case a line, `wofz_re` or `wofz_im`, the argument's real
+/// and imaginary parts, |w(z)| and the reference, and prints that part of `wofz` of the
+/// argument, one line each.
+const FADDEEVA: &str = "\
+from special import wofz
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open(\"cases.txt\") as cases:
+        for line in cases:
+            fields = line.split()
+            w = wofz(complex(float(fields[1]), float(fields[2])))
+            if fields[0] == \"wofz_re\":
+                print(w.real)
+            else:
+                print(w.imag)
+";
+
+/// The Faddeeva function at the 206 arguments of `faddeeva.txt`: over the upper half plane from
+/// 10⁻³ to 300, near the real axis out into the wings, across the boundaries |z| = 8 and
+/// Im z = 0.8 between its three methods, and in the lower half plane down to Im z = −3.
+#[test]
+fn faddeeva_function_matches_the_recorded_values() {
+    check("special-faddeeva", FADDEEVA, "faddeeva.txt").unwrap();
 }

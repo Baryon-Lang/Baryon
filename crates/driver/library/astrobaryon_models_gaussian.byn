@@ -87,7 +87,7 @@ class Gaussian1D(Struct, Fittable1DModel):
         parameter, one row per parameter in the order of `param_names`, one column per point
         of `x`, as `AstroPy`'s `fit_deriv`."""
         out: Array[f64, 2] = Array.zeros((3, x.shape[0]))
-        s2 = stddev * stddev
+        s2 = pow(stddev, 2.0)
         s3 = pow(stddev, 3.0)
         for k in range(x.shape[0]):
             d = x[k] - mean
@@ -334,20 +334,28 @@ def _gaussian2d(
 
 
 def _rates(x_stddev: f64, y_stddev: f64, theta: f64) -> _Rates:
-    """The terms of `Gaussian2D.fit_deriv` that do not depend on the point."""
+    """The terms of `Gaussian2D.fit_deriv` that do not depend on the point. `AstroPy`'s
+    `fit_deriv` takes its parameters as numbers, whose `**2` is the C library's `pow`, where
+    `evaluate` takes arrays, whose `**2` is a product: the two can differ in the last bit, so the
+    squares here are `pow` and those of `_shape` products."""
     cost = cos(theta)
     sint = sin(theta)
-    cost2 = cost * cost
-    sint2 = sint * sint
+    cost2 = pow(cost, 2.0)
+    sint2 = pow(sint, 2.0)
     cos2t = cos(2.0 * theta)
     sin2t = sin(2.0 * theta)
-    xstd2 = x_stddev * x_stddev
-    ystd2 = y_stddev * y_stddev
+    xstd2 = pow(x_stddev, 2.0)
+    ystd2 = pow(y_stddev, 2.0)
     xstd3 = pow(x_stddev, 3.0)
     ystd3 = pow(y_stddev, 3.0)
     da_dtheta = sint * cost * ((1.0 / ystd2) - (1.0 / xstd2))
     return _Rates(
-        shape=_shape(x_stddev, y_stddev, theta), da_dx=-cost2 / xstd3, da_dy=-sint2 / ystd3,
+        shape=_Shape(
+            a=0.5 * ((cost2 / xstd2) + (sint2 / ystd2)),
+            b=0.5 * ((sin2t / xstd2) - (sin2t / ystd2)),
+            c=0.5 * ((sint2 / xstd2) + (cost2 / ystd2)),
+        ),
+        da_dx=-cost2 / xstd3, da_dy=-sint2 / ystd3,
         da_dtheta=da_dtheta, db_dx=-sin2t / xstd3, db_dy=sin2t / ystd3,
         db_dtheta=(cos2t / xstd2) - (cos2t / ystd2), dc_dx=-sint2 / xstd3,
         dc_dy=-cost2 / ystd3, dc_dtheta=-da_dtheta,
