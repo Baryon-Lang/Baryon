@@ -113,6 +113,42 @@ fn a_shorter_callable_passes_a_default_function() {
     prints("callable_extras", CALLABLE_EXTRAS, printed).unwrap();
 }
 
+/// `Callable` parameters whose defaults themselves have a defaulted `Callable` parameter, two and
+/// three deep, and with the chain cut short by a function of the caller's (roadmap 1.9.1307,
+/// issue #1847).
+const CHAINED: &str = "\
+def leaf(x: f64) -> f64:
+    return x * 3.0
+
+
+def mid(x: f64, g: Callable[[f64], f64] = leaf) -> f64:
+    return g(x) + 1.0
+
+
+def outer(x: f64, h: Callable[[f64], f64] = mid) -> f64:
+    return h(x) + 2.0
+
+
+def outermost(x: f64, k: Callable[[f64], f64] = outer) -> f64:
+    return k(x) + 5.0
+
+
+def main() -> None:
+    print(outer(4.0))
+    print(outermost(4.0))
+    print(outer(4.0, h=leaf))
+    f: Callable[[f64], f64] = outer
+    print(f(4.0))
+";
+
+/// A default function brings its own default functions along; the backend refused the innermost
+/// call before.
+#[test]
+fn a_default_function_passes_its_own_default_function() {
+    let printed = "15.0\n20.0\n14.0\n15.0\n";
+    prints("callable_chain", CHAINED, printed).unwrap();
+}
+
 /// A local that holds a function with defaults, with and without an annotation, called with
 /// every count of arguments the function takes (roadmap 1.9.1212, issue #1731).
 const HELD: &str = "\

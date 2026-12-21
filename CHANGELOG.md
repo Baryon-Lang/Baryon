@@ -487,6 +487,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   as a shorter `Callable`; a trait method that takes a `Callable` compiles on a union receiver;
   and a call through a local that holds a function may leave out the function's defaults
   (roadmap 1.9.1209, 1.9.1210 and 1.9.1212; #1785; found by Neon).
+- Fixed: a default function brings its own default functions along, so a left-out `Callable`
+  parameter whose default itself leaves one out compiles (roadmap 1.9.1307; #PRX; found by
+  Neon).
 - Fixed: a function that received a function no longer runs it in place of a named one of the
   same signature: a left-out `Callable` argument runs its default, and a name, argument or tuple
   item that may be either function is reported when building; an expression whose value is a
