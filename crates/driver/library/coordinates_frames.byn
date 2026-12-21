@@ -29,6 +29,12 @@ SUPERGALACTIC_FRAME: Final = 8  # supergalactic coordinates, Lahav et al. 2000, 
 TRUE_ECLIPTIC_FRAME: Final = 9  # the barycentric true ecliptic of an equinox
 FK4_FRAME: Final = 10  # the fourth Fundamental Katalog, at a Besselian equinox, with E-terms
 FK4_NO_E_FRAME: Final = 11  # FK4 with the E-terms of aberration taken out
+HCRS_FRAME: Final = 12  # ICRS axes centred on the Sun at a time, `coordinates_dated_more`
+HELIO_MEAN_FRAME: Final = 13  # the heliocentric mean ecliptic of an equinox, at a time
+HELIO_TRUE_FRAME: Final = 14  # the heliocentric true ecliptic of an equinox, at a time
+GEO_MEAN_FRAME: Final = 15  # the geocentric mean ecliptic of an equinox, at a time
+GEO_TRUE_FRAME: Final = 16  # the geocentric true ecliptic of an equinox, at a time
+PRECESSED_FRAME: Final = 17  # GCRS precessed to the mean equator of an equinox, at a time
 
 
 def frame_names() -> list[str]:
@@ -36,7 +42,9 @@ def frame_names() -> list[str]:
     alphabetical order, as AstroPy lists them."""
     return [
         "barycentricmeanecliptic", "barycentrictrueecliptic", "fk4", "fk4noeterms", "fk5",
-        "galactic", "icrs", "supergalactic",
+        "galactic", "geocentricmeanecliptic", "geocentrictrueecliptic", "hcrs",
+        "heliocentricmeanecliptic", "heliocentrictrueecliptic", "icrs", "precessedgeocentric",
+        "supergalactic",
     ]
 
 
@@ -44,7 +52,8 @@ def _named_codes() -> list[int]:
     """The codes of the frames `frame_names` names, in its order."""
     return [
         ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME,
-        GALACTIC_FRAME, ICRS_FRAME, SUPERGALACTIC_FRAME,
+        GALACTIC_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, HCRS_FRAME, HELIO_MEAN_FRAME,
+        HELIO_TRUE_FRAME, ICRS_FRAME, PRECESSED_FRAME, SUPERGALACTIC_FRAME,
     ]
 
 
@@ -62,8 +71,9 @@ def frame_code(name: str) -> Raises[int, ValueError]:
 
 def frame_name(code: int) -> str:
     """AstroPy's name of the frame numbered `code`. `"altaz"`, `"gcrs"`, `"cirs"` and `"itrs"`
-    are not among `frame_names`, which a frame given by text is matched against: a dated frame needs
-    its time, and `AltAz` its place."""
+    are not among `frame_names`, which a frame given by text is matched against: those dated
+    frames need their time, and `AltAz` its place. The frames of `coordinates_dated_more` are,
+    as their time defaults to J2000."""
     if code == ALTAZ_FRAME:
         return "altaz"
     if code == GCRS_FRAME:
@@ -84,6 +94,18 @@ def frame_has_equinox(code: int) -> bool:
     """Whether the frame numbered `code` is set by an equinox: FK5, FK4, FK4NoETerms and the
     two barycentric ecliptics."""
     return code in [FK5_FRAME, ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME]
+
+
+def is_heliocentric(code: int) -> bool:
+    """Whether the frame numbered `code` is HCRS or a heliocentric ecliptic, which AstroPy
+    reaches from ICRS by moving the origin to the Sun's centre."""
+    return code == HCRS_FRAME or code == HELIO_MEAN_FRAME or code == HELIO_TRUE_FRAME
+
+
+def is_geocentric(code: int) -> bool:
+    """Whether the frame numbered `code` is a geocentric ecliptic or `PrecessedGeocentric`,
+    which AstroPy reaches by turning the GCRS at the frame's time."""
+    return code == GEO_MEAN_FRAME or code == GEO_TRUE_FRAME or code == PRECESSED_FRAME
 
 
 def is_fk4(code: int) -> bool:
