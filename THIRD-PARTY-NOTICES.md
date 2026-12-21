@@ -629,6 +629,8 @@ AstroPy is under the BSD 3-clause license quoted in [AstroPy's time](#astropys-t
 | [`crates/driver/library/astrobaryon_frames_dated.byn`](crates/driver/library/astrobaryon_frames_dated.byn) | `EarthLocation`'s geodetic conversions, `ErfaAstrom.apcs` and `apco`, `atciqz`, and the GCRS, CIRS, ITRS, true ecliptic and `AltAz` transforms |
 | [`crates/driver/library/astrobaryon_frames_bodies.byn`](crates/driver/library/astrobaryon_frames_bodies.byn) | `get_body` with the built-in ephemeris, `EarthLocation.get_gcrs_posvel`, `atciqz` and `aticq` with a distance, and GCRS to `AltAz` through ICRS |
 | [`crates/driver/library/astrobaryon_frames_many.byn`](crates/driver/library/astrobaryon_frames_many.byn) | The array forms of the above, in the order of operations `SkyCoord` uses for a catalog |
+| [`crates/driver/library/coordinates_frames_more.byn`](crates/driver/library/coordinates_frames_more.byn) | The FK4 and FK4NoETerms transforms with `fk4_e_terms` and the FK4 precession, the Galactic to Supergalactic rotation, and the true ecliptic's rotation |
+| [`crates/driver/library/coordinates_frame_paths.byn`](crates/driver/library/coordinates_frame_paths.byn) | The transform graph's paths between the fixed frames and the attributes `CompositeTransform` gives the frames between |
 | [`crates/driver/tests/fixtures/sky_engine/`](crates/driver/tests/fixtures/sky_engine/) | The programs that check the engine against AstroPy's values in `tests/fixtures/astropy/` |
 
 ## AstroPy's visualization

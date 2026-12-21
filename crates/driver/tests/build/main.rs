@@ -228,6 +228,7 @@ mod sky_bodies;
 mod sky_coord;
 mod sky_dated;
 mod sky_engine;
+mod sky_frames;
 mod sky_itrs;
 mod sky_many;
 mod slices;

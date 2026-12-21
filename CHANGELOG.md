@@ -17,6 +17,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `LevMarLSQFitter`, then writes many times in the new formats and a spectral line through unit
   equivalencies; every program runs in CI and prints what AstroPy 8.0.3 and Photutils 3.1.1 do
   (roadmap 4.2.12.2).
+- `SkyCoord` has four more of AstroPy's frames: `FK4` and `FK4NoETerms` at a Besselian or
+  Julian equinox and a time of observation, `Supergalactic` with `sgl` and `sgb`, and
+  `BarycentricTrueEcliptic`, each by class or by name, as a property, and for many positions.
+  Every transform takes AstroPy's path and attributes and gives AstroPy 8.0.3's values to the
+  last bit ([More sky frames](docs/reference/sky-frames.md), roadmap 4.2.4.9).
 - `astrobaryon.modeling.models` holds AstroPy's functional models: `Lorentz1D`, `Moffat1D`,
   `Voigt1D`, `Const1D`, `Linear1D`, `PowerLaw1D`, `BrokenPowerLaw1D`,
   `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box1D`, `Trapezoid1D`, `Box2D`, `Planar2D`,
