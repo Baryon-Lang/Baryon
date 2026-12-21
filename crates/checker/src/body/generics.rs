@@ -16,8 +16,10 @@
 //! | `Copy` | copy types | copying |
 //! | a user trait, `class Body(Protocol)` | structs that name it, or a trait that requires it, among their bases (decision 0031) | calling the methods it and the traits it requires list |
 
+mod unification;
+
 use super::Body;
-use super::relations::{self, shown};
+use super::relations;
 use crate::traits::{self, Trait, bound};
 use database::File;
 use syntax::{NodeId, Operator};
@@ -196,6 +198,12 @@ impl<'db> Body<'db> {
     /// `ty` with the type arguments found so far substituted. With `fill`, a type parameter
     /// not yet found becomes unknown; without it, `None` is returned while any remains, so a
     /// literal is not typed against a half-known type.
+    ///
+    /// The type parameters of one file are substituted together, never one after another: a
+    /// type argument may mention the callee's own parameters, as inside a method of
+    /// `Sum[A, B]` the constructor call `Sum(self, other)` binds `A` to `Sum[A, B]` and `B` to
+    /// `C`, and substituting `B` after `A` would rewrite the `B` inside `Sum[A, B]` (issue
+    /// #1697).
     fn instantiate(
         &self,
         ty: Type<'db>,
@@ -203,14 +211,24 @@ impl<'db> Body<'db> {
         bindings: &[Option<Type<'db>>],
         fill: bool,
     ) -> Option<Type<'db>> {
-        let mut result = ty;
+        let mut groups: Vec<(File, Vec<NodeId>, Vec<Type<'db>>)> = Vec::new();
         for (&(file, name), binding) in names.iter().zip(bindings) {
             let argument = match binding {
                 Some(argument) => *argument,
                 None if fill => self.lowerer.unknown(),
                 None => continue,
             };
-            result = relations::substitute(self.db, result, file, &[name], &[argument]);
+            match groups.iter_mut().find(|(declared, ..)| *declared == file) {
+                Some((_, parameters, arguments)) => {
+                    parameters.push(name);
+                    arguments.push(argument);
+                }
+                None => groups.push((file, vec![name], vec![argument])),
+            }
+        }
+        let mut result = ty;
+        for (file, parameters, arguments) in &groups {
+            result = relations::substitute(self.db, result, *file, parameters, arguments);
         }
         // A parameter bound to itself is resolved: inside a method of `Pair[T]`, the
         // constructor call `Pair(self.b, self.a)` binds the class's `T` to that same `T`.
@@ -223,158 +241,6 @@ impl<'db> Body<'db> {
                 relations::mentions(self.db, result, parameter)
             });
         (!unresolved).then_some(result)
-    }
-
-    /// Whether `found` has the shape of `declared`, with each type parameter in `declared`
-    /// matching anything: `list[f64]` does not fit `Array[T, 1]`, and `None` fits `T | None`.
-    /// It walks the pairs `unify` walks, and dicts and frames; a part of `declared` that
-    /// mentions no type parameter must be compatible with its counterpart.
-    fn fits(&self, declared: Type<'db>, found: Type<'db>) -> bool {
-        let db = self.db;
-        if !relations::is_open(db, declared) || relations::is_unknown(db, found) {
-            return relations::compatible(db, declared, found);
-        }
-        let all = |a: &[Type<'db>], b: &[Type<'db>]| {
-            a.len() == b.len() && a.iter().zip(b).all(|(&a, &b)| self.fits(a, b))
-        };
-        match (declared.kind(db), found.kind(db)) {
-            // A generic schema's columns are matched by the frame rules, not here.
-            (TypeKind::Parameter { .. }, _)
-            | (TypeKind::Optional(_), TypeKind::None)
-            | (TypeKind::DataFrame { .. }, TypeKind::DataFrame { .. }) => true,
-            (_, TypeKind::Function { .. }) => self.fits(declared, shown(db, declared, found)),
-            (TypeKind::List(a), TypeKind::List(b))
-            | (TypeKind::Optional(a), TypeKind::Optional(b)) => self.fits(*a, *b),
-            (
-                TypeKind::Array { element: a, rank },
-                TypeKind::Array {
-                    element: b,
-                    rank: found_rank,
-                },
-            ) => rank == found_rank && self.fits(*a, *b),
-            (
-                TypeKind::Fixed { element: a, shape },
-                TypeKind::Fixed {
-                    element: b,
-                    shape: s,
-                },
-            ) => shape == s && self.fits(*a, *b),
-            (TypeKind::Optional(a), _) => self.fits(*a, found),
-            (TypeKind::Tuple(a), TypeKind::Tuple(b)) => all(a, b),
-            (TypeKind::Dict { key, value }, TypeKind::Dict { key: k, value: v }) => {
-                self.fits(*key, *k) && self.fits(*value, *v)
-            }
-            (TypeKind::Struct(a), TypeKind::Struct(b)) | (TypeKind::Enum(a), TypeKind::Enum(b)) => {
-                a.file == b.file && a.name == b.name && all(&a.arguments, &b.arguments)
-            }
-            // The modes are part of the type, so they must be the same (decision 0077).
-            (
-                TypeKind::Callable {
-                    parameters: a,
-                    modes,
-                    returns: r,
-                },
-                TypeKind::Callable {
-                    parameters: b,
-                    modes: found_modes,
-                    returns: s,
-                },
-            ) => all(a, b) && modes == found_modes && self.fits(*r, *s),
-            _ => false,
-        }
-    }
-
-    /// Records in `bindings` the type arguments that make `declared` match `found`.
-    fn unify(
-        &self,
-        declared: Type<'db>,
-        found: Type<'db>,
-        names: &[(File, NodeId)],
-        bindings: &mut [Option<Type<'db>>],
-    ) {
-        let db = self.db;
-        match (declared.kind(db), found.kind(db)) {
-            // `None` fits any `T | None` and tells nothing of `T`: `pick(None, 3)` takes `T`
-            // from the `3`.
-            (_, TypeKind::Unknown) | (TypeKind::Optional(_), TypeKind::None) => {}
-            (_, TypeKind::Function { .. }) => {
-                self.unify(declared, shown(db, declared, found), names, bindings);
-            }
-            (TypeKind::Parameter { file, name }, _) => {
-                if let Some(index) = names.iter().position(|entry| *entry == (*file, *name))
-                    && bindings[index].is_none()
-                {
-                    bindings[index] = Some(found);
-                }
-            }
-            (TypeKind::List(a), TypeKind::List(b))
-            | (TypeKind::Optional(a), TypeKind::Optional(b))
-            | (TypeKind::Array { element: a, .. }, TypeKind::Array { element: b, .. })
-            | (TypeKind::Fixed { element: a, .. }, TypeKind::Fixed { element: b, .. }) => {
-                self.unify(*a, *b, names, bindings);
-            }
-            (TypeKind::Optional(a), _) => self.unify(*a, found, names, bindings),
-            // A dict fixes its key and value types, as a list fixes its element (issue #976).
-            (TypeKind::Dict { key: a, value: v }, TypeKind::Dict { key: b, value: w }) => {
-                self.unify(*a, *b, names, bindings);
-                self.unify(*v, *w, names, bindings);
-            }
-            (TypeKind::Tuple(a), TypeKind::Tuple(b)) => self.unify_lists(a, b, names, bindings),
-            (TypeKind::Struct(a), TypeKind::Struct(b)) | (TypeKind::Enum(a), TypeKind::Enum(b))
-                if a.file == b.file && a.name == b.name =>
-            {
-                for (&a, &b) in a.arguments.iter().zip(&b.arguments) {
-                    self.unify(a, b, names, bindings);
-                }
-            }
-            (
-                TypeKind::Callable {
-                    parameters: a,
-                    returns: r,
-                    ..
-                },
-                TypeKind::Callable {
-                    parameters: b,
-                    returns: s,
-                    ..
-                },
-            ) => {
-                self.unify_lists(a, b, names, bindings);
-                self.unify(*r, *s, names, bindings);
-            }
-            _ => {}
-        }
-    }
-
-    /// Unifies the lists `declared` and `found` element by element: tuple elements or
-    /// `Callable` parameters. A `*Ts` ending `declared` takes every element of `found` left
-    /// after the others, as a tuple, zero included (the decision 0026 amendment). Lists of
-    /// different lengths otherwise tell nothing.
-    fn unify_lists(
-        &self,
-        declared: &[Type<'db>],
-        found: &[Type<'db>],
-        names: &[(File, NodeId)],
-        bindings: &mut [Option<Type<'db>>],
-    ) {
-        if let Some((last, fixed)) = declared.split_last()
-            && let TypeKind::Unpacked(pack) = last.kind(self.db)
-            && found.len() >= fixed.len()
-        {
-            let (head, rest) = found.split_at(fixed.len());
-            for (&a, &b) in fixed.iter().zip(head) {
-                self.unify(a, b, names, bindings);
-            }
-            // In a generic caller `rest` may be its own `*Us`, which splices back in.
-            let rest = Type::new(self.db, TypeKind::Tuple(rest.to_vec()));
-            self.unify(*pack, rest, names, bindings);
-            return;
-        }
-        if declared.len() == found.len() {
-            for (&a, &b) in declared.iter().zip(found) {
-                self.unify(a, b, names, bindings);
-            }
-        }
     }
 
     /// `left op right` when either side is a type parameter: what its bound allows, or an

@@ -413,6 +413,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `Background2D` with a huge odd `filter_size` gives Photutils' result instead of
   panicking out of memory: the median filter's footprint is cut to the mesh, past whose edges
   every box is left out anyway (roadmap 1.9.1077; #1480; found by Neon).
+- Fixed: a method of a generic struct that builds the same struct at other type arguments,
+  `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
+  `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
