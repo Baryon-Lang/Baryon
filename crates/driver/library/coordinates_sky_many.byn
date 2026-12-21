@@ -66,10 +66,11 @@ def fk4_times(
 
 def times_filled(time: Time[f64], n: int) -> Time[Array[f64, 1]]:
     """`time` for each of `n` positions, which hold a time each: its two parts as they are, so
-    a frame at one of them is at `time` to the last bit, and its scale, format and precision."""
+    a frame at one of them is at `time` to the last bit, and its scale, format and precision.
+    Only one element is read as a date; the arrays of parts are then filled."""
     times: Time[Array[f64, 1]] | None = None
     try:
-        times = Time(Array.fill(n, time.jd1), Array.fill(n, time.jd2), format="jd",
+        times = Time(Array.fill(1, time.jd1), Array.fill(1, time.jd2), format="jd",
                      scale=time.scale)
     except ValueError as error:
         assert False, error.message

@@ -414,9 +414,22 @@ def _cirs_at_site(frame: DatedFrame) -> DatedFrame:
     return out
 
 
-def between(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[f64]:
+def itrs_middle(source: DatedFrame, target: DatedFrame) -> DatedFrame | None:
+    """The CIRS frame `cirs_at_time` makes for the step from `source`, when that is an ITRS
+    frame, to `target`, when AstroPy's path steps through one: every position of an array moves
+    through the same one, and making it costs far more than moving a position."""
+    direct = target.code == ITRS_FRAME or target.code == CIRS_FRAME or target.code == ALTAZ_FRAME
+    if source.code != ITRS_FRAME or direct or target.code == GALACTOCENTRIC_FRAME:
+        return None
+    return cirs_at_time(target, source)
+
+
+def between(
+    h: Held[f64], source: DatedFrame, target: DatedFrame, middle: DatedFrame | None = None,
+) -> Held[f64]:
     """The position `h` in the dated frame `source` moved into the dated frame `target`, by
-    AstroPy's direct step where it has one and through ICRS where it has none."""
+    AstroPy's direct step where it has one and through ICRS where it has none. `middle` is
+    `itrs_middle` of the two when it is made already."""
     if same_frame(source, target):
         return h
     if source.code == ITRS_FRAME and target.code == ALTAZ_FRAME:
@@ -424,7 +437,7 @@ def between(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[f64]:
     if source.code == ALTAZ_FRAME and target.code == ITRS_FRAME:
         return _observed_to_itrs(h, source, target)
     if source.code == ITRS_FRAME and target.code == GCRS_FRAME:
-        cirs = cirs_at_time(target, source)
+        cirs = middle if middle is not None else cirs_at_time(target, source)
         there = between(turn_out(h, source), cirs_of(source), cirs)
         return between(there, cirs, target)
     if source.code == ITRS_FRAME and target.code != ALTAZ_FRAME:
