@@ -126,8 +126,9 @@ pub(crate) fn is_whole(items: &[Item]) -> bool {
 /// The positions along one axis of a variable that a subscript picks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Axis {
-    /// The positions, in the order the values are read or written. A read that picks no value
-    /// at all lists none on any axis, since it reads nothing (roadmap 1.9.906 and 1.9.868).
+    /// The positions, in the order the values are read or written. A
+    /// subscript that picks no value at all lists none on any axis, since nothing is read or
+    /// written (roadmap 1.9.906, 1.9.868 and 1.9.1247).
     pub(crate) positions: Vec<u64>,
     /// How many positions the subscript picks along the axis, listed or not.
     pub(crate) picked: usize,
@@ -355,22 +356,24 @@ pub(crate) fn select(
         kept += usize::from(is_kept);
         picks.push((positions, is_kept));
     }
-    listed(name, picks, writing.is_none())
+    listed(name, picks)
 }
 
 /// The selection of `picks`, each item's positions and whether the result keeps its axis,
 /// in a subscript of the variable `name`, with the positions listed.
 ///
-/// A read, as `reading` says, that picks nothing lists nothing: `v[:]` of a variable of shape
+/// A subscript that picks nothing lists nothing: `v[:]` of a variable of shape
 /// (0, 2 * 10**9) listed two billion positions along the second axis, and took gigabytes,
-/// before it read no value (roadmap 1.9.906 and 1.9.868, Neon's issues #1250 and #1321).
+/// before it read no value (roadmap 1.9.906 and 1.9.868, Neon's issues #1250 and #1321), and
+/// `v[0:0, :] = empty` did before it wrote none (roadmap 1.9.1247, Neon's issue #1768). A write
+/// that picks nothing adds no record, wherever its slice of records lies, as in `netCDF4`.
 ///
 /// # Errors
 ///
 /// A [`Refusal`] when the values picked are more than an `i64` counts, found before any
 /// position is listed.
-fn listed(name: &str, picks: Vec<(Positions, bool)>, reading: bool) -> Result<Selection, Refusal> {
-    let empty = reading && picks.iter().any(|(positions, _)| positions.count() == 0);
+fn listed(name: &str, picks: Vec<(Positions, bool)>) -> Result<Selection, Refusal> {
+    let empty = picks.iter().any(|(positions, _)| positions.count() == 0);
     if !countable(picks.iter().map(|(positions, _)| positions.count())) {
         return Err(Refusal::Data(format!(
             "the values picked of the NetCDF variable {name} are more than an array can hold"

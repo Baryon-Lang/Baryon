@@ -134,6 +134,7 @@ mod grid;
 mod guide;
 mod gzip_open;
 mod h5by;
+mod h5by_groups;
 mod hoisting;
 mod holding_itself;
 mod iers;

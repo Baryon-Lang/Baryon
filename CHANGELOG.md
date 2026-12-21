@@ -356,6 +356,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: writing to a NetCDF file whose damaged header places its variables over the header or
+  over each other raises `OSError` and leaves the file as it was, where it destroyed the header;
+  a write that picks no values costs nothing however long the other dimensions are; and an HDF5
+  or NetCDF-4 file whose groups are linked many times over by hard links opens at once, where
+  it hung. A path below a hard link that loops back to a group above it is found, as in h5py
+  (issues #1767 to #1769, roadmap 1.9.1246 to 1.9.1248).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or

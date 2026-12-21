@@ -156,6 +156,9 @@ pub(crate) struct Header {
     pub(crate) attributes: Vec<Attribute>,
     /// The variables, in the file's order.
     pub(crate) variables: Vec<Variable>,
+    /// Where the header read from a classic file ends, in bytes from the start of the file, and
+    /// the earliest place a variable's values may begin; 0 for a header not read from one.
+    pub(crate) end: u64,
     /// What a NetCDF-4 file adds, its HDF5 objects and each dimension's length; `None` for a
     /// classic file.
     pub(crate) netcdf4: Option<Box<netcdf4::Netcdf4>>,
