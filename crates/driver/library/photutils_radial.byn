@@ -1,0 +1,171 @@
+"""Photutils-Baryon's `RadialProfile` (roadmap 4.7.14), from Photutils 3.1.1's
+`profiles/radial_profile.py`. Internal to `photutils.profiles`, which re-exports it.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import floor, hypot, sqrt
+
+from photutils_photometry import Shape, circle_shape
+from photutils_profile import Measured, checked_setup, measured, normalization
+from photutils_shapes import positive_size
+
+
+class RadialProfile(Struct):
+    """The mean value in each circular annulus between neighbouring `radii` about a centre, as
+    Photutils' `RadialProfile`: the flux of the circle of each outer radius less that of its
+    inner radius, over the difference of their areas. A first radius of 0 makes the first
+    annulus a circle.
+
+    Pixels that are NaN or infinite in the data or the error, or marked in `mask`, are left
+    out. The whole profile is measured when it is made. The Gaussian and Moffat fits wait for
+    the 2-D model fitters (roadmap 4.2.7.1).
+
+    ```
+    from photutils.profiles import RadialProfile
+
+    data: Array[f64, 2] = Array.zeros((21, 21))
+    for i in range(21):
+        for j in range(21):
+            data[i, j] = 100.0 / (1.0 + float((i - 10) * (i - 10) + (j - 10) * (j - 10)))
+    rp = RadialProfile(data, (10.0, 10.0), Array([0.0, 1.0, 2.0, 3.0, 4.0]))
+    print(rp.radius)
+    print(rp.profile)
+    ```
+    """
+
+    data: Array[f64, 2]  # the image
+    xycen: tuple[f64, f64]  # the centre, (x, y) pixels
+    radii: Array[f64, 1]  # the annuli's edges, increasing, the first 0 or more
+    error: Array[f64, 2] | None  # each pixel's 1-sigma error, or None
+    mask: Array[bool, 2]  # the pixels left out: the given mask and every non-finite pixel
+    method: str  # `"exact"`, `"center"` or `"subpixel"`
+    subpixels: int  # samples a side with `"subpixel"`
+    normalization_value: f64  # what the profile is divided by; 1 until `normalize`
+    radius: Array[f64, 1]  # each annulus's mid radius
+    area: Array[f64, 1]  # each annulus's unmasked area, square pixels
+    data_radius: Array[f64, 1]  # the distance of each unmasked pixel within the radii
+    _flux: Array[f64, 1]  # each annulus's flux
+    _flux_err: Array[f64, 1]  # its error, empty without an error image
+    _values: Array[f64, 1]  # the data value of each pixel of `data_radius`
+
+    def __init__(
+        self, data: Array[f64, 2], xycen: tuple[f64, f64], radii: Array[f64, 1],
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        method: str = "exact", subpixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """The profile of `data` about `xycen` (`x`, `y`) between `radii`. Raises `ValueError`
+        with Photutils' messages for a bad method, an error or mask of another shape than
+        `data`, fewer than two radii, a negative or not increasing radius, a radius the circular
+        apertures refuse, or a centre that is not finite. Cost: the pixels of the largest
+        circle's box, once per radius."""
+        setup = checked_setup(data, error, mask, radii, "radii", method, subpixels)
+        shapes: list[Shape] = []
+        leading = 0
+        for k in range(radii.shape[0]):
+            if radii[k] > 0.0:
+                shapes.append(circle_shape(0.0, positive_size(radii[k], "r")))
+            else:
+                leading += 1
+        sums = measured(data, error, setup, xycen, shapes, leading)
+        count = radii.shape[0] - 1
+        self.radius = Array.zeros(count)
+        self.area = Array.zeros(count)
+        self._flux = Array.zeros(count)
+        for k in range(count):
+            self.radius[k] = (radii[k] + radii[k + 1]) / 2.0
+            self.area[k] = sums.areas[k + 1] - sums.areas[k]
+            self._flux[k] = sums.fluxes[k + 1] - sums.fluxes[k]
+        self._flux_err = _differenced_errors(sums)
+        distances, values = _pixels(data, setup.mask, xycen, radii)
+        self.data_radius = distances
+        self._values = values
+        self.data = data.copy()
+        self.xycen = xycen
+        self.radii = setup.radii.copy()
+        self.error = _copied(error)
+        self.mask = setup.mask.copy()
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.normalization_value = 1.0
+
+    @property
+    def profile(self) -> Array[f64, 1]:
+        """Each annulus's flux over its area, over `normalization_value`; NaN where the area
+        is 0."""
+        return self._flux / self.area / self.normalization_value
+
+    @property
+    def profile_error(self) -> Array[f64, 1]:
+        """The error of `profile`: the square root of the difference of the circles' squared
+        flux errors, over the area and `normalization_value`. Empty without an error image."""
+        if self.error is None:
+            return self._flux_err / self.normalization_value
+        return self._flux_err / self.area / self.normalization_value
+
+    @property
+    def data_profile(self) -> Array[f64, 1]:
+        """The value of each pixel of `data_radius`, over `normalization_value`: the profile's
+        raw points, unbinned."""
+        return self._values / self.normalization_value
+
+    def normalize(self: InOut[Self], method: str = "max") -> Raises[None, ValueError]:
+        """Divides the profile by its largest value (`"max"`) or its sum (`"sum"`), NaN values
+        ignored. Leaves it as it is when that is not finite and above 0, where Photutils warns.
+        Raises `ValueError` with Photutils' message for another method."""
+        self.normalization_value = normalization(
+            self._flux / self.area, method, self.normalization_value,
+        )
+
+    def unnormalize(self: InOut[Self]) -> None:
+        """Undoes `normalize`."""
+        self.normalization_value = 1.0
+
+
+def _differenced_errors(sums: Measured) -> Array[f64, 1]:
+    """Each annulus's flux error from its circles': `sqrt(e[k+1]**2 - e[k]**2)`; empty
+    without errors."""
+    count = sums.errors.shape[0]
+    if count == 0:
+        return Array.zeros(0)
+    found: Array[f64, 1] = Array.zeros(count - 1)
+    for k in range(count - 1):
+        outer = sums.errors[k + 1]
+        inner = sums.errors[k]
+        found[k] = sqrt(outer * outer - inner * inner)
+    return found
+
+
+def _pixels(
+    data: Array[f64, 2], mask: Array[bool, 2], xycen: tuple[f64, f64], radii: Array[f64, 1],
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The distance from `xycen` and the value of every unmasked pixel between the smallest
+    and largest of `radii`, row by row, as Photutils' `_data_profile`; empty when that box
+    misses the image, where Photutils raises."""
+    smallest = radii.min()
+    largest = radii.max()
+    x, y = xycen
+    columns = float(data.shape[1])
+    rows = float(data.shape[0])
+    x_min = max(floor(x - largest), 0.0)
+    x_max = min(floor(x + largest) + 1.0, columns)
+    y_min = max(floor(y - largest), 0.0)
+    y_max = min(floor(y + largest) + 1.0, rows)
+    distances: list[f64] = []
+    values: list[f64] = []
+    if x_max > x_min and y_max > y_min:
+        for i in range(int(y_min), int(y_max)):
+            for j in range(int(x_min), int(x_max)):
+                distance = hypot(float(j) - x, float(i) - y)
+                if distance >= smallest and distance <= largest and not mask[i, j]:
+                    distances.append(distance)
+                    values.append(data[i, j])
+    return (Array(distances), Array(values))
+
+
+def _copied(image: Array[f64, 2] | None) -> Array[f64, 2] | None:
+    """A copy of `image`, or None."""
+    if image is None:
+        return None
+    return image.copy()

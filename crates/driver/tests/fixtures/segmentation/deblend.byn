@@ -1,6 +1,7 @@
 """`deblend_sources` against the 82 cases Photutils 3.1.1 recorded in `deblend.txt` (see
 `record.py`): every deblended segmentation image, with its labels, areas, slices and missing
-labels, exactly. Prints `done`, or each case that differs."""
+labels, and its deblending record, before and after merging two labels, exactly. Prints `done`,
+or each case that differs."""
 
 from photutils.segmentation import SegmentationImage, deblend_sources
 
@@ -71,16 +72,56 @@ def _summary(found: SegmentationImage | None) -> str:
     return " | ".join(parts)
 
 
+def _record(found: SegmentationImage) -> str:
+    """The deblending record `record.py` writes of a segmentation image."""
+    parents: list[str] = []
+    mapping = found.parent_to_deblended_labels
+    for parent in mapping:
+        text = f"{parent}:"
+        for k in range(len(mapping[parent])):
+            if k > 0:
+                text += ","
+            text += f"{mapping[parent][k]}"
+        parents.append(text)
+    pairs: list[str] = []
+    inverse = found.deblended_label_to_parent
+    for child in inverse:
+        pairs.append(f"{child}:{inverse[child]}")
+    info = found.info
+    fallbacks: list[str] = []
+    for key in ["non_positive_min_labels", "too_many_markers_labels"]:
+        if key in info:
+            fallbacks.append(_ints(info[key]))
+        else:
+            fallbacks.append("")
+    parts = [
+        _ints(found.deblended_labels), " ".join(parents), " ".join(pairs), _ints(found.flags),
+        fallbacks[0].copy(), fallbacks[1].copy(),
+    ]
+    return " | ".join(parts)
+
+
+def _edited(found: SegmentationImage) -> Raises[str, ValueError]:
+    """The record after merging the second-largest label into the largest, relabelling, or
+    `None` for an image with fewer than two labels."""
+    if found.n_labels < 2:
+        return "None"
+    merged = found.copy()
+    labels = merged.labels
+    merged.reassign_labels([labels[len(labels) - 2]], labels[len(labels) - 1], relabel=True)
+    return _record(merged)
+
+
 def _case(case: int, lines: list[str]) -> Raises[int, ValueError]:
-    """1 when one recorded case differs, 0 when it matches; its five lines from `5 * case`:
+    """1 when one recorded case differs, 0 when it matches; its seven lines from `7 * case`:
     the image, the segmentation image to deblend, and `n_pixels n_levels contrast method mode
     connectivity relabel labels`."""
-    header = lines[5 * case].split(" ")
+    header = lines[7 * case].split(" ")
     rows = int(header[1])
     columns = int(header[2])
-    data = _image(lines[5 * case + 1], rows, columns)
-    segm = SegmentationImage(_labels(lines[5 * case + 2], rows, columns))
-    settings = lines[5 * case + 3].split(" ")
+    data = _image(lines[7 * case + 1], rows, columns)
+    segm = SegmentationImage(_labels(lines[7 * case + 2], rows, columns))
+    settings = lines[7 * case + 3].split(" ")
     labels: list[int] | None = None
     if settings[7] != "None":
         chosen: list[int] = []
@@ -92,12 +133,12 @@ def _case(case: int, lines: list[str]) -> Raises[int, ValueError]:
         contrast=float(settings[2]), contrast_method=settings[3], mode=settings[4],
         connectivity=int(settings[5]), relabel=settings[6] == "1",
     )
-    got = _summary(result)
-    want = lines[5 * case + 4].copy()
-    if got != want:
-        print(f"case {case}: {got}")
-        print(f"want: {want}")
-        return 1
+    got = [_summary(result), _record(result), _edited(result)]
+    for k in range(3):
+        if got[k].strip() != lines[7 * case + 4 + k]:
+            print(f"case {case} line {k}: {got[k]}")
+            print(f"want: {lines[7 * case + 4 + k]}")
+            return 1
     return 0
 
 
@@ -107,7 +148,7 @@ def main() -> Raises[None, OSError | ValueError]:
         for line in file:
             lines.append(line.strip())
     wrong = 0
-    cases = len(lines) // 5
+    cases = len(lines) // 7
     for case in range(cases):
         wrong += _case(case, lines)
     if cases != 82:

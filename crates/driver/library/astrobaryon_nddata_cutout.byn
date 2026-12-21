@@ -1,0 +1,408 @@
+"""AstroBaryon's `Cutout2D` (roadmap 4.2.15.1), from AstroPy 8.0.3's `astropy/nddata/utils.py`:
+a rectangle cut out of an image about a position, with where it lies on the image and a world
+coordinate system for it. Internal to `astrobaryon.nddata`, which re-exports it.
+
+A position is `(x, y)` in pixels, or a `SkyCoord` placed through the image's `wcs`. A size is
+`(rows, columns)`, or one number for a square, in pixels, which AstroPy rounds half to even, or
+as angles, which become pixels through the pixel scales of `wcs`. AstroPy divides the rows' angle
+by the first axis's scale and the columns' by the second's, the reverse of the axes' order on
+the image; the same is done here, so the two agree on a system whose pixels are not square.
+"""
+
+from math import floor, nan
+
+from astrobaryon.units import deg as _deg
+from coordinates_sky import SkyCoord
+from ndimage_measure import ObjectSlice
+
+from astrobaryon_nddata_utils import extracted, overlap_slices
+from astrobaryon_wcs_convert import skycoord_to_pixel
+from astrobaryon_wcs_scales import proj_plane_pixel_scales
+from astrobaryon_wcs_sip import Sip
+from astrobaryon_wcs_solve import NoConvergence
+from astrobaryon_wcs_wcs import WCS
+
+
+class Placed(Struct):
+    """Where a cutout lies: what `Cutout2D`'s properties are computed from."""
+
+    input_position_original: tuple[f64, f64]  # the position asked for, `(x, y)` on the image
+    input_position_cutout: tuple[f64, f64]  # the same position, `(x, y)` in the cutout
+    shape_input: tuple[int, int]  # the shape asked for, `(rows, columns)`
+    slices_original: ObjectSlice  # the cutout's pixels on the image
+    slices_cutout: ObjectSlice  # the same pixels in the cutout
+
+
+class Cutout2D(Struct):
+    """A rectangle cut out of an image, as AstroPy's `Cutout2D`: `data` is the cutout, `wcs`
+    its world coordinate system, and the slices, bounding boxes, origins and centres say where
+    it lies on the image.
+
+    ```
+    from astrobaryon.nddata import Cutout2D
+
+    image: Array[f64, 2] = Array.zeros((8, 10))
+    cutout = Cutout2D(image, (2.0, 6.0), (3, 4))
+    print(cutout.shape, cutout.bbox_original, cutout.origin_original)
+    print(cutout.to_original_position((1.0, 1.0)))
+    ```
+    """
+
+    data: Array[f64, 2]  # the cutout, a copy of the image's pixels
+    wcs: WCS | None  # the cutout's world coordinate system, None without one
+    placed: Placed  # where the cutout lies
+
+    def __init__(
+        self, data: Array[f64, 2], position: tuple[f64, f64], size: f64,
+        wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The square cutout of `data` with sides of `size` pixels about `position`, `(x, y)`.
+        In `"trim"` mode a cutout that leaves the image is cut to it; in `"partial"` mode it
+        keeps its shape, with `fill_value` outside the image; in `"strict"` mode it must lie
+        wholly inside. `copy` is accepted for AstroPy's sake: the cutout is always a copy.
+        Raises `ValueError` with AstroPy's messages for no overlap, a partial one in
+        `"strict"` mode, another mode or a position that is not finite. Cost: a copy of the
+        cutout's pixels."""
+        side = pixels(size)
+        placed = place(data, position, (side, side), mode)
+        self.data = cut(data, placed, mode, fill_value)
+        self.wcs = cut_wcs(wcs, placed, self.data)
+        self.placed = placed
+
+    def __init__(
+        self, data: Array[f64, 2], position: tuple[f64, f64], size: tuple[f64, f64],
+        wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The cutout of `size` pixels, `(rows, columns)`, rounded half to even."""
+        placed = place(data, position, (pixels(size[0]), pixels(size[1])), mode)
+        self.data = cut(data, placed, mode, fill_value)
+        self.wcs = cut_wcs(wcs, placed, self.data)
+        self.placed = placed
+
+    def __init__(
+        self, data: Array[f64, 2], position: tuple[f64, f64], size: tuple[int, int],
+        wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The cutout of `size` pixels, `(rows, columns)`."""
+        placed = place(data, position, size, mode)
+        self.data = cut(data, placed, mode, fill_value)
+        self.wcs = cut_wcs(wcs, placed, self.data)
+        self.placed = placed
+
+    def __init__(
+        self, data: Array[f64, 2], position: tuple[f64, f64], size: Quantity[_deg],
+        wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The square cutout with sides of the angle `size`, through `wcs`'s pixel scales.
+        Raises AstroPy's `ValueError` without `wcs`."""
+        placed = place(data, position, angle_shape(size, size, wcs), mode)
+        self.data = cut(data, placed, mode, fill_value)
+        self.wcs = cut_wcs(wcs, placed, self.data)
+        self.placed = placed
+
+    def __init__(
+        self, data: Array[f64, 2], position: tuple[f64, f64],
+        size: tuple[Quantity[_deg], Quantity[_deg]], wcs: WCS | None = None,
+        mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The cutout of the angles `size`, `(rows, columns)`, through `wcs`'s pixel scales."""
+        placed = place(data, position, angle_shape(size[0], size[1], wcs), mode)
+        self.data = cut(data, placed, mode, fill_value)
+        self.wcs = cut_wcs(wcs, placed, self.data)
+        self.placed = placed
+
+    def __init__(
+        self, data: Array[f64, 2], position: SkyCoord, size: f64, wcs: WCS | None = None,
+        mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
+    ) -> Raises[None, ValueError | NoConvergence]:
+        """The square cutout about the sky position `position`, its pixel through `wcs` with
+        the distortion. Raises AstroPy's `ValueError` without `wcs`."""
+        side = pixels(size)
+        placed = place(data, sky_pixel(position, wcs), (side, side), mode)
+        self.data = cut(data, placed, mode, fill_value)
+        self.wcs = cut_wcs(wcs, placed, self.data)
+        self.placed = placed
+
+    def __init__(
+        self, data: Array[f64, 2], position: SkyCoord, size: tuple[f64, f64],
+        wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
+    ) -> Raises[None, ValueError | NoConvergence]:
+        """The cutout of `size` pixels about the sky position `position`."""
+        shape = (pixels(size[0]), pixels(size[1]))
+        placed = place(data, sky_pixel(position, wcs), shape, mode)
+        self.data = cut(data, placed, mode, fill_value)
+        self.wcs = cut_wcs(wcs, placed, self.data)
+        self.placed = placed
+
+    def __init__(
+        self, data: Array[f64, 2], position: SkyCoord, size: tuple[int, int],
+        wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
+    ) -> Raises[None, ValueError | NoConvergence]:
+        """The cutout of `size` pixels about the sky position `position`."""
+        placed = place(data, sky_pixel(position, wcs), size, mode)
+        self.data = cut(data, placed, mode, fill_value)
+        self.wcs = cut_wcs(wcs, placed, self.data)
+        self.placed = placed
+
+    def __init__(
+        self, data: Array[f64, 2], position: SkyCoord, size: Quantity[_deg],
+        wcs: WCS | None = None, mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
+    ) -> Raises[None, ValueError | NoConvergence]:
+        """The square cutout of the angle `size` about the sky position `position`."""
+        placed = place(data, sky_pixel(position, wcs), angle_shape(size, size, wcs), mode)
+        self.data = cut(data, placed, mode, fill_value)
+        self.wcs = cut_wcs(wcs, placed, self.data)
+        self.placed = placed
+
+    def __init__(
+        self, data: Array[f64, 2], position: SkyCoord,
+        size: tuple[Quantity[_deg], Quantity[_deg]], wcs: WCS | None = None,
+        mode: str = "trim", fill_value: f64 = nan, copy: bool = False,
+    ) -> Raises[None, ValueError | NoConvergence]:
+        """The cutout of the angles `size` about the sky position `position`."""
+        shape = angle_shape(size[0], size[1], wcs)
+        placed = place(data, sky_pixel(position, wcs), shape, mode)
+        self.data = cut(data, placed, mode, fill_value)
+        self.wcs = cut_wcs(wcs, placed, self.data)
+        self.placed = placed
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        """The cutout's shape, `(rows, columns)`."""
+        return (self.data.shape[0], self.data.shape[1])
+
+    @property
+    def shape_input(self) -> tuple[int, int]:
+        """The shape asked for, `(rows, columns)`, in pixels."""
+        return self.placed.shape_input
+
+    @property
+    def input_position_original(self) -> tuple[f64, f64]:
+        """The position asked for, `(x, y)` on the image."""
+        return self.placed.input_position_original
+
+    @property
+    def input_position_cutout(self) -> tuple[f64, f64]:
+        """The position asked for, `(x, y)` in the cutout."""
+        return self.placed.input_position_cutout
+
+    @property
+    def slices_original(self) -> ObjectSlice:
+        """The cutout's rows and columns on the image."""
+        return self.placed.slices_original
+
+    @property
+    def slices_cutout(self) -> ObjectSlice:
+        """The same pixels' rows and columns in the cutout."""
+        return self.placed.slices_cutout
+
+    @property
+    def origin_original(self) -> tuple[int, int]:
+        """The image pixel `(x, y)` of the cutout's first pixel on the image."""
+        return (self.placed.slices_original.column_start, self.placed.slices_original.row_start)
+
+    @property
+    def origin_cutout(self) -> tuple[int, int]:
+        """The cutout pixel `(x, y)` of that first pixel."""
+        return (self.placed.slices_cutout.column_start, self.placed.slices_cutout.row_start)
+
+    @property
+    def position_original(self) -> tuple[int, int]:
+        """The input position on the image, `(x, y)`, rounded half up to pixels."""
+        position = self.placed.input_position_original
+        return (half_up(position[0]), half_up(position[1]))
+
+    @property
+    def position_cutout(self) -> tuple[int, int]:
+        """The input position in the cutout, `(x, y)`, rounded half up to pixels."""
+        position = self.placed.input_position_cutout
+        return (half_up(position[0]), half_up(position[1]))
+
+    @property
+    def center_original(self) -> tuple[f64, f64]:
+        """The centre `(x, y)` of the cutout's pixels on the image."""
+        return centre(self.placed.slices_original)
+
+    @property
+    def center_cutout(self) -> tuple[f64, f64]:
+        """The centre `(x, y)` of the same pixels in the cutout."""
+        return centre(self.placed.slices_cutout)
+
+    @property
+    def bbox_original(self) -> tuple[tuple[int, int], tuple[int, int]]:
+        """The cutout's pixels on the image, `((ymin, ymax), (xmin, xmax))`, both ends
+        included."""
+        return bounds(self.placed.slices_original)
+
+    @property
+    def bbox_cutout(self) -> tuple[tuple[int, int], tuple[int, int]]:
+        """The same pixels in the cutout, `((ymin, ymax), (xmin, xmax))`."""
+        return bounds(self.placed.slices_cutout)
+
+    @property
+    def xmin_original(self) -> int:
+        """The first column on the image."""
+        return self.placed.slices_original.column_start
+
+    @property
+    def xmax_original(self) -> int:
+        """The last column on the image."""
+        return self.placed.slices_original.column_stop - 1
+
+    @property
+    def ymin_original(self) -> int:
+        """The first row on the image."""
+        return self.placed.slices_original.row_start
+
+    @property
+    def ymax_original(self) -> int:
+        """The last row on the image."""
+        return self.placed.slices_original.row_stop - 1
+
+    @property
+    def xmin_cutout(self) -> int:
+        """The first column of those pixels in the cutout."""
+        return self.placed.slices_cutout.column_start
+
+    @property
+    def xmax_cutout(self) -> int:
+        """The last column of those pixels in the cutout."""
+        return self.placed.slices_cutout.column_stop - 1
+
+    @property
+    def ymin_cutout(self) -> int:
+        """The first row of those pixels in the cutout."""
+        return self.placed.slices_cutout.row_start
+
+    @property
+    def ymax_cutout(self) -> int:
+        """The last row of those pixels in the cutout."""
+        return self.placed.slices_cutout.row_stop - 1
+
+    def to_original_position(self, cutout_position: tuple[f64, f64]) -> tuple[f64, f64]:
+        """The image position `(x, y)` of the cutout position `cutout_position`."""
+        origin = self.origin_original
+        return (cutout_position[0] + float(origin[0]), cutout_position[1] + float(origin[1]))
+
+    def to_cutout_position(self, original_position: tuple[f64, f64]) -> tuple[f64, f64]:
+        """The cutout position `(x, y)` of the image position `original_position`."""
+        origin = self.origin_original
+        return (original_position[0] - float(origin[0]), original_position[1] - float(origin[1]))
+
+
+def pixels(side: f64) -> int:
+    """`side` rounded to whole pixels, half to even, as `int(np.round(side))`."""
+    low = floor(side)
+    rest = side - low
+    if rest > 0.5 or (rest == 0.5 and low - 2.0 * floor(low / 2.0) == 1.0):
+        return int(low) + 1
+    return int(low)
+
+
+def half_up(value: f64) -> int:
+    """`value` rounded half up, as AstroPy's `Cutout2D._round`."""
+    return int(floor(value + 0.5))
+
+
+def angle_shape(
+    rows: Quantity[_deg], columns: Quantity[_deg], wcs: WCS | None,
+) -> Raises[tuple[int, int], ValueError]:
+    """The shape in pixels of the angles `rows` and `columns`, each divided by a pixel scale of
+    `wcs` in AstroPy's order. Raises AstroPy's `ValueError` without `wcs`."""
+    if wcs is None:
+        raise ValueError("wcs must be input if any element of size has angular units")
+    scales = proj_plane_pixel_scales(wcs)
+    return (pixels(rows.value / scales[0]), pixels(columns.value / scales[1]))
+
+
+def sky_pixel(
+    position: SkyCoord, wcs: WCS | None,
+) -> Raises[tuple[f64, f64], ValueError | NoConvergence]:
+    """The pixel `(x, y)` of `position` through `wcs`, with the distortion. Raises AstroPy's
+    `ValueError` without `wcs`."""
+    if wcs is None:
+        raise ValueError("wcs must be input if position is a SkyCoord")
+    return skycoord_to_pixel(position, wcs, 0, "all")
+
+
+def place(
+    data: Array[f64, 2], position: tuple[f64, f64], shape: tuple[int, int], mode: str,
+) -> Raises[Placed, ValueError]:
+    """Where a cutout of `shape` about `position`, `(x, y)`, lies on `data`."""
+    yx = (position[1], position[0])
+    image = (data.shape[0], data.shape[1])
+    if mode != "partial" and mode != "trim" and mode != "strict":
+        raise ValueError("Valid modes are 'partial', 'trim', and 'strict'.")
+    big, own = overlap_slices(image, shape, yx, mode)
+    row = yx[0] - float(big.row_start)
+    column = yx[1] - float(big.column_start)
+    rows = big.row_stop - big.row_start
+    columns = big.column_stop - big.column_start
+    if mode == "partial" and (rows != shape[0] or columns != shape[1]):
+        row += float(own.row_start)
+        column += float(own.column_start)
+    return Placed(position, (column, row), shape, big, own)
+
+
+def cut(
+    data: Array[f64, 2], placed: Placed, mode: str, fill_value: f64,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The cutout's pixels: `extract_array`'s."""
+    yx = (placed.input_position_original[1], placed.input_position_original[0])
+    out, _ = extracted(data, placed.shape_input, yx, mode, fill_value)
+    return out
+
+
+def cut_wcs(
+    wcs: WCS | None, placed: Placed, data: Array[f64, 2],
+) -> Raises[WCS | None, ValueError]:
+    """A copy of `wcs` for the cutout: its reference pixel, and the distortion's, moved by the
+    cutout's origin, and its shape the cutout's."""
+    if wcs is None:
+        return None
+    x = float(placed.slices_original.column_start - placed.slices_cutout.column_start)
+    y = float(placed.slices_original.row_start - placed.slices_cutout.row_start)
+    out = WCS(naxis=wcs.wcs.naxis)
+    out.wcs.crpix = wcs.wcs.crpix.copy()
+    out.wcs.crpix[0] = out.wcs.crpix[0] - x
+    out.wcs.crpix[1] = out.wcs.crpix[1] - y
+    out.wcs.cdelt = wcs.wcs.cdelt.copy()
+    out.wcs.crval = wcs.wcs.crval.copy()
+    out.wcs.ctype = wcs.wcs.ctype.copy()
+    out.wcs.cunit = wcs.wcs.cunit.copy()
+    out.wcs.pc = wcs.wcs.pc.copy()
+    out.wcs.cd = wcs.wcs.cd.copy()
+    out.wcs.lonpole = wcs.wcs.lonpole
+    out.wcs.latpole = wcs.wcs.latpole
+    out.wcs.radesys = wcs.wcs.radesys.copy()
+    out.wcs.equinox = wcs.wcs.equinox
+    out.wcs.pv = wcs.wcs.pv.copy()
+    out.pixel_shape = (data.shape[1], data.shape[0])
+    out.sip = moved_sip(wcs.sip, x, y)
+    return out
+
+
+def moved_sip(sip: Sip | None, x: f64, y: f64) -> Raises[Sip | None, ValueError]:
+    """A copy of `sip` with its reference pixel moved back by `x` and `y`, or None."""
+    if sip is None:
+        return None
+    crpix = sip.crpix.copy()
+    crpix[0] = crpix[0] - x
+    crpix[1] = crpix[1] - y
+    return Sip(sip.a, sip.b, sip.ap, sip.bp, crpix)
+
+
+def centre(slices: ObjectSlice) -> tuple[f64, f64]:
+    """The centre `(x, y)` of `slices`' pixels."""
+    return (
+        0.5 * float(slices.column_start + slices.column_stop - 1),
+        0.5 * float(slices.row_start + slices.row_stop - 1),
+    )
+
+
+def bounds(slices: ObjectSlice) -> tuple[tuple[int, int], tuple[int, int]]:
+    """`slices` as `((ymin, ymax), (xmin, xmax))`, both ends included."""
+    return (
+        (slices.row_start, slices.row_stop - 1),
+        (slices.column_start, slices.column_stop - 1),
+    )

@@ -1,0 +1,169 @@
+"""Photutils-Baryon's `SourceCatalog` local background (roadmap 4.7.10): the sigma-clipped
+SExtractor-style background of the rectangular annulus around each source's bounding box, as
+Photutils 3.1.1's `batch_local_background` computes it. Internal to `photutils.segmentation`.
+
+The annulus is centred on the box, its inner rectangle 1.5 times the box's size and its outer
+one `width` pixels wider on every side. Its pixels that no source covers and that are not
+masked are clipped at 3 sigma about the median, up to 20 times, and the background is
+`2.5 median - 1.5 mean`, or the median when the distribution is skewed, or the mean when it is
+flat. A source with fewer than 10 such pixels has a local background of 0.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, fabs, floor, inf, nan, sqrt
+
+LOCAL_BKG_SCALE: Final = 1.5  # the inner rectangle is this times the bounding box's size
+LOCAL_BKG_MIN_PIXELS: Final = 10  # fewer usable annulus pixels than this give a background of 0
+_SIGMA: Final = 3.0  # the clipping bound, in standard deviations
+_MAXITERS: Final = 20  # the most clipping passes
+
+
+class LocalBackgrounds(Struct):
+    """Each source's local background and how many annulus pixels it was measured from."""
+
+    values: Array[f64, 1]  # the background per pixel, data units
+    pixels: Array[int, 1]  # the usable pixels of the annulus
+
+
+def local_backgrounds(
+    data: Array[f64, 2], plane: Array[int, 2], segm: Array[int, 2], boxes: Array[int, 2],
+    width: int,
+) -> LocalBackgrounds:
+    """The local background of each box of `boxes`, `(iymin, iymax, ixmin, ixmax)`, in an
+    annulus `width` pixels wide; all 0 with no pixel counted when `width` is 0. Cost: the
+    annulus's pixels and one sort of them per clipping pass."""
+    count = boxes.shape[0]
+    found = LocalBackgrounds(values=Array.zeros(count), pixels=Array.zeros(count, int))
+    if width == 0:
+        return found
+    for i in range(count):
+        values = _annulus(data, plane, segm, boxes, i, width)
+        found.pixels[i] = values.shape[0]
+        found.values[i] = _background(values)
+    return found
+
+
+def _annulus(
+    data: Array[f64, 2], plane: Array[int, 2], segm: Array[int, 2], boxes: Array[int, 2], i: int,
+    width: int,
+) -> Array[f64, 1]:
+    """The usable pixels of box `i`'s annulus in row order: inside the outer rectangle and not
+    the inner, on the image, unmasked, finite and of no source."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    iymin = boxes[i, 0]
+    iymax = boxes[i, 1]
+    ixmin = boxes[i, 2]
+    ixmax = boxes[i, 3]
+    xpos = 0.5 * float(ixmin + ixmax - 1)
+    ypos = 0.5 * float(iymin + iymax - 1)
+    half_w_in = 0.5 * (float(ixmax - ixmin) * LOCAL_BKG_SCALE)
+    half_h_in = 0.5 * (float(iymax - iymin) * LOCAL_BKG_SCALE)
+    half_w_out = 0.5 * (float(ixmax - ixmin) * LOCAL_BKG_SCALE + float(2 * width))
+    half_h_out = 0.5 * (float(iymax - iymin) * LOCAL_BKG_SCALE + float(2 * width))
+    x0 = max(int(floor(xpos - half_w_out + 0.5)), 0)
+    x1 = min(int(ceil(xpos + half_w_out + 0.5)), columns)
+    y0 = max(int(floor(ypos - half_h_out + 0.5)), 0)
+    y1 = min(int(ceil(ypos + half_h_out + 0.5)), rows)
+    values: list[f64] = []
+    for iy in range(y0, y1):
+        dy = fabs(float(iy) - ypos)
+        if dy >= half_h_out:
+            continue
+        for ix in range(x0, x1):
+            dx = fabs(float(ix) - xpos)
+            if dx >= half_w_out:
+                continue
+            if dx < half_w_in and dy < half_h_in:
+                continue
+            if plane[iy, ix] != 0 or segm[iy, ix] != 0:
+                continue
+            values.append(data[iy, ix])
+    return Array(values)
+
+
+def _background(values: Array[f64, 1]) -> f64:
+    """The background of the annulus `values`, as Photutils' `_local_background_source`:
+    clipped until no value leaves or 20 passes, then from the final bounds' survivors unless
+    the last pass already used them."""
+    n = values.shape[0]
+    if n < LOCAL_BKG_MIN_PIXELS:
+        return 0.0
+    kept = values.copy()
+    total = 0.0
+    for i in range(n):
+        total += values[i]
+    n_kept = n
+    changed = 1
+    iteration = 0
+    tight_low = -inf
+    tight_high = inf
+    center = 0.0
+    mean = 0.0
+    std = 0.0
+    lower = 0.0
+    upper = 0.0
+    while changed != 0 and iteration < _MAXITERS:
+        iteration += 1
+        center = median_of(kept, n_kept)
+        mean = total / float(n_kept)
+        std = _std(kept, n_kept, mean)
+        lower = center - std * _SIGMA
+        upper = center + std * _SIGMA
+        tight_low = max(tight_low, lower)
+        tight_high = min(tight_high, upper)
+        j = 0
+        total = 0.0
+        for i in range(n_kept):
+            v = kept[i]
+            if not (v < lower) and not (v > upper):
+                kept[j] = v
+                total += v
+                j += 1
+        changed = n_kept - j
+        n_kept = j
+        if n_kept == 0:
+            break
+    median = center
+    if not (changed == 0 and lower == tight_low and upper == tight_high):
+        j = 0
+        total = 0.0
+        for i in range(n):
+            v = values[i]
+            if not (v < lower) and not (v > upper):
+                kept[j] = v
+                total += v
+                j += 1
+        if j == 0:
+            return nan
+        median = median_of(kept, j)
+        mean = total / float(j)
+        std = _std(kept, j, mean)
+    if std == 0.0:
+        return mean
+    if fabs(mean - median) / std >= 0.3:
+        return median
+    return (2.5 * median) - (1.5 * mean)
+
+
+def median_of(values: Array[f64, 1], n: int) -> f64:
+    """The median of the first `n` values: the middle one, or the mean of the two middle ones,
+    as Photutils' `_median_select` finds them."""
+    s = values[0:n].copy()
+    s = s[s.argsort()]
+    k = n // 2
+    if n % 2 == 1:
+        return s[k]
+    return 0.5 * (s[k - 1] + s[k])
+
+
+def _std(values: Array[f64, 1], n: int, mean: f64) -> f64:
+    """The population standard deviation of the first `n` values about `mean`, summed in
+    order."""
+    total = 0.0
+    for i in range(n):
+        delta = values[i] - mean
+        total += delta * delta
+    return sqrt(total / float(n))
