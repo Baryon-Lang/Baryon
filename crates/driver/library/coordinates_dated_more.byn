@@ -23,6 +23,11 @@ The transforms take AstroPy 8's steps, so a result has AstroPy's bits:
   ERFA's `ecm06`, the true ecliptic's matrix or `fw2m` of `pfw06`. From one: turned back, then
   from the GCRS at its time to the GCRS at the target's time before going on, as AstroPy's
   path fills the GCRS between in from the target.
+- To and from Galactocentric: AstroPy's `AffineTransform` from ICRS, the vector turned by the
+  frame's matrix less the Sun's offset from the centre, and back the vector turned back plus
+  the offset turned back; between two Galactocentric frames AstroPy's merged loopback, one
+  matrix and one offset. Only a position with a distance moves, as in AstroPy, which raises
+  `ConvertError` for a direction.
 - Anything else goes through ICRS, as AstroPy's shortest path does, and a position moved into
   the frame it is in stays as it is.
 
@@ -42,10 +47,12 @@ from coordinates_dated import DatedFrame, gcrs_frame, same_frame
 from coordinates_dated_paths import Held, between, distance_in_au, from_icrs, held_angles
 from coordinates_dated_paths import held_at_vector, held_radians, in_unit_of, position_vector
 from coordinates_dated_paths import to_icrs
-from coordinates_frames import GCRS_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, HCRS_FRAME
+from coordinates_frames import GALACTOCENTRIC_FRAME, GCRS_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME
+from coordinates_frames import HCRS_FRAME
 from coordinates_frames import HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, PRECESSED_FRAME
 from coordinates_frames import is_geocentric, is_heliocentric
 from coordinates_frames_more import icrs_to_true_ecliptic
+from coordinates_galactocentric import KPC_TO_AU, KPC_TO_PC
 from erfa import ErfaError, Mat3, Vec3, fw2m, ir, pfw06, rxp, s2p, tr, trxp
 from math import isnan, nan
 
@@ -146,6 +153,50 @@ def _need_distance(h: Held[f64]) -> None:
     assert has_distance, "a direction cannot move to or from the Sun's centre: give it a distance"
 
 
+def _need_centre_distance(h: Held[f64]) -> None:
+    """Stops the program for a direction, which has no place to move to or from the Galactic
+    centre, where AstroPy raises `ConvertError`; as for the Sun's centre, a transform here
+    raises nothing."""
+    known = not isnan(h.distance)
+    assert known, "a direction cannot move to or from the Galactic centre: give it a distance"
+
+
+def _from_kpc(v: Vec3, h: Held[f64]) -> Vec3:
+    """The vector `v`, in kpc, in the unit `h` holds its distance in, as AstroPy converts one
+    vector to the other's unit before adding them."""
+    factor = KPC_TO_AU if h.in_au else KPC_TO_PC
+    return Vec3(v[0] * factor, v[1] * factor, v[2] * factor)
+
+
+def _into_centre(h: Held[f64], frame: DatedFrame) -> Held[f64]:
+    """The ICRS position `h` in the Galactocentric `frame`, AstroPy's `icrs_to_galactocentric`:
+    turned by the frame's matrix, less the Sun's offset from the centre."""
+    _need_centre_distance(h)
+    p = rxp(frame.turn, position_vector(h))
+    return held_at_vector(plus(p, _from_kpc(scaled(-1.0, frame.offset), h)), h)
+
+
+def _out_of_centre(h: Held[f64], frame: DatedFrame) -> Held[f64]:
+    """The position `h` in the Galactocentric `frame` in ICRS, AstroPy's
+    `galactocentric_to_icrs`: turned back by the transposed matrix, plus the offset turned back
+    the same way."""
+    _need_centre_distance(h)
+    back = tr(frame.turn)
+    p = rxp(back, position_vector(h))
+    return held_at_vector(plus(p, _from_kpc(rxp(back, frame.offset), h)), h)
+
+
+def _centre_shift(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[f64]:
+    """The position `h` in one Galactocentric frame in another, by AstroPy's merged loopback
+    through ICRS: the target's matrix times the source's transposed, and the source's offset
+    turned back then turned by the target's matrix, less the target's offset."""
+    _need_centre_distance(h)
+    back = tr(source.turn)
+    matrix = matmul(target.turn, back)
+    shift = plus(rxp(target.turn, rxp(back, source.offset)), scaled(-1.0, target.offset))
+    return held_at_vector(plus(rxp(matrix, position_vector(h)), _from_kpc(shift, h)), h)
+
+
 def _turned(h: Held[f64], frame: DatedFrame) -> Held[f64]:
     """The GCRS position `h` turned onto the geocentric `frame`'s axes, AstroPy's
     `cartesian.transform(rmat)`."""
@@ -161,7 +212,9 @@ def _unturned(h: Held[f64], frame: DatedFrame) -> Held[f64]:
 def from_icrs_any(h: Held[f64], frame: DatedFrame) -> Held[f64]:
     """The ICRS position `h` in the dated `frame`: AstroPy's `icrs_to_hcrs` and
     `icrs_to_helioecliptic`, the vector turned then moved to the Sun, `icrs_to_gcrs` then the
-    turn for a geocentric frame, and `from_icrs` for the rest."""
+    turn for a geocentric frame, `icrs_to_galactocentric`, and `from_icrs` for the rest."""
+    if frame.code == GALACTOCENTRIC_FRAME:
+        return _into_centre(h, frame)
     if is_heliocentric(frame.code):
         _need_distance(h)
         p = position_vector(h)
@@ -178,8 +231,10 @@ def from_icrs_any(h: Held[f64], frame: DatedFrame) -> Held[f64]:
 def to_icrs_any(h: Held[f64], frame: DatedFrame) -> Held[f64]:
     """The position `h` in the dated `frame` in ICRS: AstroPy's `hcrs_to_icrs` and
     `helioecliptic_to_icrs`, the vector turned back then moved to the barycentre, the turn
-    undone then `gcrs_to_icrs` at the frame's time for a geocentric frame, and `to_icrs` for
-    the rest."""
+    undone then `gcrs_to_icrs` at the frame's time for a geocentric frame,
+    `galactocentric_to_icrs`, and `to_icrs` for the rest."""
+    if frame.code == GALACTOCENTRIC_FRAME:
+        return _out_of_centre(h, frame)
     if is_heliocentric(frame.code):
         _need_distance(h)
         p = position_vector(h)
@@ -242,10 +297,15 @@ def _gcrs_between(source: DatedFrame, target: DatedFrame) -> DatedFrame:
 def between_any(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[f64]:
     """The position `h` in the dated frame `source` moved into the dated frame `target`, by
     AstroPy's steps for this module's frames and `between` for the rest."""
-    if not (is_dated_more(source.code) or is_dated_more(target.code)):
+    centred = source.code == GALACTOCENTRIC_FRAME or target.code == GALACTOCENTRIC_FRAME
+    if not (is_dated_more(source.code) or is_dated_more(target.code) or centred):
         return between(h, source, target)
     if same_frame(source, target):
         return h
+    if source.code == GALACTOCENTRIC_FRAME and target.code == GALACTOCENTRIC_FRAME:
+        return _centre_shift(h, source, target)
+    if source.code == GALACTOCENTRIC_FRAME or target.code == GALACTOCENTRIC_FRAME:
+        return from_icrs_any(to_icrs_any(h, source), target)
     if is_geocentric(source.code):
         middle = _gcrs_between(source, target)
         here = between(_unturned(h, source), gcrs_part(source), middle)

@@ -350,7 +350,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon.convolution.byn`](crates/driver/library/astrobaryon.convolution.byn) | `convolve` of `astropy/convolution/convolve.py`: its arguments, checks and masks |
 | [`crates/driver/library/astrobaryon_convolution_core.byn`](crates/driver/library/astrobaryon_convolution_core.byn) | The padding and normalization of `convolve.py`, with `convolve1d` and `convolve2d` of `astropy/convolution/src/convolve.c` translated |
 | [`crates/driver/library/astrobaryon_convolution_kernels.byn`](crates/driver/library/astrobaryon_convolution_kernels.byn) | `Kernel1D`, `Kernel2D` and their normalization from `astropy/convolution/core.py`, and five kernels of `kernels.py` |
-| [`crates/driver/library/astrobaryon_convolution_models.byn`](crates/driver/library/astrobaryon_convolution_models.byn) | `discretize_model` of `astropy/convolution/utils.py` and the Gaussian, box and disk models of `astropy/modeling/functional_models.py` |
+| [`crates/driver/library/astrobaryon_convolution_models.byn`](crates/driver/library/astrobaryon_convolution_models.byn) | `discretize_model` of `astropy/convolution/utils.py` and the Gaussian, box, disk, ring, trapezoid, Ricker wavelet, Airy and Moffat models of `astropy/modeling/functional_models.py` |
+| [`crates/driver/library/astrobaryon_convolution_shapes.byn`](crates/driver/library/astrobaryon_convolution_shapes.byn) | `Ring2DKernel`, `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel`, `RickerWavelet2DKernel`, `AiryDisk2DKernel` and `Moffat2DKernel` of `astropy/convolution/kernels.py` |
+| [`crates/driver/library/astrobaryon_convolution_arithmetic.byn`](crates/driver/library/astrobaryon_convolution_arithmetic.byn) | `add_kernel_arrays_1D` and `add_kernel_arrays_2D` of `astropy/convolution/utils.py` |
+| [`crates/driver/library/astrobaryon_convolution_fft.byn`](crates/driver/library/astrobaryon_convolution_fft.byn) | `convolve_fft` of `astropy/convolution/convolve.py`, with `human_file_size` of `astropy/utils/console.py` |
 | [`crates/driver/library/astrobaryon_models_parameter.byn`](crates/driver/library/astrobaryon_models_parameter.byn) | `Parameter` of `astropy/modeling/parameters.py`, and the constants of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_gaussian.byn`](crates/driver/library/astrobaryon_models_gaussian.byn) | `Gaussian1D` and `Gaussian2D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_moffat.byn`](crates/driver/library/astrobaryon_models_moffat.byn) | `Moffat2D` and `Const2D` of `astropy/modeling/functional_models.py` |
@@ -397,6 +400,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/astrobaryon_functional/`](crates/driver/tests/fixtures/astrobaryon_functional/) | The script that records AstroPy's functional models, and the program that checks them, with its values |
 | [`crates/driver/tests/fixtures/astrobaryon_linear/`](crates/driver/tests/fixtures/astrobaryon_linear/) | The script that records AstroPy's linear fits, and the program that checks them, with its results |
 | [`crates/driver/tests/fixtures/astrobaryon_stats/`](crates/driver/tests/fixtures/astrobaryon_stats/) | The script that records AstroPy's statistics, kernels and convolutions, and the programs that check them, with its values |
+| [`crates/driver/tests/fixtures/astrobaryon_convolution/`](crates/driver/tests/fixtures/astrobaryon_convolution/) | The script that records AstroPy's other kernels, kernel arithmetic, `convolve_fft` and `interpolate_replace_nans`, and the programs that check them, with their results |
 | [`crates/driver/tests/fixtures/bls/`](crates/driver/tests/fixtures/bls/) | The script that records AstroPy's box least-squares periodograms and transit statistics, and the programs that check them, with its values |
 | [`crates/driver/tests/fixtures/blocks/`](crates/driver/tests/fixtures/blocks/) | The script that records AstroPy's Bayesian blocks, histograms and bin widths, and the programs that check them, with its values |
 | [`crates/driver/tests/fixtures/lombscargle/`](crates/driver/tests/fixtures/lombscargle/) | The script that records AstroPy's periodograms, models and false-alarm statistics, and the programs that check `astrobaryon.timeseries` against them, with its values |
@@ -668,7 +672,8 @@ AstroPy is under the BSD 3-clause license quoted in [AstroPy's time](#astropys-t
 | [`crates/driver/library/astrobaryon_frames_many.byn`](crates/driver/library/astrobaryon_frames_many.byn) | The array forms of the above, in the order of operations `SkyCoord` uses for a catalog |
 | [`crates/driver/library/coordinates_frames_more.byn`](crates/driver/library/coordinates_frames_more.byn) | The FK4 and FK4NoETerms transforms with `fk4_e_terms` and the FK4 precession, the Galactic to Supergalactic rotation, and the true ecliptic's rotation |
 | [`crates/driver/library/coordinates_frame_paths.byn`](crates/driver/library/coordinates_frame_paths.byn) | The transform graph's paths between the fixed frames and the attributes `CompositeTransform` gives the frames between |
-| [`crates/driver/library/coordinates_dated_more.byn`](crates/driver/library/coordinates_dated_more.byn) | HCRS, the heliocentric and geocentric ecliptics and `PrecessedGeocentric`: `icrs_to_hcrs`, `icrs_to_helioecliptic`, `gcrs_to_hcrs`, `gcrs_to_geoecliptic`, `gcrs_precession_mat` and the merged affine loopback, with their inverses |
+| [`crates/driver/library/coordinates_dated_more.byn`](crates/driver/library/coordinates_dated_more.byn) | HCRS, the heliocentric and geocentric ecliptics, `PrecessedGeocentric` and Galactocentric: `icrs_to_hcrs`, `icrs_to_helioecliptic`, `gcrs_to_hcrs`, `gcrs_to_geoecliptic`, `gcrs_precession_mat`, `icrs_to_galactocentric` and the merged affine loopback, with their inverses |
+| [`crates/driver/library/coordinates_galactocentric.byn`](crates/driver/library/coordinates_galactocentric.byn) | Galactocentric's default attributes (the `"v4.0"` parameter set and `_ROLL0`) and `get_matrix_vectors` |
 | [`crates/driver/tests/fixtures/sky_engine/`](crates/driver/tests/fixtures/sky_engine/) | The programs that check the engine against AstroPy's values in `tests/fixtures/astropy/` |
 
 ## AstroPy's compressed images
@@ -840,6 +845,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils.centroids.byn`](crates/driver/library/photutils.centroids.byn) | The names `photutils.centroids` re-exports |
 | [`crates/driver/library/photutils.datasets.byn`](crates/driver/library/photutils.datasets.byn) | `make_4gaussians_image`, `make_100gaussians_image`, `make_noise_image` and `apply_poisson_noise` |
 | [`crates/driver/library/photutils.detection.byn`](crates/driver/library/photutils.detection.byn) | `find_peaks`, and the names the module re-exports |
+| [`crates/driver/library/photutils.isophote.byn`](crates/driver/library/photutils.isophote.byn) | The names `photutils.isophote` re-exports |
 | [`crates/driver/library/photutils.morphology.byn`](crates/driver/library/photutils.morphology.byn) | The names `photutils.morphology` re-exports |
 | [`crates/driver/library/photutils.profiles.byn`](crates/driver/library/photutils.profiles.byn) | The names `photutils.profiles` re-exports |
 | [`crates/driver/library/photutils.psf_matching.byn`](crates/driver/library/photutils.psf_matching.byn) | The names `photutils.psf_matching` re-exports |
@@ -887,6 +893,16 @@ by Photutils itself.
 | [`crates/driver/library/photutils_idw.byn`](crates/driver/library/photutils_idw.byn) | The inverse-distance filling of left-out boxes, from `utils/interpolation.py`'s `ShepardIDWInterpolator` |
 | [`crates/driver/library/photutils_iraffind.byn`](crates/driver/library/photutils_iraffind.byn) | `IRAFStarFinder` and its catalog's filters, from `detection/irafstarfinder.py` |
 | [`crates/driver/library/photutils_irafstats.byn`](crates/driver/library/photutils_irafstats.byn) | The `starfind` sky and moments of `_IRAFStarFinderCatalog`, from `detection/irafstarfinder.py` and `core.py` |
+| [`crates/driver/library/photutils_isoellipse.byn`](crates/driver/library/photutils_isoellipse.byn) | `Ellipse`, `fit_image` and `fit_isophote`, from `isophote/ellipse.py` |
+| [`crates/driver/library/photutils_isoellsample.byn`](crates/driver/library/photutils_isoellsample.byn) | `EllipseSample`, from `isophote/sample.py` |
+| [`crates/driver/library/photutils_isofit.byn`](crates/driver/library/photutils_isofit.byn) | The fitter and its correctors, from `isophote/fitter.py` |
+| [`crates/driver/library/photutils_isogeometry.byn`](crates/driver/library/photutils_isogeometry.byn) | `EllipseGeometry`, from `isophote/geometry.py` |
+| [`crates/driver/library/photutils_isoharmonics.byn`](crates/driver/library/photutils_isoharmonics.byn) | The harmonic functions and fits, from `isophote/harmonics.py` |
+| [`crates/driver/library/photutils_isointegrate.byn`](crates/driver/library/photutils_isointegrate.byn) | The four integrators, from `isophote/integrator.py` |
+| [`crates/driver/library/photutils_isolist.byn`](crates/driver/library/photutils_isolist.byn) | `IsophoteList`, from `isophote/isophote.py` |
+| [`crates/driver/library/photutils_isomodel.byn`](crates/driver/library/photutils_isomodel.byn) | `build_ellipse_model`, from `isophote/model.py` and `isophote/_ellipse_model.pyx` |
+| [`crates/driver/library/photutils_isoresult.byn`](crates/driver/library/photutils_isoresult.byn) | `Isophote` and the central pixel's, from `isophote/isophote.py` |
+| [`crates/driver/library/photutils_isosample.byn`](crates/driver/library/photutils_isosample.byn) | The sampling, clipping and gradient of `EllipseSample`, from `isophote/sample.py` |
 | [`crates/driver/library/photutils_labels.byn`](crates/driver/library/photutils_labels.byn) | The label measurements and relabelling of `segmentation/core.py` and its `_label_stats` kernel |
 | [`crates/driver/library/photutils_local.byn`](crates/driver/library/photutils_local.byn) | `LocalBackground`, from `background/local_background.py`, with the ring statistics of `aperture/stats.py` and `aperture/_batch_stats.pyx` |
 | [`crates/driver/library/photutils_markers.byn`](crates/driver/library/photutils_markers.byn) | `_markers_core`, the deblending markers, from `segmentation/_deblend_markers.pyx` |
@@ -919,6 +935,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils_skywcs.byn`](crates/driver/library/photutils_skywcs.byn) | The Jacobians, mean scales, shape carrying and frame rotation of `utils/_wcs_helpers.py` |
 | [`crates/driver/library/photutils_starfinder.byn`](crates/driver/library/photutils_starfinder.byn) | `StarFinder`, its kernel's preparation and its catalog's filters, from `detection/starfinder.py` |
 | [`crates/driver/library/photutils_starkernel.byn`](crates/driver/library/photutils_starkernel.byn) | `_StarFinderKernel`, the cutouts and `StarFinderBase._find_stars`, from `detection/core.py` and `utils/cutouts.py` |
+| [`crates/driver/library/photutils_symmetry.byn`](crates/driver/library/photutils_symmetry.byn) | `centroid_symmetry`, `_asymmetry`, `_negative_mean` and `_is_lower_inside`, from `centroids/core.py` |
 | [`crates/driver/library/photutils_shepard.byn`](crates/driver/library/photutils_shepard.byn) | `ShepardIDWInterpolator`, from `utils/interpolation.py` |
 | [`crates/driver/library/photutils_watershed.byn`](crates/driver/library/photutils_watershed.byn) | The heap, `_watershed_core` and `_contrast_core`, from `segmentation/_deblend_watershed.pyx` |
 | [`crates/driver/library/photutils_windows.byn`](crates/driver/library/photutils_windows.byn) | The five windows, from `psf_matching/windows.py` |
@@ -928,6 +945,7 @@ by Photutils itself.
 | [`crates/driver/tests/fixtures/depth/`](crates/driver/tests/fixtures/depth/) | The depths and colour tables recorded from Photutils with Baryon's random draws, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/detection/`](crates/driver/tests/fixtures/detection/) | The tables of `find_peaks` and the three star finders recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/photutils/`](crates/driver/tests/fixtures/photutils/) | Photutils' public names and values recorded from Photutils, and the programs that check against them |
+| [`crates/driver/tests/fixtures/isophote/`](crates/driver/tests/fixtures/isophote/) | The samples, harmonic fits, image fits, models and centres recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/profiles/`](crates/driver/tests/fixtures/profiles/) | The radial profiles and curves of growth recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/psf_matching/`](crates/driver/tests/fixtures/psf_matching/) | The windows, kernels and resized PSFs recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/segmentation/`](crates/driver/tests/fixtures/segmentation/) | The thresholds, segmentation images, deblended images, kernels, finder results and segmentation-masked photometry recorded from Photutils, and the programs that check against them and its messages |

@@ -61,11 +61,11 @@ def main() -> Raises[None, ValueError]:
 A latitude past ±90°, an unknown frame or equinox, a missing longitude or latitude and half a
 proper motion are `ValueError`s, with AstroPy's message where AstroPy has one:
 `Coordinate frame name "fk4x" is not a known coordinate frame (['barycentricmeanecliptic',
-'barycentrictrueecliptic', 'fk4', 'fk4noeterms', 'fk5', 'galactic', 'geocentricmeanecliptic',
-'geocentrictrueecliptic', 'hcrs', 'heliocentricmeanecliptic', 'heliocentrictrueecliptic', 'icrs',
-'precessedgeocentric', 'supergalactic'])`.
-AstroPy's message lists all its frames; this one lists the frames a position can be made in by
-name here.
+'barycentrictrueecliptic', 'fk4', 'fk4noeterms', 'fk5', 'galactic', 'galactocentric',
+'geocentricmeanecliptic', 'geocentrictrueecliptic', 'hcrs', 'heliocentricmeanecliptic',
+'heliocentrictrueecliptic', 'icrs', 'precessedgeocentric', 'supergalactic'])`.
+AstroPy's message lists all its frames; this one lists the frames a position can be sent to by
+name here, all of which it can be made in but Galactocentric.
 
 ## Reading a position
 
@@ -96,9 +96,10 @@ as AstroPy's transformed positions do; `ra.degree` converts them as AstroPy's wo
 
 ## More frames
 
-FK4 and FK4NoETerms, Supergalactic and the barycentric true ecliptic, and the frames centred on
-the Sun or the Earth, HCRS, the heliocentric and geocentric ecliptics and `PrecessedGeocentric`
-(roadmap 4.2.4.9), work as the frames above do, by class, by name and as properties.
+FK4 and FK4NoETerms, Supergalactic and the barycentric true ecliptic, the frames centred on
+the Sun or the Earth, HCRS, the heliocentric and geocentric ecliptics and `PrecessedGeocentric`,
+and Galactocentric, x, y and z from the centre of the Milky Way (roadmap 4.2.4.9), work as the
+frames above do, by class, by name and as properties.
 [More sky frames](sky-frames.md) explains them, the path AstroPy takes through them and the
 attributes it gives each frame.
 
@@ -492,5 +493,4 @@ for `SkyCoord` and `Time` to hold arrays, which will choose how a program turns 
 - A distance kept in the unit it was given, beyond the au of a body from `get_body` or
   `get_sun`, and a frame passed as an object to `SkyCoord(...)`.
 - `SkyCoord.from_name(name, parse=True)`, names that are coordinates.
-- AstroPy's other frames: HCRS, the geocentric and heliocentric ecliptics, PrecessedGeocentric
-  and Galactocentric (roadmap 4.2.4.9, next), and Galactic LSR, TEME and the rest.
+- AstroPy's other frames: Galactic LSR, TEME and the rest.

@@ -12,6 +12,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- `astrobaryon.convolution` gains AstroPy's `convolve_fft`, with its boundaries, NaN
+  treatment, normalization, padding, `crop` and `min_wt`, within about 1e-15 of AstroPy's largest
+  value since the transforms are Baryon's own; `interpolate_replace_nans`; the `Ring2DKernel`,
+  `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel`,
+  `RickerWavelet2DKernel`, `AiryDisk2DKernel` and `Moffat2DKernel` kernels, AstroPy's to the
+  last bit but for the Airy kernel; and `+`, `-` and `*` of kernels
+  ([Convolution](docs/reference/astrobaryon-convolution.md), roadmap 4.2.9.4).
 - A guide page, [Measuring with AstroBaryon](docs/guide/astronomy-measurements.md), finds,
   centres and measures the stars in an image with Photutils-Baryon and fits one with
   `LevMarLSQFitter`, then writes many times in the new formats and a spectral line through unit
@@ -33,6 +40,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `PrecessedGeocentric`, each with a time of observation and all but HCRS an equinox, by class
   or by name, as a property, and for many positions, AstroPy 8.0.3's values to the last bit
   ([More sky frames](docs/reference/sky-frames.md#frames-centred-on-the-sun-or-the-earth)).
+- `SkyCoord` has AstroPy's `Galactocentric` frame, x, y and z from the centre of the Milky Way
+  with AstroPy 8's default centre, distance and height of the Sun or ones given, by class or by
+  name, as a property, and for many positions, which also gain `x`, `y` and `z` in ITRS,
+  AstroPy 8.0.3's values to the last bit
+  ([More sky frames](docs/reference/sky-frames.md#the-galactocentric-frame)).
 - `astrobaryon.modeling.models` holds AstroPy's functional models: `Lorentz1D`, `Moffat1D`,
   `Voigt1D`, `Const1D`, `Linear1D`, `PowerLaw1D`, `BrokenPowerLaw1D`,
   `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box1D`, `Trapezoid1D`, `Box2D`, `Planar2D`,
@@ -205,15 +217,23 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - A `Callable` parameter may default to a named module-level function, `func: Centroid =
   com`; a call that leaves the argument out passes that function, called directly (decision 0026
   amendment of 2026-12-20, roadmap 1.7.36).
+- Added: `photutils.isophote`, Photutils' elliptical isophote fitting: `Ellipse.fit_image` and
+  `fit_isophote` with `Isophote` and `IsophoteList` and their tables, isophotes fitted outward
+  and inward with their intensities, geometry errors, harmonic deviations and fluxes;
+  `build_ellipse_model`; `EllipseGeometry.find_center`; and the pieces they are built from,
+  `EllipseGeometry`, `EllipseSample` with any of the four integrators, and the harmonic fits
+  with `leastsq`'s covariance, all matching Photutils 3.1.1 to the last bit on Linux
+  ([Photutils' isophotes](docs/reference/photutils-isophote.md), roadmap 4.7.13).
 - Added: `astrobaryon.modeling.models`, AstroPy's `Gaussian1D`, `Gaussian2D`, `Moffat2D` and
   `Const2D` with named parameters that a fitter can hold `fixed` or keep within bounds, called
   on a point, a line of points or a grid, with `evaluate` and the analytic `fit_deriv`, matching
   AstroPy 8.0.3 to the last bit ([Models](docs/reference/astrobaryon-modeling.md), roadmap
   4.2.7.1).
 - Added: `photutils.centroids`, Photutils' `centroid_com`, `centroid_quadratic`,
-  `CentroidQuadratic` and `centroid_sources`, the centre of a source in an image or of many
-  sources at once, with masks, footprints and Photutils' errors; the centres of mass match
-  Photutils 3.1.1 to the last bit and the quadratic centroids to 1e-13 pixels
+  `CentroidQuadratic`, `centroid_symmetry` and `centroid_sources`, the centre of a source in an
+  image or of many sources at once, with masks, footprints and Photutils' errors; the centres of
+  mass and of symmetry match Photutils 3.1.1 to the last bit on Linux and the quadratic
+  centroids to 1e-13 pixels
   ([Photutils' centroids](docs/reference/photutils-centroids.md), roadmap 4.7.7).
 - Added: `photutils.segmentation`, Photutils' `detect_threshold`, `detect_sources`,
   `deblend_sources`, `SourceFinder`, `make_2dgaussian_kernel` and `SegmentationImage`: a

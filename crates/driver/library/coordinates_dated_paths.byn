@@ -38,7 +38,8 @@ from astrobaryon_frames_bodies import aticq_near, atciqz_near, gcrs_astrom_at, o
 from astrobaryon_frames_dated import HALF_PI, aticq, atciqz, cirs_to_itrs, minus, observer_astrom
 from astrobaryon_frames_dated import plus
 from coordinates_dated import Air, Carried, DatedFrame, same_frame, with_air
-from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GCRS_FRAME, HCRS_FRAME, ITRS_FRAME
+from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GALACTOCENTRIC_FRAME, GCRS_FRAME
+from coordinates_frames import HCRS_FRAME, ITRS_FRAME
 from coordinates_frames import PRECESSED_FRAME, frame_has_equinox, is_fk4, is_geocentric
 from coordinates_frames import is_heliocentric
 from erfa import Astrom, PV, Vec3, atioq, atoiq, c2i06a, c2s, ir, p2s, pn, rxp, s2c, s2p, sxp
@@ -50,6 +51,7 @@ LOCATION: Final = 2  # `location`, of CIRS, ITRS and AltAz
 OBSGEO: Final = 4  # `obsgeoloc` and `obsgeovel`, of GCRS and `PrecessedGeocentric`
 AIR: Final = 8  # `pressure`, `temperature`, `relative_humidity` and `obswl`, of AltAz
 EQUINOX: Final = 16  # `equinox`, of FK5, FK4, the ecliptics and `PrecessedGeocentric`
+CENTRE: Final = 32  # `galcen_coord`, `galcen_distance`, `z_sun` and `roll`, of Galactocentric
 AU_TO_PC: Final = 4.84813681109536e-06  # AstroPy's factor from au to pc, `u.au.to(u.pc)`
 PC_TO_AU: Final = 206264.80624709636  # AstroPy's factor from pc to au, `u.pc.to(u.au)`
 
@@ -106,6 +108,8 @@ def frame_attributes(code: int) -> int:
     """The kinds of attribute the frame numbered `code` has, which a transform into it sets."""
     if code == HCRS_FRAME:
         return OBSTIME
+    if code == GALACTOCENTRIC_FRAME:
+        return CENTRE
     if code == PRECESSED_FRAME:
         return EQUINOX | OBSTIME | OBSGEO
     if is_fk4(code) or is_heliocentric(code) or is_geocentric(code):
@@ -125,8 +129,10 @@ def keeps_vector(given: int, code: int) -> bool:
     """Whether a transform into the frame numbered `code` leaves a turned position as the
     vector it is, for a coordinate whose set attributes are `given`. AstroPy's `SkyCoord` takes
     the new frame's data as it is when the coordinate carries no attribute the frame lacks, and
-    otherwise represents it in the frame's own way: angles, but in ITRS, x, y and z."""
-    return code == ITRS_FRAME or given & ~frame_attributes(code) == 0
+    otherwise represents it in the frame's own way: angles, but in ITRS and Galactocentric, x, y
+    and z."""
+    cartesian = code == ITRS_FRAME or code == GALACTOCENTRIC_FRAME
+    return cartesian or given & ~frame_attributes(code) == 0
 
 
 def held_angles(lon: f64, lat: f64, distance: f64, like: Held[f64]) -> Held[f64]:

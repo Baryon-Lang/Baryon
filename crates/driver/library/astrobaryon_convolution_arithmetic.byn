@@ -1,0 +1,129 @@
+"""The sums behind AstroBaryon's kernel arithmetic (roadmap 4.2.9.4): `add_kernel_arrays_1D`
+and `add_kernel_arrays_2D` of `AstroPy` 8.0's `astropy.convolution.utils`, which add two
+kernels with their centres on each other, with NumPy's slicing and broadcasting rules and
+messages where they refuse a pair: a smaller kernel of even size, or one that does not fit
+inside the larger.
+
+Internal to the standard library: `Kernel1D` and `Kernel2D` call these from `+` and `-`.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+def kernel_sum(
+    first: Array[f64, 1], second: Array[f64, 1],
+) -> Raises[Array[f64, 1], ValueError]:
+    """`first + second` with their centres on each other, as `add_kernel_arrays_1D`: the
+    smaller added into the middle of a copy of the larger. Raises `ValueError` with NumPy's
+    message where the middle slice is not the smaller's length, as for an even one."""
+    if len(first) == len(second):
+        return second + first
+    if len(second) > len(first):
+        return _centred_sum(second, first)
+    return _centred_sum(first, second)
+
+
+def _centred_sum(
+    large: Array[f64, 1], small: Array[f64, 1],
+) -> Raises[Array[f64, 1], ValueError]:
+    """`small` added into the middle of a copy of the longer `large`."""
+    start, stop = _slice(len(large), len(small))
+    if stop - start != len(small) and len(small) != 1:
+        raise ValueError(
+            f"operands could not be broadcast together with shapes ({stop - start},) "
+            f"({len(small)},) ({stop - start},) "
+        )
+    total = large.copy()
+    for i in range(start, stop):
+        if len(small) == 1:
+            total[i] += small[0]
+        else:
+            total[i] += small[i - start]
+    return total
+
+
+def kernel_sum(
+    first: Array[f64, 2], second: Array[f64, 2],
+) -> Raises[Array[f64, 2], ValueError]:
+    """Two images of weights added with their centres on each other, as
+    `add_kernel_arrays_2D`, which picks the larger by its number of weights. Raises
+    `ValueError` with NumPy's message where the smaller does not fit the middle of the larger,
+    or, of the same number of weights, the two shapes do not broadcast."""
+    first_size = first.shape[0] * first.shape[1]
+    second_size = second.shape[0] * second.shape[1]
+    if first_size == second_size:
+        return _broadcast_sum(second, first)
+    if second_size > first_size:
+        return _centred_sum(second, first)
+    return _centred_sum(first, second)
+
+
+def _centred_sum(
+    large: Array[f64, 2], small: Array[f64, 2],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`small` added into the middle of a copy of `large`, which has more weights."""
+    top, bottom = _slice(large.shape[0], small.shape[0])
+    left, right = _slice(large.shape[1], small.shape[1])
+    rows = _fitted(bottom - top, small.shape[0])
+    columns = _fitted(right - left, small.shape[1])
+    window = f"({bottom - top},{right - left})"
+    if rows < 0 or columns < 0:
+        raise ValueError(
+            f"operands could not be broadcast together with shapes {window} "
+            f"({small.shape[0]},{small.shape[1]}) {window} "
+        )
+    if rows != bottom - top or columns != right - left:
+        raise ValueError(
+            f"non-broadcastable output operand with shape {window} doesn't match the "
+            f"broadcast shape ({rows},{columns})"
+        )
+    total = large.copy()
+    for i in range(top, bottom):
+        for j in range(left, right):
+            row = min(i - top, small.shape[0] - 1)
+            total[i, j] += small[row, min(j - left, small.shape[1] - 1)]
+    return total
+
+
+def _slice(size: int, inner: int) -> tuple[int, int]:
+    """The bounds NumPy takes for `slice(c - inner // 2, c + inner // 2 + 1)` of an axis of
+    `size`, `c = size // 2`: a negative start counts from the end, and both are clipped to the
+    axis."""
+    center = size // 2
+    start = center - inner // 2
+    stop = center + inner // 2 + 1
+    if start < 0:
+        start = max(start + size, 0)
+    stop = min(stop, size)
+    return start, max(stop, start)
+
+
+def _fitted(window: int, inner: int) -> int:
+    """The length NumPy broadcasts a slice of `window` and an axis of `inner` to, or -1 where
+    they do not broadcast."""
+    if window == inner or inner == 1:
+        return window
+    if window == 1:
+        return inner
+    return -1
+
+
+def _broadcast_sum(
+    first: Array[f64, 2], second: Array[f64, 2],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`first + second` by NumPy's broadcasting, for two images of the same number of weights.
+    Raises `ValueError` with NumPy's message where the shapes do not broadcast."""
+    rows = _fitted(first.shape[0], second.shape[0])
+    columns = _fitted(first.shape[1], second.shape[1])
+    if rows < 0 or columns < 0:
+        raise ValueError(
+            f"operands could not be broadcast together with shapes "
+            f"({first.shape[0]},{first.shape[1]}) ({second.shape[0]},{second.shape[1]}) "
+        )
+    total: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            a = first[min(i, first.shape[0] - 1), min(j, first.shape[1] - 1)]
+            b = second[min(i, second.shape[0] - 1), min(j, second.shape[1] - 1)]
+            total[i, j] = a + b
+    return total

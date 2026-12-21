@@ -1,6 +1,7 @@
 """AstroBaryon's convolution kernels (roadmap 4.2.9.1): `Kernel1D` and `Kernel2D`, and the
 Gaussian, box, top-hat and custom kernels of `AstroPy` 8.0's `astropy.convolution`, with
-`AstroPy`'s default sizes, sampling modes and normalization.
+`AstroPy`'s default sizes, sampling modes and normalization, and kernel arithmetic: `+` and
+`-` of two kernels and `*` by a number (roadmap 4.2.9.4).
 
 `AstroPy`'s kernels are classes of their own, `Gaussian2DKernel` and the rest, built on
 `Kernel1D` and `Kernel2D`; Baryon has no inheritance, so each is a function of the same name
@@ -13,9 +14,19 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import pi, sqrt
 
+from astrobaryon_convolution_arithmetic import kernel_sum
 from astrobaryon_convolution_models import (
     BOX, DISK, GAUSSIAN_1D, GAUSSIAN_2D, Model, odd_size, sample_image, sample_line,
 )
+
+
+class KernelArithmeticError(Exception):
+    """A kernel operation `AstroPy` does not support, as its `KernelArithmeticError`. Baryon
+    refuses those at compile time, a kernel times a kernel or a one-dimensional kernel plus a
+    two-dimensional one; the class is here so that a program written for `AstroPy` can name it
+    in an `except`."""
+
+    message: str
 
 
 class KernelSizeError(Exception):
@@ -62,6 +73,36 @@ class Kernel1D(Struct):
         mode, with `AstroPy`'s message."""
         self.array = normalized(self.array, mode)
 
+    def __add__(self, other: Kernel1D) -> Raises[Kernel1D, ValueError]:
+        """`kernel + other`: the two kernels' weights added with their centres on each other,
+        as `AstroPy`'s `+`, separable when both are and boolean when either is. Raises
+        `ValueError` with NumPy's message where the smaller does not fit the middle of the
+        larger, as a smaller kernel of even size does not."""
+        kernel = Kernel1D(kernel_sum(self.array, other.array))
+        kernel.separable = self.separable and other.separable
+        kernel.is_bool = self.is_bool or other.is_bool
+        return kernel
+
+    def __sub__(self, other: Kernel1D) -> Raises[Kernel1D, ValueError]:
+        """`kernel - other`: `kernel + (-other)`, as `AstroPy`'s `-`."""
+        kernel = Kernel1D(kernel_sum(self.array, other.array * -1.0))
+        kernel.separable = self.separable and other.separable
+        kernel.is_bool = self.is_bool or other.is_bool
+        return kernel
+
+    def __mul__(self, value: f64) -> Kernel1D:
+        """`kernel * value`: a copy with every weight times `value`, its flags kept. Unlike
+        `AstroPy`'s, which scales the original kernel's weights too, the original is left as
+        it was."""
+        kernel = Kernel1D(self.array * value)
+        kernel.separable = self.separable
+        kernel.is_bool = self.is_bool
+        return kernel
+
+    def __rmul__(self, value: f64) -> Kernel1D:
+        """`value * kernel`: the same as `kernel * value`."""
+        return self * value
+
 
 class Kernel2D(Struct):
     """A two-dimensional convolution kernel: its weights, row `i` at `y`, column `j` at `x`,
@@ -103,6 +144,36 @@ class Kernel2D(Struct):
         that is 0. Raises `ValueError` for another mode, with `AstroPy`'s message."""
         self.array = normalized(self.array, mode)
 
+    def __add__(self, other: Kernel2D) -> Raises[Kernel2D, ValueError]:
+        """`kernel + other`: the two kernels' weights added with their centres on each other,
+        as `AstroPy`'s `+`, separable when both are and boolean when either is. Raises
+        `ValueError` with NumPy's message where the smaller does not fit the middle of the
+        larger, as a smaller kernel of even size does not."""
+        kernel = Kernel2D(kernel_sum(self.array, other.array))
+        kernel.separable = self.separable and other.separable
+        kernel.is_bool = self.is_bool or other.is_bool
+        return kernel
+
+    def __sub__(self, other: Kernel2D) -> Raises[Kernel2D, ValueError]:
+        """`kernel - other`: `kernel + (-other)`, as `AstroPy`'s `-`."""
+        kernel = Kernel2D(kernel_sum(self.array, other.array * -1.0))
+        kernel.separable = self.separable and other.separable
+        kernel.is_bool = self.is_bool or other.is_bool
+        return kernel
+
+    def __mul__(self, value: f64) -> Kernel2D:
+        """`kernel * value`: a copy with every weight times `value`, its flags kept. Unlike
+        `AstroPy`'s, which scales the original kernel's weights too, the original is left as
+        it was."""
+        kernel = Kernel2D(self.array * value)
+        kernel.separable = self.separable
+        kernel.is_bool = self.is_bool
+        return kernel
+
+    def __rmul__(self, value: f64) -> Kernel2D:
+        """`value * kernel`: the same as `kernel * value`."""
+        return self * value
+
 
 def normalized(weights: Array[f64, 1], mode: str) -> Raises[Array[f64, 1], ValueError]:
     """`weights` divided by their pairwise sum or their largest, as `Kernel.normalize`; no
@@ -134,7 +205,7 @@ def _scale(total: f64, largest: f64, mode: str) -> Raises[f64, ValueError]:
     raise ValueError("invalid mode, must be 'integral' or 'peak'")
 
 
-def _line(
+def line_kernel(
     model: Model, width: f64, x_size: int | None, mode: str, factor: int, separable: bool,
     is_bool: bool,
 ) -> Raises[Kernel1D, ValueError]:
@@ -151,7 +222,7 @@ def _line(
     return kernel
 
 
-def _image(
+def image_kernel(
     model: Model, width: f64, sizes: tuple[int | None, int | None], mode: str, factor: int,
     flags: tuple[bool, bool],
 ) -> Raises[Kernel2D, ValueError]:
@@ -174,7 +245,7 @@ def _image(
     return kernel
 
 
-def _nonzero(name: str, value: f64) -> Raises[None, ValueError]:
+def nonzero_width(name: str, value: f64) -> Raises[None, ValueError]:
     """Raises `ValueError` when the width `value` named `name` is 0, where `AstroPy` divides by
     it and raises `ZeroDivisionError`; without the check the kernel's weights were all NaN or
     all 0."""
@@ -189,11 +260,11 @@ def Gaussian1DKernel(
     deviations rounded up to odd by default, and normalized to sum to 1, as `AstroPy`'s
     `Gaussian1DKernel`. `mode` is `"center"`, `"linear_interp"` or `"oversample"`, with
     `factor` samples a pixel; `AstroPy`'s `"integrate"` is not provided."""
-    _nonzero("stddev", stddev)
+    nonzero_width("stddev", stddev)
     model = Model(
         kind=GAUSSIAN_1D, amplitude=1.0 / (sqrt(2.0 * pi) * stddev), a=stddev, b=0.0, theta=0.0,
     )
-    return _line(model, 8.0 * stddev, x_size, mode, factor, True, False)
+    return line_kernel(model, 8.0 * stddev, x_size, mode, factor, True, False)
 
 
 def Gaussian2DKernel(
@@ -206,13 +277,15 @@ def Gaussian2DKernel(
     y = x_stddev
     if y_stddev is not None:
         y = y_stddev
-    _nonzero("x_stddev", x_stddev)
-    _nonzero("y_stddev", y)
+    nonzero_width("x_stddev", x_stddev)
+    nonzero_width("y_stddev", y)
     model = Model(
         kind=GAUSSIAN_2D, amplitude=1.0 / (2.0 * pi * x_stddev * y), a=x_stddev, b=y,
         theta=theta,
     )
-    return _image(model, 8.0 * max(x_stddev, y), (x_size, y_size), mode, factor, (True, False))
+    return image_kernel(
+        model, 8.0 * max(x_stddev, y), (x_size, y_size), mode, factor, (True, False),
+    )
 
 
 def Box1DKernel(
@@ -220,9 +293,9 @@ def Box1DKernel(
 ) -> Raises[Kernel1D, ValueError]:
     """A box `width` pixels wide, sampled as the mean of each pixel's two edges, normalized,
     as `AstroPy`'s `Box1DKernel`, which always samples it so."""
-    _nonzero("width", width)
+    nonzero_width("width", width)
     model = Model(kind=BOX, amplitude=1.0 / width, a=width, b=0.0, theta=0.0)
-    return _line(model, width, x_size, "linear_interp", factor, True, True)
+    return line_kernel(model, width, x_size, "linear_interp", factor, True, True)
 
 
 def Box2DKernel(
@@ -230,9 +303,9 @@ def Box2DKernel(
 ) -> Raises[Kernel2D, ValueError]:
     """A square box `width` pixels wide, sampled as the mean of each pixel's corners,
     normalized, as `AstroPy`'s `Box2DKernel`."""
-    _nonzero("width", width)
+    nonzero_width("width", width)
     model = Model(kind=BOX, amplitude=1.0 / (width * width), a=width, b=0.0, theta=0.0)
-    return _image(model, width, (x_size, y_size), "linear_interp", factor, (True, True))
+    return image_kernel(model, width, (x_size, y_size), "linear_interp", factor, (True, True))
 
 
 def Tophat2DKernel(
@@ -241,11 +314,11 @@ def Tophat2DKernel(
 ) -> Raises[Kernel2D, ValueError]:
     """A disk of `radius` pixels, normalized, as `AstroPy`'s `Tophat2DKernel`: by default as
     wide as its diameter rounded up to odd, sampled at each pixel's centre."""
-    _nonzero("radius", radius)
+    nonzero_width("radius", radius)
     model = Model(
         kind=DISK, amplitude=1.0 / (pi * (radius * radius)), a=radius, b=0.0, theta=0.0,
     )
-    return _image(model, 2.0 * radius, (x_size, y_size), mode, factor, (False, True))
+    return image_kernel(model, 2.0 * radius, (x_size, y_size), mode, factor, (False, True))
 
 
 def CustomKernel(array: Array[f64, 1]) -> Raises[Kernel1D, KernelSizeError]:

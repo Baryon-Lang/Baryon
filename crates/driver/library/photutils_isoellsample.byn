@@ -1,0 +1,182 @@
+"""Photutils-Baryon's `EllipseSample` (roadmap 4.7.13), as Photutils 3.1.1's
+`isophote/sample.py`: an image sampled along one ellipse, with the samples' mean and the
+intensity's gradient. Internal to the standard library: `photutils.isophote` re-exports it.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, sin
+
+from photutils_isogeometry import EllipseGeometry, duplicate
+from photutils_isosample import Sampling, extract, fresh, sampling, update
+
+
+class EllipseSample(Struct):
+    """An image sampled along one ellipse, as Photutils' `EllipseSample`: `extract` takes the
+    samples, and `update` also measures their mean and the gradient of the intensity along the
+    semimajor axis.
+
+    ```
+    sample = EllipseSample(image, 20.0, eps=0.3, position_angle=0.5)
+    sample.update()
+    print(sample.mean, sample.gradient)
+    ```
+    """
+
+    image: Array[f64, 2]  # the image sampled
+    mask: Array[bool, 2]  # the pixels to leave out, read only when `masked`
+    state: Sampling  # the geometry, the samples and what they measure
+    masked: bool  # whether `mask` applies
+
+    def __init__(
+        self, image: Array[f64, 2], sma: f64, x0: f64 | None = None, y0: f64 | None = None,
+        astep: f64 = 0.1, eps: f64 = 0.2, position_angle: f64 = 0.0, sclip: f64 = 3.0,
+        n_clip: int = 0, linear_growth: bool = False, integrmode: str = "bilinear",
+        geometry: EllipseGeometry | None = None, mask: Array[bool, 2] | None = None,
+    ) -> Raises[None, ValueError]:
+        """`image` sampled along the ellipse of semimajor axis `sma`: a copy of `geometry` with
+        that axis when given, else the ellipse about (`x0`, `y0`), the image's centre when
+        either is missing or 0 as in Photutils, of ellipticity `eps` and position angle
+        `position_angle` radians. `mask` marks pixels to leave out, as a masked array's mask
+        does in Photutils. `ValueError` for an unknown `integrmode` or a mask of another
+        shape."""
+        _check(image, integrmode, mask)
+        self.image = image.copy()
+        self.mask = Array.zeros((image.shape[0], image.shape[1])) != 0.0
+        self.masked = False
+        if mask is not None:
+            self.mask = mask.copy()
+            self.masked = True
+        if geometry is not None:
+            copied = duplicate(geometry)
+            copied.sma = sma
+            copied.reset_sma_dependent()
+            self.state = sampling(copied, sclip, n_clip, integrmode)
+        else:
+            cx = f64(image.shape[1]) / 2.0
+            cy = f64(image.shape[0]) / 2.0
+            if x0 is not None and y0 is not None:
+                if x0 != 0.0 and y0 != 0.0:
+                    cx = x0
+                    cy = y0
+            self.state = fresh(
+                cx, cy, sma, eps, position_angle, astep, linear_growth, sclip, n_clip,
+                integrmode,
+            )
+
+    def extract(self: InOut[Self]) -> Array[f64, 2]:
+        """The samples, taken once: three rows, the polar angles from the major axis in
+        radians, the radii in pixels and the intensities."""
+        if self.masked:
+            extract(self.state, self.image, self.mask)
+        else:
+            extract(self.state, self.image, None)
+        return self.values
+
+    def update(self: InOut[Self], fixed_parameters: list[bool] | None = None) -> None:
+        """Takes the samples if not yet taken and measures their mean and the gradient;
+        `fixed_parameters` says which of x0, y0, pa and eps a fit holds, none by default."""
+        fixed = [False, False, False, False]
+        if fixed_parameters is not None:
+            fixed = fixed_parameters.copy()
+        if self.masked:
+            update(self.state, self.image, self.mask, fixed)
+        else:
+            update(self.state, self.image, None, fixed)
+
+    def coordinates(self) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """The image x and y of each sample taken."""
+        count = len(self.state.points.angles)
+        xs: Array[f64, 1] = Array.zeros(count)
+        ys: Array[f64, 1] = Array.zeros(count)
+        pa = self.state.geometry.pa
+        for k in range(count):
+            radius = self.state.points.radii[k]
+            angle = self.state.points.angles[k] + pa
+            xs[k] = radius * cos(angle) + self.state.geometry.x0
+            ys[k] = radius * sin(angle) + self.state.geometry.y0
+        return (xs, ys)
+
+    @property
+    def values(self) -> Array[f64, 2]:
+        """The samples taken: angles, radii and intensities, one row each; no columns before
+        `extract`."""
+        count = len(self.state.points.angles)
+        out: Array[f64, 2] = Array.zeros((3, count))
+        for k in range(count):
+            out[0, k] = self.state.points.angles[k]
+            out[1, k] = self.state.points.radii[k]
+            out[2, k] = self.state.points.intensities[k]
+        return out
+
+    @property
+    def geometry(self) -> EllipseGeometry:
+        """A copy of the ellipse, with the sector state sampling left in it."""
+        return duplicate(self.state.geometry)
+
+    @property
+    def mean(self) -> f64:
+        """The samples' mean, after `update`; NaN with no samples."""
+        return self.state.mean
+
+    @property
+    def gradient(self) -> f64 | None:
+        """The intensity's change per pixel of semimajor axis, after `update`."""
+        return self.state.gradient
+
+    @property
+    def gradient_err(self) -> f64 | None:
+        """The gradient's error; None where the gradient was estimated from the last one."""
+        return self.state.gradient_err
+
+    @property
+    def gradient_rel_err(self) -> f64 | None:
+        """The gradient's error over its size; None unless the error is a nonzero number and
+        the gradient is negative."""
+        return self.state.gradient_rel_err
+
+    @property
+    def sector_area(self) -> f64:
+        """The mean area one sample stands for, square pixels."""
+        return self.state.sector_area
+
+    @property
+    def total_points(self) -> int:
+        """How many samples were tried."""
+        return self.state.total_points
+
+    @property
+    def actual_points(self) -> int:
+        """How many samples were kept: on the image, not masked and not clipped."""
+        return self.state.actual_points
+
+    @property
+    def sclip(self) -> f64:
+        """The clipping limit, in standard deviations."""
+        return self.state.sclip
+
+    @property
+    def n_clip(self) -> int:
+        """How many passes of sigma clipping."""
+        return self.state.n_clip
+
+    @property
+    def integrmode(self) -> str:
+        """The integrator's name."""
+        return self.state.integrmode.copy()
+
+
+def _check(
+    image: Array[f64, 2], integrmode: str, mask: Array[bool, 2] | None,
+) -> Raises[None, ValueError]:
+    """`ValueError` for an unknown integrator or a mask whose shape is not the image's."""
+    known = integrmode == "bilinear" or integrmode == "nearest_neighbor"
+    if not known and integrmode != "mean" and integrmode != "median":
+        raise ValueError(
+            f"integrmode must be one of 'bilinear', 'nearest_neighbor', 'mean' or 'median', "
+            + f"got '{integrmode}'"
+        )
+    if mask is not None:
+        if mask.shape[0] != image.shape[0] or mask.shape[1] != image.shape[1]:
+            raise ValueError("mask must have the same shape as the image")

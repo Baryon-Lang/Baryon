@@ -16,7 +16,7 @@ from coordinates_dated_many import HeldMany, held_at
 from coordinates_dated_rows import RowFrames, Rows, one_frame, row_frames
 from coordinates_dated_paths import OBSTIME, Held
 from coordinates_frame_paths import FrameStep
-from coordinates_sky_parts import held_parsecs, turned, unit_name
+from coordinates_sky_parts import held_length, held_parsecs, turned, unit_name
 from math import isnan, nan
 
 
@@ -187,6 +187,15 @@ def many_parsecs(h: HeldMany) -> Array[f64, 1]:
     out = Array.zeros(n)
     for i in prange(n):
         out[i] = held_parsecs(held_at(h, i), h.distance[i])
+    return out
+
+
+def many_lengths(h: HeldMany, index: int) -> Array[f64, 1]:
+    """Component `index` of each held vector in parsecs, as `held_length` gives one's."""
+    n = h.distance.shape[0]
+    out = Array.zeros(n)
+    for i in range(n):
+        out[i] = held_length(held_at(h, i), index).value
     return out
 
 
