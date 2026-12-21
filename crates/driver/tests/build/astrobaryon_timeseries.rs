@@ -210,6 +210,85 @@ fn errors_are_astropys() -> io::Result<()> {
     Ok(())
 }
 
+/// Bin sizes that make no bins `AstroPy` can hold, each case of roadmap 1.9.1231 to 1.9.1233: a
+/// size that is not finite or that rounds to no count raises Python's `ValueError` where
+/// `AstroPy`'s `int` of the count fails, or `IndexError` where it indexes no bins, and a count
+/// past any memory raises where `AstroPy` raises `MemoryError`. A size of 0 with a count of
+/// bins gives `AstroPy`'s three empty-width bins.
+const BIN_SIZES: &str = r#"
+from math import inf, nan
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon.timeseries import aggregate_downsample
+
+
+def tried(t: Time[Array[f64, 1]], size: f64, n_bins: int | None) -> None:
+    values = Array([1.0, 2.0])
+    try:
+        binned = aggregate_downsample(t, values, time_bin_size=size * u.s, n_bins=n_bins)
+        print(binned.values)
+    except ValueError as error:
+        print(error.message)
+    except IndexError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, ValueError]:
+    t = Time(Array([2459000.5, 2459001.5]), format="jd", scale="tdb")
+    tried(t, nan, 3)
+    tried(t, inf, 3)
+    tried(t, 0.0, None)
+    tried(t, nan, None)
+    tried(t, inf, None)
+    tried(t, -1.0, None)
+    tried(t, 1e-10, None)
+    tried(t, 0.0, 3)
+    try:
+        starts = Time(Array([2459000.5, 2459001.0]), format="jd", scale="tdb")
+        sizes = Array([nan, 1000.0]) * u.s
+        aggregate_downsample(t, Array([1.0, 2.0]), time_bin_start=starts, time_bin_size=sizes)
+    except ValueError as error:
+        print(error.message)
+    except IndexError as error:
+        print(error.message)
+"#;
+
+/// The bin sizes of [`BIN_SIZES`] raise where `AstroPy` fails and never stop the program.
+#[test]
+fn bin_sizes_no_bins_hold_raise() -> io::Result<()> {
+    let directory = package(
+        "astrobaryon-timeseries-bin-sizes",
+        &[("main.byn", BIN_SIZES)],
+    )?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let not_finite = |size: &str| {
+        format!(
+            "time_bin_size must be finite, not {size} s: AstroPy makes bins that start at no \
+             time, and a Baryon Time holds no NaN\n"
+        )
+    };
+    let expected = [
+        not_finite("nan"),
+        not_finite("inf"),
+        "cannot convert float infinity to integer\n".to_owned(),
+        "cannot convert float NaN to integer\n".to_owned(),
+        "index 0 is out of bounds for axis 0 with size 0\n".to_owned(),
+        "negative dimensions are not allowed\n".to_owned(),
+        "time_bin_size gives 864000000000000 bins, more than the 4294967296 a program can hold; \
+         AstroPy raises MemoryError\n"
+            .to_owned(),
+        "[nan nan  1.]\n".to_owned(),
+        not_finite("nan"),
+    ]
+    .concat();
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+    Ok(())
+}
+
 /// The time series page's example, read from the page itself, prints what the page shows.
 #[test]
 fn the_reference_s_time_series_example_runs() -> io::Result<()> {
