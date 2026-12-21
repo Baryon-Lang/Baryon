@@ -10,6 +10,13 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Added
+
+- A struct field may have a default, as a Python dataclass field does: `radius: f64 = 3.0`
+  lets the struct be built without it, and each struct built gets a fresh value (decision
+  0097). Error types, `Copy` structs and generic structs take defaults too; a struct that
+  defines `__init__` cannot yet.
+
 ### Changed
 
 - Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3

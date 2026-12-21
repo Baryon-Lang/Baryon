@@ -203,6 +203,15 @@ impl<'db> Lowerer<'db> {
         let mut fields = Vec::new();
         let mut methods = Vec::new();
         let statements: Vec<NodeId> = self.tree.children_with(class, Role::Body).collect();
+        let initializer = statements.iter().any(|&statement| {
+            self.tree.kind(statement) == SyntaxKind::FunctionDefinition
+                && self
+                    .tree
+                    .child(statement, Role::Name)
+                    .is_some_and(|name| self.tree.text(name, self.text) == "__init__")
+        });
+        // The first field with a default, once there is one: every later field needs one too.
+        let mut defaulted: Option<String> = None;
         for statement in statements {
             match self.tree.kind(statement) {
                 SyntaxKind::AnnotatedAssign => {
@@ -221,13 +230,9 @@ impl<'db> Lowerer<'db> {
                         }
                         None => ty,
                     };
-                    if let Some(value) = self.tree.child(statement, Role::Value) {
-                        self.error(
-                            value,
-                            "a struct field has no default value",
-                            "remove this default",
-                            Some("every field is given when a struct is built: `Particle(position, velocity, 1.0)`"),
-                        );
+                    let default = self.field_default(statement, &name, (initializer, &defaulted));
+                    if default && defaulted.is_none() {
+                        defaulted = Some(name.clone());
                     }
                     if copy && let Some(annotation) = self.tree.child(statement, Role::Annotation) {
                         self.copy_field(class, &name, ty, annotation);
@@ -236,7 +241,7 @@ impl<'db> Lowerer<'db> {
                         name,
                         ty,
                         embedded,
-                        default: false,
+                        default,
                     });
                 }
                 SyntaxKind::Assign => {

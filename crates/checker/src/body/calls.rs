@@ -277,7 +277,7 @@ impl<'db> Body<'db> {
                         name: field.name,
                         ty: field.ty,
                         mode: Mode::Owned,
-                        default: false,
+                        default: field.default,
                     })
                     .collect();
                 let constructor = Signature {
