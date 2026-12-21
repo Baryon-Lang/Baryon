@@ -233,6 +233,13 @@ def calculate_bin_edges(
     return edges
 
 
+def _rising(edges: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Raises NumPy's `ValueError` when an edge is below the one before it."""
+    for k in range(len(edges) - 1):
+        if edges[k] > edges[k + 1]:
+            raise ValueError("`bins` must increase monotonically, when an array")
+
+
 def histogram(
     a: Array[f64, 1], bins: int = 10, range: tuple[f64, f64] | None = None
 ) -> Raises[tuple[Array[int, 1], Array[f64, 1]], ValueError]:
@@ -279,11 +286,7 @@ def histogram(
 ) -> Raises[tuple[Array[int, 1], Array[f64, 1]], ValueError]:
     """The counts of `a` in the bins between the edges `bins`, as NumPy's `histogram` with an
     array of edges, which ignores `range`. Raises NumPy's `ValueError` when the edges fall."""
-    k = 0
-    while k + 1 < len(bins):
-        if bins[k] > bins[k + 1]:
-            raise ValueError("`bins` must increase monotonically, when an array")
-        k += 1
+    _rising(bins)
     return (_counts(_sorted(a), bins), bins.copy())
 
 
@@ -292,6 +295,8 @@ def histogram(
 ) -> Raises[tuple[Array[int, 1], Array[f64, 1]], ValueError]:
     """The counts of `a` in the bins the rule `bins` fits, `"blocks"`, `"knuth"`, `"scott"`
     or `"freedman"`, fitted to the elements inside `range` when it is given, and the bins'
-    edges, as AstroPy's `histogram`. Raises AstroPy's `ValueError` for another rule."""
+    edges, as AstroPy's `histogram`. Raises AstroPy's `ValueError` for another rule, and
+    NumPy's when the edges the rule finds fall, as when the elements' range overflows."""
     edges = calculate_bin_edges(a, bins, range)
+    _rising(edges)
     return (_counts(_sorted(a), edges), edges)

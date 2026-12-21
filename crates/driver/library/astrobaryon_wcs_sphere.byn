@@ -81,20 +81,36 @@ def pole(
 
 
 def celestial(rotation: Pole, phi: f64, theta: f64) -> tuple[f64, f64]:
-    """The celestial `(lng, lat)` of the native `(phi, theta)`. The latitude comes from its
-    sine and cosine together, so it keeps its precision near the poles. The longitude follows the
+    """The celestial `(lng, lat)` of the native `(phi, theta)`. Where the native pole is a
+    celestial pole the longitudes differ by a constant, added as it is so that the reference
+    point keeps its own. Elsewhere the sphere is turned, and the latitude comes from its sine
+    and cosine together, so it keeps its precision near the poles. The longitude follows the
     native pole's: when `alpha` is at least 0 it is 0 to 360, else -360 to 0, as wcslib
     gives it."""
-    turn = phi - rotation.phi
-    sin_theta = sind(theta)
-    cos_theta = cosd(theta)
-    sin_delta = sind(rotation.delta)
-    cos_delta = cosd(rotation.delta)
-    cos_turn = cosd(turn)
-    rise = -cos_theta * sind(turn)
-    run = sin_theta * cos_delta - cos_theta * sin_delta * cos_turn
-    lng = rotation.alpha + atan2d(rise, run)
-    lat = atan2d(sin_theta * sin_delta + cos_theta * cos_delta * cos_turn, hypot(rise, run))
+    lng = 0.0
+    lat = 0.0
+    if abs(rotation.delta) == 90.0:
+        north = rotation.delta > 0.0
+        offset = rotation.alpha + 180.0 - rotation.phi if north else rotation.alpha + rotation.phi
+        while offset >= 360.0:
+            offset -= 360.0
+        while offset <= -360.0:
+            offset += 360.0
+        lng = offset + phi if north else offset - phi
+        lat = theta if north else -theta
+    else:
+        turn = phi - rotation.phi
+        sin_theta = sind(theta)
+        cos_theta = cosd(theta)
+        sin_delta = sind(rotation.delta)
+        cos_delta = cosd(rotation.delta)
+        cos_turn = cosd(turn)
+        rise = -cos_theta * sind(turn)
+        run = sin_theta * cos_delta - cos_theta * sin_delta * cos_turn
+        lng = rotation.alpha + atan2d(rise, run)
+        lat = atan2d(
+            sin_theta * sin_delta + cos_theta * cos_delta * cos_turn, hypot(rise, run),
+        )
     if rotation.alpha >= 0.0:
         if lng < 0.0:
             lng += 360.0

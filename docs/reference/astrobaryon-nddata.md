@@ -100,8 +100,10 @@ and `extract_array(array, shape, position, mode="partial", fill_value=nan)` are 
 under `Cutout2D`, with `position` as `(y, x)`, as AstroPy has them.
 
 Errors are AstroPy's `ValueError` messages: no `wcs` for a sky position or an angle, an unknown
-mode, a position that is not finite, `Arrays do not overlap.` and, in `"strict"` mode, `Arrays
-overlap only partially.`; a sky position the distortion cannot place raises `NoConvergence`.
+mode, a position that is not finite, a size that is NaN, infinite or too large (AstroPy raises
+`OverflowError` for the last two), `Arrays do not overlap.` and, in `"strict"` mode, `Arrays
+overlap only partially.`; a sky position the distortion cannot place raises `NoConvergence`. A
+negative side gives a cutout with no pixels, or `ValueError` in `"partial"` mode, as in AstroPy.
 
 ### Cost
 

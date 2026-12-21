@@ -87,6 +87,7 @@ data into bins at each step of its search, each count a binary search of the sor
 | `knuth_bin_width(data, quiet=False)` | Not built: the search prints nothing |
 | `N/M > 1` warning of regular events | No warnings: the blocks are the same |
 | Counts as an integer array `x` | `x` is an `Array[f64, 1]` of whole numbers |
+| Data whose range overflows, `[1e308, -1e308]`, with a rule | `ValueError` when the rule's edges fall, as NumPy raises |
 | A rule's width that needs 2**52 bins or more | `ValueError` with AstroPy's too-small message; NumPy would try to allocate them |
 
 ### Side by side with AstroPy

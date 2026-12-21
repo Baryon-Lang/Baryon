@@ -99,8 +99,10 @@ an `inverse`, the stretch that undoes it.
 | `ContrastBiasStretch(contrast, bias)` | `(x - bias) * contrast + 0.5`, clipped after, not before | `InvertedContrastBiasStretch` |
 
 The parameter `a` must be above zero, and `PowerDistStretch`'s must not be 1; a bad one raises
-AstroPy's `ValueError`. Without `clip`, the square root, a power below 1 and the logarithm make
-NaN of a negative value; `invalid=` puts a number there instead, as AstroPy's does.
+AstroPy's `ValueError`. The `inverse` of a `LinearStretch` of slope 0 panics with `float division by
+zero`, where Python raises `ZeroDivisionError`. Without `clip`, the square root, a power below 1
+and the logarithm make NaN of a negative value; `invalid=` puts a number there instead, as
+AstroPy's does.
 
 Adding stretches chains them: `SqrtStretch() + LogStretch()` is the logarithm, then the square
 root, a `CompositeStretch`, which can also be made from a list, `CompositeStretch([first,

@@ -58,3 +58,23 @@ fn the_blocks_page_s_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("astrobaryon-blocks-page", program, shown)
 }
+
+/// Data whose range overflows, binned by a rule.
+const OVERFLOWING: &str = "\
+from astrobaryon.stats import histogram
+
+
+def main() -> None:
+    try:
+        print(histogram(Array([1e308, -1e308, 1e308, 1.0]), \"knuth\"))
+    except ValueError as error:
+        print(error.message)
+";
+
+/// A rule whose edges do not rise raises `NumPy`'s error, as `AstroPy`'s `histogram` does,
+/// where the counts of those edges came back (roadmap 1.9.2006).
+#[test]
+fn a_rule_with_falling_edges_raises() -> io::Result<()> {
+    let printed = "`bins` must increase monotonically, when an array\n";
+    prints("astrobaryon-blocks-overflow", OVERFLOWING, printed)
+}

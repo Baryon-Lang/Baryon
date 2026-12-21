@@ -139,3 +139,27 @@ fn the_reference_s_wcs_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("astrobaryon-wcs-page", program, shown)
 }
+
+/// Systems whose native pole is a celestial pole, about right ascension 0.
+const ZERO_LONGITUDE: &str = "\
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, ValueError]:
+    for projection in [\"CAR\", \"CEA\", \"MER\", \"AIT\"]:
+        w = WCS(naxis=2)
+        w.wcs.ctype = [f\"RA---{projection}\", f\"DEC--{projection}\"]
+        w.wcs.crpix = Array([5.0, 5.0])
+        w.wcs.crval = Array([0.0, 0.0])
+        w.wcs.cdelt = Array([-0.5, 0.5])
+        ra, dec = w.pixel_to_world_values(Array([4.0, 3.0, 5.0]), Array([4.0, 4.0, 4.0]))
+        print(f\"{ra[0]} {ra[1]:.6f} {ra[2]:.6f} {dec[0]}\")
+";
+
+/// The reference pixel of an all-sky map about right ascension 0 is at 0, as wcslib gives it,
+/// where it was at 360 (roadmap 1.9.2001, issue #1858).
+#[test]
+fn a_reference_at_zero_longitude_stays_at_zero() -> io::Result<()> {
+    let line = "0.0 0.500000 359.500000 0.0\n";
+    prints("astrobaryon-wcs-zero", ZERO_LONGITUDE, &line.repeat(4))
+}

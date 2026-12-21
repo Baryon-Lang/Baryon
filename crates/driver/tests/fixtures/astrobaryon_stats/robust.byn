@@ -1,5 +1,5 @@
 """`median_absolute_deviation`, `mad_std` and the biweight statistics against the 80 cases
-AstroPy 8.0.2 recorded in `robust.txt` (see `record.py`): every value must have AstroPy's bits,
+AstroPy 8.0.3 recorded in `robust.txt` (see `record.py`): every value must have AstroPy's bits,
 NaN matching NaN. Prints `done`, or each value that differs."""
 
 from astrobaryon.stats import (

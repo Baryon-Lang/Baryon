@@ -183,3 +183,23 @@ def main() -> Raises[None, ValueError]:
         "31.5 31.5 31.5 31.5 31.5\n31.5 31.5 31.5 31.5 31.5\n29.5 30.5 32.5 33.5 33.5\n",
     )
 }
+
+/// A biweight location with its own centre, in a ring on the image and in one off it.
+const EMPTY_RING: &str = "\
+from photutils.background import BiweightLocationBackground, LocalBackground
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((20, 20)) + 7.0
+    estimator = BiweightLocationBackground(c=9.0, M=11.0, sigma_clip=None)
+    ring = LocalBackground(1.0, 2.0, estimator)
+    print(ring(image, Array([5.0, -50.0]), Array([5.0, -50.0])))
+";
+
+/// A ring with no pixels has a background of NaN whatever the estimator, as Photutils' has with
+/// `AstroPy` 8.0.3; a biweight location given its centre `M` gave `M`, as `AstroPy` 8.0.2 did
+/// (roadmap 1.9.2000, issue #1857).
+#[test]
+fn a_ring_with_no_pixels_has_no_background() -> io::Result<()> {
+    prints("photutils-empty-ring", EMPTY_RING, "[11. nan]\n")
+}

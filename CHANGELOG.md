@@ -488,6 +488,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a method of a generic struct that builds the same struct at other type arguments,
   `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
   `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).
+- Fixed: `Cutout2D` raises `ValueError` for a size that is NaN, infinite or too large and gives a
+  negative side no pixels; an all-sky `WCS` keeps the right ascension of a reference pixel at 0,
+  where it gave 360; `LocalBackground` with a biweight location about its own centre `M` is NaN
+  for a ring with no pixels, and `biweight_location` with `M` for data with a NaN, as AstroPy
+  8.0.3; `histogram` raises when a rule's edges fall; and the `inverse` of a `LinearStretch` of
+  slope 0 stops the program, where it gave NaN (roadmap 1.9.2000 to 1.9.2002, 1.9.2004 and
+  1.9.2006; #PRX; found by Claude).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
