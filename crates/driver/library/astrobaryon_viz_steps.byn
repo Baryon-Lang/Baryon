@@ -1,0 +1,110 @@
+"""AstroBaryon's shared pieces of image stretching (roadmap 4.2.10.1): clipping into 0 to 1 as
+NumPy's `clip` does, flattening an image to one row and back, an interval's finite values,
+limits and scaling, and `Positive`, a number already checked to be above zero, which lets an
+`inverse` property build a stretch whose constructor would otherwise check it again. Internal
+to `astrobaryon.visualization`.
+"""
+
+from math import isfinite, isnan
+
+
+class Positive(Struct):
+    """A number already known to be above zero, for a stretch built from another's parameter."""
+
+    value: f64  # the number, above zero
+
+
+def clipped(x: f64) -> f64:
+    """`x` clipped into 0 to 1, as `np.clip(x, 0.0, 1.0)`: NaN stays NaN."""
+    if x < 0.0:
+        return 0.0
+    if x > 1.0:
+        return 1.0
+    return x
+
+
+def prepared(values: Array[f64, 1], clip: bool) -> Array[f64, 1]:
+    """A copy of `values`, clipped into 0 to 1 when `clip`, as AstroPy's `_prepare`."""
+    out = values.copy()
+    if clip:
+        for k in range(len(out)):
+            out[k] = clipped(out[k])
+    return out
+
+
+def flat(values: Array[f64, 2]) -> Array[f64, 1]:
+    """The elements of `values` in C order, row after row."""
+    columns = values.shape[1]
+    out: Array[f64, 1] = Array.zeros(values.shape[0] * columns)
+    for i in range(values.shape[0]):
+        for j in range(columns):
+            out[i * columns + j] = values[i, j]
+    return out
+
+
+def shaped(values: Array[f64, 1], like: Array[f64, 2]) -> Array[f64, 2]:
+    """`values`, in C order, laid out in the shape of `like`."""
+    columns = like.shape[1]
+    out: Array[f64, 2] = Array.zeros((like.shape[0], columns))
+    for i in range(like.shape[0]):
+        for j in range(columns):
+            out[i, j] = values[i * columns + j]
+    return out
+
+
+def finite_values(values: Array[f64, 1]) -> Array[f64, 1]:
+    """The finite elements of `values`, in order, as AstroPy's `_process_values`."""
+    count = 0
+    for k in range(len(values)):
+        if isfinite(values[k]):
+            count += 1
+    out: Array[f64, 1] = Array.zeros(count)
+    count = 0
+    for k in range(len(values)):
+        if isfinite(values[k]):
+            out[count] = values[k]
+            count += 1
+    return out
+
+
+def limits_scaled(values: Array[f64, 1], vmin: f64, vmax: f64, clip: bool) -> Array[f64, 1]:
+    """`values` less `vmin`, over `vmax - vmin` unless that is zero, clipped into 0 to 1 with
+    `clip`: an interval's scaling, as AstroPy's `BaseInterval.__call__`."""
+    out = values.copy()
+    width = vmax - vmin
+    for k in range(len(out)):
+        y = out[k] - vmin
+        if width != 0.0:
+            y = y / width
+        if clip:
+            y = clipped(y)
+        out[k] = y
+    return out
+
+
+def smallest(values: Array[f64, 1]) -> Raises[f64, ValueError]:
+    """The smallest of `values`, as `np.min`: NaN if any is NaN. Raises NumPy's `ValueError`
+    when there are none."""
+    if len(values) == 0:
+        raise ValueError("zero-size array to reduction operation minimum which has no identity")
+    out = values[0]
+    for k in range(1, len(values)):
+        if isnan(values[k]):
+            return values[k]
+        if values[k] < out:
+            out = values[k]
+    return out
+
+
+def largest(values: Array[f64, 1]) -> Raises[f64, ValueError]:
+    """The largest of `values`, as `np.max`. Raises NumPy's `ValueError` when there are
+    none."""
+    if len(values) == 0:
+        raise ValueError("zero-size array to reduction operation maximum which has no identity")
+    out = values[0]
+    for k in range(1, len(values)):
+        if isnan(values[k]):
+            return values[k]
+        if values[k] > out:
+            out = values[k]
+    return out

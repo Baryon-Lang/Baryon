@@ -117,6 +117,7 @@ Two differ from SciPy, because SciPy's answer is not the function's value:
 | `ndtri(p)` | The `x` with Φ(x) = p | `scipy.special.ndtri` |
 | `log_ndtr(x)` | log Φ(x), finite far into the lower tail | `scipy.special.log_ndtr` |
 | `dawsn(x)` | Dawson's integral, exp(−x²) ∫₀ˣ exp(t²) dt | `scipy.special.dawsn` |
+| `wofz(z)` | The Faddeeva function, w(z) = exp(−z²) erfc(−iz), of a `complex128` z, behind the Voigt profile | `scipy.special.wofz` |
 
 ```python
 from special import erfc, ndtr, ndtri
@@ -154,6 +155,12 @@ How each is computed:
 - **`dawsn`** below 8 is the continued fraction x / (1 + 2x² / (3 − 4x² / (5 + ⋯))), from a
   depth of 24 levels plus 12 for each unit of |x|, and from 8 out its asymptotic series
   (1/(2x)) Σ (2k − 1)!! / (2x²)ᵏ.
+- **`wofz`** in the upper half plane uses one of three methods, each where it is accurate: from
+  |z| = 8 out, Laplace's continued fraction, 80 levels deep; below Im z = 0.8, the Taylor
+  series in iy about the real point x, from w(x) = exp(−x²) + (2i/√π) `dawsn(x)`, 60 terms,
+  which keeps Re w's relative accuracy in the wings; elsewhere Weideman's rational
+  approximation of 32 terms. Below the real axis it is 2 exp(−z²) − w(−z). It is Baryon's own,
+  not a port of SciPy's Faddeeva package, so the two differ in their last bits.
 
 At the ends of their ranges they give what SciPy gives: `erf(±inf)` is ±1, `erfc(inf)` 0,
 `erfcx(-inf)` ∞, `erfinv(±1.0)` ±∞, `erfcinv(0.0)` ∞ and `erfcinv(2.0)` −∞, `ndtri(0.0)` −∞

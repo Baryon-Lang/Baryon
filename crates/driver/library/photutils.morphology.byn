@@ -1,0 +1,14 @@
+"""Photutils-Baryon's `photutils.morphology` (roadmap 4.7.14): Photutils 3.1.1's morphology of
+one source. `gini` measures how unevenly the light is spread, and `data_properties` measures a
+whole image as one source of a `SourceCatalog`.
+
+```
+from photutils.morphology import data_properties, gini
+
+properties = data_properties(image)
+print(gini(image), properties.x_centroid[0], properties.semimajor_axis[0])
+```
+"""
+
+from photutils_morph import data_properties as data_properties
+from photutils_morph import gini as gini

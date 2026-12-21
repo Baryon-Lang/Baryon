@@ -1,0 +1,76 @@
+"""Photutils-Baryon's `calc_total_error` and `circular_footprint` (roadmap 4.7.14), from
+Photutils 3.1.1's `utils/errors.py` and `utils/footprints.py`. Internal to `photutils.utils`,
+which re-exports them.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import sqrt
+
+
+def calc_total_error(
+    data: Array[f64, 2], bkg_error: Array[f64, 2], effective_gain: f64,
+) -> Raises[Array[f64, 2], ValueError]:
+    """Each pixel's total 1-sigma error, as Photutils' `calc_total_error`: the background
+    error and the source's Poisson error added in quadrature, `sqrt(max(data / gain, 0) +
+    bkg_error**2)`, where `effective_gain` turns `data` into counts. A gain of 0 leaves the
+    background error alone. Raises `ValueError` with Photutils' messages for a background error
+    of another shape or a negative gain. Cost: one pass over the image."""
+    if bkg_error.shape[0] != data.shape[0] or bkg_error.shape[1] != data.shape[1]:
+        raise ValueError("bkg_error must have the same shape as the input data.")
+    if effective_gain < 0.0:
+        raise ValueError("effective_gain must be nonnegative everywhere")
+    gains: Array[f64, 2] = Array.zeros((data.shape[0], data.shape[1])) + effective_gain
+    return _total(data, bkg_error, gains)
+
+
+def calc_total_error(
+    data: Array[f64, 2], bkg_error: Array[f64, 2], effective_gain: Array[f64, 2],
+) -> Raises[Array[f64, 2], ValueError]:
+    """Each pixel's total 1-sigma error with each pixel's own `effective_gain`, which must
+    have `data`'s shape; a pixel whose gain is 0 keeps its background error alone. Raises
+    `ValueError` with Photutils' messages for an array of another shape or a negative gain."""
+    if bkg_error.shape[0] != data.shape[0] or bkg_error.shape[1] != data.shape[1]:
+        raise ValueError("bkg_error must have the same shape as the input data.")
+    if effective_gain.shape[0] != data.shape[0] or effective_gain.shape[1] != data.shape[1]:
+        raise ValueError(
+            "If input effective_gain is 2D, then it must have the same shape as the input data."
+        )
+    if (effective_gain < 0.0).any():
+        raise ValueError("effective_gain must be nonnegative everywhere")
+    return _total(data, bkg_error, effective_gain)
+
+
+def _total(
+    data: Array[f64, 2], bkg_error: Array[f64, 2], gains: Array[f64, 2],
+) -> Array[f64, 2]:
+    """`sqrt(max(data / gains, 0) + bkg_error**2)`, the source term 0 where the gain is 0 and
+    NaN where the data is, as NumPy's `maximum` keeps it."""
+    total: Array[f64, 2] = Array.zeros((data.shape[0], data.shape[1]))
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            source = 0.0
+            if gains[i, j] != 0.0:
+                source = data[i, j] / gains[i, j]
+            if source < 0.0:
+                source = 0.0
+            total[i, j] = sqrt(source + bkg_error[i, j] * bkg_error[i, j])
+    return total
+
+
+def circular_footprint(radius: int) -> Raises[Array[int, 2], ValueError]:
+    """A square image of side `2 * radius + 1` with 1 on the pixels within `radius` of its
+    centre and 0 elsewhere, as Photutils' `circular_footprint`: a footprint for `find_peaks` or
+    `detect_sources`. Raises `ValueError` with Photutils' message for a radius below 1."""
+    if radius <= 0:
+        raise ValueError("radius must be a positive, finite integer greater than 0")
+    side = 2 * radius + 1
+    found: Array[int, 2] = Array.zeros((side, side), int)
+    for i in range(side):
+        for j in range(side):
+            y = i - radius
+            x = j - radius
+            if x * x + y * y <= radius * radius:
+                found[i, j] = 1
+    return found

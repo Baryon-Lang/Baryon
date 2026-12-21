@@ -1,0 +1,85 @@
+"""`Segment` of `photutils.segmentation` (roadmap 4.7.16): Photutils 3.1.1's single labelled
+region of a segmentation image, with its bounding box, area, outline and cutouts, from
+`segmentation/core.py`. `SegmentationImage.segments`, `get_segment` and `get_segments` make
+them.
+
+A segment keeps a copy of the labels inside its bounding box only, not the whole image, as
+Photutils' does. Photutils' masked arrays, `data_masked` and `make_cutout(data,
+masked_array=True)`, are given in Baryon as the cutout and `mask`, True outside the segment.
+
+Internal to the standard library: `photutils.segmentation` re-exports the public names.
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from ndimage_measure import ObjectSlice
+from photutils_masks import BoundingBox
+from photutils_outline import Outline, outline
+
+
+class Segment(Struct):
+    """One labelled region of a segmentation image, as Photutils' `Segment`.
+
+    ```
+    segment = segm.get_segment(2)
+    print(segment.label, segment.area, segment.bbox.ixmin)
+    print(segment.make_cutout(data))
+    ```
+    """
+
+    _cutout: Array[int, 2]  # the image's labels inside the bounding box
+    polygon: Outline  # the segment's outline, as Photutils' Shapely polygon
+    label: int  # the segment's label
+    area: int  # how many pixels hold the label
+    _rows: int  # the whole image's rows
+    _columns: int  # the whole image's columns
+    slices: ObjectSlice  # where the segment lies in the image
+    bbox: BoundingBox  # the same box, as a bounding box
+
+    @property
+    def data(self) -> Array[int, 2]:
+        """The labels inside the bounding box, with every other label's pixels set to 0."""
+        found = self._cutout.copy()
+        for i in range(found.shape[0]):
+            for j in range(found.shape[1]):
+                if found[i, j] != self.label:
+                    found[i, j] = 0
+        return found
+
+    @property
+    def mask(self) -> Array[bool, 2]:
+        """True on each pixel of the bounding box outside the segment: the mask of Photutils'
+        `data_masked`."""
+        return self._cutout != self.label
+
+    def make_cutout(self, data: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+        """A copy of `data` inside the segment's bounding box, every pixel kept; use `mask` to
+        tell the segment's own. Raises Photutils' `ValueError` for data of another shape than
+        the segmentation image."""
+        if data.shape[0] != self._rows or data.shape[1] != self._columns:
+            raise ValueError("data must have the same shape as the segmentation array")
+        rows = self.slices.row_stop - self.slices.row_start
+        columns = self.slices.column_stop - self.slices.column_start
+        found: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                found[i, j] = data[self.slices.row_start + i, self.slices.column_start + j]
+        return found
+
+
+def make_segment(data: Array[int, 2], label: int, box: ObjectSlice) -> Raises[Segment, ValueError]:
+    """The segment of `label` in the label image `data`, lying within `box`."""
+    rows = box.row_stop - box.row_start
+    columns = box.column_stop - box.column_start
+    cutout: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    area = 0
+    for i in range(rows):
+        for j in range(columns):
+            cutout[i, j] = data[box.row_start + i, box.column_start + j]
+            if cutout[i, j] == label:
+                area += 1
+    return Segment(
+        _cutout=cutout, polygon=outline(data, label, box), label=label, area=area,
+        _rows=data.shape[0], _columns=data.shape[1], slices=box,
+        bbox=BoundingBox(box.column_start, box.column_stop, box.row_start, box.row_stop),
+    )
