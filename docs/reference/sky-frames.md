@@ -86,22 +86,23 @@ def main() -> Raises[None, ValueError]:
     when = Time("2025-03-01 03:00:00")
     sirius = SkyCoord(ra=101.287155 * u.deg, dec=-16.716116 * u.deg, distance=2.64 * u.pc)
     centred = sirius.transform_to(HCRS(obstime=when))
-    print(centred.ra.degree, centred.dec.degree, centred.distance)
-    print(sirius.heliocentricmeanecliptic.lon.degree)
+    print(f"{centred.ra.degree:.10f} {centred.dec.degree:.10f} {centred.distance.value:.10f} pc")
+    print(f"{sirius.heliocentricmeanecliptic.lon.degree:.10f}")
     seen = sirius.transform_to(GeocentricTrueEcliptic(equinox="J2025", obstime=when))
-    print(seen.lon.degree, seen.lat.degree)
-    print(sirius.precessedgeocentric.ra.degree)
-    print(seen.icrs.ra.degree, seen.icrs.distance)
+    print(f"{seen.lon.degree:.10f} {seen.lat.degree:.10f}")
+    print(f"{sirius.precessedgeocentric.ra.degree:.10f}")
+    print(f"{seen.icrs.ra.degree:.10f} {seen.icrs.distance.value:.10f} pc")
 ```
 
-It prints AstroPy 8.0.3's values, to the last bit:
+It prints AstroPy 8.0.3's values, here to ten decimal places; the tests below check every
+bit:
 
 ```text
-101.28715432658475 -16.71611570164719 2.640000014209914 pc
-104.08166768537193
-104.43416714673616 -39.605216086386925
-101.29318479935503
-101.2871550000124 2.6399999999999997 pc
+101.2871543266 -16.7161157016 2.6400000142 pc
+104.0816676854
+104.4341671467 -39.6052160864
+101.2931847994
+101.2871550000 2.6400000000 pc
 ```
 
 The heliocentric frames move the origin, so only a position with a distance can reach or leave
