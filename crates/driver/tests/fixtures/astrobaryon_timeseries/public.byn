@@ -1,0 +1,185 @@
+"""`astrobaryon.timeseries` against the cases AstroPy 8.0.3 recorded in `public.txt` (see
+`record_public.py`): `fold` into seconds and into phases, `aggregate_downsample` by a bin size
+and by starts, and AstroPy's `IndexError` where it indexes past the kept rows. Every value must
+equal AstroPy's to within the bound on the first line of `tolerance.txt`, relative to the
+value's size (to the period for a fold): 0, the last bit, where the maths library is glibc's.
+Prints `done`, or each value that differs."""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon.timeseries import Downsampled, aggregate_downsample, fold
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line holds; none for `-`."""
+    if text == "-":
+        return Array.zeros(0)
+    fields = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _times(parts: Array[f64, 1], first: int, count: int) -> Raises[Time[Array[f64, 1]], ValueError]:
+    """`count` TDB times from the `jd1 jd2` pairs of `parts` starting at pair `first`."""
+    jd1 = Array.zeros(count)
+    jd2 = Array.zeros(count)
+    for k in range(count):
+        jd1[k] = parts[2 * (first + k)]
+        jd2[k] = parts[2 * (first + k) + 1]
+    return Time(jd1, jd2, format="jd", scale="tdb")
+
+
+def _one(parts: Array[f64, 1], index: int) -> Raises[Time[f64], ValueError]:
+    """The TDB time of pair `index` of `parts`."""
+    return Time(parts[2 * index], parts[2 * index + 1], format="jd", scale="tdb")
+
+
+def _compare(case: int, got: Array[f64, 1], want: Array[f64, 1], bound: f64, scale: f64) -> int:
+    """How many of `got` miss `want`, printing each."""
+    if len(got) != len(want):
+        print(f"case {case}: {len(got)} values, want {len(want)}")
+        return 1
+    wrong = 0
+    for k in range(len(got)):
+        same = got[k] == want[k] or (got[k] != got[k] and want[k] != want[k])
+        if not same and abs(got[k] - want[k]) > bound * max(abs(want[k]), scale):
+            print(f"case {case} value {k}: {got[k]}, want {want[k]}")
+            wrong += 1
+    return wrong
+
+
+def _number(text: str) -> Raises[f64 | None, ValueError]:
+    """The number `text` holds, or `None` for `-`."""
+    return None if text == "-" else float(text)
+
+
+def _fold(case: int, head: list[str], body: str, want: str, bound: f64) -> Raises[int, ValueError]:
+    """How many folded seconds miss AstroPy's."""
+    parts = _floats(body)
+    has_epoch = head[4] == "True"
+    count = len(parts) // 2 - (1 if has_epoch else 0)
+    times = _times(parts, 0, count)
+    epoch: Time[f64] | None = None
+    if has_epoch:
+        epoch = _one(parts, count)
+    period = float(head[1])
+    shift = _number(head[2])
+    wrap = _number(head[3])
+    epoch_phase: Quantity[u.day] | None = None
+    if shift is not None:
+        epoch_phase = shift * u.day
+    wrap_phase: Quantity[u.day] | None = None
+    if wrap is not None:
+        wrap_phase = wrap * u.day
+    got = fold(
+        times, period * u.day, epoch_time=epoch, epoch_phase=epoch_phase, wrap_phase=wrap_phase,
+    )
+    return _compare(case, got.value, _floats(want), bound, period * 86400.0)
+
+
+def _phase(case: int, head: list[str], body: str, want: str, bound: f64) -> Raises[int, ValueError]:
+    """How many phases miss AstroPy's."""
+    parts = _floats(body)
+    times = _times(parts, 0, len(parts) // 2)
+    got = fold(
+        times, float(head[1]) * u.day, epoch_phase=float(head[2]), wrap_phase=float(head[3]),
+        normalize_phase=True,
+    )
+    return _compare(case, got, _floats(want), bound, 1.0)
+
+
+def _answer(case: int, got: Downsampled, want: str, bound: f64) -> Raises[int, ValueError]:
+    """How many of a binning's starts, sizes and values miss AstroPy's."""
+    fields = want.split(";")
+    starts = _floats(fields[0])
+    jd1 = Array.zeros(len(starts) // 2)
+    jd2 = Array.zeros(len(starts) // 2)
+    for k in range(len(jd1)):
+        jd1[k] = starts[2 * k]
+        jd2[k] = starts[2 * k + 1]
+    wrong = _compare(case, got.time_bin_start.jd1, jd1, bound, 0.0)
+    wrong += _compare(case, got.time_bin_start.jd2, jd2, bound, 1.0)
+    wrong += _compare(case, got.time_bin_size.value, _floats(fields[1]), bound, 0.0)
+    return wrong + _compare(case, got.values, _floats(fields[2]), bound, 0.0)
+
+
+def _bins(case: int, head: list[str], body: str, want: str, bound: f64) -> Raises[int, ValueError]:
+    """How many values of a binning by size miss AstroPy's."""
+    halves = body.split(";")
+    parts = _floats(halves[0])
+    has_start = head[3] == "True"
+    count = len(parts) // 2 - (1 if has_start else 0)
+    times = _times(parts, 0, count)
+    start: Time[f64] | None = None
+    if has_start:
+        start = _one(parts, count)
+    n_bins: int | None = None
+    if head[2] != "-":
+        n_bins = int(head[2])
+    try:
+        got = aggregate_downsample(
+            times, _floats(halves[1]), time_bin_size=float(head[1]) * u.s, time_bin_start=start,
+            n_bins=n_bins, aggregate_func=head[4],
+        )
+        return _answer(case, got, want, bound)
+    except IndexError as error:
+        return _error(case, f"error IndexError: {error.message}", want)
+
+
+def _starts(
+    case: int, head: list[str], body: str, want: str, bound: f64,
+) -> Raises[int, ValueError]:
+    """How many values of a binning by starts miss AstroPy's."""
+    halves = body.split(";")
+    parts = _floats(halves[0])
+    count = int(parts[len(parts) - 1])
+    has_end = head[2] == "True"
+    rows = (len(parts) - 1) // 2 - count - (1 if has_end else 0)
+    times = _times(parts, 0, rows)
+    starts = _times(parts, rows, count)
+    end: Time[f64] | None = None
+    if has_end:
+        end = _one(parts, rows + count)
+    try:
+        got = aggregate_downsample(
+            times, _floats(halves[1]), time_bin_start=starts, time_bin_end=end,
+            aggregate_func=head[1],
+        )
+        return _answer(case, got, want, bound)
+    except IndexError as error:
+        return _error(case, f"error IndexError: {error.message}", want)
+
+
+def _error(case: int, got: str, want: str) -> int:
+    """1, printing both, when the error is not AstroPy's; else 0."""
+    if got == want:
+        return 0
+    print(f"case {case}: {got}, want {want}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open("tolerance.txt") as file:
+        bound = float(file.read().split("\n")[0])
+    with open("public.txt") as file:
+        lines = file.read().split("\n")
+    wrong = 0
+    case = 0
+    at = 0
+    while at + 2 < len(lines):
+        head = lines[at].split(" ")
+        kind = head[0].copy()
+        if kind == "fold":
+            wrong += _fold(case, head, lines[at + 1], lines[at + 2], bound)
+        elif kind == "phase":
+            wrong += _phase(case, head, lines[at + 1], lines[at + 2], bound)
+        elif kind == "bins":
+            wrong += _bins(case, head, lines[at + 1], lines[at + 2], bound)
+        else:
+            wrong += _starts(case, head, lines[at + 1], lines[at + 2], bound)
+        at += 3
+        case += 1
+    if wrong == 0:
+        print("done")

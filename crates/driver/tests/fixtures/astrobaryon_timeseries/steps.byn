@@ -1,0 +1,99 @@
+"""The time series steps against the cases AstroPy 8.0.3 recorded in `steps.txt` (see
+`record.py`): the seconds from an epoch to each time and their fold on a period, and the
+Julian dates of a light curve's timed rows. Every value must equal AstroPy's to within the
+bound on the first line of `tolerance.txt`, relative to the value's size (to the period for a
+folded time, and to a day for a date's second part): 0, the last bit, where the maths library
+is glibc's, as AstroPy's was, since a difference between two scales passes through `sin` and
+`cos`. Prints `done`, or each value that differs."""
+
+from math import isnan
+from astrobaryon.time import Time
+from astrobaryon_timeseries_steps import (
+    folded_seconds, light_curve_parts, seconds_after, timed_rows,
+)
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds; none for `-`."""
+    if text == "-":
+        return Array.zeros(0)
+    fields = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _compare(
+    case: int, what: str, got: Array[f64, 1], want: Array[f64, 1], bound: f64, scale: f64,
+) -> int:
+    """How many of `got` miss `want` by more than `bound` of the larger of the value and
+    `scale`, printing each."""
+    if got.shape[0] != want.shape[0]:
+        print(f"case {case} {what}: {got.shape[0]} values, want {want.shape[0]}")
+        return 1
+    wrong = 0
+    for k in range(got.shape[0]):
+        if got[k] != want[k] and abs(got[k] - want[k]) > bound * max(abs(want[k]), scale):
+            print(f"case {case} {what} {k}: {got[k]}, want {want[k]}")
+            wrong += 1
+    return wrong
+
+
+def _fold(case: int, lines: list[str], at: int, bound: f64) -> Raises[int, ValueError]:
+    """How many values of the fold case at line `at` miss AstroPy's."""
+    head = lines[at].split(" ")
+    epoch = Time(float(head[2]), float(head[3]), format="jd", scale=head[1])
+    times = Time(_floats(lines[at + 1]), _floats(lines[at + 2]), format="jd", scale=head[0])
+    numbers = _floats(lines[at + 3])
+    wanted = lines[at + 4].split(";")
+    after = seconds_after(times, epoch)
+    wrong = _compare(case, "seconds", after, _floats(wanted[0]), bound, 0.0)
+    folded = folded_seconds(after, numbers[0], numbers[1], numbers[2])
+    return wrong + _compare(case, "folded", folded, _floats(wanted[1]), bound, numbers[0])
+
+
+def _curve(case: int, lines: list[str], at: int, bound: f64) -> Raises[int, ValueError]:
+    """How many values of the light-curve case at line `at` miss AstroPy's."""
+    head = lines[at].split(" ")
+    column = _floats(lines[at + 1])
+    kept = timed_rows(column)
+    count = 0
+    for i in range(len(column)):
+        if kept[i] != (not isnan(column[i])):
+            print(f"case {case} row {i}: kept {kept[i]}")
+            return 1
+        if kept[i]:
+            count += 1
+    timed = Array.zeros(count)
+    k = 0
+    for i in range(len(column)):
+        if kept[i]:
+            timed[k] = column[i]
+            k += 1
+    whole, fraction = light_curve_parts(timed, float(head[1]), float(head[2]))
+    if count == 0:
+        return _compare(case, "dates", whole, _floats(lines[at + 2]), bound, 0.0)
+    dates = Time(whole, fraction, format="jd", scale="tdb")
+    wrong = _compare(case, "jd1", dates.jd1, _floats(lines[at + 2]), bound, 0.0)
+    return wrong + _compare(case, "jd2", dates.jd2, _floats(lines[at + 3]), bound, 1.0)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open("tolerance.txt") as file:
+        bound = float(file.read().split("\n")[0])
+    with open("steps.txt") as file:
+        lines = file.read().split("\n")
+    wrong = 0
+    case = 0
+    at = 0
+    while at < len(lines) and lines[at] != "":
+        if lines[at].startswith("curve "):
+            wrong += _curve(case, lines, at, bound)
+            at += 4
+        else:
+            wrong += _fold(case, lines, at, bound)
+            at += 5
+        case += 1
+    if wrong == 0:
+        print("done")
