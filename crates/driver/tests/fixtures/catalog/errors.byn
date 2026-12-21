@@ -1,0 +1,51 @@
+"""`SourceCatalog`'s and `decode_segmentation_flags`' errors, each with Photutils' message."""
+
+from photutils.segmentation import SegmentationImage, SourceCatalog, decode_segmentation_flags
+
+
+def _labels() -> Raises[SegmentationImage, ValueError]:
+    """One 2 x 2 source in a 4 x 4 image."""
+    labels: Array[int, 2] = Array.zeros((4, 4), int)
+    for y in range(1, 3):
+        for x in range(1, 3):
+            labels[y, x] = 1
+    return SegmentationImage(labels)
+
+
+def _tried(case: int) -> Raises[None, ValueError]:
+    """Raises case `case`'s error."""
+    data: Array[f64, 2] = Array.zeros((4, 4)) + 1.0
+    if case == 0:
+        SourceCatalog(Array.zeros((3, 4)), _labels())
+    elif case == 1:
+        SourceCatalog(data, _labels(), error=Array.zeros((4, 3)))
+    elif case == 2:
+        SourceCatalog(data, _labels(), local_bkg_width=-1)
+    elif case == 3:
+        SourceCatalog(data, _labels(), aperture_mask_method="source_only")
+    elif case == 4:
+        SourceCatalog(data, _labels(), kron_params=Array([2.5]))
+    elif case == 5:
+        SourceCatalog(data, SegmentationImage(Array.zeros((4, 4), int)))
+    elif case == 6:
+        SourceCatalog(data, _labels()).circular_photometry(0.0)
+    elif case == 7:
+        SourceCatalog(data, _labels()).flux_radius(1.5)
+    elif case == 8:
+        SourceCatalog(data, _labels()).make_cutouts((3, 3), array=Array.zeros((4, 3)))
+    elif case == 9:
+        SourceCatalog(data, _labels()).make_cutouts((3, 3), mode="strict")
+    elif case == 10:
+        other = SourceCatalog(data, SegmentationImage(Array.zeros((4, 4), int) + 1))
+        SourceCatalog(data, _labels(), detection_catalog=other)
+    else:
+        decode_segmentation_flags(-1)
+
+
+def main() -> Raises[None, ValueError]:
+    for case in range(12):
+        try:
+            _tried(case)
+        except ValueError as error:
+            print(error.message)
+    print(decode_segmentation_flags(16 + 1024))

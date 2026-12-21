@@ -1,0 +1,20 @@
+"""Photutils-Baryon's `photutils.profiles` (roadmap 4.7.14): Photutils 3.1.1's profiles of one
+source. `RadialProfile` is the mean value in circular annuli about a centre; `CurveOfGrowth`,
+`EllipticalCurveOfGrowth` and `EnsquaredCurveOfGrowth` are the flux inside circles, ellipses
+and squares of growing size, which can be read at a size or turned into the size enclosing a
+flux.
+
+```
+from photutils.profiles import CurveOfGrowth, RadialProfile
+
+rp = RadialProfile(image, (x, y), Array([0.0, 1.0, 2.0, 3.0]))
+cog = CurveOfGrowth(image, (x, y), Array([1.0, 2.0, 3.0]))
+cog.normalize()
+print(rp.profile, cog.calc_radius_at_ee(Array([0.5])))
+```
+"""
+
+from photutils_growth import CurveOfGrowth as CurveOfGrowth
+from photutils_growth import EllipticalCurveOfGrowth as EllipticalCurveOfGrowth
+from photutils_growth import EnsquaredCurveOfGrowth as EnsquaredCurveOfGrowth
+from photutils_radial import RadialProfile as RadialProfile

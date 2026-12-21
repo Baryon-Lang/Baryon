@@ -1,0 +1,56 @@
+"""The errors of `Segment`, the outlines, the patches and the colour table, each Photutils'
+message where Photutils has one, an outline's area and bounds, and a colour table's background
+and its absence for an image with no labels."""
+
+from photutils.segmentation import SegmentationImage
+
+
+def _image() -> Raises[SegmentationImage, ValueError]:
+    """Two labels, one in two pieces."""
+    labels: Array[int, 2] = Array.zeros((3, 4), dtype=int)
+    labels[0, 0] = 1
+    labels[2, 3] = 1
+    labels[1, 1] = 2
+    return SegmentationImage(labels)
+
+
+def main() -> None:
+    try:
+        segm = _image()
+        segment = segm.get_segment(1)
+        print(segment.polygon.n_pieces, segment.polygon.area, segment.polygon.bounds)
+        try:
+            segment.make_cutout(Array.zeros((2, 2)))
+        except ValueError as error:
+            print(error.message)
+        try:
+            segm.get_segment(7)
+        except ValueError as error:
+            print(error.message)
+        try:
+            segm.get_polygons([2, 5, 9])
+        except ValueError as error:
+            print(error.message)
+        try:
+            segment.polygon.exterior(2)
+        except ValueError as error:
+            print(error.message)
+        try:
+            segment.polygon.interiors(-1)
+        except ValueError as error:
+            print(error.message)
+        try:
+            segm.get_patches([1, 3])
+        except ValueError as error:
+            print(error.message)
+        try:
+            segm.make_cmap(background_color="#zz000000")
+        except ValueError as error:
+            print(error.message)
+        table = segm.make_cmap(background_color="#ff000080", seed=1)
+        if table is not None:
+            print(table.shape, table[0, 0], table[0, 1], table[0, 3])
+        empty = SegmentationImage(Array.zeros((2, 2), dtype=int))
+        print(empty.make_cmap() is None, empty.cmap is None)
+    except ValueError as error:
+        print(f"unexpected: {error}")

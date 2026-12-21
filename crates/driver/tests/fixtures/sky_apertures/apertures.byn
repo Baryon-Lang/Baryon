@@ -1,0 +1,157 @@
+"""`photutils.aperture`'s sky apertures against the 40 systems Photutils 3.1.1 recorded in
+`apertures.txt` from the headers of `systems.fits` (see `record.py`): `to_sky` of the six pixel
+apertures and `to_pixel` of the six sky apertures, positions, sizes and angles, each within the
+bounds below. Prints what is out of bounds, then `done`.
+
+The bounds: positions on the sky within 1e-11 degrees and pixels within 1e-8 (those of
+`astrobaryon.wcs`, whose projections are written from the FITS papers rather than taken from
+wcslib); sizes within 1e-8 of themselves and angles within 1e-6 degrees. Photutils finds the
+sizes and angles from finite differences over a pixel or an arcsecond, which divide the systems'
+last-bit differences (seen 4e-14 degrees) by a step of about 1e-4 degrees: seen 6e-10 in the
+sizes and 3e-7 degrees in the angles of near-round shapes."""
+
+import fits
+from math import cos as math_cos, pi
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from photutils.aperture import CircularAnnulus, CircularAperture, EllipticalAnnulus
+from photutils.aperture import EllipticalAperture, RectangularAnnulus, RectangularAperture
+from photutils.aperture import SkyCircularAnnulus, SkyCircularAperture, SkyEllipticalAnnulus
+from photutils.aperture import SkyEllipticalAperture, SkyRectangularAnnulus
+from photutils.aperture import SkyRectangularAperture
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    parts = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        out[k] = float(parts[k])
+    return out
+
+
+def _turn(a: f64, b: f64, full: f64) -> f64:
+    """The difference of two angles in a circle of `full`."""
+    d = abs(a - b) % full
+    return min(d, full - d)
+
+
+class Worst(Struct):
+    """The largest difference of each kind so far."""
+
+    degrees: f64  # positions on the sky, degrees
+    pixels: f64  # positions in pixels
+    sizes: f64  # sizes, relative
+    angles: f64  # angles, degrees
+
+
+def _sky(
+    worst: InOut[Worst], positions: list[SkyCoord], sizes: list[f64], theta: f64,
+    want: Array[f64, 1],
+) -> None:
+    """Folds one `to_sky` result into `worst`; `theta` below 0 means none."""
+    for k in range(3):
+        c = positions[k]
+        lon = 0.0
+        lat = 0.0
+        if c.frame_name == "galactic":
+            lon = c.l.degree
+            lat = c.b.degree
+        else:
+            lon = c.ra.degree
+            lat = c.dec.degree
+        worst.degrees = max(worst.degrees, _turn(lon, want[2 * k], 360.0) * cos_deg(lat))
+        worst.degrees = max(worst.degrees, abs(lat - want[2 * k + 1]))
+    for k in range(len(sizes)):
+        worst.sizes = max(worst.sizes, abs(sizes[k] / want[6 + k] - 1.0))
+    if theta >= 0.0:
+        worst.angles = max(worst.angles, _turn(theta, want[6 + len(sizes)], 360.0))
+
+
+def cos_deg(degrees: f64) -> f64:
+    """The cosine of an angle in degrees."""
+    return math_cos(degrees * pi / 180.0)
+
+
+def _pixel(
+    worst: InOut[Worst], positions: Array[f64, 2], sizes: list[f64], theta: f64,
+    want: Array[f64, 1],
+) -> None:
+    """Folds one `to_pixel` result into `worst`; `theta` below -10 means none."""
+    for k in range(3):
+        worst.pixels = max(worst.pixels, abs(positions[k, 0] - want[2 * k]))
+        worst.pixels = max(worst.pixels, abs(positions[k, 1] - want[2 * k + 1]))
+    for k in range(len(sizes)):
+        worst.sizes = max(worst.sizes, abs(sizes[k] / want[6 + k] - 1.0))
+    if theta > -10.0:
+        difference = _turn(theta, want[6 + len(sizes)], 2.0 * pi) * 180.0 / pi
+        worst.angles = max(worst.angles, difference)
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    lines = open("apertures.txt").read().strip().split("\n")
+    worst = Worst(0.0, 0.0, 0.0, 0.0)
+    for case in range(40):
+        w = WCS(fits.getheader("systems.fits", ext=case))
+        first = 16 * case
+        flat = _floats(lines[first])
+        pixels: Array[f64, 2] = Array.zeros((3, 2))
+        for k in range(3):
+            pixels[k, 0] = flat[2 * k]
+            pixels[k, 1] = flat[2 * k + 1]
+        s = _floats(lines[first + 1])
+        c = CircularAperture(pixels, s[0]).to_sky(w)
+        _sky(worst, c.positions, [c.r.value], -1.0, _floats(lines[first + 2]))
+        ca = CircularAnnulus(pixels, s[1], s[2]).to_sky(w)
+        _sky(worst, ca.positions, [ca.r_in.value, ca.r_out.value], -1.0,
+             _floats(lines[first + 3]))
+        e = EllipticalAperture(pixels, s[4], s[6], s[7]).to_sky(w)
+        _sky(worst, e.positions, [e.a.value, e.b.value], e.theta.value, _floats(lines[first + 4]))
+        ea = EllipticalAnnulus(pixels, s[3], s[4], s[6], s[5], s[7]).to_sky(w)
+        _sky(worst, ea.positions, [ea.a_in.value, ea.a_out.value, ea.b_in.value, ea.b_out.value],
+             ea.theta.value, _floats(lines[first + 5]))
+        r = RectangularAperture(pixels, s[9], s[11], s[7]).to_sky(w)
+        _sky(worst, r.positions, [r.w.value, r.h.value], r.theta.value, _floats(lines[first + 6]))
+        ra = RectangularAnnulus(pixels, s[8], s[9], s[11], s[10], s[7]).to_sky(w)
+        _sky(worst, ra.positions, [ra.w_in.value, ra.w_out.value, ra.h_in.value, ra.h_out.value],
+             ra.theta.value, _floats(lines[first + 7]))
+        words = lines[first + 8].split(" ")
+        frame = words[0].copy()
+        places: list[SkyCoord] = []
+        for k in range(3):
+            lon = float(words[1 + 2 * k])
+            lat = float(words[2 + 2 * k])
+            if frame == "galactic":
+                places.append(SkyCoord(l=lon * u.deg, b=lat * u.deg, frame=frame))
+            else:
+                places.append(SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame=frame))
+        t = _floats(lines[first + 9])
+        arc = u.arcsec
+        angle = t[7] * u.deg
+        pc = SkyCircularAperture(places, t[0] * arc).to_pixel(w)
+        _pixel(worst, pc.positions, [pc.r], -20.0, _floats(lines[first + 10]))
+        pca = SkyCircularAnnulus(places, t[1] * arc, t[2] * arc).to_pixel(w)
+        _pixel(worst, pca.positions, [pca.r_in, pca.r_out], -20.0, _floats(lines[first + 11]))
+        pe = SkyEllipticalAperture(places, t[4] * arc, t[6] * arc, angle).to_pixel(w)
+        _pixel(worst, pe.positions, [pe.a, pe.b], pe.theta, _floats(lines[first + 12]))
+        pea = SkyEllipticalAnnulus(places, t[3] * arc, t[4] * arc, t[6] * arc, t[5] * arc,
+                                   angle).to_pixel(w)
+        _pixel(worst, pea.positions, [pea.a_in, pea.a_out, pea.b_in, pea.b_out], pea.theta,
+               _floats(lines[first + 13]))
+        pr = SkyRectangularAperture(places, t[9] * arc, t[11] * arc, angle).to_pixel(w)
+        _pixel(worst, pr.positions, [pr.w, pr.h], pr.theta, _floats(lines[first + 14]))
+        pra = SkyRectangularAnnulus(places, t[8] * arc, t[9] * arc, t[11] * arc, t[10] * arc,
+                                    angle).to_pixel(w)
+        _pixel(worst, pra.positions, [pra.w_in, pra.w_out, pra.h_in, pra.h_out], pra.theta,
+               _floats(lines[first + 15]))
+    if worst.degrees > 1e-11:
+        print(f"positions on the sky differ by {worst.degrees} degrees")
+    if worst.pixels > 1e-8:
+        print(f"pixel positions differ by {worst.pixels} pixels")
+    if worst.sizes > 1e-8:
+        print(f"sizes differ by {worst.sizes} of themselves")
+    if worst.angles > 1e-6:
+        print(f"angles differ by {worst.angles} degrees")
+    print("done")

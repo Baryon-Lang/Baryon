@@ -1,0 +1,39 @@
+"""The errors of `gini`, `data_properties`, `calc_total_error`, `circular_footprint` and
+`ShepardIDWInterpolator`, each with Photutils' message."""
+
+from photutils.morphology import data_properties, gini
+from photutils.utils import ShepardIDWInterpolator, calc_total_error, circular_footprint
+
+
+def _tried(case: int) -> Raises[None, ValueError]:
+    """Raises case `case`'s error."""
+    data: Array[f64, 2] = Array.zeros((3, 3)) + 1.0
+    points: Array[f64, 2] = Array([[0.0, 0.0], [1.0, 1.0]])
+    if case == 0:
+        gini(data, Array.zeros((2, 3), bool))
+    elif case == 1:
+        data_properties(Array.zeros((0, 3)))
+    elif case == 2:
+        data_properties(data, Array.zeros((3, 3), bool) | True)
+    elif case == 3:
+        calc_total_error(data, Array.zeros((3, 2)), 1.0)
+    elif case == 4:
+        calc_total_error(data, data, -1.0)
+    elif case == 5:
+        calc_total_error(data, data, Array.zeros((2, 2)))
+    elif case == 6:
+        circular_footprint(0)
+    elif case == 7:
+        ShepardIDWInterpolator(points, Array([1.0]))
+    elif case == 8:
+        ShepardIDWInterpolator(points, Array([1.0, 2.0]), Array([1.0, -1.0]))
+    else:
+        ShepardIDWInterpolator(points, Array([1.0, 2.0]))(points, 0)
+
+
+def main() -> Raises[None, ValueError]:
+    for case in range(10):
+        try:
+            _tried(case)
+        except ValueError as error:
+            print(error.message)
