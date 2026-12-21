@@ -3,17 +3,19 @@
 This page carries on from [Astronomy with AstroBaryon](astronomy.md) with the jobs that come
 after the observation. First it finds the stars in an image, centres and measures them and fits
 one, with Photutils-Baryon and AstroBaryon's fitters. Then it writes an observing log's times in
-the formats other tools read and turns a spectral line into other units. As on that page, each
-Baryon program builds and runs in CI exactly as shown, and each sits beside the Python program
-that prints the same lines, run with AstroPy 8.0.3 and Photutils 3.1.1.
+the formats other tools read and turns a spectral line into other units. Last it sees a star
+from the Sun, the Earth and the centre of the Galaxy. As on that page, each Baryon program
+builds and runs in CI exactly as shown, and each sits beside the Python program that prints the
+same lines, run with AstroPy 8.0.3 and Photutils 3.1.1.
 
 The modules are `photutils.segmentation`, `photutils.centroids`, `photutils.aperture`,
-`astrobaryon.modeling` and, again, `astrobaryon.time` and `astrobaryon.units`. Their reference
-pages, [Segmentation](../reference/photutils-segmentation.md),
+`astrobaryon.modeling`, `astrobaryon.coordinates` and, again, `astrobaryon.time` and
+`astrobaryon.units`. Their reference pages, [Segmentation](../reference/photutils-segmentation.md),
 [Centroids](../reference/photutils-centroids.md),
 [Aperture statistics](../reference/photutils-aperture-stats.md),
 [Fitting models](../reference/astrobaryon-fitting.md),
-[Times and intervals](../reference/astrobaryon-time.md) and
+[Times and intervals](../reference/astrobaryon-time.md),
+[More sky frames](../reference/sky-frames.md) and
 [AstroPy's units](../reference/astrobaryon-units.md), list every name and each difference from
 the Python originals.
 
@@ -253,6 +255,79 @@ distance = (4.2 * u.mas).to(u.pc, equivalencies=u.parallax())
 print(f"distance: {distance.value:.10f} pc")
 ```
 
+## 3. See a star from the Sun, the Earth and the Galaxy's centre
+
+A catalogue gives a star's place as seen from the solar system's barycentre, in ICRS. A
+paper may want it as seen from the Sun or the Earth on a given night, on the ecliptic, in an
+old catalogue's FK4, in supergalactic coordinates, or as x, y and z from the centre of the
+Milky Way. `SkyCoord` reaches each of these frames with `transform_to` or a property.
+
+File `sky/main.byn`:
+
+```python
+"""A star's place from the Sun, the Earth and the Galaxy's centre, and in two old catalogues."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import FK4, GeocentricTrueEcliptic, HCRS, SkyCoord
+from astrobaryon.time import Time
+
+
+def main() -> Raises[None, ValueError]:
+    vega = SkyCoord(ra=279.23473479 * u.deg, dec=38.78368896 * u.deg, distance=7.68 * u.pc)
+    when = Time("2025-03-01 03:00:00")
+    centred = vega.transform_to(HCRS(obstime=when))
+    print(f"from the Sun: {centred.ra.degree:.10f} {centred.dec.degree:.10f}")
+    seen = vega.transform_to(GeocentricTrueEcliptic(equinox="J2025", obstime=when))
+    print(f"ecliptic of date: {seen.lon.degree:.10f} {seen.lat.degree:.10f}")
+    old = vega.transform_to(FK4(equinox="B1950"))
+    print(f"FK4, B1950: {old.ra.degree:.10f} {old.dec.degree:.10f}")
+    print(f"supergalactic: {vega.supergalactic.sgl.degree:.10f}")
+    galaxy = vega.galactocentric
+    print(f"from the centre: {galaxy.x.value:.4f} {galaxy.y.value:.4f} {galaxy.z.value:.4f} pc")
+```
+
+```text
+$ baryon run sky
+from the Sun: 279.2347350682 38.7836890998
+ecliptic of date: 285.6565433787 61.7256667827
+FK4, B1950: 278.8147216731 38.7400146261
+supergalactic: 35.3424924083
+from the centre: -8119.1859 6.6967 23.3233 pc
+```
+
+Vega is 7.68 parsecs off, so seen from the Sun it moves by less than a millionth of a degree.
+The Sun, and Vega with it, sits about 8.1 kiloparsecs from the centre of the Galaxy, on the
+negative x side.
+
+- **`transform_to(HCRS(obstime=when))`** moves the origin to the Sun's centre at that time,
+  which only a position with a distance can do; a bare direction stops the program with a
+  message saying to give it a distance.
+- **`GeocentricTrueEcliptic(equinox="J2025", obstime=when)`** is the ecliptic and equinox of
+  date, nutation included, seen from the Earth's centre.
+- **`FK4(equinox="B1950")`** carries the E-terms of aberration that old catalogues include.
+- **`vega.galactocentric`** uses AstroPy 8's default centre, distance and height of the Sun;
+  `Galactocentric(...)` takes others. Its x, y and z are in the unit the distance was given in.
+
+The AstroPy program:
+
+```python
+import astropy.units as u
+from astropy.coordinates import FK4, GeocentricTrueEcliptic, HCRS, SkyCoord
+from astropy.time import Time
+
+vega = SkyCoord(ra=279.23473479 * u.deg, dec=38.78368896 * u.deg, distance=7.68 * u.pc)
+when = Time("2025-03-01 03:00:00")
+centred = vega.transform_to(HCRS(obstime=when))
+print(f"from the Sun: {centred.ra.degree:.10f} {centred.dec.degree:.10f}")
+seen = vega.transform_to(GeocentricTrueEcliptic(equinox="J2025", obstime=when))
+print(f"ecliptic of date: {seen.lon.degree:.10f} {seen.lat.degree:.10f}")
+old = vega.transform_to(FK4(equinox="B1950"))
+print(f"FK4, B1950: {old.ra.degree:.10f} {old.dec.degree:.10f}")
+print(f"supergalactic: {vega.supergalactic.sgl.degree:.10f}")
+galaxy = vega.galactocentric
+print(f"from the centre: {galaxy.x.value:.4f} {galaxy.y.value:.4f} {galaxy.z.value:.4f} pc")
+```
+
 ## Where to go next
 
 - [Photutils' source catalogs](../reference/photutils-catalog.md) measures every source of a
@@ -260,3 +335,5 @@ print(f"distance: {distance.value:.10f} pc")
 - [Building models](../reference/astrobaryon-modeling.md) lists every model the fitters take.
 - [Times and intervals](../reference/astrobaryon-time.md#many-times-at-once) lists what a `Time`
   of many times does and what it does not yet.
+- [More sky frames](../reference/sky-frames.md) lists every frame, its attributes and how a
+  transform chooses its path.

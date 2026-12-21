@@ -17,6 +17,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `LevMarLSQFitter`, then writes many times in the new formats and a spectral line through unit
   equivalencies; every program runs in CI and prints what AstroPy 8.0.3 and Photutils 3.1.1 do
   (roadmap 4.2.12.2).
+- Added: [Measuring with AstroBaryon](docs/guide/astronomy-measurements.md) sees a star from the
+  Sun, the Earth and the centre of the Galaxy, in HCRS, the true ecliptic of date, FK4,
+  supergalactic coordinates and Galactocentric x, y and z (roadmap 4.2.12.2).
 - Added: a tuple may hold a module-level function, `args=(scale, tie)`, called directly through
   an index or a spread `fun(x, *args)`, and a function passed as a value may take a `Callable`
   itself, compiled once per function its call passes, so a function one call receives reaches a
