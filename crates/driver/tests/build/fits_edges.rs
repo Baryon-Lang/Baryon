@@ -116,11 +116,56 @@ fn a_negative_hdu_counts_from_the_end() -> io::Result<()> {
     Ok(())
 }
 
+/// The program of [`an_image_with_an_empty_axis_is_the_one_read`].
+const EMPTY: &str = r#"
+import fits
+
+
+def shown(path: str):
+    try:
+        image: Array[f64, 2] = fits.getdata(path)
+        print(image.shape)
+    except OSError as error:
+        print(error.strerror)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    fits.writeto("rows.fits", Array[f64, 2].zeros((0, 3)))
+    shown("rows.fits")
+    fits.writeto("columns.fits", Array[f64, 2].zeros((3, 0)))
+    shown("columns.fits")
+    shown("empty_then_image.fits")
+    shown("no_axes_then_empty.fits")
+"#;
+
+/// With no `ext`, a primary image with an axis of length 0 is the image read, alone in its file
+/// or before another; a primary HDU with no axes sends the reader to HDU 1; each as in `AstroPy`
+/// (roadmap 1.9.1309, Neon's issue #1849). Before, the first two raised `OSError`.
+#[test]
+fn an_image_with_an_empty_axis_is_the_one_read() -> io::Result<()> {
+    let (executable, directory) = built("fits-empty-axis", "fits_edges", EMPTY)?;
+    let ran = ran(&executable, &directory, false)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "(0, 3)\n(3, 0)\n(0, 3)\n(0, 3)\n"
+    );
+    Ok(())
+}
+
 /// The program of [`a_header_nothing_keeps_is_freed`].
 const DISCARDED: &str = r#"
 import fits
 import h5by
 from netCDF4 import Dataset
+
+
+def attributes(ds: Dataset) -> int:
+    return len(ds.ncattrs())
+
+
+def keys(f: h5by.File) -> int:
+    return len(f.keys())
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -129,21 +174,25 @@ def main() -> Raises[None, OSError | ValueError]:
     nc = Dataset("made.nc", "w", format="NETCDF3_CLASSIC")
     nc.close()
     Dataset("made.nc")
+    Dataset("made.nc", "w", format="NETCDF3_CLASSIC")
+    print(attributes(Dataset("made.nc")))
+    print(attributes(Dataset("made.nc", "w", format="NETCDF3_CLASSIC")))
     with h5by.File("made.h5", "w") as f:
         f.attrs["n"] = 1
     h5by.File("made.h5", "r")
+    print(keys(h5by.File("made.h5", "r")))
 "#;
 
 /// A `fits.Header`, `netCDF4.Dataset` or `h5by.File` that a call gives and nothing binds is freed
-/// with the statement (roadmap 1.9.1290, Neon's issue #1828). Before, a header's list of cards
-/// was lost.
+/// with the statement, passed to a function or not (roadmap 1.9.1290 and 1.9.1308, Neon's issues
+/// #1828 and #1848). Before, a header's list of cards and a file's list of names were lost.
 #[test]
 fn a_header_nothing_keeps_is_freed() -> io::Result<()> {
     let (executable, directory) = built("fits-discarded", "fits_edges", DISCARDED)?;
     let ran = ran(&executable, &directory, true)?;
     assert_eq!(stderr(&ran), "");
     assert!(ran.status.success());
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "6\n");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "6\n0\n0\n0\n");
     Ok(())
 }
 

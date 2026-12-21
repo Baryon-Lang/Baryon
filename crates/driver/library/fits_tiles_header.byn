@@ -197,9 +197,9 @@ def _data_bytes(cards: list[str], path: str) -> Raises[int, OSError]:
 def _hdu(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
     """The cards of the HDU `ext` of the FITS file `path`, where its data starts and its
     bytes. An `ext` below 0 counts from the last HDU, -1, as AstroPy's does, and `OMITTED` is
-    AstroPy's choice: the primary HDU, or HDU 1 when the primary HDU has no data. A file that is
-    not FITS or has no such HDU gives no cards, which the runtime then reports with its own
-    messages."""
+    AstroPy's choice: the primary HDU, or HDU 1 when the primary HDU has no axes, `NAXIS = 0`. A
+    file that is not FITS or has no such HDU gives no cards, which the runtime then reports with
+    its own messages."""
     size = os.path.getsize(path)
     at = 0
     index = 0
@@ -211,7 +211,7 @@ def _hdu(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
             break
         data = _data_bytes(cards, path)
         if index == 0 and wanted == OMITTED:
-            wanted = 1 if data == 0 else 0
+            wanted = 1 if whole(cards, "NAXIS", 0, path) == 0 else 0
         start = at + found[1]
         if index == wanted:
             return (cards, start, data)

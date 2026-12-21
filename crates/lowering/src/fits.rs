@@ -104,7 +104,7 @@ impl<'db> Builder<'db> {
     /// tile-compressed one (roadmap 4.2.5.3), and gives an empty `Array[u8, 1]` for any other
     /// HDU; then the runtime reads the image, taking the decoded pixels when there are any. An
     /// `ext` left out is [`OMITTED_HDU`], `AstroPy`'s choice: the primary HDU, or HDU 1 when the
-    /// primary HDU has no data, where a compressed image always is. Each call goes to the
+    /// primary HDU has no axes, where a compressed image always is. Each call goes to the
     /// `getdata` call's error edge.
     fn fits_getdata(
         &mut self,

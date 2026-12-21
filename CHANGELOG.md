@@ -351,6 +351,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `fits.getdata(path)` of a primary image with an axis of length 0 reads that image, as in
+  AstroPy and 0.4.1, and no longer looks for one in HDU 1 (issue #1849, roadmap 1.9.1309).
+- Fixed: a `netCDF4.Dataset` or an `h5by.File` that nothing keeps no longer leaks its description
+  (issue #1848, roadmap 1.9.1308).
 - Changed: `ext=-1` of `fits.getdata` and `fits.getheader` is the file's last HDU, as in AstroPy.
   `getdata` took any negative `ext` for one left out, and `getheader` refused it (issue #1771,
   roadmap 1.9.1250).

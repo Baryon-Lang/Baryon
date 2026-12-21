@@ -11,7 +11,7 @@
 //! compressed image reads as the same image stored plainly would.
 //!
 //! This module also makes `AstroPy`'s choice of HDU when a program names none: the primary HDU,
-//! or HDU 1 when the primary HDU holds no data, as a compressed image's file always has it.
+//! or HDU 1 when the primary HDU has no axes, as in a compressed image's file.
 
 use super::{
     BUFFER, ErrorKind, Hdu, OsFailure, Pixel, converted, describe, fitting, read_hdu, value,
@@ -24,7 +24,8 @@ use super::{
 pub(crate) const OMITTED: i64 = i64::MIN + 1;
 
 /// The HDU `fits.getdata` reads for the `ext` a program gave: `ext` itself, or `AstroPy`'s
-/// choice when it is [`OMITTED`]: the primary HDU, or HDU 1 when the primary HDU has no data.
+/// choice when it is [`OMITTED`]: the primary HDU, or HDU 1 when the primary HDU has no axes. An
+/// image with an axis of length 0 is still an image, and is the one read (roadmap 1.9.1309).
 ///
 /// # Errors
 ///
@@ -34,7 +35,7 @@ pub(crate) fn chosen(path: &str, ext: i64) -> Result<i64, OsFailure> {
         return Ok(ext);
     }
     let primary = read_hdu(path, 0)?;
-    Ok(i64::from(primary.size == 0))
+    Ok(i64::from(primary.axes.is_empty()))
 }
 
 impl Hdu {
