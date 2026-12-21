@@ -1,0 +1,99 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.1): `pixel_to_skycoord` and
+`skycoord_to_pixel` of AstroPy's `astropy.wcs.utils`, which take the origin and whether to go
+through the distortion. Internal to `astrobaryon.wcs.utils`, which re-exports them.
+
+AstroPy first reorders the system with the longitude axis first (`wcs.sub`), pixel axes
+included, so for a system whose latitude axis comes first these take and give pixels in that
+order, `(y, x)`, unlike `WCS.pixel_to_world` and `WCS.world_to_pixel`; they do the same.
+"""
+
+from coordinates_sky import SkyCoord
+
+from astrobaryon_wcs_prm import setup
+from astrobaryon_wcs_sky import axis_order, celestial_frame, check_mode, framed_degrees
+from astrobaryon_wcs_sky import sky_position
+from astrobaryon_wcs_solve import NoConvergence
+from astrobaryon_wcs_wcs import WCS
+
+
+def pixel_to_skycoord(
+    xp: Array[f64, 1], yp: Array[f64, 1], wcs: WCS, origin: int = 0, mode: str = "all",
+) -> Raises[list[SkyCoord], ValueError]:
+    """The positions of the pixels `(xp, yp)`, counted from `origin`, in the system's frame,
+    one `SkyCoord` each: through the distortion with `mode="all"`, without it with `"wcs"`.
+    Raises `ValueError` for another mode, a system without celestial axes or a frame that is
+    not built."""
+    frame = celestial_frame(wcs.wcs)
+    ready = setup(wcs.wcs)
+    first, second = _world(xp, yp, wcs, origin, mode, ready.lng == 1)
+    positions: list[SkyCoord] = []
+    for k in range(first.shape[0]):
+        lon, lat = axis_order(ready, first[k], second[k])
+        positions.append(sky_position(frame, lon, lat))
+    return positions
+
+
+def pixel_to_skycoord(
+    xp: f64, yp: f64, wcs: WCS, origin: int = 0, mode: str = "all",
+) -> Raises[SkyCoord, ValueError]:
+    """The position of the one pixel `(xp, yp)`, as `pixel_to_skycoord` gives an array's."""
+    frame = celestial_frame(wcs.wcs)
+    ready = setup(wcs.wcs)
+    first, second = _world(Array([xp]), Array([yp]), wcs, origin, mode, ready.lng == 1)
+    lon, lat = axis_order(ready, first[0], second[0])
+    return sky_position(frame, lon, lat)
+
+
+def _world(
+    xp: Array[f64, 1], yp: Array[f64, 1], wcs: WCS, origin: int, mode: str, swapped: bool,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The world coordinates of the pixels, through the distortion when `mode` is `"all"`,
+    the two pixel axes taken the other way round when `swapped`. Raises `ValueError` for
+    another mode."""
+    check_mode(mode)
+    if swapped:
+        if mode == "all":
+            return wcs.all_pix2world(yp, xp, origin)
+        return wcs.wcs_pix2world(yp, xp, origin)
+    if mode == "all":
+        return wcs.all_pix2world(xp, yp, origin)
+    return wcs.wcs_pix2world(xp, yp, origin)
+
+
+def skycoord_to_pixel(
+    coords: list[SkyCoord], wcs: WCS, origin: int = 0, mode: str = "all",
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError | NoConvergence]:
+    """The pixels, counted from `origin`, of `coords` transformed to the system's frame:
+    through the distortion with `mode="all"`, raising `NoConvergence` as `all_world2pix`
+    does, without it with `"wcs"`. Raises `ValueError` for another mode, a system without
+    celestial axes or a frame that is not built."""
+    check_mode(mode)
+    frame = celestial_frame(wcs.wcs)
+    ready = setup(wcs.wcs)
+    first: Array[f64, 1] = Array.zeros(len(coords))
+    second: Array[f64, 1] = Array.zeros(len(coords))
+    for k in range(len(coords)):
+        lon, lat = framed_degrees(frame, coords[k])
+        first[k], second[k] = axis_order(ready, lon, lat)
+    x, y = _pixels(first, second, wcs, origin, mode)
+    if ready.lng == 1:
+        return (y, x)
+    return (x, y)
+
+
+def _pixels(
+    first: Array[f64, 1], second: Array[f64, 1], wcs: WCS, origin: int, mode: str,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError | NoConvergence]:
+    """The pixels of world coordinates in axis order, through the distortion when `mode` is
+    `"all"`."""
+    if mode == "all":
+        return wcs.all_world2pix(first, second, origin)
+    return wcs.wcs_world2pix(first, second, origin)
+
+
+def skycoord_to_pixel(
+    coords: SkyCoord, wcs: WCS, origin: int = 0, mode: str = "all",
+) -> Raises[tuple[f64, f64], ValueError | NoConvergence]:
+    """The pixel of the one position `coords`, as `skycoord_to_pixel` gives a list's."""
+    x, y = skycoord_to_pixel([coords], wcs, origin, mode)
+    return (x[0], y[0])

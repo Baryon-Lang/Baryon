@@ -1,0 +1,55 @@
+"""The errors of `RadialProfile`, `CurveOfGrowth`, `EllipticalCurveOfGrowth` and
+`EnsquaredCurveOfGrowth`, each with Photutils' message."""
+
+from math import nan
+
+from photutils.profiles import (
+    CurveOfGrowth,
+    EllipticalCurveOfGrowth,
+    EnsquaredCurveOfGrowth,
+    RadialProfile,
+)
+
+
+def _tried(case: int) -> Raises[None, ValueError]:
+    """Raises case `case`'s error."""
+    data: Array[f64, 2] = Array.ones((5, 5))
+    edges = Array([0.0, 1.0])
+    sizes = Array([1.0, 2.0])
+    if case == 0:
+        RadialProfile(data, (2.0, 2.0), edges, method="foo")
+    elif case == 1:
+        RadialProfile(data, (2.0, 2.0), edges, method="subpixel", subpixels=0)
+    elif case == 2:
+        RadialProfile(data, (2.0, 2.0), edges, error=Array.ones((4, 5)))
+    elif case == 3:
+        RadialProfile(data, (2.0, 2.0), Array([1.0]))
+    elif case == 4:
+        RadialProfile(data, (2.0, 2.0), Array([-1.0, 1.0]))
+    elif case == 5:
+        RadialProfile(data, (2.0, 2.0), Array([1.0, 1.0]))
+    elif case == 6:
+        RadialProfile(data, (2.0, 2.0), edges, mask=Array.zeros((5, 4), bool))
+    elif case == 7:
+        RadialProfile(data, (nan, 2.0), edges)
+    elif case == 8:
+        CurveOfGrowth(data, (2.0, 2.0), edges)
+    elif case == 9:
+        EnsquaredCurveOfGrowth(data, (2.0, 2.0), edges)
+    elif case == 10:
+        EllipticalCurveOfGrowth(data, (2.0, 2.0), sizes, 1.5)
+    elif case == 11:
+        EnsquaredCurveOfGrowth(data, (2.0, 2.0), Array([2.0, 1.0]))
+    elif case == 12:
+        cog = CurveOfGrowth(data, (2.0, 2.0), sizes)
+        cog.normalize("mean")
+    else:
+        CurveOfGrowth(data, (20.0, 20.0), sizes).calc_radius_at_ee(Array([0.5]))
+
+
+def main() -> Raises[None, ValueError]:
+    for case in range(14):
+        try:
+            _tried(case)
+        except ValueError as error:
+            print(error.message)

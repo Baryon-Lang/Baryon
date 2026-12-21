@@ -1,0 +1,139 @@
+"""`photutils.aperture`'s photometry with sky apertures against the 20 systems Photutils 3.1.1
+measured in `photometry.txt` (see `photometry.py`): `aperture_photometry`, `AperturePhotometry`
+and `ApertureStats` with `wcs=`, their pixel centres, sums, fluxes, areas and centroids, and
+the sky centroids and orientations, each within the bounds below. Prints what is out of
+bounds, then `done`.
+
+The bounds are those of `apertures.byn`: positions on the sky within 1e-11 degrees, pixels
+within 1e-8 and angles within 1e-6 degrees; sums, fluxes and areas within 1e-8 of themselves,
+as the apertures' pixel positions and sizes differ from Photutils' in their last bits. Seen:
+3e-12 degrees, 2e-10 pixels, 3e-10 and 5e-8 degrees."""
+
+import fits
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from photutils.aperture import AperturePhotometry, ApertureStats, CircularAperture
+from photutils.aperture import SkyCircularAnnulus, SkyCircularAperture, SkyEllipticalAperture
+from photutils.aperture import aperture_photometry
+
+
+class Worst(Struct):
+    """The largest difference of each kind so far."""
+
+    degrees: f64  # positions on the sky, degrees
+    pixels: f64  # positions in pixels
+    sums: f64  # sums, fluxes and areas, relative
+    angles: f64  # angles, degrees
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    parts = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        out[k] = float(parts[k])
+    return out
+
+
+def _lon_lat(c: SkyCoord) -> tuple[f64, f64]:
+    """The position's longitude and latitude in its own frame, degrees."""
+    if c.frame_name == "galactic":
+        return (c.l.degree, c.b.degree)
+    return (c.ra.degree, c.dec.degree)
+
+
+def _sky(worst: InOut[Worst], positions: list[SkyCoord] | None, want: Array[f64, 1]) -> None:
+    """Folds positions on the sky into `worst`."""
+    if positions is None:
+        worst.degrees = 1.0
+        return
+    for k in range(3):
+        lon, lat = _lon_lat(positions[k])
+        turn = abs(lon - want[2 * k]) % 360.0
+        worst.degrees = max(worst.degrees, min(turn, 360.0 - turn), abs(lat - want[2 * k + 1]))
+
+
+def _relative(worst: InOut[Worst], got: Array[f64, 1], want: Array[f64, 1], first: int) -> None:
+    """Folds sums from `want[first:]` into `worst`."""
+    for k in range(3):
+        worst.sums = max(worst.sums, abs(got[k] / want[first + k] - 1.0))
+
+
+def _pixels(worst: InOut[Worst], got: Array[f64, 2], want: Array[f64, 1], first: int) -> None:
+    """Folds pixel positions from `want[first:]` into `worst`."""
+    for k in range(3):
+        worst.pixels = max(worst.pixels, abs(got[k, 0] - want[first + 2 * k]))
+        worst.pixels = max(worst.pixels, abs(got[k, 1] - want[first + 2 * k + 1]))
+
+
+def _places(w: WCS, numbers: Array[f64, 1]) -> Raises[list[SkyCoord], ValueError]:
+    """The three sky positions, in the system's frame."""
+    frame = w.pixel_to_world(0.0, 0.0).frame_name
+    places: list[SkyCoord] = []
+    for k in range(3):
+        lon = numbers[2 * k] * u.deg
+        lat = numbers[2 * k + 1] * u.deg
+        if frame == "fk5":
+            places.append(SkyCoord(ra=lon, dec=lat, frame=frame, equinox="J2000"))
+        elif frame == "galactic":
+            places.append(SkyCoord(l=lon, b=lat, frame=frame))
+        else:
+            places.append(SkyCoord(ra=lon, dec=lat, frame=frame))
+    return places
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    lines = open("photometry.txt").read().strip().split("\n")
+    data: Array[f64, 2] = Array.zeros((1000, 1000))
+    for y in range(1000):
+        for x in range(1000):
+            data[y, x] = float((37 * x + 11 * y) % 101)
+    worst = Worst(0.0, 0.0, 0.0, 0.0)
+    for case in range(20):
+        w = WCS(fits.getheader("systems.fits", ext=case))
+        first = 8 * case
+        head = _floats(lines[first])
+        places = _places(w, head)
+        arc = u.arcsec
+        table = aperture_photometry(data, SkyCircularAperture(places, head[6] * arc), wcs=w)
+        want = _floats(lines[first + 1])
+        for k in range(3):
+            worst.pixels = max(worst.pixels, abs(table.x_center[k] - want[2 * k]))
+            worst.pixels = max(worst.pixels, abs(table.y_center[k] - want[2 * k + 1]))
+        _relative(worst, table.aperture_sum, want, 6)
+        _sky(worst, table.sky_center, head)
+        ring = SkyCircularAnnulus(places, head[7] * arc, head[8] * arc)
+        phot = AperturePhotometry(data, ring, wcs=w)
+        want = _floats(lines[first + 2])
+        _relative(worst, phot.flux, want, 0)
+        _relative(worst, phot.area, want, 3)
+        oval = SkyEllipticalAperture(places, head[9] * arc, head[10] * arc, head[11] * u.deg)
+        stats = ApertureStats(data, oval, wcs=w)
+        want = _floats(lines[first + 3])
+        _relative(worst, stats.sum, want, 0)
+        _pixels(worst, stats.centroid, want, 3)
+        _sky(worst, stats.sky_centroid, _floats(lines[first + 4]))
+        _sky(worst, stats.sky_centroid_icrs, _floats(lines[first + 5]))
+        want = _floats(lines[first + 6])
+        orientation = stats.sky_orientation
+        if orientation is not None:
+            for k in range(3):
+                worst.angles = max(worst.angles, abs(orientation[k] - want[k]))
+        pixels: Array[f64, 2] = Array.zeros((3, 2))
+        for k in range(3):
+            px, py = w.world_to_pixel(places[k])
+            pixels[k, 0] = px
+            pixels[k, 1] = py
+        centres = aperture_photometry(data, CircularAperture(pixels, 4.0), wcs=w)
+        _sky(worst, centres.sky_center, _floats(lines[first + 7]))
+    if worst.degrees > 1e-11:
+        print(f"positions on the sky differ by {worst.degrees} degrees")
+    if worst.pixels > 1e-8:
+        print(f"pixel positions differ by {worst.pixels} pixels")
+    if worst.sums > 1e-8:
+        print(f"sums differ by {worst.sums} of themselves")
+    if worst.angles > 1e-6:
+        print(f"orientations differ by {worst.angles} degrees")
+    print("done")

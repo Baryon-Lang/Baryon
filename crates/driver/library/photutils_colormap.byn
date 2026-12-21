@@ -1,0 +1,78 @@
+"""Photutils-Baryon's `make_random_cmap` (roadmap 4.7.14), from Photutils 3.1.1's
+`utils/colormaps.py`. Internal to `photutils.utils`, which re-exports it.
+
+Photutils draws the colours from NumPy's `default_rng(seed)`, a PCG64 generator, which Baryon
+does not have. Here they come from Baryon's `Philox` generator, which draws what NumPy's
+`Generator(Philox(key=seed))` draws, so a seed gives other colours than in Photutils, of the
+same hues, saturations and values; from the same draws, every colour has Photutils' bits.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from photutils_noise import generator
+
+
+def make_random_cmap(
+    n_colors: int = 256, seed: int | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`n_colors` random colours as rows of red, green, blue and alpha from 0 to 1, as the
+    table of Photutils' `make_random_cmap`: hues uniform in [0, 1), saturations in [0.2, 0.7)
+    and values in [0.5, 1), all hues drawn first, then the saturations, then the values,
+    converted from HSV to RGB, alpha 1. Bright, distinct colours for labelling a segmentation
+    image. Raises `ValueError` with Photutils' message for fewer than one colour.
+
+    ```
+    from photutils.utils import make_random_cmap
+
+    colors = make_random_cmap(4, seed=0)
+    print(colors.shape)
+    ```
+    """
+    if n_colors < 1:
+        raise ValueError("n_colors must be at least 1")
+    draws = generator(seed)
+    hues: Array[f64, 1] = Array.zeros(n_colors)
+    saturations: Array[f64, 1] = Array.zeros(n_colors)
+    values: Array[f64, 1] = Array.zeros(n_colors)
+    for k in range(n_colors):
+        hues[k] = 0.0 + (1.0 - 0.0) * draws.uniform()
+    for k in range(n_colors):
+        saturations[k] = 0.2 + (0.7 - 0.2) * draws.uniform()
+    for k in range(n_colors):
+        values[k] = 0.5 + (1.0 - 0.5) * draws.uniform()
+    found: Array[f64, 2] = Array.zeros((n_colors, 4))
+    for k in range(n_colors):
+        red, green, blue = hsv_to_rgb(hues[k], saturations[k], values[k])
+        found[k, 0] = red
+        found[k, 1] = green
+        found[k, 2] = blue
+        found[k, 3] = 1.0
+    return found
+
+
+def hsv_to_rgb(hue: f64, saturation: f64, value: f64) -> tuple[f64, f64, f64]:
+    """The red, green and blue of a colour of `hue`, `saturation` and `value`, each 0 to 1, by
+    the standard hexcone conversion (Smith 1978) in the order of operations of matplotlib's
+    `hsv_to_rgb`, which Photutils calls: the hue's sixth of the colour wheel picks which of
+    `value`, `value (1 - saturation)` and the two values between them each channel takes."""
+    sector = int(hue * 6.0)
+    fraction = hue * 6.0 - float(sector)
+    p = value * (1.0 - saturation)
+    q = value * (1.0 - saturation * fraction)
+    t = value * (1.0 - saturation * (1.0 - fraction))
+    if saturation == 0.0:
+        return (value, value, value)
+    match sector % 6:
+        case 0:
+            return (value, t, p)
+        case 1:
+            return (q, value, p)
+        case 2:
+            return (p, value, t)
+        case 3:
+            return (p, q, value)
+        case 4:
+            return (t, p, value)
+        case _:
+            return (value, p, q)

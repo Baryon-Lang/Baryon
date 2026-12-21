@@ -1,0 +1,81 @@
+"""The drawing helpers of `SegmentationImage` (roadmap 4.7.16): each label's outline as a
+`byplot` patch, as Photutils 3.1.1's `to_patches`, `get_patches` and `plot_patches` make
+matplotlib `PathPatch`es of its Shapely polygons, and the random colour table of
+`make_cmap`, from `segmentation/core.py`.
+
+A patch holds every ring of a label, NaN between rings. A hole's ring runs the other way round
+from its piece's, so a filled patch leaves the hole empty by the nonzero rule, as Photutils'
+`PathPatch` does. The colours of `make_cmap` come from `make_random_cmap`, whose draws are
+Baryon's Philox generator rather than NumPy's PCG64, so a seed gives other colours than
+Photutils'.
+
+Internal to the standard library: `photutils_segmimage` uses it. Photutils is copyright (c)
+2011-2026 Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from colors import to_rgb
+from math import nan
+from patches import Patch, outline_patch
+from photutils_colormap import make_random_cmap
+from photutils_outline import Outline
+
+
+def segment_patch(
+    found: Outline, origin: tuple[f64, f64], scale: f64, edgecolor: str, facecolor: str,
+    linewidth: f64, alpha: f64,
+) -> Patch:
+    """The patch of an outline, each vertex `v` placed at `scale * (v + 0.5) - 0.5 - origin`,
+    as Photutils places it for an image shown `scale` times larger with its corner at
+    `origin`: unfilled with a white edge by default, as Photutils' `edgecolor="white"` and
+    `facecolor="none"`. Panics on a colour that is not a colour, as `to_hex` does."""
+    origin_x, origin_y = origin
+    xs: list[f64] = []
+    ys: list[f64] = []
+    for k in range(len(found.rings)):
+        if k > 0:
+            xs.append(nan)
+            ys.append(nan)
+        for v in range(found.rings[k].shape[0]):
+            xs.append(scale * (found.rings[k][v, 0] + 0.5) - 0.5 - origin_x)
+            ys.append(scale * (found.rings[k][v, 1] + 0.5) - 0.5 - origin_y)
+    fill = facecolor != "none"
+    face = facecolor.copy()
+    if not fill:
+        face = ""
+    return outline_patch(Array(xs), Array(ys), fill, "", edgecolor, face, linewidth, alpha)
+
+
+def segment_cmap(
+    n_colors: int, background_color: str | None, seed: int | None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`n_colors` random colours, as `make_random_cmap` gives them, with the first, which a
+    label image shows its background in, replaced by `background_color` unless it is None:
+    `"#rrggbbaa"`, or any colour `to_hex` takes, opaque. Raises `ValueError` for a
+    `background_color` of 9 characters that is not `#` and eight hexadecimal digits."""
+    table = make_random_cmap(n_colors, seed)
+    if background_color is None:
+        return table
+    red, green, blue, alpha = _rgba(background_color)
+    table[0, 0] = red
+    table[0, 1] = green
+    table[0, 2] = blue
+    table[0, 3] = alpha
+    return table
+
+
+def _rgba(color: str) -> Raises[tuple[f64, f64, f64, f64], ValueError]:
+    """The red, green, blue and alpha of `color`, from 0 to 1, as matplotlib's `to_rgba`."""
+    if len(color) != 9:
+        red, green, blue = to_rgb(color)
+        return (red, green, blue, 1.0)
+    digits = "0123456789abcdef"
+    values: list[f64] = []
+    text = color.lower()
+    for k in [1, 3, 5, 7]:
+        high = digits.find(text[k])
+        low = digits.find(text[k + 1])
+        if not text.startswith("#") or high < 0 or low < 0:
+            raise ValueError(f"Invalid RGBA argument: '{color}'")
+        values.append(float(16 * high + low) / 255.0)
+    return (values[0], values[1], values[2], values[3])

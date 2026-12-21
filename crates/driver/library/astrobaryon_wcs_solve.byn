@@ -1,0 +1,224 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.1): the pixels of world coordinates
+through a distortion, found by AstroPy's fixed-point iteration (`WCS._all_world2pix` of
+`astropy/wcs/wcs.py`), and `NoConvergence`, the error it raises. Internal to `astrobaryon.wcs`,
+which re-exports `NoConvergence`.
+
+The distortion maps pixels to the focal plane, and the linear and projection steps map the focal
+plane to the sky, so a world position's focal-plane point `f` is exact and its pixel `p` solves
+`p + d(p) = f`. The iteration starts at `p = f` and repeats `p -= foc(p) - f`, all points
+together, until the largest squared step is below `tolerance**2`; a point whose step grows is
+held back as AstroPy holds it, step for step, so a point converges or fails as it does in
+AstroPy.
+"""
+
+from math import isfinite, isnan, nan
+
+from astrobaryon_wcs_sip import Sip, distorted
+
+
+class NoConvergence(Exception):
+    """AstroPy's `NoConvergence`: `all_world2pix` did not reach its tolerance for every point.
+    `best_solution_x` and `best_solution_y` hold the pixels found, `accuracy_x` and
+    `accuracy_y` the size of each point's last step, `slow_conv` the points still converging
+    when `maxiter` ran out and `divergent` the points whose steps grew or that left the
+    image's numbers; each list is empty where AstroPy gives None."""
+
+    message: str  # AstroPy's text
+    best_solution_x: Array[f64, 1]  # the first pixel coordinate found for each point
+    best_solution_y: Array[f64, 1]  # the second pixel coordinate found for each point
+    accuracy_x: Array[f64, 1]  # the size of each point's last step along the first axis
+    accuracy_y: Array[f64, 1]  # the size of each point's last step along the second axis
+    niter: int  # the iterations run
+    slow_conv: list[int]  # the points that converge too slowly
+    divergent: list[int]  # the points that diverge
+
+
+class Solution(Struct):
+    """The pixels `solve` found, how far each still is from converging, and AstroPy's verdict
+    on them."""
+
+    x: Array[f64, 1]  # the first pixel coordinate of each point
+    y: Array[f64, 1]  # the second pixel coordinate of each point
+    accuracy_x: Array[f64, 1]  # the size of each point's last step along the first axis
+    accuracy_y: Array[f64, 1]  # the size of each point's last step along the second axis
+    niter: int  # the iterations run
+    slow_conv: list[int]  # the points still converging when the iterations ran out
+    divergent: list[int]  # the points whose steps grew or whose pixels are not finite
+    message: str  # `NoConvergence`'s text, empty when every point converged
+
+
+def failure(found: Solution) -> NoConvergence:
+    """The `NoConvergence` error of a solution whose `message` is not empty."""
+    return NoConvergence(
+        found.message.copy(), found.x.copy(), found.y.copy(), found.accuracy_x.copy(),
+        found.accuracy_y.copy(), found.niter, found.slow_conv.copy(), found.divergent.copy(),
+    )
+
+
+def focal(sip: Sip | None, x: f64, y: f64, shift: f64) -> f64:
+    """The first focal-plane coordinate of the pixel `(x, y)` counted so that `shift` turns it
+    1-based, in the same counting, as AstroPy's `WCS.pix2foc` rounds it."""
+    if sip is None:
+        return x + shift - shift
+    first, second = distorted(sip, x + shift, y + shift)
+    return first - shift
+
+
+def focal_second(sip: Sip | None, x: f64, y: f64, shift: f64) -> f64:
+    """The second focal-plane coordinate of the pixel `(x, y)`, as `focal` gives the first."""
+    if sip is None:
+        return y + shift - shift
+    first, second = distorted(sip, x + shift, y + shift)
+    return second - shift
+
+
+def solve(
+    sip: Sip | None,
+    start_x: Array[f64, 1],
+    start_y: Array[f64, 1],
+    world_finite: list[bool],
+    shift: f64,
+    tolerance: f64,
+    maxiter: int,
+    adaptive: bool,
+    detect_divergence: bool,
+) -> Solution:
+    """The pixels whose focal-plane points are `(start_x, start_y)`, by AstroPy's iteration
+    with its settings; `world_finite[k]` says whether point `k`'s world coordinates were both
+    finite. Cost: up to `maxiter` distortion polynomials per point."""
+    count = start_x.shape[0]
+    x = start_x.copy()
+    y = start_y.copy()
+    step_x: Array[f64, 1] = Array.zeros(count)
+    step_y: Array[f64, 1] = Array.zeros(count)
+    dn: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        step_x[k] = focal(sip, x[k], y[k], shift) - start_x[k]
+        step_y[k] = focal_second(sip, x[k], y[k], shift) - start_y[k]
+        x[k] = x[k] - step_x[k]
+        y[k] = y[k] - step_y[k]
+        dn[k] = step_x[k] * step_x[k] + step_y[k] * step_y[k]
+    previous = dn.copy()
+    tolerance2 = tolerance * tolerance
+    iterations = 1
+    active: list[int] = []
+    chosen = False
+    adapting = adaptive
+    if not adapting:
+        while _largest(dn) >= tolerance2 and iterations < maxiter:
+            for k in range(count):
+                step_x[k] = focal(sip, x[k], y[k], shift) - start_x[k]
+                step_y[k] = focal_second(sip, x[k], y[k], shift) - start_y[k]
+                dn[k] = step_x[k] * step_x[k] + step_y[k] * step_y[k]
+            if detect_divergence and _diverging(dn, previous, tolerance2):
+                for k in range(count):
+                    if dn[k] < previous[k]:
+                        x[k] = x[k] - step_x[k]
+                        y[k] = y[k] - step_y[k]
+                for k in range(count):
+                    if dn[k] >= tolerance2 and dn[k] < previous[k]:
+                        active.append(k)
+                        previous[k] = dn[k]
+                chosen = True
+                iterations += 1
+                adapting = True
+                break
+            if detect_divergence:
+                previous = dn.copy()
+            for k in range(count):
+                x[k] = x[k] - step_x[k]
+                y[k] = y[k] - step_y[k]
+            iterations += 1
+    if adapting:
+        if not chosen:
+            for k in range(count):
+                if isfinite(x[k]) and isfinite(y[k]):
+                    active.append(k)
+        while len(active) > 0 and iterations < maxiter:
+            kept: list[int] = []
+            for k in active:
+                new_x = focal(sip, x[k], y[k], shift) - start_x[k]
+                new_y = focal_second(sip, x[k], y[k], shift) - start_y[k]
+                new_dn = new_x * new_x + new_y * new_y
+                previous[k] = dn[k]
+                dn[k] = new_dn
+                converging = True
+                if detect_divergence:
+                    converging = new_dn < previous[k]
+                if converging:
+                    x[k] = x[k] - new_x
+                    y[k] = y[k] - new_y
+                    step_x[k] = new_x
+                    step_y[k] = new_y
+                    if new_dn >= tolerance2:
+                        kept.append(k)
+            active = kept
+            iterations += 1
+    return _judged(
+        x, y, step_x, step_y, dn, previous, world_finite, tolerance2, iterations, maxiter,
+    )
+
+
+def _judged(
+    x: Owned[Array[f64, 1]],
+    y: Owned[Array[f64, 1]],
+    step_x: Array[f64, 1],
+    step_y: Array[f64, 1],
+    dn: Array[f64, 1],
+    previous: Array[f64, 1],
+    world_finite: list[bool],
+    tolerance2: f64,
+    iterations: int,
+    maxiter: int,
+) -> Solution:
+    """The solution with AstroPy's error when a point diverged or converged too slowly."""
+    divergent: list[int] = []
+    slow: list[int] = []
+    for k in range(x.shape[0]):
+        invalid = not (isfinite(x[k]) and isfinite(y[k])) and world_finite[k]
+        if dn[k] >= tolerance2 and dn[k] >= previous[k] or invalid:
+            divergent.append(k)
+        if iterations >= maxiter and dn[k] >= tolerance2 and dn[k] < previous[k] and not invalid:
+            slow.append(k)
+    accuracy_x: Array[f64, 1] = Array.zeros(x.shape[0])
+    accuracy_y: Array[f64, 1] = Array.zeros(x.shape[0])
+    for k in range(x.shape[0]):
+        accuracy_x[k] = abs(step_x[k])
+        accuracy_y[k] = abs(step_y[k])
+    message = ""
+    if len(slow) > 0:
+        message = (
+            "'WCS.all_world2pix' failed to converge to the requested accuracy after "
+            f"{iterations} iterations."
+        )
+    if len(divergent) > 0:
+        message = (
+            "'WCS.all_world2pix' failed to converge to the requested accuracy.\n"
+            f"After {iterations} iterations, the solution is diverging at least for one "
+            "input point."
+        )
+    return Solution(
+        x=x, y=y, accuracy_x=accuracy_x, accuracy_y=accuracy_y, niter=iterations,
+        slow_conv=slow, divergent=divergent, message=message,
+    )
+
+
+def _largest(values: Array[f64, 1]) -> f64:
+    """The largest of `values` ignoring NaN, as NumPy's `nanmax`; NaN when all are NaN."""
+    largest = 0.0
+    found = False
+    for value in values:
+        if not isnan(value) and (not found or value > largest):
+            largest = value
+            found = True
+    if not found:
+        return nan
+    return largest
+
+
+def _diverging(dn: Array[f64, 1], previous: Array[f64, 1], tolerance2: f64) -> bool:
+    """Whether some point's step grew while still above the tolerance."""
+    for k in range(dn.shape[0]):
+        if dn[k] >= previous[k] and dn[k] >= tolerance2:
+            return True
+    return False
