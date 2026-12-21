@@ -101,6 +101,32 @@ and the call costs nothing ([decision 0026](../decisions/0026-functions-as-argum
 - **In a `prange` loop**, a `Callable` parameter or such a local may be called; each iteration
   calls the function directly.
 
+### A function with defaulted extra parameters
+
+As in Python, a function fits a `Callable` that takes fewer parameters when every parameter past
+the `Callable`'s has a default ([decision 0026](../decisions/0026-functions-as-arguments.md),
+amended 2026-12-20). A call through the `Callable` passes those defaults, each computed for that
+call as any default is, and the call is still direct:
+
+```python
+def com(data: Array[f64, 1], mask: Array[bool, 1] | None = None) -> f64:
+    if mask is not None:
+        return 0.0
+    return data.sum()
+
+
+def centroid(data: Array[f64, 1], func: Callable[[Array[f64, 1]], f64]) -> f64:
+    return func(data)               # calls com(data, None)
+
+
+print(centroid(Array([1.0, 2.0, 3.0]), com))   # 6.0
+```
+
+The parameters left out must not be `InOut`, since the caller could never see the change, and the
+function must not raise; a generic function passed with its type arguments written (decision
+0092) must take exactly the `Callable`'s parameters. Each of these is the usual error that shows
+both signatures.
+
 ### Modes in a `Callable`
 
 A `Callable` writes how each parameter takes its argument the way a `def` does: `InOut[T]` for

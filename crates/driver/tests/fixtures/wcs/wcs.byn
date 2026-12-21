@@ -1,0 +1,111 @@
+"""`astrobaryon.wcs` against the 180 systems AstroPy 8.0.3 recorded in `wcs.txt` (see
+`record.py`): the world coordinates of 40 pixels each within 1e-11 degrees, and the pixels
+those map back to within 1e-9 pixels, NaN meeting NaN, the pixel scales to the bit and the
+area within `tolerance.txt`, relative: 0 on Linux. Prints `done`, or the largest differences."""
+
+from math import isnan, nan
+
+from astrobaryon.wcs import WCS
+from astrobaryon.wcs.utils import proj_plane_pixel_area, proj_plane_pixel_scales
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    parts = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        out[k] = float(parts[k])
+    return out
+
+
+def _system(lines: list[str], at: int) -> Raises[WCS, ValueError]:
+    """The system of the case whose lines start at `at`."""
+    head = lines[at].split(" ")
+    w = WCS(naxis=2)
+    lng = head[1] + "-" + head[3]
+    lat = head[2] + "-" + head[3]
+    if head[4] == "lng":
+        w.wcs.ctype = [lng, lat]
+    else:
+        w.wcs.ctype = [lat, lng]
+    w.wcs.crpix = _floats(lines[at + 1])
+    w.wcs.crval = _floats(lines[at + 2])
+    matrix = _floats(lines[at + 3])
+    square: Array[f64, 2] = Array.zeros((2, 2))
+    for k in range(4):
+        square[k // 2, k % 2] = matrix[k]
+    if head[5] == "cd":
+        w.wcs.cd = square
+    else:
+        w.wcs.pc = square
+        w.wcs.cdelt = _floats(lines[at + 4])
+    poles = _floats(lines[at + 5])
+    w.wcs.lonpole = poles[0]
+    if not isnan(poles[1]):
+        w.wcs.latpole = poles[1]
+    if not isnan(poles[2]):
+        axis = 2
+        if head[4] == "lat":
+            axis = 1
+        w.wcs.set_pv([(axis, 1, poles[2])])
+    return w
+
+
+def _worst(got: f64, want: f64, worst: f64) -> f64:
+    """The larger of `worst` and `got`'s distance from `want`; infinite when only one is
+    NaN."""
+    if isnan(got) or isnan(want):
+        if isnan(got) and isnan(want):
+            return worst
+        return 1.0e300
+    return max(worst, abs(got - want))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines: list[str] = []
+    with open("wcs.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    tolerance = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            tolerance = float(line.strip())
+    world_worst = 0.0
+    pixel_worst = 0.0
+    cases = 0
+    at = 0
+    while at < len(lines):
+        w = _system(lines, at)
+        pixels = _floats(lines[at + 6])
+        world = _floats(lines[at + 7])
+        back = _floats(lines[at + 8])
+        count = pixels.shape[0] // 2
+        x: Array[f64, 1] = Array.zeros(count)
+        y: Array[f64, 1] = Array.zeros(count)
+        lng: Array[f64, 1] = Array.zeros(count)
+        lat: Array[f64, 1] = Array.zeros(count)
+        for k in range(count):
+            x[k] = pixels[2 * k]
+            y[k] = pixels[2 * k + 1]
+            lng[k] = world[2 * k]
+            lat[k] = world[2 * k + 1]
+        first, second = w.wcs_pix2world(x, y, 0)
+        u, v = w.wcs_world2pix(lng, lat, 0)
+        for k in range(count):
+            world_worst = _worst(first[k], world[2 * k], world_worst)
+            world_worst = _worst(second[k], world[2 * k + 1], world_worst)
+            pixel_worst = _worst(u[k], back[2 * k], pixel_worst)
+            pixel_worst = _worst(v[k], back[2 * k + 1], pixel_worst)
+        scales = _floats(lines[at + 9])
+        found = proj_plane_pixel_scales(w)
+        if found[0] != scales[0] or found[1] != scales[1]:
+            print(f"case {cases}: pixel scales {found}")
+        area = proj_plane_pixel_area(w)
+        if area != scales[2] and abs(area - scales[2]) > tolerance * scales[2]:
+            print(f"case {cases}: pixel area {proj_plane_pixel_area(w)}")
+        cases += 1
+        at += 10
+    if cases != 180 or world_worst > 1.0e-11 or pixel_worst > 1.0e-9:
+        print(f"{cases} cases, world {world_worst} degrees, pixel {pixel_worst} pixels")
+    else:
+        print("done")

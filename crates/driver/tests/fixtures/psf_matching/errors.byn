@@ -1,0 +1,57 @@
+"""The errors of the PSF-matching windows, `make_kernel`, `make_wiener_kernel` and
+`resize_psf`, each with Photutils' message."""
+
+from math import nan
+
+from photutils.psf_matching import (
+    SplitCosineBellWindow,
+    TopHatWindow,
+    TukeyWindow,
+    make_kernel,
+    make_wiener_kernel,
+    resize_psf,
+)
+
+
+def _tried(case: int) -> Raises[None, ValueError]:
+    """Raises case `case`'s error."""
+    five: Array[f64, 2] = Array.ones((5, 5))
+    three: Array[f64, 2] = Array.ones((3, 3))
+    if case == 0:
+        SplitCosineBellWindow(1.5, 0.2)
+    elif case == 1:
+        SplitCosineBellWindow(0.2, -0.5)
+    elif case == 2:
+        TukeyWindow(2.0)
+    elif case == 3:
+        TopHatWindow(-1.0)
+    elif case == 4:
+        make_kernel(Array.ones((4, 5)), five)
+    elif case == 5:
+        make_kernel(five * nan, five)
+    elif case == 6:
+        make_kernel(five * 0.0, five)
+    elif case == 7:
+        make_kernel(five, three)
+    elif case == 8:
+        make_kernel(five, five, regularization=1.0)
+    elif case == 9:
+        make_wiener_kernel(five, five, regularization=0.0)
+    elif case == 10:
+        make_wiener_kernel(five, five, penalty="x")
+    elif case == 11:
+        make_wiener_kernel(three, three, penalty="biharmonic")
+    elif case == 12:
+        resize_psf(five, 0.0, 1.0)
+    elif case == 13:
+        resize_psf(five, 1.0, 1.0, order=6)
+    else:
+        resize_psf(Array.ones((2, 3)), 1.0, 1.0)
+
+
+def main() -> Raises[None, ValueError]:
+    for case in range(15):
+        try:
+            _tried(case)
+        except ValueError as error:
+            print(error.message)

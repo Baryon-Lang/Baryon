@@ -3,7 +3,7 @@
 //! checks that an argument has its parameter's shape while a type parameter is still unknown.
 
 use super::super::Body;
-use super::super::relations;
+use super::super::relations::{self, shown};
 use database::File;
 use syntax::NodeId;
 use types::{Type, TypeKind};
@@ -26,7 +26,7 @@ impl<'db> Body<'db> {
             (TypeKind::Parameter { .. }, _)
             | (TypeKind::Optional(_), TypeKind::None)
             | (TypeKind::DataFrame { .. }, TypeKind::DataFrame { .. }) => true,
-            (_, TypeKind::Function { callable, .. }) => self.fits(declared, *callable),
+            (_, TypeKind::Function { .. }) => self.fits(declared, shown(db, declared, found)),
             (TypeKind::List(a), TypeKind::List(b))
             | (TypeKind::Optional(a), TypeKind::Optional(b)) => self.fits(*a, *b),
             (
@@ -81,8 +81,8 @@ impl<'db> Body<'db> {
             // `None` fits any `T | None` and tells nothing of `T`: `pick(None, 3)` takes `T`
             // from the `3`.
             (_, TypeKind::Unknown) | (TypeKind::Optional(_), TypeKind::None) => {}
-            (_, TypeKind::Function { callable, .. }) => {
-                self.unify(declared, *callable, names, bindings);
+            (_, TypeKind::Function { .. }) => {
+                self.unify(declared, shown(db, declared, found), names, bindings);
             }
             (TypeKind::Parameter { file, name }, _) => {
                 // A binding from a `Callable`'s signature gives way to one that names the

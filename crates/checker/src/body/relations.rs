@@ -5,6 +5,10 @@ use database::File;
 use syntax::NodeId;
 use types::{Nominal, Parameter, Signature, Type, TypeDb, TypeKind};
 
+mod shorter_callables;
+
+pub(crate) use shorter_callables::shown;
+
 /// Whether a value of type `found` may stand where `expected` is needed.
 ///
 /// Equal types match. A type that contains an unknown type, from an error already reported,
@@ -33,8 +37,8 @@ pub(crate) fn compatible<'db>(db: &'db dyn TypeDb, expected: Type<'db>, found: T
             })
         }
         (TypeKind::Union(members), _) => members.contains(&found),
-        (TypeKind::Callable { .. }, TypeKind::Function { callable, .. }) => {
-            compatible(db, expected, *callable)
+        (TypeKind::Callable { .. }, TypeKind::Function { .. }) => {
+            compatible(db, expected, shown(db, expected, found))
         }
         // A function that takes a `Callable` may be given one function there: `res`, which
         // takes `tie: Callable[[f64], f64]`, stands where a call passes it `sq` (decision 0095).

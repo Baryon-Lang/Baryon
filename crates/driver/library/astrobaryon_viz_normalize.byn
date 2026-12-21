@@ -1,0 +1,367 @@
+"""AstroBaryon's image normalization (roadmap 4.2.10.1): `ImageNormalize`, `SimpleNorm`,
+`simple_norm`, `imshow_norm` and `imshow_simple_norm`, as AstroPy 8.0.3's
+`astropy.visualization` has them. Internal to `astrobaryon.visualization`, which re-exports
+them.
+
+A normalization scales an image from its limits `vmin` and `vmax` onto 0 to 1, then stretches
+it: the two steps a display takes before its colormap. AstroPy's is a matplotlib `Normalize`
+that `imshow` calls; byplot's `imshow` takes plain limits instead, so `imshow_norm` draws the
+normalized image itself, from 0 to 1, and its colorbar reads in normalized units, not the
+image's. A normalized image is a plain array: where AstroPy returns a masked array whose mask
+is always empty for a plain image, the values here are the same.
+"""
+
+from byplot import Axes
+
+from astrobaryon_viz_apply import Stretch, duplicate, inverse_of, stretched
+from astrobaryon_viz_curves import AsinhStretch, LogStretch, SinhStretch
+from astrobaryon_viz_interval import AsymmetricPercentileInterval, Interval, ManualInterval
+from astrobaryon_viz_interval import MinMaxInterval, PercentileInterval, duplicate_interval
+from astrobaryon_viz_interval import limits_of
+from astrobaryon_viz_steps import clipped, finite_values, flat, largest, shaped, smallest
+from astrobaryon_viz_stretch import LinearStretch, PowerStretch, SqrtStretch
+
+
+class ImageNormalize(Struct):
+    """An interval's or given limits, then a stretch, as AstroPy's `ImageNormalize`.
+
+    ```
+    from astrobaryon.visualization import ImageNormalize, MinMaxInterval, SqrtStretch
+
+    image: Array[f64, 2] = Array.zeros((2, 2))
+    image[1, 1] = 4.0
+    norm = ImageNormalize(image, interval=MinMaxInterval(), stretch=SqrtStretch())
+    print(norm(image))
+    print(norm.inverse(Array.fill(1, 0.5)))
+    ```
+    """
+
+    vmin: f64 | None  # the value that maps to 0, or None until set from data
+    vmax: f64 | None  # the value that maps to 1, or None until set from data
+    interval: Interval | None  # what sets a missing limit, or None for the extremes
+    stretch: Stretch  # the stretch after scaling
+    clip: bool  # whether scaled values are clipped into 0 to 1 before the stretch
+    invalid: f64 | None  # what replaces a stretch's NaN from a negative value, or None
+
+    def __init__(
+        self,
+        data: Array[f64, 2] | None = None,
+        interval: Interval | None = None,
+        vmin: f64 | None = None,
+        vmax: f64 | None = None,
+        stretch: Stretch | None = None,
+        clip: bool = False,
+        invalid: f64 | None = -1.0,
+    ) -> Raises[None, ValueError]:
+        """A normalization from `vmin` to `vmax`, each set from `data` by `interval`, or by its
+        finite extremes, when left out; `stretch` is linear when left out. Raises `ValueError`
+        when a limit must come from `data` and no value is finite."""
+        low = vmin
+        high = vmax
+        if data is not None:
+            limits = _filled(vmin, vmax, interval, flat(data))
+            low = limits[0]
+            high = limits[1]
+        self.vmin = low
+        self.vmax = high
+        self.interval = None if interval is None else duplicate_interval(interval)
+        self.stretch = LinearStretch() if stretch is None else duplicate(stretch)
+        self.clip = clip
+        self.invalid = invalid
+
+    def _set_limits(self: InOut[Self], values: Array[f64, 1]) -> Raises[None, ValueError]:
+        """Sets a missing limit from `values`, as AstroPy's `_set_limits`."""
+        limits = _filled(self.vmin, self.vmax, self.interval, values)
+        self.vmin = limits[0]
+        self.vmax = limits[1]
+
+    def __call__(
+        self: InOut[Self], values: Array[f64, 2], clip: bool | None = None,
+        invalid: f64 | None = None,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The normalized image."""
+        return shaped(self(flat(values), clip, invalid), values)
+
+    def __call__(
+        self: InOut[Self], values: Array[f64, 1], clip: bool | None = None,
+        invalid: f64 | None = None,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """`values` scaled from `vmin` and `vmax` onto 0 and 1, clipped with `clip` (the
+        normalization's by default), then stretched, with `invalid` (the normalization's by
+        default) for a stretch's NaN from a negative value. A missing limit is set from
+        `values` first, as AstroPy does. Raises `ValueError` when `vmin` is above `vmax`."""
+        clipping = self.clip if clip is None else clip
+        replacement = self.invalid if invalid is None else invalid
+        self._set_limits(values)
+        low = _limit(self.vmin)
+        high = _limit(self.vmax)
+        out = values.copy()
+        if low == high:
+            for k in range(len(out)):
+                out[k] = out[k] * 0.0
+            return out
+        if low > high:
+            raise ValueError("vmin must be less than or equal to vmax")
+        for k in range(len(out)):
+            y = (out[k] - low) / (high - low)
+            out[k] = clipped(y) if clipping else y
+        return stretched(self.stretch, out, False, replacement)
+
+    def __call__(
+        self: InOut[Self], value: f64, clip: bool | None = None, invalid: f64 | None = None,
+    ) -> Raises[f64, ValueError]:
+        """The normalized value."""
+        one: Array[f64, 1] = Array.fill(1, value)
+        return self(one, clip, invalid)[0]
+
+    @property
+    def inverse_stretch(self) -> Stretch:
+        """The stretch that undoes this normalization's."""
+        return inverse_of(self.stretch)
+
+    def inverse(
+        self, values: Array[f64, 1], invalid: f64 | None = None,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The image values that normalize to `values`: the inverse stretch, unclipped, then
+        scaled back from 0 and 1 onto `vmin` and `vmax`. Raises `ValueError` when a limit is
+        not set yet, where AstroPy raises `TypeError`."""
+        if self.vmin is None or self.vmax is None:
+            raise ValueError("vmin and vmax are not set: give data or call the norm first")
+        low = _limit(self.vmin)
+        high = _limit(self.vmax)
+        out = stretched(inverse_of(self.stretch), values, False, invalid)
+        for k in range(len(out)):
+            out[k] = out[k] * (high - low) + low
+        return out
+
+    def inverse(
+        self, values: Array[f64, 2], invalid: f64 | None = None,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The image values that normalize to the image `values`."""
+        return shaped(self.inverse(flat(values), invalid), values)
+
+
+class SimpleNorm(Struct):
+    """A normalization named by words and numbers, as AstroPy's `SimpleNorm`: one of
+    `"linear"`, `"sqrt"`, `"power"`, `"log"`, `"asinh"` and `"sinh"`, between a central
+    `percent`, a lower and upper percentile, given limits, or the extremes.
+
+    ```
+    from astrobaryon.visualization import SimpleNorm
+
+    image: Array[f64, 2] = Array.zeros((2, 2))
+    image[1, 1] = 4.0
+    norm = SimpleNorm("sqrt", percent=99.0)(image)
+    print(norm.vmin, norm.vmax)
+    ```
+    """
+
+    interval: Interval  # where the limits come from
+    stretch: Stretch  # the named stretch
+    clip: bool  # whether the norm clips before stretching
+    invalid: f64 | None  # what replaces a stretch's NaN, or None
+
+    def __init__(
+        self,
+        stretch: str = "linear",
+        percent: f64 | None = None,
+        *,
+        min_percent: f64 | None = None,
+        max_percent: f64 | None = None,
+        vmin: f64 | None = None,
+        vmax: f64 | None = None,
+        power: f64 = 1.0,
+        log_a: f64 = 1000.0,
+        asinh_a: f64 = 0.1,
+        sinh_a: f64 = 0.3,
+        clip: bool = False,
+        invalid: f64 | None = -1.0,
+    ) -> Raises[None, ValueError]:
+        """The normalization the words name. Raises AstroPy's `ValueError` for an unknown
+        stretch, or a stretch parameter out of range."""
+        self.interval = _interval(percent, min_percent, max_percent, vmin, vmax)
+        self.stretch = _named(stretch, power, log_a, asinh_a, sinh_a)
+        self.clip = clip
+        self.invalid = invalid
+
+    def __call__(self, data: Array[f64, 2]) -> Raises[ImageNormalize, ValueError]:
+        """The normalization of `data`: limits from the interval, then the stretch."""
+        limits = limits_of(self.interval, flat(data))
+        return ImageNormalize(
+            vmin=limits[0], vmax=limits[1], stretch=self.stretch, clip=self.clip,
+            invalid=self.invalid,
+        )
+
+    def imshow(
+        self, data: Array[f64, 2], ax: InOut[Axes], cmap: str = "viridis",
+        origin: str = "upper", aspect: str = "equal",
+    ) -> Raises[ImageNormalize, ValueError]:
+        """Draws `data` normalized on `ax`, as AstroPy's `SimpleNorm.imshow`; returns the
+        normalization, where AstroPy returns matplotlib's image."""
+        norm = self(data)
+        _draw(norm, data, ax, cmap, origin, aspect)
+        return norm
+
+
+def simple_norm(
+    data: Array[f64, 2],
+    stretch: str = "linear",
+    *,
+    power: f64 = 1.0,
+    asinh_a: f64 = 0.1,
+    vmin: f64 | None = None,
+    vmax: f64 | None = None,
+    min_percent: f64 | None = None,
+    max_percent: f64 | None = None,
+    percent: f64 | None = None,
+    clip: bool = False,
+    log_a: f64 = 1000.0,
+    invalid: f64 | None = -1.0,
+    sinh_a: f64 = 0.3,
+) -> Raises[ImageNormalize, ValueError]:
+    """The normalization of `data` that `SimpleNorm` names, as AstroPy's `simple_norm`; the
+    parameters after `stretch` are keywords, as AstroPy 7.1 started asking.
+
+    ```
+    from astrobaryon.visualization import simple_norm
+
+    image: Array[f64, 2] = Array.zeros((2, 2))
+    image[1, 1] = 4.0
+    print(simple_norm(image, "log")(image))
+    ```
+    """
+    norm = SimpleNorm(
+        stretch, percent, min_percent=min_percent, max_percent=max_percent, vmin=vmin,
+        vmax=vmax, power=power, log_a=log_a, asinh_a=asinh_a, sinh_a=sinh_a, clip=clip,
+        invalid=invalid,
+    )
+    return norm(data)
+
+
+def imshow_norm(
+    data: Array[f64, 2],
+    ax: InOut[Axes],
+    *,
+    interval: Interval | None = None,
+    vmin: f64 | None = None,
+    vmax: f64 | None = None,
+    stretch: Stretch | None = None,
+    clip: bool = False,
+    invalid: f64 | None = -1.0,
+    cmap: str = "viridis",
+    origin: str = "upper",
+    aspect: str = "equal",
+) -> Raises[ImageNormalize, ValueError]:
+    """Draws `data` on `ax` through an `ImageNormalize` made from the keywords, as AstroPy's
+    `imshow_norm`; returns the normalization, where AstroPy returns matplotlib's image too.
+
+    ```
+    import byplot as plt
+    from astrobaryon.visualization import SqrtStretch, imshow_norm
+
+    image: Array[f64, 2] = Array.zeros((2, 2))
+    image[1, 1] = 4.0
+    fig = plt.subplots()
+    norm = imshow_norm(image, fig.axes[0], stretch=SqrtStretch())
+    print(norm.vmax)
+    ```
+    """
+    norm = ImageNormalize(data, interval, vmin, vmax, stretch, clip, invalid)
+    _draw(norm, data, ax, cmap, origin, aspect)
+    return norm
+
+
+def imshow_simple_norm(
+    data: Array[f64, 2],
+    ax: InOut[Axes],
+    stretch: str = "linear",
+    *,
+    percent: f64 | None = None,
+    min_percent: f64 | None = None,
+    max_percent: f64 | None = None,
+    vmin: f64 | None = None,
+    vmax: f64 | None = None,
+    power: f64 = 1.0,
+    log_a: f64 = 1000.0,
+    asinh_a: f64 = 0.1,
+    sinh_a: f64 = 0.3,
+    clip: bool = False,
+    invalid: f64 | None = -1.0,
+    cmap: str = "viridis",
+    origin: str = "upper",
+    aspect: str = "equal",
+) -> Raises[ImageNormalize, ValueError]:
+    """Draws `data` on `ax` through the `SimpleNorm` the keywords name, as AstroPy's
+    `imshow_simple_norm`; returns the normalization."""
+    simple = SimpleNorm(
+        stretch, percent, min_percent=min_percent, max_percent=max_percent, vmin=vmin,
+        vmax=vmax, power=power, log_a=log_a, asinh_a=asinh_a, sinh_a=sinh_a, clip=clip,
+        invalid=invalid,
+    )
+    return simple.imshow(data, ax, cmap, origin, aspect)
+
+
+def _draw(
+    norm: InOut[ImageNormalize], data: Array[f64, 2], ax: InOut[Axes], cmap: str, origin: str,
+    aspect: str,
+) -> Raises[None, ValueError]:
+    """Draws `data` normalized by `norm` on `ax`, from 0 to 1 of `cmap`: values below 0, such
+    as `invalid`'s -1, take the colormap's first colour, as matplotlib's default under colour
+    does."""
+    ax.imshow(norm(data), cmap, 0.0, 1.0, origin, aspect)
+
+
+def _filled(
+    vmin: f64 | None, vmax: f64 | None, interval: Interval | None, values: Array[f64, 1],
+) -> Raises[tuple[f64, f64], ValueError]:
+    """`vmin` and `vmax`, each set from `values` when missing: by `interval`, or by the finite
+    extremes without one, as AstroPy's `_set_limits`."""
+    if vmin is not None and vmax is not None:
+        return (vmin, vmax)
+    if interval is None:
+        finite = finite_values(values)
+        low = smallest(finite) if vmin is None else vmin
+        high = largest(finite) if vmax is None else vmax
+        return (low, high)
+    limits = limits_of(interval, values)
+    return (limits[0] if vmin is None else vmin, limits[1] if vmax is None else vmax)
+
+
+def _limit(value: f64 | None) -> f64:
+    """A limit already set, as a number."""
+    if value is None:
+        return 0.0
+    return value
+
+
+def _interval(
+    percent: f64 | None, min_percent: f64 | None, max_percent: f64 | None, vmin: f64 | None,
+    vmax: f64 | None,
+) -> Interval:
+    """The interval `SimpleNorm`'s keywords name, in AstroPy's order of preference."""
+    if percent is not None:
+        return PercentileInterval(percent)
+    if min_percent is not None or max_percent is not None:
+        return AsymmetricPercentileInterval(min_percent, max_percent)
+    if vmin is not None or vmax is not None:
+        return ManualInterval(vmin, vmax)
+    return MinMaxInterval()
+
+
+def _named(
+    stretch: str, power: f64, log_a: f64, asinh_a: f64, sinh_a: f64,
+) -> Raises[Stretch, ValueError]:
+    """The stretch `SimpleNorm` names. Raises AstroPy's `ValueError` for an unknown name."""
+    if stretch == "linear":
+        return LinearStretch()
+    if stretch == "sqrt":
+        return SqrtStretch()
+    if stretch == "power":
+        return PowerStretch(power)
+    if stretch == "log":
+        return LogStretch(log_a)
+    if stretch == "asinh":
+        return AsinhStretch(asinh_a)
+    if stretch == "sinh":
+        return SinhStretch(sinh_a)
+    raise ValueError(f"Unknown stretch: {stretch}.")

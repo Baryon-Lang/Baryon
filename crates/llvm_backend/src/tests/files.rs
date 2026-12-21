@@ -356,7 +356,10 @@ fn fits_reads_pass_the_hdu_and_the_element_number() {
     let header = ArrayFile::FitsHeader;
     body.push_block(fits_call(header, arguments(), cards, error, (1, 3)));
     let data = ArrayFile::FitsData;
-    body.push_block(fits_call(data, arguments(), image, error, (2, 3)));
+    // The decoded pixels, which the call does not read yet: any borrowed array.
+    let mut given = arguments();
+    given.push(Argument::Borrow(image.into()));
+    body.push_block(fits_call(data, given, image, error, (2, 3)));
     body.push_block(end(TerminatorKind::Return));
     body.push_block(end(TerminatorKind::Return));
     assert_eq!(
@@ -407,6 +410,7 @@ fn a_fits_write_passes_the_cards_and_the_flags() {
         constant(str, ConstantValue::Str("out.fits".to_owned())),
         Argument::Borrow(image.into()),
         constant(bool, ConstantValue::Bool(true)),
+        constant(bool, ConstantValue::Bool(false)),
         Argument::Borrow(cards.into()),
     ];
     let write = ArrayFile::FitsWrite;

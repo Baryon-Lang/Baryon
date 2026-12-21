@@ -86,7 +86,9 @@ def lmdif(
 def covariance(fit: Trust) -> Array[f64, 2] | None:
     """`leastsq`'s `cov_x`: (Rᵀ R)⁻¹ in the original column order, from the factors `fit` ends
     with, or None where R is singular. As SciPy, R⁻¹ is found by LAPACK's unblocked `dtrti2`,
-    its rows are put back in the original order by `ipvt`, and the covariance is R⁻¹ R⁻ᵀ."""
+    its rows are put back in the original order by `ipvt`, and the covariance is R⁻¹ R⁻ᵀ. The
+    sums are fused multiply-adds in the order `OpenBLAS` takes them in `dtrti2`'s updates and in
+    NumPy's `invR @ invR.T` for a few parameters, so the covariance has SciPy's bits."""
     n = len(fit.ipvt)
     inverse: Array[f64, 2] = Array.zeros((n, n))
     for i in range(n):
@@ -101,7 +103,7 @@ def covariance(fit: Trust) -> Array[f64, 2] | None:
             if inverse[k, j] != 0.0:
                 temp = inverse[k, j]
                 for i in range(k):
-                    inverse[i, j] += temp * inverse[i, k]
+                    inverse[i, j] = math.fma(temp, inverse[i, k], inverse[i, j])
                 inverse[k, j] *= inverse[k, k]
         for i in range(j):
             inverse[i, j] *= ajj
@@ -114,7 +116,7 @@ def covariance(fit: Trust) -> Array[f64, 2] | None:
         for j in range(n):
             total = 0.0
             for k in range(n):
-                total += rows[i, k] * rows[j, k]
+                total = math.fma(rows[i, k], rows[j, k], total)
             result[i, j] = total
     return result
 

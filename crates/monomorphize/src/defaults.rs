@@ -1,0 +1,147 @@
+//! The defaults a call through a shorter `Callable` leaves out (the decision 0026 amendment of
+//! 2026-12-20, card 201, roadmap 1.7.36). A function whose parameters past a `Callable`'s all
+//! have defaults may be passed where that `Callable` is expected; a call of it through the
+//! `Callable` passes only the `Callable`'s arguments. Once [`direct_calls`](crate::direct_calls)
+//! has made that call direct, this pass adds the rest: each left-out parameter's default, from
+//! the function that computes it (decision 0027), called before the call into a temporary that
+//! is passed in the parameter's mode and dropped after it.
+
+use mir::{
+    Argument, BasicBlock, Body, Callee, ErrorEdge, LocalKind, Operand, Place, StatementKind,
+    Terminator, TerminatorKind,
+};
+use types::{Item, Mode, Type};
+
+/// One parameter of a function, as [`extra_defaults`] needs it.
+#[derive(Clone, Copy, Debug)]
+pub struct Defaulted<'db> {
+    /// The function that computes the parameter's default (decision 0027), or `None` when the
+    /// parameter has none.
+    pub default: Option<Item<'db>>,
+    /// The parameter's type.
+    pub ty: Type<'db>,
+    /// How the argument is passed.
+    pub mode: Mode,
+}
+
+/// Adds the left-out defaults to each direct call in `body`, and its outlined `prange` bodies,
+/// that passes fewer arguments than its function takes: a call through a shorter `Callable`.
+/// `parameters` gives a function's parameters in order. The checker lets a function fit a
+/// shorter `Callable` only when every parameter left out has a default and is not `InOut`, and
+/// the function cannot raise, so each default's function is called with no error path.
+///
+/// Cost: one visit of the body's calls, and one call of `parameters` per call that is short.
+pub fn extra_defaults<'db>(
+    body: &mut Body<'db>,
+    parameters: &dyn Fn(Item<'db>) -> Vec<Defaulted<'db>>,
+) {
+    for outlined in &mut body.outlined {
+        extra_defaults(outlined, parameters);
+    }
+    for index in 0..body.blocks.len() {
+        let TerminatorKind::Call {
+            callee: Callee::Function { item, .. },
+            arguments,
+            ..
+        } = &body.blocks[index].terminator.kind
+        else {
+            continue;
+        };
+        let all = parameters(*item);
+        if arguments.len() >= all.len() {
+            continue;
+        }
+        let left_out = all[arguments.len()..].to_vec();
+        add_defaults(body, index, &left_out);
+    }
+}
+
+/// Puts a call of each of `left_out`'s default functions before the call that ends block
+/// `index`, and passes and drops their values.
+fn add_defaults<'db>(body: &mut Body<'db>, index: usize, left_out: &[Defaulted<'db>]) {
+    let span = body.blocks[index].terminator.span;
+    let unreachable = Terminator {
+        kind: TerminatorKind::Unreachable,
+        span,
+    };
+    // The original call moves to a block of its own, reached after every default is computed.
+    let call = std::mem::replace(&mut body.blocks[index].terminator, unreachable.clone());
+    let mut temporaries = Vec::new();
+    let mut current = index;
+    for parameter in left_out {
+        let Some(default) = parameter.default else {
+            body.blocks[current].terminator = call;
+            return;
+        };
+        let temporary = body.push_local(parameter.ty, LocalKind::Temporary, span);
+        let next = body.push_block(unreachable.clone());
+        body.blocks[current].terminator = Terminator {
+            kind: TerminatorKind::Call {
+                callee: Callee::Function {
+                    item: default,
+                    type_arguments: Vec::new(),
+                },
+                arguments: Vec::new(),
+                destination: Place::from(temporary),
+                target: next,
+                error: None,
+            },
+            span,
+        };
+        temporaries.push((temporary, parameter.mode));
+        current = next.index();
+    }
+    let Terminator {
+        kind:
+            TerminatorKind::Call {
+                callee,
+                mut arguments,
+                destination,
+                target,
+                error,
+            },
+        ..
+    } = call
+    else {
+        return;
+    };
+    arguments.extend(temporaries.iter().map(|&(temporary, mode)| match mode {
+        Mode::Owned => Argument::Owned(Operand::Move(Place::from(temporary))),
+        Mode::Borrow | Mode::InOut => Argument::Borrow(Place::from(temporary)),
+    }));
+    // Each value is dropped on the way out, whichever way the call ends; one moved into an
+    // `Owned` parameter is not dropped again (a `Drop` of a moved value does nothing before
+    // drop elaboration).
+    let drops = |target| BasicBlock {
+        statements: temporaries
+            .iter()
+            .map(|&(temporary, _)| mir::Statement {
+                kind: StatementKind::Drop(Place::from(temporary)),
+                span,
+            })
+            .collect(),
+        terminator: Terminator {
+            kind: TerminatorKind::Goto(target),
+            span,
+        },
+    };
+    body.blocks.push(drops(target));
+    let after = mir::BlockId::new(body.blocks.len() - 1);
+    let error = error.map(|edge| {
+        body.blocks.push(drops(edge.target));
+        ErrorEdge {
+            error: edge.error,
+            target: mir::BlockId::new(body.blocks.len() - 1),
+        }
+    });
+    body.blocks[current].terminator = Terminator {
+        kind: TerminatorKind::Call {
+            callee,
+            arguments,
+            destination,
+            target: after,
+            error,
+        },
+        span,
+    };
+}

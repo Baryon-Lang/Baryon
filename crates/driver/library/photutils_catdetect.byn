@@ -1,0 +1,84 @@
+"""Photutils-Baryon's `SourceCatalog` detection catalog (roadmap 4.7.18): measuring one image at
+the positions, shapes and Kron apertures another catalog of the same segmentation image found,
+as Photutils' `detection_catalog` does for photometry in one band at another band's sources.
+Internal to `photutils.segmentation`.
+
+Which catalog each property comes from follows Photutils 3.1.1: the centroids, their errors,
+the moments, the shape, the area, the perimeter, the Gini coefficient and the Kron radius come
+from the detection catalog; the values, fluxes, backgrounds, local background and every
+photometry come from this catalog's images, measured in the detection catalog's apertures; a
+source counts as wholly masked by this catalog's mask.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from photutils_apshape import light_shapes
+from photutils_catkron import KRON_MINIMUM_RADIUS, Ellipses, Kron, kron_photometry
+from photutils_catmeasure import Inputs, Measured, background_centroid
+from photutils_catwin import Centred
+
+
+def same_segmentation(own: Array[int, 2], detection: Array[int, 2]) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` unless the detection catalog's segmentation image
+    `detection` is `own`, shape and labels alike."""
+    message = "detection_catalog must have same segmentation_image as the input segmentation_image"
+    if own.shape[0] != detection.shape[0] or own.shape[1] != detection.shape[1]:
+        raise ValueError(message)
+    for i in range(own.shape[0]):
+        for j in range(own.shape[1]):
+            if own[i, j] != detection[i, j]:
+                raise ValueError(message)
+
+
+def detected(inputs: Inputs, own: Owned[Measured], detection: Measured) -> Measured:
+    """`own`, this catalog's measurements, with the centroid, moments, shape, perimeter and
+    Gini coefficient of `detection`, and the background at the detection catalog's
+    centroids."""
+    count = inputs.labels.shape[0]
+    xcen: Array[f64, 1] = Array.zeros(count)
+    ycen: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        ycen[k] = detection.moments[k, 1, 0] / detection.moments[k, 0, 0]
+        xcen[k] = detection.moments[k, 0, 1] / detection.moments[k, 0, 0]
+    return Measured(
+        has_error=own.has_error, has_background=own.has_background,
+        moments=detection.moments.copy(), central=detection.central.copy(),
+        shapes=light_shapes(detection.central), centroid_cov=detection.centroid_cov.copy(),
+        extremes=own.extremes, extreme_index=own.extreme_index,
+        flux=own.flux, flux_err=own.flux_err,
+        background_sum=own.background_sum, background_mean=own.background_mean,
+        background_centroid=background_centroid(inputs, xcen, ycen), counts=own.counts,
+        perimeter=detection.perimeter.copy(), gini=detection.gini.copy(), local=own.local,
+    )
+
+
+def detected_kron(
+    inputs: Inputs, shapes: Owned[Ellipses], detection_counts: Array[int, 1], detection: Kron,
+    local: Array[f64, 1], kron_params: Array[f64, 1], method: int,
+) -> Kron:
+    """The Kron photometry of this catalog's images in the detection catalog's Kron apertures:
+    its radii `detection`, on the ellipses `shapes`, which none has where either catalog masks
+    the whole source. The minimum-radius flag is the detection catalog's."""
+    for k in range(detection_counts.shape[0]):
+        if detection_counts[k] == 0:
+            shapes.all_masked[k] = True
+    flux, flux_err, flags = kron_photometry(
+        inputs, shapes, local, kron_params, detection.radius, method,
+    )
+    for k in range(flags.shape[0]):
+        flags[k] |= detection.flags[k] & KRON_MINIMUM_RADIUS
+    return Kron(
+        numerator=detection.numerator.copy(), denominator=detection.denominator.copy(),
+        measured=detection.measured.copy(), radius=detection.radius.copy(), flux=flux,
+        flux_err=flux_err, flags=flags,
+    )
+
+
+def copied_centred(centred: Centred) -> Centred:
+    """A copy of `centred`, as a struct's `.copy()` is not built yet."""
+    return Centred(
+        x=centred.x.copy(), y=centred.y.copy(), var_x=centred.var_x.copy(),
+        var_y=centred.var_y.copy(), cov_xy=centred.cov_xy.copy(),
+        fallback=centred.fallback.copy(),
+    )

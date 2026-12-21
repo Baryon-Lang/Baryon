@@ -1,0 +1,247 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.1): `Sip`, the Simple Imaging Polynomial
+distortion of Shupe et al. (2005), as AstroPy's `astropy.wcs.Sip` holds it, and its reading from
+a FITS header's `A_p_q`, `B_p_q`, `AP_p_q` and `BP_p_q` cards. Internal to `astrobaryon.wcs`,
+which re-exports `Sip`.
+
+The polynomial is evaluated in the order of AstroPy's own `sip.c` (BSD-3-Clause, not part of
+wcslib), Horner's rule in `y` for each power of `x` and then in `x`, so its results are
+AstroPy's to the bit.
+"""
+
+import fits
+
+from astrobaryon_wcs_prm import Wcsprm
+
+
+class Sip(Struct):
+    """A SIP distortion, AstroPy's `Sip`: the forward polynomials `a` and `b`, from pixels to
+    the focal plane, the inverse polynomials `ap` and `bp`, and the reference pixel `crpix`
+    (1-based) they are measured from. Each polynomial is a square array whose `[p, q]` entry is
+    the coefficient of `u**p * v**q`; either pair may be None.
+
+    ```
+    from astrobaryon.wcs import Sip
+
+    a = Array.zeros((3, 3))
+    b = Array.zeros((3, 3))
+    a[2, 0] = 1.0e-5
+    b[0, 2] = -2.0e-5
+    sip = Sip(a, b, None, None, Array([100.0, 100.0]))
+    x, y = sip.pix2foc(Array([150.0]), Array([80.0]), 1)
+    print(x, y)
+    ```
+    """
+
+    a: Array[f64, 2] | None  # the forward polynomial of the first axis
+    b: Array[f64, 2] | None  # the forward polynomial of the second axis
+    ap: Array[f64, 2] | None  # the inverse polynomial of the first axis
+    bp: Array[f64, 2] | None  # the inverse polynomial of the second axis
+    crpix: Array[f64, 1]  # the reference pixel, 1-based, as `CRPIXi` gives it
+
+    def __init__(
+        self,
+        a: Array[f64, 2] | None,
+        b: Array[f64, 2] | None,
+        ap: Array[f64, 2] | None,
+        bp: Array[f64, 2] | None,
+        crpix: Array[f64, 1],
+    ) -> Raises[None, ValueError]:
+        """The distortion of copies of the given polynomials about `crpix`. Raises AstroPy's
+        `ValueError`s for a polynomial that is not square, `crpix` not of two numbers, or one
+        of a pair given without the other."""
+        if not _square(a) or not _square(b) or not _square(ap) or not _square(bp):
+            raise ValueError("Matrix must be square.")
+        if crpix.shape[0] != 2:
+            raise ValueError("CRPIX wrong length")
+        if (a is None) != (b is None):
+            raise ValueError("Both A and B SIP transform must be defined.")
+        if (ap is None) != (bp is None):
+            raise ValueError("Both AP and BP SIP transform must be defined.")
+        self.a = a.copy() if a is not None else None
+        self.b = b.copy() if b is not None else None
+        self.ap = ap.copy() if ap is not None else None
+        self.bp = bp.copy() if bp is not None else None
+        self.crpix = crpix.copy()
+
+    @property
+    def a_order(self) -> int:
+        """The order of `a`, 0 without it."""
+        return _order(self.a)
+
+    @property
+    def b_order(self) -> int:
+        """The order of `b`, 0 without it."""
+        return _order(self.b)
+
+    @property
+    def ap_order(self) -> int:
+        """The order of `ap`, 0 without it."""
+        return _order(self.ap)
+
+    @property
+    def bp_order(self) -> int:
+        """The order of `bp`, 0 without it."""
+        return _order(self.bp)
+
+    def pix2foc(
+        self, x: Array[f64, 1], y: Array[f64, 1], origin: int,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The focal-plane offsets from `crpix` of the pixels `(x, y)` counted from `origin`,
+        as AstroPy's `Sip.pix2foc` gives them (shifted by `origin` as it shifts them). Raises
+        `ValueError` without `a` and `b`, or for arrays of different lengths. Cost: one
+        polynomial per point and axis."""
+        if self.a is None or self.b is None:
+            raise ValueError(
+                "SIP object does not have coefficients for pix2foc transformation (A and B)"
+            )
+        _same_length(x, y)
+        shift = 1.0 - float(origin)
+        u: Array[f64, 1] = Array.zeros(x.shape[0])
+        v: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            first, second = distorted(self, x[k] + shift, y[k] + shift)
+            u[k] = first - self.crpix[0] - shift
+            v[k] = second - self.crpix[1] - shift
+        return (u, v)
+
+    def foc2pix(
+        self, u: Array[f64, 1], v: Array[f64, 1], origin: int,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The pixels, counted from `origin`, of the focal-plane offsets `(u, v)` from
+        `crpix`, through the inverse polynomials, as AstroPy's `Sip.foc2pix` gives them. Raises
+        `ValueError` without `ap` and `bp`, or for arrays of different lengths."""
+        if self.ap is None or self.bp is None:
+            raise ValueError(
+                "SIP object does not have coefficients for foc2pix transformation (AP and BP)"
+            )
+        _same_length(u, v)
+        shift = 1.0 - float(origin)
+        x: Array[f64, 1] = Array.zeros(u.shape[0])
+        y: Array[f64, 1] = Array.zeros(u.shape[0])
+        for k in range(u.shape[0]):
+            first = u[k] + shift + self.crpix[0]
+            second = v[k] + shift + self.crpix[1]
+            x[k] = first + _polynomial(self.ap, first - self.crpix[0], second - self.crpix[1])
+            y[k] = second + _polynomial(self.bp, first - self.crpix[0], second - self.crpix[1])
+            x[k] = x[k] - shift
+            y[k] = y[k] - shift
+        return (x, y)
+
+
+def distorted(sip: Sip, x: f64, y: f64) -> tuple[f64, f64]:
+    """The focal-plane position, 1-based, of the 1-based pixel `(x, y)`: the pixel plus the
+    forward polynomials at its offset from `crpix`; the pixel itself without them."""
+    u = x - sip.crpix[0]
+    v = y - sip.crpix[1]
+    return (x + _polynomial(sip.a, u, v), y + _polynomial(sip.b, u, v))
+
+
+def relative_focal(
+    sip: Sip | None, x: Array[f64, 1], y: Array[f64, 1], origin: int,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """`sip.pix2foc`, or copies of the pixels without a distortion, as AstroPy's
+    `WCS.sip_pix2foc` gives them."""
+    if sip is None:
+        return (x.copy(), y.copy())
+    return sip.pix2foc(x, y, origin)
+
+
+def inverse_pixels(
+    sip: Sip | None, u: Array[f64, 1], v: Array[f64, 1], origin: int,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """`sip.foc2pix`, or copies of the offsets without a distortion, as AstroPy's
+    `WCS.sip_foc2pix` gives them."""
+    if sip is None:
+        return (u.copy(), v.copy())
+    return sip.foc2pix(u, v, origin)
+
+
+def _polynomial(coefficients: Array[f64, 2] | None, u: f64, v: f64) -> f64:
+    """The polynomial `coefficients` at `(u, v)`, 0 without one, in `sip.c`'s order: for each
+    power `p` of `u` from the highest, Horner's rule in `v`, then Horner's rule in `u` over
+    those sums."""
+    if coefficients is None:
+        return 0.0
+    order = coefficients.shape[0] - 1
+    sums: Array[f64, 1] = Array.zeros(order + 1)
+    for j in range(order + 1):
+        term = coefficients[order - j, j]
+        for k in range(j - 1, -1, -1):
+            term = v * term + coefficients[order - j, k]
+        sums[j] = term
+    total = sums[0]
+    for j in range(order, 0, -1):
+        total = u * total + sums[order - j + 1]
+    return total
+
+
+def _square(coefficients: Array[f64, 2] | None) -> bool:
+    """Whether `coefficients` is None or a square array."""
+    if coefficients is None:
+        return True
+    return coefficients.shape[0] == coefficients.shape[1]
+
+
+def _order(coefficients: Array[f64, 2] | None) -> int:
+    """The order of the polynomial `coefficients`, 0 without one."""
+    if coefficients is None:
+        return 0
+    return coefficients.shape[0] - 1
+
+
+def _same_length(first: Array[f64, 1], second: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Raises `ValueError` when the two coordinate arrays differ in length."""
+    if first.shape[0] != second.shape[0]:
+        raise ValueError("Coordinate arrays are not broadcastable to each other")
+
+
+def header_sip(header: fits.Header, prm: Wcsprm) -> Raises[Sip | None, KeyError | ValueError]:
+    """The SIP distortion `header`'s cards give, as AstroPy's `WCS._read_sip_kw` reads them:
+    `A_ORDER` above 1 with `A_p_q` and `B_ORDER` with `B_p_q`, and the same for `AP` and `BP`;
+    a pair whose second order is 1 or less is dropped. None without any. Raises AstroPy's
+    `ValueError` for an order without its partner or a distortion without `CRPIX1` and
+    `CRPIX2`, and `KeyError` for a card of the wrong type."""
+    a, b = _pair(header, "A", "B")
+    ap, bp = _pair(header, "AP", "BP")
+    if a is None and ap is None:
+        return None
+    if "CRPIX1" not in header or "CRPIX2" not in header:
+        raise ValueError("Header has SIP keywords without CRPIX keywords")
+    return Sip(a, b, ap, bp, prm.crpix.copy())
+
+
+def _pair(
+    header: fits.Header, first: str, second: str,
+) -> Raises[tuple[Array[f64, 2] | None, Array[f64, 2] | None], KeyError | ValueError]:
+    """The polynomials `first` and `second` of one pair, both None unless both orders are
+    above 1. Raises `ValueError` in AstroPy's words when one order is above 1 and the other
+    card is missing."""
+    first_order: int = header.get(f"{first}_ORDER", 0)
+    second_order: int = header.get(f"{second}_ORDER", 0)
+    if first_order > 1:
+        if f"{second}_ORDER" not in header:
+            raise ValueError(
+                f"{first}_ORDER provided without corresponding {second}_ORDER keyword for SIP "
+                "distortion"
+            )
+        if second_order <= 1:
+            return (None, None)
+        return (_read(header, first, first_order), _read(header, second, second_order))
+    if second_order > 1:
+        raise ValueError(
+            f"{second}_ORDER provided without corresponding {first}_ORDER keyword for SIP "
+            "distortion"
+        )
+    return (None, None)
+
+
+def _read(header: fits.Header, name: str, order: int) -> Raises[Array[f64, 2], KeyError]:
+    """The coefficients `name_p_q` for `p + q <= order`, 0 where a card is missing."""
+    coefficients: Array[f64, 2] = Array.zeros((order + 1, order + 1))
+    for p in range(order + 1):
+        for q in range(order - p + 1):
+            key = f"{name}_{p}_{q}"
+            if key in header:
+                value: f64 = header[key]
+                coefficients[p, q] = value
+    return coefficients
