@@ -5,10 +5,12 @@
 # glibc 2.35 and later signal a condition variable from inside `pthread_cond_wait`, to pass a
 # wake-up on to another waiter, without holding the mutex. Helgrind sees a signal without the
 # lock and reports it, though the program did nothing wrong: the runtime's pool waits in
-# `work_forever` exactly as POSIX requires.
+# `work_forever` exactly as POSIX requires, and signals only with the lock held. Helgrind files
+# this report under its own kind, `Dubious`, not `Misc`; the glibc path is rare, so the entry
+# went untested until a nightly run met it (issue #1709).
 {
    glibc-signal-inside-pthread-cond-wait
-   Helgrind:Misc
+   Helgrind:Dubious
    obj:*/vgpreload_helgrind*.so
    fun:__pthread_cond_wait_common
 }

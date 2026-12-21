@@ -356,6 +356,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `None`, in `print` and in an f-string, as `AstroPy` prints it (roadmap 1.9.484).
 - Fixed: the nightly race check no longer reports a thread cut off inside a file's write
   when another thread ends the program with `sys.exit` (roadmap 1.9.483).
+- Fixed: the nightly race check no longer reports glibc passing a wake-up on from inside
+  `pthread_cond_wait` without the lock, which its suppression meant to hide but named under
+  the wrong kind (roadmap 1.9.489).
 - Fixed: preview features stop with an error instead of crashing or hanging at the edge of
   their inputs: ERFA dates, intervals and years past an `int`, `Time` scales ERFA refuses, a
   NaN time in the Earth orientation table, Photutils apertures, boxes, datasets and star
