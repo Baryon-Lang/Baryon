@@ -356,7 +356,7 @@ Changes merged since 0.4.1. They become the notes of the next release.
   that overflow or collapse, all-NaN Knuth data, empty edges, negative `nterms`, fast-method
   `mfft` and `oversampling` out of range, NaN or huge times, no bootstraps, no times, and a
   box search folding onto the end of its period or too fine to count (roadmap 1.9.1227 to
-  1.9.1230, 1.9.1234 to 1.9.1245).
+  1.9.1230, 1.9.1234 to 1.9.1245, #1772).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
