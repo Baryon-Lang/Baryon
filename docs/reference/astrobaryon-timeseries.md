@@ -80,6 +80,9 @@ flux = lc.PDCSAP_FLUX[curve.timed]
 | `BinnedTimeSeries` | `Downsampled`, one column | The container waits for card 221 |
 | `time_bin_size` in any unit of time, or a `TimeDelta` | In seconds | As for `fold` |
 | `TypeError` for no size and no count | `ValueError`, AstroPy's message | Baryon has no `TypeError` |
+| A NaN or infinite `time_bin_size` with a count of bins, or NaN among the sizes, gives bins that start at no time, all empty | Raises `ValueError` | A Baryon `Time` holds no NaN |
+| A size of 0 or NaN without a count raises `OverflowError` or `ValueError` from Python's `int`; a negative size, NumPy's `ValueError` | `ValueError` with the same messages | Baryon has no `OverflowError` |
+| More bins than memory holds raises `MemoryError` | More than 4,294,967,296 bins raises `ValueError`; fewer that still do not fit stop the program out of memory | Baryon has no `MemoryError` |
 | `TimeSeries.read(path, format="tess.fits")` | `light_curve_times(path)` and `fits.getdata(path, 1)` | The times here, the columns in a frame the program declares |
 | `NotImplementedError` for another telescope, `EXTVER` above 1 or times not in TDB | `RuntimeError`, AstroPy's message | Baryon has no `NotImplementedError` |
 | The table found by its name, `LIGHTCURVE`, and a `T` column renamed `TIME` | HDU 1 and its `TIME` column | Every TESS and Kepler light curve has its table in HDU 1 |

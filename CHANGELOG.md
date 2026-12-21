@@ -356,12 +356,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
-- Fixed: writing to a NetCDF file whose damaged header places its variables over the header or
-  over each other raises `OSError` and leaves the file as it was, where it destroyed the header;
-  a write that picks no values costs nothing however long the other dimensions are; and an HDF5
-  or NetCDF-4 file whose groups are linked many times over by hard links opens at once, where
-  it hung. A path below a hard link that loops back to a group above it is found, as in h5py
-  (issues #1767 to #1769, roadmap 1.9.1246 to 1.9.1248).
+- Fixed: `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below
+  0 and for more bins than memory can hold, with Python's message where AstroPy fails, where
+  it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
@@ -414,6 +411,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
   fields and shuffle sizes that overflow are refused or read as the HDF5 library reads them
   (roadmap 1.9.925, 1.9.926, 1.9.930, 1.9.943, 1.9.944, 1.9.945, 1.9.946, 1.9.991,
   1.9.993, 1.9.994, 1.9.914, 1.9.915).
+- Fixed: writing to a NetCDF file whose damaged header places its variables over the header or
+  over each other raises `OSError` and leaves the file as it was, where it destroyed the header;
+  a write that picks no values costs nothing however long the other dimensions are; and an HDF5
+  or NetCDF-4 file whose groups are linked many times over by hard links opens at once, where
+  it hung. A path below a hard link that loops back to a group above it is found, as in h5py
+  (issues #1767 to #1769, roadmap 1.9.1246 to 1.9.1248).
 - Fixed: plots, frames, printing and formatting given inputs at the edge finish instead of
   hanging or stopping: an empty array with a long dimension prints `[]`, frame keys at
   plus or minus 2**62 or a tiny float spread sort and group, a hair-thin dashed line, a huge
