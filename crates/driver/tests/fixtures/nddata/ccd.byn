@@ -1,0 +1,66 @@
+"""`CCDData` files against AstroPy 8.0.3 (roadmap 4.2.15.1, card 204): writes the cases of
+`containers.py` again, as `ours_N.fits`, for the test to compare with AstroPy's `written_N.fits`
+byte for byte, then reads each `read_N.fits` and prints what it read, as `read.txt` has it.
+"""
+
+from astrobaryon.nddata import CCDData, InverseVariance, StdDevUncertainty
+from astrobaryon.nddata import VarianceUncertainty
+import fits
+
+
+def image(name: str) -> Raises[Array[f64, 2], OSError]:
+    """The image AstroPy wrote in the file `name`."""
+    pixels: Array[f64, 2] = fits.getdata(name, 0)
+    return pixels
+
+
+def write() -> Raises[None, OSError | ValueError | KeyError]:
+    """Writes `ours_1.fits` to `ours_3.fits`, the cases `containers.py` wrote."""
+    first = image("written_1.fits")
+    meta = fits.Header()
+    meta["OBSERVER"] = "Hubble"
+    meta["EXPTIME"] = (30.0, "seconds")
+    meta.add_history("flat fielded")
+    spread = VarianceUncertainty(abs(first))
+    mask = first > 105.0
+    CCDData(first, spread, mask, None, meta, unit="electron/s").write("ours_1.fits")
+    second = image("written_2.fits")
+    CCDData(second, StdDevUncertainty(second * 0.1), unit="adu").write("ours_2.fits")
+    third = image("written_3.fits")
+    again = fits.Header()
+    again["BUNIT"] = "ADU"
+    again["AIRMASS"] = 1.25
+    inverse = InverseVariance(1.0 / (third * third))
+    CCDData(third, inverse, third < 95.0, None, again, unit="").write("ours_3.fits")
+
+
+def shown(name: str) -> Raises[str, OSError | KeyError]:
+    """What `CCDData.read` reads from the file `name`, as `containers.py` writes it. Moving
+    the mask, the world coordinate system or the uncertainty out of a container moves the
+    container, so the file is read once for each."""
+    try:
+        read = CCDData.read(name)
+        line = f"{read.unit} | {' '.join(read.meta.keys())} | "
+        masked = -1
+        mask = CCDData.read(name).mask
+        if mask is not None:
+            masked = int(mask.astype(i64).sum())
+        wcs = read.wcs
+        if wcs is None:
+            line = line + "none"
+        else:
+            line = line + f"{wcs.wcs.crval[0]} {wcs.wcs.crval[1]}"
+        spread = CCDData.read(name).uncertainty
+        if spread is None:
+            line = line + " | none"
+        else:
+            line = line + f" | {spread.uncertainty_type} {spread.unit} {spread.array.sum()}"
+        return line + f" | {masked}"
+    except ValueError as error:
+        return "!! " + error.message
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    write()
+    for number in range(1, 7):
+        print(shown(f"read_{number}.fits"))

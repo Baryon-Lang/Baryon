@@ -1,0 +1,197 @@
+"""A FITS card read as `AstroPy`'s `Card` reads one (roadmap 4.2.5.5).
+
+A card is 80 characters: a keyword in columns 1 to 8, the value indicator `= ` in 9 and 10, then
+a value and perhaps a comment after `/`. Some cards bend that layout, and `AstroPy` 8.0.3 reads
+each in its own way, ported here from its `card.py` (BSD-3-Clause; `THIRD-PARTY-NOTICES.md`):
+
+- **Commentary cards**, `COMMENT`, `HISTORY` and a blank keyword, hold text in columns 9 to 80.
+- **HIERARCH cards**, `HIERARCH ESO DET DIT = 1.5`, hold a keyword longer than 8 characters, or
+  with characters the standard does not allow, between `HIERARCH ` and `=`.
+- **Long strings** go on past their card onto `CONTINUE` cards: each part but the last ends in
+  `&`, and the parts and their comments are joined. A header keeps such a card and the
+  `CONTINUE` cards after it as one logical card, whose image is 80 characters a card.
+
+`card_parts(image)` reads a logical card into a `CardParts`. Record-valued keyword cards, such
+as `DP1 = 'AXIS.1: 1'`, read here as plain string cards; `AstroPy` reads them as a keyword
+`DP1.AXIS.1` with a number. A program cannot import this file.
+"""
+
+from fits_card_match import ValueMatch as ValueMatch
+from fits_card_match import match_string_comment, match_value, number_text
+
+
+class CardParts(Struct):
+    """One logical card, read: its keyword, value and comment, as `AstroPy`'s `Card` gives them,
+    and what reformatting it needs."""
+
+    keyword: str  # the keyword, upper case unless the card is a HIERARCH card
+    hierarch: bool  # whether it is a HIERARCH card
+    invalid: bool  # whether it follows no convention `AstroPy` knows; its text is its string
+    kind: str  # "commentary", "str", "bool", "int", "float", "complex", "undefined", "unparsable"
+    value: str  # a string's text, a commentary card's text, or a value as written, `1.5E3`
+    comment: str  # the comment, without the spaces at its end
+    joined: str  # the value and comment after the keyword, as `AstroPy`'s `_split` joins them
+
+
+def card_commentary(keyword: str) -> bool:
+    """Whether `keyword` names a commentary card, whose text is not a value: `COMMENT`,
+    `HISTORY`, the blank keyword or `END`."""
+    return keyword in ["", "COMMENT", "HISTORY", "END"]
+
+
+def _special(keyword: str) -> bool:
+    """Whether `keyword` is a commentary keyword or `CONTINUE`, the cards with no `= `."""
+    return card_commentary(keyword) or keyword == "CONTINUE"
+
+
+def card_padded(image: str) -> str:
+    """`image` with spaces to a whole number of 80-character cards, at least one, as `AstroPy`'s
+    `_pad` pads a card image."""
+    whole = len(image) - len(image) % 80
+    if len(image) >= 80 and whole == len(image):
+        return image.copy()
+    return image[:whole] + f"{image[whole:]:<80}"
+
+
+def card_blanks(count: int) -> str:
+    """`count` spaces."""
+    text = ""
+    while len(text) + 80 <= count:
+        text = text + f"{'':<80}"
+    while len(text) < count:
+        text = text + " "
+    return text
+
+
+def card_keyword(image: str, parts: InOut[CardParts]):
+    """Reads the keyword of the card `image` into `parts`, as `AstroPy`'s `_parse_keyword` does:
+    a commentary keyword or `CONTINUE` as it is; a HIERARCH card's keyword from after `HIERARCH `
+    to `=`, in its own case; a keyword whose `= ` is in columns 1 to 9, upper case; any other
+    card's first 8 characters, marking the card invalid."""
+    parts.hierarch = False
+    parts.invalid = False
+    keyword = image[:8].strip()
+    upper = keyword.upper()
+    if _special(upper):
+        parts.keyword = upper
+        return
+    if upper == "HIERARCH" and image[8] == " " and image.find("=") >= 0:
+        parts.hierarch = True
+        parts.keyword = image[: image.find("=")][9:].strip()
+        return
+    found = image.find("= ")
+    if found >= 0 and found <= 8:
+        parts.keyword = upper[:found].copy() if found < 8 else upper
+        return
+    parts.invalid = True
+    parts.keyword = keyword
+
+
+def card_split(image: str, keyword: str, hierarch: bool) -> tuple[str, str]:
+    """The keyword and the value-and-comment of the single card `image` whose parsed keyword is
+    `keyword`, each without the spaces around it, as `AstroPy`'s `_split` cuts an 80-character
+    card: at the first space for a commentary or `CONTINUE` card; else at the value indicator,
+    `=` for a HIERARCH card and `= ` for any other, unless it comes after column 11; else after
+    column 8."""
+    if _special(keyword):
+        found = image.find(" ")
+        if found < 0:
+            return (image.strip(), "")
+        return (image[:found].strip(), image[found + 1 :].strip())
+    found = image.find("=" if hierarch else "= ")
+    if found < 0 or (found > 10 and image[:9] != "HIERARCH "):
+        return (image[:8].strip(), image[8:].strip())
+    width = 1 if hierarch else 2
+    return (image[:found].strip(), image[found + width :].strip())
+
+
+def _joined(image: str) -> Raises[str, ValueError]:
+    """The value and comment of the long card `image`, a card and the `CONTINUE` cards after it,
+    as `AstroPy`'s `_split` joins them: a commentary card's texts joined; else each part's string
+    without its `&` at the end, joined into one string in quotes, then ` / ` and the parts'
+    comments joined by spaces. A part that does not match is taken as it is, alone. A later card
+    that is not `CONTINUE` or commentary, or a part that is not a string, raises `AstroPy`'s
+    error, here a `ValueError`."""
+    values: list[str] = []
+    comments: list[str] = []
+    first = ""
+    commentary = False
+    found = ValueMatch("", "", "", "", "", "", False, False)
+    for start in range(0, len(image), 80):
+        card = image[start : start + 80].copy()
+        parts = CardParts("", False, False, "", "", "", "")
+        card_keyword(card, parts)
+        if start > 0 and not _special(parts.keyword):
+            raise ValueError(
+                "Long card images must have CONTINUE cards after the first card or have "
+                + "commentary keywords like HISTORY or COMMENT."
+            )
+        split = card_split(card, parts.keyword, parts.hierarch)
+        if start == 0:
+            first = parts.keyword.copy()
+            commentary = card_commentary(first)
+        if commentary:
+            values.append(split[1].copy())
+            continue
+        part = match_value(split[1], False)
+        if part.kind != "strg":
+            raise ValueError("CONTINUE cards must have string values.")
+        if not match_string_comment(split[1], found):
+            return split[1].copy()
+        value = found.strg.rstrip()
+        if value.endswith("&"):
+            value = value[: len(value) - 1].copy()
+        values.append(value)
+        if found.comment != "":
+            comments.append(found.comment.rstrip())
+    if commentary:
+        return "".join(values)
+    return "'" + "".join(values) + "' / " + " ".join(comments)
+
+
+def card_parts(image: str) -> Raises[CardParts, ValueError]:
+    """The logical card `image`, a whole number of 80-character cards, read as `AstroPy` reads
+    it: its keyword, then its value and comment from the text after the value indicator. A
+    string's doubled quotes read as one; a number is an `int` when it has no point and no
+    exponent. A card whose text matches no value is "unparsable", its comment the text after its
+    first `/`, as `AstroPy` guesses it. A long card whose `CONTINUE` cards do not hold strings
+    raises `ValueError`."""
+    padded = card_padded(image)
+    parts = CardParts("", False, False, "", "", "", "")
+    card_keyword(padded[:80].copy(), parts)
+    if len(padded) > 80:
+        parts.joined = _joined(padded)
+    else:
+        parts.joined = card_split(padded, parts.keyword, parts.hierarch)[1].copy()
+    if card_commentary(parts.keyword) or parts.invalid:
+        parts.kind = "str" if parts.invalid else "commentary"
+        parts.value = padded[8:].rstrip()
+        return parts
+    found = match_value(parts.joined, False)
+    if not found.matched:
+        parts.kind = "unparsable"
+        slash = parts.joined.find("/")
+        if slash >= 0:
+            parts.comment = parts.joined[slash + 1 :].strip()
+        return parts
+    parts.comment = found.comment.rstrip()
+    if found.kind == "strg":
+        parts.kind = "str"
+        parts.value = found.strg.replace("''", "'")
+    elif found.kind == "bool":
+        parts.kind = "bool"
+        parts.value = found.value.copy()
+    elif found.kind == "numr":
+        parts.value = found.value.copy()
+        parts.kind = "float"
+        try:
+            int(number_text(found.value))
+            parts.kind = "int"
+        except ValueError:
+            parts.kind = "float"
+    elif found.kind == "cplx":
+        parts.kind = "complex"
+        parts.value = found.value.copy()
+    else:
+        parts.kind = "undefined"
+    return parts

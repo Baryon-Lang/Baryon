@@ -1,0 +1,69 @@
+"""Prints the message of each error AstroBaryon's `LombScargle` raises where AstroPy 8.0.3
+raises one, for comparison with AstroPy's messages: methods the data or grid does not suit,
+unknown names, false-alarm statistics of periodograms they are not built for, and a singular
+fit."""
+
+from linalg import LinAlgError
+
+from astrobaryon.timeseries import LombScargle
+
+
+def shown(call: str, ls: LombScargle, frequency: Array[f64, 1]):
+    """Prints the message `ls.power(frequency)` raises for the method or normalization
+    `call`, or `no error`."""
+    try:
+        if call.startswith("normalization "):
+            ls.power(frequency, call[14:])
+        else:
+            ls.power(frequency, None, call)
+        print("no error")
+    except ValueError as error:
+        print(error.message)
+    except LinAlgError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, ValueError | RuntimeError | LinAlgError]:
+    t = Array.zeros(20)
+    y = Array.zeros(20)
+    dy = Array.zeros(20)
+    f = Array.zeros(30)
+    squares = Array.zeros(30)
+    shifted = Array.zeros(30)
+    for j in range(20):
+        t[j] = (10.0 * f64(j) / 19.0) ** 1.1
+        y[j] = t[j] % 1.3
+        dy[j] = 0.5 + f64(j) / 19.0
+    for k in range(30):
+        f[k] = 0.1 + 1.9 * f64(k) / 29.0
+        squares[k] = f[k] * f[k]
+        shifted[k] = f[k] - 1.0
+    shown("magic", LombScargle(t, y), f)
+    shown("scipy", LombScargle(t, y), f)
+    shown("scipy", LombScargle(t, y, dy, fit_mean=False), f)
+    shown("fast", LombScargle(t, y), squares)
+    shown("cython", LombScargle(t, y, nterms=2), f)
+    shown("normalization bad", LombScargle(t, y), f)
+    shown("fastchi2", LombScargle(t, y, nterms=0, fit_mean=False), f)
+    shown("chi2", LombScargle(t, y, nterms=0, fit_mean=False), f)
+    shown("fast", LombScargle(t, y), shifted)
+    try:
+        LombScargle(t, y, nterms=2).false_alarm_probability(0.5)
+    except RuntimeError as error:
+        print(error.message)
+    try:
+        LombScargle(t, y, fit_mean=False, center_data=False).false_alarm_level(0.1)
+    except RuntimeError as error:
+        print(error.message)
+    try:
+        LombScargle(t, y).false_alarm_probability(0.5, "magic")
+    except ValueError as error:
+        print(error.message)
+    try:
+        LombScargle(t, y, normalization="bad").distribution(0.5)
+    except ValueError as error:
+        print(error.message)
+    try:
+        LombScargle(Array.zeros(5), Array.zeros(5)).model_parameters(1.0)
+    except LinAlgError as error:
+        print(error.message)

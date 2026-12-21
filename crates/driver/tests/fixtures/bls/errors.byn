@@ -1,0 +1,55 @@
+"""Prints the message of each error AstroBaryon's `BoxLeastSquares` raises where AstroPy 8.0.3
+raises one, for comparison with AstroPy's messages."""
+
+from linalg import LinAlgError
+
+from astrobaryon.timeseries import BoxLeastSquares
+
+
+def main() -> Raises[None, ValueError | LinAlgError]:
+    t = Array.linspace(0.0, 10.0, 50)
+    y = Array.zeros(50)
+    for j in range(50):
+        y[j] = t[j] % 1.7
+    bls = BoxLeastSquares(t, y)
+    p = Array.linspace(1.0, 3.0, 5)
+    try:
+        bls.power(p, 1.5)
+    except ValueError as error:
+        print(error.message)
+    try:
+        bls.power(p, 0.2, oversample=0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        bls.power(p, 0.2, objective="magic")
+    except ValueError as error:
+        print(error.message)
+    try:
+        bls.power(p, 0.2, method="magic")
+    except ValueError as error:
+        print(error.message)
+    try:
+        bls.autoperiod(0.2, minimum_n_transit=1)
+    except ValueError as error:
+        print(error.message)
+    try:
+        bls.autoperiod(0.2, minimum_period=-1.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        bls.power(p, 0.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        bls.compute_stats(20.0, 0.01, 0.1234)
+    except ValueError as error:
+        print(error.message)
+    try:
+        bls.power(p, Array.zeros(0))
+    except ValueError as error:
+        print(error.message)
+    try:
+        bls.power(Array.zeros(0), 0.2)
+    except ValueError as error:
+        print(error.message)

@@ -1,0 +1,6 @@
+adu | SIMPLE BITPIX NAXIS NAXIS1 NAXIS2 EXTEND DATE-OBS FILTER BUNIT | 150.1 2.2 | std adu 99.69096569332214 | 4
+adu | SIMPLE BITPIX NAXIS NAXIS1 NAXIS2 BUNIT | none | none | -1
+electron / s | SIMPLE BITPIX NAXIS NAXIS1 NAXIS2 BUNIT | none | none | -1
+!! The Header value for the key BUNIT (furlongs) cannot be interpreted as valid unit. To successfully read the file as CCDData you can pass in a valid `unit` argument explicitly or change the header of the FITS file before reading it.
+!! a unit for CCDData must be specified.
+adu | XTENSION BITPIX NAXIS NAXIS1 NAXIS2 PCOUNT GCOUNT OBJECT BUNIT COMMENT | none | none | -1

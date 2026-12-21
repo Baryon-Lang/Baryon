@@ -111,6 +111,18 @@ license. Both are part of SciPy, under the BSD 3-clause license whose text is gi
 | [`crates/driver/library/spatial_kdtree.byn`](crates/driver/library/spatial_kdtree.byn) | `KDTree` and `cKDTree` with the argument checks of `_kdtree.py` and `_ckdtree.pyx` |
 | [`crates/driver/tests/fixtures/ndimage/`](crates/driver/tests/fixtures/ndimage/) and [`crates/driver/tests/fixtures/spatial/`](crates/driver/tests/fixtures/spatial/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
 
+## SciPy's signal
+
+The Lomb-Scargle sums of SciPy 1.18.1's `scipy/signal/_spectral_py.py` `lombscargle`, which
+AstroPy's `scipy` method calls, ported to Baryon with their weights and their floor on the
+squared sums, for `astrobaryon.timeseries` (roadmap 4.2.9.2). It is part of SciPy, under the
+BSD 3-clause license whose text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c)
+above.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/astrobaryon_ls_direct.byn`](crates/driver/library/astrobaryon_ls_direct.byn) | `lombscargle_scipy`, SciPy's `lombscargle` with equal weights and no floating mean |
+
 ## SciPy's optimize (TRF least squares)
 
 The Trust Region Reflective nonlinear least-squares solver (`method="trf"`) of SciPy 1.18.1
@@ -315,6 +327,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/astrobaryon_time/`](crates/driver/tests/fixtures/astrobaryon_time/) | The programs that check `Time`, `TimeDelta` and the engine against AstroPy, with its values |
 | [`crates/driver/tests/fixtures/astrobaryon_timeseries/`](crates/driver/tests/fixtures/astrobaryon_timeseries/) | The scripts and programs that check the time series steps against AstroPy, with its values |
 | [`crates/driver/library/astrobaryon.units.byn`](crates/driver/library/astrobaryon.units.byn) | Every unit `astropy.units` names, with AstroPy's names, aliases and decomposed scales, generated from AstroPy |
+| [`crates/driver/library/astrobaryon_units_names.byn`](crates/driver/library/astrobaryon_units_names.byn) | Every name AstroPy's unit registry reads in a unit's text, grouped under the name AstroPy writes the unit by, generated from AstroPy |
+| [`crates/driver/library/astrobaryon_units_text.byn`](crates/driver/library/astrobaryon_units_text.byn) | How AstroPy's `Unit(text)` reads a unit's text and how its `str(unit)` writes it back, in `astropy/units/format/generic.py` and `astropy/units/core.py` |
+| [`crates/driver/library/astrobaryon_nddata_ccd.byn`](crates/driver/library/astrobaryon_nddata_ccd.byn) | What `CCDData.write` and `CCDData.read` write and read, in `astropy/nddata/ccddata.py` |
 | [`crates/driver/tests/fixtures/astrobaryon_units/`](crates/driver/tests/fixtures/astrobaryon_units/) | The script that generates the table, and the program that checks it against AstroPy, with its output |
 | [`crates/driver/library/astrobaryon_units_equivalencies.byn`](crates/driver/library/astrobaryon_units_equivalencies.byn) | The pair matching of `UnitBase._apply_equivalencies` in `astropy/units/core.py`, and the pair functions of `astropy/units/equivalencies.py` |
 | [`crates/driver/library/astrobaryon_units_equivalency_kinds.byn`](crates/driver/library/astrobaryon_units_equivalency_kinds.byn) | The equivalency functions of `astropy/units/equivalencies.py`: their pairs, units and constants |
@@ -361,9 +376,24 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon.modeling.fitting.byn`](crates/driver/library/astrobaryon.modeling.fitting.byn) | `LevMarLSQFitter`, `TRFLSQFitter` and `LinearLSQFitter` of `astropy/modeling/fitting.py` |
 | [`crates/driver/tests/fixtures/astrobaryon_modeling/`](crates/driver/tests/fixtures/astrobaryon_modeling/) | The script that records AstroPy's models, and the program that checks them, with its values |
 | [`crates/driver/tests/fixtures/astrobaryon_fitting/`](crates/driver/tests/fixtures/astrobaryon_fitting/) | The script that records AstroPy's fits, and the program that checks them, with its results |
+| [`crates/driver/library/astrobaryon_stats_blocks.byn`](crates/driver/library/astrobaryon_stats_blocks.byn) | `bayesian_blocks` and its `Events`, `RegularEvents` and `PointMeasures` fitness functions, of `astropy/stats/bayesian_blocks.py` |
+| [`crates/driver/library/astrobaryon_stats_histogram.byn`](crates/driver/library/astrobaryon_stats_histogram.byn) | `histogram`, `calculate_bin_edges` and the Knuth, Scott and Freedman bin widths of `astropy/stats/histogram.py` |
+| [`crates/driver/library/astrobaryon_bls_search.byn`](crates/driver/library/astrobaryon_bls_search.byn) | `run_bls` of `astropy/timeseries/periodograms/bls/bls.c` and `bls_slow` of `bls/methods.py` |
+| [`crates/driver/library/astrobaryon_bls_class.byn`](crates/driver/library/astrobaryon_bls_class.byn) | `BoxLeastSquares` and `BoxLeastSquaresResults` of `bls/core.py` |
+| [`crates/driver/library/astrobaryon_bls_stats.byn`](crates/driver/library/astrobaryon_bls_stats.byn) | `compute_stats` and `model` of `bls/core.py` |
+| [`crates/driver/library/astrobaryon_ls_class.byn`](crates/driver/library/astrobaryon_ls_class.byn) | `LombScargle` of `astropy/timeseries/periodograms/lombscargle/core.py` |
+| [`crates/driver/library/astrobaryon_ls_direct.byn`](crates/driver/library/astrobaryon_ls_direct.byn) | The `slow`, `cython` and `scipy` methods of `lombscargle/implementations/`; the `scipy` method's sums follow SciPy, listed under [SciPy's signal](#scipys-signal) |
+| [`crates/driver/library/astrobaryon_ls_fit.byn`](crates/driver/library/astrobaryon_ls_fit.byn) | `design_matrix` of `lombscargle/implementations/mle.py` and the `chi2` method |
+| [`crates/driver/library/astrobaryon_ls_fast.byn`](crates/driver/library/astrobaryon_ls_fast.byn) | The `fast` and `fastchi2` methods of `lombscargle/implementations/` |
+| [`crates/driver/library/astrobaryon_ls_trig.byn`](crates/driver/library/astrobaryon_ls_trig.byn) | `trig_sum`, `extirpolate` and the low-rank NUFFT of `lombscargle/implementations/utils.py` |
+| [`crates/driver/library/astrobaryon_ls_methods.byn`](crates/driver/library/astrobaryon_ls_methods.byn) | The method choice of `lombscargle/implementations/main.py`, `autofrequency`, and the bootstrap of `lombscargle/_statistics.py` |
+| [`crates/driver/library/astrobaryon_ls_stats.byn`](crates/driver/library/astrobaryon_ls_stats.byn) | The single-frequency, naive, Davies and Baluev statistics of `lombscargle/_statistics.py` |
 | [`crates/driver/tests/fixtures/astrobaryon_functional/`](crates/driver/tests/fixtures/astrobaryon_functional/) | The script that records AstroPy's functional models, and the program that checks them, with its values |
 | [`crates/driver/tests/fixtures/astrobaryon_linear/`](crates/driver/tests/fixtures/astrobaryon_linear/) | The script that records AstroPy's linear fits, and the program that checks them, with its results |
 | [`crates/driver/tests/fixtures/astrobaryon_stats/`](crates/driver/tests/fixtures/astrobaryon_stats/) | The script that records AstroPy's statistics, kernels and convolutions, and the programs that check them, with its values |
+| [`crates/driver/tests/fixtures/bls/`](crates/driver/tests/fixtures/bls/) | The script that records AstroPy's box least-squares periodograms and transit statistics, and the programs that check them, with its values |
+| [`crates/driver/tests/fixtures/blocks/`](crates/driver/tests/fixtures/blocks/) | The script that records AstroPy's Bayesian blocks, histograms and bin widths, and the programs that check them, with its values |
+| [`crates/driver/tests/fixtures/lombscargle/`](crates/driver/tests/fixtures/lombscargle/) | The script that records AstroPy's periodograms, models and false-alarm statistics, and the programs that check `astrobaryon.timeseries` against them, with its values |
 | [`crates/driver/tests/fixtures/nddata/`](crates/driver/tests/fixtures/nddata/) | The script that records AstroPy's cutouts, and the programs that check `astrobaryon.nddata` against them, with its values |
 
 ## Apache parquet-testing
@@ -631,7 +661,102 @@ AstroPy is under the BSD 3-clause license quoted in [AstroPy's time](#astropys-t
 | [`crates/driver/library/astrobaryon_frames_many.byn`](crates/driver/library/astrobaryon_frames_many.byn) | The array forms of the above, in the order of operations `SkyCoord` uses for a catalog |
 | [`crates/driver/library/coordinates_frames_more.byn`](crates/driver/library/coordinates_frames_more.byn) | The FK4 and FK4NoETerms transforms with `fk4_e_terms` and the FK4 precession, the Galactic to Supergalactic rotation, and the true ecliptic's rotation |
 | [`crates/driver/library/coordinates_frame_paths.byn`](crates/driver/library/coordinates_frame_paths.byn) | The transform graph's paths between the fixed frames and the attributes `CompositeTransform` gives the frames between |
+| [`crates/driver/library/coordinates_dated_more.byn`](crates/driver/library/coordinates_dated_more.byn) | HCRS, the heliocentric and geocentric ecliptics and `PrecessedGeocentric`: `icrs_to_hcrs`, `icrs_to_helioecliptic`, `gcrs_to_hcrs`, `gcrs_to_geoecliptic`, `gcrs_precession_mat` and the merged affine loopback, with their inverses |
 | [`crates/driver/tests/fixtures/sky_engine/`](crates/driver/tests/fixtures/sky_engine/) | The programs that check the engine against AstroPy's values in `tests/fixtures/astropy/` |
+
+## AstroPy's compressed images
+
+The reader of tile-compressed FITS images (roadmap 4.2.5.3) follows AstroPy 8.0.3's
+`astropy/io/fits/hdu/compressed/_tiled_compression.py` and `utils.py` where the tiled-image
+convention leaves AstroPy a choice: the order of the tiles, how wide the numbers of a gzipped
+tile are taken to be, which `ZBLANK` a tile uses and what a missing whole number reads as, and
+the gzipped and plain fallbacks for floats that did not quantize. The codecs themselves are
+written from the convention, section 10 of the FITS standard 4.0, not from AstroPy's or
+CFITSIO's C code; the quantizer of floats is ported from CFITSIO, under
+[CFITSIO's quantizer](#cfitsios-quantizer). AstroPy is under the BSD 3-clause license quoted in
+[AstroPy's time, units, statistics and convolution](#astropys-time-units-statistics-and-convolution).
+
+The writer follows AstroPy's `compressed.py`, `header.py`, `_tiled_compression.py` and
+`_codecs.py` for the header's cards, their order and comments, the default tiles, the dither
+seed from the clock or the first tile's bytes, the gzip fallback and the conversions of unsigned
+and 64-bit numbers. The two choices of the Rice and PLIO coders that the convention leaves open,
+a Rice block's split and the order of PLIO's instructions, were found from the bytes of
+AstroPy's own tiles, again without CFITSIO's code.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/fits_tiles.byn`](crates/driver/library/fits_tiles.byn) | The tiles decoded and put together into the image, the fallbacks and missing pixels |
+| [`crates/driver/library/fits_tiles_header.byn`](crates/driver/library/fits_tiles_header.byn) | The `Z` keywords and the codec's settings, with AstroPy's defaults |
+| [`crates/driver/library/fits_tiles_write.byn`](crates/driver/library/fits_tiles_write.byn) | The tiles cut, compressed and written with AstroPy's header |
+| [`crates/driver/library/fits_compimage.byn`](crates/driver/library/fits_compimage.byn) | `CompImageHDU`, its defaults and its type conversions |
+
+## CFITSIO's quantizer
+
+The quantizer of floats in tile-compressed FITS images (roadmap 4.2.5.3) is ported from
+CFITSIO's `quantize.c`, the functions `fits_quantize_float`, `fits_quantize_double`,
+`FnNoise5_float` and `FnNoise5_double`, as AstroPy 8.0.3 bundles them, so a quantized image
+matches AstroPy's file byte for byte (the chief designer, card 205). `quantize.c` says its
+algorithms were written by Richard White at STScI and made available for use in CFITSIO.
+CFITSIO is distributed under this notice, which applies to the ported code:
+
+```text
+Copyright (Unpublished--all rights reserved under the copyright laws of
+the United States), U.S. Government as represented by the Administrator
+of the National Aeronautics and Space Administration.  No copyright is
+claimed in the United States under Title 17, U.S. Code.
+
+Permission to freely use, copy, modify, and distribute this software
+and its documentation without fee is hereby granted, provided that this
+copyright notice and disclaimer of warranty appears in all copies.
+
+DISCLAIMER:
+
+THE SOFTWARE IS PROVIDED 'AS IS' WITHOUT ANY WARRANTY OF ANY KIND,
+EITHER EXPRESSED, IMPLIED, OR STATUTORY, INCLUDING, BUT NOT LIMITED TO,
+ANY WARRANTY THAT THE SOFTWARE WILL CONFORM TO SPECIFICATIONS, ANY
+IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE, AND FREEDOM FROM INFRINGEMENT, AND ANY WARRANTY THAT THE
+DOCUMENTATION WILL CONFORM TO THE SOFTWARE, OR ANY WARRANTY THAT THE
+SOFTWARE WILL BE ERROR FREE.  IN NO EVENT SHALL NASA BE LIABLE FOR ANY
+DAMAGES, INCLUDING, BUT NOT LIMITED TO, DIRECT, INDIRECT, SPECIAL OR
+CONSEQUENTIAL DAMAGES, ARISING OUT OF, RESULTING FROM, OR IN ANY WAY
+CONNECTED WITH THIS SOFTWARE, WHETHER OR NOT BASED UPON WARRANTY,
+CONTRACT, TORT , OR OTHERWISE, WHETHER OR NOT INJURY WAS SUSTAINED BY
+PERSONS OR PROPERTY OR OTHERWISE, AND WHETHER OR NOT LOSS WAS SUSTAINED
+FROM, OR AROSE OUT OF THE RESULTS OF, OR USE OF, THE SOFTWARE OR
+SERVICES PROVIDED HEREUNDER.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/fits_quantize.byn`](crates/driver/library/fits_quantize.byn) | `noises` and `quantized`, ported from CFITSIO |
+
+## AstroPy's FITS headers
+
+A FITS header's cards (roadmap 4.2.5.5) are read, written, placed and fixed as AstroPy 8.0.3's
+`astropy/io/fits/card.py`, `header.py` and `util.py` do it, ported to Baryon: the patterns that
+read a card's value and comment, walked by hand since Baryon has no regular expressions yet;
+how a keyword, value and comment are formatted, a HIERARCH keyword written and a long string
+broken over `CONTINUE` cards; where `append`, `insert` and a set put a card and how blank cards
+at the end are used up; the faults `Card._verify` finds and how it fixes them, with
+AstroPy's messages; and the `CHECKSUM` and `DATASUM` cards of `astropy/io/fits/hdu/base.py`:
+the ones' complement sum, its 16-character encoding, where the cards go and how a file's sums
+are checked. AstroPy is under the BSD 3-clause license quoted in
+[AstroPy's time, units, statistics and convolution](#astropys-time-units-statistics-and-convolution).
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/fits_card_match.byn`](crates/driver/library/fits_card_match.byn) | AstroPy's value and comment patterns, matched by hand |
+| [`crates/driver/library/fits_card_parse.byn`](crates/driver/library/fits_card_parse.byn) | A card read: its keyword, HIERARCH, long strings joined from `CONTINUE` cards |
+| [`crates/driver/library/fits_card_format.byn`](crates/driver/library/fits_card_format.byn) | A card written: keywords, values, `_words_group` and the long-string cards |
+| [`crates/driver/library/fits_card_verify.byn`](crates/driver/library/fits_card_verify.byn) | A card checked and fixed, with AstroPy's messages |
+| [`crates/driver/library/fits_header_edit.byn`](crates/driver/library/fits_header_edit.byn) | Cards found, placed, set and removed among a header's records |
+| [`crates/driver/library/fits_header_ops.byn`](crates/driver/library/fits_header_ops.byn) | `Header`'s methods: append, insert, remove, rename, count, index and text |
+| [`crates/driver/library/fits_header_values.byn`](crates/driver/library/fits_header_values.byn) | A header's values read and set by type |
+| [`crates/driver/tests/fixtures/fits_headers/`](crates/driver/tests/fixtures/fits_headers/) | The script that records AstroPy's edits and readings, and the programs that check `fits.Header` against them, with its output |
+| [`crates/runtime/src/files/fits/checksum.rs`](crates/runtime/src/files/fits/checksum.rs) | The checksum cards `fits.writeto` writes, and the check of `fits.getdata(..., checksum=True)` |
+| [`crates/driver/library/fits_checksum.byn`](crates/driver/library/fits_checksum.byn) | The checksum cards `CompImageHDU.writeto` writes |
+| [`crates/driver/tests/fixtures/fits_checksum/`](crates/driver/tests/fixtures/fits_checksum/) | The script that records AstroPy's files with checksums and its checks, and the program that writes and checks them again |
 
 ## AstroPy's visualization
 

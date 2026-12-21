@@ -1,0 +1,353 @@
+"""The Lomb-Scargle periodograms AstroBaryon computes term by term (roadmap 4.2.9.2), from
+AstroPy 8.0.3's `astropy/timeseries/periodograms/lombscargle/implementations`: the `slow`,
+`cython` and `scipy` methods, each at every frequency asked for. Internal to
+`astrobaryon.timeseries`.
+
+The `cython` method follows AstroPy's C loops step by step. Where AstroPy and SciPy add with
+NumPy's `dot`, BLAS's order of addition depends on the machine, so those sums are added in
+order here and agree with AstroPy's to rounding; the module page gives the bound measured.
+
+Cost: n sines and cosines and about 20 n multiplications per frequency, for n observations.
+"""
+
+from math import atan2, cos, log, nan, pi, sin
+
+
+def weights(dy: Array[f64, 1], n: int) -> Array[f64, 1]:
+    """`dy ** -2.0` broadcast to `n` observations: each observation's weight, NumPy's `pow`."""
+    w = Array.zeros(n)
+    for j in range(n):
+        value = dy[0] if len(dy) == 1 else dy[j]
+        w[j] = value**-2.0
+    return w
+
+
+def dot(a: Array[f64, 1], b: Array[f64, 1]) -> f64:
+    """The sum of `a[j] * b[j]`, added in order: NumPy's `dot` to rounding."""
+    total = 0.0
+    for j in range(len(a)):
+        total = total + a[j] * b[j]
+    return total
+
+
+def centred(y: Array[f64, 1], w: Array[f64, 1], shift: bool) -> Array[f64, 1]:
+    """`y - dot(w, y)` when `shift`, for weights `w` that sum to 1, else `y` itself."""
+    if not shift:
+        return y.copy()
+    mean = dot(w, y)
+    out = Array.zeros(len(y))
+    for j in range(len(y)):
+        out[j] = y[j] - mean
+    return out
+
+
+def normalized(p: f64, yy: f64, normalization: str, psd: f64) -> Raises[f64, ValueError]:
+    """The power `p` of the `slow` and `fast` methods under `normalization`: over `yy`, the
+    weighted sum of squares, for `"standard"`; over `yy - p` for `"model"`;
+    `-log(1 - p / yy)` for `"log"`; times `psd` for `"psd"`. Raises AstroPy's `ValueError`
+    for another."""
+    if normalization == "standard":
+        return p / yy
+    if normalization == "model":
+        return p / (yy - p)
+    if normalization == "log":
+        return -log(1.0 - p / yy)
+    if normalization == "psd":
+        return p * psd
+    raise ValueError(f"normalization='{normalization}' not recognized")
+
+
+def unknown(normalization: str) -> bool:
+    """Whether `normalization` is not one AstroPy knows."""
+    known = ["standard", "model", "log", "psd"]
+    return normalization not in known
+
+
+def lombscargle_slow(
+    t: Array[f64, 1],
+    y: Array[f64, 1],
+    dy: Array[f64, 1],
+    frequency: Array[f64, 1],
+    normalization: str,
+    fit_mean: bool,
+    center_data: bool,
+) -> Raises[Array[f64, 1], ValueError]:
+    """AstroPy's `lombscargle_slow`: the generalized periodogram of Zechmeister and Kurster
+    (2009) when `fit_mean`, the classic one otherwise, computed with the phase offset tau."""
+    if unknown(normalization):
+        raise ValueError(f"normalization='{normalization}' not recognized")
+    n = len(t)
+    raw = weights(dy, n)
+    total = raw.sum()
+    w = Array.zeros(n)
+    for j in range(n):
+        w[j] = raw[j] / total
+    yc = centred(y, w, fit_mean or center_data)
+    psd = 0.5 * raw.sum()
+    wy = Array.zeros(n)
+    yy = Array.zeros(n)
+    for j in range(n):
+        wy[j] = w[j] * yc[j]
+        yy[j] = yc[j] * yc[j]
+    big_y = dot(w, yc)
+    big_yy = dot(w, yy)
+    power = Array.zeros(len(frequency))
+    sine = Array.zeros(n)
+    cosine = Array.zeros(n)
+    product = Array.zeros(n)
+    half = Array.zeros(n)
+    for k in range(len(frequency)):
+        omega = 2.0 * pi * frequency[k]
+        for j in range(n):
+            sine[j] = sin(omega * t[j])
+            cosine[j] = cos(omega * t[j])
+            product[j] = sine[j] * cosine[j]
+            half[j] = 0.5 - sine[j] * sine[j]
+        s2 = 2.0 * dot(w, product)
+        c2 = 2.0 * dot(w, half)
+        if fit_mean:
+            s = dot(w, sine)
+            c = dot(w, cosine)
+            s2 = s2 - 2.0 * s * c
+            c2 = c2 - (c * c - s * s)
+        shift = 0.5 * atan2(s2, c2)
+        for j in range(n):
+            angle = omega * t[j] - shift
+            sine[j] = sin(angle)
+            cosine[j] = cos(angle)
+        yc_tau = dot(wy, cosine)
+        ys_tau = dot(wy, sine)
+        cc_tau = 0.0
+        ss_tau = 0.0
+        for j in range(n):
+            cc_tau = cc_tau + w[j] * (cosine[j] * cosine[j])
+            ss_tau = ss_tau + w[j] * (sine[j] * sine[j])
+        if fit_mean:
+            c_tau = dot(w, cosine)
+            s_tau = dot(w, sine)
+            yc_tau = yc_tau - big_y * c_tau
+            ys_tau = ys_tau - big_y * s_tau
+            cc_tau = cc_tau - c_tau * c_tau
+            ss_tau = ss_tau - s_tau * s_tau
+        p = yc_tau * yc_tau / cc_tau + ys_tau * ys_tau / ss_tau
+        power[k] = normalized(p, big_yy, normalization, psd)
+    return power
+
+
+def _generalized(
+    t: Array[f64, 1], y: Array[f64, 1], dy: Array[f64, 1], omega: f64
+) -> f64:
+    """AstroPy's `_generalized_lomb_scargle` at one angular frequency: the floating-mean power,
+    each sum added in AstroPy's C order."""
+    n = len(t)
+    wsum = 0.0
+    s = 0.0
+    c = 0.0
+    s2 = 0.0
+    c2 = 0.0
+    for j in range(n):
+        w = 1.0 / (dy[0] if len(dy) == 1 else dy[j])
+        w = w * w
+        wsum = wsum + w
+        omega_t = omega * t[j]
+        sine = sin(omega_t)
+        cosine = cos(omega_t)
+        s = s + w * sine
+        c = c + w * cosine
+        s2 = s2 + 2.0 * w * sine * cosine
+        c2 = c2 + (w - 2.0 * w * sine * sine)
+    s2 = s2 / wsum
+    c2 = c2 / wsum
+    s = s / wsum
+    c = c / wsum
+    s2 = s2 - 2.0 * s * c
+    c2 = c2 - (c * c - s * s)
+    tau = 0.5 * atan2(s2, c2) / omega
+    big_y = 0.0
+    yy = 0.0
+    s_tau = 0.0
+    c_tau = 0.0
+    yc_tau = 0.0
+    ys_tau = 0.0
+    cc_tau = 0.0
+    ss_tau = 0.0
+    for j in range(n):
+        w = 1.0 / (dy[0] if len(dy) == 1 else dy[j])
+        w = w * w
+        omega_t = omega * (t[j] - tau)
+        sine = sin(omega_t)
+        cosine = cos(omega_t)
+        big_y = big_y + w * y[j]
+        yy = yy + w * y[j] * y[j]
+        c_tau = c_tau + w * cosine
+        s_tau = s_tau + w * sine
+        yc_tau = yc_tau + w * y[j] * cosine
+        ys_tau = ys_tau + w * y[j] * sine
+        cc_tau = cc_tau + w * cosine * cosine
+        ss_tau = ss_tau + w * sine * sine
+    big_y = big_y / wsum
+    yy = yy / wsum
+    c_tau = c_tau / wsum
+    s_tau = s_tau / wsum
+    yc_tau = yc_tau / wsum
+    ys_tau = ys_tau / wsum
+    cc_tau = cc_tau / wsum
+    ss_tau = ss_tau / wsum
+    yc_tau = yc_tau - big_y * c_tau
+    ys_tau = ys_tau - big_y * s_tau
+    cc_tau = cc_tau - c_tau * c_tau
+    ss_tau = ss_tau - s_tau * s_tau
+    yy = yy - big_y * big_y
+    return (yc_tau * yc_tau / cc_tau + ys_tau * ys_tau / ss_tau) / yy
+
+
+def _standard(t: Array[f64, 1], y: Array[f64, 1], dy: Array[f64, 1], omega: f64) -> f64:
+    """AstroPy's `_standard_lomb_scargle` at one angular frequency: the classic power, each
+    sum added in AstroPy's C order."""
+    n = len(t)
+    s2 = 0.0
+    c2 = 0.0
+    for j in range(n):
+        w = 1.0 / (dy[0] if len(dy) == 1 else dy[j])
+        w = w * w
+        omega_t = omega * t[j]
+        sine = sin(omega_t)
+        cosine = cos(omega_t)
+        s2 = s2 + 2.0 * w * sine * cosine
+        c2 = c2 + w * (1.0 - 2.0 * sine * sine)
+    tau = 0.5 * atan2(s2, c2) / omega
+    wsum = 0.0
+    yy = 0.0
+    yc_tau = 0.0
+    ys_tau = 0.0
+    cc_tau = 0.0
+    ss_tau = 0.0
+    for j in range(n):
+        w = 1.0 / (dy[0] if len(dy) == 1 else dy[j])
+        w = w * w
+        wsum = wsum + w
+        omega_t = omega * (t[j] - tau)
+        sine = sin(omega_t)
+        cosine = cos(omega_t)
+        yy = yy + w * y[j] * y[j]
+        yc_tau = yc_tau + w * y[j] * cosine
+        ys_tau = ys_tau + w * y[j] * sine
+        cc_tau = cc_tau + w * cosine * cosine
+        ss_tau = ss_tau + w * sine * sine
+    yy = yy / wsum
+    yc_tau = yc_tau / wsum
+    ys_tau = ys_tau / wsum
+    cc_tau = cc_tau / wsum
+    ss_tau = ss_tau / wsum
+    return (yc_tau * yc_tau / cc_tau + ys_tau * ys_tau / ss_tau) / yy
+
+
+def lombscargle_cython(
+    t: Array[f64, 1],
+    y: Array[f64, 1],
+    dy: Array[f64, 1],
+    frequency: Array[f64, 1],
+    normalization: str,
+    fit_mean: bool,
+    center_data: bool,
+) -> Raises[Array[f64, 1], ValueError]:
+    """AstroPy's `lombscargle_cython`: the same periodogram as `lombscargle_slow`, one
+    frequency at a time with every sum in one loop, as AstroPy's compiled code."""
+    if unknown(normalization):
+        raise ValueError(f"normalization='{normalization}' not recognized")
+    n = len(t)
+    raw = weights(dy, n)
+    yc = y.copy()
+    if fit_mean or center_data:
+        mean = dot(raw, y) / raw.sum()
+        for j in range(n):
+            yc[j] = y[j] - mean
+    power = Array.zeros(len(frequency))
+    for k in range(len(frequency)):
+        omega = 2.0 * pi * frequency[k]
+        if fit_mean:
+            power[k] = _generalized(t, yc, dy, omega)
+        else:
+            power[k] = _standard(t, yc, dy, omega)
+    if normalization == "psd":
+        squares = Array.zeros(n)
+        for j in range(n):
+            squares[j] = yc[j] * yc[j]
+        scale = 0.5 * dot(raw, squares)
+        for k in range(len(power)):
+            power[k] = power[k] * scale
+    elif normalization == "model":
+        for k in range(len(power)):
+            power[k] = power[k] / (1.0 - power[k])
+    elif normalization == "log":
+        for k in range(len(power)):
+            power[k] = -log(1.0 - power[k])
+    return power
+
+
+def lombscargle_scipy(
+    t: Array[f64, 1],
+    y: Array[f64, 1],
+    frequency: Array[f64, 1],
+    normalization: str,
+    center_data: bool,
+) -> Raises[Array[f64, 1], ValueError]:
+    """AstroPy's `lombscargle_scipy`: SciPy 1.18's `signal.lombscargle` with equal weights
+    and no floating mean, then AstroPy's normalization. SciPy keeps the squares of the
+    cosines and sines no smaller than 2**-53, as here."""
+    if unknown(normalization):
+        raise ValueError(f"normalization='{normalization}' not recognized")
+    n = len(t)
+    yc = y.copy()
+    if center_data:
+        mean = y.mean()
+        for j in range(n):
+            yc[j] = y[j] - mean
+    share = 1.0 / f64(n)
+    epsneg = 1.1102230246251565e-16
+    power = Array.zeros(len(frequency))
+    sine = Array.zeros(n)
+    cosine = Array.zeros(n)
+    for k in range(len(frequency)):
+        omega = 2.0 * pi * frequency[k]
+        cc = 0.0
+        cs = 0.0
+        for j in range(n):
+            angle = omega * t[j]
+            cosine[j] = cos(angle)
+            sine[j] = sin(angle)
+            cc = cc + share * (cosine[j] * cosine[j])
+            cs = cs + share * (cosine[j] * sine[j])
+        ss = 1.0 - cc
+        tau = 0.5 * atan2(2.0 * cs, cc - ss)
+        yc_sum = 0.0
+        ys_sum = 0.0
+        cc = 0.0
+        for j in range(n):
+            angle = omega * t[j] - tau
+            cosine[j] = cos(angle)
+            sine[j] = sin(angle)
+            weighted = share * yc[j]
+            yc_sum = yc_sum + weighted * cosine[j]
+            ys_sum = ys_sum + weighted * sine[j]
+            cc = cc + share * (cosine[j] * cosine[j])
+        ss = 1.0 - cc
+        if cc < epsneg:
+            cc = epsneg
+        if ss < epsneg:
+            ss = epsneg
+        a = yc_sum / cc
+        b = ys_sum / ss
+        power[k] = 2.0 * (a * yc_sum + b * ys_sum) * (f64(n) / 4.0)
+    squares = Array.zeros(n)
+    for j in range(n):
+        squares[j] = yc[j] * yc[j]
+    mean_square = squares.mean()
+    for k in range(len(power)):
+        if normalization == "standard":
+            power[k] = power[k] * (2.0 / (f64(n) * mean_square))
+        elif normalization == "log":
+            power[k] = -log(1.0 - 2.0 * power[k] / (f64(n) * mean_square))
+        elif normalization == "model":
+            power[k] = power[k] / (0.5 * f64(n) * mean_square - power[k])
+    return power

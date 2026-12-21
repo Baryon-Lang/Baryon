@@ -1,0 +1,123 @@
+"""The least-squares side of AstroBaryon's Lomb-Scargle periodogram (roadmap 4.2.9.2), from
+AstroPy 8.0.3's `lombscargle/implementations/mle.py` and `chi2_impl.py`: the design matrix
+of a Fourier model with `nterms` harmonics, its best fit at one frequency, and the `chi2`
+method, which fits that model at every frequency. Internal to `astrobaryon.timeseries`.
+
+AstroPy multiplies the matrices with NumPy's `dot` and solves with LAPACK, whose orders of
+addition depend on the machine; the sums here are added in order and the system solved by
+`linalg.solve`'s pivoted elimination, so the results agree with AstroPy's to rounding.
+
+Cost: n (1 + 2 nterms) sines and cosines and a system of 1 + 2 nterms unknowns per frequency.
+"""
+
+from linalg import LinAlgError, solve
+from math import log, pi, sin, cos
+
+from astrobaryon_ls_direct import dot, weights
+
+
+def design_matrix(
+    t: Array[f64, 1], frequency: f64, dy: Array[f64, 1] | None, bias: bool, nterms: int
+) -> Raises[Array[f64, 2], ValueError]:
+    """AstroPy's `design_matrix`: one row per time, the columns 1 when `bias`, then
+    `sin(2 pi i f t)` and `cos(2 pi i f t)` for each harmonic `i` up to `nterms`, every row
+    divided by its error `dy` when given. Raises AstroPy's `ValueError` for `nterms` 0
+    without `bias`."""
+    if nterms == 0 and not bias:
+        raise ValueError("cannot have nterms=0 and no bias")
+    n = len(t)
+    columns = 2 * nterms + (1 if bias else 0)
+    x: Array[f64, 2] = Array.zeros((n, columns))
+    for j in range(n):
+        scale = 1.0
+        match dy:
+            case None:
+                pass
+            case errors:
+                scale = errors[0] if len(errors) == 1 else errors[j]
+        column = 0
+        if bias:
+            x[j, 0] = 1.0 / scale
+            column = 1
+        for i in range(1, nterms + 1):
+            angle = 2.0 * pi * f64(i) * frequency * t[j]
+            x[j, column] = sin(angle) / scale
+            x[j, column + 1] = cos(angle) / scale
+            column += 2
+    return x
+
+
+def normal_equations(
+    x: Array[f64, 2], yw: Array[f64, 1]
+) -> tuple[Array[f64, 2], Array[f64, 1]]:
+    """`X.T X` and `X.T yw`, each sum added in order."""
+    n, m = x.shape
+    xtx: Array[f64, 2] = Array.zeros((m, m))
+    xty = Array.zeros(m)
+    for a in range(m):
+        for b in range(m):
+            total = 0.0
+            for j in range(n):
+                total = total + x[j, a] * x[j, b]
+            xtx[a, b] = total
+        total = 0.0
+        for j in range(n):
+            total = total + x[j, a] * yw[j]
+        xty[a] = total
+    return (xtx, xty)
+
+
+def fitted(
+    x: Array[f64, 2], yw: Array[f64, 1]
+) -> Raises[Array[f64, 1], LinAlgError]:
+    """The least-squares parameters of `x theta = yw`, from the normal equations, as AstroPy's
+    `np.linalg.solve(np.dot(X.T, X), np.dot(X.T, yw))`."""
+    xtx, xty = normal_equations(x, yw)
+    return solve(xtx, xty)
+
+
+def lombscargle_chi2(
+    t: Array[f64, 1],
+    y: Array[f64, 1],
+    dy: Array[f64, 1],
+    frequency: Array[f64, 1],
+    normalization: str,
+    fit_mean: bool,
+    center_data: bool,
+    nterms: int,
+) -> Raises[Array[f64, 1], ValueError | LinAlgError]:
+    """AstroPy's `lombscargle_chi2`: at each frequency the drop in chi-squared from fitting a
+    Fourier model of `nterms` harmonics, normalized as AstroPy normalizes it. Raises
+    AstroPy's `ValueError` for an unknown normalization and `LinAlgError` when the fit's
+    system is singular, as NumPy does."""
+    known = ["standard", "model", "log", "psd"]
+    if normalization not in known:
+        raise ValueError(f"normalization='{normalization}' not recognized")
+    n = len(t)
+    raw = weights(dy, n)
+    total = raw.sum()
+    w = Array.zeros(n)
+    for j in range(n):
+        w[j] = raw[j] / total
+    mean = dot(w, y) if (center_data or fit_mean) else 0.0
+    yw = Array.zeros(n)
+    for j in range(n):
+        error = dy[0] if len(dy) == 1 else dy[j]
+        yw[j] = (y[j] - mean) / error if (center_data or fit_mean) else y[j] / error
+    chi2_ref = dot(yw, yw)
+    power = Array.zeros(len(frequency))
+    for k in range(len(frequency)):
+        x = design_matrix(t, frequency[k], dy, fit_mean, nterms)
+        xtx, xty = normal_equations(x, yw)
+        theta = solve(xtx, xty)
+        p = dot(xty, theta)
+        if normalization == "psd":
+            p = p * 0.5
+        elif normalization == "model":
+            p = p / (chi2_ref - p)
+        elif normalization == "log":
+            p = -log(1.0 - p / chi2_ref)
+        else:
+            p = p / chi2_ref
+        power[k] = p
+    return power

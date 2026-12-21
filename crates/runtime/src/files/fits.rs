@@ -67,12 +67,6 @@ impl Hdu {
             other => Some(format!("an extension of type {other}")),
         }
     }
-
-    /// Whether a string value goes on past its card onto `CONTINUE` cards, the long-string
-    /// convention, which is not read yet: its first card alone would give the text cut short.
-    pub(crate) fn continued(&self) -> bool {
-        self.cards.iter().any(|card| card.starts_with("CONTINUE"))
-    }
 }
 
 /// The type of the elements a program reads an image into or writes one from, numbered as the
@@ -333,161 +327,15 @@ fn padded(size: u64) -> u64 {
     size.div_ceil(BLOCK as u64) * BLOCK as u64
 }
 
-/// Checks that the file at `path` holds every byte of `hdu`'s image, before memory is asked
-/// for it: a header of 2,880 bytes can name an image of 800 GB, which ended the program when
-/// the reader asked for that much (roadmap 1.9.999, Neon's issue #1249).
-///
-/// # Errors
-///
-/// Fails as the operating system does, and with `INVALID_DATA` when the file ends before the
-/// image does.
-pub(crate) fn image_in_file(path: &str, hdu: &Hdu) -> Result<(), OsFailure> {
-    let length = fs::metadata(path)
-        .map_err(|error| OsFailure::from_io(&error, path))?
-        .len();
-    let end = hdu
-        .axes
-        .iter()
-        .try_fold(hdu.bitpix.unsigned_abs() / 8, |bytes, &axis| {
-            bytes.checked_mul(axis as u64)
-        })
-        .and_then(|bytes| bytes.checked_add(hdu.offset));
-    if end.is_some_and(|end| end <= length) {
-        Ok(())
-    } else {
-        Err(OsFailure::new(
-            ErrorKind::InvalidData,
-            "the file ends inside the FITS image".to_owned(),
-            path,
-        ))
-    }
-}
-
-/// Reads the image of `hdu`, in the file at `path`, into `memory`, as elements of `pixel`,
-/// after checking that the image fits them: the type stored or its unsigned form with `BZERO`
-/// for an integer type, any image for a float type, with `BSCALE` and `BZERO` applied as
-/// `AstroPy` applies them, in the precision of the type asked for. `memory` holds
-/// `elements * pixel.size()` bytes, where `elements` is the image's size.
-///
-/// # Errors
-///
-/// Fails as the operating system does, and with `INVALID_DATA` when the image does not fit
-/// `pixel` or the file ends before the image does.
-pub(crate) fn read_image(
-    path: &str,
-    hdu: &Hdu,
-    pixel: Pixel,
-    memory: &mut [u8],
-) -> Result<(), OsFailure> {
-    let failed = |error: io::Error| OsFailure::from_io(&error, path);
-    let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
-    let scaled = hdu.scaled();
-    let float = matches!(pixel, Pixel::F32 | Pixel::F64);
-    if !float
-        && (pixel.stored() != (hdu.bitpix, hdu.bzero) || hdu.bscale.to_bits() != 1.0_f64.to_bits())
-    {
-        let scaling = if scaled {
-            format!(" with BSCALE = {} and BZERO = {}", hdu.bscale, hdu.bzero)
-        } else {
-            String::new()
-        };
-        return Err(invalid(format!(
-            "the FITS image has BITPIX = {}{scaling}, which does not read as `{}`; read it as a \
-             float array",
-            hdu.bitpix,
-            pixel.name()
-        )));
-    }
-    let width = usize::try_from(hdu.bitpix.unsigned_abs() / 8).unwrap_or(8);
-    let mut file = fs::File::open(path).map_err(failed)?;
-    file.seek(SeekFrom::Start(hdu.offset)).map_err(failed)?;
-    let mut reader = io::BufReader::with_capacity(BUFFER, file);
-    let mut stored = [0_u8; 8];
-    for element in memory.chunks_exact_mut(pixel.size()) {
-        reader.read_exact(&mut stored[..width]).map_err(|error| {
-            if error.kind() == io::ErrorKind::UnexpectedEof {
-                invalid("the file ends inside the FITS image".to_owned())
-            } else {
-                failed(error)
-            }
-        })?;
-        convert(&stored[..width], hdu, pixel, element);
-    }
-    Ok(())
-}
-
-/// Writes into `element` the value of one stored big-endian number `stored`, of `hdu`'s
-/// `BITPIX`, as an element of `pixel`, which `read_image` has checked fits it.
-fn convert(stored: &[u8], hdu: &Hdu, pixel: Pixel, element: &mut [u8]) {
-    let mut bytes = [0_u8; 8];
-    bytes[..stored.len()].copy_from_slice(stored);
-    // The stored number as the widest type of its kind; an integer as its bits, so the
-    // unsigned forms come out of the same bits with the top bit flipped, as `BZERO` shifts them.
-    let (integer, float) = match hdu.bitpix {
-        8 => (i64::from(bytes[0]), f64::from(bytes[0])),
-        16 => {
-            let value = i16::from_be_bytes([bytes[0], bytes[1]]);
-            (i64::from(value), f64::from(value))
-        }
-        32 => {
-            let value = i32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
-            (i64::from(value), f64::from(value))
-        }
-        64 => {
-            let value = i64::from_be_bytes(bytes);
-            #[allow(clippy::cast_precision_loss, reason = "AstroPy converts the same way")]
-            (value, value as f64)
-        }
-        -32 => (
-            0,
-            f64::from(f32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])),
-        ),
-        _ => (0, f64::from_be_bytes(bytes)),
-    };
-    let scaled = hdu.scaled();
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "each integer keeps its bits, as the checked BITPIX and BZERO promise"
-    )]
-    match pixel {
-        Pixel::U8 => element.copy_from_slice(&[integer as u8]),
-        Pixel::I8 => element.copy_from_slice(&((integer as u8) ^ 0x80).to_ne_bytes()),
-        Pixel::I16 => element.copy_from_slice(&(integer as i16).to_ne_bytes()),
-        Pixel::U16 => element.copy_from_slice(&((integer as u16) ^ 0x8000).to_ne_bytes()),
-        Pixel::I32 => element.copy_from_slice(&(integer as i32).to_ne_bytes()),
-        Pixel::U32 => element.copy_from_slice(&((integer as u32) ^ 0x8000_0000).to_ne_bytes()),
-        Pixel::I64 => element.copy_from_slice(&integer.to_ne_bytes()),
-        Pixel::U64 => element.copy_from_slice(&((integer as u64) ^ (1 << 63)).to_ne_bytes()),
-        Pixel::F32 => {
-            // `AstroPy` scales in the precision of the result: `stored * bscale + bzero` as `f32`s.
-            // A stored `f32` read unscaled keeps its bits, a signalling NaN's too, which a trip
-            // through an `f64` would quiet.
-            let value = if hdu.bitpix == -32 && !scaled {
-                f32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
-            } else {
-                float as f32
-            };
-            let value = if scaled {
-                value * hdu.bscale as f32 + hdu.bzero as f32
-            } else {
-                value
-            };
-            element.copy_from_slice(&value.to_ne_bytes());
-        }
-        Pixel::F64 => {
-            let value = if scaled {
-                float * hdu.bscale + hdu.bzero
-            } else {
-                float
-            };
-            element.copy_from_slice(&value.to_ne_bytes());
-        }
-    }
-}
-
+mod checksum;
+mod image;
+mod tiled;
 mod writing;
 
+pub(crate) use checksum::verify;
+use image::{converted, fitting};
+pub(crate) use image::{image_in_file, read_image};
+pub(crate) use tiled::{chosen, read_decoded};
 pub(crate) use writing::write;
 #[cfg(test)]
 use writing::{mandatory, push_card};

@@ -35,7 +35,7 @@ from astrobaryon_frames_dated import cirs_to_itrs, geodetic_degrees, observer_as
 from astrobaryon_frames_dated import site_at
 from coordinates_earth import EarthLocation
 from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GCRS_FRAME, ITRS_FRAME
-from erfa import Astrom, ErfaError, Mat3, PV, anpm, apio, c2i06a, era00, ir, sp00
+from erfa import Astrom, ErfaError, Mat3, PV, Vec3, anpm, apio, c2i06a, era00, ir, sp00
 from math import atan2, cos, sin, sqrt
 
 
@@ -62,20 +62,23 @@ class DatedFrame(Struct, Copy):
     """What a transform into or out of a dated frame needs, gathered once when the frame is
     made: the frame, its time and place, and ERFA's observation parameters."""
 
-    code: int  # GCRS_FRAME, CIRS_FRAME, ITRS_FRAME or ALTAZ_FRAME
+    code: int  # GCRS_FRAME to ITRS_FRAME, or one of `coordinates_dated_more`'s frames
     obstime: Time[f64]  # the time of observation
     when: Instant  # the time in the scales the frames need; for GCRS, UT1 = UTC and no pole
     place: Site  # the observer: the Earth's centre for GCRS and CIRS
     astrom: Astrom  # `apcs` for GCRS, `apco` for CIRS and AltAz, refraction included
     paired: Astrom  # AltAz's `apio`, for CIRS; CIRS's GCRS `apcs` at its time; GCRS's `astrom`
     c2i: Mat3  # GCRS to CIRS at the frame's time, `c2i06a`, for CIRS and ITRS
-    turn: Mat3  # CIRS to ITRS at the time for ITRS, ITRS to AltAz at the place for AltAz
+    turn: Mat3  # CIRS to ITRS for ITRS, ITRS to AltAz for AltAz, ICRS axes to an ecliptic's
     air: Air  # the air for AltAz, none given for the others
+    equinox1: f64  # the equinox of an ecliptic or `PrecessedGeocentric`, two-part TT; else 0
+    equinox2: f64
+    offset: Vec3  # the Sun from the barycentre, au, for HCRS and the heliocentric ecliptics
 
 
 def same_frame(a: DatedFrame, b: DatedFrame) -> bool:
     """Whether two dated frames are the same frame, AstroPy's `is_equivalent_frame`: the same
-    kind, time in the same scale, place and air. A position moved into the frame it is
+    kind, time in the same scale, place, air and equinox. A position moved into the frame it is
     in stays as it is, as AstroPy's merged loopback through ICRS leaves an equivalent frame's
     data."""
     return (
@@ -83,6 +86,7 @@ def same_frame(a: DatedFrame, b: DatedFrame) -> bool:
         and a.obstime.scale_code == b.obstime.scale_code and _same_place(a, b)
         and a.air.pressure == b.air.pressure and a.air.temperature == b.air.temperature
         and a.air.humidity == b.air.humidity and a.air.wavelength == b.air.wavelength
+        and a.equinox1 == b.equinox1 and a.equinox2 == b.equinox2
     )
 
 
@@ -142,7 +146,7 @@ def gcrs_frame(obstime: Time[f64]) -> DatedFrame:
         assert False, error.message
     assert place is not None
     return DatedFrame(GCRS_FRAME, obstime, when, place, astrom, astrom, ir(), ir(),
-                      Air(0.0, 0.0, 0.0, 0.0, 0))
+                      Air(0.0, 0.0, 0.0, 0.0, 0), 0.0, 0.0, Vec3.zeros())
 
 
 def cirs_frame(
@@ -167,7 +171,7 @@ def cirs_frame_at(obstime: Time[f64], when: Instant, code: int) -> Raises[DatedF
         if code == ITRS_FRAME:
             turn = cirs_to_itrs(when)
         return DatedFrame(code, obstime, when, place, astrom, gcrs, c2i, turn,
-                          Air(0.0, 0.0, 0.0, 0.0, 0))
+                          Air(0.0, 0.0, 0.0, 0.0, 0), 0.0, 0.0, Vec3.zeros())
     except ErfaError as error:
         raise ValueError(error.message)
 
@@ -261,7 +265,7 @@ def _altaz_at(
     terrestrial = _astropy_apio(when, place, refa, refb)
     lon, lat, height = geodetic_degrees(place.x, place.y, place.z)
     return DatedFrame(ALTAZ_FRAME, obstime, when, place, astrom, terrestrial, ir(),
-                      _itrs_to_altaz(lon, lat), air)
+                      _itrs_to_altaz(lon, lat), air, 0.0, 0.0, Vec3.zeros())
 
 
 def frame_at(

@@ -1,0 +1,202 @@
+//! Tile-compressed FITS images (roadmap 4.2.5.3), built and run: `fits.getdata` reads the
+//! images `AstroPy` 8.0.3 wrote in `tests/fixtures/fits_compressed/`, with every codec but
+//! `HCOMPRESS_1`, every pixel type, dithered and plain quantized floats, NaNs and tiles cut
+//! short at the edges, as the pixels `AstroPy` reads, to the bit; and `fits.CompImageHDU`
+//! writes the images of `tests/fixtures/fits_compressed_write/` as `AstroPy` writes them.
+
+use super::{Scratch, baryon_build, package, stderr};
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::process::{Command, Output};
+
+/// Builds `program` as the package `name` with the files of the fixture directory `fixture`
+/// beside it, runs it there, and returns what it printed and the package's directory, which is
+/// removed when it is dropped.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+fn run_in(fixture: &str, name: &str, program: &str) -> io::Result<(Output, Scratch)> {
+    let program = program.strip_prefix('\n').unwrap_or(program);
+    let directory = package(name, &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(fixture);
+    for entry in fs::read_dir(fixtures)? {
+        let path = entry?.path();
+        let wanted = path
+            .extension()
+            .is_some_and(|extension| extension == "fits" || extension == "txt");
+        if let (true, Some(file)) = (wanted, path.file_name()) {
+            fs::copy(&path, directory.join(file))?;
+        }
+    }
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    Ok((ran, directory))
+}
+
+/// [`run_in`] with the read tests' fixture, `tests/fixtures/fits_compressed/`.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
+    run_in("fits_compressed", name, program)
+}
+
+/// Every image `record.py` wrote, 103 in five files, reads as `AstroPy` reads it.
+#[test]
+fn astropy_s_compressed_images_are_read_to_the_bit() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_compressed/compressed.byn");
+    let (ran, _directory) = run("fits-compressed", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
+/// A compressed image reads into an array of its own type, or of a type `BZERO` shifts it to,
+/// as a plain image does; an `ext` left out is `AstroPy`'s choice, HDU 1 when the primary HDU
+/// is empty; and `HCOMPRESS_1`, a plain table and a missing HDU raise `OSError`.
+#[test]
+fn compressed_images_read_as_their_types_and_errors_say_why() -> io::Result<()> {
+    let program = r#"
+import fits
+
+
+def main() -> Raises[None, OSError]:
+    first: Array[u8, 2] = fits.getdata("RICE_1.fits")
+    print(first.shape[0], first.shape[1], first[0, 0], first[6, 8])
+    signed: Array[i8, 2] = fits.getdata("RICE_1.fits", 2)
+    print(signed[0, 0], signed[6, 8])
+    smooth: Array[i16, 2] = fits.getdata("GZIP_1.fits", 3)
+    print(smooth[0, 0], smooth[19, 30])
+    shifted: Array[u16, 2] = fits.getdata("RICE_1.fits", 5)
+    print(shifted[0, 0], shifted[12, 16])
+    floats: Array[f32, 2] = fits.getdata("RICE_1.fits", 13)
+    print(floats[0, 0], floats[11, 19])
+    mask: Array[i16, 2] = fits.getdata("PLIO_1.fits", 2)
+    print(mask[0, 0])
+    try:
+        wide: Array[i16, 2] = fits.getdata("RICE_1.fits", 6)
+        print(wide[0, 0])
+    except OSError as error:
+        print(error.strerror)
+    try:
+        coded: Array[i16, 2] = fits.getdata("HCOMPRESS_1.fits")
+        print(coded[0, 0])
+    except OSError as error:
+        print(error.strerror)
+    try:
+        missing: Array[i16, 2] = fits.getdata("PLIO_1.fits", 40)
+        print(missing[0, 0])
+    except OSError as error:
+        print(error.strerror)
+"#;
+    let (ran, _directory) = run("fits-compressed-types", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "7 9 233 57\n\
+         -36 36\n\
+         -52 -248\n\
+         33690 49753\n\
+         1.9096029 -16.459782\n\
+         5\n\
+         the FITS image has BITPIX = 32, which does not read as `i16`; read it as a float array\n\
+         HCOMPRESS_1.fits: HCOMPRESS_1 tiles are not read yet (roadmap 4.2.5.4)\n\
+         there is no HDU 9; the file has 9\n"
+    );
+    Ok(())
+}
+
+/// Every image `fits_compressed_write/record.py` lists, of one, two or three dimensions, is
+/// written as `AstroPy` writes it: byte for byte with `RICE_1`, `PLIO_1` and `NOCOMPRESS` tiles
+/// of whole numbers, including 64-bit ones narrowed to 32 bits, and of quantized floats,
+/// dithered or not, with NaNs and exact zeros (the chief designer, card 205); pixel for pixel
+/// with gzip, whose tiles carry the time, quantized floats reading back bit for bit as
+/// `AstroPy`'s own file does; and with the dither seed `AstroPy` takes from the first tile's
+/// bytes.
+#[test]
+fn compressed_images_are_written_as_astropy_writes_them() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_compressed_write/write.byn");
+    let (ran, _directory) = run_in("fits_compressed_write", "fits-compressed-write", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
+/// `CompImageHDU.writeto` raises `ValueError` for what `AstroPy` refuses, what it writes wrongly
+/// and what is not written yet, and `OSError` for a file that is there, with the messages
+/// below; and the same seed gives the same file twice.
+#[test]
+fn compressed_writes_refuse_what_they_cannot_write() -> io::Result<()> {
+    let program = r#"
+import fits
+import zlib
+
+
+def attempt(hdu: fits.CompImageHDU) -> Raises[None, OSError]:
+    try:
+        hdu.writeto("out.fits", overwrite=True)
+        print("written")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    image = Array.fill((4, 9), i16(3))
+    image[1, 2] = i16(-1)
+    attempt(fits.CompImageHDU(image, compression_type="RICE_2"))
+    attempt(fits.CompImageHDU(image, compression_type="HCOMPRESS_1"))
+    attempt(fits.CompImageHDU(image, tile_shape=(0, 3)))
+    attempt(fits.CompImageHDU(image, compression_type="PLIO_1"))
+    attempt(fits.CompImageHDU(Array.fill((4, 9), u16(3)), compression_type="PLIO_1"))
+    huge = Array.fill((2, 3), i64(1) << i64(40))
+    attempt(fits.CompImageHDU(huge))
+    floats = Array.fill((4, 9), 1.5)
+    attempt(fits.CompImageHDU(floats, quantize_level=0.0))
+    attempt(fits.CompImageHDU(floats, quantize_method=3))
+    attempt(fits.CompImageHDU(floats, quantize_method=1, dither_seed=10001))
+    fits.CompImageHDU(floats).writeto("out.fits", overwrite=True)
+    try:
+        fits.CompImageHDU(floats).writeto("out.fits")
+    except OSError as error:
+        print(error.strerror)
+    noisy = Array.zeros((6, 30))
+    for row in range(6):
+        for column in range(30):
+            noisy[row, column] = float((row * 7919 + column * 104729) % 101) / 10.0
+    first = fits.CompImageHDU(noisy, quantize_method=2, dither_seed=42)
+    first.writeto("first.fits")
+    second = fits.CompImageHDU(noisy, quantize_method=2, dither_seed=42)
+    second.writeto("second.fits")
+    first_bytes = Array.fromfile("first.fits", u8)
+    second_bytes = Array.fromfile("second.fits", u8)
+    print(zlib.crc32(first_bytes) == zlib.crc32(second_bytes), len(first_bytes))
+"#;
+    let (ran, _directory) = run("fits-compressed-refusals", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "Unknown compression type provided (supported are 'NOCOMPRESS', 'RICE_1', 'GZIP_1', \
+         'GZIP_2', 'PLIO_1', 'HCOMPRESS_1')\n\
+         HCOMPRESS_1 tiles are not written yet (roadmap 4.2.5.4)\n\
+         tile_shape must be positive\n\
+         data out of range for PLIO compression (0 - 2**24)\n\
+         PLIO_1 compression does not support unsigned integers larger than 8 bits\n\
+         RICE_1 compression doesn't support 64 integers, but data cannot be converted to 32 \
+         bits without overflow\n\
+         RICE_1 compresses whole numbers: floats kept whole need GZIP_1, GZIP_2 or NOCOMPRESS\n\
+         quantize_method must be -1, 1 or 2, not 3\n\
+         Seed for random dithering must be either between 1 and 10000 inclusive, 0 for \
+         autogeneration from the system clock, or -1 for autogeneration from a checksum of the \
+         first image tile (got 10001)\n\
+         File out.fits already exists. If you mean to replace it then use the argument \
+         \"overwrite=True\".\n\
+         True 11520\n"
+    );
+    Ok(())
+}

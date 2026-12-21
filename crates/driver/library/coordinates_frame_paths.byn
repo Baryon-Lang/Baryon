@@ -128,18 +128,22 @@ def path_codes(source: int, target: int) -> list[int]:
 
 def path_nodes(
     ends: PathEnds, given: bool, obstime: tuple[f64, f64], source_obstime: tuple[f64, f64],
+    through: tuple[f64, f64] | None = None,
 ) -> list[Node]:
     """The frames of the path between `ends` with AstroPy's attributes on each. A frame in the
-    middle takes the target's equinox when the target has one, else the coordinate's when its
-    frame has one or it was `given`, else its own default; and the `obstime` given, NaN for
-    none, else the target's or the source's equinox when either is FK4, else its own equinox,
-    as AstroPy fills in a frame between two others from the target, then from the source.
-    The source keeps its own attributes, `source_obstime` among them."""
+    middle takes `through`, the equinox of a frame the path leads on to, when given, else the
+    target's equinox when the target has one, else the coordinate's when its frame has one or
+    it was `given`, else its own default; and the `obstime` given, NaN for none, else the
+    target's or the source's equinox when either is FK4, else its own equinox, as AstroPy
+    fills in a frame between two others from the target, then from the source. The source
+    keeps its own attributes, `source_obstime` among them."""
     codes = path_codes(ends.source, ends.target)
     out: list[Node] = []
     for code in codes:
         here = default_equinox(code)
-        if frame_has_equinox(ends.target):
+        if through is not None:
+            here = through
+        elif frame_has_equinox(ends.target):
             here = (ends.target1, ends.target2)
         elif given or frame_has_equinox(ends.source):
             here = (ends.source1, ends.source2)
@@ -239,19 +243,21 @@ def _self_steps(ends: PathEnds) -> list[FrameStep]:
 
 def frame_path(
     ends: PathEnds, given: bool, obstime: tuple[f64, f64], source_obstime: tuple[f64, f64],
+    through: tuple[f64, f64] | None = None,
 ) -> list[FrameStep]:
     """The steps, in order, from the frame `ends.source` to `ends.target`, each a step AstroPy
     takes, with the attributes `path_nodes` gives the frames between: `given` says whether the
     coordinate's equinox was set, `obstime` is the `obstime` given, NaN for none, and
-    `source_obstime` the source's own. An empty path is no change: ICRS, Galactic or
-    Supergalactic to itself, or an ecliptic to itself at one equinox. FK5 and FK4NoETerms to
-    themselves at one equinox still take their step, as AstroPy does, which can move the last
-    bits."""
+    `source_obstime` the source's own; `through` is the equinox of a frame beyond the target,
+    such as a geocentric ecliptic past ICRS, which the frames between take. An empty path is
+    no change: ICRS, Galactic or Supergalactic to itself, or an ecliptic to itself at one
+    equinox. FK5 and FK4NoETerms to themselves at one equinox still take their step, as
+    AstroPy does, which can move the last bits."""
     if ends.source == ends.target:
         if not frame_has_equinox(ends.source):
             return []
         return _self_steps(ends)
-    nodes = path_nodes(ends, given, obstime, source_obstime)
+    nodes = path_nodes(ends, given, obstime, source_obstime, through)
     out: list[FrameStep] = []
     for k in range(len(nodes) - 1):
         for step in edge_steps(nodes[k], nodes[k + 1]):
@@ -278,24 +284,25 @@ def stepped(step: FrameStep, lon: f64, lat: f64) -> tuple[f64, f64]:
     return (wrap_longitude(theta), phi)
 
 
-def stepped_with_distance(
-    path: list[FrameStep], lon: f64, lat: f64, distance: f64, has_motion: bool,
-) -> tuple[f64, f64, f64]:
-    """A point at `lon`, `lat` (radians) and `distance` carried through each step of `path`, as
-    AstroPy carries a coordinate that has a distance: `(lon, lat, distance)`, the longitude in
-    0 to 2π. AstroPy works on the position vector `s2p` gives and keeps it through the whole
-    path, going back to angles once at the end; with a proper motion (`has_motion`) it goes
-    back to angles with `p2s` after every step."""
-    if has_motion:
-        theta = lon
-        phi = lat
-        length = distance
-        for step in path:
-            theta, phi, length = p2s(_applied(step, s2p(theta, phi, length)))
-            theta = wrap_longitude(theta)
-        return (theta, phi, length)
-    vector = s2p(lon, lat, distance)
+def carried(path: list[FrameStep], p: Vec3) -> Vec3:
+    """The point `p` carried through each step of `path`, as AstroPy carries the position
+    vector of a coordinate that has a distance and no proper motion."""
+    vector = p
     for step in path:
         vector = _applied(step, vector)
-    theta, phi, length = p2s(vector)
-    return (wrap_longitude(theta), phi, length)
+    return vector
+
+
+def stepped_with_distance(
+    path: list[FrameStep], lon: f64, lat: f64, distance: f64,
+) -> tuple[f64, f64, f64]:
+    """A point at `lon`, `lat` (radians) and `distance` carried through each step of `path`, as
+    AstroPy carries a coordinate that has a distance and a proper motion: `(lon, lat,
+    distance)`, the longitude in 0 to 2π, back to angles with `p2s` after every step."""
+    theta = lon
+    phi = lat
+    length = distance
+    for step in path:
+        theta, phi, length = p2s(_applied(step, s2p(theta, phi, length)))
+        theta = wrap_longitude(theta)
+    return (theta, phi, length)

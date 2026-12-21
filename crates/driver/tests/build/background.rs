@@ -159,3 +159,27 @@ fn sky_map_example_prints_photutils_numbers() {
     )
     .unwrap();
 }
+
+/// A median filter wider than the mesh covers it whole from every box, as Photutils' does, and
+/// costs no more than the mesh: `filter_size` of a billion boxes gives what Photutils 3.1.1 gives
+/// for 1001, which it can still allocate (roadmap 1.9.1077, issue #1480). Before, it panicked
+/// out of memory building the footprint.
+#[test]
+fn a_filter_wider_than_the_mesh_gives_photutils_result() -> io::Result<()> {
+    let program = "\
+from photutils.background import Background2D
+
+
+def main() -> Raises[None, ValueError]:
+    data = Array.arange(64.0).reshape((8, 8)).copy()
+    data[3, 5] = 200.0
+    for size in [(7, 7), (1000000001, 1000000001), (1000000001, 3)]:
+        mesh = Background2D(data, (2, 2), filter_size=size).background_mesh
+        print(mesh[0, 0], mesh[0, 1], mesh[0, 2], mesh[0, 3], mesh[3, 3])
+";
+    prints(
+        "background-wide-filter",
+        program,
+        "31.5 31.5 31.5 31.5 31.5\n31.5 31.5 31.5 31.5 31.5\n29.5 30.5 32.5 33.5 33.5\n",
+    )
+}

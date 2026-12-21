@@ -33,7 +33,7 @@ fn an_edit_reparses_only_the_edited_file() {
     session.add_file("second.byn", "Y: Final = 2\n").unwrap();
     assert!(session.check().is_empty());
     // The two files, and the standard library's files, which every package has.
-    assert_eq!(parses(&log), 2 + LIBRARY.len());
+    assert_eq!(parses(&log), 2 + library::files().count());
 
     session.set_text(first, "X: Final = 3\n").unwrap();
     assert!(session.check().is_empty());

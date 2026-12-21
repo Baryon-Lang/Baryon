@@ -1,13 +1,23 @@
-"""The `astrobaryon.timeseries` module: AstroPy's time series operations with AstroPy's names
-(roadmap 4.2.15.2), as functions on times and plain arrays.
+"""The `astrobaryon.timeseries` module: AstroPy's periodograms (roadmap 4.2.9.2) and time series
+operations (roadmap 4.2.15.2) with AstroPy's names.
+
+`LombScargle` finds periodic signals in unevenly sampled data: the periodogram by any of
+AstroPy's seven methods, the best-fit model at a frequency, and the false-alarm probability
+of a peak. `BoxLeastSquares` finds periodic transits, box-shaped dips such as a planet makes
+passing in front of its star, and measures their depth.
 
 `fold` folds times on a period, as `TimeSeries.fold` does; `aggregate_downsample` bins a column
 in time, as AstroPy's function of that name does, giving a `Downsampled`; and
 `light_curve_times` reads the times of a Kepler or TESS light curve, as AstroPy's
-`TimeSeries.read(..., format="tess.fits")` makes them. The `TimeSeries` and
-`BinnedTimeSeries` tables that hold the other columns wait for a later choice (card 221).
+`TimeSeries.read(..., format="tess.fits")` makes them. These work on times and plain arrays:
+the `TimeSeries` and `BinnedTimeSeries` tables that hold the other columns wait for a later
+choice (card 221).
 """
 
+from astrobaryon_ls_class import LombScargle as LombScargle
+from astrobaryon_bls_class import BoxLeastSquares as BoxLeastSquares
+from astrobaryon_bls_class import BoxLeastSquaresResults as BoxLeastSquaresResults
+from astrobaryon_bls_stats import BoxLeastSquaresStats as BoxLeastSquaresStats
 from astrobaryon_timeseries_functions import Downsampled as Downsampled
 from astrobaryon_timeseries_functions import LightCurveTimes as LightCurveTimes
 from astrobaryon_timeseries_functions import aggregate_downsample as aggregate_downsample

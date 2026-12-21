@@ -1,0 +1,118 @@
+"""A FITS card checked against the FITS standard, and fixed, as `AstroPy`'s `Card._verify` does
+(roadmap 4.2.5.5).
+
+`AstroPy` 8.0.3 (`card.py`, BSD-3-Clause; `THIRD-PARTY-NOTICES.md`) finds four kinds of fault in
+a card it read: the `=` not in column 9, a keyword not upper case or with characters the
+standard does not allow, a value the standard does not allow, such as `1.5e-3` or `abc`, and a
+comment that is not printable ASCII. A fixable fault is fixed by writing the card afresh: the
+keyword upper case, a number with its exponent letter upper case and no spaces, a value it
+cannot read as a string. `AstroPy` checks and fixes every card it read before it writes the
+card's text, so `Header.tostring` writes the fixed cards; `card_checked` does both here. A
+HIERARCH card's keyword is not checked, and a card that follows no convention is left as it is.
+
+Baryon has no warnings yet (roadmap 1.7.23): where `AstroPy` warns, the messages are dropped.
+A program cannot import this file.
+"""
+
+from fits_card_format import card_image, card_printable, card_standard, card_str_value, py_repr
+from fits_card_match import fixed_number, match_value
+from fits_card_parse import CardParts as CardParts
+from fits_card_parse import card_commentary, card_padded, card_parts, card_split
+from fits_header_edit import edit_value_text
+
+
+class Checked(Struct):
+    """A card checked: its text, fixed when `fix` was asked for, and each fault found."""
+
+    image: str  # the card's text, written afresh when a fault was fixed
+    messages: list[str]  # each fault's message, with what fixed it when it was fixed
+    fixable: list[bool]  # whether each fault can be fixed
+
+
+def _fault(checked: InOut[Checked], text: str, fixable: bool, fix: bool, name: str):
+    """Records the fault `text`, as `AstroPy`'s `run_option` words it: with `fix`, a fixable
+    fault says it was fixed, and one that is not says so."""
+    message = text.copy()
+    if fix and fixable:
+        message = message + f"  Fixed {name} card to meet the FITS standard."
+    elif fix:
+        message = "Unfixable error: " + message
+    checked.messages.append(message)
+    checked.fixable.append(fixable and fix)
+
+
+def _fixed_value(parts: CardParts, joined: str) -> Raises[tuple[str, str, str, bool], ValueError]:
+    """The value text, string text, comment and whether it is a string, of the card `parts`
+    whose value and comment are `joined`, as `AstroPy`'s `_fix_value` fixes them: an unparsable
+    value becomes a string, cut at its first `/` into a value and a comment; a number is
+    written with its exponent letter upper case and no spaces."""
+    found = match_value(joined, False)
+    if not found.matched:
+        slash = joined.find("/")
+        value = joined.copy() if slash < 0 else joined[:slash].strip()
+        comment = parts.comment.copy() if slash < 0 else joined[slash + 1 :].strip()
+        return (card_str_value(value), value, comment, True)
+    if found.kind == "numr" and parts.kind == "float":
+        return (f"{fixed_number(found.value):>20}", "", parts.comment.copy(), False)
+    if found.kind == "cplx":
+        text = f"({fixed_number(found.real)}, {fixed_number(found.imag)})"
+        return (f"{text:>20}", "", parts.comment.copy(), False)
+    return _kept(parts)
+
+
+def _kept(parts: CardParts) -> Raises[tuple[str, str, str, bool], ValueError]:
+    """The value text, string text, comment and whether it is a string, of the card `parts`
+    written afresh with the value it holds, as `AstroPy`'s `_format_value` writes it: a string
+    with the spaces at its end, a float or complex number with the text it was written with."""
+    if parts.kind == "str":
+        return (card_str_value(parts.value), parts.value.copy(), parts.comment.copy(), True)
+    if parts.kind == "float" or parts.kind == "complex":
+        return (f"{parts.value:>20}", "", parts.comment.copy(), False)
+    value = edit_value_text(parts)
+    return (value[0].copy(), parts.value.copy(), parts.comment.copy(), value[1])
+
+
+def card_checked(image: str, fix: bool) -> Raises[Checked, ValueError]:
+    """The card `image` checked, its faults fixed when `fix` is true, as `AstroPy`'s
+    `Card._verify` finds and fixes them."""
+    checked = Checked(card_padded(image), [], [])
+    parts = card_parts(image)
+    if parts.invalid:
+        return checked
+    first = checked.image[:80].copy()
+    name = py_repr(parts.keyword)
+    commentary = card_commentary(parts.keyword)
+    fix_value = False
+    fix_keyword = False
+    if not commentary and first[:9].upper() != "HIERARCH " and first.find("=") != 8:
+        message = f"Card {name} is not FITS standard (equal sign not at column 8)."
+        _fault(checked, message, True, fix, name)
+        fix_value = True
+    if not (first[:8].upper() == "HIERARCH" or parts.hierarch):
+        written = card_split(first, parts.keyword, parts.hierarch)[0].copy()
+        if written != written.upper():
+            _fault(checked, f"Card keyword {py_repr(written)} is not upper case.", True, fix, name)
+            fix_keyword = True
+        if not card_standard(parts.keyword):
+            _fault(checked, f"Illegal keyword name {name}", False, fix, name)
+    joined = parts.joined.copy()
+    standard = match_value(joined, True)
+    if commentary:
+        if not card_printable(joined):
+            text = f"Unprintable string {py_repr(joined)}; commentary cards may only contain "
+            _fault(checked, text + "printable ASCII characters", False, fix, name)
+    elif not standard.matched:
+        text = f"Card {name} is not FITS standard (invalid value string: {py_repr(joined)})."
+        _fault(checked, text, True, fix, name)
+        fix_value = True
+    found = match_value(joined, False)
+    if found.matched and found.commented and not card_printable(found.comment):
+        text = f"Unprintable string {py_repr(found.comment)}; header comments may only contain "
+        _fault(checked, text + "printable ASCII characters", False, fix, name)
+    if not fix or not (fix_value or fix_keyword) or commentary:
+        return checked
+    value = _fixed_value(parts, joined) if fix_value else _kept(parts)
+    checked.image = card_image(
+        parts.keyword, parts.hierarch, value[0], value[1], value[3], value[2]
+    )
+    return checked

@@ -1,9 +1,11 @@
 //! Writing a FITS file of one image, as `AstroPy`'s `writeto` writes it: the cards it starts
-//! with, a program's own cards, and the padding to whole blocks.
+//! with, a program's own cards, the checksum cards when asked for, and the padding to whole
+//! blocks.
 
+use super::checksum::{Sum, Summing, checksummed, timestamp, with_cards};
 use super::{BUFFER, CARD, ErrorKind, OsFailure, Pixel, padded};
 use std::fs;
-use std::io::{self, BufWriter, Read, Write};
+use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 
 /// The cards `AstroPy`'s `writeto` writes first for an image of `pixel`s with the axes `axes`,
 /// `NAXIS1` first: `SIMPLE`, `BITPIX`, `NAXIS`, each `NAXISn`, `EXTEND`, and `BSCALE` and
@@ -61,9 +63,13 @@ pub(super) fn is_mandatory(card: &str) -> bool {
 /// Writes a FITS file of one image to `path` as `AstroPy`'s `writeto` does: `SIMPLE`, `BITPIX`,
 /// `NAXIS` and each `NAXISn`; then `EXTEND` when the program gave no header, or the program's
 /// `cards` without their mandatory ones when it did; with `BSCALE` and `BZERO` for a type stored
-/// shifted placed as [`placed`] places them; `END` and blank cards to a whole block; then the
+/// shifted placed as [`placed`] places them; `CHECKSUM` and `DATASUM` when `checksum` is true,
+/// placed as [`with_cards`] places them; `END` and blank cards to a whole block; then the
 /// image that `emit` writes in big-endian order, returning its size in bytes; then zeros to a
-/// whole block. Makes the file, or replaces the one there when `overwrite` is true.
+/// whole block. Makes the file, or replaces the one there when `overwrite` is true. With
+/// `checksum`, the header is written first with the sums left at zero and written again over
+/// itself, at the same size, once the data has been summed on its way out, so the data is
+/// still written in one pass.
 ///
 /// # Errors
 ///
@@ -75,7 +81,7 @@ pub(crate) fn write(
     pixel: Pixel,
     axes: &[usize],
     cards: Option<&[String]>,
-    overwrite: bool,
+    (overwrite, checksum): (bool, bool),
     emit: impl FnOnce(&mut dyn Write) -> io::Result<u64>,
 ) -> Result<(), OsFailure> {
     let failed = |error: io::Error| OsFailure::from_io(&error, path);
@@ -97,7 +103,6 @@ pub(crate) fn write(
     }
     .map_err(failed)?;
     let mut writer = BufWriter::with_capacity(BUFFER, file);
-    let mut header = String::new();
     // `mandatory` gives the cards up to each `NAXISn`, then `EXTEND`, then the scaling cards.
     let mandatory = mandatory(pixel, axes);
     let (leading, rest) = mandatory.split_at(3 + axes.len());
@@ -112,23 +117,47 @@ pub(crate) fn write(
         .map(String::as_str)
         .collect();
     let scaling: Vec<&str> = scaling.iter().map(String::as_str).collect();
-    let cards = leading
+    let cards: Vec<String> = leading
         .iter()
         .chain(middle)
         .map(String::as_str)
-        .chain(placed(&program, &scaling, axes.len()));
-    for card in cards {
-        push_card(&mut header, card);
-    }
-    push_card(&mut header, "END");
-    let header_size = padded(header.len() as u64);
-    let header_size = usize::try_from(header_size).unwrap_or(usize::MAX);
-    header.push_str(&" ".repeat(header_size - header.len()));
-    writer.write_all(header.as_bytes()).map_err(failed)?;
-    let written = emit(&mut writer).map_err(failed)?;
+        .chain(placed(&program, &scaling, axes.len()))
+        .map(|card| format!("{card:<80}"))
+        .collect();
+    let when = timestamp();
+    let header = |datasum: u32| {
+        let mut cards = cards.clone();
+        if checksum {
+            with_cards(&mut cards, datasum, &when);
+        }
+        let mut header = String::new();
+        for card in &cards {
+            push_card(&mut header, card);
+        }
+        push_card(&mut header, "END");
+        let header_size = usize::try_from(padded(header.len() as u64)).unwrap_or(usize::MAX);
+        header.push_str(&" ".repeat(header_size - header.len()));
+        if checksum {
+            checksummed(&mut header, datasum);
+        }
+        header
+    };
+    writer.write_all(header(0).as_bytes()).map_err(failed)?;
+    let mut summing = Summing {
+        inner: &mut writer,
+        sum: Sum::default(),
+    };
+    let written = emit(&mut summing).map_err(failed)?;
+    let datasum = summing.sum.value();
     let padding = padded(written) - written;
     io::copy(&mut io::repeat(0).take(padding), &mut writer).map_err(failed)?;
-    writer.flush().map_err(failed)
+    writer.flush().map_err(failed)?;
+    if checksum {
+        let file = writer.get_mut();
+        file.seek(SeekFrom::Start(0)).map_err(failed)?;
+        file.write_all(header(datasum).as_bytes()).map_err(failed)?;
+    }
+    Ok(())
 }
 
 /// The program's cards `program` with the scaling cards `scaling` among them, as `AstroPy`

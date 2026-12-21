@@ -69,8 +69,9 @@ A row that touches large data also adds a benchmark against AstroPy to 4.2.14.
 
 ### The transition guide from AstroPy
 
-Row 4.2.11 builds the guide's frame; each row then fills its own part. The guide has one page per
-AstroPy subpackage, each with a table like this one:
+Row 4.2.11 builds the guide's frame, [Moving from AstroPy](../reference/astropy-transition.md),
+and its [coverage list](../reference/astropy-coverage.md); each row then fills its own part. The
+guide has one page per AstroPy subpackage, each with a table like this one:
 
 | AstroPy | AstroBaryon | Differences |
 | --- | --- | --- |

@@ -28,6 +28,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `BarycentricTrueEcliptic`, each by class or by name, as a property, and for many positions.
   Every transform takes AstroPy's path and attributes and gives AstroPy 8.0.3's values to the
   last bit ([More sky frames](docs/reference/sky-frames.md), roadmap 4.2.4.9).
+- `SkyCoord` has six frames centred on the Sun or the Earth: `HCRS`, `HeliocentricMeanEcliptic`
+  and `HeliocentricTrueEcliptic`, `GeocentricMeanEcliptic` and `GeocentricTrueEcliptic`, and
+  `PrecessedGeocentric`, each with a time of observation and all but HCRS an equinox, by class
+  or by name, as a property, and for many positions, AstroPy 8.0.3's values to the last bit
+  ([More sky frames](docs/reference/sky-frames.md#frames-centred-on-the-sun-or-the-earth)).
 - `astrobaryon.modeling.models` holds AstroPy's functional models: `Lorentz1D`, `Moffat1D`,
   `Voigt1D`, `Const1D`, `Linear1D`, `PowerLaw1D`, `BrokenPowerLaw1D`,
   `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box1D`, `Trapezoid1D`, `Box2D`, `Planar2D`,
@@ -104,6 +109,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `sky_centroid_icrs` and `sky_orientation`; `SourceCatalog` takes `wcs=` and gives the sky
   centroids, their errors, the bounding-box corners and the orientation on the sky; and
   `photutils.utils` gains `compute_pixel_areas` and `compute_pixel_area_map` (roadmap 4.7.6).
+- Added: the transition guide from AstroPy,
+  [Moving from AstroPy](docs/reference/astropy-transition.md), with the ten changes every
+  AstroPy user meets and a coverage list of AstroPy 8.0.3's 738 public names in the
+  subpackages AstroBaryon has started, checked by a test (roadmap 4.2.11).
 - Added: `photutils.datasets.make_wcs`, Photutils' simple celestial world coordinate system
   for its examples (roadmap 4.7.2).
 - Added: `astrobaryon.visualization`, AstroPy's image stretches, intervals and normalizations
@@ -111,9 +120,25 @@ Changes merged since 0.4.1. They become the notes of the next release.
   percentile, symmetric and zscale intervals, `ImageNormalize`, `simple_norm` and `imshow_norm`
   drawn with `byplot`, with AstroPy 8.0.3's values to the bit on Linux but zscale's limits, within
   1e-14.
+- Added: `astrobaryon.timeseries`'s `BoxLeastSquares` (roadmap 4.2.9.2): the box least-squares
+  transit search by the fast and slow methods and the likelihood and signal-to-noise objectives,
+  `autoperiod`, `model`, `transit_mask` and `compute_stats`, matching AstroPy 8.0.3 to the bit.
+- Added: `astrobaryon.timeseries`'s `LombScargle` (roadmap 4.2.9.2): the periodogram by all of
+  AstroPy's methods, `slow`, `cython`, `scipy`, `chi2`, `fast` and `fastchi2`, with every
+  normalization, several harmonics, `autofrequency`, the best-fit model, and the false-alarm
+  probability and level by the Baluev, Davies, naive, single and bootstrap methods, matching
+  AstroPy 8.0.3 within 1e-14 times the fit's condition number.
+- Added: `astrobaryon.stats`'s `bayesian_blocks` and fitted histograms (roadmap 4.2.9.2):
+  Bayesian blocks of events, regular events and point measures, and `histogram` with bins by
+  blocks or Knuth's, Scott's or Freedman and Diaconis's rule, matching AstroPy 8.0.3 to the bit.
 - Added: `astrobaryon.nddata`'s `Cutout2D`, `extract_array` and `overlap_slices` (roadmap
   4.2.15.1): cutouts placed by pixel or `SkyCoord` and sized in pixels or angles, in the trim,
   partial and strict modes, with the cut world coordinate system, matching AstroPy 8.0.3 exactly.
+- Added: `astrobaryon.nddata`'s `NDData` and `CCDData` with `StdDevUncertainty`,
+  `VarianceUncertainty` and `InverseVariance` (roadmap 4.2.15.1, card 204): units held as text in
+  AstroPy's spelling and kept as AstroPy writes them, every name of its unit registry read, an
+  uncertainty's unit checked against the image's, and `CCDData.write` and `CCDData.read` writing
+  AstroPy 8.0.3's files byte for byte and reading them as it does.
 - Added: `photutils.aperture`'s seven sky apertures from Photutils, `SkyCircularAperture`,
   `SkyCircularAnnulus`, `SkyEllipticalAperture`, `SkyEllipticalAnnulus`, `SkyRectangularAperture`,
   `SkyRectangularAnnulus` and `SkyPolygonAperture`, placed at `SkyCoord` positions and sized in
@@ -256,6 +281,57 @@ Changes merged since 0.4.1. They become the notes of the next release.
   it closes and who found them, and `cargo xtask bug-notes` prints "Bugs fixed" as counts by kind
   and by finder; `--list` prints the full list by kind with labels, the form up to 0.4.1
   (roadmap 0.11.8).
+- Added: `fits.getdata` reads tile-compressed images, the binary tables with `ZIMAGE = T` that
+  AstroPy's `CompImageHDU` writes, coded as `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1` or
+  `NOCOMPRESS`, with quantized floats dithered or not, `ZBLANK` and `BLANK`, matching
+  AstroPy 8.0.3 to the last bit
+  ([compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.3).
+  `HCOMPRESS_1` raises `OSError` for now (roadmap 4.2.5.4).
+- Added: `fits.CompImageHDU(data, compression_type, tile_shape, quantize_level,
+  quantize_method, dither_seed)` and its `writeto(filename, overwrite)` write an image of
+  one, two or three dimensions and any number type tile-compressed, with the same codecs;
+  whole numbers come out byte for byte as AstroPy 8.0.3 writes them, and quantized floats
+  read back within half a step
+  ([compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.3).
+- Changed: `fits.CompImageHDU` quantizes floats with CFITSIO's quantizer, ported, so a
+  quantized float image written with `RICE_1`, `PLIO_1` or `NOCOMPRESS` matches AstroPy 8.0.3's
+  file byte for byte, where its steps came from Baryon's own noise estimate (the chief
+  designer, card 205; [compressed images](docs/reference/fits-compressed.md#compressed-images)).
+- Added: `WCS.to_header(relax=False)` writes a system's FITS cards, the ones AstroPy 8.0.3
+  writes, in its order, with values written whole and Baryon's own comments, and the SIP cards
+  with `relax=True` (the chief designer, card 203;
+  [writing a header](docs/reference/astrobaryon-wcs.md#writing-a-header)).
+- Added: the rest of `fits.Header` (roadmap 4.2.5.5): `fits.Header()`, `append`, `insert`,
+  `remove`, `rename_keyword`, `count`, `index`, `keys`, `add_comment`, `add_history`,
+  `add_blank`, `tostring` and `totextfile`, with long strings over `CONTINUE` cards and
+  HIERARCH keywords, every card read, placed, written and fixed as AstroPy 8.0.3 does it, to
+  the character ([FITS headers](docs/reference/fits-headers.md)).
+- Added: `header[index]` and `header.comments[key]` read and set, by keyword or by index
+  counted from the end when negative, `header.cards`, and `fits.Card` made of any card value,
+  appended, inserted and read, its `value` typed by the context as `header[key]` is, and its
+  `verify(option)` fixing a card or raising `fits.VerifyError` with AstroPy's report (the
+  chief designer, card 206;
+  [FITS headers](docs/reference/fits-headers.md#index-access-comments-and-cards)).
+- Added: `checksum=True` on `fits.writeto` and `CompImageHDU.writeto` writes AstroPy's
+  `CHECKSUM` and `DATASUM` cards, placed as AstroPy places them, and on `fits.getdata` checks
+  every HDU's sums first, raising `OSError` with AstroPy's words where AstroPy warns
+  ([checksums](docs/reference/fits-compressed.md#checksums), roadmap 4.2.5.5).
+
+### Changed
+
+- Changed: `fits.getheader` reads a header with a long string on `CONTINUE` cards, joining the
+  string as AstroPy does, where it raised `OSError`; `header[key] = value` writes a long string
+  over `CONTINUE` cards and a keyword longer than 8 characters as a HIERARCH card, as AstroPy
+  does, where it wrote a card the FITS standard does not allow (roadmap 4.2.5.5).
+- Changed: `header[key] = value` of a float that is not a number or is infinite, of text or a
+  comment that is not printable ASCII, or with a keyword that has `=` in it or is `END` stops
+  the program with AstroPy's message, where it wrote a card no FITS reader accepts; `append`,
+  `insert`, `add_comment`, `add_history` and `add_blank` do the same, where AstroPy raises
+  `ValueError` (the chief designer, card 207;
+  [FITS headers](docs/reference/fits-headers.md#errors)).
+- Changed: `fits.getdata(path)` with no `ext` reads HDU 1 when the primary HDU holds no data, as
+  AstroPy chooses, where it raised `OSError`; a compressed image always sits there. A plain
+  image reads in about 60% of the time it took, converted a chunk at a time.
 
 ### Fixed
 
@@ -382,6 +458,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `Array[f64, 1].zeros(n)` and `Array[f64].zeros((n,))`, the element type written on
   the class, build the array `Array.zeros(n, dtype=f64)` builds; they passed the checker and
   then failed to build (roadmap 1.9.486; #1668; found by Claude).
+- Fixed: `Background2D` with a huge odd `filter_size` gives Photutils' result instead of
+  panicking out of memory: the median filter's footprint is cut to the mesh, past whose edges
+  every box is left out anyway (roadmap 1.9.1077; #1480; found by Neon).
 - Fixed: a method of a generic struct that builds the same struct at other type arguments,
   `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
   `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).

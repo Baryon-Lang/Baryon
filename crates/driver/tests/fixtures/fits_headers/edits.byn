@@ -1,0 +1,178 @@
+"""Does every header edit in `ops.txt` on a `fits.Header`, as `record.py` does them on
+AstroPy's, and prints what they print: each header as text, its keywords, values with their
+types, counts, indexes and errors with their messages."""
+
+import fits
+
+
+def typed(header: fits.Header, key: str) -> Raises[str, KeyError]:
+    """The value of the card `key` with its type, `str:M31`, as `record.py` prints one: read as
+    each type in turn, an `int` before a `float`, since a float reads an integer too."""
+    try:
+        text: str = header[key]
+        return f"str:{text}"
+    except KeyError:
+        pass
+    try:
+        whole: int = header[key]
+        return f"int:{whole}"
+    except KeyError:
+        pass
+    try:
+        number: float = header[key]
+        return f"float:{number}"
+    except KeyError:
+        pass
+    flag: bool = header[key]
+    return f"bool:{flag}"
+
+
+def append(header: InOut[fits.Header], fields: list[str]) -> Raises[None, ValueError]:
+    """`append  kw type value comment useblanks bottom end`."""
+    useblanks = fields[5] == "1"
+    bottom = fields[6] == "1"
+    end = fields[7] == "1"
+    kind = fields[2].copy()
+    bare = fields[4] == "-"
+    key = fields[1].copy()
+    text = fields[3].copy()
+    note = fields[4].copy()
+    if kind == "n":
+        header.append(key, useblanks, bottom, end)
+    elif kind == "s" and bare:
+        header.append((key, text), useblanks, bottom, end)
+    elif kind == "s":
+        header.append((key, text, note), useblanks, bottom, end)
+    elif kind == "i" and bare:
+        header.append((key, int(text)), useblanks, bottom, end)
+    elif kind == "i":
+        header.append((key, int(text), note), useblanks, bottom, end)
+    elif kind == "f" and bare:
+        header.append((key, float(text)), useblanks, bottom, end)
+    elif kind == "f":
+        header.append((key, float(text), note), useblanks, bottom, end)
+    elif bare:
+        header.append((key, text == "T"), useblanks, bottom, end)
+    else:
+        header.append((key, text == "T", note), useblanks, bottom, end)
+
+
+def insert(header: InOut[fits.Header], at: int, fields: list[str]) -> Raises[None, ValueError]:
+    """`insert #n kw type value comment useblanks after`, before the card at the index `at`."""
+    useblanks = fields[6] == "1"
+    after = fields[7] == "1"
+    kind = fields[3].copy()
+    key = fields[2].copy()
+    text = fields[4].copy()
+    note = fields[5].copy()
+    bare = fields[5] == "-"
+    if kind == "n":
+        header.insert(at, key, useblanks, after)
+    elif kind == "s" and bare:
+        header.insert(at, (key, text), useblanks, after)
+    elif kind == "s":
+        header.insert(at, (key, text, note), useblanks, after)
+    elif kind == "i" and bare:
+        header.insert(at, (key, int(text)), useblanks, after)
+    elif kind == "i":
+        header.insert(at, (key, int(text), note), useblanks, after)
+    elif kind == "f" and bare:
+        header.insert(at, (key, float(text)), useblanks, after)
+    elif kind == "f":
+        header.insert(at, (key, float(text), note), useblanks, after)
+    elif bare:
+        header.insert(at, (key, text == "T"), useblanks, after)
+    else:
+        header.insert(at, (key, text == "T", note), useblanks, after)
+
+
+def insert_named(
+    header: InOut[fits.Header], where: str, fields: list[str]
+) -> Raises[None, ValueError | KeyError]:
+    """`insert key kw type value comment useblanks after`, before the first card `where`; the
+    same cards as `insert` of an index, with a few types."""
+    useblanks = fields[6] == "1"
+    after = fields[7] == "1"
+    kind = fields[3].copy()
+    key = fields[2].copy()
+    text = fields[4].copy()
+    note = fields[5].copy()
+    if kind == "s" and fields[5] == "-":
+        header.insert(where, (key, text), useblanks, after)
+    elif kind == "b":
+        header.insert(where, (key, text == "T", note), useblanks, after)
+    else:
+        header.insert(where, (key, int(text)), useblanks, after)
+
+
+def set_value(header: InOut[fits.Header], fields: list[str]) -> Raises[None, ValueError]:
+    """`set kw type value comment`: `header[kw] = value`, or `(value, comment)`."""
+    key = fields[1].copy()
+    kind = fields[2].copy()
+    bare = fields[4] == "-"
+    if kind == "s" and bare:
+        header[key] = fields[3].copy()
+    elif kind == "s":
+        header[key] = (fields[3].copy(), fields[4].copy())
+    elif kind == "i" and bare:
+        header[key] = int(fields[3])
+    elif kind == "i":
+        header[key] = (int(fields[3]), fields[4].copy())
+    elif kind == "f" and bare:
+        header[key] = float(fields[3])
+    elif kind == "f":
+        header[key] = (float(fields[3]), fields[4].copy())
+    elif bare:
+        header[key] = fields[3] == "T"
+    else:
+        header[key] = (fields[3] == "T", fields[4].copy())
+
+
+def run(header: InOut[fits.Header], fields: list[str]) -> Raises[None, ValueError | KeyError]:
+    """Does the operation `fields` on `header`, printing what it prints."""
+    op = fields[0].copy()
+    if op == "append":
+        append(header, fields)
+    elif op == "insert" and fields[1].startswith("#"):
+        insert(header, int(fields[1][1:]), fields)
+    elif op == "insert":
+        insert_named(header, fields[1], fields)
+    elif op == "set":
+        set_value(header, fields)
+    elif op == "remove":
+        header.remove(fields[1], fields[2] == "1", fields[3] == "1")
+    elif op == "rename":
+        header.rename_keyword(fields[1], fields[2], fields[3] == "1")
+    elif op == "comment":
+        header.add_comment(fields[1])
+    elif op == "history":
+        header.add_history(fields[1])
+    elif op == "blank":
+        header.add_blank(fields[1])
+    elif op == "count":
+        print(f"count {header.count(fields[1])}")
+    elif op == "index":
+        print(f"index {header.index(fields[1])}")
+    elif op == "get":
+        print(f"get {typed(header, fields[1])}")
+    elif op == "keys":
+        print("keys " + "|".join(header.keys()))
+    elif op == "dump":
+        print(header.tostring("\n", False, False) + "\n.")
+
+
+def main() -> Raises[None, OSError]:
+    header = fits.Header()
+    with open("ops.txt") as file:
+        for line in file:
+            fields = line.rstrip("\n").split("\t")
+            if fields[0] == "case":
+                print(f"case {fields[1]}")
+                header = fits.Header()
+                continue
+            try:
+                run(header, fields)
+            except ValueError as error:
+                print(f"error ValueError: {error.message}")
+            except KeyError as error:
+                print(f"error KeyError: {error.message}")

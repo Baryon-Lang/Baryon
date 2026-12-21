@@ -1,0 +1,414 @@
+"""AstroBaryon's Bayesian blocks (roadmap 4.2.9.2), from AstroPy 8.0.3's
+`astropy/stats/bayesian_blocks.py`: the optimal partition of data into blocks of constant
+value, by Scargle's dynamic programming (Scargle et al. 2013, ApJ 764, 167). Internal to
+`astrobaryon.stats`, which re-exports it.
+
+Three fitness functions are built, as AstroPy names them: `Events` for the times of events,
+`RegularEvents` for events on a regular grid of ticks, and `PointMeasures` for measured values
+with errors. Each step adds and divides in AstroPy's order, so the edges are AstroPy's bits.
+
+Cost: about n squared / 2 additions for n distinct times, as in AstroPy, since each new time
+sums every block that could end there afresh, in AstroPy's order.
+"""
+
+from math import isnan, log
+
+
+class _Checked(Struct):
+    """The data a fit works on, after AstroPy's `validate_input`."""
+
+    t: Array[f64, 1]  # the distinct times, rising
+    x: Array[f64, 1]  # the value or count at each time
+    sigma: Array[f64, 1]  # the error of each value, or one error for all
+
+
+def _unique(t: Array[f64, 1]) -> tuple[Array[f64, 1], Array[int, 1], Array[int, 1]]:
+    """`numpy.unique(t, return_index=True, return_inverse=True)`: the distinct times rising,
+    where each first stands in `t`, and which distinct time each element of `t` is."""
+    order = t.argsort()
+    n = len(t)
+    first: list[int] = []
+    values: list[f64] = []
+    inverse = Array.zeros(n, dtype=int)
+    for place in range(n):
+        index = order[place]
+        if len(values) == 0 or t[index] != values[len(values) - 1]:
+            values.append(t[index])
+            first.append(index)
+        inverse[index] = len(values) - 1
+    return (Array(values), Array(first), inverse)
+
+
+def _checked(
+    t: Array[f64, 1], x: Array[f64, 1] | None, sigma: Array[f64, 1] | None
+) -> Raises[_Checked, ValueError]:
+    """AstroPy's `FitnessFunc.validate_input`: distinct times rising; counts of each time when
+    there is no `x`, or `x` in the times' order; and `sigma`, 1 when not given. Raises
+    AstroPy's `ValueError`s. A NaN time raises `ValueError` too, where AstroPy goes on with
+    blocks that mean nothing."""
+    for i in range(len(t)):
+        if isnan(t[i]):
+            raise ValueError("t must not hold NaN")
+    if len(t) == 0:
+        raise ValueError("t must hold at least one time")
+    distinct, first, inverse = _unique(t)
+    one = Array([1.0])
+    match x:
+        case None:
+            if sigma is not None:
+                raise ValueError("If sigma is specified, x must be specified")
+            counts = Array.zeros(len(distinct))
+            for i in range(len(t)):
+                counts[inverse[i]] += 1.0
+            return _Checked(distinct, counts, one)
+        case given:
+            if len(given) != len(t) and not (len(given) == 1 and len(t) == 1):
+                raise ValueError("x does not match shape of t")
+            if len(distinct) != len(t):
+                raise ValueError("Repeated values in t not supported when x is specified")
+            ordered = Array.zeros(len(t))
+            for i in range(len(t)):
+                ordered[i] = given[first[i]]
+            match sigma:
+                case None:
+                    return _Checked(distinct, ordered, one)
+                case errors:
+                    if len(errors) != 1 and len(errors) != len(t):
+                        raise ValueError("sigma does not match the shape of x")
+                    return _Checked(distinct, ordered, errors.copy())
+
+
+def _reversed_sums(values: Array[f64, 1], last: int) -> Array[f64, 1]:
+    """`numpy.cumsum(values[:last + 1][::-1])[::-1]`: for each `j` up to `last`, the sum of
+    `values[j]` to `values[last]`, added from `last` down, as NumPy adds them."""
+    sums = Array.zeros(last + 1)
+    total = 0.0
+    for j in range(last, -1, -1):
+        total = total + values[j]
+        sums[j] = total
+    return sums
+
+
+def _squared(sigma: Array[f64, 1], i: int) -> f64:
+    """`sigma ** 2` at `i`, one error standing for all when `sigma` holds one."""
+    value = sigma[0] if len(sigma) == 1 else sigma[i]
+    return value * value
+
+
+def _fitness(
+    kind: int, dt: f64, data: _Checked, block_length: Array[f64, 1], r: int
+) -> Array[f64, 1]:
+    """The fitness of each block that ends at time `r`, `kind` 0 for events, 1 for regular
+    events with ticks `dt` apart, 2 for point measures, as AstroPy's `fitness` methods."""
+    n_k = _reversed_sums(data.x, r)
+    fit = Array.zeros(r + 1)
+    if kind == 2:
+        a_raw = Array.zeros(len(data.x))
+        b_raw = Array.zeros(len(data.x))
+        for i in range(len(data.x)):
+            square = _squared(data.sigma, i)
+            a_raw[i] = 1.0 / square
+            b_raw[i] = data.x[i] / square
+        a_sums = _reversed_sums(a_raw, r)
+        b_sums = _reversed_sums(b_raw, r)
+        for j in range(r + 1):
+            a_k = 0.5 * a_sums[j]
+            b_k = -b_sums[j]
+            fit[j] = (b_k * b_k) / (4.0 * a_k)
+        return fit
+    for j in range(r + 1):
+        t_k = block_length[j] - block_length[r + 1]
+        if kind == 0:
+            if n_k[j] > 0.0:
+                fit[j] = n_k[j] * log(n_k[j] / t_k)
+        else:
+            m_k = t_k / dt
+            ratio = n_k[j] / m_k
+            rest = 1.0 - ratio
+            if ratio <= 0.0:
+                ratio = 1.0
+            if rest <= 0.0:
+                rest = 1.0
+            fit[j] = n_k[j] * log(ratio) + (m_k - n_k[j]) * log(rest)
+    return fit
+
+
+def blocks_fit(
+    kind: int, dt: f64, ncp: tuple[f64 | None, f64 | None, f64 | None], data: _Checked
+) -> Raises[Array[f64, 1], ValueError]:
+    """AstroPy's `FitnessFunc.fit` on checked data: the edges of the optimal blocks. `ncp`
+    holds `p0`, `gamma` and `ncp_prior`, AstroPy's three ways to set the prior on the number
+    of blocks."""
+    n = len(data.t)
+    edges = Array.zeros(n + 1)
+    edges[0] = data.t[0]
+    for i in range(1, n):
+        edges[i] = 0.5 * (data.t[i] + data.t[i - 1])
+    edges[n] = data.t[n - 1]
+    block_length = Array.zeros(n + 1)
+    for i in range(n + 1):
+        block_length[i] = data.t[n - 1] - edges[i]
+    prior = ncp_prior_of(ncp, n)
+    best = Array.zeros(n)
+    last = Array.zeros(n, dtype=int)
+    for r in range(n):
+        scores = _fitness(kind, dt, data, block_length, r)
+        for j in range(r + 1):
+            scores[j] = scores[j] - prior
+        for j in range(1, r + 1):
+            scores[j] = scores[j] + best[j - 1]
+        chosen = scores.argmax()
+        last[r] = chosen
+        best[r] = scores[chosen]
+    # AstroPy's walk back keeps at most n change points, filling its array from the end, and
+    # makes the first edge the first time when the walk would need one more place.
+    change = Array.zeros(n, dtype=int)
+    slot = n
+    index = n
+    while slot > 0:
+        slot -= 1
+        change[slot] = index
+        if index == 0:
+            break
+        index = last[index - 1]
+    if slot == 0:
+        change[0] = 0
+    found = Array.zeros(n - slot)
+    for i in range(n - slot):
+        found[i] = edges[change[slot + i]]
+    return found
+
+
+def ncp_prior_of(
+    ncp: tuple[f64 | None, f64 | None, f64 | None], n: int
+) -> Raises[f64, ValueError]:
+    """The prior on the number of blocks for `n` points: `ncp_prior` when given, else
+    `-log(gamma)`, else AstroPy's fit to its simulations for the false-alarm probability
+    `p0`, `4 - log(73.53 p0 n^-0.478)`. Raises AstroPy's `ValueError` when none is given."""
+    p0, gamma, ncp_prior = ncp
+    match ncp_prior:
+        case None:
+            match gamma:
+                case None:
+                    match p0:
+                        case None:
+                            message = "``ncp_prior`` cannot be computed as neither "
+                            raise ValueError(message + "``gamma`` nor ``p0`` is defined.")
+                        case probability:
+                            return 4.0 - log(73.53 * probability * (f64(n) ** -0.478))
+                case chance:
+                    return -log(chance)
+        case value:
+            return value
+
+
+def checked_events(
+    t: Array[f64, 1], x: Array[f64, 1] | None, sigma: Array[f64, 1] | None
+) -> Raises[_Checked, ValueError]:
+    """`Events.validate_input`: the counts must be whole and not negative."""
+    data = _checked(t, x, sigma)
+    for i in range(len(data.x)):
+        if data.x[i] % 1.0 > 0.0 or data.x[i] < 0.0:
+            raise ValueError("x must be non-negative integer counts for fitness='events'")
+    return data
+
+
+def checked_regular(
+    t: Array[f64, 1], x: Array[f64, 1] | None, sigma: Array[f64, 1] | None
+) -> Raises[_Checked, ValueError]:
+    """`RegularEvents.validate_input`: each tick holds 0 or 1 event."""
+    data = _checked(t, x, sigma)
+    for i in range(len(data.x)):
+        if data.x[i] != 0.0 and data.x[i] != 1.0:
+            raise ValueError("Regular events must have only 0 and 1 in x")
+    return data
+
+
+def checked_measures(
+    t: Array[f64, 1], x: Array[f64, 1] | None, sigma: Array[f64, 1] | None
+) -> Raises[_Checked, ValueError]:
+    """`PointMeasures.validate_input`: the values must be given."""
+    if x is None:
+        raise ValueError("x must be specified for point measures")
+    return _checked(t, x, sigma)
+
+
+class Events(Struct):
+    """AstroPy's `Events` fitness: blocks of constant rate for the times of events, where `x`,
+    when given, counts the events at each time. `p0` is the false-alarm probability a new
+    block must beat; `gamma` or `ncp_prior` set the prior on the number of blocks instead,
+    as in AstroPy.
+
+    ```
+    from astrobaryon.stats import Events
+
+    times = Array([1.0, 1.1, 1.2, 1.3, 5.0, 9.0, 9.1, 9.2])
+    print(Events(p0=0.01).fit(times))
+    ```
+    """
+
+    p0: f64 | None  # the false-alarm probability of a change point, 0.05 by default
+    gamma: f64 | None  # the prior odds of each extra block, used before `p0`
+    ncp_prior: f64 | None  # the prior itself, used before `gamma` and `p0`
+
+    def __init__(
+        self, p0: f64 | None = 0.05, gamma: f64 | None = None, ncp_prior: f64 | None = None
+    ):
+        """The events fitness with AstroPy's prior settings."""
+        self.p0 = p0
+        self.gamma = gamma
+        self.ncp_prior = ncp_prior
+
+    def compute_ncp_prior(self, N: int) -> Raises[f64, ValueError]:
+        """The prior on the number of blocks for `N` points, from `gamma`, else `p0`, as
+        AstroPy's `compute_ncp_prior` (which ignores `ncp_prior`). Raises AstroPy's
+        `ValueError` when both are None."""
+        return ncp_prior_of((self.p0, self.gamma, None), N)
+
+    def fit(
+        self, t: Array[f64, 1], x: Array[f64, 1] | None = None, sigma: Array[f64, 1] | None = None
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The edges of the optimal blocks of the times `t`, rising. Raises AstroPy's
+        `ValueError` for counts that are not whole or are negative, and for the shape and
+        repeat errors `bayesian_blocks` lists."""
+        data = checked_events(t, x, sigma)
+        return blocks_fit(0, 1.0, (self.p0, self.gamma, self.ncp_prior), data)
+
+
+class RegularEvents(Struct):
+    """AstroPy's `RegularEvents` fitness: events on a grid of ticks `dt` apart, where `x` is 1
+    at a tick with an event and 0 at one without."""
+
+    dt: f64  # the spacing of the ticks
+    p0: f64 | None  # the false-alarm probability of a change point, 0.05 by default
+    gamma: f64 | None  # the prior odds of each extra block, used before `p0`
+    ncp_prior: f64 | None  # the prior itself, used before `gamma` and `p0`
+
+    def __init__(
+        self,
+        dt: f64,
+        p0: f64 | None = 0.05,
+        gamma: f64 | None = None,
+        ncp_prior: f64 | None = None,
+    ):
+        """The regular-events fitness for ticks `dt` apart."""
+        self.dt = dt
+        self.p0 = p0
+        self.gamma = gamma
+        self.ncp_prior = ncp_prior
+
+    def compute_ncp_prior(self, N: int) -> Raises[f64, ValueError]:
+        """The prior on the number of blocks for `N` points, as `Events.compute_ncp_prior`."""
+        return ncp_prior_of((self.p0, self.gamma, None), N)
+
+    def fit(
+        self, t: Array[f64, 1], x: Array[f64, 1] | None = None, sigma: Array[f64, 1] | None = None
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The edges of the optimal blocks. Raises AstroPy's `ValueError` when `x` holds
+        anything but 0 and 1."""
+        data = checked_regular(t, x, sigma)
+        return blocks_fit(1, self.dt, (self.p0, self.gamma, self.ncp_prior), data)
+
+
+class PointMeasures(Struct):
+    """AstroPy's `PointMeasures` fitness: blocks of constant value for measurements `x` at
+    times `t`, each with the error `sigma`."""
+
+    p0: f64 | None  # the false-alarm probability of a change point, 0.05 by default
+    gamma: f64 | None  # the prior odds of each extra block, used before `p0`
+    ncp_prior: f64 | None  # the prior itself, used before `gamma` and `p0`
+
+    def __init__(
+        self, p0: f64 | None = 0.05, gamma: f64 | None = None, ncp_prior: f64 | None = None
+    ):
+        """The point-measures fitness with AstroPy's prior settings."""
+        self.p0 = p0
+        self.gamma = gamma
+        self.ncp_prior = ncp_prior
+
+    def compute_ncp_prior(self, N: int) -> Raises[f64, ValueError]:
+        """The prior on the number of blocks for `N` points, as `Events.compute_ncp_prior`."""
+        return ncp_prior_of((self.p0, self.gamma, None), N)
+
+    def fit(
+        self, t: Array[f64, 1], x: Array[f64, 1] | None = None, sigma: Array[f64, 1] | None = None
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The edges of the optimal blocks. Raises AstroPy's `ValueError` without `x`."""
+        data = checked_measures(t, x, sigma)
+        return blocks_fit(2, 1.0, (self.p0, self.gamma, self.ncp_prior), data)
+
+
+def bayesian_blocks(
+    t: Array[f64, 1],
+    x: Array[f64, 1] | None = None,
+    sigma: Array[f64, 1] | None = None,
+    fitness: str = "events",
+    p0: f64 | None = 0.05,
+    gamma: f64 | None = None,
+    ncp_prior: f64 | None = None,
+    dt: f64 | None = None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The edges of the Bayesian blocks of the times `t`, as AstroPy's `bayesian_blocks`:
+    `fitness` is `"events"`, `"regular_events"` (with the tick spacing `dt`) or
+    `"measures"`, and `p0`, `gamma` and `ncp_prior` are the fitness's settings, which AstroPy
+    passes through `**kwargs`.
+
+    ```
+    from astrobaryon.stats import bayesian_blocks
+
+    times = Array([1.0, 1.1, 1.2, 1.3, 5.0, 9.0, 9.1, 9.2])
+    print(bayesian_blocks(times))
+    print(bayesian_blocks(times, Array([1.0, 2.0, 1.5, 1.0, 8.0, 8.5, 9.0, 8.0]),
+                          fitness="measures"))
+    ```
+
+    Raises AstroPy's `ValueError`s: for another `fitness`; `sigma` without `x`; `x` or
+    `sigma` of another length than `t`; repeated times with `x`; counts that are not whole
+    and not negative for events; values other than 0 and 1 for regular events; no `x` for
+    measures; neither `p0`, `gamma` nor `ncp_prior`. Also `ValueError` for no times, a NaN
+    time, or regular events without `dt`. Cost: about n squared / 2 additions."""
+    ncp = (p0, gamma, ncp_prior)
+    if fitness == "events":
+        return blocks_fit(0, 1.0, ncp, checked_events(t, x, sigma))
+    if fitness == "regular_events":
+        match dt:
+            case None:
+                raise ValueError("fitness='regular_events' needs dt, the spacing of the ticks")
+            case spacing:
+                return blocks_fit(1, spacing, ncp, checked_regular(t, x, sigma))
+    if fitness == "measures":
+        return blocks_fit(2, 1.0, ncp, checked_measures(t, x, sigma))
+    raise ValueError("fitness parameter not understood")
+
+
+def bayesian_blocks(
+    t: Array[f64, 1],
+    x: Array[f64, 1],
+    sigma: f64,
+    fitness: str = "events",
+    p0: f64 | None = 0.05,
+    gamma: f64 | None = None,
+    ncp_prior: f64 | None = None,
+    dt: f64 | None = None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The Bayesian blocks with one error `sigma` for every value of `x`."""
+    errors = Array([sigma])
+    return bayesian_blocks(t, x, errors, fitness, p0, gamma, ncp_prior, dt)
+
+
+def bayesian_blocks(
+    t: Array[f64, 1],
+    x: Array[f64, 1] | None = None,
+    sigma: Array[f64, 1] | None = None,
+    *,
+    fitness: Events | RegularEvents | PointMeasures,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The Bayesian blocks by the fitness `fitness`, made with its own settings, as AstroPy
+    takes a `FitnessFunc` instance."""
+    match fitness:
+        case Events() as events:
+            return events.fit(t, x, sigma)
+        case RegularEvents() as regular:
+            return regular.fit(t, x, sigma)
+        case PointMeasures() as measures:
+            return measures.fit(t, x, sigma)
