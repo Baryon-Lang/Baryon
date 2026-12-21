@@ -21,6 +21,7 @@ from coordinates_frames import ITRS_FRAME
 FROM_ICRS: Final = 0  # a step from ICRS into the target frame
 TO_ICRS: Final = 1  # a step from the source frame into ICRS
 BETWEEN: Final = 2  # a step from the source frame into the target frame
+TOWARD: Final = 3  # a step into ICRS on the way to FK4 at the time of the target, a GCRS frame
 
 
 # Many positions as a `SkyCoord` holds one, one array element each.

@@ -22,7 +22,11 @@ def main() -> Raises[None, ValueError]:
   generic names, `frame`, `equinox` and `obstime`. The arrays are copied. A latitude past
   either pole raises AstroPy's message, which lists the values for fewer than five positions
   and gives their range otherwise; arrays of different lengths raise AstroPy's `Input
-  parameters lon and lat cannot be broadcast` and its other broadcast messages.
+  parameters lon and lat cannot be broadcast` and its other broadcast messages. A keyword of
+  another frame, such as `ra` in `"galactic"`, and a negative distance are refused as for one
+  position. `obstime` holds a time for each position, or one for all; another count raises
+  NumPy's `shape mismatch` message where the positions are made, where AstroPy raises it only
+  in the first transform that reads the times.
 - **Reading them**: `ra`, `dec`, `l`, `b`, `lon`, `lat`, `az` and `alt` are a `Longitude` or
   `Latitude` holding an array ([Angles](angles-and-locations.md#many-angles)), `distance` is a
   `Quantity` of parsecs, NaN where a position has none, and `frame_name` is the frame.
@@ -46,7 +50,14 @@ night = stars.transform_to(AltAz(obstime=times, location=site, table=table))
 print(night.alt.degree)   # each star at its own time
 ```
 
-The positions' own `obstime` is kept as given; a frame of one time gives the result none.
+A transform into a frame with a time gives the positions its time, a frame of one time the same
+one for each, so a later frame that is given none takes it, as AstroPy's does. A `CIRS`, `ITRS`
+or `AltAz` frame of many times keeps the place of an `AltAz` frame the positions came through.
+Positions at different times go into the frames [centred on the Sun or the
+Earth](sky-frames.md#frames-centred-on-the-sun-or-the-earth) only when the frame is given its
+`obstime`: without one it would need a time for each position, which those frames do not hold
+yet, and the program stops with `positions observed at different times cannot go into this frame
+yet`.
 
 For 1,000,000 positions at 2,000 distinct times on 4 cores, making
 `AltAz(obstime=times, location=site, table=table, pressure=1013.0 * u.hPa)` takes 0.04 s and

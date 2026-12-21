@@ -57,6 +57,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "coordinates_angle",
     "coordinates_angle_many",
     "coordinates_angle_parts",
+    "coordinates_angle_text",
     "coordinates_angles",
     "coordinates_bodies",
     "coordinates_catalog",

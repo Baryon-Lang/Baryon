@@ -14,9 +14,9 @@ from astrobaryon.time import Time
 from coordinates_dated import DatedFrame
 from coordinates_dated_many import HeldMany, held_at
 from coordinates_dated_rows import RowFrames, Rows, one_frame, row_frames
-from coordinates_dated_paths import OBSTIME, Held
+from coordinates_dated_paths import OBSTIME, Held, negative_distance
 from coordinates_frame_paths import FrameStep
-from coordinates_sky_parts import held_length, held_parsecs, turned, unit_name
+from coordinates_sky_parts import equinox_time, held_length, held_parsecs, turned, unit_name
 from math import isnan, nan
 
 
@@ -59,19 +59,25 @@ def fk4_times(
     as AstroPy's `SkyCoord` fills in the attribute."""
     if obstime is None and own is not None and given & OBSTIME != 0:
         return own.copy()
-    first = Array.zeros(n) + equinox[0]
-    second = Array.zeros(n) + equinox[1]
-    scale = "tt"
     if obstime is not None:
-        first = Array.zeros(n) + obstime.jd1
-        second = Array.zeros(n) + obstime.jd2
-        scale = obstime.scale
+        return times_filled(obstime, n)
+    return times_filled(equinox_time(equinox[0], equinox[1]), n)
+
+
+def times_filled(time: Time[f64], n: int) -> Time[Array[f64, 1]]:
+    """`time` for each of `n` positions, which hold a time each: its two parts as they are, so
+    a frame at one of them is at `time` to the last bit, and its scale, format and precision."""
     times: Time[Array[f64, 1]] | None = None
     try:
-        times = Time(first, second, format="jd", scale=scale)
+        times = Time(Array.fill(n, time.jd1), Array.fill(n, time.jd2), format="jd",
+                     scale=time.scale)
     except ValueError as error:
         assert False, error.message
     assert times is not None
+    times.jd1 = Array.fill(n, time.jd1)
+    times.jd2 = Array.fill(n, time.jd2)
+    times.format_code = time.format_code
+    times.precision = time.precision
     return times
 
 
@@ -100,8 +106,8 @@ def many_held(
     """New positions at `lon` and `lat` in degrees and `distance`, as AstroPy's `SkyCoord`
     makes them from arrays: the latitudes checked, then the lengths, then the longitudes
     wrapped into 0 to 360° as an array is wrapped. Raises `ValueError` with AstroPy's messages
-    for a latitude past ±90° and for arrays of different lengths; AstroPy would also broadcast
-    an array of length 1, which is not built."""
+    for a latitude past ±90°, arrays of different lengths and a negative distance; AstroPy
+    would also broadcast an array of length 1, which is not built."""
     latitudes_check(lat, "deg")
     n = lon.shape[0]
     if lat.shape[0] != n:
@@ -110,6 +116,9 @@ def many_held(
     if distance is not None:
         if distance.value.shape[0] != n:
             raise ValueError("Input parameters lon, lat, and distance cannot be broadcast")
+        for value in distance.value:
+            if value < 0.0:
+                raise negative_distance()
         far = distance.value.copy()
     return Held(
         angles_wrap(lon, "deg", 360.0), lat.copy(), 0, far, False, False, Array.zeros(n),
@@ -253,6 +262,26 @@ def times_copy(obstime: Time[Array[f64, 1]] | None) -> Time[Array[f64, 1]] | Non
     if obstime is None:
         return None
     return obstime.copy()
+
+
+def many_times(
+    obstime: Time[Array[f64, 1]] | None, n: int,
+) -> Raises[Time[Array[f64, 1]] | None, ValueError]:
+    """The times of observation of `n` new positions, one each: `obstime`'s, its one time for
+    every position when it holds one, as AstroPy broadcasts it, or `None`. Raises `ValueError`
+    with NumPy's message for another count, which AstroPy raises here for a frame at a time and
+    in the first transform that reads the times for any other."""
+    if obstime is None:
+        return None
+    count = obstime.jd1.shape[0]
+    if count == n:
+        return obstime.copy()
+    if count == 1:
+        return times_filled(obstime.at(0), n)
+    raise ValueError(
+        "shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
+        + f"arg 0 with shape ({count},) and arg 1 with shape ({n},)."
+    )
 
 
 def rows_copy(rows: Rows[Array[f64, 1]] | None) -> Rows[Array[f64, 1]] | None:
