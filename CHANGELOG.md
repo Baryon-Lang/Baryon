@@ -356,6 +356,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `astrobaryon.stats` on empty, NaN and negative input, as in AstroPy. `vonmisesmle` gives a
+  concentration of 0 for no angles or a NaN one, and `kuiper`, `kuiper_two`,
+  `kuiper_false_positive_probability`, `bootstrap` and `poisson_conf_interval` raise `ValueError`
+  where they stopped the program (issues #1842 to #1846, roadmap 1.9.1302 to 1.9.1306).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or

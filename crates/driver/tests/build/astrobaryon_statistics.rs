@@ -42,7 +42,9 @@ fn statistics_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
-/// Bad weights, data and settings raise `AstroPy`'s messages.
+/// Bad weights, data and settings raise `AstroPy`'s messages, and so do empty data, NaN and
+/// negative counts, several of which stopped the program before (roadmap 1.9.1302 to 1.9.1306,
+/// Neon's issues #1842 to #1846).
 #[test]
 fn bad_statistics_raise_astropy_s_errors() -> io::Result<()> {
     prints(
@@ -65,7 +67,21 @@ fn bad_statistics_raise_astropy_s_errors() -> io::Result<()> {
          Set confidence_level for method kraft-burrows-nousek. (sigma is ignored.)\n\
          confidence_level must be a number between 0 and 1.\n\
          Background must be >= 0.\n\
-         Invalid method for Poisson confidence intervals: exact\n",
+         Invalid method for Poisson confidence intervals: exact\n\
+         (nan, 0.0) (nan, 0.0)\n\
+         arange: cannot compute length\n\
+         zero-size array to reduction operation maximum which has no identity\n\
+         arange: cannot compute length\n\
+         arange: cannot compute length\n\
+         arange: cannot compute length\n\
+         Maximum allowed size exceeded\n\
+         float division by zero\n\
+         index -1 is out of bounds for axis 0 with size 0\n\
+         index -1 is out of bounds for axis 0 with size 0\n\
+         high <= 0\n\
+         high <= 0\n\
+         math domain error\n\
+         math domain error\n",
     )
 }
 
