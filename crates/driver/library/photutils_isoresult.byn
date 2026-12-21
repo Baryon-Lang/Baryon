@@ -9,7 +9,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import cos, nan, sin, sqrt
 
-from photutils_isogeometry import EllipseGeometry, array_polar, array_radius, duplicate
+from photutils_isogeometry import EllipseGeometry, array_polar, array_radius, duplicate, whole
 from photutils_isoharmonics import (
     HarmonicFit, first_and_second_harmonic_function, fit_first_and_second_harmonics,
     fit_upper_harmonic,
@@ -253,10 +253,10 @@ def _fluxes(
     pixels read as 0, as NumPy's masked `sum` does, and NaN where a masked image counts none;
     0 for a box one pixel wide or less. The radii are NumPy's array arithmetic."""
     sma = geometry.sma
-    imin = max(0, int(geometry.x0 - sma - 0.5) - 1)
-    jmin = max(0, int(geometry.y0 - sma - 0.5) - 1)
-    imax = min(image.shape[1], int(geometry.x0 + sma + 0.5) + 1)
-    jmax = min(image.shape[0], int(geometry.y0 + sma + 0.5) + 1)
+    imin = max(0, whole(geometry.x0 - sma - 0.5) - 1)
+    jmin = max(0, whole(geometry.y0 - sma - 0.5) - 1)
+    imax = min(image.shape[1], whole(geometry.x0 + sma + 0.5) + 1)
+    jmax = min(image.shape[0], whole(geometry.y0 + sma + 0.5) + 1)
     if jmax - jmin <= 1 or imax - imin <= 1:
         return _Fluxes(tflux_e=0.0, tflux_c=0.0, npix_e=0, npix_c=0)
     circle: list[f64] = []

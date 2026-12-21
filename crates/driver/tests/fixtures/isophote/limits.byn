@@ -1,0 +1,110 @@
+"""`photutils.isophote` at the edges of its arguments: fits that Photutils never returns from end,
+and arguments that cannot be sampled or drawn raise. Neon found these (roadmap 1.9.1281 to
+1.9.1289)."""
+
+from math import exp, inf, nan
+from photutils.isophote import (
+    Ellipse, EllipseGeometry, EllipseSample, IsophoteList, build_ellipse_model,
+    fit_first_and_second_harmonics, fit_upper_harmonic,
+)
+
+
+def galaxy(size: int, centre: f64, steepness: f64) -> Array[f64, 2]:
+    """A Gaussian galaxy about (`centre`, `centre`), twice as steep along y."""
+    image: Array[f64, 2] = Array.zeros((size, size))
+    for y in range(size):
+        for x in range(size):
+            dx = f64(x) - centre
+            dy = f64(y) - centre
+            image[y, x] = 100.0 * exp(-steepness * (dx * dx + 2.0 * dy * dy))
+    return image
+
+
+def fitted(
+    sma0: f64, step: f64, minsma: f64 = 5.0, maxsma: f64 | None = 15.0, linear: bool = False,
+    maxrit: f64 | None = None, eps: f64 = 0.3, mode: str = "bilinear",
+) -> str:
+    """How many isophotes a fit of a 40 by 40 galaxy gives, and the largest's semimajor axis,
+    or its error."""
+    try:
+        ellipse = Ellipse(galaxy(40, 20.0, 0.02), EllipseGeometry(20.0, 20.0, 10.0, eps, 0.0))
+        found = ellipse.fit_image(
+            sma0=sma0, minsma=minsma, maxsma=maxsma, step=step, linear=linear, maxrit=maxrit,
+            integrmode=mode,
+        )
+        count = len(found.isophotes)
+        return f"{count} to {found.isophotes[count - 1].sma:.3f}"
+    except ValueError as error:
+        return error.message
+    except IndexError as error:
+        return error.message
+
+
+def sampled(sma: f64, eps: f64, x0: f64 = 10.0, mode: str = "bilinear") -> str:
+    """How many samples an ellipse on a 20 by 20 image tries and keeps, or its error."""
+    image: Array[f64, 2] = Array.zeros((20, 20))
+    try:
+        sample = EllipseSample(image, sma, x0=x0, y0=10.0, eps=eps, integrmode=mode)
+        sample.update()
+        return f"{sample.total_points} {sample.actual_points}"
+    except ValueError as error:
+        return error.message
+
+
+def modelled(rows: int, sma_interval: f64) -> Raises[str, ValueError | IndexError]:
+    """The shape and centre of the model of a small fit, or its error."""
+    ellipse = Ellipse(galaxy(40, 20.0, 0.02), EllipseGeometry(20.0, 20.0, 10.0, 0.3, 0.0))
+    found = ellipse.fit_image(sma0=10.0, minsma=5.0, maxsma=15.0, step=0.2)
+    try:
+        model = build_ellipse_model((rows, 40), found, sma_interval=sma_interval)
+        return f"{model.shape} {model.sum()}"
+    except ValueError as error:
+        return error.message
+
+
+def main() -> Raises[None, ValueError | IndexError]:
+    # The isophote at 55 pixels has too few samples; Photutils fits it again for ever.
+    ellipse = Ellipse(galaxy(30, 15.0, 0.05), EllipseGeometry(15.0, 15.0, 5.0, 0.3, 0.0))
+    found = ellipse.fit_image(sma0=5.0, minsma=2.0, maxsma=100.0, step=10.0)
+    print("too few", len(found.isophotes), found.isophotes[len(found.isophotes) - 1].sma)
+    print("no end", fitted(10.0, 0.1, maxsma=None, maxrit=12.0))
+    print("infinite", fitted(10.0, 0.5, maxsma=inf))
+    for step in [0.0, -0.1, nan, 1.0e-300]:
+        print("step", fitted(10.0, step))
+        print("linear", fitted(10.0, step, linear=True))
+    print("sma0", fitted(nan, 0.1), "/", fitted(-5.0, 0.1))
+    print("minsma", fitted(10.0, 0.1, minsma=nan))
+    print("eps", fitted(10.0, 0.1, eps=1.5), "/", fitted(10.0, 0.1, eps=1.0, mode="mean"))
+
+    for mode in ["bilinear", "nearest_neighbor", "mean", "median"]:
+        print(mode, sampled(5.0, 1.0, mode=mode), "/", sampled(5.0, 1.5, mode=mode))
+        print(sampled(1.0e8, 0.2, mode=mode), "/", sampled(1.0e20, 0.2, mode=mode))
+        print(sampled(5.0, 0.2, x0=1.0e300, mode=mode), "/", sampled(5.0, -0.5, mode=mode))
+    print(sampled(nan, 0.2), "/", sampled(-5.0, 0.2), "/", sampled(5.0, nan))
+    print(sampled(5.0, 0.2, x0=nan))
+
+    geometry = EllipseGeometry(nan, 20.0, 5.0, 0.2, 0.0)
+    try:
+        geometry.find_center(galaxy(40, 20.0, 0.02))
+    except ValueError as error:
+        print("centre", error.message)
+
+    for interval in [100.0, -1.0, 0.0, nan, 1.0e-300]:
+        print("model", modelled(40, interval))
+    print("model", modelled(-1, 1.0))
+    empty = IsophoteList(isophotes=[])
+    try:
+        print(empty.get_closest(5.0).sma)
+    except ValueError as error:
+        print("closest", error.message)
+
+    six = Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+    five = Array([1.0, 2.0, 3.0, 4.0, 5.0])
+    try:
+        fit_first_and_second_harmonics(six, five)
+    except RuntimeError as error:
+        print(error.message)
+    try:
+        fit_upper_harmonic(five, six, 3)
+    except RuntimeError as error:
+        print(error.message)

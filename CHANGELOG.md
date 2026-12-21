@@ -356,6 +356,15 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `photutils.isophote` returns or raises where it hung or stopped the program: an outer
+  isophote with too few samples ends the way out, where Photutils fits it again for ever; a
+  `step` that does not grow the ellipse, an ellipticity past 1, an empty `IsophoteList`, a centre
+  of NaN and harmonic fits of arrays of two lengths raise; a semimajor axis far larger than the
+  image costs nothing; and `build_ellipse_model` takes any `sma_interval` above 0 (issues #1817
+  to #1825, roadmap 1.9.1281 to 1.9.1289).
+- Fixed: `special.wofz` gives SciPy's infinities where it overflows below the real axis, from
+  about Im z = −26.7, and SciPy's values at infinity, where it gave NaN (issue #1816, roadmap
+  1.9.1280).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
