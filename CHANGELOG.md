@@ -356,7 +356,7 @@ Changes merged since 0.4.1. They become the notes of the next release.
   descriptors, settings or tiles do not hang together, `PLIO_1` tiles that start before their
   first pixel, and a `NAXIS` past 999; a header byte past ASCII reads as `?` and a quoted `/`
   stays in the checksum error's HDU name, as AstroPy reads them (roadmap 1.9.1214 to
-  1.9.1226).
+  1.9.1226, #1773).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
