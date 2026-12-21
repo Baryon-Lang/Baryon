@@ -16,7 +16,8 @@ from coordinates_dated_more import between_any, default_obstime, from_icrs_any
 from coordinates_dated_more import has_frame_equinox, more_frame, to_icrs_toward
 from coordinates_dated_paths import EQUINOX, OBSTIME, Held, frame_attributes, keeps_vector
 from coordinates_frame_paths import FrameStep, PathEnds, frame_path, path_codes
-from coordinates_frames import ALTAZ_FRAME, ICRS_FRAME, is_fk4
+from coordinates_frames import ALTAZ_FRAME, GALACTOCENTRIC_FRAME, ICRS_FRAME, is_fk4
+from coordinates_galactocentric import Centre, centre_frame, merged_centre
 from coordinates_sky import SkyCoord
 from coordinates_sky_many import any_given, frames_of, moving, row_frames_for, rows_copy
 from coordinates_sky_many import times_copy
@@ -125,17 +126,27 @@ def _equinox_of(frame: DatedFrame) -> tuple[f64, f64] | None:
     return None
 
 
+def _middle_time(frame: DatedFrame) -> Time[f64] | None:
+    """The `obstime` the frames on the way to the dated `frame` take: the frame's, but none
+    for Galactocentric, which has no time, so that they keep their own."""
+    if frame.code == GALACTOCENTRIC_FRAME:
+        return None
+    return frame.obstime
+
+
 def sky_dated_to(c: SkyCoord[f64], frame: DatedFrame) -> SkyCoord[f64]:
     """`c` in the dated `frame`, by AstroPy's direct step from a dated frame where it has one,
-    else through ICRS; one already in `frame` stays as it is."""
+    else through ICRS; one already in `frame` stays as it is. It takes the frame's `obstime`,
+    but in Galactocentric, which has none, keeps its own, as AstroPy's `SkyCoord` does."""
     here = c.attributes.dated
     if here is not None:
         out = sky_holding(c, between_any(c.position, here, frame), frame, frame.code)
     else:
-        there = _fixed_to(c, ICRS_FRAME, c.equinox1, c.equinox2, frame.obstime,
+        there = _fixed_to(c, ICRS_FRAME, c.equinox1, c.equinox2, _middle_time(frame),
                           _equinox_of(frame))
         out = sky_holding(there, from_icrs_any(there.position, frame), frame, frame.code)
-    out.obstime = frame.obstime
+    if frame.code != GALACTOCENTRIC_FRAME:
+        out.obstime = frame.obstime
     if has_frame_equinox(frame.code):
         out.equinox1 = frame.equinox1
         out.equinox2 = frame.equinox2
@@ -166,6 +177,12 @@ def sky_more_to(
     to = frame_target(given, (c.equinox1, c.equinox2), code, frame_given, equinox, None)
     frame = more_frame(code, (to.equinox1, to.equinox2), _seen_at(given, c.obstime, obstime))
     return sky_dated_to(c, frame)
+
+
+def sky_centre_to(c: SkyCoord[f64], made: Centre) -> SkyCoord[f64]:
+    """`c` in the Galactocentric frame made with the attributes `made`, the rest at AstroPy's
+    defaults, by `merged_centre`."""
+    return sky_dated_to(c, centre_frame(merged_centre(made)))
 
 
 def sky_space_moved(
@@ -289,10 +306,11 @@ def many_dated_to(c: SkyCoord[Array[f64, 1]], frame: DatedFrame) -> SkyCoord[Arr
     elif here is not None:
         out = many_holding(c, between_many(c.position, here, frame), frame, frame.code)
     else:
-        there = _many_fixed_to(c, ICRS_FRAME, c.equinox1, c.equinox2, frame.obstime,
+        there = _many_fixed_to(c, ICRS_FRAME, c.equinox1, c.equinox2, _middle_time(frame),
                                _equinox_of(frame))
         out = many_holding(there, from_icrs_many(there.position, frame), frame, frame.code)
-    out.obstime = None
+    if frame.code != GALACTOCENTRIC_FRAME:
+        out.obstime = None
     out.rows = None
     if has_frame_equinox(frame.code):
         out.equinox1 = frame.equinox1
@@ -312,6 +330,14 @@ def many_more_to(
     to = frame_target(given, (c.equinox1, c.equinox2), code, frame_given, equinox, None)
     seen = _seen_at(given, one_time(times_copy(c.obstime)), obstime)
     return many_dated_to(c, more_frame(code, (to.equinox1, to.equinox2), seen))
+
+
+def many_centre_to(
+    c: SkyCoord[Array[f64, 1]], made: Centre,
+) -> SkyCoord[Array[f64, 1]]:
+    """The positions `c` in the Galactocentric frame made with `made`, as `sky_centre_to` moves
+    one; they keep their times of observation."""
+    return many_dated_to(c, centre_frame(merged_centre(made)))
 
 
 def many_rows_to(

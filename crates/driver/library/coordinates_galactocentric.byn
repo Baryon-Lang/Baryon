@@ -1,0 +1,117 @@
+"""AstroPy's `Galactocentric` frame for `SkyCoord` (roadmap 4.2.4.9): x, y and z from the centre
+of the Milky Way, x from the Sun's projection on the Galactic plane toward the centre, y toward
+Galactic longitude 90° and z toward the north Galactic pole. Where the centre is and where the
+Sun sits are the frame's attributes, a `Centre`, with AstroPy 8's defaults, its `"v4.0"`
+parameter set: the centre at right ascension 266.4051° and declination −28.936175° (ICRS),
+8.122 kpc away, the Sun 20.8 pc above the plane, and no extra roll about the x axis.
+
+    centre = merged_centre(centre_made(nan, nan, 8.0, nan, nan))
+    frame = centre_frame(centre)   # what a transform into the frame needs
+
+`centre_frame` makes AstroPy's matrix and offset once, as its `get_matrix_vectors` does: the
+ICRS axes turned to point x at the centre and rolled to put z on the Galactic pole, then tilted
+by the Sun's height, and the offset of the Sun from the centre along the tilted x axis. The
+transforms that use them are in `coordinates_dated_more`. The Sun's velocity, `galcen_v_sun`,
+moves only velocities, which these frames do not carry yet.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.time import Time
+from astrobaryon_frames import DEG_TO_RAD, J2000_TT1, J2000_TT2, matmul, rotation_matrix_radians
+from coordinates_dated import DatedFrame, gcrs_frame
+from coordinates_frames import GALACTOCENTRIC_FRAME
+from erfa import Vec3, rxp
+from math import asin, isnan
+
+CENTRE_RA: Final = 266.4051  # the Galactic centre's ICRS right ascension, degrees, Reid 2004
+CENTRE_DEC: Final = -28.936175  # its ICRS declination, degrees
+CENTRE_DISTANCE: Final = 8.122  # the Sun's distance from the centre, kpc, GRAVITY 2018
+SUN_HEIGHT: Final = 20.8  # the Sun's height above the Galactic plane, pc, Bennett 2019
+ROLL0: Final = 58.5986320306  # the roll, degrees, that puts z on the Galactic pole, `_ROLL0`
+KPC_TO_PC: Final = 1000.0  # AstroPy's factor from kpc to pc, `u.kpc.to(u.pc)`
+PC_PER_KPC: Final = 0.001  # AstroPy's factor making pc over kpc a plain number
+KPC_TO_AU: Final = 206264806.24709633  # AstroPy's factor from kpc to au, `u.kpc.to(u.au)`
+
+GIVEN_COORD: Final = 1  # `galcen_coord` was given
+GIVEN_DISTANCE: Final = 2  # `galcen_distance` was given
+GIVEN_HEIGHT: Final = 4  # `z_sun` was given
+GIVEN_ROLL: Final = 8  # `roll` was given
+
+
+class Centre(Struct, Copy):
+    """The attributes of a `Galactocentric` frame, in the units AstroPy holds them in, and
+    which of them a program gave, as AstroPy tells a given attribute from a default one."""
+
+    ra: f64  # the Galactic centre's ICRS right ascension, degrees
+    dec: f64  # its ICRS declination, degrees
+    distance: f64  # the Sun's distance from the centre, `galcen_distance`, kpc
+    z_sun: f64  # the Sun's height above the Galactic plane, pc
+    roll: f64  # the roll about the final x axis, degrees
+    given: int  # which were given, `GIVEN_COORD` to `GIVEN_ROLL` as bits
+
+
+def centre_made(ra: f64, dec: f64, distance: f64, z_sun: f64, roll: f64) -> Centre:
+    """The attributes a program gave, NaN for one left out; `ra` and `dec` go together."""
+    given = 0
+    if not isnan(ra):
+        given += GIVEN_COORD
+    if not isnan(distance):
+        given += GIVEN_DISTANCE
+    if not isnan(z_sun):
+        given += GIVEN_HEIGHT
+    if not isnan(roll):
+        given += GIVEN_ROLL
+    return Centre(ra, dec, distance, z_sun, roll, given)
+
+
+def merged_centre(made: Centre) -> Centre:
+    """The attributes of a frame made with `made`: each one given, else AstroPy's default.
+    AstroPy's `Galactocentric` fills its defaults in as if given, so a transform into a frame
+    takes the frame's own attributes, defaults included, never ones a coordinate carries from
+    another Galactocentric frame it went through."""
+    out = Centre(CENTRE_RA, CENTRE_DEC, CENTRE_DISTANCE, SUN_HEIGHT, 0.0, 15)
+    if made.given & GIVEN_COORD != 0:
+        out.ra = made.ra
+        out.dec = made.dec
+    if made.given & GIVEN_DISTANCE != 0:
+        out.distance = made.distance
+    if made.given & GIVEN_HEIGHT != 0:
+        out.z_sun = made.z_sun
+    if made.given & GIVEN_ROLL != 0:
+        out.roll = made.roll
+    return out
+
+
+def same_centre(a: Centre, b: Centre) -> bool:
+    """Whether two sets of attributes make the same frame."""
+    return (
+        a.ra == b.ra and a.dec == b.dec and a.distance == b.distance and a.z_sun == b.z_sun
+        and a.roll == b.roll
+    )
+
+
+def centre_frame(centre: Centre) -> DatedFrame:
+    """The frame `centre` sets, AstroPy's `get_matrix_vectors`: in `turn`, the matrix from
+    ICRS axes to the frame's, `H R`, and in `offset` the Sun's place from the centre on the
+    tilted x axis, `H` applied to (`galcen_distance`, 0, 0), in kpc. AstroPy subtracts the
+    offset going in and adds it, turned back, coming out. The frame has no time; it holds the
+    GCRS at J2000 TT only to fill the fields a `DatedFrame` has."""
+    to_centre = rotation_matrix_radians(-centre.dec * DEG_TO_RAD, 1)
+    around = rotation_matrix_radians(centre.ra * DEG_TO_RAD, 2)
+    rolled = rotation_matrix_radians((ROLL0 - centre.roll) * DEG_TO_RAD, 0)
+    r = matmul(matmul(rolled, to_centre), around)
+    tilt = rotation_matrix_radians(-asin((centre.z_sun / centre.distance) * PC_PER_KPC), 1)
+    d = centre.distance
+    j2000: Time[f64] | None = None
+    try:
+        j2000 = Time(J2000_TT1, J2000_TT2, format="jd", scale="tt")
+    except ValueError as error:
+        assert False, error.message
+    assert j2000 is not None
+    frame = gcrs_frame(j2000)
+    frame.code = GALACTOCENTRIC_FRAME
+    frame.turn = matmul(tilt, r)
+    frame.offset = rxp(tilt, Vec3(d * 1.0, d * 0.0, d * 0.0))
+    return frame

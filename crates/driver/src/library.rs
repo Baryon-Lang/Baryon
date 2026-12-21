@@ -99,6 +99,8 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "coordinates_frames_fk4",
     "coordinates_frames_more",
     "coordinates_frames_solar",
+    "coordinates_frames_galactocentric",
+    "coordinates_galactocentric",
     "coordinates_dated",
     "coordinates_dated_frames",
     "coordinates_dated_interpolated",

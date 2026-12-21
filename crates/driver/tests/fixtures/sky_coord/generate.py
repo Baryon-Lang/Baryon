@@ -241,8 +241,9 @@ for line, call in [
         expected.append(
             'Coordinate frame name "fk4x" is not a known coordinate frame '
             + "(['barycentricmeanecliptic', 'barycentrictrueecliptic', 'fk4', 'fk4noeterms', "
-            + "'fk5', 'galactic', 'geocentricmeanecliptic', 'geocentrictrueecliptic', 'hcrs', "
-            + "'heliocentricmeanecliptic', 'heliocentrictrueecliptic', 'icrs', "
+            + "'fk5', 'galactic', 'galactocentric', 'geocentricmeanecliptic', "
+            + "'geocentrictrueecliptic', 'hcrs', 'heliocentricmeanecliptic', "
+            + "'heliocentrictrueecliptic', 'icrs', "
             + "'precessedgeocentric', 'supergalactic'])"
         )
     else:

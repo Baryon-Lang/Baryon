@@ -35,6 +35,7 @@ HELIO_TRUE_FRAME: Final = 14  # the heliocentric true ecliptic of an equinox, at
 GEO_MEAN_FRAME: Final = 15  # the geocentric mean ecliptic of an equinox, at a time
 GEO_TRUE_FRAME: Final = 16  # the geocentric true ecliptic of an equinox, at a time
 PRECESSED_FRAME: Final = 17  # GCRS precessed to the mean equator of an equinox, at a time
+GALACTOCENTRIC_FRAME: Final = 18  # x, y and z from the Galactic centre, `coordinates_dated_more`
 
 
 def frame_names() -> list[str]:
@@ -42,9 +43,9 @@ def frame_names() -> list[str]:
     alphabetical order, as AstroPy lists them."""
     return [
         "barycentricmeanecliptic", "barycentrictrueecliptic", "fk4", "fk4noeterms", "fk5",
-        "galactic", "geocentricmeanecliptic", "geocentrictrueecliptic", "hcrs",
-        "heliocentricmeanecliptic", "heliocentrictrueecliptic", "icrs", "precessedgeocentric",
-        "supergalactic",
+        "galactic", "galactocentric", "geocentricmeanecliptic", "geocentrictrueecliptic",
+        "hcrs", "heliocentricmeanecliptic", "heliocentrictrueecliptic", "icrs",
+        "precessedgeocentric", "supergalactic",
     ]
 
 
@@ -52,8 +53,8 @@ def _named_codes() -> list[int]:
     """The codes of the frames `frame_names` names, in its order."""
     return [
         ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME,
-        GALACTIC_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, HCRS_FRAME, HELIO_MEAN_FRAME,
-        HELIO_TRUE_FRAME, ICRS_FRAME, PRECESSED_FRAME, SUPERGALACTIC_FRAME,
+        GALACTIC_FRAME, GALACTOCENTRIC_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, HCRS_FRAME,
+        HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS_FRAME, PRECESSED_FRAME, SUPERGALACTIC_FRAME,
     ]
 
 
@@ -73,7 +74,7 @@ def frame_name(code: int) -> str:
     """AstroPy's name of the frame numbered `code`. `"altaz"`, `"gcrs"`, `"cirs"` and `"itrs"`
     are not among `frame_names`, which a frame given by text is matched against: those dated
     frames need their time, and `AltAz` its place. The frames of `coordinates_dated_more` are,
-    as their time defaults to J2000."""
+    as their time defaults to J2000, and so is Galactocentric, at AstroPy's defaults."""
     if code == ALTAZ_FRAME:
         return "altaz"
     if code == GCRS_FRAME:
