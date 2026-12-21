@@ -1,0 +1,444 @@
+"""`SourceCatalog` against the 60 catalogs Photutils 3.1.1 recorded in `catalog.txt` (see
+`record.py`): every quantity of every source within the relative bound in `tolerance.txt`, 0,
+the last bit, where the C library is glibc's, as Photutils' was, NaN meeting NaN, the flags of
+deblended sources included, the cutouts, and the 35 catalogs of a second image measured with a
+detection catalog. Prints `done`, or each quantity that differs."""
+
+from math import isnan, nan
+
+from photutils.segmentation import SegmentationImage, SourceCatalog, deblend_sources
+
+
+def _image(text: str, rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+    """An image of `rows` by `columns` floats from one line."""
+    values = text.split(" ")
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = float(values[i * columns + j])
+    return image
+
+
+def _ramp(rows: int, columns: int, base: f64, row: f64, column: f64) -> Array[f64, 2]:
+    """The image `base + row * i + column * j`."""
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = base + row * float(i) + column * float(j)
+    return image
+
+
+def _labels(text: str, rows: int, columns: int) -> Raises[Array[int, 2], ValueError]:
+    """An image of `rows` by `columns` labels from one line."""
+    labels = text.split(" ")
+    segm: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    for i in range(rows):
+        for j in range(columns):
+            segm[i, j] = int(labels[i * columns + j])
+    return segm
+
+
+def _segmentation(
+    data: Array[f64, 2], labels: Array[int, 2], text: str,
+) -> Raises[SegmentationImage, ValueError]:
+    """The segmentation image of a case: `labels`, or for a deblended case, `text` being
+    `n_pixels | labels | pixels`, the labels `detect_sources` found deblended on `data` with
+    each changed pixel given back its value. Raises `ValueError` when that differs from
+    `labels`."""
+    if text == "None":
+        return SegmentationImage(labels)
+    parts = text.split(" | ")
+    image = data.copy()
+    if len(parts) > 2:
+        for pixel in parts[2].split(" "):
+            fields = pixel.split(",")
+            image[int(fields[0]), int(fields[1])] = float(fields[2])
+    detected = _labels(parts[1], labels.shape[0], labels.shape[1])
+    found = deblend_sources(image, SegmentationImage(detected), int(parts[0]))
+    same = found.data == labels
+    for i in range(labels.shape[0]):
+        for j in range(labels.shape[1]):
+            if not same[i, j]:
+                raise ValueError("the deblended labels differ from the recorded ones")
+    return found
+
+
+def _catalog(lines: list[str], at: int) -> Raises[SourceCatalog, ValueError]:
+    """The catalog of the case whose lines start at `at`."""
+    header = lines[at].split(" ")
+    rows = int(header[1])
+    columns = int(header[2])
+    data = _image(lines[at + 1], rows, columns)
+    segm = _segmentation(data, _labels(lines[at + 2], rows, columns), lines[at + 3])
+    mask = _mask(lines[at + 4], rows, columns)
+    settings = lines[at + 5].split(" ")
+    error: Array[f64, 2] | None = None
+    if settings[1] == "1":
+        error = _image(lines[at + 7], rows, columns)
+    background: Array[f64, 2] | None = None
+    if settings[2] == "1":
+        background = _ramp(rows, columns, 0.5, 0.01, -0.003)
+    convolved: Array[f64, 2] | None = None
+    if settings[3] == "1":
+        convolved = _image(lines[at + 6], rows, columns)
+    return SourceCatalog(
+        data, segm, convolved_data=convolved, error=error, mask=mask,
+        background=background, local_bkg_width=int(settings[0]),
+        aperture_mask_method=settings[4], kron_params=_floats(settings[5]),
+    )
+
+
+def _mask(text: str, rows: int, columns: int) -> Array[bool, 2] | None:
+    """The mask of one line of `0` and `1`, or None for `None`."""
+    if text == "None":
+        return None
+    bits = text.split(" ")
+    marked: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            marked[i, j] = bits[i * columns + j] == "1"
+    return marked
+
+
+def _detected(
+    lines: list[str], start: int, at: int, detection: SourceCatalog,
+) -> Raises[SourceCatalog, ValueError]:
+    """The catalog of the other image whose lines start at `at`, made with `detection`, the
+    catalog of the case whose lines start at `start`, as its detection catalog."""
+    header = lines[start].split(" ")
+    rows = int(header[1])
+    columns = int(header[2])
+    data = _image(lines[start + 1], rows, columns)
+    segm = _segmentation(data, _labels(lines[start + 2], rows, columns), lines[start + 3])
+    settings = lines[at].split(" ")
+    error: Array[f64, 2] | None = None
+    if lines[at + 3] != "None":
+        error = _image(lines[at + 3], rows, columns)
+    return SourceCatalog(
+        _image(lines[at + 1], rows, columns), segm, error=error,
+        mask=_mask(lines[at + 2], rows, columns), local_bkg_width=int(settings[1]),
+        aperture_mask_method=settings[2], kron_params=_floats(settings[3]),
+        detection_catalog=detection,
+    )
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of a comma-separated list."""
+    parts = text.split(",")
+    out: Array[f64, 1] = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        out[k] = float(parts[k])
+    return out
+
+
+def _results(
+    catalog: SourceCatalog, settings: list[str],
+) -> Raises[list[Array[f64, 1]], ValueError]:
+    """The results of the recorded calls: circular photometry, two flux radii and Kron
+    photometry with other parameters."""
+    flux, flux_err = catalog.circular_photometry(float(settings[6]))
+    kron_flux, kron_flux_err = catalog.kron_photometry(_floats(settings[8]))
+    return [
+        flux, flux_err, catalog.flux_radius(0.5), catalog.flux_radius(float(settings[7])),
+        kron_flux, kron_flux_err,
+    ]
+
+
+def _ints(values: Array[int, 1]) -> Array[f64, 1]:
+    """`values` as floats."""
+    out: Array[f64, 1] = Array.zeros(values.shape[0])
+    for k in range(values.shape[0]):
+        out[k] = float(values[k])
+    return out
+
+
+def _flat(values: Array[f64, 3]) -> Array[f64, 1]:
+    """The entries of `values` in row order."""
+    n = values.shape[1] * values.shape[2]
+    out: Array[f64, 1] = Array.zeros(values.shape[0] * n)
+    for k in range(values.shape[0]):
+        for i in range(values.shape[1]):
+            for j in range(values.shape[2]):
+                out[k * n + i * values.shape[2] + j] = values[k, i, j]
+    return out
+
+
+def _quantity(catalog: SourceCatalog, name: str) -> Array[f64, 1]:
+    """The catalog's quantity `name`, flattened."""
+    if name == "x_centroid":
+        return catalog.x_centroid
+    if name == "y_centroid":
+        return catalog.y_centroid
+    if name == "x_centroid_err":
+        return catalog.x_centroid_err
+    if name == "y_centroid_err":
+        return catalog.y_centroid_err
+    if name == "bbox_xmin":
+        return _ints(catalog.bbox_xmin)
+    if name == "bbox_xmax":
+        return _ints(catalog.bbox_xmax)
+    if name == "bbox_ymin":
+        return _ints(catalog.bbox_ymin)
+    if name == "bbox_ymax":
+        return _ints(catalog.bbox_ymax)
+    if name == "min_value":
+        return catalog.min_value
+    if name == "max_value":
+        return catalog.max_value
+    if name == "min_value_xindex":
+        return catalog.min_value_xindex
+    if name == "min_value_yindex":
+        return catalog.min_value_yindex
+    if name == "max_value_xindex":
+        return catalog.max_value_xindex
+    if name == "max_value_yindex":
+        return catalog.max_value_yindex
+    if name == "segment_flux":
+        return catalog.segment_flux
+    if name == "segment_flux_err":
+        return catalog.segment_flux_err
+    if name == "background_sum":
+        return catalog.background_sum
+    if name == "background_mean":
+        return catalog.background_mean
+    if name == "background_centroid":
+        return catalog.background_centroid
+    if name == "segment_area":
+        return _ints(catalog.segment_area)
+    if name == "area":
+        return catalog.area
+    if name == "equivalent_radius":
+        return catalog.equivalent_radius
+    if name == "perimeter":
+        return catalog.perimeter
+    return _shape_quantity(catalog, name)
+
+
+def _shape_quantity(catalog: SourceCatalog, name: str) -> Array[f64, 1]:
+    """The catalog's shape quantity `name`, flattened."""
+    if name == "covariance_xx":
+        return catalog.covariance_xx
+    if name == "covariance_yy":
+        return catalog.covariance_yy
+    if name == "covariance_xy":
+        return catalog.covariance_xy
+    if name == "semimajor_axis":
+        return catalog.semimajor_axis
+    if name == "semiminor_axis":
+        return catalog.semiminor_axis
+    if name == "fwhm":
+        return catalog.fwhm
+    if name == "orientation":
+        return catalog.orientation
+    if name == "eccentricity":
+        return catalog.eccentricity
+    if name == "elongation":
+        return catalog.elongation
+    if name == "ellipticity":
+        return catalog.ellipticity
+    if name == "ellipse_cxx":
+        return catalog.ellipse_cxx
+    if name == "ellipse_cxy":
+        return catalog.ellipse_cxy
+    if name == "ellipse_cyy":
+        return catalog.ellipse_cyy
+    if name == "gini":
+        return catalog.gini
+    if name == "local_background":
+        return catalog.local_background
+    if name == "moments":
+        return _flat(catalog.moments)
+    if name == "moments_central":
+        return _flat(catalog.moments_central)
+    return _kron_quantity(catalog, name)
+
+
+def _kron_quantity(catalog: SourceCatalog, name: str) -> Array[f64, 1]:
+    """The catalog's Kron quantity or flags `name`."""
+    if name == "kron_radius_measured":
+        return catalog.kron_radius_measured
+    if name == "kron_radius":
+        return catalog.kron_radius
+    if name == "kron_flux":
+        return catalog.kron_flux
+    if name == "kron_flux_err":
+        return catalog.kron_flux_err
+    if name == "flags":
+        return _ints(catalog.flags)
+    return _centroid_quantity(catalog, name)
+
+
+def _centroid_quantity(catalog: SourceCatalog, name: str) -> Array[f64, 1]:
+    """The catalog's windowed or quadratic centroid quantity `name`."""
+    if name == "x_centroid_win":
+        return catalog.x_centroid_win
+    if name == "y_centroid_win":
+        return catalog.y_centroid_win
+    if name == "x_centroid_win_err":
+        return catalog.x_centroid_win_err
+    if name == "y_centroid_win_err":
+        return catalog.y_centroid_win_err
+    if name == "centroid_win_fallback":
+        return _flags(catalog.centroid_win_fallback)
+    if name == "x_centroid_quad":
+        return catalog.x_centroid_quad
+    if name == "y_centroid_quad":
+        return catalog.y_centroid_quad
+    if name == "x_centroid_quad_err":
+        return catalog.x_centroid_quad_err
+    if name == "y_centroid_quad_err":
+        return catalog.y_centroid_quad_err
+    return _flags(catalog.centroid_quad_fallback)
+
+
+def _cutouts(catalog: SourceCatalog, name: str) -> Raises[Array[f64, 1], ValueError]:
+    """The cutouts `name` of every source, one after another in row order, as floats; for
+    `make_cutouts`, `name` carries the settings `rows,columns,mode,fill_value`, and its
+    `_origin` form gives each cutout's shape and origin, four NaNs for None."""
+    found: list[f64] = []
+    if name == "cutout_mask":
+        for mask in catalog.cutout_mask:
+            for i in range(mask.shape[0]):
+                for j in range(mask.shape[1]):
+                    found.append(1.0 if mask[i, j] else 0.0)
+    elif name == "segment_cutout":
+        for labels in catalog.segment_cutout:
+            for i in range(labels.shape[0]):
+                for j in range(labels.shape[1]):
+                    found.append(float(labels[i, j]))
+    elif name == "data_cutout" or name == "conv_data_cutout":
+        cutouts = catalog.data_cutout if name == "data_cutout" else catalog.conv_data_cutout
+        for cutout in cutouts:
+            _spread(found, cutout)
+    elif name == "error_cutout" or name == "background_cutout":
+        optional = catalog.error_cutout if name == "error_cutout" else catalog.background_cutout
+        for each in optional:
+            if each is not None:
+                _spread(found, each)
+    else:
+        settings = name.split(":")[1].split(",")
+        shape = (int(settings[0]), int(settings[1]))
+        made = catalog.make_cutouts(shape, mode=settings[2], fill_value=float(settings[3]))
+        for image in made:
+            if image is None:
+                if name.startswith("make_cutouts_origin"):
+                    for _ in range(4):
+                        found.append(nan)
+            elif name.startswith("make_cutouts_origin"):
+                origin = image.xyorigin
+                found.append(float(image.shape[0]))
+                found.append(float(image.shape[1]))
+                found.append(float(origin[0]))
+                found.append(float(origin[1]))
+            else:
+                _spread(found, image.data)
+    values: Array[f64, 1] = Array.zeros(len(found))
+    for k in range(len(found)):
+        values[k] = found[k]
+    return values
+
+
+def _spread(found: InOut[list[f64]], image: Array[f64, 2]):
+    """Appends `image`'s values to `found` in row order."""
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            found.append(image[i, j])
+
+
+def _flags(values: Array[bool, 1]) -> Array[f64, 1]:
+    """`values` as 1.0 and 0.0."""
+    found: Array[f64, 1] = Array.zeros(values.shape[0])
+    for k in range(values.shape[0]):
+        if values[k]:
+            found[k] = 1.0
+    return found
+
+
+def _same(got: f64, want: str, near: bool, bound: f64) -> Raises[bool, ValueError]:
+    """Whether `got` is the recorded float, or within `bound` of it relative to its size, NaN
+    matching NaN, or within 1e-13 of it, relative, when `near`."""
+    expected = float(want)
+    if isnan(expected):
+        return isnan(got)
+    if near:
+        return abs(got - expected) <= 1.0e-13 * abs(expected)
+    return got == expected or abs(got - expected) <= bound * abs(expected)
+
+
+def _checked(
+    catalog: SourceCatalog, results: list[Array[f64, 1]], lines: list[str], start: int,
+    case: str, bound: f64,
+) -> Raises[tuple[int, int], ValueError]:
+    """Checks the quantity lines from `start` to the next case or detection catalog against
+    `catalog`, printing each that differs; the count of those and the next line."""
+    wrong = 0
+    at = start
+    method = 0
+    partial: list[str] = []
+    while at < len(lines) and not lines[at].startswith("catalog "):
+        if lines[at].startswith("detection "):
+            break
+        parts = lines[at].split(" ")
+        got = catalog.label.copy() * 0.0
+        if parts[0] == "quad_partial":
+            partial = parts.copy()
+            at += 1
+            continue
+        if parts[0].startswith("circular_") or parts[0].startswith("flux_radius"):
+            got = results[method].copy()
+            method += 1
+        elif parts[0].startswith("kron_photometry"):
+            got = results[method].copy()
+            method += 1
+        elif "cutout" in parts[0]:
+            got = _cutouts(catalog, parts[0])
+        else:
+            got = _quantity(catalog, parts[0])
+        if got.shape[0] != len(parts) - 1:
+            print(f"case {case} {parts[0]}: {got.shape[0]} values, want {len(parts) - 1}")
+            wrong += 1
+        else:
+            for k in range(got.shape[0]):
+                near = "_quad" in parts[0] and len(partial) > k + 1
+                near = near and partial[k + 1] == "1"
+                if not _same(got[k], parts[k + 1], near, bound):
+                    want = parts[k + 1].copy()
+                    print(f"case {case} {parts[0]}[{k}]: got {got[k]}, want {want}")
+                    wrong += 1
+                    break
+        at += 1
+    return (wrong, at)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bound = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            bound = float(line.strip())
+    lines: list[str] = []
+    with open("catalog.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = 0
+    detections = 0
+    at = 0
+    while at < len(lines):
+        start = at
+        catalog = _catalog(lines, at)
+        settings = lines[at + 5].split(" ")
+        found, at = _checked(
+            catalog, _results(catalog, settings), lines, at + 8, f"{cases}", bound,
+        )
+        wrong += found
+        if at < len(lines) and lines[at].startswith("detection "):
+            measured = _detected(lines, start, at, catalog)
+            results = _results(measured, settings)
+            found, at = _checked(measured, results, lines, at + 4, f"{cases} detected", bound)
+            wrong += found
+            detections += 1
+        cases += 1
+    if cases != 60 or detections != 35:
+        print(f"{cases} cases and {detections} detections, want 60 and 35")
+    elif wrong == 0:
+        print("done")

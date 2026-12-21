@@ -1,5 +1,6 @@
 """The `photutils.datasets` module of Photutils-Baryon: Photutils' example images and noise
-(roadmap 4.7.2), with Photutils' names.
+(roadmap 4.7.2), with Photutils' names, and `make_wcs`, a simple celestial world coordinate
+system for them.
 
     from photutils.datasets import make_100gaussians_image, make_noise_image
 
@@ -20,7 +21,9 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from photutils_gaussians import four_gaussians, hundred_gaussians
 from photutils_noise import POISSON_LAM_MAX, generator, normal_draws, poisson, standard_normal
-from math import isfinite
+from math import cos, isfinite, pi, sin
+
+from astrobaryon_wcs_wcs import WCS
 
 
 def _with_noise(image: Owned[Array[f64, 2]], stddev: f64) -> Array[f64, 2]:
@@ -141,3 +144,32 @@ def _check_lam(lam: f64) -> Raises[None, ValueError]:
         raise ValueError("lam < 0 or lam is NaN")
     if lam > POISSON_LAM_MAX:
         raise ValueError("lam value too large")
+
+
+def make_wcs(shape: tuple[int, int], galactic: bool = False) -> WCS:
+    """A simple celestial world coordinate system for an image of `shape` `(ny, nx)`, as
+    Photutils' `make_wcs`: a gnomonic (`TAN`) projection of 0.1 arcseconds a pixel, turned 60
+    degrees, about `(197.8925, -1.36555556)` at the image's middle, in ICRS, or Galactic
+    longitude and latitude when `galactic`.
+
+    ```
+    from photutils.datasets import make_wcs
+
+    w = make_wcs((100, 100))
+    sky = w.pixel_to_world(42.0, 57.0)
+    ```
+    """
+    w = WCS(naxis=2)
+    rho = pi / 3.0
+    scale = 0.1 / 3600.0
+    w.pixel_shape = (shape[1], shape[0])
+    w.wcs.crpix = Array([f64(shape[1]) / 2.0, f64(shape[0]) / 2.0])
+    w.wcs.crval = Array([197.8925, -1.36555556])
+    w.wcs.cunit = ["deg", "deg"]
+    w.wcs.cd = Array([[-scale * cos(rho), scale * sin(rho)], [scale * sin(rho), scale * cos(rho)]])
+    if galactic:
+        w.wcs.ctype = ["GLON-TAN", "GLAT-TAN"]
+    else:
+        w.wcs.radesys = "ICRS"
+        w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    return w

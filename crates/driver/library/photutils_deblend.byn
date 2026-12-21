@@ -10,9 +10,11 @@ are merged into their neighbours. A source left as two or more basins is replace
 labelled after the image's largest label in the order the sources are deblended; with
 `relabel`, every label is then numbered 1, 2, 3 and on in increasing order.
 
-Photutils warns when a source falls back to another mode: the exponential mode on a source with
-a value of 0 or below uses the hyperbolic sine, and a source with more than 200 markers is cut
-again linearly. Baryon has no warnings, so the fallbacks happen silently.
+A source can fall back to another mode: the exponential mode on a source with a value of 0 or
+below uses the hyperbolic sine, and a source with more than 200 markers is cut again linearly.
+Photutils warns; Baryon has no warnings, so the fallbacks are only recorded, as Photutils also
+records them: the result's deblending record (`photutils_segmrecord`) lists those input labels
+and flags their labels, and marks every label a source was split into as deblended.
 
 Internal to the standard library: `photutils.segmentation` re-exports the public names.
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
@@ -24,6 +26,10 @@ from math import inf, isnan, nan, pow, sinh
 from photutils_labels import index_of, label_stats, relabelled
 from photutils_markers import deblend_markers
 from photutils_segmimage import SegmentationImage
+from photutils_segmrecord import (
+    DEBLEND_NON_POSITIVE_MIN, DEBLEND_TOO_MANY_MARKERS, DEBLENDED, DeblendRecord, empty_record,
+    flagged, remapped,
+)
 from photutils_watershed import contrast_watershed
 
 # The most markers the exponential and hyperbolic-sine modes may make before the source is cut
@@ -154,9 +160,9 @@ def _levels(
 def _markers(
     data: Array[f64, 2], segm: Array[int, 2], source: _Source, smallest: f64, largest: f64,
     total: f64, settings: _Settings,
-) -> Array[int, 1]:
-    """The markers of one source, row by row over its box, with the linear fallback for more
-    than 200 markers; all 0 when there are fewer than two."""
+) -> tuple[Array[int, 1], bool]:
+    """The markers of one source, row by row over its box, all 0 when there are fewer than
+    two, and whether it took the linear fallback for more than 200 markers."""
     rows = source.row_stop - source.row_start
     columns = source.column_stop - source.column_start
     saddle = settings.contrast_method == "saddle"
@@ -173,8 +179,16 @@ def _markers(
         again = deblend_markers(
             levels, values, rows, columns, settings.n_pixels, settings.eight, False, cuts, 0.0,
         )
-        markers = again[0].copy()
-    return markers
+        return again[0].copy(), True
+    return markers, False
+
+
+class _Outcome(Struct):
+    """What deblending one source gave: its basins and the mode fallbacks it took."""
+
+    basins: Array[int, 1]  # the basins row by row over the box, from 1, or all 0 when whole
+    non_positive_min: bool  # whether the exponential mode became the hyperbolic sine
+    too_many_markers: bool  # whether over 200 markers made it cut again linearly
 
 
 class _Settings(Struct):
@@ -190,22 +204,24 @@ class _Settings(Struct):
 
 def _deblended(
     data: Array[f64, 2], segm: Array[int, 2], source: _Source, settings: _Settings,
-) -> Raises[Array[int, 1], ValueError]:
+) -> Raises[_Outcome, ValueError]:
     """The basins of one source, row by row over its box and numbered from 1, or all 0 when it
-    stays whole. Raises Photutils' `ValueError` when the watershed cannot reach every pixel of
-    the source, which happens when it was detected with another connectivity."""
+    stays whole, and the fallbacks it took. Raises Photutils' `ValueError` when the watershed
+    cannot reach every pixel of the source, which happens when it was detected with another
+    connectivity."""
     rows = source.row_stop - source.row_start
     columns = source.column_stop - source.column_start
     nothing: Array[int, 1] = Array.zeros(rows * columns, dtype=int)
     smallest, largest, total = _stats(data, segm, source)
     if not (smallest < largest):
-        return nothing
-    output = _markers(data, segm, source, smallest, largest, total, settings)
+        return _Outcome(basins=nothing, non_positive_min=False, too_many_markers=False)
+    output, retried = _markers(data, segm, source, smallest, largest, total, settings)
+    sinh_used = settings.mode == "exponential" and smallest <= 0.0
     marked = 0
     for p in range(len(output)):
         marked = max(marked, output[p])
     if marked < 2:
-        return nothing
+        return _Outcome(basins=nothing, non_positive_min=sinh_used, too_many_markers=retried)
     values: Array[f64, 1] = Array.zeros(rows * columns)
     image: Array[f64, 1] = Array.zeros(rows * columns)
     mask: Array[bool, 1] = Array.zeros(rows * columns) != 0.0
@@ -229,8 +245,8 @@ def _deblended(
             message + " same pixel connectivity in detect_sources and deblend_sources."
         )
     if basins < 2:
-        return nothing
-    return output
+        output = nothing
+    return _Outcome(basins=output, non_positive_min=sinh_used, too_many_markers=retried)
 
 
 def _sources(
@@ -266,13 +282,38 @@ def _sources(
     return found
 
 
-def _consecutive(data: Array[int, 2]) -> Array[int, 2]:
-    """`data` with its labels numbered 1, 2, 3 and on in increasing order."""
+def _consecutive(data: Array[int, 2], record: Owned[DeblendRecord]) -> SegmentationImage:
+    """The image `data` with its labels numbered 1, 2, 3 and on in increasing order, and
+    `record` renumbered to match."""
     stats = label_stats(data)
     numbers: Array[int, 1] = Array.zeros(len(stats.labels), dtype=int)
     for k in range(len(stats.labels)):
         numbers[k] = k + 1
-    return relabelled(data, stats.labels, numbers)
+    found = relabelled(data, stats.labels, numbers)
+    return SegmentationImage(found, label_stats(found), remapped(record, stats.labels, numbers))
+
+
+def _recorded(
+    record: InOut[DeblendRecord], source: _Source, outcome: _Outcome, count: int, offset: int,
+) -> None:
+    """Adds one source to `record` as Photutils' `_make_flags_map` does: its `count` children,
+    numbered after `offset`, flagged as deblended, and its fallbacks, flagged on its children,
+    or on its own label when it stayed whole."""
+    bits = 0
+    if outcome.non_positive_min:
+        record.non_positive_min.append(source.label)
+        bits |= DEBLEND_NON_POSITIVE_MIN
+    if outcome.too_many_markers:
+        record.too_many_markers.append(source.label)
+        bits |= DEBLEND_TOO_MANY_MARKERS
+    if count == 0:
+        if bits != 0:
+            flagged(record, source.label, bits)
+        return
+    for child in range(offset + 1, offset + count + 1):
+        record.parents.append(source.label)
+        record.children.append(child)
+        flagged(record, child, DEBLENDED | bits)
 
 
 def deblend_sources(
@@ -301,17 +342,19 @@ def deblend_sources(
     segm = segmentation_image.data
     if contrast == 1.0:
         if relabel:
-            return SegmentationImage(_consecutive(segm))
-        return segmentation_image.copy()
+            return _consecutive(segm, empty_record())
+        return SegmentationImage(segm)
     settings = _Settings(
         n_pixels=n_pixels, n_levels=n_levels, contrast=contrast, contrast_method=method,
         mode=mode.copy(), eight=connectivity == 8,
     )
     sources = _sources(segmentation_image, labels, n_pixels)
     result = segm.copy()
+    record = empty_record()
     offset = segmentation_image.max_label
     for source in sources:
-        basins = _deblended(data, segm, source, settings)
+        outcome = _deblended(data, segm, source, settings)
+        basins = outcome.basins.copy()
         columns = source.column_stop - source.column_start
         count = 0
         for p in range(len(basins)):
@@ -319,7 +362,9 @@ def deblend_sources(
                 count = max(count, basins[p])
                 row = source.row_start + p // columns
                 result[row, source.column_start + p % columns] = basins[p] + offset
+        _recorded(record, source, outcome, count, offset)
         offset += count
     if relabel:
-        result = _consecutive(result)
-    return SegmentationImage(result)
+        return _consecutive(result, record)
+    stats = label_stats(result)
+    return SegmentationImage(result, stats, record)

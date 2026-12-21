@@ -1,0 +1,318 @@
+"""Photutils-Baryon's PSF matching (roadmap 4.7.14), from Photutils 3.1.1's
+`psf_matching/fourier.py` and `psf_matching/utils.py`: the kernel that turns an image of one
+point spread function (PSF) into one of another, by division in Fourier space, and the resizing
+of a PSF to another pixel scale. Internal to `photutils.psf_matching`, which re-exports them.
+
+The transforms are Baryon's own `fft2` and `ifft2`, which fix their order of operations, where
+Photutils calls SciPy's pocketfft, so a kernel agrees with Photutils' to about 1e-12 of its
+largest value rather than to the bit; a little less closely for a very small regularization,
+which divides by small amplitudes and so magnifies the rounding.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import floor, fmod, hypot, isfinite
+
+from fft import fft2, ifft2
+from ndimage_interpolation import map_coordinates
+from photutils_windows import Window, window_of
+
+
+def make_kernel(
+    source_psf: Array[f64, 2], target_psf: Array[f64, 2], regularization: f64 = 0.0001,
+    window: Window | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The kernel that matches `source_psf` to `target_psf`, as Photutils' `make_kernel`: both
+    PSFs normalized to sum 1, then the ratio of their Fourier transforms, kept only where the
+    source's amplitude is above `regularization` times its largest and 0 elsewhere, tapered by
+    `window`, transformed back, centred and normalized to sum 1. Convolving an image of the
+    source PSF with the kernel gives the target PSF.
+
+    Raises `ValueError` with Photutils' messages for PSFs of different or even shapes, with a
+    value that is not finite or a sum of 0, a regularization outside [0, 1), or a kernel that
+    sums to 0 or to a value that is not finite. Cost: three 2-D Fourier transforms.
+
+    ```
+    from photutils.psf_matching import TopHatWindow, make_kernel
+
+    source: Array[f64, 2] = Array.zeros((5, 5))
+    target: Array[f64, 2] = Array.zeros((5, 5))
+    source[2, 2] = 1.0
+    target[1:4, 1:4] = 1.0
+    print(make_kernel(source, target, window=TopHatWindow(0.9)))
+    ```
+    """
+    pair = _normalized_pair(source_psf, target_psf)
+    if not (regularization >= 0.0 and regularization < 1.0):
+        raise ValueError(f"regularization must be in the range [0, 1), got {regularization}.")
+    source = fft2(_complex(pair[0]))
+    target = fft2(_complex(pair[1]))
+    rows = source.shape[0]
+    columns = source.shape[1]
+    largest = 0.0
+    for i in range(rows):
+        for j in range(columns):
+            largest = max(largest, _modulus(source[i, j]))
+    floor_value = regularization * largest
+    ratio: Array[complex128, 2] = Array.zeros((rows, columns), complex128)
+    for i in range(rows):
+        for j in range(columns):
+            if _modulus(source[i, j]) > floor_value:
+                ratio[i, j] = target[i, j] / source[i, j]
+    return _kernel(ratio, window)
+
+
+def make_wiener_kernel(
+    source_psf: Array[f64, 2], target_psf: Array[f64, 2], regularization: f64 = 0.0001,
+    penalty: str | None = None, window: Window | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The Wiener-filtered matching kernel, as Photutils' `make_wiener_kernel`: the target's
+    transform times the conjugate of the source's, over the source's power plus a
+    regularization term, which keeps the division stable where the source has little power.
+    Without `penalty` the term is `regularization` times the source's largest power; with
+    `"laplacian"` or `"biharmonic"` it is `regularization` times the power of that operator's
+    transform, which penalizes rough kernels (Tikhonov regularization). Then tapered by
+    `window`, transformed back, centred and normalized to sum 1.
+
+    Raises `ValueError` with Photutils' messages as `make_kernel`, for a regularization not
+    above 0, an unknown penalty, or PSFs smaller than the penalty's operator. Cost: three or
+    four 2-D Fourier transforms."""
+    pair = _normalized_pair(source_psf, target_psf)
+    if not regularization > 0.0:
+        raise ValueError("regularization must be a positive number.")
+    rows = pair[0].shape[0]
+    columns = pair[0].shape[1]
+    operator: Array[f64, 2] | None = None
+    if penalty is not None:
+        found = penalty_operator(penalty)
+        if rows < found.shape[0] or columns < found.shape[1]:
+            raise ValueError(
+                f"PSFs must be at least as large as the penalty operator. PSF shape is ({rows}, "
+                + f"{columns}), but penalty shape is ({found.shape[0]}, {found.shape[1]})."
+            )
+        operator = found
+    source = fft2(_complex(pair[0]))
+    target = fft2(_complex(pair[1]))
+    power: Array[f64, 2] = Array.zeros((rows, columns))
+    largest = 0.0
+    for i in range(rows):
+        for j in range(columns):
+            amplitude = _modulus(source[i, j])
+            power[i, j] = amplitude * amplitude
+            largest = max(largest, power[i, j])
+    terms: Array[f64, 2] = Array.zeros((rows, columns)) + regularization * largest
+    if operator is not None:
+        transformed = _operator_transform(operator, rows, columns)
+        for i in range(rows):
+            for j in range(columns):
+                amplitude = _modulus(transformed[i, j])
+                terms[i, j] = regularization * (amplitude * amplitude)
+    filtered: Array[complex128, 2] = Array.zeros((rows, columns), complex128)
+    for i in range(rows):
+        for j in range(columns):
+            denominator = complex(power[i, j] + terms[i, j], 0.0)
+            filtered[i, j] = target[i, j] * source[i, j].conjugate() / denominator
+    return _kernel(filtered, window)
+
+
+def create_matching_kernel(
+    source_psf: Array[f64, 2], target_psf: Array[f64, 2], regularization: f64 = 0.0001,
+    window: Window | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_kernel`, under the name Photutils deprecated in 3.0."""
+    return make_kernel(source_psf, target_psf, regularization, window)
+
+
+def penalty_operator(penalty: str) -> Raises[Array[f64, 2], ValueError]:
+    """The discrete Laplacian (`"laplacian"`, 3 by 3) or biharmonic (`"biharmonic"`, 5 by 5)
+    operator of Photutils' `_build_penalty_array`; `ValueError` with its message otherwise."""
+    if penalty == "laplacian":
+        return Array([[0.0, -1.0, 0.0], [-1.0, 4.0, -1.0], [0.0, -1.0, 0.0]])
+    if penalty == "biharmonic":
+        return Array([
+            [0.0, 0.0, 1.0, 0.0, 0.0], [0.0, 2.0, -8.0, 2.0, 0.0],
+            [1.0, -8.0, 20.0, -8.0, 1.0], [0.0, 2.0, -8.0, 2.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0, 0.0],
+        ])
+    raise ValueError(
+        f"Invalid penalty string '{penalty}'. Must be \"laplacian\" or \"biharmonic\"."
+    )
+
+
+def resize_psf(
+    psf: Array[f64, 2], input_pixel_scale: f64, output_pixel_scale: f64, order: int = 3,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`psf` resampled from pixels of `input_pixel_scale` to pixels of `output_pixel_scale`, as
+    Photutils' `resize_psf`: a grid centred on the PSF's centre, `2 floor(c r) + 1` pixels a
+    side for a half side `c` and scale ratio `r`, read by the spline of `order` (0 to 5) with
+    the edge pixels repeated past the edge, then scaled to keep the PSF's sum.
+
+    Raises `ValueError` with Photutils' messages for a scale not above 0, an even, non-finite or
+    zero-sum PSF, an order outside 0 to 5, or a result that sums to 0, and for a result of a
+    billion pixels or more a side, where Photutils fails as NumPy runs out of memory. Cost: the
+    spline filter of the PSF and `(order + 1) ** 2` multiply-adds an output pixel."""
+    if not (input_pixel_scale > 0.0 and output_pixel_scale > 0.0):
+        raise ValueError("input_pixel_scale and output_pixel_scale must be positive.")
+    checked_psf(psf, "psf")
+    if order < 0 or order > 5:
+        raise ValueError("order must be an integer from 0 to 5")
+    ratio = input_pixel_scale / output_pixel_scale
+    largest = float(max(psf.shape[0], psf.shape[1]))
+    if not largest * ratio < 1e9:
+        raise ValueError("The resized PSF would have a billion pixels or more a side.")
+    rows = _resampled(psf.shape[0], ratio, order)
+    columns = _resampled(psf.shape[1], ratio, order)
+    grid: Array[f64, 3] = Array.zeros((2, rows.shape[0], columns.shape[0]))
+    for i in range(rows.shape[0]):
+        for j in range(columns.shape[0]):
+            grid[0, i, j] = rows[i]
+            grid[1, i, j] = columns[j]
+    result = Array.zeros((1, 1))
+    try:
+        result = map_coordinates(psf, grid, order=order, mode="nearest")
+    except RuntimeError as error:
+        raise ValueError(error.message)
+    total = result.sum()
+    if total == 0.0:
+        raise ValueError("The resized PSF has a zero sum and cannot be normalized.")
+    return result * (psf.sum() / total)
+
+
+def checked_psf(psf: Array[f64, 2], name: str) -> Raises[None, ValueError]:
+    """`ValueError` with Photutils' message, naming the PSF `name`, when `psf` has an even side,
+    a value that is not finite, or a sum of 0: Photutils' `_validate_psf`."""
+    rows = psf.shape[0]
+    columns = psf.shape[1]
+    if rows % 2 == 0 or columns % 2 == 0:
+        raise ValueError(f"{name} must have odd dimensions, got shape ({rows}, {columns}).")
+    for i in range(rows):
+        for j in range(columns):
+            if not isfinite(psf[i, j]):
+                raise ValueError(f"{name} contains NaN or Inf values.")
+    if psf.sum() == 0.0:
+        raise ValueError(f"{name} must have a nonzero sum. It cannot be normalized.")
+
+
+def _normalized_pair(
+    source_psf: Array[f64, 2], target_psf: Array[f64, 2],
+) -> Raises[tuple[Array[f64, 2], Array[f64, 2]], ValueError]:
+    """Both PSFs checked and divided by their sums: Photutils' `_validate_kernel_inputs`."""
+    checked_psf(source_psf, "source_psf")
+    checked_psf(target_psf, "target_psf")
+    same = source_psf.shape[0] == target_psf.shape[0]
+    if not (same and source_psf.shape[1] == target_psf.shape[1]):
+        raise ValueError(
+            "source_psf and target_psf must have the same shape (i.e., registered with the same "
+            + "pixel scale)."
+        )
+    return (source_psf / source_psf.sum(), target_psf / target_psf.sum())
+
+
+def _complex(image: Array[f64, 2]) -> Array[complex128, 2]:
+    """`image` as complex numbers with no imaginary part."""
+    found: Array[complex128, 2] = Array.zeros((image.shape[0], image.shape[1]), complex128)
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            found[i, j] = complex(image[i, j], 0.0)
+    return found
+
+
+def _modulus(value: complex128) -> f64:
+    """The modulus of `value`, `hypot` of its parts as NumPy's `abs`."""
+    return hypot(value.real, value.imag)
+
+
+def _shifted(image: Array[complex128, 2], inverse: bool) -> Array[complex128, 2]:
+    """`image` with its zero frequency moved to the centre (NumPy's `fftshift`) or back from it
+    (`ifftshift`, `inverse`)."""
+    rows = image.shape[0]
+    columns = image.shape[1]
+    row_shift = rows // 2
+    column_shift = columns // 2
+    if inverse:
+        row_shift = rows - rows // 2
+        column_shift = columns - columns // 2
+    found: Array[complex128, 2] = Array.zeros((rows, columns), complex128)
+    for i in range(rows):
+        for j in range(columns):
+            found[(i + row_shift) % rows, (j + column_shift) % columns] = image[i, j]
+    return found
+
+
+def _kernel(
+    transformed: Array[complex128, 2], window: Window | None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The kernel of the Fourier-space kernel `transformed`: tapered by `window`, transformed
+    back, centred and normalized to sum 1, as Photutils' `_apply_window_to_fourier` and
+    `_normalize_kernel`."""
+    rows = transformed.shape[0]
+    columns = transformed.shape[1]
+    tapered = transformed.copy()
+    if window is not None:
+        taper = window_of(window, (rows, columns))
+        centred = _shifted(transformed, False)
+        for i in range(rows):
+            for j in range(columns):
+                centred[i, j] = centred[i, j] * complex(taper[i, j], 0.0)
+        tapered = _shifted(centred, True)
+    back = _shifted(ifft2(tapered), False)
+    kernel: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            kernel[i, j] = back[i, j].real
+    total = kernel.sum()
+    if not isfinite(total):
+        raise ValueError(
+            "The computed kernel contains nonfinite values. This can occur when the "
+            + "Fourier-space denominator is zero at frequencies where the numerator is also "
+            + "zero (e.g., the source OTF and the penalty OTF are both zero at the same "
+            + "frequency)."
+        )
+    if abs(total) <= 1e-08:
+        raise ValueError(
+            "The computed kernel sums to zero, which likely indicates that the regularization "
+            + "is too aggressive or that the window function suppressed all frequencies. Try "
+            + "reducing the regularization parameter or using a different window function."
+        )
+    return kernel / total
+
+
+def _operator_transform(
+    operator: Array[f64, 2], rows: int, columns: int,
+) -> Array[complex128, 2]:
+    """The Fourier transform of `operator` centred in an image of `rows` by `columns`, its
+    centre moved to the first pixel: Photutils' `_convert_psf_to_otf`."""
+    padded: Array[complex128, 2] = Array.zeros((rows, columns), complex128)
+    row_start = rows // 2 - operator.shape[0] // 2
+    column_start = columns // 2 - operator.shape[1] // 2
+    for i in range(operator.shape[0]):
+        for j in range(operator.shape[1]):
+            padded[row_start + i, column_start + j] = complex(operator[i, j], 0.0)
+    return fft2(_shifted(padded, True))
+
+
+def _resampled(length: int, ratio: f64, order: int) -> Array[f64, 1]:
+    """The input coordinates of the output pixels along an axis of `length` pixels at scale
+    `ratio`: the centre plus `k / ratio` for `k` from `-h` to `h`, `h` the floor of the
+    centre's scaled distance rounded to 9 decimals, as NumPy's `round` does it; shrunk by 1e-9
+    for `order` 0 so a half pixel rounds inward."""
+    centre = float(length - 1) / 2.0
+    half = int(floor(_rint(centre * ratio * 1e9) / 1e9))
+    found: Array[f64, 1] = Array.zeros(2 * half + 1)
+    for k in range(2 * half + 1):
+        offset = float(k - half) / ratio
+        if order == 0:
+            offset = offset * (1.0 - 1e-09)
+        found[k] = centre + offset
+    return found
+
+
+def _rint(x: f64) -> f64:
+    """`x` rounded to the nearest whole number, halves to even, as C's `rint`; `x` is below
+    2^63."""
+    whole = float(floor(x))
+    part = x - whole
+    if part > 0.5 or (part == 0.5 and fmod(whole, 2.0) != 0.0):
+        return whole + 1.0
+    return whole

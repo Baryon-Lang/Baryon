@@ -1,0 +1,270 @@
+"""Photutils-Baryon's `SourceCatalog` measurement (roadmap 4.7.10): the checks of its arguments
+and the one pass over each source that every property reads, as Photutils 3.1.1's
+`segmentation/catalog.py` computes them. Internal to `photutils.segmentation`.
+
+Every value is one entry per source, in the order of the segmentation image's labels, and
+agrees with Photutils' to the bit: the sums are taken in NumPy's order (`add.reduceat` adds the
+first value to the pairwise sum of the rest) and the moments in Photutils' Cython order.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, nan, sqrt
+
+from ndimage_interpolation import map_coordinates
+from photutils_apshape import PIXEL_VARIANCE, Shapes, light_shapes, max_eigval, min_eigval
+from photutils_catlocal import LocalBackgrounds, local_backgrounds
+from photutils_catpass import (
+    extreme_indices, gather, moment_errors, moments, perimeters, plane_of,
+    segment_extremes, segment_gini, segment_sums,
+)
+from photutils_segmimage import SegmentationImage
+
+
+class Inputs(Struct):
+    """The images a catalog measures, checked, and how the segmentation image labels them."""
+
+    data: Array[f64, 2]  # the image, background already subtracted
+    convolved: Array[f64, 2]  # the image the centroids and shapes come from, `data` if none
+    error: Array[f64, 2] | None  # each pixel's 1-sigma error
+    background: Array[f64, 2] | None  # the background that was subtracted, per pixel
+    segm: Array[int, 2]  # the label of every pixel, 0 for none
+    plane: Array[int, 2]  # the mask plane: bit 1 masked, bit 2 NaN or infinite data
+    labels: Array[int, 1]  # the source labels, increasing
+    boxes: Array[int, 2]  # each source's box `(iymin, iymax, ixmin, ixmax)`, maxima one past
+    areas: Array[int, 1]  # each source's pixel count in the segmentation image
+
+
+class Measured(Struct):
+    """Everything the one pass over the sources measured, one entry per source."""
+
+    has_error: bool  # whether an error image was given
+    has_background: bool  # whether a background image was given
+    moments: Array[f64, 3]  # the raw moments to third order, `[p, q]` for `y**p x**q`
+    central: Array[f64, 3]  # the central moments about the cutout centroid
+    shapes: Shapes  # the regularized covariance, its eigenvalues and orientation
+    centroid_cov: Array[f64, 3]  # the centroid's error covariance, square pixels
+    extremes: Array[f64, 2]  # the smallest and largest values, before the local background
+    extreme_index: Array[int, 2]  # their pixels in the box, `(ymin, xmin, ymax, xmax)`
+    flux: Array[f64, 1]  # the sum of the unmasked values, before the local background
+    flux_err: Array[f64, 1]  # the root sum of squares of their errors, NaN without errors
+    background_sum: Array[f64, 1]  # the sum of the background there, NaN without one
+    background_mean: Array[f64, 1]  # its mean, NaN without one
+    background_centroid: Array[f64, 1]  # the background at the centroid, NaN without one
+    counts: Array[int, 1]  # the unmasked pixels of each source
+    perimeter: Array[f64, 1]  # the perimeter of the unmasked pixels, pixels
+    gini: Array[f64, 1]  # the Gini coefficient of the unmasked values
+    local: LocalBackgrounds  # the local background, 0 with no annulus
+
+
+def checked_inputs(
+    data: Array[f64, 2], segmentation_image: SegmentationImage,
+    convolved_data: Array[f64, 2] | None, error: Array[f64, 2] | None,
+    mask: Array[bool, 2] | None, background: Array[f64, 2] | None, local_bkg_width: int,
+    aperture_mask_method: str, kron_params: Array[f64, 1],
+) -> Raises[Inputs, ValueError]:
+    """The checked inputs, raising Photutils' `ValueError` messages in Photutils' order."""
+    _same_shape(data, convolved_data, "convolved_data")
+    rows, columns = segmentation_image.shape
+    if rows != data.shape[0] or columns != data.shape[1]:
+        raise ValueError("segmentation_image and data must have the same shape")
+    _same_shape(data, error, "error")
+    if mask is not None:
+        if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
+            raise ValueError("data and mask must have the same shape")
+    _same_shape(data, background, "background")
+    if local_bkg_width < 0:
+        raise ValueError("local_bkg_width must be >= 0")
+    if aperture_mask_method != "none" and aperture_mask_method != "mask":
+        if aperture_mask_method != "correct":
+            raise ValueError("Invalid aperture_mask_method value")
+    check_kron_params(kron_params)
+    labels = segmentation_image.labels
+    if labels.shape[0] == 0:
+        raise ValueError("segmentation_image must have at least one nonzero label")
+    slices = segmentation_image.slices
+    boxes: Array[int, 2] = Array.zeros((labels.shape[0], 4), int)
+    for k in range(labels.shape[0]):
+        boxes[k, 0] = slices[k].row_start
+        boxes[k, 1] = slices[k].row_stop
+        boxes[k, 2] = slices[k].column_start
+        boxes[k, 3] = slices[k].column_stop
+    convolved = data.copy()
+    if convolved_data is not None:
+        convolved = convolved_data.copy()
+    return Inputs(
+        data=data.copy(), convolved=convolved, error=_copied(error),
+        background=_copied(background), segm=segmentation_image.data,
+        plane=plane_of(data, mask), labels=labels, boxes=boxes,
+        areas=segmentation_image.areas,
+    )
+
+
+def check_kron_params(kron_params: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Photutils' checks of `kron_params`: 2 or 3 values, the first two positive and the third
+    not negative."""
+    n = kron_params.shape[0]
+    if n != 2 and n != 3:
+        raise ValueError("kron_params must have 2 or 3 elements")
+    if kron_params[0] <= 0.0:
+        raise ValueError("kron_params[0] must be > 0")
+    if kron_params[1] <= 0.0:
+        raise ValueError("kron_params[1] must be > 0")
+    if n == 3 and kron_params[2] < 0.0:
+        raise ValueError("kron_params[2] must be >= 0")
+
+
+def _same_shape(
+    data: Array[f64, 2], other: Array[f64, 2] | None, name: str,
+) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` when `other` is given with another shape than `data`."""
+    if other is not None:
+        if other.shape[0] != data.shape[0] or other.shape[1] != data.shape[1]:
+            raise ValueError(f"data and {name} must have the same shape")
+
+
+def _copied(image: Array[f64, 2] | None) -> Array[f64, 2] | None:
+    """A copy of `image`, or `None`."""
+    if image is None:
+        return None
+    return image.copy()
+
+
+def measure(inputs: Inputs, local_bkg_width: int) -> Measured:
+    """One pass of every measurement over each source. Cost: each source's bounding box about
+    ten times, the 3 by 3 neighbourhood of each of its pixels for the perimeter, and a sort of
+    its values for the Gini coefficient."""
+    labels = inputs.labels.copy()
+    boxes = inputs.boxes.copy()
+    values = gather(inputs.data, inputs.plane, inputs.segm, labels, boxes)
+    raw = moments(inputs.convolved, inputs.plane, inputs.segm, labels, boxes, None, None)
+    count = labels.shape[0]
+    xcen: Array[f64, 1] = Array.zeros(count)
+    ycen: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        ycen[k] = raw[k, 1, 0] / raw[k, 0, 0]
+        xcen[k] = raw[k, 0, 1] / raw[k, 0, 0]
+    central = moments(inputs.convolved, inputs.plane, inputs.segm, labels, boxes, xcen, ycen)
+    extremes: Array[f64, 2] = Array.zeros((count, 2))
+    low = segment_extremes(values, False)
+    high = segment_extremes(values, True)
+    for k in range(count):
+        extremes[k, 0] = low[k]
+        extremes[k, 1] = high[k]
+    flux_err: Array[f64, 1] = Array.zeros(count) + nan
+    error = _copied(inputs.error)
+    if error is not None:
+        errors = gather(error, inputs.plane, inputs.segm, labels, boxes)
+        squares = segment_sums(errors, True)
+        for k in range(count):
+            flux_err[k] = sqrt(squares[k])
+    local = local_backgrounds(inputs.data, inputs.plane, inputs.segm, boxes, local_bkg_width)
+    for k in range(count):
+        if values.counts[k] == 0:
+            local.values[k] = nan
+    return Measured(
+        has_error=inputs.error is not None, has_background=inputs.background is not None,
+        moments=raw, central=central.copy(), shapes=light_shapes(central),
+        centroid_cov=_centroid_cov(inputs, raw, xcen, ycen),
+        extremes=extremes,
+        extreme_index=extreme_indices(inputs.data, inputs.plane, inputs.segm, labels, boxes),
+        flux=segment_sums(values, False), flux_err=flux_err,
+        background_sum=_background_sums(inputs, False),
+        background_mean=_background_sums(inputs, True),
+        background_centroid=background_centroid(inputs, xcen, ycen),
+        counts=values.counts.copy(),
+        perimeter=perimeters(inputs.plane, inputs.segm, labels, boxes),
+        gini=segment_gini(values), local=local,
+    )
+
+
+def _centroid_cov(
+    inputs: Inputs, raw: Array[f64, 3], xcen: Array[f64, 1], ycen: Array[f64, 1],
+) -> Array[f64, 3]:
+    """The centroid's error covariance as Photutils' `_centroid_err_cov`: the error sums over
+    the squared flux, floored to eigenvalues of at least the summed variance of a uniform pixel,
+    and NaN for a flux that is not positive or without errors."""
+    count = inputs.labels.shape[0]
+    cov: Array[f64, 3] = Array.zeros((count, 2, 2)) + nan
+    error = _copied(inputs.error)
+    if error is None:
+        return cov
+    sums = moment_errors(
+        error, inputs.convolved, inputs.plane, inputs.segm, inputs.labels, inputs.boxes, xcen,
+        ycen,
+    )
+    for k in range(count):
+        total = raw[k, 0, 0]
+        if not isfinite(total) or total <= 0.0:
+            continue
+        norm = 1.0 / (total * total)
+        xx = sums[k, 1] * norm
+        yy = sums[k, 2] * norm
+        xy = sums[k, 3] * norm
+        floor = sums[k, 0] * PIXEL_VARIANCE * norm
+        if isfinite(xx) and isfinite(yy) and isfinite(xy) and isfinite(floor):
+            xx, xy, yy = floored(xx, xy, yy, floor)
+        cov[k, 0, 0] = xx
+        cov[k, 0, 1] = xy
+        cov[k, 1, 0] = xy
+        cov[k, 1, 1] = yy
+    return cov
+
+
+def floored(xx: f64, xy: f64, yy: f64, minimum: f64) -> tuple[f64, f64, f64]:
+    """The covariance `[[xx, xy], [xy, yy]]` with its eigenvalues raised to at least `minimum`
+    along its own axes, as Photutils' `floor_covariance_eigvals`."""
+    determinant = xx * yy - xy * xy
+    low = min_eigval(xx, xy, yy, determinant)
+    high = max_eigval(xx, xy, yy)
+    if high < minimum:
+        return (minimum, 0.0, minimum)
+    if low < minimum and isfinite(low) and isfinite(high):
+        factor = (minimum - low) / (high - low)
+        moved = factor * xy
+        return (xx + factor * (high - xx), xy - moved, yy + factor * (high - yy))
+    return (xx, xy, yy)
+
+
+def _background_sums(inputs: Inputs, mean: bool) -> Array[f64, 1]:
+    """Each source's sum of the background over its unmasked pixels, or its mean with `mean`;
+    NaN without a background."""
+    count = inputs.labels.shape[0]
+    out: Array[f64, 1] = Array.zeros(count) + nan
+    background = _copied(inputs.background)
+    if background is None:
+        return out
+    values = gather(background, inputs.plane, inputs.segm, inputs.labels, inputs.boxes)
+    sums = segment_sums(values, False)
+    for k in range(count):
+        out[k] = sums[k]
+        if mean:
+            out[k] = sums[k] / float(values.offsets[k + 1] - values.offsets[k])
+    return out
+
+
+def background_centroid(
+    inputs: Inputs, xcen: Array[f64, 1], ycen: Array[f64, 1],
+) -> Array[f64, 1]:
+    """The background at each centroid, by bilinear interpolation with the nearest edge value
+    past the image, as SciPy's `map_coordinates(order=1, mode="nearest")`; NaN without a
+    background or a centroid."""
+    count = inputs.labels.shape[0]
+    out: Array[f64, 1] = Array.zeros(count) + nan
+    background = _copied(inputs.background)
+    if background is None:
+        return out
+    for k in range(count):
+        x = xcen[k] + float(inputs.boxes[k, 2])
+        y = ycen[k] + float(inputs.boxes[k, 0])
+        if not (isfinite(x) and isfinite(y)):
+            continue
+        point: Array[f64, 2] = Array.zeros((2, 1))
+        point[0, 0] = y
+        point[1, 0] = x
+        try:
+            out[k] = map_coordinates(background, point, 1, "nearest")[0]
+        except RuntimeError:
+            pass
+    return out
