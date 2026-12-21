@@ -57,6 +57,7 @@ outside it.
 | `ndtri` | 8 ULP | 2 ULP | 2 ULP |
 | `log_ndtr` | 8 ULP | 3 ULP | 52 ULP at 9.76 |
 | `dawsn` | 8 ULP | 6 ULP | 10 ULP |
+| `wofz`, each part | 16 ULP of \|w(z)\| | 13 ULP near Im z = 0.8 | 62 ULP |
 | `j0`, `j1` | 16 ULP of the larger of the value and its envelope | 3 ULP | 4 ULP |
 | `y0`, `y1` | 16 ULP of the larger of the value and its envelope | 5 ULP | 17 ULP; 35 million at `y1(6.8e7)` |
 | `jn` | 16 ULP of the larger of the value and its envelope | 6 ULP | 152 ULP at `jn(30, 0.0013)` |
@@ -162,6 +163,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_beta` | `beta`, `betaln` and `poch` |
 | `special_beta_large` | the incomplete beta function near its mean with both shapes from 100 up |
 | `special_error` | `erf`, `erfc`, `erfcx`, `erfinv`, `erfcinv`, `ndtr`, `log_ndtr` and `dawsn` |
+| `special_faddeeva` | `wofz`, the Faddeeva function, and `faddeeva`, the same with Weideman's coefficients made once for a loop over many points, as `Voigt1D` calls it |
 | `special_ndtri` | `ndtri` and the three rational functions it is made of |
 | `special_bessel_jy` | `j0`, `j1`, `jn`, `y0`, `y1` and `yn` |
 | `special_bessel_ik` | `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` and `kn` |
