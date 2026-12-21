@@ -12,6 +12,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- A guide page, [Measuring with AstroBaryon](docs/guide/astronomy-measurements.md), finds,
+  centres and measures the stars in an image with Photutils-Baryon and fits one with
+  `LevMarLSQFitter`, then writes many times in the new formats and a spectral line through unit
+  equivalencies; every program runs in CI and prints what AstroPy 8.0.3 and Photutils 3.1.1 do
+  (roadmap 4.2.12.2).
 - `astrobaryon.modeling.fitting` holds AstroPy's `LevMarLSQFitter` and `TRFLSQFitter`, which fit
   `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D` or a program's own model, through the new
   traits `Fittable1DModel` and `Fittable2DModel`, to data on lines of points or grids, with
