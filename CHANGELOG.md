@@ -19,13 +19,48 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `RickerWavelet2DKernel`, `AiryDisk2DKernel` and `Moffat2DKernel` kernels, AstroPy's to the
   last bit but for the Airy kernel; and `+`, `-` and `*` of kernels
   ([Convolution](docs/reference/astrobaryon-convolution.md), roadmap 4.2.9.4).
+- A guide page, [Measuring with AstroBaryon](docs/guide/astronomy-measurements.md), finds,
+  centres and measures the stars in an image with Photutils-Baryon and fits one with
+  `LevMarLSQFitter`, then writes many times in the new formats and a spectral line through unit
+  equivalencies; every program runs in CI and prints what AstroPy 8.0.3 and Photutils 3.1.1 do
+  (roadmap 4.2.12.2).
+- Added: a tuple may hold a module-level function, `args=(scale, tie)`, called directly through
+  an index or a spread `fun(x, *args)`, and a function passed as a value may take a `Callable`
+  itself, compiled once per function its call passes, so a function one call receives reaches a
+  callback a solver calls with extra arguments
+  ([A function in the extra arguments](docs/reference/function-types.md#a-function-in-the-extra-arguments),
+  decision 0095, roadmap 1.7.39).
+- `SkyCoord` has four more of AstroPy's frames: `FK4` and `FK4NoETerms` at a Besselian or
+  Julian equinox and a time of observation, `Supergalactic` with `sgl` and `sgb`, and
+  `BarycentricTrueEcliptic`, each by class or by name, as a property, and for many positions.
+  Every transform takes AstroPy's path and attributes and gives AstroPy 8.0.3's values to the
+  last bit ([More sky frames](docs/reference/sky-frames.md), roadmap 4.2.4.9).
+- `astrobaryon.modeling.models` holds AstroPy's functional models: `Lorentz1D`, `Moffat1D`,
+  `Voigt1D`, `Const1D`, `Linear1D`, `PowerLaw1D`, `BrokenPowerLaw1D`,
+  `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box1D`, `Trapezoid1D`, `Box2D`, `Planar2D`,
+  `AiryDisk2D`, `Sersic1D`, `Sersic2D`, and `Polynomial1D`, `Chebyshev1D`, `Legendre1D`,
+  `Polynomial2D`, `Chebyshev2D` and `Legendre2D`, whose coefficients are a list of parameters.
+  Values and derivatives are AstroPy 8.0.3's to the last bit, but for `AiryDisk2D` and the
+  Sersic profiles, within 1e-13, and `Voigt1D`, within 1e-12, since their special functions are
+  Baryon's own. `astrobaryon.modeling.fitting` gains `LinearLSQFitter`, which solves the
+  polynomials, `Const1D`, `Linear1D` and `Planar2D` in one step, within 1e-11 of AstroPy
+  ([Models](docs/reference/astrobaryon-modeling.md), roadmap 4.2.7.3; `BlackBody` is roadmap
+  4.2.7.4).
+- `special.wofz`, the Faddeeva function of a complex argument, within 16 ULP of |w(z)| of
+  mpmath's values where SciPy's is within 62
+  ([Gamma and error functions](docs/reference/special-gamma-functions.md), roadmap 4.2.7.3).
+- Added: `astrobaryon.timeseries`'s `fold`, `aggregate_downsample` and `light_curve_times`,
+  AstroPy's time series operations as functions on a `Time` of many times and plain arrays,
+  each value AstroPy 8.0.3's to the last bit; the `TimeSeries` container waits for a later
+  choice (card 221)
+  ([Time series](docs/reference/astrobaryon-timeseries.md), roadmap 4.2.15.2).
 - `astrobaryon.modeling.fitting` holds AstroPy's `LevMarLSQFitter` and `TRFLSQFitter`, which fit
-  `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D` or a program's own model, through the new
-  traits `Fittable1DModel` and `Fittable2DModel`, to data on lines of points or grids, with
-  `fixed` and bounded parameters, weights, `estimate_jacobian` and `filter_non_finite`.
-  `LevMarLSQFitter` gives AstroPy 8.0.3's fits to the last bit, `param_cov` included, and
-  `TRFLSQFitter` agrees to 1e-10 ([Fitting](docs/reference/astrobaryon-fitting.md), roadmap
-  4.2.7.1; `tied` parameters are roadmap 4.2.7.2).
+  `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D` or a program's own model, through the new traits
+  `Fittable1DModel` and `Fittable2DModel`, to data on lines of points or grids, with `fixed` and
+  bounded parameters, weights, `estimate_jacobian` and `filter_non_finite`. `LevMarLSQFitter` gives
+  AstroPy 8.0.3's fits to the last bit, `param_cov` included, and `TRFLSQFitter` agrees within 1e-12
+  with the model's derivatives ([Fitting](docs/reference/astrobaryon-fitting.md), roadmap 4.2.7.1;
+  `tied` parameters are roadmap 4.2.7.2).
 - Added: `q.to(unit, equivalencies=e)` and `q.to_value(unit, equivalencies=e)` convert between
   units of different kinds through AstroPy's equivalencies, which `astrobaryon.units` names:
   `u.spectral()`, `u.doppler_radio(rest)`, `u.parallax()`, `u.spectral_density(wav)`,
@@ -346,6 +381,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `Array[f64, 1].zeros(n)` and `Array[f64].zeros((n,))`, the element type written on
   the class, build the array `Array.zeros(n, dtype=f64)` builds; they passed the checker and
   then failed to build (roadmap 1.9.486; #1668; found by Claude).
+- Fixed: a method of a generic struct that builds the same struct at other type arguments,
+  `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
+  `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 

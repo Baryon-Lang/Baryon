@@ -11,14 +11,16 @@ gives AstroPy's bits.
 
 from astrobaryon import units as u
 from astrobaryon.time import Time
-from astrobaryon_frames import J2000_TT1, J2000_TT2, rotate, rotate_with_distance
 from astrobaryon_frames import space_motion_full, wrap_longitude
 from coordinates_angle import Latitude, Longitude
 from coordinates_angles import angle_to, angle_wrap, latitude_check
-from coordinates_dated_paths import AU_TO_PC, Held, held_radians, held_vector
-from coordinates_frames import ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, equinox_parts
-from coordinates_frames import frame_code
-from erfa import ErfaError, Mat3
+from coordinates_dated_paths import AU_TO_PC, EQUINOX, OBSTIME, Held, held_radians, held_vector
+from coordinates_frame_paths import FrameStep, stepped, stepped_with_distance
+from coordinates_frames import ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, SUPERGALACTIC_FRAME
+from coordinates_frames import CIRS_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GCRS_FRAME
+from coordinates_frames import TRUE_ECLIPTIC_FRAME
+from coordinates_frames import default_equinox, equinox_parts, frame_code, is_fk4
+from erfa import ErfaError
 from math import atan2, cos, hypot, isnan, nan, sin, sqrt
 
 
@@ -63,21 +65,31 @@ def keyword_parts(
 ) -> Raises[tuple[f64, f64, f64, f64], ValueError]:
     """The longitude and latitude in degrees, and the proper motion in mas/yr, NaN for none,
     that `SkyCoord(...)` was given by keyword: `angles` are `ra`, `dec`, `l`, `b`, `lon` and
-    `lat`, and `motions` their proper motions, in that order, each `None` when not given.
+    `lat`, `sgl` and `sgb`, and `motions` their proper motions, in that order, each `None` when
+    not given.
 
     Raises `ValueError` as AstroPy does for a name `frame` does not use, such as `ra` in
     `"galactic"`, which takes `l` and `b` (roadmap 1.9.465), and for a missing longitude or
     latitude and a proper motion in one coordinate only. A NaN given is kept, as AstroPy keeps
     it."""
-    names = ["ra", "dec", "l", "b", "lon", "lat"]
-    motion_names = ["pm_ra_cosdec", "pm_dec", "pm_l_cosb", "pm_b", "pm_lon_coslat", "pm_lat"]
+    names = ["ra", "dec", "l", "b", "lon", "lat", "sgl", "sgb"]
+    motion_names = [
+        "pm_ra_cosdec", "pm_dec", "pm_l_cosb", "pm_b", "pm_lon_coslat", "pm_lat",
+        "pm_sgl_cossgb", "pm_sgb",
+    ]
     code = frame_code(frame)
-    family = 2 if code == GALACTIC_FRAME else (4 if code == ECLIPTIC_FRAME else 0)
+    family = 0
+    if code == GALACTIC_FRAME:
+        family = 2
+    elif code == ECLIPTIC_FRAME or code == TRUE_ECLIPTIC_FRAME:
+        family = 4
+    elif code == SUPERGALACTIC_FRAME:
+        family = 6
     wrong: list[str] = []
-    for k in range(6):
+    for k in range(8):
         if angles[k] is not None and k // 2 != family // 2:
             wrong.append(f"'{names[k]}'")
-    for k in range(6):
+    for k in range(8):
         if motions[k] is not None and k // 2 != family // 2:
             wrong.append(f"'{motion_names[k]}'")
     if len(wrong) > 0:
@@ -109,30 +121,30 @@ class NewPlace(Struct, Copy):
 def new_place(
     frame: str, equinox: str | None, lon: f64, lat: f64,
 ) -> Raises[NewPlace, ValueError]:
-    """The place of a new coordinate in the frame AstroPy calls `frame` at `equinox`, J2000
-    when `None`. Raises `ValueError` for an unknown frame or equinox and a latitude past
-    ±90°."""
+    """The place of a new coordinate in the frame AstroPy calls `frame` at `equinox`, the
+    frame's default when `None`: B1950 for FK4 and FK4NoETerms, J2000 for the rest. Raises
+    `ValueError` for an unknown frame or equinox and a latitude past ±90°."""
     code = frame_code(frame)
-    parts = (J2000_TT1, J2000_TT2)
+    parts = default_equinox(code)
     if equinox is not None:
         parts = equinox_parts(equinox)
     latitude_check(lat, "deg")
     return NewPlace(code, parts[0], parts[1], angle_wrap(lon, "deg", 360.0), lat)
 
 
-def turned(h: Held[f64], path: list[Mat3], has_motion: bool) -> Held[f64]:
-    """The held position `h` turned through each rotation of `path`, held in radians after,
-    with its distance carried as AstroPy carries it: through the cartesian point, whose length
+def turned(h: Held[f64], path: list[FrameStep], has_motion: bool) -> Held[f64]:
+    """The held position `h` carried through each step of `path`, held in radians after, with
+    its distance carried as AstroPy carries it: through the cartesian point, whose length
     AstroPy recomputes, when the coordinate has a distance; `has_motion` says whether it has a
     proper motion, which changes the path AstroPy's point takes."""
     out = h
     lon, lat = held_radians(h)
     if not isnan(h.distance):
-        lon, lat, length = rotate_with_distance(path, lon, lat, h.distance, has_motion)
+        lon, lat, length = stepped_with_distance(path, lon, lat, h.distance, has_motion)
         out.distance = length
     else:
-        for matrix in path:
-            lon, lat = rotate(matrix, lon, lat)
+        for step in path:
+            lon, lat = stepped(step, lon, lat)
     out.lon = lon
     out.lat = lat
     out.unit_code = 2
@@ -254,3 +266,41 @@ def sides(here: Held[f64], there: Held[f64], lat1: f64, lat2: f64) -> tuple[f64,
     unit = unit_name(there.unit_code)
     mine = angle_to(here.lon, unit_name(here.unit_code), unit)
     return (angle_to(there.lon - mine, unit, "rad"), lat1, lat2)
+
+
+def equatorial_frames() -> list[int]:
+    """The frames whose longitude and latitude AstroPy calls `ra` and `dec`."""
+    return [ICRS_FRAME, FK5_FRAME, FK4_FRAME, FK4_NO_E_FRAME, GCRS_FRAME, CIRS_FRAME]
+
+
+def ecliptic_frames() -> list[int]:
+    """The frames whose longitude and latitude AstroPy calls `lon` and `lat`."""
+    return [ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME]
+
+
+class Target(Struct, Copy):
+    """The equinox, a two-part TT Julian date, and the time of observation a transform gives
+    the coordinate in its new frame."""
+
+    equinox1: f64
+    equinox2: f64
+    obstime: Time[f64] | None  # `None` keeps the coordinate's own, or none
+
+
+def frame_target(
+    given: int, own: tuple[f64, f64], code: int, frame_given: bool, equinox: tuple[f64, f64],
+    obstime: Time[f64] | None,
+) -> Target:
+    """Where a coordinate with the attributes `given` set and the equinox `own` goes in the
+    frame numbered `code`, made with `equinox`, `frame_given` saying whether that was given
+    or is the frame's default, and with `obstime` or none. The equinox is the frame's when given,
+    else the coordinate's when it was given one, else the frame's default, as AstroPy's
+    `SkyCoord` merges them. Into FK4 or FK4NoETerms without an `obstime`, a coordinate that
+    carries none takes the equinox the frame was made with, not the one it is given, as AstroPy
+    fills in FK4's `obstime`."""
+    to = equinox
+    if not frame_given:
+        to = own if given & EQUINOX != 0 else default_equinox(code)
+    if obstime is not None or not is_fk4(code) or given & OBSTIME != 0:
+        return Target(to[0], to[1], obstime)
+    return Target(to[0], to[1], equinox_time(equinox[0], equinox[1]))

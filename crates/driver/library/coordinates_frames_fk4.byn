@@ -1,0 +1,73 @@
+"""AstroPy's two FK4 frame classes for `SkyCoord` (roadmap 4.2.4.9): `FK4`, the fourth
+Fundamental Katalog with the E-terms of aberration in its positions, and `FK4NoETerms`, the same
+frame with them taken out. Each has a Besselian equinox, B1950 unless given, and an `obstime`,
+the time of observation, which sets how far FK4 has turned against FK5 and defaults to the
+equinox.
+
+    from astrobaryon.coordinates import FK4, SkyCoord
+
+    old = SkyCoord(ra=10.0 * u.deg, dec=20.0 * u.deg).transform_to(FK4(equinox="B1975"))
+"""
+
+from astrobaryon.time import Time
+from coordinates_frames import equinox_parts
+from coordinates_frames_more import B1950_TT1, B1950_TT2
+
+
+class FK4(Struct, Copy):
+    """AstroPy's `FK4` frame at an equinox and a time of observation: `FK4(equinox="B1975")`.
+    Without an equinox, a coordinate transformed to it keeps its own, or takes B1950; without
+    an `obstime`, it keeps its own, or takes the equinox, as in AstroPy."""
+
+    equinox1: f64  # the equinox, a two-part Julian date in TT
+    equinox2: f64
+    has_equinox: bool  # whether the equinox was given
+    obstime: Time[f64] | None  # the time of observation, `None` for the equinox
+
+    def __init__(
+        self, equinox: str | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The FK4 frame at the epoch `equinox`, `"B1975"` or `"J2000"`, or at the coordinate's
+        own when `None`, observed at `obstime`. Raises `ValueError` for text that is not `J`
+        or `B` and a year."""
+        parts = (B1950_TT1, B1950_TT2)
+        if equinox is not None:
+            parts = equinox_parts(equinox)
+        self.equinox1 = parts[0]
+        self.equinox2 = parts[1]
+        self.has_equinox = equinox is not None
+        self.obstime = obstime
+
+    @property
+    def name(self) -> str:
+        """The frame's name, `"fk4"`."""
+        return "fk4"
+
+
+class FK4NoETerms(Struct, Copy):
+    """AstroPy's `FK4NoETerms` frame: FK4 without the E-terms of aberration, at an equinox and a
+    time of observation, each kept from the coordinate or defaulted as `FK4`'s are."""
+
+    equinox1: f64  # the equinox, a two-part Julian date in TT
+    equinox2: f64
+    has_equinox: bool  # whether the equinox was given
+    obstime: Time[f64] | None  # the time of observation, `None` for the equinox
+
+    def __init__(
+        self, equinox: str | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The FK4NoETerms frame at the epoch `equinox`, or at the coordinate's own when
+        `None`, observed at `obstime`. Raises `ValueError` for text that is not `J` or `B` and
+        a year."""
+        parts = (B1950_TT1, B1950_TT2)
+        if equinox is not None:
+            parts = equinox_parts(equinox)
+        self.equinox1 = parts[0]
+        self.equinox2 = parts[1]
+        self.has_equinox = equinox is not None
+        self.obstime = obstime
+
+    @property
+    def name(self) -> str:
+        """The frame's name, `"fk4noeterms"`."""
+        return "fk4noeterms"
