@@ -356,6 +356,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below
+  0 and for more bins than memory can hold, with Python's message where AstroPy fails, where
+  it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
