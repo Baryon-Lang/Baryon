@@ -266,9 +266,9 @@ pub fn trait_calls<'db>(
         };
         let own = own.to_vec();
         if let TypeKind::Union(members) = receiver_type.kind(db) {
-            if own.is_empty() {
-                unions::member_calls(db, body, index, (item, members), implementation);
-            }
+            // Each member's method takes the method's own type arguments after its class's,
+            // as a call on one struct does (roadmap 1.9.1210).
+            unions::member_calls(db, body, index, (item, members, &own), implementation);
             continue;
         }
         let Some((method, path, method_arguments)) = implementation(item, *receiver_type) else {

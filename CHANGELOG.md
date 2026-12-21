@@ -483,6 +483,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a method of a generic struct that builds the same struct at other type arguments,
   `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
   `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).
+- Fixed: a function whose left-out parameter is a `Callable` with a default compiles when passed
+  as a shorter `Callable`; a trait method that takes a `Callable` compiles on a union receiver;
+  and a call through a local that holds a function may leave out the function's defaults
+  (roadmap 1.9.1209, 1.9.1210 and 1.9.1212; #PRNUM; found by Neon).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 

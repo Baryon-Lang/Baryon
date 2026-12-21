@@ -19,7 +19,31 @@ impl<'db> Body<'db> {
         ty: Type<'db>,
         arguments: &Arguments,
     ) -> Type<'db> {
-        if let TypeKind::Function { callable, .. } = ty.kind(self.db) {
+        if let TypeKind::Function {
+            item,
+            type_arguments,
+            callable,
+        } = ty.kind(self.db)
+        {
+            let defaults = relations::defaulted(self.db, (*item, type_arguments, *callable));
+            if let (
+                Some(defaults),
+                TypeKind::Callable {
+                    parameters,
+                    modes,
+                    returns,
+                },
+            ) = (defaults, callable.kind(self.db))
+                && self.starred(arguments).is_none()
+            {
+                // A function held in a value is called as the function: a parameter with a
+                // default may be left out, as in a direct call (roadmap 1.9.1212).
+                let mut signature = value_signature(parameters, modes, *returns);
+                for (parameter, default) in signature.parameters.iter_mut().zip(defaults) {
+                    parameter.default = default;
+                }
+                return self.check_call(node, callee, &signature, None, Callee::Value, arguments);
+            }
             return self.call_value((node, function), callee, *callable, arguments);
         }
         if let Some(star) = self.starred(arguments)

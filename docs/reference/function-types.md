@@ -122,6 +122,10 @@ def centroid(data: Array[f64, 1], func: Callable[[Array[f64, 1]], f64]) -> f64:
 print(centroid(Array([1.0, 2.0, 3.0]), com))   # 6.0
 ```
 
+A left-out parameter that is itself a `Callable` passes the function it defaults to. A local
+that holds a function keeps its defaults too: after `f = com`, whether or not `f` is annotated
+with such a `Callable`, the call `f(a)` is `com(a)`.
+
 The parameters left out must not be `InOut`, since the caller could never see the change, and the
 function must not raise; a generic function passed with its type arguments written (decision
 0092) must take exactly the `Callable`'s parameters. Each of these is the usual error that shows

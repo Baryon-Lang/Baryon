@@ -51,7 +51,15 @@ impl<'db> Builder<'db> {
         };
         let receiver = arguments.first().copied().flatten().filter(|_| is_method);
         if let Some(members) = receiver.and_then(|receiver| self.union_members(self.ty(receiver))) {
-            return self.member_calls(item, members, call, node);
+            // The type arguments after the first member's class's are the method's own, such
+            // as the function a `Callable` parameter is given; each member's method takes them
+            // after its own class's (roadmap 1.9.1210).
+            let class = match members.first().map(|first| first.kind(self.db)) {
+                Some(TypeKind::Struct(nominal)) => nominal.arguments.len(),
+                _ => 0,
+            };
+            let own = type_arguments.get(class..).unwrap_or_default();
+            return self.member_calls((item, own), members, call, node);
         }
         let (arguments, destination, target, error) = call;
         self.terminate(
@@ -267,12 +275,13 @@ impl<'db> Builder<'db> {
     /// Ends the current block with a call of the method `item`, the first member's method of
     /// its name, on a union receiver with the members `members`: a switch on the member the
     /// union holds, then in each branch a call of that member's own method of the same name,
-    /// the receiver read as the member. `call` is the arguments, receiver first, the result's
-    /// place, the block every call returns to, and the error edge they share. Returns `false`
-    /// after reporting what lowering does not handle.
+    /// the receiver read as the member, at the member's class's type arguments followed by
+    /// `own`, the method's own. `call` is the arguments, receiver first, the result's place,
+    /// the block every call returns to, and the error edge they share. Returns `false` after
+    /// reporting what lowering does not handle.
     pub(crate) fn member_calls(
         &mut self,
-        item: Item<'db>,
+        (item, own): (Item<'db>, &[Type<'db>]),
         members: &[Type<'db>],
         call: (Vec<Argument<'db>>, Place, BlockId, Option<mir::ErrorEdge>),
         node: NodeId,
@@ -320,7 +329,10 @@ impl<'db> Builder<'db> {
                 TerminatorKind::Call {
                     callee: mir::Callee::Function {
                         item: method,
-                        type_arguments,
+                        type_arguments: type_arguments
+                            .into_iter()
+                            .chain(own.iter().copied())
+                            .collect(),
                     },
                     arguments: passed,
                     destination: destination.clone(),

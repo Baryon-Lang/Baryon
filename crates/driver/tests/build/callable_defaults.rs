@@ -62,3 +62,136 @@ def main():
 fn a_function_with_defaulted_extras_fits_a_shorter_callable() {
     prints("shorter_callables", SHORTER_CALLABLES, "12.0 3.0 12.0\n").unwrap();
 }
+
+/// Functions whose left-out parameters are themselves `Callable`, one, two or beside a text the
+/// call owns, passed as a shorter `Callable`, called through a local and called directly
+/// (roadmap 1.9.1209, issue #1728).
+const CALLABLE_EXTRAS: &str = "\
+def helper(x: int) -> int:
+    return x * 10
+
+
+def plus(x: int) -> int:
+    return x + 1
+
+
+def forward(x: int, g: Callable[[int], int]) -> int:
+    return g(x)
+
+
+def target(x: int, cb: Callable[[int], int] = helper) -> int:
+    return forward(x, cb)
+
+
+def both(x: int, a: Callable[[int], int] = helper, b: Callable[[int], int] = plus) -> int:
+    return b(a(x))
+
+
+def mixed(x: int, label: Owned[str] = \"n\", cb: Callable[[int], int] = plus) -> int:
+    return cb(x) + len(label)
+
+
+def apply(f: Callable[[int], int], x: int) -> int:
+    return f(x)
+
+
+def main() -> None:
+    print(apply(target, 5))
+    print(apply(both, 5))
+    print(apply(mixed, 5))
+    local = both
+    print(local(2))
+    print(local(2, plus))
+    print(target(4, plus))
+";
+
+/// A left-out `Callable` parameter passes its default function to a call through a shorter
+/// `Callable`, as a direct call does; the backend refused the call before.
+#[test]
+fn a_shorter_callable_passes_a_default_function() {
+    let printed = "50\n51\n7\n21\n4\n5\n";
+    prints("callable_extras", CALLABLE_EXTRAS, printed).unwrap();
+}
+
+/// A local that holds a function with defaults, with and without an annotation, called with
+/// every count of arguments the function takes (roadmap 1.9.1212, issue #1731).
+const HELD: &str = "\
+def target(x: int, y: int = 10, z: str = \"a\") -> int:
+    return x + y + len(z)
+
+
+def lister(x: int, more: list[int] = [1, 2]) -> int:
+    return x + len(more)
+
+
+def main() -> None:
+    f = target
+    print(f(5))
+    print(f(5, 1))
+    print(f(5, 1, \"abc\"))
+    g: Callable[[int], int] = target
+    print(g(7))
+    h = lister
+    print(h(1))
+    print(h(1, [4]))
+";
+
+/// A call through a local that holds a function may leave out the function's defaults, as a
+/// call of the function does; the checker asked for `argument 2` before.
+#[test]
+fn a_held_function_keeps_its_defaults() {
+    prints("held_defaults", HELD, "16\n7\n9\n18\n3\n2\n").unwrap();
+}
+
+/// A trait method that takes two `Callable`s, called on a union of a plain and a generic
+/// struct, in a generic function and in one that names the union (roadmap 1.9.1210, issue
+/// #1729).
+const UNION_RECEIVER: &str = "\
+def inc(x: int) -> int:
+    return x + 1
+
+
+def double(x: int) -> int:
+    return x * 2
+
+
+class Runner(Protocol):
+    def run(self, x: int, f: Callable[[int], int], g: Callable[[int], int]) -> int:
+        ...
+
+
+class A(Struct, Runner):
+    k: int
+
+    def run(self, x: int, f: Callable[[int], int], g: Callable[[int], int]) -> int:
+        return g(f(x + self.k))
+
+
+class B[T: Number](Struct, Runner):
+    k: T
+    n: int
+
+    def run(self, x: int, f: Callable[[int], int], g: Callable[[int], int]) -> int:
+        return f(g(x)) + self.n
+
+
+def go[R: Runner](u: R, x: int) -> int:
+    return u.run(x, inc, double)
+
+
+def direct(u: A | B[f64] | B[i64], x: int, f: Callable[[int], int]) -> int:
+    return u.run(x, f, double)
+
+
+def main() -> None:
+    items: list[A | B[f64] | B[i64]] = [A(3), B(2.5, 2), B(7, 7)]
+    for item in items:
+        print(go(item, 5), direct(item, 5, inc))
+";
+
+/// A method called on a union gets the functions passed to its `Callable` parameters in every
+/// member's method; the backend refused the methods before.
+#[test]
+fn a_union_receiver_passes_functions_to_each_member() {
+    prints("union_callables", UNION_RECEIVER, "18 18\n13 13\n18 18\n").unwrap();
+}
