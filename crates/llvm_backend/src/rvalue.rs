@@ -361,7 +361,11 @@ impl<'db> Function<'_, '_, 'db> {
         };
         let mut built = "poison".to_owned();
         for (position, operand) in operands.iter().enumerate() {
-            let (value, item) = self.value(operand)?;
+            // A function held in a tuple has no value to insert (decision 0095); its type
+            // already gave its field no bytes.
+            let Some((value, item)) = self.operand(operand)? else {
+                continue;
+            };
             let item = self.types.value(item)?;
             let indices = if lengths.is_empty() {
                 position.to_string()

@@ -107,7 +107,7 @@ class Moffat2D(Struct, Fittable2DModel):
         parameter, one row per parameter in the order of `param_names`, as `AstroPy`'s
         `fit_deriv`."""
         out: Array[f64, 2] = Array.zeros((5, x.shape[0]))
-        g2 = gamma * gamma
+        g2 = pow(gamma, 2.0)  # `gamma**2` of a number, as `fit_deriv` takes it: the C `pow`
         for k in range(x.shape[0]):
             dx = x[k] - x_0
             dy = y[k] - y_0

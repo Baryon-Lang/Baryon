@@ -27,7 +27,7 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 22] = library!(
+const LIBRARY: [(&str, &str); 24] = library!(
     "astrobaryon_frames.byn",
     "astrobaryon_frames_bodies.byn",
     "astrobaryon_frames_dated.byn",
@@ -46,7 +46,9 @@ const LIBRARY: [(&str, &str); 22] = library!(
     "coordinates_dated_rows.byn",
     "coordinates_dated_times.byn",
     "coordinates_earth.byn",
+    "coordinates_frame_paths.byn",
     "coordinates_frames.byn",
+    "coordinates_frames_more.byn",
     "coordinates_sites.byn",
     "coordinates_sky_many.byn",
     "coordinates_sky_parts.byn",

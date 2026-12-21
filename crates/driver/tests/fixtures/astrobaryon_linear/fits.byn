@@ -1,0 +1,204 @@
+"""`LinearLSQFitter` against the fits AstroPy 8.0.3 recorded in `fits.txt` (see `record.py`).
+Each model is built with its settings and starting coefficients, one coefficient held fixed
+where the file says, and fitted to the measured values with the weights; every fitted
+coefficient must equal AstroPy's to within the bound in `tolerance.txt`, relative to the
+largest of the fit's coefficients, since AstroPy solves through LAPACK's `gelsd` and Baryon
+through its own singular value decomposition, and every fitted domain must equal AstroPy's
+exactly. Prints `done`, or each value that differs."""
+
+from astrobaryon.modeling.fitting import LinearLSQFitter
+from astrobaryon.modeling.models import (
+    Chebyshev1D, Chebyshev2D, Const1D, Legendre1D, Legendre2D, Linear1D, Linear1DModel,
+    Linear2DModel, Planar2D, Polynomial1D, Polynomial2D,
+)
+from linalg import LinAlgError
+
+
+class Fit(Struct):
+    """One recorded fit: its number, data, AstroPy's answer and the bound."""
+
+    number: int  # the fit's place in the file, from 0
+    fixed: int  # the place of the coefficient held fixed, or -1
+    x: Array[f64, 1]  # the points, or their x
+    y: Array[f64, 1]  # the points' y, or empty
+    measured: Array[f64, 1]  # the values fitted
+    weights: Array[f64, 1] | None  # the weights, or None
+    want: Array[f64, 1]  # AstroPy's coefficients, then its domains
+    bound: f64  # how far a coefficient may stray, relative to the largest
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds."""
+    fields = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _same(a: f64, b: f64) -> bool:
+    """Whether `a` and `b` are the same number, NaN alike."""
+    return a == b or (a != a and b != b)
+
+
+def _compared(fit: Fit, got: Array[f64, 1], domains: Array[f64, 1]) -> int:
+    """How many of the fitted coefficients `got` and `domains` miss AstroPy's, printing each."""
+    count = got.shape[0]
+    if count + domains.shape[0] != fit.want.shape[0]:
+        print(f"fit {fit.number}: {count} coefficients, want {fit.want.shape[0]} values")
+        return 1
+    scale = 1e-300
+    for k in range(count):
+        scale = max(scale, abs(fit.want[k]))
+    wrong = 0
+    for k in range(count):
+        if not _same(got[k], fit.want[k]) and abs(got[k] - fit.want[k]) > fit.bound * scale:
+            print(f"fit {fit.number} c{k}: {got[k]}, want {fit.want[k]}")
+            wrong += 1
+    for k in range(domains.shape[0]):
+        if not _same(domains[k], fit.want[count + k]):
+            print(f"fit {fit.number} domain {k}: {domains[k]}, want {fit.want[count + k]}")
+            wrong += 1
+    return wrong
+
+
+def _span(values: tuple[f64, f64] | None) -> Array[f64, 1]:
+    """A domain as two values, NaN for none."""
+    if values is None:
+        return Array([0.0 / 0.0, 0.0 / 0.0])
+    low, high = values
+    return Array([low, high])
+
+
+def _pair(a: tuple[f64, f64] | None, b: tuple[f64, f64] | None) -> Array[f64, 1]:
+    """Two domains as four values."""
+    first = _span(a)
+    second = _span(b)
+    return Array([first[0], first[1], second[0], second[1]])
+
+
+def _start(p: Array[f64, 1], at: int) -> tuple[f64, f64] | None:
+    """The domain at `p[at]`, or None for NaN."""
+    if p[at] != p[at]:
+        return None
+    return (p[at], p[at + 1])
+
+
+def _tail(p: Array[f64, 1], start: int) -> list[f64]:
+    """The values of `p` from `start`."""
+    out: list[f64] = []
+    for k in range(start, p.shape[0]):
+        out.append(p[k])
+    return out
+
+
+def _fitted_1d[M: Linear1DModel](fit: Fit, model: M) -> Raises[M, ValueError | LinAlgError]:
+    """`model` fitted to the fit's data."""
+    fitter = LinearLSQFitter()
+    return fitter(model, fit.x, fit.measured, fit.weights)
+
+
+def _fitted_2d[M: Linear2DModel](fit: Fit, model: M) -> Raises[M, ValueError | LinAlgError]:
+    """`model` fitted to the fit's data."""
+    fitter = LinearLSQFitter()
+    return fitter(model, fit.x, fit.y, fit.measured, fit.weights)
+
+
+def _checked_1d(fit: Fit, kind: str, p: Array[f64, 1]) -> Raises[int, ValueError | LinAlgError]:
+    """How many values one fit of a one-input model misses."""
+    if kind == "Const1D":
+        flat = Const1D(p[0])
+        flat.amplitude.fixed = fit.fixed == 0
+        return _compared(fit, _fitted_1d(fit, flat).parameters, Array.zeros(0))
+    if kind == "Linear1D":
+        line = Linear1D(p[0], p[1])
+        line.slope.fixed = fit.fixed == 0
+        line.intercept.fixed = fit.fixed == 1
+        return _compared(fit, _fitted_1d(fit, line).parameters, Array.zeros(0))
+    degree = int(p[0])
+    domain = _start(p, 1)
+    window = (p[3], p[4])
+    if kind == "Polynomial1D":
+        power = Polynomial1D(degree, domain, window, _tail(p, 5))
+        if fit.fixed >= 0:
+            power.coefficients[fit.fixed].fixed = True
+        fitted_power = _fitted_1d(fit, power)
+        return _compared(fit, fitted_power.parameters, _span(fitted_power.domain))
+    if kind == "Chebyshev1D":
+        series = Chebyshev1D(degree, domain, window, _tail(p, 5))
+        if fit.fixed >= 0:
+            series.coefficients[fit.fixed].fixed = True
+        fitted_series = _fitted_1d(fit, series)
+        return _compared(fit, fitted_series.parameters, _span(fitted_series.domain))
+    legendre = Legendre1D(degree, domain, window, _tail(p, 5))
+    if fit.fixed >= 0:
+        legendre.coefficients[fit.fixed].fixed = True
+    fitted_legendre = _fitted_1d(fit, legendre)
+    return _compared(fit, fitted_legendre.parameters, _span(fitted_legendre.domain))
+
+
+def _checked_2d(fit: Fit, kind: str, p: Array[f64, 1]) -> Raises[int, ValueError | LinAlgError]:
+    """How many values one fit of a two-input model misses."""
+    if kind == "Planar2D":
+        plane = Planar2D(p[0], p[1], p[2])
+        plane.slope_x.fixed = fit.fixed == 0
+        plane.slope_y.fixed = fit.fixed == 1
+        plane.intercept.fixed = fit.fixed == 2
+        return _compared(fit, _fitted_2d(fit, plane).parameters, Array.zeros(0))
+    if kind == "Polynomial2D":
+        surface = Polynomial2D(
+            int(p[0]), _start(p, 1), _start(p, 3), (p[5], p[6]), (p[7], p[8]), _tail(p, 9)
+        )
+        if fit.fixed >= 0:
+            surface.coefficients[fit.fixed].fixed = True
+        fitted_surface = _fitted_2d(fit, surface)
+        domains = _pair(fitted_surface.x_domain, fitted_surface.y_domain)
+        return _compared(fit, fitted_surface.parameters, domains)
+    if kind == "Chebyshev2D":
+        series = Chebyshev2D(
+            int(p[0]), int(p[1]), _start(p, 2), (p[4], p[5]), _start(p, 6), (p[8], p[9]),
+            _tail(p, 10),
+        )
+        if fit.fixed >= 0:
+            series.coefficients[fit.fixed].fixed = True
+        fitted_series = _fitted_2d(fit, series)
+        domains = _pair(fitted_series.x_domain, fitted_series.y_domain)
+        return _compared(fit, fitted_series.parameters, domains)
+    legendre = Legendre2D(
+        int(p[0]), int(p[1]), _start(p, 2), (p[4], p[5]), _start(p, 6), (p[8], p[9]),
+        _tail(p, 10),
+    )
+    if fit.fixed >= 0:
+        legendre.coefficients[fit.fixed].fixed = True
+    fitted_legendre = _fitted_2d(fit, legendre)
+    domains = _pair(fitted_legendre.x_domain, fitted_legendre.y_domain)
+    return _compared(fit, fitted_legendre.parameters, domains)
+
+
+def main() -> Raises[None, OSError | ValueError | LinAlgError]:
+    """Checks every fit in `fits.txt`."""
+    with open("tolerance.txt") as file:
+        bound = float(file.read().strip())
+    with open("fits.txt") as file:
+        lines = file.read().strip().split("\n")
+    wrong = 0
+    for number in range(len(lines) // 6):
+        head = lines[6 * number].split(" ")
+        y: Array[f64, 1] = Array.zeros(0)
+        if lines[6 * number + 2] != "-":
+            y = _floats(lines[6 * number + 2])
+        weights: Array[f64, 1] | None = None
+        if lines[6 * number + 4] != "-":
+            weights = _floats(lines[6 * number + 4])
+        x = _floats(lines[6 * number + 1])
+        measured = _floats(lines[6 * number + 3])
+        want = _floats(lines[6 * number + 5])
+        fit = Fit(number, int(head[1]), x, y, measured, weights, want, bound)
+        p = _floats(" ".join(head[2:]))
+        kind = head[0].copy()
+        if lines[6 * number + 2] == "-":
+            wrong += _checked_1d(fit, kind, p)
+        else:
+            wrong += _checked_2d(fit, kind, p)
+    if wrong == 0:
+        print("done")

@@ -1,20 +1,50 @@
 """The `astrobaryon.modeling.models` module: `AstroPy`'s models with `AstroPy`'s names (roadmap
-4.2.7.1), so far `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`.
+4.2.7.1, 4.2.7.3): so far `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D`, `Lorentz1D`,
+`Moffat1D`, `Const1D`, `Linear1D`, `Box1D`, `Trapezoid1D`, `PowerLaw1D`, `BrokenPowerLaw1D`,
+`ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box2D`, `Planar2D`, `AiryDisk2D`, `Sersic1D`
+and `Sersic2D`.
 
 A model holds its parameters as `Parameter` fields, `model.amplitude.value`, and is called on
 points, a line of points or a grid to give its values there, as in `AstroPy`. `evaluate` and
 `fit_deriv` take the parameters as arguments, for a fitter. Each value and derivative is
-`AstroPy` 8.0's to the last bit where the C library is glibc.
+`AstroPy` 8.0's to the last bit where the C library is glibc, but for `AiryDisk2D` and the
+Sersic profiles, which go through Baryon's own `j1` and `gammaincinv`.
 
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from astrobaryon_models_boxes import Box1D as Box1D
+from astrobaryon_models_boxes import Trapezoid1D as Trapezoid1D
 from astrobaryon_models_fittable import Fittable1DModel as Fittable1DModel
 from astrobaryon_models_fittable import Fittable2DModel as Fittable2DModel
 from astrobaryon_models_fittable import FittableModel as FittableModel
+from astrobaryon_models_fittable import Linear1DModel as Linear1DModel
+from astrobaryon_models_fittable import Linear2DModel as Linear2DModel
 from astrobaryon_models_gaussian import Gaussian1D as Gaussian1D
 from astrobaryon_models_gaussian import Gaussian2D as Gaussian2D
 from astrobaryon_models_moffat import Const2D as Const2D
 from astrobaryon_models_moffat import Moffat2D as Moffat2D
 from astrobaryon_models_parameter import Parameter as Parameter
+from astrobaryon_models_planes import Box2D as Box2D
+from astrobaryon_models_planes import Planar2D as Planar2D
+from astrobaryon_models_polynomial_2d import Polynomial2D as Polynomial2D
+from astrobaryon_models_polynomials import Chebyshev1D as Chebyshev1D
+from astrobaryon_models_polynomials import Legendre1D as Legendre1D
+from astrobaryon_models_polynomials import Polynomial1D as Polynomial1D
+from astrobaryon_models_powerlaws import BrokenPowerLaw1D as BrokenPowerLaw1D
+from astrobaryon_models_powerlaws import (
+    ExponentialCutoffPowerLaw1D as ExponentialCutoffPowerLaw1D,
+)
+from astrobaryon_models_powerlaws import LogParabola1D as LogParabola1D
+from astrobaryon_models_powerlaws import PowerLaw1D as PowerLaw1D
+from astrobaryon_models_profiles import Const1D as Const1D
+from astrobaryon_models_profiles import Linear1D as Linear1D
+from astrobaryon_models_profiles import Lorentz1D as Lorentz1D
+from astrobaryon_models_profiles import Moffat1D as Moffat1D
+from astrobaryon_models_radial import AiryDisk2D as AiryDisk2D
+from astrobaryon_models_radial import Sersic1D as Sersic1D
+from astrobaryon_models_radial import Sersic2D as Sersic2D
+from astrobaryon_models_series_2d import Chebyshev2D as Chebyshev2D
+from astrobaryon_models_series_2d import Legendre2D as Legendre2D
+from astrobaryon_models_voigt import Voigt1D as Voigt1D

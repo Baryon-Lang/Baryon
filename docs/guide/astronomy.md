@@ -118,7 +118,9 @@ picture, `m33.png`, shows the shaded night with the Moon rising behind M33.
   visible, and lets a date past the table's end raise `IERSRangeError` that the program can
   catch.
 - **One time at a time.** AstroPy makes the 241 times as one array and transforms them in one
-  call. A `Time` holds one time today, so the program loops over them.
+  call. A `Time` can hold many times, but adding an interval to many is not built yet, so the
+  program loops over them
+  ([Many times at once](../reference/astrobaryon-time.md#many-times-at-once)).
 
 The AstroPy program that prints the same two numbers:
 
@@ -322,6 +324,9 @@ print("same peak 1 mag fainter: z =", z_at_value(cosmo.distmod, cosmo.distmod(z)
 ```
 
 ## Where to go next
+
+- [Measuring with AstroBaryon](astronomy-measurements.md) carries on with the stars in an image,
+  many times at once and unit equivalencies.
 
 - [Positions on the sky](../reference/sky-coordinates.md) lists every frame, `get_body`, arrays of
   positions and the cost of each transform.
