@@ -2,9 +2,10 @@
 //!
 //! Each `.byn` file under `crates/driver/library/` is listed here once, by its name without
 //! `.byn`, and its text is included at build time, so every package has the whole library
-//! without reading the file system. A new library file is added to [`GENERAL`], or to [`astronomy::ASTRONOMY`] for
-//! `AstroBaryon` and `Photutils-Baryon`, on a line of its own, in alphabetical order. One name to a line keeps this file short, and two pull requests
-//! that each add a file conflict only when their names are neighbours. Written out as
+//! without reading the file system. A new library file is added to [`GENERAL`], or to
+//! [`astronomy::ASTRONOMY`] for `AstroBaryon` and `Photutils-Baryon`, on a line of its own, in
+//! alphabetical order. One name to a line keeps this file short, and two pull requests that each
+//! add a file conflict only when their names are neighbours. Written out as
 //! `(path, include_str!(...))` pairs, which `rustfmt` spread over up to four lines each, the
 //! list passed 500 lines and every library pull request conflicted on it (roadmap 0.10.1).
 

@@ -64,8 +64,8 @@ pub struct Session {
     database: Database,
     /// Every file added, indexed by its [`FileId`].
     files: Vec<File>,
-    /// The standard library's files, from [`library::files`]. They take the highest file ids, counting
-    /// down from `u32::MAX`, so the files a program adds keep ids from 0.
+    /// The standard library's files, from [`library::files`]. They take the highest file ids,
+    /// counting down from `u32::MAX`, so the files a program adds keep ids from 0.
     library: Vec<File>,
     /// The package all the files belong to.
     package: Package,
