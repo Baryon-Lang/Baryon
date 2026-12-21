@@ -16,6 +16,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 import fits
 from astrobaryon import units as u
 from astrobaryon.time import Time, TimeDelta
+from astrobaryon_time_arithmetic import two_sum
 from astrobaryon_timeseries_bins import bin_rows, reduced
 from astrobaryon_timeseries_steps import folded_seconds, light_curve_parts, seconds_after
 from astrobaryon_timeseries_steps import seconds_held
@@ -155,17 +156,42 @@ def fold(
     return out
 
 
+def _rising(
+    time: Time[Array[f64, 1]], values: Array[f64, 1],
+) -> Raises[tuple[Time[Array[f64, 1]], Array[f64, 1]], ValueError]:
+    """`time` in rising order and `values` in that same order, equal times in the order they
+    stand in, as AstroPy sorts a series before it bins it. Raises `ValueError` for `values` of
+    another length. Times already in order cost one pass over them; others, two sorts."""
+    count = len(time.jd1)
+    if len(values) != count:
+        raise ValueError(
+            f"values has {len(values)} elements, but time has {count}; give one value per time"
+        )
+    # Each date exactly, as `two_sum`'s rounded sum and what rounding left: comparing the
+    # sums, then the rests, compares the dates.
+    sums = Array.zeros(count)
+    rests = Array.zeros(count)
+    in_order = True
+    for i in range(count):
+        high, low = two_sum(time.jd1[i], time.jd2[i])
+        sums[i] = high
+        rests[i] = low
+        if i > 0 and (high < sums[i - 1] or (high == sums[i - 1] and low < rests[i - 1])):
+            in_order = False
+    if in_order:
+        return (time.copy(), values.copy())
+    order = rests.argsort()
+    order = order[sums[order].argsort()]
+    return (_made(time.jd1[order], time.jd2[order], time.scale), values[order])
+
+
 def _downsampled(
     time: Time[Array[f64, 1]], values: Array[f64, 1], starts: Time[Array[f64, 1]],
     sizes: Array[f64, 1], aggregate_func: str,
 ) -> Raises[Downsampled, IndexError | ValueError]:
     """`values` reduced over the bins that start at `starts` and last `sizes` seconds, as
-    `aggregate_downsample` reduces a column once its bins are made."""
-    if len(values) != len(time.jd1):
-        raise ValueError(
-            f"values has {len(values)} elements, but time has {len(time.jd1)}; give one value "
-            + "per time"
-        )
+    `aggregate_downsample` reduces a column once its bins are made. `time` is in rising order,
+    with one value each, as `_rising` gives them."""
     if len(time.jd1) == 0:
         raise IndexError("index 0 is out of bounds for axis 0 with size 0")
     for size in sizes:
@@ -215,9 +241,9 @@ def aggregate_downsample(
     time_bin_size: Quantity[u.s] | None = None, time_bin_start: Time[f64] | None = None,
     n_bins: int | None = None, aggregate_func: str = "nanmean",
 ) -> Raises[Downsampled, IndexError | ValueError]:
-    """`values`, one per time of `time` in order, reduced over bins of equal size, as AstroPy's
-    `aggregate_downsample` reduces a column: the bins start at `time_bin_start`, the first
-    time unless given, and last `time_bin_size`, or the time to the last time split into
+    """`values`, one per time of `time`, in any order, reduced over bins of equal size, as
+    AstroPy's `aggregate_downsample` reduces a column: the bins start at `time_bin_start`, the
+    earliest time unless given, and last `time_bin_size`, or the time to the last time split into
     `n_bins`; their count is `n_bins`, or as many as reach the last time. `aggregate_func`
     names the reduction: `"nanmean"`, AstroPy's default, `"mean"`, `"median"`, `"nanmedian"`,
     `"sum"`, `"nansum"`, `"min"`, `"max"`, `"nanmin"`, `"nanmax"`, `"std"` or `"nanstd"`.
@@ -226,18 +252,19 @@ def aggregate_downsample(
     empty array."""
     if len(time.jd1) == 0:
         raise IndexError("index -1 is out of bounds for axis 0 with size 0")
-    start = time.at(0) if time_bin_start is None else time_bin_start
+    times, column = _rising(time, values)
+    start = times.at(0) if time_bin_start is None else time_bin_start
     size = 0.0
     if time_bin_size is not None:
         size = time_bin_size.value
     elif n_bins is not None:
-        size = (time.at(len(time.jd1) - 1) - start).sec / n_bins
+        size = (times.at(len(times.jd1) - 1) - start).sec / n_bins
     else:
         raise ValueError(
             "With single 'time_bin_start' either 'n_bins', 'time_bin_size' or time_bin_end' "
             + "must be provided"
         )
-    count = _counted(time, start, -1 if n_bins is None else n_bins, size)
+    count = _counted(times, start, -1 if n_bins is None else n_bins, size)
     if count > 0 and not isfinite(size):
         raise ValueError(
             f"time_bin_size must be finite, not {size} s: AstroPy makes bins that start at no "
@@ -256,7 +283,7 @@ def aggregate_downsample(
         total += size
         offsets[k + 1] = total
     starts = _made(Array.fill(count, start.jd1), Array.fill(count, start.jd2), start.scale)
-    return _downsampled(time, values, _moved(starts, offsets), sizes, aggregate_func)
+    return _downsampled(times, column, _moved(starts, offsets), sizes, aggregate_func)
 
 
 def aggregate_downsample(
@@ -273,6 +300,7 @@ def aggregate_downsample(
     count = len(time_bin_start.jd1)
     if count == 0:
         raise IndexError("index -1 is out of bounds for axis 0 with size 0")
+    times, column = _rising(time, values)
     sizes = Array.zeros(count)
     if time_bin_size is not None:
         if len(time_bin_size) != count:
@@ -282,14 +310,14 @@ def aggregate_downsample(
             )
         sizes = time_bin_size.value
     else:
-        last = time.at(len(time.jd1) - 1) if len(time.jd1) > 0 else time_bin_start.at(count - 1)
+        last = times.at(len(times.jd1) - 1) if len(times.jd1) > 0 else time_bin_start.at(count - 1)
         end = last if time_bin_start.at(count - 1) < last else time_bin_start.at(count - 1)
         if time_bin_end is not None:
             end = time_bin_end
         for k in range(count):
             following = end if k == count - 1 else time_bin_start.at(k + 1)
             sizes[k] = (following - time_bin_start.at(k)).sec
-    return _downsampled(time, values, time_bin_start.copy(), sizes, aggregate_func)
+    return _downsampled(times, column, time_bin_start.copy(), sizes, aggregate_func)
 
 
 def _header_text(header: fits.Header, key: str) -> Raises[str, KeyError]:

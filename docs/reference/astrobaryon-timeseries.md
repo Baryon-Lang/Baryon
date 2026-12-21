@@ -47,13 +47,16 @@ prints what AstroPy prints for the same series:
 | --- | --- | --- |
 | `fold(time, period, epoch_time=None, epoch_phase=None, wrap_phase=None)` | `Quantity` of seconds, one per time | Each time's offset from `epoch_time` (the first time unless given), plus `epoch_phase`, wrapped into one period so that it runs from `wrap_phase - period` to `wrap_phase`, half the period unless given; `period` and the phases in days |
 | `fold(time, period, epoch_time=None, epoch_phase=0.0, wrap_phase=None, normalize_phase=True)` | `Array[f64, 1]` of phases | The same fold as fractions of the period, `epoch_phase` and `wrap_phase` given as fractions too |
-| `aggregate_downsample(time, values, time_bin_size=..., time_bin_start=None, n_bins=None, aggregate_func="nanmean")` | `Downsampled` | `values` reduced over bins of `time_bin_size` seconds from `time_bin_start`, the first time unless given; with `n_bins` and no size, the span to the last time split into that many bins; without a count, as many bins as reach the last time |
+| `aggregate_downsample(time, values, time_bin_size=..., time_bin_start=None, n_bins=None, aggregate_func="nanmean")` | `Downsampled` | `values` reduced over bins of `time_bin_size` seconds from `time_bin_start`, the earliest time unless given; with `n_bins` and no size, the span to the last time split into that many bins; without a count, as many bins as reach the last time |
 | `aggregate_downsample(time, values, time_bin_start=starts, time_bin_end=None, time_bin_size=None, aggregate_func="nanmean")` | `Downsampled` | Bins that start at each of `starts`, each lasting its `time_bin_size` or running to the next start, the last to `time_bin_end`, or to the later of the last time and the last start |
 | `light_curve_times(filename)` | `LightCurveTimes` | The times of a Kepler or TESS light curve: `BJDREFI + BJDREFF` plus each `TIME` of the table in HDU 1, in TDB, for the rows that have one, and which rows those are |
 
 `aggregate_func` names the reduction, as AstroPy takes a function: `"nanmean"`, AstroPy's
 default, which leaves NaNs out, `"mean"`, `"median"`, `"nanmedian"`, `"sum"`, `"nansum"`,
-`"min"`, `"max"`, `"nanmin"`, `"nanmax"`, `"std"` and `"nanstd"`. A bin no row falls in is NaN.
+`"min"`, `"max"`, `"nanmin"`, `"nanmax"`, `"std"` and `"nanstd"`. `"sum"` adds as AstroPy does
+given `np.add`; given `np.sum`, AstroPy adds in another order, so the last bit can differ. The
+times may be in any order: they are sorted first, as AstroPy sorts a series, equal times
+keeping the order they stand in. A bin no row falls in is NaN.
 A row exactly on the end of one bin and the start of the next goes to the later bin, and rows in
 a gap between two bins are dropped, as in AstroPy.
 
@@ -76,7 +79,7 @@ flux = lc.PDCSAP_FLUX[curve.timed]
 | `ts.fold(...).time`, a `TimeDelta` | A `Quantity` in seconds, `TimeDelta(x, format="sec").sec` of AstroPy's | A Baryon `TimeDelta` holds one interval |
 | `period`, `epoch_phase` and `wrap_phase` in any unit of time | In days; convert another unit with `.to(u.day)` | An overloaded function takes a quantity in the unit it names; a period in hours can differ from AstroPy's in the last bit |
 | `normalize_phase=True` with dimensionless `epoch_phase` and `wrap_phase` | The same, as plain numbers; `normalize_phase=False` with plain numbers raises `ValueError` | The phase form and the time form are two overloads |
-| `aggregate_downsample(ts, aggregate_func=np.nanmedian)` | `aggregate_downsample(t, flux, aggregate_func="nanmedian")` | A function chosen by name works without passing a `Callable`; the twelve NumPy reductions are named |
+| `aggregate_downsample(ts, aggregate_func=np.nanmedian)` | `aggregate_downsample(t, flux, aggregate_func="nanmedian")` | A function chosen by name works without passing a `Callable`; the twelve reductions are named, `"sum"` for `np.add` |
 | `BinnedTimeSeries` | `Downsampled`, one column | The container waits for card 221 |
 | `time_bin_size` in any unit of time, or a `TimeDelta` | In seconds | As for `fold` |
 | `TypeError` for no size and no count | `ValueError`, AstroPy's message | Baryon has no `TypeError` |
