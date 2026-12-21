@@ -13,10 +13,14 @@
 /// case records: between the series around 1, 1.5 and 2 the recurrence from Re z = 7 subtracts
 /// logarithms near 2 to leave about 0.1, and the worst is 21 ULP. Each part of a Bessel
 /// function of complex argument, `cbessel_` and the name, is held to 16 ULP of the size its case
-/// records, as the real ones are; the worst is 4 ULP. `beta` is held to 8 ULP plus 2 for each unit of the logarithm of the
-/// value: above 171 it is `exp(betaln)`, and the exponential turns each ULP of the logarithm's
-/// absolute error into its size in relative error. `binom` and `comb` are held to the same: past
-/// 1,000 factors they are 1/beta, and a product of hundreds of factors rounds once for each.
+/// records, as the real ones are; the worst is 4 ULP. Each part of the Faddeeva function
+/// `wofz`, `wofz_re` and `wofz_im`, is held to 16 ULP of |w(z)|, which its case records: the
+/// worst is 13 ULP, near Im z = 0.8 where the Taylor series about the real axis meets
+/// Weideman's rational form, and `SciPy`'s is 62 at the same arguments. `beta` is held to 8 ULP
+/// plus 2 for each unit of the logarithm of the value: above 171 it is `exp(betaln)`, and the
+/// exponential turns each ULP of the logarithm's absolute error into its size in relative error.
+/// `binom` and `comb` are held to the same: past 1,000 factors they are 1/beta, and a product of
+/// hundreds of factors rounds once for each.
 ///
 /// The incomplete gamma and beta functions are an exponential of a sum of logarithms times a
 /// series, so they too are held to a number of ULP for each unit of the value's logarithm, 16
@@ -75,7 +79,7 @@ pub(super) fn tolerance(name: &str, want: f64, first: f64) -> f64 {
     match name {
         "beta" | "binom" | "comb" => 8.0 + 2.0 * want.abs().ln().abs(),
         "yn" | "loggamma_re" | "loggamma_im" => 32.0,
-        _ if name.starts_with("cbessel_") => 16.0,
+        _ if name.starts_with("cbessel_") || name.starts_with("wofz_") => 16.0,
         "ellipj_sn" | "ellipj_cn" | "ellipj_dn" | "ellipj_ph" => 128.0,
         "lpmv" => 64.0,
         "eval_legendre" | "eval_chebyt" | "eval_chebyu" | "eval_hermite" | "eval_hermitenorm"
@@ -161,6 +165,7 @@ pub(super) fn scale(name: &str, want: f64, x: f64) -> f64 {
             || name.starts_with("mathieu_")
             || name.starts_with("loggamma_")
             || name.starts_with("cbessel_")
+            || name.starts_with("wofz_")
             || name.starts_with("pro_")
             || name.starts_with("obl_") =>
         {

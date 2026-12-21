@@ -1,0 +1,290 @@
+"""The functional models against the cases AstroPy 8.0.3 recorded in `models.txt` (see
+`record.py`). Each model is called on the points as a line, as a one-row grid and at its first
+point alone, and its `evaluate` and `fit_deriv`, through `fit_evaluate` and `fit_derivatives`,
+are called with its parameters, a polynomial's coefficients after its settings; every value
+must equal AstroPy's to within the bound in `tolerance.txt`, relative to the larger of the
+value and the case's largest value. Its first line bounds the models of arithmetic and the C
+library alone: 0, the last bit, where the C library is glibc, as AstroPy's was. Its second
+bounds `AiryDisk2D` and the Sersic profiles, and its third `Voigt1D`, which go through
+Baryon's own `j1`, `gammaincinv` and `wofz` where AstroPy goes through SciPy's. A model AstroPy gives no `fit_deriv` must
+give None. Prints `done`, or each value that differs."""
+
+from astrobaryon.modeling.models import (
+    AiryDisk2D, Box1D, Box2D, BrokenPowerLaw1D, Chebyshev1D, Chebyshev2D, Const1D,
+    ExponentialCutoffPowerLaw1D, Fittable1DModel, Fittable2DModel, Legendre1D, Legendre2D,
+    Linear1D, LogParabola1D, Lorentz1D, Moffat1D, Planar2D, Polynomial1D, Polynomial2D,
+    PowerLaw1D, Sersic1D, Sersic2D, Trapezoid1D, Voigt1D,
+)
+
+
+class Case(Struct):
+    """One recorded case: its number, points, values and derivatives, and the bound."""
+
+    number: int  # the case's place in the file, from 0
+    x: Array[f64, 1]  # the points, or their x
+    y: Array[f64, 1]  # the points' y, or empty for a model of `x` alone
+    values: Array[f64, 1]  # AstroPy's values there
+    derivatives: Array[f64, 1] | None  # AstroPy's `fit_deriv`, rows one after another
+    bound: f64  # how far a value may stray, relative to the case's scale
+    scale: f64  # the largest of the values' sizes, and 1e-300
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds."""
+    fields = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _compare(case: Case, what: str, got: Array[f64, 1], want: Array[f64, 1]) -> int:
+    """How many of `got` miss `want`, printing each."""
+    if got.shape[0] != want.shape[0]:
+        print(f"case {case.number} {what}: {got.shape[0]} values, want {want.shape[0]}")
+        return 1
+    wrong = 0
+    for k in range(got.shape[0]):
+        same = got[k] == want[k] or (got[k] != got[k] and want[k] != want[k])
+        near = abs(got[k] - want[k]) <= case.bound * max(abs(want[k]), case.scale)
+        if not same and not near:
+            print(f"case {case.number} {what} {k}: {got[k]}, want {want[k]}")
+            wrong += 1
+    return wrong
+
+
+def _row(grid: Array[f64, 2]) -> Array[f64, 1]:
+    """The one row of `grid`."""
+    out: Array[f64, 1] = Array.zeros(grid.shape[1])
+    for k in range(grid.shape[1]):
+        out[k] = grid[0, k]
+    return out
+
+
+def _grid(line: Array[f64, 1]) -> Array[f64, 2]:
+    """`line` as a grid of one row."""
+    out: Array[f64, 2] = Array.zeros((1, line.shape[0]))
+    for k in range(line.shape[0]):
+        out[0, k] = line[k]
+    return out
+
+
+def _derivatives(
+    case: Case, found: Array[f64, 2] | None, want: Array[f64, 1] | None
+) -> int:
+    """How many of the derivatives `found` miss `want`, AstroPy's, or 1 where one of them is
+    None and the other is not."""
+    if want is None:
+        if found is not None:
+            print(f"case {case.number}: derivatives where AstroPy has none")
+            return 1
+        return 0
+    if found is None:
+        print(f"case {case.number}: no derivatives")
+        return 1
+    flat: Array[f64, 1] = Array.zeros(found.shape[0] * found.shape[1])
+    for i in range(found.shape[0]):
+        for j in range(found.shape[1]):
+            flat[i * found.shape[1] + j] = found[i, j]
+    return _compare(case, "fit_deriv", flat, want)
+
+
+def _fitted[M: Fittable1DModel](case: Case, model: M, p: Array[f64, 1]) -> int:
+    """How many values `evaluate` and `fit_deriv` miss, through a fitter's calls."""
+    wrong = _compare(case, "evaluate", model.fit_evaluate(case.x, p), case.values)
+    found = model.fit_derivatives(case.x, p)
+    return wrong + _derivatives(case, found, case.derivatives)
+
+
+def _fitted_2d[M: Fittable2DModel](case: Case, model: M, p: Array[f64, 1]) -> int:
+    """How many values `evaluate` and `fit_deriv` of a model of `(x, y)` miss."""
+    wrong = _compare(case, "evaluate", model.fit_evaluate(case.x, case.y, p), case.values)
+    found = model.fit_derivatives(case.x, case.y, p)
+    return wrong + _derivatives(case, found, case.derivatives)
+
+
+def _span(p: Array[f64, 1], at: int) -> tuple[f64, f64] | None:
+    """The domain or window at `p[at]` and `p[at + 1]`, or None for two NaNs."""
+    if p[at] != p[at]:
+        return None
+    return (p[at], p[at + 1])
+
+
+def _window(p: Array[f64, 1], at: int) -> tuple[f64, f64]:
+    """The window at `p[at]` and `p[at + 1]`."""
+    return (p[at], p[at + 1])
+
+
+def _tail(p: Array[f64, 1], start: int) -> list[f64]:
+    """The values of `p` from `start`: a polynomial's coefficients."""
+    out: list[f64] = []
+    for k in range(start, p.shape[0]):
+        out.append(p[k])
+    return out
+
+
+def _coefficients(p: Array[f64, 1], start: int) -> Array[f64, 1]:
+    """The values of `p` from `start`, as a fitter's values."""
+    out: Array[f64, 1] = Array.zeros(p.shape[0] - start)
+    for k in range(start, p.shape[0]):
+        out[k - start] = p[k]
+    return out
+
+
+def _checked_polynomial(case: Case, kind: str, p: Array[f64, 1]) -> int:
+    """How many values one one-dimensional polynomial misses."""
+    x = case.x.copy()
+    g = _grid(x)
+    degree = int(p[0])
+    domain = _span(p, 1)
+    window = _window(p, 3)
+    c = _coefficients(p, 5)
+    if kind == "Polynomial1D":
+        power = Polynomial1D(degree, domain, window, _tail(p, 5))
+        return _calls(case, power(x), power(g), power(x[0])) + _fitted(case, power, c)
+    if kind == "Chebyshev1D":
+        series = Chebyshev1D(degree, domain, window, _tail(p, 5))
+        return _calls(case, series(x), series(g), series(x[0])) + _fitted(case, series, c)
+    legendre = Legendre1D(degree, domain, window, _tail(p, 5))
+    return _calls(case, legendre(x), legendre(g), legendre(x[0])) + _fitted(case, legendre, c)
+
+
+def _checked_polynomial_2d(case: Case, kind: str, p: Array[f64, 1]) -> int:
+    """How many values one two-dimensional polynomial misses."""
+    x = case.x.copy()
+    y = case.y.copy()
+    gx = _grid(x)
+    gy = _grid(y)
+    if kind == "Polynomial2D":
+        c = _coefficients(p, 9)
+        surface = Polynomial2D(
+            int(p[0]), _span(p, 1), _span(p, 3), _window(p, 5), _window(p, 7), _tail(p, 9)
+        )
+        calls = _calls(case, surface(x, y), surface(gx, gy), surface(x[0], y[0]))
+        return calls + _fitted_2d(case, surface, c)
+    c = _coefficients(p, 10)
+    if kind == "Chebyshev2D":
+        series = Chebyshev2D(
+            int(p[0]), int(p[1]), _span(p, 2), _window(p, 4), _span(p, 6), _window(p, 8),
+            _tail(p, 10),
+        )
+        calls = _calls(case, series(x, y), series(gx, gy), series(x[0], y[0]))
+        return calls + _fitted_2d(case, series, c)
+    legendre = Legendre2D(
+        int(p[0]), int(p[1]), _span(p, 2), _window(p, 4), _span(p, 6), _window(p, 8),
+        _tail(p, 10),
+    )
+    calls = _calls(case, legendre(x, y), legendre(gx, gy), legendre(x[0], y[0]))
+    return calls + _fitted_2d(case, legendre, c)
+
+
+def _calls(case: Case, line: Array[f64, 1], grid: Array[f64, 2], first: f64) -> int:
+    """How many values the model's calls on a line, a grid and the first point miss."""
+    wrong = _compare(case, "line", line, case.values)
+    wrong += _compare(case, "grid", _row(grid), case.values)
+    return wrong + _compare(case, "point", Array([first]), Array([case.values[0]]))
+
+
+def _checked(case: Case, kind: str, p: Array[f64, 1]) -> int:
+    """How many values one model misses."""
+    x = case.x.copy()
+    g = _grid(x)
+    if kind == "Lorentz1D":
+        lorentz = Lorentz1D(p[0], p[1], p[2])
+        return _calls(case, lorentz(x), lorentz(g), lorentz(x[0])) + _fitted(case, lorentz, p)
+    if kind == "Moffat1D":
+        moffat = Moffat1D(p[0], p[1], p[2], p[3])
+        return _calls(case, moffat(x), moffat(g), moffat(x[0])) + _fitted(case, moffat, p)
+    if kind == "Const1D":
+        const = Const1D(p[0])
+        return _calls(case, const(x), const(g), const(x[0])) + _fitted(case, const, p)
+    if kind == "Linear1D":
+        line = Linear1D(p[0], p[1])
+        return _calls(case, line(x), line(g), line(x[0])) + _fitted(case, line, p)
+    if kind == "Box1D":
+        box = Box1D(p[0], p[1], p[2])
+        return _calls(case, box(x), box(g), box(x[0])) + _fitted(case, box, p)
+    if kind == "Trapezoid1D":
+        trap = Trapezoid1D(p[0], p[1], p[2], p[3])
+        return _calls(case, trap(x), trap(g), trap(x[0])) + _fitted(case, trap, p)
+    if kind == "PowerLaw1D":
+        power = PowerLaw1D(p[0], p[1], p[2])
+        return _calls(case, power(x), power(g), power(x[0])) + _fitted(case, power, p)
+    if kind == "BrokenPowerLaw1D":
+        broken = BrokenPowerLaw1D(p[0], p[1], p[2], p[3])
+        return _calls(case, broken(x), broken(g), broken(x[0])) + _fitted(case, broken, p)
+    if kind == "ExponentialCutoffPowerLaw1D":
+        cut = ExponentialCutoffPowerLaw1D(p[0], p[1], p[2], p[3])
+        return _calls(case, cut(x), cut(g), cut(x[0])) + _fitted(case, cut, p)
+    if kind == "LogParabola1D":
+        curve = LogParabola1D(p[0], p[1], p[2], p[3])
+        return _calls(case, curve(x), curve(g), curve(x[0])) + _fitted(case, curve, p)
+    if kind == "Polynomial1D" or kind == "Chebyshev1D" or kind == "Legendre1D":
+        return _checked_polynomial(case, kind, p)
+    if kind == "Polynomial2D" or kind == "Chebyshev2D" or kind == "Legendre2D":
+        return _checked_polynomial_2d(case, kind, p)
+    if kind == "Voigt1D":
+        voigt = Voigt1D(p[0], p[1], p[2], p[3])
+        return _calls(case, voigt(x), voigt(g), voigt(x[0])) + _fitted(case, voigt, p)
+    if kind == "Sersic1D":
+        sersic = Sersic1D(p[0], p[1], p[2])
+        return _calls(case, sersic(x), sersic(g), sersic(x[0])) + _fitted(case, sersic, p)
+    return _checked_2d(case, kind, p)
+
+
+def _checked_2d(case: Case, kind: str, p: Array[f64, 1]) -> int:
+    """How many values one model of `(x, y)` misses."""
+    x = case.x.copy()
+    y = case.y.copy()
+    gx = _grid(x)
+    gy = _grid(y)
+    if kind == "Box2D":
+        box = Box2D(p[0], p[1], p[2], p[3], p[4])
+        calls = _calls(case, box(x, y), box(gx, gy), box(x[0], y[0]))
+        return calls + _fitted_2d(case, box, p)
+    if kind == "Planar2D":
+        plane = Planar2D(p[0], p[1], p[2])
+        calls = _calls(case, plane(x, y), plane(gx, gy), plane(x[0], y[0]))
+        return calls + _fitted_2d(case, plane, p)
+    if kind == "AiryDisk2D":
+        disk = AiryDisk2D(p[0], p[1], p[2], p[3])
+        calls = _calls(case, disk(x, y), disk(gx, gy), disk(x[0], y[0]))
+        return calls + _fitted_2d(case, disk, p)
+    if kind == "Sersic2D":
+        galaxy = Sersic2D(p[0], p[1], p[2], p[3], p[4], p[5], p[6])
+        calls = _calls(case, galaxy(x, y), galaxy(gx, gy), galaxy(x[0], y[0]))
+        return calls + _fitted_2d(case, galaxy, p)
+    print(f"case {case.number}: unknown model {kind}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Checks every case in `models.txt`."""
+    with open("tolerance.txt") as file:
+        bounds = file.read().strip().split("\n")
+    with open("models.txt") as file:
+        lines = file.read().strip().split("\n")
+    wrong = 0
+    for number in range(len(lines) // 5):
+        head = lines[5 * number].split(" ")
+        y: Array[f64, 1] = Array.zeros(0)
+        if lines[5 * number + 2] != "-":
+            y = _floats(lines[5 * number + 2])
+        values = _floats(lines[5 * number + 3])
+        derivatives: Array[f64, 1] | None = None
+        if lines[5 * number + 4] != "None":
+            derivatives = _floats(lines[5 * number + 4])
+        scale = 1e-300
+        for k in range(values.shape[0]):
+            scale = max(scale, abs(values[k]))
+        special = head[0] == "AiryDisk2D" or head[0] == "Sersic1D" or head[0] == "Sersic2D"
+        bound = float(bounds[0])
+        if special:
+            bound = float(bounds[1])
+        elif head[0] == "Voigt1D":
+            bound = float(bounds[2])
+        x = _floats(lines[5 * number + 1])
+        case = Case(number, x, y, values, derivatives, bound, scale)
+        wrong += _checked(case, head[0].copy(), _floats(" ".join(head[1:])))
+    if wrong == 0:
+        print("done")

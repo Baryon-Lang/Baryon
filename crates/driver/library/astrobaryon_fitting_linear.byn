@@ -1,0 +1,171 @@
+"""AstroBaryon's linear least-squares fitter (roadmap 4.2.7.3): `AstroPy` 8.0's
+`LinearLSQFitter`, which fits a model linear in its parameters in one solve, the polynomials and
+the lines and planes of `astrobaryon.modeling.models`, with `AstroPy`'s steps: the points mapped
+to the model's window, a column per free parameter from `fit_deriv`, the fixed parameters' terms
+taken from the data, each column divided by its sum of squares, and the least-squares solution
+of least norm, with singular values below `rcond` times the largest taken as 0.
+
+`AstroPy` solves through LAPACK's `gelsd`; this file solves through `linalg.svd`, one-sided
+Jacobi rotations, so the fitted values agree with `AstroPy`'s to the accuracy of the problem,
+not to the bit: within about 1e-12 of their size where the columns are well conditioned.
+
+Internal to the standard library: `astrobaryon.modeling.fitting` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from linalg import LinAlgError, svd
+
+from astrobaryon_fitting import Limits, limits_of
+from astrobaryon_models_fittable import Linear1DModel, Linear2DModel
+
+# NumPy's machine epsilon for `f64`, `numpy.finfo(float).eps`, which scales `lstsq`'s cutoff.
+EPSILON: Final = 2.220446049250313e-16
+
+
+class LinearFitInfo(Struct):
+    """What the last fit of `LinearLSQFitter` found, with the names of `AstroPy`'s `fit_info`
+    dictionary, read as fields."""
+
+    residuals: Array[f64, 1]  # `lstsq`'s sum of squared residuals of the scaled system, or empty
+    rank: int  # the rank of the scaled system
+    singular_values: Array[f64, 1]  # the scaled system's singular values, largest first
+    params: Array[f64, 1]  # the free parameters' fitted values
+
+
+class Solution(Struct):
+    """The least-squares solution of a system and what `lstsq` reports about it."""
+
+    values: Array[f64, 1]  # the solution of least norm
+    residuals: Array[f64, 1]  # the sum of squared residuals, or empty below full rank
+    rank: int  # how many singular values are above the cutoff
+    singular_values: Array[f64, 1]  # the singular values, largest first
+
+
+def solved(
+    lhs: Array[f64, 2], rhs: Array[f64, 1], rcond: f64 | None
+) -> Raises[Solution, LinAlgError]:
+    """The least-squares solution of least norm of `lhs @ c = rhs`, as NumPy's
+    `lstsq(lhs, rhs, rcond)`: singular values at most `rcond` times the largest, or
+    `eps * max(m, n)` times it without `rcond`, are taken as 0. The residuals are given, as
+    NumPy gives them, only for a system of full rank with more rows than columns. Raises
+    `LinAlgError` where the decomposition does not converge, as for a NaN."""
+    u, s, vh = svd(lhs, False)
+    rows = lhs.shape[0]
+    unknowns = lhs.shape[1]
+    cutoff = EPSILON * f64(max(rows, unknowns)) if rcond is None else rcond
+    if s.shape[0] > 0:
+        cutoff = cutoff * s[0]
+    out: Array[f64, 1] = Array.zeros(unknowns)
+    rank = 0
+    for k in range(s.shape[0]):
+        if s[k] > cutoff:
+            rank += 1
+            projection = 0.0
+            for i in range(rows):
+                projection += u[i, k] * rhs[i]
+            weight = projection / s[k]
+            for j in range(unknowns):
+                out[j] += weight * vh[k, j]
+    residuals: Array[f64, 1] = Array.zeros(0)
+    if rank == unknowns and rows > unknowns:
+        total = 0.0
+        for i in range(rows):
+            miss = rhs[i]
+            for j in range(unknowns):
+                miss -= lhs[i, j] * out[j]
+            total += miss * miss
+        residuals = Array([total])
+    return Solution(out, residuals, rank, s)
+
+
+def linear_fit(
+    columns: Array[f64, 2], measured: Array[f64, 1], weights: Array[f64, 1] | None,
+    limits: Limits, rcond: f64 | None,
+) -> Raises[tuple[Array[f64, 1], LinearFitInfo], ValueError | LinAlgError]:
+    """`LinearLSQFitter`'s solve: `columns` are `fit_deriv` at the mapped points, one row per
+    parameter, and the result is every parameter's value, the fixed ones as they were, and the
+    fit's `fit_info`. Raises `ValueError` with `AstroPy`'s message for NaN columns from
+    weights."""
+    count = measured.shape[0]
+    free = limits.free.copy()
+    lhs: Array[f64, 2] = Array.zeros((count, len(free)))
+    rhs = measured.copy()
+    for k in range(count):
+        for f in range(len(free)):
+            lhs[k, f] = columns[free[f], k]
+        if limits.has_fixed:
+            fixed_terms = 0.0
+            for p in range(limits.start.shape[0]):
+                if p not in free:
+                    fixed_terms += columns[p, k] * limits.start[p]
+            rhs[k] = rhs[k] - fixed_terms
+    if weights is not None:
+        for k in range(count):
+            for f in range(len(free)):
+                lhs[k, f] *= weights[k]
+            rhs[k] = rhs[k] * weights[k]
+    scales: Array[f64, 1] = Array.zeros(len(free))
+    for f in range(len(free)):
+        for k in range(count):
+            scales[f] += lhs[k, f] * lhs[k, f]
+    nan_seen = False
+    for k in range(count):
+        for f in range(len(free)):
+            lhs[k, f] /= scales[f]
+            nan_seen = nan_seen or lhs[k, f] != lhs[k, f]
+    if weights is not None and nan_seen:
+        raise ValueError(
+            "Found NaNs in the coefficient matrix, which should not happen and would crash "
+            + "the lapack routine. Maybe check that weights are not null."
+        )
+    solution = solved(lhs, rhs, rcond)
+    values = limits.start.copy()
+    params: Array[f64, 1] = Array.zeros(len(free))
+    for f in range(len(free)):
+        params[f] = solution.values[f] / scales[f]
+        values[free[f]] = params[f]
+    info = LinearFitInfo(solution.residuals, solution.rank, solution.singular_values, params)
+    return (values, info)
+
+
+def unbounded(limits: Limits) -> Raises[None, ValueError]:
+    """Nothing where no parameter has a bound; `AstroPy`'s `UnsupportedConstraintError`, a
+    `ValueError`, otherwise, since `LinearLSQFitter` holds parameters only `fixed`."""
+    if limits.has_bounds:
+        raise ValueError("Optimizer cannot handle bound parameter constraints.")
+
+
+def linear_1d[M: Linear1DModel](
+    model: M, x: Array[f64, 1], y: Array[f64, 1], weights: Array[f64, 1] | None,
+    rcond: f64 | None,
+) -> Raises[tuple[M, LinearFitInfo], ValueError | LinAlgError]:
+    """`LinearLSQFitter`'s fit of the one-input `model` to the values `y` at `x`."""
+    assert x.shape[0] == y.shape[0], "x and y should have the same shape"
+    domained = model.fit_domain(x)
+    limits = limits_of(domained.fit_parameters(), False)
+    unbounded(limits)
+    found = domained.fit_derivatives(domained.fit_mapped(x), limits.start)
+    if found is None:
+        raise ValueError("Model has no fit_deriv, so it cannot be fitted linearly.")
+    values, info = linear_fit(found, y, weights, limits, rcond)
+    return (domained.with_parameters(values), info)
+
+
+def linear_2d[M: Linear2DModel](
+    model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+    weights: Array[f64, 1] | None, rcond: f64 | None,
+) -> Raises[tuple[M, LinearFitInfo], ValueError | LinAlgError]:
+    """`LinearLSQFitter`'s fit of the two-input `model` to the values `z` at `(x, y)`."""
+    assert x.shape[0] == z.shape[0] and y.shape[0] == z.shape[0], (
+        "x, y and z should have the same shape"
+    )
+    domained = model.fit_domain(x, y)
+    limits = limits_of(domained.fit_parameters(), False)
+    unbounded(limits)
+    mapped_x, mapped_y = domained.fit_mapped(x, y)
+    found = domained.fit_derivatives(mapped_x, mapped_y, limits.start)
+    if found is None:
+        raise ValueError("Model has no fit_deriv, so it cannot be fitted linearly.")
+    values, info = linear_fit(found, z, weights, limits, rcond)
+    return (domained.with_parameters(values), info)
