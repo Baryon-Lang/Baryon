@@ -117,7 +117,12 @@ AstroPy's relative to its largest value:
 | Frequency grids and limits, distributions | 0 (the same bits) | 0 |
 | Offsets | 1e-15 | 4e-16 |
 | False-alarm probabilities, levels | 1e-13, 1e-14 | 3e-14, 2e-15 |
-| Bootstrap probabilities and levels | 1e-11 | 1e-12 |
+| Bootstrap probabilities and levels | 5e-12 | 1.1e-12 |
+
+The chief designer approved these bounds on 2026-12-21. A singular fit, whose condition
+number is infinite, such as a single frequency of 0, must raise the same error as AstroPy,
+give NaN where AstroPy does, and give finite values where AstroPy's are finite; its digits are
+rounding noise in both libraries and are not compared.
 
 AstroPy adds with NumPy's `dot` and solves with LAPACK, whose order of addition depends on
 the machine, so no other library can match it to the bit; AstroBaryon adds in order. Both

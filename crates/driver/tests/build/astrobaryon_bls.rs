@@ -10,7 +10,8 @@ use std::path::Path;
 use std::process::Command;
 
 /// Both methods' periodograms, the period grids, models, masks and transit statistics are
-/// `AstroPy`'s bits in 160 recorded cases, but the comparison sinusoid, within 1e-12.
+/// `AstroPy`'s bits in 160 recorded cases, but the comparison sinusoid: its amplitude within
+/// 1e-14 and its log likelihood within 1e-12.
 #[test]
 fn box_periodograms_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/bls/bls.byn");

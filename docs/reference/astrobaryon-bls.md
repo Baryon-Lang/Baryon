@@ -100,7 +100,7 @@ methods and objectives, one to three durations, `oversample` 1, 3 and 10, errors
 many, times offset up to 2459000), 30 `autoperiod` grids with their `autopower` periodograms,
 and 50 sets of `model`, `transit_mask` and `compute_stats`. `bls.byn` checks every result to
 the bit, but the sinusoid in `compute_stats`, which AstroPy solves with BLAS and LAPACK, whose
-order of addition depends on the machine: its amplitude within 1e-12 of the largest value and
-its log likelihood within 1e-12 of its size (3e-16 and 0 seen). `errors.byn` checks the
-message of each error AstroPy raises. The recorder runs NumPy with its own vector code off, so
-NumPy's `sin` and `cos` are glibc's.
+order of addition depends on the machine: its amplitude within 1e-14 of the largest value and
+its log likelihood within 1e-12 of its size (5e-16 and 2e-13 seen), bounds the chief designer
+approved on 2026-12-21. `errors.byn` checks the message of each error AstroPy raises. The
+recorder runs NumPy with its own vector code off, so NumPy's `sin` and `cos` are glibc's.

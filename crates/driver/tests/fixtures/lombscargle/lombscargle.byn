@@ -63,7 +63,7 @@ def bounds() -> list[f64]:
         0.0,  # cdf
         1.0e-13,  # probability
         1.0e-14,  # level
-        1.0e-11,  # bootstrap
+        5.0e-12,  # bootstrap
     ]
 
 
@@ -133,11 +133,18 @@ def judged(
     tally: InOut[Tally], case: int, kind: str, found: Array[f64, 1], text: str, scale: f64
 ) -> Raises[None, ValueError]:
     """Compares one result with AstroPy's text `text`, a list of floats or an error, within
-    its kind's bound times `scale`."""
+    its kind's bound times `scale`. A singular fit, `scale` infinite, must match AstroPy's
+    NaN and be finite where AstroPy's values are, but its digits are rounding noise in both
+    libraries and are not compared."""
     if text.startswith("error "):
         tally.failed.append(f"case {case} {kind}: values where AstroPy raised {text}")
         return
-    gap = difference(found, floats(text)) / scale
+    raw = difference(found, floats(text))
+    gap = raw / scale
+    if raw == inf:
+        gap = inf
+    elif scale == inf:
+        gap = 0.0
     names = kinds()
     place = 0
     while names[place] != kind:
