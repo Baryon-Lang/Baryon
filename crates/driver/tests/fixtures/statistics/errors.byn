@@ -1,5 +1,6 @@
 """AstroPy's errors from AstroBaryon's circular statistics, Kuiper tests, resampling and
-confidence intervals: each bad call prints the message AstroPy 8.0.3 raises for it, NumPy's and Python's among them."""
+confidence intervals: each bad call prints the message AstroPy 8.0.3 raises for it, NumPy's
+and Python's among them."""
 
 from math import nan
 
