@@ -182,18 +182,22 @@ def main() -> Raises[None, ValueError | u.UnitConversionError]:
     print("MJD (TDB):", starts.tdb.mjd)
     print("Unix:", starts.unix[1], " GPS:", starts.gps[1])
     print("day of year:", starts.yday[2])
-    print("decimal year:", starts.decimalyear[0])
+    print(f"decimal year: {starts.decimalyear[0]:.10f}")
     first = starts.at(0)
     print("first, in FITS:", first.fits, " as a Julian epoch:", first.jyear_str)
 
     # H-alpha, emitted at 656.28 nm, seen at 656.90 nm in a star's spectrum.
     rest = 656.28 * u.nm
     seen = 656.90 * u.nm
-    print("frequency:", seen.to(u.THz, equivalencies=u.spectral()))
-    print("photon energy:", seen.to(u.eV, equivalencies=u.spectral()))
-    print("velocity:", seen.to(u.km / u.s, equivalencies=u.doppler_optical(rest)))
+    frequency = seen.to(u.THz, equivalencies=u.spectral())
+    energy = seen.to(u.eV, equivalencies=u.spectral())
+    speed = seen.to(u.km / u.s, equivalencies=u.doppler_optical(rest))
+    print(f"frequency: {frequency.value:.10f} THz")
+    print(f"photon energy: {energy.value:.10f} eV")
+    print(f"velocity: {speed.value:.10f} km / s")
     # The star's parallax, and the distance it gives.
-    print("distance:", (4.2 * u.mas).to(u.pc, equivalencies=u.parallax()))
+    distance = (4.2 * u.mas).to(u.pc, equivalencies=u.parallax())
+    print(f"distance: {distance.value:.10f} pc")
 ```
 
 ```text
@@ -202,12 +206,12 @@ MJD (UTC): [60735.125      60735.12881944 60735.13264178]
 MJD (TDB): [60735.12580076 60735.1296202  60735.13344254]
 Unix: 1740798330.0  GPS: 1424833548.0
 day of year: 2025:060:03:11:00.250
-decimal year: 2025.1619863013698
+decimal year: 2025.1619863014
 first, in FITS: 2025-03-01T03:00:00.000  as a Julian epoch: J2025.163
-frequency: 456.37457451666916 THz
-photon energy: 1.8874135855259593 eV
-velocity: 283.21954647408313 km / s
-distance: 238.09523809523807 pc
+frequency: 456.3745745167 THz
+photon energy: 1.8874135855 eV
+velocity: 283.2195464741 km / s
+distance: 238.0952380952 pc
 ```
 
 The star moves away at 283 km/s, measured from H-alpha's shift of 0.62 nm, and lies 238
@@ -234,15 +238,19 @@ print("MJD (UTC):", starts.mjd)
 print("MJD (TDB):", starts.tdb.mjd)
 print("Unix:", starts.unix[1], " GPS:", starts.gps[1])
 print("day of year:", starts.yday[2])
-print("decimal year:", starts.decimalyear[0])
+print(f"decimal year: {starts.decimalyear[0]:.10f}")
 first = starts[0]
 print("first, in FITS:", first.fits, " as a Julian epoch:", first.jyear_str)
 rest = 656.28 * u.nm
 seen = 656.90 * u.nm
-print("frequency:", seen.to(u.THz, equivalencies=u.spectral()))
-print("photon energy:", seen.to(u.eV, equivalencies=u.spectral()))
-print("velocity:", seen.to(u.km / u.s, equivalencies=u.doppler_optical(rest)))
-print("distance:", (4.2 * u.mas).to(u.pc, equivalencies=u.parallax()))
+frequency = seen.to(u.THz, equivalencies=u.spectral())
+energy = seen.to(u.eV, equivalencies=u.spectral())
+speed = seen.to(u.km / u.s, equivalencies=u.doppler_optical(rest))
+print(f"frequency: {frequency.value:.10f} THz")
+print(f"photon energy: {energy.value:.10f} eV")
+print(f"velocity: {speed.value:.10f} km / s")
+distance = (4.2 * u.mas).to(u.pc, equivalencies=u.parallax())
+print(f"distance: {distance.value:.10f} pc")
 ```
 
 ## Where to go next
