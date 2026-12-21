@@ -38,6 +38,9 @@ impl<'db> Body<'db> {
             let Some(index) = parameters.iter().position(|&parameter| parameter == text) else {
                 let message = format!("`{name}(...)` has no parameter `{text}`");
                 let hint = match parameters {
+                    [] if (name, text) == ("Array", "dtype") => {
+                        "convert the array it makes, `Array(values).astype(f32)`".to_owned()
+                    }
                     [] => "pass its arguments by position".to_owned(),
                     _ => format!("its parameters are `{}`", parameters.join("`, `")),
                 };
@@ -89,16 +92,44 @@ impl<'db> Body<'db> {
         }
         Some(ty)
     }
+
+    /// The error for a keyword of `Array.zeros`, `Array.ones` or `Array.fill`, the function
+    /// `name`, other than `dtype`, or `None` when every one is: a misspelled `dtype=` made an
+    /// array of `f64` without a word (issue #1875).
+    pub(super) fn creation_keyword(
+        &mut self,
+        name: &str,
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let &(keyword, _) = arguments
+            .keywords
+            .iter()
+            .find(|&&(keyword, _)| self.tree.text(keyword, self.text) != "dtype")?;
+        let text = self.tree.text(keyword, self.text);
+        let message = format!("`Array.{name}(...)` has no parameter `{text}`");
+        let hint = match name {
+            "fill" => "it takes the shape and the value by position, then `dtype=`",
+            _ => "it takes the shape by position, then `dtype=`",
+        };
+        self.untyped(arguments);
+        Some(
+            self.lowerer
+                .error(keyword, &message, "not a parameter", Some(hint)),
+        )
+    }
 }
 
 /// Python's names of the parameters of the built-in `name`, in order, that a call may give by
 /// keyword: none for a conversion such as `float(x)` or for `len` and `abs`, whose argument
-/// Python takes only by position. `None` for a built-in that checks its own keywords.
+/// Python takes only by position; none too for `Array`, `Fixed`, `list`, `dict`, `tuple`, `str` and `Exception`, which build from their
+/// positions alone, and for `min` and `max`, which read a keyword's value as one more to compare
+/// (issue #1875). `None` for a built-in that checks its own keywords.
 fn keyword_parameters(name: &str) -> Option<&'static [&'static str]> {
     match name {
         "complex" | "complex64" | "complex128" => Some(&["real", "imag"]),
         "round" => Some(&["number", "ndigits"]),
-        "len" | "abs" => Some(&[]),
+        "len" | "abs" | "min" | "max" | "Array" | "Fixed" | "list" | "dict" | "tuple" | "str"
+        | "Exception" => Some(&[]),
         _ if Primitive::from_name(name).is_some() => Some(&[]),
         _ => None,
     }

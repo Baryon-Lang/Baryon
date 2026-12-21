@@ -356,6 +356,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: a keyword that a built-in does not take is a compile error. Two kinds of call used to
+  compile and are now refused: `min` or `max` of several values with a keyword, `min(1, 2,
+  default=0)`, which compared the keyword's value too and gave 0; and `Array.zeros`,
+  `Array.ones` or `Array.fill`, `Array[f64, 1].zeros` and its kin included, with a keyword other
+  than `dtype=`, such as a misspelled `dtyp=f32`, which was dropped. `Array([1.0], dtype=f32)`,
+  and any keyword of `Fixed`, `list`, `dict`, `tuple`, `str` or `Exception`, passed
+  `baryon check` and then failed to build; write `Array(values).astype(f32)` (roadmap 1.9.2008).
 - Fixed: `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below
   0 and for more bins than memory can hold, with Python's message where AstroPy fails, where
   it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).

@@ -74,6 +74,9 @@ impl<'db> Body<'db> {
                 Some("arrays are created with `Array.zeros`, `Array.ones`, `Array.fill`, `Array(values)`, `Array.fromfile`, `Array.loadtxt` or `Array.load`"),
             );
         }
+        if let Some(refused) = self.creation_keyword(name, arguments) {
+            return refused;
+        }
         let mut positional = arguments.positional.iter().copied();
         let Some(shape) = positional.next() else {
             let message = format!("`Array.{name}` needs a shape, such as `(nx, ny)`");
@@ -85,13 +88,9 @@ impl<'db> Body<'db> {
         } else {
             None
         };
-        let dtype = positional.next().or_else(|| {
-            arguments
-                .keywords
-                .iter()
-                .find(|&&(keyword, _)| self.tree.text(keyword, self.text) == "dtype")
-                .map(|&(_, value)| value)
-        });
+        // `dtype` is the only keyword left.
+        let dtype = positional.next();
+        let dtype = dtype.or_else(|| arguments.keywords.first().map(|&(_, value)| value));
         let context = match expected.map(|ty| ty.kind(self.db)) {
             Some(TypeKind::Array { element, .. }) => Some(*element),
             _ => None,

@@ -94,7 +94,8 @@ The element type, when the expression does not fix it, is decided in this order:
 2. otherwise the element type written on the class, `Array[f32, 1].zeros(n)` or
    `Array[f32].zeros((n,))`, where a rank written there must match the shape's;
 3. otherwise the optional second argument, as in NumPy's `zeros(shape, dtype)`:
-   `Array.zeros((n,), Vec3)` or `Array.zeros((n,), dtype=Vec3)`;
+   `Array.zeros((n,), Vec3)` or `Array.zeros((n,), dtype=Vec3)`. `dtype` is the only keyword
+   they take, and `Array(values)` takes none: write `Array(values).astype(f32)`;
 4. otherwise `f64`, as NumPy's default is `float64`.
 
 In a generic function the element type may be the function's type parameter, when the parameter
