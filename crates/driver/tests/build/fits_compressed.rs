@@ -204,7 +204,7 @@ def main() -> Raises[None, OSError | ValueError]:
 /// Every file of `tests/fixtures/fits_damaged/`, crafted to break a reader (Neon's issues
 /// #1733 to #1745), raises `OSError` with the kind `INVALID_DATA` before any memory is asked
 /// for or any loop runs on its sizes, or reads as `AstroPy` 8.0.3 reads it: a header byte past
-/// ASCII as `?`, and the largest `i64` in a 16-bit image wrapped as NumPy's cast wraps it.
+/// ASCII as `?`, and the largest `i64` in a 16-bit image wrapped as `NumPy`'s cast wraps it.
 #[test]
 fn damaged_compressed_images_raise_before_reading() -> io::Result<()> {
     let program = r#"
