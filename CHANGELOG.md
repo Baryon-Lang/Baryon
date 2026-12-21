@@ -17,7 +17,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
   value since the transforms are Baryon's own; `interpolate_replace_nans`; the `Ring2DKernel`,
   `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel`,
   `RickerWavelet2DKernel`, `AiryDisk2DKernel` and `Moffat2DKernel` kernels, AstroPy's to the
-  last bit but for the Airy kernel; and `+`, `-` and `*` of kernels
+  last bit but for the Airy kernel; `Model1DKernel` and `Model2DKernel`, which sample any
+  fittable model, a program's own included; and `+`, `-` and `*` of kernels
   ([Convolution](docs/reference/astrobaryon-convolution.md), roadmap 4.2.9.4).
 - A guide page, [Measuring with AstroBaryon](docs/guide/astronomy-measurements.md), finds,
   centres and measures the stars in an image with Photutils-Baryon and fits one with

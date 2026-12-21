@@ -10,10 +10,10 @@ last bit.
 `convolve_fft(data, kernel)` does the same by fast Fourier transforms, whose cost does not grow
 with the kernel's size, and agrees with `AstroPy`'s to the rounding of the transforms.
 `interpolate_replace_nans` fills only the NaN pixels. The kernels are `AstroPy`'s, and add,
-subtract and scale as `AstroPy`'s do.
+subtract and scale as `AstroPy`'s do. `Model1DKernel` and `Model2DKernel` sample any fittable
+model, a program's own included.
 
-Convolving one kernel with another and the model kernels of a program's own model are not
-provided yet.
+Convolving one kernel with another is not provided yet.
 
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -33,6 +33,8 @@ from astrobaryon_convolution_kernels import KernelArithmeticError as KernelArith
 from astrobaryon_convolution_kernels import Kernel2D as Kernel2D
 from astrobaryon_convolution_kernels import KernelSizeError as KernelSizeError
 from astrobaryon_convolution_kernels import Tophat2DKernel as Tophat2DKernel
+from astrobaryon_convolution_model_kernels import Model1DKernel as Model1DKernel
+from astrobaryon_convolution_model_kernels import Model2DKernel as Model2DKernel
 from astrobaryon_convolution_shapes import AiryDisk2DKernel as AiryDisk2DKernel
 from astrobaryon_convolution_shapes import Moffat2DKernel as Moffat2DKernel
 from astrobaryon_convolution_shapes import RickerWavelet1DKernel as RickerWavelet1DKernel
