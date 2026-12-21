@@ -1,0 +1,200 @@
+"""Images with their uncertainty, mask, unit, world coordinates and cards (roadmap 4.2.15.1):
+AstroPy's `NDData` and `CCDData`, and the three uncertainties they carry.
+
+A unit is text in AstroPy's spelling, as the chief designer chose on card 204: `"adu"`,
+`"electron / s"`, `"erg/s/cm2"`. Each is read as AstroPy's `Unit(text)` reads it and kept as
+AstroPy's `str(unit)` writes it, so `"erg/s/cm2"` is kept as `"erg / (s cm2)"`, and a unit
+AstroPy does not know raises AstroPy's `ValueError`. An uncertainty's unit must be the one its
+image's unit gives it: the same unit for a standard deviation, its square for a variance, and
+one over its square for an inverse variance. An uncertainty given without a unit takes that one.
+
+`StdDevUncertainty`, `VarianceUncertainty` and `InverseVariance` are functions that make one
+`Uncertainty`, whose `uncertainty_type` is AstroPy's `"std"`, `"var"` or `"ivar"`, as
+AstroPy's cosmologies are functions that make one `FLRW`: there is no `isinstance` to tell them
+apart.
+
+Cost: each container holds its own copy of the image and the mask, as AstroPy's `copy=True`
+does; the uncertainty, the world coordinate system and the cards are moved in.
+"""
+
+from astrobaryon_units_text import unit_raised
+from astrobaryon_units_text import unit_text
+from astrobaryon_wcs_wcs import WCS
+import fits
+
+
+class Uncertainty(Struct):
+    """An image's uncertainty, as AstroPy's `StdDevUncertainty`, `VarianceUncertainty` and
+    `InverseVariance`: the array of it, its unit, and which of the three it is.
+
+    ```
+    from astrobaryon.nddata import CCDData, VarianceUncertainty
+
+    image: Array[f64, 2] = Array.ones((2, 3))
+    ccd = CCDData(image, unit="electron/s", uncertainty=VarianceUncertainty(image * 0.5))
+    print(ccd.unit, ccd.uncertainty.unit, ccd.uncertainty.uncertainty_type)
+    ```
+    """
+
+    array: Array[f64, 2]  # the uncertainty of each pixel, in `unit`
+    unit: str | None  # AstroPy's text of its unit, None until it is given or has an image
+    uncertainty_type: str  # `"std"`, `"var"` or `"ivar"`, as AstroPy names the three
+
+
+def _uncertainty(
+    array: Array[f64, 2], unit: str | None, kind: str
+) -> Raises[Uncertainty, ValueError]:
+    """The uncertainty `array` of the kind `kind`, its unit read as AstroPy reads it."""
+    if unit is None:
+        return Uncertainty(array.copy(), None, kind.copy())
+    return Uncertainty(array.copy(), unit_text(unit), kind.copy())
+
+
+def StdDevUncertainty(
+    array: Array[f64, 2], unit: str | None = None
+) -> Raises[Uncertainty, ValueError]:
+    """A standard deviation for each pixel, as AstroPy's `StdDevUncertainty`, in the unit
+    `unit`, which must be its image's. Raises `ValueError` with AstroPy's message for a unit
+    AstroPy does not know. Cost: a copy of `array`."""
+    return _uncertainty(array, unit, "std")
+
+
+def VarianceUncertainty(
+    array: Array[f64, 2], unit: str | None = None
+) -> Raises[Uncertainty, ValueError]:
+    """A variance for each pixel, as AstroPy's `VarianceUncertainty`, in the unit `unit`, which
+    must be its image's squared. Raises `ValueError` as `StdDevUncertainty` does."""
+    return _uncertainty(array, unit, "var")
+
+
+def InverseVariance(
+    array: Array[f64, 2], unit: str | None = None
+) -> Raises[Uncertainty, ValueError]:
+    """One over the variance of each pixel, as AstroPy's `InverseVariance`, in the unit
+    `unit`, which must be one over its image's squared. Raises `ValueError` as
+    `StdDevUncertainty` does."""
+    return _uncertainty(array, unit, "ivar")
+
+
+def uncertainty_name(kind: str) -> str:
+    """AstroPy's class name for the uncertainty of the kind `kind`, which `CCDData.write` puts
+    in the `UTYPE` card."""
+    if kind == "var":
+        return "VarianceUncertainty"
+    if kind == "ivar":
+        return "InverseVariance"
+    return "StdDevUncertainty"
+
+
+def uncertainty_kind(name: str) -> str:
+    """The kind of uncertainty AstroPy's class name `name` stands for, a standard deviation for
+    any other name, as AstroPy reads a `UTYPE` card."""
+    if name == "VarianceUncertainty":
+        return "var"
+    if name == "InverseVariance":
+        return "ivar"
+    return "std"
+
+
+def _shape_text(shape: tuple[int, int]) -> str:
+    """A shape as Python writes a tuple, `(2, 3)`."""
+    rows, columns = shape
+    return f"({rows}, {columns})"
+
+
+def same_shape(first: tuple[int, int], second: tuple[int, int]) -> bool:
+    """Whether two shapes, `(rows, columns)`, are the same."""
+    return first[0] == second[0] and first[1] == second[1]
+
+
+def checked_mask(
+    mask: Array[bool, 2] | None, data: Array[f64, 2]
+) -> Raises[Array[bool, 2] | None, ValueError]:
+    """A copy of `mask`, which must have the shape of `data`. Raises `ValueError` with
+    AstroPy's message when it does not."""
+    if mask is None:
+        return None
+    if not same_shape(mask.shape, data.shape):
+        message = f"dimensions of mask {_shape_text(mask.shape)} and data "
+        raise ValueError(message + f"{_shape_text(data.shape)} do not match")
+    return mask.copy()
+
+
+def checked_uncertainty(
+    uncertainty: Owned[Uncertainty | None], data: Array[f64, 2], unit: str | None
+) -> Raises[Uncertainty | None, ValueError]:
+    """`uncertainty` for the image `data` in the unit `unit`: given the unit that unit gives it
+    when it has none, and checked to have it when it has one. Raises `ValueError` with
+    AstroPy's message for another unit, and with a message in AstroPy's words for another
+    shape, which AstroPy lets through."""
+    if uncertainty is None:
+        return None
+    if not same_shape(uncertainty.array.shape, data.shape):
+        message = f"dimensions of uncertainty {_shape_text(uncertainty.array.shape)} and data "
+        raise ValueError(message + f"{_shape_text(data.shape)} do not match")
+    if unit is None:
+        return uncertainty
+    power = 1
+    if uncertainty.uncertainty_type == "var":
+        power = 2
+    elif uncertainty.uncertainty_type == "ivar":
+        power = -2
+    wanted = unit_raised(unit, power)
+    if uncertainty.unit is None:
+        uncertainty.unit = wanted
+    elif uncertainty.unit != wanted:
+        message = f"Unit {uncertainty.unit} of uncertainty incompatible with unit {unit} of data"
+        raise ValueError(message)
+    return uncertainty
+
+
+def _meta(meta: Owned[fits.Header | None]) -> fits.Header:
+    """`meta`, or an empty header without one."""
+    if meta is None:
+        return fits.Header()
+    return meta
+
+
+class NDData(Struct):
+    """An image with what describes it, as AstroPy's `NDData`: the pixels, their uncertainty,
+    a mask of the bad ones, their unit, a world coordinate system and the cards of `meta`.
+
+    ```
+    from astrobaryon.nddata import NDData, StdDevUncertainty
+
+    image: Array[f64, 2] = Array.ones((2, 3))
+    nd = NDData(image, unit="erg/s/cm2", uncertainty=StdDevUncertainty(image * 0.1))
+    print(nd.unit, nd.uncertainty.unit, nd.mask is None)
+    ```
+    """
+
+    data: Array[f64, 2]  # the pixels, a copy of the array given
+    uncertainty: Uncertainty | None  # each pixel's uncertainty, None without one
+    mask: Array[bool, 2] | None  # true for each pixel to leave out, None without a mask
+    wcs: WCS | None  # the pixels' world coordinate system, None without one
+    meta: fits.Header  # the cards that describe the image, empty without any
+    unit: str | None  # AstroPy's text of the pixels' unit, None without one
+
+    def __init__(
+        self, data: Array[f64, 2], uncertainty: Owned[Uncertainty | None] = None,
+        mask: Array[bool, 2] | None = None, wcs: Owned[WCS | None] = None,
+        meta: Owned[fits.Header | None] = None, unit: str | None = None,
+    ) -> Raises[None, ValueError]:
+        """The image `data` in the unit `unit`, which may be left out, with the rest given.
+        Raises `ValueError` with AstroPy's messages for a unit AstroPy does not know, a mask
+        of another shape, or an uncertainty whose unit is not the one `unit` gives it; and for
+        an uncertainty of another shape, which AstroPy lets through. Cost: copies of `data`
+        and `mask`."""
+        self.unit = None
+        if unit is not None:
+            self.unit = unit_text(unit)
+        self.mask = checked_mask(mask, data)
+        self.uncertainty = checked_uncertainty(uncertainty, data, self.unit)
+        self.data = data.copy()
+        self.wcs = wcs
+        self.meta = _meta(meta)
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        """The image's shape, `(rows, columns)`."""
+        return self.data.shape

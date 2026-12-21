@@ -1,0 +1,241 @@
+"""The functions the checker sends a FITS header's and card's typed reads and writes to
+(decision 0044 and its amendment of 2026-12-20, roadmap 4.2.5.5).
+
+A card holds a string, an integer, a float or a logical value, and a Baryon value has one type,
+so `header[key]`, `header[index]` and `card.value` take their type from where they are used:
+the checker sends `exposure: float = header["EXPTIME"]` to `_get_float`, `header[2]` to
+`_get_float_at`, and `card.value` to `_card_float`. `header[key] = value` goes to `_set_float`
+and its kin by the value's type, `header.comments[key]` to `_comment`, and `key in header` to
+`_contains`. Each calls a function of `<std>/fits_header_values.byn` with the header's records.
+The names start with `_`, so no program can import them.
+"""
+
+from fits import Header
+from fits_card_class import Card
+from fits_header_ops import entry_bool, entry_float, entry_int, entry_str
+from fits_header_values import CardParts as CardParts
+from fits_header_values import card_at, comment_at, comment_of, has, parts_at
+from fits_header_values import read_bool, read_float, read_int, read_str
+from fits_header_values import set_at, set_bool, set_comment, set_comment_at, set_float
+from fits_header_values import set_int, set_str
+from fits_header_values import value_bool, value_float, value_int, value_str
+
+
+def _contains(header: Header, key: str) -> bool:
+    """`key in header`: whether a card has the keyword `key`, in any case."""
+    return has(header._cards, key)
+
+
+def _lacks(header: Header, key: str) -> bool:
+    """`key not in header`: whether no card has the keyword `key`, in any case."""
+    return not has(header._cards, key)
+
+
+def _get_str(header: Header, key: str) -> Raises[str, KeyError]:
+    """`header[key]` where the context needs a `str`: the card's string."""
+    return value_str(header._cards, key)
+
+
+def _get_float(header: Header, key: str) -> Raises[float, KeyError]:
+    """`header[key]` where the context needs a `float`: an integer or a real number."""
+    return value_float(header._cards, key)
+
+
+def _get_int(header: Header, key: str) -> Raises[int, KeyError]:
+    """`header[key]` where the context needs an `int`: an integer."""
+    return value_int(header._cards, key)
+
+
+def _get_bool(header: Header, key: str) -> Raises[bool, KeyError]:
+    """`header[key]` where the context needs a `bool`: the logical value `T` or `F`."""
+    return value_bool(header._cards, key)
+
+
+def _get_str_or(header: Header, key: str, default: str) -> Raises[str, KeyError]:
+    """`header.get(key, default)` of a `str`: `default` when there is no card `key`."""
+    return value_str(header._cards, key) if has(header._cards, key) else default.copy()
+
+
+def _get_float_or(header: Header, key: str, default: float) -> Raises[float, KeyError]:
+    """`header.get(key, default)` of a `float`: `default` when there is no card `key`."""
+    return value_float(header._cards, key) if has(header._cards, key) else default
+
+
+def _get_int_or(header: Header, key: str, default: int) -> Raises[int, KeyError]:
+    """`header.get(key, default)` of an `int`: `default` when there is no card `key`."""
+    return value_int(header._cards, key) if has(header._cards, key) else default
+
+
+def _get_bool_or(header: Header, key: str, default: bool) -> Raises[bool, KeyError]:
+    """`header.get(key, default)` of a `bool`: `default` when there is no card `key`."""
+    return value_bool(header._cards, key) if has(header._cards, key) else default
+
+
+def _set_str(header: InOut[Header], key: str, value: str):
+    """`header[key] = value` of a `str`, keeping the card's comment."""
+    set_str(header._cards, key, value, ("", False))
+
+
+def _set_str_commented(header: InOut[Header], key: str, value: str, comment: str):
+    """`header[key] = (value, comment)` of a `str`."""
+    set_str(header._cards, key, value, (comment.copy(), True))
+
+
+def _set_float(header: InOut[Header], key: str, value: float):
+    """`header[key] = value` of a `float`, keeping the card's comment."""
+    set_float(header._cards, key, value, ("", False))
+
+
+def _set_float_commented(header: InOut[Header], key: str, value: float, comment: str):
+    """`header[key] = (value, comment)` of a `float`."""
+    set_float(header._cards, key, value, (comment.copy(), True))
+
+
+def _set_int(header: InOut[Header], key: str, value: int):
+    """`header[key] = value` of an `int`, keeping the card's comment."""
+    set_int(header._cards, key, value, ("", False))
+
+
+def _set_int_commented(header: InOut[Header], key: str, value: int, comment: str):
+    """`header[key] = (value, comment)` of an `int`."""
+    set_int(header._cards, key, value, (comment.copy(), True))
+
+
+def _set_bool(header: InOut[Header], key: str, value: bool):
+    """`header[key] = value` of a `bool`, keeping the card's comment."""
+    set_bool(header._cards, key, value, ("", False))
+
+
+def _set_bool_commented(header: InOut[Header], key: str, value: bool, comment: str):
+    """`header[key] = (value, comment)` of a `bool`."""
+    set_bool(header._cards, key, value, (comment.copy(), True))
+
+
+def _part_at(header: Header, at: int) -> Raises[CardParts, IndexError | KeyError]:
+    """The card at the index `at`, read; an index past either end raises `AstroPy`'s
+    `IndexError`."""
+    return parts_at(header._cards, card_at(header._cards, at, "Header index out of range."))
+
+
+def _get_str_at(header: Header, at: int) -> Raises[str, IndexError | KeyError]:
+    """`header[index]` where the context needs a `str`: the card's string, or a commentary
+    card's text."""
+    parts = _part_at(header, at)
+    return read_str(parts, parts.keyword)
+
+
+def _get_float_at(header: Header, at: int) -> Raises[float, IndexError | KeyError]:
+    """`header[index]` where the context needs a `float`: an integer or a real number."""
+    parts = _part_at(header, at)
+    return read_float(parts, parts.keyword)
+
+
+def _get_int_at(header: Header, at: int) -> Raises[int, IndexError | KeyError]:
+    """`header[index]` where the context needs an `int`: an integer."""
+    parts = _part_at(header, at)
+    return read_int(parts, parts.keyword)
+
+
+def _get_bool_at(header: Header, at: int) -> Raises[bool, IndexError | KeyError]:
+    """`header[index]` where the context needs a `bool`: the logical value `T` or `F`."""
+    parts = _part_at(header, at)
+    return read_bool(parts, parts.keyword)
+
+
+def _set_str_at(header: InOut[Header], at: int, value: str) -> Raises[None, IndexError]:
+    """`header[index] = value` of a `str`, keeping the card's keyword and comment."""
+    set_at(header._cards, at, entry_str(value), ("", False))
+
+
+def _set_str_commented_at(
+    header: InOut[Header], at: int, value: str, comment: str
+) -> Raises[None, IndexError]:
+    """`header[index] = (value, comment)` of a `str`."""
+    set_at(header._cards, at, entry_str(value), (comment.copy(), True))
+
+
+def _set_float_at(header: InOut[Header], at: int, value: float) -> Raises[None, IndexError]:
+    """`header[index] = value` of a `float`, keeping the card's keyword and comment."""
+    set_at(header._cards, at, entry_float(value), ("", False))
+
+
+def _set_float_commented_at(
+    header: InOut[Header], at: int, value: float, comment: str
+) -> Raises[None, IndexError]:
+    """`header[index] = (value, comment)` of a `float`."""
+    set_at(header._cards, at, entry_float(value), (comment.copy(), True))
+
+
+def _set_int_at(header: InOut[Header], at: int, value: int) -> Raises[None, IndexError]:
+    """`header[index] = value` of an `int`, keeping the card's keyword and comment."""
+    set_at(header._cards, at, entry_int(value), ("", False))
+
+
+def _set_int_commented_at(
+    header: InOut[Header], at: int, value: int, comment: str
+) -> Raises[None, IndexError]:
+    """`header[index] = (value, comment)` of an `int`."""
+    set_at(header._cards, at, entry_int(value), (comment.copy(), True))
+
+
+def _set_bool_at(header: InOut[Header], at: int, value: bool) -> Raises[None, IndexError]:
+    """`header[index] = value` of a `bool`, keeping the card's keyword and comment."""
+    set_at(header._cards, at, entry_bool(value), ("", False))
+
+
+def _set_bool_commented_at(
+    header: InOut[Header], at: int, value: bool, comment: str
+) -> Raises[None, IndexError]:
+    """`header[index] = (value, comment)` of a `bool`."""
+    set_at(header._cards, at, entry_bool(value), (comment.copy(), True))
+
+
+def _comment(header: Header, key: str) -> Raises[str, KeyError]:
+    """`header.comments[key]`: the comment of the first card `key`."""
+    return comment_of(header._cards, key)
+
+
+def _comment_at(header: Header, at: int) -> Raises[str, IndexError | KeyError]:
+    """`header.comments[index]`: the comment of the card at the index `at`."""
+    return comment_at(header._cards, at)
+
+
+def _set_comment(header: InOut[Header], key: str, comment: str) -> Raises[None, KeyError]:
+    """`header.comments[key] = comment`: the comment of the first card `key`."""
+    set_comment(header._cards, key, comment)
+
+
+def _set_comment_at(
+    header: InOut[Header], at: int, comment: str
+) -> Raises[None, IndexError | KeyError]:
+    """`header.comments[index] = comment`: the comment of the card at the index `at`."""
+    set_comment_at(header._cards, at, comment)
+
+
+def _card_parts(card: Card) -> Raises[CardParts, KeyError]:
+    """The card `card`, read; a value that cannot be read raises `KeyError`."""
+    return parts_at([card._image.copy()], 0)
+
+
+def _card_str(card: Card) -> Raises[str, KeyError]:
+    """`card.value` where the context needs a `str`: the string, or a commentary card's text."""
+    parts = _card_parts(card)
+    return read_str(parts, parts.keyword)
+
+
+def _card_float(card: Card) -> Raises[float, KeyError]:
+    """`card.value` where the context needs a `float`: an integer or a real number."""
+    parts = _card_parts(card)
+    return read_float(parts, parts.keyword)
+
+
+def _card_int(card: Card) -> Raises[int, KeyError]:
+    """`card.value` where the context needs an `int`: an integer."""
+    parts = _card_parts(card)
+    return read_int(parts, parts.keyword)
+
+
+def _card_bool(card: Card) -> Raises[bool, KeyError]:
+    """`card.value` where the context needs a `bool`: the logical value `T` or `F`."""
+    parts = _card_parts(card)
+    return read_bool(parts, parts.keyword)

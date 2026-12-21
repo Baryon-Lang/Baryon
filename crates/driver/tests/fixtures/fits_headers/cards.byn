@@ -1,0 +1,48 @@
+"""Reads every header in `cards.fits` with `fits.getheader` and prints what `record.py` prints
+for AstroPy's reading of it: each header's keywords, then each value that is not commentary,
+with its type, or the error reading it raises, then the header as text, its cards fixed."""
+
+import fits
+
+
+def typed(header: fits.Header, key: str) -> Raises[str, KeyError]:
+    """The value of the card `key` with its type, `str:M31`, read as each type in turn, an `int`
+    before a `float`, since a float reads an integer too; `other` for a value of none of them,
+    such as a complex number or no value."""
+    try:
+        text: str = header[key]
+        return f"str:{text}"
+    except KeyError as error:
+        if error.message.startswith("Unparsable"):
+            raise error
+    try:
+        whole: int = header[key]
+        return f"int:{whole}"
+    except KeyError:
+        pass
+    try:
+        number: float = header[key]
+        return f"float:{number}"
+    except KeyError:
+        pass
+    try:
+        flag: bool = header[key]
+        return f"bool:{flag}"
+    except KeyError:
+        return "other"
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for ext in range(2):
+        header = fits.getheader("cards.fits", ext)
+        print(f"hdu {ext}")
+        keys = header.keys()
+        print("keys " + "|".join(keys))
+        for key in keys:
+            if key == "COMMENT" or key == "HISTORY" or key == "":
+                continue
+            try:
+                print(f"get {key} {typed(header, key)}")
+            except KeyError as error:
+                print(f"get {key} error: {error.message}")
+        print(header.tostring("\n", False, False) + "\n.")

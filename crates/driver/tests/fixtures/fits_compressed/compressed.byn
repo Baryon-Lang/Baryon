@@ -1,0 +1,74 @@
+"""Checks that `fits.getdata` reads every tile-compressed image AstroPy 8.0.3 wrote in this
+directory (see `record.py`) as the pixels AstroPy reads, to the bit: each float's shortest text
+and each whole number are the same, and so is the shape. Prints `done`, or each image that
+differs."""
+
+import fits
+
+
+def shown(values: list[str]) -> str:
+    """The pixels' texts, as the recorder writes them."""
+    return " ".join(values)
+
+
+def floats(path: str, ext: int, rank: int) -> Raises[tuple[str, list[str]], OSError]:
+    """The shape and the pixels of HDU `ext` of `path`, read as `f64`s of rank `rank`."""
+    texts: list[str] = []
+    if rank == 1:
+        line: Array[f64, 1] = fits.getdata(path, ext)
+        for i in range(line.shape[0]):
+            texts.append(f"{line[i]}")
+        return (f"{line.shape[0]}", texts)
+    if rank == 2:
+        plane: Array[f64, 2] = fits.getdata(path, ext)
+        for i in range(plane.shape[0]):
+            for j in range(plane.shape[1]):
+                texts.append(f"{plane[i, j]}")
+        return (f"{plane.shape[0]},{plane.shape[1]}", texts)
+    cube: Array[f64, 3] = fits.getdata(path, ext)
+    for i in range(cube.shape[0]):
+        for j in range(cube.shape[1]):
+            for k in range(cube.shape[2]):
+                texts.append(f"{cube[i, j, k]}")
+    return (f"{cube.shape[0]},{cube.shape[1]},{cube.shape[2]}", texts)
+
+
+def wholes(path: str, ext: int) -> Raises[tuple[str, list[str]], OSError]:
+    """The shape and the pixels of HDU `ext` of `path`, read as `i64`s of rank 2."""
+    texts: list[str] = []
+    plane: Array[i64, 2] = fits.getdata(path, ext)
+    for i in range(plane.shape[0]):
+        for j in range(plane.shape[1]):
+            texts.append(f"{plane[i, j]}")
+    return (f"{plane.shape[0]},{plane.shape[1]}", texts)
+
+
+def unsigned(path: str, ext: int) -> Raises[tuple[str, list[str]], OSError]:
+    """The shape and the pixels of HDU `ext` of `path`, read as `u64`s of rank 2."""
+    texts: list[str] = []
+    plane: Array[u64, 2] = fits.getdata(path, ext)
+    for i in range(plane.shape[0]):
+        for j in range(plane.shape[1]):
+            texts.append(f"{plane[i, j]}")
+    return (f"{plane.shape[0]},{plane.shape[1]}", texts)
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    with open("compressed.txt") as file:
+        for line in file:
+            parts = line.rstrip("\n").split(" ")
+            path = parts[0].copy()
+            ext = int(parts[1])
+            wanted: list[str] = []
+            for k in range(5, len(parts)):
+                wanted.append(parts[k].copy())
+            found = floats(path, ext, int(parts[3]))
+            if parts[2] == "i":
+                found = wholes(path, ext)
+            elif parts[2] == "u":
+                found = unsigned(path, ext)
+            if found[0] != parts[4]:
+                print(f"{path} {ext}: shape {found[0]} != {parts[4]}")
+            elif shown(found[1]) != shown(wanted):
+                print(f"{path} {ext}: pixels differ")
+    print("done")

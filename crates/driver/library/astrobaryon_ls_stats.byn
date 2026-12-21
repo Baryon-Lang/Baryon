@@ -1,0 +1,237 @@
+"""The false-alarm statistics of AstroBaryon's Lomb-Scargle periodogram (roadmap 4.2.9.2),
+from AstroPy 8.0.3's `lombscargle/_statistics.py`: the distribution of the power at one
+frequency, and the probability that the highest peak of a whole periodogram is as high by
+chance, by the `naive`, `davies` and `baluev` approximations and their inverses. The
+`bootstrap` method, which needs whole periodograms, is in `astrobaryon_ls.byn`. Internal to
+`astrobaryon.timeseries`.
+
+Each function takes one power or probability, the number of observations `n`, the
+normalization, and for the peak methods the `Bandwidth` of the data. AstroPy raises
+`NotImplementedError` where the degrees of freedom do not differ by 2; Baryon has no such
+class, so it raises `RuntimeError`, of which Python's `NotImplementedError` is a kind.
+
+The inverses of `davies` and `baluev` are found as AstroPy finds them, by SciPy's
+`optimize.root` with `method="lm"`: MINPACK's `lmdif` from `<std>/optimize_lmdif.byn`, which
+follows SciPy's C step for step, with `root`'s tolerances.
+"""
+
+from math import exp, expm1, log, log1p, nan, pi, sinh, sqrt
+from optimize_lmdif import lmdif
+from special_gamma import gammaln
+
+
+def _known(normalization: str) -> Raises[None, ValueError]:
+    """AstroPy's `ValueError` for a normalization it does not know."""
+    if normalization not in ["psd", "standard", "model", "log"]:
+        raise ValueError(f"normalization='{normalization}' is not recognized")
+
+
+def _freedom(dh: int, dk: int) -> Raises[None, RuntimeError]:
+    """AstroPy's `NotImplementedError`, raised here as `RuntimeError`, unless the hypotheses'
+    degrees of freedom differ by 2."""
+    if dk - dh != 2:
+        raise RuntimeError("Degrees of freedom != 2")
+
+
+def pdf_single(
+    z: f64, n: int, normalization: str, dh: int, dk: int
+) -> Raises[f64, ValueError | RuntimeError]:
+    """AstroPy's `pdf_single`: the probability density of the power `z` at one frequency, for
+    `n` observations of noise."""
+    _freedom(dh, dk)
+    _known(normalization)
+    nk = n - dk
+    if normalization == "psd":
+        return exp(-z)
+    if normalization == "standard":
+        return 0.5 * f64(nk) * (1.0 - z) ** (0.5 * f64(nk) - 1.0)
+    if normalization == "model":
+        return 0.5 * f64(nk) * (1.0 + z) ** (-0.5 * f64(nk) - 1.0)
+    return 0.5 * f64(nk) * exp(-0.5 * f64(nk) * z)
+
+
+def fap_single(
+    z: f64, n: int, normalization: str, dh: int = 1, dk: int = 3
+) -> Raises[f64, ValueError | RuntimeError]:
+    """AstroPy's `fap_single`: the probability that noise gives a power above `z` at one
+    frequency."""
+    _freedom(dh, dk)
+    _known(normalization)
+    nk = n - dk
+    if normalization == "psd":
+        return exp(-z)
+    if normalization == "standard":
+        return (1.0 - z) ** (0.5 * f64(nk))
+    if normalization == "model":
+        return (1.0 + z) ** (-0.5 * f64(nk))
+    return exp(-0.5 * f64(nk) * z)
+
+
+def inv_fap_single(
+    fap: f64, n: int, normalization: str, dh: int = 1, dk: int = 3
+) -> Raises[f64, ValueError | RuntimeError]:
+    """AstroPy's `inv_fap_single`: the power whose single-frequency false-alarm probability is
+    `fap`."""
+    _freedom(dh, dk)
+    _known(normalization)
+    nk = n - dk
+    if normalization == "psd":
+        return -log(fap)
+    if normalization == "standard":
+        return 1.0 - fap ** (2.0 / f64(nk))
+    if normalization == "model":
+        return -1.0 + fap ** (-2.0 / f64(nk))
+    return -2.0 / f64(nk) * log(fap)
+
+
+class Bandwidth(Struct):
+    """What AstroPy's peak statistics need of the data: the number of observations, the span
+    of the times, and the effective width `fmax * sqrt(4 pi var(t))` of Davies's bound."""
+
+    n: int  # the number of observations
+    span: f64  # the latest time less the earliest
+    width: f64  # the highest frequency times AstroPy's effective baseline
+
+
+def _weighted_mean(values: Array[f64, 1], dy: Array[f64, 1] | None) -> f64:
+    """AstroPy's `_weighted_mean`: the mean of `values`, weighted by `dy ** -2` when given,
+    with NumPy's pairwise sums."""
+    if dy is None:
+        return values.mean()
+    n = len(values)
+    weighted = Array.zeros(n)
+    ones = Array.zeros(n)
+    for j in range(n):
+        error = dy[0] if len(dy) == 1 else dy[j]
+        weighted[j] = values[j] / (error * error)
+        ones[j] = 1.0 / (error * error)
+    return weighted.sum() / ones.sum()
+
+
+def bandwidth(t: Array[f64, 1], dy: Array[f64, 1] | None, fmax: f64) -> Bandwidth:
+    """The `Bandwidth` of times `t` with errors `dy` for peaks below `fmax`."""
+    squares = Array.zeros(len(t))
+    for j in range(len(t)):
+        squares[j] = t[j] * t[j]
+    mean = _weighted_mean(t, dy)
+    variance = _weighted_mean(squares, dy) - mean**2.0
+    baseline = sqrt(4.0 * pi * variance)
+    return Bandwidth(n=len(t), span=t.max() - t.min(), width=fmax * baseline)
+
+
+def _gamma(n: int) -> f64:
+    """AstroPy's `_gamma`: `sqrt(2 / n) Gamma(n / 2) / Gamma((n - 1) / 2)`."""
+    return sqrt(2.0 / f64(n)) * exp(gammaln(f64(n) / 2.0) - gammaln(f64(n - 1) / 2.0))
+
+
+def tau_davies(z: f64, band: Bandwidth, normalization: str) -> Raises[f64, RuntimeError]:
+    """AstroPy's `tau_davies`: Davies's bound on the expected number of upcrossings of `z`
+    beyond the first. Raises AstroPy's `NotImplementedError`, as `RuntimeError`, for an
+    unknown normalization."""
+    nh = band.n - 1
+    nk = band.n - 3
+    w = band.width
+    if normalization == "psd":
+        return w * exp(-z) * sqrt(z)
+    if normalization == "standard":
+        return _gamma(nh) * w * (1.0 - z) ** (0.5 * f64(nk - 1)) * sqrt(0.5 * f64(nh) * z)
+    if normalization == "model":
+        return _gamma(nk) * w * (1.0 + z) ** (-0.5 * f64(nk)) * sqrt(0.5 * f64(nk) * z)
+    if normalization == "log":
+        decay = exp(-0.5 * z * (f64(nk) - 0.5))
+        return _gamma(nk) * w * decay * sqrt(f64(nk) * sinh(0.5 * z))
+    raise RuntimeError(f"normalization={normalization}")
+
+
+def fap_naive(
+    z: f64, fmax: f64, band: Bandwidth, normalization: str
+) -> Raises[f64, ValueError | RuntimeError]:
+    """AstroPy's `fap_naive`: the single-frequency probability raised to the number of
+    independent frequencies, `fmax` times the span of the times."""
+    count = fmax * band.span
+    single = fap_single(z, band.n, normalization)
+    return -expm1(count * log1p(-single))
+
+
+def inv_fap_naive(
+    p: f64, fmax: f64, band: Bandwidth, normalization: str
+) -> Raises[f64, ValueError | RuntimeError]:
+    """AstroPy's `inv_fap_naive`: the inverse of `fap_naive`."""
+    count = fmax * band.span
+    single = -expm1(log(1.0 - p) / count)
+    return inv_fap_single(single, band.n, normalization)
+
+
+def fap_davies(
+    z: f64, band: Bandwidth, normalization: str
+) -> Raises[f64, ValueError | RuntimeError]:
+    """AstroPy's `fap_davies`: Davies's upper bound, the single-frequency probability plus
+    `tau_davies`."""
+    single = fap_single(z, band.n, normalization)
+    return single + tau_davies(z, band, normalization)
+
+
+def fap_baluev(
+    z: f64, band: Bandwidth, normalization: str
+) -> Raises[f64, ValueError | RuntimeError]:
+    """AstroPy's `fap_baluev`: Baluev's (2008) alias-free approximation."""
+    single = fap_single(z, band.n, normalization)
+    tau = tau_davies(z, band, normalization)
+    return -expm1(-tau) + single * exp(-tau)
+
+
+def _code(normalization: str) -> f64:
+    """`normalization` as a number, to pass through `lmdif`'s data."""
+    names = ["psd", "standard", "model", "log"]
+    for i in range(len(names)):
+        if names[i] == normalization:
+            return f64(i)
+    return -1.0
+
+
+def _name(code: f64) -> str:
+    """The normalization `_code` numbered."""
+    names = ["psd", "standard", "model", "log"]
+    return names[int(code)].copy()
+
+
+def _residual(data: Array[f64, 1], z: Array[f64, 1]) -> Array[f64, 1]:
+    """The function `optimize.root` zeroes: `fap(z) - p` for the method and data packed in
+    `data` as `[p, n, span, width, normalization, baluev]`. The normalization was checked
+    before the search starts, so the statistics cannot raise here; a NaN stands for an error
+    that cannot happen."""
+    band = Bandwidth(n=int(data[1]), span=data[2], width=data[3])
+    out = Array.zeros(1)
+    try:
+        if data[5] == 1.0:
+            out[0] = fap_baluev(z[0], band, _name(data[4])) - data[0]
+        else:
+            out[0] = fap_davies(z[0], band, _name(data[4])) - data[0]
+    except ValueError:
+        out[0] = nan
+    except RuntimeError:
+        out[0] = nan
+    return out
+
+
+def inv_fap_peak(
+    p: f64, fmax: f64, band: Bandwidth, normalization: str, baluev: bool
+) -> Raises[f64, ValueError | RuntimeError]:
+    """AstroPy's `inv_fap_baluev` (when `baluev`) or `inv_fap_davies`: the power whose peak
+    false-alarm probability is `p`, found by `optimize.root(method="lm")` from the naive
+    inverse. Raises AstroPy's `ValueError` when the search does not converge."""
+    start = Array.fill(1, inv_fap_naive(p, fmax, band, normalization))
+    if normalization not in ["psd", "standard", "model", "log"]:
+        tau_davies(start[0], band, normalization)
+    data = Array.zeros(6)
+    data[0] = p
+    data[1] = f64(band.n)
+    data[2] = band.span
+    data[3] = band.width
+    data[4] = _code(normalization)
+    data[5] = 1.0 if baluev else 0.0
+    tolerances = (1.49012e-08, 1.49012e-08, 0.0, 0.0)
+    fit, info = lmdif(_residual, data, Array.zeros(1), None, start, tolerances, (400, 100.0))
+    if info < 1 or info > 4:
+        raise ValueError(f"inv_fap_baluev did not converge for p={p}")
+    return fit.x[0]

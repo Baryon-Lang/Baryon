@@ -1,0 +1,136 @@
+# FITS compressed images and checksums
+
+Two parts of Baryon's [FITS files](data-files.md#fits-files) support: images stored as
+compressed tiles, and the checksum cards that let a reader find a damaged file. Both work through
+`fits.getdata` and `fits.writeto` as described there.
+
+## Compressed images
+
+A tile-compressed image is how surveys ship big images: the image is cut into tiles, each tile
+is compressed on its own, and each is stored as one row of a binary table whose header says
+`ZIMAGE = T`, under the tiled-image convention of the FITS standard 4.0, section 10. AstroPy
+writes one with `fits.CompImageHDU(data, compression_type="RICE_1")`, and `fits.getdata` reads
+it into an array as it reads a plain image, with the same types, shape and conversions:
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError]:
+    image: Array[f32, 2] = fits.getdata("survey_field.fits.fz")
+    print(image.shape[0], image.shape[1], image.max())
+```
+
+A compressed image is never the primary HDU, which holds no data, so `getdata` with no `ext`
+reads HDU 1, as AstroPy does.
+
+| Codec (`ZCMPTYPE`) | How a tile is stored |
+| --- | --- |
+| `RICE_1` | Rice's code of the differences between neighbouring pixels, AstroPy's default; whole numbers of 1, 2 or 4 bytes |
+| `GZIP_1` | the pixels big-endian, gzipped |
+| `GZIP_2` | the same with each pixel's bytes shuffled first, most significant bytes together |
+| `PLIO_1` | IRAF's run-length code for masks: whole numbers from 0 to 16,777,215 |
+| `NOCOMPRESS` | the pixels big-endian, as they are |
+| `HCOMPRESS_1` | not read or written yet (roadmap 4.2.5.4): raises `OSError` on reading, `ValueError` on writing |
+
+- **Floats are quantized**: a tile of floats is stored as whole numbers,
+  `round((F - ZZERO) / ZSCALE)`, with the tile's `ZSCALE` and `ZZERO`, and read back as
+  `I * ZSCALE + ZZERO`. With `ZQUANTIZ = 'SUBTRACTIVE_DITHER_1'` or `'SUBTRACTIVE_DITHER_2'` a
+  random number from the standard's own sequence, started by `ZDITHER0`, is added before
+  rounding and taken away after; `SUBTRACTIVE_DITHER_2` keeps zeros exact. A tile that did not
+  quantize well is kept gzipped as it is. A missing pixel, stored as `ZBLANK`, reads as NaN.
+- **Every pixel is AstroPy's**, to the last bit, for every codec read here, every pixel type,
+  dithered and plain floats, and tiles cut short at the edges of the image.
+- **Cost.** The table and its heap are read in one piece, and each tile is decoded once, in
+  Baryon code of the standard library, before the pixels are converted as a plain image's are.
+  A 2048 by 2048 image of `f32`s, dithered and `RICE_1`-coded, reads in 0.12 s where AstroPy
+  takes 0.08 s; one of `i16`s coded `GZIP_2` in 0.21 s, AstroPy's 0.20 s; the same image
+  stored plainly in 0.03 s.
+
+`fits.CompImageHDU` writes one, with AstroPy's names and defaults:
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    image: Array[f32, 2] = fits.getdata("raw_field.fits")
+    hdu = fits.CompImageHDU(image, compression_type="RICE_1", quantize_method=2, dither_seed=17)
+    hdu.writeto("field.fits.fz", overwrite=True)
+```
+
+| Argument | Default | Means |
+| --- | --- | --- |
+| `data` | | an array of one, two or three dimensions of `u8`, `i8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32` or `f64` |
+| `compression_type` | `"RICE_1"` | the codec: `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1` or `NOCOMPRESS` |
+| `tile_shape` | one row | the tiles' shape in the image's axis order, such as `(rows, columns)`; tiles at the far edges are cut short |
+| `quantize_level` | `16.0` | for floats: steps per unit of the tile's noise; below 0, the step itself; 0 keeps floats whole (gzip or `NOCOMPRESS` only) |
+| `quantize_method` | `-1` | for floats: -1 rounds, 1 and 2 dither (`SUBTRACTIVE_DITHER_1` and `_2`) |
+| `dither_seed` | `0` | the dither's start, 1 to 10,000; 0 takes it from the clock, -1 from the first tile's bytes |
+
+`hdu.writeto(filename, overwrite=False, checksum=False)` writes an empty primary HDU, then the
+compressed image, with AstroPy's header cards in AstroPy's order, and with
+[checksum cards](#checksums) in both HDUs when `checksum=True`. `u16`, `u32`, `u64` and `i8`
+images are stored with `BZERO`, as AstroPy stores them, and `RICE_1` and `PLIO_1` keep 64-bit
+whole numbers in 32 bits, raising `ValueError` when one does not fit.
+
+- **Every file is written byte for byte as AstroPy writes it** with `RICE_1`, `PLIO_1` and
+  `NOCOMPRESS`, quantized floats included. Gzip tiles hold the same bytes before compressing,
+  but the compressor is Baryon's own, so the files differ by about a per cent in size either
+  way.
+- **The same file twice needs a fixed seed.** As in AstroPy, `dither_seed=0` takes the dither
+  from the clock, and gzip records the time of writing in each tile, so a file with dithered
+  floats or gzip tiles differs from one run to the next. Give `dither_seed` and a codec other
+  than gzip for a reproducible file.
+- **Quantized floats are AstroPy's.** The quantizer is ported from CFITSIO's, which AstroPy
+  runs (the chief designer, card 205): a tile's step is the smallest of its second, third and
+  fifth order median-difference noise estimates, divided by `quantize_level`, and `ZZERO` is
+  the tile's smallest value moved to a whole number of steps, worked in the image's own float
+  type as CFITSIO works it. Every pixel reads back within half a step. A tile of fewer than 9
+  pixels or without noise is gzipped whole, as AstroPy does; a NaN is stored as `ZBLANK`.
+- **Not written yet:** `HCOMPRESS_1` (roadmap 4.2.5.4), images of more than three dimensions,
+  `fits.open`'s HDU lists, headers of the image's own and heaps of more than 2 GiB, roadmap
+  4.2.5's later work.
+- **Cost.** Each tile is cut from the image once and compressed once, and the file is built in
+  memory, then written in one call. A 2048 by 2048 image of `f32`s, dithered and `RICE_1`-coded,
+  writes in 0.31 s where AstroPy takes 0.33 s, the same bytes; one of `i16`s coded `RICE_1` in
+  0.11 s, AstroPy's 0.08 s, the same bytes; and coded `GZIP_2` in 1.9 s, AstroPy's 0.78 s, since
+  Baryon's gzip at level 9 is slower than the C library AstroPy calls.
+- **Refusals raise `ValueError`** where AstroPy warns and writes something else, or writes a
+  wrong file: an unknown codec, a tile or dither method AstroPy does not take, and floats kept
+  whole by `RICE_1` or `PLIO_1`, which AstroPy would cut to whole numbers.
+
+## Checksums
+
+A checksum lets a reader find a file that was damaged on its way, as the FITS checksum
+convention defines it. `checksum=True` on `fits.writeto` or `hdu.writeto` adds two cards to
+each HDU, as AstroPy adds them: `DATASUM`, the sum of the data's bytes, and `CHECKSUM`, 16
+characters chosen so the whole HDU, header and data, sums to a fixed value. They go after the
+last card that is not commentary, take the place of blank cards at the end, and replace and
+move cards of the same names the header already has.
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError]:
+    image: Array[f32, 2] = fits.getdata("raw.fits")
+    fits.writeto("checked.fits", image, overwrite=True, checksum=True)
+    again: Array[f32, 2] = fits.getdata("checked.fits", checksum=True)
+    print(again.shape)
+```
+
+`fits.getdata(filename, checksum=True)` checks every HDU of the file that has the cards before
+it reads, as AstroPy does when it opens a file with `checksum=True`.
+
+- **A damaged file raises `OSError`** with the kind `INVALID_DATA` and AstroPy's words, such as
+  `Checksum verification failed for HDU ('PRIMARY', 1).`, where AstroPy only warns and reads
+  on. An HDU without the cards passes.
+- **The time in the cards' comments is UTC.** Each card's comment says when it was written,
+  `HDU checksum updated 2026-12-19T18:05:11`. AstroPy writes the local time; on a machine whose
+  clock is set to UTC the two are the same. Everything else is AstroPy's file byte for byte.
+- **`checksum` is given by keyword**, as AstroPy takes it, and is a `bool`: AstroPy's
+  `checksum="remove"` and `"datasum"`, `fits.getheader(..., checksum=True)` and the checksums
+  of [binary tables](fits-tables.md) are not built yet, each an error that says so.
+- **Cost.** Writing sums the data on its way out and writes the header twice, so the data is
+  still written once. Checking reads each HDU that has the cards once.

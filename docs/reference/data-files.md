@@ -175,10 +175,10 @@ with the header and a new card, as the same lines with `from astropy.io import f
 
 | Call | Gives | Does |
 | --- | --- | --- |
-| `fits.getdata(filename, ext=0)` | `Array[T, rank]` | reads the image of HDU `ext`, the primary HDU 0, into a new array |
+| `fits.getdata(filename, ext=None, *, checksum=False)` | `Array[T, rank]` | reads the image of HDU `ext` into a new array: with no `ext`, the primary HDU, or HDU 1 when the primary HDU has no data, as AstroPy chooses; with `checksum=True`, checks the file's [checksums](fits-compressed.md#checksums) first |
 | `fits.getdata(filename, ext)` | `DataFrame[S]` | reads the binary table of HDU `ext` into a frame, where the context names one: see [FITS binary tables](fits-tables.md) |
 | `fits.getheader(filename, ext=0)` | `fits.Header` | reads the cards of HDU `ext` |
-| `fits.writeto(filename, data, header=None, overwrite=False)` | `None` | writes `data` as the image of a new file, with `header`'s cards after the ones the image needs |
+| `fits.writeto(filename, data, header=None, overwrite=False, *, checksum=False)` | `None` | writes `data` as the image of a new file, with `header`'s cards after the ones the image needs, and [checksum cards](fits-compressed.md#checksums) when `checksum=True` |
 | `fits.writeto(filename, frame, overwrite=False)` | `None` | writes a frame as a binary table: see [Writing a table](fits-tables.md#writing-a-table) |
 
 - **The image's element type and rank come from the context**, as `Array.load`'s do:
@@ -196,9 +196,17 @@ with the header and a new card, as the same lines with `from astropy.io import f
   `i8`, its `BZERO`, so AstroPy reads back the array that was written.
 - **Writing never replaces a file by accident**: a file already there raises `OSError` with the
   kind `FILE_EXISTS` unless `overwrite=True`, as in AstroPy.
+- **Compressed images read like any other**: see [Compressed
+  images](fits-compressed.md#compressed-images).
 - **Cost.** Reading skips the data of the HDUs before the one asked for, then makes one pass
-  over the pixels, converting them from big-endian as they are copied into the array. Writing
-  makes one pass over the array.
+  over the pixels, converting them from big-endian a chunk of 64 KiB at a time as they are
+  copied into the array. Writing makes one pass over the array.
+
+### Compressed images and checksums
+
+Tile-compressed images, which `fits.getdata` reads and `fits.CompImageHDU` writes, and the
+`CHECKSUM` and `DATASUM` cards that `checksum=True` writes and checks, have a page of their own:
+[FITS compressed images and checksums](fits-compressed.md).
 
 ### Headers
 
@@ -227,15 +235,18 @@ as AstroPy's are; keywords match in any case.
 - **The header of a change, or of `in`, is a variable**, such as `header` here. A header kept
   in a struct's field is read with `header[key]` but changed through a variable.
 
+[FITS headers](fits-headers.md) has the rest of `fits.Header`: `fits.Header()`, `append`,
+`insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, the commentary cards,
+`tostring` and `totextfile`, with long strings on `CONTINUE` cards and HIERARCH keywords.
+
 ### Not built yet
 
-`fits.open` and its list of HDUs, writing binary tables, ASCII tables, compressed images,
-memory maps, a `(data, header)` pair from `getdata(header=True)`, a new empty header from
-`fits.Header()`, string values longer than one card (the `CONTINUE` convention) and complex
-values in cards are roadmap 4.2.5's or come later. Each is an error that names it, never
-silently ignored: `getdata` of a table into an array raises `OSError` naming the table, not its
-bytes as pixels, and `getheader` of a header with `CONTINUE` cards raises `OSError` rather than
-give the string cut short.
+`fits.open` and its list of HDUs, ASCII tables, `HCOMPRESS_1` tiles (roadmap 4.2.5.4),
+compressed images of more than three dimensions, memory maps, a `(data, header)` pair from
+`getdata(header=True)` and the header methods [FITS headers](fits-headers.md#not-built-yet)
+lists are roadmap 4.2.5's or come later. Each is an error that names it, never silently
+ignored: `getdata` of a table into an array raises `OSError` naming the table, not its bytes as
+pixels.
 
 ## NetCDF files
 

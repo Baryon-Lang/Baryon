@@ -1,0 +1,60 @@
+//! `AstroBaryon`'s Bayesian blocks and fitted histograms, `astrobaryon.stats` (roadmap
+//! 4.2.9.2), against the results `AstroPy` 8.0.3 recorded in `tests/fixtures/blocks/`, and
+//! `AstroPy`'s errors.
+
+use super::examples::prints;
+use super::{baryon_build, package, stderr};
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::process::Command;
+
+/// `bayesian_blocks`, `histogram` and the bin-width rules give `AstroPy`'s edges, counts and
+/// widths to the bit, and its error messages, in 410 recorded cases.
+#[test]
+fn blocks_and_histograms_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/blocks/blocks.byn");
+    let directory = package("astrobaryon-blocks", &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/blocks");
+    fs::copy(fixtures.join("blocks.txt"), directory.join("blocks.txt"))?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
+/// Bad data and settings raise `AstroPy`'s messages, and `NumPy`'s for the histograms' bins.
+#[test]
+fn bad_blocks_raise_astropy_s_errors() -> io::Result<()> {
+    prints(
+        "astrobaryon-blocks-errors",
+        include_str!("../fixtures/blocks/errors.byn"),
+        "If sigma is specified, x must be specified\n\
+         x does not match shape of t\n\
+         Repeated values in t not supported when x is specified\n\
+         sigma does not match the shape of x\n\
+         x must be non-negative integer counts for fitness='events'\n\
+         Regular events must have only 0 and 1 in x\n\
+         x must be specified for point measures\n\
+         ``ncp_prior`` cannot be computed as neither ``gamma`` nor ``p0`` is defined.\n\
+         fitness parameter not understood\n\
+         unrecognized bin code: 'sturges'\n\
+         `bins` must be positive, when an integer\n\
+         max must be larger than min in range parameter.\n\
+         `bins` must increase monotonically, when an array\n\
+         data should have more than three entries\n",
+    )
+}
+
+/// The reference page's example runs and prints the output the page shows.
+#[test]
+fn the_blocks_page_s_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-blocks.md");
+    let block = page.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = page.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("astrobaryon-blocks-page", program, shown)
+}

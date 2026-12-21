@@ -353,7 +353,7 @@ def fail() -> Raises[str, Boom]:
 
 
 def header() -> None:
-    hdr = fits.Header([])
+    hdr = fits.Header()
     s = "card_" + "heap_payload_12345"
     try:
         hdr[take(s)] = fail()

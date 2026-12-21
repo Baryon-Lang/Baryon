@@ -1,0 +1,95 @@
+hdu 0
+keys SIMPLE|BITPIX|NAXIS|INT|NEGINT|FLT|FLT2|SPACED|LEAD0|PLUS|DOT|TRAILDOT|BOOLT|BOOLF|UNDEF|UNDEF2|SNAME|SLEAD|STRAIL|SEMPTY|SSLASH|SQUOTE|LOWER|SHORT|KEY|BAD|COMMENT|HISTORY||
+get SIMPLE bool:True
+get BITPIX int:8
+get NAXIS int:0
+get INT int:42
+get NEGINT int:-7
+get FLT float:1500.0
+get FLT2 float:-0.0015
+get SPACED float:-1500.0
+get LEAD0 int:12
+get PLUS int:5
+get DOT float:0.5
+get TRAILDOT float:5.0
+get BOOLT bool:True
+get BOOLF bool:False
+get UNDEF other
+get UNDEF2 other
+get SNAME str:O'Neil
+get SLEAD str:  lead
+get STRAIL str:trail
+get SEMPTY str:
+get SSLASH str:a/b
+get SQUOTE str:it's
+get LOWER int:1
+get SHORT int:5
+get KEY str: = 5 / equals at column 10
+get BAD error: Unparsable card (BAD), fix it first with .verify('fix').
+SIMPLE  =                    T                                                  
+BITPIX  =                    8                                                  
+NAXIS   =                    0                                                  
+INT     =                   42 / an integer                                     
+NEGINT  =                   -7                                                  
+FLT     =                1.5D3                                                  
+FLT2    =              -1.5E-3 / lower-case exponent                            
+SPACED  =              -1.5E+3 / spaces inside                                  
+LEAD0   =                 0012                                                  
+PLUS    =                   +5                                                  
+DOT     =                   .5                                                  
+TRAILDOT=                   5.                                                  
+BOOLT   =                    T                                                  
+BOOLF   = F / short                                                             
+UNDEF   =                                                                       
+UNDEF2  =                      / comment only                                   
+SNAME   = 'O''Neil'                                                             
+SLEAD   = '  lead'                                                              
+STRAIL  = 'trail   '           / kept spaces                                    
+SEMPTY  = ''                                                                    
+SSLASH  = 'a/b'               / slash inside                                    
+SQUOTE  = 'it''s' / c'omment                                                    
+LOWER   =                    1 / lower-case keyword                             
+SHORT   =                    5                                                  
+KEY      = 5 / equals at column 10                                              
+BAD     = 'abc     '           / unparsable                                     
+COMMENT   a comment card                                                        
+HISTORY a history card                                                          
+        blank keyword text                                                      
+                                                                                
+.
+hdu 1
+keys XTENSION|BITPIX|NAXIS|PCOUNT|GCOUNT|ESO DET DIT|ESO OBS NAME|lower key|ESO LONG|LONG|LONGQ|PLAIN|AFTER
+get XTENSION str:IMAGE
+get BITPIX int:8
+get NAXIS int:0
+get PCOUNT int:0
+get GCOUNT int:1
+get ESO DET DIT float:1.5
+get ESO OBS NAME str:obs
+get lower key int:3
+get ESO LONG str:a long string that goes on and on past one card and ends here
+get LONG str:first part, second part, third part
+get LONGQ str:it's quoted
+get PLAIN str:no ampersandjoined anyway
+get AFTER int:1
+XTENSION= 'IMAGE   '                                                            
+BITPIX  =                    8                                                  
+NAXIS   =                    0                                                  
+PCOUNT  =                    0                                                  
+GCOUNT  =                    1                                                  
+HIERARCH ESO DET DIT = 1.5 / integration time                                   
+HIERARCH ESO OBS NAME= 'obs'                                                    
+HIERARCH lower key = 3                                                          
+HIERARCH ESO LONG = 'a long string that goes on and on past one card &'         
+CONTINUE  'and ends here'                                                       
+LONG    = 'first part, &'                                                       
+CONTINUE  'second part, &'                                                      
+CONTINUE  'third part&'                                                         
+CONTINUE  '&' / comment one                                                     
+CONTINUE  '' / comment two                                                      
+LONGQ   = 'it''s &'                                                             
+CONTINUE  'quoted'                                                              
+PLAIN   = 'no ampersand'                                                        
+CONTINUE  'joined anyway'                                                       
+AFTER   =                    1                                                  
+.

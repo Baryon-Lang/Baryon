@@ -63,7 +63,8 @@ impl<'db> Body<'db> {
         signature.returns
     }
 
-    /// Whether `node` is `value.name` where the name is a property of the struct `value` is.
+    /// Whether `node` is `value.name` where the name is a property of the struct `value` is, or
+    /// is a `Card`'s `value`.
     ///
     /// The value's type is the one the checker recorded, or, before it has typed the value,
     /// the type of the variable it names, so an assignment can be checked before its target
@@ -83,11 +84,17 @@ impl<'db> Body<'db> {
             Some(&Definition::Local(binding)) => self.locals.get(&binding).copied(),
             _ => None,
         };
-        let Some(TypeKind::Struct(nominal)) = recorded.or_else(local).map(|ty| ty.kind(self.db))
-        else {
+        let Some(ty) = recorded.or_else(local) else {
+            return false;
+        };
+        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
             return false;
         };
         let wanted = self.tree.text(attribute, self.text);
+        // A `Card`'s value is read by a call the context picks (decision 0044), as a property.
+        if wanted == "value" && self.is_card(ty) {
+            return true;
+        }
         matches!(
             embed::lookup(self.db, self.lowerer.package, nominal, wanted),
             Lookup::Found { member: Own::Method { item, .. }, .. } if is_property(self.db, item)

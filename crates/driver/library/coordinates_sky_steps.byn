@@ -12,15 +12,17 @@ from coordinates_dated import Carried, DatedFrame
 from coordinates_dated_many import BETWEEN, FROM_ICRS, TO_ICRS, HeldMany, between_many
 from coordinates_dated_many import from_icrs_many
 from coordinates_dated_rows import RowFrames, Rows, one_frame, rows_moved
-from coordinates_dated_paths import EQUINOX, OBSTIME, Held, between, frame_attributes, from_icrs
-from coordinates_dated_paths import keeps_vector, to_icrs
+from coordinates_dated_more import between_any, default_obstime, from_icrs_any
+from coordinates_dated_more import has_frame_equinox, more_frame, to_icrs_toward
+from coordinates_dated_paths import EQUINOX, OBSTIME, Held, frame_attributes, keeps_vector
 from coordinates_frame_paths import FrameStep, PathEnds, frame_path, path_codes
 from coordinates_frames import ALTAZ_FRAME, ICRS_FRAME, is_fk4
 from coordinates_sky import SkyCoord
 from coordinates_sky_many import any_given, frames_of, moving, row_frames_for, rows_copy
 from coordinates_sky_many import times_copy
 from coordinates_sky_many import fk4_times, turned_many
-from coordinates_sky_parts import equinox_time, moved_held, moved_place, turned
+from coordinates_sky_parts import equinox_time, frame_target, moved_held, moved_place, one_time
+from coordinates_sky_parts import turned
 from math import isnan, nan
 
 
@@ -34,11 +36,13 @@ def _parts(time: Time[f64] | None, fallback: tuple[f64, f64]) -> tuple[f64, f64]
 def fixed_path(
     code: int, equinox: tuple[f64, f64], given: int, own: Time[f64] | None, to: int,
     to_equinox: tuple[f64, f64], obstime: Time[f64] | None,
+    through: tuple[f64, f64] | None = None,
 ) -> list[FrameStep]:
     """The steps from the fixed frame numbered `code` at `equinox`, for a coordinate with the
     attributes `given` set and the time of observation `own`, to the frame numbered `to` at
     `to_equinox`, observed at `obstime` when given: the `obstime` the coordinate carries fills
-    in a missing one, and its frame's own is its equinox unless it carries one."""
+    in a missing one, and its frame's own is its equinox unless it carries one. `through` is
+    the equinox of a frame beyond `to` that the frames between take, as `frame_path` says."""
     seen = obstime
     if seen is None and given & OBSTIME != 0:
         seen = own
@@ -46,23 +50,26 @@ def fixed_path(
     if given & OBSTIME != 0:
         mine = _parts(own, equinox)
     ends = PathEnds(code, equinox[0], equinox[1], to, to_equinox[0], to_equinox[1])
-    return frame_path(ends, given & EQUINOX != 0, _parts(seen, (nan, nan)), mine)
+    return frame_path(ends, given & EQUINOX != 0, _parts(seen, (nan, nan)), mine, through)
 
 
-def sky_to(
-    c: SkyCoord[f64], code: int, equinox1: f64, equinox2: f64, obstime: Time[f64] | None = None,
+def _fixed_to(
+    c: SkyCoord[f64], code: int, equinox1: f64, equinox2: f64, obstime: Time[f64] | None,
+    through: tuple[f64, f64] | None,
 ) -> SkyCoord[f64]:
-    """`c` in the frame numbered `code` at `equinox1 + equinox2`, observed at `obstime` when
-    FK4 is given one, through the steps AstroPy takes, with the distance carried as AstroPy
-    carries it. A coordinate in a dated frame first goes to ICRS. Into FK4 or FK4NoETerms the
-    coordinate takes the frame's `obstime`, else its own, else the equinox, as AstroPy's does."""
+    """`sky_to` as one step of a longer transform, with `through` the equinox of a frame beyond
+    it: the turned position keeps its vector, as AstroPy hands the cartesian point to its next
+    step."""
     here = c.attributes.dated
     if here is not None:
-        icrs = sky_holding(c, to_icrs(c.position, here), None, ICRS_FRAME)
-        return sky_to(icrs, code, equinox1, equinox2, obstime)
+        seen = obstime if is_fk4(code) else None
+        h = to_icrs_toward(c.position, here, seen)
+        icrs = sky_holding(c, h, None, ICRS_FRAME)
+        icrs.position.is_vector = h.is_vector
+        return _fixed_to(icrs, code, equinox1, equinox2, obstime, through)
     given = c.attributes.given
     path = fixed_path(c.frame_code, (c.equinox1, c.equinox2), given, c.obstime, code,
-                      (equinox1, equinox2), obstime)
+                      (equinox1, equinox2), obstime, through)
     out = c
     out.frame_code = code
     out.equinox1 = equinox1
@@ -78,6 +85,19 @@ def sky_to(
     has_motion = not isnan(c.pm_lon_coslat)
     out.position = turned(c.position, path, has_motion)
     out.moved = has_motion or not isnan(c.radial_velocity_km_s) or c.moved
+    return out
+
+
+def sky_to(
+    c: SkyCoord[f64], code: int, equinox1: f64, equinox2: f64, obstime: Time[f64] | None = None,
+) -> SkyCoord[f64]:
+    """`c` in the frame numbered `code` at `equinox1 + equinox2`, observed at `obstime` when
+    FK4 is given one, through the steps AstroPy takes, with the distance carried as AstroPy
+    carries it. A coordinate in a dated frame first goes to ICRS. Into FK4 or FK4NoETerms the
+    coordinate takes the frame's `obstime`, else its own, else the equinox, as AstroPy's does.
+    The turned vector stays where AstroPy's `SkyCoord` keeps it (`keeps_vector`)."""
+    out = _fixed_to(c, code, equinox1, equinox2, obstime, None)
+    out.position.is_vector = out.position.is_vector and keeps_vector(c.attributes.given, code)
     return out
 
 
@@ -97,19 +117,55 @@ def sky_holding(
     return out
 
 
+def _equinox_of(frame: DatedFrame) -> tuple[f64, f64] | None:
+    """The equinox of the dated `frame`, which the frames on the way to it take, or none for
+    a frame without one."""
+    if has_frame_equinox(frame.code):
+        return (frame.equinox1, frame.equinox2)
+    return None
+
+
 def sky_dated_to(c: SkyCoord[f64], frame: DatedFrame) -> SkyCoord[f64]:
     """`c` in the dated `frame`, by AstroPy's direct step from a dated frame where it has one,
     else through ICRS; one already in `frame` stays as it is."""
     here = c.attributes.dated
     if here is not None:
-        out = sky_holding(c, between(c.position, here, frame), frame, frame.code)
+        out = sky_holding(c, between_any(c.position, here, frame), frame, frame.code)
     else:
-        there = sky_to(c, ICRS_FRAME, c.equinox1, c.equinox2)
-        out = sky_holding(there, from_icrs(there.position, frame), frame, frame.code)
+        there = _fixed_to(c, ICRS_FRAME, c.equinox1, c.equinox2, frame.obstime,
+                          _equinox_of(frame))
+        out = sky_holding(there, from_icrs_any(there.position, frame), frame, frame.code)
     out.obstime = frame.obstime
+    if has_frame_equinox(frame.code):
+        out.equinox1 = frame.equinox1
+        out.equinox2 = frame.equinox2
     if frame.code == ALTAZ_FRAME:
         out.attributes.carried = Carried(frame.place, frame.air)
     return out
+
+
+def _seen_at(given: int, own: Time[f64] | None, obstime: Time[f64] | None) -> Time[f64]:
+    """The `obstime` a frame of `coordinates_dated_more` takes: `obstime` when the frame was
+    given one, else `own`, the coordinate's, when it was given one, else J2000 TT, as AstroPy's
+    `SkyCoord` merges them."""
+    if obstime is not None:
+        return obstime
+    if given & OBSTIME != 0 and own is not None:
+        return own
+    return default_obstime()
+
+
+def sky_more_to(
+    c: SkyCoord[f64], code: int, frame_given: bool, equinox: tuple[f64, f64],
+    obstime: Time[f64] | None,
+) -> SkyCoord[f64]:
+    """`c` in the frame numbered `code`, one of `coordinates_dated_more`'s, made with `equinox`,
+    given or its default, and `obstime` or none, at the equinox `frame_target` finds and the
+    time `_seen_at` finds."""
+    given = c.attributes.given
+    to = frame_target(given, (c.equinox1, c.equinox2), code, frame_given, equinox, None)
+    frame = more_frame(code, (to.equinox1, to.equinox2), _seen_at(given, c.obstime, obstime))
+    return sky_dated_to(c, frame)
 
 
 def sky_space_moved(
@@ -132,7 +188,7 @@ def sky_space_moved(
 
 def _many_paths(
     c: SkyCoord[Array[f64, 1]], code: int, equinox1: f64, equinox2: f64,
-    obstime: Time[f64] | None,
+    obstime: Time[f64] | None, through: tuple[f64, f64] | None,
 ) -> list[list[FrameStep]]:
     """The steps from `c`'s frame to the frame numbered `code` at `equinox1 + equinox2`: one
     path for every position, or one per position when the positions carry their times of
@@ -146,29 +202,30 @@ def _many_paths(
     times = times_copy(c.obstime) if fk4 and given & OBSTIME != 0 else None
     if times is None:
         return [fixed_path(c.frame_code, equinox, given & ~OBSTIME, None, code, to_equinox,
-                           obstime)]
+                           obstime, through)]
     out: list[list[FrameStep]] = []
     for i in range(times.jd1.shape[0]):
         out.append(fixed_path(c.frame_code, equinox, given, times.at(i), code, to_equinox,
-                              obstime))
+                              obstime, through))
     return out
 
 
-def many_to(
+def _many_fixed_to(
     c: SkyCoord[Array[f64, 1]], code: int, equinox1: f64, equinox2: f64,
-    obstime: Time[f64] | None = None,
+    obstime: Time[f64] | None, through: tuple[f64, f64] | None,
 ) -> SkyCoord[Array[f64, 1]]:
-    """The positions `c` in the frame numbered `code` at `equinox1 + equinox2`, each by the
-    scalar step; positions in a dated frame first go to ICRS. Into FK4 or FK4NoETerms they take
-    the frame's `obstime`, else their own, else the equinox, as `sky_to` does."""
+    """`many_to` as one step of a longer transform, as `_fixed_to` is for one position."""
     here = c.attributes.dated
     if here is not None:
         source = many_frames(c, here)
-        icrs = many_holding(c, rows_moved(c.position, TO_ICRS, source, source), None, ICRS_FRAME)
+        moved = rows_moved(c.position, TO_ICRS, source, source)
+        vector = moved.is_vector
+        icrs = many_holding(c, moved, None, ICRS_FRAME)
+        icrs.position.is_vector = vector
         icrs.obstime = None
         icrs.rows = None
-        return many_to(icrs, code, equinox1, equinox2, obstime)
-    paths = _many_paths(c, code, equinox1, equinox2, obstime)
+        return _many_fixed_to(icrs, code, equinox1, equinox2, obstime, through)
+    paths = _many_paths(c, code, equinox1, equinox2, obstime, through)
     out = SkyCoord(c)
     out.frame_code = code
     out.equinox1 = equinox1
@@ -182,6 +239,19 @@ def many_to(
     has_motion = any_given(c.pm_lon_coslat)
     out.position = turned_many(c.position, paths, moving(c.pm_lon_coslat))
     out.moved = has_motion or any_given(c.radial_velocity_km_s) or c.moved
+    return out
+
+
+def many_to(
+    c: SkyCoord[Array[f64, 1]], code: int, equinox1: f64, equinox2: f64,
+    obstime: Time[f64] | None = None,
+) -> SkyCoord[Array[f64, 1]]:
+    """The positions `c` in the frame numbered `code` at `equinox1 + equinox2`, each by the
+    scalar step; positions in a dated frame first go to ICRS. Into FK4 or FK4NoETerms they take
+    the frame's `obstime`, else their own, else the equinox, as `sky_to` does."""
+    out = _many_fixed_to(c, code, equinox1, equinox2, obstime, None)
+    vector = out.position.is_vector and keeps_vector(c.attributes.given, code)
+    out.position.is_vector = vector
     return out
 
 
@@ -219,13 +289,29 @@ def many_dated_to(c: SkyCoord[Array[f64, 1]], frame: DatedFrame) -> SkyCoord[Arr
     elif here is not None:
         out = many_holding(c, between_many(c.position, here, frame), frame, frame.code)
     else:
-        there = many_to(c, ICRS_FRAME, c.equinox1, c.equinox2)
+        there = _many_fixed_to(c, ICRS_FRAME, c.equinox1, c.equinox2, frame.obstime,
+                               _equinox_of(frame))
         out = many_holding(there, from_icrs_many(there.position, frame), frame, frame.code)
     out.obstime = None
     out.rows = None
+    if has_frame_equinox(frame.code):
+        out.equinox1 = frame.equinox1
+        out.equinox2 = frame.equinox2
     if frame.code == ALTAZ_FRAME:
         out.attributes.carried = Carried(frame.place, frame.air)
     return out
+
+
+def many_more_to(
+    c: SkyCoord[Array[f64, 1]], code: int, frame_given: bool, equinox: tuple[f64, f64],
+    obstime: Time[f64] | None,
+) -> SkyCoord[Array[f64, 1]]:
+    """The positions `c` in the frame numbered `code`, one of `coordinates_dated_more`'s, as
+    `sky_more_to` moves one: positions that carry a time of observation must carry one time."""
+    given = c.attributes.given
+    to = frame_target(given, (c.equinox1, c.equinox2), code, frame_given, equinox, None)
+    seen = _seen_at(given, one_time(times_copy(c.obstime)), obstime)
+    return many_dated_to(c, more_frame(code, (to.equinox1, to.equinox2), seen))
 
 
 def many_rows_to(
@@ -242,7 +328,7 @@ def many_rows_to(
         moved = rows_moved(c.position, BETWEEN, many_frames(c, here), target)
         out = many_holding(c, moved, frame, frame.code)
     else:
-        there = many_to(c, ICRS_FRAME, c.equinox1, c.equinox2)
+        there = _many_fixed_to(c, ICRS_FRAME, c.equinox1, c.equinox2, None, None)
         moved = rows_moved(there.position, FROM_ICRS, target, target)
         out = many_holding(there, moved, frame, frame.code)
     out.obstime = obstime.copy()

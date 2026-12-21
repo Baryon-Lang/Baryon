@@ -41,7 +41,6 @@ pub use editor::{Completion, CompletionKind, Hover, InlayHint, TestLens};
 use database::{Db, File, Package, ParsedFile, Resolution};
 use diagnostics::Diagnostic;
 use documentation::ModuleDocumentation;
-use library::LIBRARY;
 use salsa::Setter;
 use source::{FileId, SourceError, SourceFile, Sources};
 use std::fmt;
@@ -65,8 +64,8 @@ pub struct Session {
     database: Database,
     /// Every file added, indexed by its [`FileId`].
     files: Vec<File>,
-    /// The standard library's files, from [`LIBRARY`]. They take the highest file ids, counting
-    /// down from `u32::MAX`, so the files a program adds keep ids from 0.
+    /// The standard library's files, from [`library::files`]. They take the highest file ids,
+    /// counting down from `u32::MAX`, so the files a program adds keep ids from 0.
     library: Vec<File>,
     /// The package all the files belong to.
     package: Package,
@@ -81,8 +80,7 @@ impl Session {
 
     /// An empty session over the given session.
     fn over(database: Database) -> Self {
-        let library: Vec<File> = LIBRARY
-            .iter()
+        let library: Vec<File> = library::files()
             .zip((0..=u32::MAX).rev())
             .filter_map(|(&(name, text), index)| {
                 let source = SourceFile::new(name, text).ok()?;

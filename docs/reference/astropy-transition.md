@@ -1,0 +1,104 @@
+# Moving from AstroPy
+
+A guide for astronomers who know AstroPy and want to write the same programs with AstroBaryon,
+Baryon's astronomy library. AstroBaryon keeps AstroPy's module, class, function and argument
+names ([decision 0039](../decisions/0039-astrobaryon-keeps-astropy-names.md)), so most code
+reads the same. This guide says where it does not.
+
+The guide has four parts:
+
+- **[Ten changes every AstroPy user meets](#ten-changes-every-astropy-user-meets)**, below: the
+  differences that hold across the whole library. Read these first.
+- **[One table per subpackage](#the-guide-by-subpackage)**: each reference page has a "For
+  AstroPy users" section that sets the AstroPy call beside the AstroBaryon call and says how
+  the result or behavior differs.
+- **[Side-by-side programs](#side-by-side-programs)**: a task astronomers do with AstroPy, as an
+  AstroPy program and as an AstroBaryon program that prints the same numbers.
+- **[The coverage list](astropy-coverage.md)**: every public name of the AstroPy subpackages
+  AstroBaryon has started, each marked mapped, not yet built with its roadmap row, or not
+  provided with the reason. A test checks it against AstroPy's source, so no name goes
+  unmentioned.
+
+Each AstroBaryon roadmap row adds its own entries as it is built, and flags every way its
+behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon-roadmap.md)).
+
+## Ten changes every AstroPy user meets
+
+1. **Units are checked when the program is compiled.** A unit is part of a number's type,
+   `Quantity[u.km]`, so adding metres to seconds is a compile error rather than a
+   `UnitConversionError` at run time. Units parsed from text, such as `u.Unit("km / s")`, and
+   equivalencies are not built yet
+   ([Units](units.md), [AstroPy's units](astrobaryon-units.md#for-astropy-users)).
+2. **The modules keep AstroPy's names under `astrobaryon`.** `from astrobaryon.coordinates import
+   SkyCoord`, `from astrobaryon import units as u`; FITS files are the built-in `fits` module,
+   `import fits` ([FITS tables](fits-tables.md#for-astropy-users)).
+3. **There is no class inheritance.** Each AstroPy class is its own struct, so `isinstance` on a
+   frame or a cosmology does not apply: every cosmology is one `FLRW` struct under AstroPy's
+   constructor names, and the frames are a closed set that a program cannot add to
+   ([Cosmology](astrobaryon-cosmology.md#for-astropy-users),
+   [the coverage list](astropy-coverage.md) for each base class).
+4. **A frame is named by text, with its attributes as keywords.** `SkyCoord(...,
+   frame="fk5", equinox="J1975")` where AstroPy writes `frame=FK5(equinox="J1975")`
+   ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
+5. **Numbers need their unit or their format.** `SkyCoord(ra=10.68 * u.deg, dec=41.27 *
+   u.deg)`, not `unit="deg"`; `Time(2460690.5, format="jd")`, as a bare number raises
+   ([Positions on the sky](sky-coordinates.md#for-astropy-users),
+   [Time](astrobaryon-time.md#for-astropy-users)).
+6. **One time, one position or one angle per value, for now.** `Time([...])`, `SkyCoord([...],
+   [...])` and `Angle([...])` are not built; the `_many` functions take arrays meanwhile
+   ([Angles and places on Earth](angles-and-locations.md#for-astropy-users)).
+7. **Distances are held in parsecs.** A `SkyCoord`'s distance is kept and printed in parsecs,
+   and an `ITRS` position's `x`, `y` and `z` are parsecs that stop the program for a direction
+   with no distance ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
+8. **Nothing is downloaded.** The Earth orientation table comes with the release or from the
+   file the settings file names, and `SkyCoord.from_name` looks names up in the program's own
+   catalogs ([Settings](astrobaryon-settings.md#coming-from-astropy),
+   [Star catalogs](catalogs.md#for-astropy-users)).
+9. **There are no run-time warnings yet.** Where AstroPy warns, AstroBaryon either says nothing,
+   as when it writes a long keyword as a HIERARCH card, or raises, as when an integral misses
+   its tolerance or a FITS checksum does not match
+   ([FITS headers](fits-headers.md#differences-from-astropy),
+   [Checksums](fits-compressed.md#checksums)).
+10. **Some calls take a different shape until the language grows.** A bound method cannot be
+    passed, so `z_at_value(cosmo.age, ...)` is `cosmo.z_at_value("age", ...)`; a built-in
+    cosmology is a function, `Planck18()`; a method cannot take a unit, so a `TimeDelta`
+    converts through `d.quantity.to(u.s)`; and an error Baryon has no class for yet, such as
+    `TypeError`, is a `ValueError` with AstroPy's message, while an error in a property, which
+    cannot raise yet, stops the program
+    ([Cosmology](astrobaryon-cosmology.md#for-astropy-users),
+    [Time](astrobaryon-time.md#for-astropy-users)).
+
+## The guide by subpackage
+
+| AstroPy subpackage | AstroBaryon | The AstroPy user's table |
+| --- | --- | --- |
+| `astropy.units` | `astrobaryon.units` | [AstroPy's units](astrobaryon-units.md#for-astropy-users) |
+| `astropy.constants` | `astrobaryon.constants` | [AstroPy's constants](astrobaryon-constants.md#for-astropy-users) |
+| `astropy.time` | `astrobaryon.time` | [Time](astrobaryon-time.md#for-astropy-users) |
+| `astropy.coordinates`: angles and places | `astrobaryon.coordinates` | [Angles and places on Earth](angles-and-locations.md#for-astropy-users) |
+| `astropy.coordinates`: positions and frames | `astrobaryon.coordinates` | [Positions on the sky](sky-coordinates.md#for-astropy-users) |
+| `astropy.coordinates`: names | `astrobaryon.coordinates` | [Star catalogs](catalogs.md#for-astropy-users) |
+| `astropy.cosmology` | `astrobaryon.cosmology` | [Cosmology](astrobaryon-cosmology.md#for-astropy-users) |
+| `astropy.io.fits`: tables | `fits` | [FITS tables](fits-tables.md#for-astropy-users) |
+| `astropy.io.fits`: headers | `fits` | [FITS headers](fits-headers.md#differences-from-astropy) |
+| `astropy.stats` | `astrobaryon.stats` | [Statistics](astrobaryon-stats.md#for-astropy-users), [Bayesian blocks](astrobaryon-blocks.md#for-astropy-users) |
+| `astropy.convolution` | `astrobaryon.convolution` | [Convolution](astrobaryon-convolution.md#for-astropy-users) |
+| `astropy.modeling` | `astrobaryon.modeling` | [Models](astrobaryon-modeling.md#for-astropy-users) |
+| `astropy.wcs` | `astrobaryon.wcs` | [World coordinates](astrobaryon-wcs.md#for-astropy-users) |
+| `astropy.visualization` | `astrobaryon.visualization` | [Stretches](astrobaryon-visualization.md#for-astropy-users) |
+| `astropy.timeseries` | `astrobaryon.timeseries` | [Lomb-Scargle](astrobaryon-lombscargle.md#for-astropy-users), [Box least squares](astrobaryon-bls.md#for-astropy-users) |
+| `astropy.nddata` | `astrobaryon.nddata` | [Cutouts](astrobaryon-nddata.md#for-astropy-users) |
+| `astropy.utils.iers` | `astrobaryon.utils.iers` | [Earth orientation data](earth-orientation.md#coming-from-astropy), [Settings](astrobaryon-settings.md#coming-from-astropy) |
+| `erfa` | `erfa` | [ERFA](erfa.md#for-astropy-users) |
+
+## Side-by-side programs
+
+Each of these sections sets an AstroPy program beside the AstroBaryon program that prints the
+same numbers:
+
+- [Angles and places on Earth](angles-and-locations.md#side-by-side-with-astropy)
+- [Positions on the sky](sky-coordinates.md#side-by-side-with-astropy)
+- [Star catalogs](catalogs.md#side-by-side-with-astropy)
+- [Cosmology](astrobaryon-cosmology.md#side-by-side-with-astropy)
+- [Statistics](astrobaryon-stats.md#side-by-side-with-astropy)
+- [Bayesian blocks](astrobaryon-blocks.md#side-by-side-with-astropy)

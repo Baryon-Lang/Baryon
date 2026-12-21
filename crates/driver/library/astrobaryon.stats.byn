@@ -8,11 +8,23 @@ bit (`biweight_midvariance` explains one exception). Baryon has no masked arrays
 a clipped value is NaN in the array `sigma_clip` returns. The functions take one-dimensional
 arrays and images; the statistics are of the whole array.
 
+`bayesian_blocks` and `histogram` with fitted bins are roadmap 4.2.9.2's, from
+`astrobaryon_stats_blocks.byn` and `astrobaryon_stats_histogram.byn`.
+
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon_stats_biweight import deviation, flat, location, midvariance
+from astrobaryon_stats_blocks import Events as Events
+from astrobaryon_stats_blocks import PointMeasures as PointMeasures
+from astrobaryon_stats_blocks import RegularEvents as RegularEvents
+from astrobaryon_stats_blocks import bayesian_blocks as bayesian_blocks
+from astrobaryon_stats_histogram import calculate_bin_edges as calculate_bin_edges
+from astrobaryon_stats_histogram import freedman_bin_width as freedman_bin_width
+from astrobaryon_stats_histogram import histogram as histogram
+from astrobaryon_stats_histogram import knuth_bin_width as knuth_bin_width
+from astrobaryon_stats_histogram import scott_bin_width as scott_bin_width
 from astrobaryon_stats_bounds import MAD_TO_STD
 from astrobaryon_stats_clip import SigmaClip as SigmaClip
 from astrobaryon_stats_clip import sigma_clip as sigma_clip

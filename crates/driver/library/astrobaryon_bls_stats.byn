@@ -1,0 +1,214 @@
+"""The statistics of one transit model under AstroBaryon's `BoxLeastSquares` (roadmap
+4.2.9.2), from `BoxLeastSquares.compute_stats` and `model` of AstroPy 8.0.3's
+`astropy/timeseries/periodograms/bls/core.py`. Internal to `astrobaryon.timeseries`.
+
+The sums follow NumPy's pairwise order, so the depths, counts and log likelihoods are
+AstroPy's bits. The sinusoid fit compared against the box is solved from normal equations
+that AstroPy multiplies with BLAS, whose order depends on the machine; they are added in order
+here, so its amplitude and log likelihood agree with AstroPy's to rounding.
+"""
+
+from linalg import LinAlgError, solve
+from math import cos, inf, isfinite, pi, sin, sqrt
+
+from astrobaryon_ls_trig import rint
+
+
+class BoxLeastSquaresStats(Struct):
+    """AstroPy's `compute_stats` dictionary, read by attribute: each depth is a pair, the
+    depth and its uncertainty."""
+
+    transit_times: Array[f64, 1]  # the middle of each transit from the first to the last
+    per_transit_count: Array[int, 1]  # the observations in each transit
+    per_transit_log_likelihood: Array[f64, 1]  # each transit's log likelihood over a constant
+    depth: tuple[f64, f64]  # the depth of the transits
+    depth_odd: tuple[f64, f64]  # the depth of the odd transits alone
+    depth_even: tuple[f64, f64]  # the depth of the even transits alone
+    depth_half: tuple[f64, f64]  # the depth of a transit at half the period
+    depth_phased: tuple[f64, f64]  # the depth half a period away from the transits
+    harmonic_amplitude: f64  # the amplitude of the best sinusoid at the period
+    harmonic_delta_log_likelihood: f64  # its log likelihood less the box's
+
+
+def _depth(
+    y: Array[f64, 1], ivar: Array[f64, 1], m: Array[bool, 1], outside: tuple[f64, f64] | None
+) -> tuple[f64, f64]:
+    """AstroPy's `_compute_depth`: the weighted mean of `y` where `m` holds and its variance,
+    or with the level and variance `outside`, the depth below that level and its
+    uncertainty. `(0, inf)` when no element is chosen or the level's variance is not
+    finite."""
+    count = 0
+    for j in range(len(m)):
+        if m[j]:
+            count += 1
+    usable = count > 0
+    if outside is not None:
+        usable = usable and isfinite(outside[1])
+    if not usable:
+        return (0.0, inf)
+    weights = Array.zeros(count)
+    weighted = Array.zeros(count)
+    place = 0
+    for j in range(len(m)):
+        if m[j]:
+            weights[place] = ivar[j]
+            weighted[place] = y[j] * ivar[j]
+            place += 1
+    var_m = 1.0 / weights.sum()
+    y_m = weighted.sum() * var_m
+    if outside is None:
+        return (y_m, var_m)
+    return (outside[0] - y_m, sqrt(var_m + outside[1]))
+
+
+def level(y: Array[f64, 1], ivar: Array[f64, 1], m: Array[bool, 1], inside: bool) -> f64:
+    """`sum(y * ivar) / sum(ivar)` over the elements where `m` is `inside`: the weighted mean
+    `model` gives in or out of transit."""
+    count = 0
+    for j in range(len(m)):
+        if m[j] == inside:
+            count += 1
+    weights = Array.zeros(count)
+    weighted = Array.zeros(count)
+    place = 0
+    for j in range(len(m)):
+        if m[j] == inside:
+            weights[place] = ivar[j]
+            weighted[place] = y[j] * ivar[j]
+            place += 1
+    return weighted.sum() / weights.sum()
+
+
+def _sinusoid(
+    t: Array[f64, 1], y: Array[f64, 1], ivar: Array[f64, 1], period: f64
+) -> Raises[tuple[f64, f64], LinAlgError]:
+    """The weighted least-squares sinusoid at `period` with an offset: its amplitude and its
+    log likelihood, `-0.5 sum((y - model) ** 2 ivar)`."""
+    n = len(t)
+    a: Array[f64, 2] = Array.zeros((n, 3))
+    for j in range(n):
+        angle = 2.0 * pi * t[j] / period
+        a[j, 0] = sin(angle)
+        a[j, 1] = cos(angle)
+        a[j, 2] = 1.0
+    normal: Array[f64, 2] = Array.zeros((3, 3))
+    right = Array.zeros(3)
+    for p in range(3):
+        for q in range(3):
+            total = 0.0
+            for j in range(n):
+                total += a[j, p] * (a[j, q] * ivar[j])
+            normal[p, q] = total
+        total = 0.0
+        for j in range(n):
+            total += a[j, p] * (y[j] * ivar[j])
+        right[p] = total
+    w = solve(normal, right)
+    misfit = Array.zeros(n)
+    for j in range(n):
+        gap = y[j] - (a[j, 0] * w[0] + a[j, 1] * w[1] + a[j, 2] * w[2])
+        misfit[j] = gap * gap * ivar[j]
+    return (sqrt(w[0] * w[0] + w[1] * w[1]), -0.5 * misfit.sum())
+
+
+def transit_stats(
+    t: Array[f64, 1],
+    y: Array[f64, 1],
+    ivar: Array[f64, 1],
+    period: f64,
+    duration: f64,
+    transit_time: f64,
+) -> Raises[BoxLeastSquaresStats, ValueError | LinAlgError]:
+    """AstroPy's `compute_stats` for the box of `period`, `duration` and `transit_time`.
+    Raises NumPy's `ValueError` when no observation falls in transit."""
+    hp = 0.5 * period
+    half = 0.5 * duration
+    m_in = Array.zeros(len(t), dtype=bool)
+    for j in range(len(t)):
+        m_in[j] = abs((t[j] - transit_time + hp) % period - hp) < half
+    m_out = Array.zeros(len(t), dtype=bool)
+    m_odd = Array.zeros(len(t), dtype=bool)
+    m_even = Array.zeros(len(t), dtype=bool)
+    m_phase = Array.zeros(len(t), dtype=bool)
+    m_half = Array.zeros(len(t), dtype=bool)
+    double = 2.0 * period
+    quarter = 0.25 * period
+    halved = 0.5 * period
+    for j in range(len(t)):
+        m_out[j] = not m_in[j]
+        m_odd[j] = abs((t[j] - transit_time) % double - period) < half
+        m_even[j] = abs((t[j] - transit_time + period) % double - period) < half
+        m_phase[j] = abs((t[j] - transit_time) % period - hp) < half
+        m_half[j] = abs((t[j] - transit_time + quarter) % halved - quarter) < half
+    outside = _depth(y, ivar, m_out, None)
+    depth = _depth(y, ivar, m_in, outside)
+    depth_odd = _depth(y, ivar, m_odd, outside)
+    depth_even = _depth(y, ivar, m_even, outside)
+    y_out = outside[0]
+    y_in = y_out - depth[0]
+    off_phase = Array.zeros(len(t), dtype=bool)
+    off_half = Array.zeros(len(t), dtype=bool)
+    for j in range(len(t)):
+        off_phase[j] = (not m_phase[j]) and m_out[j]
+        off_half[j] = not m_half[j]
+    depth_phased = _depth(y, ivar, m_phase, _depth(y, ivar, off_phase, None))
+    depth_half = _depth(y, ivar, m_half, _depth(y, ivar, off_half, None))
+    ids: list[int] = []
+    for j in range(len(t)):
+        if m_in[j]:
+            ids.append(int(rint((t[j] - transit_time) / period)))
+    if len(ids) == 0:
+        raise ValueError("zero-size array to reduction operation minimum which has no identity")
+    first = ids[0]
+    last = ids[0]
+    for i in ids:
+        first = min(first, i)
+        last = max(last, i)
+    transit_times = Array.zeros(last - first + 1)
+    counts = Array.zeros(last - first + 1, dtype=int)
+    for k in range(last - first + 1):
+        transit_times[k] = period * f64(first + k) + transit_time
+    for i in ids:
+        counts[i - first] += 1
+    terms = Array.zeros(len(ids))
+    inside_sum = Array.zeros(len(ids))
+    place = 0
+    for j in range(len(t)):
+        if m_in[j]:
+            low = y[j] - y_in
+            high = y[j] - y_out
+            terms[place] = -0.5 * ivar[j] * (low * low - high * high)
+            inside_sum[place] = ivar[j] * (low * low)
+            place += 1
+    lls = Array.zeros(last - first + 1)
+    for k in range(last - first + 1):
+        if counts[k] > 0:
+            chosen = Array.zeros(counts[k])
+            spot = 0
+            for i in range(len(ids)):
+                if ids[i] - first == k:
+                    chosen[spot] = terms[i]
+                    spot += 1
+            lls[k] = chosen.sum()
+    outside_sum = Array.zeros(len(t) - len(ids))
+    place = 0
+    for j in range(len(t)):
+        if m_out[j]:
+            gap = y[j] - y_out
+            outside_sum[place] = ivar[j] * (gap * gap)
+            place += 1
+    full_ll = -0.5 * inside_sum.sum()
+    full_ll -= 0.5 * outside_sum.sum()
+    amplitude, sin_ll = _sinusoid(t, y, ivar, period)
+    return BoxLeastSquaresStats(
+        transit_times=transit_times,
+        per_transit_count=counts,
+        per_transit_log_likelihood=lls,
+        depth=depth,
+        depth_odd=depth_odd,
+        depth_even=depth_even,
+        depth_half=depth_half,
+        depth_phased=depth_phased,
+        harmonic_amplitude=amplitude,
+        harmonic_delta_log_likelihood=sin_ll - full_ll,
+    )

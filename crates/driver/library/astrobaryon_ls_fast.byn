@@ -1,0 +1,221 @@
+"""AstroBaryon's fast Lomb-Scargle periodograms (roadmap 4.2.9.2), from AstroPy 8.0.3's
+`lombscargle/implementations/fast_impl.py` and `fastchi2_impl.py`: the `fast` method of
+Press and Rybicki (1989) with Zechmeister and Kurster's (2009) floating mean, and the
+`fastchi2` method, which fits `nterms` harmonics. Both take a regular grid of frequencies,
+`f0 + df k` for `k` below `nf`, and build every sum they need from `trig_sum`. Internal to
+`astrobaryon.timeseries`.
+
+The sums come from `astrobaryon_ls_trig.byn`'s non-uniform FFT, which approximates the direct
+sums; the module page gives the bound measured against AstroPy and against the direct sums.
+
+Cost: a few non-uniform FFTs of about max(nf, n) points (2 nterms + nterms + 1 for
+`fastchi2`), and a system of 1 + 2 nterms unknowns per frequency for `fastchi2`.
+"""
+
+from linalg import LinAlgError, solve
+from math import log, sqrt
+
+from astrobaryon_ls_direct import dot, unknown, weights
+from astrobaryon_ls_trig import TrigSettings, trig_sum
+
+
+def _grid_checked(f0: f64, df: f64, nf: int) -> Raises[None, ValueError]:
+    """AstroPy's checks on a frequency grid: `ValueError` for a negative start, a step that is
+    not positive, or no frequencies."""
+    if f0 < 0.0:
+        raise ValueError("Frequencies must be positive")
+    if df <= 0.0:
+        raise ValueError("Frequency steps must be positive")
+    if nf <= 0:
+        raise ValueError("Number of frequencies must be positive")
+
+
+def _sign(x: f64) -> f64:
+    """NumPy's `sign`: -1, 0 or 1."""
+    if x > 0.0:
+        return 1.0
+    if x < 0.0:
+        return -1.0
+    return 0.0
+
+
+def lombscargle_fast(
+    t: Array[f64, 1],
+    y: Array[f64, 1],
+    dy: Array[f64, 1],
+    f0: f64,
+    df: f64,
+    nf: int,
+    center_data: bool,
+    fit_mean: bool,
+    normalization: str,
+    settings: TrigSettings,
+) -> Raises[Array[f64, 1], ValueError]:
+    """AstroPy's `lombscargle_fast`: the periodogram at `f0 + df k`, the phase offset tau
+    found from the sums by trigonometric identities rather than an arctangent. Raises
+    AstroPy's `ValueError` for a bad grid or an unknown normalization."""
+    _grid_checked(f0, df, nf)
+    n = len(t)
+    raw = weights(dy, n)
+    total = raw.sum()
+    w = Array.zeros(n)
+    for j in range(n):
+        w[j] = raw[j] / total
+    yc = y.copy()
+    if center_data or fit_mean:
+        mean = dot(w, y)
+        for j in range(n):
+            yc[j] = y[j] - mean
+    wy = Array.zeros(n)
+    for j in range(n):
+        wy[j] = w[j] * yc[j]
+    sh, ch = trig_sum(t, wy, df, nf, f0, 1.0, settings)
+    s2, c2 = trig_sum(t, w, df, nf, f0, 2.0, settings)
+    s = Array.zeros(nf)
+    c = Array.zeros(nf)
+    if fit_mean:
+        s, c = trig_sum(t, w, df, nf, f0, 1.0, settings)
+    squares = Array.zeros(n)
+    for j in range(n):
+        squares[j] = yc[j] ** 2.0
+    yy = dot(w, squares)
+    if unknown(normalization):
+        raise ValueError(f"normalization='{normalization}' not recognized")
+    power = Array.zeros(nf)
+    for k in range(nf):
+        tan = s2[k] / c2[k]
+        if fit_mean:
+            tan = (s2[k] - 2.0 * s[k] * c[k]) / (c2[k] - (c[k] * c[k] - s[k] * s[k]))
+        s2w = tan / sqrt(1.0 + tan * tan)
+        c2w = 1.0 / sqrt(1.0 + tan * tan)
+        cw = sqrt(0.5) * sqrt(1.0 + c2w)
+        sw = sqrt(0.5) * _sign(s2w) * sqrt(1.0 - c2w)
+        yc_k = ch[k] * cw + sh[k] * sw
+        ys_k = sh[k] * cw - ch[k] * sw
+        cc = 0.5 * (1.0 + c2[k] * c2w + s2[k] * s2w)
+        ss = 0.5 * (1.0 - c2[k] * c2w - s2[k] * s2w)
+        if fit_mean:
+            cc -= (c[k] * cw + s[k] * sw) ** 2.0
+            ss -= (s[k] * cw - c[k] * sw) ** 2.0
+        p = yc_k * yc_k / cc + ys_k * ys_k / ss
+        if normalization == "standard":
+            p = p / yy
+        elif normalization == "model":
+            p = p / (yy - p)
+        elif normalization == "log":
+            p = -log(1.0 - p / yy)
+        else:
+            p = p * (0.5 * total)
+        power[k] = p
+    return power
+
+
+def _term(
+    kind: str, m: int, sums_s: list[Array[f64, 1]], sums_c: list[Array[f64, 1]], i: int
+) -> f64:
+    """One entry of the fitted model's `X.T y`: AstroPy's `S` or `C` term of harmonic `m`."""
+    if kind == "S":
+        return sums_s[m][i]
+    return sums_c[m][i]
+
+
+def _product(
+    first: str,
+    m: int,
+    second: str,
+    q: int,
+    sw: list[Array[f64, 1]],
+    cw: list[Array[f64, 1]],
+    i: int,
+) -> f64:
+    """One entry of the fitted model's `X.T X`, AstroPy's `SS`, `CC`, `SC` and `CS` products
+    of harmonics `m` and `q`, by the product-to-sum identities."""
+    gap = abs(m - q)
+    if first == "S" and second == "S":
+        return 0.5 * (cw[gap][i] - cw[m + q][i])
+    if first == "C" and second == "C":
+        return 0.5 * (cw[gap][i] + cw[m + q][i])
+    if first == "S":
+        return 0.5 * (_sign(f64(m - q)) * sw[gap][i] + sw[m + q][i])
+    return 0.5 * (_sign(f64(q - m)) * sw[gap][i] + sw[q + m][i])
+
+
+def lombscargle_fastchi2(
+    t: Array[f64, 1],
+    y: Array[f64, 1],
+    dy: Array[f64, 1],
+    f0: f64,
+    df: f64,
+    nf: int,
+    normalization: str,
+    fit_mean: bool,
+    center_data: bool,
+    nterms: int,
+    settings: TrigSettings,
+) -> Raises[Array[f64, 1], ValueError | LinAlgError]:
+    """AstroPy's `lombscargle_fastchi2`: the `chi2` method's drop in chi-squared at
+    `f0 + df k`, with every sum of the normal equations taken from `trig_sum`. Raises
+    AstroPy's `ValueError` for `nterms` 0 without `fit_mean`, a bad grid or an unknown
+    normalization, and `LinAlgError` for a singular system."""
+    if nterms == 0 and not fit_mean:
+        raise ValueError("Cannot have nterms = 0 without fitting bias")
+    _grid_checked(f0, df, nf)
+    n = len(t)
+    w = weights(dy, n)
+    ws = w.sum()
+    yc = y.copy()
+    if center_data or fit_mean:
+        mean = dot(w, y) / ws
+        for j in range(n):
+            yc[j] = y[j] - mean
+    yw = Array.zeros(n)
+    wy = Array.zeros(n)
+    for j in range(n):
+        yw[j] = yc[j] / (dy[0] if len(dy) == 1 else dy[j])
+        wy[j] = yc[j] * w[j]
+    chi2_ref = dot(yw, yw)
+    yws = wy.sum()
+    sw: list[Array[f64, 1]] = [Array.zeros(nf)]
+    cw: list[Array[f64, 1]] = [Array.fill(nf, ws)]
+    for i in range(1, 2 * nterms + 1):
+        s, c = trig_sum(t, w, df, nf, f0, f64(i), settings)
+        sw.append(s)
+        cw.append(c)
+    syw: list[Array[f64, 1]] = [Array.zeros(nf)]
+    cyw: list[Array[f64, 1]] = [Array.fill(nf, yws)]
+    for i in range(1, nterms + 1):
+        s, c = trig_sum(t, wy, df, nf, f0, f64(i), settings)
+        syw.append(s)
+        cyw.append(c)
+    kinds: list[str] = []
+    harmonics: list[int] = []
+    if fit_mean:
+        kinds.append("C")
+        harmonics.append(0)
+    for i in range(1, nterms + 1):
+        kinds.append("S")
+        kinds.append("C")
+        harmonics.append(i)
+        harmonics.append(i)
+    if unknown(normalization):
+        raise ValueError(f"normalization='{normalization}' not recognized")
+    size = len(kinds)
+    power = Array.zeros(nf)
+    for i in range(nf):
+        xtx: Array[f64, 2] = Array.zeros((size, size))
+        xty = Array.zeros(size)
+        for b in range(size):
+            for a in range(size):
+                xtx[b, a] = _product(kinds[a], harmonics[a], kinds[b], harmonics[b], sw, cw, i)
+            xty[b] = _term(kinds[b], harmonics[b], syw, cyw, i)
+        p = dot(xty, solve(xtx, xty))
+        if normalization == "psd":
+            p = p * 0.5
+        elif normalization == "standard":
+            p = p / chi2_ref
+        elif normalization == "log":
+            p = -log(1.0 - p / chi2_ref)
+        else:
+            p = p / (chi2_ref - p)
+        power[i] = p
+    return power
