@@ -83,14 +83,20 @@ def _commentary_text(entry: tuple[str, str, str]) -> str:
 def _sound_text(text: str) -> str:
     """`text` as a card holds it; text that is not printable ASCII panics with `AstroPy`'s
     message (card 207). A panic prints an `assert`'s message as its source text (idea I.28), so
-    each message here is one literal, longer than a line, that reads as `AstroPy`'s."""
-    assert card_printable(text), f"FITS header values must contain standard printable ASCII characters; {text!r} contains characters not representable in ASCII or non-printable characters."
+    each message here reads as `AstroPy`'s, in two literals joined."""
+    assert card_printable(text), (
+        f"FITS header values must contain standard printable ASCII characters; {text!r} "
+        "contains characters not representable in ASCII or non-printable characters."
+    )
     return card_str_text(text)
 
 
 def _sound_comment(comment: str):
     """Panics with `AstroPy`'s message when `comment` is not printable ASCII (card 207)."""
-    assert card_printable(comment), f"FITS header comments must contain standard printable ASCII characters; {comment!r} contains characters not representable in ASCII or non-printable characters."
+    assert card_printable(comment), (
+        f"FITS header comments must contain standard printable ASCII characters; {comment!r} "
+        "contains characters not representable in ASCII or non-printable characters."
+    )
 
 
 def _sound_keyword(keyword: str) -> tuple[str, bool]:

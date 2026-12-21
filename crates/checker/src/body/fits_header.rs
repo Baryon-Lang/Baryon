@@ -113,9 +113,21 @@ impl<'db> Body<'db> {
         comments.then_some(header)
     }
 
+    /// A subscript `node` that reads a file's contents through the standard library: a header's
+    /// comment, [`Self::header_comment`], or a `NetCDF` variable, [`Self::netcdf_item`];
+    /// `None` for any other subscript. One call keeps the subscript rule's list of hooks short.
+    pub(super) fn file_item(
+        &mut self,
+        node: NodeId,
+        expected: Option<Type<'db>>,
+    ) -> Option<Type<'db>> {
+        self.header_comment(node)
+            .or_else(|| self.netcdf_item(node, expected))
+    }
+
     /// `header.comments[key]`, the subscript `node`, when it reads a header variable's comments:
     /// the comment, a `str`. `None` for any other subscript.
-    pub(super) fn header_comment(&mut self, node: NodeId) -> Option<Type<'db>> {
+    fn header_comment(&mut self, node: NodeId) -> Option<Type<'db>> {
         let value = self.tree.child(node, Role::Value)?;
         let header = self.comments_of(value)?;
         let key = self.tree.child(node, Role::Index)?;

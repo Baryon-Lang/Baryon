@@ -110,8 +110,16 @@ fn a_value_no_card_can_hold_panics() -> io::Result<()> {
     let directory = package("fits-bad-values", &[("main.byn", BAD_VALUES)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let values = r#"card_printable(text), f"FITS header values must contain standard printable ASCII characters; {text!r} contains characters not representable in ASCII or non-printable characters.""#;
-    let comments = r#"card_printable(comment), f"FITS header comments must contain standard printable ASCII characters; {comment!r} contains characters not representable in ASCII or non-printable characters.""#;
+    let values = concat!(
+        r#"card_printable(text), ( f"FITS header values must contain standard printable ASCII "#,
+        r#"characters; {text!r} " "contains characters not representable in ASCII or "#,
+        r#"non-printable characters." )"#,
+    );
+    let comments = concat!(
+        r#"card_printable(comment), ( f"FITS header comments must contain standard printable "#,
+        r#"ASCII characters; {comment!r} " "contains characters not representable in ASCII or "#,
+        r#"non-printable characters." )"#,
+    );
     let illegal = r#"standard or card_keyword_legal(name), f"Illegal keyword name: {name!r}.""#;
     let cases = [
         (
