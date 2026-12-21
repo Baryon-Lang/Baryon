@@ -3,7 +3,9 @@
 The files here are FITS files crafted to break a reader, one for each of Neon's issues #1733 to
 #1745, for the test `damaged_compressed_images_raise_before_reading` in
 [`tests/build/fits_compressed.rs`](../../build/fits_compressed.rs) (roadmap 1.9.1214 to
-1.9.1226). [`record.py`](record.py) writes them all again with the standard library alone.
+1.9.1226), and of #1790 to #1793, for `codec_bytes_no_coder_writes_read_as_in_astropy` in
+[`tests/build/fits_edges.rs`](../../build/fits_edges.rs) (roadmap 1.9.1264 to 1.9.1267).
+[`record.py`](record.py) writes them all again with the standard library alone.
 
 | File | Holds | Issue |
 | --- | --- | --- |
@@ -20,3 +22,9 @@ The files here are FITS files crafted to break a reader, one for each of Neon's 
 | `largest_i64.fits` | A `GZIP_1` tile of 16-bit pixels holding the largest and smallest `i64` | #1743 |
 | `infinite_setting.fits` | A compressed image whose `ZVAL1` is `inf` | #1744 |
 | `odd_tile_length.fits` | A `GZIP_1` tile of four floats that holds 10 bytes | #1745 |
+| `nan_zblank.fits` | A quantized tile whose `ZBLANK` column holds NaN | #1790 |
+| `smallest_seed.fits` | A dithered tile whose `ZDITHER0` is the smallest `i64` | #1791 |
+| `largest_seed.fits` | Two dithered tiles whose `ZDITHER0` is the largest `i64` | #1791 |
+| `plio_unknown_code.fits` | A `PLIO_1` tile with the instruction code 15, which means nothing | #1792 |
+| `rice_unused_bytes.fits` | A `RICE_1` tile with a reserved split and bytes after its last pixel | #1793 |
+| `rice_split_30.fits` | A `RICE_1` tile with the reserved split 30 | #1793 |

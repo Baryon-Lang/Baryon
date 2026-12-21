@@ -23,6 +23,11 @@ Each file has an empty primary HDU and the table in HDU 1.
   holding 999999, whose `TNULL` is therefore -2147483648 (AstroPy would write 999999 and read
   the value back as missing). `fits.Column` writes no null logical, so the script sets that
   byte after writing.
+- `shifted.fits`: the types a table stores shifted by `TZERO`, each with a missing value, built
+  with `fits.Column`. AstroPy compares `TNULL` with the shifted value, so it finds no missing
+  value in a shifted column, and cannot read an unsigned one whose `TNULL` is below 0. `I8`,
+  `U16` and `U32` are therefore the next wider signed types, `I`, `J` and `K`, unshifted; `U64`
+  has no wider type, and AstroPy reads its missing value as a number.
 - `empty.fits`: AstroPy's `Table.write` of a column `ID` (`J`) and no rows.
 
 To record them again, run `python3 generate.py` in this directory.

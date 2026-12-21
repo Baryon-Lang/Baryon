@@ -42,8 +42,8 @@ impl<'db> Builder<'db> {
             ("netCDF4.Dataset", &[Some(path)]) => {
                 let path = self.text_argument(path);
                 // The `Dataset`'s one field, its description lines.
-                let lines = place.project(Projection::Field(0));
-                (ArrayFile::NetcdfOpen, vec![path], lines)
+                let open = ArrayFile::NetcdfOpen;
+                return self.wrapped_call(open, vec![path], Vec::new(), place, node);
             }
             ("netCDF4.create", &[Some(path), Some(format)]) => {
                 let path = self.text_argument(path);
@@ -54,8 +54,8 @@ impl<'db> Builder<'db> {
                     2
                 };
                 let change = self.text_constant(&format!("C\t{version}"));
-                let lines = place.project(Projection::Field(0));
-                (ArrayFile::NetcdfDefine, vec![path, change], lines)
+                let create = ArrayFile::NetcdfDefine;
+                return self.wrapped_call(create, vec![path, change], Vec::new(), place, node);
             }
             ("netCDF4.apply", &[Some(path), Some(line)]) => {
                 let path = self.text_argument(path);

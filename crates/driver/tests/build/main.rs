@@ -90,6 +90,7 @@ mod fitpack_splines;
 mod fits;
 mod fits_checksum;
 mod fits_compressed;
+mod fits_edges;
 mod fits_headers;
 mod fits_tables;
 mod fits_tables_write;

@@ -32,6 +32,8 @@ from fits_tiles import swapped
 from fits_checksum import fits_checksummed, fits_stamp, fits_sum, fits_sum_cards
 from frame_fits_write import fits_card, fits_header, fits_text, fits_whole
 
+LARGEST_LEVEL: Final = 3.4028234663852886e38  # the largest `f32`, as CFITSIO takes the level
+
 
 def _codecs() -> list[str]:
     """The codecs AstroPy knows, in the order its messages list them."""
@@ -222,8 +224,8 @@ def _checked(
 ) -> Raises[None, ValueError]:
     """Raises `ValueError` for what AstroPy refuses or writes wrongly: a codec it does not know,
     `HCOMPRESS_1`, which is not written yet, a tile that is not positive, a dither method other
-    than -1, 1 or 2, `PLIO_1` of unsigned numbers wider than 8 bits, and floats kept whole by
-    `RICE_1` or `PLIO_1`, which code whole numbers only."""
+    than -1, 1 or 2, a level that is NaN or past an `f32`, `PLIO_1` of unsigned numbers wider
+    than 8 bits, and floats kept whole by `RICE_1` or `PLIO_1`, which code whole numbers only."""
     if codec not in _codecs():
         message = "Unknown compression type provided (supported are 'NOCOMPRESS', 'RICE_1', "
         raise ValueError(message + "'GZIP_1', 'GZIP_2', 'PLIO_1', 'HCOMPRESS_1')")
@@ -233,6 +235,8 @@ def _checked(
         raise ValueError("tile_shape must be positive")
     if method != -1 and method != 1 and method != 2:
         raise ValueError(f"quantize_method must be -1, 1 or 2, not {method}")
+    if pixels.bitpix < 0 and not abs(level) <= LARGEST_LEVEL:
+        raise ValueError(f"quantize_level must be a number an f32 can hold, not {level}")
     if codec == "PLIO_1" and pixels.zero != "" and pixels.bitpix > 8:
         message = "PLIO_1 compression does not support unsigned integers larger than 8 bits"
         raise ValueError(message)
@@ -303,6 +307,13 @@ def _compressed(
     return coded
 
 
+def _elements(coded: Coded, row: int, codec: str) -> int:
+    """How many elements the descriptor of the tile in row `row` gives: 16-bit words for a tile
+    `PLIO_1` coded, and bytes for any other, a tile that fell back to gzip included."""
+    size = len(coded.tiles[row])
+    return size // 2 if codec == "PLIO_1" and not coded.fallback[row] else size
+
+
 def _form(element: str, largest: int) -> str:
     """A descriptor column's `TFORM`, `1P` then the element's code and the longest it holds."""
     return fits_text(f"1P{element}({largest})")
@@ -314,7 +325,7 @@ def _cards(
     """The compressed HDU's header cards, AstroPy's, in AstroPy's order."""
     quantize = pixels.bitpix < 0 and level != 0.0
     rows = len(coded.tiles)
-    counts = [len(coded.tiles[row]) // (2 if codec == "PLIO_1" else 1) for row in range(rows)]
+    counts = [_elements(coded, row, codec) for row in range(rows)]
     largest = 0
     largest_gzip = 0
     heap = 0
@@ -440,7 +451,7 @@ def fits_tiles_write(
     offset = 0
     for row in range(rows):
         size = len(coded.tiles[row])
-        count = size // 2 if codec == "PLIO_1" else size
+        count = _elements(coded, row, codec)
         column = 2 if coded.fallback[row] else 0
         table[row * width // 4 + column] = i32(count)
         table[row * width // 4 + column + 1] = i32(offset)

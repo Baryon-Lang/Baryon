@@ -6,9 +6,9 @@
 //! frame's type, as [`Builder::frame_read_parquet`] does for a Parquet file:
 //!
 //! 1. `fits_table_plan(path, ext, names)` of `<std>/frame_fits.byn` walks the file's headers
-//!    to the table and plans the reading of the columns `names`. An `ext` left out is -1,
-//!    which asks for `AstroPy`'s choice: the primary HDU, or HDU 1 when the primary has no
-//!    data.
+//!    to the table and plans the reading of the columns `names`. An `ext` left out is
+//!    [`OMITTED_HDU`], which asks for `AstroPy`'s choice: the primary HDU, or HDU 1 when the
+//!    primary has no data.
 //! 2. `fits_table_read(plan, path)` of `<std>/frame_fits_columns.byn` reads the planned
 //!    columns in one pass over the table's rows.
 //! 3. For each column, in order, the function of `<std>/frame_fits_columns.byn` or
@@ -33,6 +33,7 @@
 //!    `<std>/frame_fits_write.byn` writes the file.
 
 use crate::builder::Builder;
+use crate::fits::OMITTED_HDU;
 use crate::frame_parquet::suffix;
 use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
@@ -77,7 +78,7 @@ impl<'db> Builder<'db> {
             node,
         );
         let ext = ext.map_or_else(
-            || Operand::Constant(Constant::integer(int, -1)),
+            || Operand::Constant(Constant::integer(int, OMITTED_HDU)),
             |ext| self.operand_as(ext, int),
         );
         let ext = Place::from(self.held(int, ext, node));

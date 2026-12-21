@@ -73,6 +73,13 @@ class Departures(Struct):
     TAKEN: i32 | None
 
 
+class Shifted(Struct):
+    I8: i8 | None
+    U16: u16 | None
+    U32: u32 | None
+    U64: u64 | None
+
+
 class Empty(Struct):
     ID: i32
 
@@ -129,6 +136,15 @@ def main() -> Raises[None, OSError | ValueError]:
         "TAKEN": Array([i32(999999), None, i32(3), i32(4)]),
     })
     fits.writeto("departures.fits", departures)
+    shifted: DataFrame[Shifted] = DataFrame({
+        "I8": Array([i8(1), None, i8(-128)]),
+        "U16": Array([u16(50000), None, u16(0)]),
+        "U32": Array([u32(4294967295), None, u32(999999)]),
+        "U64": Array([~u64(0), None, u64(999999)]),
+    })
+    fits.writeto("shifted.fits", shifted)
+    again: DataFrame[Shifted] = fits.getdata("shifted.fits", 1)
+    print(again)
     empty: DataFrame[Empty] = DataFrame({"ID": Array([i32(1)])})
     fits.writeto("empty.fits", empty[empty.ID > i32(1)])
     back: DataFrame[Departures] = fits.getdata("departures.fits", 1)
@@ -139,7 +155,9 @@ def main() -> Raises[None, OSError | ValueError]:
 /// Every file is the one `AstroPy` wrote, or, for an `i8`, a missing `bool` and a missing
 /// whole number `AstroPy` would write wrongly, the one the FITS standard describes; the
 /// departures read back as written; text that is not ASCII raises Python's `ValueError`, and
-/// writing over a file without `overwrite` raises `AstroPy`'s `OSError`.
+/// writing over a file without `overwrite` raises `AstroPy`'s `OSError`. A `u16 | None` and its
+/// kin are written in the next wider signed type, whose missing values `AstroPy` finds (roadmap
+/// 1.9.1291, Neon's issue #1829); before, `AstroPy` could not read a table with one.
 #[test]
 fn frames_are_written_as_astropy_writes_them() {
     let (output, directory) = run("fits_tables_write", PROGRAM).unwrap();
@@ -148,6 +166,7 @@ fn frames_are_written_as_astropy_writes_them() {
         "types.fits",
         "missing.fits",
         "departures.fits",
+        "shifted.fits",
         "empty.fits",
     ] {
         let written = fs::read(directory.join(file)).unwrap();
@@ -160,6 +179,10 @@ fn frames_are_written_as_astropy_writes_them() {
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         concat!(
+            "     I8    U16         U32                   U64\n",
+            "0     1  50000  4294967295  18446744073709551615\n",
+            "1  <NA>   <NA>        <NA>                  <NA>\n",
+            "2  -128      0      999999                999999\n",
             "    I8   SEEN   I16    U8   TAKEN\n",
             "0    1   True     5     1  999999\n",
             "1   -2   <NA>  <NA>  <NA>    <NA>\n",

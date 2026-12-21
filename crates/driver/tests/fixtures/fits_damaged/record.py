@@ -1,6 +1,7 @@
 """Writes the damaged FITS files beside this script, each one a header or tile crafted to
-break a reader, as Neon's issues #1733 to #1745 reported them; `fits_compressed.rs` checks that
-each raises `OSError` with the kind `INVALID_DATA`, or reads as AstroPy 8.0.3 reads it.
+break a reader, as Neon's issues #1733 to #1745 and #1790 to #1793 reported them;
+`fits_compressed.rs` and `fits_edges.rs` check that each raises `OSError` with the kind
+`INVALID_DATA`, or reads as AstroPy 8.0.3 reads it.
 
 Run it with any Python 3: `python3 record.py`. It needs only the standard library, and writes
 the same bytes every time (a gzip stream from `zlib` carries no time)."""
@@ -267,6 +268,142 @@ FILES["odd_tile_length"] = PRIMARY_EMPTY + make_header([
     "ZTILE2  =                    2",
     "ZCMPTYPE= 'GZIP_1'",
 ]) + pad2880(struct.pack(">ii", len(bad), 0) + bad)
+
+
+def tile(cards, data):
+    """A file of an empty primary HDU and the one-row table of a compressed image: `cards`,
+    after those every table here has, and `data`, its row and its heap."""
+    return PRIMARY_EMPTY + make_header([
+        "XTENSION= 'BINTABLE'",
+        "BITPIX  =                    8",
+        "NAXIS   =                    2",
+        "GCOUNT  =                    1",
+        "ZIMAGE  =                    T",
+        *cards,
+    ]) + pad2880(bytes.fromhex(data))
+
+
+# Issue #1790.
+FILES["nan_zblank"] = tile([
+    "NAXIS1  =                   32",
+    "NAXIS2  =                    1",
+    "PCOUNT  =                   16",
+    "TFIELDS =                    4",
+    "ZCMPTYPE= 'NOCOMPRESS'",
+    "ZBITPIX =                  -32",
+    "ZNAXIS  =                    1",
+    "ZNAXIS1 =                    4",
+    "ZTILE1  =                    4",
+    "ZQUANTIZ= 'NO_DITHER'",
+    "TTYPE1  = 'COMPRESSED_DATA'",
+    "TFORM1  = '1PB'",
+    "TTYPE2  = 'ZSCALE'",
+    "TFORM2  = '1D'",
+    "TTYPE3  = 'ZZERO'",
+    "TFORM3  = '1D'",
+    "TTYPE4  = 'ZBLANK'",
+    "TFORM4  = '1D'",
+], (
+    "00000010000000003ff000000000000000000000000000007ff8000000000000"
+    "00000001000000020000000300000004"
+))
+
+# Issue #1791.
+FILES["smallest_seed"] = tile([
+    "NAXIS1  =                   24",
+    "NAXIS2  =                    1",
+    "PCOUNT  =                   16",
+    "TFIELDS =                    3",
+    "ZCMPTYPE= 'NOCOMPRESS'",
+    "ZBITPIX =                  -32",
+    "ZNAXIS  =                    1",
+    "ZNAXIS1 =                    4",
+    "ZTILE1  =                    4",
+    "ZQUANTIZ= 'SUBTRACTIVE_DITHER_1'",
+    "ZDITHER0= -9223372036854775808",
+    "TTYPE1  = 'COMPRESSED_DATA'",
+    "TFORM1  = '1PB'",
+    "TTYPE2  = 'ZSCALE'",
+    "TFORM2  = '1D'",
+    "TTYPE3  = 'ZZERO'",
+    "TFORM3  = '1D'",
+], "00000010000000003ff0000000000000000000000000000000000001000000020000000300000004")
+FILES["largest_seed"] = tile([
+    "NAXIS1  =                   24",
+    "NAXIS2  =                    2",
+    "PCOUNT  =                   32",
+    "TFIELDS =                    3",
+    "ZCMPTYPE= 'NOCOMPRESS'",
+    "ZBITPIX =                  -32",
+    "ZNAXIS  =                    2",
+    "ZNAXIS1 =                    4",
+    "ZTILE1  =                    4",
+    "ZNAXIS2 =                    2",
+    "ZTILE2  =                    1",
+    "ZQUANTIZ= 'SUBTRACTIVE_DITHER_1'",
+    "ZDITHER0=  9223372036854775807",
+    "TTYPE1  = 'COMPRESSED_DATA'",
+    "TFORM1  = '1PB'",
+    "TTYPE2  = 'ZSCALE'",
+    "TFORM2  = '1D'",
+    "TTYPE3  = 'ZZERO'",
+    "TFORM3  = '1D'",
+], (
+    "00000010000000003ff000000000000000000000000000000000001000000010"
+    "3ff0000000000000000000000000000000000001000000020000000300000004"
+    "00000005000000060000000700000008"
+))
+
+# Issue #1792.
+FILES["plio_unknown_code"] = tile([
+    "NAXIS1  =                    8",
+    "NAXIS2  =                    1",
+    "PCOUNT  =                   18",
+    "TFIELDS =                    1",
+    "ZCMPTYPE= 'PLIO_1'",
+    "ZBITPIX =                   16",
+    "ZNAXIS  =                    1",
+    "ZNAXIS1 =                    4",
+    "ZTILE1  =                    4",
+    "TTYPE1  = 'COMPRESSED_DATA'",
+    "TFORM1  = '1PB'",
+], "00000012000000000000000700000009000000000000f0054004")
+
+# Issue #1793.
+FILES["rice_unused_bytes"] = tile([
+    "NAXIS1  =                    8",
+    "NAXIS2  =                    1",
+    "PCOUNT  =                   28",
+    "TFIELDS =                    1",
+    "ZCMPTYPE= 'RICE_1'",
+    "ZBITPIX =                   32",
+    "ZNAXIS  =                    1",
+    "ZNAXIS1 =                    4",
+    "ZTILE1  =                    4",
+    "ZNAME1  = 'BLOCKSIZE'",
+    "ZVAL1   =                    4",
+    "ZNAME2  = 'BYTEPIX'",
+    "ZVAL2   =                    4",
+    "TTYPE1  = 'COMPRESSED_DATA'",
+    "TFORM1  = '1PB'",
+], "0000001c0000000000000001d880000000000000008000000000800000000080")
+FILES["rice_split_30"] = tile([
+    "NAXIS1  =                    8",
+    "NAXIS2  =                    1",
+    "PCOUNT  =                   30",
+    "TFIELDS =                    1",
+    "ZCMPTYPE= 'RICE_1'",
+    "ZBITPIX =                   32",
+    "ZNAXIS  =                    1",
+    "ZNAXIS1 =                    4",
+    "ZTILE1  =                    4",
+    "ZNAME1  = 'BLOCKSIZE'",
+    "ZVAL1   =                    4",
+    "ZNAME2  = 'BYTEPIX'",
+    "ZVAL2   =                    4",
+    "TTYPE1  = 'COMPRESSED_DATA'",
+    "TFORM1  = '1PB'",
+], "0000001e0000000000000001f8000000000000000001ffffffffffffffffffffffffffffffff")
 
 
 for name, data in FILES.items():

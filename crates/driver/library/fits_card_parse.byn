@@ -44,9 +44,42 @@ def _special(keyword: str) -> bool:
     return card_commentary(keyword) or keyword == "CONTINUE"
 
 
+def card_marked(cards: str, comment: str) -> str:
+    """The image of the 80-character cards `cards`, one logical card whose text does not hold its
+    comment `comment` as it was given: cut at the end of the card, or split over `CONTINUE`
+    cards. The whole comment follows the cards after a line feed, which no card can hold.
+    `AstroPy` keeps the comment beside the text, so a value set later may leave it room again
+    (roadmap 1.9.496, issue #1801)."""
+    if comment == "" or len(cards) % 80 != 0:
+        return cards.copy()
+    return cards + "\n" + comment
+
+
+def card_end(image: str) -> int:
+    """Where the cards of `image` end and the line feed before its whole comment is, as
+    `card_marked` puts it, or -1 when it holds cards alone."""
+    end = image.find("\n")
+    return end if end >= 80 and end % 80 == 0 else -1
+
+
+def card_lines(image: str) -> list[str]:
+    """The records a header keeps of the logical card `image`: each of its 80-character cards,
+    the last followed by the whole comment when `image` holds one."""
+    lines: list[str] = []
+    end = card_end(image)
+    size = end if end >= 0 else len(image)
+    for start in range(0, size, 80):
+        lines.append(image[start : min(start + 80, size)].copy())
+    if end >= 0:
+        lines[len(lines) - 1] = image[end - 80 :].copy()
+    return lines
+
+
 def card_padded(image: str) -> str:
     """`image` with spaces to a whole number of 80-character cards, at least one, as `AstroPy`'s
-    `_pad` pads a card image."""
+    `_pad` pads a card image; one followed by its whole comment stays as it is."""
+    if card_end(image) >= 0:
+        return image.copy()
     whole = len(image) - len(image) % 80
     if len(image) >= 80 and whole == len(image):
         return image.copy()
@@ -154,8 +187,13 @@ def card_parts(image: str) -> Raises[CardParts, ValueError]:
     it: its keyword, then its value and comment from the text after the value indicator. A
     string's doubled quotes read as one; a number is an `int` when it has no point and no
     exponent. A card whose text matches no value is "unparsable", its comment the text after its
-    first `/`, as `AstroPy` guesses it. A long card whose `CONTINUE` cards do not hold strings
-    raises `ValueError`."""
+    first `/`, as `AstroPy` guesses it. A comment kept whole after the card is read there. A
+    long card whose `CONTINUE` cards do not hold strings raises `ValueError`."""
+    end = card_end(image)
+    if end >= 0:
+        marked = card_parts(image[:end])
+        marked.comment = image[end + 1 :].rstrip()
+        return marked
     padded = card_padded(image)
     parts = CardParts("", False, False, "", "", "", "")
     card_keyword(padded[:80].copy(), parts)

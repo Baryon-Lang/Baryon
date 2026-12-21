@@ -63,7 +63,10 @@ header does not grow into another 2,880-byte block, as in AstroPy.
   `len(header.keys())` counts such a card once.
 - **Commentary cards**, `COMMENT`, `HISTORY` and the blank keyword, hold text, not a value.
   `header["COMMENT"] = "text"` adds one, as in AstroPy.
-- **A card that is too long** has its comment cut at 80 characters.
+- **A card that is too long** has its comment cut at 80 characters where it is written, in
+  `tostring`, a file or `card.image`. The header keeps the whole comment, as AstroPy's does:
+  `header.comments[key]` gives it, and a longer string set later, which goes on over `CONTINUE`
+  cards, writes it in full. A header read from a file has what the file holds.
 
 ## Index access, comments and cards
 
@@ -167,6 +170,10 @@ has tens or hundreds of cards, so each call takes microseconds.
   does but say nothing until Baryon has warnings (roadmap 1.7.23).
 - **A record-valued keyword card**, such as `DP1 = 'AXIS.1: 1'`, reads as a string card;
   AstroPy reads it as a keyword `DP1.AXIS.1` holding a number.
+
+One thing AstroPy does that a program should avoid is the same here: a string too long for its
+card after a HIERARCH keyword of more than 65 characters makes a card that no reader reads back,
+because the keyword leaves no room for the string's opening quote and `&` in 80 characters.
 
 ## Not built yet
 

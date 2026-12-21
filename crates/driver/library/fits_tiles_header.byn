@@ -25,6 +25,10 @@ import os
 from math import isfinite
 from os import ErrorKind
 
+# The `ext` the compiler passes when a program gives `fits.getdata` none: a number no file has an
+# HDU for, counted from the start or from the end. `<std>/frame_fits.byn` holds the same number.
+OMITTED: Final = -9223372036854775807
+
 
 class Column(Struct):
     """Where one column of the table's rows is, and what it holds."""
@@ -192,9 +196,10 @@ def _data_bytes(cards: list[str], path: str) -> Raises[int, OSError]:
 
 def _hdu(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
     """The cards of the HDU `ext` of the FITS file `path`, where its data starts and its
-    bytes. An `ext` below 0 is AstroPy's choice: the primary HDU, or HDU 1 when the primary
-    HDU has no data. A file that is not FITS or has no such HDU gives no cards, which the
-    runtime then reports with its own messages."""
+    bytes. An `ext` below 0 counts from the last HDU, -1, as AstroPy's does, and `OMITTED` is
+    AstroPy's choice: the primary HDU, or HDU 1 when the primary HDU has no data. A file that is
+    not FITS or has no such HDU gives no cards, which the runtime then reports with its own
+    messages."""
     size = os.path.getsize(path)
     at = 0
     index = 0
@@ -205,13 +210,15 @@ def _hdu(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
         if index == 0 and (len(cards) == 0 or plain(value(cards, "SIMPLE")) != "T"):
             break
         data = _data_bytes(cards, path)
-        if index == 0 and wanted < 0:
+        if index == 0 and wanted == OMITTED:
             wanted = 1 if data == 0 else 0
         start = at + found[1]
         if index == wanted:
             return (cards, start, data)
         at = start + (data + 2879) // 2880 * 2880
         index += 1
+    if wanted < 0 and wanted + index >= 0:
+        return _hdu(path, wanted + index)
     empty: list[str] = []
     return (empty, 0, 0)
 
@@ -296,7 +303,7 @@ def _setting(cards: list[str], name: str, default: int, path: str) -> Raises[int
 def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
     """The tile-compressed image of the HDU `ext` of the FITS file `path`, and `True`, when
     that HDU is a binary table with `ZIMAGE = T`; for any other HDU, an empty `Tiled` and
-    `False`. An `ext` below 0 is AstroPy's choice, as `getdata` makes it.
+    `False`. An `ext` below 0 counts from the end, and `OMITTED` is AstroPy's choice.
 
     Raises `OSError` with the kind `INVALID_DATA` when the header of a compressed image does
     not say what the convention requires: `ZBITPIX`, `ZNAXIS` and each `ZNAXISn`, a known

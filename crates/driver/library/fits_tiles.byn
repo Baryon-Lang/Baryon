@@ -223,14 +223,18 @@ def _tile(
     blank = tiled.blank
     blanked = tiled.blanked
     if tiled.blanks.offset >= 0:
-        blank = int(_column_number(tiled, data, row, tiled.blanks))
-        blanked = True
+        number = _column_number(tiled, data, row, tiled.blanks)
+        # A NaN, an infinity or a number past an `i64` marks no pixel, as in AstroPy.
+        blanked = -9223372036854775808.0 <= number < 9223372036854775808.0
+        blank = int(number) if blanked else 0
     if tiled.scales.offset >= 0:
         scale = _column_number(tiled, data, row, tiled.scales)
         zero = _column_number(tiled, data, row, tiled.zeros) if tiled.zeros.offset >= 0 else 0.0
+        # The seed picks one of 10,000 random numbers, so it is brought in their range before
+        # the row is added, where a seed near the largest `i64` would overflow.
+        first = row + tiled.seed % 10000
         floats = dequantized(
-            values[:count].copy(), scale, zero, tiled.dither, row + tiled.seed, blank, blanked,
-            randoms,
+            values[:count].copy(), scale, zero, tiled.dither, first, blank, blanked, randoms
         )
         if tiled.bitpix == -32:
             return floats.astype(f32).tobytes()
@@ -246,7 +250,8 @@ def _tile(
 def tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
     """The image of the HDU `ext` of the FITS file `path`, decoded, when that HDU is a
     tile-compressed image: the numbers of its `ZBITPIX` type in this machine's byte order,
-    `ZNAXIS1` fastest. No bytes for any other HDU. An `ext` below 0 is AstroPy's choice.
+    `ZNAXIS1` fastest. No bytes for any other HDU. An `ext` below 0 counts from the end, and
+    `fits_tiles_header`'s `OMITTED` is AstroPy's choice.
 
     Raises `OSError` with the kind `INVALID_DATA` when the table, a descriptor or a tile's
     bytes are damaged, and as the operating system does when the file cannot be read.

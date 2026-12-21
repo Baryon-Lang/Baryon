@@ -141,7 +141,10 @@ impl Pixel {
     }
 }
 
-/// Reads the header of HDU `ext` of the FITS file at `path`, counting the primary HDU as 0.
+/// Reads the header of HDU `ext` of the FITS file at `path`, counting the primary HDU as 0, and
+/// from the end of the file when `ext` is below 0, as `AstroPy`'s list of HDUs counts: -1 is the
+/// last HDU (roadmap 1.9.1250, Neon's issue #1771). Counting from the end reads every header
+/// twice.
 ///
 /// # Errors
 ///
@@ -150,17 +153,26 @@ impl Pixel {
 pub(crate) fn read_hdu(path: &str, ext: i64) -> Result<Hdu, OsFailure> {
     let failed = |error: io::Error| OsFailure::from_io(&error, path);
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
-    let Ok(wanted) = usize::try_from(ext) else {
-        return Err(invalid(format!("there is no HDU {ext}; the first is 0")));
-    };
     let mut file = io::BufReader::with_capacity(BUFFER, fs::File::open(path).map_err(failed)?);
+    let length = file.get_ref().metadata().map_err(failed)?.len();
     let mut offset = 0_u64;
-    for index in 0..=wanted {
+    let last = usize::try_from(ext).unwrap_or(usize::MAX);
+    for index in 0..=last {
+        if ext < 0 && index > 0 && offset >= length {
+            // Every HDU is counted: `index` of them.
+            let count = i64::try_from(index).unwrap_or(i64::MAX);
+            return match count.saturating_add(ext) {
+                wanted @ 0.. => read_hdu(path, wanted),
+                _ => Err(invalid(format!(
+                    "there is no HDU {ext}; the file has {count}"
+                ))),
+            };
+        }
         let hdu = header(&mut file, offset, index).map_err(|failure| match failure {
             Failure::Io(error) => failed(error),
             Failure::Invalid(message) => invalid(message),
         })?;
-        if index == wanted {
+        if index == last {
             return Ok(hdu);
         }
         // `describe` checked that this sum fits.

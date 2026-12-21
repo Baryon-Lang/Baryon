@@ -2,8 +2,8 @@
 //! each a call of a [`Builtin::ArrayFile`] that can fail with `OSError`, and the reads and
 //! writes of a `Header`'s values, each a call of a library function.
 //!
-//! - `fits.getheader(filename, ext)` writes the HDU's cards straight into the `Header`'s one
-//!   field, a `list[str]`. An `ext` left out is 0, the primary HDU.
+//! - `fits.getheader(filename, ext)` reads the HDU's cards, a `list[str]`, and moves them into
+//!   the `Header`'s one field. An `ext` left out is 0, the primary HDU.
 //! - `fits.getdata(filename, ext, checksum=checksum)` checks the file's checksums first when
 //!   `checksum` is given, asks `<std>/fits.byn`'s `_tiles` to decode the HDU when it is a
 //!   tile-compressed image, then passes the path, the HDU and the decoded pixels; the element type
@@ -29,6 +29,11 @@ use mir::{
 use syntax::{NodeId, SyntaxKind};
 use types::{Integer, Primitive, Type, TypeKind};
 
+/// The `ext` that `fits.getdata` passes when the program gives none: a number no file has an HDU
+/// for, counted from the start or, below 0, from the end (roadmap 1.9.1250). The runtime's and
+/// the library's `OMITTED` hold the same number.
+pub(crate) const OMITTED_HDU: i128 = i64::MIN as i128 + 1;
+
 impl<'db> Builder<'db> {
     /// The call `node` of the `fits` built-in `name` into `place`; `arguments` are as the
     /// checker recorded them, `None` for one left out.
@@ -52,16 +57,15 @@ impl<'db> Builder<'db> {
             }
             _ => {}
         }
-        let (method, given, place) = match (name, arguments) {
+        let given = match (name, arguments) {
             ("fits.getheader", &[Some(path), ext]) => {
                 let path = self.text_argument(path);
                 let ext = Argument::Owned(ext.map_or_else(
                     || Operand::Constant(Constant::integer(int, 0)),
                     |ext| self.operand_as(ext, int),
                 ));
-                // The `Header`'s one field, its cards.
-                let cards = place.project(Projection::Field(0));
-                (ArrayFile::FitsHeader, vec![path, ext], cards)
+                let given = vec![path, ext];
+                return self.wrapped_call(ArrayFile::FitsHeader, given, Vec::new(), place, node);
             }
             ("fits.writeto", &[Some(path), Some(data), overwrite, header, checksum]) => {
                 let path = self.text_argument(path);
@@ -73,11 +77,11 @@ impl<'db> Builder<'db> {
                     let cards = self.borrow(header).project(Projection::Field(0));
                     given.push(Argument::Borrow(cards));
                 }
-                (ArrayFile::FitsWrite, given, place)
+                given
             }
             _ => return self.unsupported(node, "these arguments of a `fits` function"),
         };
-        self.raising_call(Builtin::ArrayFile(method), given, place, node);
+        self.raising_call(Builtin::ArrayFile(ArrayFile::FitsWrite), given, place, node);
     }
 
     /// The value of a flag of `fits.writeto` or `fits.getdata`, `False` when left out.
@@ -99,9 +103,9 @@ impl<'db> Builder<'db> {
     /// `<std>/fits.byn`'s `_tiles(path, ext)` decodes the image when the HDU is a
     /// tile-compressed one (roadmap 4.2.5.3), and gives an empty `Array[u8, 1]` for any other
     /// HDU; then the runtime reads the image, taking the decoded pixels when there are any. An
-    /// `ext` left out is -1, `AstroPy`'s choice: the primary HDU, or HDU 1 when the primary HDU
-    /// has no data, where a compressed image always is. Each call goes to the `getdata` call's
-    /// error edge.
+    /// `ext` left out is [`OMITTED_HDU`], `AstroPy`'s choice: the primary HDU, or HDU 1 when the
+    /// primary HDU has no data, where a compressed image always is. Each call goes to the
+    /// `getdata` call's error edge.
     fn fits_getdata(
         &mut self,
         place: Place,
@@ -114,7 +118,7 @@ impl<'db> Builder<'db> {
         };
         let int = self.int_type();
         let ext = ext.map_or_else(
-            || Operand::Constant(Constant::integer(int, -1)),
+            || Operand::Constant(Constant::integer(int, OMITTED_HDU)),
             |ext| self.operand_as(ext, int),
         );
         let ext = Place::from(self.held(int, ext, node));

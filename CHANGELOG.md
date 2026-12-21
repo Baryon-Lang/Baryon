@@ -351,6 +351,21 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Changed: `ext=-1` of `fits.getdata` and `fits.getheader` is the file's last HDU, as in AstroPy.
+  `getdata` took any negative `ext` for one left out, and `getheader` refused it (issue #1771,
+  roadmap 1.9.1250).
+- Changed: `fits.writeto` stores an `i8 | None`, `u16 | None` or `u32 | None` column in the next
+  wider signed type. AstroPy could not read an unsigned column with a missing value (issue #1829,
+  roadmap 1.9.1291).
+- Fixed: a FITS card keeps the whole of a comment too long for it, and writes it once a longer
+  string gives it a card of its own (issue #1801, roadmap 1.9.496).
+- Fixed: a `fits.getheader` that nothing keeps no longer leaks its cards (issue #1828, roadmap
+  1.9.1290).
+- Fixed: compressed FITS images at the edges of the format. Codes no coder writes, a `ZBLANK` of
+  NaN and the largest `ZDITHER0` read as AstroPy reads them; a `PLIO_1` tile kept whole can be
+  read; a tile that cannot be quantized is kept whole; and a long string after a HIERARCH keyword
+  of 67 characters or more no longer stops the program (issues #1790 to #1793, #1830, #1838 and
+  #1839, roadmap 1.9.1264 to 1.9.1267, 1.9.1292, 1.9.1300 and 1.9.1301).
 - Fixed: crafted FITS files raise `OSError` with the kind `INVALID_DATA` where they hung,
   overflowed, asked for terabytes or read garbage: compressed images whose sizes, columns,
   descriptors, settings or tiles do not hang together, `PLIO_1` tiles that start before their

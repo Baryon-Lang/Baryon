@@ -56,9 +56,17 @@ fn compressed(test: &str) -> String {
 #[test]
 fn the_z_keywords_describe_the_image_and_astropy_chooses_its_hdu() {
     let path = compressed("described");
-    assert_eq!(chosen(&path, -1).unwrap(), 1);
+    assert_eq!(chosen(&path, OMITTED).unwrap(), 1);
     assert_eq!(chosen(&path, 0).unwrap(), 0);
     assert_eq!(chosen(&path, 2).unwrap(), 2);
+    assert_eq!(chosen(&path, -1).unwrap(), -1);
+    assert_eq!(read_hdu(&path, -1), read_hdu(&path, 2));
+    assert_eq!(read_hdu(&path, -3), read_hdu(&path, 0));
+    let missing = read_hdu(&path, i64::MIN).unwrap_err();
+    assert_eq!(
+        missing.strerror,
+        format!("there is no HDU {}; the file has 3", i64::MIN)
+    );
     let table = read_hdu(&path, 1).unwrap();
     let image = table.tiled().unwrap().unwrap();
     assert_eq!(
