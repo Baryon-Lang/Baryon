@@ -332,6 +332,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `CHECKSUM` and `DATASUM` cards, placed as AstroPy places them, and on `fits.getdata` checks
   every HDU's sums first, raising `OSError` with AstroPy's words where AstroPy warns
   ([checksums](docs/reference/fits-compressed.md#checksums), roadmap 4.2.5.5).
+- Added: the rest of `astropy.stats` in `astrobaryon.stats`: the circular statistics
+  `circmean`, `circvar`, `circstd`, `circmoment`, `circcorrcoef`, `rayleightest`, `vtest` and
+  `vonmisesmle`; `kuiper`, `kuiper_two` and `kuiper_false_positive_probability`; `bootstrap`,
+  `jackknife_resampling` and `jackknife_stats`; and `binom_conf_interval` and
+  `poisson_conf_interval` with every interval, AstroPy 8.0.3's results (roadmap 4.2.9.3).
 
 ### Changed
 
@@ -351,12 +356,18 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below
+  0 and for more bins than memory can hold, with Python's message where AstroPy fails, where
+  it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
   `None`, in `print` and in an f-string, as `AstroPy` prints it (roadmap 1.9.484).
 - Fixed: the nightly race check no longer reports a thread cut off inside a file's write
   when another thread ends the program with `sys.exit` (roadmap 1.9.483).
+- Fixed: the nightly race check no longer reports glibc passing a wake-up on from inside
+  `pthread_cond_wait` without the lock, which its suppression meant to hide but named under
+  the wrong kind (roadmap 1.9.489).
 - Fixed: preview features stop with an error instead of crashing or hanging at the edge of
   their inputs: ERFA dates, intervals and years past an `int`, `Time` scales ERFA refuses, a
   NaN time in the Earth orientation table, Photutils apertures, boxes, datasets and star
@@ -367,6 +378,14 @@ Changes merged since 0.4.1. They become the notes of the next release.
   1.9.1065 to 1.9.1067, 1.9.1070, 1.9.1017 to 1.9.1019, 1.9.1023, 1.9.1194, 1.9.1041,
   1.9.1042, 1.9.1044, 1.9.1084, 1.9.1048, 1.9.1049, 1.9.1052 to 1.9.1054, 1.9.1110,
   1.9.1120, 1.9.1121, 1.9.1063, 1.9.1064).
+- Fixed: AstroBaryon's fitters raise AstroPy's or SciPy's `ValueError` where they panicked or fitted
+  the wrong data: with every parameter fixed, on no data, on weights or grids of the wrong shape,
+  with equal or crossed bounds, a `maxiter` of 0 or a start outside the bounds; `LevMarLSQFitter`
+  takes MINPACK's default count of evaluations at a `maxiter` of 0 and stops at the start for a
+  negative `acc`; a NaN `rcond` keeps every singular value; the singular value decomposition
+  converges on columns of extreme scale; `Ring2DKernel` refuses a negative radius or width; and
+  `gammaincinv` and `gammainccinv` are NaN at a shape of 0, so a Sersic profile of index 0 is NaN
+  (roadmap 1.9.1196 to 1.9.1205, #1775).
 - Fixed: preview features give the reference library's result: a Poisson mean below zero,
   `sigma_clip` clipping every value, an affine transform at NaN, an ECSV delimiter other than
   a space or a comma, `apply_space_motion` keeping the new motion and taking a distance of
@@ -480,14 +499,6 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a method of a generic struct that builds the same struct at other type arguments,
   `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
   `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).
-- Fixed: AstroBaryon's fitters raise AstroPy's or SciPy's `ValueError` where they panicked or fitted
-  the wrong data: with every parameter fixed, on no data, on weights or grids of the wrong shape,
-  with equal or crossed bounds, a `maxiter` of 0 or a start outside the bounds; `LevMarLSQFitter`
-  takes MINPACK's default count of evaluations at a `maxiter` of 0 and stops at the start for a
-  negative `acc`; a NaN `rcond` keeps every singular value; the singular value decomposition
-  converges on columns of extreme scale; `Ring2DKernel` refuses a negative radius or width; and
-  `gammaincinv` and `gammainccinv` are NaN at a shape of 0, so a Sersic profile of index 0 is NaN
-  (roadmap 1.9.1196 to 1.9.1205, #1775).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 

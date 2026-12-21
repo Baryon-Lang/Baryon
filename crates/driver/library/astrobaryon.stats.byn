@@ -11,6 +11,11 @@ arrays and images; the statistics are of the whole array.
 `bayesian_blocks` and `histogram` with fitted bins are roadmap 4.2.9.2's, from
 `astrobaryon_stats_blocks.byn` and `astrobaryon_stats_histogram.byn`.
 
+The circular statistics, Kuiper's tests, the bootstrap and jackknife, and the binomial and
+Poisson confidence intervals are roadmap 4.2.9.3's, from `astrobaryon_stats_circular.byn`,
+`astrobaryon_stats_kuiper.byn`, `astrobaryon_stats_resample.byn` and
+`astrobaryon_stats_intervals.byn`.
+
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
@@ -29,6 +34,24 @@ from astrobaryon_stats_bounds import MAD_TO_STD
 from astrobaryon_stats_clip import SigmaClip as SigmaClip
 from astrobaryon_stats_clip import sigma_clip as sigma_clip
 from astrobaryon_stats_clip import sigma_clipped_stats as sigma_clipped_stats
+from astrobaryon_stats_circular import circcorrcoef as circcorrcoef
+from astrobaryon_stats_circular import circmean as circmean
+from astrobaryon_stats_circular import circmoment as circmoment
+from astrobaryon_stats_circular import circstd as circstd
+from astrobaryon_stats_circular import circvar as circvar
+from astrobaryon_stats_circular import rayleightest as rayleightest
+from astrobaryon_stats_circular import vonmisesmle as vonmisesmle
+from astrobaryon_stats_circular import vtest as vtest
+from astrobaryon_stats_intervals import binom_conf_interval as binom_conf_interval
+from astrobaryon_stats_intervals import poisson_conf_interval as poisson_conf_interval
+from astrobaryon_stats_kuiper import kuiper as kuiper
+from astrobaryon_stats_kuiper import (
+    kuiper_false_positive_probability as kuiper_false_positive_probability,
+)
+from astrobaryon_stats_kuiper import kuiper_two as kuiper_two
+from astrobaryon_stats_resample import bootstrap as bootstrap
+from astrobaryon_stats_resample import jackknife_resampling as jackknife_resampling
+from astrobaryon_stats_resample import jackknife_stats as jackknife_stats
 from math import sqrt
 
 gaussian_sigma_to_fwhm: Final = 2.3548200450309493  # 2 sqrt(2 ln 2): a Gaussian's FWHM / sigma

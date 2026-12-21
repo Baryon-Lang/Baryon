@@ -1,0 +1,118 @@
+"""AstroPy's errors from AstroBaryon's circular statistics, Kuiper tests, resampling and
+confidence intervals: each bad call prints the message AstroPy 8.0.3 raises for it."""
+
+from math import nan
+
+from astrobaryon.stats import (
+    binom_conf_interval,
+    bootstrap,
+    circcorrcoef,
+    circmean,
+    jackknife_resampling,
+    jackknife_stats,
+    kuiper_false_positive_probability,
+    kuiper_two,
+    poisson_conf_interval,
+)
+
+
+def mean(x: Array[f64, 1]) -> f64:
+    """NumPy's `mean`."""
+    return x.mean()
+
+
+def circular_errors(data: Array[f64, 1]) -> None:
+    """Weights of the wrong length, and angles of different lengths."""
+    try:
+        print(circmean(data, Array([1.0, 2.0])))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(circcorrcoef(data, Array([1.0])))
+    except ValueError as error:
+        print(error.message)
+
+
+def kuiper_errors(data: Array[f64, 1]) -> None:
+    """A statistic out of range, and NaN data."""
+    try:
+        print(kuiper_false_positive_probability(2.5, 10.0))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(kuiper_two(data, Array([0.5, nan])))
+    except ValueError as error:
+        print(error.message)
+
+
+def resampling_errors(data: Array[f64, 1]) -> None:
+    """No bootstrap samples, a confidence level of 1, and no measurements."""
+    try:
+        print(bootstrap(data, 0))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(jackknife_stats(data, mean, 1.0))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(jackknife_resampling(Array.zeros(0)))
+    except ValueError as error:
+        print(error.message)
+
+
+def binomial_errors() -> None:
+    """A confidence level above 1, no trials, too many successes and an unknown interval."""
+    cases = [
+        (1, 5, 1.5, "wilson"),
+        (0, 0, 0.5, "wilson"),
+        (6, 5, 0.5, "wald"),
+        (1, 5, 0.5, "exact"),
+    ]
+    for k, n, level, interval in cases:
+        try:
+            print(binom_conf_interval(k, n, level, interval))
+        except ValueError as error:
+            print(error.message)
+
+
+def poisson_errors() -> None:
+    """Settings each interval does not take, and an unknown interval."""
+    try:
+        print(poisson_conf_interval(3, "root-n", sigma=2.0))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(poisson_conf_interval(3, "pearson", background=1.0))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(poisson_conf_interval(3, "sherpagehrels", confidence_level=0.9))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(poisson_conf_interval(3, "kraft-burrows-nousek", background=1.0))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(poisson_conf_interval(3, "kraft-burrows-nousek", confidence_level=1.0))
+    except ValueError as error:
+        print(error.message)
+    try:
+        kind = "kraft-burrows-nousek"
+        print(poisson_conf_interval(3, kind, background=-1.0, confidence_level=0.9))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(poisson_conf_interval(3, "exact"))
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> None:
+    data = Array([0.1, 0.2, 0.7])
+    circular_errors(data)
+    kuiper_errors(data)
+    resampling_errors(data)
+    binomial_errors()
+    poisson_errors()
