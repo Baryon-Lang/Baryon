@@ -70,7 +70,7 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Changed: Photutils-Baryon's `SourceCatalog` and AstroBaryon's `aggregate_downsample` no longer
   read the whole input again for each source or each gap between bins: 1,600 sources on a
   2000 by 2000 image take 0.61 s instead of 5.4 s, and 500,000 rows into 9,600 bins 0.11 s
-  instead of 4.9 s, with the same results (roadmap 4.2.15.3; #PRX).
+  instead of 4.9 s, with the same results (roadmap 4.2.15.3; #1854).
 - Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`
   read from text, 0.07 seconds where it took 0.10. Both read the text's bytes once instead of
   cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).
