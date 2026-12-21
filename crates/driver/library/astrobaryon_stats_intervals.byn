@@ -1,0 +1,206 @@
+"""AstroBaryon's confidence intervals for counts (roadmap 4.2.9.3), from AstroPy 8.0.3's
+`astropy/stats/funcs.py`: `binom_conf_interval` for k successes in n trials and
+`poisson_conf_interval` for a number of Poisson events. Internal to `astrobaryon.stats`, which
+re-exports it.
+
+An interval is an array [lower, upper]; for an array of counts, a two-row array with each
+count's interval in its column, as AstroPy returns it. The arithmetic is AstroPy's; the
+intervals built on SciPy's `erfinv`, `betaincinv`, `gammaincinv`, `chdtri`, `ndtr` and
+`gammaln` can differ from SciPy's in their last bits, and the Kraft, Burrows and Nousek
+interval follows SciPy's `quad` and `brentq` step by step in
+`astrobaryon_stats_bayesian_counts.byn`.
+"""
+
+from math import sqrt
+from special_error import erfinv, ndtr
+from special_distributions import chdtri
+from special_incomplete_beta import betaincinv
+from special_incomplete_gamma import gammaincinv
+
+from astrobaryon_stats_bayesian_counts import kraft_burrows_nousek
+
+
+def _binomial(k: int, n: int, confidence_level: f64, interval: str) -> tuple[f64, f64]:
+    """AstroPy's interval for `k` successes in `n` trials, its arguments already checked."""
+    alpha = 1.0 - confidence_level
+    if interval == "wilson" or interval == "wald":
+        kappa = sqrt(2.0) * min(erfinv(confidence_level), 1.0e10)
+        trials = f64(n)
+        p = f64(k) / trials
+        if interval == "wald":
+            halflength = kappa * sqrt(p * (1.0 - p) / trials)
+            return (p - halflength, p + halflength)
+        midpoint = (f64(k) + kappa**2.0 / 2.0) / (trials + kappa**2.0)
+        spread = sqrt(p * (1.0 - p) + kappa**2.0 / (4.0 * trials))
+        halflength = (kappa * sqrt(trials)) / (trials + kappa**2.0) * spread
+        lower = min(max(midpoint - halflength, 0.0), 1.0)
+        return (lower, min(max(midpoint + halflength, 0.0), 1.0))
+    shift = 0.5 if interval == "jeffreys" else 1.0
+    a = f64(k) + shift
+    b = f64(n - k) + shift
+    lower = 0.0 if k == 0 else betaincinv(a, b, 0.5 * alpha)
+    upper = 1.0 if k == n else betaincinv(a, b, 1.0 - 0.5 * alpha)
+    return (lower, upper)
+
+
+def _level_checked(confidence_level: f64) -> Raises[None, ValueError]:
+    """Raises AstroPy's `ValueError` for a confidence level outside 0 to 1."""
+    if confidence_level < 0.0 or confidence_level > 1.0:
+        raise ValueError("confidence_level must be between 0. and 1.")
+
+
+def _interval_checked(interval: str) -> Raises[None, ValueError]:
+    """Raises AstroPy's `ValueError` for an interval it does not know."""
+    known = interval == "wilson" or interval == "wald"
+    if not known and interval != "jeffreys" and interval != "flat":
+        raise ValueError(f"Unrecognized interval: {interval}")
+
+
+def _trials_checked(k: int, n: int) -> Raises[None, ValueError]:
+    """Raises AstroPy's `ValueError` for no trials or successes outside 0 to `n`."""
+    if n <= 0:
+        raise ValueError("n must be positive")
+    if k < 0 or k > n:
+        raise ValueError("k must be in {0, 1, .., n}")
+
+
+def binom_conf_interval(
+    k: int, n: int, confidence_level: f64 = 0.68269, interval: str = "wilson"
+) -> Raises[Array[f64, 1], ValueError]:
+    """The confidence interval of the success probability after `k` successes in `n` trials,
+    [lower, upper], as AstroPy's `binom_conf_interval`: the `"wilson"` score interval, the
+    `"wald"` normal approximation, or the Bayesian `"jeffreys"` or `"flat"` prior intervals.
+    Raises AstroPy's `ValueError` for a confidence level outside 0 to 1, `n` below 1, `k`
+    outside 0 to `n`, or another interval.
+
+    ```
+    from astrobaryon.stats import binom_conf_interval
+
+
+    def main() -> Raises[None, ValueError]:
+        print(binom_conf_interval(4, 5, 0.95, "jeffreys"))
+    ```
+    """
+    _level_checked(confidence_level)
+    _trials_checked(k, n)
+    _interval_checked(interval)
+    lower, upper = _binomial(k, n, confidence_level, interval)
+    return Array([lower, upper])
+
+
+def binom_conf_interval(
+    k: Array[int, 1], n: Array[int, 1], confidence_level: f64 = 0.68269, interval: str = "wilson"
+) -> Raises[Array[f64, 2], ValueError]:
+    """The confidence interval of each element of `k` successes in the matching element of `n`
+    trials, lower bounds in row 0 and upper bounds in row 1. Raises AstroPy's `ValueError` as
+    for one count, and for arrays of different lengths."""
+    if len(k) != len(n):
+        raise ValueError("k and n must have the same length")
+    _level_checked(confidence_level)
+    for i in range(len(k)):
+        if n[i] <= 0:
+            raise ValueError("n must be positive")
+    for i in range(len(k)):
+        _trials_checked(k[i], n[i])
+    _interval_checked(interval)
+    bounds = Array.zeros((2, len(k)))
+    for i in range(len(k)):
+        lower, upper = _binomial(k[i], n[i], confidence_level, interval)
+        bounds[0, i] = lower
+        bounds[1, i] = upper
+    return bounds
+
+
+def _poisson_checked(
+    sigma: f64, background: f64, confidence_level: f64 | None, interval: str
+) -> Raises[None, ValueError]:
+    """AstroPy's checks of `poisson_conf_interval`'s arguments for `interval`."""
+    if interval == "kraft-burrows-nousek":
+        if confidence_level is None:
+            message = f"Set confidence_level for method {interval}. (sigma is ignored.)"
+            raise ValueError(message)
+        if confidence_level <= 0.0 or confidence_level >= 1.0:
+            raise ValueError("confidence_level must be a number between 0 and 1.")
+        if background < 0.0:
+            raise ValueError("Background must be >= 0.")
+        return
+    known = interval == "root-n" or interval == "root-n-0" or interval == "pearson"
+    known = known or interval == "sherpagehrels" or interval == "frequentist-confidence"
+    if not known:
+        raise ValueError(f"Invalid method for Poisson confidence intervals: {interval}")
+    if sigma != 1.0 and interval != "frequentist-confidence":
+        raise ValueError(f"Only sigma=1 supported for interval {interval}")
+    if background != 0.0:
+        raise ValueError(f"background not supported for interval {interval}")
+    if confidence_level is not None:
+        raise ValueError(f"confidence_level not supported for interval {interval}")
+
+
+def _poisson(
+    n: int, interval: str, sigma: f64, background: f64, level: f64
+) -> Raises[tuple[f64, f64], ValueError]:
+    """AstroPy's interval for `n` events, its arguments already checked; `level` is the
+    confidence level of the Kraft, Burrows and Nousek interval."""
+    count = f64(n)
+    if interval == "root-n" or interval == "root-n-0":
+        root = sqrt(count)
+        upper = 1.0 if interval == "root-n-0" and n == 0 else count + root
+        return (count - root, upper)
+    if interval == "pearson":
+        root = sqrt(count + 0.25)
+        return (count + 0.5 - root, count + 0.5 + root)
+    if interval == "sherpagehrels":
+        root = sqrt(count + 0.75)
+        return (count - 1.0 - root, count + 1.0 + root)
+    if interval == "frequentist-confidence":
+        alpha = ndtr(-sigma)
+        lower = 0.0 if n == 0 else 0.5 * (2.0 * gammaincinv(count, alpha))
+        return (lower, 0.5 * chdtri(2.0 * count + 2.0, alpha))
+    return kraft_burrows_nousek(n, background, level)
+
+
+def poisson_conf_interval(
+    n: int,
+    interval: str = "root-n",
+    sigma: f64 = 1.0,
+    background: f64 = 0.0,
+    confidence_level: f64 | None = None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The confidence interval of the rate behind `n` Poisson events, [lower, upper], as
+    AstroPy's `poisson_conf_interval`: `"root-n"`, n ± √n; `"root-n-0"`, the same with
+    [0, 1] for no events; `"pearson"`, `"sherpagehrels"`; `"frequentist-confidence"`, the
+    exact central interval at `sigma` standard deviations; or `"kraft-burrows-nousek"`, the
+    Bayesian interval of Kraft, Burrows and Nousek (1991) at `confidence_level` above a known
+    `background`. Raises AstroPy's `ValueError` for arguments an interval does not take.
+
+    ```
+    from astrobaryon.stats import poisson_conf_interval
+
+
+    def main() -> Raises[None, ValueError]:
+        print(poisson_conf_interval(10, "frequentist-confidence"))
+    ```
+    """
+    _poisson_checked(sigma, background, confidence_level, interval)
+    level = 0.0 if confidence_level is None else confidence_level
+    lower, upper = _poisson(n, interval, sigma, background, level)
+    return Array([lower, upper])
+
+
+def poisson_conf_interval(
+    n: Array[int, 1],
+    interval: str = "root-n",
+    sigma: f64 = 1.0,
+    background: f64 = 0.0,
+    confidence_level: f64 | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The confidence interval of each element of `n`, lower bounds in row 0 and upper bounds
+    in row 1."""
+    _poisson_checked(sigma, background, confidence_level, interval)
+    level = 0.0 if confidence_level is None else confidence_level
+    bounds = Array.zeros((2, len(n)))
+    for i in range(len(n)):
+        lower, upper = _poisson(n[i], interval, sigma, background, level)
+        bounds[0, i] = lower
+        bounds[1, i] = upper
+    return bounds

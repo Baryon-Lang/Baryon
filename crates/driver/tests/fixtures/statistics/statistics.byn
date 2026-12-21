@@ -1,0 +1,229 @@
+"""Checks AstroBaryon's circular statistics, Kuiper tests, jackknife and confidence intervals
+against the results AstroPy 8.0.3 recorded in `statistics.txt` (see `record.py`). Results built
+on plain arithmetic match within 1e-14, and the circular statistics, built on the C library's
+`sin`, `cos` and `atan2`, match to the bound in `tolerance.txt`: 0, the bit, where it is
+glibc's, as AstroPy's was, relative to the value or to 1 when it is smaller; those built on a
+special function SciPy computes may differ by the bound each kind of case names: 1e-14
+relative for `ndtr`, `erfinv`, `gammaincinv` and `chdtri`, and absolute for `betaincinv`'s
+probabilities; 1e-12 relative for Kuiper's probabilities, where SciPy's `comb` is off by up to
+8e-13 relative for N below 400 while Baryon's is exact to the last bit; and 2e-12 relative for
+the Kraft, Burrows and Nousek ends, which SciPy's `brentq` finds only to 2e-12. Prints `done`,
+or each case that differs."""
+
+from math import fabs, inf, isnan
+
+from astrobaryon.stats import (
+    binom_conf_interval,
+    circcorrcoef,
+    circmean,
+    circmoment,
+    circstd,
+    circvar,
+    jackknife_stats,
+    kuiper,
+    kuiper_false_positive_probability,
+    kuiper_two,
+    poisson_conf_interval,
+    rayleightest,
+    vonmisesmle,
+    vtest,
+)
+
+
+def floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of `text`, split at spaces."""
+    parts = text.strip().split(" ")
+    found = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        found[k] = float(parts[k])
+    return found
+
+
+def integers(text: str) -> Raises[Array[int, 1], ValueError]:
+    """The whole numbers of `text`, split at spaces."""
+    parts = text.strip().split(" ")
+    found = Array.zeros(len(parts), dtype=int)
+    for k in range(len(parts)):
+        found[k] = int(parts[k])
+    return found
+
+
+def worst(found: Array[f64, 1], wanted: Array[f64, 1], floor: f64 = 1e-300) -> f64:
+    """The largest relative difference between `found` and `wanted`, relative to at least
+    `floor`: 0 where they are equal or both NaN, infinite where only one is NaN."""
+    largest = 0.0
+    for k in range(len(wanted)):
+        a = found[k]
+        b = wanted[k]
+        if a == b or (isnan(a) and isnan(b)):
+            continue
+        if isnan(a) or isnan(b):
+            return inf
+        largest = max(largest, fabs(a - b) / max(fabs(b), floor))
+    return largest
+
+
+def square(x: Array[f64, 1]) -> Array[f64, 1]:
+    """x², the distribution function the recorder tests against."""
+    out = Array.zeros(len(x))
+    for k in range(len(x)):
+        out[k] = x[k] * x[k]
+    return out
+
+
+def mean(x: Array[f64, 1]) -> f64:
+    """NumPy's `mean`."""
+    return x.mean()
+
+
+def deviation(x: Array[f64, 1]) -> f64:
+    """NumPy's `std`."""
+    return x.std()
+
+
+def circular(parts: list[str]) -> Raises[tuple[f64, f64], ValueError]:
+    """The worst differences of one circular case: of every statistic but `vtest`, then of
+    `vtest`."""
+    data = floats(parts[1])
+    other = floats(parts[2])
+    settings = floats(parts[4])
+    p = settings[0]
+    wanted = floats(parts[5])
+    found = Array.zeros(14)
+    if parts[3] == "none":
+        found[0] = circmean(data)
+        found[1] = circvar(data)
+        found[2] = circstd(data)
+        found[3] = circstd(data, method="circular")
+        found[4], found[5] = circmoment(data, p, False)
+        found[6], found[7] = circmoment(data, p, True)
+        found[8] = rayleightest(data)
+        found[9], found[10] = vonmisesmle(data)
+        found[11] = circcorrcoef(data, other)
+        found[12] = vtest(data, settings[1])
+    else:
+        w = floats(parts[3])
+        found[0] = circmean(data, w)
+        found[1] = circvar(data, w)
+        found[2] = circstd(data, w)
+        found[3] = circstd(data, w, method="circular")
+        found[4], found[5] = circmoment(data, p, False, weights=w)
+        found[6], found[7] = circmoment(data, p, True, weights=w)
+        found[8] = rayleightest(data, w)
+        found[9], found[10] = vonmisesmle(data, w)
+        found[11] = circcorrcoef(data, other, w, w)
+        found[12] = vtest(data, settings[1], weights=w)
+    return (worst(found[:12], wanted[:12], 1.0), worst(found[12:13], wanted[12:13]))
+
+
+def kuipers(parts: list[str]) -> Raises[f64, ValueError]:
+    """The worst difference of one case of Kuiper's tests."""
+    data = floats(parts[1])
+    other = floats(parts[2])
+    found = Array.zeros(6)
+    found[0], found[1] = kuiper(data)
+    found[2], found[3] = kuiper(data, square)
+    found[4], found[5] = kuiper_two(data, other)
+    return worst(found, floats(parts[3]))
+
+
+def probability(parts: list[str]) -> Raises[f64, ValueError]:
+    """The difference of one false positive probability."""
+    settings = floats(parts[1])
+    found = Array([kuiper_false_positive_probability(settings[0], settings[1])])
+    return worst(found, floats(parts[2]))
+
+
+def jackknife(parts: list[str]) -> Raises[f64, ValueError]:
+    """The worst difference of the jackknife estimates of the mean and the deviation."""
+    data = floats(parts[1])
+    level = float(parts[2])
+    found = Array.zeros(10)
+    found[0], found[1], found[2], interval = jackknife_stats(data, mean, level)
+    found[3] = interval[0]
+    found[4] = interval[1]
+    found[5], found[6], found[7], spread = jackknife_stats(data, deviation, level)
+    found[8] = spread[0]
+    found[9] = spread[1]
+    return worst(found, floats(parts[3]))
+
+
+def rows(bounds: Array[f64, 2], parts: list[str], first: int) -> Raises[f64, ValueError]:
+    """The worst difference of a two-row interval array from the rows recorded in
+    `parts[first]` and `parts[first + 1]`."""
+    lower = floats(parts[first])
+    upper = floats(parts[first + 1])
+    count = len(lower)
+    found = Array.zeros(2 * count)
+    wanted = Array.zeros(2 * count)
+    for k in range(count):
+        found[k] = bounds[0, k]
+        found[count + k] = bounds[1, k]
+        wanted[k] = lower[k]
+        wanted[count + k] = upper[k]
+    return worst(found, wanted, 1.0)
+
+
+def binomial(parts: list[str]) -> Raises[f64, ValueError]:
+    """The worst difference of one binomial case."""
+    call = parts[1].split(" ")
+    bounds = binom_conf_interval(integers(parts[2]), integers(parts[3]), float(call[1]), call[0])
+    return rows(bounds, parts, 4)
+
+
+def poisson(parts: list[str]) -> Raises[f64, ValueError]:
+    """The worst difference of one frequentist Poisson case."""
+    call = parts[1].split(" ")
+    bounds = poisson_conf_interval(integers(parts[2]), call[0], float(call[1]))
+    return rows(bounds, parts, 3)
+
+
+def bayesian(parts: list[str]) -> Raises[f64, ValueError]:
+    """The worst difference of one Kraft, Burrows and Nousek case."""
+    call = parts[1].split(" ")
+    level = float(call[2])
+    kind = "kraft-burrows-nousek"
+    background = float(call[1])
+    n = int(call[0])
+    bounds = poisson_conf_interval(n, kind, background=background, confidence_level=level)
+    return worst(bounds, floats(parts[2]))
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    platform = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            platform = float(line.strip())
+    case = 0
+    with open("statistics.txt") as file:
+        for line in file:
+            parts = line.rstrip("\n").split(" ; ")
+            kind = parts[0].copy()
+            found = 0.0
+            bound = 0.0
+            if kind == "circular":
+                exact, normal = circular(parts)
+                found = exact if normal <= 1e-14 else normal
+                bound = platform
+            elif kind == "kuiper":
+                found = kuipers(parts)
+                bound = 1e-14
+            elif kind == "probability":
+                found = probability(parts)
+                bound = 1e-12
+            elif kind == "jackknife":
+                found = jackknife(parts)
+                bound = 1e-14
+            elif kind == "binomial":
+                found = binomial(parts)
+                bound = 1e-14
+            elif kind == "poisson":
+                found = poisson(parts)
+                bound = 1e-14
+            else:
+                found = bayesian(parts)
+                bound = 2e-12
+            if found > bound:
+                print(f"case {case} {kind}: relative difference {found}")
+            case += 1
+    print("done")

@@ -1,0 +1,249 @@
+"""AstroBaryon's circular statistics (roadmap 4.2.9.3), from AstroPy 8.0.3's
+`astropy/stats/circstats.py`: the mean, variance, standard deviation and moments of angles,
+their correlation, the Rayleigh and V tests of uniformity, and the von Mises fit. Internal to
+`astrobaryon.stats`, which re-exports it.
+
+Angles are plain radians in one-dimensional arrays. Each statistic is built from AstroPy's
+weighted sums of cosines and sines, summed pairwise as NumPy sums, so the results are AstroPy's
+to the bit; `vtest` calls the normal distribution's `ndtr`, whose last bit can differ from
+SciPy's.
+"""
+
+from math import atan2, cos, exp, hypot, log, pi, sin, sqrt
+from special_error import ndtr
+
+
+def _weights(data: Array[f64, 1], weights: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+    """The weight of each angle of `data`: the one weight of `weights` when it holds one, as
+    NumPy broadcasts it, or each of its own. Raises AstroPy's `ValueError` for any other
+    length."""
+    n = len(data)
+    spread = Array.ones(n)
+    if len(weights) != 1 and len(weights) != n:
+        raise ValueError("Weights and data have inconsistent shape.")
+    for i in range(n):
+        spread[i] = weights[0] if len(weights) == 1 else weights[i]
+    return spread
+
+
+def _components(
+    data: Array[f64, 1], p: f64, phi: f64, weights: Array[f64, 1]
+) -> tuple[f64, f64]:
+    """AstroPy's `_components`: the weighted means of cos(p (θ − φ)) and sin(p (θ − φ)) over
+    the angles θ of `data`, each sum pairwise."""
+    n = len(data)
+    cosines = Array.zeros(n)
+    sines = Array.zeros(n)
+    for i in range(n):
+        angle = p * (data[i] - phi)
+        cosines[i] = weights[i] * cos(angle)
+        sines[i] = weights[i] * sin(angle)
+    total = weights.sum()
+    return (cosines.sum() / total, sines.sum() / total)
+
+
+def _angle(data: Array[f64, 1], p: f64, phi: f64, weights: Array[f64, 1]) -> f64:
+    """The direction of the `p`th moment about `phi`."""
+    c, s = _components(data, p, phi, weights)
+    return atan2(s, c)
+
+
+def _length(data: Array[f64, 1], p: f64, phi: f64, weights: Array[f64, 1]) -> f64:
+    """The length of the `p`th moment about `phi`, from 0 for angles spread evenly round the
+    circle to 1 for angles all equal."""
+    c, s = _components(data, p, phi, weights)
+    return hypot(s, c)
+
+
+def circmean(data: Array[f64, 1]) -> f64:
+    """The mean direction of the angles `data`, in radians from −π to π, as AstroPy's
+    `circmean`: the direction of the sum of their unit vectors.
+
+    ```
+    from astrobaryon.stats import circmean
+
+    print(circmean(Array([0.1, 6.2, 0.3])))
+    ```
+    """
+    return _angle(data, 1.0, 0.0, Array.ones(len(data)))
+
+
+def circmean(data: Array[f64, 1], weights: Array[f64, 1]) -> Raises[f64, ValueError]:
+    """The mean direction of the angles `data` weighed by `weights`, one weight for all or one
+    each. Raises AstroPy's `ValueError` for weights of another length."""
+    return _angle(data, 1.0, 0.0, _weights(data, weights))
+
+
+def circvar(data: Array[f64, 1]) -> f64:
+    """The circular variance of the angles `data`, as AstroPy's `circvar`: 1 minus the length
+    of their mean unit vector, from 0 when every angle is the same to 1."""
+    return 1.0 - _length(data, 1.0, 0.0, Array.ones(len(data)))
+
+
+def circvar(data: Array[f64, 1], weights: Array[f64, 1]) -> Raises[f64, ValueError]:
+    """The circular variance of the angles `data` weighed by `weights`."""
+    return 1.0 - _length(data, 1.0, 0.0, _weights(data, weights))
+
+
+def _deviation(length: f64, method: str) -> f64:
+    """AstroPy's circular standard deviation from the mean resultant length."""
+    if method == "angular":
+        return sqrt(2.0 * (1.0 - length))
+    return sqrt(-2.0 * log(length))
+
+
+def circstd(data: Array[f64, 1], method: Literal["angular", "circular"] = "angular") -> f64:
+    """The circular standard deviation of the angles `data`, as AstroPy's `circstd`:
+    `sqrt(2 (1 − R))` for the `"angular"` method or `sqrt(−2 ln R)` for `"circular"`, R the
+    length of the mean unit vector. Another method is a compile error, where AstroPy raises
+    `ValueError`."""
+    return _deviation(_length(data, 1.0, 0.0, Array.ones(len(data))), method)
+
+
+def circstd(
+    data: Array[f64, 1],
+    weights: Array[f64, 1],
+    method: Literal["angular", "circular"] = "angular",
+) -> Raises[f64, ValueError]:
+    """The circular standard deviation of the angles `data` weighed by `weights`."""
+    return _deviation(_length(data, 1.0, 0.0, _weights(data, weights)), method)
+
+
+def _moment(data: Array[f64, 1], p: f64, centered: bool, spread: Array[f64, 1]) -> tuple[
+    f64, f64
+]:
+    """The direction and length of the `p`th moment, about the mean direction when
+    `centered`."""
+    phi = _angle(data, 1.0, 0.0, spread) if centered else 0.0
+    return (_angle(data, p, phi, spread), _length(data, p, phi, spread))
+
+
+def circmoment(data: Array[f64, 1], p: f64 = 1.0, centered: bool = False) -> tuple[f64, f64]:
+    """The `p`th trigonometric moment of the angles `data`, its direction and length, as
+    AstroPy's `circmoment`; about the mean direction when `centered`, about 0 otherwise."""
+    return _moment(data, p, centered, Array.ones(len(data)))
+
+
+def circmoment(
+    data: Array[f64, 1], p: f64 = 1.0, centered: bool = False, *, weights: Array[f64, 1]
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The `p`th trigonometric moment of the angles `data` weighed by `weights`."""
+    return _moment(data, p, centered, _weights(data, weights))
+
+
+def _correlation(
+    alpha: Array[f64, 1],
+    beta: Array[f64, 1],
+    weights_alpha: Array[f64, 1],
+    weights_beta: Array[f64, 1],
+) -> Raises[f64, ValueError]:
+    """AstroPy's `circcorrcoef` with each array's weights."""
+    if len(alpha) != len(beta):
+        raise ValueError("alpha and beta must be arrays of the same size")
+    mu_a = _angle(alpha, 1.0, 0.0, _weights(alpha, weights_alpha))
+    mu_b = _angle(beta, 1.0, 0.0, _weights(beta, weights_beta))
+    n = len(alpha)
+    both = Array.zeros(n)
+    only_a = Array.zeros(n)
+    only_b = Array.zeros(n)
+    for i in range(n):
+        sin_a = sin(alpha[i] - mu_a)
+        sin_b = sin(beta[i] - mu_b)
+        both[i] = sin_a * sin_b
+        only_a[i] = sin_a * sin_a
+        only_b[i] = sin_b * sin_b
+    return both.sum() / sqrt(only_a.sum() * only_b.sum())
+
+
+def circcorrcoef(alpha: Array[f64, 1], beta: Array[f64, 1]) -> Raises[f64, ValueError]:
+    """The circular correlation coefficient of the paired angles `alpha` and `beta`, from −1
+    to 1, as AstroPy's `circcorrcoef`: the correlation of the sines of their departures from
+    their mean directions. Raises AstroPy's `ValueError` for arrays of different lengths."""
+    return _correlation(alpha, beta, Array.ones(1), Array.ones(1))
+
+
+def circcorrcoef(
+    alpha: Array[f64, 1],
+    beta: Array[f64, 1],
+    weights_alpha: Array[f64, 1],
+    weights_beta: Array[f64, 1],
+) -> Raises[f64, ValueError]:
+    """The circular correlation coefficient with each array's mean direction weighed by its
+    weights."""
+    return _correlation(alpha, beta, weights_alpha, weights_beta)
+
+
+def _rayleigh(n: int, length: f64) -> f64:
+    """AstroPy's Rayleigh p-value for `n` angles of mean resultant length `length`."""
+    z = f64(n) * length * length
+    correction = 1.0
+    if n < 50:
+        first = (2.0 * z - z * z) / (4.0 * f64(n))
+        cubic = 24.0 * z - 132.0 * z**2.0 + 76.0 * z**3.0 - 9.0 * z**4.0
+        correction = 1.0 + first - cubic / (288.0 * f64(n) * f64(n))
+    return exp(-z) * correction
+
+
+def rayleightest(data: Array[f64, 1]) -> f64:
+    """The p-value of the Rayleigh test that the angles `data` are spread evenly round the
+    circle, against one mean direction, as AstroPy's `rayleightest`: exp(−z) with z = n R²,
+    corrected to second order below 50 angles. A small value rejects uniformity."""
+    return _rayleigh(len(data), _length(data, 1.0, 0.0, Array.ones(len(data))))
+
+
+def rayleightest(data: Array[f64, 1], weights: Array[f64, 1]) -> Raises[f64, ValueError]:
+    """The Rayleigh test of the angles `data` weighed by `weights`."""
+    return _rayleigh(len(data), _length(data, 1.0, 0.0, _weights(data, weights)))
+
+
+def _v(data: Array[f64, 1], mu: f64, spread: Array[f64, 1]) -> f64:
+    """AstroPy's V-test p-value about `mu` with the weights `spread`."""
+    n = len(data)
+    cosines = Array.zeros(n)
+    for i in range(n):
+        cosines[i] = spread[i] * cos(data[i] - mu)
+    mean = cosines.sum() / spread.sum()
+    z = sqrt(2.0 * f64(n)) * mean
+    density = exp(-(z**2) / 2.0) / sqrt(2.0 * pi)
+    first = (3.0 * z - z**3) / (16.0 * f64(n))
+    second = (15.0 * z + 305.0 * z**3 - 125.0 * z**5 + 9.0 * z**7) / (4608.0 * f64(n) * f64(n))
+    return 1.0 - ndtr(z) + density * (first + second)
+
+
+def vtest(data: Array[f64, 1], mu: f64 = 0.0) -> f64:
+    """The p-value of the V test that the angles `data` are spread evenly round the circle,
+    against the known mean direction `mu`, as AstroPy's `vtest`, with its second-order
+    correction to the normal distribution. A small value rejects uniformity."""
+    return _v(data, mu, Array.ones(len(data)))
+
+
+def vtest(data: Array[f64, 1], mu: f64 = 0.0, *, weights: Array[f64, 1]) -> Raises[
+    f64, ValueError
+]:
+    """The V test of the angles `data` weighed by `weights`."""
+    return _v(data, mu, _weights(data, weights))
+
+
+def _a1inv(x: f64) -> f64:
+    """AstroPy's `_A1inv`: the concentration κ of the von Mises distribution whose mean
+    resultant length is `x`, the inverse of I₁(κ)/I₀(κ) approximated in three pieces."""
+    if 0.0 <= x and x < 0.53:
+        return 2.0 * x + x * x * x + (5.0 * x**5) / 6.0
+    if 0.53 <= x and x < 0.85:
+        return -0.4 + 1.39 * x + 0.43 / (1.0 - x)
+    return 1.0 / (x * x * x - 4.0 * x * x + 3.0 * x)
+
+
+def vonmisesmle(data: Array[f64, 1]) -> tuple[f64, f64]:
+    """The von Mises distribution fitted to the angles `data`, its mean direction and
+    concentration κ, as AstroPy's `vonmisesmle`."""
+    spread = Array.ones(len(data))
+    return (_angle(data, 1.0, 0.0, spread), _a1inv(_length(data, 1.0, 0.0, spread)))
+
+
+def vonmisesmle(data: Array[f64, 1], weights: Array[f64, 1]) -> Raises[
+    tuple[f64, f64], ValueError
+]:
+    """The von Mises distribution fitted to the angles `data` weighed by `weights`."""
+    spread = _weights(data, weights)
+    return (_angle(data, 1.0, 0.0, spread), _a1inv(_length(data, 1.0, 0.0, spread)))
