@@ -60,7 +60,9 @@ pub use files::{
     baryon_rt_file_open, baryon_rt_file_read, baryon_rt_file_read_line, baryon_rt_file_read_lines,
     baryon_rt_file_write,
 };
-pub use fits::{baryon_rt_fits_cards, baryon_rt_fits_read, baryon_rt_fits_write};
+pub use fits::{
+    baryon_rt_fits_cards, baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write,
+};
 pub use hdf5::{
     baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
     baryon_rt_hdf5_open, baryon_rt_hdf5_read,

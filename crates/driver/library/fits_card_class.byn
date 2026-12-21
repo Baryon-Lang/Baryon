@@ -1,0 +1,139 @@
+"""`fits.Card`: one header card, as `AstroPy`'s `Card` makes and reads it (decision 0044 and its
+amendment of 2026-12-20, roadmap 4.2.5.5).
+
+A card keeps its text, one 80-character record, or more for a long string on `CONTINUE`
+records, as a header keeps each of its cards. `Card(keyword, value, comment)` has one
+constructor for each type a value may have, and `card.value` is read as the type the context
+needs, which the checker sends to `<std>/fits_header_access.byn`. `<std>/fits.byn` re-exports
+the class as `fits.Card`; a program cannot import this file.
+"""
+
+from fits_card_format import py_repr
+from fits_card_parse import CardParts as CardParts
+from fits_card_parse import card_keyword, card_parts
+from fits_card_verify import card_checked
+from fits_header_ops import (
+    entry_bool,
+    entry_float,
+    entry_int,
+    entry_str,
+    entry_undefined,
+    new_image,
+)
+
+
+class VerifyError(Exception):
+    """A card that does not meet the FITS standard, found by `Card.verify`, AstroPy's
+    `VerifyError`. `message` is AstroPy's report: each fault on its own line."""
+
+    message: str
+
+
+class Card(Struct):
+    """One card of a FITS header: a keyword, a value and a comment, as AstroPy's `Card` holds
+    them. `fits.Card("EXPTIME", 30.0, "seconds")` makes one as AstroPy writes it,
+    `header.cards` gives a header's, and `header.append(card)` adds one. `card.keyword` and
+    `card.comment` read as text, `card.value` as the type its context needs, as a header's
+    value does (`exposure: float = card.value`), and `card.image` gives the card's text. A
+    keyword, value or comment no card can hold stops the program, as in a header (card 207).
+    """
+
+    _image: str  # the card's records, each 80 characters: one, or more for a long string
+
+    def __init__(self, keyword: str = ""):
+        """A card with the keyword `keyword` and no value; `fits.Card()` is a blank card."""
+        self._image = new_image(keyword, entry_undefined(), "")[0].copy()
+
+    def __init__(self, keyword: str, value: str, comment: str = ""):
+        """A card holding the string `value`, or a commentary card, such as `HISTORY`, holding
+        it as its text."""
+        self._image = new_image(keyword, entry_str(value), comment)[0].copy()
+
+    def __init__(self, keyword: str, value: int, comment: str = ""):
+        """A card holding the integer `value`."""
+        self._image = new_image(keyword, entry_int(value), comment)[0].copy()
+
+    def __init__(self, keyword: str, value: float, comment: str = ""):
+        """A card holding the float `value`."""
+        self._image = new_image(keyword, entry_float(value), comment)[0].copy()
+
+    def __init__(self, keyword: str, value: bool, comment: str = ""):
+        """A card holding the logical value `value`, written `T` or `F`."""
+        self._image = new_image(keyword, entry_bool(value), comment)[0].copy()
+
+    @property
+    def keyword(self) -> str:
+        """The card's keyword, upper case unless it is a HIERARCH card's, as AstroPy reads it."""
+        return self._read().keyword.copy()
+
+    @property
+    def comment(self) -> str:
+        """The card's comment, without the spaces at its end; empty for a commentary card."""
+        return self._read().comment.copy()
+
+    @property
+    def image(self) -> str:
+        """The card's text: 80 characters, or a multiple for a long string on `CONTINUE`
+        records, as the file holds it."""
+        return self._image.copy()
+
+    def verify(self: InOut[Self], option: str = "warn") -> Raises[None, ValueError | VerifyError]:
+        """Checks the card against the FITS standard, as AstroPy's `Card.verify(option)` does.
+        `"exception"` raises `VerifyError` with AstroPy's report of every fault; `"fix"` and
+        `"silentfix"` fix the faults that can be fixed and raise for any that cannot, as do
+        `"fix+exception"` and `"silentfix+exception"`; `"ignore"` checks nothing; with `+ignore`
+        or `+warn` a fault that cannot be fixed is passed over. Baryon has no warnings yet
+        (roadmap 1.7.23), so `"warn"`, the default, reports nothing, as AstroPy's does once its
+        warning is shown. Another option raises AstroPy's `ValueError`."""
+        known = ["ignore", "warn", "exception", "fix", "silentfix"]
+        for first in ["fix", "silentfix"]:
+            for then in ["ignore", "warn", "exception"]:
+                known.append(f"{first}+{then}")
+        if option not in known:
+            raise ValueError(f"Option {py_repr(option)} not recognized.")
+        if option == "ignore" or option == "warn":
+            return
+        fix = option.startswith("fix") or option.startswith("silentfix")
+        checked = card_checked(self._image, fix)
+        if len(checked.messages) == 0:
+            return
+        unfixed = False
+        for fixed in checked.fixable:
+            unfixed = unfixed or not fixed
+        if unfixed and (not fix or option.find("+") < 0 or option.endswith("+exception")):
+            report = "\n".join(checked.messages)
+            raise VerifyError(
+                "\nVerification reported errors:\n"
+                + report
+                + "\nNote: astropy.io.fits uses zero-based indexing.\n"
+            )
+        self._image = checked.image.copy()
+
+    def _read(self) -> CardParts:
+        """The card, read; a long string whose `CONTINUE` records do not hold strings, which
+        only a file can give, reads as its keyword alone."""
+        parts = CardParts("", False, False, "", "", "", "")
+        try:
+            parts = card_parts(self._image)
+        except ValueError:
+            card_keyword(self._image[:80].copy(), parts)
+        return parts
+
+
+def card_from_image(image: str) -> Card:
+    """The card whose text is `image`, a whole number of 80-character records, as a header
+    holds it: `header.cards` makes its cards this way."""
+    card = Card()
+    card._image = image.copy()
+    return card
+
+
+def card_records(card: Card) -> list[str]:
+    """The card's 80-character records, as a header keeps them: one, or more for a long
+    string."""
+    records: list[str] = []
+    start = 0
+    while start < len(card._image):
+        records.append(card._image[start : start + 80].copy())
+        start = start + 80
+    return records

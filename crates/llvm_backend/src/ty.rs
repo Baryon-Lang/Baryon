@@ -155,9 +155,14 @@ impl<'db> Types<'_, 'db> {
 
     /// The literal structure `{ a, b }` of `items`, each stored in order.
     fn structure(&self, items: &[Type<'db>]) -> Result<String, Unsupported> {
+        // A function held in a tuple, as in `args=(model, tie)`, takes no bytes, as a function
+        // passed as an argument does: its type names it (decision 0095).
         let fields = items
             .iter()
-            .map(|&item| self.value(item))
+            .map(|&item| match item.kind(self.db) {
+                TypeKind::Function { .. } => Ok("{}".to_owned()),
+                _ => self.value(item),
+            })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(format!("{{ {} }}", fields.join(", ")))
     }

@@ -1,0 +1,16 @@
+astropy_plain	OK
+astropy_shifted	OK
+astropy_moved	OK
+astropy_datasum	OK
+astropy_both	OK
+astropy_swapped	OK
+astropy_empty	OK
+astropy_cube	OK
+astropy_blocks	OK
+astropy_rice	OK
+astropy_plio	OK
+bad_data	Checksum verification failed for HDU ('PRIMARY', 1).
+bad_header	Checksum verification failed for HDU ('PRIMARY', 1).
+bad_compressed	Checksum verification failed for HDU ('COMPRESSED_IMAGE', 1).
+bad_datasum	Datasum verification failed for HDU ('PRIMARY', 1).
+images	OK

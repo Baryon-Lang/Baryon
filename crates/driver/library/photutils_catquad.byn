@@ -1,0 +1,264 @@
+"""Photutils-Baryon's `SourceCatalog` quadratic centroids (roadmap 4.7.10), as Photutils 3.1.1's
+`batch_quad_boxes` and `_centroid_quad_results` compute them. Internal to
+`photutils.segmentation`.
+
+A quadratic centroid is the peak of the 2-D quadratic least-squares fit to the 3 x 3 pixels
+about a source's brightest pixel. The fit is the fixed pseudo-inverse of the 9 x 6 design
+matrix applied to the nine values. A masked pixel drops its row, and the pseudo-inverse of what
+is left comes from a singular value decomposition, which agrees with LAPACK's to about 1e-15
+rather than to the bit. Where the peak is on the box's edge, or the fit is not a maximum inside
+the box, the source falls back to its isophotal centroid.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isnan, nan
+
+from linalg_common import LinAlgError, epsilon
+from linalg_svd import svd
+from photutils_catmeasure import Inputs
+from photutils_catpass import dot_pairs
+from photutils_catwin import Centred
+
+BOX_PIXELS: Final = 9  # the pixels of the 3 x 3 box
+COEFFICIENTS: Final = 6  # the fit's coefficients: 1, x, y, x y, x squared, y squared
+PEAK_ON_EDGE: Final = 3  # Photutils' box status for a peak on the bounding box's edge
+
+
+class _Box(Struct):
+    """One source's 3 x 3 box about its brightest pixel, as Photutils' `batch_quad_boxes`
+    gives it."""
+
+    status: int  # 0 fit, 1 bounding box under 3 x 3, 2 no source pixel, `PEAK_ON_EDGE`
+    peak_x: int  # the brightest pixel's column from the bounding box's first, -1 when none
+    peak_y: int  # its row
+    values: Array[f64, 1]  # the nine values in row order, 0 where masked
+    variances: Array[f64, 1]  # their error variances, 0 without an error image
+    fitted: Array[bool, 1]  # whether each pixel is unmasked, so it enters the fit
+
+
+def pseudo_inverse() -> Array[f64, 2]:
+    """`numpy.linalg.pinv` of the design matrix (1, x, y, x y, x squared, y squared) over the
+    3 x 3 box, rows by coefficient, columns by pixel in row order, to the bit as NumPy 2.4
+    with OpenBLAS gives it, so a fit with no masked pixel matches Photutils' exactly."""
+    return Array([
+        [
+            0.8055555555555557, 0.2222222222222222, -0.027777777777777953, 0.22222222222222218,
+            -0.11111111111111087, -0.1111111111111114, -0.027777777777777988, -0.11111111111111122,
+            0.1388888888888891,
+        ],
+        [
+            -0.7499999999999991, 0.6666666666666671, 0.08333333333333302, -0.5, 0.6666666666666659,
+            -0.1666666666666666, -0.2499999999999999, 0.6666666666666666, -0.41666666666666663,
+        ],
+        [
+            -0.7499999999999999, -0.5000000000000004, -0.24999999999999967, 0.666666666666667,
+            0.6666666666666664, 0.6666666666666671, 0.0833333333333333, -0.1666666666666666,
+            -0.41666666666666696,
+        ],
+        [
+            0.24999999999999983, -2.247199964646032e-17, -0.2500000000000001,
+            4.996189216745659e-17, 3.514983391712036e-16, 6.899485912026468e-18,
+            -0.25000000000000006, 7.088512737773755e-17, 0.24999999999999997,
+        ],
+        [
+            0.16666666666666605, -0.3333333333333334, 0.16666666666666685, 0.16666666666666655,
+            -0.3333333333333329, 0.16666666666666663, 0.16666666666666666, -0.33333333333333315,
+            0.16666666666666652,
+        ],
+        [
+            0.16666666666666646, 0.1666666666666669, 0.1666666666666666, -0.33333333333333354,
+            -0.3333333333333332, -0.3333333333333334, 0.16666666666666677, 0.16666666666666666,
+            0.1666666666666667,
+        ],
+    ])
+
+
+def design() -> Array[f64, 2]:
+    """The design matrix the pseudo-inverse inverts: a row per pixel of the box in row
+    order, a column per coefficient."""
+    found: Array[f64, 2] = Array.zeros((BOX_PIXELS, COEFFICIENTS))
+    for k in range(BOX_PIXELS):
+        x = float(k % 3)
+        y = float(k // 3)
+        found[k, 0] = 1.0
+        found[k, 1] = x
+        found[k, 2] = y
+        found[k, 3] = x * y
+        found[k, 4] = x * x
+        found[k, 5] = y * y
+    return found
+
+
+def quadratic(
+    inputs: Inputs, cutout_centroid: Array[f64, 2], centroid_cov: Array[f64, 3],
+) -> Centred:
+    """Each source's quadratic centroid from its box's first pixel, and its variances, from
+    the source's unmasked pixels in its bounding box; a source whose fit fails takes its
+    isophotal `cutout_centroid` and `centroid_cov`, except one whose peak is on the box's edge,
+    which takes the peak and NaN variances. Cost: one pass over each bounding box."""
+    count = cutout_centroid.shape[0]
+    found = Centred(
+        x=Array.zeros(count) + nan, y=Array.zeros(count) + nan,
+        var_x=Array.zeros(count) + nan, var_y=Array.zeros(count) + nan,
+        cov_xy=Array.zeros(count) + nan, fallback=Array.zeros(count, bool),
+    )
+    full = pseudo_inverse()
+    has_error = inputs.error is not None
+    errors = _variances(inputs.error, inputs.data)
+    for k in range(count):
+        box = _box(inputs, errors, k)
+        fit = box.status == 0
+        if box.status == PEAK_ON_EDGE:
+            found.x[k] = float(box.peak_x)
+            found.y[k] = float(box.peak_y)
+        if fit:
+            inverse = full.copy()
+            if not box.fitted.all():
+                try:
+                    inverse, fit = _partial(box.fitted)
+                except LinAlgError:
+                    # Never met by a 9 x 6 matrix of small integers; the source falls back.
+                    fit = False
+            if fit:
+                nx = inputs.boxes[k, 3] - inputs.boxes[k, 2]
+                ny = inputs.boxes[k, 1] - inputs.boxes[k, 0]
+                fit, x, y, variances = _fitted(box, inverse, has_error, nx, ny)
+                if fit:
+                    found.x[k] = x
+                    found.y[k] = y
+                    found.var_x[k], found.var_y[k], found.cov_xy[k] = variances
+        found.fallback[k] = not fit
+        if isnan(found.x[k]) or isnan(found.y[k]):
+            found.x[k] = cutout_centroid[k, 0]
+            found.y[k] = cutout_centroid[k, 1]
+            found.var_x[k] = centroid_cov[k, 0, 0]
+            found.var_y[k] = centroid_cov[k, 1, 1]
+            found.cov_xy[k] = centroid_cov[k, 0, 1]
+    return found
+
+
+def _variances(error: Array[f64, 2] | None, data: Array[f64, 2]) -> Array[f64, 2]:
+    """The square of each pixel's error, or zeros the shape of `data` without an error
+    image."""
+    if error is None:
+        return Array.zeros((data.shape[0], data.shape[1]))
+    return error * error
+
+
+def _box(inputs: Inputs, variances: Array[f64, 2], k: int) -> _Box:
+    """Source `k`'s 3 x 3 box about its brightest unmasked pixel in its bounding box, the
+    first in row order among equals, where a pixel of another source or masked counts as 0."""
+    box = _Box(
+        status=0, peak_x=-1, peak_y=-1, values=Array.zeros(BOX_PIXELS),
+        variances=Array.zeros(BOX_PIXELS), fitted=Array.zeros(BOX_PIXELS, bool) | True,
+    )
+    y0 = inputs.boxes[k, 0]
+    y1 = inputs.boxes[k, 1]
+    x0 = inputs.boxes[k, 2]
+    x1 = inputs.boxes[k, 3]
+    if y1 - y0 < 3 or x1 - x0 < 3:
+        box.status = 1
+        return box
+    label = inputs.labels[k]
+    found = False
+    peak = 0.0
+    px = 0
+    py = 0
+    for iy in range(y0, y1):
+        for ix in range(x0, x1):
+            v = 0.0
+            if inputs.segm[iy, ix] == label and inputs.plane[iy, ix] == 0:
+                v = inputs.data[iy, ix]
+                found = True
+            if (iy == y0 and ix == x0) or v > peak:
+                peak = v
+                px = ix
+                py = iy
+    if not found:
+        box.status = 2
+        return box
+    box.peak_x = px - x0
+    box.peak_y = py - y0
+    if px == x0 or px == x1 - 1 or py == y0 or py == y1 - 1:
+        box.status = PEAK_ON_EDGE
+        return box
+    for j in range(BOX_PIXELS):
+        bx = px - 1 + j % 3
+        by = py - 1 + j // 3
+        if inputs.plane[by, bx] != 0:
+            box.fitted[j] = False
+        else:
+            box.values[j] = inputs.data[by, bx]
+            box.variances[j] = variances[by, bx]
+    return box
+
+
+def _partial(fitted: Array[bool, 1]) -> Raises[tuple[Array[f64, 2], bool], LinAlgError]:
+    """The pseudo-inverse of the design matrix with the rows of masked pixels zeroed, as
+    `numpy.linalg.pinv` (singular values below 1e-15 of the largest dropped), and whether
+    the matrix keeps full rank (none below 9 epsilons of the largest), as
+    `numpy.linalg.matrix_rank`."""
+    matrix = design()
+    for j in range(BOX_PIXELS):
+        if not fitted[j]:
+            for i in range(COEFFICIENTS):
+                matrix[j, i] = 0.0
+    u, s, vh = svd(matrix, False)
+    largest = s[0]
+    inverse: Array[f64, 2] = Array.zeros((COEFFICIENTS, BOX_PIXELS))
+    rank = 0
+    for m in range(COEFFICIENTS):
+        if s[m] > largest * float(BOX_PIXELS) * epsilon(1.0):
+            rank += 1
+        if not s[m] > 1.0e-15 * largest:
+            continue
+        for i in range(COEFFICIENTS):
+            for j in range(BOX_PIXELS):
+                inverse[i, j] = inverse[i, j] + vh[m, i] / s[m] * u[j, m]
+    return (inverse, rank == COEFFICIENTS)
+
+
+def _fitted(
+    box: _Box, inverse: Array[f64, 2], has_error: bool, nx: int, ny: int,
+) -> tuple[bool, f64, f64, tuple[f64, f64, f64]]:
+    """Fits `box` with `inverse`, as `(ok, x, y, (var_x, var_y, cov_xy))`: whether the fit is
+    a maximum inside the `nx` x `ny` bounding box, its peak from the box's first pixel and its
+    variances, NaN without an error image."""
+    failed = (False, nan, nan, (nan, nan, nan))
+    c: Array[f64, 1] = Array.zeros(COEFFICIENTS)
+    for i in range(COEFFICIENTS):
+        c[i] = dot_pairs(inverse[i, :], box.values)
+    det = 4.0 * c[4] * c[5] - c[3] * c[3]
+    if det <= 0.0 or c[4] > 0.0:
+        return failed
+    x_rel = (c[2] * c[3] - 2.0 * c[5] * c[1]) / det
+    y_rel = (c[1] * c[3] - 2.0 * c[4] * c[2]) / det
+    xm = x_rel + float(box.peak_x - 1)
+    ym = y_rel + float(box.peak_y - 1)
+    if not (xm > 0.0 and xm < float(nx) - 1.0 and ym > 0.0 and ym < float(ny) - 1.0):
+        return failed
+    if not has_error:
+        return (True, xm, ym, (nan, nan, nan))
+    grad_x = [
+        0.0, -2.0 * c[5] / det, c[3] / det, (c[2] + 2.0 * c[3] * x_rel) / det,
+        -4.0 * c[5] * x_rel / det, (-2.0 * c[1] - 4.0 * c[4] * x_rel) / det,
+    ]
+    grad_y = [
+        0.0, c[3] / det, -2.0 * c[4] / det, (c[1] + 2.0 * c[3] * y_rel) / det,
+        (-2.0 * c[2] - 4.0 * c[5] * y_rel) / det, -4.0 * c[4] * y_rel / det,
+    ]
+    xx: Array[f64, 1] = Array.zeros(BOX_PIXELS)
+    yy: Array[f64, 1] = Array.zeros(BOX_PIXELS)
+    xy: Array[f64, 1] = Array.zeros(BOX_PIXELS)
+    for j in range(BOX_PIXELS):
+        ux = 0.0
+        uy = 0.0
+        for i in range(COEFFICIENTS):
+            ux += grad_x[i] * inverse[i, j]
+            uy += grad_y[i] * inverse[i, j]
+        xx[j] = ux * ux * box.variances[j]
+        yy[j] = uy * uy * box.variances[j]
+        xy[j] = ux * uy * box.variances[j]
+    return (True, xm, ym, (xx.sum(), yy.sum(), xy.sum()))

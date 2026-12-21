@@ -7,14 +7,15 @@ spends nearly all its time remaking the same frame. Here the rows are grouped by
 time, each group's frame is made once with `frame_at`, and the rows run in parallel through the
 one-position transform with their group's frame, so each row gets the bits it would get alone.
 
-No program can import this file until `Time` and `SkyCoord` hold arrays; its tests put it in
-their package.
+`coordinates_dated_rows` uses its grouping and steps for the public frames of many times; a
+program cannot import it, and its tests put it in their package.
 """
 
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from coordinates_dated import DatedFrame, frame_at
 from coordinates_dated_many import FROM_ICRS, TO_ICRS, HeldMany, held_at
+from coordinates_dated_more import from_icrs_any, to_icrs_any
 from coordinates_dated_paths import Held, cirs_of, from_icrs, to_icrs, turn_in, turn_out
 from coordinates_frames import ITRS_FRAME
 
@@ -94,10 +95,10 @@ def step(h: HeldMany, i: int, kind: int, frame: DatedFrame) -> Held[f64]:
     if kind == FROM_ICRS:
         if frame.code == ITRS_FRAME:
             return turn_in(from_icrs(held_at(h, i), cirs_of(frame)), frame)
-        return from_icrs(held_at(h, i), frame)
+        return from_icrs_any(held_at(h, i), frame)
     if frame.code == ITRS_FRAME:
         return to_icrs(turn_out(held_at(h, i), frame), cirs_of(frame))
-    return to_icrs(held_at(h, i), frame)
+    return to_icrs_any(held_at(h, i), frame)
 
 
 def checked_times(h: HeldMany, jd1: Array[f64, 1], jd2: Array[f64, 1]) -> Raises[None, ValueError]:

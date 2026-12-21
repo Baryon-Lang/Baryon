@@ -10,30 +10,69 @@ from astrobaryon import units as u
 from coordinates_angle import Latitude, Longitude
 from coordinates_angle_many import angles_wrap, latitudes_check
 from coordinates_angles import angle_to
+from astrobaryon.time import Time
+from coordinates_dated import DatedFrame
 from coordinates_dated_many import HeldMany, held_at
-from coordinates_dated_paths import Held
-from coordinates_sky_parts import held_parsecs, turned, unit_name
-from erfa import Mat3
+from coordinates_dated_rows import RowFrames, Rows, one_frame, row_frames
+from coordinates_dated_paths import OBSTIME, Held
+from coordinates_frame_paths import FrameStep
+from coordinates_sky_parts import held_length, held_parsecs, turned, unit_name
 from math import isnan, nan
 
 
-def turned_many(h: HeldMany, path: list[Mat3], has_motion: Array[bool, 1]) -> HeldMany:
-    """Every position of `h` turned through the rotations of `path` by `turned`, in parallel,
-    held in radians after; `has_motion` says, for each, whether it has a proper motion. A turn
-keeps the vector it was given, as the scalar one does."""
+def turned_many(
+    h: HeldMany, paths: list[list[FrameStep]], has_motion: Array[bool, 1],
+) -> HeldMany:
+    """Every position of `h` carried through the steps of a path by `turned`, in parallel,
+    held in radians after: the one path of `paths` for all, or each position's own;
+    `has_motion` says, for each, whether it has a proper motion. Each keeps the vector its
+    turn ends with, as one position does."""
     n = h.lon.shape[0]
     out_lon = Array.zeros(n)
     out_lat = Array.zeros(n)
     out_distance = Array.zeros(n)
+    out_x = Array.zeros(n)
+    out_y = Array.zeros(n)
+    out_z = Array.zeros(n)
+    each = len(paths) > 1
     for i in prange(n):
-        moved = turned(held_at(h, i), path, has_motion[i])
+        moved = turned(held_at(h, i), paths[i if each else 0], has_motion[i])
         out_lon[i] = moved.lon
         out_lat[i] = moved.lat
         out_distance[i] = moved.distance
-    return Held(
-        out_lon, out_lat, 2, out_distance, h.in_au, h.is_vector, h.x.copy(), h.y.copy(),
-        h.z.copy(),
-    )
+        out_x[i] = moved.x
+        out_y[i] = moved.y
+        out_z[i] = moved.z
+    is_vector = False
+    if n > 0:
+        first = turned(held_at(h, 0), paths[0], has_motion[0])
+        is_vector = first.is_vector
+    return Held(out_lon, out_lat, 2, out_distance, h.in_au, is_vector, out_x, out_y, out_z)
+
+
+def fk4_times(
+    own: Time[Array[f64, 1]] | None, given: int, obstime: Time[f64] | None,
+    equinox: tuple[f64, f64], n: int,
+) -> Time[Array[f64, 1]]:
+    """The times of observation `n` positions take into FK4 or FK4NoETerms: the frame's
+    `obstime` for each, else their `own` when they carry them, else the frame's `equinox`,
+    as AstroPy's `SkyCoord` fills in the attribute."""
+    if obstime is None and own is not None and given & OBSTIME != 0:
+        return own.copy()
+    first = Array.zeros(n) + equinox[0]
+    second = Array.zeros(n) + equinox[1]
+    scale = "tt"
+    if obstime is not None:
+        first = Array.zeros(n) + obstime.jd1
+        second = Array.zeros(n) + obstime.jd2
+        scale = obstime.scale
+    times: Time[Array[f64, 1]] | None = None
+    try:
+        times = Time(first, second, format="jd", scale=scale)
+    except ValueError as error:
+        assert False, error.message
+    assert times is not None
+    return times
 
 
 def degrees_many(values: Array[f64, 1], unit_code: int) -> Array[f64, 1]:
@@ -151,13 +190,25 @@ def many_parsecs(h: HeldMany) -> Array[f64, 1]:
     return out
 
 
+def many_lengths(h: HeldMany, index: int) -> Array[f64, 1]:
+    """Component `index` of each held vector in parsecs, as `held_length` gives one's."""
+    n = h.distance.shape[0]
+    out = Array.zeros(n)
+    for i in range(n):
+        out[i] = held_length(held_at(h, i), index).value
+    return out
+
+
 def many_angles(
     first: Quantity[Array[f64, 1], u.deg] | None,
     second: Quantity[Array[f64, 1], u.deg] | None,
     third: Quantity[Array[f64, 1], u.deg] | None,
+    fourth: Quantity[Array[f64, 1], u.deg] | None = None,
 ) -> Quantity[Array[f64, 1], u.deg] | None:
-    """The last of three angle arrays given by keyword, `ra`, `l` and `lon` or `dec`, `b` and
-    `lat`, or `None` when none is given."""
+    """The last of four angle arrays given by keyword, `ra`, `l`, `lon` and `sgl` or `dec`,
+    `b`, `lat` and `sgb`, or `None` when none is given."""
+    if fourth is not None:
+        return fourth.copy()
     if third is not None:
         return third.copy()
     if second is not None:
@@ -169,8 +220,11 @@ def many_rates(
     first: Quantity[Array[f64, 1], u.mas / u.yr] | None,
     second: Quantity[Array[f64, 1], u.mas / u.yr] | None,
     third: Quantity[Array[f64, 1], u.mas / u.yr] | None,
+    fourth: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
 ) -> Quantity[Array[f64, 1], u.mas / u.yr] | None:
-    """The last of three proper motion arrays given by keyword, or `None` when none is."""
+    """The last of four proper motion arrays given by keyword, or `None` when none is."""
+    if fourth is not None:
+        return fourth.copy()
     if third is not None:
         return third.copy()
     if second is not None:
@@ -192,6 +246,50 @@ def many_velocities(
             + f"(({count},) vs ({n},))"
         )
     return radial_velocity.value.copy()
+
+
+def times_copy(obstime: Time[Array[f64, 1]] | None) -> Time[Array[f64, 1]] | None:
+    """A copy of `obstime`, or `None`."""
+    if obstime is None:
+        return None
+    return obstime.copy()
+
+
+def rows_copy(rows: Rows[Array[f64, 1]] | None) -> Rows[Array[f64, 1]] | None:
+    """A copy of `rows`, or `None`."""
+    if rows is None:
+        return None
+    return Rows(rows.utc1.copy(), rows.utc2.copy(), rows.dut1.copy(), rows.xp.copy(),
+                rows.yp.copy())
+
+
+def row_frames_for(
+    frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]], n: int,
+) -> Raises[RowFrames, ValueError]:
+    """`frame` remade at each of `obstime`'s times for `n` positions, one time each. Raises
+    `ValueError` when there are not `n` times, where AstroPy cannot broadcast the two, and the
+    error of a time ERFA refuses."""
+    count = rows.utc1.shape[0]
+    if count != n:
+        raise ValueError(f"{n} positions cannot be paired with a frame of {count} times")
+    return row_frames(frame, obstime, rows)
+
+
+def frames_of(
+    here: DatedFrame, obstime: Time[Array[f64, 1]] | None, rows: Rows[Array[f64, 1]] | None,
+    n: int,
+) -> RowFrames:
+    """The frame each of `n` positions in `here` is in: `here` itself, or remade at each
+    position's time when the positions hold `rows`. The times were read once already, so a
+    time ERFA refuses panics with its message."""
+    if obstime is None or rows is None:
+        return one_frame(here, n)
+    frames = one_frame(here, n)
+    try:
+        frames = row_frames(here, obstime, rows)
+    except ValueError as error:
+        assert False, error.message
+    return frames
 
 
 def many_made(

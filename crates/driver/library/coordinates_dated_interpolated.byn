@@ -128,7 +128,7 @@ def _support_values(
     ]
 
 
-def _gcrs_instant(time: Time) -> Instant:
+def _gcrs_instant(time: Time[f64]) -> Instant:
     """The UTC `time` in TT and TDB, with UT1 = UTC and no polar motion, as `gcrs_frame`
     gathers them without an Earth orientation table."""
     tt = time.tt

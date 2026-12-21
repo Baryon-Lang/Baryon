@@ -340,11 +340,20 @@ fn constant(ty: Type<'_>, value: ConstantValue) -> Argument<'_> {
 
 /// `cards = fits.getheader("in.fits", 1)`, then `image = fits.getdata("in.fits", 1)` of an
 /// `Array[u16, 2]`; either call's failure goes to the last block. The image read passes the
-/// runtime's number for `u16`, 6, and the rank.
+/// address of the decoded bytes' array, the runtime's number for `u16`, 6, and the rank.
 #[test]
 fn fits_reads_pass_the_hdu_and_the_element_number() {
     let database = Database::default();
     let (mut body, [cards, image, error]) = fits_body(&database);
+    let byte = primitive(&database, Primitive::Integer(Integer::U8));
+    let bytes = Type::new(
+        &database,
+        TypeKind::Array {
+            element: byte,
+            rank: 1,
+        },
+    );
+    let decoded = body.push_local(bytes, LocalKind::Temporary, span());
     let str = Type::new(&database, TypeKind::Str);
     let i64 = primitive(&database, Primitive::Integer(Integer::I64));
     let arguments = || {
@@ -356,7 +365,9 @@ fn fits_reads_pass_the_hdu_and_the_element_number() {
     let header = ArrayFile::FitsHeader;
     body.push_block(fits_call(header, arguments(), cards, error, (1, 3)));
     let data = ArrayFile::FitsData;
-    body.push_block(fits_call(data, arguments(), image, error, (2, 3)));
+    let mut given = arguments();
+    given.push(Argument::Borrow(decoded.into()));
+    body.push_block(fits_call(data, given, image, error, (2, 3)));
     body.push_block(end(TerminatorKind::Return));
     body.push_block(end(TerminatorKind::Return));
     assert_eq!(
@@ -367,6 +378,7 @@ start:
   %_1 = alloca { ptr, i64, i64 }
   %_2 = alloca { ptr, [2 x i64], [2 x i64] }
   %_3 = alloca { i8, [1 x i64] }
+  %_4 = alloca { ptr, [1 x i64], [1 x i64] }
   br label %bb0
 bb0:
   %t0 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775801 }, 0
@@ -378,8 +390,8 @@ bb1:
   %t4 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775801 }, 0
   %t5 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775801 }, 1
   %t6 = and i64 %t5, 9223372036854775807
-  %t7 = call zeroext i1 @baryon_rt_fits_read(ptr %t4, i64 %t6, i64 1, i32 6, i64 2, ptr %_2, \
-ptr %_3)
+  %t7 = call zeroext i1 @baryon_rt_fits_read(ptr %t4, i64 %t6, i64 1, ptr %_4, i32 6, i64 2, \
+ptr %_2, ptr %_3)
   br i1 %t7, label %bb3, label %bb2
 bb2:
   ret void
@@ -390,7 +402,7 @@ bb3:
 @baryon.str.0 = private unnamed_addr constant [7 x i8] c\"in.fits\"
 
 declare zeroext i1 @baryon_rt_fits_cards(ptr, i64, i64, ptr, ptr) nounwind
-declare zeroext i1 @baryon_rt_fits_read(ptr, i64, i64, i32, i64, ptr, ptr) nounwind
+declare zeroext i1 @baryon_rt_fits_read(ptr, i64, i64, ptr, i32, i64, ptr, ptr) nounwind
 "
     );
 }
@@ -407,6 +419,7 @@ fn a_fits_write_passes_the_cards_and_the_flags() {
         constant(str, ConstantValue::Str("out.fits".to_owned())),
         Argument::Borrow(image.into()),
         constant(bool, ConstantValue::Bool(true)),
+        constant(bool, ConstantValue::Bool(false)),
         Argument::Borrow(cards.into()),
     ];
     let write = ArrayFile::FitsWrite;
@@ -429,7 +442,7 @@ bb0:
   %t4 = getelementptr inbounds { ptr, i64, i64 }, ptr %_1, i32 0, i32 1
   %t5 = load i64, ptr %t4
   %t6 = call zeroext i1 @baryon_rt_fits_write(ptr %t0, i64 %t2, ptr %_2, i64 2, i32 6, \
-ptr %t3, i64 %t5, i1 zeroext true, i1 zeroext true, ptr %_3)
+ptr %t3, i64 %t5, i1 zeroext true, i1 zeroext true, i1 zeroext false, ptr %_3)
   br i1 %t6, label %bb1, label %bb1
 bb1:
   ret void
@@ -438,7 +451,7 @@ bb1:
 @baryon.str.0 = private unnamed_addr constant [8 x i8] c\"out.fits\"
 
 declare zeroext i1 @baryon_rt_fits_write(ptr, i64, ptr, i64, i32, ptr, i64, i1 zeroext, \
-i1 zeroext, ptr) nounwind
+i1 zeroext, i1 zeroext, ptr) nounwind
 "
     );
 }

@@ -1,0 +1,308 @@
+"""The path from one fixed frame of `SkyCoord` to another (roadmaps 4.2.4.2 and 4.2.4.9): the
+frames AstroPy 8's transform graph passes through, the attributes it gives each frame on the
+way, and the steps between them, rotations and the E-terms of aberration that FK4 adds and
+takes out, so a transform gives AstroPy's bits.
+
+The fixed frames form a tree in AstroPy's graph: FK5, the two barycentric ecliptics hang from
+ICRS, Galactic and FK4NoETerms from FK5, FK4 from FK4NoETerms and Supergalactic from Galactic.
+A path climbs from the source to the frame both share and comes down to the target, except
+that Galactic and FK4NoETerms meet directly, as AstroPy has an edge between them.
+
+    ends = PathEnds(ICRS_FRAME, J2000_TT1, J2000_TT2, FK4_FRAME, B1950_TT1, B1950_TT2)
+    steps = frame_path(ends, False, (nan, nan))
+    # ICRS to FK5, FK5 to FK4NoETerms, then the E-terms put back: three steps, as AstroPy
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_frames import (
+    fk5_to_galactic, fk5_to_icrs, galactic_to_fk5, icrs_to_fk5, icrs_to_mean_ecliptic, matmul,
+    mean_ecliptic_to_icrs, precession_matrix, rotate, wrap_longitude,
+)
+from coordinates_frames import (
+    ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GALACTIC_FRAME, ICRS_FRAME,
+    SUPERGALACTIC_FRAME, TRUE_ECLIPTIC_FRAME, default_equinox, frame_has_equinox, is_fk4,
+)
+from coordinates_frames_more import (
+    e_terms, fk4_no_e_to_fk5, fk4_no_e_to_galactic, fk4_precession, fk5_to_fk4_no_e,
+    galactic_to_supergalactic, icrs_to_true_ecliptic, with_e_terms, without_e_terms,
+)
+from erfa import Mat3, Vec3, c2s, p2s, rxp, s2c, s2p, tr
+from math import isnan
+
+ROTATE: Final = 0  # a step that turns the position by a rotation matrix
+REMOVE_E_TERMS: Final = 1  # a step that takes FK4's E-terms out, to FK4NoETerms
+ADD_E_TERMS: Final = 2  # a step that puts FK4's E-terms back, from FK4NoETerms
+
+
+class FrameStep(Struct, Copy):
+    """One step of a path between frames: a rotation, or the E-terms of aberration taken out
+    or put back, as AstroPy's transform for that edge of its graph computes it."""
+
+    kind: int  # `ROTATE`, `REMOVE_E_TERMS` or `ADD_E_TERMS`
+    matrix: Mat3  # the rotation, for `ROTATE`
+    terms: Vec3  # the E-terms, for the other two
+
+
+class PathEnds(Struct, Copy):
+    """The two ends of a path: each frame's code and equinox, a two-part TT Julian date."""
+
+    source: int  # the frame the coordinate is in
+    source1: f64  # its equinox, or the one the coordinate carries
+    source2: f64
+    target: int  # the frame it goes to
+    target1: f64  # the target's equinox
+    target2: f64
+
+
+class Node(Struct, Copy):
+    """A frame on a path with the attributes AstroPy gives it there: its equinox and its
+    `obstime`, both two-part Julian dates; the `obstime` matters only to FK4NoETerms."""
+
+    code: int  # the frame
+    equinox1: f64
+    equinox2: f64
+    obstime1: f64
+    obstime2: f64
+
+
+def _rotation(matrix: Mat3) -> FrameStep:
+    """A step that turns by `matrix`."""
+    return FrameStep(ROTATE, matrix, Vec3.zeros())
+
+
+def _e_terms_step(kind: int, equinox1: f64, equinox2: f64) -> FrameStep:
+    """A step that takes out or puts back, as `kind` says, the E-terms of the equinox."""
+    return FrameStep(kind, Mat3.zeros(), e_terms(equinox1, equinox2))
+
+
+def _parent(code: int) -> int:
+    """The frame above the one numbered `code` in AstroPy's graph, or -1 above ICRS."""
+    if code == GALACTIC_FRAME or code == FK4_NO_E_FRAME:
+        return FK5_FRAME
+    if code == FK4_FRAME:
+        return FK4_NO_E_FRAME
+    if code == SUPERGALACTIC_FRAME:
+        return GALACTIC_FRAME
+    if code == ICRS_FRAME:
+        return -1
+    return ICRS_FRAME
+
+
+def _climb(code: int) -> list[int]:
+    """The frames from the one numbered `code` up to ICRS, both ends included."""
+    out = [code]
+    above = _parent(code)
+    while above >= 0:
+        out.append(above)
+        above = _parent(above)
+    return out
+
+
+def path_codes(source: int, target: int) -> list[int]:
+    """The frames AstroPy's shortest path from `source` to `target` passes through, both ends
+    included, for two different fixed frames."""
+    up = _climb(source)
+    down = _climb(target)
+    meet = 0
+    while not (up[meet] in down):
+        meet += 1
+    out: list[int] = []
+    for k in range(meet + 1):
+        out.append(up[k])
+    where = 0
+    while down[where] != up[meet]:
+        where += 1
+    for k in range(where - 1, -1, -1):
+        out.append(down[k])
+    short: list[int] = []
+    for k in range(len(out)):
+        skip = 0 < k and k < len(out) - 1 and out[k] == FK5_FRAME
+        ends = [out[k - 1], out[k + 1]] if skip else [0, 0]
+        if skip and GALACTIC_FRAME in ends and FK4_NO_E_FRAME in ends:
+            continue
+        short.append(out[k])
+    return short
+
+
+def path_nodes(
+    ends: PathEnds, given: bool, obstime: tuple[f64, f64], source_obstime: tuple[f64, f64],
+    through: tuple[f64, f64] | None = None,
+) -> list[Node]:
+    """The frames of the path between `ends` with AstroPy's attributes on each. A frame in the
+    middle takes `through`, the equinox of a frame the path leads on to, when given, else the
+    target's equinox when the target has one, else the coordinate's when its frame has one or
+    it was `given`, else its own default; and the `obstime` given, NaN for none, else the
+    target's or the source's equinox when either is FK4, else its own equinox, as AstroPy
+    fills in a frame between two others from the target, then from the source. The source
+    keeps its own attributes, `source_obstime` among them."""
+    codes = path_codes(ends.source, ends.target)
+    out: list[Node] = []
+    for code in codes:
+        here = default_equinox(code)
+        if through is not None:
+            here = through
+        elif frame_has_equinox(ends.target):
+            here = (ends.target1, ends.target2)
+        elif given or frame_has_equinox(ends.source):
+            here = (ends.source1, ends.source2)
+        seen = obstime
+        if isnan(seen[0]):
+            seen = here
+            if is_fk4(ends.target):
+                seen = (ends.target1, ends.target2)
+            elif is_fk4(ends.source):
+                seen = (ends.source1, ends.source2)
+        out.append(Node(code, here[0], here[1], seen[0], seen[1]))
+    out[0] = Node(ends.source, ends.source1, ends.source2, source_obstime[0], source_obstime[1])
+    last = len(out) - 1
+    out[last].equinox1 = ends.target1
+    out[last].equinox2 = ends.target2
+    return out
+
+
+def _same(a: Node, b: Node) -> bool:
+    """Whether two frames on a path share their equinox, as AstroPy compares `Time`s."""
+    return a.equinox1 == b.equinox1 and a.equinox2 == b.equinox2
+
+
+def edge_steps(a: Node, b: Node) -> list[FrameStep]:
+    """The steps of AstroPy's transform from the frame `a` to the frame `b`, next to each
+    other on a path, each with its attributes."""
+    if a.code == ICRS_FRAME:
+        if b.code == FK5_FRAME:
+            return [_rotation(icrs_to_fk5(b.equinox1, b.equinox2))]
+        if b.code == ECLIPTIC_FRAME:
+            return [_rotation(icrs_to_mean_ecliptic(b.equinox1, b.equinox2))]
+        return [_rotation(icrs_to_true_ecliptic(b.equinox1, b.equinox2))]
+    if b.code == ICRS_FRAME:
+        if a.code == FK5_FRAME:
+            return [_rotation(fk5_to_icrs(a.equinox1, a.equinox2))]
+        if a.code == ECLIPTIC_FRAME:
+            return [_rotation(mean_ecliptic_to_icrs(a.equinox1, a.equinox2))]
+        return [_rotation(tr(icrs_to_true_ecliptic(a.equinox1, a.equinox2)))]
+    if a.code == FK5_FRAME and b.code == GALACTIC_FRAME:
+        return [_rotation(fk5_to_galactic(a.equinox1, a.equinox2))]
+    if a.code == GALACTIC_FRAME and b.code == FK5_FRAME:
+        return [_rotation(galactic_to_fk5(b.equinox1, b.equinox2))]
+    if a.code == FK5_FRAME:
+        return [_rotation(fk5_to_fk4_no_e(
+            a.equinox1, a.equinox2, b.equinox1, b.equinox2, b.obstime1, b.obstime2,
+        ))]
+    if a.code == FK4_NO_E_FRAME and b.code == FK5_FRAME:
+        return [_rotation(fk4_no_e_to_fk5(
+            a.equinox1, a.equinox2, a.obstime1, a.obstime2, b.equinox1, b.equinox2,
+        ))]
+    if a.code == FK4_NO_E_FRAME and b.code == GALACTIC_FRAME:
+        return [_rotation(fk4_no_e_to_galactic(a.equinox1, a.equinox2))]
+    if a.code == GALACTIC_FRAME and b.code == FK4_NO_E_FRAME:
+        return [_rotation(tr(fk4_no_e_to_galactic(b.equinox1, b.equinox2)))]
+    if a.code == GALACTIC_FRAME:
+        return [_rotation(galactic_to_supergalactic())]
+    if a.code == SUPERGALACTIC_FRAME:
+        return [_rotation(tr(galactic_to_supergalactic()))]
+    if a.code == FK4_FRAME:
+        out = [_e_terms_step(REMOVE_E_TERMS, a.equinox1, a.equinox2)]
+        if not _same(a, b):
+            out.append(_rotation(fk4_precession(a.equinox1, a.equinox2, b.equinox1, b.equinox2)))
+        return out
+    out: list[FrameStep] = []
+    if not _same(a, b):
+        out.append(_rotation(fk4_precession(a.equinox1, a.equinox2, b.equinox1, b.equinox2)))
+    out.append(_e_terms_step(ADD_E_TERMS, b.equinox1, b.equinox2))
+    return out
+
+
+def _self_steps(ends: PathEnds) -> list[FrameStep]:
+    """The steps from a frame to itself, at another equinox or the same: FK5 and FK4NoETerms
+    precess in one step, the two ecliptics take the product of their steps through ICRS, none
+    at one equinox, and FK4 goes through FK4NoETerms and back, as AstroPy's `fk4_to_fk4`."""
+    code = ends.source
+    one = ends.source1 == ends.target1 and ends.source2 == ends.target2
+    if code == FK5_FRAME:
+        return [_rotation(precession_matrix(ends.source1, ends.source2, ends.target1,
+                                            ends.target2))]
+    if code == FK4_NO_E_FRAME:
+        return [_rotation(fk4_precession(ends.source1, ends.source2, ends.target1,
+                                         ends.target2))]
+    if code == FK4_FRAME:
+        return [
+            _e_terms_step(REMOVE_E_TERMS, ends.source1, ends.source2),
+            _rotation(fk4_precession(ends.source1, ends.source2, ends.target1, ends.target2)),
+            _e_terms_step(ADD_E_TERMS, ends.target1, ends.target2),
+        ]
+    if one:
+        return []
+    if code == ECLIPTIC_FRAME:
+        there = icrs_to_mean_ecliptic(ends.target1, ends.target2)
+        return [_rotation(matmul(there, mean_ecliptic_to_icrs(ends.source1, ends.source2)))]
+    there = icrs_to_true_ecliptic(ends.target1, ends.target2)
+    return [_rotation(matmul(there, tr(icrs_to_true_ecliptic(ends.source1, ends.source2))))]
+
+
+def frame_path(
+    ends: PathEnds, given: bool, obstime: tuple[f64, f64], source_obstime: tuple[f64, f64],
+    through: tuple[f64, f64] | None = None,
+) -> list[FrameStep]:
+    """The steps, in order, from the frame `ends.source` to `ends.target`, each a step AstroPy
+    takes, with the attributes `path_nodes` gives the frames between: `given` says whether the
+    coordinate's equinox was set, `obstime` is the `obstime` given, NaN for none, and
+    `source_obstime` the source's own; `through` is the equinox of a frame beyond the target,
+    such as a geocentric ecliptic past ICRS, which the frames between take. An empty path is
+    no change: ICRS, Galactic or Supergalactic to itself, or an ecliptic to itself at one
+    equinox. FK5 and FK4NoETerms to themselves at one equinox still take their step, as
+    AstroPy does, which can move the last bits."""
+    if ends.source == ends.target:
+        if not frame_has_equinox(ends.source):
+            return []
+        return _self_steps(ends)
+    nodes = path_nodes(ends, given, obstime, source_obstime, through)
+    out: list[FrameStep] = []
+    for k in range(len(nodes) - 1):
+        for step in edge_steps(nodes[k], nodes[k + 1]):
+            out.append(step)
+    return out
+
+
+def _applied(step: FrameStep, p: Vec3) -> Vec3:
+    """The point `p` after `step`: turned, or with the E-terms taken out or put back."""
+    if step.kind == ROTATE:
+        return rxp(step.matrix, p)
+    if step.kind == REMOVE_E_TERMS:
+        return without_e_terms(p, step.terms)
+    return with_e_terms(p, step.terms)
+
+
+def stepped(step: FrameStep, lon: f64, lat: f64) -> tuple[f64, f64]:
+    """The direction at `lon`, `lat` (radians) after `step`, as AstroPy carries a coordinate
+    without a distance through it: on the unit vector, back to angles after, the longitude in
+    0 to 2π."""
+    if step.kind == ROTATE:
+        return rotate(step.matrix, lon, lat)
+    theta, phi = c2s(_applied(step, s2c(lon, lat)))
+    return (wrap_longitude(theta), phi)
+
+
+def carried(path: list[FrameStep], p: Vec3) -> Vec3:
+    """The point `p` carried through each step of `path`, as AstroPy carries the position
+    vector of a coordinate that has a distance and no proper motion."""
+    vector = p
+    for step in path:
+        vector = _applied(step, vector)
+    return vector
+
+
+def stepped_with_distance(
+    path: list[FrameStep], lon: f64, lat: f64, distance: f64,
+) -> tuple[f64, f64, f64]:
+    """A point at `lon`, `lat` (radians) and `distance` carried through each step of `path`, as
+    AstroPy carries a coordinate that has a distance and a proper motion: `(lon, lat,
+    distance)`, the longitude in 0 to 2π, back to angles with `p2s` after every step."""
+    theta = lon
+    phi = lat
+    length = distance
+    for step in path:
+        theta, phi, length = p2s(_applied(step, s2p(theta, phi, length)))
+        theta = wrap_longitude(theta)
+    return (theta, phi, length)

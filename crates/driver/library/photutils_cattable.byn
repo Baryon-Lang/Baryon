@@ -1,0 +1,56 @@
+"""Photutils-Baryon's `SourceCatalog` table (roadmap 4.7.10): the row type of `to_table()`, one
+per source, with Photutils' default columns. Internal to `photutils.segmentation`, which
+re-exports `CatalogRow`.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+class CatalogRow(Struct):
+    """One row of a source catalog's table, Photutils' default columns of `to_table()` but
+    `sky_centroid`, which needs a WCS: plain numbers in pixels and degrees, NaN where Photutils
+    has None."""
+
+    label: int  # the source's label
+    x_centroid: f64  # the centroid's x, pixels
+    y_centroid: f64  # the centroid's y, pixels
+    bbox_xmin: int  # the bounding box's first column
+    bbox_xmax: int  # its last column
+    bbox_ymin: int  # its first row
+    bbox_ymax: int  # its last row
+    area: f64  # the unmasked pixels, square pixels
+    semimajor_axis: f64  # the ellipse's semimajor axis, pixels
+    semiminor_axis: f64  # its semiminor axis, pixels
+    orientation: f64  # its major axis from the x axis, counterclockwise, degrees
+    eccentricity: f64  # its eccentricity
+    min_value: f64  # the smallest value
+    max_value: f64  # the largest value
+    segment_flux: f64  # the summed values
+    segment_flux_err: f64  # their 1-sigma error; NaN without an error image
+    kron_flux: f64  # the flux in the Kron aperture
+    kron_flux_err: f64  # its 1-sigma error; NaN without an error image
+    flags: int  # the flag bits
+
+
+def table_rows(
+    labels: Array[int, 1], centres: Array[f64, 2], boxes: Array[int, 2],
+    values: list[Array[f64, 1]], flags: Array[int, 1],
+) -> list[CatalogRow]:
+    """The table's rows from the catalog's `labels`, `centres`, bounding `boxes` (rows of
+    `(iymin, iymax, ixmin, ixmax)`, last ones excluded), `flags` and `values`: `area`,
+    `semimajor_axis`, `semiminor_axis`, `orientation`, `eccentricity`, `min_value`,
+    `max_value`, `segment_flux`, `segment_flux_err`, `kron_flux` and `kron_flux_err` in that
+    order."""
+    rows: list[CatalogRow] = []
+    for k in range(labels.shape[0]):
+        rows.append(CatalogRow(
+            label=labels[k], x_centroid=centres[k, 0], y_centroid=centres[k, 1],
+            bbox_xmin=boxes[k, 2], bbox_xmax=boxes[k, 3] - 1, bbox_ymin=boxes[k, 0],
+            bbox_ymax=boxes[k, 1] - 1, area=values[0][k], semimajor_axis=values[1][k],
+            semiminor_axis=values[2][k], orientation=values[3][k], eccentricity=values[4][k],
+            min_value=values[5][k], max_value=values[6][k], segment_flux=values[7][k],
+            segment_flux_err=values[8][k], kron_flux=values[9][k], kron_flux_err=values[10][k],
+            flags=flags[k],
+        ))
+    return rows

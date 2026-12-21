@@ -75,3 +75,23 @@ a compiled language must settle when compiling:
   larger than memory are not in this record; 4.2.5 builds them on the same module.
 - Reading converts big-endian pixels once, in one pass, into a new array: an image costs its
   size in memory and one pass over its bytes.
+
+## Amendment, 2026-12-20: index access, comments and card values
+
+The chief designer chose "Extend record 0044 to all three" on card 206. Point 3's rule, that a
+header value takes its type from where it is used, extends to three more forms AstroPy 8.0.3
+has, so AstroPy code that uses them ports unchanged:
+
+1. **Index access.** `header[0]` and `header[-1]` give the value of the card at that position,
+   typed by where it is used, as a keyword read is: `naxis: int = header[2]`.
+2. **Comments.** `header.comments["EXPTIME"]` reads a card's comment as a `str`, and
+   `header.comments["EXPTIME"] = "seconds"` sets one, passed on the same way as
+   `header[key] = value`.
+3. **Card values.** `fits.Card("EXPTIME", 30.0, "seconds")`, `card.value` and `header.cards`
+   as in AstroPy. `card.value` is typed by where it is used, as a header value is, and `Card`
+   has one constructor for each value type: text, whole number, decimal number and true or
+   false.
+
+Each form is a special case in the checker, as keyword reads and writes are, so more of the
+header's interface lives in the compiler rather than in library code, and the limit that the
+header be a variable, not a field, applies to these forms too.

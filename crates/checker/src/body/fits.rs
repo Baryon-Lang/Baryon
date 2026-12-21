@@ -1,6 +1,7 @@
-//! The `fits` module's calls (decision 0044): `fits.getdata(filename, ext)`,
-//! `fits.getheader(filename, ext)` and `fits.writeto(filename, data, header, overwrite)`, with
-//! `AstroPy`'s names and argument order.
+//! The `fits` module's calls (decision 0044): `fits.getdata(filename, ext, *, checksum)`,
+//! `fits.getheader(filename, ext)` and `fits.writeto(filename, data, header, overwrite, *,
+//! checksum)`, with `AstroPy`'s names and argument order. `checksum` is a `bool` given by
+//! keyword, as `AstroPy` takes it, for an image only (roadmap 4.2.5.5).
 //!
 //! Each can fail with `OSError`. `getdata` gives an `Array[T, rank]` whose element type and
 //! rank come from the context, as `Array.load`'s do, else `Array[f64, 2]`; the runtime checks
@@ -15,7 +16,7 @@ use syntax::{NodeId, SyntaxKind};
 use types::{Call, Callee, Float, Integer, Key, Primitive, Type, TypeKind};
 
 /// `AstroPy`'s keywords of `getdata`, `getheader` and `writeto` that do not apply yet: a
-/// `(data, header)` pair, scaling options, memory maps and checksums.
+/// `(data, header)` pair, scaling options, memory maps, and the checksums of `getheader`.
 const NOT_TAKEN: [&str; 10] = [
     "header",
     "lower",
@@ -59,14 +60,15 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// `fits.getdata(filename, ext=0)`.
+    /// `fits.getdata(filename, ext=0, *, checksum=False)`. The recorded arguments are the
+    /// path, the HDU number and `checksum`, each `None` when left out.
     fn fits_getdata(
         &mut self,
         node: NodeId,
         arguments: &Arguments,
         expected: Option<Type<'db>>,
     ) -> Type<'db> {
-        let names = ["filename", "ext"];
+        let names = ["filename", "ext", "checksum"];
         let Some(given) = self.fits_arguments(node, arguments, &names, 1, "fits.getdata") else {
             return self.lowerer.unknown();
         };
@@ -74,7 +76,10 @@ impl<'db> Body<'db> {
         if let Some(frame) =
             expected.filter(|ty| matches!(ty.kind(self.db), TypeKind::DataFrame { .. }))
         {
-            return self.fits_table(node, &given, frame);
+            if let Some(checksum) = given[2] {
+                return self.fits_table_checksum(checksum, "fits.getdata");
+            }
+            return self.fits_table(node, &given[..2], frame);
         }
         let array = match expected.map(|ty| (ty, ty.kind(self.db))) {
             Some((ty, TypeKind::Array { element, .. })) if self.is_fits_element(*element) => ty,
@@ -118,22 +123,24 @@ impl<'db> Body<'db> {
         self.raises_library_error(node, header, "OSError")
     }
 
-    /// `fits.writeto(filename, data, header=None, overwrite=False)`. The recorded arguments are
-    /// the path, the array, `overwrite` and the header, in that order, each `None` when left
-    /// out; a `header=None` written out is left out. A frame as `data` writes a binary table
-    /// instead, which the `fits_table` module checks (roadmap 4.2.5.2).
+    /// `fits.writeto(filename, data, header=None, overwrite=False, *, checksum=False)`. The
+    /// recorded arguments are the path, the array, `overwrite`, the header and `checksum`, in
+    /// that order, each `None` when left out; a `header=None` written out is left out. A frame
+    /// as `data` writes a binary table instead, which the `fits_table` module checks (roadmap
+    /// 4.2.5.2).
     fn fits_writeto(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
-        let names = ["filename", "data", "header", "overwrite"];
+        let names = ["filename", "data", "header", "overwrite", "checksum"];
         let Some(given) = self.fits_arguments(node, arguments, &names, 2, "fits.writeto") else {
             return self.lowerer.unknown();
         };
-        let [path, data, header, overwrite] = given[..] else {
+        let [path, data, header, overwrite, checksum] = given[..] else {
             return self.lowerer.unknown();
         };
         let header = header.filter(|&header| self.tree.kind(header) != SyntaxKind::None);
         let mut found = None;
-        for position in self.source_order(&[path, data, header, overwrite]) {
-            match (position, [path, data, header, overwrite][position]) {
+        let written = [path, data, header, overwrite, checksum];
+        for position in self.source_order(&written) {
+            match (position, written[position]) {
                 (0, Some(path)) => {
                     let str = Type::new(self.db, TypeKind::Str);
                     let found = self.expression(path, Some(str));
@@ -146,17 +153,17 @@ impl<'db> Body<'db> {
                         self.expect(header, expected, found, "a header is");
                     }
                 }
-                (3, Some(overwrite)) => {
-                    let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
-                    let found = self.expression(overwrite, Some(bool));
-                    self.expect(overwrite, bool, found, "`overwrite` is");
-                }
+                (3, Some(overwrite)) => self.fits_flag(overwrite, "`overwrite` is"),
+                (4, Some(checksum)) => self.fits_flag(checksum, "`checksum` is"),
                 _ => {}
             }
         }
         if let Some((data, found)) = found {
             match found.kind(self.db) {
                 TypeKind::Array { element, .. } if self.is_fits_element(*element) => {}
+                TypeKind::DataFrame { .. } if checksum.is_some() => {
+                    return self.fits_table_checksum(checksum.unwrap_or(data), "fits.writeto");
+                }
                 TypeKind::DataFrame { .. } => {
                     return self.fits_write_table(
                         node,
@@ -180,15 +187,37 @@ impl<'db> Body<'db> {
                 }
             }
         }
-        self.record_fits(node, "fits.writeto", vec![path, data, overwrite, header]);
+        self.record_fits(
+            node,
+            "fits.writeto",
+            vec![path, data, overwrite, header, checksum],
+        );
         let nothing = Type::new(self.db, TypeKind::None);
         self.raises_library_error(node, nothing, "OSError")
     }
 
-    /// Types the path and the HDU number of `getdata` or `getheader`, in the order they are
-    /// written.
+    /// Types `flag`, an argument that must be a `bool`, `what` naming it for an error.
+    fn fits_flag(&mut self, flag: NodeId, what: &str) {
+        let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
+        let found = self.expression(flag, Some(bool));
+        self.expect(flag, bool, found, what);
+    }
+
+    /// The error for `checksum`, the argument `checksum` of `callee`, given for a binary table,
+    /// whose checksums are not built yet.
+    fn fits_table_checksum(&mut self, checksum: NodeId, callee: &str) -> Type<'db> {
+        let message = format!("`{callee}` does not take `checksum` for a table yet");
+        self.lowerer.error(
+            checksum,
+            &message,
+            "not built yet",
+            Some("`checksum` applies to images; a table's checksums come later"),
+        )
+    }
+
+    /// Types the path, the HDU number and `checksum` of `getdata` or `getheader`, in the order
+    /// they are written.
     fn fits_path_and_ext(&mut self, given: &[Option<NodeId>]) {
-        let given = &given[..given.len().min(2)];
         for position in self.source_order(given) {
             match (position, given[position]) {
                 (0, Some(path)) => {
@@ -202,6 +231,7 @@ impl<'db> Body<'db> {
                     let found = self.expression(ext, Some(int));
                     self.expect(ext, int, found, "an HDU number is");
                 }
+                (2, Some(checksum)) => self.fits_flag(checksum, "`checksum` is"),
                 _ => {}
             }
         }
@@ -220,7 +250,9 @@ impl<'db> Body<'db> {
         callee: &str,
     ) -> Option<Vec<Option<NodeId>>> {
         let mut slots: Vec<Option<NodeId>> = vec![None; names.len()];
-        let mut wrong = arguments.positional.len() > names.len();
+        // `checksum`, last where it is taken, is given by keyword only, as `AstroPy` takes it.
+        let keyword_only = usize::from(names.last() == Some(&"checksum"));
+        let mut wrong = arguments.positional.len() > names.len() - keyword_only;
         for (slot, &argument) in slots.iter_mut().zip(&arguments.positional) {
             *slot = Some(argument);
         }
@@ -249,17 +281,17 @@ impl<'db> Body<'db> {
                 "not built yet",
                 Some(
                     "decision 0044 builds images and headers; `(data, header)` pairs, memory \
-                     maps, scaling options and checksums come later",
+                     maps, scaling options and `getheader`'s checksums come later",
                 ),
             );
         } else {
             let quoted: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
             let message = format!("`{callee}` takes {}", quoted.join(", "));
-            let hint = if names.len() == 2 {
-                format!("for example `{callee}(\"image.fits\")`")
-            } else {
+            let hint = if callee == "fits.writeto" {
                 "for example `fits.writeto(\"image.fits\", image, header, overwrite=True)`"
                     .to_owned()
+            } else {
+                format!("for example `{callee}(\"image.fits\")`")
             };
             self.lowerer
                 .error(node, &message, "wrong arguments", Some(&hint));

@@ -9,7 +9,10 @@
 //! already has its own function's type, and a copy gives the copy's local the same type, and
 //! a `prange` loop gives its outlined body's parameter the type of the local it passes.
 
-use mir::{Argument, Body, Callee, Operand, Place, Rvalue, StatementKind, TerminatorKind};
+use mir::{
+    Argument, Body, Callee, LocalDeclaration, Operand, Place, Projection, Rvalue, StatementKind,
+    TerminatorKind,
+};
 use types::{Item, Type, TypeKind};
 
 /// Gives each local of `body` that is assigned only copies of one function value, as in
@@ -182,6 +185,63 @@ pub fn forward_callables<'db>(
             type_arguments[position] = function;
         }
     }
+}
+
+/// The types of the arguments that the `Callable` parameters of a function with the signature
+/// `callable` receive at a call with `arguments`, in parameter order: the implicit type
+/// arguments that call compiles the function at (decision 0026). A parameter that took a
+/// function the caller received has that function's own type after substitution, so a
+/// function passed as a value that takes a `Callable` itself gets one instance per function
+/// it is handed (decision 0095). `locals` are the calling body's.
+///
+/// Cost: one look at each parameter of the signature.
+pub(crate) fn received<'db>(
+    db: &'db dyn salsa::Database,
+    locals: &[LocalDeclaration<'db>],
+    callable: Type<'db>,
+    arguments: &[Argument<'db>],
+) -> Vec<Type<'db>> {
+    let TypeKind::Callable { parameters, .. } = callable.kind(db) else {
+        return Vec::new();
+    };
+    parameters
+        .iter()
+        .zip(arguments)
+        // Substitution may already have replaced a `Callable` parameter's type with the one
+        // function every caller's argument of that type holds.
+        .filter(|(parameter, _)| {
+            matches!(
+                parameter.kind(db),
+                TypeKind::Callable { .. } | TypeKind::Function { .. }
+            )
+        })
+        .map(|(&parameter, argument)| argument_type(db, locals, argument).unwrap_or(parameter))
+        .collect()
+}
+
+/// The type of the value `argument` passes, when it is a constant, a local, or a field of a
+/// tuple local, as a spread `*args` passes each item.
+fn argument_type<'db>(
+    db: &'db dyn salsa::Database,
+    locals: &[LocalDeclaration<'db>],
+    argument: &Argument<'db>,
+) -> Option<Type<'db>> {
+    let place = match argument {
+        Argument::Owned(Operand::Constant(constant)) => return Some(constant.ty),
+        Argument::Borrow(place)
+        | Argument::InOut(place)
+        | Argument::Spread(place)
+        | Argument::Owned(Operand::Copy(place) | Operand::Move(place)) => place,
+    };
+    let mut ty = locals.get(place.local.index())?.ty;
+    for projection in &place.projections {
+        let (Projection::Field(position), TypeKind::Tuple(items)) = (projection, ty.kind(db))
+        else {
+            return None;
+        };
+        ty = *items.get(*position as usize)?;
+    }
+    Some(ty)
 }
 
 /// The local `place` names when it is a whole local, with no field or index.

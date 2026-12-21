@@ -1,0 +1,335 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.1): `WCS`, AstroPy's class of the same
+name for a two-axis celestial or linear system, mapping pixels to world coordinates and back on
+arrays. Internal to `astrobaryon.wcs`, which re-exports it.
+
+AstroPy computes through wcslib; AstroBaryon's steps are written from FITS WCS papers I and II
+(Greisen and Calabretta 2002, Calabretta and Greisen 2002), and agree with AstroPy 8.0.3 to
+within a few rounding errors (see `docs/reference/astrobaryon-wcs.md`).
+"""
+
+import fits
+from coordinates_sky import SkyCoord
+from math import isfinite
+
+from astrobaryon_wcs_header import header_wcsprm
+from astrobaryon_wcs_prm import Setup, Wcsprm, linear_matrix, setup, to_offsets, to_world
+from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, relative_focal
+from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, sky_position
+from astrobaryon_wcs_solve import NoConvergence, Solution, failure, focal, focal_second, solve
+from astrobaryon_wcs_write import wcs_header
+
+
+class WCS(Struct):
+    """A world coordinate system of two axes, as AstroPy's `WCS`: made from a FITS header or
+    empty and filled in through `wcs`.
+
+    ```
+    from astrobaryon.wcs import WCS
+
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([50.5, 50.5])
+    w.wcs.crval = Array([150.1, 2.2])
+    w.wcs.cdelt = Array([-0.0002, 0.0002])
+    ra, dec = w.pixel_to_world_values(49.5, 49.5)
+    print(ra, dec)
+    ```
+    """
+
+    wcs: Wcsprm  # the keywords, set as `w.wcs.crval = Array([...])`
+    pixel_shape: tuple[int, int] | None  # `(NAXIS1, NAXIS2)` from the header, None without
+    sip: Sip | None  # the SIP distortion, None without one
+
+    def __init__(self, header: fits.Header) -> Raises[None, KeyError | ValueError]:
+        """The system the cards of `header` describe; `pixel_shape` from `NAXIS1` and
+        `NAXIS2`. Raises `KeyError` for a card of the wrong type and `ValueError` for anything
+        but two axes."""
+        self.wcs = header_wcsprm(header)
+        self.sip = header_sip(header, self.wcs)
+        self.pixel_shape = None
+        if "NAXIS1" in header and "NAXIS2" in header:
+            self.pixel_shape = (header["NAXIS1"], header["NAXIS2"])
+
+    def __init__(self, *, naxis: int = 2):
+        """An empty system of `naxis` axes, linear and the identity until its keywords are
+        set."""
+        self.wcs = Wcsprm(naxis)
+        self.sip = None
+        self.pixel_shape = None
+
+    @property
+    def naxis(self) -> int:
+        """The number of axes."""
+        return self.wcs.naxis
+
+    @property
+    def has_celestial(self) -> bool:
+        """Whether the axes are a celestial longitude and latitude."""
+        try:
+            ready = setup(self.wcs)
+            return ready.celestial
+        except ValueError:
+            return False
+
+    @property
+    def has_distortion(self) -> bool:
+        """Whether a distortion is present: the SIP polynomials, the one kind built."""
+        return self.sip is not None
+
+    @property
+    def array_shape(self) -> tuple[int, int] | None:
+        """`pixel_shape` reversed, the shape of the image as an array: `(rows, columns)`."""
+        shape = self.pixel_shape
+        if shape is None:
+            return None
+        return (shape[1], shape[0])
+
+    @property
+    def pixel_scale_matrix(self) -> Array[f64, 2]:
+        """The matrix from pixel offsets to intermediate world coordinates, degrees per pixel:
+        `cd`, or `pc` with each row scaled by `cdelt`."""
+        return linear_matrix(self.wcs)
+
+    def to_header(self, relax: bool = False) -> Raises[fits.Header, ValueError]:
+        """The system's FITS header cards, as AstroPy's `to_header(relax)` writes them, with
+        `relax` the SIP distortion's too. The values are written whole and the comments are
+        Baryon's own (card 203); see `astrobaryon_wcs_write`. Raises `ValueError` for a system
+        that cannot be set up."""
+        return wcs_header(self.wcs, self.sip, relax)
+
+    def wcs_pix2world(
+        self, x: Array[f64, 1], y: Array[f64, 1], origin: int,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The world coordinates of the pixels `(x, y)`, counted from `origin`: 0 as in arrays,
+        1 as in FITS. NaN for a pixel outside the projection's domain. Raises `ValueError` for
+        a system that cannot transform (see `Wcsprm`). Cost: one pass over the points."""
+        return _pixel_to_world(setup(self.wcs), x, y, origin)
+
+    def wcs_world2pix(
+        self, first: Array[f64, 1], second: Array[f64, 1], origin: int,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The pixels, counted from `origin`, of the world coordinates `(first, second)` in
+        axis order; NaN where the projection has no point. Raises `ValueError` for a system
+        that cannot transform."""
+        return _world_to_pixel(setup(self.wcs), first, second, origin)
+
+    def all_pix2world(
+        self, x: Array[f64, 1], y: Array[f64, 1], origin: int,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """`wcs_pix2world` after the SIP distortion, as AstroPy's `all_pix2world`: the pixels
+        moved to the focal plane, then mapped to the sky."""
+        return _distorted_to_world(setup(self.wcs), self.sip, x, y, origin)
+
+    def all_world2pix(
+        self,
+        first: Array[f64, 1],
+        second: Array[f64, 1],
+        origin: int,
+        *,
+        tolerance: f64 = 1.0e-4,
+        maxiter: int = 20,
+        adaptive: bool = False,
+        detect_divergence: bool = True,
+        quiet: bool = False,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError | NoConvergence]:
+        """The pixels, counted from `origin`, of the world coordinates `(first, second)`
+        through the SIP distortion, found by AstroPy's iteration (see `astrobaryon_wcs_solve`)
+        until each step is below `tolerance` pixels. Raises `NoConvergence` for points that
+        diverge or are still converging after `maxiter` iterations, unless `quiet`, which
+        returns the best pixels found. Cost: up to `maxiter` polynomials per point."""
+        x, y = _world_to_pixel(setup(self.wcs), first, second, origin)
+        if self.sip is None:
+            return (x, y)
+        found = _solved(
+            self.sip, x, y, first, second, origin, tolerance, maxiter, adaptive,
+            detect_divergence,
+        )
+        if not quiet and found.message != "":
+            raise failure(found)
+        return (found.x.copy(), found.y.copy())
+
+    def pix2foc(
+        self, x: Array[f64, 1], y: Array[f64, 1], origin: int,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """The focal-plane points, counted from `origin`, of the pixels `(x, y)`: the pixels
+        moved by every distortion, as AstroPy's `pix2foc` gives them."""
+        shift = 1.0 - float(origin)
+        u: Array[f64, 1] = Array.zeros(x.shape[0])
+        v: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            u[k] = focal(self.sip, x[k], y[k], shift)
+            v[k] = focal_second(self.sip, x[k], y[k], shift)
+        return (u, v)
+
+    def sip_pix2foc(
+        self, x: Array[f64, 1], y: Array[f64, 1], origin: int,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The SIP distortion's focal-plane offsets from `CRPIX` (see `Sip.pix2foc`); the
+        pixels themselves without one, as AstroPy returns them."""
+        return relative_focal(self.sip, x, y, origin)
+
+    def sip_foc2pix(
+        self, u: Array[f64, 1], v: Array[f64, 1], origin: int,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The pixels of focal-plane offsets through the SIP inverse polynomials (see
+        `Sip.foc2pix`); the offsets themselves without a distortion."""
+        return inverse_pixels(self.sip, u, v, origin)
+
+    def pixel_to_world_values(
+        self, x: Array[f64, 1], y: Array[f64, 1],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The world coordinates of the 0-based pixels `(x, y)`, as AstroPy's shared
+        interface gives them: through `all_pix2world`, so with the distortion."""
+        return _distorted_to_world(setup(self.wcs), self.sip, x, y, 0)
+
+    def pixel_to_world_values(self, x: f64, y: f64) -> Raises[tuple[f64, f64], ValueError]:
+        """The world coordinates of the one 0-based pixel `(x, y)`."""
+        first, second = _distorted_to_world(setup(self.wcs), self.sip, Array([x]), Array([y]), 0)
+        return (first[0], second[0])
+
+    def world_to_pixel_values(
+        self, first: Array[f64, 1], second: Array[f64, 1],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The 0-based pixels of the world coordinates `(first, second)` in axis order,
+        through `all_world2pix`; where it does not converge, its best pixels, as AstroPy gives
+        them with a warning."""
+        return self._quiet_pixels(first, second)
+
+    def world_to_pixel_values(
+        self, first: f64, second: f64,
+    ) -> Raises[tuple[f64, f64], ValueError]:
+        """The 0-based pixel of the one world coordinate `(first, second)`."""
+        x, y = self._quiet_pixels(Array([first]), Array([second]))
+        return (x[0], y[0])
+
+    def pixel_to_world(self, x: f64, y: f64) -> Raises[SkyCoord, ValueError]:
+        """The position on the sky of the 0-based pixel `(x, y)`, through the distortion, a
+        `SkyCoord` in the frame the system's keywords name (see `celestial_frame`), as
+        AstroPy's `pixel_to_world` gives it. Raises `ValueError` for a system without
+        celestial axes or a frame that is not built, and for a pixel outside the projection's
+        domain, whose latitude is NaN."""
+        frame = celestial_frame(self.wcs)
+        ready = setup(self.wcs)
+        first, second = self.pixel_to_world_values(x, y)
+        lon, lat = axis_order(ready, first, second)
+        return sky_position(frame, lon, lat)
+
+    def pixel_to_world(
+        self, x: Array[f64, 1], y: Array[f64, 1],
+    ) -> Raises[list[SkyCoord], ValueError]:
+        """The positions of the 0-based pixels `(x, y)`, one `SkyCoord` each, where AstroPy
+        gives one `SkyCoord` holding them all."""
+        frame = celestial_frame(self.wcs)
+        ready = setup(self.wcs)
+        first, second = self.pixel_to_world_values(x, y)
+        positions: list[SkyCoord] = []
+        for k in range(first.shape[0]):
+            lon, lat = axis_order(ready, first[k], second[k])
+            positions.append(sky_position(frame, lon, lat))
+        return positions
+
+    def world_to_pixel(self, coordinate: SkyCoord) -> Raises[tuple[f64, f64], ValueError]:
+        """The 0-based pixel of `coordinate`, transformed first to the system's frame, as
+        AstroPy's `world_to_pixel` gives it: through the distortion, its best pixel where the
+        iteration does not converge."""
+        frame = celestial_frame(self.wcs)
+        ready = setup(self.wcs)
+        lon, lat = framed_degrees(frame, coordinate)
+        first, second = axis_order(ready, lon, lat)
+        return self.world_to_pixel_values(first, second)
+
+    def world_to_pixel(
+        self, coordinates: list[SkyCoord],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The 0-based pixels of `coordinates`, as `world_to_pixel` gives one."""
+        frame = celestial_frame(self.wcs)
+        ready = setup(self.wcs)
+        first: Array[f64, 1] = Array.zeros(len(coordinates))
+        second: Array[f64, 1] = Array.zeros(len(coordinates))
+        for k in range(len(coordinates)):
+            lon, lat = framed_degrees(frame, coordinates[k])
+            first[k], second[k] = axis_order(ready, lon, lat)
+        return self.world_to_pixel_values(first, second)
+
+    def _quiet_pixels(
+        self, first: Array[f64, 1], second: Array[f64, 1],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """`all_world2pix` with origin 0 that returns its best pixels instead of raising
+        `NoConvergence`."""
+        x, y = _world_to_pixel(setup(self.wcs), first, second, 0)
+        if self.sip is None:
+            return (x, y)
+        found = _solved(self.sip, x, y, first, second, 0, 1.0e-4, 20, False, True)
+        return (found.x.copy(), found.y.copy())
+
+
+def _pixel_to_world(
+    ready: Setup, x: Array[f64, 1], y: Array[f64, 1], origin: int,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The world coordinates of each pixel `(x[k], y[k])` counted from `origin`."""
+    if x.shape[0] != y.shape[0]:
+        raise ValueError("Coordinate arrays are not broadcastable to each other")
+    first: Array[f64, 1] = Array.zeros(x.shape[0])
+    second: Array[f64, 1] = Array.zeros(x.shape[0])
+    shift = 1.0 - float(origin)
+    for k in range(x.shape[0]):
+        u = x[k] + shift - ready.crpix[0]
+        v = y[k] + shift - ready.crpix[1]
+        first[k], second[k] = to_world(ready, u, v)
+    return (first, second)
+
+
+def _world_to_pixel(
+    ready: Setup, first: Array[f64, 1], second: Array[f64, 1], origin: int,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The pixels, counted from `origin`, of each world coordinate `(first[k], second[k])`."""
+    if first.shape[0] != second.shape[0]:
+        raise ValueError("Coordinate arrays are not broadcastable to each other")
+    x: Array[f64, 1] = Array.zeros(first.shape[0])
+    y: Array[f64, 1] = Array.zeros(first.shape[0])
+    shift = 1.0 - float(origin)
+    for k in range(first.shape[0]):
+        u, v = to_offsets(ready, first[k], second[k])
+        x[k] = u + ready.crpix[0] - shift
+        y[k] = v + ready.crpix[1] - shift
+    return (x, y)
+
+
+def _solved(
+    sip: Sip | None,
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    first: Array[f64, 1],
+    second: Array[f64, 1],
+    origin: int,
+    tolerance: f64,
+    maxiter: int,
+    adaptive: bool,
+    detect_divergence: bool,
+) -> Solution:
+    """The pixels through `sip` whose focal-plane points are `(x, y)`, the world coordinates
+    `(first, second)` mapped back without the distortion, by AstroPy's iteration."""
+    finite: list[bool] = []
+    for k in range(first.shape[0]):
+        finite.append(isfinite(first[k]) and isfinite(second[k]))
+    return solve(
+        sip, x, y, finite, 1.0 - float(origin), tolerance, maxiter, adaptive, detect_divergence,
+    )
+
+
+def _distorted_to_world(
+    ready: Setup, sip: Sip | None, x: Array[f64, 1], y: Array[f64, 1], origin: int,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The world coordinates of each pixel `(x[k], y[k])` counted from `origin`, moved first
+    by the SIP distortion `sip` when there is one."""
+    if sip is None:
+        return _pixel_to_world(ready, x, y, origin)
+    if x.shape[0] != y.shape[0]:
+        raise ValueError("Coordinate arrays are not broadcastable to each other")
+    first: Array[f64, 1] = Array.zeros(x.shape[0])
+    second: Array[f64, 1] = Array.zeros(x.shape[0])
+    shift = 1.0 - float(origin)
+    for k in range(x.shape[0]):
+        u, v = distorted(sip, x[k] + shift, y[k] + shift)
+        first[k], second[k] = to_world(ready, u - ready.crpix[0], v - ready.crpix[1])
+    return (first, second)

@@ -163,7 +163,8 @@ so they keep its bits.
 Every model gives AstroPy 8.0.3's bits, values and derivatives, where the C library is glibc;
 elsewhere each is within 1e-14 of the value, or of the amplitude where the value is smaller.
 Four models use special functions whose last bits differ from SciPy's, and are held to wider
-bounds, each of the value or of the amplitude where the value is smaller:
+bounds, each of the value or of the amplitude where the value is smaller, on every platform (the
+chief designer, 2026-12-20, card 214):
 
 | Models | Bound | Why |
 | --- | --- | --- |

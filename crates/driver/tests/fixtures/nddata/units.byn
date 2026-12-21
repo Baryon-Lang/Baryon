@@ -1,0 +1,72 @@
+"""Units held as text and the units of uncertainties against AstroPy 8.0.3 (roadmap 4.2.15.1,
+card 204): each line of `units.txt` and `uncertainties.txt`, which `containers.py` recorded, is
+read again and compared. Prints each case that differs, then `done`.
+"""
+
+from astrobaryon.nddata import CCDData, InverseVariance, NDData, StdDevUncertainty
+from astrobaryon.nddata import Uncertainty, VarianceUncertainty
+
+
+def unit_of(text: str) -> str:
+    """What `NDData` keeps for the unit `text`, or `!! ` and the message it raises."""
+    image: Array[f64, 2] = Array.ones((2, 2))
+    try:
+        unit = NDData(image, unit=text).unit
+        if unit is None:
+            return "None"
+        return unit
+    except ValueError as error:
+        return "!! " + error.message
+
+
+def made(kind: str, unit: str | None) -> Raises[Uncertainty, ValueError]:
+    """An uncertainty of ones of the kind `kind` in the unit `unit`."""
+    spread: Array[f64, 2] = Array.ones((2, 2))
+    if kind == "var":
+        return VarianceUncertainty(spread, unit)
+    if kind == "ivar":
+        return InverseVariance(spread, unit)
+    return StdDevUncertainty(spread, unit)
+
+
+def spread_of(parent: str, kind: str, unit: str) -> str:
+    """The unit an uncertainty of the kind `kind` and the unit `unit`, `-` for none, ends up
+    with on an image in `parent`, or `!! ` and the message `CCDData` raises."""
+    image: Array[f64, 2] = Array.ones((2, 2))
+    given: str | None = None
+    if unit != "-":
+        given = unit.copy()
+    try:
+        ccd = CCDData(image, made(kind, given), unit=parent)
+        spread = ccd.uncertainty
+        if spread is None:
+            return "None"
+        found = spread.unit
+        if found is None:
+            return "None"
+        return found
+    except ValueError as error:
+        return "!! " + error.message
+
+
+def unended(line: str) -> str:
+    """`line` without its line break."""
+    if line.endswith("\n"):
+        return line[: len(line) - 1]
+    return line.copy()
+
+
+def main() -> Raises[None, OSError]:
+    with open("units.txt") as file:
+        for line in file:
+            halves = unended(line).split("\t")
+            found = unit_of(halves[0])
+            if found != halves[1]:
+                print(f"unit '{halves[0]}': {found} != {halves[1]}")
+    with open("uncertainties.txt") as file:
+        for line in file:
+            fields = unended(line).split("|")
+            found = spread_of(fields[0], fields[1], fields[2])
+            if found != fields[3]:
+                print(f"uncertainty {fields[0]} {fields[1]} {fields[2]}: {found} != {fields[3]}")
+    print("done")

@@ -27,7 +27,7 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 20] = library!(
+const LIBRARY: [(&str, &str); 26] = library!(
     "astrobaryon_frames.byn",
     "astrobaryon_frames_bodies.byn",
     "astrobaryon_frames_dated.byn",
@@ -39,12 +39,18 @@ const LIBRARY: [(&str, &str); 20] = library!(
     "coordinates_angle_parts.byn",
     "coordinates_angles.byn",
     "coordinates_dated.byn",
+    "coordinates_dated_frames.byn",
     "coordinates_dated_interpolated.byn",
     "coordinates_dated_many.byn",
+    "coordinates_dated_more.byn",
     "coordinates_dated_paths.byn",
+    "coordinates_dated_rows.byn",
     "coordinates_dated_times.byn",
     "coordinates_earth.byn",
+    "coordinates_frame_paths.byn",
     "coordinates_frames.byn",
+    "coordinates_frames_more.byn",
+    "coordinates_galactocentric.byn",
     "coordinates_sites.byn",
     "coordinates_sky_many.byn",
     "coordinates_sky_parts.byn",
@@ -88,6 +94,16 @@ fn sky_coordinate_arrays_match_single_positions_to_the_bit() -> io::Result<()> {
     passes(
         "sky_coordinates_many",
         include_str!("../fixtures/sky_many/coordinates.byn"),
+    )
+}
+
+/// The public frames at many times, `AltAz(obstime=times, ...)` and the others, give each
+/// position of a `SkyCoord` array the bits a frame at that position's time gives one position.
+#[test]
+fn frames_at_many_times_match_single_positions_to_the_bit() -> io::Result<()> {
+    passes(
+        "sky_times_public",
+        include_str!("../fixtures/sky_many/times_public.byn"),
     )
 }
 

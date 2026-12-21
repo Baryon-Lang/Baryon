@@ -1,0 +1,234 @@
+"""The outlines of a segmentation image's labels (roadmap 4.7.16): Photutils 3.1.1's
+`SegmentationImage.polygons` and `Segment.polygon`, which Photutils gets from rasterio's
+`shapes` (GDAL's polygonizer, with 8-connected pixels) as Shapely polygons. Baryon traces the
+pixel edges itself and gives the same rings.
+
+A label's pixels fall into pieces, pixels touching along an edge or at a corner belonging to
+the same piece. Each piece has one outer ring and a ring around each hole in it, a hole being
+other pixels it encloses. A ring follows the pixel edges, with the piece on its left as one
+walks it with rows growing downward, and lists only the corners where it turns, its first
+vertex repeated at the end, in pixel coordinates: pixel `(x, y)` covers `x - 0.5` to
+`x + 0.5`. Where two pixels of a piece touch only at a corner, the ring passes through that
+corner twice, as GDAL's does. An outer ring starts at the top-left corner of the piece's first
+pixel in row order, a hole's ring at the top-left corner of its first pixel; pieces come in the
+order of their first pixel and holes in the order of theirs.
+
+Internal to the standard library: `photutils_segment` and `photutils_segmimage` use it, and
+`photutils.segmentation` re-exports `Outline`. Photutils is copyright (c) 2011-2026 Photutils
+Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from ndimage_measure import ObjectSlice
+
+# The directions a ring can step in, numbered so that adding 1 turns right as seen with rows
+# growing downward: east, south, west, north.
+_EAST: Final = 0
+_SOUTH: Final = 1
+_WEST: Final = 2
+_NORTH: Final = 3
+
+
+class Outline(Struct):
+    """The outline of one label: its pieces, each an outer ring and the rings of its holes, as
+    Photutils' Shapely `Polygon`, or `MultiPolygon` for a label in several pieces.
+
+    ```
+    outline = segm.get_polygon(1)
+    print(outline.n_pieces, outline.area)
+    print(outline.exterior(0))
+    ```
+    """
+
+    rings: list[Array[f64, 2]]  # each ring's vertices, one row of x and y each, closed
+    pieces: list[int]  # the piece each ring outlines, counted from 0
+    holes: list[bool]  # whether each ring goes round a hole rather than a piece
+
+    @property
+    def n_pieces(self) -> int:
+        """How many pieces the label has: 1 for a Shapely `Polygon`, more for a
+        `MultiPolygon`."""
+        if len(self.pieces) == 0:
+            return 0
+        return self.pieces[len(self.pieces) - 1] + 1
+
+    @property
+    def area(self) -> f64:
+        """The area inside the outer rings and outside the holes, in pixels: the label's
+        pixel count."""
+        total = 0.0
+        for k in range(len(self.rings)):
+            total += _signed_area(self.rings[k])
+        return -total
+
+    @property
+    def bounds(self) -> tuple[f64, f64, f64, f64]:
+        """The smallest and largest x, then y, of every vertex, as Shapely's `bounds` orders
+        them: `(x_min, y_min, x_max, y_max)`."""
+        x_min = 0.0
+        y_min = 0.0
+        x_max = 0.0
+        y_max = 0.0
+        for k in range(len(self.rings)):
+            for v in range(self.rings[k].shape[0]):
+                x = self.rings[k][v, 0]
+                y = self.rings[k][v, 1]
+                first = k == 0 and v == 0
+                if first or x < x_min:
+                    x_min = x
+                if first or y < y_min:
+                    y_min = y
+                if first or x > x_max:
+                    x_max = x
+                if first or y > y_max:
+                    y_max = y
+        return (x_min, y_min, x_max, y_max)
+
+    def exterior(self, piece: int) -> Raises[Array[f64, 2], ValueError]:
+        """The outer ring of piece `piece`, as Shapely's `exterior.coords`. Raises `ValueError`
+        for a piece the outline lacks."""
+        for k in range(len(self.rings)):
+            if self.pieces[k] == piece and not self.holes[k]:
+                return self.rings[k].copy()
+        raise ValueError(f"piece {piece} is out of range for {self.n_pieces} pieces")
+
+    def interiors(self, piece: int) -> Raises[list[Array[f64, 2]], ValueError]:
+        """The rings of the holes of piece `piece`, as Shapely's `interiors`. Raises
+        `ValueError` for a piece the outline lacks."""
+        if piece < 0 or piece >= self.n_pieces:
+            raise ValueError(f"piece {piece} is out of range for {self.n_pieces} pieces")
+        found: list[Array[f64, 2]] = []
+        for k in range(len(self.rings)):
+            if self.pieces[k] == piece and self.holes[k]:
+                found.append(self.rings[k].copy())
+        return found
+
+
+def _signed_area(ring: Array[f64, 2]) -> f64:
+    """The shoelace sum of a closed ring, halved: negative for an outer ring, which keeps its
+    piece on its left with rows growing downward, positive for a hole's."""
+    total = 0.0
+    for v in range(ring.shape[0] - 1):
+        total += ring[v, 0] * ring[v + 1, 1] - ring[v + 1, 0] * ring[v, 1]
+    return total / 2.0
+
+
+def _pieces(inside: Array[bool, 2]) -> tuple[Array[int, 2], int]:
+    """Each pixel's piece, numbered from 1 in the order of its first pixel, 0 outside, with
+    pixels touching at an edge or a corner in one piece; and how many pieces there are."""
+    rows = inside.shape[0]
+    columns = inside.shape[1]
+    piece: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    count = 0
+    stack: list[int] = []
+    for i in range(rows):
+        for j in range(columns):
+            if not inside[i, j] or piece[i, j] != 0:
+                continue
+            count += 1
+            piece[i, j] = count
+            stack.append(i * columns + j)
+            while len(stack) > 0:
+                at = stack.pop()
+                r = at // columns
+                c = at % columns
+                for dr in range(-1, 2):
+                    for dc in range(-1, 2):
+                        rr = r + dr
+                        cc = c + dc
+                        if rr < 0 or rr >= rows or cc < 0 or cc >= columns:
+                            continue
+                        if inside[rr, cc] and piece[rr, cc] == 0:
+                            piece[rr, cc] = count
+                            stack.append(rr * columns + cc)
+    return piece, count
+
+
+def _edges(piece: Array[int, 2], number: int) -> Array[int, 3]:
+    """The pixel edges of piece `number` that face another pixel, as steps from the vertices
+    of the pixel grid: entry `[i, j, d]` is 1 when a ring steps from the corner at row `i`,
+    column `j` in direction `d`, keeping the piece on its left, and 0 when none does."""
+    rows = piece.shape[0]
+    columns = piece.shape[1]
+    steps: Array[int, 3] = Array.zeros((rows + 1, columns + 1, 4), dtype=int)
+    for r in range(rows):
+        for c in range(columns):
+            if piece[r, c] != number:
+                continue
+            if c == 0 or piece[r, c - 1] != number:
+                steps[r, c, _SOUTH] = 1
+            if r == rows - 1 or piece[r + 1, c] != number:
+                steps[r + 1, c, _EAST] = 1
+            if c == columns - 1 or piece[r, c + 1] != number:
+                steps[r + 1, c + 1, _NORTH] = 1
+            if r == 0 or piece[r - 1, c] != number:
+                steps[r, c + 1, _WEST] = 1
+    return steps
+
+
+def _ring(
+    steps: InOut[Array[int, 3]], i: int, j: int, first: int, x0: f64, y0: f64,
+) -> Array[f64, 2]:
+    """Walks the ring that leaves corner `(i, j)` in direction `first`, marking its steps used
+    (2), and gives its turning corners as x and y, closed. At a corner where two steps leave,
+    the sharper right turn is taken, which joins pixels that touch only at that corner; the
+    ring closes when that step is one it has already taken."""
+    xs: list[f64] = []
+    ys: list[f64] = []
+    row = i
+    column = j
+    heading = first
+    xs.append(x0 + f64(column))
+    ys.append(y0 + f64(row))
+    while True:
+        steps[row, column, heading] = 2
+        if heading == _EAST:
+            column += 1
+        elif heading == _SOUTH:
+            row += 1
+        elif heading == _WEST:
+            column -= 1
+        else:
+            row -= 1
+        turned = -1
+        for turn in [1, 0, 3]:
+            way = (heading + turn) % 4
+            if turned < 0 and steps[row, column, way] != 0:
+                turned = way
+        if turned < 0 or steps[row, column, turned] == 2:
+            break
+        if turned != heading:
+            xs.append(x0 + f64(column))
+            ys.append(y0 + f64(row))
+        heading = turned
+    xs.append(xs[0])
+    ys.append(ys[0])
+    ring: Array[f64, 2] = Array.zeros((len(xs), 2))
+    for v in range(len(xs)):
+        ring[v, 0] = xs[v]
+        ring[v, 1] = ys[v]
+    return ring
+
+
+def outline(data: Array[int, 2], label: int, box: ObjectSlice) -> Outline:
+    """The outline of `label` in the label image `data`, whose pixels lie within `box`."""
+    rows = box.row_stop - box.row_start
+    columns = box.column_stop - box.column_start
+    inside: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for r in range(rows):
+        for c in range(columns):
+            inside[r, c] = data[box.row_start + r, box.column_start + c] == label
+    piece, count = _pieces(inside)
+    found = Outline(rings=[], pieces=[], holes=[])
+    x0 = f64(box.column_start) - 0.5
+    y0 = f64(box.row_start) - 0.5
+    for number in range(1, count + 1):
+        steps = _edges(piece, number)
+        for i in range(rows + 1):
+            for j in range(columns + 1):
+                for first in [_EAST, _SOUTH]:
+                    if steps[i, j, first] == 1:
+                        ring = _ring(steps, i, j, first, x0, y0)
+                        found.holes.append(_signed_area(ring) > 0.0)
+                        found.rings.append(ring)
+                        found.pieces.append(number - 1)
+    return found

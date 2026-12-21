@@ -1,0 +1,197 @@
+"""The rotations and corrections of the frames roadmap 4.2.4.9 adds to `SkyCoord`: FK4 and
+FK4 without its E-terms, Supergalactic coordinates and the barycentric true ecliptic, each as
+AstroPy 8.0.3's transform graph computes it, step for step, so a transform gives AstroPy's bits.
+
+FK4 is the fourth Fundamental Katalog, at a Besselian equinox, B1950 unless given. Its
+positions carry the E-terms of aberration, the part of the annual aberration that the Earth's
+elliptical orbit makes and that stays the same for a star year after year; FK4NoETerms is the
+same frame with them taken out. FK4 rotates slowly against FK5, so the step between FK4NoETerms
+and FK5 depends on the time of observation, `obstime`, which defaults to the equinox.
+
+    steps = [fk4_no_e_to_fk5(B1950_TT1, B1950_TT2, B1950_TT1, B1950_TT2, J2000_TT1, J2000_TT2)]
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_frames import DEG_TO_RAD, J2000_TT1, J2000_TT2, matmul, precession_matrix
+from astrobaryon_frames import rotation_matrix, rotation_matrix_radians
+from erfa import Mat3, Vec3, epb, epj, fw2m, nut06a, obl06, obl80, pdp, pfw06, pm, tr
+from math import cos, sin
+
+B1950_TT1: Final = 2433282.0  # B1950 as AstroPy's `Time("B1950", scale="tt")` splits it
+B1950_TT2: Final = 0.4234590499982005
+B1950_JD: Final = 2433282.42345905  # AstroPy's `Time("B1950").jd`, the sum of the two parts
+E_TERMS_K: Final = 0.0056932  # the constant of aberration in degrees, AstroPy's `k`
+SUPERGALACTIC_POLE_L: Final = 47.37  # the Galactic longitude of the supergalactic north pole
+SUPERGALACTIC_POLE_B: Final = 6.32  # its Galactic latitude
+
+
+def _b1950_to_j2000() -> Mat3:
+    """AstroPy's `_B1950_TO_J2000_M`: FK4NoETerms B1950 to FK5 J2000 at the B1950 epoch."""
+    m = Mat3.zeros()
+    m[0, 0] = 0.9999256794956877
+    m[0, 1] = -0.0111814832204662
+    m[0, 2] = -0.0048590038153592
+    m[1, 0] = 0.0111814832391717
+    m[1, 1] = 0.9999374848933135
+    m[1, 2] = -0.0000271625947142
+    m[2, 0] = 0.0048590037723143
+    m[2, 1] = -0.0000271702937440
+    m[2, 2] = 0.9999881946023742
+    return m
+
+
+def _fk4_correction() -> Mat3:
+    """AstroPy's `_FK4_CORR`: how fast FK4 turns against FK5, per century, each entry
+    multiplied by 1e-6 as AstroPy multiplies its array."""
+    m = Mat3.zeros()
+    m[0, 0] = -0.0026455262 * 1.0e-6
+    m[0, 1] = -1.1539918689 * 1.0e-6
+    m[0, 2] = 2.1111346190 * 1.0e-6
+    m[1, 0] = 1.1540628161 * 1.0e-6
+    m[1, 1] = -0.0129042997 * 1.0e-6
+    m[1, 2] = 0.0236021478 * 1.0e-6
+    m[2, 0] = -2.1112979048 * 1.0e-6
+    m[2, 1] = -0.0056024448 * 1.0e-6
+    m[2, 2] = 0.0102587734 * 1.0e-6
+    return m
+
+
+def fk4_b_matrix(obstime1: f64, obstime2: f64) -> Mat3:
+    """AstroPy's `_fk4_B_matrix`: the B1950 to J2000 rotation corrected for FK4's turning over
+    the Julian centuries from 1950 to `obstime1 + obstime2`, a Julian date in the time's own
+    scale."""
+    t = (epj(obstime1, obstime2) - 1950.0) / 100.0
+    base = _b1950_to_j2000()
+    correction = _fk4_correction()
+    out = Mat3.zeros()
+    for i in range(3):
+        for j in range(3):
+            out[i, j] = base[i, j] + correction[i, j] * t
+    return out
+
+
+def fk4_precession(old1: f64, old2: f64, new1: f64, new2: f64) -> Mat3:
+    """FK4's precession from the equinox `old1 + old2` to `new1 + new2`, both TT, by Newcomb's
+    method in Besselian years, as AstroPy's `FK4NoETerms._precession_matrix`."""
+    t1 = (epb(old1, old2) - 1850.0) / 1000.0
+    dt = (epb(new1, new2) - 1850.0) / 1000.0 - t1
+    dt_over_3600 = dt / 3600
+    zeta1 = (0.060 * t1 + 139.720) * t1 + 23035.545
+    zeta2 = -0.27 * t1 + 30.240
+    zeta = ((17.995 * dt + zeta2) * dt + zeta1) * dt_over_3600
+    z2 = 109.480 + 0.39 * t1
+    z = ((18.325 * dt + z2) * dt + zeta1) * dt_over_3600
+    theta1 = (-0.37 * t1 - 85.29) * t1 + 20051.12
+    theta2 = -0.37 * t1 - 42.65
+    theta = ((-41.8 * dt + theta2) * dt + theta1) * dt_over_3600
+    turned = matmul(rotation_matrix(-z, 2), rotation_matrix(theta, 1))
+    return matmul(turned, rotation_matrix(-zeta, 2))
+
+
+def fk4_no_e_to_fk5(
+    equinox1: f64, equinox2: f64, obstime1: f64, obstime2: f64, fk5_1: f64, fk5_2: f64,
+) -> Mat3:
+    """The rotation from FK4NoETerms at `equinox1 + equinox2`, observed at `obstime1 +
+    obstime2`, to FK5 at `fk5_1 + fk5_2`: FK4 precession to B1950, the B matrix, then FK5
+    precession from J2000, as AstroPy's `fk4_no_e_to_fk5`."""
+    b = fk4_b_matrix(obstime1, obstime2)
+    to_b1950 = fk4_precession(equinox1, equinox2, B1950_TT1, B1950_TT2)
+    from_j2000 = precession_matrix(J2000_TT1, J2000_TT2, fk5_1, fk5_2)
+    return matmul(matmul(from_j2000, b), to_b1950)
+
+
+def fk5_to_fk4_no_e(
+    fk5_1: f64, fk5_2: f64, equinox1: f64, equinox2: f64, obstime1: f64, obstime2: f64,
+) -> Mat3:
+    """The rotation from FK5 at `fk5_1 + fk5_2` to FK4NoETerms at `equinox1 + equinox2`,
+    observed at `obstime1 + obstime2`, as AstroPy's `fk5_to_fk4_no_e`."""
+    b = tr(fk4_b_matrix(obstime1, obstime2))
+    to_j2000 = precession_matrix(fk5_1, fk5_2, J2000_TT1, J2000_TT2)
+    from_b1950 = fk4_precession(B1950_TT1, B1950_TT2, equinox1, equinox2)
+    return matmul(matmul(from_b1950, b), to_j2000)
+
+
+def fk4_no_e_to_galactic(equinox1: f64, equinox2: f64) -> Mat3:
+    """The rotation from FK4NoETerms at `equinox1 + equinox2` to Galactic: FK4 precession to
+    B1950, then the IAU 1958 system's B1950 pole and node, as AstroPy's `fk4_to_gal`."""
+    node = rotation_matrix(180.0 - 123.0, 2)
+    pole = matmul(node, rotation_matrix(90.0 - 27.4, 1))
+    galactic = matmul(pole, rotation_matrix(192.25, 2))
+    return matmul(galactic, fk4_precession(equinox1, equinox2, B1950_TT1, B1950_TT2))
+
+
+def galactic_to_supergalactic() -> Mat3:
+    """The rotation from Galactic to Supergalactic coordinates, Lahav et al. 2000, as AstroPy's
+    `gal_to_supergal`."""
+    turned = matmul(rotation_matrix(90.0, 2), rotation_matrix(90.0 - SUPERGALACTIC_POLE_B, 1))
+    return matmul(turned, rotation_matrix(SUPERGALACTIC_POLE_L, 2))
+
+
+def icrs_to_true_ecliptic(equinox1: f64, equinox2: f64) -> Mat3:
+    """The rotation from ICRS to the true ecliptic and equinox of `equinox1 + equinox2` (TT):
+    IAU 2006 bias and precession with IAU 2000A nutation, then the true obliquity, as AstroPy's
+    `_true_ecliptic_rotation_matrix` calls ERFA's `pfw06`, `nut06a`, `fw2m` and `obl06`."""
+    gamb, phib, psib, epsa = pfw06(equinox1, equinox2)
+    dpsi, deps = nut06a(equinox1, equinox2)
+    rnpb = fw2m(gamb, phib, psib + dpsi, epsa + deps)
+    obliquity = obl06(equinox1, equinox2) + deps
+    return matmul(rotation_matrix_radians(obliquity, 0), rnpb)
+
+
+def e_terms(equinox1: f64, equinox2: f64) -> Vec3:
+    """The E-terms of aberration at the equinox `equinox1 + equinox2` (TT), as a vector of
+    the unit sphere's scale, as AstroPy's `fk4_e_terms`."""
+    t = (equinox1 + equinox2 - B1950_JD) / 36525.0
+    ek = E_TERMS_K * DEG_TO_RAD * ((-0.000000126 * t - 0.00004193) * t + 0.01673011)
+    g = ((((0.012 * t + 1.65) * t + 6190.67) * t + 1015489.951) / 3600.0) * DEG_TO_RAD
+    minus_ek_cos_g = -ek * cos(g)
+    o = obl80(equinox1 + equinox2, 0.0)
+    out = Vec3.zeros()
+    out[0] = ek * sin(g)
+    out[1] = minus_ek_cos_g * cos(o)
+    out[2] = minus_ek_cos_g * sin(o)
+    return out
+
+
+def _scaled(p: Vec3, factor: f64) -> Vec3:
+    """`p` times `factor`, each component."""
+    out = Vec3.zeros()
+    for i in range(3):
+        out[i] = p[i] * factor
+    return out
+
+
+def _divided(p: Vec3, divisor: f64) -> Vec3:
+    """`p` over `divisor`, each component."""
+    out = Vec3.zeros()
+    for i in range(3):
+        out[i] = p[i] / divisor
+    return out
+
+
+def without_e_terms(p: Vec3, terms: Vec3) -> Vec3:
+    """The point `p` with the E-terms `terms` taken out, its length kept, as AstroPy's
+    `fk4_to_fk4_no_e`: on the unit vector, `p - a + (a · p) p`."""
+    length = pm(p)
+    unit = _divided(p, length)
+    dot = pdp(terms, unit)
+    out = Vec3.zeros()
+    for i in range(3):
+        out[i] = unit[i] - terms[i] + dot * unit[i]
+    return _scaled(out, length / pm(out))
+
+
+def with_e_terms(p: Vec3, terms: Vec3) -> Vec3:
+    """The point `p` with the E-terms `terms` put back, its length kept, as AstroPy's
+    `fk4_no_e_to_fk4`: ten rounds of `(a + p0) / (1 + a · p)` on the unit vector."""
+    length = pm(p)
+    unit = _divided(p, length)
+    start = Vec3.zeros()
+    for i in range(3):
+        start[i] = terms[i] + unit[i]
+    out = unit
+    for _ in range(10):
+        out = _divided(start, 1.0 + pdp(terms, out))
+    return _scaled(out, length / pm(out))

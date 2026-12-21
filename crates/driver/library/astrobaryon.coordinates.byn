@@ -32,7 +32,17 @@ from coordinates_earth import earth_geocentric_many as earth_geocentric_many
 from coordinates_earth import earth_geodetic_many as earth_geodetic_many
 from coordinates_earth import GeodeticLocation as GeodeticLocation
 from coordinates_frames import BarycentricMeanEcliptic as BarycentricMeanEcliptic
+from coordinates_frames import BarycentricTrueEcliptic as BarycentricTrueEcliptic
 from coordinates_frames import FK5 as FK5, Galactic as Galactic, ICRS as ICRS
+from coordinates_frames import Supergalactic as Supergalactic
+from coordinates_frames_fk4 import FK4 as FK4, FK4NoETerms as FK4NoETerms
+from coordinates_frames_galactocentric import Galactocentric as Galactocentric
+from coordinates_frames_solar import GeocentricMeanEcliptic as GeocentricMeanEcliptic
+from coordinates_frames_solar import GeocentricTrueEcliptic as GeocentricTrueEcliptic
+from coordinates_frames_solar import HCRS as HCRS
+from coordinates_frames_solar import HeliocentricMeanEcliptic as HeliocentricMeanEcliptic
+from coordinates_frames_solar import HeliocentricTrueEcliptic as HeliocentricTrueEcliptic
+from coordinates_frames_solar import PrecessedGeocentric as PrecessedGeocentric
 from coordinates_bodies import get_body as get_body, get_sun as get_sun
-from coordinates_dated import AltAz as AltAz, CIRS as CIRS, GCRS as GCRS, ITRS as ITRS
+from coordinates_dated_frames import AltAz as AltAz, CIRS as CIRS, GCRS as GCRS, ITRS as ITRS
 from coordinates_sky import SkyCoord as SkyCoord

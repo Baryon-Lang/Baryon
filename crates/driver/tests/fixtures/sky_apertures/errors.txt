@@ -1,0 +1,11 @@
+'r' must be greater than zero
+'r' must be greater than zero
+'r_out' must be greater than 'r_in'
+'a' must be greater than zero
+'b_out' must be greater than 'b_in'
+'h' must be greater than zero
+'h_out' must be greater than 'h_in'
+The sky coordinate (160.781 -64.792 fk5) has no pixel position under the WCS, e.g., it lies outside the valid region of the projection
+The sky coordinate (160.781 -64.792 fk5) has no pixel position under the WCS, e.g., it lies outside the valid region of the projection
+The WCS is undefined at pixel position (10000000.0, 10000000.0), e.g., outside the valid region of the projection
+The WCS is undefined at pixel position (10000000.0, 10000000.0), e.g., outside the valid region of the projection

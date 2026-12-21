@@ -2,85 +2,40 @@
 //!
 //! Each `.byn` file under `crates/driver/library/` is listed here once, by its name without
 //! `.byn`, and its text is included at build time, so every package has the whole library
-//! without reading the file system. A new library file is added to [`LIBRARY`] on a line of its
-//! own, in alphabetical order. One name to a line keeps this file short, and two pull requests
-//! that each add a file conflict only when their names are neighbours. Written out as
+//! without reading the file system. A new library file is added to [`GENERAL`], or to
+//! [`astronomy::ASTRONOMY`] for `AstroBaryon` and `Photutils-Baryon`, on a line of its own, in
+//! alphabetical order. One name to a line keeps this file short, and two pull requests that each
+//! add a file conflict only when their names are neighbours. Written out as
 //! `(path, include_str!(...))` pairs, which `rustfmt` spread over up to four lines each, the
 //! list passed 500 lines and every library pull request conflicted on it (roadmap 0.10.1).
 
-/// The pairs [`LIBRARY`] holds, made from the names of library files: for `"os"`, the path
-/// `"<std>/os.byn"` under [`database::LIBRARY_ROOT`] and the text of `../library/os.byn`.
-/// It is called with braces, which `rustfmt` leaves alone, so each name keeps its own line.
+/// The pairs [`GENERAL`] and [`astronomy::ASTRONOMY`] hold, made from the names of library files:
+/// for `"os"`, the path `"<std>/os.byn"` under [`database::LIBRARY_ROOT`] and the text of
+/// `library/os.byn` in this crate. It is called with braces, which `rustfmt` leaves alone, so each
+/// name keeps its own line.
 macro_rules! library {
     ($($name:literal),* $(,)?) => {
         &[$((
             concat!("<std>/", $name, ".byn"),
-            include_str!(concat!("../library/", $name, ".byn")),
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/library/", $name, ".byn")),
         )),*]
     };
 }
 
-/// The standard library's source files (decision 0038): each file's path under
-/// [`database::LIBRARY_ROOT`] and its text, compiled into the driver so every package has them.
-pub(crate) const LIBRARY: &[(&str, &str)] = library! {
+mod astronomy;
+
+/// Every standard-library file (decision 0038): each file's path under
+/// [`database::LIBRARY_ROOT`] and its text, compiled into the driver so every package has them;
+/// the general files of [`GENERAL`], then `AstroBaryon`'s and `Photutils-Baryon`'s.
+pub(crate) fn files() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    GENERAL.iter().chain(astronomy::ASTRONOMY)
+}
+
+/// The general standard library's files: every library file but `AstroBaryon`'s and
+/// `Photutils-Baryon`'s, which [`astronomy::ASTRONOMY`] lists.
+const GENERAL: &[(&str, &str)] = library! {
     "arrays",
     "artist",
-    "astrobaryon.constants",
-    "astrobaryon.convolution",
-    "astrobaryon.coordinates",
-    "astrobaryon.cosmology",
-    "astrobaryon.modeling.fitting",
-    "astrobaryon.modeling.models",
-    "astrobaryon.stats",
-    "astrobaryon.time",
-    "astrobaryon.units",
-    "astrobaryon.utils.iers",
-    "astrobaryon_config",
-    "astrobaryon_convolution_arithmetic",
-    "astrobaryon_convolution_core",
-    "astrobaryon_convolution_fft",
-    "astrobaryon_convolution_kernels",
-    "astrobaryon_convolution_model_kernels",
-    "astrobaryon_convolution_models",
-    "astrobaryon_convolution_shapes",
-    "astrobaryon_fitting",
-    "astrobaryon_fitting_linear",
-    "astrobaryon_fitting_runs",
-    "astrobaryon_frames",
-    "astrobaryon_frames_bodies",
-    "astrobaryon_frames_dated",
-    "astrobaryon_frames_many",
-    "astrobaryon_models_boxes",
-    "astrobaryon_models_fittable",
-    "astrobaryon_models_gaussian",
-    "astrobaryon_models_moffat",
-    "astrobaryon_models_parameter",
-    "astrobaryon_models_planes",
-    "astrobaryon_models_polynomial_2d",
-    "astrobaryon_models_polynomials",
-    "astrobaryon_models_powerlaws",
-    "astrobaryon_models_profiles",
-    "astrobaryon_models_radial",
-    "astrobaryon_models_series_2d",
-    "astrobaryon_models_series_terms",
-    "astrobaryon_models_voigt",
-    "astrobaryon_models_windows",
-    "astrobaryon_stats_biweight",
-    "astrobaryon_stats_bounds",
-    "astrobaryon_stats_clip",
-    "astrobaryon_time_arithmetic",
-    "astrobaryon_time_choices",
-    "astrobaryon_time_counts",
-    "astrobaryon_time_delta",
-    "astrobaryon_time_deltas",
-    "astrobaryon_time_formats",
-    "astrobaryon_time_rules",
-    "astrobaryon_time_scales",
-    "astrobaryon_time_texts",
-    "astrobaryon_time_ut1",
-    "astrobaryon_units_equivalencies",
-    "astrobaryon_units_equivalency_kinds",
-    "astrobaryon_units_physical",
     "axis",
     "backend_agg",
     "backend_bases",
@@ -108,11 +63,20 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "coordinates_catalog_files",
     "coordinates_catalog_names",
     "coordinates_earth",
+    "coordinates_frame_paths",
     "coordinates_frames",
+    "coordinates_frames_fk4",
+    "coordinates_frames_more",
+    "coordinates_frames_solar",
+    "coordinates_frames_galactocentric",
+    "coordinates_galactocentric",
     "coordinates_dated",
+    "coordinates_dated_frames",
     "coordinates_dated_interpolated",
     "coordinates_dated_many",
+    "coordinates_dated_more",
     "coordinates_dated_paths",
+    "coordinates_dated_rows",
     "coordinates_dated_times",
     "coordinates_sites",
     "coordinates_sky",
@@ -176,6 +140,24 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "fft_engine",
     "figure",
     "fits",
+    "fits_card_class",
+    "fits_card_format",
+    "fits_card_match",
+    "fits_card_parse",
+    "fits_card_verify",
+    "fits_checksum",
+    "fits_compimage",
+    "fits_header_access",
+    "fits_header_edit",
+    "fits_header_ops",
+    "fits_header_values",
+    "fits_images_write",
+    "fits_plio",
+    "fits_quantize",
+    "fits_rice",
+    "fits_tiles",
+    "fits_tiles_header",
+    "fits_tiles_write",
     "font",
     "frame_csv",
     "frame_csv_records",
@@ -299,52 +281,6 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "patches",
     "pathlib",
     "pdf_file",
-    "photutils.aperture",
-    "photutils.background",
-    "photutils.centroids",
-    "photutils.datasets",
-    "photutils.detection",
-    "photutils.segmentation",
-    "photutils_aperstats",
-    "photutils_apsegment",
-    "photutils_apshape",
-    "photutils_apstats",
-    "photutils_background",
-    "photutils_boxes",
-    "photutils_boxstats",
-    "photutils_calc",
-    "photutils_centroid_sources",
-    "photutils_centroids",
-    "photutils_daofind",
-    "photutils_daostats",
-    "photutils_deblend",
-    "photutils_detect_sources",
-    "photutils_ellipse",
-    "photutils_estimators",
-    "photutils_finder",
-    "photutils_gaussians",
-    "photutils_geometry",
-    "photutils_idw",
-    "photutils_iraffind",
-    "photutils_irafstats",
-    "photutils_labels",
-    "photutils_local",
-    "photutils_markers",
-    "photutils_masks",
-    "photutils_mesh",
-    "photutils_noise",
-    "photutils_peaks",
-    "photutils_photometry",
-    "photutils_plot",
-    "photutils_polygon",
-    "photutils_rectangle",
-    "photutils_results",
-    "photutils_segmimage",
-    "photutils_segmkernel",
-    "photutils_shapes",
-    "photutils_starfinder",
-    "photutils_starkernel",
-    "photutils_watershed",
     "png",
     "raster",
     "spatial",

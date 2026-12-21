@@ -5,13 +5,13 @@
 use super::*;
 
 /// A path for one test's file, named after it and this process.
-fn file(test: &str) -> String {
+pub(super) fn file(test: &str) -> String {
     let path = std::env::temp_dir().join(format!("baryon-fits-{}-{test}.fits", std::process::id()));
     path.to_str().unwrap().to_owned()
 }
 
 /// A header of `cards` and `END`, padded with blank cards to a whole block.
-fn block(cards: &[&str]) -> Vec<u8> {
+pub(super) fn block(cards: &[&str]) -> Vec<u8> {
     let mut text = String::new();
     for card in cards.iter().chain(&["END"]) {
         push_card(&mut text, card);
@@ -22,7 +22,7 @@ fn block(cards: &[&str]) -> Vec<u8> {
 }
 
 /// `data` padded with zeros to a whole block.
-fn data(bytes: &[u8]) -> Vec<u8> {
+pub(super) fn data(bytes: &[u8]) -> Vec<u8> {
     let mut bytes = bytes.to_vec();
     bytes.resize(usize::try_from(padded(bytes.len() as u64)).unwrap(), 0);
     bytes
@@ -88,7 +88,7 @@ fn an_extension_is_found_past_the_primary_hdu() {
     assert_eq!((hdu.bscale, hdu.bzero), (2.0, 0.0));
     assert_eq!(hdu.cards.len(), 9);
     assert!(hdu.cards[8].starts_with("OBJECT  = 'M31 / core'"));
-    assert_eq!((hdu.not_image(), hdu.continued()), (None, false));
+    assert_eq!(hdu.not_image(), None);
     let mut memory = [0_u8; 16];
     read_image(&path, &hdu, Pixel::F64, &mut memory).unwrap();
     assert_eq!(memory[..8], 3.0_f64.to_ne_bytes());
@@ -100,7 +100,7 @@ fn an_extension_is_found_past_the_primary_hdu() {
 }
 
 #[test]
-fn a_table_and_a_continued_string_are_named_not_read() {
+fn a_table_is_named_not_read() {
     let path = file("table");
     let mut bytes = block(&[
         "SIMPLE  =                    T",
@@ -123,10 +123,9 @@ fn a_table_and_a_continued_string_are_named_not_read() {
     bytes.extend(data(&[0; 8]));
     fs::write(&path, &bytes).unwrap();
     let primary = read_hdu(&path, 0).unwrap();
-    assert_eq!((primary.not_image(), primary.continued()), (None, true));
+    assert_eq!(primary.not_image(), None);
     let table = read_hdu(&path, 1).unwrap();
     assert_eq!(table.not_image().as_deref(), Some("a binary table"));
-    assert!(!table.continued());
     fs::remove_file(path).unwrap();
 }
 
@@ -242,12 +241,19 @@ fn a_written_file_is_whole_blocks_and_reads_back() {
         format!("{:<80}", "NAXIS   =                    7"),
     ];
     let values = [1.5_f32, -2.0];
-    write(&path, Pixel::F32, &[2], Some(&cards), false, |writer| {
-        for value in values {
-            writer.write_all(&value.to_be_bytes())?;
-        }
-        Ok(8)
-    })
+    write(
+        &path,
+        Pixel::F32,
+        &[2],
+        Some(&cards),
+        (false, false),
+        |writer| {
+            for value in values {
+                writer.write_all(&value.to_be_bytes())?;
+            }
+            Ok(8)
+        },
+    )
     .unwrap();
     let bytes = fs::read(&path).unwrap();
     assert_eq!(bytes.len(), 2 * BLOCK);
@@ -259,7 +265,15 @@ fn a_written_file_is_whole_blocks_and_reads_back() {
         "the program's NAXIS card is dropped, and EXTEND is written only without a header"
     );
     assert!(hdu.cards[4].starts_with("OBJECT  = 'M31     '"));
-    let again = write(&path, Pixel::F32, &[2], Some(&cards), false, |_| Ok(0)).unwrap_err();
+    let again = write(
+        &path,
+        Pixel::F32,
+        &[2],
+        Some(&cards),
+        (false, false),
+        |_| Ok(0),
+    )
+    .unwrap_err();
     assert_eq!(again.kind, ErrorKind::FileExists);
     fs::remove_file(path).unwrap();
 }

@@ -1,0 +1,74 @@
+"""AstroPy's `Galactocentric` frame class, for `SkyCoord` (roadmap 4.2.4.9): x, y and z from
+the centre of the Milky Way, which a position with a distance reaches by
+`coordinate.transform_to(Galactocentric())`, by `coordinate.galactocentric` or by name. The
+attributes a program leaves out take AstroPy 8's defaults, its `"v4.0"` parameter set, as
+AstroPy's do, whatever frame the coordinate came from; `coordinates_galactocentric` holds them
+and makes the frame.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import Galactocentric, SkyCoord
+
+    frame = Galactocentric(galcen_distance=8.0 * u.kpc, z_sun=25.0 * u.pc)
+    sun_near = SkyCoord(ra=10.0 * u.deg, dec=20.0 * u.deg, distance=100.0 * u.pc)
+    there = sun_near.transform_to(frame)
+    print(there.x)
+"""
+
+from astrobaryon import units as u
+from coordinates_galactocentric import Centre, centre_made, merged_centre
+from coordinates_sky import SkyCoord
+from math import nan
+
+
+class Galactocentric(Struct, Copy):
+    """AstroPy's `Galactocentric` frame: `galcen_coord`, the Galactic centre's place on the sky,
+    `galcen_distance`, the Sun's distance from it, `z_sun`, the Sun's height above the Galactic
+    plane, and `roll`, an extra turn about the x axis. The Sun's velocity, `galcen_v_sun`,
+    waits for velocities in these frames."""
+
+    centre: Centre  # what the program gave, NaN for what it left out
+
+    def __init__(
+        self,
+        galcen_coord: SkyCoord[f64] | None = None,
+        galcen_distance: Quantity[u.kpc] | None = None,
+        z_sun: Quantity[u.pc] | None = None,
+        roll: Quantity[u.deg] | None = None,
+    ):
+        """The frame with the attributes given, each AstroPy's default when `None`:
+        `Galactocentric(galcen_distance=8.0 * u.kpc)`. `galcen_coord` is any coordinate, taken
+        in ICRS, as AstroPy takes it; a distance in another unit of length is converted to kpc,
+        a height to pc and a roll to degrees, as AstroPy holds them."""
+        ra = nan
+        dec = nan
+        if galcen_coord is not None:
+            icrs = galcen_coord.icrs
+            ra = icrs.ra.degree
+            dec = icrs.dec.degree
+        distance = nan if galcen_distance is None else galcen_distance.value
+        height = nan if z_sun is None else z_sun.value
+        turn = nan if roll is None else roll.value
+        self.centre = centre_made(ra, dec, distance, height, turn)
+
+    @property
+    def galcen_distance(self) -> Quantity[u.kpc]:
+        """The Sun's distance from the Galactic centre, given or AstroPy's default 8.122 kpc."""
+        given = merged_centre(self.centre)
+        return given.distance * u.kpc
+
+    @property
+    def z_sun(self) -> Quantity[u.pc]:
+        """The Sun's height above the Galactic plane, given or AstroPy's default 20.8 pc."""
+        given = merged_centre(self.centre)
+        return given.z_sun * u.pc
+
+    @property
+    def roll(self) -> Quantity[u.deg]:
+        """The extra roll about the x axis, given or the default 0°."""
+        given = merged_centre(self.centre)
+        return given.roll * u.deg
+
+    @property
+    def name(self) -> str:
+        """The frame's name, `"galactocentric"`."""
+        return "galactocentric"

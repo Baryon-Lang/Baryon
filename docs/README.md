@@ -13,8 +13,8 @@ says where a newcomer, a Python programmer, and a NumPy, pandas or SciPy user sh
 [Install Baryon](guide/install.md) comes first: numbered steps for macOS and Linux, from a
 download or from source, a first program to prove the install, and troubleshooting.
 
-How to code in Baryon is taught by twelve guide pages, read in order. CI runs every step of each
-as written, so every program in them builds and prints what the page shows.
+How to code in Baryon is taught by thirteen guide pages, read in order. CI runs every step of
+each as written, so every program in them builds and prints what the page shows.
 
 1. The [beginner's guide](guide/README.md) runs a first program, lets the compiler catch a
    mistake, simulates a mass on a spring and tests it.
@@ -42,6 +42,9 @@ as written, so every program in them builds and prints what the page shows.
     rules and `solve_ivp`, what changes when a program moves from SciPy, and how fast it runs.
 12. [Astronomy with AstroBaryon](guide/astronomy.md) plans a night's observation, writes times
     in every scale and turns a redshift into distances, each program beside its AstroPy version.
+13. [Measuring with AstroBaryon](guide/astronomy-measurements.md) finds, centres, measures and
+    fits the stars in an image, then writes a log's times in other formats and a spectral line
+    in other units, each program beside its AstroPy and Photutils version.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.
@@ -91,6 +94,7 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`design/astrobaryon-performance-target.md`](design/astrobaryon-performance-target.md) | How much faster than AstroPy AstroBaryon can be on large telescope data, on one core and on several: three end-to-end pipelines measured stage by stage, the verdict on 5 and 3 times with the arithmetic, the rows that close the gap, and five questions for the chief designer |
 | [`design/correctly-rounded-maths-study.md`](design/correctly-rounded-maths-study.md) | Whether Baryon's `sin`, `cos`, `exp` and the rest should return the correctly rounded result: how often glibc, NumPy and Apple differ, what it costs, which libraries could supply it under which licence, and three questions for the chief designer |
 | [`design/gpu-study.md`](design/gpu-study.md) | How GPU arrays and kernels fit Baryon: device arrays as their own type, kernels from checked `prange` loops, reductions, panics and device errors, a spike on Mesa's lavapipe, and the proposal for D.28 with five questions for the chief designer |
+| [`design/astrobaryon-modeling-design.md`](design/astrobaryon-modeling-design.md) | Study: AstroBaryon modeling design. Compound models, parameters that carry units and tied parameters: AstroPy's behaviour, the options with their costs, measured run-time dispatch, and three questions for the chief designer |
 | [`design/user-complaints-study.md`](design/user-complaints-study.md) | What users complain about in AstroPy, Photutils and GIMP, with sources and measurements, and whether AstroBaryon, Photutils-Baryon and the image editor should do anything about each |
 
 ## Integrating a crate

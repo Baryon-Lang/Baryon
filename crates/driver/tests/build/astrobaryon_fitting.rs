@@ -9,26 +9,30 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// The bounds `fits.byn` checks the fits with, one a line: `LevMarLSQFitter`'s, `TRFLSQFitter`'s
-/// with a model's derivatives, `TRFLSQFitter`'s with derivatives by differences, and whether
-/// `LevMarLSQFitter`'s counts of calls are compared.
+/// The bounds `fits.byn` checks the fits with, one a line: `LevMarLSQFitter`'s with a model's
+/// derivatives, `TRFLSQFitter`'s with a model's derivatives, `TRFLSQFitter`'s with derivatives
+/// by differences, whether `LevMarLSQFitter`'s counts of calls are compared, and
+/// `LevMarLSQFitter`'s with derivatives by differences.
 ///
 /// `LevMarLSQFitter` runs MINPACK step for step as `SciPy` does, so on Linux, where the C library
 /// is glibc as `AstroPy`'s was, each fit is `AstroPy`'s to the last bit and its counts are
 /// `AstroPy`'s. Elsewhere the models' last bits can differ (1e-14, the bound the chief designer
 /// approved for the platform's maths functions, 2026-12-13), and a fit's iterations carry such a
-/// difference on, so the bound is 1e-10 and only success is compared. `TRFLSQFitter` runs on
+/// difference on: on macOS the parameters differed by up to 1.2e-9 with a model's derivatives
+/// and 6.3e-8 by differences, which magnify it, so the bounds are 1e-8 and 5e-6 and only success
+/// is compared (the chief designer, 2026-12-20, card 215). `TRFLSQFitter` runs on
 /// `least_squares` (roadmap 3.20.6), whose singular value decompositions are Jacobi's, not
 /// LAPACK's: with a model's derivatives its fits agree with `AstroPy`'s to 1e-12, checked at
-/// 1e-11 on Linux, with its counts. With derivatives by differences, each difference magnifies
-/// those last-bit differences by 1/√ε, the two fits take slightly different steps and stop at
-/// points that differ by up to the stopping tolerance `acc`, 1e-7: the parameters agree to
-/// 1.1e-7 and `param_cov` to 4.4e-7 of its scale, checked at 5e-7, and the counts can differ.
+/// 1e-11 on Linux, with its counts, and at 1e-10 elsewhere. With derivatives by differences, each
+/// difference magnifies those last-bit differences by 1/√ε, the two fits take slightly different
+/// steps and stop at points that differ by up to the stopping tolerance `acc`, 1e-7: on Linux the
+/// parameters agree to 1.1e-7 and `param_cov` to 4.4e-7 of its scale, checked at 5e-7, and on
+/// macOS `param_cov` to 8.5e-7, checked at 5e-6; the counts can differ.
 fn tolerances() -> &'static str {
     if cfg!(target_os = "linux") {
-        "0\n1e-11\n5e-7\n1\n"
+        "0\n1e-11\n5e-7\n1\n0\n"
     } else {
-        "1e-10\n1e-10\n5e-7\n0\n"
+        "1e-8\n1e-10\n5e-6\n0\n5e-6\n"
     }
 }
 

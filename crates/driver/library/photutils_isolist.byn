@@ -1,0 +1,303 @@
+"""Photutils-Baryon's `IsophoteList` (roadmap 4.7.13), as Photutils 3.1.1's `IsophoteList` in
+`isophote/isophote.py`: the isophotes `Ellipse.fit_image` fits, sorted by semimajor axis, with
+each measured quantity gathered into an array. Internal to the standard library:
+`photutils.isophote` re-exports it.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isnan, nan
+
+from photutils_isoresult import Isophote, IsophoteRow, table_row
+from photutils_isosample import copied
+
+
+class IsophoteList(Struct):
+    """Isophotes, as Photutils' `IsophoteList`: `isophotes` holds them, and each property
+    gathers one quantity from all of them into an array of floats, NaN where an isophote's
+    value is None and 1 or 0 for `valid`.
+
+    ```
+    isolist = ellipse.fit_image()
+    print(len(isolist.isophotes), isolist.sma[0], isolist.intens[0])
+    ```
+    """
+
+    isophotes: list[Isophote]  # the isophotes, by semimajor axis once sorted
+
+    def append(self: InOut[Self], isophote: Owned[Isophote]) -> None:
+        """Adds `isophote` at the end."""
+        self.isophotes.append(isophote)
+
+    def sort(self: InOut[Self]) -> None:
+        """Sorts the isophotes by semimajor axis, keeping equal ones in order, as Python's
+        `list.sort` does with Photutils' comparisons."""
+        count = len(self.isophotes)
+        order: list[int] = []
+        for k in range(count):
+            order.append(k)
+            j = k
+            while j > 0 and self.isophotes[order[j]].sma < self.isophotes[order[j - 1]].sma:
+                held = order[j]
+                order[j] = order[j - 1]
+                order[j - 1] = held
+                j -= 1
+        sorted_isophotes: list[Isophote] = []
+        for k in range(count):
+            sorted_isophotes.append(isophote_copy(self.isophotes[order[k]]))
+        self.isophotes = sorted_isophotes
+
+    def to_table(self) -> DataFrame[IsophoteRow]:
+        """A table of Photutils' main columns, one row per isophote, as `to_table()`: `sma`,
+        `intens`, `intens_err`, `ellipticity`, `ellipticity_err`, `pa` and `pa_err` in degrees,
+        `grad`, `gradient_err`, `gradient_rel_err`, `x0`, `x0_err`, `y0`, `y0_err`, `n_data`,
+        `n_flag`, `n_iter` and `stop_code`."""
+        rows: list[IsophoteRow] = []
+        for k in range(len(self.isophotes)):
+            rows.append(table_row(self.isophotes[k]))
+        return DataFrame(rows)
+
+    def get_closest(self, sma: f64) -> Isophote:
+        """A copy of the isophote whose semimajor axis is closest to `sma`, the first of equal
+        ones, as Photutils' `get_closest`. `IndexError` for an empty list."""
+        best = -1
+        best_distance = 0.0
+        for k in range(len(self.isophotes)):
+            distance = abs(self.isophotes[k].sma - sma)
+            if best < 0:
+                best = k
+                best_distance = distance
+            elif not isnan(best_distance) and (isnan(distance) or distance < best_distance):
+                best = k
+                best_distance = distance
+        return isophote_copy(self.isophotes[best])
+
+    @property
+    def sma(self) -> Array[f64, 1]:
+        """Each semimajor axis, pixels."""
+        return _gather(self, 0)
+
+    @property
+    def intens(self) -> Array[f64, 1]:
+        """Each mean intensity."""
+        return _gather(self, 1)
+
+    @property
+    def int_err(self) -> Array[f64, 1]:
+        """Each mean intensity's error."""
+        return _gather(self, 2)
+
+    @property
+    def eps(self) -> Array[f64, 1]:
+        """Each ellipticity."""
+        return _gather(self, 3)
+
+    @property
+    def ellip_err(self) -> Array[f64, 1]:
+        """Each ellipticity's error."""
+        return _gather(self, 4)
+
+    @property
+    def pa(self) -> Array[f64, 1]:
+        """Each position angle, radians."""
+        return _gather(self, 5)
+
+    @property
+    def pa_err(self) -> Array[f64, 1]:
+        """Each position angle's error, radians."""
+        return _gather(self, 6)
+
+    @property
+    def x0(self) -> Array[f64, 1]:
+        """Each centre's x, pixels."""
+        return _gather(self, 7)
+
+    @property
+    def x0_err(self) -> Array[f64, 1]:
+        """Each centre's x error, pixels."""
+        return _gather(self, 8)
+
+    @property
+    def y0(self) -> Array[f64, 1]:
+        """Each centre's y, pixels."""
+        return _gather(self, 9)
+
+    @property
+    def y0_err(self) -> Array[f64, 1]:
+        """Each centre's y error, pixels."""
+        return _gather(self, 10)
+
+    @property
+    def rms(self) -> Array[f64, 1]:
+        """Each sample scatter."""
+        return _gather(self, 11)
+
+    @property
+    def pix_stddev(self) -> Array[f64, 1]:
+        """Each sample scatter times the root of the sector area."""
+        return _gather(self, 12)
+
+    @property
+    def grad(self) -> Array[f64, 1]:
+        """Each gradient, intensity per pixel of semimajor axis."""
+        return _gather(self, 13)
+
+    @property
+    def gradient_err(self) -> Array[f64, 1]:
+        """Each gradient's error."""
+        return _gather(self, 14)
+
+    @property
+    def gradient_rel_err(self) -> Array[f64, 1]:
+        """Each gradient's relative error."""
+        return _gather(self, 15)
+
+    @property
+    def sarea(self) -> Array[f64, 1]:
+        """Each mean sector area, square pixels."""
+        return _gather(self, 16)
+
+    @property
+    def n_data(self) -> Array[f64, 1]:
+        """Each count of samples kept."""
+        return _gather(self, 17)
+
+    @property
+    def n_flag(self) -> Array[f64, 1]:
+        """Each count of samples left out."""
+        return _gather(self, 18)
+
+    @property
+    def n_iter(self) -> Array[f64, 1]:
+        """Each fit's iterations."""
+        return _gather(self, 19)
+
+    @property
+    def valid(self) -> Array[f64, 1]:
+        """1 for each valid isophote, else 0."""
+        return _gather(self, 20)
+
+    @property
+    def stop_code(self) -> Array[f64, 1]:
+        """Each stop code."""
+        return _gather(self, 21)
+
+    @property
+    def tflux_e(self) -> Array[f64, 1]:
+        """Each flux inside the ellipse."""
+        return _gather(self, 22)
+
+    @property
+    def tflux_c(self) -> Array[f64, 1]:
+        """Each flux inside the circle of radius `sma`."""
+        return _gather(self, 23)
+
+    @property
+    def npix_e(self) -> Array[f64, 1]:
+        """Each count of unmasked pixels inside the ellipse."""
+        return _gather(self, 24)
+
+    @property
+    def npix_c(self) -> Array[f64, 1]:
+        """Each count of unmasked pixels inside the circle."""
+        return _gather(self, 25)
+
+    @property
+    def a3(self) -> Array[f64, 1]:
+        """Each third harmonic's sine deviation."""
+        return _gather(self, 26)
+
+    @property
+    def b3(self) -> Array[f64, 1]:
+        """Each third harmonic's cosine deviation."""
+        return _gather(self, 27)
+
+    @property
+    def a4(self) -> Array[f64, 1]:
+        """Each fourth harmonic's sine deviation."""
+        return _gather(self, 28)
+
+    @property
+    def b4(self) -> Array[f64, 1]:
+        """Each fourth harmonic's cosine deviation."""
+        return _gather(self, 29)
+
+    @property
+    def a3_err(self) -> Array[f64, 1]:
+        """Each `a3` error."""
+        return _gather(self, 30)
+
+    @property
+    def b3_err(self) -> Array[f64, 1]:
+        """Each `b3` error."""
+        return _gather(self, 31)
+
+    @property
+    def a4_err(self) -> Array[f64, 1]:
+        """Each `a4` error."""
+        return _gather(self, 32)
+
+    @property
+    def b4_err(self) -> Array[f64, 1]:
+        """Each `b4` error."""
+        return _gather(self, 33)
+
+
+def _gather(isolist: IsophoteList, field: int) -> Array[f64, 1]:
+    """Quantity number `field`, in the properties' order, of every isophote."""
+    count = len(isolist.isophotes)
+    out: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        out[k] = quantity(isolist.isophotes[k], field)
+    return out
+
+
+def quantity(iso: Isophote, field: int) -> f64:
+    """Quantity number `field` of `iso`, in `IsophoteList`'s property order, as a float:
+    NaN for None."""
+    values = [
+        iso.sma, iso.intens, iso.int_err, iso.eps, iso.ellip_err, iso.pa, iso.pa_err, iso.x0,
+        iso.x0_err, iso.y0, iso.y0_err, _number(iso.rms), _number(iso.pix_stddev), iso.grad,
+        _number(iso.gradient_err), _number(iso.gradient_rel_err), _number(iso.sarea),
+        f64(iso.n_data), f64(iso.n_flag), f64(iso.n_iter), _flag(iso.valid),
+        f64(iso.stop_code), _number(iso.tflux_e), _number(iso.tflux_c), _count(iso.npix_e),
+        _count(iso.npix_c), _number(iso.a3), _number(iso.b3), _number(iso.a4), _number(iso.b4),
+        _number(iso.a3_err), _number(iso.b3_err), _number(iso.a4_err), _number(iso.b4_err),
+    ]
+    return values[field]
+
+
+def _number(value: f64 | None) -> f64:
+    """`value`, or NaN for None."""
+    if value is None:
+        return nan
+    return value
+
+
+def _count(value: int | None) -> f64:
+    """`value` as a float, or NaN for None."""
+    if value is None:
+        return nan
+    return f64(value)
+
+
+def _flag(value: bool) -> f64:
+    """1 for True, 0 for False."""
+    if value:
+        return 1.0
+    return 0.0
+
+
+def isophote_copy(iso: Isophote) -> Isophote:
+    """A copy of `iso`, its samples included."""
+    return Isophote(
+        state=copied(iso.state), rms=iso.rms, pix_stddev=iso.pix_stddev,
+        gradient_err=iso.gradient_err, gradient_rel_err=iso.gradient_rel_err, sarea=iso.sarea,
+        tflux_e=iso.tflux_e, tflux_c=iso.tflux_c, npix_e=iso.npix_e, npix_c=iso.npix_c,
+        a3=iso.a3, b3=iso.b3, a4=iso.a4, b4=iso.b4, a3_err=iso.a3_err, b3_err=iso.b3_err,
+        a4_err=iso.a4_err, b4_err=iso.b4_err, intens=iso.intens, int_err=iso.int_err,
+        grad=iso.grad, x0_err=iso.x0_err, y0_err=iso.y0_err, pa_err=iso.pa_err,
+        ellip_err=iso.ellip_err, n_iter=iso.n_iter, stop_code=iso.stop_code,
+        n_data=iso.n_data, n_flag=iso.n_flag, valid=iso.valid, central=iso.central,
+    )

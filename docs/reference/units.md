@@ -105,6 +105,7 @@ A variable without an annotation keeps the unit it first held. `d = 2.0 * u.km` 
 | --- | --- |
 | `q.to(unit)` | The quantity in another unit of the same kind |
 | `q.to_value(unit)` | Its number in that unit, without a unit |
+| `q.to(unit, equivalencies=e)`, `q.to_value(unit, equivalencies=e)` | The quantity, or its number, in a unit of any kind, through AstroPy's equivalencies, checked when the program runs ([decision 0094](../decisions/0094-unit-equivalencies.md), [Equivalencies](astrobaryon-units.md#equivalencies)) |
 | `q.value` | Its number in its own unit. For an array, a copy of the numbers |
 | `q.unit` | Its unit, which prints as its name: `km / s` |
 

@@ -1,0 +1,127 @@
+"""Checks AstroBaryon's Bayesian blocks, fitted histograms and bin widths against the results
+AstroPy 8.0.3 recorded in `blocks.txt` (see `record.py`): every edge, count and width to the
+bit, and every error message word for word. Prints `done`, or each case that differs."""
+
+from astrobaryon.stats import (
+    bayesian_blocks,
+    freedman_bin_width,
+    histogram,
+    knuth_bin_width,
+    scott_bin_width,
+)
+
+
+def floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of `text`, split at spaces."""
+    parts = text.strip().split(" ")
+    found = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        found[k] = float(parts[k])
+    return found
+
+
+def optional(text: str) -> Raises[Array[f64, 1] | None, ValueError]:
+    """The floats of `text`, or None for `none`."""
+    if text.strip() == "none":
+        return None
+    return floats(text)
+
+
+def setting(word: str) -> Raises[f64 | None, ValueError]:
+    """A prior setting, or None for `none`."""
+    if word == "none":
+        return None
+    return float(word)
+
+
+def shown(values: Array[f64, 1]) -> str:
+    """The floats `values` as the recorder writes them."""
+    parts: list[str] = []
+    for k in range(len(values)):
+        parts.append(f"{values[k]}")
+    return " ".join(parts)
+
+
+def counted(values: Array[int, 1]) -> str:
+    """The counts `values` as the recorder writes them."""
+    parts: list[str] = []
+    for k in range(len(values)):
+        parts.append(f"{values[k]}")
+    return " ".join(parts)
+
+
+def blocks(parts: list[str]) -> Raises[str, ValueError]:
+    """The result of one `bayesian_blocks` case, as the recorder writes it."""
+    call = parts[0].strip().split(" ")
+    t = floats(parts[1])
+    x = optional(parts[2])
+    sigma = optional(parts[3])
+    p0 = setting(call[2])
+    gamma = setting(call[3])
+    ncp = setting(call[4])
+    dt = setting(call[5])
+    try:
+        if call[6] == "scalar":
+            values = floats(parts[2])
+            edges = bayesian_blocks(t, values, float(parts[3]), call[1], p0, gamma, ncp, dt)
+            return shown(edges)
+        return shown(bayesian_blocks(t, x, sigma, call[1], p0, gamma, ncp, dt))
+    except ValueError as error:
+        return f"error {error.message}"
+
+
+def histogrammed(parts: list[str]) -> Raises[str, ValueError]:
+    """The result of one `histogram` case."""
+    call = parts[0].strip().split(" ")
+    values = floats(parts[1])
+    span: tuple[f64, f64] | None = None
+    if call[3] != "none":
+        span = (float(call[3]), float(call[4]))
+    try:
+        if call[1] == "equal":
+            counts, edges = histogram(values, int(call[2]), span)
+            return f"{counted(counts)} ; {shown(edges)}"
+        counts, edges = histogram(values, call[1], span)
+        return f"{counted(counts)} ; {shown(edges)}"
+    except ValueError as error:
+        return f"error {error.message}"
+
+
+def width(parts: list[str]) -> Raises[str, ValueError]:
+    """The result of one bin-width case."""
+    rule = parts[0].strip().split(" ")[1].copy()
+    values = floats(parts[1])
+    try:
+        if rule == "knuth":
+            dx, bins = knuth_bin_width(values, True)
+            return f"{dx} {knuth_bin_width(values)} ; {shown(bins)}"
+        if rule == "scott":
+            dx, bins = scott_bin_width(values, True)
+            return f"{dx} {scott_bin_width(values)} ; {shown(bins)}"
+        dx, bins = freedman_bin_width(values, True)
+        return f"{dx} {freedman_bin_width(values)} ; {shown(bins)}"
+    except ValueError as error:
+        return f"error {error.message}"
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    case = 0
+    with open("blocks.txt") as file:
+        for line in file:
+            parts = line.rstrip("\n").split(" ; ")
+            kind = parts[0].split(" ")[0].copy()
+            found = ""
+            wanted = ""
+            if kind == "blocks":
+                found = blocks(parts)
+                wanted = parts[4].copy()
+            elif kind == "histogram":
+                found = histogrammed(parts)
+                wanted = " ; ".join(parts[2:])
+            else:
+                found = width(parts)
+                wanted = " ; ".join(parts[2:])
+            if found != wanted:
+                print(f"case {case} {kind}: {found} != {wanted}")
+            case += 1
+    print("done")

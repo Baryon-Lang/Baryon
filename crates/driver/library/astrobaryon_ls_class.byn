@@ -1,0 +1,467 @@
+"""AstroBaryon's `LombScargle` class (roadmap 4.2.9.2), from AstroPy 8.0.3's
+`astropy/timeseries/periodograms/lombscargle/core.py`: the Lomb-Scargle periodogram of
+unevenly sampled data, its best-fit model, and the false-alarm probability of its peaks.
+Re-exported by `astrobaryon.timeseries`.
+
+Times are plain numbers in one unit, frequencies are in the inverse of that unit, and the
+power is a plain number, as AstroPy gives it for data without units. AstroPy's
+`method_kwds` dictionary is a set of keyword arguments here: `use_fft`, `algorithm`,
+`oversampling`, `mfft` and `eps` for the fast methods, and `n_bootstraps` and `random_seed`
+for the bootstrap.
+"""
+
+from linalg import LinAlgError, solve
+
+from astrobaryon_ls_direct import dot
+from astrobaryon_ls_fit import design_matrix, fitted
+from astrobaryon_ls_methods import (
+    bootstrap_maxima,
+    fap_bootstrap,
+    frequency_limits,
+    grid,
+    inv_fap_bootstrap,
+    lombscargle,
+)
+from astrobaryon_ls_stats import (
+    bandwidth,
+    fap_baluev,
+    fap_davies,
+    fap_naive,
+    fap_single,
+    inv_fap_naive,
+    inv_fap_peak,
+    inv_fap_single,
+    pdf_single,
+)
+from astrobaryon_ls_trig import TrigSettings
+
+
+def _settings(
+    use_fft: bool, algorithm: str, oversampling: int, mfft: int, eps: f64
+) -> TrigSettings:
+    """The fast methods' keywords as one value."""
+    return TrigSettings(
+        use_fft=use_fft, algorithm=algorithm.copy(), oversampling=oversampling, mfft=mfft, eps=eps
+    )
+
+
+def _peak_checked(nterms: int, fit_mean: bool, center_data: bool) -> Raises[None, RuntimeError]:
+    """AstroPy's `NotImplementedError`, raised as `RuntimeError`, for false-alarm statistics of
+    a periodogram they are not built for."""
+    if nterms != 1:
+        raise RuntimeError(
+            "false alarm probability is not implemented for multiterm periodograms."
+        )
+    if not (fit_mean or center_data):
+        raise RuntimeError(
+            "false alarm probability is implemented only for periodograms of centered data."
+        )
+
+
+class LombScargle(Struct):
+    """AstroPy's `LombScargle`: the periodogram of observations `y` at times `t`, each with
+    the error `dy` when given, with a floating mean when `fit_mean`, the data centred first
+    when `center_data`, a model of `nterms` harmonics, and the power normalized as
+    `normalization`: `"standard"`, `"model"`, `"log"` or `"psd"`.
+
+    ```
+    ls = LombScargle(t, y)
+    frequency, power = ls.autopower()
+    best = frequency[power.argmax()]
+    ```
+    """
+
+    t: Array[f64, 1]  # the times of the observations
+    y: Array[f64, 1]  # the observations
+    dy: Array[f64, 1] | None  # each observation's error, or None for equal weights
+    fit_mean: bool  # whether the model's mean floats with each frequency
+    center_data: bool  # whether the weighted mean is taken from `y` first
+    nterms: int  # the number of harmonics in the model
+    normalization: str  # how the power is normalized, unless a call says otherwise
+
+    def __init__(
+        self,
+        t: Array[f64, 1],
+        y: Array[f64, 1],
+        dy: Array[f64, 1] | None = None,
+        fit_mean: bool = True,
+        center_data: bool = True,
+        nterms: int = 1,
+        normalization: str = "standard",
+    ) -> Raises[None, ValueError]:
+        """The periodogram of `y` at `t` with errors `dy`, one per observation or one for
+        all. Raises `ValueError` when `y` or `dy` does not match `t` in length."""
+        if len(y) != len(t) and len(y) != 1:
+            raise ValueError("Inputs (t, y, dy) must have the same length")
+        if dy is not None and len(dy) != len(t) and len(dy) != 1:
+            raise ValueError("Inputs (t, y, dy) must have the same length")
+        self.t = t.copy()
+        self.y = Array.fill(len(t), y[0]) if len(y) == 1 else y.copy()
+        self.dy = None
+        if dy is not None:
+            self.dy = Array.fill(len(t), dy[0]) if len(dy) == 1 else dy.copy()
+        self.fit_mean = fit_mean
+        self.center_data = center_data
+        self.nterms = nterms
+        self.normalization = normalization.copy()
+
+    def __init__(
+        self,
+        t: Array[f64, 1],
+        y: Array[f64, 1],
+        dy: f64,
+        fit_mean: bool = True,
+        center_data: bool = True,
+        nterms: int = 1,
+        normalization: str = "standard",
+    ) -> Raises[None, ValueError]:
+        """The periodogram of `y` at `t`, every observation with the error `dy`."""
+        if len(y) != len(t) and len(y) != 1:
+            raise ValueError("Inputs (t, y, dy) must have the same length")
+        self.t = t.copy()
+        self.y = Array.fill(len(t), y[0]) if len(y) == 1 else y.copy()
+        self.dy = Array.fill(len(t), dy)
+        self.fit_mean = fit_mean
+        self.center_data = center_data
+        self.nterms = nterms
+        self.normalization = normalization.copy()
+
+    def autofrequency(
+        self,
+        samples_per_peak: f64 = 5.0,
+        nyquist_factor: f64 = 5.0,
+        minimum_frequency: f64 | None = None,
+        maximum_frequency: f64 | None = None,
+    ) -> Array[f64, 1]:
+        """AstroPy's `autofrequency`: a regular grid of frequencies fine enough to resolve
+        each peak with `samples_per_peak` points, up to `nyquist_factor` times the average
+        Nyquist frequency."""
+        low, df, count = frequency_limits(
+            self.t, samples_per_peak, nyquist_factor, minimum_frequency, maximum_frequency
+        )
+        return grid(low, df, count)
+
+    def autofrequency(
+        self,
+        samples_per_peak: f64 = 5.0,
+        nyquist_factor: f64 = 5.0,
+        minimum_frequency: f64 | None = None,
+        maximum_frequency: f64 | None = None,
+        *,
+        return_freq_limits: Literal[True],
+    ) -> tuple[f64, f64]:
+        """The first and last frequency of the `autofrequency` grid."""
+        low, df, count = frequency_limits(
+            self.t, samples_per_peak, nyquist_factor, minimum_frequency, maximum_frequency
+        )
+        return (low, low + df * f64(count - 1))
+
+    def power(
+        self,
+        frequency: Array[f64, 1],
+        normalization: str | None = None,
+        method: str = "auto",
+        assume_regular_frequency: bool = False,
+        *,
+        use_fft: bool = True,
+        algorithm: str = "lra",
+        oversampling: int = 5,
+        mfft: int = 4,
+        eps: f64 = 5.0e-13,
+    ) -> Raises[Array[f64, 1], ValueError | LinAlgError]:
+        """AstroPy's `power`: the periodogram at each frequency, by `method`: `"auto"`,
+        `"slow"`, `"cython"`, `"scipy"`, `"chi2"`, `"fast"` or `"fastchi2"`. Raises AstroPy's
+        `ValueError`s for an unknown method or normalization and a method the data or grid
+        does not suit, and `LinAlgError` when a fit is singular."""
+        name = self.normalization.copy() if normalization is None else normalization.copy()
+        settings = _settings(use_fft, algorithm, oversampling, mfft, eps)
+        return lombscargle(
+            self.t,
+            self.y,
+            self.dy,
+            frequency,
+            method,
+            assume_regular_frequency,
+            name,
+            self.fit_mean,
+            self.center_data,
+            self.nterms,
+            settings,
+        )
+
+    def power(
+        self,
+        frequency: f64,
+        normalization: str | None = None,
+        method: str = "auto",
+        assume_regular_frequency: bool = False,
+        *,
+        use_fft: bool = True,
+        algorithm: str = "lra",
+        oversampling: int = 5,
+        mfft: int = 4,
+        eps: f64 = 5.0e-13,
+    ) -> Raises[f64, ValueError | LinAlgError]:
+        """The periodogram at one frequency."""
+        many = self.power(
+            Array.fill(1, frequency),
+            normalization,
+            method,
+            assume_regular_frequency,
+            use_fft=use_fft,
+            algorithm=algorithm,
+            oversampling=oversampling,
+            mfft=mfft,
+            eps=eps,
+        )
+        return many[0]
+
+    def autopower(
+        self,
+        method: str = "auto",
+        normalization: str | None = None,
+        samples_per_peak: f64 = 5.0,
+        nyquist_factor: f64 = 5.0,
+        minimum_frequency: f64 | None = None,
+        maximum_frequency: f64 | None = None,
+        *,
+        use_fft: bool = True,
+        algorithm: str = "lra",
+        oversampling: int = 5,
+        mfft: int = 4,
+        eps: f64 = 5.0e-13,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError | LinAlgError]:
+        """AstroPy's `autopower`: the `autofrequency` grid and the periodogram on it."""
+        frequency = self.autofrequency(
+            samples_per_peak, nyquist_factor, minimum_frequency, maximum_frequency
+        )
+        name = self.normalization.copy() if normalization is None else normalization.copy()
+        settings = _settings(use_fft, algorithm, oversampling, mfft, eps)
+        power = lombscargle(
+            self.t,
+            self.y,
+            self.dy,
+            frequency,
+            method,
+            True,
+            name,
+            self.fit_mean,
+            self.center_data,
+            self.nterms,
+            settings,
+        )
+        return (frequency, power)
+
+    def _errors(self) -> Array[f64, 1]:
+        """Each observation's error, 1 for all when `dy` is None."""
+        match self.dy:
+            case None:
+                return Array.fill(len(self.t), 1.0)
+            case given:
+                return given.copy()
+
+    def offset(self) -> f64:
+        """AstroPy's `offset`: the weighted mean of `y` when `center_data`, else 0."""
+        if not self.center_data:
+            return 0.0
+        errors = self._errors()
+        w = Array.zeros(len(self.y))
+        for j in range(len(self.y)):
+            w[j] = errors[j] ** -2.0
+        return dot(self.y, w) / w.sum()
+
+    def design_matrix(
+        self, frequency: f64, t: Array[f64, 1] | None = None
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """AstroPy's `design_matrix`: the model's columns at `frequency`, at the observed
+        times divided by their errors, or at the times `t` undivided."""
+        if t is None:
+            return design_matrix(self.t, frequency, self.dy, self.fit_mean, self.nterms)
+        return design_matrix(t, frequency, None, self.fit_mean, self.nterms)
+
+    def model_parameters(
+        self, frequency: f64
+    ) -> Raises[Array[f64, 1], ValueError | LinAlgError]:
+        """AstroPy's `model_parameters`: the best fit's offset (with `fit_mean`), then each
+        harmonic's sine and cosine amplitudes, at `frequency`."""
+        mean = self.offset()
+        errors = self._errors()
+        yw = Array.zeros(len(self.y))
+        for j in range(len(self.y)):
+            yw[j] = (self.y[j] - mean) / errors[j]
+        return fitted(self.design_matrix(frequency), yw)
+
+    def model(
+        self, t: Array[f64, 1], frequency: f64
+    ) -> Raises[Array[f64, 1], ValueError | LinAlgError]:
+        """AstroPy's `model`: the best-fit model at `frequency`, evaluated at the times `t`."""
+        mean = self.offset()
+        theta = self.model_parameters(frequency)
+        columns = design_matrix(t, frequency, None, self.fit_mean, self.nterms)
+        n, m = columns.shape
+        out = Array.zeros(n)
+        for i in range(n):
+            total = 0.0
+            for k in range(m):
+                total = total + columns[i, k] * theta[k]
+            out[i] = mean + total
+        return out
+
+    def distribution(
+        self, power: Array[f64, 1], cumulative: bool = False
+    ) -> Raises[Array[f64, 1], ValueError | RuntimeError]:
+        """AstroPy's `distribution`: the probability density (or with `cumulative`, the
+        cumulative probability) of each power at one frequency, for data of pure noise."""
+        dh = 1 if self.fit_mean or self.center_data else 0
+        dk = dh + 2 * self.nterms
+        out = Array.zeros(len(power))
+        for k in range(len(power)):
+            if cumulative:
+                out[k] = 1.0 - fap_single(power[k], len(self.t), self.normalization, dh, dk)
+            else:
+                out[k] = pdf_single(power[k], len(self.t), self.normalization, dh, dk)
+        return out
+
+    def distribution(
+        self, power: f64, cumulative: bool = False
+    ) -> Raises[f64, ValueError | RuntimeError]:
+        """The distribution at one power."""
+        return self.distribution(Array.fill(1, power), cumulative)[0]
+
+    def false_alarm_probability(
+        self,
+        power: Array[f64, 1],
+        method: str = "baluev",
+        samples_per_peak: f64 = 5.0,
+        nyquist_factor: f64 = 5.0,
+        minimum_frequency: f64 | None = None,
+        maximum_frequency: f64 | None = None,
+        *,
+        n_bootstraps: int = 1000,
+        random_seed: int | None = None,
+    ) -> Raises[Array[f64, 1], ValueError | RuntimeError | LinAlgError]:
+        """AstroPy's `false_alarm_probability`: the probability that noise gives a highest
+        peak above each power over the `autofrequency` grid, by `method`: `"baluev"`,
+        `"davies"`, `"naive"`, `"bootstrap"` or `"single"` (one frequency). Raises AstroPy's
+        `NotImplementedError` as `RuntimeError` for several terms or uncentred data, and its
+        `ValueError`s for an unknown method or normalization."""
+        _peak_checked(self.nterms, self.fit_mean, self.center_data)
+        low, df, count = frequency_limits(
+            self.t, samples_per_peak, nyquist_factor, minimum_frequency, maximum_frequency
+        )
+        fmax = low + df * f64(count - 1)
+        if method not in ["single", "naive", "davies", "baluev", "bootstrap"]:
+            raise ValueError(f"Unrecognized method: {method}")
+        band = bandwidth(self.t, self.dy, fmax)
+        name = self.normalization.copy()
+        out = Array.zeros(len(power))
+        if method == "bootstrap":
+            maxima = bootstrap_maxima(
+                self.t, self.y, self.dy, fmax, name, random_seed, n_bootstraps
+            )
+            for k in range(len(power)):
+                out[k] = fap_bootstrap(power[k], maxima)
+            return out
+        for k in range(len(power)):
+            if method == "single":
+                out[k] = fap_single(power[k], len(self.t), name)
+            elif method == "naive":
+                out[k] = fap_naive(power[k], fmax, band, name)
+            elif method == "davies":
+                out[k] = fap_davies(power[k], band, name)
+            else:
+                out[k] = fap_baluev(power[k], band, name)
+        return out
+
+    def false_alarm_probability(
+        self,
+        power: f64,
+        method: str = "baluev",
+        samples_per_peak: f64 = 5.0,
+        nyquist_factor: f64 = 5.0,
+        minimum_frequency: f64 | None = None,
+        maximum_frequency: f64 | None = None,
+        *,
+        n_bootstraps: int = 1000,
+        random_seed: int | None = None,
+    ) -> Raises[f64, ValueError | RuntimeError | LinAlgError]:
+        """The false-alarm probability of one power."""
+        many = self.false_alarm_probability(
+            Array.fill(1, power),
+            method,
+            samples_per_peak,
+            nyquist_factor,
+            minimum_frequency,
+            maximum_frequency,
+            n_bootstraps=n_bootstraps,
+            random_seed=random_seed,
+        )
+        return many[0]
+
+    def false_alarm_level(
+        self,
+        false_alarm_probability: Array[f64, 1],
+        method: str = "baluev",
+        samples_per_peak: f64 = 5.0,
+        nyquist_factor: f64 = 5.0,
+        minimum_frequency: f64 | None = None,
+        maximum_frequency: f64 | None = None,
+        *,
+        n_bootstraps: int = 1000,
+        random_seed: int | None = None,
+    ) -> Raises[Array[f64, 1], ValueError | RuntimeError | LinAlgError]:
+        """AstroPy's `false_alarm_level`: the power whose false-alarm probability is each of
+        `false_alarm_probability`, the inverse of `false_alarm_probability` by the same
+        methods. Raises as `false_alarm_probability` does, and AstroPy's `ValueError` when the
+        `davies` or `baluev` search does not converge."""
+        _peak_checked(self.nterms, self.fit_mean, self.center_data)
+        low, df, count = frequency_limits(
+            self.t, samples_per_peak, nyquist_factor, minimum_frequency, maximum_frequency
+        )
+        fmax = low + df * f64(count - 1)
+        if method not in ["single", "naive", "davies", "baluev", "bootstrap"]:
+            raise ValueError(f"Unrecognized method: {method}")
+        band = bandwidth(self.t, self.dy, fmax)
+        name = self.normalization.copy()
+        p = false_alarm_probability.copy()
+        out = Array.zeros(len(p))
+        if method == "bootstrap":
+            maxima = bootstrap_maxima(
+                self.t, self.y, self.dy, fmax, name, random_seed, n_bootstraps
+            )
+            for k in range(len(p)):
+                out[k] = inv_fap_bootstrap(p[k], maxima)
+            return out
+        for k in range(len(p)):
+            if method == "single":
+                out[k] = inv_fap_single(p[k], len(self.t), name)
+            elif method == "naive":
+                out[k] = inv_fap_naive(p[k], fmax, band, name)
+            else:
+                out[k] = inv_fap_peak(p[k], fmax, band, name, method == "baluev")
+        return out
+
+    def false_alarm_level(
+        self,
+        false_alarm_probability: f64,
+        method: str = "baluev",
+        samples_per_peak: f64 = 5.0,
+        nyquist_factor: f64 = 5.0,
+        minimum_frequency: f64 | None = None,
+        maximum_frequency: f64 | None = None,
+        *,
+        n_bootstraps: int = 1000,
+        random_seed: int | None = None,
+    ) -> Raises[f64, ValueError | RuntimeError | LinAlgError]:
+        """The power whose false-alarm probability is one value."""
+        many = self.false_alarm_level(
+            Array.fill(1, false_alarm_probability),
+            method,
+            samples_per_peak,
+            nyquist_factor,
+            minimum_frequency,
+            maximum_frequency,
+            n_bootstraps=n_bootstraps,
+            random_seed=random_seed,
+        )
+        return many[0]
