@@ -111,14 +111,15 @@ This prints:
   `"frequentist-confidence"` interval `gammaincinv`, `chdtri` and `ndtr`. Each is Baryon's,
   within 1e-14 of SciPy's (relative, or absolute for a probability near 0).
 - **Kuiper's probability** uses `comb`, which in Baryon is exact to the last bit; SciPy's is
-  off by up to 2e-13 relative from N near 200, so the probabilities can differ by as much.
+  off by up to 8e-13 relative for N below 400, so the probabilities can differ by as much
+  (1.1e-13 seen over 118 recorded cases).
   Where AstroPy's formula gives a complex number, for an effective N below about 2 in
   `kuiper_two`, or raises `OverflowError`, for N above about 140 with D between 2/N and 3/N,
   Baryon gives NaN or the formula's floating-point value.
-- **The Kraft, Burrows and Nousek ends** follow AstroPy's search step by step, but SciPy's
-  `brentq` stops within 2e-12 of the root, so a last-bit difference in `gammaln` can move an
-  end by up to 2e-12 relative. AstroPy fails with "math domain error" for no counts or no
-  background; Baryon takes 0⁰ as 1 there and gives the paper's interval, [0, −ln(1 − CL)] for
+- **The Kraft, Burrows and Nousek ends** follow AstroPy's search step by step, but SciPy's `brentq`
+  stops within 2e-12 of the root, so a last-bit difference in `gammaln` can move an end by up to
+  2e-12 relative (8.2e-13 seen over 30 cases). AstroPy fails with "math domain error" for no counts
+  or no background; Baryon takes 0⁰ as 1 there and gives the paper's interval, [0, −ln(1 − CL)] for
   no counts. The counts, background and confidence level are single numbers here, not arrays.
 - **`bootstrap`** draws from Baryon's `Philox` generator, which `seed=` sets, where AstroPy
   draws from NumPy's global generator: the samples are as random, not the same numbers.
