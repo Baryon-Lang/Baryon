@@ -12,6 +12,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- Added: `astrobaryon.timeseries`'s `fold`, `aggregate_downsample` and `light_curve_times`,
+  AstroPy's time series operations as functions on a `Time` of many times and plain arrays,
+  each value AstroPy 8.0.3's to the last bit; the `TimeSeries` container waits for a later
+  choice (card 221)
+  ([Time series](docs/reference/astrobaryon-timeseries.md), roadmap 4.2.15.2).
 - `astrobaryon.modeling.fitting` holds AstroPy's `LevMarLSQFitter` and `TRFLSQFitter`, which fit
   `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D` or a program's own model, through the new
   traits `Fittable1DModel` and `Fittable2DModel`, to data on lines of points or grids, with
