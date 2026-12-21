@@ -42,10 +42,11 @@ pub(crate) fn reopen<'db>(
 }
 
 /// Gives each local of `body` that is assigned only one function value, copied as in
-/// `h = g` where `g` holds `cube`, or named as in `h = cube`, that function's own type, so a call of the local becomes a
-/// direct call. A local assigned two different functions, as in `h = f if flag else g` when
-/// `f` and `g` received different functions, keeps its `Callable` type: it would need a
-/// function value at run time, which version 0 does not have, and the backend refuses it.
+/// `h = g` where `g` holds `cube`, or named as in `h = cube`, that function's own type, so a
+/// call of the local becomes a direct call. A local assigned two different functions, as in
+/// `h = f if flag else g` when `f` and `g` received different functions, keeps its `Callable`
+/// type: it would need a function value at run time, which version 0 does not have, and the
+/// backend refuses it.
 ///
 /// Cost: one visit of the body's statements per local resolved, at most.
 pub(crate) fn copied<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
