@@ -1,0 +1,312 @@
+"""Photutils-Baryon's `ImageDepth` (roadmap 4.7.14), from Photutils 3.1.1's `utils/depths.py`
+with `apply_separation` from `utils/_coords.py`: an image's limiting flux and magnitude from
+the scatter of the flux in circular apertures placed at random on its blank sky. Internal to
+`photutils.utils`, which re-exports it.
+
+Photutils draws the apertures from NumPy's `default_rng(seed)`, a PCG64 generator, which Baryon
+does not have. Here they come from Baryon's `Philox` generator, which draws what NumPy's
+`Generator(Philox(key=seed))` draws: the pixels by Floyd's algorithm over uniform draws, and
+each position's shift within its pixel by one uniform draw an axis. So a seed places other
+apertures than in Photutils, and the depth differs by the scatter of a random sample; from the
+same apertures, every number has Photutils' bits.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, inf, isfinite, log10, nan
+
+from astrobaryon_stats_bounds import whole_bounds
+from astrobaryon_stats_clip import SigmaClip
+from ndimage_morphology import binary_dilation
+from photutils_errors import circular_footprint
+from photutils_estimators import default_clip
+from photutils_noise import generator
+from photutils_photometry import aperture_sums, circle_shape
+from photutils_shapes import CircularAperture
+from random import Philox
+from spatial_kdtree import KDTree
+
+
+class ImageDepth(Struct):
+    """The limiting depth of an image, as Photutils' `ImageDepth`: call it on an image and a
+    mask of its sources to place `n_apertures` circles of radius `aper_radius` at random on the
+    unmasked sky, `n_iters` times, and get `n_sigma` times the standard deviation of their
+    fluxes, averaged over the iterations, and that flux as a magnitude.
+
+    Apertures stay `aper_radius + mask_pad` pixels clear of masked pixels and of the image's
+    edges. With `overlap=False` no two apertures in an iteration are within two radii of each
+    other. The fluxes are sigma clipped first, by Photutils' default clipper unless
+    `sigma_clip` says otherwise. After a call, `apertures`, `n_apertures_used`, `fluxes`,
+    `flux_limits` and `mag_limits` hold each iteration's.
+
+    ```
+    from photutils.utils import ImageDepth
+
+    depth = ImageDepth(3.0, n_sigma=5.0, n_apertures=200, n_iters=5, seed=1, zeropoint=25.0)
+    flux_limit, mag_limit = depth(image, sources)
+    ```
+    """
+
+    aper_radius: f64  # the apertures' radius, pixels
+    n_sigma: f64  # how many standard deviations the limit is
+    mask_pad: f64  # how far beyond the aperture apertures keep from masked pixels, pixels
+    n_apertures: int  # the apertures in each iteration
+    n_iters: int  # the iterations
+    overlap: bool  # whether apertures may overlap
+    seed: int | None  # the generator's seed, or None for the clock's
+    zeropoint: f64  # the magnitude of a flux of 1
+    sigma_clip: SigmaClip | None  # the clipper of the fluxes, or None
+    dilate_radius: int  # `ceil(aper_radius + mask_pad)`: how far apertures keep clear
+    dilate_footprint: Array[int, 2]  # the disc the mask is grown by
+    apertures: list[CircularAperture]  # each iteration's apertures, after a call
+    n_apertures_used: Array[int, 1]  # how many apertures each iteration used, after a call
+    fluxes: list[Array[f64, 1]]  # each iteration's clipped fluxes, after a call
+    flux_limits: Array[f64, 1]  # each iteration's flux limit, after a call
+    mag_limits: Array[f64, 1]  # each iteration's magnitude limit, after a call
+
+    def __init__(
+        self, aper_radius: f64, n_sigma: f64 = 5.0, mask_pad: f64 = 0.0, n_apertures: int = 1000,
+        n_iters: int = 10, overlap: bool = True, seed: int | None = None, zeropoint: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """The depth finder with Photutils' default clipper of the fluxes, 3 sigma and at most
+        10 passes. Raises `ValueError` with Photutils' messages for a radius not above 0, a
+        negative `mask_pad`, or fewer than one aperture or iteration."""
+        _checked(aper_radius, mask_pad, n_apertures, n_iters)
+        self.aper_radius = aper_radius
+        self.n_sigma = n_sigma
+        self.mask_pad = mask_pad
+        self.n_apertures = n_apertures
+        self.n_iters = n_iters
+        self.overlap = overlap
+        self.seed = seed
+        self.zeropoint = zeropoint
+        self.dilate_radius = int(ceil(aper_radius + mask_pad))
+        self.dilate_footprint = circular_footprint(self.dilate_radius)
+        self.apertures = []
+        self.n_apertures_used = Array.zeros(0, dtype=int)
+        self.fluxes = []
+        self.flux_limits = Array.zeros(0)
+        self.mag_limits = Array.zeros(0)
+        self.sigma_clip = default_clip()
+
+    def __init__(
+        self, aper_radius: f64, sigma_clip: Owned[SigmaClip | None], n_sigma: f64 = 5.0,
+        mask_pad: f64 = 0.0, n_apertures: int = 1000, n_iters: int = 10, overlap: bool = True,
+        seed: int | None = None, zeropoint: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """The depth finder clipping the fluxes by `sigma_clip`, or not clipping for None."""
+        _checked(aper_radius, mask_pad, n_apertures, n_iters)
+        self.aper_radius = aper_radius
+        self.n_sigma = n_sigma
+        self.mask_pad = mask_pad
+        self.n_apertures = n_apertures
+        self.n_iters = n_iters
+        self.overlap = overlap
+        self.seed = seed
+        self.zeropoint = zeropoint
+        self.dilate_radius = int(ceil(aper_radius + mask_pad))
+        self.dilate_footprint = circular_footprint(self.dilate_radius)
+        self.apertures = []
+        self.n_apertures_used = Array.zeros(0, dtype=int)
+        self.fluxes = []
+        self.flux_limits = Array.zeros(0)
+        self.mag_limits = Array.zeros(0)
+        self.sigma_clip = sigma_clip
+
+    def __call__(
+        self: InOut[Self], data: Array[f64, 2], mask: Array[bool, 2] | None,
+    ) -> Raises[tuple[f64, f64], ValueError]:
+        """The limiting flux and magnitude of `data`, its sources marked in `mask` (or None):
+        the mean over the iterations of `n_sigma` times the standard deviation of the clipped
+        aperture fluxes, and `-2.5 log10(flux) + zeropoint`. Raises `ValueError` with
+        Photutils' messages when no pixel is left clear of the mask and the edges, or more
+        apertures are asked for than there are such pixels. Cost: growing the mask by a disc,
+        then, each iteration, the apertures' photometry, and with `overlap=False` a k-d tree of
+        fifteen times as many candidates."""
+        centres = self._candidates(data, mask)
+        count = centres.shape[0]
+        if count == 0:
+            raise ValueError(
+                "There are no unmasked pixel values (including the masked image borders)."
+            )
+        wanted = self.n_apertures
+        if not self.overlap:
+            wanted = int(min(1.5 * float(self.n_apertures), 0.1 * float(count)))
+        draws = generator(self.seed)
+        apertures: list[CircularAperture] = []
+        used: Array[int, 1] = Array.zeros(self.n_iters, dtype=int)
+        all_fluxes: list[Array[f64, 1]] = []
+        limits: Array[f64, 1] = Array.zeros(self.n_iters)
+        for iteration in range(self.n_iters):
+            positions: Array[f64, 2] = Array.zeros((1, 2))
+            if self.overlap:
+                positions = random_positions(centres, wanted, draws)
+            else:
+                drawn = random_positions(centres, wanted * 10, draws)
+                positions = _first(separated(drawn, self.aper_radius * 2.0), self.n_apertures)
+            sums = aperture_sums(
+                data, None, None, positions, circle_shape(0.0, self.aper_radius), True, 1, True,
+            )
+            found = sums.sums
+            found = _clipped(found, self.sigma_clip)
+            used[iteration] = positions.shape[0]
+            limits[iteration] = self.n_sigma * found.std()
+            apertures.append(CircularAperture(positions, self.aper_radius))
+            all_fluxes.append(found)
+        flux_limit = limits.mean()
+        magnitudes: Array[f64, 1] = Array.zeros(self.n_iters)
+        for k in range(self.n_iters):
+            magnitudes[k] = _magnitude(limits[k], self.zeropoint)
+        self.apertures = apertures
+        self.n_apertures_used = used
+        self.fluxes = all_fluxes
+        self.flux_limits = limits
+        self.mag_limits = magnitudes
+        return (flux_limit, _magnitude(flux_limit, self.zeropoint))
+
+    def _candidates(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The pixels apertures may be centred on, `(x, y)` a row in row order: those at
+        least `dilate_radius` from the edges and, with a mask, from every masked pixel, as
+        Photutils' `_make_all_coords` and `_make_all_coords_no_mask`."""
+        rows = data.shape[0]
+        columns = data.shape[1]
+        blocked: Array[bool, 2] = Array.zeros((rows, columns), bool)
+        if mask is not None:
+            if mask.shape[0] != rows or mask.shape[1] != columns:
+                raise ValueError("mask must have the same shape as data")
+            if mask.any():
+                try:
+                    blocked = binary_dilation(mask, self.dilate_footprint == 1)
+                except RuntimeError as error:
+                    raise ValueError(error.message)
+                except IndexError as error:
+                    raise ValueError(error.message)
+        border = self.dilate_radius
+        count = 0
+        for i in range(rows):
+            for j in range(columns):
+                inside = i >= border and i < rows - border and j >= border and j < columns - border
+                if inside and not blocked[i, j]:
+                    count += 1
+        found: Array[f64, 2] = Array.zeros((count, 2))
+        at = 0
+        for i in range(rows):
+            for j in range(columns):
+                inside = i >= border and i < rows - border and j >= border and j < columns - border
+                if inside and not blocked[i, j]:
+                    found[at, 0] = float(j)
+                    found[at, 1] = float(i)
+                    at += 1
+        return found
+
+
+def _checked(aper_radius: f64, mask_pad: f64, n_apertures: int, n_iters: int) -> Raises[
+    None, ValueError,
+]:
+    """`ValueError` with Photutils' messages for a radius not above 0, a negative `mask_pad`,
+    or fewer than one aperture or iteration."""
+    if not aper_radius > 0.0:
+        raise ValueError("aper_radius must be > 0")
+    if mask_pad < 0.0:
+        raise ValueError("mask_pad must be >= 0")
+    if n_apertures < 1:
+        raise ValueError("n_apertures must be >= 1")
+    if n_iters < 1:
+        raise ValueError("n_iters must be >= 1")
+
+
+def random_positions(
+    centres: Array[f64, 2], count: int, draws: InOut[Philox],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`count` of the rows of `centres`, none twice, each shifted by a uniform draw in
+    [-0.5, 0.5) on each axis: the pixels by Floyd's algorithm, pixel `min(floor(u (j + 1)), j)`
+    for `j` from `n - count` to `n - 1`, or `j` itself when that one is taken, then the shifts,
+    `x` before `y` for each position. Raises `ValueError` with Photutils' message when `count`
+    is above the number of centres."""
+    total = centres.shape[0]
+    if count > total:
+        raise ValueError("Too many apertures for given unmasked area")
+    taken: Array[bool, 1] = Array.zeros(total, bool)
+    chosen: Array[int, 1] = Array.zeros(count, dtype=int)
+    for k in range(count):
+        j = total - count + k
+        pick = min(int(draws.uniform() * float(j + 1)), j)
+        if taken[pick]:
+            pick = j
+        taken[pick] = True
+        chosen[k] = pick
+    found: Array[f64, 2] = Array.zeros((count, 2))
+    for k in range(count):
+        found[k, 0] = centres[chosen[k], 0] + (-0.5 + 1.0 * draws.uniform())
+        found[k, 1] = centres[chosen[k], 1] + (-0.5 + 1.0 * draws.uniform())
+    return found
+
+
+def separated(positions: Array[f64, 2], separation: f64) -> Raises[Array[f64, 2], ValueError]:
+    """The rows of `positions` left when, in order, each kept position removes every later one
+    within `separation` of it, as Photutils' `apply_separation`. Cost: a k-d tree of the
+    positions and its pairs within `separation`."""
+    count = positions.shape[0]
+    if count == 0:
+        return positions.copy()
+    pairs = KDTree(positions).query_pairs(separation)
+    keep: Array[bool, 1] = Array.zeros(count, bool) | True
+    for pair in pairs:
+        first, second = pair
+        if keep[first]:
+            keep[second] = False
+    kept = 0
+    for k in range(count):
+        if keep[k]:
+            kept += 1
+    found: Array[f64, 2] = Array.zeros((kept, 2))
+    at = 0
+    for k in range(count):
+        if keep[k]:
+            found[at, 0] = positions[k, 0]
+            found[at, 1] = positions[k, 1]
+            at += 1
+    return found
+
+
+def _first(positions: Array[f64, 2], count: int) -> Array[f64, 2]:
+    """The first `count` rows of `positions`, or all when there are fewer."""
+    rows = min(count, positions.shape[0])
+    found: Array[f64, 2] = Array.zeros((rows, 2))
+    for k in range(rows):
+        found[k, 0] = positions[k, 0]
+        found[k, 1] = positions[k, 1]
+    return found
+
+
+def _clipped(values: Array[f64, 1], clip: SigmaClip | None) -> Array[f64, 1]:
+    """`values` sigma clipped by `clip` as AstroPy's `sigma_clip(..., masked=False)`: the finite
+    values kept by every pass, in order; `values` as they are for None."""
+    if clip is None:
+        return values.copy()
+    kept = whole_bounds(_finite(values), clip._clipping())
+    return kept.values.copy()
+
+
+def _finite(values: Array[f64, 1]) -> Array[f64, 1]:
+    """The finite values of `values`, in order, as AstroPy's clipper takes them."""
+    kept: list[f64] = []
+    for k in range(values.shape[0]):
+        if isfinite(values[k]):
+            kept.append(values[k])
+    found: Array[f64, 1] = Array.zeros(len(kept))
+    for k in range(len(kept)):
+        found[k] = kept[k]
+    return found
+
+
+def _magnitude(flux: f64, zeropoint: f64) -> f64:
+    """`-2.5 log10(flux) + zeropoint`, NaN for a negative flux and infinite for 0, as NumPy."""
+    if flux < 0.0 or not flux == flux:
+        return nan
+    if flux == 0.0:
+        return inf
+    return -2.5 * log10(flux) + zeropoint

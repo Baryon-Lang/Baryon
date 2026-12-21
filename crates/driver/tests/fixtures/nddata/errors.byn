@@ -1,0 +1,42 @@
+"""Prints the errors AstroBaryon's cutouts raise: AstroPy 8.0.3's messages."""
+
+from math import nan
+
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.nddata import Cutout2D, overlap_slices
+from astrobaryon.units import arcsec, deg
+from astrobaryon.wcs import NoConvergence
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((5, 5))
+    try:
+        Cutout2D(image, SkyCoord(10.0 * deg, 20.0 * deg), 3)
+    except ValueError as error:
+        print(error.message)
+    except NoConvergence:
+        print("no convergence")
+    try:
+        Cutout2D(image, (2.0, 2.0), 3.0 * arcsec)
+    except ValueError as error:
+        print(error.message)
+    try:
+        Cutout2D(image, (2.0, 2.0), 3, mode="edge")
+    except ValueError as error:
+        print(error.message)
+    try:
+        Cutout2D(image, (nan, 2.0), 3)
+    except ValueError as error:
+        print(error.message)
+    try:
+        Cutout2D(image, (20.0, 2.0), 3)
+    except ValueError as error:
+        print(error.message)
+    try:
+        Cutout2D(image, (4.0, 2.0), 3, mode="strict")
+    except ValueError as error:
+        print(error.message)
+    try:
+        overlap_slices((5, 5), (3, 3), (2.0, 2.0), "edge")
+    except ValueError as error:
+        print(error.message)

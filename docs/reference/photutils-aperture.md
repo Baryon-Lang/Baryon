@@ -4,7 +4,8 @@
 positions of sources. It is Photutils-Baryon's port of Photutils 3.1.1's module of the same name
 (roadmap 4.7.4). So far it has circular, elliptical and rectangular apertures and annuli,
 polygon apertures, their masks and bounding boxes, `aperture_photometry`, and
-`AperturePhotometry` with its quality flags, and `plot` to draw them over an image.
+`AperturePhotometry` with its quality flags, `plot` to draw them over an image, and sky
+apertures, placed on the sky and carried to pixels through a world coordinate system.
 [`ApertureStats`](photutils-aperture-stats.md), the statistics of each aperture's pixels, has a
 page of its own. Every name and argument is Photutils'.
 
@@ -218,12 +219,19 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("apertures.png")
 ```
 
+## Sky apertures
+
+Sky apertures are placed at [`SkyCoord`](sky-coordinates.md) positions, sized in angles and
+carried to pixels through a world coordinate system. They have a page of their own,
+[Photutils' sky apertures](photutils-sky-apertures.md).
+
 ## `aperture_photometry`
 
-`aperture_photometry(data, apertures, error=None, mask=None, method="exact", subpixels=5)`
-sums `data`, an `Array[f64, 2]` with its background already subtracted, inside each aperture.
-`apertures` is any of the seven apertures above. Each pixel counts by the fraction of
-it the aperture covers, found by `method`:
+`aperture_photometry(data, apertures, error=None, mask=None, method="exact", subpixels=5,
+wcs=None)` sums `data`, an `Array[f64, 2]` with its background already subtracted, inside
+each aperture. `apertures` is any of the seven apertures above, or a
+[sky aperture](#sky-apertures) with `wcs=`, the system that carries it into the image. Each
+pixel counts by the fraction of it the aperture covers, found by `method`:
 
 | `method` | The fraction of a pixel |
 | --- | --- |
@@ -243,6 +251,7 @@ It returns a `PhotometryTable`, one entry per position:
 | `x_center`, `y_center` | Each aperture's position |
 | `aperture_sum` | The sum of `data * fraction` over the aperture's pixels |
 | `aperture_sum_err` | The square root of the sum of `(error * fraction)**2`, or `None` without `error` |
+| `sky_center` | Each centre on the sky, a `list[SkyCoord]`: a sky aperture's own positions, or the pixel centres through `wcs`; `None` with neither |
 
 An aperture with no covered pixel on the image has a NaN sum. A NaN or infinite pixel inside an
 aperture makes its sum NaN or infinite, as in Photutils; mask such pixels to leave them out.
@@ -259,8 +268,9 @@ crosses.
 ## `AperturePhotometry` and quality flags
 
 `AperturePhotometry(data, apertures, error=None, mask=None, method="exact", subpixels=5,
-segmentation_image=None, labels=None, mask_method="none")` is Photutils' newer interface. It
-measures as `aperture_photometry` does, with three differences:
+segmentation_image=None, labels=None, mask_method="none", wcs=None)` is Photutils' newer
+interface. It takes the same apertures, and `sky_center`, as `aperture_photometry`, and
+measures as it does, with three differences:
 NaN and infinite data pixels are left out instead of spoiling the sum, every aperture gets the
 area that counted, and every aperture gets quality flags saying what went wrong.
 
@@ -367,7 +377,9 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `table["aperture_sum"]` | `table.aperture_sum` | A struct of arrays, not a `QTable`; no metadata |
 | `table["aperture_sum_err"]` | `table.aperture_sum_err` | `None` without `error`, where Photutils leaves the column out |
 | A list of apertures, `aperture_photometry(data, [a1, a2])` | One call per aperture | Columns `aperture_sum_0`, ... are not made yet |
-| `wcs=`, sky apertures, `NDData` input, `Quantity` data | Not yet built | They wait for rows 3.32.1 (WCS) and 4.7.6 (sky apertures) |
+| `aperture_photometry(data, sky_aperture, wcs=w)`, `AperturePhotometry(data, sky_aperture, wcs=w)` | The same | `wcs` is needed with a sky aperture: leaving it out is a compile error, where Photutils raises `ValueError` |
+| `aperture_photometry(data, aperture, wcs=w)` with a pixel aperture; `table["sky_center"]`, `phot.sky_center` | `table.sky_center`, `phot.sky_center` | A `list[SkyCoord]`, or `None` without `wcs` or a sky aperture |
+| `NDData` input, `Quantity` data | Not yet built | None |
 | `aperture.to_mask()` for one position | `aperture.to_mask().pop()` | Baryon always gives a list, one mask per position |
 | `aperture.bbox` for one position | `aperture.bbox[0]` | A list, as for masks |
 | `BoundingBox.from_float(xmin, xmax, ymin, ymax)` | Not yet built | Baryon has no class methods yet |
@@ -379,7 +391,7 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `phot.area` | The same | A number of square pixels, not a `Quantity` |
 | `phot.to_table()` | The properties | No table type yet |
 | `AperturePhotometry(..., segmentation_image=segm, labels=labels, mask_method="mask")` | The same, with `labels` a `list[int]` | `labels` is always a list, even for one position; `.segmentation_image` and `.labels` are not kept on the result |
-| `AperturePhotometry(..., n_threads=)`, `wcs=`, a list of apertures | Not yet built | Row 4.7.4 and the WCS row 3.32.1 |
+| `AperturePhotometry(..., n_threads=)`, a list of apertures | Not yet built | Row 4.7.4 |
 | `decode_aperture_flags(flags, return_bit_values=True)` | Not yet built | Test the bits with `&` |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and

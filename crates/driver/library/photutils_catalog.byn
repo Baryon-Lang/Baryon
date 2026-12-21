@@ -1,0 +1,225 @@
+"""Photutils-Baryon's `SourceCatalog` (roadmap 4.7.10), as Photutils 3.1.1's: the properties of
+each source of a segmentation image, measured from the data and, for the centroid and shape,
+from the convolved data. Every property agrees with Photutils' to the bit.
+
+Each property holds one value per source, in the order of the segmentation image's labels, also
+for a catalog of one source. Units are not attached: fluxes and values are in the data's units,
+positions and lengths in pixels, areas in square pixels and angles in degrees.
+
+The properties are in two embedded structs, `CatalogCore` in `photutils_catalog_core.byn` and
+`CatalogValues` in `photutils_catalog_values.byn`, each read on the catalog itself (roadmap
+1.7.37, card 202); this file holds the constructor and the methods that take arguments.
+
+Internal to the standard library: `photutils.segmentation` re-exports `SourceCatalog`.
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan
+from astrobaryon_wcs_wcs import WCS
+from photutils_apsegment import method_code
+from photutils_catalog_core import CatalogCore
+from photutils_catalog_values import CatalogValues
+from photutils_catcutout import source_cutouts
+from photutils_catdetect import copied_centred, detected, detected_kron, same_segmentation
+from photutils_catflags import catalog_flags
+from photutils_catkron import Kron, kron, kron_photometry, kron_radius
+from photutils_catmeasure import Inputs, Measured, check_kron_params, checked_inputs, measure
+from photutils_catquad import quadratic
+from photutils_catradius import circular_photometry, flux_radius
+from photutils_catsky import catalog_sky, copied_sky
+from photutils_cattable import CatalogRow, table_rows
+from photutils_catview import centroids, ellipses
+from photutils_catwin import positions, windowed
+from photutils_cutout import CutoutImage
+from photutils_segmimage import SegmentationImage
+
+
+class SourceCatalog(Struct):
+    """The properties of each source of `segmentation_image`, as Photutils' `SourceCatalog`,
+    measured when made.
+
+    A source's pixels are those its label covers. Pixels `mask` marks, and NaN and infinite
+    data, are left out of every property. The centroid, moments and shape come from the
+    convolved data's non-negative values, as Photutils does, so a smoothed image gives steadier
+    shapes while the fluxes stay those of the data.
+
+    ```
+    from photutils.segmentation import SourceCatalog, detect_sources
+
+    segm = detect_sources(image, 2.0, 5)
+    catalog = SourceCatalog(image, segm)
+    print(catalog.label[0], catalog.x_centroid[0], catalog.segment_flux[0])
+    ```
+    """
+    values: Embed[CatalogValues]  # the measurements and the properties, read on the catalog
+
+    def __init__(
+        self, data: Array[f64, 2], segmentation_image: SegmentationImage,
+        convolved_data: Array[f64, 2] | None = None, error: Array[f64, 2] | None = None,
+        mask: Array[bool, 2] | None = None, background: Array[f64, 2] | None = None,
+        local_bkg_width: int = 0, aperture_mask_method: str = "correct",
+        kron_params: Array[f64, 1] | None = None,
+        detection_catalog: SourceCatalog | None = None, wcs: WCS | None = None,
+    ) -> Raises[None, ValueError]:
+        """Measures every source of `segmentation_image` on `data`, the background-subtracted
+        image. `convolved_data` is the smoothed image the centroids and shapes come from,
+        `data` when not given; `error` is each pixel's 1-sigma error; `mask` marks pixels to
+        leave out; `background` is the background that was subtracted, for the background
+        properties; `local_bkg_width` is the width of the rectangular annulus a local
+        background is measured in, none when 0; `aperture_mask_method` (`"correct"`, `"mask"`
+        or `"none"`) says how Kron apertures treat other sources; and `kron_params` is
+        Photutils' `(2.5, 1.4, 0.0)` when not given. A `detection_catalog` of the same
+        segmentation image gives the centroids, shapes and Kron apertures, and its
+        `aperture_mask_method`, `kron_params` and sky properties, and `data` the fluxes
+        measured in them. `wcs`, a world coordinate system, gives the sky properties. Raises
+        `ValueError` with Photutils' messages, in its order, for an image of another shape, a
+        negative `local_bkg_width`, an unknown `aperture_mask_method`, bad `kron_params`, a
+        segmentation image with no source or a detection catalog of another segmentation
+        image. Cost: each source's bounding box about ten times."""
+        params: Array[f64, 1] = Array([2.5, 1.4, 0.0])
+        if kron_params is not None:
+            params = kron_params.copy()
+        inputs = checked_inputs(
+            data, segmentation_image, convolved_data, error, mask, background, local_bkg_width,
+            aperture_mask_method, params,
+        )
+        mask_method = aperture_mask_method.copy()
+        if detection_catalog is not None:
+            same_segmentation(segmentation_image.data, detection_catalog.inputs.segm)
+            params = detection_catalog.kron_params.copy()
+            mask_method = detection_catalog.aperture_mask_method.copy()
+        method = method_code(mask_method)
+        measured = measure(inputs, local_bkg_width)
+        if detection_catalog is None:
+            shape_counts = measured.counts.copy()
+            shapes = ellipses(measured, inputs.boxes)
+            kron_measured = kron(inputs, shapes, measured.local.values, params, method)
+            half_light = _flux_radius(inputs, measured, kron_measured, params, 0.5, method)
+            centred_win = windowed(
+                inputs, half_light, shapes.xcen, shapes.ycen, (shapes.cxx.copy(),
+                shapes.cxy.copy(), shapes.cyy.copy()), measured.centroid_cov, method,
+            )
+            centred_quad = quadratic(
+                inputs, centroids(measured.moments, inputs.boxes, False), measured.centroid_cov,
+            )
+        else:
+            measured = detected(inputs, measured, detection_catalog.measured)
+            shape_counts = detection_catalog.shape_counts.copy()
+            kron_measured = detected_kron(
+                inputs, ellipses(measured, inputs.boxes), detection_catalog.shape_counts,
+                detection_catalog.kron_measured, measured.local.values, params, method,
+            )
+            centred_win = copied_centred(detection_catalog.windowed)
+            centred_quad = copied_centred(detection_catalog.quadratic)
+        flagged = catalog_flags(
+            inputs, measured, kron_measured, local_bkg_width, segmentation_image.flags,
+        )
+        if detection_catalog is None:
+            sky = catalog_sky(
+                wcs, centroids(measured.moments, inputs.boxes, True), measured.centroid_cov,
+                positions(centred_win, inputs.boxes, 0), centred_win,
+                positions(centred_quad, inputs.boxes, 1), centred_quad, inputs.boxes,
+                measured.shapes.covariance,
+            )
+        else:
+            sky = copied_sky(detection_catalog.sky)
+        core = CatalogCore(
+            local_bkg_width, mask_method, params, inputs, measured, kron_measured, flagged,
+            centred_win, centred_quad, shape_counts, sky,
+        )
+        self.values = CatalogValues(core)
+
+    def make_cutouts(
+        self, shape: tuple[int, int], *, array: Array[f64, 2] | None = None,
+        mode: str = "partial", fill_value: f64 = nan,
+    ) -> Raises[list[CutoutImage | None], ValueError]:
+        """A `CutoutImage` of `array`, the data when not given, of `shape` (`rows`, `columns`)
+        about each source's centroid; None where the centroid is not finite or the whole
+        source is masked. `mode` is `"partial"`, which keeps `shape` and puts `fill_value`
+        off the image, or `"trim"`. Raises Photutils' `ValueError` for an `array` of another
+        shape or another `mode`."""
+        shapes = ellipses(self.measured, self.inputs.boxes)
+        if array is None:
+            return source_cutouts(
+                self.inputs.data, self.inputs.data, shapes.xcen, shapes.ycen, shapes.all_masked,
+                shape, mode, fill_value,
+            )
+        return source_cutouts(
+            array, self.inputs.data, shapes.xcen, shapes.ycen, shapes.all_masked, shape, mode,
+            fill_value,
+        )
+
+    def to_table(self) -> DataFrame[CatalogRow]:
+        """A table of Photutils' default columns, one row per source, as `to_table()`: all but
+        `sky_centroid`, which needs a WCS (roadmap 4.7.6)."""
+        values = [
+            self.area, self.semimajor_axis, self.semiminor_axis, self.orientation,
+            self.eccentricity, self.min_value, self.max_value, self.segment_flux,
+            self.segment_flux_err, self.kron_flux, self.kron_flux_err,
+        ]
+        return DataFrame(
+            table_rows(self.labels, self.centroid, self.inputs.boxes, values, self.flagged)
+        )
+
+    def kron_photometry(
+        self, kron_params: Array[f64, 1],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """Each source's flux and error in Kron apertures of other `kron_params`. Raises
+        Photutils' `ValueError` for bad `kron_params`."""
+        check_kron_params(kron_params)
+        shapes = ellipses(self.measured, self.inputs.boxes)
+        radius: Array[f64, 1] = Array.zeros(self.n_labels)
+        for k in range(self.n_labels):
+            radius[k] = kron_radius(
+                self.kron_measured.measured[k], shapes.a[k], shapes.b[k], kron_params,
+            )
+        flux, flux_err, _ = kron_photometry(
+            self.inputs, shapes, self.measured.local.values, kron_params, radius,
+            method_code(self.aperture_mask_method),
+        )
+        return (flux, flux_err)
+
+    def circular_photometry(
+        self, radius: f64,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """Each source's flux and error in the circle of `radius` pixels about its centroid,
+        less the local background, exact overlap. Raises Photutils' `ValueError` for a radius
+        not above 0."""
+        if not radius > 0.0:
+            raise ValueError("radius must be > 0")
+        shapes = ellipses(self.measured, self.inputs.boxes)
+        return circular_photometry(
+            self.inputs, radius, shapes.xcen, shapes.ycen, shapes.all_masked,
+            self.measured.local.values, method_code(self.aperture_mask_method),
+        )
+
+    def flux_radius(self, fraction: f64) -> Raises[Array[f64, 1], ValueError]:
+        """The radius of the circle about each centroid that holds `fraction` of its
+        `kron_flux`, pixels; NaN where it cannot be found. Raises Photutils' `ValueError` for a
+        fraction not in (0, 1]. Cost: the cutout of each Kron aperture's circle, and about ten
+        partial circle sums per source."""
+        if fraction <= 0.0 or fraction > 1.0:
+            raise ValueError("fraction must be > 0 and <= 1")
+        return _flux_radius(
+            self.inputs, self.measured, self.kron_measured, self.kron_params, fraction,
+            method_code(self.aperture_mask_method),
+        )
+
+
+def _flux_radius(
+    inputs: Inputs, measured: Measured, kron_measured: Kron, kron_params: Array[f64, 1],
+    fraction: f64, method: int,
+) -> Array[f64, 1]:
+    """Each source's flux radius for `fraction`, searched out to its Kron aperture's
+    semimajor axis, or the circular radius where that is 0."""
+    shapes = ellipses(measured, inputs.boxes)
+    largest: Array[f64, 1] = Array.zeros(inputs.labels.shape[0])
+    for k in range(inputs.labels.shape[0]):
+        largest[k] = shapes.a[k] * kron_measured.radius[k] * kron_params[0]
+        if largest[k] == 0.0 and kron_params.shape[0] == 3:
+            largest[k] = kron_params[2]
+    return flux_radius(
+        inputs, fraction, shapes.xcen, shapes.ycen, measured.local.values, kron_measured.flux,
+        largest, method,
+    )

@@ -1,0 +1,184 @@
+"""AstroBaryon's `ZScaleInterval` (roadmap 4.2.10.1), IRAF's zscale as AstroPy 8.0.3's
+`astropy.visualization` computes it. Internal to `astrobaryon.visualization`, which re-exports
+it.
+
+Zscale picks display limits near the median of an image from a line fitted to its sorted
+values: up to `n_samples` finite values are taken at an even stride and sorted, a straight
+line is fitted to them against their rank, values more than `krej` standard deviations from it
+are rejected with a margin of 1 per cent of the samples, and the fit repeats. The slope, divided
+by `contrast`, sets how far the limits reach from the median.
+
+The line is fitted in closed form over the kept samples, where NumPy's `polyfit` solves the
+same least squares by singular value decomposition, so the slope can differ in its last bits.
+"""
+
+from stats import median
+
+from astrobaryon_viz_steps import finite_values, flat, limits_scaled, shaped
+
+
+class ZScaleInterval(Struct):
+    """IRAF's zscale limits, as AstroPy's `ZScaleInterval`.
+
+    ```
+    from astrobaryon.visualization import ZScaleInterval
+
+    values: Array[f64, 1] = Array.zeros(200)
+    for k in range(200):
+        values[k] = float((k * 37) % 200)
+    print(ZScaleInterval().get_limits(values))
+    ```
+    """
+
+    n_samples: int  # the most values sampled
+    contrast: f64  # the slope's divisor, 0 to 1: larger makes the limits closer
+    max_reject: f64  # the share of samples that may be rejected before giving up the fit
+    min_npixels: int  # the fewest samples left before giving up the fit
+    krej: f64  # the rejection threshold, in standard deviations
+    max_iterations: int  # the most fits
+
+    def __init__(
+        self,
+        n_samples: int = 1000,
+        contrast: f64 = 0.25,
+        max_reject: f64 = 0.5,
+        min_npixels: int = 5,
+        krej: f64 = 2.5,
+        max_iterations: int = 5,
+    ):
+        """A zscale interval with AstroPy's defaults."""
+        self.n_samples = n_samples
+        self.contrast = contrast
+        self.max_reject = max_reject
+        self.min_npixels = min_npixels
+        self.krej = krej
+        self.max_iterations = max_iterations
+
+    def get_limits(self, values: Array[f64, 2]) -> Raises[tuple[f64, f64], ValueError]:
+        """The limits for the image `values`."""
+        return self.get_limits(flat(values))
+
+    def get_limits(self, values: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
+        """The zscale limits of the finite `values`; their minimum and maximum when too many
+        samples are rejected. Raises `ValueError` with NumPy's `IndexError` message when no
+        value is finite."""
+        finite = finite_values(values)
+        if len(finite) == 0:
+            raise ValueError("index 0 is out of bounds for axis 0 with size 0")
+        samples = _samples(finite, self.n_samples)
+        npix = len(samples)
+        vmin = samples[0]
+        vmax = samples[npix - 1]
+        minpix = max(self.min_npixels, int(float(npix) * self.max_reject))
+        bad: Array[bool, 1] = Array.fill(npix, False)
+        ngrow = max(1, int(float(npix) * 0.01))
+        good = npix
+        last_good = npix + 1
+        slope = 0.0
+        for _ in range(self.max_iterations):
+            if good >= last_good or good < minpix:
+                break
+            line = _fitted_line(samples, bad)
+            slope = line[0]
+            threshold = self.krej * _residual_spread(samples, bad, line)
+            for k in range(npix):
+                residual = samples[k] - (line[0] * float(k) + line[1])
+                if residual < -threshold or residual > threshold:
+                    bad[k] = True
+            bad = _grown(bad, ngrow)
+            last_good = good
+            good = 0
+            for k in range(npix):
+                if not bad[k]:
+                    good += 1
+        if good >= minpix:
+            if self.contrast > 0.0:
+                slope = slope / self.contrast
+            centre = (npix - 1) // 2
+            middle = median(samples)
+            vmin = max(vmin, middle - float(centre - 1) * slope)
+            vmax = min(vmax, middle + float(npix - centre) * slope)
+        return (vmin, vmax)
+
+    def __call__(
+        self, values: Array[f64, 2], clip: bool = True,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The scaled image."""
+        return shaped(self(flat(values), clip), values)
+
+    def __call__(
+        self, values: Array[f64, 1], clip: bool = True,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """`values` scaled so the limits fall on 0 and 1."""
+        limits = self.get_limits(values)
+        return limits_scaled(values, limits[0], limits[1], clip)
+
+
+def _samples(finite: Array[f64, 1], n_samples: int) -> Array[f64, 1]:
+    """Up to `n_samples` of `finite` at an even stride, sorted: AstroPy's
+    `values[::stride][:n_samples]` with `stride = int(max(1.0, size / n_samples))`."""
+    stride = int(max(1.0, float(len(finite)) / float(n_samples)))
+    taken: list[f64] = []
+    k = 0
+    while k < len(finite) and len(taken) < n_samples:
+        taken.append(finite[k])
+        k += stride
+    ordered = sorted(taken)
+    out: Array[f64, 1] = Array.zeros(len(ordered))
+    for k in range(len(ordered)):
+        out[k] = ordered[k]
+    return out
+
+
+def _fitted_line(samples: Array[f64, 1], bad: Array[bool, 1]) -> tuple[f64, f64]:
+    """The least-squares line, slope then intercept, through the kept samples against their
+    index, as `np.polyfit(x, samples, 1, w=~bad)`: centred sums, which keep the slope's error
+    near rounding."""
+    count = 0.0
+    sum_x = 0.0
+    sum_y = 0.0
+    for k in range(len(samples)):
+        if not bad[k]:
+            count += 1.0
+            sum_x += float(k)
+            sum_y += samples[k]
+    mean_x = sum_x / count
+    mean_y = sum_y / count
+    cross = 0.0
+    square = 0.0
+    for k in range(len(samples)):
+        if not bad[k]:
+            dx = float(k) - mean_x
+            cross += dx * (samples[k] - mean_y)
+            square += dx * dx
+    slope = cross / square
+    return (slope, mean_y - slope * mean_x)
+
+
+def _residual_spread(samples: Array[f64, 1], bad: Array[bool, 1], line: tuple[f64, f64]) -> f64:
+    """The standard deviation of the kept samples' distances from `line`, as NumPy's `std`."""
+    count = 0
+    for k in range(len(samples)):
+        if not bad[k]:
+            count += 1
+    kept: Array[f64, 1] = Array.zeros(count)
+    count = 0
+    for k in range(len(samples)):
+        if not bad[k]:
+            kept[count] = samples[k] - (line[0] * float(k) + line[1])
+            count += 1
+    return kept.std()
+
+
+def _grown(bad: Array[bool, 1], width: int) -> Array[bool, 1]:
+    """`bad` dilated by a run of `width`, as `np.convolve(bad, ones(width, bool), "same")`:
+    sample `i` is bad when any of samples `i - width // 2` to `i + (width - 1) // 2` is."""
+    n = len(bad)
+    out: Array[bool, 1] = Array.fill(n, False)
+    for i in range(n):
+        low = max(0, i - width // 2)
+        high = min(n - 1, i + (width - 1) // 2)
+        for j in range(low, high + 1):
+            if bad[j]:
+                out[i] = True
+    return out

@@ -64,7 +64,7 @@ def measure(
         data, error, mask, positions, shape, backgrounds, how.use_exact, how.subpixels, clip,
     )
     bounds = _bounds(positions, shape)
-    shapes = _shapes(values.moments_central)
+    shapes = light_shapes(values.moments_central)
     center = aperture_sums(data, None, mask, positions, shape, False, 1, True)
     weighted = aperture_sums(
         data, error, mask, positions, shape, how.use_exact, how.subpixels, True,
@@ -126,7 +126,7 @@ def _bounds(positions: Array[f64, 2], shape: Shape) -> Array[int, 2]:
     return out
 
 
-def _min_eigval(xx: f64, xy: f64, yy: f64, determinant: f64) -> f64:
+def min_eigval(xx: f64, xy: f64, yy: f64, determinant: f64) -> f64:
     """The smaller eigenvalue of `[[xx, xy], [xy, yy]]`, from its determinant when the trace
     is positive, which keeps its digits when the two eigenvalues differ greatly."""
     half_trace = 0.5 * (xx + yy)
@@ -136,7 +136,7 @@ def _min_eigval(xx: f64, xy: f64, yy: f64, determinant: f64) -> f64:
     return half_trace - root
 
 
-def _max_eigval(xx: f64, xy: f64, yy: f64) -> f64:
+def max_eigval(xx: f64, xy: f64, yy: f64) -> f64:
     """The larger eigenvalue of `[[xx, xy], [xy, yy]]`."""
     return 0.5 * (xx + yy) + hypot(0.5 * (xx - yy), xy)
 
@@ -147,7 +147,7 @@ def _invalid(xx: f64, yy: f64, determinant: f64) -> bool:
     return determinant < -PSD_RTOL * trace * trace or trace < 0.0
 
 
-def _shapes(central: Array[f64, 3]) -> Shapes:
+def light_shapes(central: Array[f64, 3]) -> Shapes:
     """The covariance of each aperture's light from its central moments, floored to
     eigenvalues of at least `PIXEL_VARIANCE` as Photutils' `regularize_covariance`, with its
     eigenvalues and orientation."""
@@ -164,12 +164,12 @@ def _shapes(central: Array[f64, 3]) -> Shapes:
         yy = central[k, 2, 0] / m00
         determinant = xx * yy - xy * xy
         invalid = _invalid(xx, yy, determinant)
-        low = _min_eigval(xx, xy, yy, determinant)
+        low = min_eigval(xx, xy, yy, determinant)
         found.undefined[k] = invalid
         found.singular[k] = low < PIXEL_VARIANCE and not invalid
         if invalid:
             continue
-        high = _max_eigval(xx, xy, yy)
+        high = max_eigval(xx, xy, yy)
         if high < PIXEL_VARIANCE:
             xx = PIXEL_VARIANCE
             xy = 0.0
@@ -193,8 +193,8 @@ def _eigvals(found: InOut[Shapes], k: int, xx: f64, xy: f64, yy: f64):
     """The eigenvalues of the floored covariance, largest first, as Photutils'
     `eigvals_from_covariance`: both NaN unless finite with the smaller not negative."""
     determinant = xx * yy - xy * xy
-    low = _min_eigval(xx, xy, yy, determinant)
-    high = _max_eigval(xx, xy, yy)
+    low = min_eigval(xx, xy, yy, determinant)
+    high = max_eigval(xx, xy, yy)
     if not isfinite(determinant):
         low = xx * (yy / high) - xy * (xy / high)
     if isfinite(high) and isfinite(low) and low >= 0.0:
