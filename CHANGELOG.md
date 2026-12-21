@@ -356,6 +356,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `reversed`, `enumerate` and `zip` walk a long range of `i8`, `i16` or `i32` instead of
+  panicking, and a step of the smallest `i64`; a range of more numbers than an `int` counts
+  panics in `--release` too; `@default_types` fills only the type arguments a call leaves
+  open, and one that names its own class is refused; the compiler no longer hangs on generic
+  structs that hold each other with ever larger type arguments; a property promoted from an
+  embedded generic struct builds; and `zeros` of `Array[str, 1]` or `Array[int | None, 1]` is refused with a clear message
+  (roadmap 1.9.490, 1.9.493, 1.9.494, 1.9.1208, 1.9.1211, 1.9.1213, 1.9.1268, 1.9.1269).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or

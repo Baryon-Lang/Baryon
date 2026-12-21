@@ -229,7 +229,6 @@ impl<'db> Builder<'db> {
         let limit = self.temporary(ty, bound);
         self.write(Place::from(limit), ty, bound);
         self.range_length((start, limit), step, ty, node)
-            .unwrap_or(limit)
     }
 
     /// In an outlined body: sets the loop variable from the iteration number, `start +
