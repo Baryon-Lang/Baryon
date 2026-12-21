@@ -9,7 +9,7 @@ native pole from the reference point `CRVAL` and the projection's reference poin
 theta0)`; where two poles fit, `LATPOLE` picks the nearer.
 """
 
-from math import hypot, isnan, sqrt
+from math import fmod, hypot, isfinite, isnan, nan, sqrt
 
 from astrobaryon_wcs_trig import acosd, atan2d, cosd, sind
 
@@ -92,10 +92,7 @@ def celestial(rotation: Pole, phi: f64, theta: f64) -> tuple[f64, f64]:
     if abs(rotation.delta) == 90.0:
         north = rotation.delta > 0.0
         offset = rotation.alpha + 180.0 - rotation.phi if north else rotation.alpha + rotation.phi
-        while offset >= 360.0:
-            offset -= 360.0
-        while offset <= -360.0:
-            offset += 360.0
+        offset = _within_turn(offset)
         lng = offset + phi if north else offset - phi
         lat = theta if north else -theta
     else:
@@ -133,13 +130,17 @@ def native_of(rotation: Pole, lng: f64, lat: f64) -> tuple[f64, f64]:
     cos_turn = cosd(turn)
     rise = -cos_lat * sind(turn)
     run = sin_lat * cos_delta - cos_lat * sin_delta * cos_turn
-    phi = rotation.phi + atan2d(rise, run)
+    phi = _within_turn(rotation.phi + atan2d(rise, run))
     theta = atan2d(sin_lat * sin_delta + cos_lat * cos_delta * cos_turn, hypot(rise, run))
-    while phi > 180.0:
-        phi -= 360.0
-    while phi < -180.0:
-        phi += 360.0
-    return (phi, theta)
+    return (_wrapped(phi), theta)
+
+
+def _within_turn(angle: f64) -> f64:
+    """`angle` less its whole turns, between -360 and 360 with its sign kept; NaN when it is not
+    finite. One step however large the angle, since a damaged header can hold any number."""
+    if not isfinite(angle):
+        return nan
+    return fmod(angle, 360.0)
 
 
 def _wrapped(angle: f64) -> f64:

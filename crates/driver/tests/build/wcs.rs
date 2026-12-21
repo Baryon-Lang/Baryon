@@ -163,3 +163,53 @@ fn a_reference_at_zero_longitude_stays_at_zero() -> io::Result<()> {
     let line = "0.0 0.500000 359.500000 0.0\n";
     prints("astrobaryon-wcs-zero", ZERO_LONGITUDE, &line.repeat(4))
 }
+
+/// Coordinate systems whose header holds an angle no sky has, each about a pole or turned by
+/// `LONPOLE`, read there and back.
+const DAMAGED_ANGLES: &str = "\
+from math import inf, isnan
+
+from astrobaryon.wcs import WCS
+
+
+def show(ra: f64, dec: f64, lonpole: f64) -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = [\"RA---TAN\", \"DEC--TAN\"]
+    w.wcs.crval = Array([ra, dec])
+    w.wcs.crpix = Array([1.0, 1.0])
+    w.wcs.cdelt = Array([-0.01, 0.01])
+    w.wcs.lonpole = lonpole
+    lng, lat = w.pixel_to_world_values(Array([3.0]), Array([4.0]))
+    x, y = w.world_to_pixel_values(Array([12.0]), Array([45.0]))
+    print(f\"{lng[0]:.6f} {lat[0]:.6f} {isnan(x[0])} {isnan(y[0])}\")
+
+
+def main() -> Raises[None, ValueError]:
+    show(1e20, 90.0, 180.0)
+    show(-1e20, 90.0, 180.0)
+    show(inf, 90.0, 180.0)
+    show(-inf, 90.0, 180.0)
+    show(10.0, 45.0, 1e20)
+    show(10.0, 45.0, -1e20)
+    show(10.0, 45.0, inf)
+    show(10.0, 45.0, 1e300)
+";
+
+/// A damaged header's huge or infinite `CRVAL` or `LONPOLE` gives an answer at once, where
+/// turning it into range a turn at a time never ended. The first seven lines are `AstroPy`
+/// 8.0.3's; the last angle is past the whole numbers an `int` holds.
+#[test]
+fn a_damaged_angle_never_hangs() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-damaged-angles",
+        DAMAGED_ANGLES,
+        "136.869898 89.950000 False False\n\
+         -63.130102 89.950000 False False\n\
+         nan 89.950000 True True\n\
+         nan 89.950000 True True\n\
+         10.021627 44.952398 False False\n\
+         9.978373 44.952398 False False\n\
+         nan nan True True\n\
+         10.000000 45.050000 False False\n",
+    )
+}
