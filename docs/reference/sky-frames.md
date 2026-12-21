@@ -136,8 +136,9 @@ through the E-terms; and the errors. That is 599 lines.
 nine frames (ICRS, FK5, FK4 with an `obstime`, HCRS, both heliocentric and both geocentric
 ecliptics and `PrecessedGeocentric`) and each transformed to eighteen, among them GCRS, CIRS
 and `AltAz`; transforms by name, the properties, and chains that carry the equinox and the time
-of observation between frames; the Sun from `get_sun`, held in au; and arrays. That is 541
-lines, and a test that a direction stops at a move of origin.
+of observation between frames; the Sun from `get_sun`, held in au (in the frames centred on
+the Sun only its distance is checked to be under 1e-15 pc, since its direction there is rounding
+noise); and arrays. That is 541 lines, and a test that a direction stops at a move of origin.
 
 ## Not built yet
 

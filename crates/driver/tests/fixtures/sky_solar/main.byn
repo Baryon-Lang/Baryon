@@ -1008,16 +1008,16 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     print(there.lon.degree, there.lat.degree)
     sun = get_sun(Time("2019-10-10 08:33:48.370"))
     there = sun.hcrs
-    print(there.ra.degree, there.dec.degree, there.distance)
+    print(there.distance.value < 1e-15)
     there = sun.heliocentricmeanecliptic
-    print(there.lon.degree, there.lat.degree, there.distance)
+    print(there.distance.value < 1e-15)
     there = sun.geocentrictrueecliptic
     print(there.lon.degree, there.lat.degree, there.distance)
     sun = get_sun(Time("2021-04-02 11:08:55.707"))
     there = sun.hcrs
-    print(there.ra.degree, there.dec.degree, there.distance)
+    print(there.distance.value < 1e-15)
     there = sun.heliocentricmeanecliptic
-    print(there.lon.degree, there.lat.degree, there.distance)
+    print(there.distance.value < 1e-15)
     there = sun.geocentrictrueecliptic
     print(there.lon.degree, there.lat.degree, there.distance)
     ras = Array([46.70319774847384, 227.54558016325427, 110.85757144937105, 246.3992828162569])
