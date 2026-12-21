@@ -356,6 +356,16 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: in `astrobaryon.wcs`, the poles and the antimeridian of the ARC, ZEA, AIT, CAR, CEA and
+  MER maps come back from their own pixels, not as NaN; Galactic axes give Galactic positions
+  whatever `RADESYS` says; and a matrix without an inverse has a pixel area of 0 (issues #1831 to
+  #1833, roadmap 1.9.1293 to 1.9.1295).
+- Fixed: `CCDData.read` reads a mask stored as any type of number, not bytes alone, and counts a
+  file's extensions once (issue #1835, roadmap 1.9.1297).
+- Fixed: in `astrobaryon.visualization`, a `HistEqStretch` of a constant image gives NaN, and a
+  percentile of NaN raises `ValueError`; both stopped the program. The inverse of a `SinhStretch`
+  too steep to undo stops the program with AstroPy's message, where it gave NaN for every value
+  (issues #1834, #1836 and #1837, roadmap 1.9.1296, 1.9.1298 and 1.9.1299).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or

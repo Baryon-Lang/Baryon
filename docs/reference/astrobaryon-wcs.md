@@ -89,7 +89,9 @@ of these projections of paper II:
 
 Each takes two arrays of the same length and gives two, or two numbers and gives two. A point
 outside a projection's domain, such as a pixel past the edge of a SIN or AIT map, or the far
-side of the sky under TAN, gives NaN, as in AstroPy. A system that cannot map raises
+side of the sky under TAN, gives NaN, as in AstroPy. A point past the edge of an all-sky map (ARC,
+ZEA, AIT, CAR, CEA or MER) by rounding alone, about 1e-13 degrees, counts as on it, so a pole
+and the antimeridian come back from their own pixels. A system that cannot map raises
 `ValueError` with wcslib's message: axes that do not pair, a singular matrix, a pole that does
 not fit the reference point, or what is not built yet.
 
@@ -99,9 +101,10 @@ do; `wcs_pix2world` and `wcs_world2pix` leave it out.
 ## Positions on the sky
 
 `pixel_to_world` gives a [`SkyCoord`](sky-coordinates.md) in the frame the keywords name, as
-AstroPy's `wcs_to_celestial_frame` finds it: `RADESYS`, `"ICRS"` or `"FK5"` with `EQUINOX`, or
-for equatorial and ecliptic axes without one, paper I's default, ICRS without an `EQUINOX`, FK5
-with one from 1984 on (and FK4, not built, before); Galactic for `GLON` and `GLAT`. Ecliptic
+AstroPy's `wcs_to_celestial_frame` finds it: Galactic for `GLON` and `GLAT`, whatever `RADESYS`
+says; for equatorial and ecliptic axes `RADESYS`, `"ICRS"` or `"FK5"` with `EQUINOX`, or without
+one paper I's default, ICRS without an `EQUINOX`, FK5 with one from 1984 on (and FK4, not built,
+before). Ecliptic
 `ELON` and `ELAT` axes so give an ICRS or FK5 `SkyCoord`, as in AstroPy. `world_to_pixel`
 transforms a `SkyCoord` from any frame to the system's first. Both go through the distortion,
 and `world_to_pixel` gives the best pixel where the iteration does not converge.
@@ -118,7 +121,8 @@ one: one `SkyCoord` holds one position until
 [decision 0084](../decisions/0084-one-time-or-many.md)'s rule reaches it.
 
 `astrobaryon.wcs.utils` holds `proj_plane_pixel_scales(w)`, the length of each pixel axis on the
-projection plane in degrees, and `proj_plane_pixel_area(w)`, a pixel's area in square degrees.
+projection plane in degrees, and `proj_plane_pixel_area(w)`, a pixel's area in square degrees, 0
+for a matrix without an inverse.
 
 ## Distortion
 

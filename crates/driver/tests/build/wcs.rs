@@ -107,6 +107,18 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
     )
 }
 
+/// At the edges of the all-sky maps, the poles and the antimeridian come back from their own
+/// pixels, and points past an edge by a last bit are on the map while farther ones are not, as in
+/// `AstroPy`; Galactic axes are Galactic whatever `RADESYS` says; and a matrix without an inverse
+/// has celestial axes and a pixel area of 0 (roadmap 1.9.1293 to 1.9.1295).
+#[test]
+fn map_edges_and_frames_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/edges.byn");
+    let printed = fixture_output("astrobaryon-wcs-edges", program, &[])?;
+    assert_eq!(printed, include_str!("../fixtures/wcs/edges.txt"));
+    Ok(())
+}
+
 /// 60 SIP distortions read from FITS headers move pixels to `AstroPy`'s focal plane to the bit,
 /// map them to the sky within 1e-11 degrees, and back through `AstroPy`'s iteration within
 /// 1e-8 pixels, failing to converge for the same points after the same iterations.
