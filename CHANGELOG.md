@@ -339,6 +339,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `Array[f64, 1].zeros(n)` and `Array[f64].zeros((n,))`, the element type written on
   the class, build the array `Array.zeros(n, dtype=f64)` builds; they passed the checker and
   then failed to build (roadmap 1.9.486; #1668; found by Claude).
+- Fixed: a method of a generic struct that builds the same struct at other type arguments,
+  `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
+  `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
