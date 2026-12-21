@@ -141,9 +141,10 @@ impl<'db> Lowerer<'db> {
         Some(found.iter().zip(defaults).map(choose).collect())
     }
 
-    /// Reports what is wrong with the class `entry`'s `@default_types`, described by `class`: a count other than one per type parameter, and a type that does not lower. A
-    /// class with no type parameters is the syntax check's to report, and a default naming one
-    /// is an undefined name, as the decorator stands outside the class's scope.
+    /// Reports what is wrong with the class `entry`'s `@default_types`, described by `class`: a
+    /// count other than one per type parameter, and a type that does not lower. A class with no
+    /// type parameters is the syntax check's to report, and a default naming one is an undefined
+    /// name, as the decorator stands outside the class's scope.
     pub(crate) fn check_default_types(&mut self, entry: &Entry, class: &Class) {
         if class.default_types.is_empty() {
             return;

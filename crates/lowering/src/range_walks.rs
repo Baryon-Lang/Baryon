@@ -108,9 +108,9 @@ impl<'db> Builder<'db> {
     }
 
     /// How many steps of `step`, at least one, lie in `from <= x < to`, both of the type `wide`,
-    /// `i64` or `u64`, into a new `u64` local: `(to - from - 1) / step + 1`. The caller has already checked that `from < to`, so the
-    /// distance is right in `u64` even where it passes the largest `i64`, and nothing here
-    /// overflows.
+    /// `i64` or `u64`, into a new `u64` local: `(to - from - 1) / step + 1`. The caller has
+    /// already checked that `from < to`, so the distance is right in `u64` even where it passes
+    /// the largest `i64`, and nothing here overflows.
     fn steps_between(
         &mut self,
         (from, to): (Local, Local),
