@@ -1,8 +1,8 @@
 """`EllipseSample` and the harmonic fits against the 60 cases Photutils 3.1.1 recorded in
 `sample.txt` (see `record.py`): every sample, mean and gradient within the first bound in
-`tolerance.txt` and every fitted coefficient within the second, both relative and 0, the last
-bit, on Linux; NaN meeting NaN and None meeting None. Prints `done`, or each case that
-differs."""
+`tolerance.txt`, relative, and every harmonic fit within the second, scaled as `_fit_matches`
+says; both 0, the last bit, on Linux; NaN meeting NaN and None meeting None. Prints `done`,
+or each case that differs."""
 
 from math import isnan, sqrt
 
@@ -66,13 +66,28 @@ def _sample(lines: list[str], at: int) -> Raises[EllipseSample, ValueError]:
     return sample
 
 
+def _near(got: f64, want: str, bound: f64, scale: f64) -> Raises[bool, ValueError]:
+    """Whether `got` is the recorded float within `bound` times `scale`, NaN matching NaN; a
+    bound of 0 asks for every bit."""
+    expected = float(want)
+    if isnan(expected):
+        return isnan(got)
+    return got == expected or abs(got - expected) <= bound * scale
+
+
 def _fit_matches(
     found: Owned[HarmonicFit], want: list[str], bound: f64,
 ) -> Raises[bool, ValueError]:
-    """Whether the coefficients and `cov_x` are the recorded ones, within `bound`."""
+    """Whether the coefficients and `cov_x` are the recorded ones within `bound`: relative to
+    the largest recorded coefficient for a coefficient, and to the root of the product of the
+    two diagonal entries for a covariance entry, as `_worst` measures. A coefficient near 0 is
+    the difference of larger terms, so its own size is no scale for its rounding."""
     n = found.coefficients.shape[0]
+    largest = 0.0
     for k in range(n):
-        if not _same(found.coefficients[k], want[k], bound):
+        largest = max(largest, abs(float(want[k])))
+    for k in range(n):
+        if not _near(found.coefficients[k], want[k], bound, largest):
             return False
     cov = found.covariance
     if cov is None:
@@ -81,7 +96,8 @@ def _fit_matches(
         return False
     for i in range(n):
         for j in range(n):
-            if not _same(cov[i, j], want[n + i * n + j], bound):
+            diagonal = sqrt(abs(float(want[n + i * n + i]) * float(want[n + j * n + j])))
+            if not _near(cov[i, j], want[n + i * n + j], bound, diagonal):
                 return False
     return True
 

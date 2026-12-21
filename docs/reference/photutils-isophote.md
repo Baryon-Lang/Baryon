@@ -338,13 +338,21 @@ included; on processors without FMA it can differ in the last bit. The page's ex
 prints what the page shows.
 
 Those bits hold on Linux, whose C library is glibc, as Photutils' was when recording. On other
-platforms the sines, cosines and arctangents can differ in their last bit, and each fit iterates
-on samples those bits have moved. There the tests allow 1e-14 of each sample, mean and gradient,
-the bound the chief designer approved for the platform's maths functions (2026-12-13), and 1e-7
-of each isophote quantity and model pixel, the bound approved for fitted isophotes (2026-12-20);
-the worst seen on macOS is 7.4e-8 and 3.4e-8. Harmonic fits there are checked within 2e-5 of
-each coefficient, the bound the chief designer approved for them (2026-12-20); the worst seen
-is 1.5e-5.
+platforms the sines, cosines, arctangents and exponentials can differ in their last bit, and
+each fit iterates on samples those bits have moved, so it can stop a few iterations earlier or
+later, at a slightly different isophote. On macOS some fitted isophotes differ from Linux by
+up to about 1e-2 in intensity and 0.3 relative in ellipticity, inside each fit's own stated
+error. Photutils behaves the same way: run on Linux with those functions changed by one last
+bit, it moves from its own answers by as much. There the tests, as the chief designer approved
+(2026-12-21), allow:
+
+| Result | Allowed off Linux | Worst seen on macOS |
+| --- | --- | --- |
+| Samples, means and gradients | 1e-14 relative (the platform bound of 2026-12-13) | within it |
+| Intensity, ellipticity, angle, centre, gradient, `a3` to `b4` | 3 times the larger of the two sides' stated errors | 1.6 times |
+| Every other isophote quantity | the same shape: missing, NaN or finite as Photutils' | |
+| Model images | 1e-6 of each pixel | 5.8e-7 |
+| Harmonic fits | 1e-4 of the largest coefficient; covariances 1e-4 of the root of their diagonal entries | 3.2e-5 |
 
 ## Not built yet
 

@@ -14,26 +14,28 @@ use std::process::Command;
 /// The bounds `sample.byn` reads, both relative: samples, means and gradients, then harmonic
 /// fits. On Linux both are 0, every bit, as the C library is glibc, as Photutils' was when
 /// recording. Elsewhere samples get 1e-14, the bound the chief designer approved for the
-/// platform's last-bit differences in its maths functions (2026-12-13), and harmonic fits 2e-5,
-/// the bound the chief designer approved for them there (2026-12-20), as each fit's samples
-/// come from an ellipse the iteration has moved.
+/// platform's last-bit differences in its maths functions (2026-12-13), and harmonic fits 1e-4
+/// of the largest sample, the bound the chief designer approved for them there (2026-12-21), as
+/// each fit's samples come from an ellipse the iteration has moved.
 fn sample_tolerance() -> &'static str {
     if cfg!(target_os = "linux") {
         "0 0"
     } else {
-        "1e-14 2e-5"
+        "1e-14 1e-4"
     }
 }
 
-/// The bound `fit.byn` reads, relative, for each isophote's quantities and each model pixel: 0,
-/// every bit, on Linux, and elsewhere 1e-7, the bound the chief designer approved for fitted
-/// isophotes on platforms whose maths functions are not glibc's (2026-12-20), since each fit
-/// iterates on samples the last-bit differences have moved.
+/// The two numbers `fit.byn` reads: `0 0`, every bit, on Linux. Elsewhere, as the chief
+/// designer approved (2026-12-21): each quantity with a stated error within 3 times the larger
+/// of the two sides' errors, every other quantity in shape only, and model pixels within 1e-6
+/// relative. Each fit iterates, so a last-bit difference in the platform's maths functions can
+/// steer it to a slightly different stop, by about the fit's own error; Photutils does the same
+/// when its maths library changes.
 fn fit_tolerance() -> &'static str {
     if cfg!(target_os = "linux") {
-        "0"
+        "0 0"
     } else {
-        "1e-7"
+        "3 1e-6"
     }
 }
 
