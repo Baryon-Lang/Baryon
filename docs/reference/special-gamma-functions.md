@@ -236,11 +236,11 @@ raise their target to the power 1/a, which multiplies its relative error by 1/a.
 
 ### At the ends
 
-As SciPy gives: `gammainc(a, 0.0)` is 0 and `gammainc(a, inf)` 1; `gammainc(0.0, x)` is 1 for
-`x` above 0; `gammaincinv(a, 1.0)` and `gammainccinv(a, 0.0)` are ∞; `betainc(a, b, 0.0)` is 0
-and `betainc(a, b, 1.0)` 1; `betainc(0.0, b, x)` is 1 and `betainc(a, 0.0, x)` 0 for `x`
-strictly between 0 and 1. A negative shape, an `x` outside the domain or a target outside
-0 to 1 gives NaN.
+As SciPy gives: `gammainc(a, 0.0)` is 0 and `gammainc(a, inf)` 1; `gammainc(0.0, x)` is 1 for `x`
+above 0; `gammaincinv(a, 1.0)` and `gammainccinv(a, 0.0)` are ∞, and at `a` of 0 both inverses are
+NaN for a target strictly between 0 and 1, which no `x` reaches; `betainc(a, b, 0.0)` is 0 and
+`betainc(a, b, 1.0)` 1; `betainc(0.0, b, x)` is 1 and `betainc(a, 0.0, x)` 0 for `x` strictly
+between 0 and 1. A negative shape, an `x` outside the domain or a target outside 0 to 1 gives NaN.
 
 ## Distribution functions
 

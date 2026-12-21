@@ -480,6 +480,14 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a method of a generic struct that builds the same struct at other type arguments,
   `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
   `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).
+- Fixed: AstroBaryon's fitters raise AstroPy's or SciPy's `ValueError` where they panicked or fitted
+  the wrong data: with every parameter fixed, on no data, on weights or grids of the wrong shape,
+  with equal or crossed bounds, a `maxiter` of 0 or a start outside the bounds; `LevMarLSQFitter`
+  takes MINPACK's default count of evaluations at a `maxiter` of 0 and stops at the start for a
+  negative `acc`; a NaN `rcond` keeps every singular value; the singular value decomposition
+  converges on columns of extreme scale; `Ring2DKernel` refuses a negative radius or width; and
+  `gammaincinv` and `gammainccinv` are NaN at a shape of 0, so a Sersic profile of index 0 is NaN
+  (roadmap 1.9.1196 to 1.9.1205, #PRNUM).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 

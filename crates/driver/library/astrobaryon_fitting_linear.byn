@@ -59,7 +59,9 @@ def solved(
     out: Array[f64, 1] = Array.zeros(unknowns)
     rank = 0
     for k in range(s.shape[0]):
-        if s[k] > cutoff:
+        # LAPACK drops a singular value only when it is at most the cutoff, so a NaN `rcond`
+        # drops none, as NumPy's `lstsq` keeps them (roadmap 1.9.1201).
+        if not (s[k] <= cutoff):
             rank += 1
             projection = 0.0
             for i in range(rows):
@@ -136,12 +138,24 @@ def unbounded(limits: Limits) -> Raises[None, ValueError]:
         raise ValueError("Optimizer cannot handle bound parameter constraints.")
 
 
+def shaped(
+    length: i64, others: list[i64], weights: Array[f64, 1] | None, message: str,
+) -> Raises[None, ValueError]:
+    """Nothing where every input and the `weights` hold `length` values; `AstroPy`'s shape
+    `ValueError` otherwise. `LinearLSQFitter` broadcasts no weight, not even a single one."""
+    for other in others:
+        if other != length:
+            raise ValueError(message.copy())
+    if weights is not None and weights.shape[0] != length:
+        raise ValueError(message.copy())
+
+
 def linear_1d[M: Linear1DModel](
     model: M, x: Array[f64, 1], y: Array[f64, 1], weights: Array[f64, 1] | None,
     rcond: f64 | None,
 ) -> Raises[tuple[M, LinearFitInfo], ValueError | LinAlgError]:
     """`LinearLSQFitter`'s fit of the one-input `model` to the values `y` at `x`."""
-    assert x.shape[0] == y.shape[0], "x and y should have the same shape"
+    shaped(x.shape[0], [y.shape[0]], weights, "x and y should have the same shape")
     domained = model.fit_domain(x)
     limits = limits_of(domained.fit_parameters(), False)
     unbounded(limits)
@@ -157,9 +171,7 @@ def linear_2d[M: Linear2DModel](
     weights: Array[f64, 1] | None, rcond: f64 | None,
 ) -> Raises[tuple[M, LinearFitInfo], ValueError | LinAlgError]:
     """`LinearLSQFitter`'s fit of the two-input `model` to the values `z` at `(x, y)`."""
-    assert x.shape[0] == z.shape[0] and y.shape[0] == z.shape[0], (
-        "x, y and z should have the same shape"
-    )
+    shaped(z.shape[0], [x.shape[0], y.shape[0]], weights, "x, y and z should have the same shape")
     domained = model.fit_domain(x, y)
     limits = limits_of(domained.fit_parameters(), False)
     unbounded(limits)

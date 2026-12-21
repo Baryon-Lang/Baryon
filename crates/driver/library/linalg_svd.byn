@@ -103,6 +103,10 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
         # 1.9.752).
         return
     machine_epsilon = epsilon(work[0, 0])
+    # The smallest normal number of the type: below it a product of two squared lengths has
+    # lost digits or underflowed to 0, as for columns scaled to 1e-150 (roadmap 1.9.1202).
+    one: T = 1.0
+    lowest = times_power_of_two(one, -1022 if machine_epsilon < 1e-10 else -126)
     for _ in range(60):
         rotated = False
         for p in range(columns - 1):
@@ -114,11 +118,22 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
                     alpha += work[p, row] * work[p, row]
                     beta += work[q, row] * work[q, row]
                     gamma += work[p, row] * work[q, row]
-                if gamma == 0.0 or fabs(gamma) <= machine_epsilon * sqrt(alpha * beta):
+                product = alpha * beta
+                # Below the smallest normal number the product is taken length by length, so
+                # the test still sees how far apart the two columns are.
+                bound = sqrt(product) if product >= lowest else sqrt(alpha) * sqrt(beta)
+                if gamma == 0.0 or fabs(gamma) <= machine_epsilon * bound:
                     continue
-                rotated = True
                 zeta = (beta - alpha) / (2.0 * gamma)
                 t = copysign(1.0, zeta) / (fabs(zeta) + sqrt(1.0 + zeta * zeta))
+                if fabs(zeta) > 1e150:
+                    # `zeta * zeta` would overflow: the tangent is `1 / (2 zeta)` to working
+                    # precision, and one that underflows to 0 leaves the pair as it is, already
+                    # orthogonal to working precision (roadmap 1.9.1202).
+                    t = 0.5 / zeta
+                if t == 0.0:
+                    continue
+                rotated = True
                 c = 1.0 / sqrt(1.0 + t * t)
                 s = c * t
                 for row in range(rows):
