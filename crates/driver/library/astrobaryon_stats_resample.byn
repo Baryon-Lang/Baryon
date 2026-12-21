@@ -1,0 +1,146 @@
+"""AstroBaryon's resampling (roadmap 4.2.9.3), from AstroPy 8.0.3's `astropy/stats/funcs.py`
+and `astropy/stats/jackknife.py`: `bootstrap`, which draws samples with replacement, and
+`jackknife_resampling` and `jackknife_stats`, which leave out one measurement at a time.
+Internal to `astrobaryon.stats`, which re-exports it.
+
+The jackknife is deterministic and gives AstroPy's results to the bit, but for the confidence
+interval's `erfinv`, whose last bit can differ from SciPy's. The bootstrap draws its indexes
+from Baryon's `Philox` generator, as `seed` sets it, `floor(n * u)` for each uniform draw `u`,
+where AstroPy draws from NumPy's global generator: the samples are as random, not the same.
+"""
+
+from math import floor, sqrt
+from random import Philox
+from special_error import erfinv
+from time import time
+
+
+def _generator(seed: int | None) -> Philox:
+    """The `Philox` generator `seed` starts, or one started from the clock without a seed."""
+    return Philox(int(time() * 1.0e9)) if seed is None else Philox(seed)
+
+
+def _checked(n: int, samples: int | None, bootnum: int) -> Raises[int, ValueError]:
+    """The number of draws in each sample, `n` unless `samples` says. Raises AstroPy's
+    `ValueError` when either count is below 1."""
+    drawn = n if samples is None else samples
+    if drawn < 1 or bootnum < 1:
+        raise ValueError("neither 'samples' nor 'bootnum' can be less than 1.")
+    return drawn
+
+
+def bootstrap(
+    data: Array[f64, 1], bootnum: int = 100, samples: int | None = None, *, seed: int | None = None
+) -> Raises[Array[f64, 2], ValueError]:
+    """`bootnum` bootstrap samples of `data`, one to a row, as AstroPy's `bootstrap` with no
+    `bootfunc`: each of `samples` elements, `len(data)` unless given, drawn from `data` with
+    replacement. `seed` makes the draws repeatable. Raises AstroPy's `ValueError` when
+    `bootnum` or `samples` is below 1.
+
+    ```
+    from astrobaryon.stats import bootstrap
+
+
+    def main() -> Raises[None, ValueError]:
+        print(bootstrap(Array([1.0, 2.0, 3.0]), 2, seed=7).shape)
+    ```
+    """
+    n = len(data)
+    drawn = _checked(n, samples, bootnum)
+    draws = _generator(seed)
+    boot = Array.zeros((bootnum, drawn))
+    for i in range(bootnum):
+        for j in range(drawn):
+            boot[i, j] = data[int(floor(f64(n) * draws.uniform()))]
+    return boot
+
+
+def bootstrap(
+    data: Array[f64, 1],
+    bootnum: int = 100,
+    samples: int | None = None,
+    *,
+    bootfunc: Callable[[Array[f64, 1]], f64],
+    seed: int | None = None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The statistic `bootfunc` of each of `bootnum` bootstrap samples of `data`, as AstroPy's
+    `bootstrap` with a `bootfunc` that gives one number. Raises AstroPy's `ValueError` when
+    `bootnum` or `samples` is below 1."""
+    n = len(data)
+    drawn = _checked(n, samples, bootnum)
+    draws = _generator(seed)
+    boot = Array.zeros(bootnum)
+    sample = Array.zeros(drawn)
+    for i in range(bootnum):
+        for j in range(drawn):
+            sample[j] = data[int(floor(f64(n) * draws.uniform()))]
+        boot[i] = bootfunc(sample)
+    return boot
+
+
+def jackknife_resampling(data: Array[f64, 1]) -> Raises[Array[f64, 2], ValueError]:
+    """The `n` jackknife samples of the `n` measurements `data`, one to a row, as AstroPy's
+    `jackknife_resampling`: row i is `data` without its element i. Raises AstroPy's
+    `ValueError` for no measurements.
+
+    ```
+    from astrobaryon.stats import jackknife_resampling
+
+
+    def main() -> Raises[None, ValueError]:
+        print(jackknife_resampling(Array([1.0, 2.0, 3.0])))
+    ```
+    """
+    n = len(data)
+    if n <= 0:
+        raise ValueError("data must contain at least one measurement.")
+    resamples = Array.zeros((n, n - 1))
+    for i in range(n):
+        for j in range(n - 1):
+            resamples[i, j] = data[j] if j < i else data[j + 1]
+    return resamples
+
+
+def jackknife_stats(
+    data: Array[f64, 1], statistic: Callable[[Array[f64, 1]], f64], confidence_level: f64 = 0.95
+) -> Raises[tuple[f64, f64, f64, Array[f64, 1]], ValueError]:
+    """The jackknife estimate of `statistic` of `data`, as AstroPy's `jackknife_stats`: the
+    bias-corrected estimate, the bias, the standard error, and the confidence interval at
+    `confidence_level` as [lower, upper]. Raises AstroPy's `ValueError` for a confidence level
+    outside (0, 1) and for no measurements.
+
+    ```
+    from astrobaryon.stats import jackknife_stats
+
+
+    def mean(x: Array[f64, 1]) -> f64:
+        return x.mean()
+
+
+    def main() -> Raises[None, ValueError]:
+        print(jackknife_stats(Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 0.0]), mean))
+    ```
+    """
+    if not (0.0 < confidence_level and confidence_level < 1.0):
+        raise ValueError("confidence level must be in (0, 1).")
+    n = len(data)
+    if n <= 0:
+        raise ValueError("data must contain at least one measurement.")
+    resamples = jackknife_resampling(data)
+    stat_data = statistic(data)
+    jack_stat = Array.zeros(n)
+    row = Array.zeros(n - 1)
+    for i in range(n):
+        for j in range(n - 1):
+            row[j] = resamples[i, j]
+        jack_stat[i] = statistic(row)
+    mean_jack_stat = jack_stat.mean()
+    bias = f64(n - 1) * (mean_jack_stat - stat_data)
+    squares = Array.zeros(n)
+    for i in range(n):
+        squares[i] = (jack_stat[i] - mean_jack_stat) * (jack_stat[i] - mean_jack_stat)
+    std_err = sqrt(f64(n - 1) * squares.mean())
+    estimate = stat_data - bias
+    z_score = sqrt(2.0) * erfinv(confidence_level)
+    interval = Array([estimate + z_score * -std_err, estimate + z_score * std_err])
+    return (estimate, bias, std_err, interval)

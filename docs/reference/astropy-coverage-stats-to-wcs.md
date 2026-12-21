@@ -22,20 +22,20 @@ first part says what each status means and how the list is checked.
 | `bayesian_info_criterion` | Not yet built | Roadmap 4.2.9 |
 | `bayesian_info_criterion_lsq` | Not yet built | Roadmap 4.2.9 |
 | `binned_binom_proportion` | Not yet built | Roadmap 4.2.9 |
-| `binom_conf_interval` | Not yet built | Roadmap 4.2.9 |
+| `binom_conf_interval` | Mapped | [`binom_conf_interval`](astrobaryon-stats-tests.md) |
 | `biweight_location` | Mapped | [`biweight_location`](astrobaryon-stats.md) |
 | `biweight_midcorrelation` | Not yet built | Roadmap 4.2.9 |
 | `biweight_midcovariance` | Not yet built | Roadmap 4.2.9 |
 | `biweight_midvariance` | Mapped | [`biweight_midvariance`](astrobaryon-stats.md) |
 | `biweight_scale` | Mapped | [`biweight_scale`](astrobaryon-stats.md) |
-| `bootstrap` | Not yet built | Roadmap 4.2.9 |
+| `bootstrap` | Mapped | [`bootstrap`](astrobaryon-stats-tests.md) |
 | `calculate_bin_edges` | Mapped | [`calculate_bin_edges`](astrobaryon-blocks.md) |
 | `cdf_from_intervals` | Not yet built | Roadmap 4.2.9 |
-| `circcorrcoef` | Not yet built | Roadmap 4.2.9 |
-| `circmean` | Not yet built | Roadmap 4.2.9 |
-| `circmoment` | Not yet built | Roadmap 4.2.9 |
-| `circstd` | Not yet built | Roadmap 4.2.9 |
-| `circvar` | Not yet built | Roadmap 4.2.9 |
+| `circcorrcoef` | Mapped | [`circcorrcoef`](astrobaryon-stats-tests.md) |
+| `circmean` | Mapped | [`circmean`](astrobaryon-stats-tests.md) |
+| `circmoment` | Mapped | [`circmoment`](astrobaryon-stats-tests.md) |
+| `circstd` | Mapped | [`circstd`](astrobaryon-stats-tests.md) |
+| `circvar` | Mapped | [`circvar`](astrobaryon-stats-tests.md) |
 | `fold_intervals` | Not yet built | Roadmap 4.2.9 |
 | `freedman_bin_width` | Mapped | [`freedman_bin_width`](astrobaryon-blocks.md) |
 | `gaussian_fwhm_to_sigma` | Mapped | [`gaussian_fwhm_to_sigma`](astrobaryon-stats.md) |
@@ -43,22 +43,22 @@ first part says what each status means and how the list is checked.
 | `histogram` | Mapped | [`histogram`](astrobaryon-blocks.md) |
 | `histogram_intervals` | Not yet built | Roadmap 4.2.9 |
 | `interval_overlap_length` | Not yet built | Roadmap 4.2.9 |
-| `jackknife_resampling` | Not yet built | Roadmap 4.2.9 |
-| `jackknife_stats` | Not yet built | Roadmap 4.2.9 |
+| `jackknife_resampling` | Mapped | [`jackknife_resampling`](astrobaryon-stats-tests.md) |
+| `jackknife_stats` | Mapped | [`jackknife_stats`](astrobaryon-stats-tests.md) |
 | `knuth_bin_width` | Mapped | [`knuth_bin_width`](astrobaryon-blocks.md) |
-| `kuiper` | Not yet built | Roadmap 4.2.9 |
-| `kuiper_false_positive_probability` | Not yet built | Roadmap 4.2.9 |
-| `kuiper_two` | Not yet built | Roadmap 4.2.9 |
+| `kuiper` | Mapped | [`kuiper`](astrobaryon-stats-tests.md) |
+| `kuiper_false_positive_probability` | Mapped | [`kuiper_false_positive_probability`](astrobaryon-stats-tests.md) |
+| `kuiper_two` | Mapped | [`kuiper_two`](astrobaryon-stats-tests.md) |
 | `mad_std` | Mapped | [`mad_std`](astrobaryon-stats.md) |
 | `median_absolute_deviation` | Mapped | [`median_absolute_deviation`](astrobaryon-stats.md) |
-| `poisson_conf_interval` | Not yet built | Roadmap 4.2.9 |
-| `rayleightest` | Not yet built | Roadmap 4.2.9 |
+| `poisson_conf_interval` | Mapped | [`poisson_conf_interval`](astrobaryon-stats-tests.md) |
+| `rayleightest` | Mapped | [`rayleightest`](astrobaryon-stats-tests.md) |
 | `scott_bin_width` | Mapped | [`scott_bin_width`](astrobaryon-blocks.md) |
 | `sigma_clip` | Mapped | [`sigma_clip`](astrobaryon-stats.md) |
 | `sigma_clipped_stats` | Mapped | [`sigma_clipped_stats`](astrobaryon-stats.md) |
 | `signal_to_noise_oir_ccd` | Not yet built | Roadmap 4.2.9 |
-| `vonmisesmle` | Not yet built | Roadmap 4.2.9 |
-| `vtest` | Not yet built | Roadmap 4.2.9 |
+| `vonmisesmle` | Mapped | [`vonmisesmle`](astrobaryon-stats-tests.md) |
+| `vtest` | Mapped | [`vtest`](astrobaryon-stats-tests.md) |
 
 ## `astropy.time`
 
