@@ -59,7 +59,7 @@ fn the_blocks_page_s_example_runs() -> io::Result<()> {
     prints("astrobaryon-blocks-page", program, shown)
 }
 
-/// Degenerate histograms raise NumPy's message or count nothing instead of panicking: a range
+/// Degenerate histograms raise `NumPy`'s message or count nothing instead of panicking: a range
 /// too wide for finite bins, a single bin past the largest f64, and all-NaN or empty data.
 #[test]
 fn degenerate_histograms_raise_instead_of_panicking() -> io::Result<()> {

@@ -63,7 +63,7 @@ fn the_lombscargle_page_s_example_runs() -> io::Result<()> {
     prints("astrobaryon-lombscargle-page", program, shown)
 }
 
-/// Degenerate periodograms raise a catchable ValueError instead of panicking or reading out of
+/// Degenerate periodograms raise a catchable `ValueError` instead of panicking or reading out of
 /// bounds: negative nterms, fast-method settings outside their range, non-finite times, no
 /// bootstraps, no times, and a frequency grid that cannot be counted.
 #[test]

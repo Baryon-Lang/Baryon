@@ -61,7 +61,7 @@ fn the_bls_page_s_example_runs() -> io::Result<()> {
 
 /// Degenerate searches raise or answer instead of panicking or reading out of bounds: a time
 /// that folds to the end of its period lands in the last bin, a grid too fine to count raises
-/// NumPy's message, and empty times raise the reduction messages.
+/// `NumPy`'s message, and empty times raise the reduction messages.
 #[test]
 fn degenerate_box_searches_raise_instead_of_panicking() -> io::Result<()> {
     prints(
