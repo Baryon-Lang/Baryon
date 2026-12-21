@@ -12,6 +12,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- `astrobaryon.convolution` gains AstroPy's `convolve_fft`, with its boundaries, NaN
+  treatment, normalization, padding, `crop` and `min_wt`, within about 1e-15 of AstroPy's largest
+  value since the transforms are Baryon's own; `interpolate_replace_nans`; the `Ring2DKernel`,
+  `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel`,
+  `RickerWavelet2DKernel`, `AiryDisk2DKernel` and `Moffat2DKernel` kernels, AstroPy's to the
+  last bit but for the Airy kernel; and `+`, `-` and `*` of kernels
+  ([Convolution](docs/reference/astrobaryon-convolution.md), roadmap 4.2.9.4).
 - A guide page, [Measuring with AstroBaryon](docs/guide/astronomy-measurements.md), finds,
   centres and measures the stars in an image with Photutils-Baryon and fits one with
   `LevMarLSQFitter`, then writes many times in the new formats and a spectral line through unit

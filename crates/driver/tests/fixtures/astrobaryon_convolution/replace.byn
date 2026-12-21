@@ -1,0 +1,100 @@
+"""`interpolate_replace_nans` against the 60 cases AstroPy 8.0.3 recorded in `replace.txt` (see
+`record.py`), by `convolve` and by `convolve_fft`. Values that were not NaN must be unchanged
+and NaN must match NaN; a replaced value must have AstroPy's bits by `convolve`, and be within
+the bound in `tolerance.txt` of the case's largest value by `convolve_fft`. Prints `done`, or
+each value that differs."""
+
+from astrobaryon.convolution import KernelSizeError, interpolate_replace_nans
+from math import isnan
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    fields = line.split(" ")
+    values: Array[f64, 1] = Array.zeros(len(fields))
+    for i in range(len(fields)):
+        values[i] = float(fields[i])
+    return values
+
+
+def _image(values: Array[f64, 1], rows: int, columns: int) -> Array[f64, 2]:
+    """`values` as a `rows` by `columns` image, in C order."""
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = values[i * columns + j]
+    return image
+
+
+def _flat(image: Array[f64, 2]) -> Array[f64, 1]:
+    """The pixels of `image` in C order."""
+    values: Array[f64, 1] = Array.zeros(image.shape[0] * image.shape[1])
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            values[i * image.shape[1] + j] = image[i, j]
+    return values
+
+
+def _wrong(case: int, got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> int:
+    """How many of `got` differ from `want` by more than `bound` of the largest value,
+    printing each."""
+    scale = 0.0
+    for i in range(len(want)):
+        if not isnan(want[i]):
+            scale = max(scale, abs(want[i]))
+    wrong = 0
+    for i in range(len(want)):
+        if isnan(want[i]) or isnan(got[i]):
+            if isnan(want[i]) != isnan(got[i]):
+                print(f"case {case} value {i}: {got[i]}, want {want[i]}")
+                wrong += 1
+        elif got[i] != want[i] and abs(got[i] - want[i]) > bound * scale:
+            print(f"case {case} value {i}: {got[i]}, want {want[i]}")
+            wrong += 1
+    return wrong
+
+
+def _case(
+    case: int, block: list[str], bound: f64,
+) -> Raises[int, ValueError | KernelSizeError | IndexError]:
+    """How many values of one recorded case, its four lines `block`, the port misses."""
+    header = block[0].split(" ")
+    ndim = int(header[0])
+    at = 1 + 2 * ndim
+    boundary = header[at].copy()
+    fill_value = float(header[at + 1])
+    fft = header[at + 2] == "1"
+    limit = 0.0
+    if fft:
+        limit = bound
+    data = _floats(block[1])
+    kernel = _floats(block[2])
+    want = _floats(block[3])
+    if ndim == 1:
+        got = interpolate_replace_nans(data, kernel, boundary, fill_value, fft)
+        return _wrong(case, got, want, limit)
+    rows = int(header[1])
+    columns = int(header[2])
+    weights = _image(kernel, int(header[3]), int(header[4]))
+    values = _image(data, rows, columns)
+    image = interpolate_replace_nans(values, weights, boundary, fill_value, fft)
+    return _wrong(case, _flat(image), want, limit)
+
+
+def main() -> Raises[None, OSError | ValueError | KernelSizeError | IndexError]:
+    bound = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            bound = float(line.strip())
+    lines: list[str] = []
+    with open("replace.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 4
+    for case in range(cases):
+        wrong += _case(case, lines[4 * case:4 * case + 4], bound)
+    if cases != 60:
+        print(f"{cases} cases, want 60")
+    elif wrong == 0:
+        print("done")

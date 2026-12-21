@@ -1,0 +1,117 @@
+"""The ring, trapezoid, Ricker wavelet, Airy and Moffat kernels against the 140 kernels AstroPy
+8.0.3 recorded in `shapes.txt` (see `record.py`). Each weight must equal AstroPy's to within the
+relative bound on the first line of `tolerance.txt`, 0 where the C library is glibc, or, for
+`AiryDisk2DKernel`, which goes through Baryon's `j1`, the bound on the second line, of the
+largest weight. Prints `done`, or each weight that differs."""
+
+from astrobaryon.convolution import (
+    AiryDisk2DKernel, Kernel1D, Kernel2D, Moffat2DKernel, RickerWavelet1DKernel,
+    RickerWavelet2DKernel, Ring2DKernel, Trapezoid1DKernel, TrapezoidDisk2DKernel,
+)
+
+
+def _size(field: str) -> Raises[int | None, ValueError]:
+    """The size a header field holds, or None for `None`."""
+    if field == "None":
+        return None
+    return int(field)
+
+
+def _line(header: list[str]) -> Raises[Kernel1D, ValueError]:
+    """The one-dimensional kernel a header describes."""
+    a = float(header[1])
+    x_size = _size(header[3])
+    factor = int(header[6])
+    if header[0] == "trapezoid1d":
+        slope = float(header[2])
+        return Trapezoid1DKernel(a, slope, x_size=x_size, mode=header[5], factor=factor)
+    return RickerWavelet1DKernel(a, x_size=x_size, mode=header[5], factor=factor)
+
+
+def _image(header: list[str]) -> Raises[Kernel2D, ValueError]:
+    """The two-dimensional kernel a header describes."""
+    a = float(header[1])
+    x_size = _size(header[3])
+    y_size = _size(header[4])
+    mode = header[5].copy()
+    factor = int(header[6])
+    if header[0] == "ring2d":
+        return Ring2DKernel(a, float(header[2]), x_size, y_size, mode, factor)
+    if header[0] == "trapezoiddisk2d":
+        return TrapezoidDisk2DKernel(a, float(header[2]), x_size, y_size, mode, factor)
+    if header[0] == "ricker2d":
+        return RickerWavelet2DKernel(a, x_size, y_size, mode, factor)
+    if header[0] == "airy2d":
+        return AiryDisk2DKernel(a, x_size, y_size, mode, factor)
+    return Moffat2DKernel(a, float(header[2]), x_size, y_size, mode, factor)
+
+
+def _wrong(
+    case: int, got: Array[f64, 1], want: list[str], bound: f64, scale: f64,
+) -> Raises[int, ValueError]:
+    """How many weights differ from the recorded ones by more than `bound` of `scale` or of
+    themselves, printing each."""
+    wrong = 0
+    for i in range(len(got)):
+        expected = float(want[i])
+        limit = bound * max(abs(expected), scale)
+        if got[i] != expected and abs(got[i] - expected) > limit:
+            print(f"kernel {case} weight {i}: {got[i]}, want {expected}")
+            wrong += 1
+    return wrong
+
+
+def _case(
+    case: int, header: list[str], fields: list[str], bounds: list[f64],
+) -> Raises[int, ValueError]:
+    """How many weights and flags of one recorded kernel the port misses."""
+    if header[0] == "trapezoid1d" or header[0] == "ricker1d":
+        line = _line(header)
+        if len(line.array) != int(fields[0]):
+            print(f"kernel {case}: {len(line.array)} weights, want {fields[0]}")
+            return 1
+        flag = 0
+        if line.is_bool != (header[7] == "1"):
+            print(f"kernel {case}: is_bool {line.is_bool}")
+            flag = 1
+        return flag + _wrong(case, line.array, fields[1:], bounds[0], 0.0)
+    image = _image(header)
+    if image.shape[0] != int(fields[0]) or image.shape[1] != int(fields[1]):
+        rows = image.shape[0]
+        print(f"kernel {case}: {rows} by {image.shape[1]}, want {fields[0]} by {fields[1]}")
+        return 1
+    flat: Array[f64, 1] = Array.zeros(image.shape[0] * image.shape[1])
+    largest = 0.0
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            flat[i * image.shape[1] + j] = image.array[i, j]
+            largest = max(largest, abs(image.array[i, j]))
+    bound = bounds[0]
+    scale = 0.0
+    if header[0] == "airy2d":
+        bound = bounds[1]
+        scale = largest
+    flag = 0
+    if image.is_bool != (header[7] == "1"):
+        print(f"kernel {case}: is_bool {image.is_bool}")
+        flag = 1
+    return flag + _wrong(case, flat, fields[2:], bound, scale)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bounds: list[f64] = []
+    with open("tolerance.txt") as file:
+        for line in file:
+            bounds.append(float(line.strip()))
+    lines: list[str] = []
+    with open("shapes.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 2
+    for case in range(cases):
+        wrong += _case(case, lines[2 * case].split(" "), lines[2 * case + 1].split(" "), bounds)
+    if cases != 140:
+        print(f"{cases} kernels, want 140")
+    elif wrong == 0:
+        print("done")

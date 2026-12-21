@@ -1,0 +1,132 @@
+"""AstroBaryon's other model kernels (roadmap 4.2.9.4): the ring, trapezoid, Ricker wavelet,
+Airy disk and Moffat kernels of `AstroPy` 8.0's `astropy.convolution`, with `AstroPy`'s default
+sizes, sampling modes, normalization and flags.
+
+As in `astrobaryon_convolution_kernels`, each of `AstroPy`'s kernel classes is a function of
+the same name that returns a `Kernel1D` or a `Kernel2D`. The Ricker wavelets are not normalized,
+as in `AstroPy`: they sum to about 0, the point of a wavelet, and keep the height
+`AstroPy` gives them.
+
+Internal to the standard library: `astrobaryon.convolution` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import pi, pow, sqrt
+
+from astrobaryon_convolution_kernels import (
+    Kernel1D, Kernel2D, image_kernel, line_kernel, nonzero_width,
+)
+from astrobaryon_convolution_models import (
+    AIRY, MOFFAT, RICKER_1D, RICKER_2D, RING, TRAPEZOID, TRAPEZOID_DISK, Model, odd_size,
+    sample_image, sample_line,
+)
+
+
+def Ring2DKernel(
+    radius_in: f64, width: f64, x_size: int | None = None, y_size: int | None = None,
+    mode: str = "center", factor: int = 10,
+) -> Raises[Kernel2D, ValueError]:
+    """A ring from `radius_in` to `radius_in + width` pixels, normalized, as `AstroPy`'s
+    `Ring2DKernel`, which suits a local background: by default as wide as the outer diameter
+    rounded up to odd. Raises `ValueError` for a ring of no area."""
+    outer = radius_in + width
+    area = pi * (outer * outer - radius_in * radius_in)
+    nonzero_width("the ring's area", area)
+    model = Model(kind=RING, amplitude=1.0 / area, a=radius_in, b=width, theta=0.0)
+    return image_kernel(model, 2.0 * outer, (x_size, y_size), mode, factor, (False, True))
+
+
+def Trapezoid1DKernel(
+    width: f64, slope: f64 = 1.0, x_size: int | None = None, mode: str = "center",
+    factor: int = 10,
+) -> Raises[Kernel1D, ValueError]:
+    """A trapezoid with a flat top `width` pixels wide and sides of `slope`, normalized, as
+    `AstroPy`'s `Trapezoid1DKernel`: by default `width + 2 / slope` rounded up to odd. Raises
+    `ValueError` for a slope of 0."""
+    nonzero_width("slope", slope)
+    model = Model(kind=TRAPEZOID, amplitude=1.0, a=width, b=slope, theta=0.0)
+    return line_kernel(model, width + 2.0 / slope, x_size, mode, factor, False, False)
+
+
+def TrapezoidDisk2DKernel(
+    radius: f64, slope: f64 = 1.0, x_size: int | None = None, y_size: int | None = None,
+    mode: str = "center", factor: int = 10,
+) -> Raises[Kernel2D, ValueError]:
+    """A disk of `radius` pixels whose edge falls off with `slope`, normalized, as `AstroPy`'s
+    `TrapezoidDisk2DKernel`: by default `2 radius + 2 / slope` rounded up to odd. Raises
+    `ValueError` for a slope of 0."""
+    nonzero_width("slope", slope)
+    model = Model(kind=TRAPEZOID_DISK, amplitude=1.0, a=radius, b=slope, theta=0.0)
+    width = 2.0 * radius + 2.0 / slope
+    return image_kernel(model, width, (x_size, y_size), mode, factor, (False, False))
+
+
+def RickerWavelet1DKernel(
+    width: f64, x_size: int | None = None, mode: str = "center", factor: int = 10,
+) -> Raises[Kernel1D, ValueError]:
+    """The Ricker wavelet, a "Mexican hat", of a Gaussian of standard deviation `width`, as
+    `AstroPy`'s `RickerWavelet1DKernel`, which finds peaks and removes smooth backgrounds: the
+    negative second derivative of a normalized Gaussian, its centre 1 / (√(2π) width³), not
+    normalized. By default 8 widths rounded up to odd."""
+    nonzero_width("width", width)
+    amplitude = 1.0 / (sqrt(2.0 * pi) * pow(width, 3.0))
+    model = Model(kind=RICKER_1D, amplitude=amplitude, a=width, b=0.0, theta=0.0)
+    size = 0
+    if x_size is None:
+        size = odd_size(8.0 * width)
+    else:
+        size = x_size
+    kernel = Kernel1D(sample_line(model, size, mode, factor))
+    kernel.is_bool = True
+    return kernel
+
+
+def RickerWavelet2DKernel(
+    width: f64, x_size: int | None = None, y_size: int | None = None, mode: str = "center",
+    factor: int = 10,
+) -> Raises[Kernel2D, ValueError]:
+    """The two-dimensional Ricker wavelet of width `width`, as `AstroPy`'s
+    `RickerWavelet2DKernel`: its centre 1 / (π width⁴), not normalized. By default 8 widths
+    rounded up to odd, both ways."""
+    nonzero_width("width", width)
+    amplitude = 1.0 / (pi * pow(width, 4.0))
+    model = Model(kind=RICKER_2D, amplitude=amplitude, a=width, b=0.0, theta=0.0)
+    columns = 0
+    if x_size is None:
+        columns = odd_size(8.0 * width)
+    else:
+        columns = x_size
+    rows = columns
+    if y_size is not None:
+        rows = y_size
+    kernel = Kernel2D(sample_image(model, rows, columns, mode, factor))
+    kernel.is_bool = False
+    return kernel
+
+
+def AiryDisk2DKernel(
+    radius: f64, x_size: int | None = None, y_size: int | None = None, mode: str = "center",
+    factor: int = 10,
+) -> Raises[Kernel2D, ValueError]:
+    """The Airy pattern of a round aperture whose first dark ring is at `radius` pixels,
+    normalized, as `AstroPy`'s `AiryDisk2DKernel`: by default 8 radii rounded up to odd. It
+    goes through Baryon's `j1`, so its weights agree with `AstroPy`'s to about 1e-14 rather
+    than to the last bit."""
+    nonzero_width("radius", radius)
+    model = Model(kind=AIRY, amplitude=1.0, a=radius, b=0.0, theta=0.0)
+    return image_kernel(model, 8.0 * radius, (x_size, y_size), mode, factor, (False, False))
+
+
+def Moffat2DKernel(
+    gamma: f64, alpha: f64, x_size: int | None = None, y_size: int | None = None,
+    mode: str = "center", factor: int = 10,
+) -> Raises[Kernel2D, ValueError]:
+    """A Moffat profile of core width `gamma` and power `alpha`, normalized, as `AstroPy`'s
+    `Moffat2DKernel`, a star's image with wider wings than a Gaussian: by default 4 FWHM
+    rounded up to odd, the FWHM `2 |gamma| √(2^(1/alpha) − 1)`."""
+    nonzero_width("gamma", gamma)
+    amplitude = (alpha - 1.0) / (pi * gamma * gamma)
+    model = Model(kind=MOFFAT, amplitude=amplitude, a=gamma, b=alpha, theta=0.0)
+    fwhm = 2.0 * abs(gamma) * sqrt(pow(2.0, 1.0 / alpha) - 1.0)
+    return image_kernel(model, 4.0 * fwhm, (x_size, y_size), mode, factor, (False, False))
