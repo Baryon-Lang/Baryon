@@ -1,6 +1,6 @@
 # 0092. The standard library may pass a generic function as a value, its type arguments written
 
-Status: Accepted
+Status: Accepted, amended by [0095](0095-functions-handed-on-to-function-values.md) on 2026-12-20
 Date: 2026-12-20
 Roadmap: 1.7.38
 
