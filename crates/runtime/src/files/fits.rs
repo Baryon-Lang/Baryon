@@ -313,12 +313,29 @@ fn describe(cards: Vec<String>, offset: u64) -> Result<Hdu, String> {
 }
 
 /// The value text of the card whose keyword is `keyword`, without its comment: `None` when no
-/// card has it or the card has no value.
+/// card has it or the card has no value. A string keeps its quotes and any `/` inside them, so
+/// `EXTNAME = 'A/B'` gives `'A/B'`; a doubled quote inside it stays doubled.
 fn value<'a>(cards: &'a [String], keyword: &str) -> Option<&'a str> {
     let card = cards
         .iter()
         .find(|card| card.get(..8).is_some_and(|name| name.trim_end() == keyword))?;
     let text = card.get(8..)?.strip_prefix("= ")?;
+    let trimmed = text.trim_start();
+    if trimmed.starts_with('\'') {
+        // The string ends at the quote that is not doubled; before, the value ended at the
+        // first `/`, inside the string (roadmap 1.9.1214, Neon's issue #1733).
+        let mut characters = trimmed.char_indices().skip(1).peekable();
+        while let Some((at, character)) = characters.next() {
+            if character == '\'' {
+                if characters.peek().is_some_and(|&(_, next)| next == '\'') {
+                    characters.next();
+                } else {
+                    return trimmed.get(..=at);
+                }
+            }
+        }
+        return Some(trimmed.trim_end());
+    }
     Some(text.split('/').next().unwrap_or("").trim())
 }
 

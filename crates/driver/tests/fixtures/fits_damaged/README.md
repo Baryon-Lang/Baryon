@@ -1,0 +1,22 @@
+# Damaged FITS files
+
+The files here are FITS files crafted to break a reader, one for each of Neon's issues #1733 to
+#1745, for the test `damaged_compressed_images_raise_before_reading` in
+[`tests/build/fits_compressed.rs`](../../build/fits_compressed.rs) (roadmap 1.9.1214 to
+1.9.1226). [`record.py`](record.py) writes them all again with the standard library alone.
+
+| File | Holds | Issue |
+| --- | --- | --- |
+| `slash_in_extname.fits` | A primary image whose `EXTNAME` is `'A/B'` and whose `CHECKSUM` and `DATASUM` are wrong | #1733 |
+| `too_many_pixels.fits` | A compressed image of 10^12 pixels in 8 bytes of tiles | #1734 |
+| `too_many_axes.fits` | A table with `NAXIS = 999999999` | #1735 |
+| `short_row.fits` | A compressed image whose rows are 4 bytes, too short for a descriptor | #1736 |
+| `huge_descriptor.fits` | A `Q` descriptor whose count is 2^62 | #1737 |
+| `overflowing_axes.fits` | A primary image of 10^10 by 10^10 bytes | #1738 |
+| `plio_before_first.fits` | A `PLIO_1` tile that sets a pixel before its first | #1739 |
+| `non_ascii_header.fits` | A primary image whose header holds `é`, two bytes in UTF-8 | #1740 |
+| `text_zscale.fits` | A compressed image whose `ZSCALE` column holds text | #1741 |
+| `missing_tform.fits` | A compressed image with no `TFORM1` | #1742 |
+| `largest_i64.fits` | A `GZIP_1` tile of 16-bit pixels holding the largest and smallest `i64` | #1743 |
+| `infinite_setting.fits` | A compressed image whose `ZVAL1` is `inf` | #1744 |
+| `odd_tile_length.fits` | A `GZIP_1` tile of four floats that holds 10 bytes | #1745 |

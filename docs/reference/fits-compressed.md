@@ -41,6 +41,12 @@ reads HDU 1, as AstroPy does.
   quantize well is kept gzipped as it is. A missing pixel, stored as `ZBLANK`, reads as NaN.
 - **Every pixel is AstroPy's**, to the last bit, for every codec read here, every pixel type,
   dithered and plain floats, and tiles cut short at the edges of the image.
+- **A damaged file raises `OSError`** with the kind `INVALID_DATA` before its sizes are trusted:
+  a table whose rows, columns or descriptors point outside its data, a `TFORMn` that names no
+  type, a tile whose bytes are no whole number for each of its pixels, a setting that is not a
+  whole number, and an image of more than 2,048 pixels for each byte of its table and heap, more
+  than any codec read here packs, which is refused before its memory is asked for. A header
+  byte past ASCII reads as `?`, as AstroPy reads it.
 - **Cost.** The table and its heap are read in one piece, and each tile is decoded once, in
   Baryon code of the standard library, before the pixels are converted as a plain image's are.
   A 2048 by 2048 image of `f32`s, dithered and `RICE_1`-coded, reads in 0.12 s where AstroPy
