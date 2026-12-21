@@ -1,0 +1,269 @@
+"""A FITS card written as `AstroPy`'s `Card` writes one (roadmap 4.2.5.5).
+
+Ported from `AstroPy` 8.0.3's `card.py` and `util.py` (BSD-3-Clause; `THIRD-PARTY-NOTICES.md`),
+so a header a program builds is the bytes `AstroPy` would write:
+
+- A keyword of at most 8 characters of `A` to `Z`, `0` to `9`, `_` and `-`, in any case, is a
+  standard keyword, written upper case; any other keyword of printable characters without `=`
+  makes a HIERARCH card, `HIERARCH ESO DET DIT = 1.5`.
+- A value is written right-justified to column 30, a string in quotes at least 8 characters
+  wide; on a HIERARCH card whose keyword is longer than 8 characters, without the padding.
+- A string too long for its card goes on over `CONTINUE` cards, broken between words where it
+  can be; any other card too long has its comment cut at 80 characters.
+
+A program cannot import this file; `<std>/fits.byn` and `<std>/fits_header_edit.byn` use it.
+"""
+
+from fits_card_parse import card_commentary
+
+
+def py_repr(text: str) -> str:
+    """`text` as Python's `repr` writes a string, as `AstroPy`'s messages quote one: in single
+    quotes, or double quotes when it holds a single quote and no double one, with a backslash
+    before the quote and each backslash, and `\\n`, `\\r`, `\\t` or `\\xNN` for a control
+    character."""
+    quote = "'"
+    if text.find("'") >= 0 and text.find('"') < 0:
+        quote = '"'
+    out = quote.copy()
+    for c in text:
+        if c == quote or c == "\\":
+            out = out + "\\" + c
+        elif c == "\n":
+            out = out + "\\n"
+        elif c == "\r":
+            out = out + "\\r"
+        elif c == "\t":
+            out = out + "\\t"
+        elif c < " " or c == "\x7f":
+            code = c.encode()[0]
+            digits = "0123456789abcdef"
+            out = out + "\\x" + digits[code // 16] + digits[code % 16]
+        else:
+            out = out + c
+    return out + quote
+
+
+def card_printable(text: str) -> bool:
+    """Whether every character of `text` is printable ASCII, a space to `~`."""
+    for c in text:
+        if c < " " or c > "~":
+            return False
+    return True
+
+
+def card_standard(keyword: str) -> bool:
+    """Whether `keyword` is a FITS standard keyword: at most 8 characters, each `A` to `Z`, `0`
+    to `9`, `_` or `-`."""
+    if len(keyword) > 8:
+        return False
+    for c in keyword:
+        if not ((c >= "A" and c <= "Z") or (c >= "0" and c <= "9") or c == "_" or c == "-"):
+            return False
+    return True
+
+
+def card_new_keyword(keyword: str) -> Raises[tuple[str, bool], ValueError]:
+    """The keyword a new card gets from `keyword`, and whether it makes a HIERARCH card, as
+    `AstroPy`'s `Card.keyword` setter decides: without the spaces at its end; a standard keyword
+    upper case; any other of printable characters without `=` a HIERARCH card, without the
+    `HIERARCH ` a program may write before it. `AstroPy` warns when it makes a HIERARCH card the
+    program did not ask for; Baryon has no warnings yet (roadmap 1.7.23)."""
+    name = keyword.rstrip()
+    if card_keyword_standard(name):
+        if name.upper() == "END":
+            raise ValueError("Keyword 'END' not allowed.")
+    elif not card_keyword_legal(name):
+        raise ValueError(f"Illegal keyword name: {py_repr(name)}.")
+    return card_keyword_made(name)
+
+
+def card_keyword_standard(name: str) -> bool:
+    """Whether `name`, without the spaces at its end, is a standard keyword in any case: at most
+    8 of the letters, digits, `_` and `-`."""
+    return len(name) <= 8 and card_standard(name.upper())
+
+
+def card_keyword_legal(name: str) -> bool:
+    """Whether `name`, without the spaces at its end, can be a HIERARCH card's keyword: printable
+    characters without `=`."""
+    return name != "" and card_printable(name) and name.find("=") < 0
+
+
+def card_keyword_made(name: str) -> tuple[str, bool]:
+    """The keyword a new card gets from `name`, a keyword `card_new_keyword` accepts without
+    the spaces at its end, and whether it makes a HIERARCH card."""
+    upper = name.upper()
+    if card_keyword_standard(name):
+        return (upper, False)
+    if upper.startswith("HIERARCH "):
+        return (name[9:].strip(), True)
+    return (name.copy(), True)
+
+
+def card_lookup(keyword: str) -> str:
+    """`keyword` as a header looks it up, as `AstroPy`'s `normalize_keyword` writes it: a
+    standard keyword as it is, else upper case without the spaces around it and without a
+    `HIERARCH ` before it."""
+    if card_standard(keyword):
+        return keyword.copy()
+    if len(keyword) > 9 and keyword[:9].upper() == "HIERARCH ":
+        return keyword[9:].strip().upper()
+    return keyword.strip().upper()
+
+
+def card_str_value(value: str) -> Raises[str, ValueError]:
+    """A string as a card holds it: in quotes, each quote doubled, at least 8 characters between
+    the quotes and 20 in all, or `''` alone for empty text. Text that is not printable ASCII
+    raises `AstroPy`'s `ValueError`."""
+    if not card_printable(value):
+        raise ValueError(
+            "FITS header values must contain standard printable ASCII characters; "
+            + f"{py_repr(value)} contains characters not representable in ASCII or "
+            + "non-printable characters."
+        )
+    return card_str_text(value)
+
+
+def card_str_text(value: str) -> str:
+    """A string of printable ASCII as a card holds it, as `card_str_value` writes it."""
+    if value == "":
+        return "''"
+    escaped = value.replace("'", "''")
+    quoted = f"'{escaped:<8}'"
+    return f"{quoted:<20}"
+
+
+def card_float_text(value: float) -> str:
+    """A float as `AstroPy`'s `_format_float` writes it: Python's shortest text for it, with `E`
+    for the exponent, cut to 20 characters, the significand shortened when it has an
+    exponent."""
+    text = f"{value}".replace("e", "E")
+    if len(text) > 20:
+        found = text.find("E")
+        if found < 0:
+            text = text[:20].copy()
+        else:
+            text = text[: 20 - (len(text) - found)] + text[found:]
+    return text
+
+
+def card_float_value(value: float) -> Raises[str, ValueError]:
+    """A float as a card holds it, right-justified to 20 characters. Not a number or an infinity
+    raises `AstroPy`'s `ValueError`."""
+    if value != value:
+        raise ValueError("Floating point nan values are not allowed in FITS headers.")
+    if value - value != 0.0:
+        shown = "inf" if value > 0.0 else "-inf"
+        raise ValueError(f"Floating point {shown} values are not allowed in FITS headers.")
+    return f"{card_float_text(value):>20}"
+
+
+def card_int_value(value: int) -> str:
+    """An integer as a card holds it, right-justified to 20 characters."""
+    return f"{value:>20}"
+
+
+def card_bool_value(value: bool) -> str:
+    """A logical value as a card holds it: `T` or `F`, right-justified to 20 characters."""
+    return f"{'T' if value else 'F':>20}"
+
+
+def card_check_comment(comment: str) -> Raises[None, ValueError]:
+    """Raises `AstroPy`'s `ValueError` when `comment` is not printable ASCII."""
+    if not card_printable(comment):
+        raise ValueError(
+            "FITS header comments must contain standard printable ASCII characters; "
+            + f"{py_repr(comment)} contains characters not representable in ASCII or "
+            + "non-printable characters."
+        )
+
+
+def words_group(text: str, width: int, first: int) -> list[str]:
+    """`text` cut into parts of at most `width` characters, the first of at most `first`, each
+    ending after a space where it can and cut inside a word only when one word is too long, as
+    `AstroPy`'s `_words_group` cuts it."""
+    blanks: list[int] = []
+    for at in range(len(text)):
+        if text[at] == " ":
+            blanks.append(at)
+    blanks.append(len(text))
+    words: list[str] = []
+    current = first
+    start = 0
+    end = 0
+    while True:
+        loc = 0
+        while loc < len(blanks) and blanks[loc] < current + end:
+            loc += 1
+        end = blanks[loc - 1] + 1 if loc > 0 else -1
+        if end <= start:
+            end = min(start + current, len(text))
+        words.append(text[start : min(end, len(text))].copy())
+        if end >= len(text):
+            break
+        start = end
+        current = width
+    return words
+
+
+def card_keyword_text(keyword: str, hierarch: bool) -> str:
+    """The keyword as a card writes it: `HIERARCH ` before it and a space after it for a
+    HIERARCH card, else padded to 8 characters."""
+    if hierarch:
+        return f"HIERARCH {keyword} "
+    return f"{keyword:<8}"
+
+
+def _long_image(head: str, raw: str, comment: str) -> str:
+    """The cards of a string `raw` too long for one card after the keyword `head`, as `AstroPy`'s
+    `_format_long_image` writes them: the string, its quotes doubled, in parts of 67 characters,
+    fewer on the first card after a long keyword, each in quotes and ending in `&` but the last
+    when there is no comment, the later ones on `CONTINUE` cards; then the comment in parts of
+    64 characters, each after `CONTINUE  '&' / `, the last after `CONTINUE  '' / `."""
+    start = head + "= "
+    words = words_group(raw.replace("'", "''"), 67, 77 - len(start))
+    out = ""
+    for index in range(len(words)):
+        if index > 0:
+            start = "CONTINUE  "
+        last = comment == "" and index == len(words) - 1
+        part = f"{start}'{words[index]}'" if last else f"{start}'{words[index]}&'"
+        out = out + f"{part:<80}"
+    if comment != "":
+        parts = words_group(comment, 64, 64)
+        for index in range(len(parts)):
+            lead = "CONTINUE  '' / " if index == len(parts) - 1 else "CONTINUE  '&' / "
+            line = lead + parts[index]
+            out = out + f"{line:<80}"
+    return out
+
+
+def card_image(
+    keyword: str, hierarch: bool, value: str, raw: str, string: bool, comment: str
+) -> str:
+    """The image of a card, a whole number of 80-character cards, as `AstroPy`'s
+    `_format_image` writes it from the card's `keyword`, the formatted `value` (a commentary
+    card's text), a string value's own text `raw` when `string` is true, and `comment`. The space
+    after a HIERARCH keyword goes when that alone makes the card fit; a string too long goes on
+    over `CONTINUE` cards, and a commentary text over cards of its own; anything else too long is
+    cut at 80 characters, its comment first."""
+    head = card_keyword_text(keyword, hierarch) if keyword != "" else "        "
+    commentary = card_commentary(keyword)
+    shown = value.strip() if len(keyword) > 8 else value.copy()
+    delimiter = "" if commentary else "= "
+    note = "" if commentary or comment == "" else " / " + comment
+    out = head + delimiter + shown + note
+    if len(head) + len(delimiter) + len(shown) == 81 and hierarch:
+        out = head[: len(head) - 1] + delimiter + shown + note
+    if len(out) <= 80:
+        return f"{out:<80}"
+    if commentary:
+        cards = ""
+        for start in range(0, len(shown), 72):
+            line = head + shown[start : min(start + 72, len(shown))]
+            cards = cards + f"{line:<80}"
+        return cards
+    if string and len(shown) > 80 - len(head) - 2:
+        return _long_image(card_keyword_text(keyword, hierarch), raw, comment)
+    return out[:80].copy()

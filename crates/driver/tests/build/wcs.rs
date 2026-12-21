@@ -48,6 +48,19 @@ fn systems_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// 39 systems, every projection with equatorial and Galactic axes, `PC`, `CD` and `CROTA2`
+/// matrices, frames and equinoxes given or defaulted, given poles, linear axes and SIP, write
+/// the cards `AstroPy`'s `to_header` writes, in its order, with its values to 12 digits;
+/// `relax=True` adds the SIP cards. The comments are Baryon's own (the chief designer, card
+/// 203).
+#[test]
+fn headers_write_as_astropy_writes_them() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/to_header.byn");
+    let printed = fixture_output("astrobaryon-wcs-to-header", program, &["to_header.fits"])?;
+    assert_eq!(printed, include_str!("../fixtures/wcs/to_header.txt"));
+    Ok(())
+}
+
 /// Four FITS headers, with `CD`, `PC` and `CDELT`, `CROTA2` and `PV` cards, give `AstroPy`'s
 /// world coordinates and pixels to nine decimals, and the header's image shape and frame.
 #[test]

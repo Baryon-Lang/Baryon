@@ -199,8 +199,14 @@ fn fits_headers_match_astropy() {
     ] {
         check_err(&mut results, &map, err_case, "KeyError");
     }
-    // `CONTINUE` cards are documented under "Not built yet" (error or explicit message).
-    check_err(&mut results, &map, "err.continue", "OSError");
+    // A long string on `CONTINUE` cards reads whole, 80 `a`s, as `AstroPy` reads it (roadmap
+    // 4.2.5.5).
+    check_eq(
+        &mut results,
+        &map,
+        "err.continue",
+        &format!("OK\t{}", "61".repeat(80)),
+    );
 
     assert_oracle_results("fits::headers", KNOWN_HEADERS, &results);
 }

@@ -49,6 +49,7 @@ fn write(
             cards.len(),
             header,
             overwrite,
+            false,
             error.as_mut_ptr(),
         )
     };
@@ -71,13 +72,16 @@ fn read(
 ) -> Result<(Vec<i64>, Vec<u8>), RaisedError> {
     let mut words = vec![0_i64; 1 + 2 * rank];
     let mut error = MaybeUninit::<RaisedError>::uninit();
-    // SAFETY: the path is the string's bytes, `words` holds `1 + 2 * rank` words and `error`
-    // is a local.
+    // An empty array of decoded bytes: no image here is compressed.
+    let decoded = [0_i64, 0, 1];
+    // SAFETY: the path is the string's bytes, `decoded` an empty array, `words` holds
+    // `1 + 2 * rank` words and `error` is a local.
     let failed = unsafe {
         baryon_rt_fits_read(
             path.as_ptr(),
             path.len(),
             ext,
+            decoded.as_ptr(),
             element,
             rank,
             words.as_mut_ptr(),

@@ -1,0 +1,54 @@
+"""AstroPy's errors from AstroBaryon's Bayesian blocks and histograms: each bad call prints
+the message AstroPy 8.0.3 raises for it (and NumPy's, for the histograms' bins and range)."""
+
+from astrobaryon.stats import bayesian_blocks, freedman_bin_width, histogram
+
+
+def blocks_error(
+    t: Array[f64, 1],
+    x: Array[f64, 1] | None,
+    sigma: Array[f64, 1] | None,
+    fitness: str,
+    p0: f64 | None,
+    dt: f64 | None = None,
+):
+    """Prints the message of the `ValueError` `bayesian_blocks` raises."""
+    try:
+        print(bayesian_blocks(t, x, sigma, fitness, p0, dt=dt))
+    except ValueError as error:
+        print(error.message)
+
+
+def main():
+    t = Array([1.0, 2.0, 3.0])
+    repeated = Array([1.0, 1.0, 3.0])
+    blocks_error(t, None, Array([1.0]), "events", 0.05)
+    blocks_error(t, Array([1.0, 2.0]), None, "events", 0.05)
+    blocks_error(repeated, Array([1.0, 2.0, 1.0]), None, "events", 0.05)
+    blocks_error(t, Array([1.0, 2.0, 3.0]), Array([1.0, 2.0]), "measures", 0.05)
+    blocks_error(t, Array([1.0, 0.5, 1.0]), None, "events", 0.05)
+    blocks_error(t, Array([1.0, 2.0, 1.0]), None, "regular_events", 0.05, 1.0)
+    blocks_error(t, None, None, "measures", 0.05)
+    blocks_error(t, None, None, "events", None)
+    blocks_error(t, None, None, "steps", 0.05)
+    data = Array([1.0, 2.0, 3.0, 4.0, 5.0])
+    try:
+        print(histogram(data, "sturges"))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(histogram(data, 0))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(histogram(data, 4, (3.0, 1.0)))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(histogram(data, Array([0.0, 2.0, 1.0])))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(freedman_bin_width(Array([1.0, 2.0, 3.0])))
+    except ValueError as error:
+        print(error.message)

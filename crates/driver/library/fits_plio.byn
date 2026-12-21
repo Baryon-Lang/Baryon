@@ -1,0 +1,164 @@
+"""The PLIO code of tile-compressed FITS images, `PLIO_1` (roadmap 4.2.5.3).
+
+The tiled-image convention of the FITS standard 4.0, section 10.4.3, stores a tile of whole
+numbers from 0 to 2**24 - 1, such as a mask, as a line list of IRAF's pixel-list format:
+16-bit big-endian words, a header, then instructions. Each instruction is one word, its top
+4 bits the operation and its low 12 bits a count or a step, `n`. The decoder keeps a current
+value, which starts at 1, and writes pixels from left to right:
+
+| Operation | Does |
+| --- | --- |
+| 0 | `n` pixels of 0 |
+| 1 | sets the current value to `(next word << 12) + n`, the next word read as well |
+| 2, 3 | adds `n` to the current value, or takes `n` from it |
+| 4 | `n` pixels of the current value |
+| 5 | `n - 1` pixels of 0, then one of the current value |
+| 6, 7 | adds `n` to the current value, or takes `n` from it, then writes one pixel of it |
+
+The header, counting words from 1, is 7 words in the current format: word 2 the header's
+length, words 4 and 5 the list's length in words, `(word 5 << 15) + word 4`, and word 3 zero.
+An old list keeps its length in word 3, above 0, after a header of 3 words. Pixels the list
+does not reach are 0. `plio_decoded` reads a list and `plio_coded` writes one. A program cannot
+import this file.
+"""
+
+from fits_tiles_header import damaged
+
+
+def _word(coded: Array[u8, 1], index: int) -> int:
+    """The 16-bit big-endian word `index` of `coded`, counted from 0, as a signed number."""
+    word = (int(coded[2 * index]) << 8) | int(coded[2 * index + 1])
+    return word - 65536 if word >= 32768 else word
+
+
+def plio_decoded(coded: Array[u8, 1], count: int, path: str) -> Raises[Array[i64, 1], OSError]:
+    """The `count` whole numbers of a `PLIO_1` tile, `coded` its big-endian 16-bit words.
+
+    Raises `OSError` with the kind `INVALID_DATA` when the list is shorter than its header or
+    than the length it gives.
+    """
+    values = Array.fill((count,), i64(0))
+    words = len(coded) // 2
+    if words < 3:
+        raise damaged(path, "a PLIO_1 tile is shorter than its header")
+    length = 0
+    first = 0
+    if _word(coded, 2) > 0:
+        length = _word(coded, 2)
+        first = 3
+    else:
+        if words < 7:
+            raise damaged(path, "a PLIO_1 tile is shorter than its header")
+        length = (_word(coded, 4) << 15) + _word(coded, 3)
+        first = _word(coded, 1)
+    if length > words or first < 0:
+        raise damaged(path, "a PLIO_1 tile is shorter than the length its header gives")
+    current = 1
+    at = 0
+    index = first
+    while index < length and at < count:
+        word = _word(coded, index) & 65535
+        operation = word >> 12
+        step = word & 4095
+        if operation == 0 or operation == 4:
+            pixel = 0 if operation == 0 else current
+            end = min(at + step, count)
+            while at < end:
+                values[at] = pixel
+                at += 1
+        elif operation == 5:
+            at = min(at + step - 1, count)
+            if at < count:
+                values[at] = current
+                at += 1
+        elif operation == 1:
+            index += 1
+            if index >= length:
+                raise damaged(path, "a PLIO_1 tile ends inside an instruction")
+            current = ((_word(coded, index) & 65535) << 12) + step
+        elif operation == 2 or operation == 6:
+            current += step
+        else:
+            current -= step
+        if (operation == 6 or operation == 7) and at < count:
+            values[at] = current
+            at += 1
+        index += 1
+    return values
+
+
+def _runs(words: InOut[list[int]], operation: int, count: int):
+    """Appends instructions `operation` for `count` pixels, as many as a 12-bit count needs."""
+    left = count
+    while left > 0:
+        step = min(left, 4095)
+        words.append((operation << 12) | step)
+        left -= step
+
+
+def _move(words: InOut[list[int]], current: int, value: int, write: bool) -> int:
+    """Appends the instruction that moves the current value from `current` to `value`, and
+    writes one pixel of it when `write`: `6` or `7` for a step that fits in 12 bits, else `2` or
+    `3`, or `1` and the next word, then `4` for the pixel. Gives how many pixels it wrote."""
+    step = value - current
+    if step != 0 and abs(step) <= 4095:
+        operation = 6 if write else 2
+        words.append(((operation if step > 0 else operation + 1) << 12) | abs(step))
+        return 1 if write else 0
+    if step != 0:
+        words.append((1 << 12) | (value & 4095))
+        words.append(value >> 12)
+    if write:
+        words.append((4 << 12) | 1)
+        return 1
+    return 0
+
+
+def plio_coded(values: Array[i64, 1]) -> Array[u8, 1]:
+    """The `PLIO_1` line list of the whole numbers `values`, each from 0 to 2**24 - 1: the
+    inverse of `plio_decoded`, in the current format's 7-word header, as big-endian words.
+
+    Runs of equal pixels become instructions, a 12-bit count each, as many as a long run needs:
+    a lone pixel moves the current value to its own and writes it in one word, `6` or `7`; a
+    longer run moves the value, `2` or `3`, then writes the run with `4`. A run of zeros first
+    moves the value to the next run's, then is written with `0`, or, before a lone pixel, with
+    that pixel by `5`. A step too big for 12 bits takes `1` and the next word. These are the
+    instructions AstroPy 8.0.3 writes, found from its tiles, so the same pixels give the same
+    bytes. Cost: one pass over the pixels.
+    """
+    words: list[int] = [0, 7, -100, 0, 0, 0, 0]
+    count = len(values)
+    current = 1
+    start = 0
+    while start < count:
+        value = values[start]
+        end = start + 1
+        while end < count and values[end] == value:
+            end += 1
+        run = end - start
+        if value == 0:
+            following = end
+            while following < count and values[following] == values[end]:
+                following += 1
+            if end < count:
+                _move(words, current, values[end], False)
+                current = values[end]
+            if end < count and following - end == 1 and run < 4095:
+                words.append((5 << 12) | (run + 1))
+                end += 1
+            else:
+                _runs(words, 0, run)
+        else:
+            run -= _move(words, current, value, run == 1)
+            current = value
+            _runs(words, 4, run)
+        start = end
+    length = len(words)
+    words[3] = length & 32767
+    words[4] = length >> 15
+    out = Array.fill((2 * length,), u8(0))
+    for index in range(length):
+        word = words[index] & 65535
+        out[2 * index] = u8(word >> 8)
+        out[2 * index + 1] = u8(word & 255)
+    return out

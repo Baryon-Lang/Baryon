@@ -1,0 +1,265 @@
+"""The fast trigonometric sums under AstroBaryon's `fast` and `fastchi2` Lomb-Scargle methods
+(roadmap 4.2.9.2), from AstroPy 8.0.3's `lombscargle/implementations/utils.py`: the sums
+`C(f) = sum h_j cos(2 pi f t_j)` and `S(f) = sum h_j sin(2 pi f t_j)` on a regular grid of
+frequencies, by a non-uniform FFT. Internal to `astrobaryon.timeseries`.
+
+Two algorithms are built, as AstroPy has them. `"lra"`, AstroPy's default, is the low-rank
+approximation of Ruiz-Antolin and Townsend (2018): each time is rounded to the FFT grid and
+the rounding corrected by K Chebyshev terms, enough for the accuracy `eps`. `"fasper"` is
+Press and Rybicki's (1989) extirpolation of each time onto `Mfft` grid points. Both use
+`<std>/fft_engine.byn`'s transform, which rounds where NumPy's pocketfft rounds otherwise, so
+the sums agree with AstroPy's to rounding, not to the bit.
+
+Cost: for n times and N frequencies, an FFT of about max(N, n) points (5 N for `"fasper"`)
+K times, plus n K squared multiplications.
+"""
+
+from math import cos, exp, floor, pi, sin
+
+from fft_engine import transform
+
+
+def bitceil(n: int) -> int:
+    """The smallest power of two no smaller than `n`, as AstroPy's `bitceil`."""
+    power = 1
+    while power < n:
+        power *= 2
+    return power
+
+
+def next_fast_len(n: int) -> int:
+    """AstroPy's `next_fast_len`: the power of two no smaller than `n`, shrunk to a multiple of
+    9, 81, 3 or 27 times a smaller power of two where that is still no smaller."""
+    nfft = bitceil(n)
+    if (nfft // 16) * 9 > n:
+        return (nfft // 16) * 9
+    if (nfft // 128) * 81 > n:
+        return (nfft // 128) * 81
+    if (nfft // 4) * 3 > n:
+        return (nfft // 4) * 3
+    if (nfft // 32) * 27 > n:
+        return (nfft // 32) * 27
+    return nfft
+
+
+def rint(x: f64) -> f64:
+    """NumPy's `rint`: the nearest whole number, halves to even."""
+    below = f64(floor(x))
+    difference = x - below
+    if difference > 0.5 or (difference == 0.5 and below % 2.0 != 0.0):
+        return below + 1.0
+    return below
+
+
+def _rounding(x: f64, n: int) -> f64:
+    """AstroPy's `(n x - rint(n x) + 0.5) % 1 - 0.5`: how far `n x` lies from its grid point,
+    with Python's modulo, which takes the sign of the divisor."""
+    scaled = f64(n) * x
+    value = scaled - rint(scaled) + 0.5
+    return value % 1.0 - 0.5
+
+
+def _lra_rank(x: Array[f64, 1], n: int, eps: f64) -> tuple[Array[int, 1], f64, int]:
+    """AstroPy's `get_lra_params`: each time's grid point, the largest rounding `gamma`, and
+    the number of Chebyshev terms K that reach the accuracy `eps` for it."""
+    grid = Array.zeros(len(x), dtype=int)
+    gamma = 0.0
+    for j in range(len(x)):
+        point = rint(f64(n) * x[j])
+        place = point % f64(n)
+        grid[j] = int(place)
+        gamma = max(gamma, abs(_rounding(x[j], n)))
+    if gamma <= eps:
+        return (grid, gamma, 1)
+    thresholds = [2.6e-1, 5.4e-2, 8.6e-3, 1.1e-3, 1.3e-4, 1.2e-5, 1.2e-6, 9.0e-8, 6.8e-9]
+    for threshold in [4.3e-10, 2.9e-11, 1.6e-12, 8.4e-14, 2.2e-14, 4.6e-16]:
+        thresholds.append(threshold)
+    for i in range(len(thresholds)):
+        if eps >= thresholds[i]:
+            return (grid, gamma, i + 2)
+    return (grid, gamma, 16)
+
+
+def _bessel(order: f64, x: f64) -> f64:
+    """AstroPy's eight-term series for the Bessel function of the first kind of whole order
+    `order` at a small `x`, with its own factorials and signs."""
+    m = int(abs(order))
+    sign = -1.0 if order < 0.0 and m % 2 == 1 else 1.0
+    factorials = [1.0]
+    for i in range(1, m + 9):
+        factorials.append(factorials[i - 1] * f64(i))
+    half = 0.5 * x
+    numerator = half ** f64(m)
+    result = 0.0
+    for k in range(8):
+        result = result + numerator / (factorials[k] * factorials[m + k])
+        numerator = numerator * -(half * half)
+    return sign * result
+
+
+def _chebyshev(d: int, x: f64, k: int) -> f64:
+    """The Chebyshev polynomial of degree `k` at `x`, by AstroPy's recurrence, `k` at most
+    `d`."""
+    if k == 0:
+        return 1.0
+    previous = 1.0
+    current = x
+    for i in range(1, k):
+        following = 2.0 * x * current - previous
+        previous = current
+        current = following
+    return current
+
+
+def _coefficients(k_terms: int, gamma: f64) -> Array[complex128, 2]:
+    """AstroPy's `bessel_coefficients`: the K by K coefficients of the low-rank correction."""
+    cfs: Array[complex128, 2] = Array.zeros((k_terms, k_terms), complex128)
+    argument = -gamma * pi * 0.5
+    for p in range(k_terms):
+        for q in range(k_terms):
+            if (q - p) % 2 == 0:
+                turn = [complex(1.0, 0.0), complex(0.0, 1.0), complex(-1.0, 0.0)]
+                turn.append(complex(0.0, -1.0))
+                value = 4.0 * _bessel(f64(p + q) * 0.5, argument)
+                value = value * _bessel(f64(q - p) * 0.5, argument)
+                cfs[p, q] = turn[q % 4] * value
+    for q in range(k_terms):
+        cfs[0, q] = cfs[0, q] * 0.5
+    for p in range(k_terms):
+        cfs[p, 0] = cfs[p, 0] * 0.5
+    return cfs
+
+
+def nufft_lra(
+    x: Array[f64, 1], y: Array[complex128, 1], n: int, eps: f64
+) -> Array[complex128, 1]:
+    """AstroPy's `nufft1_lra`: `sum_j y_j exp(2 pi i k x_j)` for `k` below `n`, by the
+    low-rank approximation."""
+    nfft = next_fast_len(max(n, len(x)))
+    grid, gamma, k_terms = _lra_rank(x, nfft, eps)
+    b = _coefficients(k_terms, gamma)
+    columns: list[Array[complex128, 1]] = []
+    for k in range(k_terms):
+        columns.append(Array.zeros(nfft, complex128))
+    for j in range(len(x)):
+        er = _rounding(x[j], nfft)
+        phase = complex(cos(-pi * er), sin(-pi * er))
+        scaled = er / gamma if gamma != 0.0 else 0.0
+        for k in range(k_terms):
+            mixed = complex(0.0, 0.0)
+            for q in range(k_terms):
+                weight = 1.0 if gamma == 0.0 else _chebyshev(k_terms - 1, scaled, q)
+                mixed = mixed + weight * b[q, k]
+            u = phase * mixed
+            columns[k][grid[j]] = columns[k][grid[j]] + u.conjugate() * y[j]
+    result = Array.zeros(n, complex128)
+    for k in range(k_terms):
+        turned = transform(columns[k], 1.0)
+        for w in range(n):
+            v = _chebyshev(k_terms - 1, 2.0 * f64(w) / f64(nfft) - 1.0, k)
+            result[w] = result[w] + v * turned[w]
+    return result
+
+
+def extirpolate(
+    x: Array[f64, 1], y: Array[complex128, 1], n: int, m: int
+) -> Array[complex128, 1]:
+    """AstroPy's `extirpolate`: `n` grid values whose sums against any smooth function match
+    `y` placed at the points `x`, each spread over `m` grid points by Lagrange weights."""
+    result = Array.zeros(n, complex128)
+    for j in range(len(x)):
+        if x[j] % 1.0 == 0.0:
+            result[int(x[j])] = result[int(x[j])] + y[j]
+    factorial = 1.0
+    for i in range(2, m):
+        factorial = factorial * f64(i)
+    for j in range(len(x)):
+        if x[j] % 1.0 == 0.0:
+            continue
+        low = min(max(int(x[j] - f64(m // 2)), 0), n - m)
+        product = 1.0
+        for i in range(m):
+            product = product * (x[j] - f64(low) - f64(i))
+        numerator = y[j] * product
+        denominator = factorial
+        for step in range(m):
+            if step > 0:
+                denominator = denominator * (f64(step) / f64(step - m))
+            index = low + (m - 1 - step)
+            result[index] = result[index] + numerator / (denominator * (x[j] - f64(index)))
+    return result
+
+
+class TrigSettings(Struct):
+    """How `trig_sum` sums: AstroPy's `trig_sum` keywords."""
+
+    use_fft: bool  # whether to use the fast sums at all, or sum directly
+    algorithm: str  # `"lra"`; any other is `"fasper"`
+    oversampling: int  # `"fasper"`'s grid points per frequency
+    mfft: int  # `"fasper"`'s grid points per time
+    eps: f64  # `"lra"`'s accuracy
+
+
+def trig_sum(
+    t: Array[f64, 1],
+    h: Array[f64, 1],
+    df: f64,
+    n: int,
+    f0: f64,
+    freq_factor: f64,
+    settings: TrigSettings,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """AstroPy's `trig_sum`: `(S, C)` at the `n` frequencies `freq_factor (f0 + df k)`.
+    Any algorithm but `"lra"` is `"fasper"`, as in AstroPy's code. Raises AstroPy's
+    `ValueError` for a step that is not positive."""
+    if df <= 0.0:
+        raise ValueError("df must be positive")
+    step = df * freq_factor
+    start = f0 * freq_factor
+    sums_s = Array.zeros(n)
+    sums_c = Array.zeros(n)
+    if not settings.use_fft:
+        for k in range(n):
+            f = start + step * f64(k)
+            for j in range(len(t)):
+                angle = 2.0 * pi * f * t[j]
+                sums_c[k] = sums_c[k] + h[j] * cos(angle)
+                sums_s[k] = sums_s[k] + h[j] * sin(angle)
+        return (sums_s, sums_c)
+    t0 = t.min()
+    weighted = Array.zeros(len(t), complex128)
+    grid = Array.zeros(0, complex128)
+    if settings.algorithm == "lra":
+        for j in range(len(t)):
+            weighted[j] = complex(h[j], 0.0)
+            if start != 0.0:
+                angle = 2.0 * pi * start * (t[j] - t0)
+                weighted[j] = weighted[j] * complex(cos(angle), sin(angle))
+        places = Array.zeros(len(t))
+        for j in range(len(t)):
+            places[j] = (t[j] - t0) * step
+        grid = nufft_lra(places, weighted, n, settings.eps)
+    else:
+        nfft = bitceil(int(f64(n) * f64(settings.oversampling)))
+        places = Array.zeros(len(t))
+        for j in range(len(t)):
+            weighted[j] = complex(h[j], 0.0)
+            if start > 0.0:
+                angle = 2.0 * pi * start * (t[j] - t0)
+                weighted[j] = weighted[j] * complex(cos(angle), sin(angle))
+            value = (t[j] - t0) * f64(nfft) * step
+            places[j] = value % f64(nfft)
+        spread = extirpolate(places, weighted, nfft, settings.mfft)
+        turned = transform(spread, 1.0)
+        grid = Array.zeros(n, complex128)
+        for k in range(n):
+            grid[k] = turned[k]
+    for k in range(n):
+        entry = grid[k]
+        if t0 != 0.0:
+            f = start + step * f64(k)
+            angle = 2.0 * pi * t0 * f
+            entry = entry * complex(cos(angle), sin(angle))
+        sums_c[k] = entry.real
+        sums_s[k] = entry.imag
+    return (sums_s, sums_c)

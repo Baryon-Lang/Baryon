@@ -1,18 +1,21 @@
 """Write AstroBaryon's table of units and the program that checks it against AstroPy
 (roadmap 4.2.3.1).
 
-Usage, with AstroPy 8.0.2 installed, from this directory:
+Usage, with AstroPy 8.0.3 installed, from this directory:
 
     python3 record.py
 
-It writes three files:
+It writes four files:
 
 - `crates/driver/library/astrobaryon.units.byn`, the module `astrobaryon.units`: every unit
   that `astropy.units` names, as a `def_unit` line whose scale is AstroPy's own decomposition
   into its irreducible units, then every other name AstroPy gives a unit as an alias of it;
 - `table.byn`, a program that prints `1.5` of every unit and the same quantity in AstroPy's
   irreducible units;
-- `table.expected`, what the same lines print in AstroPy.
+- `table.expected`, what the same lines print in AstroPy;
+- `crates/driver/library/astrobaryon_units_names.byn`, every name AstroPy's unit registry reads
+  in a unit's text, grouped under the name AstroPy writes the unit by, for units held as text
+  (roadmap 4.2.15.1, card 204).
 
 Units Baryon's compile-time units cannot hold yet are left out and listed in the module's
 docstring. The dimensionless ones are held (roadmap 4.2.3.3): `dimensionless_unscaled` as a
@@ -34,6 +37,7 @@ from astropy.units.function.core import FunctionUnitBase
 
 HERE = pathlib.Path(__file__).resolve().parent
 LIBRARY = HERE.parents[2] / "library" / "astrobaryon.units.byn"
+NAMES = HERE.parents[2] / "library" / "astrobaryon_units_names.byn"
 
 
 def named_units():
@@ -130,6 +134,7 @@ def main():
     alias_lines = [f"{alias}: Final = {target}" for alias, target in aliases]
     write_library(bases, defined, alias_lines, left_out)
     write_check(primary, order, aliases, base_names)
+    write_names()
 
 
 def write_library(bases, defined, alias_lines, left_out):
@@ -228,6 +233,49 @@ def main():
     pair_program += "\n".join(pair_lines) + "\n"
     (HERE / "table.byn").write_text(program + "\n".join(lines) + "\n" + pair_program)
     (HERE / "table.expected").write_text("\n".join(expected) + "\n")
+
+
+def write_names():
+    """Writes `astrobaryon_units_names.byn`: every name AstroPy's unit registry reads in a
+    unit's text, after the name AstroPy writes the unit by, for reading units held as text
+    (roadmap 4.2.15.1, card 204)."""
+    groups = {}
+    for name, unit in u.get_current_unit_registry().registry.items():
+        groups.setdefault(unit.to_string(), set()).add(name)
+    lines = []
+    line = ""
+    for written in sorted(groups):
+        group = "| " + " ".join([written] + sorted(groups[written] - {written}))
+        if line and len(line) + len(group) + 1 > 96:
+            lines.append(line + "|")
+            line = ""
+        line += group
+    lines.append(line + "|")
+    table = "\n".join(lines)
+    text = f'''"""AstroPy's unit names for units held as text (roadmap 4.2.15.1, card 204).
+
+`astrobaryon_units_text.byn` reads a unit's text, such as `erg/s/cm2` or a FITS file's `BUNIT`,
+with this table; a program cannot import this file.
+
+GENERATED FILE: do not edit it by hand. `crates/driver/tests/fixtures/astrobaryon_units/record.py`
+writes it from AstroPy {astropy.__version__}'s unit registry; change that script and run it again.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+def unit_names() -> str:
+    """Every name AstroPy reads in a unit's text, in groups: `| erg` and then each other name of
+    the same unit, the group's first name being the one AstroPy writes it by, as `| ct count`.
+    Each name has a space before it and a space or `|` after it, so a name is found by looking
+    for it between those, and the name it is written by is the first of its group. One group
+    is never split across lines, and each line starts and ends with `|`."""
+    return """
+{table}
+"""
+'''
+    NAMES.write_text(text)
 
 
 def pairs(primary, order, count=1000):

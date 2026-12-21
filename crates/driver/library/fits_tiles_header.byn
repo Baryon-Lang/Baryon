@@ -1,0 +1,318 @@
+"""The header of a tile-compressed FITS image, walked in Baryon (roadmap 4.2.5.3).
+
+A tile-compressed image is a binary table (`XTENSION = 'BINTABLE'`) whose header says
+`ZIMAGE = T`, as the tiled-image convention of the FITS standard 4.0, section 10, lays it out.
+The image is cut into tiles of `ZTILE1` by `ZTILE2` and so on pixels, `ZTILE1` along the
+fastest axis; each tile is coded on its own, as the codec `ZCMPTYPE` names, and stored as one
+row of the table. The image's own header keywords are kept with a `Z` in front: `ZBITPIX` for
+the type of its pixels, `ZNAXIS` and `ZNAXISn` for its axes.
+
+A row's coded bytes are not in the row: the column `COMPRESSED_DATA` holds a variable-length
+array, a descriptor of two whole numbers, how many elements and where they start in the heap,
+the bytes after the table's rows. A `P` descriptor holds them as 32-bit numbers, a `Q` one as
+64-bit numbers. Floats quantized to whole numbers keep the scale and zero of each tile in the
+columns `ZSCALE` and `ZZERO`, and a tile that did not quantize well keeps its floats gzipped in
+`GZIP_COMPRESSED_DATA`, or plainly in `UNCOMPRESSED_DATA`.
+
+`tiled_header(path, ext)` reads the headers up to the HDU `ext` and, when it is such a table,
+gives what the decoder in `<std>/fits_tiles.byn` needs to know about it as a `Tiled`. A program
+cannot import this file.
+
+Cost: the headers up to the HDU, one block of 2,880 bytes at a time; no data is read.
+"""
+
+import os
+from os import ErrorKind
+
+
+class Column(Struct):
+    """Where one column of the table's rows is, and what it holds."""
+
+    offset: int  # where its bytes start in a row; -1 when the table has no such column
+    code: str  # its type code, such as `D`; for a descriptor `P` or `Q`
+    element: str  # for a descriptor, the type code of the elements in the heap, such as `B`
+
+
+class Tiled(Struct):
+    """What the header of a tile-compressed image says, as the decoder needs it."""
+
+    start: int  # where the table's data starts in the file, in bytes
+    rows: int  # the rows of the table, one a tile
+    width: int  # the bytes of one row
+    heap: int  # where the heap starts, in bytes from `start`
+    size: int  # the bytes of the rows, the gap before the heap and the heap
+    bitpix: int  # `ZBITPIX`: 8, 16, 32 or 64 for whole numbers, -32 or -64 for floats
+    axes: list[int]  # `ZNAXISn`, `ZNAXIS1` first
+    tiles: list[int]  # `ZTILEn`, `ZTILE1` first
+    codec: str  # `ZCMPTYPE`, such as `RICE_1`
+    blocksize: int  # Rice's pixels to a block, `BLOCKSIZE`
+    bytepix: int  # Rice's bytes to a pixel, `BYTEPIX`
+    scale: int  # HCOMPRESS's scale, `SCALE`
+    dither: int  # `ZQUANTIZ`: -1 `NO_DITHER` or none, 0 `NONE`, 1 or 2 `SUBTRACTIVE_DITHER_n`
+    seed: int  # `ZDITHER0`, 0 when the header has none
+    blank: int  # `ZBLANK`, else `BLANK`, the whole number that marks a missing pixel
+    compressed: Column  # `COMPRESSED_DATA`
+    gzipped: Column  # `GZIP_COMPRESSED_DATA`
+    plain: Column  # `UNCOMPRESSED_DATA`
+    scales: Column  # `ZSCALE`
+    zeros: Column  # `ZZERO`
+    blanks: Column  # `ZBLANK`, a column of one value a tile
+    smooth: bool  # HCOMPRESS's smoothing on reading, `SMOOTH`
+    blanked: bool  # whether the header has `ZBLANK` or `BLANK`
+
+
+def damaged(path: str, why: str) -> OSError:
+    """The error for a file that is not FITS, or whose headers do not say what they must."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), f"{path}: {why}", path.copy())
+
+
+def value(cards: list[str], key: str) -> str:
+    """The text after `= ` of the first card of `cards` whose keyword is `key`, holding its
+    value and any comment, or `""` when no card has it."""
+    for card in cards:
+        if card[:8].rstrip() == key and card[8:10] == "= ":
+            return card[10:].copy()
+    return ""
+
+
+def text(field: str) -> str:
+    """The string a card's `field` holds: the text between its quotes, each doubled quote
+    read as one, without the spaces at its end, as the FITS standard defines a string."""
+    found = ""
+    closing = False
+    quoted = field.lstrip()
+    if not quoted.startswith("'"):
+        return found
+    for c in quoted[1:]:
+        if closing:
+            if c != "'":
+                break
+            found = found + "'"
+            closing = False
+        elif c == "'":
+            closing = True
+        else:
+            found = found + c
+    return found.rstrip()
+
+
+def plain(field: str) -> str:
+    """The value of a card's `field` that is not a string: the text before any comment,
+    without the spaces around it."""
+    found = field.find("/")
+    kept = field[:found].copy() if found >= 0 else field.copy()
+    return kept.strip()
+
+
+def whole(cards: list[str], key: str, default: int, path: str) -> Raises[int, OSError]:
+    """The whole number of the card `key`, or `default` when no card has it. A float with
+    nothing after its point, as AstroPy writes `ZVAL3 = 16.0`, reads as its whole number."""
+    field = value(cards, key)
+    if field == "":
+        return default
+    written = plain(field)
+    try:
+        return int(written)
+    except ValueError:
+        try:
+            number = float(written.replace("D", "E"))
+            if number == float(int(number)):
+                return int(number)
+        except ValueError:
+            raise damaged(path, f"the card {key} does not hold a whole number")
+        raise damaged(path, f"the card {key} does not hold a whole number")
+
+
+def _header(path: str, start: int, size: int) -> Raises[tuple[list[str], int], OSError]:
+    """The cards of the header that starts at byte `start` of the file `path`, of `size`
+    bytes, before its `END` card, and the bytes the header takes, a multiple of 2,880."""
+    cards: list[str] = []
+    at = start
+    while at + 2880 <= size:
+        block = Array.fromfile(path, u8, count=2880, offset=at)
+        at += 2880
+        written = ""
+        try:
+            written = block.decode()
+        except ValueError:
+            raise damaged(path, "a header holds bytes that are not text")
+        for card in range(36):
+            line = written[80 * card : 80 * card + 80].copy()
+            if line[:8].rstrip() == "END":
+                return (cards, at - start)
+            cards.append(line)
+    raise damaged(path, "the file is cut short inside a header")
+
+
+def _data_bytes(cards: list[str], path: str) -> Raises[int, OSError]:
+    """The bytes of data after the header `cards`, before the padding to 2,880: `BITPIX`
+    over 8, times `GCOUNT`, times `PCOUNT` and the product of the axes."""
+    axes = whole(cards, "NAXIS", 0, path)
+    count = 0
+    if axes > 0:
+        count = 1
+        for axis in range(1, axes + 1):
+            count *= whole(cards, f"NAXIS{axis}", 0, path)
+    elements = whole(cards, "PCOUNT", 0, path) + count
+    if count == 0 and elements == 0:
+        return 0
+    bits = whole(cards, "BITPIX", 8, path)
+    size = bits // 8 if bits > 0 else -bits // 8
+    return size * whole(cards, "GCOUNT", 1, path) * elements
+
+
+def _hdu(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
+    """The cards of the HDU `ext` of the FITS file `path`, where its data starts and its
+    bytes. An `ext` below 0 is AstroPy's choice: the primary HDU, or HDU 1 when the primary
+    HDU has no data. A file that is not FITS or has no such HDU gives no cards, which the
+    runtime then reports with its own messages."""
+    size = os.path.getsize(path)
+    at = 0
+    index = 0
+    wanted = ext
+    while at + 2880 <= size:
+        found = _header(path, at, size)
+        cards = found[0].copy()
+        if index == 0 and (len(cards) == 0 or plain(value(cards, "SIMPLE")) != "T"):
+            break
+        data = _data_bytes(cards, path)
+        if index == 0 and wanted < 0:
+            wanted = 1 if data == 0 else 0
+        start = at + found[1]
+        if index == wanted:
+            return (cards, start, data)
+        at = start + (data + 2879) // 2880 * 2880
+        index += 1
+    empty: list[str] = []
+    return (empty, 0, 0)
+
+
+def _width(code: str) -> int:
+    """The bytes of one element of the FITS type code `code`; a descriptor's two numbers."""
+    widths = {"L": 1, "X": 1, "B": 1, "A": 1, "I": 2, "J": 4, "E": 4, "K": 8, "D": 8}
+    if code in widths:
+        return widths[code]
+    if code == "C" or code == "P":
+        return 8
+    return 16
+
+
+def _column(cards: list[str], name: str, path: str) -> Raises[Column, OSError]:
+    """The column of the table `cards` whose `TTYPEn` is `name`, found by adding up the
+    widths of the columns before it, or a `Column` at -1 when there is none."""
+    count = whole(cards, "TFIELDS", 0, path)
+    offset = 0
+    for number in range(1, count + 1):
+        form = text(value(cards, f"TFORM{number}"))
+        digits = 0
+        repeat = 0
+        while digits < len(form) and "0123456789".find(form[digits]) >= 0:
+            repeat = 10 * repeat + "0123456789".find(form[digits])
+            digits += 1
+        if digits == 0:
+            repeat = 1
+        code = form[digits : digits + 1].copy()
+        if code == "":
+            raise damaged(path, f"the card TFORM{number} names no type")
+        element = form[digits + 1 : digits + 2].copy() if code == "P" or code == "Q" else ""
+        if text(value(cards, f"TTYPE{number}")) == name:
+            return Column(offset, code, element)
+        offset += repeat * _width(code) if code != "X" else (repeat + 7) // 8
+    return Column(-1, "", "")
+
+
+def _none() -> Column:
+    """A column the table does not have."""
+    return Column(-1, "", "")
+
+
+def _setting(cards: list[str], name: str, default: int, path: str) -> Raises[int, OSError]:
+    """The value of the codec's setting `name`, which the convention keeps as a pair of cards
+    `ZNAMEi` and `ZVALi` for any `i`, matched in any case, or `default` when none names it."""
+    number = 1
+    while value(cards, f"ZNAME{number}") != "":
+        if text(value(cards, f"ZNAME{number}")).lower() == name.lower():
+            return whole(cards, f"ZVAL{number}", default, path)
+        number += 1
+    return default
+
+
+def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
+    """The tile-compressed image of the HDU `ext` of the FITS file `path`, and `True`, when
+    that HDU is a binary table with `ZIMAGE = T`; for any other HDU, an empty `Tiled` and
+    `False`. An `ext` below 0 is AstroPy's choice, as `getdata` makes it.
+
+    Raises `OSError` with the kind `INVALID_DATA` when the header of a compressed image does
+    not say what the convention requires: `ZBITPIX`, `ZNAXIS` and each `ZNAXISn`, a known
+    `ZCMPTYPE`, and a `COMPRESSED_DATA` column of descriptors."""
+    found = _hdu(path, ext)
+    cards = found[0].copy()
+    axes: list[int] = []
+    tiles: list[int] = []
+    nothing = Tiled(
+        0, 0, 0, 0, 0, 0, axes.copy(), tiles.copy(), "", 32, 4, 0, -1, 0, 0,
+        _none(), _none(), _none(), _none(), _none(), _none(), False, False,
+    )
+    is_table = text(value(cards, "XTENSION")) == "BINTABLE"
+    if not is_table or plain(value(cards, "ZIMAGE")) != "T":
+        return (nothing, False)
+    bitpix = whole(cards, "ZBITPIX", 0, path)
+    if bitpix != 8 and bitpix != 16 and bitpix != 32 and bitpix != 64:
+        if bitpix != -32 and bitpix != -64:
+            raise damaged(path, f"the compressed image has ZBITPIX = {bitpix}")
+    rank = whole(cards, "ZNAXIS", -1, path)
+    if rank < 0 or rank > 999:
+        raise damaged(path, "the compressed image has no ZNAXIS between 0 and 999")
+    for axis in range(1, rank + 1):
+        length = whole(cards, f"ZNAXIS{axis}", -1, path)
+        if length < 0:
+            raise damaged(path, f"the compressed image has no ZNAXIS{axis}")
+        axes.append(length)
+        # The convention's default tiles are whole rows: `ZTILE1` the row, the others 1.
+        tile = whole(cards, f"ZTILE{axis}", length if axis == 1 else 1, path)
+        if tile < 1:
+            raise damaged(path, f"the compressed image has ZTILE{axis} = {tile}")
+        tiles.append(tile)
+    codec = text(value(cards, "ZCMPTYPE"))
+    if codec == "RICE_ONE":
+        codec = "RICE_1"
+    codecs = ["RICE_1", "GZIP_1", "GZIP_2", "PLIO_1", "HCOMPRESS_1", "NOCOMPRESS"]
+    if codec not in codecs:
+        raise damaged(path, f"the compressed image's ZCMPTYPE, {codec}, is not a known codec")
+    quantize = text(value(cards, "ZQUANTIZ"))
+    dithers = {"NO_DITHER": -1, "": -1, "NONE": 0, "SUBTRACTIVE_DITHER_1": 1}
+    dithers["SUBTRACTIVE_DITHER_2"] = 2
+    if quantize not in dithers:
+        raise damaged(path, f"the compressed image's ZQUANTIZ, {quantize}, is not known")
+    compressed = _column(cards, "COMPRESSED_DATA", path)
+    if compressed.offset < 0 or (compressed.code != "P" and compressed.code != "Q"):
+        raise damaged(path, "the compressed image has no COMPRESSED_DATA column of descriptors")
+    rows = whole(cards, "NAXIS2", 0, path)
+    width = whole(cards, "NAXIS1", 0, path)
+    blank_card = "ZBLANK" if value(cards, "ZBLANK") != "" else "BLANK"
+    tiled = Tiled(
+        found[1],
+        rows,
+        width,
+        whole(cards, "THEAP", rows * width, path),
+        found[2],
+        bitpix,
+        axes,
+        tiles,
+        codec,
+        _setting(cards, "BLOCKSIZE", 32, path),
+        _setting(cards, "BYTEPIX", 4, path),
+        _setting(cards, "SCALE", 0, path),
+        dithers[quantize],
+        whole(cards, "ZDITHER0", 0, path),
+        whole(cards, blank_card, 0, path),
+        compressed,
+        _column(cards, "GZIP_COMPRESSED_DATA", path),
+        _column(cards, "UNCOMPRESSED_DATA", path),
+        _column(cards, "ZSCALE", path),
+        _column(cards, "ZZERO", path),
+        _column(cards, "ZBLANK", path),
+        _setting(cards, "SMOOTH", 0, path) != 0,
+        value(cards, blank_card) != "",
+    )
+    return (tiled, True)

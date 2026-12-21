@@ -1,0 +1,228 @@
+"""The box least-squares search under AstroBaryon's `BoxLeastSquares` (roadmap 4.2.9.2), from
+AstroPy 8.0.3's `astropy/timeseries/periodograms/bls/`: the `fast` method, `run_bls` of
+`bls.c` step for step, and the `slow` method of `methods.py`. Internal to
+`astrobaryon.timeseries`.
+
+A box least-squares (BLS) periodogram (Kovacs, Zucker and Mazeh 2002) fits, at each trial
+period, a box-shaped dip: the data are one level out of transit and a lower one in transit.
+For each period it keeps the transit duration and phase whose fit is best, by the log
+likelihood or by the signal-to-noise ratio of the depth.
+
+The `fast` method bins the folded data into bins of a fraction `1 / oversample` of the
+shortest duration and slides each duration along them, so the transit's start is found to a
+bin. AstroPy's C adds in order, and so does this file, so the results are AstroPy's bits. The
+`slow` method tries phases a fraction `1 / oversample` of each duration apart and adds with
+NumPy's pairwise sums, as here.
+
+Cost: `fast` takes n additions to bin each period, then `period / bin` steps per duration;
+`slow` takes n operations for each phase of each duration of each period.
+"""
+
+from math import inf, nan, sqrt
+
+DBL_EPSILON: Final = 2.220446049250313e-16  # C's `DBL_EPSILON`, the gap above 1
+
+
+class Search(Struct):
+    """The best box at each period: AstroPy's seven result arrays."""
+
+    power: Array[f64, 1]  # the objective of the best box
+    depth: Array[f64, 1]  # its depth, out-of-transit level less in-transit level
+    depth_err: Array[f64, 1]  # the depth's uncertainty
+    duration: Array[f64, 1]  # its duration
+    transit_time: Array[f64, 1]  # the middle of its first transit, from the earliest time
+    depth_snr: Array[f64, 1]  # the depth over its uncertainty
+    log_likelihood: Array[f64, 1]  # the log likelihood of the box over a constant
+
+
+def _search(count: int) -> Search:
+    """Results for `count` periods: power minus infinity and NaN elsewhere, which stand where
+    no box has points both in and out of transit."""
+    return Search(
+        power=Array.fill(count, -inf),
+        depth=Array.fill(count, nan),
+        depth_err=Array.fill(count, nan),
+        duration=Array.fill(count, nan),
+        transit_time=Array.fill(count, nan),
+        depth_snr=Array.fill(count, nan),
+        log_likelihood=Array.fill(count, nan),
+    )
+
+
+def _rounded(x: f64) -> int:
+    """C's `round` of a positive `x`: halves away from zero."""
+    whole = int(x)
+    if x - f64(whole) >= 0.5:
+        return whole + 1
+    return whole
+
+
+def _ceiling(x: f64) -> int:
+    """C's `ceil` of a positive `x`, as a whole number."""
+    whole = int(x)
+    if f64(whole) < x:
+        return whole + 1
+    return whole
+
+
+def _floor(x: f64) -> f64:
+    """C's `floor`."""
+    whole = f64(int(x))
+    if whole > x:
+        return whole - 1.0
+    return whole
+
+
+def bls_fast(
+    t: Array[f64, 1],
+    y: Array[f64, 1],
+    ivar: Array[f64, 1],
+    period: Array[f64, 1],
+    duration: Array[f64, 1],
+    oversample: int,
+    use_likelihood: bool,
+) -> Raises[Search, ValueError]:
+    """AstroPy's `run_bls`: the best box at each period by binning. Raises AstroPy's
+    `ValueError` for a period or duration below machine epsilon, or a duration longer than
+    the shortest period."""
+    min_period = period.min()
+    max_duration = duration.max()
+    min_duration = duration.min()
+    if min_period < DBL_EPSILON or max_duration > min_period or min_duration < DBL_EPSILON:
+        raise ValueError("Invalid inputs for period and/or duration")
+    bin_duration = min_duration / f64(oversample)
+    min_t = inf
+    sum_y = 0.0
+    sum_ivar = 0.0
+    for i in range(len(t)):
+        min_t = min(min_t, t[i])
+        sum_y += y[i] * ivar[i]
+        sum_ivar += ivar[i]
+    found = _search(len(period))
+    for p in range(len(period)):
+        this = period[p]
+        n_bins = _ceiling(this / bin_duration) + oversample
+        mean_y = Array.zeros(n_bins + 1)
+        mean_ivar = Array.zeros(n_bins + 1)
+        for n in range(len(t)):
+            x = t[n] - min_t
+            wrapped = x - this * _floor(x / this)
+            place = int(wrapped / bin_duration) + 1
+            mean_y[place] += y[n] * ivar[n]
+            mean_ivar[place] += ivar[n]
+        for n in range(1, oversample + 1):
+            mean_y[n_bins - oversample + n - 1] = mean_y[n]
+            mean_ivar[n_bins - oversample + n - 1] = mean_ivar[n]
+        for n in range(1, n_bins + 1):
+            mean_y[n] += mean_y[n - 1]
+            mean_ivar[n] += mean_ivar[n - 1]
+        for k in range(len(duration)):
+            dur = _rounded(duration[k] / bin_duration)
+            for n in range(n_bins - dur + 1):
+                y_in = mean_y[n + dur] - mean_y[n]
+                ivar_in = mean_ivar[n + dur] - mean_ivar[n]
+                y_out = sum_y - y_in
+                ivar_out = sum_ivar - ivar_in
+                if ivar_in < DBL_EPSILON or ivar_out < DBL_EPSILON:
+                    continue
+                y_in /= ivar_in
+                y_out /= ivar_out
+                depth = y_out - y_in
+                log_like = 0.5 * ivar_in * depth * depth
+                error = sqrt(1.0 / ivar_in + 1.0 / ivar_out)
+                snr = depth / error
+                objective = log_like if use_likelihood else snr
+                if y_out >= y_in and objective > found.power[p]:
+                    found.power[p] = objective
+                    found.depth[p] = depth
+                    found.depth_err[p] = error
+                    found.depth_snr[p] = snr
+                    found.log_likelihood[p] = log_like
+                    found.duration[p] = f64(dur) * bin_duration
+                    start = f64(n) * bin_duration + 0.5 * found.duration[p] + min_t
+                    found.transit_time[p] = start % this
+    return found
+
+
+def _picked(values: Array[f64, 1], chosen: Array[bool, 1], count: int) -> Array[f64, 1]:
+    """The `count` elements of `values` where `chosen` holds, in order: NumPy's mask index."""
+    out = Array.zeros(count)
+    place = 0
+    for j in range(len(values)):
+        if chosen[j]:
+            out[place] = values[j]
+            place += 1
+    return out
+
+
+def _times(a: Array[f64, 1], b: Array[f64, 1]) -> Array[f64, 1]:
+    """`a * b`, element by element."""
+    out = Array.zeros(len(a))
+    for j in range(len(a)):
+        out[j] = a[j] * b[j]
+    return out
+
+
+def _squared_off(level: f64, values: Array[f64, 1], weights: Array[f64, 1]) -> Array[f64, 1]:
+    """`(level - values) ** 2 * weights`, element by element."""
+    out = Array.zeros(len(values))
+    for j in range(len(values)):
+        gap = level - values[j]
+        out[j] = gap * gap * weights[j]
+    return out
+
+
+def bls_slow(
+    t: Array[f64, 1],
+    y: Array[f64, 1],
+    ivar: Array[f64, 1],
+    period: Array[f64, 1],
+    duration: Array[f64, 1],
+    oversample: int,
+    use_likelihood: bool,
+) -> Search:
+    """AstroPy's `bls_slow`: the best box at each period, trying phases `duration /
+    oversample` apart and summing each side with NumPy's pairwise sums."""
+    found = _search(len(period))
+    min_t = t.min()
+    n = len(t)
+    for p in range(len(period)):
+        this = period[p]
+        hp = 0.5 * this
+        for dur in duration:
+            step = dur / f64(oversample)
+            phases = _ceiling((this + step) / step)
+            for i in range(phases):
+                t0 = f64(i) * step
+                inside = Array.zeros(n, dtype=bool)
+                count = 0
+                for j in range(n):
+                    inside[j] = abs((t[j] - min_t - t0 + hp) % this - hp) < 0.5 * dur
+                    if inside[j]:
+                        count += 1
+                outside = Array.zeros(n, dtype=bool)
+                for j in range(n):
+                    outside[j] = not inside[j]
+                y_in_all = _picked(y, inside, count)
+                ivar_in_all = _picked(ivar, inside, count)
+                y_out_all = _picked(y, outside, n - count)
+                ivar_out_all = _picked(ivar, outside, n - count)
+                ivar_in = ivar_in_all.sum()
+                ivar_out = ivar_out_all.sum()
+                y_in = _times(y_in_all, ivar_in_all).sum() / ivar_in
+                y_out = _times(y_out_all, ivar_out_all).sum() / ivar_out
+                depth = y_out - y_in
+                error = sqrt(1.0 / ivar_in + 1.0 / ivar_out)
+                snr = depth / error
+                loglike = -0.5 * _squared_off(y_in, y_in_all, ivar_in_all).sum()
+                loglike += 0.5 * _squared_off(y_out, y_in_all, ivar_in_all).sum()
+                objective = loglike if use_likelihood else snr
+                if depth > 0.0 and objective > found.power[p]:
+                    found.power[p] = objective
+                    found.depth[p] = depth
+                    found.depth_err[p] = error
+                    found.duration[p] = dur
+                    found.transit_time[p] = (t0 + min_t) % this
+                    found.depth_snr[p] = snr
+                    found.log_likelihood[p] = loglike
+    return found

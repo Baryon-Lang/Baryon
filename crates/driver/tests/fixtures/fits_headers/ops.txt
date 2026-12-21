@@ -1,0 +1,144 @@
+case	basic
+append	SIMPLE	b	T	conforms to FITS standard	1	0	0
+append	BITPIX	i	16	-	1	0	0
+append	OBJECT	s	M31	target	1	0	0
+append	EXPTIME	f	30.0	-	1	0	0
+append	RATIO	f	0.1	ratio	1	0	0
+append	BIG	f	1e+20	-	1	0	0
+append	TINY	f	1.5e-300	-	1	0	0
+append	LONGF	f	0.30000000000000004	-	1	0	0
+append	NEGF	f	-123456.789e-120	-	1	0	0
+append	EMPTY	s		-	1	0	0
+append	QUOTE	s	it's	-	1	0	0
+append	UNDEF	n		-	1	0	0
+append	lower	i	5	lower case keyword	1	0	0
+dump
+keys
+get	OBJECT
+get	object
+get	QUOTE
+get	EXPTIME
+get	BITPIX
+get	SIMPLE
+get	LOWER
+get	NOPE
+case	commentary
+append	A	i	1	-	1	0	0
+comment	first comment
+history	first history
+append	B	i	2	-	1	0	0
+comment	second comment
+blank	
+append	C	i	3	-	1	0	0
+history	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+comment	yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+blank	blank text
+dump
+count	COMMENT
+count	HISTORY
+count	
+count	NOPE
+case	blanks
+append	A	i	1	-	1	0	0
+blank	
+blank	
+append	B	i	2	-	1	0	0
+dump
+append	C	i	3	-	0	0	0
+dump
+append	D	i	4	-	1	0	1
+append		n		-	1	0	0
+append	E	s	the quick brown fox jumps over the lazy dog and keeps on running far away the quick brown fox jumps over the lazy dog and keeps on running far away 	-	1	0	0
+dump
+case	placement
+append	A	i	1	-	1	0	0
+comment	c1
+history	h1
+append	B	i	2	-	1	0	0
+append	C	i	3	-	1	1	0
+append	COMMENT	s	bottom comment	-	1	0	0
+append	HISTORY	s	not bottom	-	1	0	0
+dump
+insert	#0	I0	i	0	-	1	0
+insert	#1	I1	n		-	1	1
+insert	#-1	IM1	s	minus one	c	1	0
+insert	#99	I99	f	2.5	-	1	0
+insert	B	IB	b	F	before B	1	0
+insert	b	IAB	s	after b	-	1	1
+insert	NOPE	INOPE	i	1	-	1	0
+insert	#-1	IEND	i	9	-	1	1
+insert	#2	COMMENT	s	inserted comment	-	1	0
+dump
+index	B
+index	COMMENT
+index	NOPE
+case	set
+append	EXPTIME	f	30.0	seconds	1	0	0
+append	OBJECT	s	M31	target	1	0	0
+append	NAXIS	i	2	number of axes	1	0	0
+comment	trailing comment
+set	EXPTIME	f	60.0	-
+set	OBJECT	s	M33	new target
+set	NAXIS	f	2.0	-
+set	NEW	i	7	-
+set	NEWC	s	commented	the comment
+set	COMMENT	s	set comment	-
+set	HISTORY	i	5	-
+set	BOOL	b	T	-
+set	BOOL	b	F	-
+set	OBJECT	s	M33   	-
+set	EXPTIME	f	60.0	same value new comment
+set	LONG	s	the quick brown fox jumps over the lazy dog and keeps on running far away the quick brown fox jumps over the lazy dog and keeps on running far away 	long comment long comment long comment long comment long comment long comment long comment long comment 
+set	LONG	s	short now	-
+set	QUOTES	s	it's a 'quoted' value that is long enough to need more than one card, really it is	-
+set	CWORDS	s	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	-
+set	TRUNC	i	1	cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+dump
+get	LONG
+get	QUOTES
+get	CWORDS
+get	NAXIS
+case	hierarch
+append	ESO DET DIT	f	1.5	integration time	1	0	0
+append	HIERARCH ESO OBS NAME	s	my obs	the name	1	0	0
+append	HIERARCH ESO TEL	b	T	-	1	0	0
+append	LONGKEYWORD	i	12	-	1	0	0
+append	lower.case	s	dot	-	1	0	0
+append	ESO INS FILTER NAME AND MORE WORDS	s	zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz	c	1	0	0
+append	ESO A LONG STRING	s	the quick brown fox jumps over the lazy dog and keeps on running far away the quick brown fox jumps over the lazy dog and keeps on running far away 	-	1	0	0
+append	TAB KEY 	i	1	-	1	0	0
+set	eso det dit	f	2.5	-
+set	HIERARCH ESO TEL	b	F	-
+dump
+keys
+get	ESO DET DIT
+get	hierarch eso det dit
+get	ESO A LONG STRING
+get	lower.case
+count	ESO TEL
+index	LONGKEYWORD
+case	edit
+append	A	i	1	first	1	0	0
+append	B	f	2.5	second	1	0	0
+append	A	i	3	again	1	0	0
+comment	c1
+append	LONG	s	the quick brown fox jumps over the lazy dog and keeps on running far away the quick brown fox jumps over the lazy dog and keeps on running far away 	long	1	0	0
+rename	B	BB	0
+rename	BB	A	0
+rename	BB	A	1
+rename	A	COMMENT	0
+rename	COMMENT	HISTORY	0
+rename	LONG	CONTINUE	0
+rename	LONG	LONGER	0
+rename	NOPE	NEW	0
+dump
+count	A
+remove	A	0	0
+dump
+remove	NOPE	1	0
+remove	NOPE	0	0
+append	X	i	1	-	1	0	0
+append	X	i	2	-	1	0	0
+remove	x	0	1
+remove	LONGER	0	0
+dump

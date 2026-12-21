@@ -1,0 +1,162 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.1): writing a `Wcsprm` back into FITS
+header cards, for `WCS.to_header`. Internal to `astrobaryon.wcs`.
+
+The cards are the ones AstroPy 8.0.3 writes, in its order, so a header written here reads back
+in AstroPy as the same system: `WCSAXES`, `CRPIXi`, each `PCi_j` that is not the identity's,
+`CDELTi`, `CUNITi` and `CTYPEi` where they are set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial
+axes, `LATPOLE`, `MJDREF`, then `RADESYS` and `EQUINOX` for equatorial and ecliptic axes. As
+AstroPy does, a `CD` matrix is written as `PCi_j` with `CDELTi` 1, celestial axes are in
+degrees, `LONPOLE` and `LATPOLE` are the ones the transformation uses, and `RADESYS` and
+`EQUINOX` take FITS WCS paper II's defaults, section 3.1: ICRS without an equinox, FK4 before
+1984 and FK5 after, with an equinox of 1950 for FK4 and 2000 for FK5.
+
+The values are written whole, each float as Python's shortest text for it, where AstroPy
+rounds to 14 significant digits, and the comments are Baryon's own words (the chief designer,
+card 203).
+"""
+
+import fits
+
+from astrobaryon_wcs_prm import Wcsprm, linear_matrix, projection_of, setup
+from astrobaryon_wcs_sip import Sip
+
+
+def _axis_name(ctype: str) -> str:
+    """What the celestial axis `ctype` measures, in words, for its card's comment."""
+    head = ctype[:4]
+    if head == "RA--":
+        return "Right ascension"
+    if head == "DEC-":
+        return "Declination"
+    names = ["Galactic", "Ecliptic", "Helioecliptic", "Supergalactic"]
+    letters = ["G", "E", "H", "S"]
+    family = ""
+    for index in range(len(letters)):
+        if head[:1] == letters[index]:
+            family = names[index] + " "
+    if head.endswith("LON"):
+        return family + "longitude"
+    return family + "latitude"
+
+
+def _equatorial(ctype: str) -> bool:
+    """Whether the axis `ctype` is equatorial or ecliptic, whose positions need a reference
+    frame and an equinox."""
+    head = ctype[:4]
+    return head == "RA--" or head == "DEC-" or head[1:] == "LON" and head[:1] in "EH" or (
+        head[1:] == "LAT" and head[:1] in "EH"
+    )
+
+
+def _frame(prm: Wcsprm) -> tuple[str, f64]:
+    """`RADESYS` and `EQUINOX` as written: the given ones, or paper II's defaults; NaN for no
+    equinox."""
+    system = prm.radesys.copy()
+    equinox = prm.equinox
+    if system == "":
+        if equinox != equinox:
+            system = "ICRS"
+        elif equinox < 1984.0:
+            system = "FK4"
+        else:
+            system = "FK5"
+    if equinox != equinox:
+        if system == "FK4" or system == "FK4-NO-E":
+            equinox = 1950.0
+        elif system == "FK5":
+            equinox = 2000.0
+    return (system.copy(), equinox)
+
+
+def _unit_note(unit: str, words: str) -> str:
+    """The comment `words`, after the axis's unit in brackets when it has one."""
+    if unit == "":
+        return words.copy()
+    return f"[{unit}] {words}"
+
+
+def _write_sip(header: InOut[fits.Header], name: str, coefficients: Array[f64, 2] | None):
+    """The SIP polynomial `name`'s cards: `name_ORDER`, then each coefficient that is not 0 as
+    `name_p_q`, in AstroPy's order; none without the polynomial."""
+    if coefficients is None:
+        return
+    size = coefficients.shape[0]
+    header[f"{name}_ORDER"] = (size - 1, f"Order of the SIP polynomial {name}")
+    for p in range(size):
+        for q in range(size - p):
+            if coefficients[p, q] != 0.0:
+                header[f"{name}_{p}_{q}"] = (coefficients[p, q], f"SIP coefficient of {name}")
+
+
+def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header, ValueError]:
+    """The header cards of the system `prm` with the distortion `sip`, as AstroPy's
+    `WCS.to_header(relax)` writes them: with `relax`, the SIP cards too, and `-SIP` after
+    each celestial `CTYPEi`; without it, neither. Raises `ValueError` for a system that cannot
+    be set up, as `WCS` does."""
+    ready = setup(prm)
+    header = fits.Header()
+    header["WCSAXES"] = (prm.naxis, "Number of world coordinate axes")
+    for i in range(prm.naxis):
+        header[f"CRPIX{i + 1}"] = (prm.crpix[i], "Reference pixel, counted from 1")
+    cd = prm.has_cd()
+    matrix = linear_matrix(prm) if cd else prm.pc.copy()
+    for i in range(prm.naxis):
+        for j in range(prm.naxis):
+            identity = 1.0 if i == j else 0.0
+            if matrix[i, j] != identity:
+                header[f"PC{i + 1}_{j + 1}"] = (matrix[i, j], "Linear transformation element")
+    units: list[str] = []
+    for i in range(prm.naxis):
+        unit = prm.cunit[i].copy()
+        if ready.celestial:
+            unit = "deg"
+        units.append(unit)
+    for i in range(prm.naxis):
+        step = 1.0 if cd else prm.cdelt[i]
+        header[f"CDELT{i + 1}"] = (step, _unit_note(units[i], "Increment per pixel"))
+    for i in range(prm.naxis):
+        if units[i] != "":
+            header[f"CUNIT{i + 1}"] = (units[i].copy(), "Unit of the increment and value")
+    for i in range(prm.naxis):
+        kind = prm.ctype[i].copy()
+        if kind.endswith("-SIP"):
+            kind = kind[: len(kind) - 4].copy()
+        note = "Axis type"
+        if ready.celestial:
+            note = f"{_axis_name(kind)}, {projection_of(kind)} projection"
+            if relax and sip is not None:
+                kind = kind + "-SIP"
+                note = note + " with SIP distortion"
+        if kind != "":
+            header[f"CTYPE{i + 1}"] = (kind.copy(), note)
+    for i in range(prm.naxis):
+        note = _unit_note(units[i], "World coordinate at the reference pixel")
+        header[f"CRVAL{i + 1}"] = (prm.crval[i], note)
+    for axis, number, value in prm.pv:
+        name = projection_of(prm.ctype[axis - 1])
+        header[f"PV{axis}_{number}"] = (value, f"Parameter {number} of the {name} projection")
+    latpole = prm.latpole
+    if ready.celestial:
+        header["LONPOLE"] = (ready.rotation.phi, "[deg] Native longitude of the celestial pole")
+        latpole = ready.rotation.delta
+    header["LATPOLE"] = (latpole, "[deg] Celestial latitude of the native pole")
+    header["MJDREF"] = (0.0, "[d] Reference time, MJD")
+    if ready.celestial and _equatorial(prm.ctype[0]):
+        system, equinox = _frame(prm)
+        header["RADESYS"] = (system.copy(), "Reference frame of the coordinates")
+        if equinox == equinox:
+            header["EQUINOX"] = (equinox, "[yr] Equinox of the coordinates")
+    if relax:
+        _write_sips(header, sip)
+    return header
+
+
+def _write_sips(header: InOut[fits.Header], sip: Sip | None):
+    """The cards of each SIP polynomial `sip` holds, `A`, `B`, `AP` and `BP`; none without
+    one."""
+    if sip is None:
+        return
+    _write_sip(header, "A", sip.a)
+    _write_sip(header, "B", sip.b)
+    _write_sip(header, "AP", sip.ap)
+    _write_sip(header, "BP", sip.bp)

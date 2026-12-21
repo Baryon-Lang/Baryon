@@ -1,10 +1,11 @@
 # Cutouts and image containers: `astrobaryon.nddata`
 
-`astrobaryon.nddata` is AstroPy's `astropy.nddata` with AstroPy's names (roadmap 4.2.15.1), so
-far its cutouts: `Cutout2D` cuts a rectangle out of an image about a position given in pixels or
-on the sky, with a size in pixels or angles, and says where the rectangle lies on the image. With
-a world coordinate system it carries a copy moved to match, so the cutout's pixels map to the
-same places on the sky as the image's.
+`astrobaryon.nddata` is AstroPy's `astropy.nddata` with AstroPy's names (roadmap 4.2.15.1): its
+cutouts, and the image containers `NDData` and `CCDData` with their uncertainties
+([below](#nddata-and-ccddata)). `Cutout2D` cuts a rectangle out of an image about a position
+given in pixels or on the sky, with a size in pixels or angles, and says where the rectangle
+lies on the image. With a world coordinate system it carries a copy moved to match, so the
+cutout's pixels map to the same places on the sky as the image's.
 
 ```python
 from astrobaryon.coordinates import SkyCoord
@@ -107,6 +108,95 @@ overlap only partially.`; a sky position the distortion cannot place raises `NoC
 A cutout copies its pixels, `O(rows * columns)`, and nothing more; with a `wcs`, one copy of
 the system's keywords.
 
+## NDData and CCDData
+
+`NDData` holds an image with what describes it: its pixels, their uncertainty, a mask of the
+pixels to leave out, their unit, a world coordinate system and the cards of `meta`. `CCDData`
+holds the same, with a unit it must have, and reads and writes FITS files as AstroPy does.
+
+```python
+from astrobaryon.nddata import CCDData, NDData, StdDevUncertainty
+import fits
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    image: Array[f64, 2] = Array.ones((2, 3)) * 100.0
+    flux = NDData(image, unit="erg/s/cm2")
+    print(flux.unit)
+    meta = fits.Header()
+    meta["EXPTIME"] = (30.0, "seconds")
+    ccd = CCDData(image, StdDevUncertainty(image * 0.1), image > 150.0, None, meta, unit="adu")
+    ccd.write("frame.fits", overwrite=True)
+    again = CCDData.read("frame.fits")
+    print(again.unit, again.meta.keys())
+    spread = again.uncertainty
+    if spread is not None:
+        print(spread.uncertainty_type, spread.unit, spread.array[0, 0])
+```
+
+```text
+erg / (s cm2)
+adu ['SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAXIS2', 'EXTEND', 'EXPTIME', 'BUNIT']
+std adu 10.0
+```
+
+`NDData(data, uncertainty=None, mask=None, wcs=None, meta=None, unit=None)` and
+`CCDData(data, uncertainty=None, mask=None, wcs=None, meta=None, *, unit)` take the image as an
+`Array[f64, 2]`, a mask as an `Array[bool, 2]` of its shape, a `WCS` from `astrobaryon.wcs` and a
+`fits.Header`. The attributes have the same names, and `shape` is the image's.
+
+### Units are text
+
+A unit is text in AstroPy's spelling, as the chief designer chose on card 204: `"adu"`,
+`"electron / s"`, `"erg/s/cm2"`. It is read as AstroPy's `Unit(text)` reads it and kept as
+AstroPy's `str(unit)` writes it, so `"erg/s/cm2"` and `"erg s-1 cm-2"` are both kept as
+`"erg / (s cm2)"`, and two units are the same when their texts are. Every name in AstroPy's unit
+registry is known, from a table generated from AstroPy itself; products are written with spaces,
+`*` or `.`, powers as `m2`, `s-1`, `m**2`, `m^2` or `m(1/2)`, and a number may come first,
+`10**-17 erg/s/cm2/Angstrom`. A unit AstroPy does not know raises its `ValueError`:
+
+```text
+'counts' did not parse as unit: At col 0, counts is not a valid unit.  If this is meant ...
+```
+
+### Uncertainties
+
+`StdDevUncertainty(array, unit=None)`, `VarianceUncertainty(array, unit=None)` and
+`InverseVariance(array, unit=None)` make an `Uncertainty`: its `array`, its `unit` and its
+`uncertainty_type`, AstroPy's `"std"`, `"var"` or `"ivar"`. On an image with a unit, an
+uncertainty without one takes the unit the image gives it: the same unit, its square, or one over
+its square, `adu`, `adu2` or `1 / adu2`. One with a unit must have that one, or the container
+raises AstroPy's `ValueError`, `Unit s of uncertainty incompatible with unit adu of data`.
+
+### Reading and writing FITS files
+
+`ccd.write(filename, hdu_mask="MASK", hdu_uncertainty="UNCERT", overwrite=False)` writes what
+AstroPy's `CCDData.write` writes, byte for byte: the image as the primary HDU with `meta`'s cards,
+`BUNIT` (left out for the plain number, `unit=""`) and the world coordinate system's cards from
+`to_header(relax=True)`; the mask as bytes in the extension `MASK`; and the uncertainty in
+`UNCERT`, after a `UTYPE` card naming its kind. A world coordinate system's cards carry
+AstroBaryon's own comments ([card 203](astrobaryon-wcs.md#writing-a-header)), so with one the
+file differs from AstroPy's in those comments alone.
+
+`CCDData.read(filename, hdu=0, unit=None, hdu_uncertainty="UNCERT", hdu_mask="MASK")` reads such
+a file as AstroPy's `CCDData.read` does: the unit `unit`, or else `BUNIT`, with AstroPy's
+corrections of `ADU`, `ELECTRONS/S`, `ELECTRONS` and `electrons`; the uncertainty and the mask
+from their extensions; and the world coordinate system, whose cards it takes out of `meta`.
+With `hdu=0` and no image in the primary HDU, it reads the first image extension, with the
+primary HDU's cards that it lacks after its own. A
+`BUNIT` that is not a unit, or no unit at all, raises AstroPy's `ValueError`.
+
+Taking the mask, the uncertainty or the world coordinate system out of a container moves the
+container, `spread = again.uncertainty` above, since a copy of a struct that may be None is not
+built yet. Read the other attributes first, or read the file again.
+
+### Cost
+
+Each container holds its own copy of the image and the mask; the uncertainty, the world
+coordinate system and the cards are moved in. A unit's text is read once, when the container
+is made, searching a table of about 36,000 characters for each name. `write` builds the whole
+file in memory, the size of its images, and writes it in one call.
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon | Differences |
@@ -121,6 +211,16 @@ the system's keywords.
 | `data` an `NDData` or a lazily read FITS section | Not built | An array of floats; give its `wcs` |
 | `plot_on_original` | Not built | Draw a rectangle from `bbox_original` with byplot |
 | `extract_array(..., return_position=True)` | Not built | `Cutout2D.input_position_cutout` gives the position |
+| `NDData(data, ...)` of any shape and type, `copy=False` | An `Array[f64, 2]`, always copied | Other shapes, other element types and sharing the array are not built |
+| `unit=u.adu`, a `Unit` | `unit="adu"`, text | Kept as AstroPy's `str(unit)`; compared as text, so `km` and `m` are different units |
+| `CCDData(data)` with no unit | A compile error | AstroPy raises `ValueError` when the program runs |
+| `StdDevUncertainty` and the others as classes | Functions that make one `Uncertainty` | No `isinstance`; `uncertainty_type` tells them apart |
+| An uncertainty in a unit convertible to the image's, `km` on `m` | `ValueError` | Its unit must be the one the image gives it (card 204) |
+| An uncertainty of another shape | `ValueError`, `dimensions of uncertainty ... do not match` | AstroPy lets it through |
+| `Unit(text)` suggesting a near name | Never suggests | The rest of the message is AstroPy's; functions such as `sqrt(m)` are not read |
+| `(m/s)**2`, `1/m/s` | Read | AstroPy refuses these two forms |
+| `ccd.header`, `to_hdu`, `flags`, `psf`, `as_image_hdu`, `key_uncertainty_type`, `wcs_relax=False` | Not built | Use `meta`; the rest wait for 4.2.15 |
+| Arithmetic and uncertainty propagation | Not built | Roadmap 4.2.15 |
 
 ## Validation
 
@@ -132,3 +232,11 @@ distortions for half of them. Everything has AstroPy's bits, the errors' message
 position's pixel, which AstroBaryon's world coordinate system finds within rounding errors of
 wcslib's, is within 1e-8 pixels, the bound the chief designer approved (2026-12-20). The errors and
 the page's example are checked too.
+
+`tests/fixtures/nddata/containers.py` recorded the containers with AstroPy 8.0.3: 5,131 unit
+texts (hand-picked ones, every name in AstroPy's unit registry, and 400 random products,
+quotients and powers) with what AstroPy writes or raises for each; 60 random uncertainties on
+images in seven units; three files `CCDData.write` wrote, which AstroBaryon writes again byte
+for byte; and six files `CCDData.read` read, with a world coordinate system, AstroPy's `BUNIT`
+corrections, a bad `BUNIT`, none, and an image after an empty primary HDU. AstroBaryon matches
+every one.
