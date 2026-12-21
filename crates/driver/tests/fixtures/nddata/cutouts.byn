@@ -1,0 +1,239 @@
+"""Checks AstroBaryon's `Cutout2D` against the results AstroPy 8.0.3 recorded in `cutouts.txt`
+(see `cutouts.py`): every value to the bit, NaN matching NaN, but for a position on the sky,
+whose pixel AstroBaryon's world coordinate system finds within rounding of AstroPy's, where the
+positions in the cutout agree within 1e-8 pixels. Prints `done`, or each case that differs."""
+
+from math import isnan
+
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.nddata import Cutout2D
+from astrobaryon.units import arcsec, deg
+from astrobaryon.wcs import WCS, NoConvergence, Sip
+
+
+class Reader(Struct):
+    """The words of one case and where reading has reached."""
+
+    words: list[str]  # the case's words
+    at: int  # the next word to read
+
+    def number(self: InOut[Self]) -> Raises[f64, ValueError]:
+        """The next word as a float."""
+        self.at += 1
+        return float(self.words[self.at - 1])
+
+    def whole(self: InOut[Self]) -> Raises[int, ValueError]:
+        """The next word as a whole number."""
+        self.at += 1
+        return int(self.words[self.at - 1])
+
+    def word(self: InOut[Self]) -> str:
+        """The next word."""
+        self.at += 1
+        return self.words[self.at - 1].copy()
+
+    def square(self: InOut[Self], side: int) -> Raises[Array[f64, 2], ValueError]:
+        """The next `side * side` words as a square array, in row order."""
+        found: Array[f64, 2] = Array.zeros((side, side))
+        for i in range(side):
+            for j in range(side):
+                found[i, j] = self.number()
+        return found
+
+    def rest(self: InOut[Self]) -> Raises[Array[f64, 1], ValueError]:
+        """Every word left, as floats."""
+        found: Array[f64, 1] = Array.zeros(len(self.words) - self.at)
+        for k in range(len(found)):
+            found[k] = self.number()
+        return found
+
+
+def read_wcs(r: InOut[Reader]) -> Raises[WCS | None, ValueError]:
+    """The system the next words describe, or None."""
+    if r.word() == "none":
+        return None
+    w = WCS(naxis=2)
+    w.wcs.crpix = Array([r.number(), r.number()])
+    w.wcs.crval = Array([r.number(), r.number()])
+    cd: Array[f64, 2] = Array.zeros((2, 2))
+    cd[0, 0] = r.number()
+    cd[0, 1] = r.number()
+    cd[1, 0] = r.number()
+    cd[1, 1] = r.number()
+    w.wcs.cd = cd
+    w.wcs.radesys = "ICRS"
+    if r.word() == "nosip":
+        w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        return w
+    w.wcs.ctype = ["RA---TAN-SIP", "DEC--TAN-SIP"]
+    order = r.whole()
+    a = r.square(order + 1)
+    b = r.square(order + 1)
+    w.sip = Sip(a, b, None, None, w.wcs.crpix.copy())
+    return w
+
+
+def cut(
+    r: InOut[Reader], image: Array[f64, 2], wcs: WCS | None, x: f64, y: f64,
+) -> Raises[Cutout2D, ValueError]:
+    """The cutout of `image` about the pixel `(x, y)` that the rest of the inputs describe."""
+    kind = r.word()
+    if kind == "number":
+        size = r.number()
+        mode = r.word()
+        return Cutout2D(image, (x, y), size, wcs, mode, r.number())
+    if kind == "pixels":
+        rows = r.whole()
+        columns = r.whole()
+        mode = r.word()
+        return Cutout2D(image, (x, y), (rows, columns), wcs, mode, r.number())
+    if kind == "floats":
+        first = r.number()
+        second = r.number()
+        mode = r.word()
+        return Cutout2D(image, (x, y), (first, second), wcs, mode, r.number())
+    if kind == "angle":
+        side = r.number() * arcsec
+        mode = r.word()
+        return Cutout2D(image, (x, y), side, wcs, mode, r.number())
+    rows_angle: Quantity[deg] = r.number() * arcsec
+    columns_angle: Quantity[deg] = r.number() * arcsec
+    mode = r.word()
+    return Cutout2D(image, (x, y), (rows_angle, columns_angle), wcs, mode, r.number())
+
+
+def cut_sky(
+    r: InOut[Reader], image: Array[f64, 2], wcs: WCS | None, position: SkyCoord,
+) -> Raises[Cutout2D, ValueError | NoConvergence]:
+    """The cutout of `image` about the sky `position` that the rest of the inputs describe."""
+    kind = r.word()
+    if kind == "number":
+        size = r.number()
+        mode = r.word()
+        return Cutout2D(image, position, size, wcs, mode, r.number())
+    if kind == "pixels":
+        rows = r.whole()
+        columns = r.whole()
+        mode = r.word()
+        return Cutout2D(image, position, (rows, columns), wcs, mode, r.number())
+    if kind == "floats":
+        first = r.number()
+        second = r.number()
+        mode = r.word()
+        return Cutout2D(image, position, (first, second), wcs, mode, r.number())
+    if kind == "angle":
+        side = r.number() * arcsec
+        mode = r.word()
+        return Cutout2D(image, position, side, wcs, mode, r.number())
+    rows_angle: Quantity[deg] = r.number() * arcsec
+    columns_angle: Quantity[deg] = r.number() * arcsec
+    mode = r.word()
+    return Cutout2D(image, position, (rows_angle, columns_angle), wcs, mode, r.number())
+
+
+def results(c: Cutout2D) -> Array[f64, 1]:
+    """The cutout's results, in the order `cutouts.py` writes them."""
+    found: list[f64] = [float(c.data.shape[0]), float(c.data.shape[1])]
+    for i in range(c.data.shape[0]):
+        for j in range(c.data.shape[1]):
+            found.append(c.data[i, j])
+    found.append(c.input_position_cutout[0])
+    found.append(c.input_position_cutout[1])
+    for pair in [c.position_original, c.position_cutout]:
+        found.append(float(pair[0]))
+        found.append(float(pair[1]))
+    for centre in [c.center_original, c.center_cutout]:
+        found.append(centre[0])
+        found.append(centre[1])
+    for box in [c.bbox_original, c.bbox_cutout]:
+        found.append(float(box[0][0]))
+        found.append(float(box[0][1]))
+        found.append(float(box[1][0]))
+        found.append(float(box[1][1]))
+    for pair in [c.origin_original, c.origin_cutout]:
+        found.append(float(pair[0]))
+        found.append(float(pair[1]))
+    wcs_results(found, c.wcs)
+    return Array(found)
+
+
+def wcs_results(found: InOut[list[f64]], wcs: WCS | None):
+    """Adds the cutout system's results to `found`: its reference pixel and shape, and the
+    distortion's reference pixel."""
+    if wcs is not None:
+        found.append(wcs.wcs.crpix[0])
+        found.append(wcs.wcs.crpix[1])
+        shape = wcs.pixel_shape
+        if shape is not None:
+            found.append(float(shape[0]))
+            found.append(float(shape[1]))
+        sip_results(found, wcs.sip)
+
+
+def sip_results(found: InOut[list[f64]], sip: Sip | None):
+    """Adds the distortion's reference pixel to `found`."""
+    if sip is not None:
+        found.append(sip.crpix[0])
+        found.append(sip.crpix[1])
+
+
+def same(got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> bool:
+    """Whether every value of `got` is `want`'s, within `bound` absolute, NaN matching NaN."""
+    if len(got) != len(want):
+        return False
+    for k in range(len(got)):
+        if isnan(want[k]):
+            if not isnan(got[k]):
+                return False
+        elif abs(got[k] - want[k]) > bound:
+            return False
+    return True
+
+
+def check(words: list[str], answer: str) -> Raises[bool, ValueError]:
+    """Whether the case `words` gives `answer`."""
+    r = Reader(words.copy(), 0)
+    rows = r.whole()
+    columns = r.whole()
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = r.number()
+    wcs = read_wcs(r)
+    where = r.word()
+    first = r.number()
+    second = r.number()
+    bound = 0.0
+    try:
+        if where == "pixel":
+            c = cut(r, image, wcs, first, second)
+        else:
+            bound = 1e-8
+            c = cut_sky(r, image, wcs, SkyCoord(first * deg, second * deg))
+    except ValueError as error:
+        return answer == f"error {error.message}"
+    except NoConvergence:
+        return False
+    if answer.startswith("error"):
+        return False
+    want = Reader(answer.split(" "), 0).rest()
+    cells = c.data.shape[0] * c.data.shape[1]
+    if len(want) < 2 + cells + 22:
+        return False
+    return same(results(c), want, bound)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wrong = 0
+    cases = 0
+    with open("cutouts.txt") as file:
+        for line in file:
+            halves = line.strip().split(" => ")
+            cases += 1
+            if not check(halves[0].split(" "), halves[1]):
+                print(f"case {cases - 1} differs")
+                wrong += 1
+    if cases != 240:
+        print(f"{cases} cases, want 240")
+    elif wrong == 0:
+        print("done")

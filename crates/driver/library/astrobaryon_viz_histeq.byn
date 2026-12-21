@@ -1,0 +1,205 @@
+"""AstroBaryon's histogram equalization (roadmap 4.2.10.1): `HistEqStretch` and its inverse,
+as AstroPy 8.0.3's `astropy.visualization` has them, and `interp`, NumPy's `np.interp`.
+Internal to `astrobaryon.visualization`, which re-exports `HistEqStretch`.
+
+Equalization maps each value to its rank among an image's values, so every level of the
+result is equally common: the image's finite values, sorted and scaled into 0 to 1, are the
+points of a piecewise-linear map onto 0 to 1 in even steps.
+"""
+
+from math import isfinite, isnan
+
+from astrobaryon_viz_apply import CompositeStretch, CompositeTransform, Stretch
+from astrobaryon_viz_apply import added, transformed, stretched, stretched_image
+from astrobaryon_viz_apply import stretched_number
+from astrobaryon_viz_interval import Interval
+from astrobaryon_viz_steps import flat
+
+
+class Scaled(Struct):
+    """Equalization points already sorted and scaled, for an inverse's own inverse."""
+
+    data: Array[f64, 1]  # the scaled values, sorted
+    values: Array[f64, 1]  # the stretched value at each
+
+
+class HistEqStretch(Struct):
+    """Histogram equalization of an image's values, as AstroPy's `HistEqStretch`.
+
+    ```
+    from astrobaryon.visualization import HistEqStretch
+
+    image = Array([[0.0, 1.0], [4.0, 9.0]])
+    print(HistEqStretch(image)(0.5))
+    ```
+    """
+
+    data: Array[f64, 1]  # the image's finite values, sorted and scaled into 0 to 1
+    values: Array[f64, 1]  # the stretched value at each: 0 to 1 in even steps by default
+
+    def __init__(
+        self, data: Array[f64, 2], values: Array[f64, 1] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The equalization of the finite values of the image `data`, mapped onto `values`,
+        or onto 0 to 1 in even steps. Raises NumPy's `ValueError` when no value is finite."""
+        self.data = _scaled(flat(data))
+        self.values = _steps(self.data, values)
+
+    def __init__(
+        self, data: Array[f64, 1], values: Array[f64, 1] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The equalization of the finite values of `data`."""
+        self.data = _scaled(data)
+        self.values = _steps(self.data, values)
+
+    def __init__(self, data: Scaled):
+        """The equalization of points already sorted and scaled."""
+        self.data = data.data.copy()
+        self.values = data.values.copy()
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value."""
+        return interp(x, self.data, self.values)
+
+    @property
+    def inverse(self) -> InvertedHistEqStretch:
+        """The stretch that undoes this one."""
+        return InvertedHistEqStretch(self.data, self.values)
+
+    def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, None)
+
+    def __call__(self, values: Array[f64, 1], clip: bool = True) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, None)
+
+    def __call__(self, value: f64, clip: bool = True) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, None)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)
+
+
+class InvertedHistEqStretch(Struct):
+    """The inverse of `HistEqStretch`, as AstroPy's: the same points, mapped the other way."""
+
+    data: Array[f64, 1]  # the scaled values, finite
+    values: Array[f64, 1]  # the stretched value at each
+
+    def __init__(self, data: Array[f64, 1], values: Array[f64, 1] | None = None):
+        """The inverse equalization of the finite values of `data`, mapped from `values`, or
+        from 0 to 1 in even steps."""
+        kept: list[f64] = []
+        for k in range(len(data)):
+            if isfinite(data[k]):
+                kept.append(data[k])
+        self.data = Array(kept)
+        self.values = _steps(self.data, values)
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value."""
+        return interp(x, self.values, self.data)
+
+    @property
+    def inverse(self) -> HistEqStretch:
+        """The equalization this undoes."""
+        return HistEqStretch(Scaled(data=self.data.copy(), values=self.values.copy()))
+
+    def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, None)
+
+    def __call__(self, values: Array[f64, 1], clip: bool = True) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, None)
+
+    def __call__(self, value: f64, clip: bool = True) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, None)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)
+
+
+def interp(x: f64, xp: Array[f64, 1], fp: Array[f64, 1]) -> f64:
+    """`np.interp(x, xp, fp)` for increasing `xp`, rounded as NumPy rounds: `fp[0]` below the
+    first point, `fp[-1]` above the last, NaN for NaN, and on a point its own value. Between
+    points `j` and `j + 1`, `slope * (x - xp[j]) + fp[j]`, or from the far end when that is
+    NaN, as from an infinite slope between repeated points."""
+    count = len(xp)
+    if isnan(x):
+        return x
+    if count == 1:
+        if x < xp[0]:
+            return fp[0]
+        return fp[0]
+    if x < xp[0]:
+        return fp[0]
+    if x > xp[count - 1]:
+        return fp[count - 1]
+    low = 0
+    high = count
+    while low < high:
+        middle = low + (high - low) // 2
+        if x >= xp[middle]:
+            low = middle + 1
+        else:
+            high = middle
+    j = low - 1
+    if j == count - 1 or xp[j] == x:
+        return fp[j]
+    slope = (fp[j + 1] - fp[j]) / (xp[j + 1] - xp[j])
+    result = slope * (x - xp[j]) + fp[j]
+    if isnan(result):
+        result = slope * (x - xp[j + 1]) + fp[j + 1]
+        if isnan(result) and fp[j] == fp[j + 1]:
+            result = fp[j]
+    return result
+
+
+def _scaled(data: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+    """The finite values of `data`, sorted and scaled into 0 to 1 by their least and largest,
+    as AstroPy's `(data - vmin) / (vmax - vmin)`. Raises NumPy's `ValueError` when none is
+    finite."""
+    kept: list[f64] = []
+    for k in range(len(data)):
+        if isfinite(data[k]):
+            kept.append(data[k])
+    if len(kept) == 0:
+        raise ValueError(
+            "zero-size array to reduction operation minimum which has no identity"
+        )
+    ordered = sorted(kept)
+    low = ordered[0]
+    high = ordered[len(ordered) - 1]
+    out: Array[f64, 1] = Array.zeros(len(ordered))
+    for k in range(len(ordered)):
+        out[k] = (ordered[k] - low) / (high - low)
+    return out
+
+
+def _steps(data: Array[f64, 1], values: Array[f64, 1] | None) -> Array[f64, 1]:
+    """`values`, or `np.linspace(0.0, 1.0, len(data))`: `k * (1 / (n - 1))`, the last 1."""
+    if values is not None:
+        return values.copy()
+    count = len(data)
+    out: Array[f64, 1] = Array.zeros(count)
+    if count == 1:
+        return out
+    step = 1.0 / f64(count - 1)
+    for k in range(count):
+        out[k] = f64(k) * step
+    out[count - 1] = 1.0
+    return out

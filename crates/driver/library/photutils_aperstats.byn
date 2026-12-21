@@ -6,22 +6,25 @@ Each statistic is a property holding one value per position, in the order of the
 also for an aperture with one position. Units are not attached: sums and statistics are in
 the data's units, areas in square pixels, moments in data units times pixels to a power.
 
+The statistics are properties of `ApertureResults`, in `photutils_aperstats_results.byn`, which
+`ApertureStats` embeds, so each is read on `ApertureStats` itself (roadmap 1.7.37, card 202);
+this file holds the constructors, one per aperture shape.
+
 Internal to the standard library: `photutils.aperture` re-exports `ApertureStats`. Photutils is
 copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
 is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import log, nan, pi, sqrt
+from astrobaryon_wcs_wcs import WCS
 
 from astrobaryon_stats_clip import SigmaClip
-from photutils_apshape import Measured, column, ellipse_coefficient, int_column, matrix_entry
-from photutils_apshape import measure, square_roots
-from photutils_apstats import MAD_STD_SCALE
+from photutils_aperstats_results import ApertureResults, results
+from photutils_apshape import measure
 from photutils_boxes import PolygonAperture, RectangularAnnulus, RectangularAperture
-from photutils_results import flag_names
 from photutils_shapes import (
     CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture,
 )
+from photutils_skyplaced import SkyAperture, placed
 
 
 class ApertureStats(Struct):
@@ -42,445 +45,129 @@ class ApertureStats(Struct):
     ```
     """
 
-    sum_method: str  # `"exact"`, `"center"` or `"subpixel"`, for the sums only
-    subpixels: int  # samples a side with `"subpixel"`
-    ddof: int  # the delta degrees of freedom of `var` and `std`
-    positions: Array[f64, 2]  # the apertures' positions, one row `(x, y)` each
-    measured: Measured  # everything measured; read it through the properties
+    results: Embed[ApertureResults]  # what was measured, its properties read on the struct itself
 
     def __init__(
         self, data: Array[f64, 2], aperture: CircularAperture,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside each aperture of `aperture`. `error` is each pixel's
         1-sigma error, `mask` marks pixels to leave out, `sigma_clip` clips each aperture's
         values before measuring, `sum_method` and `subpixels` weight the pixels of the sums as
         in `aperture_photometry`, `ddof` is the delta degrees of freedom of `var` and `std`, and
         `local_bkg` is a background per pixel to subtract, one value for every aperture or one
-        per aperture. Raises `ValueError` with Photutils' messages for an `error` or `mask`
-        whose shape is not `data`'s, an unknown `sum_method`, `subpixels` below 1 with
-        `"subpixel"`, a negative `ddof`, or a `local_bkg` of another length or not finite.
+        per aperture. `wcs`, a world coordinate system, gives the sky properties. Raises
+        `ValueError` with Photutils' messages for an `error` or `mask` whose shape is not
+        `data`'s, an unknown `sum_method`, `subpixels` below 1 with `"subpixel"`, a negative
+        `ddof`, or a `local_bkg` of another length or not finite.
         Cost: each aperture's bounding box four times and one sort of its values."""
-        self.sum_method = sum_method.copy()
-        self.subpixels = subpixels
-        self.ddof = ddof
-        self.positions = aperture.positions.copy()
-        self.measured = measure(
+        measured = measure(
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
 
     def __init__(
         self, data: Array[f64, 2], aperture: CircularAnnulus,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside circular rings, otherwise as for circles."""
-        self.sum_method = sum_method.copy()
-        self.subpixels = subpixels
-        self.ddof = ddof
-        self.positions = aperture.positions.copy()
-        self.measured = measure(
+        measured = measure(
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
 
     def __init__(
         self, data: Array[f64, 2], aperture: EllipticalAperture,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside ellipses, otherwise as for circles."""
-        self.sum_method = sum_method.copy()
-        self.subpixels = subpixels
-        self.ddof = ddof
-        self.positions = aperture.positions.copy()
-        self.measured = measure(
+        measured = measure(
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
 
     def __init__(
         self, data: Array[f64, 2], aperture: EllipticalAnnulus,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside elliptical rings, otherwise as for circles."""
-        self.sum_method = sum_method.copy()
-        self.subpixels = subpixels
-        self.ddof = ddof
-        self.positions = aperture.positions.copy()
-        self.measured = measure(
+        measured = measure(
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
 
     def __init__(
         self, data: Array[f64, 2], aperture: RectangularAperture,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside rectangles, otherwise as for circles."""
-        self.sum_method = sum_method.copy()
-        self.subpixels = subpixels
-        self.ddof = ddof
-        self.positions = aperture.positions.copy()
-        self.measured = measure(
+        measured = measure(
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
 
     def __init__(
         self, data: Array[f64, 2], aperture: RectangularAnnulus,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside rectangular rings, otherwise as for circles."""
-        self.sum_method = sum_method.copy()
-        self.subpixels = subpixels
-        self.ddof = ddof
-        self.positions = aperture.positions.copy()
-        self.measured = measure(
+        measured = measure(
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
 
     def __init__(
         self, data: Array[f64, 2], aperture: PolygonAperture,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside polygons, otherwise as for circles."""
-        self.sum_method = sum_method.copy()
-        self.subpixels = subpixels
-        self.ddof = ddof
-        self.positions = aperture.positions.copy()
-        self.measured = measure(
+        measured = measure(
             data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
+        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
 
-    @property
-    def n_positions(self) -> int:
-        """The number of positions."""
-        return self.positions.shape[0]
-
-    @property
-    def id(self) -> Array[int, 1]:
-        """1, 2, 3, ... in the order of the positions."""
-        ids: Array[int, 1] = Array.zeros(self.positions.shape[0], int)
-        for k in range(self.positions.shape[0]):
-            ids[k] = k + 1
-        return ids
-
-    @property
-    def sum(self) -> Array[f64, 1]:
-        """The sum of the data times each pixel's fraction inside the aperture, by
-        `sum_method`; NaN where no pixel counted."""
-        return self.measured.summed.sums.copy()
-
-    @property
-    def sum_err(self) -> Array[f64, 1]:
-        """The 1-sigma error of `sum`: the square root of the summed `(error * fraction)**2`.
-        NaN without an error image."""
-        out: Array[f64, 1] = Array.zeros(self.n_positions) + nan
-        if self.measured.has_error:
-            for k in range(self.n_positions):
-                out[k] = sqrt(self.measured.summed.variances[k])
-        return out
-
-    @property
-    def sum_aper_area(self) -> Array[f64, 1]:
-        """The summed fractions of the pixels that counted in `sum`, square pixels."""
-        return self.measured.summed.areas.copy()
-
-    @property
-    def center_aper_area(self) -> Array[f64, 1]:
-        """The number of centre pixels that counted, square pixels; NaN for none."""
-        out: Array[f64, 1] = Array.zeros(self.n_positions) + nan
-        for k in range(self.n_positions):
-            if self.measured.values.counts[k] > 0:
-                out[k] = float(self.measured.values.counts[k])
-        return out
-
-    @property
-    def min(self) -> Array[f64, 1]:
-        """The smallest value."""
-        return self.measured.values.min.copy()
-
-    @property
-    def max(self) -> Array[f64, 1]:
-        """The largest value."""
-        return self.measured.values.max.copy()
-
-    @property
-    def mean(self) -> Array[f64, 1]:
-        """The mean value."""
-        return self.measured.values.mean.copy()
-
-    @property
-    def median(self) -> Array[f64, 1]:
-        """The median value."""
-        return self.measured.values.median.copy()
-
-    @property
-    def mode(self) -> Array[f64, 1]:
-        """Pearson's estimate of the mode, `3 * median - 2 * mean`."""
-        out: Array[f64, 1] = Array.zeros(self.n_positions)
-        for k in range(self.n_positions):
-            out[k] = 3.0 * self.measured.values.median[k] - 2.0 * self.measured.values.mean[k]
-        return out
-
-    @property
-    def var(self) -> Array[f64, 1]:
-        """The variance, the summed squared deviations over `N - ddof` for `N` pixels; NaN
-        when `N <= ddof`."""
-        out: Array[f64, 1] = Array.zeros(self.n_positions) + nan
-        for k in range(self.n_positions):
-            n = float(self.measured.values.counts[k])
-            if self.ddof == 0:
-                out[k] = self.measured.values.var[k]
-            elif self.measured.values.counts[k] > self.ddof:
-                out[k] = self.measured.values.var[k] * n / (n - float(self.ddof))
-        return out
-
-    @property
-    def std(self) -> Array[f64, 1]:
-        """The standard deviation, the square root of `var`."""
-        out = self.var
-        for k in range(self.n_positions):
-            out[k] = sqrt(out[k])
-        return out
-
-    @property
-    def mad_std(self) -> Array[f64, 1]:
-        """The median absolute deviation scaled to a standard deviation for normal data."""
-        out: Array[f64, 1] = Array.zeros(self.n_positions)
-        for k in range(self.n_positions):
-            out[k] = self.measured.values.mad[k] * MAD_STD_SCALE
-        return out
-
-    @property
-    def mean_err(self) -> Array[f64, 1]:
-        """The standard error of the mean, the sample standard deviation over `sqrt(N)`; NaN
-        for fewer than two pixels."""
-        out: Array[f64, 1] = Array.zeros(self.n_positions) + nan
-        for k in range(self.n_positions):
-            n = self.measured.values.counts[k]
-            if n >= 2:
-                out[k] = sqrt(self.measured.values.var[k] / (float(n) - 1.0))
-        return out
-
-    @property
-    def median_err(self) -> Array[f64, 1]:
-        """The standard error of the median, `sqrt(pi / 2)` times `mean_err`."""
-        out = self.mean_err
-        for k in range(self.n_positions):
-            out[k] = sqrt(pi / 2.0) * out[k]
-        return out
-
-    @property
-    def biweight_location(self) -> Array[f64, 1]:
-        """Tukey's biweight location, tuning constant 6, about the median."""
-        return self.measured.values.biweight_location.copy()
-
-    @property
-    def biweight_midvariance(self) -> Array[f64, 1]:
-        """Tukey's biweight midvariance, tuning constant 9, about the median."""
-        return self.measured.values.biweight_midvariance.copy()
-
-    @property
-    def gini(self) -> Array[f64, 1]:
-        """The Gini coefficient of the absolute values: 0 when all are equal, near 1 when one
-        pixel holds nearly all the flux."""
-        return self.measured.values.gini.copy()
-
-    @property
-    def moments(self) -> Array[f64, 3]:
-        """The raw image moments to third order, `[k, i, j]` the sum of `y**i * value * x**j`,
-        `x` and `y` counted from the first pixel of the bounding box on the image."""
-        return self.measured.values.moments.copy()
-
-    @property
-    def cutout_centroid(self) -> Array[f64, 2]:
-        """The centroid `(x, y)` of the values, counted from the first pixel of the bounding
-        box on the image."""
-        out: Array[f64, 2] = Array.zeros((self.n_positions, 2))
-        for k in range(self.n_positions):
-            total = self.measured.values.moments[k, 0, 0]
-            out[k, 0] = self.measured.values.moments[k, 0, 1] / total
-            out[k, 1] = self.measured.values.moments[k, 1, 0] / total
-        return out
-
-    @property
-    def centroid(self) -> Array[f64, 2]:
-        """The centroid `(x, y)` of the values, in the image's pixels."""
-        out = self.cutout_centroid
-        for k in range(self.n_positions):
-            out[k, 0] = out[k, 0] + float(max(self.measured.bounds[k, 0], 0))
-            out[k, 1] = out[k, 1] + float(max(self.measured.bounds[k, 2], 0))
-        return out
-
-    @property
-    def x_centroid(self) -> Array[f64, 1]:
-        """The centroid's `x`, in the image's pixels."""
-        return column(self.centroid, 0)
-
-    @property
-    def y_centroid(self) -> Array[f64, 1]:
-        """The centroid's `y`, in the image's pixels."""
-        return column(self.centroid, 1)
-
-    @property
-    def moments_central(self) -> Array[f64, 3]:
-        """The central image moments to third order about `cutout_centroid`, laid out as
-        `moments`; NaN with no pixel, except `[k, 0, 0]`, which stays the raw moment."""
-        return self.measured.values.moments_central.copy()
-
-    @property
-    def covariance(self) -> Array[f64, 3]:
-        """The covariance `[[xx, xy], [xy, yy]]` of the pixel positions weighted by value,
-        square pixels, with each eigenvalue raised to at least 1/12, the variance of a uniform
-        pixel; NaN where it is not positive semidefinite."""
-        return self.measured.shapes.covariance.copy()
-
-    @property
-    def covariance_xx(self) -> Array[f64, 1]:
-        """The `x` variance of `covariance`, square pixels."""
-        return matrix_entry(self.measured.shapes.covariance, 0, 0)
-
-    @property
-    def covariance_xy(self) -> Array[f64, 1]:
-        """The covariance of `x` and `y` in `covariance`, square pixels."""
-        return matrix_entry(self.measured.shapes.covariance, 0, 1)
-
-    @property
-    def covariance_yy(self) -> Array[f64, 1]:
-        """The `y` variance of `covariance`, square pixels."""
-        return matrix_entry(self.measured.shapes.covariance, 1, 1)
-
-    @property
-    def covariance_eigvals(self) -> Array[f64, 2]:
-        """The eigenvalues of `covariance`, largest first, square pixels; both NaN when either
-        is not finite or the smaller is negative."""
-        return self.measured.shapes.eigvals.copy()
-
-    @property
-    def semimajor_axis(self) -> Array[f64, 1]:
-        """The 1-sigma semimajor axis, the square root of the larger eigenvalue, pixels."""
-        return square_roots(self.measured.shapes.eigvals, 0)
-
-    @property
-    def semiminor_axis(self) -> Array[f64, 1]:
-        """The 1-sigma semiminor axis, the square root of the smaller eigenvalue, pixels."""
-        return square_roots(self.measured.shapes.eigvals, 1)
-
-    @property
-    def fwhm(self) -> Array[f64, 1]:
-        """The circularized full width at half maximum, `2 * sqrt(ln 2 * (a**2 + b**2))` for
-        semiaxes `a` and `b`, pixels."""
-        a = square_roots(self.measured.shapes.eigvals, 0)
-        b = square_roots(self.measured.shapes.eigvals, 1)
-        for k in range(self.n_positions):
-            a[k] = 2.0 * sqrt(log(2.0) * (a[k] * a[k] + b[k] * b[k]))
-        return a
-
-    @property
-    def orientation(self) -> Array[f64, 1]:
-        """The angle of the major axis from the `x` axis, counterclockwise, degrees in
-        (-90, 90]."""
-        return self.measured.shapes.orientation.copy()
-
-    @property
-    def eccentricity(self) -> Array[f64, 1]:
-        """The eccentricity, `sqrt(1 - b**2 / a**2)`: 0 for a circle, near 1 for a line."""
-        out: Array[f64, 1] = Array.zeros(self.n_positions)
-        eigvals = self.measured.shapes.eigvals.copy()
-        for k in range(self.n_positions):
-            out[k] = sqrt(1.0 - eigvals[k, 1] / eigvals[k, 0])
-        return out
-
-    @property
-    def elongation(self) -> Array[f64, 1]:
-        """The ratio `a / b` of the semiaxes."""
-        a = square_roots(self.measured.shapes.eigvals, 0)
-        b = square_roots(self.measured.shapes.eigvals, 1)
-        for k in range(self.n_positions):
-            a[k] = a[k] / b[k]
-        return a
-
-    @property
-    def ellipticity(self) -> Array[f64, 1]:
-        """`1 - b / a` for semiaxes `a` and `b`."""
-        a = square_roots(self.measured.shapes.eigvals, 0)
-        b = square_roots(self.measured.shapes.eigvals, 1)
-        for k in range(self.n_positions):
-            a[k] = 1.0 - b[k] / a[k]
-        return a
-
-    @property
-    def ellipse_cxx(self) -> Array[f64, 1]:
-        """The `x**2` coefficient of the ellipse `cxx x**2 + cxy x y + cyy y**2 = R**2` of
-        the light, 1 / square pixels."""
-        return ellipse_coefficient(self.measured.shapes, 0)
-
-    @property
-    def ellipse_cxy(self) -> Array[f64, 1]:
-        """The `x y` coefficient of the ellipse of the light, 1 / square pixels."""
-        return ellipse_coefficient(self.measured.shapes, 1)
-
-    @property
-    def ellipse_cyy(self) -> Array[f64, 1]:
-        """The `y**2` coefficient of the ellipse of the light, 1 / square pixels."""
-        return ellipse_coefficient(self.measured.shapes, 2)
-
-    @property
-    def flags(self) -> Array[int, 1]:
-        """Photutils' quality flag bits of each aperture: 1 no overlap with the image, 2
-        partly off it, 4 no pixel weighted, 8 a pixel masked, 16 nonfinite data, 32 nonfinite
-        error, 256 every pixel masked, 512 sigma clipped, 1024 all clipped, 2048 too few
-        pixels, 4096 undefined shape, 8192 singular covariance, 16384 centroid off the box."""
-        return self.measured.flags.copy()
-
-    def decode_flags(self) -> dict[int, list[str]]:
-        """The names of each aperture's flags, lowest bit first, by its `id`."""
-        decoded: dict[int, list[str]] = {}
-        for k in range(self.n_positions):
-            decoded[k + 1] = flag_names(self.measured.flags[k])
-        return decoded
-
-    @property
-    def bbox_xmin(self) -> Array[int, 1]:
-        """The first column of each aperture's bounding box, possibly off the image."""
-        return int_column(self.measured.bounds, 0)
-
-    @property
-    def bbox_xmax(self) -> Array[int, 1]:
-        """The last column of each aperture's bounding box."""
-        return int_column(self.measured.bounds, 1)
-
-    @property
-    def bbox_ymin(self) -> Array[int, 1]:
-        """The first row of each aperture's bounding box."""
-        return int_column(self.measured.bounds, 2)
-
-    @property
-    def bbox_ymax(self) -> Array[int, 1]:
-        """The last row of each aperture's bounding box."""
-        return int_column(self.measured.bounds, 3)
-
+    def __init__(
+        self, data: Array[f64, 2],
+        aperture: SkyAperture,
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        sigma_clip: SigmaClip | None = None,
+        sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
+        local_bkg: Array[f64, 1] | None = None, *, wcs: WCS,
+    ) -> Raises[None, ValueError]:
+        """Measures `data` inside sky apertures carried to pixels through `wcs` by their
+        `to_pixel`, otherwise as for their pixel shapes. `wcs` is needed, where Photutils
+        raises `ValueError` without one."""
+        found = placed(aperture, wcs)
+        measured = measure(
+            data, found.positions, found.shape, error, mask, sigma_clip, sum_method,
+            subpixels, ddof, local_bkg,
+        )
+        self.results = results(measured, found.positions, sum_method, subpixels, ddof, wcs)

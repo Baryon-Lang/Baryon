@@ -6,7 +6,8 @@ one source with its own label. The result is a segmentation image, an image of w
 size of the data where 0 is the background and every other value is the label of the source the
 pixel belongs to. It is Photutils-Baryon's port of Photutils 3.1.1's module of the same name
 (roadmap 4.7.9). Every name and argument is Photutils'. `detect_threshold`, `detect_sources`,
-`deblend_sources`, `SourceFinder`, `make_2dgaussian_kernel` and `SegmentationImage` are built;
+`deblend_sources`, `SourceFinder`, `make_2dgaussian_kernel`, `SegmentationImage` and its
+`Segment` objects and outlines are built;
 what is not yet is listed under [Not built yet](#not-built-yet).
 
 ```python
@@ -124,6 +125,51 @@ without the warning: the exponential mode on a source with a value of 0 or below
 hyperbolic sine, and a source cut into more than 200 markers by the exponential or hyperbolic-sine
 mode is cut again linearly.
 
+### The deblending record
+
+The result remembers what deblending did, as Photutils' does:
+
+| Member | What it is |
+| --- | --- |
+| `deblended_labels` | The labels sources were split into, each once, in increasing order; empty when nothing split |
+| `parent_to_deblended_labels` | A `dict` from each input label that split to an array of its labels, in the order the sources were deblended |
+| `deblended_label_to_parent` | A `dict` from each deblended label to the input label it came from |
+| `flags` | Each label's flag bits, in the order of `labels`: 32 on every deblended label, 64 where the exponential mode fell back to the hyperbolic sine and 128 where too many markers made it cut again linearly, on the source's deblended labels or, when it stayed whole, on its own label. `decode_segmentation_flags` names them |
+| `info` | A `dict` holding, only when there are some, the input labels of each fallback, under `"non_positive_min_labels"` and `"too_many_markers_labels"` |
+
+The parents and the fallback labels are labels of the input image; the deblended labels and the
+flags follow the result's own labels. Renumbering, merging, keeping or removing labels later
+updates the record the way Photutils does: a deblended label that is removed leaves it, two
+merged into one are listed once and their flags combine, and a parent with no label left is
+dropped. A `SegmentationImage` made any other way has an empty record and flags of 0, and so
+does `deblend_sources` with a `contrast` of 1, which splits nothing. `SourceCatalog` adds each
+source's flags from the record to its own, so a catalog of a deblended image flags the sources
+that were split.
+
+```python
+from photutils.segmentation import deblend_sources, detect_sources
+
+
+def main() -> Raises[None, ValueError]:
+    data: Array[f64, 2] = Array.zeros((9, 12))
+    for i in range(9):
+        for j in range(12):
+            data[i, j] = 1.0 / (1.0 + (i - 4) ** 2 + (j - 3) ** 2)
+            data[i, j] += 0.8 / (1.0 + (i - 4) ** 2 + (j - 8) ** 2)
+    found = detect_sources(data, 0.1, 3)
+    if found is not None:
+        segm = deblend_sources(data, found, 3)
+        print(segm.labels, segm.deblended_labels, segm.flags)
+        print(segm.parent_to_deblended_labels)
+```
+
+The two stars become labels 1 and 2, both split from label 1 of the detection:
+
+```text
+[1 2] [1 2] [32 32]
+{1: [1 2]}
+```
+
 ### Detecting and deblending in one call
 
 | Name | What it gives |
@@ -215,6 +261,110 @@ every one once and in order (`labels [4, 8] are invalid`), a negative `new_label
 `start_label` below 1, a mask of another shape, a `border_width` below 1 or not smaller than half
 the image along either axis, and a mask size below 1 or an empty footprint.
 
+### Segments and outlines
+
+Each label can be had as a `Segment`, its region of the image on its own, and as an `Outline`,
+the polygon around its pixels:
+
+| Member | What it is |
+| --- | --- |
+| `segments`, `get_segment(label)`, `get_segments(labels)` | A `Segment` for every label, in the order of `labels`, or for the labels given |
+| `polygons`, `get_polygon(label)`, `get_polygons(labels)` | The `Outline` of every label, or of the labels given |
+| `segment.label`, `segment.area`, `segment.slices`, `segment.bbox` | The label, its pixel count, and where it lies as an `ObjectSlice` and a `BoundingBox` |
+| `segment.data`, `segment.mask` | The labels inside the bounding box with every other label set to 0, and True outside the segment |
+| `segment.make_cutout(data)` | A copy of `data` inside the bounding box |
+| `segment.polygon` | The segment's `Outline` |
+| `outline.n_pieces`, `outline.area`, `outline.bounds` | How many pieces the label has, its area in pixels, and `(x_min, y_min, x_max, y_max)` |
+| `outline.exterior(k)`, `outline.interiors(k)` | The outer ring of piece `k`, and the rings of its holes |
+| `outline.rings`, `outline.pieces`, `outline.holes` | Every ring, the piece each belongs to, and whether it goes round a hole |
+
+A ring is an array with a row of `x` and `y` for each vertex, the first repeated at the end, in
+pixel coordinates: pixel `(x, y)` covers `x - 0.5` to `x + 0.5`. It follows the pixel edges and
+lists only the corners where it turns. Pixels touching at a corner belong to the same piece, as
+in Photutils, which takes its polygons from GDAL with 8-connected pixels, so a ring can pass
+through such a corner twice. The rings are GDAL's, vertex for vertex: an outer ring starts at
+the top-left corner of the piece's first pixel and runs down its left side, and a hole's starts
+at the top-left corner of the hole's first pixel and runs right. `get_segment`,
+`get_segments`, `get_polygon` and `get_polygons` raise Photutils' `ValueError` for a label the
+image lacks, `make_cutout` for data of another shape, and `exterior` and `interiors` for a piece
+the outline lacks.
+
+```python
+from photutils.segmentation import SegmentationImage
+
+
+def main() -> Raises[None, ValueError]:
+    labels: Array[int, 2] = Array.zeros((4, 5), dtype=int)
+    for i in range(3):
+        for j in range(3):
+            labels[i, j] = 1
+    labels[1, 1] = 0
+    labels[3, 4] = 2
+    segm = SegmentationImage(labels)
+    outline = segm.get_polygon(1)
+    print(outline.n_pieces, outline.area, outline.bounds)
+    print(outline.exterior(0))
+    print(outline.interiors(0)[0])
+    print(segm.get_segment(1).data)
+```
+
+Label 1 is a square with a hole, so its outline is one piece with one hole:
+
+```text
+1 8.0 (-0.5, -0.5, 2.5, 2.5)
+[[-0.5 -0.5]
+ [-0.5  2.5]
+ [ 2.5  2.5]
+ [ 2.5 -0.5]
+ [-0.5 -0.5]]
+[[0.5 0.5]
+ [1.5 0.5]
+ [1.5 1.5]
+ [0.5 1.5]
+ [0.5 0.5]]
+[[1 1 1]
+ [1 0 1]
+ [1 1 1]]
+```
+
+### Drawing segments
+
+`to_patches`, `get_patch(label)`, `get_patches(labels)` and `plot_patches(ax)` give each
+label's outline as a `byplot` patch, every ring of the label in one patch, and `plot_patches`
+also draws them on `ax`, every label's or those of `labels=[...]`. Each takes `origin=(x, y)`
+and `scale`, which place a vertex `v` at `scale * (v + 0.5) - 0.5 - origin`, for an image shown
+`scale` times larger with its corner at `origin`, and the patch's `edgecolor`, `facecolor`,
+`lw` and `alpha`: unfilled with a white edge 1 point wide by default, as Photutils draws them.
+`facecolor="none"` leaves a patch unfilled; a filled patch leaves its holes empty.
+
+`make_cmap(background_color="#000000ff", seed=None)` gives a table of `max_label + 1` random
+colours, rows of red, green, blue and alpha, so that label `n` is shown in row `n`; the first
+row, the background's, is `background_color`, or the random colour with None. `cmap` is
+`make_cmap(seed=0)`. Both are None for an image with no labels. `make_cmap` raises `ValueError`
+with matplotlib's message for a colour that is not one.
+
+```python
+import byplot as plt
+from photutils.segmentation import SegmentationImage
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    labels: Array[int, 2] = Array.zeros((6, 6), dtype=int)
+    for i in range(6):
+        for j in range(6):
+            labels[i, j] = 1 + (i // 3) * 2 + j // 3
+    segm = SegmentationImage(labels)
+    ax = plt.axes()
+    ax.imshow(segm.data * 1.0, cmap="viridis")
+    drawn = segm.plot_patches(ax, edgecolor="w", lw=2.0)
+    ax.savefig("segments.png")
+    print(len(drawn), drawn[0].x)
+```
+
+```text
+4 [-0.5 -0.5  2.5  2.5 -0.5]
+```
+
 ### Cost
 
 `detect_threshold` sorts the image's finite pixels once per clipping pass when it measures the
@@ -244,10 +394,17 @@ it drops.
 | `make_2dgaussian_kernel(3.0, 5, mode="integrate")` | Not taken | `AstroPy`'s integrating mode is not built yet; `"oversample"` with a large `oversampling` comes close |
 | `SourceFinder(5, n_threads=4)` | `SourceFinder(5)` | One thread |
 | `deblend_sources(data, segm, 5, n_threads=4)` | `deblend_sources(data, segm, 5)` | One thread; `n_threads` is not taken, and the result does not depend on it |
-| `deblend_sources(...).info`, `.deblended_labels`, `.parent_to_deblended_labels`, `.flags` | Not built yet | The result holds the labels alone |
+| `segm.parent_to_deblended_labels[1]` | The same | The values are integer arrays of Baryon's `int` |
+| `segm.info["non_positive_min_labels"]` | The same | `info` holds the fallback labels alone, as `dict[str, Array[int, 1]]` |
 | `segm.data = new_labels` | `SegmentationImage(new_labels)` | The labels are read-only; make a new image |
 | `segm.slices` | A list of `ObjectSlice` | Photutils gives pairs of Python slices |
-| `segm[0]`, `segm.segments`, `segm.polygons`, `segm.to_patches()`, `segm.to_regions()`, `segm.cmap`, `segm.imshow()` | Not built yet | See below |
+| `segm.polygons[0]`, a Shapely `Polygon` or `MultiPolygon` | An `Outline` | The same rings, vertex for vertex, read with `exterior(k)` and `interiors(k)`; a label in several pieces lists them in the order of their first pixel, where GDAL gives them in the order its sweep finishes them |
+| `segment.data_masked`, `segment.make_cutout(data, masked_array=True)` | `segment.data` or `segment.make_cutout(data)`, with `segment.mask` | Baryon has no masked arrays; the mask is True outside the segment |
+| `segment.make_cutout(data)` | The same | A copy, where Photutils gives a view |
+| `segm.plot_patches(ax=ax, edgecolor="white", lw=2)` | `segm.plot_patches(ax, edgecolor="w", lw=2.0)` | `ax` is needed, as `byplot` has no current axes; the patch takes `edgecolor`, `facecolor`, `lw` and `alpha`, colours by `byplot`'s names |
+| `segm.to_patches()`, `segm.get_patch(1)` | `byplot` patches | The same vertices; the rings of a label in several pieces in the order of their first pixel |
+| `segm.cmap`, `segm.make_cmap(seed=0)` | A table of RGBA rows | Baryon has no `ListedColormap`; the random colours are drawn with Philox, so a seed gives other colours than Photutils' |
+| `segm[0]`, `segm.to_regions()`, `segm.imshow()`, `segm.imshow_map()`, `segm.reset_cmap()` | Not built yet | See below |
 | `NoDetectionsWarning`, `AstropyUserWarning`, `DeblendWarning` | None | Baryon has no warnings yet: `detect_sources` returns None, a negative threshold is used as given, `relabel_consecutive` of an image with no labels leaves it as it is, and `deblend_sources` falls back silently |
 | `Quantity` data | Not taken | Plain numbers |
 
@@ -268,18 +425,28 @@ every source mask is Photutils'. A second test checks `deblend_sources` against 
 recorded cases: blended stars, 8 to 40 pixels a side, on skies above and below 0, some with NaN
 pixels, deblended at 1 to 40 levels in every mode with either contrast method and contrasts from
 0 to 1, for every label or some, relabelled or not, and two images of noise that fall back to the
-linear mode; every result is Photutils', label for label. A third test checks 20 kernels of
+linear mode; every result is Photutils', label for label, and so is its deblending record, its
+deblended labels, both maps, its flags and its `info`, as made and again after two of its labels
+are merged. A third test checks 20 kernels of
 `make_2dgaussian_kernel` in every mode, each to the last bit, and 20 calls of `SourceFinder` on
 blended stars with and without deblending, masks and either connectivity, each Photutils' label
 for label. A fourth test checks `AperturePhotometry`'s segmentation masking against 80
 recorded calls, sixteen of each `mask_method`, on deblended blends with NaN pixels, four
 aperture shapes, every pixel method, some masks and error images: every flux, error and area
 has Photutils' bits and every flag is Photutils'. A fifth test checks every error message, and
-the page's two examples run and print what the page shows.
+the page's four examples run and print what the page shows. `tests/build/segments.rs` checks
+`Segment` and the outlines against 120 label images Photutils 3.1.1 recorded with rasterio 1.5.2
+(GDAL 3.12.2) and Shapely 2.2.0: random labels on every pixel, which make holes, pixels touching
+at a corner and labels in many pieces, drawn rectangles and rings with islands in their holes,
+and labels up to 100000. Every area, box and cutout is Photutils', and every ring of
+`get_polygon` and of `polygons` is vertex for vertex, and every patch's vertices are Photutils'
+to the last bit; only the order of a label's pieces is sorted.
 
 ## Not built yet
 
-- The record of a deblending: the result's `info`, `deblended_labels`, its maps between parents
-  and children, and its `flags` (roadmap 4.7.16).
-- `SegmentationImage`'s `Segment` objects, polygons, patches, regions, colour maps and plots
-  (roadmap 4.7.16).
+- `imshow`, `imshow_map` and `reset_cmap`: `byplot`'s `imshow` takes a colormap by name, not
+  a table of colours, so the label image cannot yet be shown in `cmap`'s colours (roadmap
+  4.7.19).
+- `to_regions`, `get_region` and `get_regions`: Baryon has no `regions` package.
+- Indexing a segmentation image, `segm[0]` for a segment and `segm[10:50, 10:50]` for a slice,
+  waits on class `__getitem__`.

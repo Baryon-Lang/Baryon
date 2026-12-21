@@ -22,13 +22,32 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `PrecessedGeocentric`, each with a time of observation and all but HCRS an equinox, by class
   or by name, as a property, and for many positions, AstroPy 8.0.3's values to the last bit
   ([More sky frames](docs/reference/sky-frames.md#frames-centred-on-the-sun-or-the-earth)).
+- `astrobaryon.modeling.models` holds AstroPy's functional models: `Lorentz1D`, `Moffat1D`,
+  `Voigt1D`, `Const1D`, `Linear1D`, `PowerLaw1D`, `BrokenPowerLaw1D`,
+  `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box1D`, `Trapezoid1D`, `Box2D`, `Planar2D`,
+  `AiryDisk2D`, `Sersic1D`, `Sersic2D`, and `Polynomial1D`, `Chebyshev1D`, `Legendre1D`,
+  `Polynomial2D`, `Chebyshev2D` and `Legendre2D`, whose coefficients are a list of parameters.
+  Values and derivatives are AstroPy 8.0.3's to the last bit, but for `AiryDisk2D` and the
+  Sersic profiles, within 1e-13, and `Voigt1D`, within 1e-12, since their special functions are
+  Baryon's own. `astrobaryon.modeling.fitting` gains `LinearLSQFitter`, which solves the
+  polynomials, `Const1D`, `Linear1D` and `Planar2D` in one step, within 1e-11 of AstroPy
+  ([Models](docs/reference/astrobaryon-modeling.md), roadmap 4.2.7.3; `BlackBody` is roadmap
+  4.2.7.4).
+- `special.wofz`, the Faddeeva function of a complex argument, within 16 ULP of |w(z)| of
+  mpmath's values where SciPy's is within 62
+  ([Gamma and error functions](docs/reference/special-gamma-functions.md), roadmap 4.2.7.3).
+- Added: `astrobaryon.timeseries`'s `fold`, `aggregate_downsample` and `light_curve_times`,
+  AstroPy's time series operations as functions on a `Time` of many times and plain arrays,
+  each value AstroPy 8.0.3's to the last bit; the `TimeSeries` container waits for a later
+  choice (card 221)
+  ([Time series](docs/reference/astrobaryon-timeseries.md), roadmap 4.2.15.2).
 - `astrobaryon.modeling.fitting` holds AstroPy's `LevMarLSQFitter` and `TRFLSQFitter`, which fit
-  `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D` or a program's own model, through the new
-  traits `Fittable1DModel` and `Fittable2DModel`, to data on lines of points or grids, with
-  `fixed` and bounded parameters, weights, `estimate_jacobian` and `filter_non_finite`.
-  `LevMarLSQFitter` gives AstroPy 8.0.3's fits to the last bit, `param_cov` included, and
-  `TRFLSQFitter` agrees to 1e-10 ([Fitting](docs/reference/astrobaryon-fitting.md), roadmap
-  4.2.7.1; `tied` parameters are roadmap 4.2.7.2).
+  `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D` or a program's own model, through the new traits
+  `Fittable1DModel` and `Fittable2DModel`, to data on lines of points or grids, with `fixed` and
+  bounded parameters, weights, `estimate_jacobian` and `filter_non_finite`. `LevMarLSQFitter` gives
+  AstroPy 8.0.3's fits to the last bit, `param_cov` included, and `TRFLSQFitter` agrees within 1e-12
+  with the model's derivatives ([Fitting](docs/reference/astrobaryon-fitting.md), roadmap 4.2.7.1;
+  `tied` parameters are roadmap 4.2.7.2).
 - Added: `q.to(unit, equivalencies=e)` and `q.to_value(unit, equivalencies=e)` convert between
   units of different kinds through AstroPy's equivalencies, which `astrobaryon.units` names:
   `u.spectral()`, `u.doppler_radio(rest)`, `u.parallax()`, `u.spectral_density(wav)`,
@@ -69,6 +88,82 @@ Changes merged since 0.4.1. They become the notes of the next release.
   AstroPy 8.0.3 to the last bit (roadmap 4.2.2.3).
 - Added: a property of an embedded struct is read through the outer struct, `outer.double` for
   `outer.inner.double`, as its fields and methods are (roadmap 1.7.37, card 202).
+- Added: `photutils.aperture`'s six sky apertures from Photutils, `SkyCircularAperture`,
+  `SkyCircularAnnulus`, `SkyEllipticalAperture`, `SkyEllipticalAnnulus`,
+  `SkyRectangularAperture` and `SkyRectangularAnnulus`, placed at `SkyCoord` positions and
+  sized in angles, with `to_pixel(wcs)`, and `to_sky(wcs)` on the six pixel shapes, through an
+  `astrobaryon.wcs.WCS`, within 1e-11 degrees, 1e-8 pixels, 1e-8 of each size and 1e-6 degrees
+  of each angle of Photutils 3.1.1. `aperture_photometry`, `AperturePhotometry` and
+  `ApertureStats` take them with `wcs=`, and give `sky_center`, `sky_centroid`,
+  `sky_centroid_icrs` and `sky_orientation`; `SourceCatalog` takes `wcs=` and gives the sky
+  centroids, their errors, the bounding-box corners and the orientation on the sky; and
+  `photutils.utils` gains `compute_pixel_areas` and `compute_pixel_area_map` (roadmap 4.7.6).
+- Added: `photutils.datasets.make_wcs`, Photutils' simple celestial world coordinate system
+  for its examples (roadmap 4.7.2).
+- Added: `astrobaryon.visualization`, AstroPy's image stretches, intervals and normalizations
+  (roadmap 4.2.10.1): ten stretches with their inverses, chained by `+`, the min-max, manual,
+  percentile, symmetric and zscale intervals, `ImageNormalize`, `simple_norm` and `imshow_norm`
+  drawn with `byplot`, with AstroPy 8.0.3's values to the bit on Linux but zscale's limits, within
+  1e-14.
+- Added: `astrobaryon.nddata`'s `Cutout2D`, `extract_array` and `overlap_slices` (roadmap
+  4.2.15.1): cutouts placed by pixel or `SkyCoord` and sized in pixels or angles, in the trim,
+  partial and strict modes, with the cut world coordinate system, matching AstroPy 8.0.3 exactly.
+- Added: `photutils.aperture`'s seven sky apertures from Photutils, `SkyCircularAperture`,
+  `SkyCircularAnnulus`, `SkyEllipticalAperture`, `SkyEllipticalAnnulus`, `SkyRectangularAperture`,
+  `SkyRectangularAnnulus` and `SkyPolygonAperture`, placed at `SkyCoord` positions and sized in
+  angles, with `to_pixel(wcs)`, and `to_sky(wcs)` on the seven pixel shapes, circles and rings also
+  `as_ellipse=True`, through an `astrobaryon.wcs.WCS`, within 1e-11 degrees, 1e-8 pixels, 1e-8 of
+  each size and 1e-6 degrees of each angle of Photutils 3.1.1 (but the meaningless angle of a nearly
+  round image). `aperture_photometry`, `AperturePhotometry` and `ApertureStats` take them with
+  `wcs=`, and give `sky_center`, `sky_centroid`, `sky_centroid_icrs` and `sky_orientation`;
+  `SourceCatalog` takes `wcs=` and gives the sky centroids, their errors, the bounding-box corners
+  and the orientation on the sky; and `photutils.utils` gains `compute_pixel_areas` and
+  `compute_pixel_area_map`, and `data_properties` takes `wcs=` (roadmap 4.7.6).
+- Added: `astrobaryon.wcs`, celestial world coordinate systems: `WCS` from a FITS header's cards
+  or filled in by hand, the TAN, SIN, ARC, ZEA, STG, CAR, CEA, MER and AIT projections,
+  `pixel_to_world_values` and `world_to_pixel_values` on numbers and arrays, and
+  `proj_plane_pixel_scales` and `proj_plane_pixel_area` in `astrobaryon.wcs.utils`, written from
+  the FITS WCS papers and within 1e-11 degrees and 1e-9 pixels of AstroPy 8.0.3
+  ([World coordinate systems](docs/reference/astrobaryon-wcs.md), roadmap 3.32.1).
+- Added: the SIP distortion in `astrobaryon.wcs`: `WCS(header)` reads the `A`, `B`, `AP` and
+  `BP` polynomials into `w.sip`, `pix2foc`, `sip_pix2foc` and `sip_foc2pix` give AstroPy
+  8.0.3's results to the bit, and `all_pix2world` and `all_world2pix` map through the
+  distortion, the inverse by AstroPy's iteration, raising `NoConvergence` for the same points
+  ([Distortion](docs/reference/astrobaryon-wcs.md#distortion), roadmap 3.32.1).
+- Added: `SkyCoord` results in `astrobaryon.wcs`: `w.pixel_to_world` and `w.world_to_pixel`
+  in the frame the header names, ICRS, FK5 or Galactic, and `pixel_to_skycoord` and
+  `skycoord_to_pixel` in `astrobaryon.wcs.utils`, as AstroPy 8.0.3 gives them
+  ([Positions on the sky](docs/reference/astrobaryon-wcs.md#positions-on-the-sky), roadmap
+  3.32.1).
+- Added: the deblending record of `photutils.segmentation`: the image `deblend_sources` returns
+  now carries Photutils' `deblended_labels`, `parent_to_deblended_labels`,
+  `deblended_label_to_parent`, `flags` and `info`, kept up to date through later edits, and
+  `SourceCatalog` sets the `deblended` and deblending-fallback flags from it, matching Photutils
+  3.1.1 exactly
+  ([the deblending record](docs/reference/photutils-segmentation.md#the-deblending-record),
+  roadmap 4.7.16).
+- Added: `Segment` and outlines in `photutils.segmentation`: `SegmentationImage.segments`,
+  `get_segment` and `get_segments` give each label's region with its box, area, cutouts and
+  mask, and `polygons`, `get_polygon` and `get_polygons` its outline, the rings Photutils 3.1.1
+  takes from GDAL, vertex for vertex
+  ([segments and outlines](docs/reference/photutils-segmentation.md#segments-and-outlines),
+  roadmap 4.7.16).
+- Added: `SourceCatalog`'s `detection_catalog` in `photutils.segmentation`: an image measured
+  at the centroids, shapes and Kron apertures of another catalog of the same sources, as
+  Photutils 3.1.1 does for photometry in one band at another band's sources
+  ([measuring at another catalog's sources](docs/reference/photutils-catalog.md#measuring-at-another-catalogs-sources),
+  roadmap 4.7.18).
+- Added: `SourceCatalog`'s cutouts in `photutils.segmentation`: `segment_cutout`,
+  `data_cutout`, `conv_data_cutout`, `error_cutout` and `background_cutout`, each source's
+  bounding box of each image, `cutout_mask`, the mask of Photutils' masked cutouts, and
+  `make_cutouts`, a `CutoutImage` about each centroid, all as Photutils 3.1.1 gives them
+  ([cutouts](docs/reference/photutils-catalog.md#cutouts), roadmap 4.7.18).
+- Added: drawing segments in `photutils.segmentation`: `SegmentationImage.to_patches`,
+  `get_patch`, `get_patches` and `plot_patches` give each label's outline as a `byplot` patch,
+  vertex for vertex as Photutils draws it, and `cmap` and `make_cmap` give a table of random
+  colours with the background colour first
+  ([drawing segments](docs/reference/photutils-segmentation.md#drawing-segments),
+  roadmap 4.7.16).
 - Added: `ApertureStats` in `photutils.aperture`, Photutils' statistics of the pixels in each
   aperture of every shape: the sum, its error and area, the minimum, maximum, mean, median,
   mode, standard deviation, `mad_std`, biweight and Gini statistics, the centroid, the image
@@ -96,6 +191,36 @@ Changes merged since 0.4.1. They become the notes of the next release.
   one call, a kernel to smooth with first, and the labels measured and edited, matching
   Photutils 3.1.1 to the last bit
   ([Photutils' segmentation](docs/reference/photutils-segmentation.md), roadmap 4.7.9).
+- Added: `SourceCatalog` in `photutils.segmentation`, Photutils' catalog of the sources of a
+  segmentation image: centroids, windowed and quadratic centroids, moments, the shape of the
+  light, fluxes and their errors, Kron radii and fluxes, the local background, circular
+  photometry, flux radii, Photutils' quality flags and `decode_segmentation_flags`, and a table
+  of the default columns, matching Photutils 3.1.1 to the last bit
+  ([Photutils' source catalog](docs/reference/photutils-catalog.md), roadmap 4.7.10).
+- Added: Photutils' `ImageDepth` and `make_random_cmap` in `photutils.utils`: an image's
+  limiting flux and magnitude from random apertures on its blank sky, and a table of random
+  colours for labels, matching Photutils 3.1.1 to the last bit from the same random draws, which
+  come from Baryon's `Philox` generator rather than NumPy's PCG64
+  ([Photutils' morphology and utilities](docs/reference/photutils-utils.md), roadmap 4.7.14).
+- Added: `photutils.psf_matching`, Photutils' `make_kernel`, `make_wiener_kernel`,
+  `create_matching_kernel`, `resize_psf` and the split cosine bell, Hann, Tukey, cosine bell and
+  top-hat windows: the kernel that gives an image another image's point spread function,
+  tapered by a window, and a PSF resampled to another pixel scale, matching Photutils 3.1.1 to
+  the last bit, the kernels to about 1e-12
+  ([Photutils' PSF matching](docs/reference/photutils-psf-matching.md), roadmap 4.7.14).
+- Added: `photutils.profiles`, Photutils' `RadialProfile`, `CurveOfGrowth`,
+  `EllipticalCurveOfGrowth` and `EnsquaredCurveOfGrowth`: the mean value in annuli about a
+  source and the flux inside circles, ellipses and squares of growing size, normalized, read at
+  a size or turned into the size enclosing a flux, matching Photutils 3.1.1 to the last bit, the
+  sizes from an enclosed flux to 1e-12
+  ([Photutils' radial profiles and curves of growth](docs/reference/photutils-profiles.md),
+  roadmap 4.7.14).
+- Added: `photutils.morphology` and `photutils.utils`, Photutils' `gini`, `data_properties`,
+  `calc_total_error`, `circular_footprint`, `CutoutImage` and `ShepardIDWInterpolator`: how
+  unevenly a source's light is spread, an image measured as one source, each pixel's total
+  error, a round footprint, a cutout of an image in any mode, and weighted inverse-distance
+  interpolation, matching Photutils 3.1.1 to the last bit
+  ([Photutils' morphology and utilities](docs/reference/photutils-utils.md), roadmap 4.7.14).
 - Added: `AperturePhotometry`'s `segmentation_image=`, `labels=` and `mask_method=`, which keep
   neighbouring sources' light out of an aperture by leaving their pixels out, keeping only the
   source's or the sky's, or reading each from its mirror across the centre, with the
@@ -243,6 +368,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `Array[f64, 1].zeros(n)` and `Array[f64].zeros((n,))`, the element type written on
   the class, build the array `Array.zeros(n, dtype=f64)` builds; they passed the checker and
   then failed to build (roadmap 1.9.486; #1668; found by Claude).
+- Fixed: a method of a generic struct that builds the same struct at other type arguments,
+  `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
+  `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 

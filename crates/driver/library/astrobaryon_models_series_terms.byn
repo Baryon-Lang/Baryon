@@ -1,0 +1,117 @@
+"""The sums behind AstroBaryon's `Chebyshev2D` and `Legendre2D` (roadmap 4.2.7.3): `AstroPy` 8.0's
+`imhorner`, the multivariate Horner scheme of `OrthoPolynomialBase`, with the steps it reads
+from its `_alpha` table, the polynomials at a point its `_fcache` gives, and the rows of its
+`fit_deriv`, each in `AstroPy`'s order of operations.
+
+Internal to the standard library. `AstroPy` is copyright (c) 2011-2026, The Astropy
+Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+def series_steps(x_degree: int, y_degree: int) -> list[int]:
+    """For each step of `AstroPy`'s `imhorner`, the `k` it reads from its `_alpha` table: one
+    more than the last column where a row of the table differs from the row before. The table
+    has a row per coefficient in `invlex` order, with a 1 in the column of its power of `x` and
+    in `x_degree + 1` plus its power of `y`, and three rows more: a 1 in column
+    `x_degree + 1`, a 1 in column 0, and none."""
+    across = x_degree + 1
+    width = across + y_degree + 1
+    count = across * (y_degree + 1)
+    table: Array[int, 2] = Array.zeros((count + 3, width))
+    for n in range(count):
+        place = count - 1 - n
+        table[n, place % across] = 1
+        table[n, place // across + across] = 1
+    table[count, across] = 1
+    table[count + 1, 0] = 1
+    out: list[int] = []
+    for n in range(count + 2):
+        last = 0
+        for column in range(width):
+            if table[n + 1, column] != table[n, column]:
+                last = column + 1
+        out.append(last)
+    return out
+
+
+def series_sum(terms: Array[f64, 1], values: Array[f64, 1], steps: list[int]) -> f64:
+    """`AstroPy`'s `imhorner` at one point: `terms` are its `_fcache` there, `values` the
+    coefficients in the order of `param_names`, which read backward are its `invlex_coeff`, with
+    three zeros after, and `steps` from `series_steps`. Each partial sum `r[k]` is the term
+    `k - 1` times the running coefficient plus the sums below it, and the result adds them all
+    in order to the last coefficient."""
+    count = values.shape[0]
+    held: Array[f64, 1] = Array.zeros(terms.shape[0] + 4)
+    r0 = values[count - 1]
+    for n in range(1, count + 3):
+        k = steps[n - 1]
+        total = 0.0
+        for i in range(1, k + 1):
+            total = total + held[i]
+        held[k] = terms[k - 1] * (r0 + total)
+        r0 = values[count - 1 - n] if n < count else 0.0
+        for i in range(1, k):
+            held[i] = 0.0
+    result = r0
+    for i in range(1, held.shape[0]):
+        result = result + held[i]
+    return result
+
+
+def chebyshev_terms(x: f64, y: f64, x_degree: int, y_degree: int) -> Array[f64, 1]:
+    """`Chebyshev2D._fcache` at one point: `T0(x)` to `Tm(x)`, then `T0(y)` to `Tn(y)`, by
+    `Ti = 2 x T(i-1) - T(i-2)`, set in `AstroPy`'s order so that a degree of 0 keeps what
+    `AstroPy` keeps."""
+    across = x_degree + 1
+    out: Array[f64, 1] = Array.zeros(across + y_degree + 2)
+    out[0] = 1.0
+    out[1] = x
+    out[across] = 1.0
+    out[across + 1] = y
+    for n in range(2, across):
+        out[n] = 2.0 * x * out[n - 1] - out[n - 2]
+    for n in range(across + 2, across + y_degree + 1):
+        out[n] = 2.0 * y * out[n - 1] - out[n - 2]
+    return out
+
+
+def legendre_terms(x: f64, y: f64, x_degree: int, y_degree: int) -> Array[f64, 1]:
+    """`Legendre2D._fcache` at one point: `P0(x)` to `Pm(x)`, then `P0(y)` to `Pn(y)`, by
+    `i Pi = (2i - 1) x P(i-1) - (i - 1) P(i-2)`, set in `AstroPy`'s order."""
+    across = x_degree + 1
+    out: Array[f64, 1] = Array.zeros(across + y_degree + 2)
+    out[0] = 1.0
+    out[1] = x
+    out[across] = 1.0
+    out[across + 1] = y
+    for n in range(2, across):
+        rising = f64(2 * (n - 1) + 1) * x * out[n - 1]
+        out[n] = (rising - f64(n - 1) * out[n - 2]) / f64(n)
+    for n in range(2, y_degree + 1):
+        rising = f64(2 * (n - 1) + 1) * y * out[n + across - 1]
+        out[n + across] = (rising - f64(n - 1) * out[n + across - 2]) / f64(n)
+    return out
+
+
+def chebyshev_rows(x: f64, degree: int) -> Array[f64, 1]:
+    """`T0(x)` to `T(degree)(x)` as `AstroPy`'s `_chebderiv1d` gives them to `fit_deriv`, the
+    first `x * 0 + 1`, which is NaN at an infinite or NaN `x`."""
+    out: Array[f64, 1] = Array.zeros(degree + 2)
+    out[0] = x * 0.0 + 1.0
+    twice = 2.0 * x
+    out[1] = x
+    for i in range(2, degree + 1):
+        out[i] = out[i - 1] * twice - out[i - 2]
+    return out
+
+
+def legendre_rows(x: f64, degree: int) -> Array[f64, 1]:
+    """`P0(x)` to `P(degree)(x)` as `AstroPy`'s `_legendderiv1d` gives them to `fit_deriv`, the
+    first `x * 0 + 1`."""
+    out: Array[f64, 1] = Array.zeros(degree + 2)
+    out[0] = x * 0.0 + 1.0
+    out[1] = x
+    for i in range(2, degree + 1):
+        rising = out[i - 1] * x * f64(2 * i - 1)
+        out[i] = (rising - out[i - 2] * f64(i - 1)) / f64(i)
+    return out

@@ -1,0 +1,294 @@
+"""AstroPy's time series operations as functions on times and plain arrays (roadmap 4.2.15.2,
+card 221): `fold`, `aggregate_downsample` and the times of a Kepler or TESS light curve.
+
+AstroPy keeps a series' columns in a `TimeSeries` table. Which container holds them in Baryon
+is the chief designer's later choice (card 221), so these functions take the times as a
+`Time` of many times and each column as an array, and give back arrays: a program keeps its
+other columns where it likes, such as a `DataFrame` read with `fits.getdata`.
+
+    phase = fold(times, period=3.7 * u.day, epoch_time=first)
+    binned = aggregate_downsample(times, flux, time_bin_size=600.0 * u.s)
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import fits
+from astrobaryon import units as u
+from astrobaryon.time import Time, TimeDelta
+from astrobaryon_timeseries_bins import bin_rows, reduced
+from astrobaryon_timeseries_steps import folded_seconds, light_curve_parts, seconds_after
+from astrobaryon_timeseries_steps import seconds_held
+from astrobaryon_timeseries_steps import timed_rows
+from math import ceil, nan
+
+
+class Downsampled(Struct):
+    """A column binned in time, as the columns of AstroPy's `BinnedTimeSeries`: each bin's
+    start and size, and the column's value in it, NaN for a bin no row falls in."""
+
+    time_bin_start: Time[Array[f64, 1]]  # when each bin starts
+    time_bin_size: Quantity[Array[f64, 1], u.s]  # how long each bin lasts
+    values: Array[f64, 1]  # the column reduced over each bin
+
+    @property
+    def time_bin_end(self) -> Time[Array[f64, 1]]:
+        """When each bin ends: its start plus its size, as AstroPy's `time_bin_end`."""
+        return _plus(self.time_bin_start, self.time_bin_size.value)
+
+    @property
+    def time_bin_center(self) -> Time[Array[f64, 1]]:
+        """The middle of each bin: its start plus half its size, as AstroPy's
+        `time_bin_center`."""
+        return _plus(self.time_bin_start, self.time_bin_size.value * 0.5)
+
+
+class LightCurveTimes(Struct):
+    """The times of a Kepler or TESS light curve, as AstroPy's reader makes its `time`
+    column: the times of the rows that have one, and which rows those are."""
+
+    time: Time[Array[f64, 1]]  # each timed row's time, TDB
+    timed: Array[bool, 1]  # for every row of the table, whether its `TIME` is a number
+
+
+def _plus(times: Time[Array[f64, 1]], seconds: Array[f64, 1]) -> Time[Array[f64, 1]]:
+    """Each time moved by its number of `seconds`, as AstroPy's `Time + Quantity` moves it."""
+    jd1 = Array.zeros(len(seconds))
+    jd2 = Array.zeros(len(seconds))
+    for i in range(len(seconds)):
+        moved = times.at(i) + seconds[i] * u.s
+        jd1[i] = moved.jd1
+        jd2[i] = moved.jd2
+    return _made(jd1, jd2, times.scale)
+
+
+def _made(jd1: Array[f64, 1], jd2: Array[f64, 1], scale: str) -> Time[Array[f64, 1]]:
+    """The times of Julian-date parts already split as `day_frac` splits them, in `scale`.
+    The parts are a Julian date `Time` reads, so its `ValueError` cannot happen."""
+    made: Time[Array[f64, 1]] | None = None
+    try:
+        made = Time(jd1, jd2, format="jd", scale=scale)
+    except ValueError as error:
+        assert False, error.message
+    assert made is not None
+    return made
+
+
+def _epoch(
+    time: Time[Array[f64, 1]], epoch_time: Time[f64] | None,
+) -> Raises[Time[f64], ValueError]:
+    """`epoch_time`, or the first of `time` when `None`, as `fold` defaults it."""
+    if epoch_time is not None:
+        return epoch_time
+    if len(time.jd1) == 0:
+        raise ValueError("index 0 is out of bounds for axis 0 with size 0")
+    return time.at(0)
+
+
+def fold(
+    time: Time[Array[f64, 1]], period: Quantity[u.day], epoch_time: Time[f64] | None = None,
+    epoch_phase: Quantity[u.day] | None = None, wrap_phase: Quantity[u.day] | None = None,
+) -> Raises[Quantity[Array[f64, 1], u.s], ValueError]:
+    """The times folded on `period`, as AstroPy's `TimeSeries.fold` makes its `time` column:
+    each time's offset from `epoch_time` (the first time unless given), plus `epoch_phase`,
+    wrapped so that it runs from `wrap_phase - period` up to `wrap_phase`, half the period
+    unless given. Raises `ValueError` with AstroPy's message for a `wrap_phase` outside 0 to
+    the period. AstroPy gives a `TimeDelta`; this gives its seconds, a `Quantity`. The period
+    and phases are in days, the unit a period is given in; AstroPy takes any unit of time, and
+    one in another unit converts with `.to(u.day)`."""
+    period_sec = period.to(u.s).value
+    shift = 0.0 if epoch_phase is None else epoch_phase.to(u.s).value
+    wrap = period_sec / 2
+    if wrap_phase is not None:
+        if wrap_phase.value < 0.0 or wrap_phase.value > period.value:
+            raise ValueError("wrap_phase should be between 0 and the period")
+        wrap = wrap_phase.to(u.s).value
+    after = seconds_after(time, _epoch(time, epoch_time))
+    relative = folded_seconds(after, period_sec, shift, wrap)
+    out = Array.zeros(len(relative))
+    for i in range(len(relative)):
+        out[i] = TimeDelta(relative[i] * u.s).sec
+    return out * u.s
+
+
+def fold(
+    time: Time[Array[f64, 1]], period: Quantity[u.day], epoch_time: Time[f64] | None = None,
+    epoch_phase: f64 = 0.0, wrap_phase: f64 | None = None, *, normalize_phase: bool,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The times folded on `period` as phases, as `TimeSeries.fold(..., normalize_phase=True)`
+    makes them: `epoch_phase` and `wrap_phase` are fractions of the period, `wrap_phase` half
+    unless given, and each phase is the folded interval in days over the period in days. Raises
+    `ValueError` with AstroPy's message for a `wrap_phase` outside 0 to 1, and for
+    `normalize_phase=False`, which the other `fold` serves with times."""
+    period_sec = period.to(u.s).value
+    wrap = period_sec / 2
+    if wrap_phase is not None:
+        if wrap_phase < 0.0 or wrap_phase > 1.0:
+            raise ValueError("wrap_phase should be between 0 and 1")
+        wrap = wrap_phase * period_sec
+    epoch = _epoch(time, epoch_time)
+    seconds = folded_seconds(seconds_after(time, epoch), period_sec, epoch_phase * period_sec, wrap)
+    if not normalize_phase:
+        raise ValueError("fold with phases as fractions of the period needs normalize_phase=True")
+    out = Array.zeros(len(seconds))
+    for i in range(len(seconds)):
+        out[i] = TimeDelta(seconds[i] * u.s).jd / period.value
+    return out
+
+
+def _downsampled(
+    time: Time[Array[f64, 1]], values: Array[f64, 1], starts: Time[Array[f64, 1]],
+    sizes: Array[f64, 1], aggregate_func: str,
+) -> Raises[Downsampled, IndexError | ValueError]:
+    """`values` reduced over the bins that start at `starts` and last `sizes` seconds, as
+    `aggregate_downsample` reduces a column once its bins are made."""
+    if len(values) != len(time.jd1):
+        raise ValueError(
+            f"values has {len(values)} elements, but time has {len(time.jd1)}; give one value "
+            + "per time"
+        )
+    if len(time.jd1) == 0:
+        raise IndexError("index 0 is out of bounds for axis 0 with size 0")
+    base = time.at(0)
+    ends = _plus(starts, sizes)
+    rows = bin_rows(seconds_held(time, base), seconds_held(starts, base), seconds_held(ends, base))
+    binned = reduced(values[rows.kept], rows, len(sizes), aggregate_func)
+    return Downsampled(starts.copy(), sizes * u.s, binned)
+
+
+def _counted(time: Time[Array[f64, 1]], start: Time[f64], n_bins: int, size: f64) -> int:
+    """`n_bins`, or the bins of `size` seconds that reach the last time from `start`, as
+    `aggregate_downsample` counts them when no count is given."""
+    if n_bins >= 0:
+        return n_bins
+    duration = (time.at(len(time.jd1) - 1) - start).sec
+    return int(ceil(duration / size))
+
+
+def aggregate_downsample(
+    time: Time[Array[f64, 1]], values: Array[f64, 1], *,
+    time_bin_size: Quantity[u.s] | None = None, time_bin_start: Time[f64] | None = None,
+    n_bins: int | None = None, aggregate_func: str = "nanmean",
+) -> Raises[Downsampled, IndexError | ValueError]:
+    """`values`, one per time of `time` in order, reduced over bins of equal size, as AstroPy's
+    `aggregate_downsample` reduces a column: the bins start at `time_bin_start`, the first
+    time unless given, and last `time_bin_size`, or the time to the last time split into
+    `n_bins`; their count is `n_bins`, or as many as reach the last time. `aggregate_func`
+    names the reduction: `"nanmean"`, AstroPy's default, `"mean"`, `"median"`, `"nanmedian"`,
+    `"sum"`, `"nansum"`, `"min"`, `"max"`, `"nanmin"`, `"nanmax"`, `"std"` or `"nanstd"`.
+    Raises `ValueError` with AstroPy's message for neither a size nor a count, an unknown
+    function or values of another length, and NumPy's `IndexError` where AstroPy indexes an
+    empty array."""
+    if len(time.jd1) == 0:
+        raise IndexError("index -1 is out of bounds for axis 0 with size 0")
+    start = time.at(0) if time_bin_start is None else time_bin_start
+    size = 0.0
+    if time_bin_size is not None:
+        size = time_bin_size.value
+    elif n_bins is not None:
+        size = (time.at(len(time.jd1) - 1) - start).sec / n_bins
+    else:
+        raise ValueError(
+            "With single 'time_bin_start' either 'n_bins', 'time_bin_size' or time_bin_end' "
+            + "must be provided"
+        )
+    count = _counted(time, start, -1 if n_bins is None else n_bins, size)
+    if count <= 0:
+        raise IndexError(f"index 0 is out of bounds for axis 0 with size {max(count, 0)}")
+    sizes = Array.fill(count, size)
+    offsets = Array.zeros(count)
+    total = 0.0
+    for k in range(count - 1):
+        total += size
+        offsets[k + 1] = total
+    starts = _made(Array.fill(count, start.jd1), Array.fill(count, start.jd2), start.scale)
+    return _downsampled(time, values, _plus(starts, offsets), sizes, aggregate_func)
+
+
+def aggregate_downsample(
+    time: Time[Array[f64, 1]], values: Array[f64, 1], *, time_bin_start: Time[Array[f64, 1]],
+    time_bin_end: Time[f64] | None = None,
+    time_bin_size: Quantity[Array[f64, 1], u.s] | None = None,
+    aggregate_func: str = "nanmean",
+) -> Raises[Downsampled, IndexError | ValueError]:
+    """`values` reduced over bins that start at each of `time_bin_start`, in order: each bin
+    lasts its `time_bin_size`, or runs to the next start and the last to `time_bin_end`, the
+    later of the last time and the last start unless given, as AstroPy's
+    `aggregate_downsample` takes them. Raises `ValueError` for sizes of another length than
+    the starts, and as the other form does."""
+    count = len(time_bin_start.jd1)
+    if count == 0:
+        raise IndexError("index -1 is out of bounds for axis 0 with size 0")
+    sizes = Array.zeros(count)
+    if time_bin_size is not None:
+        if len(time_bin_size) != count:
+            raise ValueError(
+                f"time_bin_size has {len(time_bin_size)} elements, but time_bin_start has "
+                + f"{count}"
+            )
+        sizes = time_bin_size.value
+    else:
+        last = time.at(len(time.jd1) - 1) if len(time.jd1) > 0 else time_bin_start.at(count - 1)
+        end = last if time_bin_start.at(count - 1) < last else time_bin_start.at(count - 1)
+        if time_bin_end is not None:
+            end = time_bin_end
+        for k in range(count):
+            following = end if k == count - 1 else time_bin_start.at(k + 1)
+            sizes[k] = (following - time_bin_start.at(k)).sec
+    return _downsampled(time, values, time_bin_start.copy(), sizes, aggregate_func)
+
+
+def _header_text(header: fits.Header, key: str) -> Raises[str, KeyError]:
+    """The text value of `key` in `header`."""
+    value: str = header[key]
+    return value
+
+
+def light_curve_times(
+    filename: str,
+) -> Raises[LightCurveTimes, OSError | KeyError | RuntimeError | ValueError]:
+    """The times of the Kepler or TESS light curve in the FITS file `filename`, as AstroPy's
+    `TimeSeries.read(filename, format="kepler.fits")` and `"tess.fits"` make the `time` column:
+    `BJDREFI + BJDREFF` plus each `TIME`, in days, TDB, for the rows whose `TIME` is not NaN;
+    `timed` says which rows those are, to pick the same rows of the other columns. Raises
+    `RuntimeError` with AstroPy's message where it raises `NotImplementedError`: a telescope
+    other than Kepler or TESS, a file of `EXTVER` above 1, or times not in TDB; `KeyError` for a
+    missing keyword; `ValueError` for a table without a `TIME` column of numbers; and `OSError`
+    for a file that cannot be read."""
+    primary = fits.getheader(filename)
+    telescope = _header_text(primary, "TELESCOP")
+    if telescope.lower() != "tess" and telescope.lower() != "kepler":
+        raise RuntimeError(
+            f"{telescope} is not implemented, only KEPLER or TESS are supported through this "
+            + "reader"
+        )
+    table = fits.getheader(filename, 1)
+    version: int = table["EXTVER"]
+    if version > 1:
+        raise RuntimeError(
+            f"Support for {_header_text(table, 'TELESCOP')} v{version} files not yet implemented"
+        )
+    system = _header_text(table, "TIMESYS")
+    if system != "TDB":
+        raise RuntimeError(
+            f"Support for {system} time scale not yet implemented in "
+            + f"{_header_text(table, 'TELESCOP')} reader"
+        )
+    whole: float = table["BJDREFI"]
+    fraction: float = table["BJDREFF"]
+    rows: DataFrame[_TimeColumn] = fits.getdata(filename, 1)
+    timed = timed_rows(rows.TIME)
+    jd1, jd2 = light_curve_parts(rows.TIME[timed], whole, fraction)
+    return LightCurveTimes(_tdb(jd1, jd2), timed)
+
+
+class _TimeColumn(Struct):
+    """The column of a light curve's table that `light_curve_times` reads."""
+
+    TIME: f64  # days from the reference date, BJDREFI + BJDREFF, NaN where none was taken
+
+
+def _tdb(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> Time[Array[f64, 1]]:
+    """The TDB times whose Julian dates are `jd1 + jd2`, split again as AstroPy's `Time +
+    TimeDelta` splits them."""
+    return _made(jd1, jd2, "tdb")

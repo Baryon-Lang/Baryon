@@ -1,0 +1,102 @@
+"""`astrobaryon.wcs`'s errors: each system that cannot transform raises `ValueError` saying why,
+as AstroPy's wcslib reports it, each SIP distortion that cannot be made or used raises
+AstroPy's `ValueError`, each frame AstroPy cannot give or that is not built raises
+`ValueError`, and invalid points give NaN."""
+
+from astrobaryon.wcs import WCS, Sip
+from astrobaryon.wcs.utils import pixel_to_skycoord
+
+
+def _tried(case: int) -> Raises[None, ValueError]:
+    """Raises case `case`'s error."""
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    if case == 0:
+        w.wcs.ctype = ["RA---TPV", "DEC--TPV"]
+    elif case == 1:
+        w.wcs.ctype = ["RA---TAN", "GLAT-TAN"]
+    elif case == 2:
+        w.wcs.ctype = ["RA---TAN", "DEC--SIN"]
+    elif case == 3:
+        w.wcs.cdelt = Array([0.0, 1.0])
+    elif case == 4:
+        w.wcs.ctype = ["RA---CAR", "DEC--CAR"]
+        w.wcs.crval = Array([200.0, 10.0])
+        w.wcs.lonpole = 90.0
+    elif case == 5:
+        w.wcs.cunit = ["arcsec", "arcsec"]
+    elif case == 6:
+        w.wcs.ctype = ["RA---CEA", "DEC--CEA"]
+        w.wcs.set_pv([(2, 1, 1.5)])
+    elif case == 7:
+        w = WCS(naxis=3)
+    else:
+        w.wcs_pix2world(Array([1.0, 2.0]), Array([1.0]), 0)
+    print(w.pixel_to_world_values(0.0, 0.0))
+
+
+def _sip_tried(case: int) -> Raises[None, ValueError]:
+    """Raises SIP case `case`'s error."""
+    square: Array[f64, 2] = Array.zeros((3, 3))
+    centre = Array([1.0, 1.0])
+    if case == 0:
+        oblong: Array[f64, 2] = Array.zeros((2, 3))
+        Sip(oblong, square, None, None, centre)
+    elif case == 1:
+        Sip(square, square, None, None, Array([1.0]))
+    elif case == 2:
+        Sip(square, None, None, None, centre)
+    elif case == 3:
+        Sip(None, None, square, None, centre)
+    elif case == 4:
+        inverse = Sip(None, None, square, square, centre)
+        inverse.pix2foc(Array([1.0]), Array([2.0]), 1)
+    else:
+        forward = Sip(square, square, None, None, centre)
+        forward.foc2pix(Array([1.0]), Array([2.0]), 1)
+
+
+def _frame_tried(case: int) -> Raises[str, ValueError]:
+    """The frame name of sky case `case`, or its error."""
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    if case == 0:
+        w.wcs.equinox = 1950.0
+    elif case == 1:
+        w.wcs.ctype = ["SLON-TAN", "SLAT-TAN"]
+    elif case == 2:
+        w.wcs.ctype = ["ELON-TAN", "ELAT-TAN"]
+        w.wcs.equinox = 2000.0
+    elif case == 3:
+        w.wcs.ctype = ["", ""]
+    else:
+        return pixel_to_skycoord(0.0, 0.0, w, mode="every").frame_name
+    return w.pixel_to_world(0.0, 0.0).frame_name
+
+
+def main() -> Raises[None, ValueError]:
+    for case in range(9):
+        try:
+            _tried(case)
+        except ValueError as error:
+            print(error.message)
+    for case in range(6):
+        try:
+            _sip_tried(case)
+        except ValueError as error:
+            print(error.message)
+    for case in range(5):
+        try:
+            print(_frame_tried(case))
+        except ValueError as error:
+            print(error.message)
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---SIN", "DEC--SIN"]
+    w.wcs.cdelt = Array([-10.0, 10.0])
+    w.wcs.crpix = Array([1.0, 1.0])
+    print(w.pixel_to_world_values(20.0, 0.0), w.world_to_pixel_values(180.0, 0.0))
+    far = w.pixel_to_world(20.0, 0.0)
+    print(far.ra.degree, far.dec.degree)
+    linear = WCS(naxis=2)
+    linear.wcs.crval = Array([5.0, 7.0])
+    print(linear.pixel_to_world_values(2.0, 3.0), linear.has_celestial)

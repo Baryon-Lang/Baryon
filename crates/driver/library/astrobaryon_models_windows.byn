@@ -1,0 +1,93 @@
+"""The helpers AstroBaryon's polynomials share (roadmap 4.2.7.3): the map of points from a
+domain to a window, as `AstroPy`'s `poly_map_domain` makes it, the range `LinearLSQFitter`
+gives a polynomial without a domain, the list of coefficients a polynomial starts with, and the
+turns of arrays a polynomial's calls share.
+
+Internal to the standard library. `AstroPy` is copyright (c) 2011-2026, The Astropy
+Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_parameter import Parameter
+
+
+class Window(Struct, Copy):
+    """The map of points from a domain to a window, `offset + scale * x`, as `AstroPy`'s
+    `poly_map_domain`, or no map at all for a model without a domain."""
+
+    offset: f64  # the window's point for 0 in the domain
+    scale: f64  # the window's width over the domain's
+    on: bool  # whether to map the points; false for a model without a domain
+
+    def mapped(self, x: f64) -> f64:
+        """`x` mapped to the window, or `x` itself where there is no domain."""
+        if self.on:
+            return self.offset + self.scale * x
+        return x
+
+
+def window_of(domain: tuple[f64, f64] | None, window: tuple[f64, f64]) -> Window:
+    """The map from `domain` to `window`, as `AstroPy`'s `poly_map_domain` finds its `scl` and
+    `off`, or no map for no domain."""
+    if domain is None:
+        return Window(0.0, 1.0, False)
+    low, high = domain
+    start, stop = window
+    scale = (stop - start) / (high - low)
+    offset = (start * high - stop * low) / (high - low)
+    return Window(offset, scale, True)
+
+
+def low_high(x: Array[f64, 1]) -> tuple[f64, f64]:
+    """The smallest and the largest of `x`, the domain `LinearLSQFitter` gives a polynomial
+    without one; NaN where `x` holds a NaN, as NumPy's `min` and `max` give it."""
+    low = x[0]
+    high = x[0]
+    for k in range(x.shape[0]):
+        if x[k] != x[k]:
+            return (x[k], x[k])
+        if x[k] < low:
+            low = x[k]
+        if x[k] > high:
+            high = x[k]
+    return (low, high)
+
+
+def mapped_all(window: Window, x: Array[f64, 1]) -> Array[f64, 1]:
+    """Every point of `x` mapped through `window`."""
+    out: Array[f64, 1] = Array.zeros(x.shape[0])
+    for k in range(x.shape[0]):
+        out[k] = window.mapped(x[k])
+    return out
+
+
+def named_coefficients(names: list[str], values: list[f64] | None) -> list[Parameter]:
+    """The coefficients named `names`, holding `values` or 0. Stops the program where `values`
+    has another length."""
+    out: list[Parameter] = []
+    if values is None:
+        for i in range(len(names)):
+            out.append(Parameter(names[i], 0.0))
+        return out
+    assert len(values) == len(names), "the coefficients must number as the parameter names"
+    for i in range(len(names)):
+        out.append(Parameter(names[i], values[i]))
+    return out
+
+
+def raveled(grid: Array[f64, 2]) -> Array[f64, 1]:
+    """The values of `grid`, row after row."""
+    out: Array[f64, 1] = Array.zeros(grid.shape[0] * grid.shape[1])
+    for i in range(grid.shape[0]):
+        for j in range(grid.shape[1]):
+            out[i * grid.shape[1] + j] = grid[i, j]
+    return out
+
+
+def turned(rows: Array[f64, 2]) -> Array[f64, 2]:
+    """`rows` transposed: a polynomial's `fit_deriv`, one row per point, turned to one row per
+    coefficient, as a fitter takes it."""
+    out: Array[f64, 2] = Array.zeros((rows.shape[1], rows.shape[0]))
+    for i in range(rows.shape[0]):
+        for j in range(rows.shape[1]):
+            out[j, i] = rows[i, j]
+    return out

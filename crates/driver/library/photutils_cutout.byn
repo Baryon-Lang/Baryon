@@ -1,0 +1,105 @@
+"""Photutils-Baryon's `CutoutImage` (roadmap 4.7.14), from Photutils 3.1.1's `utils/cutouts.py`,
+on AstroPy's `overlap_slices` (in `astrobaryon_nddata_utils`). Internal to
+`photutils.utils`, which re-exports `CutoutImage`.
+
+A cutout is the rectangle of an image of a given shape about a position. Its first pixel is
+`ceil(position - shape / 2)` on each axis, as AstroPy rounds it, so an odd side is centred on
+the pixel nearest the position and an even side starts half a pixel before it.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, and AstroPy (c) 2011-2026, the
+Astropy Developers, both under the BSD 3-clause license; the full notices are in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan
+
+from astrobaryon_nddata_utils import overlap_slices
+from ndimage_measure import ObjectSlice
+from photutils_masks import BoundingBox
+
+
+class CutoutImage(Struct):
+    """A rectangular cutout of an image, as Photutils' `CutoutImage`: `data` is the cutout, and
+    the slices, bounding boxes and origin say where it lies on the image.
+
+    ```
+    from photutils.utils import CutoutImage
+
+    image: Array[f64, 2] = Array.zeros((10, 10))
+    cutout = CutoutImage(image, (2.0, 5.0), (3, 3))
+    print(cutout.shape, cutout.xyorigin)
+    ```
+    """
+
+    position: tuple[f64, f64]  # the cutout's centre on the image, `(y, x)`
+    input_shape: tuple[int, int]  # the shape asked for, `(rows, columns)`
+    mode: str  # "trim", "partial" or "strict"
+    fill_value: f64  # what `"partial"` mode puts where the cutout leaves the image
+    data: Array[f64, 2]  # the cutout itself, a copy of the image's pixels
+    slices_original: ObjectSlice  # the cutout's pixels on the image
+    slices_cutout: ObjectSlice  # the same pixels in the cutout
+
+    def __init__(
+        self, data: Array[f64, 2], position: tuple[f64, f64], shape: tuple[int, int],
+        mode: str = "trim", fill_value: f64 = nan,
+    ) -> Raises[None, ValueError]:
+        """The cutout of `data` of `shape` (`rows`, `columns`) centred at `position` (`y`,
+        `x`). In `"trim"` mode a cutout that leaves the image is cut to it; in `"partial"`
+        mode it keeps its shape, with `fill_value` outside the image; in `"strict"` mode it
+        must lie wholly inside. Raises `ValueError` with AstroPy's messages for no overlap, a
+        partial one in `"strict"` mode, another mode or a position that is not finite. Cost:
+        a copy of the cutout's pixels."""
+        image_shape = (data.shape[0], data.shape[1])
+        big, own = overlap_slices(image_shape, shape, position, mode)
+        rows = big.row_stop - big.row_start
+        columns = big.column_stop - big.column_start
+        cutout: Array[f64, 2] = Array.zeros((rows, columns))
+        start_row = 0
+        start_column = 0
+        if mode == "partial" and (rows != shape[0] or columns != shape[1]):
+            cutout = Array.zeros((shape[0], shape[1])) + fill_value
+            start_row = own.row_start
+            start_column = own.column_start
+        for i in range(rows):
+            for j in range(columns):
+                pixel = data[big.row_start + i, big.column_start + j]
+                cutout[start_row + i, start_column + j] = pixel
+        self.position = position
+        self.input_shape = shape
+        self.mode = mode.copy()
+        self.fill_value = fill_value
+        self.data = cutout
+        self.slices_original = big
+        self.slices_cutout = own
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        """The cutout's shape, `(rows, columns)`: `input_shape` except where `"trim"` mode cut
+        it."""
+        return (self.data.shape[0], self.data.shape[1])
+
+    @property
+    def bbox_original(self) -> BoundingBox:
+        """The cutout's pixels on the image as a bounding box."""
+        return _box(self.slices_original)
+
+    @property
+    def bbox_cutout(self) -> BoundingBox:
+        """The same pixels in the cutout as a bounding box."""
+        return _box(self.slices_cutout)
+
+    @property
+    def xyorigin(self) -> Array[int, 1]:
+        """The image pixel `(x, y)` of the cutout's first pixel, outside the image in
+        `"partial"` mode where the cutout starts beyond its edge."""
+        x = self.slices_original.column_start
+        y = self.slices_original.row_start
+        if self.mode == "partial":
+            x -= self.slices_cutout.column_start
+            y -= self.slices_cutout.row_start
+        return Array([x, y])
+
+
+def _box(slices: ObjectSlice) -> BoundingBox:
+    """`slices` as a bounding box."""
+    return BoundingBox((slices.column_start, slices.column_stop, slices.row_start, slices.row_stop))

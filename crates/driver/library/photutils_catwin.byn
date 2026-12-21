@@ -1,0 +1,259 @@
+"""Photutils-Baryon's `SourceCatalog` windowed centroids (roadmap 4.7.10), as Photutils 3.1.1's
+`batch_centroid_win` and `_centroid_win_results` compute them. Internal to
+`photutils.segmentation`.
+
+A windowed centroid is SExtractor's `XWIN_IMAGE`: the centroid of the data weighted by a
+circular Gaussian whose FWHM is the source's half-light diameter, found by stepping twice the
+weighted offset until the step is below 1e-4 pixel or 16 steps have passed. Where it wanders,
+or its window has no positive flux, the source falls back to its isophotal centroid.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import exp, isfinite, isnan, nan, sqrt
+
+from astrobaryon.stats import gaussian_fwhm_to_sigma
+from photutils_apsegment import CORRECTED, NONE, SOURCE, classify
+from photutils_catkron import max_aperture_size
+from photutils_catmeasure import Inputs
+
+PIXEL_VARIANCE: Final = 1.0 / 12.0  # the variance of a position uniform over one pixel
+WINDOW_STEPS: Final = 16  # the most steps a windowed centroid takes
+WINDOW_TOLERANCE: Final = 0.0001  # the step, pixels, below which the centroid has converged
+SMALLEST_HALF_LIGHT: Final = 0.5  # the least half-light radius a window is sized from, pixels
+
+
+class Centred(Struct):
+    """Each source's centroid of one kind and its error, with whether the source fell back to
+    another centroid."""
+
+    x: Array[f64, 1]  # each centroid's x
+    y: Array[f64, 1]  # each centroid's y
+    var_x: Array[f64, 1]  # the variance of each x, square pixels
+    var_y: Array[f64, 1]  # the variance of each y
+    cov_xy: Array[f64, 1]  # the covariance of each x and y
+    fallback: Array[bool, 1]  # whether the source fell back
+
+
+class _Window(Struct):
+    """What every window of a catalog reads: the pixels to leave out, the error image and how
+    other sources' pixels are treated."""
+
+    masked: Array[bool, 2]  # the pixels to leave out: user-masked or non-finite data
+    error: Array[f64, 2]  # each pixel's 1-sigma error; zeros without an error image
+    has_error: bool  # whether `error` was given
+    method: int  # the segmentation masking method, `NONE` to `CORRECT`
+
+
+class _Sums(Struct):
+    """The Gaussian-weighted sums over one window, offsets from its centre."""
+
+    missed: bool  # whether the window missed the image, so the sums are 0
+    flux: f64  # the sum of weight times value
+    x: f64  # the sum of weight times value times x offset
+    y: f64  # the sum of weight times value times y offset
+    xx: f64  # the sum of weight times value times x offset squared
+    yy: f64  # the same for y
+    xy: f64  # the same for x times y
+    error: f64  # the sum of weight squared times error squared
+    error_xx: f64  # the same times x offset squared
+    error_yy: f64  # the same times y offset squared
+    error_xy: f64  # the same times x offset times y offset
+
+
+def windowed(
+    inputs: Inputs, half_light: Array[f64, 1], xcen: Array[f64, 1], ycen: Array[f64, 1],
+    ellipse: tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]], centroid_cov: Array[f64, 3],
+    method: int,
+) -> Centred:
+    """Each source's windowed centroid on the image and its variances, from its half-light
+    radius `half_light`, its isophotal centroid (`xcen`, `ycen`), the `(cxx, cxy, cyy)` of
+    its ellipse and the covariance of its isophotal centroid, which a source that falls back
+    takes. Cost: up to 16 passes over a window 8 half-light radii wide per source."""
+    count = xcen.shape[0]
+    found = Centred(
+        x=Array.zeros(count) + nan, y=Array.zeros(count) + nan,
+        var_x=Array.zeros(count) + nan, var_y=Array.zeros(count) + nan,
+        cov_xy=Array.zeros(count) + nan, fallback=Array.zeros(count, bool),
+    )
+    window = _Window(
+        masked=inputs.plane != 0, error=_error_image(inputs.error, inputs.data),
+        has_error=inputs.error is not None, method=method,
+    )
+    limit = float(max_aperture_size(inputs.data))
+    for k in range(count):
+        found.fallback[k] = not isfinite(half_light[k])
+        if found.fallback[k]:
+            continue
+        radius = half_light[k]
+        if radius < SMALLEST_HALF_LIGHT:
+            radius = SMALLEST_HALF_LIGHT
+        sigma = 2.0 * radius * gaussian_fwhm_to_sigma
+        x = nan
+        y = nan
+        flux = 0.0
+        moments = (0.0, 0.0, 0.0)
+        if isfinite(xcen[k]) and isfinite(ycen[k]):
+            x, y, flux, moments, errors = _stepped(
+                inputs, window, sigma, inputs.labels[k], xcen[k], ycen[k], limit,
+            )
+            found.var_x[k], found.var_y[k], found.cov_xy[k] = errors
+        dx = xcen[k] - x
+        dy = ycen[k] - y
+        reach = ellipse[0][k] * (dx * dx) + ellipse[1][k] * dx * dy + ellipse[2][k] * (dy * dy)
+        reset = dx * dx > 1.0 and dy * dy > 1.0 and reach > 1.0
+        reset = reset or flux <= 0.0 or moments[0] < 0.0 or moments[1] < 0.0
+        reset = reset or moments[0] * moments[1] - moments[2] * moments[2] < 0.0
+        reset = reset or isnan(x) or isnan(y)
+        if reset:
+            x = xcen[k]
+            y = ycen[k]
+            found.var_x[k] = centroid_cov[k, 0, 0]
+            found.var_y[k] = centroid_cov[k, 1, 1]
+            found.cov_xy[k] = centroid_cov[k, 0, 1]
+        found.x[k] = x
+        found.y[k] = y
+        found.fallback[k] = reset
+    return found
+
+
+def _error_image(error: Array[f64, 2] | None, data: Array[f64, 2]) -> Array[f64, 2]:
+    """`error`, or zeros the shape of `data` without one."""
+    if error is None:
+        return Array.zeros((data.shape[0], data.shape[1]))
+    return error.copy()
+
+
+def _stepped(
+    inputs: Inputs, window: _Window, sigma: f64, label: int, x0: f64, y0: f64, limit: f64,
+) -> tuple[f64, f64, f64, tuple[f64, f64, f64], tuple[f64, f64, f64]]:
+    """The windowed centroid of source `label` stepped from (`x0`, `y0`) with a Gaussian of
+    `sigma`, as `(x, y, flux, (mxx, myy, mxy), (var_x, var_y, cov_xy))`: the weighted flux of
+    its last window, the second central moments there, 0 unless that flux is positive, and the
+    centroid's variances, NaN unless it is positive and there is an error image. The position
+    is NaN when a window misses the image."""
+    no_moments = (0.0, 0.0, 0.0)
+    no_errors = (nan, nan, nan)
+    radius = 4.0 * sigma
+    if not 2.0 * radius + 4.0 <= limit:
+        # Wider than any image Photutils measures, and than an integer box can hold.
+        return (nan, nan, 0.0, no_moments, no_errors)
+    halfsize = int(radius + 1.5)
+    side = 2 * halfsize + 1
+    if float(side * side) > limit:
+        return (nan, nan, 0.0, no_moments, no_errors)
+    x = x0
+    y = y0
+    step = 1.0
+    last = _Sums(
+        missed=True, flux=0.0, x=0.0, y=0.0, xx=0.0, yy=0.0, xy=0.0, error=0.0, error_xx=0.0,
+        error_yy=0.0, error_xy=0.0,
+    )
+    dx = 0.0
+    dy = 0.0
+    steps = 0
+    while steps < WINDOW_STEPS and step > WINDOW_TOLERANCE:
+        sums = _summed(inputs, window, sigma, label, x, y, radius, halfsize)
+        if sums.missed:
+            x = nan
+            y = nan
+            break
+        dx = sums.x / sums.flux
+        dy = sums.y / sums.flux
+        step = sqrt(dx * dx + dy * dy)
+        last = sums
+        x += dx * 2.0
+        y += dy * 2.0
+        steps += 1
+    flux = last.flux
+    if last.missed or not (isfinite(flux) and flux > 0.0):
+        return (x, y, flux, no_moments, no_errors)
+    moments = (last.xx / flux - dx * dx, last.yy / flux - dy * dy, last.xy / flux - dx * dy)
+    if not window.has_error:
+        return (x, y, flux, moments, no_errors)
+    norm = 4.0 / (flux * flux)
+    spread = last.error * PIXEL_VARIANCE * norm
+    errors = (last.error_xx * norm + spread, last.error_yy * norm + spread, last.error_xy * norm)
+    return (x, y, flux, moments, errors)
+
+
+def _summed(
+    inputs: Inputs, window: _Window, sigma: f64, label: int, x: f64, y: f64, radius: f64,
+    halfsize: int,
+) -> _Sums:
+    """The Gaussian-weighted sums over the window of half-width `halfsize` about (`x`, `y`),
+    in Photutils' order: pixels in rows within `radius` of the centre, not masked, and
+    contributing under the segmentation masking method. `missed` when the window misses the
+    image or its centre is too far off for an integer pixel."""
+    sums = _Sums(
+        missed=True, flux=0.0, x=0.0, y=0.0, xx=0.0, yy=0.0, xy=0.0, error=0.0, error_xx=0.0,
+        error_yy=0.0, error_xy=0.0,
+    )
+    if not (abs(x) < 1.0e15 and abs(y) < 1.0e15):
+        # NaN, or so far off that Photutils' integer cast would overflow.
+        return sums
+    ccx = int(x + 0.5)
+    ccy = int(y + 0.5)
+    x0 = max(ccx - halfsize, 0)
+    x1 = min(ccx - halfsize + 2 * halfsize + 1, inputs.data.shape[1])
+    y0 = max(ccy - halfsize, 0)
+    y1 = min(ccy - halfsize + 2 * halfsize + 1, inputs.data.shape[0])
+    if y0 >= y1 or x0 >= x1:
+        return sums
+    sums.missed = False
+    radius_sq = radius * radius
+    scale = -1.0 / (2.0 * sigma * sigma)
+    for iy in range(y0, y1):
+        for ix in range(x0, x1):
+            dx = float(ix) - x
+            dy = float(iy) - y
+            rr = dx * dx + dy * dy
+            if rr > radius_sq or window.masked[iy, ix]:
+                continue
+            sx = ix
+            sy = iy
+            if window.method != NONE:
+                outcome, sx, sy = classify(
+                    inputs.segm, window.masked, window.method, label, ix, iy, (x0, x1, y0, y1),
+                    ccx, ccy,
+                )
+                if outcome != SOURCE and outcome != CORRECTED:
+                    continue
+            w = exp(rr * scale)
+            wv = inputs.data[sy, sx] * w
+            sums.flux += wv
+            sums.x += wv * dx
+            sums.y += wv * dy
+            sums.xx += wv * dx * dx
+            sums.yy += wv * dy * dy
+            sums.xy += wv * dx * dy
+            if window.has_error:
+                e = window.error[sy, sx]
+                wsq = w * w
+                sums.error += wsq * e * e
+                sums.error_xx += wsq * e * e * dx * dx
+                sums.error_yy += wsq * e * e * dy * dy
+                sums.error_xy += wsq * e * e * dx * dy
+    return sums
+
+
+def positions(centred: Centred, boxes: Array[int, 2], shift: int) -> Array[f64, 2]:
+    """Each centroid `(x, y)` of `centred`, moved by `shift` times its bounding box's first
+    pixel: 1 from the box to the image, -1 from the image to the box."""
+    found: Array[f64, 2] = Array.zeros((boxes.shape[0], 2))
+    for k in range(boxes.shape[0]):
+        found[k, 0] = centred.x[k] + float(shift * boxes[k, 2])
+        found[k, 1] = centred.y[k] + float(shift * boxes[k, 0])
+    return found
+
+
+def errors(centred: Centred) -> Array[f64, 2]:
+    """Each centroid's 1-sigma error `(x, y)`, NaN where its variance is NaN or negative."""
+    found: Array[f64, 2] = Array.zeros((centred.x.shape[0], 2)) + nan
+    for k in range(centred.x.shape[0]):
+        if centred.var_x[k] >= 0.0:
+            found[k, 0] = sqrt(centred.var_x[k])
+        if centred.var_y[k] >= 0.0:
+            found[k, 1] = sqrt(centred.var_y[k])
+    return found
