@@ -30,12 +30,13 @@ from coordinates_dated_paths import Attributes, Held, attributes_made, held_degr
 from coordinates_dated_paths import held_radians, merged
 from coordinates_frames import (
     ALTAZ_FRAME, BarycentricMeanEcliptic, BarycentricTrueEcliptic, ECLIPTIC_FRAME, FK4_FRAME,
-    FK4_NO_E_FRAME, FK5, FK5_FRAME, GALACTIC_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, Galactic,
-    HCRS_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS, ICRS_FRAME, ITRS_FRAME, PRECESSED_FRAME,
-    SUPERGALACTIC_FRAME, Supergalactic, TRUE_ECLIPTIC_FRAME, default_equinox, frame_code,
-    frame_name,
+    FK4_NO_E_FRAME, FK5, FK5_FRAME, GALACTIC_FRAME, GALACTOCENTRIC_FRAME, GEO_MEAN_FRAME,
+    GEO_TRUE_FRAME, Galactic, HCRS_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS, ICRS_FRAME,
+    ITRS_FRAME, PRECESSED_FRAME, SUPERGALACTIC_FRAME, Supergalactic, TRUE_ECLIPTIC_FRAME,
+    default_equinox, frame_code, frame_name,
 )
 from coordinates_frames_fk4 import FK4, FK4NoETerms
+from coordinates_frames_galactocentric import Galactocentric
 from coordinates_frames_solar import GeocentricMeanEcliptic, GeocentricTrueEcliptic, HCRS
 from coordinates_frames_solar import HeliocentricMeanEcliptic, HeliocentricTrueEcliptic
 from coordinates_frames_solar import PrecessedGeocentric
@@ -45,9 +46,12 @@ from coordinates_sky_parts import ecliptic_frames, equatorial_frames, new_place,
 from coordinates_sky_parts import frame_target, many_place_frame, place_frame, sides, unit_name
 from coordinates_sky_parts import vincenty
 from coordinates_sky_many import held_copy, many_angles, many_latitudes, many_longitudes
-from coordinates_sky_many import many_made, many_parsecs, many_rates, rows_copy, times_copy
+from coordinates_sky_many import many_lengths, many_made, many_parsecs, many_rates, rows_copy
+from coordinates_sky_many import times_copy
+from coordinates_galactocentric import centre_made
 from coordinates_sky_steps import many_dated_to, many_rows_to, many_to, sky_dated_to
 from coordinates_sky_steps import many_more_to, sky_more_to, sky_space_moved, sky_to
+from coordinates_sky_steps import many_centre_to, sky_centre_to
 from math import isnan, nan, sin
 
 
@@ -291,23 +295,27 @@ class SkyCoord[V](Struct, Copy):
         return 1.0 / sin(angle_to(self._lat_degrees(), "deg", "rad"))
 
     def _component(self: SkyCoord[f64], index: int) -> Held[f64]:
-        """The held position, after checking that the coordinate is in ITRS."""
-        assert self.frame_code == ITRS_FRAME, no_attribute("xyz"[index])
+        """The held position, after checking that the coordinate is in ITRS or Galactocentric."""
+        cartesian = self.frame_code == ITRS_FRAME or self.frame_code == GALACTOCENTRIC_FRAME
+        assert cartesian, no_attribute("xyz"[index])
         return self.position
 
     @property
     def x(self: SkyCoord[f64]) -> Quantity[u.pc]:
-        """The ITRS x, toward longitude 0 on the equator, in parsecs; stops for a direction."""
+        """The x component in parsecs, in ITRS toward longitude 0 on the equator and in
+        Galactocentric from the Galactic centre away from the Sun; stops for a direction."""
         return held_length(self._component(0), 0)
 
     @property
     def y(self: SkyCoord[f64]) -> Quantity[u.pc]:
-        """The y component in ITRS, toward longitude 90° east on the equator."""
+        """The y component, in ITRS toward longitude 90° east on the equator and in
+        Galactocentric toward Galactic longitude 90°."""
         return held_length(self._component(1), 1)
 
     @property
     def z(self: SkyCoord[f64]) -> Quantity[u.pc]:
-        """The z component in ITRS, toward the north pole."""
+        """The z component, in ITRS toward the north pole and in Galactocentric toward the north
+        Galactic pole."""
         return held_length(self._component(2), 2)
 
     @property
@@ -400,7 +408,10 @@ class SkyCoord[V](Struct, Copy):
     ) -> SkyCoord[f64]:
         """The coordinate in the frame numbered `code` made with `equinox`, given or its default,
         and `obstime`, at the equinox and time of observation `frame_target` finds, or for a
-        frame of `coordinates_dated_more` `sky_more_to` finds."""
+        frame of `coordinates_dated_more` `sky_more_to` finds. Galactocentric takes its
+        defaults, as AstroPy's frame made by name does."""
+        if code == GALACTOCENTRIC_FRAME:
+            return sky_centre_to(self, centre_made(nan, nan, nan, nan, nan))
         if is_dated_more(code):
             return sky_more_to(self, code, frame_given, equinox, obstime)
         to = frame_target(self.attributes.given, (self.equinox1, self.equinox2), code,
@@ -496,6 +507,11 @@ class SkyCoord[V](Struct, Copy):
         return self._into(PRECESSED_FRAME, frame.has_equinox, (frame.equinox1, frame.equinox2),
                           frame.obstime)
 
+    def transform_to(self: SkyCoord[f64], frame: Galactocentric) -> SkyCoord[f64]:
+        """The position in the Galactocentric `frame`, x, y and z from the Galactic centre;
+        only a position with a distance can move there."""
+        return sky_centre_to(self, frame.centre)
+
     def transform_to(self: SkyCoord[f64], frame: GCRS) -> SkyCoord[f64]:
         """The coordinate in the GCRS at `frame`'s time, seen from its `get_body` observer."""
         return self._dated_to(seen_from(frame.frame, self.attributes.observer))
@@ -587,6 +603,14 @@ class SkyCoord[V](Struct, Copy):
     def precessedgeocentric(self: SkyCoord[f64]) -> SkyCoord[f64]:
         """The coordinate in the precessed GCRS of its equinox and `obstime`."""
         return self._as(PRECESSED_FRAME)
+
+    @property
+    def galactocentric(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The position in Galactocentric at AstroPy's defaults; a coordinate in a
+        Galactocentric frame already is itself, as AstroPy's frame properties give it."""
+        if self.frame_code == GALACTOCENTRIC_FRAME:
+            return self
+        return self._as(GALACTOCENTRIC_FRAME)
 
     # Comparing two positions.
 
@@ -761,6 +785,28 @@ class SkyCoord[V](Struct, Copy):
         """The distances, NaN parsecs where a position has none."""
         return many_parsecs(self.position) * u.pc
 
+    def _components(self: SkyCoord[Array[f64, 1]], index: int) -> Array[f64, 1]:
+        """Component `index` of each position, after checking that they are in ITRS or
+        Galactocentric."""
+        cartesian = self.frame_code == ITRS_FRAME or self.frame_code == GALACTOCENTRIC_FRAME
+        assert cartesian, "no x, y or z here: only ITRS and Galactocentric have them"
+        return many_lengths(self.position, index)
+
+    @property
+    def x(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.pc]:
+        """The x components, as for one position."""
+        return self._components(0) * u.pc
+
+    @property
+    def y(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.pc]:
+        """The y components, as for one position."""
+        return self._components(1) * u.pc
+
+    @property
+    def z(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.pc]:
+        """The z components, as for one position."""
+        return self._components(2) * u.pc
+
     def _to(
         self: SkyCoord[Array[f64, 1]], code: int, equinox1: f64, equinox2: f64,
         obstime: Time[f64] | None = None,
@@ -779,6 +825,8 @@ class SkyCoord[V](Struct, Copy):
     ) -> SkyCoord[Array[f64, 1]]:
         """The positions in the frame numbered `code` made with `equinox`, given or its default,
         and `obstime`, at the equinox and time of observation `frame_target` finds."""
+        if code == GALACTOCENTRIC_FRAME:
+            return many_centre_to(self, centre_made(nan, nan, nan, nan, nan))
         if is_dated_more(code):
             return many_more_to(self, code, frame_given, equinox, obstime)
         to = frame_target(self.attributes.given, (self.equinox1, self.equinox2), code,
@@ -890,6 +938,12 @@ class SkyCoord[V](Struct, Copy):
         as for HCRS."""
         return self._into(PRECESSED_FRAME, frame.has_equinox, (frame.equinox1, frame.equinox2),
                           frame.obstime)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: Galactocentric,
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the Galactocentric `frame`, as for one."""
+        return many_centre_to(self, frame.centre)
 
     def transform_to(self: SkyCoord[Array[f64, 1]], frame: GCRS) -> SkyCoord[Array[f64, 1]]:
         """The positions in the GCRS at `frame`'s time."""
@@ -1005,3 +1059,10 @@ class SkyCoord[V](Struct, Copy):
     def precessedgeocentric(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
         """The positions in the precessed GCRS of their equinox and `obstime`."""
         return self._as(PRECESSED_FRAME)
+
+    @property
+    def galactocentric(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in Galactocentric, as for one."""
+        if self.frame_code == GALACTOCENTRIC_FRAME:
+            return SkyCoord(self)
+        return self._as(GALACTOCENTRIC_FRAME)

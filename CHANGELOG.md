@@ -33,6 +33,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `PrecessedGeocentric`, each with a time of observation and all but HCRS an equinox, by class
   or by name, as a property, and for many positions, AstroPy 8.0.3's values to the last bit
   ([More sky frames](docs/reference/sky-frames.md#frames-centred-on-the-sun-or-the-earth)).
+- `SkyCoord` has AstroPy's `Galactocentric` frame, x, y and z from the centre of the Milky Way
+  with AstroPy 8's default centre, distance and height of the Sun or ones given, by class or by
+  name, as a property, and for many positions, which also gain `x`, `y` and `z` in ITRS,
+  AstroPy 8.0.3's values to the last bit
+  ([More sky frames](docs/reference/sky-frames.md#the-galactocentric-frame)).
 - `astrobaryon.modeling.models` holds AstroPy's functional models: `Lorentz1D`, `Moffat1D`,
   `Voigt1D`, `Const1D`, `Linear1D`, `PowerLaw1D`, `BrokenPowerLaw1D`,
   `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box1D`, `Trapezoid1D`, `Box2D`, `Planar2D`,

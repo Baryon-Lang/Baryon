@@ -1,9 +1,10 @@
 # More sky frames
 
-Roadmap 4.2.4.9 adds ten of AstroPy's frames to [`SkyCoord`](sky-coordinates.md), each with
-`transform_to` by object or by name, a property of the same name, and the same steps for many
-positions: four fixed frames here, and six frames centred on the Sun or the Earth
-[below](#frames-centred-on-the-sun-or-the-earth).
+Roadmap 4.2.4.9 adds eleven of AstroPy's frames to [`SkyCoord`](sky-coordinates.md), each
+with `transform_to` by object or by name, a property of the same name, and the same steps for
+many positions: four fixed frames here, six frames centred on the Sun or the Earth
+[below](#frames-centred-on-the-sun-or-the-earth), and
+[Galactocentric](#the-galactocentric-frame).
 
 - **`FK4(equinox="B1950", obstime=None)`**, the fourth Fundamental Katalog, whose positions
   carry the E-terms of aberration, the part of the annual aberration the Earth's elliptical
@@ -119,6 +120,61 @@ through the GCRS at that time. A position with a distance travels as its cartesi
 which a transform keeps as AstroPy's frames do, so a chain of transforms rounds where
 AstroPy's rounds.
 
+## The Galactocentric frame
+
+**`Galactocentric(galcen_coord, galcen_distance, z_sun, roll)`** gives x, y and z from the
+centre of the Milky Way: x from the Sun's side toward the centre and beyond, y toward Galactic
+longitude 90° and z toward the north Galactic pole. Its attributes say where the centre is and
+where the Sun sits:
+
+- `galcen_coord`, the centre's place on the sky, any `SkyCoord`, taken in ICRS; by default
+  right ascension 266.4051° and declination −28.936175° (Reid and Brunthaler 2004).
+- `galcen_distance`, the Sun's distance from the centre, in kpc; by default 8.122 kpc (GRAVITY
+  2018).
+- `z_sun`, the Sun's height above the Galactic plane, in pc; by default 20.8 pc (Bennett and
+  Bovy 2019).
+- `roll`, an extra turn about the x axis, in degrees; by default 0°.
+
+The defaults are AstroPy 8's, its `"v4.0"` parameter set. AstroPy's Galactocentric frame holds
+its defaults as if they were given, so a transform into one, by class, by name or by the
+`galactocentric` property, always takes the frame's attributes and never ones a coordinate
+carries from another Galactocentric frame; the property of a coordinate already in a
+Galactocentric frame is the coordinate itself. A position there is read as `x`, `y` and `z`,
+in parsecs, for one position and for many.
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import Galactocentric, SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    sirius = SkyCoord(ra=101.287155 * u.deg, dec=-16.716116 * u.deg, distance=2.64 * u.pc)
+    centred = sirius.galactocentric
+    print(f"{centred.x.value:.10f} {centred.y.value:.10f} {centred.z.value:.10f} pc")
+    frame = Galactocentric(galcen_distance=8.0 * u.kpc, z_sun=25.0 * u.pc)
+    there = sirius.transform_to(frame)
+    print(f"{there.x.value:.10f} {there.y.value:.10f} {there.z.value:.10f}")
+    back = centred.icrs
+    print(f"{back.ra.degree:.10f} {back.dec.degree:.10f} {back.distance.value:.10f} pc")
+```
+
+It prints AstroPy 8.0.3's values, here to ten decimal places; the tests below check every
+bit:
+
+```text
+-8123.7455697448 -1.9147097452 20.3965388349 pc
+-8001.7333683202 -1.9147097452 24.5975385223
+101.2871550000 -16.7161160000 2.6400000000 pc
+```
+
+The steps are AstroPy's `get_matrix_vectors`: the ICRS axes turned to point x at the centre,
+rolled to put z on the Galactic pole, and tilted by the Sun's height, then the Sun's offset
+from the centre taken away; the way out turns back and adds the offset turned back; and between
+two Galactocentric frames the two steps through ICRS become one matrix and one offset. The
+frame moves the origin, so only a position with a distance can reach or leave it: a direction
+stops the program with `a direction cannot move to or from the Galactic centre: give it a
+distance`, where AstroPy raises `ConvertError`.
+
 ## Validation
 
 `tests/build/sky_frames.rs` runs a program that `tests/fixtures/sky_frames/generate.py` writes
@@ -140,6 +196,15 @@ of observation between frames; the Sun from `get_sun`, held in au (in the frames
 the Sun only its distance is checked to be under 1e-15 pc, since its direction there is rounding
 noise); and arrays. That is 541 lines, and a test that a direction stops at a move of origin.
 
+`tests/build/sky_centre.rs` does the same for Galactocentric with
+`tests/fixtures/sky_centre/generate.py`: three positions made in six frames (ICRS, FK5,
+Galactic, FK4 with an `obstime`, HCRS and the geocentric true ecliptic), each sent to four
+Galactocentric frames, AstroPy's defaults and three with attributes given, among them a
+distance given in pc, and brought back out to twelve frames, among them GCRS, CIRS and `AltAz`;
+transforms by name and by property, between Galactocentric frames and through chains; the
+frame's attributes; and arrays. That is 384 lines, with tests that a direction stops at the
+Galactic centre and that a position cannot be made in Galactocentric.
+
 ## Not built yet
 
 - Velocities carried through FK4's E-terms or into the frames centred on the Sun or the Earth,
@@ -150,5 +215,9 @@ noise); and arrays. That is 541 lines, and a test that a direction stops at a mo
 - From ITRS into FK4 given another `obstime`, AstroPy steps through the CIRS at that time, which
   needs the Earth orientation table; here the step goes through the CIRS at the ITRS time, so
   the result can differ from AstroPy's in its last bits, about 10⁻¹³ degrees.
-- AstroPy's other frames: Galactocentric comes next in roadmap 4.2.4.9; Galactic LSR, TEME and
-  the rest after.
+- Velocities into Galactocentric, and with them its `galcen_v_sun`, the Sun's velocity, which
+  moves only velocities.
+- A coordinate made in Galactocentric: the constructors take angles, so one made there by name
+  stops the program; transform a position into the frame instead.
+- AstroPy's `galactocentric_frame_defaults`, which switches to the `"pre-v4.0"` parameter set.
+- AstroPy's other frames: Galactic LSR, TEME and the rest.

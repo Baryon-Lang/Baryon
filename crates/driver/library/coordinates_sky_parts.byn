@@ -20,6 +20,7 @@ from coordinates_dated_paths import AU_TO_PC, EQUINOX, OBSTIME, Held, held_at_ve
 from coordinates_dated_paths import held_vector, position_vector
 from coordinates_frame_paths import FrameStep, carried, stepped, stepped_with_distance
 from coordinates_frames import ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, SUPERGALACTIC_FRAME
+from coordinates_frames import GALACTOCENTRIC_FRAME
 from coordinates_frames import CIRS_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GCRS_FRAME
 from coordinates_frames import GEO_MEAN_FRAME, GEO_TRUE_FRAME, HCRS_FRAME, HELIO_MEAN_FRAME
 from coordinates_frames import HELIO_TRUE_FRAME, PRECESSED_FRAME, TRUE_ECLIPTIC_FRAME
@@ -292,15 +293,24 @@ def ecliptic_frames() -> list[int]:
     ]
 
 
+def _not_centred(code: int) -> None:
+    """Stops the program for a new coordinate in Galactocentric, whose x, y and z the
+    constructors cannot take yet; a position transformed there can."""
+    made_in_centre = code == GALACTOCENTRIC_FRAME
+    assert not made_in_centre, "a position cannot be made in Galactocentric yet: transform one"
+
+
 def place_frame(where: NewPlace, obstime: Time[f64] | None) -> DatedFrame | None:
     """The dated frame a new coordinate at `where` is in, observed at `obstime` or the default,
     when its frame is one of `coordinates_dated_more`'s; none for any other frame."""
+    _not_centred(where.frame_code)
     return made_frame(where.frame_code, (where.equinox1, where.equinox2), obstime)
 
 
 def many_place_frame(where: NewPlace, times: Time[Array[f64, 1]] | None) -> DatedFrame | None:
     """`place_frame` for new positions observed at `times`, which must be one time when the
     frame is one of `coordinates_dated_more`'s."""
+    _not_centred(where.frame_code)
     if not is_dated_more(where.frame_code):
         return None
     return place_frame(where, one_time(times))
