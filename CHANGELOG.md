@@ -356,6 +356,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below
+  0 and for more bins than memory can hold, with Python's message where AstroPy fails, where
+  it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
@@ -436,6 +439,15 @@ Changes merged since 0.4.1. They become the notes of the next release.
   of two bytes; each now raises `OSError` or `ValueError` (roadmap 1.9.997, 1.9.998, 1.9.919,
   1.9.869, 1.9.999, 1.9.906, 1.9.868, 1.9.1074, 1.9.1075, 1.9.907, 1.9.920, 1.9.936,
   1.9.986, 1.9.863).
+- Fixed: arrays of `SkyCoord` positions carry their time of observation and their observer's
+  place from frame to frame as one position does, by AstroPy's steps; they lost them in a chain
+  of transforms and came out up to 19 arcseconds off, or stopped the program. An array refuses
+  another frame's keywords, a negative distance and an `obstime` of another length, and every
+  frame an equinox that is no date (roadmap 1.9.1272 to 1.9.1279; #1806 to #1813; found by
+  Neon).
+- Fixed: `Angle` reads text by AstroPy's grammar: `"10_20"` and `"10d20h30s"` are refused with
+  its messages, `"5m"` in degrees is 5′, and `"10d5mS"` is negative (roadmap 1.9.1271; #1805;
+  found by Neon).
 - Fixed: a value returned from inside a `with` block, or a nested list stored into a mask or
   position selection, leaked what it held when building it raised part way (roadmap 1.9.1001,
   1.9.1073).
@@ -488,15 +500,6 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a method of a generic struct that builds the same struct at other type arguments,
   `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
   `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).
-- Fixed: arrays of `SkyCoord` positions carry their time of observation and their observer's
-  place from frame to frame as one position does, by AstroPy's steps; they lost them in a chain
-  of transforms and came out up to 19 arcseconds off, or stopped the program. An array refuses
-  another frame's keywords, a negative distance and an `obstime` of another length, and every
-  frame an equinox that is no date (roadmap 1.9.1272 to 1.9.1279; #1806 to #1813; found by
-  Neon).
-- Fixed: `Angle` reads text by AstroPy's grammar: `"10_20"` and `"10d20h30s"` are refused with
-  its messages, `"5m"` in degrees is 5′, and `"10d5mS"` is negative (roadmap 1.9.1271; #1805;
-  found by Neon).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
