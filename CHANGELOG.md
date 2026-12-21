@@ -356,6 +356,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below
+  0 and for more bins than memory can hold, with Python's message where AstroPy fails, where
+  it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
@@ -475,6 +478,14 @@ Changes merged since 0.4.1. They become the notes of the next release.
   Julian date, and a catalog cell with minutes or seconds outside [0, 60] raise `ValueError`,
   as AstroPy does; they were read as NaN, infinity or carried minutes (roadmap 1.9.1122,
   1.9.1124, 1.9.1125).
+- Fixed: `Cutout2D` raises `ValueError` for a size that is NaN, infinite or too large and gives a
+  negative side no pixels; an all-sky `WCS` keeps the right ascension of a reference pixel at 0,
+  where it gave 360, and a header's huge or infinite `CRVAL` or `LONPOLE` no longer hangs or
+  stops the program; `LocalBackground` with a biweight location about its own centre `M` is NaN
+  for a ring with no pixels, and `biweight_location` with `M` for data with a NaN, as AstroPy
+  8.0.3; `histogram` raises when a rule's edges fall; and the `inverse` of a `LinearStretch` of
+  slope 0 stops the program, where it gave NaN (roadmap 1.9.2000 to 1.9.2002, 1.9.2004 and
+  1.9.2006; #1870; found by Claude).
 - Fixed: a convolution kernel sampled at one oversampled point was NaN; it is `[1.]`, as in
   AstroPy (roadmap 1.9.1118).
 - Changed: a convolution kernel of width, standard deviation or radius 0 raises `ValueError`
@@ -488,14 +499,6 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a method of a generic struct that builds the same struct at other type arguments,
   `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
   `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).
-- Fixed: `Cutout2D` raises `ValueError` for a size that is NaN, infinite or too large and gives a
-  negative side no pixels; an all-sky `WCS` keeps the right ascension of a reference pixel at 0,
-  where it gave 360, and a header's huge or infinite `CRVAL` or `LONPOLE` no longer hangs or
-  stops the program; `LocalBackground` with a biweight location about its own centre `M` is NaN
-  for a ring with no pixels, and `biweight_location` with `M` for data with a NaN, as AstroPy
-  8.0.3; `histogram` raises when a rule's edges fall; and the `inverse` of a `LinearStretch` of
-  slope 0 stops the program, where it gave NaN (roadmap 1.9.2000 to 1.9.2002, 1.9.2004 and
-  1.9.2006; #1870; found by Claude).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
