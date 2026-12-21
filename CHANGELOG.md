@@ -26,6 +26,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - `special.wofz`, the Faddeeva function of a complex argument, within 16 ULP of |w(z)| of
   mpmath's values where SciPy's is within 62
   ([Gamma and error functions](docs/reference/special-gamma-functions.md), roadmap 4.2.7.3).
+- Added: `astrobaryon.timeseries`'s `fold`, `aggregate_downsample` and `light_curve_times`,
+  AstroPy's time series operations as functions on a `Time` of many times and plain arrays,
+  each value AstroPy 8.0.3's to the last bit; the `TimeSeries` container waits for a later
+  choice (card 221)
+  ([Time series](docs/reference/astrobaryon-timeseries.md), roadmap 4.2.15.2).
 - `astrobaryon.modeling.fitting` holds AstroPy's `LevMarLSQFitter` and `TRFLSQFitter`, which fit
   `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D` or a program's own model, through the new traits
   `Fittable1DModel` and `Fittable2DModel`, to data on lines of points or grids, with `fixed` and
@@ -353,6 +358,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `Array[f64, 1].zeros(n)` and `Array[f64].zeros((n,))`, the element type written on
   the class, build the array `Array.zeros(n, dtype=f64)` builds; they passed the checker and
   then failed to build (roadmap 1.9.486; #1668; found by Claude).
+- Fixed: a method of a generic struct that builds the same struct at other type arguments,
+  `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
+  `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
