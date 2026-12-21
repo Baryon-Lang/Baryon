@@ -48,17 +48,6 @@ fn bad_blocks_raise_astropy_s_errors() -> io::Result<()> {
     )
 }
 
-/// The reference page's example runs and prints the output the page shows.
-#[test]
-fn the_blocks_page_s_example_runs() -> io::Result<()> {
-    let page = include_str!("../../../../docs/reference/astrobaryon-blocks.md");
-    let block = page.split("```python\n").nth(1).unwrap_or_default();
-    let program = &block[..block.find("```").unwrap_or_default()];
-    let shown = page.split("```text\n").nth(1).unwrap_or_default();
-    let shown = &shown[..shown.find("```").unwrap_or_default()];
-    prints("astrobaryon-blocks-page", program, shown)
-}
-
 /// Data whose range overflows, binned by a rule.
 const OVERFLOWING: &str = "\
 from astrobaryon.stats import histogram
@@ -77,4 +66,15 @@ def main() -> None:
 fn a_rule_with_falling_edges_raises() -> io::Result<()> {
     let printed = "`bins` must increase monotonically, when an array\n";
     prints("astrobaryon-blocks-overflow", OVERFLOWING, printed)
+}
+
+/// The reference page's example runs and prints the output the page shows.
+#[test]
+fn the_blocks_page_s_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-blocks.md");
+    let block = page.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = page.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("astrobaryon-blocks-page", program, shown)
 }
