@@ -80,36 +80,62 @@ def idw_values(
     power=power, regularization=regularization)` gives it: NaN where no neighbour has weight,
     and a known value as it is where a position lies within `CONFUSION_DISTANCE` of it."""
     tree = cKDTree(coordinates, leafsize=10)
-    found = tree.query(positions, k=n_neighbors)
+    return shepard(
+        tree, values, None, positions, n_neighbors, 0.0, (power, regularization),
+        CONFUSION_DISTANCE,
+    )
+
+
+def shepard(
+    tree: KDTree, values: Array[f64, 1], weights: Array[f64, 1] | None,
+    positions: Array[f64, 2], n_neighbors: int, eps: f64, power: tuple[f64, f64],
+    conf_dist: f64,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The inverse-distance mean at each row of `positions` of the `n_neighbors` nearest
+    `values` in `tree`, each weighted by `1 / (distance ** power[0] + power[1])` times its
+    `weights` entry, as `ShepardIDWInterpolator.__call__` computes it: NaN where no neighbour
+    has weight, and the nearest known value as it is where it lies within `conf_dist`, unless
+    `conf_dist` is not above 0. With `eps` above 0 the neighbours may be up to `1 + eps` times
+    further than the true ones, and are not reordered by index."""
+    found = tree.query(positions, k=n_neighbors, eps=eps)
     count = positions.shape[0]
     distances: Array[f64, 2] = found[0].copy()
     indices: Array[int, 2] = found[1].copy()
-    for row in range(count):
-        _break_ties(tree, positions, row, distances, indices)
+    if eps == 0.0:
+        for row in range(count):
+            _break_ties(tree, positions, row, distances, indices)
     result: Array[f64, 1] = Array.zeros(count)
     for row in range(count):
         if n_neighbors == 1:
             result[row] = values[indices[row, 0]]
             continue
-        weights: list[f64] = []
+        shares: list[f64] = []
         products: list[f64] = []
         for k in range(n_neighbors):
             distance = distances[row, k]
-            weight = 0.0
+            share = 0.0
             known = values[0]
             if isfinite(distance):
-                weight = 1.0 / (_powered(distance, power) + regularization)
+                share = 1.0 / (_powered(distance, power[0]) + power[1])
+                share = share * _weight(weights, indices[row, k])
                 known = values[indices[row, k]]
-            weights.append(weight)
-            products.append(weight * known)
-        total = numpy_sum(weights)
+            shares.append(share)
+            products.append(share * known)
+        total = numpy_sum(shares)
         result[row] = nan
         if total > 0.0:
             result[row] = numpy_sum(products) / total
         closest = distances[row, 0]
-        if isfinite(closest) and closest <= CONFUSION_DISTANCE:
+        if conf_dist > 0.0 and isfinite(closest) and closest <= conf_dist:
             result[row] = values[indices[row, 0]]
     return result
+
+
+def _weight(weights: Array[f64, 1] | None, index: int) -> f64:
+    """Known value `index`'s weight, 1 without weights."""
+    if weights is None:
+        return 1.0
+    return weights[index]
 
 
 def filled_mesh(mesh: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:

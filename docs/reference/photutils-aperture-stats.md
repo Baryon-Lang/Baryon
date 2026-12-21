@@ -39,9 +39,11 @@ flags of each of the four sources of Photutils' example image, as Photutils does
 ## Making one
 
 `ApertureStats(data, aperture, error=None, mask=None, sigma_clip=None, sum_method="exact",
-subpixels=5, ddof=0, local_bkg=None)` measures `data`, an `Array[f64, 2]`, inside each position
-of `aperture`, any of the seven aperture shapes. It measures when it is made; each statistic is
-then a property holding one value per position, in the order of the positions.
+subpixels=5, ddof=0, local_bkg=None, wcs=None)` measures `data`, an `Array[f64, 2]`, inside
+each position of `aperture`, any of the seven aperture shapes or a
+[sky aperture](photutils-sky-apertures.md) with `wcs=`. It measures when it is made;
+each statistic is then a property holding one value per position, in the order of the
+positions.
 
 - `error` is each pixel's 1-sigma error, for `sum_err`.
 - `mask` marks pixels to leave out. NaN and infinite data pixels are always left out.
@@ -52,6 +54,8 @@ then a property holding one value per position, in the order of the positions.
 - `ddof` is the delta degrees of freedom of `var` and `std`.
 - `local_bkg` is a background per pixel subtracted from the data before measuring: one value for
   every aperture, `Array([0.25])`, or one per aperture.
+- `wcs` is an [`astrobaryon.wcs.WCS`](astrobaryon-wcs.md), the image's world coordinate system.
+  It carries a sky aperture into the image and gives the sky properties.
 
 Every statistic other than the three sums uses the pixels whose centres lie inside the aperture,
 each counted whole, as Photutils does: a median or a minimum has no meaning for a fraction of a
@@ -82,6 +86,8 @@ each aperture's bounding box is walked four times and its values are sorted once
 | `.semimajor_axis`, `.semiminor_axis` | Their square roots, in pixels |
 | `.fwhm` | `2 * sqrt(ln 2 * (a**2 + b**2))` for semiaxes `a` and `b` |
 | `.orientation` | The angle of the major axis from `x`, counterclockwise, in degrees |
+| `.sky_centroid`, `.sky_centroid_icrs` | The centroid's position on the sky, a `list[SkyCoord]` in the frame of `wcs` or in ICRS; `None` without `wcs` |
+| `.sky_orientation` | The position angle of the major axis on the sky, degrees from north toward east, -90 to 90, from the covariance carried by `wcs`'s Jacobian at the centroid; `None` without `wcs` |
 | `.eccentricity`, `.elongation`, `.ellipticity` | `sqrt(1 - b**2 / a**2)`, `a / b` and `1 - b / a` |
 | `.ellipse_cxx`, `.ellipse_cxy`, `.ellipse_cyy` | The coefficients of the light's ellipse `cxx x**2 + cxy x y + cyy y**2 = R**2` |
 | `.bbox_xmin`, `.bbox_xmax`, `.bbox_ymin`, `.bbox_ymax` | Each bounding box's first and last pixels, possibly off the image |
@@ -111,7 +117,7 @@ pixels and for the pixels of the sums, `no_overlap` only when both have it, and 
 | `stats.bbox` | `stats.bbox_xmin` and the other three | `BoundingBox` objects are not made |
 | `stats.data_cutout`, `data_sum_cutout`, `error_sum_cutout` | Not yet built | No masked arrays yet |
 | `stats.inertia_tensor` | `stats.moments_central` | Deprecated in Photutils 3.1, so not ported |
-| `wcs=`, `sky_centroid`, `sky_centroid_icrs`, `sky_orientation` | Not yet built | They wait for the WCS row 3.32.1 |
+| `ApertureStats(data, sky_aperture, wcs=w)`, `stats.sky_centroid`, `sky_centroid_icrs`, `sky_orientation` | The same, with an [`astrobaryon.wcs.WCS`](astrobaryon-wcs.md) | `wcs` is needed with a [sky aperture](photutils-sky-apertures.md), a compile error without it where Photutils raises `ValueError`; without `wcs` the sky properties are `None`, not arrays of `None`; centroids are lists of `SkyCoord`; `sky_orientation` is a number of degrees within 1e-6 degrees of Photutils' |
 | `segmentation_image=`, `labels=`, `mask_method=` | Not yet built | Segmentation masking comes with segmentation images, row 4.7.9 |
 | `n_threads=` | Not yet built | One thread |
 | `stats.to_table()`, `properties`, `copy()`, `stats[0]`, `select_id`, `select_ids`, `ids`, `n_apertures`, `isscalar` | Not yet built | Read the properties; `id` and `n_positions` are there |
@@ -131,6 +137,12 @@ mean and the standard deviation or `mad_std`, `ddof` and a local background. Eve
 Linux, and to 1e-14 of the value, or of 1 when it is smaller, where the C library rounds `sin`
 and `asin` differently. The test also checks the seven error messages, and the clipping and
 centroid flags in small cases the recorded calls do not reach.
+
+With a sky aperture and `wcs=`, `crates/driver/tests/build/sky_apertures.rs` checks the sums,
+centroids, sky centroids and sky orientations on 20 systems against Photutils within the bounds
+of the [sky apertures](photutils-aperture.md#validation): the apertures' pixel positions and
+sizes come through a world coordinate system that agrees with wcslib's to the last bits, not
+to the bit.
 
 The port visits the same pixels in the same order with the same arithmetic as Photutils' Cython
 driver, which is why it agrees to the bit: the values are gathered row by row, summed in that

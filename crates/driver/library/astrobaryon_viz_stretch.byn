@@ -1,0 +1,327 @@
+"""AstroBaryon's straight stretches (roadmap 4.2.10.1): `LinearStretch`, `SqrtStretch`,
+`PowerStretch`, `SquaredStretch` and `ContrastBiasStretch`, with the inverse of the last, as
+AstroPy 8.0.3's `astropy.visualization` has them. Internal to `astrobaryon.visualization`,
+which re-exports the public ones.
+
+A stretch maps values from 0 to 1, an image already scaled by an interval, onto 0 to 1 again,
+to bring out faint or bright parts. Each is called on a number, a row of values or an image:
+`SqrtStretch()(image)`. With `clip=True`, the default, values are first clipped into 0 to 1.
+Each class's `_one` is its formula for one value, in AstroPy's order of operations;
+`astrobaryon_viz_apply` applies it.
+"""
+
+from math import nan, sqrt
+
+from astrobaryon_viz_apply import CompositeStretch, CompositeTransform, Stretch
+from astrobaryon_viz_apply import added, transformed, stretched, stretched_image
+from astrobaryon_viz_apply import stretched_number
+from astrobaryon_viz_interval import Interval
+from astrobaryon_viz_steps import Positive
+
+
+class LinearStretch(Struct):
+    """`slope * x + intercept`, as AstroPy's `LinearStretch`; clipped again after, with
+    `clip`.
+
+    ```
+    from astrobaryon.visualization import LinearStretch
+
+    print(LinearStretch(slope=0.5, intercept=0.25)(0.5))
+    ```
+    """
+
+    slope: f64  # the factor
+    intercept: f64  # the offset added after it
+
+    def __init__(self, slope: f64 = 1.0, intercept: f64 = 0.0):
+        """A linear stretch; the identity by default."""
+        self.slope = slope
+        self.intercept = intercept
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value, before the final clip."""
+        y = x
+        if self.slope != 1.0:
+            y = y * self.slope
+        if self.intercept != 0.0:
+            y = y + self.intercept
+        return y
+
+    @property
+    def inverse(self) -> LinearStretch:
+        """The linear stretch that undoes this one."""
+        return LinearStretch(1.0 / self.slope, -self.intercept / self.slope)
+
+    def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, None)
+
+    def __call__(self, values: Array[f64, 1], clip: bool = True) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, None)
+
+    def __call__(self, value: f64, clip: bool = True) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, None)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)
+
+
+class SqrtStretch(Struct):
+    """`sqrt(x)`, as AstroPy's `SqrtStretch`. Without `clip`, a negative value is NaN, or
+    `invalid` when given.
+
+    ```
+    from astrobaryon.visualization import SqrtStretch
+
+    print(SqrtStretch()(0.25))
+    ```
+    """
+
+    def __init__(self):
+        """The square-root stretch."""
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value."""
+        if x < 0.0:
+            return nan
+        return sqrt(x)
+
+    @property
+    def inverse(self) -> SquaredStretch:
+        """The squaring stretch, AstroPy's `PowerStretch(2)`, the same values."""
+        return SquaredStretch()
+
+    def __call__(
+        self, values: Array[f64, 2], clip: bool = True, invalid: f64 | None = None,
+    ) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, invalid)
+
+    def __call__(
+        self, values: Array[f64, 1], clip: bool = True, invalid: f64 | None = None,
+    ) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, invalid)
+
+    def __call__(self, value: f64, clip: bool = True, invalid: f64 | None = None) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, invalid)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)
+
+
+class PowerStretch(Struct):
+    """`x ** a`, as AstroPy's `PowerStretch`, through NumPy's shortcuts: `x * x` for 2,
+    `sqrt(x)` for 0.5. Without `clip`, a negative value under a power below 1 is NaN, or
+    `invalid` when given.
+
+    ```
+    from astrobaryon.visualization import PowerStretch
+
+    print(PowerStretch(3.0)(0.5))
+    ```
+    """
+
+    a: f64  # the power, above zero
+
+    def __init__(self, a: f64) -> Raises[None, ValueError]:
+        """The stretch to the power `a`. Raises AstroPy's `ValueError` for `a` not above
+        zero."""
+        if not a > 0.0:
+            raise ValueError("a must be > 0")
+        self.a = a
+
+    def __init__(self, a: Positive):
+        """The stretch to a power already known to be above zero."""
+        self.a = a.value
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value."""
+        if self.a == 2.0:
+            return x * x
+        if self.a == 0.5:
+            return sqrt(x)
+        return x**self.a
+
+    def _replaces(self) -> bool:
+        """Whether `invalid` replaces negative values: for powers below 1."""
+        return self.a < 1.0
+
+    @property
+    def inverse(self) -> PowerStretch:
+        """The stretch to the power `1 / a`."""
+        return PowerStretch(Positive(value=1.0 / self.a))
+
+    def __call__(
+        self, values: Array[f64, 2], clip: bool = True, invalid: f64 | None = None,
+    ) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, invalid)
+
+    def __call__(
+        self, values: Array[f64, 1], clip: bool = True, invalid: f64 | None = None,
+    ) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, invalid)
+
+    def __call__(self, value: f64, clip: bool = True, invalid: f64 | None = None) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, invalid)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)
+
+
+class SquaredStretch(Struct):
+    """`x * x`, as AstroPy's `SquaredStretch`, its `PowerStretch(2)`.
+
+    ```
+    from astrobaryon.visualization import SquaredStretch
+
+    print(SquaredStretch()(0.5))
+    ```
+    """
+
+    def __init__(self):
+        """The squaring stretch."""
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value."""
+        return x * x
+
+    @property
+    def inverse(self) -> SqrtStretch:
+        """The square-root stretch."""
+        return SqrtStretch()
+
+    def __call__(
+        self, values: Array[f64, 2], clip: bool = True, invalid: f64 | None = None,
+    ) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, invalid)
+
+    def __call__(
+        self, values: Array[f64, 1], clip: bool = True, invalid: f64 | None = None,
+    ) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, invalid)
+
+    def __call__(self, value: f64, clip: bool = True, invalid: f64 | None = None) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, invalid)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)
+
+
+class ContrastBiasStretch(Struct):
+    """`(x - bias) * contrast + 0.5`, as AstroPy's `ContrastBiasStretch`, used by DS9-style
+    contrast and bias controls. It never clips its input, only its result with `clip`.
+
+    ```
+    from astrobaryon.visualization import ContrastBiasStretch
+
+    print(ContrastBiasStretch(2.0, 0.4)(0.5))
+    ```
+    """
+
+    contrast: f64  # the slope about `bias`
+    bias: f64  # the value that maps to 0.5
+
+    def __init__(self, contrast: f64, bias: f64):
+        """The stretch of `contrast` about `bias`."""
+        self.contrast = contrast
+        self.bias = bias
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value, before the final clip."""
+        return (x - self.bias) * self.contrast + 0.5
+
+    @property
+    def inverse(self) -> InvertedContrastBiasStretch:
+        """The stretch that undoes this one."""
+        return InvertedContrastBiasStretch(self.contrast, self.bias)
+
+    def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, None)
+
+    def __call__(self, values: Array[f64, 1], clip: bool = True) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, None)
+
+    def __call__(self, value: f64, clip: bool = True) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, None)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)
+
+
+class InvertedContrastBiasStretch(Struct):
+    """`(x - 0.5) / contrast + bias`, the inverse of `ContrastBiasStretch`, as AstroPy's."""
+
+    contrast: f64  # the slope about `bias` of the stretch this undoes
+    bias: f64  # the value that stretch maps to 0.5
+
+    def __init__(self, contrast: f64, bias: f64):
+        """The inverse of the stretch of `contrast` about `bias`."""
+        self.contrast = contrast
+        self.bias = bias
+
+    def _one(self, x: f64) -> f64:
+        """The stretch of one value, before the final clip."""
+        return (x - 0.5) / self.contrast + self.bias
+
+    @property
+    def inverse(self) -> ContrastBiasStretch:
+        """The stretch this undoes."""
+        return ContrastBiasStretch(self.contrast, self.bias)
+
+    def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
+        """The stretched image."""
+        return stretched_image(self, values, clip, None)
+
+    def __call__(self, values: Array[f64, 1], clip: bool = True) -> Array[f64, 1]:
+        """The stretched values."""
+        return stretched(self, values, clip, None)
+
+    def __call__(self, value: f64, clip: bool = True) -> f64:
+        """The stretched value."""
+        return stretched_number(self, value, clip, None)
+
+    def __add__(self, other: Stretch) -> CompositeStretch:
+        """`other`, then this stretch, as AstroPy's `self + other`."""
+        return added(other, self)
+
+    def __add__(self, other: Interval) -> CompositeTransform:
+        """`other`'s scaling, then this stretch."""
+        return transformed(other, self)

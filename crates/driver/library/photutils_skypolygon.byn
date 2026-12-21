@@ -1,0 +1,205 @@
+"""Photutils-Baryon's sky polygon aperture (roadmap 4.7.6): `SkyPolygonAperture`, a polygon of
+one shape placed at positions on the sky, its corners given as angular offsets from each
+position, and `polygon_to_sky`, the `to_sky` of a pixel `PolygonAperture`, as Photutils 3.1.1
+has them. Internal to `photutils.aperture`, which re-exports the class.
+
+A corner's offset `(d_lon, d_lat)` is a spherical offset, AstroPy's `spherical_offsets_by`: the
+position in the frame whose origin is the aperture's position and whose equator runs east
+through it. Unlike the other sky apertures, a polygon goes to pixels corner by corner through
+the system, not through its Jacobian, at the first position, so every position shares the
+first position's pixel shape, as in Photutils.
+"""
+
+from math import atan2, cos, hypot, sin
+
+from astrobaryon.units import arcsec as _arcsec
+from coordinates_angles import angle_to
+from coordinates_dated_paths import held_degrees
+from coordinates_sky import SkyCoord
+from coordinates_sky_parts import unit_name
+
+from astrobaryon_wcs_wcs import WCS
+from photutils_boxes import PolygonAperture
+from photutils_polygon import Polygon, numpy_sum, simple_polygon
+from photutils_skyapertures import sky_positions
+from photutils_skywcs import ARCSEC_IN_RADIANS, ARCSEC_PER_RADIAN, RADIANS_TO_DEGREES
+
+
+class SkyPolygonAperture(Struct):
+    """Polygons of one angular shape about positions on the sky, Photutils'
+    `SkyPolygonAperture`.
+
+    ```
+    import fits
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import SkyCoord
+    from astrobaryon.wcs import WCS
+    from photutils.aperture import SkyPolygonAperture
+
+    w = WCS(fits.getheader("image.fits"))
+    star = SkyCoord(ra=150.1 * u.deg, dec=2.2 * u.deg)
+    corners = Array([[0.0, 2.0], [-1.5, -1.0], [1.5, -1.0]]) * u.arcsec
+    aperture = SkyPolygonAperture(star, corners)
+    pixels = aperture.to_pixel(w)
+    ```
+    """
+
+    positions: list[SkyCoord]  # the positions the offsets are from
+    vertex_offsets: Array[f64, 2]  # one row `(d_lon, d_lat)` per corner, arcsec, anticlockwise
+
+    def __init__(
+        self, positions: list[SkyCoord], vertex_offsets: Quantity[Array[f64, 2], _arcsec],
+    ) -> Raises[None, ValueError]:
+        """Polygons with corners `vertex_offsets`, one row `(d_lon, d_lat)` of angles each,
+        about each of `positions`. Corners given clockwise in the `(d_lon, d_lat)` plane are
+        stored anticlockwise. Raises Photutils' `ValueError` for no positions and for corners
+        as `PolygonAperture` checks them."""
+        if len(positions) == 0:
+            raise ValueError("'positions' must hold at least one position")
+        self.positions = positions.copy()
+        self.vertex_offsets = _corners(simple_polygon(vertex_offsets.value, "vertex_offsets"))
+
+    def __init__(
+        self, positions: SkyCoord, vertex_offsets: Quantity[Array[f64, 2], _arcsec],
+    ) -> Raises[None, ValueError]:
+        """A polygon about the one position `positions`."""
+        self.positions = [positions]
+        self.vertex_offsets = _corners(simple_polygon(vertex_offsets.value, "vertex_offsets"))
+
+    @property
+    def n_vertices(self) -> int:
+        """The number of corners."""
+        return self.vertex_offsets.shape[0]
+
+    @property
+    def perimeter(self) -> Quantity[_arcsec]:
+        """The length of the sides in the `(d_lon, d_lat)` plane, arcseconds, summed as
+        Photutils sums them."""
+        lengths: list[f64] = []
+        count = self.vertex_offsets.shape[0]
+        for k in range(count):
+            following = (k + 1) % count
+            lengths.append(
+                hypot(
+                    self.vertex_offsets[following, 0] - self.vertex_offsets[k, 0],
+                    self.vertex_offsets[following, 1] - self.vertex_offsets[k, 1],
+                )
+            )
+        return numpy_sum(lengths) * _arcsec
+
+    def vertices(self) -> Raises[list[list[SkyCoord]], ValueError]:
+        """The corners on the sky about each position, one list per position, as Photutils'
+        `vertices`."""
+        corners: list[list[SkyCoord]] = []
+        for position in self.positions:
+            corners.append(offsets_by(position, self.vertex_offsets))
+        return corners
+
+    def to_pixel(self, wcs: WCS) -> Raises[PolygonAperture, ValueError]:
+        """The polygons in `wcs`'s pixels: the corners about the first position go through
+        the system one by one, and the pixel offsets from that position's pixel are the shape
+        at every position, as Photutils' `to_pixel`."""
+        x, y = wcs.world_to_pixel(self.positions)
+        centres: Array[f64, 2] = Array.zeros((x.shape[0], 2))
+        for k in range(x.shape[0]):
+            centres[k, 0] = x[k]
+            centres[k, 1] = y[k]
+        corner_x, corner_y = wcs.world_to_pixel(offsets_by(self.positions[0], self.vertex_offsets))
+        offsets: Array[f64, 2] = Array.zeros((corner_x.shape[0], 2))
+        for k in range(corner_x.shape[0]):
+            offsets[k, 0] = corner_x[k] - x[0]
+            offsets[k, 1] = corner_y[k] - y[0]
+        return PolygonAperture(centres, offsets)
+
+
+def polygon_to_sky(
+    positions: Array[f64, 2], vertex_offsets: Array[f64, 2], wcs: WCS,
+) -> Raises[SkyPolygonAperture, ValueError]:
+    """A pixel polygon aperture on the sky through `wcs`, as Photutils' `PolygonAperture.to_sky`:
+    the corners about the first position go through the system one by one, and their spherical
+    offsets from that position's sky position are the shape at every position."""
+    centres = sky_positions(positions, wcs)
+    corners: Array[f64, 2] = Array.zeros((vertex_offsets.shape[0], 2))
+    for k in range(vertex_offsets.shape[0]):
+        corners[k, 0] = positions[0, 0] + vertex_offsets[k, 0]
+        corners[k, 1] = positions[0, 1] + vertex_offsets[k, 1]
+    offsets = offsets_to(centres[0], sky_positions(corners, wcs))
+    return SkyPolygonAperture(centres, offsets * _arcsec)
+
+
+def offsets_by(origin: SkyCoord, offsets: Array[f64, 2]) -> Raises[list[SkyCoord], ValueError]:
+    """The positions at spherical offsets `offsets`, one row `(d_lon, d_lat)` of arcseconds
+    each, from `origin`, in its frame, as AstroPy's `spherical_offsets_by`."""
+    matrix = _rotation(origin)
+    moved: list[SkyCoord] = []
+    for k in range(offsets.shape[0]):
+        lon = offsets[k, 0] * ARCSEC_IN_RADIANS
+        lat = offsets[k, 1] * ARCSEC_IN_RADIANS
+        x = cos(lat) * cos(lon)
+        y = cos(lat) * sin(lon)
+        z = sin(lat)
+        out_x = matrix[0, 0] * x + matrix[1, 0] * y + matrix[2, 0] * z
+        out_y = matrix[0, 1] * x + matrix[1, 1] * y + matrix[2, 1] * z
+        out_z = matrix[0, 2] * x + matrix[1, 2] * y + matrix[2, 2] * z
+        out_lon = atan2(out_y, out_x) * RADIANS_TO_DEGREES
+        if out_lon < 0.0:
+            out_lon += 360.0
+        corner = origin
+        corner.position = held_degrees(
+            out_lon, atan2(out_z, hypot(out_x, out_y)) * RADIANS_TO_DEGREES, None,
+        )
+        moved.append(corner)
+    return moved
+
+
+def offsets_to(origin: SkyCoord, targets: list[SkyCoord]) -> Raises[Array[f64, 2], ValueError]:
+    """The spherical offsets `(d_lon, d_lat)`, arcseconds, of `targets` from `origin`, all in
+    one frame, as AstroPy's `spherical_offsets_to`; `d_lon` from -180 to 180 degrees."""
+    matrix = _rotation(origin)
+    offsets: Array[f64, 2] = Array.zeros((len(targets), 2))
+    for k in range(len(targets)):
+        lon, lat = _radians(targets[k])
+        x = cos(lat) * cos(lon)
+        y = cos(lat) * sin(lon)
+        z = sin(lat)
+        out_x = matrix[0, 0] * x + matrix[0, 1] * y + matrix[0, 2] * z
+        out_y = matrix[1, 0] * x + matrix[1, 1] * y + matrix[1, 2] * z
+        out_z = matrix[2, 0] * x + matrix[2, 1] * y + matrix[2, 2] * z
+        offsets[k, 0] = atan2(out_y, out_x) * ARCSEC_PER_RADIAN
+        offsets[k, 1] = atan2(out_z, hypot(out_x, out_y)) * ARCSEC_PER_RADIAN
+    return offsets
+
+
+def _rotation(origin: SkyCoord) -> Raises[Array[f64, 2], ValueError]:
+    """AstroPy's matrix from `origin`'s frame to the offset frame about it: a turn by the
+    origin's longitude about the pole, then by its latitude about the new y axis."""
+    lon, lat = _radians(origin)
+    matrix: Array[f64, 2] = Array.zeros((3, 3))
+    matrix[0, 0] = cos(lat) * cos(lon)
+    matrix[0, 1] = cos(lat) * sin(lon)
+    matrix[0, 2] = sin(lat)
+    matrix[1, 0] = -sin(lon)
+    matrix[1, 1] = cos(lon)
+    matrix[2, 0] = -sin(lat) * cos(lon)
+    matrix[2, 1] = -sin(lat) * sin(lon)
+    matrix[2, 2] = cos(lat)
+    return matrix
+
+
+def _radians(coordinate: SkyCoord) -> Raises[tuple[f64, f64], ValueError]:
+    """`coordinate`'s longitude and latitude in its own frame, radians."""
+    unit = unit_name(coordinate.position.unit_code)
+    return (
+        angle_to(coordinate.position.lon, unit, "rad"),
+        angle_to(coordinate.position.lat, unit, "rad"),
+    )
+
+
+def _corners(polygon: Polygon) -> Array[f64, 2]:
+    """The corners of `polygon` as an `n` by 2 array."""
+    count = len(polygon.xs)
+    corners: Array[f64, 2] = Array.zeros((count, 2))
+    for k in range(count):
+        corners[k, 0] = polygon.xs[k]
+        corners[k, 1] = polygon.ys[k]
+    return corners

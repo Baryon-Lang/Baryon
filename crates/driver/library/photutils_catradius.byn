@@ -1,0 +1,237 @@
+"""Photutils-Baryon's `SourceCatalog` circular photometry and flux radius (roadmap 4.7.10), as
+Photutils 3.1.1's `_calc_circular_photometry`, `batch_flux_radius_prepare` and
+`batch_flux_radius_solve` compute them. Internal to `photutils.segmentation`.
+
+The flux radius of a source is the radius of the circle about its centroid that holds a given
+fraction of its Kron flux. Brent's method finds it between 0.1 pixel and the largest radius of
+the Kron aperture, which shrinks by a tenth while the two ends do not bracket the radius.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, floor, isfinite, nan, sqrt
+
+from optimize import brentq
+from photutils_apsegment import CORRECTED, NONE, SOURCE, classify
+from photutils_catkron import good_flux, max_aperture_size
+from photutils_catmeasure import Inputs
+from photutils_catphot import catalog_sums
+from photutils_geometry import circle_pixel_frac
+
+
+class _Rings(Struct):
+    """One source's cutout binned by distance from the centroid, the flux radius objective's
+    arguments, as Photutils' `_FluxRadiusArgs`."""
+
+    values: Array[f64, 1]  # the cutout's values less the local background, 0 where left out
+    nx: int  # the cutout's columns
+    xmin_e: f64  # the cutout's left edge, relative to the centroid
+    ymin_e: f64  # its bottom edge
+    dx: f64  # the pixel width, 1 to within rounding
+    dy: f64  # the pixel height
+    pixel_radius: f64  # half the pixel's diagonal
+    normflux: f64  # the flux the circle must hold
+    bin_width: f64  # the width of a distance bin, half `pixel_radius`
+    order: Array[int, 1]  # the pixels in order of their bins
+    bin_starts: Array[int, 1]  # where each bin's pixels start in `order`
+    bin_cumsum: Array[f64, 1]  # the values of all pixels of the bins before each bin
+
+
+def circular_photometry(
+    inputs: Inputs, radius: f64, xcen: Array[f64, 1], ycen: Array[f64, 1],
+    all_masked: Array[bool, 1], local: Array[f64, 1], method: int,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """Each source's flux and error in the circle of `radius` about its centroid, exact pixel
+    overlap, NaN where the circle cannot be measured."""
+    count = xcen.shape[0]
+    sizes: Array[f64, 2] = Array.zeros((count, 3))
+    circular: Array[bool, 1] = Array.zeros(count, bool) | True
+    positions: Array[f64, 2] = Array.zeros((count, 2))
+    valid: Array[bool, 1] = Array.zeros(count, bool)
+    limit = float(max_aperture_size(inputs.data))
+    for k in range(count):
+        valid[k] = not all_masked[k] and isfinite(xcen[k]) and isfinite(ycen[k])
+        valid[k] = valid[k] and isfinite(radius) and 2.0 * radius + 2.0 <= limit
+        if valid[k]:
+            # Bounded now, so the box edges fit in an integer.
+            nx = floor(xcen[k] + radius + 1.5) - floor(xcen[k] - radius + 0.5)
+            ny = floor(ycen[k] + radius + 1.5) - floor(ycen[k] - radius + 0.5)
+            valid[k] = float(nx * ny) <= limit
+        if valid[k]:
+            sizes[k, 0] = radius
+            positions[k, 0] = xcen[k]
+            positions[k, 1] = ycen[k]
+    counts = catalog_sums(
+        inputs.data, inputs.error, inputs.plane, inputs.segm, method, inputs.labels, positions,
+        sizes, circular, local, True, 1,
+    )
+    flux: Array[f64, 1] = Array.zeros(count) + nan
+    flux_err: Array[f64, 1] = Array.zeros(count) + nan
+    for k in range(count):
+        if valid[k]:
+            flux[k], flux_err[k] = good_flux(counts, k, method, inputs.error is not None)
+    return (flux, flux_err)
+
+
+def flux_radius(
+    inputs: Inputs, fraction: f64, xcen: Array[f64, 1], ycen: Array[f64, 1],
+    local: Array[f64, 1], kron_flux: Array[f64, 1], max_radius: Array[f64, 1], method: int,
+) -> Array[f64, 1]:
+    """Each source's radius holding `fraction` of its Kron flux; NaN where it cannot be
+    found. Cost: the cutout of the Kron aperture's circle per source, binned once, and about
+    ten partial circle sums per root search."""
+    count = xcen.shape[0]
+    found: Array[f64, 1] = Array.zeros(count) + nan
+    for k in range(count):
+        skip = not isfinite(xcen[k]) or not isfinite(ycen[k]) or not isfinite(kron_flux[k])
+        if skip or not isfinite(max_radius[k]) or kron_flux[k] == 0.0:
+            continue
+        found[k] = _solved(inputs, k, fraction, xcen[k], ycen[k], local[k], kron_flux[k],
+                           max_radius[k], method)
+    return found
+
+
+def _solved(
+    inputs: Inputs, k: int, fraction: f64, xc: f64, yc: f64, local: f64, kron_flux: f64,
+    max_radius: f64, method: int,
+) -> f64:
+    """Source `k`'s flux radius, as one source of Photutils' `batch_flux_radius_solve`."""
+    rows = inputs.data.shape[0]
+    columns = inputs.data.shape[1]
+    ixmin = floor(xc - max_radius + 0.5)
+    ixmax = ceil(xc + max_radius + 0.5)
+    iymin = floor(yc - max_radius + 0.5)
+    iymax = ceil(yc + max_radius + 0.5)
+    if (iymax - iymin) * (ixmax - ixmin) > float(max_aperture_size(inputs.data)):
+        return nan
+    x0 = int(max(ixmin, 0.0))
+    x1 = int(min(ixmax, float(columns)))
+    y0 = int(max(iymin, 0.0))
+    y1 = int(min(iymax, float(rows)))
+    if y0 >= y1 or x0 >= x1:
+        return nan
+    nx = x1 - x0
+    ny = y1 - y0
+    xoff = xc - float(x0)
+    yoff = yc - float(y0)
+    ccx = int(xoff + 0.5) + x0
+    ccy = int(yoff + 0.5) + y0
+    values = _cutout(inputs, k, (x0, x1, y0, y1), ccx, ccy, local, method)
+    xmin_e = -0.5 - xoff
+    xmax_e = (float(nx) - 0.5) - xoff
+    ymin_e = -0.5 - yoff
+    ymax_e = (float(ny) - 0.5) - yoff
+    dx = (xmax_e - xmin_e) / float(nx)
+    dy = (ymax_e - ymin_e) / float(ny)
+    pixel_radius = 0.5 * sqrt(dx * dx + dy * dy)
+    bin_width = 0.5 * pixel_radius
+    extent = sqrt(max(xmin_e * xmin_e, xmax_e * xmax_e) + max(ymin_e * ymin_e, ymax_e * ymax_e))
+    n_bins = int(extent / bin_width) + 1
+    order, bin_starts, bin_cumsum = _binned(values, nx, ny, xmin_e, ymin_e, dx, dy, bin_width,
+                                            n_bins)
+    rmax = max_radius
+    delta = 0.1 * rmax
+    while rmax > 0.1:
+        rings = _Rings(
+            values=values.copy(), nx=nx, xmin_e=xmin_e, ymin_e=ymin_e, dx=dx, dy=dy,
+            pixel_radius=pixel_radius, normflux=kron_flux * fraction, bin_width=bin_width,
+            order=order.copy(), bin_starts=bin_starts.copy(), bin_cumsum=bin_cumsum.copy(),
+        )
+        # SciPy's `brentq` raises `ValueError` for ends of the same sign, when Photutils
+        # shrinks the bracket, and `RuntimeError` never with `disp=False`.
+        try:
+            return brentq(_objective, 0.1, rmax, (rings,), disp=False)
+        except ValueError:
+            rmax -= delta
+        except RuntimeError:
+            return nan
+    return nan
+
+
+def _cutout(
+    inputs: Inputs, k: int, box: tuple[int, int, int, int], ccx: int, ccy: int, local: f64,
+    method: int,
+) -> Array[f64, 1]:
+    """The values of the box `(x0, x1, y0, y1)` less the local background in row order, 0 for
+    a masked pixel or one the segmentation masking leaves out, as Photutils'
+    `_flux_radius_cutout`."""
+    nx = box[1] - box[0]
+    values: Array[f64, 1] = Array.zeros(nx * (box[3] - box[2]))
+    masked = inputs.plane != 0
+    for iy in range(box[2], box[3]):
+        for ix in range(box[0], box[1]):
+            if inputs.plane[iy, ix] != 0:
+                continue
+            sx = ix
+            sy = iy
+            if method != NONE:
+                outcome, sx, sy = classify(
+                    inputs.segm, masked, method, inputs.labels[k], ix, iy, box, ccx, ccy,
+                )
+                if outcome != SOURCE and outcome != CORRECTED:
+                    continue
+            values[(iy - box[2]) * nx + (ix - box[0])] = inputs.data[sy, sx] - local
+    return values
+
+
+def _binned(
+    values: Array[f64, 1], nx: int, ny: int, xmin_e: f64, ymin_e: f64, dx: f64, dy: f64,
+    bin_width: f64, n_bins: int,
+) -> tuple[Array[int, 1], Array[int, 1], Array[f64, 1]]:
+    """The pixels sorted stably by the distance bin of their centres, where each bin starts,
+    and the running sum of the values before each bin, as Photutils' `_bin_flux_radius_pixels`."""
+    n_pix = nx * ny
+    inv_width = 1.0 / bin_width
+    bin_of: Array[int, 1] = Array.zeros(n_pix, int)
+    bin_starts: Array[int, 1] = Array.zeros(n_bins + 1, int)
+    k = 0
+    for iy in range(ny):
+        pycen = ymin_e + float(iy) * dy + 0.5 * dy
+        for ix in range(nx):
+            pxcen = xmin_e + float(ix) * dx + 0.5 * dx
+            b = int(sqrt(pxcen * pxcen + pycen * pycen) * inv_width)
+            if b >= n_bins:
+                b = n_bins - 1
+            bin_of[k] = b
+            bin_starts[b + 1] += 1
+            k += 1
+    work: Array[int, 1] = Array.zeros(n_bins, int)
+    for b in range(n_bins):
+        bin_starts[b + 1] += bin_starts[b]
+        work[b] = bin_starts[b]
+    order: Array[int, 1] = Array.zeros(n_pix, int)
+    for k in range(n_pix):
+        b = bin_of[k]
+        order[work[b]] = k
+        work[b] += 1
+    cumsum: Array[f64, 1] = Array.zeros(n_bins + 1)
+    for b in range(n_bins):
+        cumsum[b + 1] = cumsum[b]
+        for j in range(bin_starts[b], bin_starts[b + 1]):
+            cumsum[b + 1] += values[order[j]]
+    return (order, bin_starts, cumsum)
+
+
+def _objective(r: f64, rings: _Rings) -> f64:
+    """`1 - flux(r) / normflux`, the flux of the circle of radius `r` from the bins it cannot
+    touch whole plus its partial pixels, as Photutils' `_flux_radius_objective`."""
+    n_bins = rings.bin_starts.shape[0] - 1
+    r_inner = r - rings.pixel_radius
+    r_outer = r + rings.pixel_radius
+    b_lo = 0
+    if r_inner > 0.0:
+        b_lo = min(int(r_inner / rings.bin_width), n_bins)
+    b_hi = min(int(r_outer / rings.bin_width) + 1, n_bins)
+    flux = rings.bin_cumsum[b_lo]
+    for b in range(b_lo, b_hi):
+        for j in range(rings.bin_starts[b], rings.bin_starts[b + 1]):
+            idx = rings.order[j]
+            pymin = rings.ymin_e + float(idx // rings.nx) * rings.dy
+            pxmin = rings.xmin_e + float(idx % rings.nx) * rings.dx
+            frac = circle_pixel_frac(
+                pxmin, pymin, rings.dx, rings.dy, rings.pixel_radius, r, True, 1,
+            )
+            if frac > 0.0:
+                flux += rings.values[idx] * frac
+    return 1.0 - flux / rings.normflux

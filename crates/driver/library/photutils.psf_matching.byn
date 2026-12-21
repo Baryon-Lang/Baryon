@@ -1,0 +1,21 @@
+"""Photutils-Baryon's `photutils.psf_matching` (roadmap 4.7.14): Photutils 3.1.1's matching of
+point spread functions. `make_kernel` and `make_wiener_kernel` find the kernel that turns an
+image of one PSF into one of another, tapered by one of five windows; `resize_psf` resamples a
+PSF to another pixel scale.
+
+```
+from photutils.psf_matching import HanningWindow, make_kernel
+
+kernel = make_kernel(source_psf, target_psf, window=HanningWindow())
+```
+"""
+
+from photutils_matching import create_matching_kernel as create_matching_kernel
+from photutils_matching import make_kernel as make_kernel
+from photutils_matching import make_wiener_kernel as make_wiener_kernel
+from photutils_matching import resize_psf as resize_psf
+from photutils_windows import CosineBellWindow as CosineBellWindow
+from photutils_windows import HanningWindow as HanningWindow
+from photutils_windows import SplitCosineBellWindow as SplitCosineBellWindow
+from photutils_windows import TopHatWindow as TopHatWindow
+from photutils_windows import TukeyWindow as TukeyWindow

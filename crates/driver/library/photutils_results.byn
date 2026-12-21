@@ -9,6 +9,10 @@ Internal to the standard library: `photutils.aperture` re-exports both. Photutil
 
 from math import nan, sqrt
 
+from coordinates_sky import SkyCoord
+
+from astrobaryon_wcs_wcs import WCS
+
 from photutils_apsegment import BACKGROUND_ONLY, NONE, method_code
 from photutils_labels import index_of, list_text
 from photutils_photometry import Method, Shape, Sums, named_method, segmented_sums
@@ -17,6 +21,7 @@ from photutils_boxes import PolygonAperture, RectangularAnnulus, RectangularAper
 from photutils_shapes import (
     CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture,
 )
+from photutils_skyplaced import SkyAperture, placed, sky_centres
 
 class Measured(Struct):
     """What `AperturePhotometry` measured, one entry per position."""
@@ -37,13 +42,14 @@ class AperturePhotometry(Struct):
     mask_method: str  # how `segmentation_image` masks neighbours: `"none"`, `"mask"`, ...
     positions: Array[f64, 2]  # the apertures' positions, one row `(x, y)` each
     measured: Measured  # what was measured; read it through the properties
+    sky: list[SkyCoord] | None  # the positions on the sky, given a sky aperture or `wcs`
 
     def __init__(
         self, data: Array[f64, 2], apertures: CircularAperture,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         method: str = "exact", subpixels: int = 5,
         segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
-        mask_method: str = "none",
+        mask_method: str = "none", wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside each aperture of `apertures`. `error` is each pixel's 1-sigma
         error and `mask` marks pixels to leave out; NaN and infinite data pixels are left out
@@ -53,13 +59,15 @@ class AperturePhotometry(Struct):
         or correct neighbouring sources as Photutils' do: `"mask"` leaves out other sources'
         pixels, `"source_only"` keeps only the position's source, `"background_only"` keeps
         only unlabelled pixels and `"correct"` reads a neighbour's pixel from its mirror across
-        the centre. Raises `ValueError` with Photutils' messages for an `error` or `mask` whose
+        the centre. With `wcs`, a world coordinate system, `sky_center` gives each position on
+        the sky. Raises `ValueError` with Photutils' messages for an `error` or `mask` whose
         shape is not `data`'s, an unknown method, `subpixels` below 1 with `"subpixel"`, or
         segmentation arguments that do not fit."""
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
         self.positions = apertures.positions.copy()
+        self.sky = sky_centres(apertures.positions, wcs)
         self.measured = _measure(
             data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
             segmentation_image, labels, mask_method,
@@ -70,13 +78,14 @@ class AperturePhotometry(Struct):
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         method: str = "exact", subpixels: int = 5,
         segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
-        mask_method: str = "none",
+        mask_method: str = "none", wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside circular rings, otherwise as for circles."""
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
         self.positions = apertures.positions.copy()
+        self.sky = sky_centres(apertures.positions, wcs)
         self.measured = _measure(
             data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
             segmentation_image, labels, mask_method,
@@ -87,13 +96,14 @@ class AperturePhotometry(Struct):
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         method: str = "exact", subpixels: int = 5,
         segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
-        mask_method: str = "none",
+        mask_method: str = "none", wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside ellipses, otherwise as for circles."""
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
         self.positions = apertures.positions.copy()
+        self.sky = sky_centres(apertures.positions, wcs)
         self.measured = _measure(
             data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
             segmentation_image, labels, mask_method,
@@ -104,13 +114,14 @@ class AperturePhotometry(Struct):
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         method: str = "exact", subpixels: int = 5,
         segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
-        mask_method: str = "none",
+        mask_method: str = "none", wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside elliptical rings, otherwise as for circles."""
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
         self.positions = apertures.positions.copy()
+        self.sky = sky_centres(apertures.positions, wcs)
         self.measured = _measure(
             data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
             segmentation_image, labels, mask_method,
@@ -121,13 +132,14 @@ class AperturePhotometry(Struct):
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         method: str = "exact", subpixels: int = 5,
         segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
-        mask_method: str = "none",
+        mask_method: str = "none", wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside rectangles, otherwise as for circles."""
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
         self.positions = apertures.positions.copy()
+        self.sky = sky_centres(apertures.positions, wcs)
         self.measured = _measure(
             data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
             segmentation_image, labels, mask_method,
@@ -138,13 +150,14 @@ class AperturePhotometry(Struct):
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         method: str = "exact", subpixels: int = 5,
         segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
-        mask_method: str = "none",
+        mask_method: str = "none", wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside rectangular frames, otherwise as for circles."""
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
         self.positions = apertures.positions.copy()
+        self.sky = sky_centres(apertures.positions, wcs)
         self.measured = _measure(
             data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
             segmentation_image, labels, mask_method,
@@ -155,15 +168,38 @@ class AperturePhotometry(Struct):
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         method: str = "exact", subpixels: int = 5,
         segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
-        mask_method: str = "none",
+        mask_method: str = "none", wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside polygons, otherwise as for circles."""
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
         self.positions = apertures.positions.copy()
+        self.sky = sky_centres(apertures.positions, wcs)
         self.measured = _measure(
             data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+            segmentation_image, labels, mask_method,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2],
+        apertures: SkyAperture,
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none", *, wcs: WCS,
+    ) -> Raises[None, ValueError]:
+        """Measures `data` inside sky apertures carried to pixels through `wcs` by their
+        `to_pixel`, otherwise as for their pixel shapes. `wcs` is needed, where Photutils
+        raises `ValueError` without one."""
+        found = placed(apertures, wcs)
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.positions = found.positions.copy()
+        self.sky = found.sky.copy()
+        self.measured = _measure(
+            data, found.positions, found.shape, error, mask, method, subpixels,
             segmentation_image, labels, mask_method,
         )
 
@@ -189,6 +225,12 @@ class AperturePhotometry(Struct):
     def y_center(self) -> Array[f64, 1]:
         """Each aperture's y, pixels."""
         return _column(self.positions, 1)
+
+    @property
+    def sky_center(self) -> list[SkyCoord] | None:
+        """Each aperture's position on the sky: a sky aperture's own positions, or the pixel
+        positions through `wcs`; `None` with neither."""
+        return _copied(self.sky)
 
     @property
     def flux(self) -> Array[f64, 1]:
@@ -257,6 +299,13 @@ def _flag_names() -> list[str]:
         "sigma_clipped", "all_clipped", "too_few_pixels", "undefined_shape",
         "singular_covariance", "centroid_outside_bbox",
     ]
+
+
+def _copied(sky: list[SkyCoord] | None) -> list[SkyCoord] | None:
+    """A copy of `sky`, or `None`."""
+    if sky is None:
+        return None
+    return sky.copy()
 
 
 def _column(positions: Array[f64, 2], axis: int) -> Array[f64, 1]:

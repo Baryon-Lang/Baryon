@@ -1,0 +1,336 @@
+"""AstroBaryon's intervals (roadmap 4.2.10.1): `ManualInterval`, `MinMaxInterval`,
+`AsymmetricPercentileInterval`, `PercentileInterval` and `SymmetricInterval`, as AstroPy 8.0.3's
+`astropy.visualization` has them, with `Interval`, the union of every interval, `ZScaleInterval`
+included. Internal to `astrobaryon.visualization`, which re-exports the public ones.
+
+An interval picks the limits `vmin` and `vmax` of an image's display from its finite values,
+and scales the values so the limits fall on 0 and 1: `MinMaxInterval()(image)`. With
+`clip=True`, the default, the result is then clipped into 0 to 1. `get_limits` gives the limits
+alone, and raises NumPy's `ValueError` when an interval needs values and none is finite.
+
+A percentile interval given `n_samples` draws that many values, with replacement, when there
+are more: AstroPy draws them from NumPy's global generator, which no seed of ours can follow,
+so the draws here come from Baryon's `Philox` generator, seeded by the keyword `seed`, or by the
+clock without one.
+"""
+
+from random import Philox
+from time import time
+
+from stats import percentile
+
+from astrobaryon_viz_steps import finite_values, flat, largest, limits_scaled, shaped, smallest
+from astrobaryon_viz_zscale import ZScaleInterval
+
+Interval = (
+    ManualInterval | MinMaxInterval | AsymmetricPercentileInterval | PercentileInterval
+    | SymmetricInterval | ZScaleInterval
+)
+
+
+class ManualInterval(Struct):
+    """Limits given by hand, as AstroPy's `ManualInterval`; a limit left out is the minimum or
+    maximum of the finite values.
+
+    ```
+    from astrobaryon.visualization import ManualInterval
+
+    print(ManualInterval(vmin=1.0, vmax=3.0)(Array.linspace(0.0, 4.0, 5)))
+    ```
+    """
+
+    vmin: f64 | None  # the lower limit, or None for the minimum
+    vmax: f64 | None  # the upper limit, or None for the maximum
+
+    def __init__(self, vmin: f64 | None = None, vmax: f64 | None = None):
+        """An interval from `vmin` to `vmax`."""
+        self.vmin = vmin
+        self.vmax = vmax
+
+    def get_limits(self, values: Array[f64, 2]) -> Raises[tuple[f64, f64], ValueError]:
+        """The limits for the image `values`."""
+        return self.get_limits(flat(values))
+
+    def get_limits(self, values: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
+        """The limits: the given ones, and the minimum or maximum of the finite `values` for a
+        limit left out."""
+        vmin = self.vmin
+        vmax = self.vmax
+        if vmin is not None and vmax is not None:
+            return (vmin, vmax)
+        finite = finite_values(values)
+        low = smallest(finite) if vmin is None else vmin
+        high = largest(finite) if vmax is None else vmax
+        return (low, high)
+
+    def __call__(
+        self, values: Array[f64, 2], clip: bool = True,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The scaled image."""
+        return shaped(self(flat(values), clip), values)
+
+    def __call__(
+        self, values: Array[f64, 1], clip: bool = True,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """`values` scaled so the limits fall on 0 and 1."""
+        limits = self.get_limits(values)
+        return limits_scaled(values, limits[0], limits[1], clip)
+
+
+class MinMaxInterval(Struct):
+    """The minimum and maximum of the finite values, as AstroPy's `MinMaxInterval`.
+
+    ```
+    from astrobaryon.visualization import MinMaxInterval
+
+    print(MinMaxInterval().get_limits(Array.linspace(-1.0, 3.0, 5)))
+    ```
+    """
+
+    def __init__(self):
+        """The minimum-to-maximum interval."""
+
+    def get_limits(self, values: Array[f64, 2]) -> Raises[tuple[f64, f64], ValueError]:
+        """The limits for the image `values`."""
+        return self.get_limits(flat(values))
+
+    def get_limits(self, values: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
+        """The minimum and maximum of the finite `values`."""
+        finite = finite_values(values)
+        return (smallest(finite), largest(finite))
+
+    def __call__(
+        self, values: Array[f64, 2], clip: bool = True,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The scaled image."""
+        return shaped(self(flat(values), clip), values)
+
+    def __call__(
+        self, values: Array[f64, 1], clip: bool = True,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """`values` scaled so the limits fall on 0 and 1."""
+        limits = self.get_limits(values)
+        return limits_scaled(values, limits[0], limits[1], clip)
+
+
+class AsymmetricPercentileInterval(Struct):
+    """The values at two percentiles of the finite values, as AstroPy's
+    `AsymmetricPercentileInterval`.
+
+    ```
+    from astrobaryon.visualization import AsymmetricPercentileInterval
+
+    print(AsymmetricPercentileInterval(10.0, 80.0).get_limits(Array.linspace(0.0, 10.0, 11)))
+    ```
+    """
+
+    lower_percentile: f64  # the percentile of the lower limit, 0 to 100
+    upper_percentile: f64  # the percentile of the upper limit, 0 to 100
+    n_samples: int | None  # how many values to draw from more, or None for all
+    seed: int | None  # the seed of the draws, or None for the clock
+
+    def __init__(
+        self,
+        lower_percentile: f64 | None = None,
+        upper_percentile: f64 | None = None,
+        n_samples: int | None = None,
+        *,
+        seed: int | None = None,
+    ):
+        """The interval between the percentiles, 0 and 100 when left out."""
+        self.lower_percentile = 0.0 if lower_percentile is None else lower_percentile
+        self.upper_percentile = 100.0 if upper_percentile is None else upper_percentile
+        self.n_samples = n_samples
+        self.seed = seed
+
+    def get_limits(self, values: Array[f64, 2]) -> Raises[tuple[f64, f64], ValueError]:
+        """The limits for the image `values`."""
+        return self.get_limits(flat(values))
+
+    def get_limits(self, values: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
+        """The values at the two percentiles of the finite `values`, or of `n_samples` drawn
+        from them."""
+        return percentile_limits(
+            values, self.lower_percentile, self.upper_percentile, self.n_samples, self.seed,
+        )
+
+    def __call__(
+        self, values: Array[f64, 2], clip: bool = True,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The scaled image."""
+        return shaped(self(flat(values), clip), values)
+
+    def __call__(
+        self, values: Array[f64, 1], clip: bool = True,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """`values` scaled so the limits fall on 0 and 1."""
+        limits = self.get_limits(values)
+        return limits_scaled(values, limits[0], limits[1], clip)
+
+
+class PercentileInterval(Struct):
+    """The middle `percentile` per cent of the finite values, as AstroPy's
+    `PercentileInterval`: the same share is cut from each end.
+
+    ```
+    from astrobaryon.visualization import PercentileInterval
+
+    print(PercentileInterval(90.0).get_limits(Array.linspace(0.0, 10.0, 11)))
+    ```
+    """
+
+    lower_percentile: f64  # the percentile of the lower limit
+    upper_percentile: f64  # the percentile of the upper limit
+    n_samples: int | None  # how many values to draw from more, or None for all
+    seed: int | None  # the seed of the draws, or None for the clock
+
+    def __init__(self, percentile: f64, n_samples: int | None = None, *, seed: int | None = None):
+        """The interval keeping the middle `percentile` per cent."""
+        self.lower_percentile = (100.0 - percentile) * 0.5
+        self.upper_percentile = 100.0 - self.lower_percentile
+        self.n_samples = n_samples
+        self.seed = seed
+
+    def get_limits(self, values: Array[f64, 2]) -> Raises[tuple[f64, f64], ValueError]:
+        """The limits for the image `values`."""
+        return self.get_limits(flat(values))
+
+    def get_limits(self, values: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
+        """The values at the two percentiles of the finite `values`."""
+        return percentile_limits(
+            values, self.lower_percentile, self.upper_percentile, self.n_samples, self.seed,
+        )
+
+    def __call__(
+        self, values: Array[f64, 2], clip: bool = True,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The scaled image."""
+        return shaped(self(flat(values), clip), values)
+
+    def __call__(
+        self, values: Array[f64, 1], clip: bool = True,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """`values` scaled so the limits fall on 0 and 1."""
+        limits = self.get_limits(values)
+        return limits_scaled(values, limits[0], limits[1], clip)
+
+
+class SymmetricInterval(Struct):
+    """An interval of `radius` either side of `midpoint`, as AstroPy's `SymmetricInterval`;
+    without a radius, the smallest that holds every finite value.
+
+    ```
+    from astrobaryon.visualization import SymmetricInterval
+
+    print(SymmetricInterval(midpoint=1.0).get_limits(Array.linspace(-1.0, 2.0, 4)))
+    ```
+    """
+
+    radius: f64 | None  # the half-width, or None to fit the values
+    midpoint: f64  # the centre
+
+    def __init__(self, radius: f64 | None = None, *, midpoint: f64 = 0.0):
+        """The interval of `radius` about `midpoint`."""
+        self.radius = radius
+        self.midpoint = midpoint
+
+    def get_limits(self, values: Array[f64, 2]) -> Raises[tuple[f64, f64], ValueError]:
+        """The limits for the image `values`."""
+        return self.get_limits(flat(values))
+
+    def get_limits(self, values: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
+        """`midpoint - radius` and `midpoint + radius`."""
+        radius = self.radius
+        if radius is None:
+            finite = finite_values(values)
+            above = largest(finite) - self.midpoint
+            below = self.midpoint - smallest(finite)
+            wide = below if below > above else above
+            return (self.midpoint - wide, self.midpoint + wide)
+        return (self.midpoint - radius, self.midpoint + radius)
+
+    def __call__(
+        self, values: Array[f64, 2], clip: bool = True,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The scaled image."""
+        return shaped(self(flat(values), clip), values)
+
+    def __call__(
+        self, values: Array[f64, 1], clip: bool = True,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """`values` scaled so the limits fall on 0 and 1."""
+        limits = self.get_limits(values)
+        return limits_scaled(values, limits[0], limits[1], clip)
+
+
+def limits_of(interval: Interval, values: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
+    """`interval`'s limits for `values`."""
+    match interval:
+        case ManualInterval() as manual:
+            return manual.get_limits(values)
+        case MinMaxInterval() as extremes:
+            return extremes.get_limits(values)
+        case AsymmetricPercentileInterval() as asymmetric:
+            return asymmetric.get_limits(values)
+        case PercentileInterval() as middle:
+            return middle.get_limits(values)
+        case SymmetricInterval() as symmetric:
+            return symmetric.get_limits(values)
+        case ZScaleInterval() as zscale:
+            return zscale.get_limits(values)
+
+
+def duplicate_interval(interval: Interval) -> Interval:
+    """A new interval equal to `interval`, for a combination to own."""
+    match interval:
+        case ManualInterval() as manual:
+            return ManualInterval(manual.vmin, manual.vmax)
+        case MinMaxInterval():
+            return MinMaxInterval()
+        case AsymmetricPercentileInterval() as asymmetric:
+            return AsymmetricPercentileInterval(
+                asymmetric.lower_percentile, asymmetric.upper_percentile, asymmetric.n_samples,
+                seed=asymmetric.seed,
+            )
+        case PercentileInterval() as middle:
+            return PercentileInterval(
+                100.0 - 2.0 * middle.lower_percentile, middle.n_samples, seed=middle.seed,
+            )
+        case SymmetricInterval() as symmetric:
+            return SymmetricInterval(symmetric.radius, midpoint=symmetric.midpoint)
+        case ZScaleInterval() as zscale:
+            return ZScaleInterval(
+                zscale.n_samples, zscale.contrast, zscale.max_reject, zscale.min_npixels,
+                zscale.krej, zscale.max_iterations,
+            )
+
+
+def scaled(
+    interval: Interval, values: Array[f64, 1], clip: bool,
+) -> Raises[Array[f64, 1], ValueError]:
+    """`values` scaled by `interval` so its limits fall on 0 and 1, clipped with `clip`."""
+    limits = limits_of(interval, values)
+    return limits_scaled(values, limits[0], limits[1], clip)
+
+
+def percentile_limits(
+    values: Array[f64, 1], lower: f64, upper: f64, n_samples: int | None, seed: int | None,
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The values at percentiles `lower` and `upper` of the finite `values`, as `np.percentile`,
+    or of `n_samples` of them drawn with replacement when there are more. Raises AstroPy's
+    `ValueError` for a percentile outside 0 to 100, and NumPy's `IndexError` message for no
+    finite value."""
+    if lower < 0.0 or lower > 100.0 or upper < 0.0 or upper > 100.0:
+        raise ValueError("Percentiles must be in the range [0, 100]")
+    finite = finite_values(values)
+    count = n_samples
+    if count is not None and len(finite) > count:
+        draws = Philox(int(time() * 1.0e9)) if seed is None else Philox(seed)
+        sample: Array[f64, 1] = Array.zeros(count)
+        n = len(finite)
+        for k in range(count):
+            sample[k] = finite[min(int(draws.uniform() * float(n)), n - 1)]
+        finite = sample
+    if len(finite) == 0:
+        raise ValueError("index -1 is out of bounds for axis 0 with size 0")
+    return (percentile(finite, lower), percentile(finite, upper))

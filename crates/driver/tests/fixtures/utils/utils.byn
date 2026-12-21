@@ -1,0 +1,236 @@
+"""Checks Photutils-Baryon's `gini`, `data_properties`, `calc_total_error`, `circular_footprint`,
+`CutoutImage` and `ShepardIDWInterpolator` against the results Photutils 3.1.1 recorded in
+`utils.txt` (see `record.py`): every value to the bit, NaN matching NaN. Prints `done`, or each
+case that differs."""
+
+from math import isnan
+
+from photutils.morphology import data_properties, gini
+from photutils.utils import (
+    CutoutImage,
+    ShepardIDWInterpolator,
+    calc_total_error,
+    circular_footprint,
+)
+
+
+class Reader(Struct):
+    """The words of one case and where reading has reached."""
+
+    words: list[str]  # the case's words
+    at: int  # the next word to read
+
+    def number(self: InOut[Self]) -> Raises[f64, ValueError]:
+        """The next word as a float."""
+        self.at += 1
+        return float(self.words[self.at - 1])
+
+    def whole(self: InOut[Self]) -> Raises[int, ValueError]:
+        """The next word as a whole number."""
+        self.at += 1
+        return int(self.words[self.at - 1])
+
+    def word(self: InOut[Self]) -> str:
+        """The next word."""
+        self.at += 1
+        return self.words[self.at - 1].copy()
+
+    def floats(self: InOut[Self], count: int) -> Raises[Array[f64, 1], ValueError]:
+        """The next `count` words as floats."""
+        found: Array[f64, 1] = Array.zeros(count)
+        for k in range(count):
+            found[k] = self.number()
+        return found
+
+    def image(self: InOut[Self], rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+        """The next `rows * columns` words as an image, in row order."""
+        found: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                found[i, j] = self.number()
+        return found
+
+    def mask(
+        self: InOut[Self], rows: int, columns: int,
+    ) -> Raises[Array[bool, 2] | None, ValueError]:
+        """The next mask, or None for the word `None`."""
+        if self.words[self.at] == "None":
+            self.at += 1
+            return None
+        found: Array[bool, 2] = Array.zeros((rows, columns), bool)
+        for i in range(rows):
+            for j in range(columns):
+                found[i, j] = self.whole() == 1
+        return found
+
+    def rest(self: InOut[Self]) -> Raises[Array[f64, 1], ValueError]:
+        """The words after `=>` as floats."""
+        self.at += 1
+        return self.floats(len(self.words) - self.at)
+
+
+def _same(got: f64, want: f64) -> bool:
+    """Whether `got` is `want` to the bit, NaN matching NaN."""
+    if isnan(want):
+        return isnan(got)
+    return got == want
+
+
+def _matches(got: Array[f64, 1], want: Array[f64, 1]) -> bool:
+    """Whether `got` is `want`, value for value."""
+    if got.shape[0] != want.shape[0]:
+        return False
+    for k in range(got.shape[0]):
+        if not _same(got[k], want[k]):
+            return False
+    return True
+
+
+def _flat(image: Array[f64, 2]) -> Array[f64, 1]:
+    """`image` in row order."""
+    found: Array[f64, 1] = Array.zeros(image.shape[0] * image.shape[1])
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            found[i * image.shape[1] + j] = image[i, j]
+    return found
+
+
+def _gini(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """Checks one `gini` case."""
+    rows = reader.whole()
+    columns = reader.whole()
+    data = reader.image(rows, columns)
+    mask = reader.mask(rows, columns)
+    want = reader.rest()
+    return _same(gini(data, mask), want[0])
+
+
+def _properties(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """Checks one `data_properties` case."""
+    rows = reader.whole()
+    columns = reader.whole()
+    data = reader.image(rows, columns)
+    mask = reader.mask(rows, columns)
+    background: Array[f64, 2] | None = None
+    if reader.words[reader.at] == "None":
+        reader.at += 1
+    else:
+        background = reader.image(rows, columns)
+    want = reader.rest()
+    found = data_properties(data, mask, background)
+    got = Array([
+        found.x_centroid[0], found.y_centroid[0], found.semimajor_axis[0], found.kron_flux[0],
+        found.background_mean[0],
+    ])
+    return _matches(got, want)
+
+
+def _error(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """Checks one `calc_total_error` case."""
+    rows = reader.whole()
+    columns = reader.whole()
+    data = reader.image(rows, columns)
+    background = reader.image(rows, columns)
+    if reader.words[reader.at] == "image":
+        reader.at += 1
+        gains = reader.image(rows, columns)
+        return _matches(_flat(calc_total_error(data, background, gains)), reader.rest())
+    gain = reader.number()
+    return _matches(_flat(calc_total_error(data, background, gain)), reader.rest())
+
+
+def _footprint(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """Checks one `circular_footprint` case."""
+    found = circular_footprint(reader.whole())
+    want = reader.rest()
+    got: Array[f64, 1] = Array.zeros(2 + found.shape[0] * found.shape[1])
+    got[0] = float(found.shape[0])
+    got[1] = float(found.shape[1])
+    for i in range(found.shape[0]):
+        for j in range(found.shape[1]):
+            got[2 + i * found.shape[1] + j] = float(found[i, j])
+    return _matches(got, want)
+
+
+def _cutout(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """Checks one `CutoutImage` case: its data and origin, or its error's message."""
+    rows = reader.whole()
+    columns = reader.whole()
+    data = reader.image(rows, columns)
+    y = reader.number()
+    x = reader.number()
+    shape = (reader.whole(), reader.whole())
+    mode = reader.word()
+    fill = reader.number()
+    if reader.words[reader.at + 1] == "error":
+        expected = " ".join(reader.words[reader.at + 2:])
+        try:
+            CutoutImage(data, (y, x), shape, mode, fill)
+        except ValueError as error:
+            return error.message == expected
+        return False
+    want = reader.rest()
+    cutout = CutoutImage(data, (y, x), shape, mode, fill)
+    flat = _flat(cutout.data)
+    got: Array[f64, 1] = Array.zeros(flat.shape[0] + 4)
+    got[0] = float(cutout.shape[0])
+    got[1] = float(cutout.shape[1])
+    for k in range(flat.shape[0]):
+        got[2 + k] = flat[k]
+    origin = cutout.xyorigin
+    got[flat.shape[0] + 2] = float(origin[0])
+    got[flat.shape[0] + 3] = float(origin[1])
+    return _matches(got, want)
+
+
+def _shepard(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """Checks one `ShepardIDWInterpolator` case."""
+    n = reader.whole()
+    points = reader.image(n, 2)
+    values = reader.floats(n)
+    weights: Array[f64, 1] | None = None
+    if reader.words[reader.at] == "None":
+        reader.at += 1
+    else:
+        weights = reader.floats(n)
+    m = reader.whole()
+    positions = reader.image(m, 2)
+    k = reader.whole()
+    power = reader.number()
+    regularization = reader.number()
+    conf = reader.number()
+    want = reader.rest()
+    idw = ShepardIDWInterpolator(points, values, weights)
+    return _matches(idw(positions, k, 0.0, power, regularization, conf), want)
+
+
+def _checked(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """Checks the case `reader` holds."""
+    kind = reader.word()
+    if kind == "gini":
+        return _gini(reader)
+    if kind == "properties":
+        return _properties(reader)
+    if kind == "error":
+        return _error(reader)
+    if kind == "footprint":
+        return _footprint(reader)
+    if kind == "cutout":
+        return _cutout(reader)
+    return _shepard(reader)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wrong = 0
+    cases = 0
+    with open("utils.txt") as file:
+        for line in file:
+            reader = Reader(words=line.strip().split(" "), at=0)
+            cases += 1
+            if not _checked(reader):
+                print(f"case {cases - 1} ({reader.words[0]}) differs")
+                wrong += 1
+    if cases != 196:
+        print(f"{cases} cases, want 196")
+    elif wrong == 0:
+        print("done")
