@@ -12,30 +12,67 @@ from coordinates_dated import Carried, DatedFrame
 from coordinates_dated_many import BETWEEN, FROM_ICRS, TO_ICRS, HeldMany, between_many
 from coordinates_dated_many import from_icrs_many
 from coordinates_dated_rows import RowFrames, Rows, one_frame, rows_moved
-from coordinates_dated_paths import Held, between, frame_attributes, from_icrs, keeps_vector
-from coordinates_dated_paths import to_icrs
-from coordinates_frames import ALTAZ_FRAME, ICRS_FRAME, frame_path
+from coordinates_dated_paths import EQUINOX, OBSTIME, Held, between, frame_attributes, from_icrs
+from coordinates_dated_paths import keeps_vector, to_icrs
+from coordinates_frame_paths import FrameStep, PathEnds, frame_path, path_codes
+from coordinates_frames import ALTAZ_FRAME, ICRS_FRAME, is_fk4
 from coordinates_sky import SkyCoord
 from coordinates_sky_many import any_given, frames_of, moving, row_frames_for, rows_copy
-from coordinates_sky_many import turned_many
-from coordinates_sky_parts import moved_held, moved_place, turned
-from math import isnan
+from coordinates_sky_many import times_copy
+from coordinates_sky_many import fk4_times, turned_many
+from coordinates_sky_parts import equinox_time, moved_held, moved_place, turned
+from math import isnan, nan
 
 
-def sky_to(c: SkyCoord[f64], code: int, equinox1: f64, equinox2: f64) -> SkyCoord[f64]:
-    """`c` in the frame numbered `code` at `equinox1 + equinox2`, through the rotations
-    AstroPy takes, with the distance carried as AstroPy carries it. A coordinate in a dated
-    frame first goes to ICRS."""
+def _parts(time: Time[f64] | None, fallback: tuple[f64, f64]) -> tuple[f64, f64]:
+    """The two parts of `time`'s Julian date in its own scale, or `fallback` for none."""
+    if time is None:
+        return fallback
+    return (time.jd1, time.jd2)
+
+
+def fixed_path(
+    code: int, equinox: tuple[f64, f64], given: int, own: Time[f64] | None, to: int,
+    to_equinox: tuple[f64, f64], obstime: Time[f64] | None,
+) -> list[FrameStep]:
+    """The steps from the fixed frame numbered `code` at `equinox`, for a coordinate with the
+    attributes `given` set and the time of observation `own`, to the frame numbered `to` at
+    `to_equinox`, observed at `obstime` when given: the `obstime` the coordinate carries fills
+    in a missing one, and its frame's own is its equinox unless it carries one."""
+    seen = obstime
+    if seen is None and given & OBSTIME != 0:
+        seen = own
+    mine = equinox
+    if given & OBSTIME != 0:
+        mine = _parts(own, equinox)
+    ends = PathEnds(code, equinox[0], equinox[1], to, to_equinox[0], to_equinox[1])
+    return frame_path(ends, given & EQUINOX != 0, _parts(seen, (nan, nan)), mine)
+
+
+def sky_to(
+    c: SkyCoord[f64], code: int, equinox1: f64, equinox2: f64, obstime: Time[f64] | None = None,
+) -> SkyCoord[f64]:
+    """`c` in the frame numbered `code` at `equinox1 + equinox2`, observed at `obstime` when
+    FK4 is given one, through the steps AstroPy takes, with the distance carried as AstroPy
+    carries it. A coordinate in a dated frame first goes to ICRS. Into FK4 or FK4NoETerms the
+    coordinate takes the frame's `obstime`, else its own, else the equinox, as AstroPy's does."""
     here = c.attributes.dated
     if here is not None:
         icrs = sky_holding(c, to_icrs(c.position, here), None, ICRS_FRAME)
-        return sky_to(icrs, code, equinox1, equinox2)
-    path = frame_path(c.frame_code, c.equinox1, c.equinox2, code, equinox1, equinox2)
+        return sky_to(icrs, code, equinox1, equinox2, obstime)
+    given = c.attributes.given
+    path = fixed_path(c.frame_code, (c.equinox1, c.equinox2), given, c.obstime, code,
+                      (equinox1, equinox2), obstime)
     out = c
     out.frame_code = code
     out.equinox1 = equinox1
     out.equinox2 = equinox2
-    out.attributes.given = c.attributes.given | frame_attributes(code)
+    out.attributes.given = given | frame_attributes(code)
+    if is_fk4(code):
+        if obstime is not None:
+            out.obstime = obstime
+        elif given & OBSTIME == 0 or c.obstime is None:
+            out.obstime = equinox_time(equinox1, equinox2)
     if len(path) == 0:
         return out
     has_motion = not isnan(c.pm_lon_coslat)
@@ -93,28 +130,57 @@ def sky_space_moved(
     return out
 
 
+def _many_paths(
+    c: SkyCoord[Array[f64, 1]], code: int, equinox1: f64, equinox2: f64,
+    obstime: Time[f64] | None,
+) -> list[list[FrameStep]]:
+    """The steps from `c`'s frame to the frame numbered `code` at `equinox1 + equinox2`: one
+    path for every position, or one per position when the positions carry their times of
+    observation and FK4 is on the way, whose turn against FK5 each time sets."""
+    given = c.attributes.given
+    equinox = (c.equinox1, c.equinox2)
+    to_equinox = (equinox1, equinox2)
+    fk4 = False
+    for here in path_codes(c.frame_code, code):
+        fk4 = fk4 or is_fk4(here)
+    times = times_copy(c.obstime) if fk4 and given & OBSTIME != 0 else None
+    if times is None:
+        return [fixed_path(c.frame_code, equinox, given & ~OBSTIME, None, code, to_equinox,
+                           obstime)]
+    out: list[list[FrameStep]] = []
+    for i in range(times.jd1.shape[0]):
+        out.append(fixed_path(c.frame_code, equinox, given, times.at(i), code, to_equinox,
+                              obstime))
+    return out
+
+
 def many_to(
-    c: SkyCoord[Array[f64, 1]], code: int, equinox1: f64, equinox2: f64
+    c: SkyCoord[Array[f64, 1]], code: int, equinox1: f64, equinox2: f64,
+    obstime: Time[f64] | None = None,
 ) -> SkyCoord[Array[f64, 1]]:
     """The positions `c` in the frame numbered `code` at `equinox1 + equinox2`, each by the
-    scalar step; positions in a dated frame first go to ICRS."""
+    scalar step; positions in a dated frame first go to ICRS. Into FK4 or FK4NoETerms they take
+    the frame's `obstime`, else their own, else the equinox, as `sky_to` does."""
     here = c.attributes.dated
     if here is not None:
         source = many_frames(c, here)
         icrs = many_holding(c, rows_moved(c.position, TO_ICRS, source, source), None, ICRS_FRAME)
         icrs.obstime = None
         icrs.rows = None
-        return many_to(icrs, code, equinox1, equinox2)
-    path = frame_path(c.frame_code, c.equinox1, c.equinox2, code, equinox1, equinox2)
+        return many_to(icrs, code, equinox1, equinox2, obstime)
+    paths = _many_paths(c, code, equinox1, equinox2, obstime)
     out = SkyCoord(c)
     out.frame_code = code
     out.equinox1 = equinox1
     out.equinox2 = equinox2
     out.attributes.given = c.attributes.given | frame_attributes(code)
-    if len(path) == 0:
+    if is_fk4(code):
+        out.obstime = fk4_times(c.obstime, c.attributes.given, obstime, (equinox1, equinox2),
+                                c.position.lon.shape[0])
+    if len(paths) == 1 and len(paths[0]) == 0:
         return out
     has_motion = any_given(c.pm_lon_coslat)
-    out.position = turned_many(c.position, path, moving(c.pm_lon_coslat))
+    out.position = turned_many(c.position, paths, moving(c.pm_lon_coslat))
     out.moved = has_motion or any_given(c.radial_velocity_km_s) or c.moved
     return out
 
