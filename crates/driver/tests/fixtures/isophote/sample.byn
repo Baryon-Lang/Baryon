@@ -1,0 +1,212 @@
+"""`EllipseSample` and the harmonic fits against the 60 cases Photutils 3.1.1 recorded in
+`sample.txt` (see `record.py`): every sample, mean and gradient within the first bound in
+`tolerance.txt`, relative, and every harmonic fit within the second, scaled as `_fit_matches`
+says; both 0, the last bit, on Linux; NaN meeting NaN and None meeting None. Prints `done`,
+or each case that differs."""
+
+from math import isnan, sqrt
+
+from photutils.isophote import EllipseSample, HarmonicFit
+from photutils.isophote import fit_first_and_second_harmonics, fit_upper_harmonic
+
+
+def _same(got: f64, want: str, bound: f64) -> Raises[bool, ValueError]:
+    """Whether `got` is the recorded float within `bound` of it, relative to its size, NaN
+    matching NaN; a bound of 0 asks for every bit."""
+    expected = float(want)
+    if isnan(expected):
+        return isnan(got)
+    return got == expected or abs(got - expected) <= bound * abs(expected)
+
+
+def _optional(got: f64 | None, want: str, bound: f64) -> Raises[bool, ValueError]:
+    """Whether `got` is the recorded float within `bound` or, for `None`, missing."""
+    if got is None:
+        return want == "None"
+    if want == "None":
+        return False
+    return _same(got, want, bound)
+
+
+def _tolerance() -> Raises[list[f64], OSError | ValueError]:
+    """The bounds in `tolerance.txt`, relative, which the test writes: 0, every bit, on Linux."""
+    bounds: list[f64] = []
+    with open("tolerance.txt") as file:
+        for line in file:
+            for word in line.strip().split(" "):
+                bounds.append(float(word))
+    return bounds
+
+
+def _sample(lines: list[str], at: int) -> Raises[EllipseSample, ValueError]:
+    """The case's sample, updated."""
+    header = lines[at].split(" ")
+    rows = int(header[1])
+    columns = int(header[2])
+    values = lines[at + 1].split(" ")
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = float(values[i * columns + j])
+    mask: Array[bool, 2] | None = None
+    if lines[at + 2] != "None":
+        bits = lines[at + 2].split(" ")
+        marked: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+        for i in range(rows):
+            for j in range(columns):
+                marked[i, j] = bits[i * columns + j] == "1"
+        mask = marked
+    s = lines[at + 3].split(" ")
+    sample = EllipseSample(
+        image, float(s[0]), x0=float(s[1]), y0=float(s[2]), astep=float(s[3]), eps=float(s[4]),
+        position_angle=float(s[5]), sclip=float(s[6]), n_clip=int(s[7]),
+        linear_growth=s[8] == "1", integrmode=s[9], mask=mask,
+    )
+    sample.update()
+    return sample
+
+
+def _near(got: f64, want: str, bound: f64, scale: f64) -> Raises[bool, ValueError]:
+    """Whether `got` is the recorded float within `bound` times `scale`, NaN matching NaN; a
+    bound of 0 asks for every bit."""
+    expected = float(want)
+    if isnan(expected):
+        return isnan(got)
+    return got == expected or abs(got - expected) <= bound * scale
+
+
+def _fit_matches(
+    found: Owned[HarmonicFit], want: list[str], bound: f64,
+) -> Raises[bool, ValueError]:
+    """Whether the coefficients and `cov_x` are the recorded ones within `bound`: relative to
+    the largest recorded coefficient for a coefficient, and to the root of the product of the
+    two diagonal entries for a covariance entry, as `_worst` measures. A coefficient near 0 is
+    the difference of larger terms, so its own size is no scale for its rounding."""
+    n = found.coefficients.shape[0]
+    largest = 0.0
+    for k in range(n):
+        largest = max(largest, abs(float(want[k])))
+    for k in range(n):
+        if not _near(found.coefficients[k], want[k], bound, largest):
+            return False
+    cov = found.covariance
+    if cov is None:
+        return want[n] == "None"
+    if want[n] == "None":
+        return False
+    for i in range(n):
+        for j in range(n):
+            diagonal = sqrt(abs(float(want[n + i * n + i]) * float(want[n + j * n + j])))
+            if not _near(cov[i, j], want[n + i * n + j], bound, diagonal):
+                return False
+    return True
+
+
+def _worst(found: Owned[HarmonicFit], want: list[str]) -> Raises[str, ValueError]:
+    """How far the coefficients and `cov_x` are from the recorded ones, so a mismatch reports
+    its size: the largest difference relative to each recorded value, then relative to the
+    largest recorded coefficient for a coefficient and to the root of the product of the two
+    diagonal entries for a covariance entry."""
+    n = found.coefficients.shape[0]
+    each = 0.0
+    scaled = 0.0
+    largest = 0.0
+    for k in range(n):
+        largest = max(largest, abs(float(want[k])))
+    for k in range(n):
+        expected = float(want[k])
+        difference = abs(found.coefficients[k] - expected)
+        each = max(each, difference / abs(expected))
+        scaled = max(scaled, difference / largest)
+    cov = found.covariance
+    if cov is not None and want[n] != "None":
+        for i in range(n):
+            for j in range(n):
+                expected = float(want[n + i * n + j])
+                diagonal = sqrt(abs(float(want[n + i * n + i]) * float(want[n + j * n + j])))
+                difference = abs(cov[i, j] - expected)
+                each = max(each, difference / abs(expected))
+                scaled = max(scaled, difference / diagonal)
+    return f"{each} per value, {scaled} scaled"
+
+
+def _fit(values: Array[f64, 2], k: int) -> Raises[HarmonicFit, RuntimeError]:
+    """Harmonic fit `k` of the sampled angles and intensities: the first and second harmonics for
+    0, else harmonic `k + 2`."""
+    if k == 0:
+        return fit_first_and_second_harmonics(values[0, :], values[2, :])
+    return fit_upper_harmonic(values[0, :], values[2, :], k + 2)
+
+
+def _harmonics(values: Array[f64, 2], line: str, bound: f64) -> Raises[list[str], ValueError]:
+    """How each harmonic fit that differs differs; empty when all three match."""
+    parts = line.split(" | ")
+    found: list[str] = []
+    for k in range(3):
+        want = parts[k].strip().split(" ")
+        try:
+            if want[0] == "error":
+                _fit(values, k)
+                found.append(f"harmonic fit {k}")
+            elif not _fit_matches(_fit(values, k), want, bound):
+                worst = _worst(_fit(values, k), want)
+                found.append(f"harmonic fit {k}, relative difference {worst}")
+        except RuntimeError:
+            if want[0] != "error":
+                found.append(f"harmonic fit {k} raised")
+    return found
+
+
+def _case(case: int, lines: list[str], bounds: list[f64]) -> Raises[int, ValueError]:
+    """1 when one recorded case differs, 0 when it matches; its seven lines from `7 * case`;
+    samples within `bounds[0]` and harmonic fits within `bounds[1]`."""
+    bound = bounds[0]
+    at = 7 * case
+    sample = _sample(lines, at)
+    want = lines[at + 4].split(" ")
+    right = sample.total_points == int(want[0]) and sample.actual_points == int(want[1])
+    right = right and _same(sample.mean, want[2], bound)
+    right = right and _optional(sample.gradient, want[3], bound)
+    right = right and _optional(sample.gradient_err, want[4], bound)
+    right = right and _optional(sample.gradient_rel_err, want[5], bound)
+    right = right and _same(sample.sector_area, want[6], bound)
+    wrong = 0
+    if not right:
+        print(
+            f"case {case}: got {sample.total_points} {sample.actual_points} {sample.mean} "
+            + f"{sample.gradient} {sample.gradient_err} {sample.gradient_rel_err} "
+            + f"{sample.sector_area}, want {lines[at + 4]}"
+        )
+        wrong = 1
+    values = sample.values
+    recorded = lines[at + 5].split(" ")
+    count = values.shape[1]
+    if count > 0:
+        if len(recorded) != 3 * count:
+            print(f"case {case}: {count} samples, want {len(recorded) // 3}")
+            return 1
+        for r in range(3):
+            for k in range(count):
+                if not _same(values[r, k], recorded[r * count + k], bound):
+                    print(f"case {case}: sample row {r} column {k} {values[r, k]}")
+                    wrong = 1
+    for differs in _harmonics(values, lines[at + 6], bounds[1]):
+        print(f"case {case}: {differs}")
+        wrong = 1
+    return wrong
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bounds = _tolerance()
+    lines: list[str] = []
+    with open("sample.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 7
+    for case in range(cases):
+        wrong += _case(case, lines, bounds)
+    if cases != 60:
+        print(f"{cases} cases, want 60")
+    elif wrong == 0:
+        print("done")
