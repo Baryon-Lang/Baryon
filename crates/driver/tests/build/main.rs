@@ -93,6 +93,7 @@ mod fits_tables;
 mod fits_tables_write;
 mod fitted_splines;
 mod float_generics;
+mod forwarded_callables;
 mod frame_arguments;
 mod frame_benchmark;
 mod frame_columns;

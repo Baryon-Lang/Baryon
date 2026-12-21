@@ -12,6 +12,17 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Added
 
+- A guide page, [Measuring with AstroBaryon](docs/guide/astronomy-measurements.md), finds,
+  centres and measures the stars in an image with Photutils-Baryon and fits one with
+  `LevMarLSQFitter`, then writes many times in the new formats and a spectral line through unit
+  equivalencies; every program runs in CI and prints what AstroPy 8.0.3 and Photutils 3.1.1 do
+  (roadmap 4.2.12.2).
+- Added: a tuple may hold a module-level function, `args=(scale, tie)`, called directly through
+  an index or a spread `fun(x, *args)`, and a function passed as a value may take a `Callable`
+  itself, compiled once per function its call passes, so a function one call receives reaches a
+  callback a solver calls with extra arguments
+  ([A function in the extra arguments](docs/reference/function-types.md#a-function-in-the-extra-arguments),
+  decision 0095, roadmap 1.7.39).
 - `SkyCoord` has four more of AstroPy's frames: `FK4` and `FK4NoETerms` at a Besselian or
   Julian equinox and a time of observation, `Supergalactic` with `sgl` and `sgb`, and
   `BarycentricTrueEcliptic`, each by class or by name, as a property, and for many positions.

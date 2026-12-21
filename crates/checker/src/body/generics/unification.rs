@@ -85,8 +85,12 @@ impl<'db> Body<'db> {
                 self.unify(declared, shown(db, declared, found), names, bindings);
             }
             (TypeKind::Parameter { file, name }, _) => {
+                // A binding from a `Callable`'s signature gives way to one that names the
+                // functions it holds: `fun(x, *args)` with `args=(scale, tie)` takes `*Ts` from
+                // the tuple, whose `tie` is one function (decision 0095).
                 if let Some(index) = names.iter().position(|entry| *entry == (*file, *name))
-                    && bindings[index].is_none()
+                    && bindings[index]
+                        .is_none_or(|bound| relations::names_functions(self.db, bound, found))
                 {
                     bindings[index] = Some(found);
                 }
