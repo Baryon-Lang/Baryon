@@ -196,6 +196,44 @@ fn frames_are_written_as_astropy_writes_them() {
     );
 }
 
+/// Two columns of 200,000 consecutive row ids and one missing value, whose `TNULL` is the first
+/// number after the run: a `u64` run that takes 999999 and an `i32` run that starts at the
+/// type's least number and takes 999999 too.
+const LONG_RUNS: &str = r#"
+import fits
+
+class Ids(Struct):
+    WIDE: u64 | None
+    LEAST: i32 | None
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    count = 200000
+    wide: list[u64 | None] = [None]
+    least: list[i32 | None] = [None]
+    for k in range(count):
+        wide.append(u64(900000 + k))
+        least.append(i32(999999) if k == count - 1 else i32(k - 2147483647 - 1))
+    ids: DataFrame[Ids] = DataFrame({"WIDE": Array(wide), "LEAST": Array(least)})
+    fits.writeto("runs.fits", ids)
+    header = fits.getheader("runs.fits", 1)
+    first: int = header["TNULL1"]
+    second: int = header["TNULL2"]
+    print(first, second)
+"#;
+
+/// The `TNULL` of a long run of consecutive ids is found in one pass over the rows: a search that
+/// started again at the first row for each number in use took 100,000 passes for the `u64` column
+/// here, and hours for one of millions of rows.
+#[test]
+fn a_missing_row_id_finds_its_null_in_one_pass() {
+    let (output, _directory) = run("fits_null_runs", LONG_RUNS).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "1100000 -2147283649\n"
+    );
+}
+
 /// Column names a FITS header cannot hold raise `ValueError` before anything is written: a
 /// name past 68 characters, or past them once its quotes are doubled, with `AstroPy`'s message
 /// (roadmap 1.9.1111, Neon's issue #1529), and a name that is not ASCII, with Python's (roadmap

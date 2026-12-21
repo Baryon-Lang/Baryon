@@ -51,6 +51,26 @@ def _native(stored: Array[i64, 1], width: int) -> Array[u8, 1]:
     return stored.tobytes()
 
 
+def _first_free(stored: Array[i64, 1], bits: Array[u8, 1], start: int, other: int) -> int:
+    """The least `start + k`, `k` from 0 up, such that no row `bits` marks as there is stored as
+    `start + k` or as `other + k`. Each row takes at most two values of `k`, so one is free
+    among the first `2 * rows + 1`, which one pass over the rows marks. Cost: a byte for each."""
+    count = 2 * len(stored) + 1
+    taken = Array.zeros(count, bool)
+    for row in range(len(stored)):
+        if not _there(bits, row):
+            continue
+        value = stored[row]
+        if value >= start and value < start + count:
+            taken[value - start] = True
+        if value >= other and value < other + count:
+            taken[value - other] = True
+    k = 0
+    while taken[k]:
+        k += 1
+    return start + k
+
+
 def _null(
     stored: Array[i64, 1], bits: Array[u8, 1], low: int, high: int
 ) -> Raises[int, ValueError]:
@@ -59,19 +79,18 @@ def _null(
     stored as it, else the smallest stored value no value there uses.
 
     Raises `ValueError` when the values there use every stored value."""
-    rows = len(stored)
-    candidate = 999999 if low <= 999999 and 999999 <= high else low
-    while True:
+    if low <= 999999 and 999999 <= high:
         taken = False
-        for row in range(rows):
-            if _there(bits, row) and stored[row] == candidate:
+        for row in range(len(stored)):
+            if stored[row] == 999999 and _there(bits, row):
                 taken = True
                 break
         if not taken:
-            return candidate
-        candidate = low if candidate == 999999 else candidate + 1
-        if candidate > high:
-            raise ValueError("a FITS column whose values use every stored number has no TNULL left")
+            return 999999
+    null = _first_free(stored, bits, low, low)
+    if null > high:
+        raise ValueError("a FITS column whose values use every stored number has no TNULL left")
+    return null
 
 
 def _put(stored: Array[i64, 1], width: int, form: str, zero: str) -> tuple[Array[u8, 1], list[str]]:
@@ -260,17 +279,9 @@ def fits_put_optional_u64(
     """A column of `u64 | None`, `K` with `TZERO = 9223372036854775808`, a missing value
     stored as the `TNULL`: 999999, or the next number that no value there is or is stored as."""
     stored = _u64_stored(values)
-    null = 999999
-    row = 0
-    while row < len(stored):
-        # AstroPy compares `TNULL` with the value, the stored number and 2**63, so a value equal
-        # to it would read as missing there: neither number may be used.
-        used = stored[row] == null or stored[row] == null - 9223372036854775807 - 1
-        if used and _there(bits, row):
-            null += 1
-            row = 0
-        else:
-            row += 1
+    # AstroPy compares `TNULL` with the value, the stored number and 2**63, so a value equal to it
+    # would read as missing there: neither number may be used.
+    null = _first_free(stored, bits, 999999, 999999 - 9223372036854775807 - 1)
     for index in range(len(stored)):
         if not _there(bits, index):
             stored[index] = null
