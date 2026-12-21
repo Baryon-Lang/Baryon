@@ -265,6 +265,47 @@ nothing at run time. The rules in version 0:
   compiling. The spread elements are arguments like the others, so `f(t, *t)` is an error when
   `f` moves or changes `t`, and fine when it only reads both.
 
+### A function in the extra arguments
+
+A tuple may hold a module-level function, and the function in it is still known when compiling:
+the item takes no bytes, and calling it, `t[0](3.0)` or through a spread `f(x, *args)`, is a
+direct call. A function passed as a value may itself take a `Callable`; the function it gets
+there is the one the call through the value passes, so each one compiles a copy of its own, as a
+direct call does ([decision 0095](../decisions/0095-functions-handed-on-to-function-values.md)).
+Together they let a function received by one call reach a callback that a solver calls with
+extra arguments, as a model fitter hands a parameter tie to its minimizer:
+
+```python
+def drive[*Ts](fun: Callable[[f64, *Ts], f64], args: tuple[*Ts]) -> f64:
+    return fun(2.0, *args)
+
+
+def residual(x: f64, scale: f64, tie: Callable[[f64], f64]) -> f64:
+    return tie(x) * scale
+
+
+def square(x: f64) -> f64:
+    return x * x
+
+
+def fit(scale: f64, tie: Callable[[f64], f64]) -> f64:
+    return drive(residual, (scale, tie))
+
+
+print(fit(3.0, square))                 # 12.0
+```
+
+`Ts` is `f64` and `square` here, found from the tuple, which names the function where `residual`'s
+signature says only `Callable[[f64], f64]`. In the standard library, a generic residual passed as
+`residual[M]` works the same way: its `Callable` parameter's type is not written, and is filled
+where the value is called. The tuple's type names the function it holds, so `(sq, 1.0)` and
+`(cube, 2.0)` are different types: a variable that held one cannot hold the other, one list
+cannot hold both, and no function may return either; each is an error that names the functions.
+Still not built: a parameter whose written type holds a `Callable`, such as
+`args: tuple[f64, Callable[[f64], f64]]`, and a generic body that puts two of its `Callable`
+parameters of one signature in one tuple when they received different functions, which the build
+reports.
+
 ## Overloaded library functions
 
 Some functions of the standard library have more than one *overload*: one name defined more than

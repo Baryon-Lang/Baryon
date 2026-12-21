@@ -196,3 +196,77 @@ fn callables_passed_on_and_copied_keep_their_function() {
         TerminatorKind::Call { callee: Callee::Function { item, .. }, .. } if *item == cube_item
     ));
 }
+
+/// `fun(2.0, args.1)` in a body where `fun` holds `residual`, which takes
+/// `tie: Callable[[f64], f64]`, and `args: tuple[f64, square]` holds the function `square`
+/// (decision 0095): the call becomes a direct call of `residual` compiled at `square`, the type
+/// of the argument its `Callable` parameter receives.
+#[test]
+fn a_function_value_takes_the_function_its_call_passes() {
+    let database = Database::default();
+    let f64 = Type::new(&database, TypeKind::Primitive(Primitive::Float(Float::F64)));
+    let tie = Type::new(&database, types::borrowing_callable(vec![f64], f64));
+    let (_, square) = function(&database, "square", tie);
+    let residual_signature = Type::new(&database, types::borrowing_callable(vec![f64, tie], f64));
+    let (residual, residual_type) = function(&database, "residual", residual_signature);
+    let pair = Type::new(&database, TypeKind::Tuple(vec![f64, square]));
+
+    let mut body = Body::new(f64, span());
+    let parameter = |name: &str| LocalKind::Parameter {
+        name: name.into(),
+        mode: Mode::Borrow,
+    };
+    let fun = body.push_local(residual_type, parameter("fun"), span());
+    let args = body.push_local(pair, parameter("args"), span());
+    let mut held = mir::Place::from(args);
+    held.projections.push(mir::Projection::Field(1));
+    body.push_block(Terminator {
+        kind: TerminatorKind::Call {
+            callee: Callee::Value(Operand::Copy(fun.into())),
+            arguments: vec![
+                mir::Argument::Owned(Operand::Constant(mir::Constant::float(f64, 2.0))),
+                mir::Argument::Borrow(held),
+            ],
+            destination: Local::RETURN.into(),
+            target: BlockId::new(1),
+            error: None,
+        },
+        span: span(),
+    });
+    body.push_block(Terminator {
+        kind: TerminatorKind::Return,
+        span: span(),
+    });
+
+    crate::direct_calls(&database, &mut body);
+    let TerminatorKind::Call { callee, .. } = &body.blocks[0].terminator.kind else {
+        panic!("the first block ends in the call");
+    };
+    assert_eq!(
+        *callee,
+        Callee::Function {
+            item: residual,
+            type_arguments: vec![square],
+        }
+    );
+}
+
+/// The module-level function `name` with the signature `callable`, and its own type.
+fn function<'db>(
+    database: &'db Database,
+    name: &str,
+    callable: Type<'db>,
+) -> (Item<'db>, Type<'db>) {
+    let (file, node) = named(database, name);
+    let package = Package::new(database, vec![file]);
+    let item = Item::new(database, package, file, node);
+    let ty = Type::new(
+        database,
+        TypeKind::Function {
+            item,
+            type_arguments: Vec::new(),
+            callable,
+        },
+    );
+    (item, ty)
+}

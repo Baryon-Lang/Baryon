@@ -239,9 +239,9 @@ error: `f` holds the function `double`, so it cannot hold the function `square`
     );
 }
 
-/// A list, a conditional expression and a pack argument that would hold two different
-/// functions, or a function inside a tuple where a `Callable` is expected, name the function in
-/// a note, since their types print alike (issue #929).
+/// A list and a conditional expression that would hold two different functions name the
+/// functions in a note, since their types print alike (issue #929). The pack argument `(sq,)`
+/// is no error: a tuple bound to `*Ts` may hold a function (decision 0095).
 #[test]
 fn mismatched_functions_are_named() {
     let program = r"
@@ -286,14 +286,7 @@ error: both branches must have one type, found the functions `sq` and `cube`
    |
 19 |     g = sq if c else cube
    |         ^^^^^^^^^^^^^^^^^ branches differ
-   = note: `sq` and `cube` are different functions, and which function a value holds must be known when compiling (decision 0026)
-
-error: `args` has type `tuple[Callable[[f64], f64]]` here, found `tuple[Callable[[f64], f64]]`
-  --> main.byn:20:27
-   |
-20 |     return apply(g2, 2.0, (sq,)) + g(1.0) + fs[0](1.0)
-   |                           ^^^^^ type `tuple[Callable[[f64], f64]]`
-   = note: `sq` is a function, which matches a `Callable` only as a parameter's whole type, not inside another type (decision 0026)";
+   = note: `sq` and `cube` are different functions, and which function a value holds must be known when compiling (decision 0026)";
 
 /// The bug hunt's program for issue #827, with the modes each function really has.
 const HUNT: &str = r#"

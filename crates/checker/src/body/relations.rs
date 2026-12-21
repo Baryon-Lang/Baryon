@@ -40,9 +40,58 @@ pub(crate) fn compatible<'db>(db: &'db dyn TypeDb, expected: Type<'db>, found: T
         (TypeKind::Callable { .. }, TypeKind::Function { .. }) => {
             compatible(db, expected, shown(db, expected, found))
         }
+        // A function that takes a `Callable` may be given one function there: `res`, which
+        // takes `tie: Callable[[f64], f64]`, stands where a call passes it `sq` (decision 0095).
+        (
+            TypeKind::Callable {
+                parameters,
+                modes,
+                returns,
+            },
+            TypeKind::Callable {
+                parameters: taken,
+                modes: taken_modes,
+                returns: taken_returns,
+            },
+        ) if modes == taken_modes
+            && returns == taken_returns
+            && parameters.len() == taken.len() =>
+        {
+            parameters.iter().zip(taken).all(|(&given, &taken)| {
+                given == taken
+                    || (matches!(given.kind(db), TypeKind::Function { .. })
+                        && matches!(taken.kind(db), TypeKind::Callable { .. })
+                        && compatible(db, taken, given))
+            })
+        }
         // Frames with the same columns are one table, whatever names their rows (decision
         // 0045), on their own or inside another type, such as `list[DataFrame[Trade]]`.
         _ => same_table(db, expected, found),
+    }
+}
+
+/// Whether `found` is `bound` with functions named where `bound` has only their signatures:
+/// equal, except that one or more `Callable` items of `bound`, itself or inside a tuple, are
+/// functions of that signature in `found`. A type parameter bound from a `Callable`'s
+/// parameters, `*Ts` in `Callable[[f64, *Ts], f64]`, is bound again to the tuple of arguments
+/// that names them, `tuple[f64, sq]`, so the call compiles once per function it passes
+/// (decision 0095).
+pub(crate) fn names_functions<'db>(
+    db: &'db dyn TypeDb,
+    bound: Type<'db>,
+    found: Type<'db>,
+) -> bool {
+    match (bound.kind(db), found.kind(db)) {
+        (TypeKind::Callable { .. }, TypeKind::Function { .. }) => compatible(db, bound, found),
+        (TypeKind::Tuple(bound_items), TypeKind::Tuple(found_items)) => {
+            bound != found
+                && bound_items.len() == found_items.len()
+                && bound_items
+                    .iter()
+                    .zip(found_items)
+                    .all(|(&b, &f)| b == f || names_functions(db, b, f))
+        }
+        _ => false,
     }
 }
 
