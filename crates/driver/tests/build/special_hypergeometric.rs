@@ -83,7 +83,7 @@ def main():
 }
 
 /// Values that are exactly 0 or 1 and came out NaN, as `SciPy` 1.18.1 prints them: `hyp2f1` at
-/// a zero of its polynomial (roadmap 1.9.1321, issue #1878), `beta` with a + b at a pole of Γ,
+/// a zero of its polynomial or of its infinite series (roadmap 1.9.1321, issue #1878), `beta` with a + b at a pole of Γ,
 /// its sign that of Γ(a) Γ(b) (1.9.1322, issue #1879), and `hyp1f1` at x = 0 (1.9.1323, issue
 /// #1880).
 #[test]
@@ -97,11 +97,33 @@ from special import beta, hyp1f1, hyp2f1
 def main():
     print(hyp2f1(-0.5, 1.5, 0.5, 0.5), hyp2f1(1.5, 1.5, 0.5, -0.5))
     print(hyp2f1(2.5, -1.5, 1.5, 0.5), hyp2f1(2.5, 3.0, 1.5, -1.0))
+    print(hyp2f1(-1.5, 2.5, -4.5, 0.5), hyp2f1(1.0, 3.5, -1.5, -1.0))
     print(beta(-0.5, -0.5), beta(-0.25, -0.75), beta(-0.5, -1.5), beta(-1.5, -0.5))
     print(beta(-300.5, -0.5), beta(300.5, -301.5), beta(20.5, -22.5))
     print(hyp1f1(-1.0, -1.0, 0.0), hyp1f1(-2.0, -2.0, 0.0), hyp1f1(-2.0, -3.0, -0.0))
 ",
-        "0.0 0.0\n0.0 0.0\n0.0 0.0 -0.0 -0.0\n0.0 0.0 -0.0\n1.0 1.0 1.0\n",
+        "0.0 0.0\n0.0 0.0\n0.0 0.0\n0.0 0.0 -0.0 -0.0\n0.0 0.0 -0.0\n1.0 1.0 1.0\n",
+    )
+    .unwrap();
+}
+
+/// Past x = 1 `hyp2f1` is real, and `SciPy` 1.18.1 gives its value, where c − a or c − b is a
+/// whole number at most 0 and c − a − b is whole; where it is complex this gives NaN (roadmap
+/// 1.9.2010, issue #1885). The first is 1/(1 − x).
+#[test]
+fn gauss_function_past_one_where_it_is_real() {
+    prints(
+        "gauss-past-one",
+        "\
+from special import hyp2f1
+
+
+def main():
+    print(hyp2f1(1.0, -3.5, -3.5, 1.5), hyp2f1(-3.5, 1.0, -3.5, 1.5))
+    print(hyp2f1(3.0, 3.0, 2.0, 1.25), hyp2f1(4.0, 5.0, 1.0, 1.25), hyp2f1(4.0, -0.5, -2.5, 3.0))
+    print(hyp2f1(2.5, 1.0, -1.25, 1.25), hyp2f1(2.5, -1.5, 0.5, 1.25))
+",
+        "-2.0 -2.0\n416.0 3403776.0 1.1125\nnan nan\n",
     )
     .unwrap();
 }
