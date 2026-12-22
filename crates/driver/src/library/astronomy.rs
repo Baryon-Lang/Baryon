@@ -148,6 +148,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils_catphot",
     "photutils_catquad",
     "photutils_catradius",
+    "photutils_catselect",
     "photutils_catsky",
     "photutils_cattable",
     "photutils_catview",

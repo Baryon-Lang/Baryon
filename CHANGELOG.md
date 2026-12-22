@@ -12,6 +12,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `SourceCatalog.select_label` and `select_labels` make a catalog of some of the sources, in any
+  order, with nothing measured again
+  ([Choosing sources](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).
 - `RadialProfile` fits a Gaussian and a Moffat to a star's profile: `gaussian_fit`,
   `gaussian_fwhm`, `moffat_fit`, `moffat_fwhm` and the fitted values, to 1e-12 of Photutils'.
   Every profile and curve of growth has its `apertures`, `plot` and `plot_error`

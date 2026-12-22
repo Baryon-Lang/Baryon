@@ -11,7 +11,12 @@ use std::process::Command;
 
 /// Builds `program` as the package `name`, runs it beside a copy of every file of the fixture
 /// folder `fixtures`, and compares what it prints with `expected`.
-fn prints_beside(name: &str, program: &str, fixtures: &str, expected: &str) -> io::Result<()> {
+pub(super) fn prints_beside(
+    name: &str,
+    program: &str,
+    fixtures: &str,
+    expected: &str,
+) -> io::Result<()> {
     let directory = package(name, &[("main.byn", program)])?;
     let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
@@ -128,7 +133,7 @@ fn bad_psf_photometry_raises_its_errors() -> io::Result<()> {
 }
 
 /// The first Baryon program of `page` and the output it shows.
-fn example_of(page: &str) -> (&str, &str) {
+pub(super) fn example_of(page: &str) -> (&str, &str) {
     let block = |fence: &str| {
         let text = page.split(fence).nth(1).unwrap_or_default();
         &text[..text.find("```").unwrap_or_default()]

@@ -31,6 +31,16 @@ def same_segmentation(own: Array[int, 2], detection: Array[int, 2]) -> Raises[No
                 raise ValueError(message)
 
 
+def same_sources(own: Array[int, 1], detection: Array[int, 1]) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless the detection catalog holds the sources `own`, every one of the
+    segmentation image and in its order, as one `select_labels` made may not."""
+    same = own.shape[0] == detection.shape[0]
+    for k in range(min(own.shape[0], detection.shape[0])):
+        same = same and own[k] == detection[k]
+    if not same:
+        raise ValueError("detection_catalog must hold every source of segmentation_image")
+
+
 def detected(inputs: Inputs, own: Owned[Measured], detection: Measured) -> Measured:
     """`own`, this catalog's measurements, with the centroid, moments, shape, perimeter and
     Gini coefficient of `detection`, and the background at the detection catalog's

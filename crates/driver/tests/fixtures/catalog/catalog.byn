@@ -2,7 +2,8 @@
 `record.py`): every quantity of every source within the relative bound in `tolerance.txt`, 0,
 the last bit, where the C library is glibc's, as Photutils' was, NaN meeting NaN, the flags of
 deblended sources included, the cutouts, and the 35 catalogs of a second image measured with a
-detection catalog. Prints `done`, or each quantity that differs."""
+detection catalog. A choice of each catalog's sources, last to first without the second, must
+hold what the whole one does. Prints `done`, or each quantity that differs."""
 
 from math import isnan, nan
 
@@ -410,6 +411,48 @@ def _checked(
     return (wrong, at)
 
 
+def _chosen(
+    catalog: SourceCatalog, settings: list[str], lines: list[str], start: int, case: str,
+) -> Raises[int, ValueError]:
+    """Checks that `select_labels` gives each source the quantities and results it has in
+    `catalog`, printing each that differs, for those named on the lines from `start` that hold
+    as many values for every source; the count of those that differ."""
+    labels = catalog.labels
+    order: list[int] = []
+    for k in range(len(labels) - 1, -1, -1):
+        if k != 1:
+            order.append(k)
+    chosen = catalog.select_labels([labels[k] for k in order])
+    whole = _results(catalog, settings)
+    found = _results(chosen, settings)
+    at = start
+    while at < len(lines) and not lines[at].startswith("catalog "):
+        name = lines[at].split(" ")[0].copy()
+        if name == "detection":
+            break
+        method = name.startswith("circular_") or name.startswith("flux_radius")
+        method = method or name.startswith("kron_photometry") or name == "quad_partial"
+        if not method and ("cutout" not in name or name.startswith("make_cutouts_origin")):
+            if "cutout" in name:
+                whole.append(_cutouts(catalog, name))
+                found.append(_cutouts(chosen, name))
+            else:
+                whole.append(_quantity(catalog, name))
+                found.append(_quantity(chosen, name))
+        at += 1
+    wrong = 0
+    for which in range(len(whole)):
+        width = len(whole[which]) // len(labels)
+        for k in range(len(order) * width):
+            want = whole[which][order[k // width] * width + k % width]
+            got = found[which][k]
+            if got != want and not (isnan(got) and isnan(want)):
+                print(f"case {case} chosen quantity {which}: got {got}, want {want}")
+                wrong += 1
+                break
+    return wrong
+
+
 def main() -> Raises[None, OSError | ValueError]:
     bound = 0.0
     with open("tolerance.txt") as file:
@@ -430,12 +473,12 @@ def main() -> Raises[None, OSError | ValueError]:
         found, at = _checked(
             catalog, _results(catalog, settings), lines, at + 8, f"{cases}", bound,
         )
-        wrong += found
+        wrong += found + _chosen(catalog, settings, lines, start + 8, f"{cases}")
         if at < len(lines) and lines[at].startswith("detection "):
             measured = _detected(lines, start, at, catalog)
             results = _results(measured, settings)
             found, at = _checked(measured, results, lines, at + 4, f"{cases} detected", bound)
-            wrong += found
+            wrong += found + _chosen(measured, settings, lines, start + 8, f"{cases} detected")
             detections += 1
         cases += 1
     if cases != 60 or detections != 35:

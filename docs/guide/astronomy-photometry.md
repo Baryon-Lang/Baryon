@@ -12,8 +12,7 @@ fixed ripple stands in for noise so that both programs see the same pixels. To r
 image, start from [FITS files](../reference/fits-headers.md).
 
 Fitting the shape of a star to many stars at once, crowded ones included, has its own page with its
-own example: [PSF photometry](../reference/photutils-psf-photometry.md). Building that shape from
-the image's own stars is in [Effective PSFs](../reference/photutils-epsf.md).
+own example: [PSF photometry](../reference/photutils-psf-photometry.md).
 
 ## 1. Take away the sky and measure every source
 
@@ -201,10 +200,7 @@ pixel (80.98, 36.90)  sky 12.00  flux 798.3  mag 17.745
 The stars were made with 5000 and 800 counts, and both come back within 0.3%.
 
 - **`wcs.world_to_pixel(stars)`** takes a list of `SkyCoord` and gives the x and y pixels as two
-  arrays. The sky apertures take the same list; they do not yet take one `SkyCoord` that holds
-  many positions, as Photutils' do.
-- **Give the property a name first.** The program writes `table = aperture_photometry(...)`, then
-  `table.aperture_sum`: the compiler does not yet build a field read straight off a call.
+  arrays. The sky apertures take the same list.
 - **The median in the ring** is a sky estimate that a faint star in the ring barely moves.
 - **`circles.to_pixel(wcs)`** gives the circles in pixels, whose `area` is the sky's share: the
   sky's median times the area comes off the sum.

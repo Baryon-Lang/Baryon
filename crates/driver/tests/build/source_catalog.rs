@@ -28,7 +28,8 @@ fn tolerance() -> &'static str {
 /// parameters; its Kron, circular and flux-radius photometry agree too, as do its cutouts,
 /// `make_cutouts` and 35 catalogs of a second image measured with a detection catalog. Quadratic
 /// centroids whose 3 x 3 box has a masked pixel, whose pseudo-inverse comes from a singular value
-/// decomposition, agree within 1e-13.
+/// decomposition, agree within 1e-13. `select_labels` gives each source of every catalog, in
+/// another order and without one of them, the values it has in the whole catalog.
 #[test]
 fn catalogs_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/catalog/catalog.byn");
@@ -63,6 +64,10 @@ fn bad_catalog_arguments_raise_their_errors() -> io::Result<()> {
          array must have the same shape as data\n\
          mode must be 'partial' or 'trim'\n\
          detection_catalog must have same segmentation_image as the input segmentation_image\n\
+         label [2] is invalid (not in this catalog)\n\
+         labels [0, 7] are invalid (not in this catalog)\n\
+         0 [] []\n\
+         detection_catalog must hold every source of segmentation_image\n\
          Flag value must be a nonnegative integer\n\
          ['edge_touch', 'kron_undefined']\n",
     )
@@ -99,4 +104,20 @@ fn the_reference_s_detection_catalog_example_runs() -> io::Result<()> {
     let shown = page.split("```text\n").nth(3).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-catalog-detection-page", program, shown)
+}
+
+/// The reference page's example of choosing sources runs and prints the output the page shows,
+/// which is what Photutils prints.
+#[test]
+fn the_reference_s_choosing_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-catalog.md");
+    let section = page
+        .split("### Choosing sources\n")
+        .nth(1)
+        .unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-catalog-choosing-page", program, shown)
 }
