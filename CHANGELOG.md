@@ -843,6 +843,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
   negative whole number, as at a b just below 1, where it could be 1% off (issue #2042, roadmap
   1.9.1399). With b next to 0 and a from 171 on it gives 0 where the value is below every `f64`
   (issues #2040 and #2090, roadmap 1.9.1397 and 1.9.2097).
+- Fixed: `solve_ivp` runs toward an infinite time again when a terminal event can stop it, as
+  `solve_ivp(fall, (0.0, inf), y0, events=ground, terminal=True)` does in SciPy and did in 0.4.1.
+  An infinite end without a terminal event, an infinite start and a NaN time still panic (issue
+  #2089, roadmap 1.9.2096).
 - Fixed: three calls of `astrobaryon` with input out of range raise `ValueError`. `LombScargle`'s
   `"fasper"` method with a huge `oversampling` ran forever (issue #1961), a unit such as
   `10**400 m` was read as `inf m` (issue #1962), and `BoxLeastSquares.power` with a NaN or
