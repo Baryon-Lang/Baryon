@@ -126,6 +126,7 @@ fn z_keywords_that_describe_no_image_are_invalid() {
         axes: vec![8, 1],
         bscale: 1.0,
         bzero: 0.0,
+        blank: None,
         size: 8,
     };
     assert_eq!(

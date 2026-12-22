@@ -40,6 +40,9 @@ pub(crate) struct Hdu {
     pub(crate) bscale: f64,
     /// `BZERO`, 0 when the header has none.
     pub(crate) bzero: f64,
+    /// `BLANK`, the stored number of a missing pixel of an integer image: `None` when the header
+    /// has none, or one that is not a whole number, which `AstroPy` passes over, and for floats.
+    pub(crate) blank: Option<i64>,
     /// The size of the data in bytes, before its padding.
     pub(crate) size: u64,
 }
@@ -330,6 +333,9 @@ fn describe(cards: Vec<String>, offset: u64) -> Result<Hdu, String> {
     Ok(Hdu {
         bscale: real("BSCALE", 1.0)?,
         bzero: real("BZERO", 0.0)?,
+        blank: value(&cards, "BLANK")
+            .and_then(|text| text.parse().ok())
+            .filter(|_| bitpix > 0),
         cards,
         offset,
         bitpix,

@@ -81,12 +81,48 @@ pub(crate) fn read_image(
 /// Plain and decoded reads both convert through here, a chunk at a time, so [`convert`] has
 /// one caller and is inlined into this loop.
 pub(super) fn converted(stored: &[u8], width: usize, hdu: &Hdu, pixel: Pixel, elements: &mut [u8]) {
-    let unsigned = hdu.unsigned();
-    for (element, number) in elements
+    if hdu.unsigned() && matches!(pixel, Pixel::F32 | Pixel::F64) {
+        unsigned_floats(stored, width, pixel, elements);
+    } else {
+        for (element, number) in elements
+            .chunks_exact_mut(pixel.size())
+            .zip(stored.chunks_exact(width))
+        {
+            convert(number, hdu, pixel, element);
+        }
+    }
+    if let Some(blank) = hdu.blank {
+        blanked(stored, width, blank, pixel, elements);
+    }
+}
+
+/// Makes NaN of each float of `elements` whose stored number in `stored`, before any scaling, is
+/// `blank`, the header's `BLANK`: a missing pixel, as in `AstroPy` (issue #2054). An integer has no
+/// NaN and keeps its number. A pass of its own, so an image without `BLANK` pays nothing for it.
+fn blanked(stored: &[u8], width: usize, blank: i64, pixel: Pixel, elements: &mut [u8]) {
+    // The last `width` bytes of the blank's own big-endian form are what the file stores for it,
+    // when the type can hold it at all.
+    let limit = 1_i128 << (8 * width - 1);
+    let held = if width == 1 {
+        (0..2 * limit).contains(&i128::from(blank))
+    } else {
+        (-limit..limit).contains(&i128::from(blank))
+    };
+    if !held {
+        return;
+    }
+    let bytes = blank.to_be_bytes();
+    let number = &bytes[8 - width..];
+    for (element, _) in elements
         .chunks_exact_mut(pixel.size())
         .zip(stored.chunks_exact(width))
+        .filter(|(_, candidate)| *candidate == number)
     {
-        convert(number, hdu, unsigned, pixel, element);
+        match pixel {
+            Pixel::F32 => element.copy_from_slice(&f32::NAN.to_ne_bytes()),
+            Pixel::F64 => element.copy_from_slice(&f64::NAN.to_ne_bytes()),
+            _ => {}
+        }
     }
 }
 
@@ -123,22 +159,35 @@ fn shifted<T: Add<Output = T>>(value: T, zero: T, hdu: &Hdu) -> T {
     }
 }
 
-/// The unsigned number that `integer` of an [`Hdu::unsigned`] image stands for. `AstroPy` reads
-/// such an image as whole numbers, so adding `BZERO` as a float, which drops the digits of a small
-/// number next to 2**63, or 2**31 in an `f32`, would lose what it keeps (issue #2052).
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "`BZERO` is a power of 2 up to 2**63, and the sum is in the range of the unsigned type"
-)]
-fn shifted_whole(integer: i64, hdu: &Hdu) -> u64 {
-    (integer as u64).wrapping_add(hdu.bzero as u64)
+/// Writes into `elements` the unsigned numbers of `stored`, `width` bytes each of an
+/// [`Hdu::unsigned`] image, as elements of `pixel`, a float type. `AstroPy` reads such an image as
+/// whole numbers; adding `BZERO` as a float would drop the digits of a small number next to 2**63,
+/// or 2**31 in an `f32` (issue #2052). Flipping the top bit adds it exactly. A loop of its own, so
+/// other images pay nothing for it.
+fn unsigned_floats(stored: &[u8], width: usize, pixel: Pixel, elements: &mut [u8]) {
+    let shift = 1_u64 << (8 * width - 1);
+    for (element, number) in elements
+        .chunks_exact_mut(pixel.size())
+        .zip(stored.chunks_exact(width))
+    {
+        let mut bytes = [0_u8; 8];
+        bytes[8 - width..].copy_from_slice(number);
+        let whole = u64::from_be_bytes(bytes) ^ shift;
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "the float nearest the number is what `AstroPy`'s conversion gives"
+        )]
+        if pixel == Pixel::F32 {
+            element.copy_from_slice(&(whole as f32).to_ne_bytes());
+        } else {
+            element.copy_from_slice(&(whole as f64).to_ne_bytes());
+        }
+    }
 }
 
 /// Writes into `element` the value of one stored big-endian number `stored`, of `hdu`'s
-/// `BITPIX`, as an element of `pixel`, which `read_image` has checked fits it. `unsigned` is
-/// [`Hdu::unsigned`], worked out once for the image.
-fn convert(stored: &[u8], hdu: &Hdu, unsigned: bool, pixel: Pixel, element: &mut [u8]) {
+/// `BITPIX`, as an element of `pixel`, which `read_image` has checked fits it.
+fn convert(stored: &[u8], hdu: &Hdu, pixel: Pixel, element: &mut [u8]) {
     let mut bytes = [0_u8; 8];
     bytes[..stored.len()].copy_from_slice(stored);
     // The stored number as the widest type of its kind; an integer as its bits, so the
@@ -168,9 +217,7 @@ fn convert(stored: &[u8], hdu: &Hdu, unsigned: bool, pixel: Pixel, element: &mut
     #[allow(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
-        clippy::cast_precision_loss,
-        reason = "a float is the nearest to its number, and each integer keeps its bits, as the \
-                  checked BITPIX and BZERO promise"
+        reason = "each integer keeps its bits, as the checked BITPIX and BZERO promise"
     )]
     match pixel {
         Pixel::U8 => element.copy_from_slice(&[integer as u8]),
@@ -190,9 +237,7 @@ fn convert(stored: &[u8], hdu: &Hdu, unsigned: bool, pixel: Pixel, element: &mut
             } else {
                 float as f32
             };
-            let value = if unsigned {
-                shifted_whole(integer, hdu) as f32
-            } else if scaled {
+            let value = if scaled {
                 shifted(value * hdu.bscale as f32, hdu.bzero as f32, hdu)
             } else {
                 value
@@ -200,9 +245,7 @@ fn convert(stored: &[u8], hdu: &Hdu, unsigned: bool, pixel: Pixel, element: &mut
             element.copy_from_slice(&value.to_ne_bytes());
         }
         Pixel::F64 => {
-            let value = if unsigned {
-                shifted_whole(integer, hdu) as f64
-            } else if scaled {
+            let value = if scaled {
                 shifted(float * hdu.bscale, hdu.bzero, hdu)
             } else {
                 float

@@ -666,6 +666,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `fits.getdata` of an unsigned 64-bit image into floats, and of a 32-bit one into `f32`s,
   gives small numbers as they are; 1 and 5 came out as 0. `CCDData.read` too (roadmap 1.9.2079;
   #2052; found by Claude).
+- Fixed: a float array of an integer FITS image has NaN where the pixel is the header's `BLANK`, as
+  AstroPy's has, instead of that number. `CCDData.read` too (roadmap 1.9.2080; #2054; found by
+  Claude).
 - Fixed: `minimize` with `method="L-BFGS-B"` goes on from a point where the slope is infinite, such
   as a bound at 0 under a square root, instead of failing (roadmap 1.9.1383; #2019; found by Neon).
 - Fixed: a generic function that calls itself twice with larger types, as in

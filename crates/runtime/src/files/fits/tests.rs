@@ -214,6 +214,52 @@ fn small_unsigned_numbers_keep_their_digits_as_floats() {
     fs::remove_file(path).unwrap();
 }
 
+/// A pixel stored as `BLANK` is missing: NaN as a float, whatever the scaling, and its stored
+/// number as an integer. A `BLANK` that is not a whole number is passed over, as `AstroPy` does.
+#[test]
+fn a_missing_pixel_reads_as_nan() {
+    let path = file("blank");
+    let cases = [
+        (
+            "BLANK   =               -32768",
+            "BSCALE  =                  1.0",
+            [1.0, f64::NAN],
+        ),
+        (
+            "BLANK   =               -32768",
+            "BSCALE  =                  2.0",
+            [2.0, f64::NAN],
+        ),
+        (
+            "BLANK   =             -32768.0",
+            "BSCALE  =                  1.0",
+            [1.0, -32768.0],
+        ),
+    ];
+    for (blank, bscale, wanted) in cases {
+        let mut bytes = block(&[
+            "SIMPLE  =                    T",
+            "BITPIX  =                   16",
+            "NAXIS   =                    1",
+            "NAXIS1  =                    2",
+            blank,
+            bscale,
+        ]);
+        bytes.extend(data(&[0, 1, 0x80, 0]));
+        fs::write(&path, &bytes).unwrap();
+        let hdu = read_hdu(&path, 0).unwrap();
+        let mut floats = [0_u8; 16];
+        read_image(&path, &hdu, Pixel::F64, &mut floats).unwrap();
+        assert_eq!(floats[..], wanted.map(f64::to_ne_bytes).concat());
+        if bscale.ends_with("1.0") {
+            let mut whole = [0_u8; 4];
+            read_image(&path, &hdu, Pixel::I16, &mut whole).unwrap();
+            assert_eq!(whole[..], [1_i16, -32768].map(i16::to_ne_bytes).concat());
+        }
+    }
+    fs::remove_file(path).unwrap();
+}
+
 #[test]
 fn what_is_not_fits_is_invalid_data() {
     let cases: [(&str, Vec<u8>, &str); 9] = [

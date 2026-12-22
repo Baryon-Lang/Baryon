@@ -198,6 +198,12 @@ with the header and a new card, as the same lines with `from astropy.io import f
   unsigned one stored with AstroPy's `BZERO` shift, as `Array[u16, 2]` reads a `uint16` image.
   An image another type cannot hold, of another rank, or an HDU with no image raises `OSError`
   with the kind `INVALID_DATA`, saying what the file holds.
+- **A missing pixel is NaN in a float array.** An integer image names the stored number of a missing
+  pixel in its `BLANK` card, and a float array gives NaN there, as AstroPy does. An integer array
+  has no NaN and gives the number itself, so read such an image as floats. `BLANK` means nothing in
+  an image of floats.
+- **An `f32` array of a scaled 32 or 64-bit image** is scaled in `f32`, where AstroPy gives
+  `float64`: read it as an `f64` array to keep small values next to a large `BZERO`.
 - **Images hold integers or floats**: `u8`, `i8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32`
   and `f64`. `fits.writeto` writes each with AstroPy's `BITPIX` and, for the unsigned types and
   `i8`, its `BZERO`, so AstroPy reads back the array that was written.
