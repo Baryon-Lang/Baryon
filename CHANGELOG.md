@@ -716,6 +716,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
   percentile of NaN raises `ValueError`; both stopped the program. The inverse of a `SinhStretch`
   too steep to undo stops the program with AstroPy's message, where it gave NaN for every value
   (issues #1834, #1836 and #1837, roadmap 1.9.1296, 1.9.1298 and 1.9.1299).
+- Fixed: `special`'s `yvp`, and `jvp` at a negative order, give ±∞ where the next order overflows,
+  not NaN (issue #ISSUE, roadmap 1.9.2052).
 - Fixed: three calls of `astrobaryon` with input out of range raise `ValueError`. `LombScargle`'s
   `"fasper"` method with a huge `oversampling` ran forever (issue #1961), a unit such as
   `10**400 m` was read as `inf m` (issue #1962), and `BoxLeastSquares.power` with a NaN or

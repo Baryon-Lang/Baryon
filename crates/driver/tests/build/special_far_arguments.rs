@@ -170,3 +170,32 @@ def main():
         ],
     )
 }
+
+/// `yvp`, and `jvp` at a negative order, where Y at the next order overflows: both terms of the
+/// slope were infinite and gave NaN, though it is ±∞ or, just inside the range, a value (roadmap
+/// 1.9.2052).
+#[test]
+fn bessel_slopes_where_the_next_order_overflows() -> io::Result<()> {
+    let program = "\
+from special import jvp, yvp
+
+
+def main():
+    print(yvp(2.3, 1.3455698580999508e-94))
+    print(yvp(70.8873016945214, 0.002591885529054423))
+    print(yvp(-77.84696202311108, 0.00666928615057243))
+    print(jvp(-2.3, 1.3455698580999508e-94))
+    print(yvp(50.5, 3.727e-05))
+";
+    matches(
+        "special-far-bessel-slopes",
+        program,
+        &[
+            (f64::INFINITY, 0.0),
+            (f64::INFINITY, 0.0),
+            (f64::INFINITY, 0.0),
+            (f64::NEG_INFINITY, 0.0),
+            (1.305_123_807_125_850_6e308, 1e-12),
+        ],
+    )
+}

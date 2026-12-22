@@ -60,7 +60,7 @@ Roadmap 3.18.23.
 | `jv`, `yv`, `iv`, `ive`, `jve`, `yve` | Orders to ±3,500, x from 1e-300 to 1e10; orders past 2²⁴ give the limit 0 or ±∞ | NaN near the turning point at an order past 2²⁴ |
 | `kv`, `kve`, `kn`, `kvp`, `spherical_kn` | Orders to 1.2e7, x to 1e7 and past 3e15 | About 5e-10 off at orders from 1.2e7 to 1.5e7 past x = 1e6. `spherical_kn` gives ∞ within a factor of 2.7 of the largest `f64` |
 | `spherical_jn`, `spherical_yn`, `spherical_in` | Orders to 2,000, x to 2,500 | `spherical_in` gives ∞, and `spherical_yn` −∞, within a factor of 30 of the largest `f64`, as SciPy does: −∞ at `spherical_yn(1617, 817.76)`, whose value is −1.0e307 |
-| `jvp`, `yvp`, `ivp`, `kvp` | Derivative order to 120 | ±∞ or NaN where the derivative is within 2ⁿ of the largest `f64`, from n of about 140; NaN past n = 10,000 |
+| `jvp`, `yvp`, `ivp`, `kvp` | Derivative order to 120 | ±∞ or NaN where the derivative is within 2ⁿ of the largest `f64`, from n of about 140; from n = 2, NaN for J and Y where two terms of the sum overflow with opposite signs, as SciPy gives; NaN past n = 10,000 |
 | `j0`, `j1`, `y0`, `y1`, `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` | Any x | |
 | `jn`, `yn` | Order to 30, \|x\| to 60 | Not tested further |
 | The Bessel functions of a `complex128` | Orders −18 to 100, \|z\| to 300 | Not tested further; NaN for orders past 1.2e7 where \|z\| is below their square |
