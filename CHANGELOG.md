@@ -435,6 +435,15 @@ Changes merged since 0.4.1. They become the notes of the next release.
   frame or text array as a union member, a method defined once per signature called through
   an embedded field, and a generic struct holding itself with a larger type argument, which
   is now an error (roadmap 1.9.865, 1.9.881, 1.9.889, 1.9.1089, 1.9.1090, 1.9.988, 1.9.888).
+- Fixed: `photutils.isophote` returns or raises where it hung or stopped the program: an outer
+  isophote with too few samples ends the way out, where Photutils fits it again for ever; a
+  `step` that does not grow the ellipse, an ellipticity past 1, an empty `IsophoteList`, a centre
+  of NaN and harmonic fits of arrays of two lengths raise; a semimajor axis far larger than the
+  image costs nothing; and `build_ellipse_model` takes any `sma_interval` above 0 (issues #1817
+  to #1825, roadmap 1.9.1281 to 1.9.1289).
+- Fixed: `special.wofz` gives SciPy's infinities where it overflows below the real axis, from
+  about Im z = −26.7, and SciPy's values at infinity, where it gave NaN (issue #1816, roadmap
+  1.9.1280).
 - Fixed: a target of unpacking or of a `for` loop gets an assignment's checks, so an element
   of a text array, a property and a frame's `shape` are refused instead of losing the write,
   and a dict's entry stored while the dict is held, `d["b"] = len([d])`, is refused instead

@@ -9,7 +9,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isfinite, nan, pi, sqrt
 
-from photutils_isogeometry import EllipseGeometry, duplicate
+from photutils_isogeometry import EllipseGeometry, duplicate, misses, usable
 from photutils_isointegrate import Points, integrate, is_area, no_points
 
 
@@ -58,8 +58,17 @@ def extract(state: InOut[Sampling], image: Array[f64, 2], mask: Array[bool, 2] |
     """Takes the samples once, as Photutils' `extract`: from the first sector's angle and radius
     round the ellipse while the angle is at most 2 pi + 0.05, each step the integrator's and at
     most 0.5 radians; an area integrator whose first sector is under one square pixel reads
-    bilinearly instead. Then sigma clips them `n_clip` times."""
+    bilinearly instead. Then sigma clips them `n_clip` times. An ellipse that is not `usable`,
+    as a correction can leave one, or that `misses` the image gives no samples and tries
+    none."""
     if state.extracted:
+        return
+    if not usable(state.geometry, is_area(state.integrmode)) or misses(state.geometry, image):
+        state.points = no_points()
+        state.sector_area = nan
+        state.total_points = 0
+        state.actual_points = 0
+        state.extracted = True
         return
     mode = state.integrmode.copy()
     radius = state.geometry.initial_polar_radius

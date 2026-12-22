@@ -10,10 +10,12 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import acos, asin, cos, pi, sin, sqrt
+from math import acos, asin, cos, isfinite, isnan, pi, sin, sqrt
 
 PHI_MIN: Final = 0.05  # the smallest angular width of a sector, radians
 PHI_MAX: Final = 0.2  # the largest angular width of a sector, radians
+LARGEST_SMA: Final = 1.0e5  # the largest semimajor axis sampled on any image, pixels
+_FAR: Final = 1.0e15  # past every pixel, and still held exactly by an int and a float
 
 
 def _area(sma: f64, eps: f64, phi: f64, r: f64) -> f64:
@@ -160,7 +162,7 @@ class EllipseGeometry(Struct):
         best, when above `threshold`, becomes the centre, at whole pixels. Sets
         `centerer_threshold`. `verbose` is Photutils' and logs nothing here. `ValueError` with
         NumPy's message where a window would leave the image, where Photutils raises
-        `MaskError`."""
+        `MaskError`, and with Python's for a centre of NaN."""
         self.centerer_threshold = threshold
         found, x, y = _centre(image, self.x0, self.y0, threshold)
         if found:
@@ -202,6 +204,49 @@ def _sma_dependent(
         one = 1.0 - eps
         radius = sma * one / _norm(one, angle)
     return ((sma2 - sma1) * inner_sma, width, angle, radius)
+
+
+def usable(geometry: EllipseGeometry, area: bool) -> bool:
+    """Whether an ellipse can be sampled: finite, with an ellipticity of at most 1, or below 1
+    where `area` says an area integrator reads it, whose sectors have no width on a line. Past
+    1 the radius is negative and the walk round the ellipse goes backwards without end."""
+    if not (isfinite(geometry.x0) and isfinite(geometry.y0) and isfinite(geometry.pa)):
+        return False
+    if not isfinite(geometry.sma) or not isfinite(geometry.eps):
+        return False
+    return geometry.eps < 1.0 or (geometry.eps == 1.0 and not area)
+
+
+def check_usable(geometry: EllipseGeometry, area: bool) -> Raises[None, ValueError]:
+    """`ValueError` for an ellipse that is not `usable`, where Photutils raises
+    `ZeroDivisionError` or a conversion error while sampling, or never returns."""
+    if usable(geometry, area):
+        return
+    if isfinite(geometry.eps) and geometry.eps >= 1.0:
+        most = "at most 1"
+        if area:
+            most = "below 1 with integrmode 'mean' or 'median'"
+        raise ValueError(f"eps must be {most}, got {geometry.eps}")
+    raise ValueError("the ellipse's x0, y0, sma, eps and pa must be finite numbers")
+
+
+def misses(geometry: EllipseGeometry, image: Array[f64, 2]) -> bool:
+    """Whether an ellipse is so large that it is taken to miss `image` without a sample being
+    tried: its semimajor axis above `LARGEST_SMA` and ten times the image's rows and columns
+    together. The walk round an ellipse takes about `2 pi sma` steps, and at 1e16 pixels a step
+    no longer changes the angle, so it would never end (roadmap 1.9.1287)."""
+    size = f64(image.shape[0]) + f64(image.shape[1])
+    return geometry.sma > max(LARGEST_SMA, 10.0 * size)
+
+
+def whole(x: f64) -> int:
+    """`int(x)`, held to 1e15 either way so a coordinate far off any image does not overflow;
+    NaN gives -1e15, off the image too."""
+    if x >= _FAR:
+        return int(_FAR)
+    if not x > -_FAR:
+        return -int(_FAR)
+    return int(x)
 
 
 def _norm(one: f64, phi: f64) -> f64:
@@ -278,6 +323,8 @@ def _centre(
     """Whether `find_center` moves the centre, and where to."""
     rows = image.shape[0]
     columns = image.shape[1]
+    if isnan(x0) or isnan(y0):
+        raise ValueError("cannot convert float NaN to integer")
     cx = x0
     cy = y0
     if x0 < 0.0 or x0 >= f64(columns) or y0 < 0.0 or y0 >= f64(rows):

@@ -97,6 +97,18 @@ fn bad_isophote_arguments_raise_their_errors() -> io::Result<()> {
     )
 }
 
+/// Fits that Photutils never returns from end, and arguments that cannot be sampled or drawn
+/// raise where they hung or stopped the program (roadmap 1.9.1281 to 1.9.1289, Neon's issues
+/// #1817 to #1825).
+#[test]
+fn isophotes_at_the_edges_of_their_arguments_end_or_raise() -> io::Result<()> {
+    prints(
+        "photutils-isophote-limits",
+        include_str!("../fixtures/isophote/limits.byn"),
+        include_str!("../fixtures/isophote/limits.txt"),
+    )
+}
+
 /// The reference page's two examples run and print the output the page shows.
 #[test]
 fn the_reference_s_isophote_examples_run() -> io::Result<()> {
