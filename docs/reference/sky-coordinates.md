@@ -165,7 +165,9 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
 
 - **`GCRS(obstime=t)`** is AstroPy's Geocentric Celestial Reference System: the sky seen from
   the Earth's centre at `t`, light deflection by the Sun and aberration included, on the ICRS
-  axes. It needs no Earth orientation table.
+  axes. It needs no Earth orientation table. Every dated frame takes the Earth's place from
+  the JPL file the settings file names, if it names one, and raises `ValueError` when that file
+  cannot be read or does not cover `t` ([JPL ephemeris files](jpl-ephemeris.md)).
 - **`CIRS(obstime=t)`** is the same sky turned onto the celestial intermediate pole and origin
   of `t`, AstroPy's Celestial Intermediate Reference System. It reads the default Earth
   orientation table, or the one passed, `CIRS(obstime=t, table=table)`, as `AltAz` does.
@@ -231,7 +233,8 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
 `get_body(body, time)` is where the Sun, the Moon or a planet is seen from the Earth's centre at
 `time`, and `get_body(body, time, location)` where it is seen from a place on the Earth, each a
 `SkyCoord` in the GCRS at `time` with its distance in au, as AstroPy's `get_body` gives it with
-its built-in ephemeris. `get_sun(time)` is AstroPy's quicker Sun.
+its built-in ephemeris, or in km from a JPL file ([JPL ephemeris files](jpl-ephemeris.md)).
+`get_sun(time)` is AstroPy's quicker Sun.
 
 ```python
 from astrobaryon import units as u
@@ -258,8 +261,9 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
 - **`body`** is `"sun"`, `"moon"`, `"earth"`, `"mercury"`, `"venus"`,
   `"earth-moon-barycenter"`, `"mars"`, `"jupiter"`, `"saturn"`, `"uranus"` or `"neptune"`, in
   any case, as AstroPy names them; any other raises `ValueError`. The positions come from
-  ERFA's `epv00`, `moon98` and `plan94`, the ephemeris AstroPy calls `"builtin"`. A JPL
-  ephemeris is roadmap 4.2.4.7.
+  ERFA's `epv00`, `moon98` and `plan94`, the ephemeris AstroPy calls `"builtin"`, unless the
+  settings file names a JPL file, or `ephemeris=` names one for the call
+  ([JPL ephemeris files](jpl-ephemeris.md)); a file also has `"pluto"`.
 - `get_body` finds where the light seen at `time` left the body, repeating until the light
   travel time changes by less than 10 ns, then adds light deflection and aberration for the
   observer. With `location` the GCRS frame carries the place's GCRS position and velocity,
@@ -320,7 +324,7 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `GCRS(obstime=t)`, `CIRS(obstime=t)` | The same, and `table=` for `CIRS` | `obstime` is required; `GCRS`'s `obsgeoloc` and `obsgeovel` and `CIRS`'s `location` are not taken, though a `CIRS` frame takes the place of an `AltAz` frame the coordinate came through |
 | `c.transform_to(GCRS(obstime=t)).ra`, `c.transform_to(CIRS(obstime=t)).dec` | The same | None, to the last bit |
 | `ITRS(obstime=t)`, `c.x`, `c.y`, `c.z` | The same, and `table=` | `obstime` is required and `location` is not taken; `x`, `y` and `z` are parsecs and stop the program for a direction, whose components `unit_vector` gives as plain numbers; `earth_location` is not built |
-| `get_body(body, time, location)`, `get_sun(time)` | The same, and `table=` after `location` | The built-in ephemeris only, and `location` is required to be an `EarthLocation` or left out; `time.location` is not read |
+| `get_body(body, time, location, ephemeris=...)`, `get_sun(time)` | The same, and `table=` after `location` | `ephemeris` is `"builtin"` or a file's path, with the settings file's file as the default ([JPL ephemeris files](jpl-ephemeris.md)), and `location` is required to be an `EarthLocation` or left out; `time.location` is not read |
 | `SkyCoord.from_name(name)`, `frame=` | `SkyCoord.from_name(name, catalogs)`, `frame=` | Offline, from the program's catalogs or the settings file's ([Star catalogs](catalogs.md#a-skycoord-from-a-name)); AstroPy's to the bit for the same position |
 | `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)`, `c.transform_to(frame)`, `c.ra` | The same | A frame of many times pairs time `i` with position `i`, without broadcasting; arrays of length 1 are not broadcast; `len(c)`, indexing, `separation`, `apply_space_motion`, `x`, `y`, `z` and `secz` of many are not built |
 | `SkyCoord([...], [...])` | `SkyCoord(Angle(...), Angle(...))` for one position | Lists are not read |
@@ -489,7 +493,8 @@ for `SkyCoord` and `Time` to hold arrays, which will choose how a program turns 
   `apply_space_motion`, `x`, `y`, `z`, `secz`, `SkyCoord.from_name` and `get_body` for many
   positions; velocities of many positions carried through a transform.
 - A position made directly in a dated frame.
-- `get_body` with a JPL ephemeris (roadmap 4.2.4.7) or for an array of times.
+- `get_body` for an array of times, and `get_body_barycentric` and
+  `get_body_barycentric_posvel`.
 - `GCRS(obsgeoloc=..., obsgeovel=...)`, `CIRS(location=...)`, `ITRS(location=...)`,
   `earth_location`, and a dated frame's `obstime` taken from the coordinate's when the frame is
   given none.
@@ -501,7 +506,7 @@ for `SkyCoord` and `Time` to hold arrays, which will choose how a program turns 
   converts it to TT directly; the two can differ in the last bits. Two frames at one time
   written in two scales are two frames, where AstroPy finds them the same.
 - Velocities carried through a transform, and `apply_space_motion` outside ICRS or with `dt=`.
-- A distance kept in the unit it was given, beyond the au of a body from `get_body` or
-  `get_sun`, and a frame passed as an object to `SkyCoord(...)`.
+- A distance kept in the unit it was given, beyond the au or km of a body from
+  `get_body` or `get_sun`, and a frame passed as an object to `SkyCoord(...)`.
 - `SkyCoord.from_name(name, parse=True)`, names that are coordinates.
 - AstroPy's other frames: Galactic LSR, TEME and the rest.

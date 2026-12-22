@@ -18,6 +18,7 @@ from coordinates_dated_many import HeldMany, held_at
 from coordinates_dated_rows import RowFrames, Rows, one_frame, row_frames
 from coordinates_dated_paths import OBSTIME, Held, negative_distance
 from coordinates_frame_paths import FrameStep
+from coordinates_lengths import LENGTH_PC
 from coordinates_sky_parts import equinox_time, held_length, held_parsecs, turned, unit_name
 from math import isnan, nan
 
@@ -52,7 +53,9 @@ def turned_many(
     if n > 0:
         first = turned(held_at(h, 0), paths[0], has_motion)
         is_vector = first.is_vector
-    return Held(out_lon, out_lat, 2, out_distance, h.in_au, is_vector, out_x, out_y, out_z)
+    return Held(
+        out_lon, out_lat, 2, out_distance, h.length_unit, is_vector, out_x, out_y, out_z,
+    )
 
 
 def fk4_times(
@@ -101,7 +104,7 @@ def degrees_many(values: Array[f64, 1], unit_code: int) -> Array[f64, 1]:
 def held_copy(h: HeldMany) -> HeldMany:
     """A copy of the positions `h`, every array copied."""
     return Held(
-        h.lon.copy(), h.lat.copy(), h.unit_code, h.distance.copy(), h.in_au, h.is_vector,
+        h.lon.copy(), h.lat.copy(), h.unit_code, h.distance.copy(), h.length_unit, h.is_vector,
         h.x.copy(), h.y.copy(), h.z.copy(),
     )
 
@@ -127,7 +130,7 @@ def many_held(
                 raise negative_distance()
         far = distance.value.copy()
     return Held(
-        angles_wrap(lon, "deg", 360.0), lat.copy(), 0, far, False, False, Array.zeros(n),
+        angles_wrap(lon, "deg", 360.0), lat.copy(), 0, far, LENGTH_PC, False, Array.zeros(n),
         Array.zeros(n), Array.zeros(n),
     )
 

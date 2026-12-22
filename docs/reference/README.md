@@ -154,6 +154,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | --- | --- |
 | [Earth orientation data: `astrobaryon.utils.iers`](earth-orientation.md) | UT1-UTC and polar motion from the IERS `finals2000A` table the release carries or a newer file, as AstroPy's `IERS_A` gives them, and the error for a time past the table's end |
 | [AstroBaryon's settings file](astrobaryon-settings.md) | Where the settings file is, its sections and keys for the Earth orientation table and the star catalogs, and how settings in code take precedence |
+| [JPL ephemeris files](jpl-ephemeris.md) | JPL's SPK files in AstroBaryon: the settings file's `solar_system_ephemeris` for every frame, `get_body`'s `ephemeris=`, AstroPy's bits, the limits, the cost, and where to get a file |
 
 ### Python, the tool and the compiler
 

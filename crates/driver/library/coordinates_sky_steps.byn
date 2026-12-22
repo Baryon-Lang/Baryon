@@ -8,7 +8,7 @@ scalar step on every element, so an element holds exactly the bits one position 
 """
 
 from astrobaryon.time import Time
-from coordinates_dated import Carried, DatedFrame, gcrs_frame
+from coordinates_dated import Carried, DatedFrame, gcrs_of_transform
 from coordinates_dated_many import BETWEEN, FROM_ICRS, TO_ICRS, TOWARD, HeldMany, between_many
 from coordinates_dated_many import from_icrs_many
 from coordinates_dated_rows import RowFrames, Rows, one_frame, rows_moved
@@ -59,7 +59,7 @@ def _seen_frame(code: int, obstime: Time[f64] | None) -> DatedFrame | None:
     when that is FK4 or FK4NoETerms and was given one (`to_icrs_toward`), else none."""
     if obstime is None or not is_fk4(code):
         return None
-    return gcrs_frame(obstime)
+    return gcrs_of_transform(obstime)
 
 
 def _fixed_to(

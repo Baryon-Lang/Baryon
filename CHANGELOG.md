@@ -10,8 +10,20 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Added
+
+- JPL ephemeris files: `solar_system_ephemeris = path` in `[coordinates]` of the settings file
+  makes every `SkyCoord` frame seen from the Earth or the Sun take their places from that SPK
+  file, and `get_body` the Sun, the Moon and the planets, as AstroPy's
+  `solar_system_ephemeris.set(path)` does; `get_body(..., ephemeris=)` names a file, or
+  `"builtin"`, for one call. Every value is AstroPy 8.0.3's with `jplephem`, to the last bit, and
+  ERFA's built-in series stays the default
+  ([JPL ephemeris files](docs/reference/jpl-ephemeris.md), roadmap 4.2.4.7).
+
 ### Changed
 
+- Changed: `GCRS(obstime=t)` and `get_sun(t)` can raise `ValueError`, when the settings file
+  names an ephemeris file that cannot be read or does not cover `t` (roadmap 4.2.4.7).
 - Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`
   read from text, 0.07 seconds where it took 0.10. Both read the text's bytes once instead of
   cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).

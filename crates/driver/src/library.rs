@@ -72,6 +72,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "coordinates_frames_solar",
     "coordinates_frames_galactocentric",
     "coordinates_galactocentric",
+    "coordinates_lengths",
     "coordinates_dated",
     "coordinates_dated_frames",
     "coordinates_dated_interpolated",
