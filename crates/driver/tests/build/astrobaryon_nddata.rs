@@ -122,14 +122,21 @@ fn powers_past_the_limit_raise() -> io::Result<()> {
 
 /// `CCDData.write` writes `AstroPy`'s files byte for byte, mask, uncertainty, `BUNIT` and
 /// history card included, and `CCDData.read` reads `AstroPy`'s files as it does: unit, cards,
-/// world coordinate system, uncertainty and mask, the first image after an empty primary HDU,
-/// and its errors for a bad `BUNIT` or none.
+/// world coordinate system, uncertainty and mask of any number type, the first image after an
+/// empty primary HDU, and its errors for a bad `BUNIT` or none.
 #[test]
 fn ccd_files_match_astropy() -> io::Result<()> {
     let written = ["written_1.fits", "written_2.fits", "written_3.fits"];
     let read = ["read_1.fits", "read_2.fits", "read_3.fits"];
     let more = ["read_4.fits", "read_5.fits", "read_6.fits"];
-    let files: Vec<&str> = written.iter().chain(&read).chain(&more).copied().collect();
+    let masks = ["read_7.fits", "read_8.fits"];
+    let files: Vec<&str> = written
+        .iter()
+        .chain(&read)
+        .chain(&more)
+        .chain(&masks)
+        .copied()
+        .collect();
     let (printed, directory) = run_with("ccd.byn", &files)?;
     assert_eq!(printed, include_str!("../fixtures/nddata/read.txt"));
     for (index, file) in written.iter().enumerate() {

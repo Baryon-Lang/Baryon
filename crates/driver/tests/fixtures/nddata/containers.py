@@ -14,8 +14,9 @@ It writes:
   up with or `!! ` and AstroPy's message;
 - `written_N.fits`, files `CCDData.write` writes for the cases in `CASES`, which `ccd.byn`
   writes again and the test compares byte for byte;
-- `read_N.fits` and `read.txt`, files `ccd.byn` reads with `CCDData.read`, the last with its
-  image in an extension after an empty primary HDU, and what AstroPy reads from each: unit, the
+- `read_N.fits` and `read.txt`, files `ccd.byn` reads with `CCDData.read`, the sixth with its
+  image in an extension after an empty primary HDU and the last two with a mask of 16-bit
+  numbers and one of floats, and what AstroPy reads from each: unit, the
   keywords of `meta`, whether it has a world coordinate system and its `CRVAL`, the
   uncertainty's kind and unit and sum, and how many pixels are masked, or `!! ` and the message
   of the `ValueError`.
@@ -175,8 +176,17 @@ def write_reads():
     fits.HDUList([fits.PrimaryHDU(header=empty), fits.ImageHDU(image(3, 2, 9), extension)]).writeto(
         HERE / "read_6.fits", overwrite=True
     )
+    first = fits.PrimaryHDU(image(2, 3, 10), fits.Header([("BUNIT", "adu")]))
+    whole = np.array([[0, 2, -1], [256, 0, 0]], dtype=np.int16)
+    fits.HDUList([first, fits.ImageHDU(whole, name="MASK")]).writeto(
+        HERE / "read_7.fits", overwrite=True
+    )
+    parts = np.array([[0.0, 0.5, np.nan], [-0.0, 1e-300, 0.0]])
+    fits.HDUList([first, fits.ImageHDU(parts, name="MASK")]).writeto(
+        HERE / "read_8.fits", overwrite=True
+    )
     lines = []
-    for number in range(1, 7):
+    for number in range(1, 9):
         try:
             read = CCDData.read(HERE / f"read_{number}.fits")
             line = f"{read.unit} | {' '.join(read.meta.keys())} | "
