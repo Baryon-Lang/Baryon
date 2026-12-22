@@ -716,14 +716,17 @@ Changes merged since 0.4.1. They become the notes of the next release.
   percentile of NaN raises `ValueError`; both stopped the program. The inverse of a `SinhStretch`
   too steep to undo stops the program with AstroPy's message, where it gave NaN for every value
   (issues #1834, #1836 and #1837, roadmap 1.9.1296, 1.9.1298 and 1.9.1299).
-- Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, on a NaN objective, a NaN
-  line-search step or a NaN trial point, where SciPy reports success; an objective that falls
-  to `-inf` ends as in SciPy. `least_squares(method="trf")` stops with status -3 when residuals
-  that are not finite shrink its step to nothing, or when a trial point holding a NaN gives
-  finite residuals, where SciPy may report success (roadmap 1.9.1108, 1.9.1116).
-  L-BFGS-B steps back from a trial point where the objective is NaN, as in SciPy and 0.4.1, and
-  fails only where the run ends on a NaN; the result then holds the last finite point (issue
-  #1937, roadmap 1.9.2036).
+- Fixed: three calls of `astrobaryon` with input out of range raise `ValueError`. `LombScargle`'s
+  `"fasper"` method with a huge `oversampling` ran forever (issue #1961), a unit such as
+  `10**400 m` was read as `inf m` (issue #1962), and `BoxLeastSquares.power` with a NaN or
+  infinite time stopped the program (issue #1963; roadmap 1.9.1350 to 1.9.1352).
+- Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, where the run starts or ends
+  on a NaN objective, a line-search step comes out NaN, or a trial point holds a NaN; SciPy may
+  report success. The result then holds the last finite point. From any other trial point where
+  the objective is NaN it steps back, as SciPy does, and an objective that falls to `-inf` ends as
+  in SciPy (issue #1937, roadmap 1.9.1108, 1.9.2036). `least_squares(method="trf")` stops with
+  status -3 when residuals that are not finite shrink its step to nothing, or when a trial point
+  holding a NaN gives finite residuals, where SciPy may report success (roadmap 1.9.1116).
 - Changed: `least_squares(method="trf")` raises `ValueError` when a robust loss overflows for
   finite residuals, where it returned a status computed from a NaN or infinite cost (roadmap
   1.9.1117).

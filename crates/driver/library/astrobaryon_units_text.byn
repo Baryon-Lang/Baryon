@@ -2,9 +2,8 @@
 
 `NDData` and `CCDData` hold their unit as text in AstroPy's spelling, as the chief designer chose
 on card 204, and a FITS file's `BUNIT` is text too. These functions read such text as AstroPy's
-`Unit(text)` does and give back what AstroPy's `str(unit)` writes, so `erg/s/cm2` and
-`erg s-1 cm-2` both become `erg / (s cm2)`; two units are the same when their texts are. A
-program cannot import this file.
+`Unit(text)` does and give back what AstroPy's `str(unit)` writes, so `erg/s/cm2` and `erg s-1 cm-2`
+both become `erg / (s cm2)`; two units are the same when their texts are. Internal to AstroBaryon.
 
 What is read: the names in `astrobaryon_units_names.byn`, AstroPy's whole registry; products
 written with spaces, `*` or `.`; divisions, `km/s/Mpc` dividing by both; powers written `m2`,
@@ -18,12 +17,13 @@ order: the higher power first, then by name.
 
 Not read, though AstroPy reads them: functions such as `sqrt(m)`, AstroPy's logarithmic units of
 other units, `mag(AB)`, structured units, `m, s`, superscripts and symbols such as `m²` and `°`,
-a decimal power that is no simple fraction, and a power past 2147483647; each raises
-`ValueError`. AstroPy suggests a near name when a name is unknown ("Did you
-mean adu?"); these functions never do.
+a decimal power that is no simple fraction, and a power past 2147483647; each raises `ValueError`.
+AstroPy suggests a near name when a name is unknown ("Did you mean adu?"); these never do.
 
 Cost: the name table is about 36,000 characters, searched once for each name in the text.
 """
+
+from math import isinf
 
 from astrobaryon_units_names import unit_names
 from astrobaryon_units_parts import LARGEST, UnitParts, gathered, is_one, no_scale, product
@@ -256,6 +256,9 @@ def _factor(
             if value != 10.0 or bottom != 1:
                 raise _syntax(text)
             value = value ** float(top)
+    if top != 0 and isinf(value):
+        message = f"'{text}' did not parse as unit: int too large to convert to float"
+        raise ValueError(message + _ending())
     if at < len(kinds) and kinds[at] == "*":
         at += 1
         if at >= len(kinds):
@@ -276,9 +279,7 @@ def _found(name: str) -> str:
         return ""
     groups = table[max(at - 100, 0) : at].split("|")
     words = groups[len(groups) - 1].split(" ")
-    if len(words) < 2:
-        return name.copy()
-    return words[1].copy()
+    return name.copy() if len(words) < 2 else words[1].copy()
 
 
 def _parsed(text: str) -> Raises[UnitParts, ValueError]:

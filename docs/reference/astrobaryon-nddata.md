@@ -159,7 +159,8 @@ is exactly 1 leaves the unit it multiplies as it is: `"beam.s.Hz"` is kept as `"
 registry is known, from a table generated from AstroPy itself; products are written with spaces,
 `*` or `.`, powers as `m2`, `s-1`, `m**2`, `m^2` or `m(1/2)`, and a number may come first,
 `10**-17 erg/s/cm2/Angstrom` or `.5 m`. A unit AstroPy does not know raises its `ValueError`, and
-so does text its grammar refuses, such as `0 m`, `(m / s)` or `1/m/s`:
+so does text its grammar refuses, such as `0 m`, `(m / s)` or `1/m/s`, and a power past the
+largest `f64`, `10**400 m`:
 
 ```text
 'counts' did not parse as unit: At col 0, counts is not a valid unit.  If this is meant ...

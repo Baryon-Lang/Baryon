@@ -104,10 +104,12 @@ fn units_and_uncertainties_match_astropy() -> io::Result<()> {
 /// A unit whose powers no step could hold in an `i64`, written so, multiplied together, raised
 /// again or squared for a variance, raises `ValueError`, and so does a decimal power that is no
 /// simple fraction; `AstroPy` reads them. A release build used to drop the unit or keep a wrong
-/// power (issue #1779).
+/// power (issue #1779). A number whose power is past the largest `f64` raises `AstroPy`'s error,
+/// where it gave an infinite unit (issue #1962).
 #[test]
 fn powers_past_the_limit_raise() -> io::Result<()> {
     let limit = "a power's numerator and denominator can be at most 2147483647.";
+    let too_large = "int too large to convert to float";
     let printed = [
         format!("'m**9223372036854775807 m**1' did not parse as unit: {limit}"),
         format!("'m**5000000000000000000' did not parse as unit: {limit}"),
@@ -118,6 +120,12 @@ fn powers_past_the_limit_raise() -> io::Result<()> {
          denominator up to 100."
             .to_owned(),
         "m2147483647".to_owned(),
+        format!("'10**400 m' did not parse as unit: {too_large}"),
+        format!("'10**309' did not parse as unit: {too_large}"),
+        format!("'10+400 m' did not parse as unit: {too_large}"),
+        format!("'5 10**400 m' did not parse as unit: {too_large}"),
+        "1e+308 m".to_owned(),
+        "inf m".to_owned(),
         format!("'m2000000000' did not parse as unit: {limit}"),
     ];
     prints(

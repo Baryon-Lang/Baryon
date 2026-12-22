@@ -61,7 +61,8 @@ fn the_bls_page_s_example_runs() -> io::Result<()> {
 
 /// Degenerate searches raise or answer instead of panicking or reading out of bounds: a time
 /// that folds to the end of its period lands in the last bin, a grid too fine to count raises
-/// `NumPy`'s message, and empty times raise the reduction messages.
+/// `NumPy`'s message, empty times raise the reduction messages, and NaN and infinite times, on
+/// which `AstroPy` crashes, raise a message (issue #1963).
 #[test]
 fn degenerate_box_searches_raise_instead_of_panicking() -> io::Result<()> {
     prints(
@@ -71,6 +72,10 @@ fn degenerate_box_searches_raise_instead_of_panicking() -> io::Result<()> {
          Maximum allowed size exceeded\n\
          1\n\
          zero-size array to reduction operation minimum which has no identity\n\
-         zero-size array to reduction operation maximum which has no identity\n",
+         zero-size array to reduction operation maximum which has no identity\n\
+         the box search needs finite times; t has nan\n\
+         the box search needs finite times; t has nan\n\
+         the box search needs finite times; t has inf\n\
+         the box search needs finite times; t has inf\n",
     )
 }
