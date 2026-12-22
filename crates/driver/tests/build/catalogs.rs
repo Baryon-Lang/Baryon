@@ -180,3 +180,58 @@ fn names_are_found_in_every_format() {
         parquet, fits\n"
     );
 }
+
+/// A position's marks say what each part is, as `AstroPy`'s `Angle` reads them: `10h20m` is in
+/// hours in a column of degrees, `10d20s` and `20m30s` skip a part and are errors, where they
+/// were read as `10d20m` and `20d30m` (roadmap 1.9.1327, issue #1887).
+#[test]
+fn marks_name_the_parts_of_a_position() -> io::Result<()> {
+    let (output, _) = run(
+        "catalog-cells",
+        include_str!("../fixtures/catalogs/cells.byn"),
+    )?;
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        include_str!("../fixtures/catalogs/cells.txt")
+    );
+    Ok(())
+}
+
+/// A program that reads the last column of a fixed-width file to the end of the line, given as
+/// the largest whole number.
+const OPEN_ENDED: &str = r#"
+from astrobaryon.coordinates import Catalog, Catalogs, NameResolveError
+
+
+def main() -> Raises[None, NameResolveError | OSError | ValueError]:
+    with open("fixed.txt", "w") as file:
+        file.write("Star1 10.00 -20.00\n")
+    catalogs = Catalogs()
+    catalogs.add(
+        Catalog(
+            "fixed.txt",
+            names=["name"],
+            ra="ra",
+            dec="dec",
+            col_names=["name", "ra", "dec"],
+            col_starts=[0, 6, 12],
+            col_ends=[4, 10, 9223372036854775807],
+        ),
+    )
+    star = catalogs.lookup("Star1")
+    print(star.name, star.ra, star.dec)
+"#;
+
+/// A column's end past every line is the line's end, however large, where adding 1 to the
+/// largest whole number overflowed (roadmap 1.9.1328, issue #1888).
+#[test]
+fn a_column_may_end_past_every_line() -> io::Result<()> {
+    let (output, _) = run("catalog-open-ended", OPEN_ENDED)?;
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "Star1 10.0 -20.0\n"
+    );
+    Ok(())
+}

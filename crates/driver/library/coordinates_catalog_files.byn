@@ -167,9 +167,8 @@ def _fixed(
         width = len(line)
         for column in range(len(names)):
             start = starts[places[column]]
-            end = ends[places[column]] + 1
-            if end > width:
-                end = width
+            last = ends[places[column]]
+            end = last + 1 if last < width else width
             cell = line[start:end].strip() if start < end else ""
             columns[column].append(cell)
     return [_text(texts.copy()) for texts in columns]
