@@ -9,6 +9,7 @@ from coordinates_dated import gcrs_frame
 from coordinates_dated_interpolated import from_icrs_interpolated, support_times
 from coordinates_dated_many import HeldMany, held_many
 from coordinates_dated_times import from_icrs_at_times
+from coordinates_lengths import LENGTH_PC
 from math import inf, nan
 
 
@@ -49,9 +50,9 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
             wrong.append(got)
     if support_times(jd1, jd2, 1.0e-15).shape[0] != 3:
         wrong.append("a tiny resolution lost support times")
-    two = held_many(Array([10.0, 20.0]), Array([5.0, -5.0]), 0, Array([nan, 10.0]), False)
+    two = held_many(Array([10.0, 20.0]), Array([5.0, -5.0]), 0, Array([nan, 10.0]), LENGTH_PC)
     three = held_many(
-        Array([10.0, 20.0, 30.0]), Array([5.0, -5.0, 15.0]), 0, Array([nan, 10.0, 20.0]), False
+        Array([10.0, 20.0, 30.0]), Array([5.0, -5.0, 15.0]), 0, Array([nan, 10.0, 20.0]), LENGTH_PC
     )
     shorter = Array([2460736.0, 2460736.1])
     for interpolated in [False, True]:

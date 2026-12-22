@@ -290,6 +290,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
   arguments, called directly, so a model fitter can take a model a program writes. A program's
   own file gets an error for the form
   ([decision 0092](docs/decisions/0092-generic-functions-as-values.md), roadmap 1.7.38).
+- JPL ephemeris files: `solar_system_ephemeris = path` in `[coordinates]` of the settings file
+  makes every `SkyCoord` frame seen from the Earth or the Sun take their places from that SPK
+  file, and `get_body` the Sun, the Moon and the planets, as AstroPy's
+  `solar_system_ephemeris.set(path)` does; `get_body(..., ephemeris=)` names a file, or
+  `"builtin"`, for one call. Every value is AstroPy 8.0.3's with `jplephem`, to the last bit, and
+  ERFA's built-in series stays the default
+  ([JPL ephemeris files](docs/reference/jpl-ephemeris.md), roadmap 4.2.4.7).
 
 ### Tests and tools
 
@@ -340,6 +347,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Changed
 
+- Changed: `GCRS(obstime=t)` and `get_sun(t)` can raise `ValueError`, when the settings file
+  names an ephemeris file that cannot be read or does not cover `t` (roadmap 4.2.4.7).
 - Changed: `fits.getheader` reads a header with a long string on `CONTINUE` cards, joining the
   string as AstroPy does, where it raised `OSError`; `header[key] = value` writes a long string
   over `CONTINUE` cards and a keyword longer than 8 characters as a HIERARCH card, as AstroPy

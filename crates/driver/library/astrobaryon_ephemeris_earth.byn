@@ -1,0 +1,118 @@
+"""JPL ephemeris files for AstroBaryon (roadmap 4.2.4.7), part three: the Earth's values the
+frames take, from the file the settings file names or from ERFA's built-in `epv00`.
+
+AstroPy's `prepare_earth_position_vel` gives every ICRS to GCRS, CIRS or AltAz step two values:
+the Earth's barycentric position and velocity and its heliocentric position. With the
+ephemeris set to `"builtin"`, its default, they come from `epv00`; with a JPL file, from the
+file's Earth and Sun. In AstroBaryon the setting is a line of the settings file, which the chief
+designer chose on card 159 (2026-12-10):
+
+    [coordinates]
+    solar_system_ephemeris = /data/jpl/de440.bsp
+
+With no line, or the value `builtin`, every frame uses `epv00`, as before. A frame reads the
+settings file when it is made and the file's few records its time needs, so nothing is kept
+between frames and no state is global (CONTRIBUTING rule 1).
+"""
+
+from astrobaryon_config import config_section, config_text, coordinates_section, read_config
+from astrobaryon_ephemeris import KM_TO_AU, Kernel, OutOfRangeError, PV, Vec3, chain_posvel
+from astrobaryon_ephemeris import chain_segments, open_kernel
+from erfa import epv00
+
+
+class Ephemeris(Struct):
+    """A JPL file opened for the Earth's values: its summaries, and the segments that place the
+    Earth and the Sun from the solar system barycentre, found once."""
+
+    kernel: Kernel  # the file, opened by `open_kernel`: coefficients read on demand
+    earth: list[int]  # the segments whose sum places the Earth
+    sun: list[int]  # the segment that places the Sun
+
+
+def ephemeris_key() -> str:
+    """The setting of `[coordinates]` that names the JPL file, AstroPy's name for the state."""
+    return "solar_system_ephemeris"
+
+
+def open_ephemeris(path: str) -> Raises[Ephemeris, OSError | ValueError]:
+    """The JPL file at `path`, opened for the Earth's values. Raises `OSError` when it cannot be
+    read and `ValueError` when it is not an SPK file AstroBaryon reads, or lacks the Earth's or
+    the Sun's segments."""
+    kernel = open_kernel(path)
+    try:
+        earth = chain_segments(kernel, "earth")
+        sun = chain_segments(kernel, "sun")
+        return Ephemeris(kernel, earth, sun)
+    except KeyError as error:
+        raise ValueError(f"{path} has no segment {error.message}, which the Earth needs")
+
+
+def os_message(error: OSError) -> str:
+    """`error` as Python prints it: `[Errno 2] No such file or directory: 'de440.bsp'`."""
+    return f"[Errno {error.errno}] {error.strerror}: '{error.filename}'"
+
+
+def configured_ephemeris() -> Raises[Ephemeris | None, ValueError]:
+    """The JPL file `solar_system_ephemeris` in `[coordinates]` names, opened; `None` when the
+    settings file has no such line, or the value `builtin`, or there is no settings file. The
+    frames read it when they are made, as AstroPy's transforms read `solar_system_ephemeris`.
+    Raises `ValueError`, with Python's message for an `OSError`, when the settings file or the
+    file it names cannot be read, or the file is not one `open_ephemeris` takes."""
+    try:
+        return _configured()
+    except OSError as error:
+        raise ValueError(os_message(error))
+
+
+def _configured() -> Raises[Ephemeris | None, OSError | ValueError]:
+    """`configured_ephemeris`, an `OSError` left as it is."""
+    sections = read_config()
+    place = config_section(sections, coordinates_section())
+    if place < 0:
+        return None
+    path = config_text(sections[place], ephemeris_key(), "builtin")
+    if path == "" or path == "builtin":
+        return None
+    return open_ephemeris(path)
+
+
+def named_ephemeris(name: str | None) -> Raises[Ephemeris | None, ValueError]:
+    """The ephemeris a `get_body` call names, as AstroPy's `ephemeris=` reads it: `None`, the
+    settings file's (`configured_ephemeris`); `"builtin"`, ERFA's series (`None` back); else
+    the path of a JPL file, opened. Raises `ValueError` as `configured_ephemeris` does."""
+    if name is None:
+        return configured_ephemeris()
+    if name == "builtin":
+        return None
+    try:
+        return open_ephemeris(name)
+    except OSError as error:
+        raise ValueError(os_message(error))
+
+
+def earth_values(
+    ephemeris: Ephemeris | None, tdb1: f64, tdb2: f64,
+) -> Raises[tuple[PV, Vec3], ValueError]:
+    """The Earth's barycentric position and velocity, au and au a day, and its heliocentric
+    position, au, at the TDB time `tdb1 + tdb2`: from `epv00` when `ephemeris` is `None`, else
+    from the file, with the bits AstroPy's `prepare_earth_position_vel` gives for each. Raises
+    `ValueError`, with `jplephem`'s message, for a time the file does not cover, and with
+    Python's message when the file cannot be read."""
+    if ephemeris is None:
+        sun_to_earth, earth = epv00(tdb1, tdb2)
+        return (earth, Vec3(sun_to_earth[0, 0], sun_to_earth[0, 1], sun_to_earth[0, 2]))
+    try:
+        earth_km = chain_posvel(ephemeris.kernel, ephemeris.earth, tdb1, tdb2)
+        sun_km = chain_posvel(ephemeris.kernel, ephemeris.sun, tdb1, tdb2)
+    except OutOfRangeError as error:
+        raise ValueError(error.message)
+    except OSError as error:
+        raise ValueError(os_message(error))
+    barycentric = PV.zeros()
+    heliocentric = Vec3.zeros()
+    for axis in range(3):
+        barycentric[0, axis] = earth_km[0, axis] * KM_TO_AU
+        barycentric[1, axis] = earth_km[1, axis] * KM_TO_AU
+        heliocentric[axis] = (earth_km[0, axis] - sun_km[0, axis]) * KM_TO_AU
+    return (barycentric, heliocentric)

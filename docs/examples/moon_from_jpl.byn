@@ -1,0 +1,30 @@
+"""The Moon over Cerro Pachón on the night of 2025 March 1, from a JPL ephemeris file and from
+ERFA's built-in series: where it stands in the sky by each, how far apart the two places are,
+and how far away the Moon is.
+
+`get_body(..., ephemeris=path)` takes the Moon from the JPL file at `path` for this one call,
+as AstroPy's `ephemeris=` does; `ephemeris="builtin"` takes ERFA's series. Every frame takes
+the Earth's place from the file the settings file names, or from ERFA's series when it names
+none ([JPL ephemeris files](../reference/jpl-ephemeris.md)). Put a JPL file, such as NAIF's
+`de440s.bsp`, at `ephemeris.bsp`; the test runs this with a small file that covers 2025. Every
+number printed is AstroPy 8.0.3's with the same file, to the last digit: the same program in
+AstroPy is in [JPL ephemeris files](../reference/jpl-ephemeris.md#side-by-side-with-astropy).
+"""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, EarthLocation, get_body
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    table = IERS_A.open()
+    pachon = EarthLocation.from_geodetic(-70.73669 * u.deg, -30.24075 * u.deg, 2722.0 * u.m)
+    when = Time("2025-03-02 00:30:00")
+    sky = AltAz(obstime=when, location=pachon, table=table)
+    jpl = get_body("moon", when, pachon, table, ephemeris="ephemeris.bsp")
+    erfa = get_body("moon", when, pachon, table, ephemeris="builtin")
+    for name, moon in [("JPL file", jpl), ("built-in", erfa)]:
+        seen = moon.transform_to(sky)
+        print(name, seen.az.degree, seen.alt.degree, moon.distance.to(u.km))
+    print("apart, arcseconds:", jpl.separation(erfa).degree * 3600.0)

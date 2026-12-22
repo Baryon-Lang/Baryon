@@ -11,6 +11,7 @@ from coordinates_dated import altaz_frame, cirs_frame, gcrs_frame
 from coordinates_dated_many import HeldMany, between_many, from_icrs_many, held_at, held_many
 from coordinates_dated_many import to_icrs_many
 from coordinates_dated_paths import Held, between, from_icrs, to_icrs
+from coordinates_lengths import LENGTH_PC
 from coordinates_earth import EarthLocation
 from coordinates_frames import CIRS_FRAME, ITRS_FRAME
 from math import isnan, nan
@@ -54,7 +55,7 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
         lon[i] = (i * 137.50776405003785) % 360.0
         lat[i] = ((i * 0.6180339887498949) % 1.0) * 180.0 - 90.0
         distance[i] = 1.0 + ((i * 0.7548776662466927) % 1.0) * 5000.0 if i % 2 == 0 else nan
-    start = held_many(lon, lat, 0, distance, False)
+    start = held_many(lon, lat, 0, distance, LENGTH_PC)
     wrong = 0
     for target in frames:
         many = from_icrs_many(start, target)

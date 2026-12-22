@@ -74,7 +74,8 @@ carries one, as AstroPy's `SkyCoord` merges them:
 - **`HCRS(obstime=None)`**, ICRS's axes with the origin at the Sun's centre, with `ra` and
   `dec`. **`HeliocentricMeanEcliptic`** and **`HeliocentricTrueEcliptic`**`(equinox, obstime)`
   are the same turned onto the ecliptic of the equinox, with `lon` and `lat`, the true one with
-  nutation. The Sun's place is AstroPy's built-in ephemeris, ERFA's `epv00`.
+  nutation. The Sun's place is AstroPy's built-in ephemeris, ERFA's `epv00`, or the
+  [JPL file](jpl-ephemeris.md) the settings file names.
 - **`GeocentricMeanEcliptic`** and **`GeocentricTrueEcliptic`**`(equinox, obstime)`, the GCRS at
   `obstime`, seen from the Earth's centre, turned onto the ecliptic, with `lon` and `lat`.
 - **`PrecessedGeocentric(equinox, obstime)`**, the GCRS turned onto the mean equator of the
