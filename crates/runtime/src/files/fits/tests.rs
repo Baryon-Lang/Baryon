@@ -346,3 +346,20 @@ fn an_image_larger_than_its_file_is_refused_before_memory_is_asked_for() {
     }
     fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn a_string_value_keeps_the_slashes_inside_its_quotes() {
+    let cards: Vec<String> = [
+        "EXTNAME = 'A/B'              / the name",
+        "OBJECT  = 'it''s / here'",
+        "NAXIS   =                    2 / axes",
+        "OPEN    = 'never closed / at all",
+    ]
+    .iter()
+    .map(|card| (*card).to_owned())
+    .collect();
+    assert_eq!(value(&cards, "EXTNAME"), Some("'A/B'"));
+    assert_eq!(value(&cards, "OBJECT"), Some("'it''s / here'"));
+    assert_eq!(value(&cards, "NAXIS"), Some("2"));
+    assert_eq!(value(&cards, "OPEN"), Some("'never closed / at all"));
+}

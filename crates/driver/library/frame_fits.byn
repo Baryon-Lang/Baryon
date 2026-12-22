@@ -32,6 +32,9 @@ the HDUs before the table to find where it starts; no data is read.
 import os
 from os import ErrorKind
 
+# The `ext` the compiler passes when a program gives `fits.getdata` none, the number
+# `<std>/fits_tiles_header.byn` holds.
+OMITTED: Final = -9223372036854775807
 LARGEST_COUNT: Final = 9223372036854775807  # 2**63 - 1: no size a header gives may pass it
 
 def fits_codes() -> str:
@@ -279,8 +282,9 @@ def fits_table_plan(
 ) -> Raises[list[int], OSError | ValueError]:
     """Reads the headers of the FITS file `path` and plans the reading of the columns `names`
     of its binary table in the HDU `ext`: gives the plan this file's documentation lays out.
-    An `ext` below 0 is AstroPy's choice when none is given: the primary HDU, or HDU 1 when
-    the primary HDU has no data. A column is found by its name, in any case when no column
+    An `ext` below 0 counts from the last HDU, -1, as AstroPy's does, and `OMITTED`, which the
+    compiler passes when a program gives none, is AstroPy's choice: the primary HDU, or HDU 1
+    when the primary HDU has no data. A column is found by its name, in any case when no column
     has the exact name.
 
     Raises `OSError` when the file cannot be read, is not FITS, is cut short, or has a header
@@ -296,6 +300,8 @@ def fits_table_plan(
     index = 0
     wanted = ext
     while True:
+        if at >= size and wanted < 0 and wanted + index >= 0:
+            return fits_table_plan(path, wanted + index, names)
         if at >= size:
             raise _damaged(path, f"the file has no HDU {wanted}")
         found = _header(path, at, size)
@@ -303,7 +309,7 @@ def fits_table_plan(
         if index == 0 and (len(cards) == 0 or _plain(_value(cards, "SIMPLE")) != "T"):
             raise _damaged(path, "the file is not FITS: it does not start with SIMPLE = T")
         data = _data_bytes(cards, index == 0, path)
-        if index == 0 and wanted < 0:
+        if index == 0 and wanted == OMITTED:
             wanted = 1 if data == 0 else 0
         start = at + found[1]
         if index == wanted:

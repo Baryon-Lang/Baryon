@@ -11,25 +11,31 @@
 //! compressed image reads as the same image stored plainly would.
 //!
 //! This module also makes `AstroPy`'s choice of HDU when a program names none: the primary HDU,
-//! or HDU 1 when the primary HDU holds no data, as a compressed image's file always has it.
+//! or HDU 1 when the primary HDU has no axes, as in a compressed image's file.
 
 use super::{
     BUFFER, ErrorKind, Hdu, OsFailure, Pixel, converted, describe, fitting, read_hdu, value,
 };
 
-/// The HDU `fits.getdata` reads for the `ext` a program gave: `ext` itself when it is 0 or
-/// more, or `AstroPy`'s choice when it is below 0, as the compiler passes it for an `ext` left
-/// out: the primary HDU, or HDU 1 when the primary HDU has no data.
+/// The `ext` the compiler passes when a program gives `fits.getdata` none. It is a number no
+/// file has an HDU for, counted from the start or from the end; -1, which it once was, is the last
+/// HDU (roadmap 1.9.1250). `<std>/fits_tiles_header.byn` and `<std>/frame_fits.byn` hold the same
+/// number.
+pub(crate) const OMITTED: i64 = i64::MIN + 1;
+
+/// The HDU `fits.getdata` reads for the `ext` a program gave: `ext` itself, or `AstroPy`'s
+/// choice when it is [`OMITTED`]: the primary HDU, or HDU 1 when the primary HDU has no axes. An
+/// image with an axis of length 0 is still an image, and is the one read (roadmap 1.9.1309).
 ///
 /// # Errors
 ///
 /// Fails as [`read_hdu`] does for the primary HDU when it must be read to choose.
 pub(crate) fn chosen(path: &str, ext: i64) -> Result<i64, OsFailure> {
-    if ext >= 0 {
+    if ext != OMITTED {
         return Ok(ext);
     }
     let primary = read_hdu(path, 0)?;
-    Ok(i64::from(primary.size == 0))
+    Ok(i64::from(primary.axes.is_empty()))
 }
 
 impl Hdu {

@@ -12,7 +12,7 @@ end are used up. A program cannot import this file; `<std>/fits.byn`'s `Header` 
 
 from fits_card_format import card_float_text, card_image, card_lookup, card_str_value
 from fits_card_parse import CardParts as CardParts
-from fits_card_parse import card_commentary, card_keyword, card_padded, card_parts
+from fits_card_parse import card_commentary, card_keyword, card_lines, card_padded, card_parts
 from fits_card_match import match_value, number_text
 
 
@@ -47,7 +47,7 @@ def edit_keywords(records: list[str]) -> list[str]:
     parts = CardParts("", False, False, "", "", "", "")
     for index in range(len(records)):
         if index == 0 or not records[index].startswith("CONTINUE"):
-            card_keyword(card_padded(records[index]), parts)
+            card_keyword(card_padded(records[index])[:80], parts)
             keywords.append(parts.keyword.copy())
     return keywords
 
@@ -90,14 +90,15 @@ def edit_remove_card(records: InOut[list[str]], card: int):
 def _put(records: InOut[list[str]], at: int, image: str):
     """Puts the cards of `image` among `records`, from the record `at`, moving the records from
     `at` on after them."""
-    count = len(image) // 80
+    lines = card_lines(image)
+    count = len(lines)
     old = len(records)
     for _ in range(count):
         records.append("")
     for place in range(old - 1, at - 1, -1):
         records[place + count] = records[place].copy()
     for index in range(count):
-        records[at + index] = image[index * 80 : index * 80 + 80].copy()
+        records[at + index] = lines[index].copy()
 
 
 def _use_blanks(records: InOut[list[str]], count: int):
@@ -141,7 +142,7 @@ def edit_append(
             card -= 1
     _put(records, starts[card + 1], image)
     if useblanks and _blanks_at_end(records):
-        _use_blanks(records, len(image) // 80)
+        _use_blanks(records, len(card_lines(image)))
 
 
 def edit_insert(records: InOut[list[str]], card: int, image: str, useblanks: bool):
@@ -158,7 +159,7 @@ def edit_insert(records: InOut[list[str]], card: int, image: str, useblanks: boo
         return
     _put(records, starts[place], image)
     if useblanks:
-        _use_blanks(records, len(image) // 80)
+        _use_blanks(records, len(card_lines(image)))
 
 
 def edit_commentary(records: InOut[list[str]], keyword: str, text: str):

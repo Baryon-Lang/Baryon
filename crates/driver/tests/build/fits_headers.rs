@@ -72,6 +72,19 @@ fn header_access_matches_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// Comments too long for their card are kept whole, and written whole once a value set later
+/// gives them a card of their own, in the header, in a `Card` and beside a file that holds them
+/// cut (roadmap 1.9.496, issue #1801); and a string after a HIERARCH keyword of 56 to 95
+/// characters is cut into the text `AstroPy` writes, where 67 or more left its first card no
+/// room and panicked (roadmap 1.9.1300, Neon's issue #1838).
+#[test]
+fn cut_comments_and_long_keywords_match_astropy() -> io::Result<()> {
+    let (ran, wanted, _directory) = run("fits-cut", "cut.byn", &[], "cut.txt")?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), wanted);
+    Ok(())
+}
+
 /// The program of `a_value_no_card_can_hold_panics`: each case, named by the first argument,
 /// writes one value, keyword or comment that no FITS card can hold.
 const BAD_VALUES: &str = r#"import sys

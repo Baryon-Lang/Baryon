@@ -26,7 +26,7 @@ from CFITSIO's median-difference noise estimates and the zero point is CFITSIO's
 NASA's, under the notice quoted in THIRD-PARTY-NOTICES.md, "CFITSIO's quantizer".
 """
 
-from math import isnan, nan
+from math import inf, isnan, nan
 
 N_RANDOM: Final = 10000
 ZERO_VALUE: Final = -2147483646
@@ -268,17 +268,25 @@ def quantized(
         if fifth != 0.0 and fifth < spread:
             spread = fifth
         delta = spread / step
-        if delta == 0.0:
-            return (nothing, 0.0, 0.0, False, False)
+    # A step of zero comes of a `level` too near zero for an `f32`; one that is infinite, of a
+    # noise or a `level` too large (roadmap 1.9.1301, Neon's issue #1839).
+    if not 0.0 < delta < inf:
+        return (nothing, 0.0, 0.0, False, False)
     span = _narrow(highest - lowest, single)
     if span / delta > 2.0 * 2147483647.0 - float(RESERVED):
         return (nothing, 0.0, 0.0, False, False)
     if dither == 2:
         zero = lowest - delta * float(NULL_VALUE + RESERVED)
     elif span / delta < 2147483647.0 - float(RESERVED):
+        if abs(lowest / delta) >= 9.2e18:
+            # CFITSIO's count of the steps to 0 overflows here, and its pixels are lost.
+            return (nothing, 0.0, 0.0, False, False)
         zero = float(int(lowest / delta + 0.5)) * delta
     else:
         zero = _narrow(lowest + highest, single) / 2.0
+    # The furthest whole number any pixel can take, dithered or not, must fit 32 bits.
+    if not max(abs(lowest - zero), abs(highest - zero)) / delta < 2147483648.0:
+        return (nothing, 0.0, 0.0, False, False)
     whole = Array.fill((count,), i64(0))
     dithered = dither > 0 and row > 0
     start = (row - 1) % N_RANDOM

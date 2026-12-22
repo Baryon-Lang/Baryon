@@ -14,6 +14,8 @@ them again with AstroPy: `python3 record.py` in this directory.
 | `cards.byn` | The program that reads them with `fits.getheader` and prints the same |
 | `access.txt` | What AstroPy prints for reads and writes by index, comments read and set, `Card`s made, appended, inserted, listed and read, and each card of `cards.fits` verified in three modes |
 | `access.byn` | The program that does the same on a `fits.Header` and `fits.Card`s and prints the same |
+| `cut.txt` | What AstroPy prints for comments of 47 to 100 characters, cut at their card's end, before and after a value that gives them room, and for long strings after HIERARCH keywords of 56 to 95 characters |
+| `cut.byn` | The program that does the same with `fits.Header` and `fits.Card` and prints the same |
 
 A Baryon header keeps its cards as text, so `record.py` reads AstroPy's header back from its
 text after each edit, as a Baryon header always holds it: a float card then keeps the text it

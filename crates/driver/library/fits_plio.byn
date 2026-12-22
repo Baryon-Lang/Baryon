@@ -35,7 +35,7 @@ def plio_decoded(coded: Array[u8, 1], count: int, path: str) -> Raises[Array[i64
     """The `count` whole numbers of a `PLIO_1` tile, `coded` its big-endian 16-bit words.
 
     Raises `OSError` with the kind `INVALID_DATA` when the list is shorter than its header or
-    than the length it gives.
+    than the length it gives, or sets a pixel before the tile's first.
     """
     values = Array.fill((count,), i64(0))
     words = len(coded) // 2
@@ -60,6 +60,10 @@ def plio_decoded(coded: Array[u8, 1], count: int, path: str) -> Raises[Array[i64
         word = _word(coded, index) & 65535
         operation = word >> 12
         step = word & 4095
+        if operation == 15:
+            # CFITSIO divides the word as a signed number, which makes 15 the zero run 0; 8 to 14
+            # name no instruction and do nothing (roadmap 1.9.1266, Neon's issue #1792).
+            operation = 0
         if operation == 0 or operation == 4:
             pixel = 0 if operation == 0 else current
             end = min(at + step, count)
@@ -67,6 +71,9 @@ def plio_decoded(coded: Array[u8, 1], count: int, path: str) -> Raises[Array[i64
                 values[at] = pixel
                 at += 1
         elif operation == 5:
+            if at + step - 1 < 0:
+                # A run of no pixels before the first: the pixel would sit before the tile.
+                raise damaged(path, "a PLIO_1 tile sets a pixel before its first")
             at = min(at + step - 1, count)
             if at < count:
                 values[at] = current
@@ -78,7 +85,7 @@ def plio_decoded(coded: Array[u8, 1], count: int, path: str) -> Raises[Array[i64
             current = ((_word(coded, index) & 65535) << 12) + step
         elif operation == 2 or operation == 6:
             current += step
-        else:
+        elif operation == 3 or operation == 7:
             current -= step
         if (operation == 6 or operation == 7) and at < count:
             values[at] = current

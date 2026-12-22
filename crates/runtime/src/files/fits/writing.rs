@@ -60,6 +60,16 @@ pub(super) fn is_mandatory(card: &str) -> bool {
         .is_some_and(|axis| !axis.is_empty() && axis.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
+/// The card a program's header holds as `card`, as a file holds it: its first 80 characters when
+/// a line feed follows them, which marks a card that does not hold its whole comment, kept after
+/// it (`<std>/fits_card_parse.byn`'s `card_marked`; roadmap 1.9.496); any other as it is.
+fn card_text(card: &str) -> &str {
+    match card.as_bytes().get(CARD) {
+        Some(b'\n') => card.get(..CARD).unwrap_or(card),
+        _ => card,
+    }
+}
+
 /// Writes a FITS file of one image to `path` as `AstroPy`'s `writeto` does: `SIMPLE`, `BITPIX`,
 /// `NAXIS` and each `NAXISn`; then `EXTEND` when the program gave no header, or the program's
 /// `cards` without their mandatory ones when it did; with `BSCALE` and `BZERO` for a type stored
@@ -85,7 +95,11 @@ pub(crate) fn write(
     emit: impl FnOnce(&mut dyn Write) -> io::Result<u64>,
 ) -> Result<(), OsFailure> {
     let failed = |error: io::Error| OsFailure::from_io(&error, path);
-    let given = cards.unwrap_or_default();
+    let given: Vec<&str> = cards
+        .unwrap_or_default()
+        .iter()
+        .map(|card| card_text(card))
+        .collect();
     if let Some(card) = given
         .iter()
         .find(|card| card.len() > CARD || !card.is_ascii())
@@ -113,8 +127,8 @@ pub(crate) fn write(
     };
     let program: Vec<&str> = given
         .iter()
+        .copied()
         .filter(|card| !is_mandatory(card))
-        .map(String::as_str)
         .collect();
     let scaling: Vec<&str> = scaling.iter().map(String::as_str).collect();
     let cards: Vec<String> = leading
