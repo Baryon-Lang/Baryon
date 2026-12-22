@@ -1,0 +1,172 @@
+//! `special` at the 0.4.2 hunt's findings (roadmap 1.9.2035 and 1.9.2038 to 1.9.2042): the
+//! inverses of the incomplete gamma functions at a large shape and a tiny probability, `hyp1f1`
+//! at a large b, `wofz` far below the real axis, `hyp2f1` where a factor or a power of x leaves
+//! the `f64` range, and the Bessel functions at subnormal x. Each true value is mpmath's at 50
+//! digits or more; each test fails without its fix.
+
+use super::special_sweep::matches;
+use std::io;
+
+/// The upper inverses at a shape from 1e5, whose first guess was near a/2 and was given back as
+/// the answer (roadmap 1.9.2035, issue #1936), and the lower one at the least subnormal number.
+#[test]
+fn inverse_gamma_at_a_large_shape() -> io::Result<()> {
+    let program = "\
+from special import chdtri, gammainccinv, gammaincinv, pdtri
+
+
+def main():
+    print(gammainccinv(1e5, 1e-100))
+    print(gammainccinv(1e5, 1e-200))
+    print(gammainccinv(1e6, 1e-50))
+    print(gammainccinv(1e8, 1e-20))
+    print(gammainccinv(1e9, 1e-15))
+    print(gammainccinv(1e10, 1e-300))
+    print(chdtri(2e6, 1e-20))
+    print(pdtri(1000000, 1e-20))
+    print(gammaincinv(1e5, 5e-324))
+";
+    matches(
+        "special-far-inverse-gamma",
+        program,
+        &[
+            (106_878.601_656_909_1, 1e-13),
+            (109_858.011_724_060_85, 1e-13),
+            (1_015_007.428_474_116_5, 1e-13),
+            (100_092_651.666_572_87, 1e-13),
+            (1_000_251_148.077_879_3, 1e-13),
+            (10_003_705_166.806_435, 1e-13),
+            (2_018_581.247_963_442_2, 1e-13),
+            (1_009_291.628_612_879_9, 1e-13),
+            (88_322.98, 1e-4),
+        ],
+    )
+}
+
+/// `hyp1f1` at a large b: x − b past the least `int` stopped the program (roadmap 1.9.2038,
+/// issue #1939); ∞ came back for 0.995, 1.3 for 1.3975, and 5.7 times the value where b − a
+/// rounds a away (roadmap 1.9.2039, issue #1940). Where M's size is lost at a smaller b the
+/// answer is NaN.
+#[test]
+fn hyp1f1_at_a_large_b() -> io::Result<()> {
+    let program = "\
+from special import hyp1f1
+
+
+def main():
+    print(hyp1f1(-0.5, 1e19, 2.0))
+    print(hyp1f1(-2.5, 1e308, 2e307))
+    print(hyp1f1(1.5, 1e308, 2e307))
+    print(hyp1f1(0.5, 1e17, -1e15))
+    print(hyp1f1(0.5, 1e19, -1e17))
+    print(hyp1f1(1.5, 1e18, -1e8))
+    print(hyp1f1(-0.5, 1e17, -1e15))
+    print(hyp1f1(-10.5, 7.572310735279688e16, -2.0335879973285418e17))
+    print(hyp1f1(3.5, 1.5, -1e250))
+";
+    matches(
+        "special-far-hyp1f1",
+        program,
+        &[
+            (1.0, 1e-15),
+            (0.572_433_402_239_946_17, 1e-14),
+            (1.397_542_485_937_368_6, 1e-14),
+            (0.995_037_190_209_989_14, 1e-14),
+            (0.995_037_190_209_989_14, 1e-14),
+            (0.999_999_999_85, 1e-14),
+            (1.004_987_562_112_089, 1e-14),
+            (887_736.701_694_242_7, 1e-13),
+            (f64::NAN, 0.0),
+        ],
+    )
+}
+
+/// `wofz` below the real axis where 2xy overflows: e^(−z²) is 0 there, and 0 times the cosine of
+/// an infinite angle made both parts NaN (roadmap 1.9.2040, issue #1941).
+#[test]
+fn wofz_where_the_angle_overflows() -> io::Result<()> {
+    let program = "\
+from special import wofz
+
+
+def main():
+    print(wofz(complex(1e308, -3.0)).imag)
+    print(wofz(complex(1e300, -1e8)).imag)
+    print(wofz(complex(1e300, -1e8)).real)
+";
+    matches(
+        "special-far-wofz",
+        program,
+        &[
+            (5.641_895_835_477_563e-309, 1e-14),
+            (5.641_895_835_477_563e-301, 1e-14),
+            (0.0, 0.0),
+        ],
+    )
+}
+
+/// `hyp2f1` where a factor of the answer, but not the answer, passes the largest `f64`: −∞ for
+/// −3.7e286; and a polynomial whose value does, NaN for ∞ with its sign (roadmap 1.9.2041, issue
+/// #1942). The second line kept its value, which a first form of the fix lost.
+#[test]
+fn hyp2f1_where_a_factor_overflows() -> io::Result<()> {
+    let program = "\
+from special import hyp2f1
+
+
+def main():
+    print(hyp2f1(15.615032117599569, 18.50922987964813, -14.762968827148093, 0.9999959606489773))
+    print(hyp2f1(238.66191766536602, 5.0950407850157975e-183, 103.49197633608814, 0.99989831971162))
+    print(hyp2f1(-5.0, 11.763486179286296, 3.0, 1e300))
+    print(hyp2f1(-4.0, 2.5, 3.5, 1e300))
+    print(hyp2f1(-1.0, 2.0, 3.0, 1e300))
+";
+    matches(
+        "special-far-hyp2f1",
+        program,
+        &[
+            (-3.712_709_904_230_158e286, 1e-10),
+            (1.000_490_621_398_751e286, 1e-11),
+            (f64::NEG_INFINITY, 0.0),
+            (f64::INFINITY, 0.0),
+            (-6.666_666_666_666_667e299, 1e-14),
+        ],
+    )
+}
+
+/// `kv`, `kve`, `yv` and their derivatives at x below 1.1e-308, where 2/x is ∞: at a tiny order
+/// the leading power alone was taken for the whole of K and Y, x = 5e-324 gave NaN, and so did
+/// the derivatives, whose size is past the largest `f64` (roadmap 1.9.2042, issue #1943).
+#[test]
+fn bessel_functions_at_a_subnormal_x() -> io::Result<()> {
+    let program = "\
+from special import kv, kve, kvp, yv, yvp
+
+
+def main():
+    print(kv(1e-10, 1e-310))
+    print(kv(1e-10, 5e-324))
+    print(kv(0.0, 5e-324))
+    print(kve(1e-10, 1e-310))
+    print(yv(1e-10, 1e-310))
+    print(yv(1e-10, 5e-324))
+    print(yv(-1e-10, 5e-324))
+    print(kvp(1e-10, 1e-310))
+    print(yvp(0.0, 1e-310))
+";
+    matches(
+        "special-far-bessel",
+        program,
+        &[
+            (713.917_310_343_813_18, 1e-14),
+            (744.556_003_437_040_36, 1e-14),
+            (744.556_003_437_039_67, 1e-14),
+            (713.917_310_343_813_18, 1e-14),
+            (-454.493_875_600_511_35, 1e-14),
+            (-473.999_073_423_161_83, 1e-14),
+            (-473.999_073_422_847_67, 1e-14),
+            (f64::NEG_INFINITY, 0.0),
+            (f64::INFINITY, 0.0),
+        ],
+    )
+}

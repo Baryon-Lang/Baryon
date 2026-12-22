@@ -270,6 +270,7 @@ mod special_complex;
 mod special_edges;
 mod special_elliptic;
 mod special_everyday;
+mod special_far_arguments;
 mod special_huge;
 mod special_hypergeometric;
 mod special_mathieu;

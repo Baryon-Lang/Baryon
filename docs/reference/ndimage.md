@@ -100,7 +100,9 @@ of another size; `ValueError` for an `origin` past the filter's edge, an axis th
 have, a negative `radius` or size, a footprint with no True value, a Gaussian `order` above 0 or
 an `affine_transform` matrix of the wrong shape, and `gaussian_filter1d` with a `sigma` of 0, where
 SciPy raises `ZeroDivisionError` with the same message; `IndexError` for a dilation structure with
-no centre.
+no centre. With a `radius` given, a Gaussian of infinite `sigma` weighs every pixel alike, its
+limit, and one of NaN `sigma` gives NaN, where SciPy raises `OverflowError` or `ValueError` from
+the radius it does not use.
 
 ## Cost
 
