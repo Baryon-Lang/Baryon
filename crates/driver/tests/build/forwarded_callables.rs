@@ -294,12 +294,15 @@ fn an_expression_that_gives_a_function_is_computed() {
 
 /// A name, an argument or a tuple item that may be a named function or the one the caller
 /// received (roadmap 1.9.492, issue #1797) is refused when building, as the reference says; it
-/// ran the received function before.
+/// ran the received function before. The checker refuses the one a conditional expression chooses
+/// (issue #1959).
 #[test]
 fn a_value_that_may_be_two_functions_is_reported() {
+    let backend = "error: the LLVM backend does not compile";
     let programs = [
         (
             "chosen",
+            "error: both branches must be one function, found `square` and `g`",
             "\
 def square(x: i64) -> i64:
     return x * x
@@ -327,6 +330,7 @@ def main() -> None:
         ),
         (
             "rebound",
+            backend,
             "\
 def square(x: i64) -> i64:
     return x * x
@@ -356,6 +360,7 @@ def main() -> None:
         ),
         (
             "tupled",
+            backend,
             "\
 def square(x: i64) -> i64:
     return x * x
@@ -385,12 +390,12 @@ def main() -> None:
 ",
         ),
     ];
-    for (name, program) in programs {
+    for (name, message, program) in programs {
         let directory = package(&format!("callables-{name}"), &[("main.byn", program)]).unwrap();
         let (output, _) = baryon_build(&directory).unwrap();
         assert!(!output.status.success(), "{name} built");
         assert!(
-            stderr(&output).contains("error: the LLVM backend does not compile"),
+            stderr(&output).contains(message),
             "{name}: {}",
             stderr(&output)
         );
