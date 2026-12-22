@@ -143,11 +143,17 @@ def _lost(a: f64, b: f64) -> f64:
     return (b - (moved - back)) - (a + back)
 
 
+def _distance(z: f64) -> f64:
+    """z less the whole number nearest it: 0 past 9e15, where every `f64` is whole and `floor`,
+    which gives an `int`, would stop the program."""
+    return 0.0 if fabs(z) > 9.0e15 else z - floor(z + 0.5)
+
+
 def _beside(z: f64, change: f64) -> f64:
     """Γ(z)/Γ(z + change) for a z near a negative whole number and a change of about its last
     digit, where Γ is over the distance to that number, which the change can move by a large
     part (roadmap 1.9.2061). 1 for any other z, where Γ hardly changes."""
-    distance = z - floor(z + 0.5)
+    distance = _distance(z)
     if z > 0.0 or distance == 0.0 or fabs(distance) > _BESIDE:
         return 1.0
     return (distance + change) / distance
@@ -476,7 +482,7 @@ def _kummer(a: f64, b: f64, x: f64) -> f64:
     of M in a. `hyp1f1(4.6e-14, -126.00000000000037, -894.7)` was 0.1% off (roadmap 1.9.2061)."""
     moved = b - a
     value, power = _positive_parts(moved, b, -x)
-    if b < 0.0 and fabs(b - floor(b + 0.5)) < _BESIDE:
+    if b < 0.0 and fabs(_distance(b)) < _BESIDE:
         lost = _lost(a, b)
         if lost != 0.0:
             beyond, beyond_power = _positive_parts(moved + _NUDGE, b, -x)
