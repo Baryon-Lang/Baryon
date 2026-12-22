@@ -4,7 +4,8 @@ the ratio of two near gamma functions its series in 1 − x takes (roadmap 3.18.
 The compiler reads this file for `<std>/special_hyp2f1.byn`; a program cannot import it.
 """
 
-from math import copysign, exp, f64x2, fabs, floor, inf, isinf, log, log1p, nan, pow
+from math import copysign, exp, f64x2, fabs, floor, fmod, inf, isinf, log, log1p, nan, pi, pow
+from math import sin
 from special_common import is_integer, is_odd
 from special_gamma import gammaln, gammasgn, polygamma
 
@@ -52,9 +53,15 @@ def past_pole(a: f64, b: f64, c: f64, x: f64) -> tuple[f64, f64]:
     if b > 0.0:
         rising = gammaln(b - c + 1.0) - gammaln(b)
         sign = -1.0 if is_odd(n + 1.0) else 1.0
-    else:
+    elif b < c:
         rising = gammaln(1.0 - b) - gammaln(c - b)
         sign = gammasgn(c - b)
+    elif n > 1.0e18:  # the ratios of Γ below are at most 1, and xⁿ⁺¹ is below 1e-48
+        return 0.0, 0.0
+    else:  # 1/Γ(c − b) by reflection, since c − b may round to a pole (roadmap 1.9.2107)
+        turn = sin(pi * fmod(b, 2.0))
+        rising = gammaln(1.0 - b) + gammaln(1.0 - c + b) + log(fabs(turn) / pi)
+        sign = copysign(1.0, turn if is_odd(n) else -turn)
     if is_odd(p + n) != (x < 0.0 and is_odd(n + 1.0)):
         sign = -sign
     size = gammaln(p + 1.0) + gammaln(n - p + 1.0) - gammaln(n + 1.0) - gammaln(n + 2.0)

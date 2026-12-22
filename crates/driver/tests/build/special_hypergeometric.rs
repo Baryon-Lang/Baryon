@@ -328,3 +328,30 @@ def main():
     ];
     matches("special-hyp2f1-past-one", program, &expected)
 }
+
+/// `hyp2f1` where a whole c far below 0 equals a or b or is next to it, so that c − a − b and
+/// c − b lose the other parameter in an `f64` (roadmap 1.9.2107, issue #2103): the first came out
+/// as 7976644 and the next three as NaN. The last has b = c − 1. The values are (1 − x)⁻ᵃ, or
+/// mpmath's.
+#[test]
+fn hyp2f1_of_a_huge_whole_c_beside_a_parameter() -> io::Result<()> {
+    let program = "\
+from special import hyp2f1
+
+
+def main():
+    print(hyp2f1(-14.0, -1.0e17, -1.0e17, 3.7))
+    print(hyp2f1(-21.6, -1.0e17, -1.0e17, 0.067))
+    print(hyp2f1(-1.0e307, -21.6, -1.0e307, 0.067))
+    print(hyp2f1(-8.730624537400814, -1.0e16, -1.0000000000000024e16, -0.39182134530187523))
+    print(hyp2f1(-5.0, -21.0, -20.0, 0.5))
+";
+    let expected = [
+        (1_094_189.891_315_125, 1e-13),
+        (0.223_585_432_932_215_22, 1e-13),
+        (0.223_585_432_932_215_22, 1e-13),
+        (17.929_722_340_039_25, 1e-13),
+        (0.024_838_348_168_214_654, 1e-13),
+    ];
+    matches("special-hyp2f1-huge-whole-c", program, &expected)
+}

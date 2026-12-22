@@ -261,7 +261,8 @@ def _polynomial(n: f64, b: f64, c: f64, x: f64) -> f64:
             lead *= step(right, k + 0.0) / step(base, k + 0.0)
         value = lead * finish(whole, other, near, 1.0 - x, kept, best)
     elif choice == 2:
-        value = pow(1.0 - x, c - n - b) * (finish(euler, right, base, x, kept, best) + late)
+        power = shifted(right, whole.neg(), 0.0)  # c − n − b would lose n where b nears c
+        value = pow(1.0 - x, power.hi) * (finish(euler, right, base, x, kept, best) + late)
     elif choice == 3:
         lead = poch(b, -n) / poch(c, -n) * pow(-x, -n)
         value = lead * finish(whole, inverse_upper, inverse_lower, 1.0 / x, kept, best)
