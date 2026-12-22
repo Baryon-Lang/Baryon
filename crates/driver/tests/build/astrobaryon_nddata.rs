@@ -123,7 +123,8 @@ fn powers_past_the_limit_raise() -> io::Result<()> {
 /// `CCDData.write` writes `AstroPy`'s files byte for byte, mask, uncertainty, `BUNIT` and
 /// history card included, and `CCDData.read` reads `AstroPy`'s files as it does: unit, cards,
 /// world coordinate system, uncertainty and mask of any number type, the first image after an
-/// empty primary HDU, a blank `BUNIT`, the first extension of a name, and its errors for a bad `BUNIT` or none.
+/// empty primary HDU, a blank `BUNIT`, the first extension of a name, and its errors for a bad
+/// `BUNIT` or none.
 #[test]
 fn ccd_files_match_astropy() -> io::Result<()> {
     let written = ["written_1.fits", "written_2.fits", "written_3.fits"];
