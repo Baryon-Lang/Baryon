@@ -139,6 +139,23 @@ fn angles_of_positions_make_positions() -> io::Result<()> {
     Ok(())
 }
 
+/// Positions with a distance and a proper motion, a radial velocity or both, one by one and as an
+/// array, have `AstroPy` 8.0.3's bits after two transforms, by way of FK4 too (issue #2110).
+#[test]
+fn positions_with_a_velocity_turn_as_astropy_s_do() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_velocities/main.byn");
+    let directory = package("sky-velocities", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&executable).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    matches_astropy(
+        &String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/sky_velocities/expected.txt"),
+    );
+    Ok(())
+}
+
 /// A latitude where a longitude belongs does not build, where `AstroPy` raises `TypeError`.
 #[test]
 fn a_latitude_is_not_taken_for_a_longitude() -> io::Result<()> {

@@ -75,6 +75,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: a `SkyCoord` with a distance and a radial velocity gives AstroPy's last bit after a
+  transform between frames without a time (issue #2110, found by Claude, roadmap 1.9.2111).
 - Fixed: an interval made from a negative number of seconds held `0.0` where AstroPy holds
   `-0.0` in its first part, as NumPy's rounding keeps the sign of zero.
 

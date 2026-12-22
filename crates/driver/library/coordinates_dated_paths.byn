@@ -91,6 +91,7 @@ class Attributes(Struct, Copy):
     carried: Carried | None  # the place and air of the last `AltAz` frame it went through
     given: int  # the kinds set rather than left at a default, `OBSTIME` to `EQUINOX` as bits
     observer: PV  # `get_body`'s GCRS `obsgeoloc` and `obsgeovel`, metres and m/s; zeros if none
+    whole_velocity: bool  # whether a transform by differences gave it all of a velocity
 
 
 def attributes_made(obstime_given: bool, equinox_given: bool) -> Attributes:
@@ -101,7 +102,7 @@ def attributes_made(obstime_given: bool, equinox_given: bool) -> Attributes:
         given += OBSTIME
     if equinox_given:
         given += EQUINOX
-    return Attributes(None, None, given, PV.zeros())
+    return Attributes(None, None, given, PV.zeros(), False)
 
 
 def frame_attributes(code: int) -> int:

@@ -436,10 +436,17 @@ or transform can then differ from AstroPy's in the last bits of each angle: for 
 31.6 arcseconds apart, `separation` differs by 7e-11 arcseconds. The same positions given in degrees
 match to the last bit.
 
-A position with a distance and no proper motion keeps the vector a rotation gives it, as
-AstroPy's frame keeps its Cartesian data, and the next transform starts from that vector rather
-than from the angles read back from it, which round it. So a chain of transforms, ICRS to FK5
-at J1975 and then to the galactic frame, gives AstroPy's bits, as one transform does.
+A position with a distance keeps the vector a rotation gives it, as AstroPy's frame keeps its
+Cartesian data, and the next transform starts from that vector rather than from the angles read
+back from it, which round it. One that also has a proper motion or a radial velocity, but not both,
+goes back to angles after each rotation, as AstroPy's does, until a step through FK4 or a dated
+frame. So a chain of transforms, ICRS to FK5 at J1975 and then to the galactic frame, gives
+AstroPy's bits, as one transform does.
+
+Two last bits of AstroPy's are not copied, because they come from turning angles into a vector and
+back once more than the transform needs. AstroPy does so when it reads the angles of a transformed
+position that has a velocity and no distance, and when it takes a position with a distance and a
+velocity into `GCRS`, `CIRS`, `ITRS` or `AltAz`. There an angle can differ by about 1e-13 degrees.
 
 Matching positions to a catalog is on its own page, [Matching catalogs](sky-matching.md).
 

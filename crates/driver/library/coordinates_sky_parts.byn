@@ -18,7 +18,7 @@ from coordinates_dated import DatedFrame
 from coordinates_dated_more import is_dated_more, made_frame
 from coordinates_dated_paths import EQUINOX, OBSTIME, Held, held_at_vector, held_radians
 from coordinates_dated_paths import held_vector, is_direction, position_vector
-from coordinates_frame_paths import FrameStep, carried, stepped, stepped_with_distance
+from coordinates_frame_paths import FrameStep, carried, carried_by_angles, stepped
 from coordinates_frames import ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, SUPERGALACTIC_FRAME
 from coordinates_frames import GALACTOCENTRIC_FRAME
 from coordinates_frames import CIRS_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GCRS_FRAME
@@ -198,19 +198,29 @@ def new_place(
     return NewPlace(code, parts[0], parts[1], angle_wrap(lon, "deg", 360.0), lat)
 
 
-def turned(h: Held[f64], path: list[FrameStep], has_motion: bool) -> Held[f64]:
+def has_part_velocity(has_motion: bool, has_speed: bool, whole: bool) -> bool:
+    """Whether AstroPy holds only part of a velocity, a proper motion or a radial velocity but
+    not both, for a coordinate made with those `has_motion` and `has_speed` say; `whole` says a
+    transform since gave it all of one (`Attributes.whole_velocity`)."""
+    return has_motion != has_speed and not whole
+
+
+def turned(h: Held[f64], path: list[FrameStep], part_velocity: bool) -> Held[f64]:
     """The held position `h` carried through each step of `path`, held in radians after, with
-    its distance carried as AstroPy carries it. With a distance and no proper motion AstroPy
-    works on the position vector, the one held when there is one, and keeps the vector it
-    ends with, as its frames hold the cartesian point a matrix gives; with a proper motion
-    (`has_motion`) it goes back to angles after each step, and a direction is turned as one."""
-    if not isnan(h.distance) and not has_motion:
+    its distance carried as AstroPy carries it. With a distance AstroPy works on
+    the position vector, the one held when there is one, and keeps the vector it ends with, as
+    its frames hold the cartesian point a matrix gives. With part of a velocity
+    (`has_part_velocity`) it goes back to angles after each turn, by `carried_by_angles`, and a
+    direction is turned as one."""
+    if not isnan(h.distance) and not part_velocity:
         return held_at_vector(carried(path, position_vector(h)), h)
     out = h
     lon, lat = held_radians(h)
     if not isnan(h.distance):
-        lon, lat, length = stepped_with_distance(path, lon, lat, h.distance)
-        out.distance = length
+        point, vector = carried_by_angles(path, lon, lat, h.distance)
+        if vector is not None:
+            return held_at_vector(vector, h)
+        lon, lat, out.distance = point
     else:
         for step in path:
             lon, lat = stepped(step, lon, lat)
