@@ -67,8 +67,9 @@
 //!   become byte constants. A tuple or a struct is taken apart into those calls when the program
 //!   is compiled; a list or a dict is a loop over its elements that makes them as it runs.
 //! - **Math functions are LLVM intrinsics.** A [`Builtin::Math`](mir::Builtin::Math) call, such
-//!   as `x ** y` on floats, becomes `llvm.pow.f64`, which LLVM folds, turns into one instruction
-//!   where the target has one, or calls the C math library for.
+//!   as `math.exp(x)`, becomes `llvm.exp.f64`, which LLVM folds, turns into one instruction where
+//!   the target has one, or calls the C math library for. `x ** y` on floats calls a helper that
+//!   gives a debug and a release build the same bits (the `power` module).
 //! - **Complex numbers are a pair of floats.** A `complex128` is `{ double, double }`, the real
 //!   part then the imaginary part. `+`, `-`, `*`, `/` and `==` work on the parts inline, with
 //!   CPython's formulas, so results have Python's bits; `**` and `print` call the runtime (the
@@ -178,6 +179,7 @@ mod parallel;
 mod parallel_chunk;
 mod parts;
 mod paths;
+mod power;
 mod print;
 mod print_array;
 mod print_collections;

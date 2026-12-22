@@ -76,6 +76,7 @@ impl<'db> Function<'_, '_, 'db> {
             .map(|value| format!("{llvm} {value}"))
             .collect();
         let result = match routine(function) {
+            Routine::Power => self.power(&values, (llvm, suffix)),
             Routine::Intrinsic(name) => {
                 let intrinsic = format!("llvm.{name}.{suffix}");
                 let parameters = vec![llvm; function.arity()].join(", ");
@@ -83,7 +84,13 @@ impl<'db> Function<'_, '_, 'db> {
                     &intrinsic,
                     &format!("declare {llvm} @{intrinsic}({parameters})"),
                 );
-                self.emit(&format!("call {llvm} @{intrinsic}({})", values.join(", ")))
+                // LLVM folds `exp2` of a constant as `pow(2, x)`, whose last digit can differ from
+                // the C library's `exp2` that a debug build calls (decision 0048).
+                let attribute = if name == "exp2" { " nobuiltin" } else { "" };
+                self.emit(&format!(
+                    "call {llvm} @{intrinsic}({}){attribute}",
+                    values.join(", ")
+                ))
             }
             Routine::Library(name) => {
                 let symbol = library_symbol(name, suffix);
@@ -347,6 +354,9 @@ enum Routine {
     /// A function of the C math library, named by its `f64` form: `tan`, whose `f32` form is
     /// `tanf`.
     Library(&'static str),
+    /// [`Function::power`]: the C library's `pow`, except for the powers every build computes
+    /// with one instruction.
+    Power,
     /// `lgamma_r` or `lgammaf_r`, which take a pointer for the sign of gamma.
     LogGamma,
 }
@@ -363,7 +373,7 @@ fn routine(function: MathFunction) -> Routine {
         MathFunction::Log10 => Routine::Intrinsic("log10"),
         MathFunction::Sin => Routine::Intrinsic("sin"),
         MathFunction::Cos => Routine::Intrinsic("cos"),
-        MathFunction::Power => Routine::Intrinsic("pow"),
+        MathFunction::Power => Routine::Power,
         MathFunction::Fabs => Routine::Intrinsic("fabs"),
         MathFunction::CopySign => Routine::Intrinsic("copysign"),
         MathFunction::FusedMultiplyAdd => Routine::Intrinsic("fma"),

@@ -93,3 +93,7 @@ The chief designer chose this on 2026-11-12.
   Cranelift prototype can pass the twice test above. Roadmap 2.1 stays planned for its other
   role, the REPL's JIT (3.11, decision 0020). The chief designer chose the same day to drop
   Cranelift as the debug backend; the design plan names it only as the REPL's JIT.
+- 2026-12-22, roadmap 1.9.2045: powers broke the rule that both builds give the same bits. LLVM
+  rewrites `llvm.pow` at `-O2` and not at `-O0`, so `x ** 2`, `x ** 0.5`, `x ** -1` and a power
+  whose base is a power of 2 differed in the last digit. The backend now makes the choice itself,
+  in both builds (the `power` module of `llvm_backend`).

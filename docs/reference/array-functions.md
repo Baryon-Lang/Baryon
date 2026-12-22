@@ -248,7 +248,13 @@ follows:
 | `0.0 ** -1.0` | `ZeroDivisionError` | `inf` |
 
 A negative base with a whole-number exponent gives a real result, as in Python. `x ** y` on
-floats is C's `pow(x, y)`. `**` on integers needs a non-negative exponent; a negative one panics.
+floats is C's `pow(x, y)`, as in Python, except that `x ** 2` is `x * x`, `x ** 0.5` is the square
+root, `x ** -1` is `1 / x` and `2 ** y` is `exp2(y)`, whether the 2, 0.5 or -1 is written there or
+held in a variable. These are faster, and the first three are the floats nearest the exact answer,
+so about one result in a thousand differs from Python's in the last digit:
+`147.94389253408883 ** 2` is `21887.395338138023`, and `21887.395338138027` in Python. A debug and a
+release build give the same digits. `**` on integers needs a non-negative exponent; a negative one
+panics.
 
 ### Exact sums
 
