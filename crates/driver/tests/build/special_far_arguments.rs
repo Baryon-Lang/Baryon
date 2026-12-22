@@ -1,8 +1,10 @@
 //! `special` at the 0.4.2 hunt's findings (roadmap 1.9.2035 and 1.9.2038 to 1.9.2042): the
 //! inverses of the incomplete gamma functions at a large shape and a tiny probability, `hyp1f1`
 //! at a large b, `wofz` far below the real axis, `hyp2f1` where a factor or a power of x leaves
-//! the `f64` range, and the Bessel functions at subnormal x. Each true value is mpmath's at 50
-//! digits or more; each test fails without its fix.
+//! the `f64` range, and the Bessel functions at subnormal x; and at those of its second pass
+//! (1.9.2052, 1.9.2058, 1.9.2059 and 1.9.1366): Bessel slopes at the edge of the range, `hyperu`
+//! where it is a polynomial, and the inverse gamma functions at a tiny or infinite shape. Each
+//! true value is mpmath's at 50 digits or more; each test fails without its fix.
 
 use super::special_sweep::matches;
 use std::io;
@@ -196,6 +198,81 @@ def main():
             (f64::INFINITY, 0.0),
             (f64::NEG_INFINITY, 0.0),
             (1.305_123_807_125_850_6e308, 1e-12),
+        ],
+    )
+}
+
+/// `hyperu` at a whole a below 0, a polynomial, with b a whole number at most 0 or next to one
+/// (roadmap 1.9.2058): its sum lost every digit as its terms cancelled, a tiny b gave ∞, and at a
+/// tiny x the sum a − b + 1 rounded a tiny b away.
+#[test]
+fn hyperu_at_a_whole_a_and_b_near_zero_or_below() -> io::Result<()> {
+    let program = "\
+from special import hyperu
+
+
+def main():
+    print(hyperu(-35.0, -1.0, 50.0))
+    print(hyperu(-30.0, 0.0, 50.0))
+    print(hyperu(-20.0, 1e-300, 50.0))
+    print(hyperu(-35.0, -2.0, 1e-10))
+    print(hyperu(-26.0, -36.0, 1e-12))
+    print(hyperu(-1.0, 1e-100, 1e-300))
+    print(hyperu(-23.0, -3.000000000000091, 1.2683126741931854e-169))
+    print(hyperu(-1.0, 2.0, 2.0))
+";
+    matches(
+        "special-far-hyperu-whole-a",
+        program,
+        &[
+            (7.149_743_981_503_602e44, 1e-10),
+            (-2.498_273_047_687_338e42, 1e-11),
+            (3.536_538_057_289_033e28, 1e-12),
+            (1_722_191_326.353_271_2, 1e-12),
+            (1.025_113_885_554_921_5e35, 1e-11),
+            (-1e-100, 1e-14),
+            (-66_446.170_122_898, 1e-13),
+            (0.0, 0.0),
+        ],
+    )
+}
+
+/// `gammaincinv` and `gammainccinv` at a tiny a, where the answer is near e^(−1/a) (roadmap
+/// 1.9.2059): the search started at 1e-3 and ran out of steps at 1e-203, or stopped at 0.001. At
+/// an infinite a no x reaches a probability between 0 and 1, which is NaN (roadmap 1.9.1366).
+#[test]
+fn inverse_gamma_at_a_tiny_or_infinite_shape() -> io::Result<()> {
+    let program = "\
+from math import inf
+from special import chdtri, gammaincinv, gammainccinv
+
+
+def main():
+    print(gammaincinv(4e-4, 0.81))
+    print(gammaincinv(0.0003, 0.81))
+    print(gammaincinv(2.4934943452766363e-05, 0.9348430298883496))
+    print(gammainccinv(5e-324, 1e-10))
+    print(chdtri(1e-300, 1e-10))
+    print(gammainccinv(1e-10, 1e-10))
+    print(gammaincinv(inf, 0.5))
+    print(gammainccinv(inf, 0.5))
+    print(gammaincinv(inf, 1.0))
+    print(gammainccinv(inf, 1.0))
+";
+    matches(
+        "special-far-inverse-gamma-tiny-shape",
+        program,
+        &[
+            (9.162_383_546_335_076e-230, 1e-11),
+            (5.005_972_884_977_507e-306, 1e-11),
+            (0.0, 0.0),
+            (0.0, 0.0),
+            (0.0, 0.0),
+            (0.264_737_010_454_888_07, 1e-12),
+            (f64::NAN, 0.0),
+            (f64::NAN, 0.0),
+            (f64::INFINITY, 0.0),
+            (0.0, 0.0),
         ],
     )
 }
