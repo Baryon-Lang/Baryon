@@ -110,11 +110,12 @@ class CCDData(Struct):
         for extension in range(1, _extensions(filename)):
             cards = fits.getheader(filename, extension)
             name = _name(cards)
-            if hdu_uncertainty != "" and name == hdu_uncertainty.upper():
+            # The first of a name, as AstroPy takes it.
+            if uncertainty is None and hdu_uncertainty != "" and name == hdu_uncertainty.upper():
                 kind = _kind(cards)
                 array: Array[f64, 2] = fits.getdata(filename, extension)
                 uncertainty = Uncertainty(array, None, kind)
-            if hdu_mask != "" and name == hdu_mask.upper():
+            if mask is None and hdu_mask != "" and name == hdu_mask.upper():
                 # Read as floats, which every image type reads as (roadmap 1.9.1297).
                 flags: Array[f64, 2] = fits.getdata(filename, extension)
                 mask = flags != 0.0
@@ -254,19 +255,22 @@ def _kind(header: fits.Header) -> str:
 def _file_unit(header: fits.Header, unit: str | None) -> Raises[str, ValueError]:
     """The unit `CCDData.read` gives the image: `unit` when given, else the header's `BUNIT`,
     with AstroPy's corrections of `ADU` and of three spellings of electrons. Raises
-    `ValueError` with AstroPy's messages for a `BUNIT` that is not a unit, and for neither."""
+    `ValueError` with AstroPy's messages for a `BUNIT` that is not a unit, and for neither; a
+    blank `BUNIT` is a dimensionless unit."""
     if unit is not None:
         return unit_text(unit)
     text = ""
+    given = False
     if "BUNIT" in header:
         try:
             written: str = header["BUNIT"]
             text = written
+            given = True
         except KeyError:
             text = ""
     if text.strip().lower() == "adu":
         text = text.lower()
-    if text == "":
+    if not given:
         raise ValueError("a unit for CCDData must be specified.")
     if text == "ELECTRONS/S":
         return "electron / s"
@@ -288,6 +292,8 @@ def _read_wcs(header: fits.Header) -> WCS | None:
         wcs = WCS(header)
         if len(wcs.wcs.ctype) == 0 or wcs.wcs.ctype[0] == "":
             return None
+        # A system not built yet leaves its cards in `meta`, so the image can still be read.
+        _ = wcs.to_header()
         return wcs
     except KeyError:
         return None

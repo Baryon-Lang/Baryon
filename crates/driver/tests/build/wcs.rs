@@ -73,6 +73,19 @@ fn headers_read_as_astropy_reads_them() -> io::Result<()> {
     Ok(())
 }
 
+/// 28 headers with older or unusual cards read as `AstroPy` reads them, world coordinates and
+/// poles to nine decimals: `CROTAi` of either axis, `PC00i00j` and `CD00i00j`, one `CD` card,
+/// `RADECSYS`, a `LATPOLE` as near to both poles, `LONPOLE` 999 and 90, `PVi_m` of the longitude,
+/// spelled-out degrees, solar and bare axes, and SIP beside SCAMP's distortion (roadmap
+/// 1.9.2017 to 1.9.2024, 1.9.2026, 1.9.2028, 1.9.2030 and 1.9.2031).
+#[test]
+fn older_and_unusual_cards_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/cards.byn");
+    let printed = fixture_output("astrobaryon-wcs-cards", program, &["cards.fits"])?;
+    assert_eq!(printed, include_str!("../fixtures/wcs/cards.txt"));
+    Ok(())
+}
+
 /// Each system that cannot map raises `ValueError` with wcslib's message, each SIP distortion
 /// that cannot be made or used raises `AstroPy`'s, each frame `AstroPy` finds none for or that
 /// is not built raises, and points outside a projection's domain give NaN.
@@ -223,5 +236,45 @@ fn a_damaged_angle_never_hangs() -> io::Result<()> {
          9.978373 44.952398 False False\n\
          nan nan True True\n\
          10.000000 45.050000 False False\n",
+    )
+}
+
+/// Systems `AstroPy` maps and Baryon does not build yet, then two types wcslib does not know.
+const REFUSED_CARDS: &str = "\
+from astrobaryon.wcs import WCS
+
+
+def shown(first: str, second: str, pv: list[tuple[int, int, f64]]) -> None:
+    w = WCS(naxis=2)
+    w.wcs.ctype = [first.copy(), second.copy()]
+    w.wcs.set_pv(pv.copy())
+    try:
+        print(w.pixel_to_world_values(0.0, 0.0), w.has_celestial)
+    except ValueError as error:
+        print(error.message, w.has_celestial)
+
+
+def main() -> None:
+    shown(\"RA---TAN\", \"DEC--TAN\", [(1, 1, 1.0), (1, 5, 0.1)])
+    shown(\"RA---TAN\", \"DEC--TAN\", [(1, 1, 30.0)])
+    shown(\"WAVE-LOG\", \"X\", [(1, 1, 1.0)])
+    shown(\"ra---tan\", \"dec--tan\", [(1, 1, 1.0)])
+    shown(\"XXXX-TAN\", \"YYYY-TAN\", [(1, 1, 1.0)])
+";
+
+/// A header whose cards give a system that is not built raises `ValueError` saying so, where its
+/// cards were left out of the result, and an axis type wcslib refuses raises its message
+/// (roadmap 1.9.2016, 1.9.2022, 1.9.2025 and 1.9.2029).
+#[test]
+fn cards_that_change_the_map_are_never_left_out() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-refused-cards",
+        REFUSED_CARDS,
+        "the TPV distortion of a TAN projection, PVi_5 and up, is not built yet True\n\
+         a projection's own reference point, PVi_1 and PVi_2 of the longitude, is not built yet \
+         True\n\
+         the axis type WAVE-LOG is not built yet False\n\
+         Unrecognized projection code (tan in CTYPE1). False\n\
+         Unrecognized celestial type (XXXX-TAN in CTYPE1). False\n",
     )
 }

@@ -35,9 +35,9 @@ def pole(
 ) -> Raises[Pole, ValueError]:
     """The native pole of a projection whose reference point `(0, theta0)` is at the celestial
     `crval`, with `LONPOLE` `lonpole`, its default where NaN, and `LATPOLE` `latpole`
-    choosing between two solutions. The pole's longitude takes the sign of `crval`'s, and the
-    celestial longitudes follow it. Raises `ValueError` when no pole fits, as wcslib reports an
-    ill-conditioned transformation."""
+    choosing between two solutions, the second, as wcslib, where both are as near. The pole's
+    longitude takes the sign of `crval`'s, and the celestial longitudes follow it. Raises
+    `ValueError` when no pole fits, as wcslib reports an ill-conditioned transformation."""
     alpha0, delta0 = crval
     phi_p = lonpole
     if isnan(phi_p):
@@ -46,10 +46,18 @@ def pole(
         return Pole(alpha=alpha0, delta=delta0, phi=phi_p)
     across = sind(phi_p) * cosd(theta0)
     reach = sqrt(1.0 - across * across)
-    if reach == 0.0 or abs(sind(delta0) / reach) > 1.0:
-        raise ValueError("Ill-conditioned coordinate transformation parameters")
-    base = atan2d(sind(theta0), cosd(theta0) * cosd(phi_p))
-    spread = acosd(sind(delta0) / reach)
+    base = 0.0
+    spread = 90.0
+    if reach == 0.0:
+        # LONPOLE is 90 or -90 about the equator: only a reference point on it fits, and then
+        # either celestial pole does.
+        if delta0 != 0.0:
+            raise ValueError("Ill-conditioned coordinate transformation parameters")
+    else:
+        if abs(sind(delta0) / reach) > 1.0:
+            raise ValueError("Ill-conditioned coordinate transformation parameters")
+        base = atan2d(sind(theta0), cosd(theta0) * cosd(phi_p))
+        spread = acosd(sind(delta0) / reach)
     first = _wrapped(base + spread)
     second = _wrapped(base - spread)
     first_fits = first >= -90.0 and first <= 90.0
@@ -57,7 +65,7 @@ def pole(
     if not first_fits and not second_fits:
         raise ValueError("Ill-conditioned coordinate transformation parameters")
     delta_p = first
-    if not first_fits or (second_fits and abs(second - latpole) < abs(first - latpole)):
+    if not first_fits or (second_fits and abs(second - latpole) <= abs(first - latpole)):
         delta_p = second
     alpha_p = alpha0
     if delta_p == 90.0:

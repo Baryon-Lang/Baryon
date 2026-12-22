@@ -123,13 +123,13 @@ fn powers_past_the_limit_raise() -> io::Result<()> {
 /// `CCDData.write` writes `AstroPy`'s files byte for byte, mask, uncertainty, `BUNIT` and
 /// history card included, and `CCDData.read` reads `AstroPy`'s files as it does: unit, cards,
 /// world coordinate system, uncertainty and mask of any number type, the first image after an
-/// empty primary HDU, and its errors for a bad `BUNIT` or none.
+/// empty primary HDU, a blank `BUNIT`, the first extension of a name, and its errors for a bad `BUNIT` or none.
 #[test]
 fn ccd_files_match_astropy() -> io::Result<()> {
     let written = ["written_1.fits", "written_2.fits", "written_3.fits"];
     let read = ["read_1.fits", "read_2.fits", "read_3.fits"];
     let more = ["read_4.fits", "read_5.fits", "read_6.fits"];
-    let masks = ["read_7.fits", "read_8.fits"];
+    let masks = ["read_7.fits", "read_8.fits", "read_9.fits"];
     let files: Vec<&str> = written
         .iter()
         .chain(&read)
@@ -186,4 +186,13 @@ fn cutouts_of_impossible_sizes_are_empty_or_raise() -> io::Result<()> {
          a side of 1e+30 pixels is too large\n\
          Arrays do not overlap.\n",
     )
+}
+
+/// `CCDData.read` still reads the image when its world coordinate system is not built yet: `wcs`
+/// is None, and the cards stay in `meta`.
+#[test]
+fn an_unbuilt_wcs_leaves_its_cards() -> io::Result<()> {
+    let (printed, _) = run_with("unbuilt_wcs.byn", &[])?;
+    assert_eq!(printed, "RA---TPV 0.01 6.0 True\nRA---TAN 0.01 6.0 True\n");
+    Ok(())
 }
