@@ -215,7 +215,7 @@ def draw_axes[R: RendererBase](
                 renderer.draw_rectangle(
                     px[i], py[i], width, height, artist.color, 1.0, "none", 0.0, True
                 )
-        elif artist.kind == Kind.MARKERS:
+        elif artist.kind == Kind.MARKERS and artist.markersize > 0.0:
             renderer.draw_markers(px, py, artist.marker, artist.markersize, artist.color, 1.5, True)
         elif artist.kind == Kind.FILL or artist.kind == Kind.FILLED:
             renderer.draw_polygon(px, py, artist.color, artist.alpha, True)

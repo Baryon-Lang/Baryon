@@ -20,7 +20,7 @@ points, colors from the `tab10` cycle, and ticks placed and labelled by `ticker`
 `MaxNLocator` and `ScalarFormatter`, as matplotlib's are.
 """
 
-from artist import Artist, Image, Kind, Text, dashes, error_bars, filled
+from artist import Artist, Image, Kind, Text, dashes, drawn_size, error_bars, filled
 from colors import to_hex
 from contour import contour_set
 from figure import Figure, save_axes
@@ -85,17 +85,18 @@ class Axes(Struct):
         that grow with `linewidth` as matplotlib's do, or `""` or `"None"` for no line.
         `marker` puts a marker `markersize` points across at each point: `"o"`, `"."`, `"s"`,
         `"^"`, `"v"`, `"D"`, `"+"`, `"x"`, `"_"` or `"|"`. A point with a NaN or infinite
-        coordinate breaks the line there. Copies `x` and `y`, so they can change afterwards.
+        coordinate breaks the line there, and a size or width that is negative, NaN or infinite
+        draws nothing. Copies `x` and `y`, so they can change afterwards.
 
         Panics when `x` and `y` differ in length, or `color` or `linestyle` is not one of
         those, and `savefig` panics on a `marker` that is not, where matplotlib raises
         `ValueError`: a mistake in the program, not its data.
         """
         assert len(x) == len(y), "plot needs x and y of the same length"
-        width = 0.0 if linestyle == "" or linestyle == "None" else linewidth
+        width = 0.0 if linestyle == "" or linestyle == "None" else drawn_size(linewidth)
         pattern: list[f64] = []
         if width > 0.0:
-            pattern = dashes(linestyle, linewidth)
+            pattern = dashes(linestyle, width)
         self.artists.append(
             Artist(
                 Kind.LINE,
@@ -106,7 +107,7 @@ class Axes(Struct):
                 width,
                 pattern,
                 marker.copy(),
-                markersize,
+                drawn_size(markersize),
                 label.copy(),
                 1.0,
             )
@@ -123,7 +124,8 @@ class Axes(Struct):
     ) -> None:
         """Draws a marker at each point `(x[i], y[i])`, as matplotlib's `scatter`: `s` is the
         marker's area in points squared, so `s=36.0` is 6 points across, and `color` and
-        `marker` are `plot`'s. Copies `x` and `y`. Panics as `plot` does."""
+        `marker` are `plot`'s. An `s` that is negative, NaN or infinite draws nothing, where
+        matplotlib raises. Copies `x` and `y`. Panics as `plot` does."""
         assert len(x) == len(y), "scatter needs x and y of the same length"
         self.artists.append(
             Artist(
@@ -135,7 +137,7 @@ class Axes(Struct):
                 0.0,
                 [],
                 marker.copy(),
-                s**0.5,
+                drawn_size(s) ** 0.5,
                 label.copy(),
                 1.0,
             )

@@ -1,4 +1,5 @@
-//! Plots at the edges of their arguments (roadmap 1.9.1326 and 1.9.1330 to 1.9.1332), built and
+//! Plots at the edges of their arguments (roadmap 1.9.1326, 1.9.1330 to 1.9.1332 and
+//! 1.9.2027), built and
 //! run: `errorbar` with its default format, axes near the largest `f64`, text smaller than a
 //! point and images with no cells draw, where they stopped the program or wrote a broken file.
 //! The arguments that panic are in `plotting_figures.rs`.
@@ -119,5 +120,69 @@ fn plots_at_the_edges_of_their_arguments_draw() {
         assert!(!svg(&format!("image-{shape}.svg")).contains("<image"));
         let page = bytes(&format!("image-{shape}.pdf"));
         assert!(!String::from_utf8_lossy(&page).contains("/Subtype /Image"));
+    }
+}
+
+/// Draws one kind of mark, a legend of it included, at one size to `<kind>-<name>.svg`, for sizes
+/// that are not a length and for 0.
+const SIZES: &str = r#"import byplot as plt
+from math import inf, nan
+
+
+def draw(kind: str, size: f64, fname: str) -> Raises[None, OSError | ValueError]:
+    """Writes to `fname` a plot of `kind` whose mark is `size` points across or wide."""
+    x = Array([1.0, 2.0, 3.0])
+    ax = plt.axes()
+    if kind == "marker":
+        ax.plot(x, x, marker="o", linestyle="", markersize=size, label="a")
+        ax.legend()
+    elif kind == "line":
+        ax.plot(x, x, linewidth=size, label="a")
+        ax.legend()
+    elif kind == "scatter":
+        ax.scatter(x, x, s=size, label="a")
+    elif kind == "cap":
+        ax.errorbar(x, x, yerr=0.1 * x, fmt="o", capsize=size)
+    elif kind == "contour":
+        ax.contour(x, x, Array([[-1.0, 1.0, 2.0], [1.0, 2.0, 3.0], [2.0, 3.0, 4.0]]), linewidths=size)
+    else:
+        ax.add_patch(plt.Circle((2.0, 2.0), 1.0, linewidth=size))
+    ax.set_xlim(0.0, 4.0)
+    ax.set_ylim(0.0, 4.0)
+    ax.savefig(fname)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for kind in ["marker", "line", "scatter", "cap", "contour", "patch"]:
+        for name, size in [("zero", 0.0), ("nan", nan), ("inf", inf), ("negative", -4.0), ("huge", 1e300)]:
+            for format in ["svg", "png", "pdf"]:
+                draw(kind, size, f"{kind}-{name}.{format}")
+"#;
+
+/// A marker, line, cap or outline whose size is NaN, infinite or negative draws nothing, as one of
+/// size 0 does and as matplotlib does, and no file holds a number that is not one, as the SVG and
+/// PDF files did (roadmap 1.9.2027, issue #1926).
+#[test]
+fn a_mark_whose_size_is_not_a_length_draws_nothing() {
+    let directory = package("plotting-sizes", &[("main.byn", SIZES)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable)
+        .current_dir(&directory)
+        .output()
+        .unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    let bytes = |name: String| fs::read(directory.join(name)).unwrap();
+    for kind in ["marker", "line", "scatter", "cap", "contour", "patch"] {
+        for format in ["svg", "png", "pdf"] {
+            let nothing = bytes(format!("{kind}-zero.{format}"));
+            for name in ["nan", "inf", "negative"] {
+                let drawn = bytes(format!("{kind}-{name}.{format}"));
+                assert!(drawn == nothing, "{kind} {name} {format}");
+            }
+        }
+        let huge = String::from_utf8(bytes(format!("{kind}-huge.svg"))).unwrap();
+        assert!(!huge.contains("inf") && !huge.contains("nan"), "{kind}");
     }
 }

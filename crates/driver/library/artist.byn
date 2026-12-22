@@ -10,7 +10,7 @@ figure is drawn, a `View` maps data to points on the page, and the `legend` modu
 artists to draw a legend.
 """
 
-from math import isfinite, log10, nan
+from math import inf, isfinite, log10, nan
 
 
 class Kind(Enum):
@@ -126,6 +126,14 @@ def _log10(values: Array[f64, 1]) -> Array[f64, 1]:
     return logs
 
 
+def drawn_size(size: f64) -> f64:
+    """`size`, a marker's, a cap's or a line's in points, as it is drawn: 0, for nothing, when it
+    is negative, NaN or infinite, as matplotlib's PNG leaves such marks out; written to an SVG
+    or a PDF it broke the file (roadmap 1.9.2027). At most 1e150, far past any page, so nothing
+    worked out from it overflows."""
+    return min(size, 1e150) if size > 0.0 and size < inf else 0.0
+
+
 def dashes(style: str, linewidth: f64) -> list[f64]:
     """The on and off lengths, in points, of a matplotlib line style: its pattern for a line
     one point wide, scaled by `linewidth`. Empty for a solid line. Panics on an unknown style."""
@@ -159,7 +167,7 @@ def error_bars(
         ends_y[3 * i + 1] = y[i] if across else y[i] + error[i]
     cap = "|" if across else "_"
     hue = color.copy()
-    size = 2.0 * capsize
+    size = drawn_size(2.0 * drawn_size(capsize))
     return Artist(Kind.ERRORS, ends_x, ends_y, Array.zeros(0), hue, 1.5, [], cap, size, "", 1.0)
 
 

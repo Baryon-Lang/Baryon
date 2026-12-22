@@ -86,7 +86,7 @@ def draw_legend[R: RendererBase](
                 width = artist.linewidth
                 cap = "projecting" if len(artist.dashes) == 0 else "butt"
                 renderer.draw_path(across, level, artist.color, width, artist.dashes, cap, False)
-            if artist.marker != "":
+            if artist.marker != "" and artist.markersize > 0.0:
                 edge = 1.5 if artist.kind == Kind.MARKERS else 1.0
                 at = Array([start + 10.0])
                 level = Array([middle])
