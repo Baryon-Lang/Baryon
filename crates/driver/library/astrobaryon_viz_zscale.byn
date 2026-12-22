@@ -14,7 +14,7 @@ same least squares by singular value decomposition, so the slope can differ in i
 
 from stats import median
 
-from astrobaryon_viz_steps import finite_values, flat, limits_scaled, shaped
+from astrobaryon_viz_steps import finite_values, flat, image_scaled, limits_scaled
 
 
 class ZScaleInterval(Struct):
@@ -104,14 +104,13 @@ class ZScaleInterval(Struct):
         self, values: Array[f64, 2], clip: bool = True,
     ) -> Raises[Array[f64, 2], ValueError]:
         """The scaled image."""
-        return shaped(self(flat(values), clip), values)
+        return image_scaled(values, self.get_limits(values), clip)
 
     def __call__(
         self, values: Array[f64, 1], clip: bool = True,
     ) -> Raises[Array[f64, 1], ValueError]:
         """`values` scaled so the limits fall on 0 and 1."""
-        limits = self.get_limits(values)
-        return limits_scaled(values, limits[0], limits[1], clip)
+        return limits_scaled(values, self.get_limits(values), clip)
 
 
 def _samples(finite: Array[f64, 1], n_samples: int) -> Array[f64, 1]:

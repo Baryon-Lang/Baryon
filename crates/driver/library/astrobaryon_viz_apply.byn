@@ -12,8 +12,8 @@ formula, except for the contrast-bias stretches, which, like the linear one, cli
 from astrobaryon_viz_curves import AsinhStretch, InvertedLogStretch, InvertedPowerDistStretch
 from astrobaryon_viz_curves import LogStretch, PowerDistStretch, SinhStretch
 from astrobaryon_viz_histeq import HistEqStretch, InvertedHistEqStretch, Scaled
-from astrobaryon_viz_interval import Interval, duplicate_interval, scaled
-from astrobaryon_viz_steps import Positive, clipped, flat, prepared, shaped
+from astrobaryon_viz_interval import Interval, duplicate_interval, limits_of, scaled
+from astrobaryon_viz_steps import Positive, clip_all, flat, image_scaled
 from astrobaryon_viz_stretch import ContrastBiasStretch, InvertedContrastBiasStretch
 from astrobaryon_viz_stretch import LinearStretch, PowerStretch, SqrtStretch, SquaredStretch
 
@@ -49,13 +49,16 @@ class CompositeStretch(Struct):
 
     def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
         """The stretched image."""
-        return shaped(self(flat(values), clip), values)
+        out = values.copy()
+        for k in range(len(self.steps)):
+            stretch_all(self.steps[k], out.reshape(out.shape[0] * out.shape[1]), clip, None)
+        return out
 
     def __call__(self, values: Array[f64, 1], clip: bool = True) -> Array[f64, 1]:
         """The values through every stretch, each clipping with `clip`."""
         out = values.copy()
         for k in range(len(self.steps)):
-            out = stretched(self.steps[k], out, clip, None)
+            stretch_all(self.steps[k], out, clip, None)
         return out
 
     def __call__(self, value: f64, clip: bool = True) -> f64:
@@ -116,7 +119,10 @@ class CompositeTransform(Struct):
         self, values: Array[f64, 2], clip: bool = True,
     ) -> Raises[Array[f64, 2], ValueError]:
         """The scaled and stretched image."""
-        return shaped(self(flat(values), clip), values)
+        out = image_scaled(values, limits_of(self.interval, flat(values)), clip)
+        for k in range(len(self.steps)):
+            stretch_all(self.steps[k], out.reshape(out.shape[0] * out.shape[1]), clip, None)
+        return out
 
     def __call__(
         self, values: Array[f64, 1], clip: bool = True,
@@ -125,7 +131,7 @@ class CompositeTransform(Struct):
         when the interval needs values and none is finite."""
         out = scaled(self.interval, values, clip)
         for k in range(len(self.steps)):
-            out = stretched(self.steps[k], out, clip, None)
+            stretch_all(self.steps[k], out, clip, None)
         return out
 
     def __add__(self, other: Stretch) -> CompositeTransform:
@@ -220,93 +226,96 @@ def inverse_of(stretch: Stretch) -> Stretch:
             return unhisteq.inverse
 
 
-def stretched(
-    stretch: Stretch, values: Array[f64, 1], clip: bool, invalid: f64 | None,
-) -> Array[f64, 1]:
-    """`values` through `stretch`, clipped into 0 to 1 first with `clip` (after, for the
-    linear and contrast-bias stretches too). Without `clip`, `invalid` replaces the results of
-    negative values under the stretches that make NaN of them: square root, log, and a power
-    between -1 and 1."""
+def stretch_all(
+    stretch: Stretch, out: InOut[Array[f64, 1]], clip: bool, invalid: f64 | None,
+):
+    """Puts each value of `out` through `stretch`, clipped into 0 to 1 first with `clip` (after,
+    for the contrast-bias stretches, and both for the linear one). Without `clip`, `invalid`
+    replaces the results of negative values under the stretches that make NaN of them: square
+    root, log, and a power between -1 and 1."""
     match stretch:
         case LinearStretch() as linear:
-            out = prepared(values, clip)
+            clip_all(out, clip)
             for k in range(len(out)):
                 out[k] = linear._one(out[k])
-            return _clipped_after(out, clip)
+            clip_all(out, clip)
         case SqrtStretch() as root:
-            out = prepared(values, clip)
+            clip_all(out, clip)
+            below = _negative(out, clip, invalid)
             for k in range(len(out)):
                 out[k] = root._one(out[k])
-            return _replaced(out, values, clip, invalid)
+            _replace(out, below, invalid)
         case PowerStretch() as power:
-            out = prepared(values, clip)
+            clip_all(out, clip)
+            below = _negative(out, clip, invalid)
             for k in range(len(out)):
                 out[k] = power._one(out[k])
             if power._replaces():
-                return _replaced(out, values, clip, invalid)
-            return out
+                _replace(out, below, invalid)
         case SquaredStretch() as square:
-            out = prepared(values, clip)
+            clip_all(out, clip)
             for k in range(len(out)):
                 out[k] = square._one(out[k])
-            return out
         case ContrastBiasStretch() as contrast:
-            out = prepared(values, False)
             for k in range(len(out)):
                 out[k] = contrast._one(out[k])
-            return _clipped_after(out, clip)
+            clip_all(out, clip)
         case InvertedContrastBiasStretch() as uncontrast:
-            out = prepared(values, False)
             for k in range(len(out)):
                 out[k] = uncontrast._one(out[k])
-            return _clipped_after(out, clip)
+            clip_all(out, clip)
         case PowerDistStretch() as dist:
-            out = prepared(values, clip)
+            clip_all(out, clip)
             for k in range(len(out)):
                 out[k] = dist._one(out[k])
-            return out
         case InvertedPowerDistStretch() as undist:
-            out = prepared(values, clip)
+            clip_all(out, clip)
             for k in range(len(out)):
                 out[k] = undist._one(out[k])
-            return out
         case LogStretch() as log:
-            out = prepared(values, clip)
+            clip_all(out, clip)
+            below = _negative(out, clip, invalid)
             for k in range(len(out)):
                 out[k] = log._one(out[k])
-            return _replaced(out, values, clip, invalid)
+            _replace(out, below, invalid)
         case InvertedLogStretch() as unlog:
-            out = prepared(values, clip)
+            clip_all(out, clip)
             for k in range(len(out)):
                 out[k] = unlog._one(out[k])
-            return out
         case AsinhStretch() as asinh:
-            out = prepared(values, clip)
+            clip_all(out, clip)
             for k in range(len(out)):
                 out[k] = asinh._one(out[k])
-            return out
         case SinhStretch() as sinh:
-            out = prepared(values, clip)
+            clip_all(out, clip)
             for k in range(len(out)):
                 out[k] = sinh._one(out[k])
-            return out
         case HistEqStretch() as histeq:
-            out = prepared(values, clip)
+            clip_all(out, clip)
             for k in range(len(out)):
                 out[k] = histeq._one(out[k])
-            return out
         case InvertedHistEqStretch() as unhisteq:
-            out = prepared(values, clip)
+            clip_all(out, clip)
             for k in range(len(out)):
                 out[k] = unhisteq._one(out[k])
-            return out
+
+
+def stretched(
+    stretch: Stretch, values: Array[f64, 1], clip: bool, invalid: f64 | None,
+) -> Array[f64, 1]:
+    """`values` through `stretch`, as `stretch_all`."""
+    out = values.copy()
+    stretch_all(stretch, out, clip, invalid)
+    return out
 
 
 def stretched_image(
     stretch: Stretch, values: Array[f64, 2], clip: bool, invalid: f64 | None,
 ) -> Array[f64, 2]:
-    """The image `values` through `stretch`, as `stretched`."""
-    return shaped(stretched(stretch, flat(values), clip, invalid), values)
+    """The image `values` through `stretch`, as `stretch_all`."""
+    out = values.copy()
+    stretch_all(stretch, out.reshape(out.shape[0] * out.shape[1]), clip, invalid)
+    return out
 
 
 def stretched_number(stretch: Stretch, value: f64, clip: bool, invalid: f64 | None) -> f64:
@@ -315,24 +324,17 @@ def stretched_number(stretch: Stretch, value: f64, clip: bool, invalid: f64 | No
     return stretched(stretch, one, clip, invalid)[0]
 
 
-def _clipped_after(out: Owned[Array[f64, 1]], clip: bool) -> Array[f64, 1]:
-    """`out`, clipped into 0 to 1 in place when `clip`."""
-    if clip:
-        for k in range(len(out)):
-            out[k] = clipped(out[k])
-    return out
+def _negative(values: Array[f64, 1], clip: bool, invalid: f64 | None) -> Array[bool, 1]:
+    """Which of `values` are below 0, or an empty array when `clip` is on or `invalid` is None
+    and none needs replacing."""
+    if clip or invalid is None:
+        return Array.zeros(0, bool)
+    return values < 0.0
 
 
-def _replaced(
-    out: Owned[Array[f64, 1]], values: Array[f64, 1], clip: bool, invalid: f64 | None,
-) -> Array[f64, 1]:
-    """`out`, with `invalid` in place of the result of each negative value of `values`, when
-    `clip` is off and `invalid` is given."""
-    if clip:
-        return out
-    if invalid is None:
-        return out
-    for k in range(len(out)):
-        if values[k] < 0.0:
-            out[k] = invalid
-    return out
+def _replace(out: InOut[Array[f64, 1]], below: Array[bool, 1], invalid: f64 | None):
+    """Puts `invalid` in `out` where `below`, from `_negative`, is true."""
+    if invalid is not None:
+        for k in range(len(below)):
+            if below[k]:
+                out[k] = invalid

@@ -101,6 +101,9 @@ def _header(image: Image, primary: bool, extended: bool) -> str:
 def _place(out: InOut[Array[u8, 1]], raw: Array[u8, 1], at: int, width: int):
     """Copies the pixels' bytes `raw` into `out` from `at`, each value's `width` bytes turned
     around, memory's little-endian order to FITS's big-endian one."""
+    if width == 1:
+        out[at : at + len(raw)] = raw
+        return
     for start in range(0, len(raw), width):
         for part in range(width):
             out[at + start + part] = raw[start + width - 1 - part]
