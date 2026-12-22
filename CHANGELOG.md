@@ -611,7 +611,7 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `astrobaryon.wcs` reads a `RADECSYS` after a blank `RADESYS`, refuses a `PVi_m` no
   projection takes (`PV1_40`), holds no `RADESYS` for galactic, solar and linear axes, names
   `HPLN` and `HPLT` helioprojective, and says that `WAVE-GRA` and `WAVE-GRI` are not built yet
-  (roadmap 1.9.1362 to 1.9.1365; #1980 to #1983; #PRNUM; found by Neon).
+  (roadmap 1.9.1362 to 1.9.1365; #1980 to #1983; #1989; found by Neon).
 - Fixed: `CCDData.read` takes a blank `BUNIT` as a plain number and the first of two extensions
   with one name (roadmap 1.9.2032 and 1.9.2033; #1931 and #1932; #1933; found by Claude).
 - Changed: `CCDData.read` of an image whose world coordinate system is not built yet, such as a
