@@ -332,6 +332,13 @@ error: `d` cannot be changed while a loop goes over it
    |                                - the loop goes over `d` here
    = note: loop over a copy instead: `for k in d.copy():`
 
+error: a loop over an array of rank 2 or more is not built yet
+  --> main.byn:29:29
+   |
+29 |     for i, row in enumerate(m.T):
+   |                             ^^^ its rows
+   = note: count the rows: `for i in range(a.shape[0])`, and read `a[i, :]`
+
 error: `m.T` cannot be changed while a loop goes over it
   --> main.byn:30:9
    |

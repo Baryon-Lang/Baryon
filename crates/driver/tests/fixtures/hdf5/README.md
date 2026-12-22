@@ -294,3 +294,24 @@ with h5py.File("paged.h5", "w", libver="latest") as f:
     data = np.arange(2200, dtype="<i4") % 7
     f.create_dataset("packed", data=data, chunks=(2,), compression="gzip")
 ```
+
+## Sizes of addresses and lengths
+
+`sizes_8_4.h5` stores addresses in 8 bytes and lengths in 4, and `sizes_2_8.h5` addresses in 2 and
+lengths in 8, where h5py writes 8 and 8 unless told otherwise. Each holds a dataset with a text
+attribute, a group and a soft link. They were written with h5py 3.16 (HDF5 2.0) and NumPy 2.5.5:
+
+```python
+import h5py
+import numpy as np
+
+for offsets, lengths in [(8, 4), (2, 8)]:
+    create = h5py.h5p.create(h5py.h5p.FILE_CREATE)
+    create.set_sizes(offsets, lengths)
+    name = f"sizes_{offsets}_{lengths}.h5".encode()
+    with h5py.File(h5py.h5f.create(name, h5py.h5f.ACC_TRUNC, fcpl=create)) as f:
+        f["data"] = [0.0, 1.0, 2.0, 3.0]
+        f["data"].attrs["units"] = "km"
+        f["g/packed"] = [5.0, 6.0]
+        f["soft"] = h5py.SoftLink("/g/packed")
+```

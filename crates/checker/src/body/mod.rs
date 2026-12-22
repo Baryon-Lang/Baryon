@@ -143,6 +143,7 @@ mod subprocess;
 mod text;
 mod text_arrays;
 mod text_tables;
+mod unbuilt_builtins;
 mod union_methods;
 mod units;
 mod unrelated;

@@ -246,6 +246,11 @@ error: `range` outside a `for` loop is not built yet
             "print(bool(Array([1.5, 2.5])))",
             "error: `bool` of an array has no single answer, found `Array[f64, 1]`",
         ),
+        // This checked clean and stopped the build (roadmap 1.9.1420).
+        (
+            "print(bool(Array([1, 2]).astype(u8)))",
+            "error: `bool` of `Array[u8, 1]` is not built yet",
+        ),
         (
             "print(min(xs, xs))",
             "error: `min` of several values takes numbers",
@@ -257,7 +262,7 @@ error: `range` outside a `for` loop is not built yet
     }
     for statement in [
         "for i, x in enumerate(xs):\n        print(i, x)",
-        "print([i for i in range(3)], p.copy().x, bool(Array([1, 2]).astype(u8)))",
+        "print([i for i in range(3)], p.copy().x)",
     ] {
         assert_eq!(check_one(&program(statement)), "", "{statement}");
     }

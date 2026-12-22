@@ -40,8 +40,10 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.unit_builtin(name, &all, &types) {
             return ty;
         }
-        if let Some(wrong) = self.wrong_builtin_kind(name, &all, &types) {
-            return wrong;
+        let wrong = self.wrong_builtin_kind(name, &all, &types);
+        if let Some(refused) = wrong.or_else(|| self.unbuilt_builtin(node, name, arguments, &types))
+        {
+            return refused;
         }
         let primitive = |db, kind| Type::new(db, TypeKind::Primitive(kind));
         if let Some(target) = Primitive::from_name(name) {

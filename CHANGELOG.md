@@ -709,6 +709,18 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `rows[len(rows) - 1] = row()` on a list of arrays, `stars[last()].flux = row()` and any
   other store of a whole array whose target calls a function frees the array it replaces; each one
   leaked it (roadmap 1.9.2091; #2083; found by Claude).
+- Fixed: built-in calls that no stage builds yet are errors of `baryon check` that say what to
+  write: `list(x)`, `tuple(x)` and `dict(x)`; `str(x)` of anything but text, a path or an array of
+  text; `bool(x)` of anything but a `bool`; `len` of a tuple; `min` and `max` of a file or a
+  frame; and a loop over the rows of a grid. Only the build stopped (roadmap 1.9.1420; #2071;
+  found by Neon).
+- Fixed: a comprehension over an iterator class inside a loop's iterator,
+  `for x in [y for y in Countdown(3)]`, is an error of `baryon check`, and an iterator class whose
+  arguments hold a list comprehension can be looped over (roadmap 1.9.2083; #2070; found by Claude).
+- Fixed: `h5by` reads files whose addresses and lengths differ in size, and text in files with
+  lengths of 2 or 4 bytes, as h5py can write (roadmap 1.9.1417; #2067; found by Neon).
+- Fixed: `KDTree.query` raises SciPy's `ValueError` for an empty list `k` instead of panicking
+  (roadmap 1.9.1421; #2072; found by Neon).
 - Fixed: `h5by` reads compressed datasets of a file with a user block, as MATLAB 7.3's `.mat` files
   have, instead of raising `OSError` (roadmap 1.9.2081; #2065; found by Claude).
 - Fixed: `spherical_yn` of order 0 has its finite value at an x near 6e-309, and `pro_cv` and

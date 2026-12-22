@@ -2,9 +2,9 @@
 //! (roadmap 1.9.1402, Neon's issue #2045). Each expectation was recorded by opening the same
 //! change of a file h5py wrote.
 
-use super::super::{deflated_chunks, read_file};
-use super::fixture;
+use super::super::{deflated_chunks, describe, read_file};
 use super::loops::{header, refused, summed, superblock};
+use super::{fixture, never, read};
 
 /// Opens `bytes`, a file named after `name`, and says whether it reads.
 fn reads(name: &str, bytes: &[u8]) -> bool {
@@ -109,5 +109,26 @@ fn compressed_chunks_after_a_user_block_are_found() {
             // The first byte of a zlib stream.
             assert_eq!(bytes[usize::try_from(address).unwrap()], 0x78, "{name}");
         }
+    }
+}
+
+/// A symbol table's names are found by an offset of the size of lengths, and a heap of texts pads
+/// its headers to 8 bytes, so files whose addresses and lengths differ in size read as h5py reads
+/// them (roadmap 1.9.1417, issue #2067).
+#[test]
+fn addresses_and_lengths_may_differ_in_size() {
+    for name in ["sizes_8_4.h5", "sizes_2_8.h5"] {
+        assert_eq!(
+            read(name, "data", &mut never).unwrap(),
+            [0.0, 1.0, 2.0, 3.0],
+            "{name}"
+        );
+        assert_eq!(
+            read(name, "soft", &mut never).unwrap(),
+            [5.0, 6.0],
+            "{name}"
+        );
+        let description = describe(&read_file(&fixture(name)).unwrap()).join("\n");
+        assert!(description.contains("km"), "{name}: {description}");
     }
 }

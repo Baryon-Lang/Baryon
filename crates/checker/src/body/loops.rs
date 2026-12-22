@@ -136,6 +136,10 @@ impl<'db> Body<'db> {
     /// The `for` clauses `clauses` of a comprehension, the first outermost, then `inner`, which
     /// checks what the comprehension builds from each pass: a list's value, or a dict's key and
     /// value. Returns what `inner` returns.
+    ///
+    /// A comprehension may stand inside a `for` statement's iterator, `for x in [y for y in ys]`.
+    /// Its clauses are not that statement's, so the statement is put aside for them: with it, an
+    /// iterator class in a clause passed the check and stopped the build (roadmap 1.9.2083).
     pub(super) fn comprehension_clauses(
         &mut self,
         clauses: &[NodeId],
@@ -145,10 +149,12 @@ impl<'db> Body<'db> {
             return inner(self);
         };
         let iterator = self.tree.child(clause, Role::Iterator);
+        let statement = self.iterating.take();
         let element = match iterator {
             Some(iterator) => self.iteration(iterator),
             None => self.lowerer.unknown(),
         };
+        self.iterating = statement;
         if let Some(iterator) = iterator.filter(|&iterator| self.is_prange(iterator)) {
             self.prange_in_comprehension(iterator);
         }

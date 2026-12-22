@@ -179,6 +179,13 @@ impl<'db> Body<'db> {
                 "a frame",
                 Some("loop over `df.itertuples()` for its rows, or `df.columns` for its names"),
             ),
+            // Python gives each row; the check let it through and the build stopped (1.9.1420).
+            TypeKind::Array { rank: 2.., .. } | TypeKind::Fixed { .. } => self.lowerer.error(
+                iterator,
+                "a loop over an array of rank 2 or more is not built yet",
+                "its rows",
+                Some("count the rows: `for i in range(a.shape[0])`, and read `a[i, :]`"),
+            ),
             // Each pass reads the next element of an array with missing values, or `None`.
             TypeKind::OptionalArray(element) => Type::new(self.db, TypeKind::Optional(*element)),
             // A struct, an enum member or a union of such is no sequence either (roadmap

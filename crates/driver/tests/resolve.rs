@@ -63,7 +63,7 @@ def classify(value: f64) -> str:
         case 0:
             other = "none"
         case count:
-            other = str(count)
+            other = f"{count}"
     return label + other
 
 

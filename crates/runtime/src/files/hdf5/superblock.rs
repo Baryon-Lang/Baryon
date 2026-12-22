@@ -86,9 +86,9 @@ fn early(source: &mut Source, bytes: &[u8], version: u8, at: u64) -> Result<u64,
     let end = cursor.address()?;
     let driver = cursor.address()?;
     place(source, at, base, end)?;
-    // The root group's entry: its link name offset, its object header's address, and what it
-    // keeps a copy of, 0 to 2.
-    cursor.address()?;
+    // The root group's entry: its link name offset, which has the size of lengths, its object
+    // header's address, and what it keeps a copy of, 0 to 2.
+    cursor.length()?;
     let root = cursor.address()?;
     let kept = cursor.u32()?;
     // The library reads the driver's block where the file has ended as zeros, but refuses an
