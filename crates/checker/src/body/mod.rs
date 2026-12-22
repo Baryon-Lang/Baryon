@@ -22,10 +22,9 @@
 //! exclusivity: no argument refers to a value its call changes or moves, and a read-only
 //! parameter is never changed (1.8.3, the `exclusive` module); and loops over collections:
 //! the body changes neither the collection nor the element it borrows (1.8.4, the `loops`
-//! module); and parallel loops: a `prange` body writes shared arrays only at the loop
-//! variable's index and shared scalars only as reductions, never ends early, and only adds
-//! into the arrays it lists in `accumulate=`, and a `simd(range(...))` body follows the same
-//! rules (1.8.5, 1.8.1 and 1.9.7, the `parallel`, `shared` and `accumulate` modules).
+//! module); and parallel loops: a `prange` or `simd(range(...))` body writes shared arrays only
+//! at the loop variable's index, or adds into one listed in `accumulate=`, writes shared scalars
+//! only as reductions, and never ends early (the `parallel`, `shared` and `accumulate` modules).
 
 mod accumulate;
 mod array_bytes;
@@ -47,6 +46,7 @@ mod collections;
 mod comparable;
 mod complex;
 mod conditionals;
+mod default_calls;
 mod dicts;
 mod early_moves;
 mod elementwise;

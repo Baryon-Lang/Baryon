@@ -356,6 +356,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: a call that `@default_types` completes checks the type arguments its arguments fix
+  against their bounds, and a default against its own: `Two(words)` with a `list[str]`, on
+  `class Two[A: Copy, B]`, was built, copied the list bit for bit and freed it twice. Such calls
+  nested in one another's arguments are checked once each, not 2, 4, 8 times. A generic call
+  converts a quantity to the unit its parameter names, as a plain call does (issues #1905 and
+  #1906, found by Claude, roadmap 1.9.2014, 1.9.2015).
 - Fixed: a unit's text is read by AstroPy's grammar in `NDData`, `CCDData` and `BUNIT`: `.5 m`,
   `2. m` and `(m) (s)` are read; `0 m`, `1e400 m`, `%%`, `(m / s)` and `1/m/s` raise
   `ValueError`; `%` sorts by its name, `d %`; and a power past 2,147,483,647 raises

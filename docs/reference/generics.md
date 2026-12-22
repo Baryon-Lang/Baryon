@@ -131,11 +131,14 @@ def main():
 - **Where the default applies.** A bare class name in an annotation means the class with its
   defaults, and a function or constructor called through the class takes the default for each
   type parameter its arguments leave open. Arguments that fix a parameter decide it, as
-  without a default.
+  without a default, and must satisfy its bound: on `class Two[A: Copy, B]`, `Two(words)` with
+  a `list[str]` is an error whatever `B` takes.
 - **What a default may be.** Any type that names no type parameter: `f64`, `Array[f64, 1]`, a
   struct. The decorator stands outside the class, so the class's own parameters are undefined
   names there. It may not need its own class's default, as `Slot` or `list[Slot]` on `Slot`
-  would. A list of the wrong length is an error on the class, and no default applies.
+  would. It must satisfy its parameter's bound: `@default_types(list[str])` on
+  `class Z[A: Copy]` is an error on the class. A list of the wrong length is one too, and no
+  default applies.
 - **Written arguments.** A class written with arguments, `Slot[i64]`, takes exactly those. A
   partial list is an error, as for a class without defaults.
 
