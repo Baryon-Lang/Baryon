@@ -258,7 +258,7 @@ def _factor(
             value = value ** float(top)
     if top != 0 and isinf(value):
         message = f"'{text}' did not parse as unit: int too large to convert to float"
-        raise ValueError(message + _ending())
+        raise ValueError(message + unit_ending())
     if at < len(kinds) and kinds[at] == "*":
         at += 1
         if at >= len(kinds):
