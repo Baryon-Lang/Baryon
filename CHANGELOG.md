@@ -20,6 +20,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- Changed: `CCDData.write` takes about half the time and half the memory, with the same file: a
+  2048 by 2048 image with an uncertainty and a mask writes in 0.11 s, where it took 0.20 s
+  (roadmap 4.2.15.4).
 - Changed: `fits.CompImageHDU` compresses its tiles on every core and `zlib.compress` finds its
   matches sooner, with the same bytes: on 4 cores a 2048 by 2048 image of `i16`s coded `GZIP_2`
   writes in 0.38 s, where it took 1.3 s, and coded `GZIP_1` in 0.23 s, where it took 0.60 s

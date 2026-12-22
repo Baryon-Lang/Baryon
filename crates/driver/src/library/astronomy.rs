@@ -61,6 +61,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_models_windows",
     "astrobaryon_nddata_arithmetic",
     "astrobaryon_nddata_ccd",
+    "astrobaryon_nddata_ccd_parts",
     "astrobaryon_nddata_cutout",
     "astrobaryon_nddata_data",
     "astrobaryon_nddata_utils",
