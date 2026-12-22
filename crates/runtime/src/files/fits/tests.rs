@@ -164,6 +164,56 @@ fn integers_read_as_stored_or_shifted_and_floats_scale_as_astropy_does() {
     fs::remove_file(path).unwrap();
 }
 
+/// `AstroPy` reads an unsigned image as whole numbers, so 1 and 5 stay 1 and 5 as floats; adding
+/// `BZERO` as a float gave 0 for both (issue #2052).
+#[test]
+fn small_unsigned_numbers_keep_their_digits_as_floats() {
+    let path = file("unsigned");
+    let cases = [
+        (
+            "BITPIX  =                   32",
+            "BZERO   =           2147483648",
+            4,
+        ),
+        (
+            "BITPIX  =                   64",
+            "BZERO   =  9223372036854775808",
+            8,
+        ),
+    ];
+    for (bitpix, bzero, width) in cases {
+        let mut bytes = block(&[
+            "SIMPLE  =                    T",
+            bitpix,
+            "NAXIS   =                    1",
+            "NAXIS1  =                    3",
+            bzero,
+        ]);
+        // 0, 1 and 5 less half the unsigned range: the top bit set, and the number below it.
+        let mut stored = vec![0_u8; 3 * width];
+        for (place, number) in [0_u8, 1, 5].into_iter().enumerate() {
+            stored[place * width] = 0x80;
+            stored[place * width + width - 1] = number;
+        }
+        bytes.extend(data(&stored));
+        fs::write(&path, &bytes).unwrap();
+        let hdu = read_hdu(&path, 0).unwrap();
+        let mut doubles = [0_u8; 24];
+        read_image(&path, &hdu, Pixel::F64, &mut doubles).unwrap();
+        assert_eq!(
+            doubles[..],
+            [0.0_f64, 1.0, 5.0].map(f64::to_ne_bytes).concat()
+        );
+        let mut singles = [0_u8; 12];
+        read_image(&path, &hdu, Pixel::F32, &mut singles).unwrap();
+        assert_eq!(
+            singles[..],
+            [0.0_f32, 1.0, 5.0].map(f32::to_ne_bytes).concat()
+        );
+    }
+    fs::remove_file(path).unwrap();
+}
+
 #[test]
 fn what_is_not_fits_is_invalid_data() {
     let cases: [(&str, Vec<u8>, &str); 9] = [

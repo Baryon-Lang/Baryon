@@ -81,11 +81,12 @@ pub(crate) fn read_image(
 /// Plain and decoded reads both convert through here, a chunk at a time, so [`convert`] has
 /// one caller and is inlined into this loop.
 pub(super) fn converted(stored: &[u8], width: usize, hdu: &Hdu, pixel: Pixel, elements: &mut [u8]) {
+    let unsigned = hdu.unsigned();
     for (element, number) in elements
         .chunks_exact_mut(pixel.size())
         .zip(stored.chunks_exact(width))
     {
-        convert(number, hdu, pixel, element);
+        convert(number, hdu, unsigned, pixel, element);
     }
 }
 
@@ -122,9 +123,22 @@ fn shifted<T: Add<Output = T>>(value: T, zero: T, hdu: &Hdu) -> T {
     }
 }
 
+/// The unsigned number that `integer` of an [`Hdu::unsigned`] image stands for. `AstroPy` reads
+/// such an image as whole numbers, so adding `BZERO` as a float, which drops the digits of a small
+/// number next to 2**63, or 2**31 in an `f32`, would lose what it keeps (issue #2052).
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "`BZERO` is a power of 2 up to 2**63, and the sum is in the range of the unsigned type"
+)]
+fn shifted_whole(integer: i64, hdu: &Hdu) -> u64 {
+    (integer as u64).wrapping_add(hdu.bzero as u64)
+}
+
 /// Writes into `element` the value of one stored big-endian number `stored`, of `hdu`'s
-/// `BITPIX`, as an element of `pixel`, which `read_image` has checked fits it.
-fn convert(stored: &[u8], hdu: &Hdu, pixel: Pixel, element: &mut [u8]) {
+/// `BITPIX`, as an element of `pixel`, which `read_image` has checked fits it. `unsigned` is
+/// [`Hdu::unsigned`], worked out once for the image.
+fn convert(stored: &[u8], hdu: &Hdu, unsigned: bool, pixel: Pixel, element: &mut [u8]) {
     let mut bytes = [0_u8; 8];
     bytes[..stored.len()].copy_from_slice(stored);
     // The stored number as the widest type of its kind; an integer as its bits, so the
@@ -154,7 +168,9 @@ fn convert(stored: &[u8], hdu: &Hdu, pixel: Pixel, element: &mut [u8]) {
     #[allow(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
-        reason = "each integer keeps its bits, as the checked BITPIX and BZERO promise"
+        clippy::cast_precision_loss,
+        reason = "a float is the nearest to its number, and each integer keeps its bits, as the \
+                  checked BITPIX and BZERO promise"
     )]
     match pixel {
         Pixel::U8 => element.copy_from_slice(&[integer as u8]),
@@ -174,7 +190,9 @@ fn convert(stored: &[u8], hdu: &Hdu, pixel: Pixel, element: &mut [u8]) {
             } else {
                 float as f32
             };
-            let value = if scaled {
+            let value = if unsigned {
+                shifted_whole(integer, hdu) as f32
+            } else if scaled {
                 shifted(value * hdu.bscale as f32, hdu.bzero as f32, hdu)
             } else {
                 value
@@ -182,7 +200,9 @@ fn convert(stored: &[u8], hdu: &Hdu, pixel: Pixel, element: &mut [u8]) {
             element.copy_from_slice(&value.to_ne_bytes());
         }
         Pixel::F64 => {
-            let value = if scaled {
+            let value = if unsigned {
+                shifted_whole(integer, hdu) as f64
+            } else if scaled {
                 shifted(float * hdu.bscale, hdu.bzero, hdu)
             } else {
                 float

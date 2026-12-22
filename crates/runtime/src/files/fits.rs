@@ -55,6 +55,15 @@ impl Hdu {
         self.bscale != 1.0 || self.bzero != 0.0
     }
 
+    /// Whether the image holds unsigned 16, 32 or 64-bit integers, stored as signed ones that
+    /// `BZERO` shifts by half their range, as [`Pixel::stored`] gives them.
+    pub(crate) fn unsigned(&self) -> bool {
+        self.bscale.to_bits() == 1.0_f64.to_bits()
+            && [Pixel::U16, Pixel::U32, Pixel::U64]
+                .iter()
+                .any(|pixel| pixel.stored() == (self.bitpix, self.bzero))
+    }
+
     /// What the HDU is when it is an extension other than an image, such as `a binary table`,
     /// named for an error: its data is not pixels, though its `BITPIX` and `NAXIS` describe
     /// it as bytes. `None` for the primary HDU and image extensions.

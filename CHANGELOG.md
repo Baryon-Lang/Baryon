@@ -663,6 +663,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `CCDData.read` keeps an `MJDREF` card other than 0 in `meta`, and `write` no longer writes
   an `MJDREF` of 0 over it or beside `MJDREFI`, `MJDREFF` or `DATEREF`; an image lost its reference
   time (roadmap 1.9.2071; #2030; found by Claude).
+- Fixed: `fits.getdata` of an unsigned 64-bit image into floats, and of a 32-bit one into `f32`s,
+  gives small numbers as they are; 1 and 5 came out as 0. `CCDData.read` too (roadmap 1.9.2079;
+  #2052; found by Claude).
 - Fixed: `minimize` with `method="L-BFGS-B"` goes on from a point where the slope is infinite, such
   as a bound at 0 under a square root, instead of failing (roadmap 1.9.1383; #2019; found by Neon).
 - Fixed: a generic function that calls itself twice with larger types, as in

@@ -193,7 +193,8 @@ with the header and a new card, as the same lines with `from astropy.io import f
   the pixel at `NAXIS1 = x + 1`, `NAXIS2 = y + 1`.
 - **Pixels are converted as AstroPy converts them.** A float array reads any image, with
   `BSCALE` and `BZERO` applied in its own precision: an `Array[f32, 2]` of a 16-bit image gives
-  the `float32` values AstroPy gives. An integer array reads an image stored as its type, or an
+  the `float32` values AstroPy gives, and an unsigned image gives the float nearest each whole
+  number. An integer array reads an image stored as its type, or an
   unsigned one stored with AstroPy's `BZERO` shift, as `Array[u16, 2]` reads a `uint16` image.
   An image another type cannot hold, of another rank, or an HDU with no image raises `OSError`
   with the kind `INVALID_DATA`, saying what the file holds.
