@@ -15,7 +15,7 @@ The inverses of `davies` and `baluev` are found as AstroPy finds them, by SciPy'
 follows SciPy's C step for step, with `root`'s tolerances.
 """
 
-from math import exp, expm1, log, log1p, nan, pi, sinh, sqrt
+from math import exp, expm1, log, log1p, nan, pi, pow, sinh, sqrt
 from optimize_lmdif import lmdif
 from special_gamma import gammaln
 
@@ -114,7 +114,7 @@ def bandwidth(t: Array[f64, 1], dy: Array[f64, 1] | None, fmax: f64) -> Bandwidt
     for j in range(len(t)):
         squares[j] = t[j] * t[j]
     mean = _weighted_mean(t, dy)
-    variance = _weighted_mean(squares, dy) - mean**2.0
+    variance = _weighted_mean(squares, dy) - pow(mean, 2.0)
     baseline = sqrt(4.0 * pi * variance)
     return Bandwidth(n=len(t), span=t.max() - t.min(), width=fmax * baseline)
 

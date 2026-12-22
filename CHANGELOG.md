@@ -608,7 +608,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   constant give the same last digit in a debug and a release build. `**` with an exponent written
   as 2, 0.5 or -1 is `x * x`, a square root or `1 / x`; every other power, and `math.pow`, is C's
   `pow`, so `2.0 ** x` takes longer in a release build than it did, and `math.exp2(x)` is the fast
-  form (roadmap 1.9.2045; #1946; found by Claude).
+  form. Library functions whose Python original squares a number with C's `pow`, such as
+  `photutils.isophote`'s fits, call `math.pow`, so release builds now give the original's last
+  digit too (roadmap 1.9.2045; #1946; found by Claude).
 - Fixed: a `math` function of an `f32` constant gives the same last digit in both builds; a release
   build worked it out in `f64` (roadmap 1.9.2048; #1957; found by Claude).
 - Fixed: `astrobaryon.wcs` maps in CAR, CEA, MER or AIT centred next to a celestial pole have the
