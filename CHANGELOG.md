@@ -12,6 +12,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `astrobaryon.visualization.wcsaxes`: `WCSAxes` draws an image with right ascension and
+  declination, or any two celestial coordinates, along its edges and their grid over it, with
+  AstroPy's ticks and labels, and marks `SkyCoord` positions on it
+  ([Plots with sky axes](docs/reference/astrobaryon-sky-axes.md), roadmap 4.2.10.3).
 - `SourceCatalog.select_label` and `select_labels` make a catalog of some of the sources, in any
   order, with nothing measured again
   ([Choosing sources](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).

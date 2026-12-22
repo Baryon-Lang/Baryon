@@ -1,0 +1,91 @@
+"""What `WCSAxes` does besides the ticks AstroPy gives: errors, formats, positions, saving twice."""
+
+import byplot as plt
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.visualization.wcsaxes import WCSAxes
+from astrobaryon.wcs import WCS
+
+
+def field() -> Raises[WCSAxes, ValueError]:
+    """The axes of an image of 40 by 30 pixels, a tenth of a degree each."""
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    wcs.wcs.crval = Array([30.0, 20.0])
+    wcs.wcs.crpix = Array([20.5, 15.5])
+    wcs.wcs.cdelt = Array([-0.1, 0.1])
+    ax = WCSAxes(wcs)
+    ax.imshow(Array.zeros((30, 40)))
+    return ax
+
+
+def off_the_sky() -> Raises[WCSAxes, ValueError]:
+    """Axes that show only pixels outside an all-sky ellipse."""
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["RA---AIT", "DEC--AIT"]
+    ax = WCSAxes(wcs)
+    ax.set_xlim(1000.0, 1100.0)
+    ax.set_ylim(1000.0, 1100.0)
+    return ax
+
+
+def text_of(ax: InOut[WCSAxes]) -> Raises[str, OSError | ValueError]:
+    """The SVG file `ax` writes."""
+    ax.savefig("field.svg")
+    with open("field.svg") as file:
+        return file.read()
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = field()
+    for format in ["dd:mm:s", "hh:mm.m", "d.dm", "x.xx", "", "+", "d.", "dd:mm:ss.s.s"]:
+        try:
+            ax.coords[0].set_major_formatter(format)
+            print("accepted", format)
+        except ValueError as error:
+            print(error.message)
+    try:
+        _ = WCSAxes(WCS(naxis=2))
+    except ValueError as error:
+        print(error.message)
+    try:
+        unseen = off_the_sky().finished()
+        print(len(unseen.artists))
+    except ValueError as error:
+        print(error.message)
+
+    # A plot written twice, or after a failed write, is the same plot.
+    ax.grid(color="w", linestyle="dashed")
+    first = text_of(ax)
+    try:
+        ax.savefig("field.gif")
+    except ValueError:
+        print("no GIF")
+    second = text_of(ax)
+    print(first == second, len(ax.artists), ax.xlabel == "", ax.xticks is None)
+    ax.grid(False)
+    print(first == text_of(ax))
+
+    # Positions are drawn at their pixels, whatever their frame.
+    stars = SkyCoord(Array([30.0, 30.5]) * u.deg, Array([20.0, 20.4]) * u.deg)
+    ax.scatter_coord(stars)
+    ax.plot_coord(stars.galactic)
+    x, y = ax.wcs.world_to_pixel(stars)
+    for artist in ax.artists:
+        print(max(abs(artist.x - x)) < 1.0e-9, max(abs(artist.y - y)) < 1.0e-9)
+
+    # Ticks and labels the program sets itself stay, and no ticks leave an edge bare.
+    ax.set_xticks(Array([0.0, 20.0]), ["left", "middle"])
+    ax.set_ylabel("up")
+    ax.coords[1].set_ticks(number=0)
+    ax.coords[0].set_axislabel("")
+    written = text_of(ax)
+    for part in [">left<", ">middle<", ">up<", "ʰ", "°", "pos.eq"]:
+        print(part, part in written)
+
+    # A finished plot is plain axes, which a figure of several holds.
+    fig = plt.subplots(1, 2)
+    fig.axes[1] = field().finished()
+    print(fig.axes[1].xlabel, len(fig.axes[1].artists))
+    fig.savefig("pair.svg")
+    fig.savefig("pair.pdf")

@@ -1,0 +1,121 @@
+"""The ticks, labels and grid lines of the images `record.py` draws with AstroPy, in its words."""
+
+from astrobaryon import units as u
+from astrobaryon.visualization.wcsaxes import WCSAxes
+from astrobaryon.wcs import WCS
+from byplot import Axes
+from math import cos, pi, sin
+
+
+def image(
+    names: tuple[str, str], size: tuple[int, int], at: tuple[f64, f64], step: f64,
+    turn: f64 = 0.0,
+) -> Raises[WCSAxes, ValueError]:
+    """The axes of an image of `size` pixels centred on `at`, `step` degrees a pixel, turned by
+    `turn` degrees."""
+    w = WCS(naxis=2)
+    w.wcs.ctype = [names[0].copy(), names[1].copy()]
+    w.wcs.crval = Array([at[0], at[1]])
+    w.wcs.crpix = Array([float(size[0]) / 2.0 + 0.5, float(size[1]) / 2.0 + 0.5])
+    w.wcs.cdelt = Array([-step, step])
+    c = cos(turn * pi / 180.0)
+    s = sin(turn * pi / 180.0)
+    w.wcs.pc = Array([[c, -s], [s, c]])
+    ax = WCSAxes(w)
+    ax.set_xlim(-0.5, float(size[0]) - 0.5)
+    ax.set_ylim(-0.5, float(size[1]) - 0.5)
+    ax.grid()
+    return ax
+
+
+def galaxy() -> Raises[WCSAxes, ValueError]:
+    """One arcminute of sky round M51."""
+    return image(("RA---TAN", "DEC--TAN"), (300, 200), (202.47, 47.195), 0.2 / 3600.0)
+
+
+def figure(name: str) -> Raises[WCSAxes, ValueError]:
+    """The figure called `name`."""
+    tan = ("RA---TAN", "DEC--TAN")
+    plane = ("GLON-CAR", "GLAT-CAR")
+    if name == "turned":
+        return image(tan, (400, 400), (83.8, -5.4), 0.002, 30.0)
+    if name == "near the pole":
+        return image(tan, (200, 200), (40.0, 89.7), 0.005)
+    if name == "across zero":
+        return image(("RA---SIN", "DEC--SIN"), (200, 100), (0.02, -10.0), 0.001)
+    if name == "tiny":
+        return image(tan, (50, 50), (150.1, 2.2), 1.0e-6)
+    if name == "all sky":
+        return image(("RA---AIT", "DEC--AIT"), (360, 180), (0.0, 0.0), 1.0)
+    if name == "all sky plane":
+        return image(plane, (350, 170), (0.0, 0.0), 1.0)
+    if name == "galactic plane":
+        return image(plane, (400, 100), (30.0, 0.0), 0.01)
+    if name == "declination first":
+        return image(("DEC--TAN", "RA---TAN"), (100, 100), (10.0, 50.0), 0.01)
+    ax = galaxy()
+    if name == "decimal labels":
+        ax.coords[0].set_major_formatter("d.ddd")
+        ax.coords[1].set_major_formatter("+d.ddd")
+    elif name == "chosen fields":
+        ax.coords[0].set_major_formatter("hh:mm:ss.s")
+        ax.coords[1].set_major_formatter("dd:mm")
+    elif name == "chosen counts":
+        ax.coords[0].set_ticks(number=3)
+        ax.coords[1].set_ticks(number=10)
+    elif name == "chosen steps":
+        ax.coords[0].set_ticks(spacing=1.0 * u.arcmin)
+        ax.coords[1].set_ticks(spacing=12.0 * u.arcsec)
+    elif name == "changed steps":
+        ax.coords[0].set_ticks(spacing=10.0 * u.arcsec)
+        ax.coords[0].set_major_formatter("dd:mm")
+        ax.coords[1].set_ticks(spacing=14.0 * u.arcsec)
+        ax.coords[1].set_major_formatter("m.m")
+    elif name == "arcs":
+        ax.coords[0].set_major_formatter("s")
+        ax.coords[1].set_major_formatter("m.mm")
+    return ax
+
+
+def show_below(plain: Owned[Axes]) -> None:
+    """Prints the names of the edges of `plain` and the ticks below it."""
+    print(plain.xlabel, plain.ylabel)
+    ticks = plain.xticks
+    if ticks is not None:
+        for k in range(len(ticks.at)):
+            print("b", ticks.at[k], ticks.labels[k])
+
+
+def show_beside(plain: Owned[Axes]) -> None:
+    """Prints the ticks at the left of `plain`."""
+    ticks = plain.yticks
+    if ticks is not None:
+        for k in range(len(ticks.at)):
+            print("l", ticks.at[k], ticks.labels[k])
+
+
+def show_lines(plain: Axes) -> None:
+    """Prints how many pieces of each grid line of `plain` are drawn, and the sum of the places
+    they end at."""
+    for artist in plain.artists:
+        count = 0
+        total = 0.0
+        for k in range(1, len(artist.x)):
+            piece = abs(artist.x[k] - artist.x[k - 1]) + abs(artist.y[k] - artist.y[k - 1])
+            if piece > 1.0e-6:  # not NaN, nor the rounding of the one point a pole is
+                count += 1
+                total += artist.x[k] + artist.y[k]
+        print("line", count, total)
+
+
+def main() -> Raises[None, ValueError]:
+    for name in [
+        "small field", "turned", "near the pole", "across zero", "tiny", "all sky",
+        "all sky plane", "galactic plane", "declination first", "decimal labels",
+        "chosen fields", "chosen counts", "chosen steps", "changed steps", "arcs",
+    ]:
+        print(f"== {name}")
+        # Printing an edge's ticks takes the axes apart, so each edge has its own.
+        show_below(figure(name).finished())
+        show_beside(figure(name).finished())
+        show_lines(figure(name).finished())

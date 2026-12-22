@@ -1,0 +1,268 @@
+"""Where the ticks of a sky axis go and what they say, as AstroPy 8.0.3's `AngleFormatterLocator`
+decides (roadmap 4.2.10.3). Internal to `astrobaryon.visualization.wcsaxes`.
+
+The step between ticks is the round one nearest to the range over the wanted count: 1, 2, 5, 10,
+15 or 30 of a degree, an arcminute or an arcsecond, the like of an hour for right ascension, and
+1, 2 or 5 times a power of ten below a second and for decimal labels. The labels write as many
+fields as the step needs.
+"""
+
+from math import ceil, floor, log10
+
+from coordinates_angles import angle_string
+
+# The units a label counts, and what one is worth.
+DEGREE: Final = 0
+ARCMINUTE: Final = 1
+ARCSECOND: Final = 2
+HOUR: Final = 3
+SECOND_DEGREES: Final = 1.0 / 3600.0  # an arcsecond in degrees
+MINUTE_DEGREES: Final = 1.0 / 60.0
+HOUR_DEGREES: Final = 14.999999999999998  # an hour in degrees as AstroPy converts it
+DEGREE_HOURS: Final = 0.06666666666666668  # and a degree in hours
+
+
+class Locator(Struct):
+    """How one coordinate is ticked and labelled."""
+
+    number: int  # about how many ticks
+    spacing: f64 | None  # the step in degrees when it is given
+    unit: int  # what the labels count: `HOUR` or `DEGREE`, or a decimal label's unit
+    fields: int  # how many fields a given format writes; 0 when the step decides
+    precision: int  # the digits after the point a given format writes
+    decimal: bool  # whether labels are decimal numbers, not fields of 60
+    alwayssign: bool  # whether a positive label starts with `+`
+
+
+def set_format(locator: InOut[Locator], format: str) -> Raises[None, ValueError]:
+    """Makes `locator` write labels as `format` shows them: `"dd:mm:ss.s"`, `"hh:mm"`, or decimal
+    degrees, arcminutes or arcseconds as `"d.ddd"`, `"m.m"` or `"s"`, each perhaps after a `+`.
+    A step that the format cannot write is changed to one it can, as AstroPy changes it with a
+    warning. Raises `ValueError` for any other format."""
+    signed = format.startswith("+")
+    shape = format[1:].copy() if signed else format.copy()
+    parts = shape.split(".")
+    whole = parts[0].copy()
+    digits = 0
+    if len(parts) > 1:
+        digits = len(parts[1])
+    good = len(parts) <= 2 and whole != ""
+    for part in parts[1:]:
+        good = good and part != "" and part.replace(whole[-1:], "") == ""
+    sexagesimal = whole in ["dd", "dd:mm", "dd:mm:ss", "hh", "hh:mm", "hh:mm:ss"]
+    if sexagesimal:
+        good = good and (digits == 0 or whole.endswith("ss"))
+    else:
+        good = good and whole in ["d", "m", "s"]
+    if not good:
+        raise ValueError(f"Invalid format: {shape}")
+    locator.alwayssign = signed
+    locator.decimal = not sexagesimal
+    locator.precision = digits
+    locator.fields = len(whole.split(":"))
+    locator.unit = DEGREE
+    if whole.startswith("hh"):
+        locator.unit = HOUR
+    elif whole == "m":
+        locator.unit = ARCMINUTE
+    elif whole == "s":
+        locator.unit = ARCSECOND
+    spacing = locator.spacing
+    if spacing is None:
+        return
+    base = _base_spacing(locator)
+    ratio = spacing / base
+    if spacing < base:
+        locator.spacing = base
+    elif abs(ratio - round(ratio, 0)) > 1.0e-10:
+        locator.spacing = base * max(1.0, round(ratio, 0))
+
+
+def _base_spacing(locator: Locator) -> f64:
+    """The smallest step the labels of `locator`'s format can tell apart, in degrees."""
+    if locator.decimal:
+        return 1.0 / 10.0 ** float(locator.precision) * _worth(locator.unit)
+    spacing = 1.0
+    if locator.fields == 2:
+        spacing = MINUTE_DEGREES
+    elif locator.fields == 3:
+        spacing = 1.0 / 10.0 ** float(locator.precision) * SECOND_DEGREES
+    return 15.0 * spacing if locator.unit == HOUR else spacing
+
+
+def tick_places(locator: Locator, low: f64, high: f64) -> tuple[list[f64], f64]:
+    """The ticks from `low` to `high` and the step between them, all in degrees: every whole
+    multiple of the step in the range."""
+    ticks: list[f64] = []
+    if low == high or (locator.number == 0 and locator.spacing is None):
+        return (ticks, SECOND_DEGREES)
+    given = locator.spacing
+    step = _step(locator, abs(high - low) / float(locator.number)) if given is None else given
+    first = ceil(low / step)
+    last = floor(high / step)
+    for k in range(first, last + 1):
+        ticks.append(float(k) * step)
+    return (ticks, step)
+
+
+def _worth(unit: int) -> f64:
+    """How many degrees one of a decimal label's `unit` is."""
+    if unit == ARCMINUTE:
+        return MINUTE_DEGREES
+    return SECOND_DEGREES if unit == ARCSECOND else 1.0
+
+
+def _in_degree(unit: int) -> f64:
+    """How many of a decimal label's `unit` a degree is."""
+    if unit == ARCMINUTE:
+        return 60.0
+    return 3600.0 if unit == ARCSECOND else 1.0
+
+
+def _step(locator: Locator, wanted: f64) -> f64:
+    """The round step nearest to `wanted`, both in degrees, that `locator`'s labels can write."""
+    if locator.fields > 0 and wanted < _base_spacing(locator):
+        return _base_spacing(locator)
+    if locator.decimal:
+        return _round_number(wanted * _in_degree(locator.unit)) * _worth(locator.unit)
+    if locator.unit == HOUR:
+        return _hour_step(wanted)
+    if wanted <= SECOND_DEGREES:
+        return _round_number(wanted * 3600.0) * SECOND_DEGREES
+    # Each entry is the largest wanted step that takes a round one, and that round one.
+    arcs = [
+        (1.5, 1.0), (2.5, 2.0), (3.5, 3.0), (8.0, 5.0), (11.0, 10.0), (18.0, 15.0), (25.0, 20.0),
+        (45.0, 30.0),
+    ]
+    for limit, step in arcs:
+        if wanted <= limit / 3600.0:
+            return step * SECOND_DEGREES
+    for limit, step in arcs:
+        if wanted <= limit / 60.0:
+            return step * MINUTE_DEGREES
+    for limit, step in [
+        (1.5, 1.0), (3.0, 2.0), (7.0, 5.0), (13.0, 10.0), (20.0, 15.0), (40.0, 30.0),
+        (70.0, 45.0), (120.0, 90.0), (270.0, 180.0),
+    ]:
+        if wanted <= limit:
+            return step
+    return 360.0
+
+
+def _hour_step(wanted: f64) -> f64:
+    """The round step of a right ascension nearest to `wanted`, both in degrees."""
+    second = 15.0 * SECOND_DEGREES
+    if wanted <= second:
+        return _round_number(wanted * 240.0) * second
+    hours = wanted * DEGREE_HOURS
+    times = [
+        (1.5, 1.0), (2.5, 2.0), (3.5, 3.0), (4.5, 4.0), (5.5, 5.0), (8.0, 6.0), (11.0, 10.0),
+        (14.0, 12.0), (18.0, 15.0), (25.0, 20.0), (45.0, 30.0),
+    ]
+    for limit, step in times:
+        if hours <= limit / 3600.0:
+            return step * second
+    for limit, step in times:
+        if hours <= limit / 60.0:
+            return step * 0.25
+    for limit, step in [
+        (1.5, 1.0), (2.5, 2.0), (3.5, 3.0), (5.0, 4.0), (7.0, 6.0), (10.0, 8.0), (15.0, 12.0),
+        (21.0, 18.0),
+    ]:
+        if hours <= limit:
+            return step * HOUR_DEGREES
+    return 24.0 * HOUR_DEGREES
+
+
+def _round_number(wanted: f64) -> f64:
+    """The number 1, 2, 5 or 10 times a power of ten whose logarithm is nearest to `wanted`'s."""
+    power = log10(wanted)
+    base = float(floor(power))
+    best = 0.0
+    nearest = 2.0
+    for start in [1.0, 2.0, 5.0, 10.0]:
+        away = abs(power - base - log10(start))
+        if away < nearest:
+            nearest = away
+            best = log10(start)
+    return 10.0 ** (base + best)
+
+
+def tick_labels(
+    locator: Locator, values: list[f64], step: f64,
+) -> Raises[list[str], ValueError]:
+    """The labels of the ticks `values`, `step` apart, all in degrees: `13ʰ29ᵐ55ˢ`,
+    `47°12'00"` or `202.475°`, with the fields and digits `step` needs unless a format gave
+    them, and the minus sign, not a hyphen, before a negative one."""
+    fields = locator.fields
+    precision = locator.precision
+    if fields == 0 and locator.decimal:
+        precision = _digits(step * _in_degree(locator.unit))
+    elif fields == 0:
+        seconds = step * 240.0 if locator.unit == HOUR else step * 3600.0
+        fields = 3
+        if seconds >= 3600.0:
+            fields = 1
+        elif seconds >= 60.0:
+            fields = 2
+        elif seconds < 1.0:
+            precision = -floor(log10(seconds))
+    texts: list[str] = []
+    for value in values:
+        text = ""
+        if locator.decimal:
+            shown = value * _in_degree(locator.unit)
+            text = angle_string(
+                shown, "deg", "deg", True, "fromunit", precision, locator.alwayssign, False, 1
+            )
+            text += ["°", "'", '"'][locator.unit]
+        else:
+            hours = locator.unit == HOUR
+            text = angle_string(
+                value, "deg", "hourangle" if hours else "deg", False,
+                "ʰᵐˢ" if hours else "°'\"", precision, locator.alwayssign, False, fields,
+            )
+        if text.startswith("-"):
+            text = "−" + text[1:]
+        texts.append(text)
+    return texts
+
+
+def _digits(step: f64) -> int:
+    """How many digits after the point `step` needs, up to ten."""
+    text = f"{step:.10f}"
+    digits = 10
+    while digits > 0 and text[-1:] == "0":
+        text = text[:-1].copy()
+        digits -= 1
+    return digits
+
+
+def shortened(texts: list[str]) -> list[str]:
+    """`texts`, labels in the order they stand along an edge, each without the leading fields it
+    repeats from the one before: `5ʰ35ᵐ` then `34ᵐ`."""
+    shown: list[str] = []
+    for i in range(len(texts)):
+        if i == 0:
+            shown.append(texts[0].copy())
+            continue
+        before = [letter.copy() for letter in texts[i - 1]]
+        now = [letter.copy() for letter in texts[i]]
+        same = 0
+        while same < min(len(before), len(now)) and before[same] == now[same]:
+            same += 1
+        end = min(same + 1, len(now))
+        start = _last_number(now, end) if same < len(now) or same == len(before) else 0
+        shown.append("".join(now[start:]))
+    return shown
+
+
+def _last_number(chars: list[str], end: int) -> int:
+    """Where the last number in the first `end` of `chars` starts, 0 when it starts them all."""
+    number = False
+    for j in range(end - 1, -1, -1):
+        part = chars[j] in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "+", "−"]
+        if number and not part:
+            return j + 1
+        number = number or part
+    return 0

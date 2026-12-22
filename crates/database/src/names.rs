@@ -130,7 +130,8 @@ pub const BUILTINS: [&str; 66] = [
 /// data, named as `astropy.modeling.models` and `astropy.modeling.fitting` are, and
 /// `astrobaryon.wcs` and `astrobaryon.wcs.utils` roadmap 3.32.1's celestial world coordinate
 /// systems and their helpers, named as `astropy.wcs` and `astropy.wcs.utils` are, and
-/// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, named as
+/// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, with
+/// `astrobaryon.visualization.wcsaxes` roadmap 4.2.10.3's sky axes, named as
 /// `astropy.visualization` is, and `astrobaryon.nddata` roadmap 4.2.15.1's cutouts and image
 /// containers, named as `astropy.nddata` is, and `astrobaryon.timeseries` roadmap 4.2.9.2's
 /// Lomb-Scargle and box least squares periodograms, named as `astropy.timeseries` is.
@@ -148,7 +149,7 @@ pub const BUILTINS: [&str; 66] = [
 /// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
 /// utilities, `photutils.psf` roadmap 4.7.11's point spread functions, and `photutils.isophote`
 /// roadmap 4.7.13's elliptical isophote fitting.
-pub const STANDARD_MODULES: [&str; 55] = [
+pub const STANDARD_MODULES: [&str; 56] = [
     "math",
     "random",
     "sys",
@@ -190,6 +191,7 @@ pub const STANDARD_MODULES: [&str; 55] = [
     "astrobaryon.wcs",
     "astrobaryon.wcs.utils",
     "astrobaryon.visualization",
+    "astrobaryon.visualization.wcsaxes",
     "astrobaryon.nddata",
     "astrobaryon.timeseries",
     "photutils.datasets",
