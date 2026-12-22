@@ -116,6 +116,9 @@ This prints:
   Where AstroPy's formula gives a complex number, for an effective N below about 2 in
   `kuiper_two`, or raises `OverflowError`, for N above about 140 with D between 2/N and 3/N,
   Baryon gives NaN or the formula's floating-point value.
+- **Errors on empty and NaN data** have NumPy's messages, as in AstroPy, but are always
+  `ValueError`: AstroPy raises `IndexError` for an empty sample in `kuiper_two` and
+  `ZeroDivisionError` for an `N` of 0 in `kuiper_false_positive_probability`.
 - **The Kraft, Burrows and Nousek ends** follow AstroPy's search step by step, but SciPy's `brentq`
   stops within 2e-12 of the root, so a last-bit difference in `gammaln` can move an end by up to
   2e-12 relative (8.2e-13 seen over 30 cases). AstroPy fails with "math domain error" for no counts

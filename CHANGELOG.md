@@ -593,6 +593,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
   infinite; SciPy reports a false success at `x0` (roadmap 1.9.1109).
 - Fixed: `least_squares(method="trf")` stalled at the start when a singular value passed about
   5.6e51, as SciPy does; it converges (roadmap 1.9.1115).
+- Fixed: `astrobaryon.stats` on empty, NaN and negative input, as in AstroPy. `vonmisesmle` gives a
+  concentration of 0 for no angles or a NaN one, and `kuiper`, `kuiper_two`,
+  `kuiper_false_positive_probability`, `bootstrap` and `poisson_conf_interval` raise `ValueError`
+  where they stopped the program (issues #1842 to #1846, roadmap 1.9.1302 to 1.9.1306).
 - Fixed: `least_squares(method="trf")` with a start on bounds near the largest `f64` answered at
   an infinity, as SciPy does; it stays finite and inside the bounds (roadmap 1.9.1114).
 - Changed: `minimize(method="L-BFGS-B")` raises `ValueError` for a lower bound of `inf` or an
