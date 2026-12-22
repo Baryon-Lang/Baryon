@@ -10,6 +10,13 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Added
+
+- A struct's `@property` may raise: declare `-> Raises[f64, ValueError]`, and the function that
+  reads `star.distance` catches the error or declares it, as for a call
+  ([Properties that raise](docs/reference/properties.md#properties-that-raise),
+  [decision 0098](docs/decisions/0098-properties-that-raise.md), roadmap 1.7.42).
+
 ### Changed
 
 - Changed: `d[n.tag] = (n, other.tag)`, where `tag` is a property, `n` was checked for `None` and

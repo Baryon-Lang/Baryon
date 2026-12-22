@@ -1,4 +1,5 @@
-//! Operators and properties on user types (roadmap 3.34 and 3.34.2, decisions 0081 and 0083),
+//! Operators and properties on user types (roadmap 3.34 and 3.34.2, decisions 0081, 0083 and
+//! 0098),
 //! built and run under Valgrind: `a + b`
 //! calls the left operand's `__add__` or the right operand's `__radd__`, comparisons mirror,
 //! `!=` falls back on `__eq__`, and `a += b` calls `__iadd__` or assigns `a + b`. The programs
@@ -29,6 +30,7 @@ fn run(name: &str, program: &str) -> io::Result<String> {
             "--quiet",
             "--error-exitcode=99",
             "--leak-check=full",
+            "--show-leak-kinds=definite",
             "--errors-for-leak-kinds=definite",
         ]);
         command.arg(&executable);
@@ -269,5 +271,52 @@ fn a_key_is_read_before_its_value_moves() {
     assert_eq!(
         printed,
         include_str!("../fixtures/operators/moved_keys.txt")
+    );
+}
+
+/// Raising properties (decision 0098, roadmap 1.7.42) read in an f-string, an argument, a display,
+/// a comprehension, a loop, a condition, an `assert`, a `match`, an unpacking, a `prange` body,
+/// through another property, an embedded struct and a generic struct: a read that fails goes to
+/// the `except` that names its error, and everything the statement had built is dropped.
+#[test]
+fn a_property_that_raises_fails_as_a_call_does() {
+    let printed = run(
+        "operators-raising-properties",
+        include_str!("../fixtures/operators/raising_properties.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/operators/raising_properties.txt")
+    );
+}
+
+/// The order properties run in (decision 0098): in `xs[a.idx] = b.val` the value's comes first,
+/// as Python's, so its error is the one raised.
+#[test]
+fn properties_run_in_pythons_order() {
+    let printed = run(
+        "operators-property-order",
+        include_str!("../fixtures/operators/property_order.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/operators/property_order.txt")
+    );
+}
+
+/// A raising property of the value a statement moves, read in its key or index: the key is read
+/// first, and when it fails the value is dropped once, not moved (decision 0098).
+#[test]
+fn a_raising_key_is_read_before_its_value_moves() {
+    let printed = run(
+        "operators-raising-moved-keys",
+        include_str!("../fixtures/operators/raising_moved_keys.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/operators/raising_moved_keys.txt")
     );
 }
