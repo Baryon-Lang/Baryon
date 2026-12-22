@@ -2,7 +2,7 @@
 //! (roadmap 1.9.1402, Neon's issue #2045). Each expectation was recorded by opening the same
 //! change of a file h5py wrote.
 
-use super::super::read_file;
+use super::super::{deflated_chunks, read_file};
 use super::fixture;
 use super::loops::{header, refused, summed, superblock};
 
@@ -87,4 +87,27 @@ fn a_damaged_field_of_a_late_superblock_is_refused() {
     );
     assert!(reads("late-closed", &changed(11, 2, 3)));
     assert!(reads("late-older", &changed(11, 1, 2)));
+}
+
+/// A user block, bytes of another program before the superblock, moves every address of the file:
+/// MATLAB 7.3 writes one of 512 bytes. The chunks a caller inflates were looked for that much too
+/// early (roadmap 1.9.2081, issue #2065).
+#[test]
+fn compressed_chunks_after_a_user_block_are_found() {
+    for name in ["earliest.h5", "latest.h5"] {
+        let mut bytes = vec![b' '; 512];
+        bytes.extend(std::fs::read(fixture(name)).unwrap());
+        let path = std::env::temp_dir().join(format!("baryon-hdf5-user-{}", std::process::id()));
+        std::fs::write(&path, &bytes).unwrap();
+        let text = path.to_str().unwrap();
+        let file = read_file(text).unwrap();
+        let dataset = file.find("deflated").unwrap().dataset.as_ref().unwrap();
+        let found = deflated_chunks(text, &file, ("deflated", dataset, &[])).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(found.len(), 6, "{name}");
+        for (address, _) in found {
+            // The first byte of a zlib stream.
+            assert_eq!(bytes[usize::try_from(address).unwrap()], 0x78, "{name}");
+        }
+    }
 }

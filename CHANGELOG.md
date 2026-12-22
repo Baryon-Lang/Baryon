@@ -679,6 +679,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a `Callable` parameter unpacked from a struct's list or tuple, as in
   `for g, n in jobs.items: g(n)`, a comprehension or a `match`, can be called; the build stopped
   (roadmap 1.9.2077; #2047; found by Claude).
+- Fixed: `h5by` reads compressed datasets of a file with a user block, as MATLAB 7.3's `.mat` files
+  have, instead of raising `OSError` (roadmap 1.9.2081; #2065; found by Claude).
+- Fixed: `spherical_yn` of order 0 has its finite value at an x near 6e-309, and `pro_cv` and
+  `obl_cv` give 0 at m = n = c = 0, not 2e-300 (roadmap 1.9.1407 and 1.9.1416; #2055 and #2064;
+  found by Neon).
 - Fixed: `CubicSpline`, `PchipInterpolator` and `Akima1DInterpolator` panic with SciPy's message
   where finite points have slopes that overflow, instead of giving NaN (roadmap 1.9.1393; #2036;
   found by Neon).
