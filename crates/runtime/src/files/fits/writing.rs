@@ -48,9 +48,17 @@ fn card(keyword: &str, value: &str, comment: &str) -> String {
     format!("{text:<80}")
 }
 
-/// Whether `card`'s keyword is one [`mandatory`] writes, which a program's own header cannot
-/// replace: `AstroPy` drops them from a header it writes with data too.
-pub(super) fn is_mandatory(card: &str) -> bool {
+/// Whether the program's `card` stays out of the header of an image of `pixel`s: one whose
+/// keyword [`mandatory`] writes, which a program's own header cannot replace, and which
+/// `AstroPy` drops too; and `BLANK`, the stored number of a missing pixel, in an image of
+/// floats, where the FITS standard forbids it (section 4.4.2.5), since a missing float is NaN.
+fn is_left_out(card: &str, pixel: Pixel) -> bool {
+    let is_blank = card.get(..8).unwrap_or(card).trim_end() == "BLANK";
+    is_mandatory(card) || (is_blank && pixel.stored().0 < 0)
+}
+
+/// Whether `card`'s keyword is one [`mandatory`] writes.
+fn is_mandatory(card: &str) -> bool {
     let keyword = card.get(..8).unwrap_or(card).trim_end();
     matches!(
         keyword,
@@ -128,7 +136,7 @@ pub(crate) fn write(
     let program: Vec<&str> = given
         .iter()
         .copied()
-        .filter(|card| !is_mandatory(card))
+        .filter(|card| !is_left_out(card, pixel))
         .collect();
     let scaling: Vec<&str> = scaling.iter().map(String::as_str).collect();
     let cards: Vec<String> = leading

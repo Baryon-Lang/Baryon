@@ -1,0 +1,82 @@
+"""What `special.hyp1f1` needs next to the poles of the gamma function (roadmap 3.18.8): the
+digits b − a rounds away, which count there, and ratios of gamma functions that keep them.
+
+The compiler reads this file for `<std>/special_hyp1f1.byn`; a program cannot import it.
+"""
+
+from math import exp, fabs, floor, isinf, log, pow
+from special_beta import poch
+from special_gamma import gamma, gammaln, rgamma
+
+_LEAST: Final = -760.0  # e to this is 0, and still is with a factor of 1e6 beside it
+_BESIDE: Final = 1.0e-3  # how near a pole of Γ a parameter keeps b − a exactly
+
+
+def ratio(z: f64, m: f64, b: f64) -> f64:
+    """Γ(b)/Γ(z) for b = z + m: `poch(z, m)`, which corrects the rounding of z + m, except
+    near b = 0, where it is Γ(b) times 1/Γ(z), both of exact arguments."""
+    if fabs(b) < 0.5:
+        return gamma(b) * rgamma(z)
+    return poch(z, m)
+
+
+def lost_digits(a: f64, b: f64) -> f64:
+    """What rounding takes from b − a: the exact difference less the `f64`."""
+    moved = b - a
+    back = moved - b
+    return (b - (moved - back)) - (a + back)
+
+
+def _distance(z: f64) -> f64:
+    """z less the whole number nearest it: 0 past 9e15, where every `f64` is whole, and at NaN;
+    `floor`, which gives an `int`, would stop the program there."""
+    return z - floor(z + 0.5) if fabs(z) <= 9.0e15 else 0.0
+
+
+def near_pole(z: f64) -> bool:
+    """Whether z is within `_BESIDE` of 0 or of a negative whole number."""
+    return z < 0.5 and fabs(_distance(z)) < _BESIDE
+
+
+def beside(z: f64, change: f64) -> f64:
+    """Γ(z)/Γ(z + change) for a z near a negative whole number and a change of about its last
+    digit, where Γ is over the distance to that number, which the change can move by a large
+    part (roadmap 1.9.2061). 1 for any other z, where Γ hardly changes."""
+    distance = _distance(z)
+    if z > 0.0 or distance == 0.0 or fabs(distance) > _BESIDE:
+        return 1.0
+    return (distance + change) / distance
+
+
+def factorial_over(n: f64, y: f64) -> f64:
+    """n!/yⁿ for a whole n from 0 and a y above n, as the product of its factors, none above 1:
+    n! alone passes the largest `f64` from 171 on. It stops once the product is 0."""
+    product = 1.0
+    k = 1.0
+    while k <= n and product > 0.0:
+        product *= k / y
+        k += 1.0
+    return product
+
+
+def factorial_times_power(n: f64, a: f64, y: f64) -> f64:
+    """n! y⁻ᵃ for a whole n from 0 and a y above n, as n!/yⁿ times yⁿ⁻ᵃ, or through logarithms,
+    a few digits less exact, where the first has few digits left or the second is past the
+    largest `f64`: 0 · ∞ made `hyp1f1(141.4, -71.6, -1.4e42)` NaN (roadmap 1.9.2097)."""
+    falling = factorial_over(n, y)
+    rising = pow(y, n - a)
+    if falling < 1.0e-307 or isinf(rising):
+        return exp(gammaln(n + 1.0) - a * log(y))
+    return falling * rising
+
+
+def vanishes(a: f64, b: f64, y: f64) -> bool:
+    """Whether M(a, b, −y) for an a above 0 is under every `f64` at a large y, where a factor of
+    it is past the largest (roadmap 1.9.2097): both leading terms, Γ(b)/Γ(b − a) y⁻ᵃ and
+    Γ(b)/Γ(a) e⁻ʸ y^(a−b), are, in logarithms. For b below a, 1/|Γ(b − a)| is at most (a − b)!."""
+    if a <= 0.0 or a * (fabs(a - b) + 1.0) > y:  # past that the sums beside the terms count
+        return False
+    over = gammaln(a - b + 1.0) if a > b else -gammaln(b - a)
+    slow = over - a * log(y)
+    fast = (a - b) * log(y) - y - gammaln(a)
+    return gammaln(b) + max(slow, fast) < _LEAST

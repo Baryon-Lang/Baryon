@@ -162,7 +162,13 @@ impl<'db> Body<'db> {
                     self.tree.child(item, Role::Name),
                     self.tree.child(item, Role::Value),
                 ) {
-                    arguments.keywords.push((name, value));
+                    // A keyword given again is the syntax check's to report, for every call at
+                    // once; here the first one stands (roadmap 1.9.1372).
+                    let text = |node| self.tree.text(node, self.text);
+                    let mut earlier = arguments.keywords.iter();
+                    if earlier.all(|&(other, _)| text(other) != text(name)) {
+                        arguments.keywords.push((name, value));
+                    }
                 }
             } else {
                 arguments.positional.push(item);

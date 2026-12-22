@@ -45,6 +45,9 @@ def main() -> Raises[None, ValueError]:
   angle in any unit, `30.0 * u.arcmin` too, is converted to degrees, as AstroPy converts it.
   A name the frame does not use, such as `ra=` with `frame="galactic"`, raises AstroPy's
   `ValueError`, `Unrecognized keyword argument(s) 'ra', 'dec'`.
+- **`SkyCoord(120.0 * u.deg, 10.0 * u.deg, frame="galactic")`** takes the two in order in any
+  frame, one position or many, without their names; a distance may come third, and the rest by
+  keyword. One in order and the other by name is a compile error, where AstroPy raises.
 - **`distance=`** is a quantity of length, `pm_ra_cosdec=` and `pm_dec=` (or `pm_l_cosb=` and
   `pm_b=`, `pm_lon_coslat=` and `pm_lat=`, `pm_sgl_cossgb=` and `pm_sgb=`) a proper motion in
   any unit of angle per time, and `radial_velocity=` a speed. Each is optional; a proper
@@ -56,7 +59,7 @@ def main() -> Raises[None, ValueError]:
   [`apply_space_motion`](#moving-a-position) starts from.
 - **`SkyCoord(lon, lat)`** with two `Angle`s, or with two texts that `Angle` reads,
   `SkyCoord("0h42m44.3s", "+41d16m09s")`, takes the same `frame`, `distance`, `equinox` and
-  `obstime` after them.
+  `obstime` after them. A longitude's text may end in `E` or `W` and a latitude's in `N` or `S`.
 
 A latitude past ±90°, an unknown frame or equinox, a missing longitude or latitude and half a
 proper motion are `ValueError`s, with AstroPy's message where AstroPy has one:

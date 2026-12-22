@@ -8,7 +8,7 @@ use mir::{
     Projection, Rvalue, Statement, StatementKind, Terminator, TerminatorKind,
 };
 use source::Span;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use types::{Declared, Nominal, Primitive, Type, TypeKind};
 
 /// One drop to emit in place of a built drop.
@@ -33,8 +33,10 @@ struct Decider<'a, 'db> {
     destructor: &'a dyn Fn(&Nominal<'db>) -> bool,
 }
 
-/// The drops that replace each built drop of a move path, keyed by block and statement position.
-type Decisions = HashMap<(usize, usize), Vec<Action>>;
+/// The drops that replace each built drop of a move path, keyed by block and statement position,
+/// in that order, so the flags are numbered alike on every run and a program builds to the same
+/// bytes each time.
+type Decisions = BTreeMap<(usize, usize), Vec<Action>>;
 
 /// Rewrites every drop of a move path in `body` and maintains the flags the rewritten drops read.
 pub(crate) fn rewrite<'db>(
@@ -266,7 +268,7 @@ impl<'a, 'db> Flags<'a, 'db> {
 impl<'db> Decider<'_, 'db> {
     /// Decides every built drop of a move path in `blocks`, from the state at each block's start.
     fn decide_all(&self, blocks: &[BasicBlock<'db>], entries: &[State]) -> Decisions {
-        let mut decisions = HashMap::new();
+        let mut decisions = BTreeMap::new();
         for (block_index, block) in blocks.iter().enumerate() {
             let mut state = entries[block_index].clone();
             for (statement_index, statement) in block.statements.iter().enumerate() {

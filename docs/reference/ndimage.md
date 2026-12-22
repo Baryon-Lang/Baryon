@@ -97,7 +97,8 @@ Each function raises the error SciPy raises, of the same type and with SciPy's m
 `RuntimeError` for an unknown mode, empty weights, a filter size below 1, a spline order that
 is not provided, coordinates of the wrong shape, an empty dilation structure or a dilation mask
 of another size; `ValueError` for an `origin` past the filter's edge, an axis the input does not
-have, a negative `radius` or size, a footprint with no True value, a Gaussian `order` above 0 or
+have, a negative `radius` or size, a `radius` past any array, a footprint with no True value, a
+Gaussian `order` above 0 or
 an `affine_transform` matrix of the wrong shape, and `gaussian_filter1d` with a `sigma` of 0, where
 SciPy raises `ZeroDivisionError` with the same message; `IndexError` for a dilation structure with
 no centre. With a `radius` given, a Gaussian of infinite `sigma` weighs every pixel alike, its

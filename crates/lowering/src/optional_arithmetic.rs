@@ -241,7 +241,7 @@ impl<'db> Builder<'db> {
             for (role, whole) in [(Role::Target, true), (Role::Value, false)] {
                 match self.tree.child(node, role) {
                     Some(child) if whole => self.leaf(child, element, leaves),
-                    Some(child) => self.gather_leaves(child, element, leaves),
+                    Some(child) => self.gather_right(node, child, element, leaves),
                     None => {}
                 }
             }
@@ -253,13 +253,36 @@ impl<'db> Builder<'db> {
             // (roadmap 1.9.472, issue #1626).
             let own = self.optional_array_element(node).unwrap_or(element);
             for role in [Role::Left, Role::Right, Role::Value] {
-                if let Some(child) = self.tree.child(node, role) {
-                    self.gather_leaves(child, own, leaves);
+                match self.tree.child(node, role) {
+                    Some(child) if role == Role::Right => {
+                        self.gather_right(node, child, own, leaves);
+                    }
+                    Some(child) => self.gather_leaves(child, own, leaves),
+                    None => {}
                 }
             }
             return;
         }
         self.leaf(node, element, leaves);
+    }
+
+    /// Reads the operands of `right`, the right side of the operator `node`, into `leaves`. An
+    /// exponent that is one constant is read by [`Builder::array_exponent`]'s rule.
+    fn gather_right(
+        &mut self,
+        node: NodeId,
+        right: NodeId,
+        element: Type<'db>,
+        leaves: &mut Leaves<'db>,
+    ) {
+        self.gather_leaves(right, element, leaves);
+        if self.tree.node(node).operator() == Operator::Power
+            && !self.is_optional_arithmetic(right)
+            && let Some(exponent) = leaves.operands.pop()
+        {
+            let exponent = self.array_exponent(exponent, right, element);
+            leaves.operands.push(exponent);
+        }
     }
 
     /// Reads `node`, one operand, into `leaves`: an array with or without missing values,

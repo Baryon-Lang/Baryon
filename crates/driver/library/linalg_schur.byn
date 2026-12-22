@@ -23,6 +23,9 @@ def schur[T: Float](
     size = h.shape[0]
     n = size - 1
     machine_epsilon = epsilon(h[0, 0])
+    least: T = 1.0e-292  # below this the squares of a block's entries lose digits
+    if machine_epsilon > 1.0e-10:
+        least = 1.0e-31
     shift: T = 0.0
     p: T = 0.0
     q: T = 0.0
@@ -56,6 +59,9 @@ def schur[T: Float](
             p = (h[n - 1, n - 1] - h[n, n]) / 2.0
             q = p * p + w
             z = sqrt(fabs(q))
+            tiny = p * p + fabs(w) < least
+            if tiny:
+                q, z = _tiny_gap(p, h[n, n - 1], h[n - 1, n])
             h[n, n] += shift
             h[n - 1, n - 1] += shift
             x = h[n, n]
@@ -64,7 +70,7 @@ def schur[T: Float](
                 real[n - 1] = x + z
                 real[n] = real[n - 1]
                 if z != 0.0:
-                    real[n] = x - w / z
+                    real[n] = x - (_tiny_product(h[n, n - 1], h[n - 1, n], z) if tiny else w / z)
                 imaginary[n - 1] = 0.0
                 imaginary[n] = 0.0
                 x = h[n, n - 1]
@@ -208,6 +214,28 @@ def schur[T: Float](
             v[i, j] = total
 
 
+def _tiny_gap[T: Float](p: T, b: T, c: T) -> tuple[T, T]:
+    """p² + bc, divided by a square so that only its sign and whether it is 0 count, and
+    √|p² + bc|, for a block of the Schur form whose squares are too small for `T`: at p of 1e-163
+    and b of 0 the root came out 0, and the eigenvalue half-way to the other (roadmap 1.9.1423).
+    """
+    middle = sqrt(fabs(b)) * sqrt(fabs(c))
+    scale = max(fabs(p), middle)
+    if scale == 0.0:
+        return scale, scale
+    first = p / scale
+    second = middle / scale
+    square = first * first + copysign(second * second, b) * copysign(1.0, c)
+    return square, scale * sqrt(fabs(square))
+
+
+def _tiny_product[T: Float](b: T, c: T, z: T) -> T:
+    """b c / z for a |z| of at least √|b c|, without the product, which can be too small for `T`."""
+    if fabs(b) < fabs(c):
+        return b / z * c
+    return c / z * b
+
+
 def _back_substitute[T: Float](
     h: InOut[Array[T, 2]], real: Array[T, 1], imaginary: Array[T, 1], norm: T
 ):
@@ -245,6 +273,8 @@ def _back_substitute[T: Float](
                     x = h[i, i + 1]
                     y = h[i + 1, i]
                     q = (real[i] - p) * (real[i] - p) + imaginary[i] * imaginary[i]
+                    if q == 0.0:
+                        q = machine_epsilon * norm * (fabs(w) + fabs(x) + fabs(y) + fabs(z))
                     t = (x * s - z * r) / q
                     h[i, n] = t
                     if fabs(x) > fabs(z):

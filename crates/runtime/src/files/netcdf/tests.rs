@@ -3,6 +3,8 @@
 //! ones are those files cut short or changed by these tests, under the system's temporary
 //! directory.
 
+mod dimensions;
+
 use super::reading::place;
 use super::*;
 use crate::files::{ErrorKind, OsFailure};
@@ -183,7 +185,7 @@ fn files_that_are_not_classic_netcdf_are_refused() {
         (
             "hdf5",
             &NETCDF4[..100],
-            "the HDF5 file ends inside the structure at address 48, in the HDF5 object /",
+            "the HDF5 file is shorter than its superblock says",
         ),
         (
             "short",

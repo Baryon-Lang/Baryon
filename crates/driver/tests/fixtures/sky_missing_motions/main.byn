@@ -1,0 +1,28 @@
+"""Prints arrays of positions of which some lack a proper motion, through two transforms each,
+for `sky_coord.rs`."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import GCRS, SkyCoord
+from astrobaryon.time import Time
+from math import nan
+
+
+def show(name: str, motion: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Prints three positions with the proper motions `motion` after two transforms."""
+    rates = motion * (u.mas / u.yr)
+    c = SkyCoord(
+        Array([10.0, 20.0, 30.0]) * u.deg, Array([5.0, 15.0, 25.0]) * u.deg,
+        distance=Array([10.0, 20.0, 30.0]) * u.pc, pm_ra_cosdec=rates, pm_dec=rates,
+    )
+    f = c.galactic.fk5
+    for i in range(3):
+        print(name, "fk5", f.ra.degree[i], f.dec.degree[i])
+    g = c.galactic.transform_to(GCRS(obstime=Time("2020-01-01")))
+    for i in range(3):
+        print(name, "gcrs", g.ra.degree[i], g.dec.degree[i])
+
+
+def main() -> Raises[None, ValueError]:
+    show("later", Array([nan, 4.0, nan]))
+    show("first", Array([4.0, nan, 4.0]))
+    show("none", Array([nan, nan, nan]))

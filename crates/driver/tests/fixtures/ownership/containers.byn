@@ -32,6 +32,22 @@ def element_replace_named():
     show(xs[1])
 
 
+# site: element_replace_called
+# A list element and a struct field of one replaced where the index calls a function: the value
+# is computed before the target, and the old one is still dropped.
+def element_replace_called():
+    xs = [NEW1, NEW2]
+    xs[len(xs) - 1] = NEW3
+    show(xs[1])
+    b = NEW1
+    xs[len(xs) - 1] = b
+    show(xs[1])
+    held = [Holder(NEW1)]
+    held[len(held) - 1].item = NEW2
+    show(held[0].item)
+    make_list(2)[1] = NEW3
+
+
 # site: element_borrow_temp
 # An element of a list that only the expression holds, borrowed by a call.
 def element_borrow_temp():

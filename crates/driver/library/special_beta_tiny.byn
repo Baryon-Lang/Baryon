@@ -1,0 +1,53 @@
+"""The inverse of the incomplete beta function where both shapes are tiny, for `special`:
+`tiny_beta_inverse` (roadmap 1.9.1415). There Iₓ(a, b) is within about a of b/(a + b) at every
+x but those next to 0 and 1, so a search on its value sees only rounding: from shapes of 1e-15 the
+root for 0.5, which is 0.5 at equal shapes, came out anywhere from 0 to 1.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import exp, log, log1p
+from special_common import TWO_TO_600
+from special_zeta import spence
+
+TINY_SHAPES: Final = 3.0e-6  # the largest shape: past it the search is the more accurate
+_ZETA_TWO: Final = 1.6449340668482264  # ζ(2) = π²/6
+
+
+def tiny_beta_inverse(a: f64, b: f64, lower: f64, excess: f64) -> f64:
+    """The `x` with Iₓ(a, b) = `lower` for shapes above 0 and at most `TINY_SHAPES`, given
+    `excess`, `lower` (a + b) − b times 2⁶⁰⁰, which keeps the digits of a tiny shape's.
+
+    Iₓ(a, b) (a + b)/b is xᵃ − a log(1 − x) to first order in the shapes, so the logarithm of
+    x/(1 − x) is about log(1 + `excess`/b)/a, and one step with the second-order terms corrects
+    it. The error is about the square of the larger shape. An `excess` above 0 puts x on the
+    other side of the plateau, and the shapes and x and 1 − x change places."""
+    if excess > 0.0:
+        return _odds(-_log_odds(b, a, 1.0 - lower, -excess))
+    return _odds(_log_odds(a, b, lower, excess))
+
+
+def _odds(t: f64) -> f64:
+    """The x whose log(x/(1 − x)) is `t`: 0 or 1 where `t` is far out."""
+    if t > 0.0:
+        return 1.0 / (1.0 + exp(-t))
+    return exp(t) / (1.0 + exp(t))
+
+
+def _log_odds(a: f64, b: f64, lower: f64, excess: f64) -> f64:
+    """log(x/(1 − x)) for `tiny_beta_inverse` with an `excess` of at most 0. With
+    B(a, b) = (a + b)/(a b) (1 − ζ(2) a b), xᵃ is `lower` a B(a, b) − a S, where
+    S = −log(1 − x) − (a + b) Li₂(x) − (b/2) log²(1 − x) − a log x log(1 − x)."""
+    share = excess / (b * TWO_TO_600)
+    if share <= -0.5:
+        # x is below 2^(−1/a), 0 in an `f64`.
+        return log(0.5) / a
+    first = log1p(share) / a
+    x = _odds(first)
+    if x == 0.0 or max(a, b) < 1.0e-17:
+        # The correction is below a last digit, and rounding at a subnormal shape is not.
+        return first
+    away = log1p(-x)
+    rest = -away - (a + b) * spence(1.0 - x) - 0.5 * b * away * away - a * log(x) * away
+    power = share - _ZETA_TWO * a * (a + b) * lower - a * rest
+    return first + (log1p(power) / a - log(x))

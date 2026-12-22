@@ -3,7 +3,9 @@
 frame and the ecliptic, and the angles and distances read back.
 
 Each position runs the scalar step whole in a `prange` loop, so every element holds exactly the
-bits a one-position `SkyCoord` gets, at any thread count.
+bits a one-position `SkyCoord` gets, at any thread count. The one difference is an array of which
+only some positions have a proper motion: all are turned as ones that have it, as in AstroPy, so
+the others can differ in the last digit from the same position alone.
 """
 
 from astrobaryon import units as u
@@ -21,12 +23,15 @@ from math import isnan, nan
 
 
 def turned_many(
-    h: HeldMany, paths: list[list[FrameStep]], has_motion: Array[bool, 1],
+    h: HeldMany, paths: list[list[FrameStep]], has_motion: bool,
 ) -> HeldMany:
     """Every position of `h` carried through the steps of a path by `turned`, in parallel,
     held in radians after: the one path of `paths` for all, or each position's own;
-    `has_motion` says, for each, whether it has a proper motion. Each keeps the vector its
-    turn ends with, as one position does."""
+    `has_motion` says whether any has a proper motion. It goes for all of them, as for an
+    array in AstroPy, since they are held one way, as angles or as vectors: with one answer
+    for each, the first position's way was read for the rest, and one that only had angles
+    pointed elsewhere (roadmap 1.9.2112). Each keeps the vector its turn ends with, as one
+    position does."""
     n = h.lon.shape[0]
     out_lon = Array.zeros(n)
     out_lat = Array.zeros(n)
@@ -36,7 +41,7 @@ def turned_many(
     out_z = Array.zeros(n)
     each = len(paths) > 1
     for i in prange(n):
-        moved = turned(held_at(h, i), paths[i if each else 0], has_motion[i])
+        moved = turned(held_at(h, i), paths[i if each else 0], has_motion)
         out_lon[i] = moved.lon
         out_lat[i] = moved.lat
         out_distance[i] = moved.distance
@@ -45,7 +50,7 @@ def turned_many(
         out_z[i] = moved.z
     is_vector = False
     if n > 0:
-        first = turned(held_at(h, 0), paths[0], has_motion[0])
+        first = turned(held_at(h, 0), paths[0], has_motion)
         is_vector = first.is_vector
     return Held(out_lon, out_lat, 2, out_distance, h.in_au, is_vector, out_x, out_y, out_z)
 
@@ -148,15 +153,6 @@ def many_motions(
             + f"(({count},) vs ({n},))"
         )
     return (along.value.copy(), across.value.copy())
-
-
-def moving(motion: Array[f64, 1]) -> Array[bool, 1]:
-    """For each position, whether it has a proper motion."""
-    n = motion.shape[0]
-    out = Array.zeros(n, dtype=bool)
-    for i in range(n):
-        out[i] = not isnan(motion[i])
-    return out
 
 
 def any_given(values: Array[f64, 1]) -> bool:

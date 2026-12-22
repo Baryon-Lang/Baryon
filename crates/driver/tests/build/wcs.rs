@@ -109,6 +109,7 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
          Ill-conditioned coordinate transformation parameters\n\
          Ill-conditioned coordinate transformation parameters\n\
          Ill-conditioned coordinate transformation parameters\n\
+         Ill-conditioned coordinate transformation parameters\n\
          Matrix must be square.\n\
          CRPIX wrong length\n\
          Both A and B SIP transform must be defined.\n\

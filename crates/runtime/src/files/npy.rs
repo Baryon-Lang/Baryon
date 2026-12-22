@@ -151,9 +151,9 @@ fn read_fully(reader: &mut impl Read, buffer: &mut [u8]) -> io::Result<()> {
 fn parse(text: &str, offset: u64) -> Result<Header, String> {
     let unreadable = || format!("the .npy file's header is not one this reader knows: {text}");
     let descr = value(text, "descr").ok_or_else(unreadable)?;
-    let descr = descr
-        .strip_prefix('\'')
-        .and_then(|rest| rest.strip_suffix('\''))
+    let descr = ['\'', '"']
+        .into_iter()
+        .find_map(|quote| descr.strip_prefix(quote)?.strip_suffix(quote))
         .ok_or_else(|| {
             format!("the .npy file holds records or another structured type, {descr}")
         })?;
@@ -181,13 +181,15 @@ fn parse(text: &str, offset: u64) -> Result<Header, String> {
     })
 }
 
-/// The text of the value the dictionary `text` gives `key`, from just after `'key':` to the
-/// comma that ends it, outside any brackets, or to the closing brace; `None` when the key is
-/// missing.
+/// The text of the value the dictionary `text` gives `key`, from just after the key's colon to
+/// the comma that ends it, outside any brackets, or to the closing brace; `None` when the key is
+/// missing. The dictionary is Python source, so a key may be in either quotes and have spaces
+/// before its colon (roadmap 1.9.1400).
 fn value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    let quoted = format!("'{key}':");
-    let start = text.find(&quoted)? + quoted.len();
-    let rest = &text[start..];
+    let rest = ['\'', '"'].into_iter().find_map(|quote| {
+        let (_, after) = text.split_once(&format!("{quote}{key}{quote}"))?;
+        after.trim_start().strip_prefix(':')
+    })?;
     let mut depth = 0_i32;
     for (at, character) in rest.char_indices() {
         match character {

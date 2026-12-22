@@ -42,7 +42,8 @@ fn kdtree_matches_scipy() -> io::Result<()> {
 }
 
 /// Bad points and settings raise `SciPy`'s errors with its messages, a query past the last
-/// point gives `SciPy`'s infinite distance and index `n`, and the tree's fields are `SciPy`'s.
+/// point gives `SciPy`'s infinite distance and index `n`, and the tree's fields are `SciPy`'s. An
+/// empty list of neighbours panicked (roadmap 1.9.1421, issue #2072).
 #[test]
 fn bad_trees_and_queries_raise_scipys_errors() {
     let program = "\
@@ -77,6 +78,15 @@ def main() -> Raises[None, ValueError]:
         tree.query(Array([1.0, 2.0]), k=0)
     except ValueError as error:
         print(error.message)
+    none: list[int] = []
+    try:
+        tree.query(Array([1.0, 2.0]), k=none)
+    except ValueError as error:
+        print(error.message)
+    try:
+        tree.query(Array([[1.0, 2.0]]), k=none)
+    except ValueError as error:
+        print(error.message)
     try:
         tree.query_ball_point(Array([1.0, inf]), 1.0)
     except ValueError as error:
@@ -100,6 +110,8 @@ def main() -> Raises[None, ValueError]:
          x must consist of vectors of length 2 but has shape (3,)\n\
          x must consist of vectors of length 2 but has shape (1, 3)\n\
          Only p-norms with 1<=p<=infinity permitted\n\
+         zero-size array to reduction operation maximum which has no identity\n\
+         zero-size array to reduction operation maximum which has no identity\n\
          zero-size array to reduction operation maximum which has no identity\n\
          'x' must be finite, check for nan or inf values\n\
          Encountering floating point overflow. The value of p too large for this dataset; \

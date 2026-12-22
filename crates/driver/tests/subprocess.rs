@@ -118,7 +118,14 @@ def main() -> Raises[None, OSError]:
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `check=True` is not in Baryon yet
+        r#"error: `cwd=` is given twice
+  --> main.byn:15:37
+   |
+15 |     subprocess.run(["ls"], cwd="a", cwd="b")
+   |                                     ^^^ given again here
+   = note: a call takes each keyword once
+
+error: `check=True` is not in Baryon yet
  --> main.byn:9:28
   |
 9 |     subprocess.run(["ls"], check=True)
@@ -156,13 +163,7 @@ error: expected `bool`, found `None`
   --> main.byn:14:43
    |
 14 |     subprocess.run(["ls"], capture_output=None)
-   |                                           ^^^^ `capture_output=` is `bool`
-
-error: `cwd=` is given twice
-  --> main.byn:15:37
-   |
-15 |     subprocess.run(["ls"], cwd="a", cwd="b")
-   |                                     ^^^ given already"#
+   |                                           ^^^^ `capture_output=` is `bool`"#
     );
 }
 

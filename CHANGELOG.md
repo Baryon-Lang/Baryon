@@ -356,6 +356,16 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: an array of `SkyCoord` positions with distances of which the first lacks a proper motion
+  (NaN) and a later one has it keeps every place through two transforms, such as Galactic and then
+  `GCRS`: the later star came out in another part of the sky (roadmap 1.9.2112; #2111;
+  found by Claude).
+- Fixed: an array of `SkyCoord` positions with a time each, `ITRS(obstime=times)`, keeps every
+  place through `CIRS` or `AltAz` at a time only some of them share, and on to a third frame: the
+  others came out in another part of the sky (roadmap 1.9.2113; #2112; found by Claude).
+- Fixed: a program builds to the same bytes every time. The flags that say which values are still
+  to be freed were numbered in an order that changed from run to run (issue #2099, roadmap
+  1.9.2105).
 - Fixed: a call that `@default_types` completes checks the type arguments its arguments fix
   against their bounds, and a default against its own: `Two(words)` with a `list[str]`, on
   `class Two[A: Copy, B]`, was built, copied the list bit for bit and freed it twice. Such calls
@@ -630,6 +640,163 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a negative `hdu` of a `Catalog` counts from the last HDU, where each stood for no `hdu`,
   and with no `hdu` the first table is read, also after an image extension, as AstroPy's
   `Table.read` does (roadmap 1.9.1371; #1996; found by Neon).
+- Fixed: a keyword given twice in one call is an error in every call, as in Python. `print`,
+  `sorted`, `prange`, `open` and others took the last or read both (roadmap 1.9.1372 to
+  1.9.1374; #1998 to #2000; found by Neon).
+- Fixed: the count of `enumerate` past the largest `int` panics in a debug build instead of
+  wrapping, and `interpolate.BSpline` and `stats.histogram` name the mistake when `k` or `bins` is
+  the largest `int` (roadmap 1.9.1375 to 1.9.1377; #2001 to #2003; found by Neon).
+- Fixed: complex `linalg.eigh` no longer lets huge numbers in the entries it ignores turn the
+  eigenvalues into zeros (roadmap 1.9.1378; #2004; found by Neon).
+- Fixed: `maxiters=-1` of a `SigmaClip` clips along an axis until nothing changes, as in AstroPy,
+  and a negative one does in `ApertureStats`, as in Photutils (roadmap 1.9.1379; #2005; found by
+  Neon and Claude).
+- Fixed: `aggregate_downsample` no longer swaps the values of two bins when two rows of one time
+  lie on the edge between them (roadmap 1.9.2066; #2008; found by Claude).
+- Fixed: a power over an array or in a loop, such as `8.0 ** a`, gives the same digits in a release
+  build as in a debug build. A power of 8 is slower for it, as fast as any other power (roadmap
+  1.9.2067; #2009; found by Claude).
+- Fixed: a generic function that calls itself with a larger type each time, as in
+  `nested((x, k), k - 1)`, is an error at the call; the build ran until memory was gone (roadmap
+  1.9.2068; #2011; found by Claude).
+- Fixed: `a ** N` on an array, with `N: Final = 2`, gives the digits of `a[i] ** N`; the last digit
+  could differ (roadmap 1.9.2069; #2012; found by Claude).
+- Fixed: a module-level function in a tuple in a generic struct's field can be called from there,
+  `Box((sq, 1)).value[0](2.0)`, and a `Callable` parameter in a list of tuples can too,
+  `for h, n in [(f, 1)]`. One read straight out of a struct, or chosen with its tuple,
+  `(f, 1) if c else (g, 1)`, is an error of `baryon check`, where only the build stopped (roadmap
+  1.9.1380 and 1.9.1381; #2014 and #2015; found by Neon).
+- Fixed: `astrobaryon.wcs` raises `ValueError` for a NaN `CRVAL2` under TAN, SIN, ARC, ZEA and STG,
+  as AstroPy does, instead of giving NaN (roadmap 1.9.1382; #2016; found by Neon).
+- Fixed: `m[:, 0] = d["a"]`, an array in a dict stored into a slice, builds; clang refused it
+  (roadmap 1.9.2070; #2018; found by Claude).
+- Fixed: `CCDData.read` keeps an `MJDREF` card other than 0 in `meta`, and `write` no longer writes
+  an `MJDREF` of 0 over it or beside `MJDREFI`, `MJDREFF` or `DATEREF`; an image lost its reference
+  time. An `MJDREF` of 0 beside one of those cards stays too (roadmap 1.9.2071 and 1.9.2089;
+  #2030 and #2081; found by Claude).
+- Fixed: `SkyCoord(120.0 * u.deg, 10.0 * u.deg, frame="galactic")`, the two angles in order, works
+  in every frame again, one position or many, as in 0.4.1 and AstroPy; a method's definition with
+  parameters after `*` no longer competes for a call that gives them in order (roadmap 1.9.2092;
+  #2085; found by Claude).
+- Fixed: `Longitude("10N", "deg")` and `Latitude("10E", "deg")` raise `ValueError` with AstroPy's
+  message, and so does a `SkyCoord` made from such text (roadmap 1.9.2093;
+  #2086; found by Claude).
+- Fixed: a quantity is converted once inside a loop over text or structs, or one that moves a
+  value; `x: Quantity[u.deg] = 60.0 * u.arcmin` there gave 1/60 of a degree without a word, and so
+  did an argument in another unit. Programs that convert units in such a loop printed wrong numbers
+  in 0.4.1 (roadmap 1.9.2095; #2088; found by Claude).
+- Fixed: a quantity in another unit unpacked into a field, a list item, an array element or a
+  dictionary value, `star.distance, star.count = 3000.0 * u.m, 7` with a field in km, is a compile
+  error; the target kept its old value without a word, and a dictionary took 3000 as km. So is one
+  a loop gives, `for star.distance in [...]`. Convert it first with `.to(u.km)` (roadmap 1.9.2100;
+  #2093; found by Claude).
+- Fixed: a quantity whose unit is the target's spelled another way, `spring.energy, spring.count =
+  3.0 * u.N * u.m, 7` with `energy: Quantity[u.J] | None`, compiles; clang refused the program
+  (roadmap 1.9.2101; #2095; found by Claude).
+- Fixed: `CCDData.write` and `fits.writeto` leave `BLANK` out of an image of floats, where the
+  FITS standard forbids it (roadmap 1.9.1422;
+  #2084; found by Neon).
+- Fixed: `fits.getdata` of an unsigned 64-bit image into floats, and of a 32-bit one into `f32`s,
+  gives small numbers as they are; 1 and 5 came out as 0. `CCDData.read` too (roadmap 1.9.2079;
+  #2052; found by Claude).
+- Fixed: a float array of an integer FITS image has NaN where the pixel is the header's `BLANK`, as
+  AstroPy's has, instead of that number. `CCDData.read` too (roadmap 1.9.2080; #2054; found by
+  Claude).
+- Fixed: `minimize` with `method="L-BFGS-B"` goes on from a point where the slope is infinite, such
+  as a bound at 0 under a square root, instead of failing (roadmap 1.9.1383; #2019; found by Neon).
+- Fixed: a generic function that calls itself twice with larger types, as in
+  `grow((x, 1), k - 1) + grow((x, 1.0), k - 1)`, is an error; the build ran without end (roadmap
+  1.9.2073; #2032; found by Claude).
+- Fixed: `enumerate`, `zip` and `reversed` of a `dict`, its views, a file or an iterator class,
+  `reversed` of a `str`, and `list`, `min` and `max` of a `dict` are errors of `baryon check` that
+  say what to write; only the build stopped (roadmap 1.9.2074; #2033; found by Claude).
+- Fixed: appending or storing a tuple that holds another function names the two functions, since
+  their types print alike (roadmap 1.9.2076; #2035; found by Claude).
+- Fixed: a `Callable` parameter unpacked straight from a struct's list or tuple and then used, as in
+  `for g, n in jobs.items: g(n)`, a comprehension or a `match`, is an error of `baryon check` that
+  says to put the list or tuple in a variable first; only the build stopped (roadmap 1.9.2077;
+  #2047; found by Claude).
+- Fixed: `rows[len(rows) - 1] = row()` on a list of arrays, `stars[last()].flux = row()` and any
+  other store of a whole array whose target calls a function frees the array it replaces; each one
+  leaked it (roadmap 1.9.2091; #2083; found by Claude).
+- Fixed: built-in calls that no stage builds yet are errors of `baryon check` that say what to
+  write: `list(x)`, `tuple(x)` and `dict(x)`; `str(x)` of anything but text, a path or an array of
+  text; `bool(x)` of anything but a `bool`; `len` of a tuple; `min` and `max` of a file or a
+  frame; and a loop over the rows of a grid. Only the build stopped (roadmap 1.9.1420; #2071;
+  found by Neon).
+- Fixed: a comprehension over an iterator class inside a loop's iterator,
+  `for x in [y for y in Countdown(3)]`, is an error of `baryon check`, and an iterator class whose
+  arguments hold a list comprehension can be looped over (roadmap 1.9.2083; #2070; found by Claude).
+- Fixed: `h5by` reads files whose addresses and lengths differ in size, and text in files with
+  lengths of 2 or 4 bytes, as h5py can write (roadmap 1.9.1417; #2067; found by Neon).
+- Fixed: `KDTree.query` raises SciPy's `ValueError` for an empty list `k` instead of panicking
+  (roadmap 1.9.1421; #2072; found by Neon).
+- Fixed: `h5by` reads compressed datasets of a file with a user block, as MATLAB 7.3's `.mat` files
+  have, instead of raising `OSError` (roadmap 1.9.2081; #2065; found by Claude).
+- Fixed: `spherical_yn` of order 0 has its finite value at an x near 6e-309, and `pro_cv` and
+  `obl_cv` give 0 at m = n = c = 0, not 2e-300 (roadmap 1.9.1407 and 1.9.1416; #2055 and #2064;
+  found by Neon).
+- Fixed: `linalg.qr` of a matrix with a column shorter than about 2e-292 (2e-31 in `f32`), and
+  `linalg.eigh` of one with entries off the diagonal below about 1e-154, give NumPy's answers;
+  they gave infinities, NaN or, for a complex `eigh`, eigenvalues off by 2e-5 (roadmap 1.9.1408
+  and 1.9.1409; #2056 and #2057; found by Neon).
+- Fixed: `linalg.eig` gives finite eigenvectors for a matrix whose balancing scales are more than
+  about 1e154 apart; they were NaN (roadmap 1.9.1410; #2058; found by Neon).
+- Fixed: `linalg.eig` gives finite eigenvectors where entries below the diagonal are subnormal, and
+  solves matrices with entries over a range of 1e200 or more, where it raised "Eigenvalues did not
+  converge" or gave wrong eigenvalues (roadmap 1.9.2084 and 1.9.2085; #2073 and #2074; found by
+  Claude).
+- Fixed: `linalg.eig` keeps the small entries of the eigenvectors where one entry beside the
+  diagonal is tiny and the one across it is not, as in `[[2, 1e-30], [1e-3, 1]]`; they came out 0.
+  The last digits of other results can change (roadmap 1.9.2094; #2087; found by Claude).
+- Fixed: `linalg.eig` gives the eigenvalues of a matrix with an entry past about 1e162, or 1e25 in
+  `f32`, as `[[2, 0], [1e162, 1]]`: 2 came out 1.5, and an eigenvector could be NaN (roadmap
+  1.9.1423; #2102; found by Neon).
+- Fixed: `polygamma` is 0 near the largest x, not ±∞, and `owens_t` has its value at a huge `a`, not
+  NaN (roadmap 1.9.1411 and 1.9.1412; #2059 and #2060; found by Neon).
+- Fixed: `jvp`, `yvp`, `ivp` and `kvp` have their values at tiny and subnormal x, not NaN (roadmap
+  1.9.1413; #2061; found by Neon). `jvp` and `yvp` of the second derivative and up have their
+  limits below x = 1e-8 (roadmap 1.9.2086; #2075; found by Claude).
+- Fixed: `hyp1f1` has its value at a large `a` and an x far below 0, as at
+  `hyp1f1(135.0, 137.0, -250.0)`, which gave 0 (roadmap 1.9.1418; #2068; found by Neon).
+- Fixed: the derivatives of `spherical_jn` and `spherical_in` are right at a small x, where they
+  were up to 2.5 times off, infinite or NaN (roadmap 1.9.1419; #2069; found by Neon).
+- Fixed: `mathieu_a` of order 0 is 0 at a tiny q, not 2e-300, and `mathieu_cem` is 1/√2 there, not 0
+  (roadmap 1.9.2090; #2082; found by Claude).
+- Fixed: `betainc`, `betaincc` and their inverses have their values where `a + b` is past the
+  largest `f64`, not NaN, and the inverses are right at shapes below 3e-6, where a shape near 1e-15
+  or less gave any number from 0 to 1 (roadmap 1.9.1414 and 1.9.1415; #2062 and #2063; found by
+  Neon).
+- Fixed: `CubicSpline`, `PchipInterpolator` and `Akima1DInterpolator` panic with SciPy's message
+  where finite points have slopes that overflow, instead of giving NaN (roadmap 1.9.1393; #2036;
+  found by Neon).
+- Fixed: a negative `maxfev` of `curve_fit` means the default, as in SciPy (roadmap 1.9.1394;
+  #2037; found by Neon).
+- Fixed: `least_squares` with a Jacobian that is not finite raises SciPy's "array must not contain
+  infs or NaNs", and `TRFLSQFitter` AstroPy's `NonFiniteValueError`; both said that the SVD did not
+  converge (roadmap 1.9.1395; #2038; found by Neon).
+- Fixed: a `prange` inside a counted loop builds; clang refused it (roadmap 1.9.1398; #2041; found
+  by Neon).
+- Fixed: `Array.load` reads a `.npy` header with spaces before its colons or names in double quotes
+  (roadmap 1.9.1400; #2043; found by Neon).
+- Fixed: `int(text)` and `float(text)` refuse the separators `"\x1c"` to `"\x1f"` around a number,
+  as Python does (roadmap 1.9.1401; #2044; found by Neon).
+- Fixed: `h5by` refuses an HDF5 file whose superblock is damaged, that is shorter than its
+  superblock says or that is still open for writing, and reads one whose stored base address is
+  wrong, as h5py does (roadmap 1.9.1402; #2045; found by Neon).
+- Fixed: `netCDF4` refuses a file with a variable whose second or later dimension is unlimited
+  (roadmap 1.9.1403; #2046; found by Neon).
+- Fixed: `read_csv` with `skiprows=` counts a line whose cell holds a quote inside it, such as
+  `24" monitor`, as one line, and so does the row in the error for a quote never closed (roadmap
+  1.9.1404; #2050; found by Neon).
+- Fixed: `fits.getdata` refuses an image whose `BSCALE` or `BZERO` is `nan` or `inf`, as AstroPy
+  does (roadmap 1.9.1405; #2048; found by Neon).
+- Fixed: `FlatLambdaCDM` with `Om0` above 1 and `Tcmb0` 0 gives distances, and ages past the
+  redshift where it stops growing, instead of NaN (roadmap 1.9.1385; #2021; found by Neon).
+- Fixed: a huge `radius`, `sigma` or `origin` in `ndimage`, and a huge `fwhm` or `sigma_radius` of
+  `DAOStarFinder` and `IRAFStarFinder`, raise an error instead of overflowing, and a huge
+  `min_separation` keeps the brightest peak (roadmap 1.9.1386 to 1.9.1389; #2022 to #2025; found by
+  Neon).
 - Fixed: `astrobaryon.wcs` maps in CAR, CEA, MER or AIT centred next to a celestial pole have the
   right longitudes, which were 180 degrees out within 1e-7 degrees of it, and a NaN pixel of an
   AIT map has a NaN declination (roadmap 1.9.2046 and 1.9.2047; #1949 and #1955; #1956; found by
@@ -698,10 +865,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
   1.9.940, 1.9.1059, 1.9.1060, 1.9.937, 1.9.938).
 - Fixed: `special.hyp2f1` is the polynomial's value for a negative whole c below a whole a, where it
   could have the wrong size or sign, 0 where the function is 0, not NaN, and past x = 1 the value
-  where it is real, as `hyp2f1(1.0, -3.5, -3.5, 1.5)`, not NaN. `special.beta` is 0 or -0 when
+  where it is real, as `hyp2f1(1.0, -3.5, -3.5, 1.5)`, not NaN. For negative whole a, b and c it
+  keeps its digits just past 1, where it and SciPy could lose them all: 0.8% at
+  `hyp2f1(-18.0, -18.0, -26.0, 1.1532411012589847)`. `special.beta` is 0 or -0 when
   a + b is a whole number at most 0, not NaN, and `hyp1f1(-2.0, -2.0, 0.0)` is 1. A NaN in the
   imaginary part of `irfft`'s last entry for an even length is ignored, as in NumPy (issues #1877
-  to #1882 and #1885, roadmap 1.9.1320 to 1.9.1325 and 1.9.2010).
+  to #1882, #1885, #2079, #2091, #2097, #2103 and #2106, roadmap 1.9.1320 to 1.9.1325,
+  1.9.2010, 1.9.2063, 1.9.2087, 1.9.2098, 1.9.2103 and 1.9.2107).
 - Changed: `solve_ivp` with an infinite or NaN time, a plot whose data is wider than the largest
   `f64`, a spline of the largest degree and a derivative of the smallest or largest order
   panic with a message, where they hung, crashed or overflowed (roadmap 1.9.918, 1.9.913,
@@ -716,11 +886,42 @@ Changes merged since 0.4.1. They become the notes of the next release.
   percentile of NaN raises `ValueError`; both stopped the program. The inverse of a `SinhStretch`
   too steep to undo stops the program with AstroPy's message, where it gave NaN for every value
   (issues #1834, #1836 and #1837, roadmap 1.9.1296, 1.9.1298 and 1.9.1299).
-- Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, on a NaN objective, a NaN
-  line-search step or a NaN trial point, where SciPy reports success; an objective that falls
-  to `-inf` ends as in SciPy. `least_squares(method="trf")` stops with status -3 when residuals
-  that are not finite shrink its step to nothing, or when a trial point holding a NaN gives
-  finite residuals, where SciPy may report success (roadmap 1.9.1108, 1.9.1116).
+- Fixed: `special`'s `yvp`, and `jvp` at a negative order, give ±∞ where the next order overflows,
+  not NaN (issue #1968, roadmap 1.9.2052).
+- Fixed: `special`'s `hyperu` keeps its digits at a whole a below 0 with b a whole number at most
+  0, or next to one, where it could lose all of them or give ∞ (issue #1986, roadmap 1.9.2058).
+- Fixed: `special`'s `gammaincinv`, `gammainccinv` and `chdtri` give the right tiny number, or 0,
+  at a tiny shape, not about 1e-203 (issue #1987, roadmap 1.9.2059), and NaN at an infinite one,
+  not ∞ (issue #1984, roadmap 1.9.1366).
+- Fixed: `linalg`'s `svd` finishes on every ordinary matrix with many rows. It raised "SVD did not
+  converge" on a few of full rank, and so did fits with `TRFLSQFitter` (issue #1988, roadmap
+  1.9.2065).
+- Fixed: `special`'s `hyp2f1` near x = 1 keeps the digits of a tiny parameter where c − a − b is
+  near a whole number; it could be 4% off or worse (issue #1994, roadmap 1.9.2060). Nor does it
+  lose them where a parameter lies past a pole of the gamma function from its pair, 0.007% off or
+  worse, nor where a, b and c are all tiny (issues #2020 and #2080, roadmap 1.9.1384 and
+  1.9.2088).
+- Fixed: `special`'s `hyp1f1` keeps its digits at a negative x and a b next to a negative whole
+  number, where it could be 0.6% off (issue #1995, roadmap 1.9.2061), or next to 0 with a whole a,
+  where it could lose all of them (issue #2010, roadmap 1.9.2062), and where b − a is next to a
+  negative whole number, as at a b just below 1, where it could be 1% off (issue #2042, roadmap
+  1.9.1399). With b next to 0 and a from 171 on, and at a huge negative x, it gives 0 where the
+  value is below every `f64` (issues #2040 and #2090, roadmap 1.9.1397 and 1.9.2097).
+- Fixed: `solve_ivp` runs toward an infinite time again when a terminal event can stop it, as
+  `solve_ivp(fall, (0.0, inf), y0, events=ground, terminal=True)` does in SciPy and did in 0.4.1.
+  An infinite end without a terminal event, an infinite start and a NaN time still panic (issue
+  #2089, roadmap 1.9.2096).
+- Fixed: three calls of `astrobaryon` with input out of range raise `ValueError`. `LombScargle`'s
+  `"fasper"` method with a huge `oversampling` ran forever (issue #1961), a unit such as
+  `10**400 m` was read as `inf m` (issue #1962), and `BoxLeastSquares.power` with a NaN or
+  infinite time stopped the program (issue #1963; roadmap 1.9.1350 to 1.9.1352).
+- Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, where the run starts or ends
+  on a NaN objective, a line-search step comes out NaN, or a trial point holds a NaN; SciPy may
+  report success. The result then holds the last finite point. From any other trial point where
+  the objective is NaN it steps back, as SciPy does, and an objective that falls to `-inf` ends as
+  in SciPy (issue #1937, roadmap 1.9.1108, 1.9.2036). `least_squares(method="trf")` stops with
+  status -3 when residuals that are not finite shrink its step to nothing, or when a trial point
+  holding a NaN gives finite residuals, where SciPy may report success (roadmap 1.9.1116).
 - Changed: `least_squares(method="trf")` raises `ValueError` when a robust loss overflows for
   finite residuals, where it returned a status computed from a NaN or infinite cost (roadmap
   1.9.1117).

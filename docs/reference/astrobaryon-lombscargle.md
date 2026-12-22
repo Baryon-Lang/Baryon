@@ -102,6 +102,7 @@ of about max(n, N) points, and `"fastchi2"` 3 `nterms` of them. A bootstrap comp
 | An empty frequency grid with a fast method | `ValueError`; AstroPy raises `IndexError` |
 | A negative `nterms` | `ValueError`; AstroPy gives a power of 0 |
 | A fast method's `mfft` outside 1 to the grid's size or 170, or `oversampling` below 1 | `ValueError` with AstroBaryon's message; AstroPy raises `IndexError`, `ValueError` or `OverflowError` from inside its sums |
+| An `oversampling` whose grid no array can hold | `ValueError` with NumPy's message, `Maximum allowed dimension exceeded`, as AstroPy |
 | NaN or infinite times with a fast method | `ValueError` with AstroBaryon's message, where AstroPy's comes from inside NumPy |
 
 ## Validation

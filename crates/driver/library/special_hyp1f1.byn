@@ -16,11 +16,12 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import exp, f64x2, fabs, floor, inf, isinf, isnan, log, log1p, nan, pow
-from special_beta import poch
 from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus, is_integer
 from special_common import is_odd, series_scaled, series_tail, series_tail_wide
 from special_common import times_power_of_two
 from special_gamma import gamma, gammaln, gammasgn, rgamma
+from special_hyp1f1_poles import beside, factorial_times_power, lost_digits, near_pole, ratio
+from special_hyp1f1_poles import factorial_over, vanishes
 
 _EPSILON: Final = 1.0e-17  # where an `f64` series stops
 _WIDE_EPSILON: Final = 1.0e-33  # where a double-double series stops
@@ -29,6 +30,7 @@ _WIDE: Final = 1.0e14  # a double-double series whose terms sum to less than thi
 _DROPPED: Final = -40.0  # the expansion is used where the log of the term it drops is below
 _TERMS: Final = 5000  # the most terms a series takes
 _LARGE: Final = 1.0e150  # a term past this goes to the scaled sum, before one overflows
+_NUDGE: Final = 5.820766091346741e-11  # 2⁻³⁴, the step in a that gives M's slope
 _TINY: Final = 1.0e-30  # a b nearer 0 than this leaves only its pole's term
 
 
@@ -126,14 +128,6 @@ def _expansion(a: f64, b: f64, x: f64) -> f64:
     return nan
 
 
-def _ratio(z: f64, m: f64, b: f64) -> f64:
-    """Γ(b)/Γ(z) for b = z + m: `poch(z, m)`, which corrects the rounding of z + m, except
-    near b = 0, where it is Γ(b) times 1/Γ(z), both of exact arguments."""
-    if fabs(b) < 0.5:
-        return gamma(b) * rgamma(z)
-    return poch(z, m)
-
-
 def _above(a: f64, b: f64, x: f64) -> f64:
     """M(a, b, x) for large x above 0 (DLMF 13.7.2): Γ(b)/Γ(a) eˣ x^(a−b) Σ (1−a)ₛ (b−a)ₛ / (s!
     xˢ), or NaN where it does not hold to an `f64`. The expansion drops the term
@@ -143,7 +137,7 @@ def _above(a: f64, b: f64, x: f64) -> f64:
     if -x + (b - 2.0 * a) * log(x) + gammaln(a) - gammaln(b - a) > _DROPPED:
         return nan
     total = _expansion(a, b, x)
-    lead = _ratio(a, b - a, b)
+    lead = ratio(a, b - a, b)
     if isnan(total) or isnan(lead) or total == 0.0:
         return nan
     if not isinf(lead) and lead != 0.0:
@@ -169,22 +163,46 @@ def _below(a: f64, b: f64, y: f64) -> f64:
     other = _expansion(a, b, y)
     if isnan(other):
         return nan
-    dropped = -y + (2.0 * a - b) * log(y) + gammaln(b - a) - gammaln(a) + log(fabs(other))
-    if dropped > _DROPPED:
-        return nan
     total = _expansion(b - a, b, y)
-    lead = _ratio(b - a, a, b)
-    if isnan(total) or isnan(lead) or isinf(lead) or lead == 0.0:
+    if isnan(total) or isinf(total):
+        return nan
+    lead = ratio(b - a, a, b)
+    lost = lost_digits(a, b)
+    power = pow(y, -a)
+    weight = 0.0
+    at_pole = lead == 0.0 and lost != 0.0 and b - a < 0.5
+    if at_pole:
+        # b − a rounded to the pole of Γ itself, −n, where 1/Γ is (−1)ⁿ n! times the distance; n!
+        # is taken with y⁻ᵃ, since it can pass the range where M does not (roadmap 1.9.1397).
+        lead = gamma(b) * (-lost if is_odd(b - a) else lost)
+        power = factorial_times_power(a - b, a, y)
+        weight = gammaln(a - b + 1.0)
+    elif b > -0.5:
+        total *= beside(b - a, lost)
+    elif not is_integer(a):  # a whole a gives a product, which has no poles
+        total *= beside(b, -lost) * beside(b - a, lost)
+    if (isinf(lead) or isnan(lead)) and vanishes(a, b, y):
+        return 0.0
+    if isnan(lead) or isinf(lead) or lead == 0.0:
         # No `f64` lead: past x − b of 1.7e7 the reference gives NaN (roadmap 1.9.421).
         return nan
-    if fabs(lead) < 1.0e-290:
+    dropped = -y + (2.0 * a - b) * log(y) + gammaln(b) - log(fabs(lead)) - weight - gammaln(a)
+    if dropped + log(fabs(other)) > _DROPPED:
+        return nan
+    if fabs(lead) < 1.0e-290 and not at_pole:
         # Γ(b)/Γ(b − a) can keep few digits as a subnormal number, where its product with y⁻ᵃ
         # does not: 1.3e-9 off at `hyp1f1(-136.0, 142.76, -80.0)`, whose lead is 1.5e-315
         # (roadmap 1.9.412). Each half of a is taken with its own lead.
         half = 0.5 * a
-        first = _ratio(b - a, half, b - half) * pow(y, -half)
-        return first * _ratio(b - half, half, b) * pow(y, -half) * total
-    return lead * pow(y, -a) * total
+        first = ratio(b - a, half, b - half) * pow(y, -half)
+        return first * ratio(b - half, half, b) * pow(y, -half) * total
+    if power < 1.0e-290 and (b > 0.0 or not at_pole):
+        # y⁻ᵃ underflows, or has few digits, where a large Γ(b)/Γ(b − a) brings M back: M was 0 at
+        # `hyp1f1(135.0, 137.0, -250.0)`, which is 3.2e-92 (roadmap 1.9.1418).
+        half = pow(y, 0.5 * ((a - b) - a)) if at_pole else pow(y, -0.5 * a)
+        rest = half * factorial_over(a - b, y) if at_pole else half
+        return lead * half * rest * total
+    return lead * power * total
 
 
 def _cancellation(total: f64, size: f64) -> f64:
@@ -450,8 +468,25 @@ def _kummer(a: f64, b: f64, x: f64) -> f64:
     under its own power of 2: from x = −745 eˣ is 0, and M can be past the largest `f64`, where
     the product is neither (roadmap 1.9.297). An infinite M(b − a, b, −x) has lost its size: for b
     above 0, where M(a, b, x) is at most about (1 + (|a| − x)/b)⁻ᵃ and that is an `f64`, the
-    answer is NaN, not ∞ (roadmap 1.9.2039)."""
-    value, power = _positive_parts(b - a, b, -x)
+    answer is NaN, not ∞ (roadmap 1.9.2039). Where b or b − a is next to 0 or a negative whole
+    number, what b − a rounds away counts: it is added to first order, from the slope of M in a.
+    `hyp1f1(2.0, 1e-12, -50.0)` was 0.01% off (roadmap 1.9.2061 and 1.9.2062), and
+    `hyp1f1(3.0, 0.999999999999999, -50.0)` 1% (roadmap 1.9.1399)."""
+    moved = b - a
+    value, power = _positive_parts(moved, b, -x)
+    lost = lost_digits(a, b)
+    if lost != 0.0 and not isnan(value) and (near_pole(b) or near_pole(moved)):
+        above, above_power = _positive_parts(moved + _NUDGE, b, -x)
+        below, below_power = _positive_parts(moved - _NUDGE, b, -x)
+        # Under the largest of the three powers: next to a polynomial M grows as eʸ (1.9.1397).
+        common = max(power, above_power, below_power)
+        above = times_power_of_two(above, above_power - common)
+        below = times_power_of_two(below, below_power - common)
+        step = (moved + _NUDGE) - (moved - _NUDGE)
+        if step > 0.0:
+            share = lost / step  # the slope alone can overflow (roadmap 1.9.2104)
+            value = times_power_of_two(value, power - common) + share * (above - below)
+            power = common
     if isinf(value) and b > 0.0 and -a * log1p((fabs(a) - x) / b) < 700.0:
         return nan
     fraction, down = exp_minus(-x)

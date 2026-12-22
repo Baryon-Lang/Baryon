@@ -395,7 +395,7 @@ fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
             if needed > size
                 || address
                     .checked_add(size)
-                    .is_none_or(|end| end > source.size())
+                    .is_none_or(|end| end > source.end())
             {
                 return Err(
                     "the dataset needs more bytes than the file holds for it, so the file is \

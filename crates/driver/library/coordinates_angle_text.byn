@@ -256,3 +256,17 @@ def angle_parse(text: str, unit: str) -> Raises[tuple[f64, str], ValueError]:
     if wanted != "":
         return (angle_to(value, written, wanted), wanted)
     return (value, written)
+
+
+def longitude_text(text: str) -> Raises[None, ValueError]:
+    """Refuses text that ends in a side only a latitude has, `N` or `S`, with the message of
+    AstroPy's `Longitude(text)`; AstroPy raises it as a `TypeError`, before it reads the text."""
+    if text.endswith("N") or text.endswith("S"):
+        raise ValueError("A Longitude angle cannot be created from a Latitude angle.")
+
+
+def latitude_text(text: str) -> Raises[None, ValueError]:
+    """Refuses text that ends in a side only a longitude has, `E` or `W`, with the message of
+    AstroPy's `Latitude(text)`, as `longitude_text` does for a longitude."""
+    if text.endswith("E") or text.endswith("W"):
+        raise ValueError("A Latitude angle cannot be created from a Longitude angle")

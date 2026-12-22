@@ -4,7 +4,7 @@ cannot import this file. The `complex128` overloads call their bodies in `linalg
 """
 
 from math import copysign, fabs, hypot, sqrt
-from linalg_common import LinAlgError, split_exponent, times_power_of_two
+from linalg_common import LinAlgError, reflection_power, split_exponent, times_power_of_two
 from linalg_complex import complex_cholesky, complex_det, complex_inv, complex_lu_factor, complex_qr
 from linalg_complex import complex_lu_solve_matrix, complex_lu_solve_vector
 
@@ -317,13 +317,19 @@ def qr[T: Float](a: Array[T, 2]) -> tuple[Array[T, 2], Array[T, 2]]:
         if below == 0.0:
             continue
         beta = -copysign(hypot(alpha, below), alpha)
+        power = reflection_power(beta)
+        if power != 0:
+            for row in range(i, m):
+                work[row, i] = times_power_of_two(work[row, i], -power)
+            alpha = work[i, i]
+            beta = -copysign(hypot(alpha, _norm_below(work, i)), alpha)
         tau[i] = (beta - alpha) / beta
         scale = 1.0 / (alpha - beta)
         for row in range(i + 1, m):
             work[row, i] *= scale
         work[i, i] = 1.0
         _reflect(work, tau[i], i, i + 1, n)
-        work[i, i] = beta
+        work[i, i] = times_power_of_two(beta, power)
     r = Array.zeros((k, n), T)
     for row in range(k):
         for column in range(row, n):

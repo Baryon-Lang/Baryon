@@ -117,8 +117,8 @@ side of the sky under TAN, gives NaN, as in AstroPy. A point past the edge of an
 ZEA, AIT, CAR, CEA or MER) by rounding alone, about 1e-13 degrees, counts as on it, so a pole
 and the antimeridian come back from their own pixels. A system that cannot map raises
 `ValueError` with wcslib's message: axes that do not pair, a singular matrix, a pole that does
-not fit the reference point, a reference latitude past 90 or -90 under TAN, SIN, ARC, ZEA or STG,
-or what is not built yet.
+not fit the reference point, a reference latitude past 90 or -90, or NaN, under TAN, SIN, ARC,
+ZEA or STG, or what is not built yet.
 
 `pixel_to_world_values` and `world_to_pixel_values` go through the distortion, as AstroPy's
 do; `wcs_pix2world` and `wcs_world2pix` leave it out.
@@ -220,7 +220,8 @@ def main() -> Raises[None, KeyError | ValueError]:
 
 - **The cards:** `WCSAXES`, `CRPIXi`, each `PCi_j` that differs from the identity's, `CDELTi`,
   `CUNITi` and `CTYPEi` where set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial axes,
-  `LATPOLE`, `MJDREF`, then `RADESYS` and `EQUINOX` for equatorial and ecliptic axes.
+  `LATPOLE`, `MJDREF`, then `RADESYS` and `EQUINOX` for equatorial and ecliptic axes. `MJDREF` is
+  always 0: a `WCS` does not hold the reference time of the header it was read from.
 - **What the system uses is written.** A `CD` matrix becomes `PCi_j` with `CDELTi` 1, celestial
   axes are in degrees, `LONPOLE` and `LATPOLE` are the pole the transformation uses, and
   `RADESYS` and `EQUINOX` take paper II's defaults: ICRS without an equinox, FK4 before 1984 and

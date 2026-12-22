@@ -106,32 +106,32 @@ const BAD_INPUT: [(&str, &str); 13] = [
     (
         "print(BSpline(Array([0.0, 1.0]), Array([1.0]), -1)(0.5))",
         "panic: assertion failed: k >= 0, \"Spline order cannot be negative.\"\n  \
-         --> <std>/interpolate_bspline.byn:57:9\n",
+         --> <std>/interpolate_bspline.byn:56:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 1.0, 2.0]), Array([1.0, 2.0]), 1)(0.5))",
-        "panic: assertion failed: n - 1 >= k, f\"Need at least {2 * k + 2} knots for degree {k}\"\n  \
+        "panic: assertion failed: (len(t) - 2) // 2 >= k, f\"Need at least {2 * k + 2} knots for degree {k}\"\n  \
          --> <std>/interpolate_bspline.byn:59:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 1.0, 0.5, 2.0]), Array([1.0, 2.0]), 1)(0.5))",
         "panic: assertion failed: not (t[i + 1] - t[i] < 0.0), \"Knots must be in a non-decreasing order.\"\n  \
-         --> <std>/interpolate_bspline.byn:61:13\n",
+         --> <std>/interpolate_bspline.byn:62:13\n",
     ),
     (
         "print(BSpline(Array([0.0, 0.0, 1.0, 1.0]), Array([1.0]), 1)(0.5))",
         "panic: assertion failed: len(c) >= n, \"Knots, coefficients and degree are inconsistent.\"\n  \
-         --> <std>/interpolate_bspline.byn:65:9\n",
+         --> <std>/interpolate_bspline.byn:66:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 0.0, 1.0, 1.0]), Array([1.0, 2.0]), 1)(0.5, -1))",
         "panic: assertion failed: nu >= 0, f\"Cannot do derivative order nu= {nu}\"\n  \
-         --> <std>/interpolate_bspline.byn:81:9\n",
+         --> <std>/interpolate_bspline.byn:82:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 0.0, 1.0, 1.0]), Array([1.0, 2.0]), 1).derivative(2)(0.5))",
         "panic: assertion failed: nu <= k, f\"Order of derivative (n = {nu}) must be <= order of spline (k = {k})\"\n  \
-         --> <std>/interpolate_bspline.byn:180:5\n",
+         --> <std>/interpolate_bspline.byn:181:5\n",
     ),
     (
         "print(make_interp_spline(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, 2.0, 0.0, 1.0]), bc_type=\"cubic\")(0.5))",

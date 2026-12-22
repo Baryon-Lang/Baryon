@@ -40,8 +40,10 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.unit_builtin(name, &all, &types) {
             return ty;
         }
-        if let Some(wrong) = self.wrong_builtin_kind(name, &all, &types) {
-            return wrong;
+        let wrong = self.wrong_builtin_kind(name, &all, &types);
+        if let Some(refused) = wrong.or_else(|| self.unbuilt_builtin(node, name, arguments, &types))
+        {
+            return refused;
         }
         let primitive = |db, kind| Type::new(db, TypeKind::Primitive(kind));
         if let Some(target) = Primitive::from_name(name) {
@@ -266,7 +268,7 @@ impl<'db> Body<'db> {
             }
             "enumerate" => {
                 let element = match arguments.positional.first() {
-                    Some(&sequence) => self.iteration(sequence),
+                    Some(&sequence) => self.by_position(name, sequence),
                     None => self.lowerer.unknown(),
                 };
                 self.enumerate_start(iterator, &arguments, int);
@@ -280,7 +282,7 @@ impl<'db> Body<'db> {
                 let elements = arguments
                     .positional
                     .iter()
-                    .map(|&sequence| self.iteration(sequence))
+                    .map(|&sequence| self.by_position(name, sequence))
                     .collect();
                 Some(Type::new(self.db, TypeKind::Tuple(elements)))
             }
@@ -355,7 +357,7 @@ impl<'db> Body<'db> {
                 None,
             );
         };
-        let element = self.iteration(*sequence);
+        let element = self.by_position("reversed", *sequence);
         if !arguments.keywords.is_empty() {
             return self.lowerer.error(
                 iterator,

@@ -8,6 +8,7 @@
 //! error: a value of type `str` has no absolute value
 //! ```
 
+use super::collections::LIST_FIRST;
 use super::{Body, numbers, relations};
 use crate::traits::Trait;
 use syntax::NodeId;
@@ -65,13 +66,15 @@ impl<'db> Body<'db> {
                 )
             }
             "list" if self.iterator_class(ty) => {
-                let hint = "loop over it and append each value (roadmap 1.9.442)";
                 return Some(self.lowerer.error(
                     argument,
                     "`list` of an iterator class is not built yet",
                     "not built yet",
-                    Some(hint),
+                    Some("loop over it and append each value (roadmap 1.9.442)"),
                 ));
+            }
+            "list" | "min" | "max" if matches!(ty.kind(self.db), TypeKind::Dict { .. }) => {
+                return Some(self.not_walked(name, argument, "a `dict`", LIST_FIRST));
             }
             "list"
                 if number

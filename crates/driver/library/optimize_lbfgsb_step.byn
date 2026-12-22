@@ -241,12 +241,10 @@ def check_new_x(
     return (1, 0)
 
 
-def nan_outcome(f: f64, x: Array[f64, 1], n: int) -> tuple[int, int]:
-    """`(9, 901)` when the function value `f` is NaN, `(9, 903)` when the point `x` holds a
-    NaN, else `(0, 0)`. L-BFGS-B stops on either with status 3 and `success=False`, where
-    SciPy runs on and may report convergence (roadmap 1.9.1108)."""
-    if f != f:
-        return (9, 901)
+def nan_outcome(x: Array[f64, 1], n: int) -> tuple[int, int]:
+    """`(9, 903)` when the point `x` holds a NaN, else `(0, 0)`. L-BFGS-B stops there with
+    status 3 and `success=False`, where SciPy runs on and may report convergence (roadmap
+    1.9.1108)."""
     for index in range(n):
         if x[index] != x[index]:
             return (9, 903)

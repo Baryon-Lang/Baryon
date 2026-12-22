@@ -19,8 +19,13 @@ from math import cos, exp, floor, isfinite, pi, sin
 from fft_engine import transform
 
 
+# The most points a grid of `complex128` can have: 2**58, as NumPy's arrays, whose size in bytes
+# must fit in an `i64`.
+_MOST_POINTS: Final = 288230376151711744
+
+
 def bitceil(n: int) -> int:
-    """The smallest power of two no smaller than `n`, as AstroPy's `bitceil`."""
+    """The smallest power of two no smaller than `n`, up to 2**62, as AstroPy's `bitceil`."""
     power = 1
     while power < n:
         power *= 2
@@ -253,7 +258,10 @@ def trig_sum(
     else:
         if settings.oversampling < 1:
             raise ValueError(f"oversampling must be at least 1, not {settings.oversampling}")
-        nfft = bitceil(int(f64(n) * f64(settings.oversampling)))
+        points = f64(n) * f64(settings.oversampling)
+        if points > f64(_MOST_POINTS):
+            raise ValueError("Maximum allowed dimension exceeded")
+        nfft = bitceil(int(points))
         if settings.mfft < 1 or settings.mfft > nfft or settings.mfft > 170:
             message = f"mfft must be from 1 to {min(nfft, 170)} for a grid of {nfft} points"
             raise ValueError(message + f", not {settings.mfft}")

@@ -141,7 +141,12 @@ def far_polygamma(n: int, x: f64, log_factorial: f64) -> f64:
             elif fabs(product.hi) < _TWO_TO_MINUS_300:
                 product = product.mul(f64x2.of(TWO_TO_600))
                 power -= 600
-        value = times_power_of_two(product.hi * scaled_hurwitz_zeta(s, x), power)
+        zeta = scaled_hurwitz_zeta(s, x)
+        if zeta > TWO_TO_600:
+            # About x/n: with a product of up to 2³⁰⁰ it overflowed (roadmap 1.9.1411).
+            zeta *= TWO_TO_MINUS_600
+            power += 600
+        value = times_power_of_two(product.hi * zeta, power)
     else:
         value = exp(log_factorial - s * log(x) + log(scaled_hurwitz_zeta(s, x)))
     if n % 2 == 0:

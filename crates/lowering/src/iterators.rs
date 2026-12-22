@@ -400,8 +400,16 @@ impl<'db> Builder<'db> {
                 self.range_element(at, *first, *step, *ty, target)
             }
             Walk::Count { start } => {
+                // The caller chose `start`, so the sum can overflow and is checked as a `+` in
+                // the program is (decision 0030, roadmap 1.9.1375).
                 let int = self.int_type();
-                Place::from(self.binary_locals(BinaryOperator::Add, (*start, counter), int, target))
+                let count = Place::from(self.temporary(int, target));
+                let terms = (
+                    Operand::Copy(Place::from(*start)),
+                    Operand::Copy(Place::from(counter)),
+                );
+                self.arithmetic(count.clone(), BinaryOperator::Add, terms, int, target);
+                count
             }
             Walk::Rows(rows, reversed) => {
                 let at = self.position(counter, (rows.length, *reversed), target);

@@ -12,14 +12,15 @@ Steed (Temme 1976, Barnett et al. 1974, as Numerical Recipes §6.7 sets it out):
    continued fraction (CF2) above it; the Wronskian then fixes the factor of step 2.
 4. The recurrence run up from μ to ν gives Y_ν (or K_ν), which grows in that direction.
 
-Every recurrence runs in the direction in which it is stable. Far beyond the order, where CF1
-would take about x steps, `bessel_jy` uses Hankel's asymptotic expansion instead.
+Every recurrence runs in the direction in which it is stable. Far beyond the order, `bessel_jy`
+uses Hankel's asymptotic expansion.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
 from math import cosh, exp, fabs, inf, isinf, log, pi, pow, sin, sinh, sqrt
-from special_bessel_far import far_order_ik, far_order_jy, hankel_ik, hankel_jy_slopes, hankel_up
+from special_bessel_far import far_order_ik, far_order_jy, hankel_ik, hankel_jy_slopes
+from special_bessel_far import hankel_up, second_slope
 from special_common import EULER, MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, half_power, log_half
 from special_common import cospi, exp_minus, sinpi, times_power_of_two
 from special_gamma import rgamma, rgamma_near_one
@@ -49,8 +50,7 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
     Far beyond the order, from x = 30 and x above ν²/4, Hankel's expansion takes over, and
     between ν and ν²/4 Hankel's expansion at a small order and the recurrence up from it;
     below x² = 6(ν + 1) the power series gives J; anywhere else Temme and Steed's method, whose
-    CF1 takes about x + ν steps. J far above x underflows to 0 and Y overflows to −∞ as the true
-    values do; once Y_ν is −∞, Y′_ν is ∞."""
+    CF1 takes about x + ν steps. Far above x, J rounds to 0, Y to −∞ and Y′ to ∞."""
     if x >= 30.0 and x > nu * nu / 4.0:
         return hankel_jy_slopes(nu, x)
     if nu > MOST_STEPS:
@@ -94,8 +94,7 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
     top_value = value
     top_slope = slope
     drops = 0
-    # Each factor (ν − l)/x is formed afresh: carried down by subtracting 1/x, its rounding
-    # would build up over the steps and cost about l²/2 ULP, 1,000 at ν = 116.
+    # Each factor (ν − l)/x is formed afresh: subtracting 1/x at each step would cost l²/2 ULP.
     for level in range(whole):
         following = (nu - level) / x * value + slope
         slope = (nu - level - 1.0) / x * following - value
@@ -125,17 +124,19 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
         y_slope = y_mu * (p + q / gamma)
         y_next = mu * inverse * y_mu - y_slope
     scale = j_mu / value
+    before = -inf
     for level in range(1, whole + 1):
         following = 2.0 * (mu + level) / x * y_next - y_mu
         if isinf(following) and level < whole:
             return _ends(top_value, scale, drops, 0), -inf, _ends(top_slope, scale, drops, 0), inf
+        before = y_mu
         y_mu = y_next
         y_next = following
     j = _ends(top_value, scale, drops, 0)
     j_slope = _ends(top_slope, scale, drops, 0)
     if _series_fits(nu, x, False):
         j, j_slope = _series(nu, x, -1.0)
-    return j, y_mu, j_slope, nu * inverse * y_mu - y_next
+    return j, y_mu, j_slope, second_slope(nu * inverse * y_mu, y_next, before)
 
 
 def _ends(top: f64, scale: f64, drops: int, power: int) -> f64:

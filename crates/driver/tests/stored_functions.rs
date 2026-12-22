@@ -242,3 +242,231 @@ error: both branches must have one type, found the functions `twice` and `half`
    = note: `twice` and `half` are different functions, and which function a value holds must be known when compiling (decision 0026)"
     );
 }
+
+/// A `Callable` parameter read straight out of a struct that holds its tuple, chosen with
+/// its tuple, and tuples of two parameters in one list. Each passed the checker and stopped the
+/// build (roadmap 1.9.1380 and 1.9.1381; issues #2014 and #2015). A tuple in a local, the same
+/// parameter in both branches, and module-level functions check clean.
+#[test]
+fn a_callable_lost_in_a_list_a_struct_or_a_choice_is_an_error() {
+    let program = r"
+def twice(x: f64) -> f64:
+    return x * 2.0
+
+
+class Box[T](Struct):
+    value: T
+
+
+def clean(f: Callable[[f64], f64], k: i64) -> f64:
+    pair = ((f, 1), 2)
+    same = (f, 1) if k > 0 else (f, 2)
+    boxed = Box([(twice, 1)])
+    return pair[0][0](1.0) + same[0](1.0) + boxed.value[0][0](1.0)
+
+
+def lost(f: Callable[[f64], f64], g: Callable[[f64], f64]) -> f64:
+    b = Box((f, 1))
+    h = b.value[0]
+    both = [(f, 1), (g, 1)]
+    return b.value[0](1.0) + h(1.0) + float(both[0][1])
+
+
+def chosen(f: Callable[[f64], f64], g: Callable[[f64], f64], k: i64) -> i64:
+    pair = (f, 1) if k > 0 else (g, 1)
+    nested = (1, (f, 1)) if k > 0 else (1, (g, 1))
+    return pair[1] + nested[0]
+
+
+def main():
+    print(clean(twice, 1), lost(twice, twice), chosen(twice, twice, 1))
+";
+    assert_eq!(check(program),
+        "\
+error: `b.value[0]` may be any function in version 0
+  --> main.byn:18:9
+   |
+18 |     h = b.value[0]
+   |         ^^^^^^^^^^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); use the parameter itself, or put the tuple in a variable first
+
+error: list items must hold one function, found `f` and `g`
+  --> main.byn:19:12
+   |
+19 |     both = [(f, 1), (g, 1)]
+   |            ^^^^^^^^^^^^^^^^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); use the parameter itself, or put the tuple in a variable first
+
+error: `b.value[0]` may be any function in version 0
+  --> main.byn:20:12
+   |
+20 |     return b.value[0](1.0) + h(1.0) + float(both[0][1])
+   |            ^^^^^^^^^^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); use the parameter itself, or put the tuple in a variable first
+
+error: both branches must be one function, found `f` and `g`
+  --> main.byn:24:12
+   |
+24 |     pair = (f, 1) if k > 0 else (g, 1)
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^ branches differ
+   = note: which function a value holds must be known when compiling (decision 0026); call each function in its own branch, `f(x) if condition else g(x)`
+
+error: both branches must be one function, found `f` and `g`
+  --> main.byn:25:14
+   |
+25 |     nested = (1, (f, 1)) if k > 0 else (1, (g, 1))
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ branches differ
+   = note: which function a value holds must be known when compiling (decision 0026); call each function in its own branch, `f(x) if condition else g(x)`"
+    );
+}
+
+/// Appending a tuple with another function, or storing one in an item or a field, says which
+/// functions differ, as assigning it to a variable does: the two types print alike (roadmap
+/// 1.9.2076, issue #2035).
+#[test]
+fn a_store_of_another_function_names_both() {
+    let program = "\
+class Box[T](Struct):
+    value: T
+
+
+def twice(x: f64) -> f64:
+    return x * 2.0
+
+
+def half(x: f64) -> f64:
+    return x / 2.0
+
+
+def main():
+    xs = [(twice, 1)]
+    xs.append((half, 4))
+    xs[0] = (half, 4)
+    box = Box((twice, 1))
+    box.value = (half, 4)
+";
+    assert_eq!(check(program),
+        "\
+error: expected `tuple[Callable[[f64], f64], i64]`, found `tuple[Callable[[f64], f64], i64]`
+  --> main.byn:15:15
+   |
+15 |     xs.append((half, 4))
+   |               ^^^^^^^^^ the list holds `tuple[Callable[[f64], f64], i64]`
+   = note: `twice` and `half` are different functions, and which function a value holds must be known when compiling (decision 0026)
+
+error: expected `tuple[Callable[[f64], f64], i64]`, found `tuple[Callable[[f64], f64], i64]`
+  --> main.byn:16:13
+   |
+16 |     xs[0] = (half, 4)
+   |             ^^^^^^^^^ the target holds `tuple[Callable[[f64], f64], i64]`
+   = note: `twice` and `half` are different functions, and which function a value holds must be known when compiling (decision 0026)
+
+error: expected `tuple[Callable[[f64], f64], i64]`, found `tuple[Callable[[f64], f64], i64]`
+  --> main.byn:18:17
+   |
+18 |     box.value = (half, 4)
+   |                 ^^^^^^^^^ the target holds `tuple[Callable[[f64], f64], i64]`
+   = note: `twice` and `half` are different functions, and which function a value holds must be known when compiling (decision 0026)"
+    );
+}
+
+/// A `Callable` parameter that a loop, a comprehension or a `match` unpacks straight from a struct
+/// and the function then uses is an error: `last` once called `f` for both loops, since `g` had
+/// one type for the whole function (roadmap 1.9.2077 and 1.9.2082, issues #2047 and #2066). An
+/// unpacked name that is never used, and a list or tuple put in a variable first, check clean.
+#[test]
+fn a_callable_unpacked_from_a_struct_is_an_error() {
+    let program = r"
+class Jobs[T](Struct):
+    items: T
+
+
+def double(x: i64) -> i64:
+    return x * 2
+
+
+def clean(f: Callable[[i64], i64]) -> i64:
+    jobs = Jobs([(f, 10)])
+    result = 0
+    for g, n in jobs.items:
+        result += n
+    items = jobs.items
+    for h, n in items:
+        result += h(n)
+    return result
+
+
+def last(f: Callable[[i64], i64]) -> i64:
+    received = Jobs([(f, 10)])
+    named = Jobs([(double, 10)])
+    result = 0
+    for g, n in received.items:
+        result = g(n)
+    for g, n in named.items:
+        result = g(n)
+    return result
+
+
+def others(f: Callable[[i64], i64]) -> i64:
+    nested = Jobs([[(f, 1)]])
+    result = sum([a(n) for a, n in nested.items[0]])
+    for b, n in reversed(nested.items[0]):
+        result += b(n)
+    match Jobs((f, 1)).items:
+        case (c, n):
+            result += c(n)
+    pair = Jobs(((f, 1), 2))
+    match pair.items:
+        case ((d, n), k):
+            result += d(n) + k
+    return result
+
+
+def main():
+    print(clean(double), last(double), others(double))
+";
+    assert_eq!(check(program),
+        "\
+error: `g` may be any function in version 0
+  --> main.byn:24:9
+   |
+24 |     for g, n in received.items:
+   |         ^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); put `received.items` in a variable first, as in `items = received.items`, and unpack that
+
+error: `g` may be any function in version 0
+  --> main.byn:26:9
+   |
+26 |     for g, n in named.items:
+   |         ^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); put `named.items` in a variable first, as in `items = named.items`, and unpack that
+
+error: `a` may be any function in version 0
+  --> main.byn:33:28
+   |
+33 |     result = sum([a(n) for a, n in nested.items[0]])
+   |                            ^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); put `nested.items[0]` in a variable first, as in `items = nested.items[0]`, and unpack that
+
+error: `b` may be any function in version 0
+  --> main.byn:34:9
+   |
+34 |     for b, n in reversed(nested.items[0]):
+   |         ^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); put `nested.items[0]` in a variable first, as in `items = nested.items[0]`, and unpack that
+
+error: `c` may be any function in version 0
+  --> main.byn:37:15
+   |
+37 |         case (c, n):
+   |               ^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); put `Jobs((f, 1)).items` in a variable first, as in `items = Jobs((f, 1)).items`, and unpack that
+
+error: `d` may be any function in version 0
+  --> main.byn:41:16
+   |
+41 |         case ((d, n), k):
+   |                ^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); put `pair.items` in a variable first, as in `items = pair.items`, and unpack that"
+    );
+}

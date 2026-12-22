@@ -122,7 +122,7 @@ pub(super) fn chunks(
             let end = total
                 .and_then(|total| total.checked_mul(bytes))
                 .and_then(|size| size.checked_add(address));
-            let Some(total) = total.filter(|_| end.is_some_and(|end| end <= source.size())) else {
+            let Some(total) = total.filter(|_| end.is_some_and(|end| end <= source.end())) else {
                 return Err("the HDF5 file ends inside a dataset's chunks".to_owned());
             };
             Ok((0..total)

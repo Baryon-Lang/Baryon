@@ -182,7 +182,7 @@ index, `len`, `min`, `abs`, a number conversion such as `float(x)`, a `for` loop
 of `in` and a format specification such as `{x:5d}` all need the value. There is no null
 pointer and no sentinel value: `None` on a value type costs a flag, not an allocation.
 
-Four things take a `T | None` as it is. `print(x)` and `str(x)` show `None` when it is missing.
+Four things take a `T | None` as it is. `print(x)` and `f"{x}"` show `None` when it is missing.
 `x == y` and `x != y` mean what they mean in Python: equal when both hold equal values, or when
 both are `None`, so `if code == 0:` needs no check and is `False` for a missing `code`. And
 `x in c` and `x not in c` look for `x` in a list, dict or array as Python does: a missing `x`

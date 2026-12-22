@@ -159,7 +159,8 @@ is exactly 1 leaves the unit it multiplies as it is: `"beam.s.Hz"` is kept as `"
 registry is known, from a table generated from AstroPy itself; products are written with spaces,
 `*` or `.`, powers as `m2`, `s-1`, `m**2`, `m^2` or `m(1/2)`, and a number may come first,
 `10**-17 erg/s/cm2/Angstrom` or `.5 m`. A unit AstroPy does not know raises its `ValueError`, and
-so does text its grammar refuses, such as `0 m`, `(m / s)` or `1/m/s`:
+so does text its grammar refuses, such as `0 m`, `(m / s)` or `1/m/s`, and a power past the
+largest `f64`, `10**400 m`:
 
 ```text
 'counts' did not parse as unit: At col 0, counts is not a valid unit.  If this is meant ...
@@ -241,7 +242,9 @@ file in memory, the size of its images, and writes it in one call.
 | `m**2147483648`, `m(0.123456)` | `ValueError` | A power's parts are at most 2,147,483,647, and a decimal power is a fraction with a denominator up to 100 |
 | `ccd.header`, `to_hdu`, `flags`, `psf`, `as_image_hdu`, `key_uncertainty_type`, `wcs_relax=False` | Not built | Use `meta`; the rest wait for 4.2.15 |
 | `CCDData.read` of a TPV or SCAMP image gives its `wcs` | `wcs` is None | The cards stay in `meta`, `CTYPE1` among them; AstroPy takes them out |
-| `CCDData.read` of an image with a `wcs` takes its auxiliary cards out of `meta` | They stay in `meta` | `WCSNAME`, `TIMESYS`, `MJDREFI`, `CNAMEi`, `CRDERi`, `CSYERi`, `RESTFRQ`, `RESTWAV`, `SPECSYS`, `SSYSOBS`, `VELOSYS`, `ZSOURCE`, `DATE-AVG`, `MJD-AVG`, `DATEREF`, `XPOSURE`, `TELAPSE`, `TIMEUNIT`, `DSUN_OBS`, `BEPOCH` and `TREFPOS`; positions are the same |
+| `CCDData.read` of an image with a `wcs` takes its auxiliary cards out of `meta` | They stay in `meta` | Every auxiliary card of the system, among them `WCSNAME`, `CNAMEi`, `CRDERi`, `CSYERi`, `RESTFRQ`, `RESTWAV`, `SPECSYS`, `VELOSYS`, `ZSOURCE`, `TIMESYS`, `DATEREF`, `MJDREFI`, `MJDREFF`, `DATE-BEG`, `DATE-AVG`, `DATE-END`, `MJD-BEG`, `MJD-AVG`, `MJD-END`, `TSTART`, `TSTOP`, `XPOSURE`, `TELAPSE`, `BEPOCH`, `JEPOCH` and `OBSGEO-X`, `-Y` and `-Z`; positions are the same |
+| `CCDData.read` takes a whole `MJDREF` out of `meta`, and `write` writes the reference time its `wcs` holds | An `MJDREF` other than 0, or a 0 beside `MJDREFI`, `MJDREFF` or `DATEREF`, stays in `meta`, and `write` writes `meta`'s cards | A `WCS` does not hold the reference time; `write` adds AstroPy's `MJDREF` of 0 only when `meta` has no `MJDREF`, `MJDREFI`, `MJDREFF` or `DATEREF` |
+| `CCDData.read` takes `BSCALE`, `BZERO` and `BLANK` out of `meta` when the image is scaled, holds signed bytes, or holds unsigned integers with a `BLANK`; it keeps them for other unsigned integers, and `BLANK` for an integer image without `BSCALE` and `BZERO` | They stay in `meta` whenever the file has them | They say how the file stored the pixels, which are scaled already, with NaN for a missing one; `write` leaves them out, so the values are the same after another read. AstroPy's `write` puts a `BLANK` it kept in an image of floats, where the FITS standard forbids it |
 | Arithmetic and uncertainty propagation | Not built | Roadmap 4.2.15 |
 
 ## Validation

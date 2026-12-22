@@ -119,3 +119,43 @@ fn sky_background_example_prints_astropys_numbers() {
     )
     .unwrap();
 }
+
+/// A negative `maxiters` is read as each of `AstroPy`'s and Photutils' paths reads it (roadmap
+/// 1.9.1379, issue #2005): with no axis no pass runs, along an axis -1 clips until nothing
+/// changes and any other runs one pass, and aperture statistics clip until nothing changes for
+/// each. `astropy` 8.0.3 and `photutils` 3.1.1 print the same numbers.
+#[test]
+fn a_negative_maxiters_is_read_as_astropy_reads_it() {
+    let program = "\
+from astrobaryon.stats import SigmaClip, sigma_clip
+from photutils.aperture import ApertureStats, CircularAperture
+
+
+def main() -> Raises[None, ValueError]:
+    line = Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 100.0])
+    image = Array([
+        [2.0, 3.0, 4.0, 5.0, 6.0],
+        [7.0, 1.0, 2.0, 30.0, 4.0],
+        [5.0, 6.0, 100.0, 20.0, 2.0],
+        [3.0, 14.0, 5.0, 6.0, 7.0],
+        [1.0, 2.0, 3.0, 4.0, 5.0],
+    ])
+    for limit in [-1, -5]:
+        print(sigma_clip(line, sigma=1.5, maxiters=limit))
+        print(sigma_clip(line, sigma=1.5, maxiters=limit, axis=0))
+        clip = SigmaClip(sigma=1.5, maxiters=limit)
+        found = ApertureStats(image, CircularAperture((2.0, 2.0), 2.2), sigma_clip=clip)
+        print(found.mean, found.median)
+";
+    prints(
+        "astrobaryon-stats-negative-maxiters",
+        program,
+        "[  1.   2.   3.   4.   5.   6.   7.   8.   9. 100.]\n\
+         [nan  2.  3.  4.  5.  6.  7.  8. nan nan]\n\
+         [5.2] [5.]\n\
+         [  1.   2.   3.   4.   5.   6.   7.   8.   9. 100.]\n\
+         [ 1.  2.  3.  4.  5.  6.  7.  8.  9. nan]\n\
+         [5.2] [5.]\n",
+    )
+    .unwrap();
+}

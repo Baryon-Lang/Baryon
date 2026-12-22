@@ -277,7 +277,9 @@ def hermite_coefficients(
 ) -> Array[f64, 2]:
     """The coefficients of the cubics with values `y` and slopes `slopes` at the points `x`,
     SciPy's `CubicHermiteSpline`: shape `(4, len(x) - 1)`, highest power first. Every
-    interpolator of the module builds its cubics with it."""
+    interpolator of the module builds its cubics with it. Panics with SciPy's message when a
+    slope is not finite, as where the data's own slopes overflow (roadmap 1.9.1393)."""
+    assert isfinite(slopes).all(), "`dydx` must contain only finite values."
     n = len(x)
     c: Array[f64, 2] = Array.zeros((4, n - 1))
     for i in range(n - 1):

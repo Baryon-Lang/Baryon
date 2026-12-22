@@ -236,10 +236,10 @@ fn(_1: list[str]) -> None {
     );
 }
 
-/// `enumerate`, `zip` and `reversed` keep a plain loop's limits (roadmap 1.13.13): `reversed` of
-/// a `str`, which is read forward one character at a time, and a `range` step known only at run
-/// time are not lowered yet. A borrowed element's variable assigned outside its loop, `name`
-/// here, is (roadmap 1.13.9).
+/// `enumerate`, `zip` and `reversed` keep a plain loop's limits (roadmap 1.13.13): a `range` step
+/// known only at run time is not lowered yet. The check refuses `reversed` of a `str` (roadmap
+/// 1.9.2074). A borrowed element's variable assigned outside its loop, `name` here, is lowered
+/// (roadmap 1.13.9).
 #[test]
 fn iterators_not_lowered_yet_are_errors() {
     let program = "\
@@ -247,24 +247,15 @@ fn iterators_not_lowered_yet_are_errors() {
         \x20   name = \"none\"\n\
         \x20   for i, name in enumerate(names):\n\
         \x20       print(i)\n\
-        \x20   for c in reversed(\"ab\"):\n\
-        \x20       print(c)\n\
         \x20   for k in zip(range(0, 9, len(names)), names):\n\
         \x20       print(k)\n";
     assert_eq!(
         lower(program, "show"),
         "\
-error: lowering does not handle `reversed` of a `str` yet
- --> main.byn:5:23
-  |
-5 |     for c in reversed(\"ab\"):
-  |                       ^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues
-
 error: lowering does not handle a `range` step that is not a constant inside `enumerate`, `zip` or `reversed` yet
- --> main.byn:7:18
+ --> main.byn:5:18
   |
-7 |     for k in zip(range(0, 9, len(names)), names):
+5 |     for k in zip(range(0, 9, len(names)), names):
   |                  ^^^^^^^^^^^^^^^^^^^^^^^ not lowered yet
   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
     );

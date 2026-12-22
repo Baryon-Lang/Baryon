@@ -53,10 +53,11 @@ class BSpline(Struct):
         `2 * k + 2` knots, knots that go down, all of `t[k:n + 1]` equal, a knot that is not
         finite, or fewer than `n` coefficients.
         """
-        n = len(t) - k - 1
         assert k >= 0, "Spline order cannot be negative."
-        # `n - 1 >= k`, not `n >= k + 1`, which overflowed for the largest `k` (roadmap 1.9.1069).
-        assert n - 1 >= k, f"Need at least {2 * k + 2} knots for degree {k}"
+        # `len(t) >= 2 * k + 2` with the knots halved instead of `k` doubled, which overflowed
+        # for the largest `k` (roadmap 1.9.1069 and 1.9.1376).
+        assert (len(t) - 2) // 2 >= k, f"Need at least {2 * k + 2} knots for degree {k}"
+        n = len(t) - k - 1
         for i in range(len(t) - 1):
             assert not (t[i + 1] - t[i] < 0.0), "Knots must be in a non-decreasing order."
         assert t[k] != t[n], "Need at least two internal knots."
