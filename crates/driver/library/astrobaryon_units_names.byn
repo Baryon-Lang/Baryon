@@ -470,3 +470,59 @@ def unit_names() -> str:
 | zsolRad zeptoR_sun zeptoRsun| zsr zeptosteradian| zu zeptoDa zeptoDalton|
 | zvox zeptovoxel zvoxel| zyr zeptoyear|
 """
+
+
+def unit_sizes() -> str:
+    """What each unit is in AstroPy's irreducible units, as `unit.decompose()` gives it: the name
+    AstroPy writes it by, its number, then each irreducible unit and its power, `| N 1.0 kg 1 m 1
+    s -2`. A prefixed unit, such as `kN`, is there only when it is not what the prefix, one
+    letter if that fits and else two, gives from `unit_prefixes`."""
+    return """
+| % 0.01| A 1.0 A 1| AB 3.6307805477010035e-23 kg 1 s -2| AU 149597870700.0 m 1|
+| Angstrom 1.0000000000000002e-10 m 1| Ba 0.1 kg 1 m -1 s -2|
+| Bi 0.0031622776601683794 kg 1/2 m 1/2 s -1| Bol 3.0128e+28 m 2 kg 1 s -3| Bq 1.0 s -1|
+| C 1.0 A 1 s 1| Ci 37000000000.0 s -1| D 3.333333333333333e-30 A 1 m 1 s 1| DN 1.0 DN 1|
+| F 1.0 s 4 A 2 kg -1 m -2| Fr 3.1622776601683795e-05 m 3/2 kg 1/2 s -1|
+| G 0.0001 kg 1 A -1 s -2| Gal 0.01 m 1 s -2| Gy 1.0 m 2 s -2| H 1.0 m 2 kg 1 A -2 s -2|
+| Hz 1.0 s -1| J 1.0 m 2 kg 1 s -2| Jy 1e-26 kg 1 s -2| K 1.0 K 1| M_e 9.1093837139e-31 kg 1|
+| M_p 1.67262192595e-27 kg 1| Mx 1e-08 m 2 kg 1 A -1 s -2| N 1.0 kg 1 m 1 s -2|
+| Oe 79.57747154594767 A 1 m -1| Ohm 1.0 m 2 kg 1 A -2 s -3| P 0.1 kg 1 m -1 s -1|
+| Pa 1.0 kg 1 m -1 s -2| R 795774715.4594767 ph 1 s -1 m -2 rad -2|
+| Ry 2.1798723611029888e-18 m 2 kg 1 s -2| S 1.0 s 3 A 2 kg -1 m -2|
+| ST 0.03630780547701003 kg 1 m -1 s -3| St 0.0001 m 2 s -1| Sun 1.0 Sun 1| Sv 1.0 m 2 s -2|
+| T 1.0 kg 1 A -1 s -2| Torr 133.32236842105263 kg 1 m -1 s -2| V 1.0 m 2 kg 1 A -1 s -3|
+| W 1.0 m 2 kg 1 s -3| Wb 1.0 m 2 kg 1 A -1 s -2| a 31557600.0 s 1|
+| abC 0.0031622776601683794 kg 1/2 m 1/2| adu 1.0 adu 1| arcmin 0.0002908882086657216 rad 1|
+| arcsec 4.84813681109536e-06 rad 1| attoDa 1.66053906892e-45 kg 1| bar 100000.0 kg 1 m -1 s -2|
+| barn 1e-28 m 2| beam 1.0 beam 1| bin 1.0 bin 1| bit 1.0 bit 1|
+| bol 2.5180210026334e-08 kg 1 s -3| byte 8.0 bit 1| cd 1.0 cd 1| centiday 864.0 s 1|
+| chan 1.0 chan 1| cm 0.01 m 1| ct 1.0 ct 1| cycle 6.283185307179586 rad 1| d 86400.0 s 1|
+| dB 0.1 dex 1| decibyte 0.8 bit 1| deg 0.017453292519943295 rad 1| deg_C 1.0 deg_C 1|
+| dekaDa 1.66053906892e-26 kg 1| dex 1.0 dex 1| dyn 1e-05 kg 1 m 1 s -2|
+| eV 1.602176634e-19 m 2 kg 1 s -2| earthMass 5.972167867791379e+24 kg 1|
+| earthRad 6378100.0 m 1| electron 1.0 electron 1| erg 1.0000000000000001e-07 m 2 kg 1 s -2|
+| foe 1e+44 m 2 kg 1 s -2| fortnight 1209600.0 s 1| g 0.001 kg 1| h 3600.0 s 1| ha 10000.0 m 2|
+| hectoannum 3155760000.0 s 1| hourangle 0.2617993877991494 rad 1|
+| jupiterMass 1.8981245973360505e+27 kg 1| jupiterRad 71492000.0 m 1| k 100.0 m -1|
+| kat 1.0 mol 1 s -1| kg 1.0 kg 1| kl 1.0 m 3| l 0.0010000000000000002 m 3| lm 1.0 rad 2 cd 1|
+| lsec 299792458.0 m 1| lx 1.0 rad 2 cd 1 m -2| lyr 9460730472580800.0 m 1| m 1.0 m 1|
+| mag -0.4 dex 1| mas 4.84813681109536e-09 rad 1| mgy 1.0 mgy 1| micron 1e-06 m 1| min 60.0 s 1|
+| mol 1.0 mol 1| pc 3.085677581491367e+16 m 1| petaannum 3.15576e+22 s 1| ph 1.0 ph 1|
+| picocount 1e-12 ct 1| picohour 3.6e-09 s 1| pix 1.0 pix 1| rad 1.0 rad 1| s 1.0 s 1|
+| sday 86164.09053 s 1| solLum 3.828e+26 m 2 kg 1 s -3| solMass 1.988409870698051e+30 kg 1|
+| solRad 695700000.0 m 1| spat 12.566370614359172 rad 2| sr 1.0 rad 2|
+| statA 3.1622776601683795e-05 m 3/2 kg 1/2 s -2| t 1000.0 kg 1| u 1.66053906892e-27 kg 1|
+| uas 4.84813681109536e-12 rad 1| vox 1.0 vox 1| wk 604800.0 s 1|
+| yoctoday 8.639999999999999e-20 s 1| yr 31557600.0 s 1|
+"""
+
+
+def unit_prefixes() -> str:
+    """Each prefix of a unit's name and what it multiplies by, `| k 1000.0`."""
+    return """
+| Q 1e+30| R 1e+27| Y 1e+24| Z 1e+21| E 1e+18| P 1000000000000000.0| T 1000000000000.0|
+| G 1000000000.0| M 1000000.0| k 1000.0| h 100.0| da 10.0| d 0.1| c 0.01| m 0.001| u 1e-06|
+| µ 1e-06| μ 1e-06| n 1e-09| p 1e-12| f 1e-15| a 1e-18| z 1e-21| y 1e-24| r 1e-27| q 1e-30|
+| Ki 1024.0| Mi 1048576.0| Gi 1073741824.0| Ti 1099511627776.0| Pi 1125899906842624.0|
+| Ei 1.152921504606847e+18| Zi 1.1805916207174113e+21| Yi 1.2089258196146292e+24|
+"""

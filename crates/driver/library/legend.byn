@@ -10,6 +10,7 @@ lays it out from the axes' artists and draws it.
 
 from artist import Artist, Kind, View
 from backend_bases import RendererBase
+from math import isfinite
 
 FONT_SIZE: Final = 10.0  # the labels, in points
 
@@ -163,6 +164,8 @@ def _best(artists: list[Artist], view: View, width: f64, height: f64) -> int:
                     base = view.to_y(Array([0.0]))[0]
                     xscale = (view.right - view.left) / (view.x1 - view.x0)
                     across = px[i] + artist.widths[i] * xscale
+                    if not (isfinite(px[i]) and isfinite(across) and isfinite(py[i])):
+                        continue  # not drawn
                     apart_x = min(px[i], across) >= right or max(px[i], across) <= left
                     apart_y = min(py[i], base) >= bottom or max(py[i], base) <= top
                     if not apart_x and not apart_y:

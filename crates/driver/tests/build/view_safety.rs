@@ -230,7 +230,7 @@ fn counts_past_int_panic_in_a_release_build() {
             "arange-past-int",
             "print(Array.arange(-p(62) * 2, p(62), 1).shape)",
             "panic: assertion failed: starts >= 0 or stops <= 9223372036854775807 + starts, \
-             \"arange holds too many numbers\"\n  --> <std>/arrays.byn:306:5\n",
+             \"arange holds too many numbers\"\n  --> <std>/arrays.byn:242:5\n",
         ),
     ] {
         let program =

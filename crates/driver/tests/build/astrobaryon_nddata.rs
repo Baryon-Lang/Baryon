@@ -89,9 +89,10 @@ fn run_with(name: &str, files: &[&str]) -> io::Result<(String, Scratch)> {
     Ok((String::from_utf8_lossy(&ran.stdout).into_owned(), directory))
 }
 
-/// `NDData` keeps each of 5,153 unit texts as `AstroPy`'s `str(Unit(text))` writes it, or
-/// raises its message: hand-picked texts, every name in its registry and 400 random products,
-/// quotients and powers; and an uncertainty's unit ends up as `AstroPy`'s, or raises its
+/// `NDData` keeps each of 5,584 unit texts as `AstroPy`'s `str(Unit(text))` writes it, or
+/// raises its message: hand-picked texts, every name in its registry, 400 random products,
+/// quotients and powers, and 431 products that hold units whose own product is 1 or near it
+/// (roadmap 1.9.2054, issue #1971); and an uncertainty's unit ends up as `AstroPy`'s, or raises its
 /// message, in 60 random cases (card 204).
 #[test]
 fn units_and_uncertainties_match_astropy() -> io::Result<()> {

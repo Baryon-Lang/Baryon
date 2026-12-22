@@ -103,6 +103,11 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
          Invalid parameters for cylindrical equal area projection.\n\
          only two-axis world coordinate systems are built yet\n\
          Coordinate arrays are not broadcastable to each other\n\
+         Ill-conditioned coordinate transformation parameters\n\
+         Ill-conditioned coordinate transformation parameters\n\
+         Ill-conditioned coordinate transformation parameters\n\
+         Ill-conditioned coordinate transformation parameters\n\
+         Ill-conditioned coordinate transformation parameters\n\
          Matrix must be square.\n\
          CRPIX wrong length\n\
          Both A and B SIP transform must be defined.\n\
@@ -116,7 +121,8 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
          mode should be either 'all' or 'wcs'\n\
          (nan, nan) (nan, nan)\n\
          nan nan\n\
-         (8.0, 11.0) False\n",
+         (8.0, 11.0) False\n\
+         True\n",
     )
 }
 

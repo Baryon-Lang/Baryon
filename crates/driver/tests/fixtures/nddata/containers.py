@@ -7,8 +7,9 @@ It writes:
 
 - `units.txt`, one unit text per line, a tab, then what AstroPy's `str(Unit(text))` writes or
   `!! ` and the message of the `ValueError` it raises: a list of hand-picked texts, every name
-  in AstroPy's unit registry, and 400 products, quotients and powers of random names drawn
-  from a fixed seed, each in one of the forms AstroPy reads;
+  in AstroPy's unit registry, 400 products, quotients and powers of random names drawn
+  from a fixed seed, each in one of the forms AstroPy reads, then 400 products that hold units
+  whose own product is 1 or near it, such as `s.Hz` (roadmap 1.9.2054);
 - `uncertainties.txt`, one case per line, `parent|kind|unit|answer`: an image's unit, the
   uncertainty's kind (`std`, `var` or `ivar`), its unit or `-` for none, and the unit it ends
   up with or `!! ` and AstroPy's message;
@@ -51,6 +52,21 @@ PICKED = [
     "d %", "erg-1 W %", "km %", "% electron", "m2147483647",
 ]
 
+CANCELLING = [
+    "s.Hz", "beam.s.Hz", "s.Hz.beam", "beam.Hz.s", "m.(s.Hz)", "(s.Hz).m", "m/(s.Hz)",
+    "(s.Hz)/m", "m.s.Hz.kg", "kg.m.s.Hz", "m.(m/m)", "m.Bq.s", "m.s.Bq", "beam.(cm/m).(m/cm)",
+    "m.lyr.lyr-1", "adu.s.Hz/barn", "m.J.erg-1", "s.Hz.s.Hz", "m2.s.Hz", "m.s2.Hz2",
+    "m / (Hz s)", "m.s-1.Hz-1", "m.1", "m.N.s2.kg-1.m-1", "m %", "m.S.Ohm", "m.Ohm.S",
+    "m S Ohm / s", "m.V.A.W-1", "min.Hz", "m.min.Hz",
+]
+
+PLANTED = [
+    ["s", "Hz"], ["S", "Ohm"], ["V", "A", "W-1"], ["min", "mHz"], ["km", "mm"], ["ms", "kHz"],
+    ["C", "A-1", "s-1"], ["J", "N-1", "m-1"], ["l", "m-3"], ["lm", "lx-1", "m-2"],
+    ["Fr2", "dyn-1", "cm-2"], ["kohm", "mS"], ["%", "%-1"], ["F", "V", "C-1"], ["d", "d-1"],
+]
+"""Units whose product is 1, or in some cases a number that is not 1."""
+
 
 def answer(text):
     """What AstroPy writes for the unit `text`, or `!! ` and its error."""
@@ -74,6 +90,22 @@ def composed(draw, names):
     return "".join(parts)
 
 
+def cancelling(draw, names):
+    """A random unit text with one of the products in `PLANTED` among other units, some of it in
+    parentheses, and one or two units under a `/` at times."""
+    parts = draw.choice(PLANTED) + [
+        draw.choice(names) + draw.choice(["", "", "2", "-1", "(1/2)"])
+        for _ in range(draw.randint(1, 3))
+    ]
+    draw.shuffle(parts)
+    first = draw.randint(0, len(parts) - 1)
+    last = draw.randint(first, len(parts))
+    if last - first > 1:
+        parts[first:last] = ["(" + ".".join(parts[first:last]) + ")"]
+    under = draw.choice(["", "", "/s", "/(Hz s)", "/m/s"])
+    return ".".join(parts) + under
+
+
 def write_units():
     """Writes `units.txt`."""
     names = sorted(u.get_current_unit_registry().registry)
@@ -81,6 +113,12 @@ def write_units():
     texts = PICKED + names
     while len(texts) < len(PICKED) + len(names) + 400:
         text = composed(draw, names)
+        if not answer(text).startswith("!!"):
+            texts.append(text)
+    texts += CANCELLING
+    usual = ["m", "s", "Hz", "kg", "beam", "adu", "Jy", "km", "erg", "cm", "Ohm", "W", "Angstrom"]
+    while len(texts) < len(PICKED) + len(names) + len(CANCELLING) + 800:
+        text = cancelling(draw, usual)
         if not answer(text).startswith("!!"):
             texts.append(text)
     lines = []
