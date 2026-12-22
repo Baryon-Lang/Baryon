@@ -103,6 +103,23 @@ with h5py.File("links.h5", "w") as f:
     f["outside"] = h5py.ExternalLink("other.h5", "/x")
 ```
 
+`shared.h5` holds 22 groups, each linked twice from the next, so the last leads to the first,
+and its dataset `d`, by 2 ** 21 paths, written with h5py 3.16 (HDF5 2.0):
+
+```python
+import h5py
+
+with h5py.File("shared.h5", "w", libver="latest") as f:
+    below = f.create_group("g0")
+    below["d"] = [1, 2]
+    below.attrs["x"] = 1
+    for level in range(1, 22):
+        above = f.create_group(f"g{level}")
+        above["a"] = below
+        above["b"] = below
+        below = above
+```
+
 `chains.h5` holds soft links that lead to other soft links, written with h5py 3.16 (HDF5 2.0)
 and NumPy 2.5.5:
 
