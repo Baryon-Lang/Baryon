@@ -357,7 +357,16 @@ def _whole_a(a: f64, b: f64, x: f64) -> f64:
         return inf
     whole = floor(b + 0.5) + 0.0 if fabs(b) < 1.0e10 else b
     if whole <= 0.0 and a - whole + 1.0 <= 0.0 and fabs(b - whole) < _NEAR_ZERO:
-        return pow(x, 1.0 - whole) * hyperu(a - whole + 1.0, 2.0 - whole, x)
+        power = pow(x, 1.0 - whole)
+        value = power * hyperu(a - whole + 1.0, 2.0 - whole, x)
+        if not isinf(value) and not isnan(value):
+            return value
+        # That U alone can pass the largest `f64`: (2 − b)ₙ M(−n, 2 − b, x) in halves (1.9.2106).
+        n = whole - a - 1.0
+        half = floor(0.5 * n) + 0.0
+        value = poch(2.0 - whole, half) * power * hyp1f1(-n, 2.0 - whole, x)
+        value *= poch(2.0 - whole + half, n - half)
+        return -value if is_odd(n) else value
     return nan
 
 

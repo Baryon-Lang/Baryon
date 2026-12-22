@@ -1,12 +1,14 @@
-"""Where the series of `special.hyp2f1` ends, the function at x = ±∞, and the ratio of two near
-gamma functions its series in 1 − x takes (roadmap 3.18.8).
+"""Where the series of `special.hyp2f1` ends, the function at x = ±∞, a power times a value, and
+the ratio of two near gamma functions its series in 1 − x takes (roadmap 3.18.8).
 
 The compiler reads this file for `<std>/special_hyp2f1.byn`; a program cannot import it.
 """
 
-from math import copysign, f64x2, fabs, floor, inf, isinf, log, log1p, nan
+from math import copysign, exp, f64x2, fabs, floor, inf, isinf, log, log1p, nan, pow
 from special_common import is_integer, is_odd
-from special_gamma import gammasgn, polygamma
+from special_gamma import gammaln, gammasgn, polygamma
+
+_LATE: Final = 10000  # the most terms `past_pole` takes
 
 
 def is_whole(value: f64) -> bool:
@@ -37,6 +39,50 @@ def infinite(a: f64, b: f64, c: f64, x: f64) -> f64:
     if is_odd(n) and x > 0.0:
         sign = -sign
     return copysign(inf, sign)
+
+
+def past_pole(a: f64, b: f64, c: f64, x: f64) -> tuple[f64, f64]:
+    """What Euler's series F(c − a, c − b; c; x), |x| < 1, leaves out where it stops at c − a,
+    for whole a and c with c ≤ a < 0, and the sum of its terms' sizes (roadmap 1.9.2103). As c
+    nears −N, the zero of (c − a)ₖ over that of (c)ₖ leaves a ratio, so that terms return from
+    k = N + 1 on: with p = a − c, (−1)ᵖ⁺ᴺ p! (k − p − 1)!/(N! (k − N − 1)!) (c − b)ₖ/k! xᵏ. NaN
+    where they have not ended after `_LATE` steps."""
+    n = -c
+    p = a - c
+    if b > 0.0:
+        rising = gammaln(b - c + 1.0) - gammaln(b)
+        sign = -1.0 if is_odd(n + 1.0) else 1.0
+    else:
+        rising = gammaln(1.0 - b) - gammaln(c - b)
+        sign = gammasgn(c - b)
+    if is_odd(p + n) != (x < 0.0 and is_odd(n + 1.0)):
+        sign = -sign
+    size = gammaln(p + 1.0) + gammaln(n - p + 1.0) - gammaln(n + 1.0) - gammaln(n + 2.0)
+    term = sign * exp(size + rising + (n + 1.0) * log(fabs(x)))
+    total = term
+    size = fabs(term)
+    for i in range(1, _LATE):
+        k = n + i
+        term *= (k - p) / i * (c - b + k) / (k + 1.0) * x
+        total += term
+        size += fabs(term)
+        if fabs(term) <= 1.0e-17 * size:
+            return total, size
+    return nan, inf
+
+
+def led(base: f64, power: f64, value: f64) -> f64:
+    """baseᵖᵒʷᵉʳ · value, in halves where the power alone is below every `f64` though the product
+    need not be: `hyp2f1(147.0, 9.5, 49.1, -164.4)`, 1e-26, came out as 0 (roadmap 1.9.2103).
+    An infinite value has lost its size, so beside such a power it gives NaN, for another form
+    to answer."""
+    lead = pow(base, power)
+    if lead >= 1.0e-290:
+        return lead * value
+    if isinf(value):
+        return nan
+    half = pow(base, 0.5 * power)
+    return half * value * half
 
 
 def gamma_ratio(p: f64x2, e: f64, top: f64x2) -> tuple[f64, f64, int, f64]:

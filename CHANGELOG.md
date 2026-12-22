@@ -809,10 +809,13 @@ Changes merged since 0.4.1. They become the notes of the next release.
   1.9.940, 1.9.1059, 1.9.1060, 1.9.937, 1.9.938).
 - Fixed: `special.hyp2f1` is the polynomial's value for a negative whole c below a whole a, where it
   could have the wrong size or sign, 0 where the function is 0, not NaN, and past x = 1 the value
-  where it is real, as `hyp2f1(1.0, -3.5, -3.5, 1.5)`, not NaN. `special.beta` is 0 or -0 when
+  where it is real, as `hyp2f1(1.0, -3.5, -3.5, 1.5)`, not NaN. For negative whole a, b and c it
+  keeps its digits just past 1, where it and SciPy could lose them all: 0.8% at
+  `hyp2f1(-18.0, -18.0, -26.0, 1.1532411012589847)`. `special.beta` is 0 or -0 when
   a + b is a whole number at most 0, not NaN, and `hyp1f1(-2.0, -2.0, 0.0)` is 1. A NaN in the
   imaginary part of `irfft`'s last entry for an even length is ignored, as in NumPy (issues #1877
-  to #1882, #1885 and #2079, roadmap 1.9.1320 to 1.9.1325, 1.9.2010 and 1.9.2087).
+  to #1882, #1885, #2079, #2091 and #2097, roadmap 1.9.1320 to 1.9.1325, 1.9.2010, 1.9.2087,
+  1.9.2098 and 1.9.2103).
 - Changed: `solve_ivp` with an infinite or NaN time, a plot whose data is wider than the largest
   `f64`, a spline of the largest degree and a derivative of the smallest or largest order
   panic with a message, where they hung, crashed or overflowed (roadmap 1.9.918, 1.9.913,

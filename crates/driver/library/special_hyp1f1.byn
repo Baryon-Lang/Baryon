@@ -478,7 +478,8 @@ def _kummer(a: f64, b: f64, x: f64) -> f64:
         below = times_power_of_two(below, below_power - common)
         step = (moved + _NUDGE) - (moved - _NUDGE)
         if step > 0.0:
-            value = times_power_of_two(value, power - common) + lost * ((above - below) / step)
+            share = lost / step  # the slope alone can overflow (roadmap 1.9.2104)
+            value = times_power_of_two(value, power - common) + share * (above - below)
             power = common
     if isinf(value) and b > 0.0 and -a * log1p((fabs(a) - x) / b) < 700.0:
         return nan

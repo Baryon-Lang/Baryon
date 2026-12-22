@@ -188,3 +188,143 @@ def main():
     ];
     matches("special-hyp2f1-tiny", program, &expected)
 }
+
+/// `hyp2f1` at large parameters and far below 0, where the power beside the series in 1/(1 − x)
+/// is below every `f64` and the value is not (roadmap 1.9.2103, issue #2097): each gave 0. The
+/// values are mpmath's.
+#[test]
+fn hyp2f1_beside_a_power_below_the_range() -> io::Result<()> {
+    let program = "\
+from special import hyp2f1
+
+
+def main():
+    print(hyp2f1(147.0, 9.5, 49.14211378454016, -164.44225617557015))
+    print(hyp2f1(87.0, 17.7, 45.1, -7725.0))
+    print(hyp2f1(145.0, 56.085253029103676, 2.061698773063661, -531.9523390349178))
+";
+    let expected = [
+        (1.249_538_564_976_873_8e-26, 1e-12),
+        (1.439_510_595_132_957_6e-75, 1e-12),
+        (-1.964_321_329_230_559_7e-199, 1e-12),
+    ];
+    matches("special-hyp2f1-power", program, &expected)
+}
+
+/// `hyp1f1` next to a negative whole b, where M(b − a, b, −x) is near the largest `f64` and its
+/// slope past it (roadmap 1.9.2104, issue #2098): both gave ∞. The values are mpmath's.
+#[test]
+fn hyp1f1_with_a_slope_past_the_range() -> io::Result<()> {
+    let program = "\
+from special import hyp1f1
+
+
+def main():
+    print(hyp1f1(225.0, -3.9998763710274283, -1241.8225229690404))
+    print(hyp1f1(175.0, -8.000026770303714, -1136.3378638337604))
+";
+    let expected = [
+        (-1.481_541_530_239_059_3e-232, 1e-9),
+        (-6.643_925_142_272_34e-189, 1e-9),
+    ];
+    matches("special-hyp1f1-slope", program, &expected)
+}
+
+/// `hyp2f1` with one parameter the same huge negative number as c, and with one so near 0 that
+/// products of it leave the range: NaN, 0 and a 1 with 6 digits (roadmap 1.9.2103). The last two
+/// lost digits as their terms canceled where b − a passes a pole of Γ. The values are mpmath's.
+#[test]
+fn hyp2f1_of_parameters_at_the_ends_of_the_range() -> io::Result<()> {
+    let program = "\
+from special import hyp2f1
+
+
+def main():
+    print(hyp2f1(24.0, -1.55547830651729e+42, -1.55547830651729e+42, -0.7177486632211945))
+    print(hyp2f1(1e-300, -0.9999997158045709, -4.000000850618212, 0.999999999596459))
+    print(hyp2f1(4.613056985865588e-258, -4.300576761673421e-09, -48.5, -319854.1994569688))
+    print(hyp2f1(1e-60, 21.0, 14.048547939015208, 0.9999999994917563))
+    print(hyp2f1(38.999999999999886, -30.00006033530679, -1.63e-180, 0.7951387326171249))
+    print(hyp2f1(61.0, 45.000000021968106, -29.999999998818996, -30.358051143118452))
+";
+    let expected = [
+        (2.295_985_485_599_269_3e-06, 1e-11),
+        (1.0, 1e-13),
+        (1.0, 1e-13),
+        (1.077_142_577_581_889_8, 1e-13),
+        (-3.552_476_266_097_956_7e183, 1e-11),
+        (6.897_580_961_011_429e-48, 1e-11),
+    ];
+    matches("special-hyp2f1-ends", program, &expected)
+}
+
+/// `hyperu` for a whole a from −171 down and b at or next to a whole number at most 0, where a
+/// factor of the value passes the largest `f64` and the value does not (roadmap 1.9.2106,
+/// issue #2100): each gave ∞. The values are mpmath's.
+#[test]
+fn hyperu_with_a_factor_past_the_range() -> io::Result<()> {
+    let program = "\
+from special import hyperu
+
+
+def main():
+    print(hyperu(-171.0, -1e-300, 0.0036749266521570643))
+    print(hyperu(-171.0, 0.0, 3.2467592417892974))
+    print(hyperu(-180.0, -9.0, 0.001))
+";
+    let expected = [
+        (3.276_148_503_737_181e306, 1e-12),
+        (7.332_082_676_489_979e307, 1e-12),
+        (5.451_198_025_198_119e292, 1e-12),
+    ];
+    matches("special-hyperu-factor", program, &expected)
+}
+
+/// `hyp2f1` with a and c negative whole numbers, below x = 1 (roadmap 1.9.2103, issue #2097).
+/// Euler's form has terms on both sides of c's pole there: 0.4.1 left the late ones out, which
+/// made the last two wrong, and dropping the form made the others wrong. The values are the sums
+/// in fractions.
+#[test]
+fn hyp2f1_of_a_polynomial_before_the_pole_of_c() -> io::Result<()> {
+    let program = "\
+from special import hyp2f1
+
+
+def main():
+    print(hyp2f1(-166.0, 43.0, -191.0, -0.6705439295292903))
+    print(hyp2f1(-54.0, 164.99999999918126, -82.0, -0.20801244882892264))
+    print(hyp2f1(47.0, -171.0, -178.0, -0.5058099365005817))
+    print(hyp2f1(-26.0, -103.0, -66.0, 0.47455502))
+    print(hyp2f1(-129.0, 176.0, -204.0, -0.74762974))
+";
+    let expected = [
+        (2.415_938_759_849_355_6e-09, 1e-12),
+        (2.003_210_181_456_842_6e-10, 1e-12),
+        (8.031_452_282_237_193e-09, 1e-12),
+        (2.275_355_352_066_374_7e-13, 1e-12),
+        (-0.592_421_637_764_996_6, 1e-11),
+    ];
+    matches("special-hyp2f1-before-pole", program, &expected)
+}
+
+/// `hyp2f1` just past x = 1 for negative whole a, b and c, where it is near a zero of high order
+/// and the sums in x and in 1 − x cancel to nothing (roadmap 1.9.2098, issue #2091): each was
+/// wrong in every digit or, at x = 1.153, by 0.8%. The values are the sums in fractions.
+#[test]
+fn hyp2f1_of_whole_parameters_just_past_one() -> io::Result<()> {
+    let program = "\
+from special import hyp2f1
+
+
+def main():
+    print(hyp2f1(-18.0, -18.0, -26.0, 1.1532411012589847))
+    print(hyp2f1(-20.0, -18.0, -22.0, 1.00001))
+    print(hyp2f1(-27.0, -27.0, -29.0, 1.0625))
+";
+    let expected = [
+        (7.010_712_262_683_997e-11, 1e-13),
+        (6.623_345_455_265_683e-81, 1e-13),
+        (-6.754_454_523_777_469e-31, 1e-13),
+    ];
+    matches("special-hyp2f1-past-one", program, &expected)
+}
