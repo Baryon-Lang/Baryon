@@ -59,7 +59,15 @@ def segments(image, case):
     flux = catalog.kron_flux
     x = catalog.x_centroid
     width = catalog.semimajor_axis.value
-    return time.perf_counter() - start, flux.sum() + x.sum() + width.sum()
+    total = flux.sum() + x.sum() + width.sum()
+    if case == "catalog_all":
+        for values in (
+            catalog.orientation.value, catalog.eccentricity, catalog.perimeter.value, catalog.gini,
+            catalog.min_value, catalog.max_value, catalog.segment_flux, catalog.x_centroid_quad,
+            catalog.x_centroid_win, catalog.flux_radius(0.5).value,
+        ):
+            total += np.asarray(values).sum()
+    return time.perf_counter() - start, total
 
 
 def apertures(image, count):

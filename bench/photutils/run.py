@@ -31,6 +31,7 @@ CASES = {
     "detect": 1e-9,
     "deblend": 1e-9,
     "catalog": 1e-9,
+    "catalog_all": 1e-9,
     "apertures": 1e-9,
     "psf_alone": 1e-9,
     "psf_groups": 1e-6,

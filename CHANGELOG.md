@@ -67,6 +67,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- Changed: `SourceCatalog` measures its sources on every core, with the same digits: 18,000 sources
+  take 0.34 s on 4 cores and 0.8 s on one, where they took 1.2 s (roadmap 4.7.21).
 - Changed: Photutils-Baryon's `SourceCatalog` and AstroBaryon's `aggregate_downsample` no longer
   read the whole input again for each source or each gap between bins: 1,600 sources on a
   2000 by 2000 image take 0.61 s instead of 5.4 s, and 500,000 rows into 9,600 bins 0.11 s

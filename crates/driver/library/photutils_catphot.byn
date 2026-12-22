@@ -15,6 +15,8 @@ from math import cos, isfinite, nan, sin, sqrt
 
 from photutils_apsegment import CORRECT, CORRECTED, EXCLUDED, SOURCE, UNCORRECTED, active
 from photutils_apsegment import classify, round_half_away
+from photutils_catmeasure import Inputs
+from photutils_catpass import error_at
 from photutils_photometry import CIRCLE, ELLIPSE, Shape, pixel_frac, source_grid
 
 
@@ -73,10 +75,8 @@ def _empty(count: int) -> Counts:
 
 
 def catalog_sums(
-    data: Array[f64, 2], error: Array[f64, 2] | None, plane: Array[int, 2],
-    segm: Array[int, 2], method: int, labels: Array[int, 1], positions: Array[f64, 2],
-    sizes: Array[f64, 2], circular: Array[bool, 1], local: Array[f64, 1], use_exact: bool,
-    subpixels: int,
+    inputs: Inputs, method: int, positions: Array[f64, 2], sizes: Array[f64, 2],
+    circular: Array[bool, 1], local: Array[f64, 1], use_exact: bool, subpixels: int,
 ) -> Counts:
     """The sums inside an aperture about `positions[k]` for each source `k`: a circle of
     radius `sizes[k, 0]` where `circular[k]`, else an ellipse of semiaxes `sizes[k, 0]` and
@@ -86,15 +86,14 @@ def catalog_sums(
     Cost: the box's pixels per source, and for a box the image's edge cuts its pixels off the
     image."""
     count = positions.shape[0]
-    rows = data.shape[0]
-    columns = data.shape[1]
+    rows = inputs.data.shape[0]
+    columns = inputs.data.shape[1]
     found = _empty(count)
-    masked_plane = plane != 0
-    for k in range(count):
+    for k in prange(count):
         shape = circle(sizes[k, 0])
         if not circular[k]:
             shape = ellipse(sizes[k, 0], sizes[k, 1], sizes[k, 2])
-        label = labels[k]
+        label = inputs.labels[k]
         segmenting = active(method, label)
         cx = 0
         cy = 0
@@ -117,7 +116,7 @@ def catalog_sums(
                 if frac <= 0.0:
                     continue
                 found.n_pixels[k] += 1
-                bits = plane[iy, ix]
+                bits = int(inputs.plane[iy, ix])
                 if bits != 0:
                     if bits & 1 != 0:
                         found.masked[k] += 1
@@ -125,7 +124,7 @@ def catalog_sums(
                         found.non_finite_data[k] += 1
                     if segmenting:
                         outcome, _, _ = classify(
-                            segm, masked_plane, method, label, ix, iy, bounds, cx, cy,
+                            inputs.segm, inputs.masked, method, label, ix, iy, bounds, cx, cy,
                         )
                         if outcome != SOURCE and outcome != EXCLUDED:
                             found.neighbours_masked[k] += 1
@@ -136,7 +135,7 @@ def catalog_sums(
                 sy = iy
                 if segmenting:
                     outcome, sx, sy = classify(
-                        segm, masked_plane, method, label, ix, iy, bounds, cx, cy,
+                        inputs.segm, inputs.masked, method, label, ix, iy, bounds, cx, cy,
                     )
                     if outcome == EXCLUDED:
                         continue
@@ -146,15 +145,15 @@ def catalog_sums(
                             found.uncorrected[k] += 1
                         if outcome != CORRECTED:
                             continue
-                value = data[sy, sx] - local[k]
+                value = inputs.data[sy, sx] - local[k]
                 found.valid[k] += 1
                 total += value * frac
-                if error is not None:
-                    e = error[sy, sx]
+                if inputs.error is not None:
+                    e = error_at(inputs.error, sy, sx)
                     variance += e * e * frac * frac
         if not isfinite(total):
             found.non_finite_data[k] += 1
-        if error is not None and not isfinite(variance):
+        if inputs.error is not None and not isfinite(variance):
             found.non_finite_error[k] = 1
         clipped = grid.ixmin < 0 or grid.ixmax > columns or grid.iymin < 0 or grid.iymax > rows
         found.clipped[k] = clipped
@@ -164,7 +163,7 @@ def catalog_sums(
                 positions[k, 1], rows, columns, use_exact, subpixels,
             )
         found.sums[k] = total
-        if error is not None:
+        if inputs.error is not None:
             found.variances[k] = variance
     return found
 

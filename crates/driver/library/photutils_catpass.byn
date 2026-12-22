@@ -30,26 +30,35 @@ class Segments(Struct):
     counts: Array[int, 1]  # how many unmasked pixels each source has, 0 when none
 
 
-def plane_of(data: Array[f64, 2], mask: Array[bool, 2] | None) -> Array[int, 2]:
+def plane_of(
+    data: Array[f64, 2], mask: Array[bool, 2] | None,
+) -> tuple[Array[u8, 2], Array[bool, 2]]:
     """The mask plane of `data`: `USER_MASKED` where `mask` is true, `NON_FINITE` where the
-    data is NaN or infinite."""
+    data is NaN or infinite; and where it has either."""
     rows = data.shape[0]
     columns = data.shape[1]
-    plane: Array[int, 2] = Array.zeros((rows, columns), int)
-    for iy in range(rows):
+    plane: Array[u8, 2] = Array.zeros((rows, columns), u8)
+    masked: Array[bool, 2] = Array.zeros((rows, columns), bool)
+    for iy in prange(rows):
         for ix in range(columns):
-            bits = 0
+            bits = 0 if isfinite(data[iy, ix]) else NON_FINITE
             if mask is not None:
                 if mask[iy, ix]:
-                    bits = USER_MASKED
-            if not isfinite(data[iy, ix]):
-                bits |= NON_FINITE
-            plane[iy, ix] = bits
-    return plane
+                    bits = bits | USER_MASKED
+            plane[iy, ix] = u8(bits)
+            masked[iy, ix] = bits != 0
+    return (plane, masked)
+
+
+def error_at(error: Array[f64, 2] | None, iy: int, ix: int) -> f64:
+    """The 1-sigma error of pixel (`ix`, `iy`), 0 without an error image."""
+    if error is None:
+        return 0.0
+    return error[iy, ix]
 
 
 def gather(
-    values: Array[f64, 2], plane: Array[int, 2], segm: Array[int, 2], labels: Array[int, 1],
+    values: Array[f64, 2], plane: Array[u8, 2], segm: Array[int, 2], labels: Array[int, 1],
     boxes: Array[int, 2],
 ) -> Segments:
     """The values of each source's unmasked pixels, as Photutils' `batch_segment_gather`."""
@@ -94,7 +103,7 @@ def segment_sums(segments: Segments, square: bool) -> Array[f64, 1]:
     if square:
         for k in range(values.shape[0]):
             values[k] = values[k] * values[k]
-    for i in range(count):
+    for i in prange(count):
         sums[i] = run_sum(values, segments.offsets[i], segments.offsets[i + 1])
     return sums
 
@@ -104,7 +113,7 @@ def segment_extremes(segments: Segments, largest: bool) -> Array[f64, 1]:
     unmasked pixel."""
     count = segments.counts.shape[0]
     out: Array[f64, 1] = Array.zeros(count)
-    for i in range(count):
+    for i in prange(count):
         start = segments.offsets[i]
         best = segments.packed[start]
         for k in range(start + 1, segments.offsets[i + 1]):
@@ -124,7 +133,7 @@ def segment_gini(segments: Segments) -> Array[f64, 1]:
     none."""
     count = segments.counts.shape[0]
     out: Array[f64, 1] = Array.zeros(count)
-    for i in range(count):
+    for i in prange(count):
         start = segments.offsets[i]
         stop = segments.offsets[i + 1]
         n = segments.counts[i]
@@ -151,7 +160,7 @@ def segment_gini(segments: Segments) -> Array[f64, 1]:
 
 
 def extreme_indices(
-    values: Array[f64, 2], plane: Array[int, 2], segm: Array[int, 2], labels: Array[int, 1],
+    values: Array[f64, 2], plane: Array[u8, 2], segm: Array[int, 2], labels: Array[int, 1],
     boxes: Array[int, 2],
 ) -> Array[int, 2]:
     """Each source's `(ymin, xmin, ymax, xmax)` pixel of its smallest and largest unmasked
@@ -159,7 +168,7 @@ def extreme_indices(
     `batch_minmax_index`."""
     count = labels.shape[0]
     index: Array[int, 2] = Array.zeros((count, 4), int) - 1
-    for i in range(count):
+    for i in prange(count):
         found = False
         low = 0.0
         high = 0.0
@@ -181,7 +190,7 @@ def extreme_indices(
 
 
 def moments(
-    convolved: Array[f64, 2], plane: Array[int, 2], segm: Array[int, 2], labels: Array[int, 1],
+    convolved: Array[f64, 2], plane: Array[u8, 2], segm: Array[int, 2], labels: Array[int, 1],
     boxes: Array[int, 2], xcen: Array[f64, 1] | None, ycen: Array[f64, 1] | None,
 ) -> Array[f64, 3]:
     """Each source's image moments to third order, `m[p, q] = sum(v * y**p * x**q)` with `x`
@@ -191,7 +200,7 @@ def moments(
     finite are NaN but for `m[0, 0]`."""
     count = labels.shape[0]
     found: Array[f64, 3] = Array.zeros((count, 4, 4))
-    for i in range(count):
+    for i in prange(count):
         x_shift = 0.0
         y_shift = 0.0
         if xcen is not None and ycen is not None:
@@ -199,18 +208,25 @@ def moments(
             y_shift = ycen[i]
         for iy in range(boxes[i, 0], boxes[i, 1]):
             cy = float(iy - boxes[i, 0]) - y_shift
-            ypow = [1.0, cy, cy * cy, cy * cy * cy]
             for ix in range(boxes[i, 2], boxes[i, 3]):
-                if segm[iy, ix] != labels[i] or plane[iy, ix] & USER_MASKED != 0:
+                if segm[iy, ix] != labels[i] or int(plane[iy, ix]) & USER_MASKED != 0:
                     continue
                 v = convolved[iy, ix]
                 if not isfinite(v) or v < 0.0:
                     continue
                 cx = float(ix - boxes[i, 2]) - x_shift
-                xpow = [1.0, cx, cx * cx, cx * cx * cx]
+                weighted = v
                 for p in range(4):
-                    for q in range(4):
-                        found[i, p, q] += v * ypow[p] * xpow[q]
+                    if p == 1:
+                        weighted = v * cy
+                    elif p == 2:
+                        weighted = v * (cy * cy)
+                    elif p == 3:
+                        weighted = v * (cy * cy * cy)
+                    found[i, p, 0] += weighted
+                    found[i, p, 1] += weighted * cx
+                    found[i, p, 2] += weighted * (cx * cx)
+                    found[i, p, 3] += weighted * (cx * cx * cx)
         if not (isfinite(x_shift) and isfinite(y_shift)):
             for p in range(4):
                 for q in range(4):
@@ -220,7 +236,7 @@ def moments(
 
 
 def moment_errors(
-    error: Array[f64, 2], convolved: Array[f64, 2], plane: Array[int, 2], segm: Array[int, 2],
+    error: Array[f64, 2], convolved: Array[f64, 2], plane: Array[u8, 2], segm: Array[int, 2],
     labels: Array[int, 1], boxes: Array[int, 2], xcen: Array[f64, 1], ycen: Array[f64, 1],
 ) -> Array[f64, 2]:
     """Each source's error sums for its centroid's covariance, as Photutils'
@@ -229,7 +245,7 @@ def moment_errors(
     finite value."""
     count = labels.shape[0]
     found: Array[f64, 2] = Array.zeros((count, 4))
-    for i in range(count):
+    for i in prange(count):
         for iy in range(boxes[i, 0], boxes[i, 1]):
             dy = float(iy - boxes[i, 0]) - ycen[i]
             for ix in range(boxes[i, 2], boxes[i, 3]):
@@ -248,7 +264,7 @@ def moment_errors(
 
 
 def perimeters(
-    plane: Array[int, 2], segm: Array[int, 2], labels: Array[int, 1], boxes: Array[int, 2],
+    plane: Array[u8, 2], segm: Array[int, 2], labels: Array[int, 1], boxes: Array[int, 2],
 ) -> Array[f64, 1]:
     """Each source's perimeter in pixels, as Photutils': its border pixels (source pixels with
     a 4-neighbour outside the source or the box) classed by their 3 by 3 neighbourhood as
@@ -262,49 +278,44 @@ def perimeters(
     weights[13] = CORNER_WEIGHT
     weights[23] = CORNER_WEIGHT
     out: Array[f64, 1] = Array.zeros(count)
-    for i in range(count):
-        histogram: Array[f64, 1] = Array.zeros(34)
-        for iy in range(boxes[i, 0], boxes[i, 1]):
-            for ix in range(boxes[i, 2], boxes[i, 3]):
-                value = 0
-                for dy in range(-1, 2):
-                    for dx in range(-1, 2):
-                        weight = 10
-                        if dx == 0 and dy == 0:
-                            weight = 1
-                        elif dx == 0 or dy == 0:
-                            weight = 2
-                        if _border(plane, segm, labels[i], boxes, i, ix + dx, iy + dy):
-                            value += weight
-                if value < 34:
-                    histogram[value] += 1.0
-        out[i] = dot_pairs(histogram, weights)
+    for i in prange(count):
+        out[i] = dot_pairs(_neighbourhoods(plane, segm, labels[i], boxes, i), weights)
     return out
 
 
-def _source(
-    plane: Array[int, 2], segm: Array[int, 2], label: int, boxes: Array[int, 2], i: int,
-    ix: int, iy: int,
-) -> bool:
-    """Whether (`ix`, `iy`) lies in box `i` and is an unmasked pixel of `label`."""
-    if ix < boxes[i, 2] or ix >= boxes[i, 3] or iy < boxes[i, 0] or iy >= boxes[i, 1]:
-        return False
-    return segm[iy, ix] == label and plane[iy, ix] == 0
-
-
-def _border(
-    plane: Array[int, 2], segm: Array[int, 2], label: int, boxes: Array[int, 2], i: int,
-    ix: int, iy: int,
-) -> bool:
-    """Whether (`ix`, `iy`) is a source pixel with a 4-neighbour that is not."""
-    if not _source(plane, segm, label, boxes, i, ix, iy):
-        return False
-    return not (
-        _source(plane, segm, label, boxes, i, ix - 1, iy)
-        and _source(plane, segm, label, boxes, i, ix + 1, iy)
-        and _source(plane, segm, label, boxes, i, ix, iy - 1)
-        and _source(plane, segm, label, boxes, i, ix, iy + 1)
-    )
+def _neighbourhoods(
+    plane: Array[u8, 2], segm: Array[int, 2], label: int, boxes: Array[int, 2], i: int,
+) -> Array[f64, 1]:
+    """How many pixels of box `i` have each sum, below 34, of 1 for being a border pixel of
+    the source, 2 for each border pixel beside them and 10 for each at a corner. Every border
+    pixel adds its share to the nine sums it is in, so the cost is one pass over the box and
+    nine steps for a border pixel."""
+    rows = boxes[i, 1] - boxes[i, 0]
+    columns = boxes[i, 3] - boxes[i, 2]
+    # A rim of one pixel stands for the pixels outside the box: never of the source.
+    inside: Array[bool, 2] = Array.zeros((rows + 2, columns + 2), bool)
+    for y in range(rows):
+        for x in range(columns):
+            iy = boxes[i, 0] + y
+            ix = boxes[i, 2] + x
+            inside[y + 1, x + 1] = segm[iy, ix] == label and plane[iy, ix] == 0
+    sums: Array[int, 2] = Array.zeros((rows + 2, columns + 2), int)
+    for y in range(1, rows + 1):
+        for x in range(1, columns + 1):
+            if not inside[y, x]:
+                continue
+            if inside[y, x - 1] and inside[y, x + 1] and inside[y - 1, x] and inside[y + 1, x]:
+                continue
+            for dy in range(-1, 2):
+                sums[y + dy, x - 1] += 2 if dy == 0 else 10
+                sums[y + dy, x] += 1 if dy == 0 else 2
+                sums[y + dy, x + 1] += 2 if dy == 0 else 10
+    histogram: Array[f64, 1] = Array.zeros(34)
+    for y in range(1, rows + 1):
+        for x in range(1, columns + 1):
+            if sums[y, x] < 34:
+                histogram[sums[y, x]] += 1.0
+    return histogram
 
 
 def dot_pairs(a: Array[f64, 1], b: Array[f64, 1]) -> f64:

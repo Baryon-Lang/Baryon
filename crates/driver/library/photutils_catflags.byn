@@ -26,6 +26,7 @@ from math import isfinite
 from photutils_catkron import Kron
 from photutils_catlocal import LOCAL_BKG_MIN_PIXELS
 from photutils_catmeasure import Inputs, Measured
+from photutils_catpass import error_at
 
 MASKED_PIXELS: Final = 1  # flag: masked pixels in the source
 NON_FINITE_DATA: Final = 2  # flag: NaN or infinite data in the source
@@ -43,48 +44,40 @@ def catalog_flags(
     """Each source's flag bits, as Photutils' `SourceCatalog.flags`: `deblending` holds each
     source's bits from the segmentation image's deblending record."""
     count = inputs.labels.shape[0]
-    rows = inputs.data.shape[0]
-    columns = inputs.data.shape[1]
     flags: Array[int, 1] = Array.zeros(count, int)
-    bad_error = _non_finite(inputs.error, rows, columns)
-    for k in range(count):
-        bits = deblending[k]
-        box = (inputs.boxes[k, 0], inputs.boxes[k, 1], inputs.boxes[k, 2], inputs.boxes[k, 3])
-        if box[0] == 0 or box[2] == 0 or box[1] == rows or box[3] == columns:
-            bits |= EDGE_TOUCH
-        bits |= _pixel_bits(inputs, bad_error, k)
-        if measured.counts[k] == 0:
-            bits |= ALL_MASKED
-        if width > 0 and measured.local.pixels[k] < LOCAL_BKG_MIN_PIXELS:
-            bits |= LOCAL_BKG_TOO_FEW_PIXELS
-        if not (measured.moments[k, 0, 0] > 0.0) or measured.shapes.undefined[k]:
-            bits |= UNDEFINED_SHAPE
-        if measured.shapes.singular[k]:
-            bits |= SINGULAR_COVARIANCE
-        flags[k] = bits | kron.flags[k]
+    for k in prange(count):
+        flags[k] = deblending[k] | kron.flags[k] | _source_bits(inputs, measured, width, k)
     return flags
 
 
-def _non_finite(error: Array[f64, 2] | None, rows: int, columns: int) -> Array[bool, 2]:
-    """Where `error` is NaN or infinite; nowhere without one."""
-    found: Array[bool, 2] = Array.zeros((rows, columns), bool)
-    if error is None:
-        return found
-    for iy in range(rows):
-        for ix in range(columns):
-            found[iy, ix] = not isfinite(error[iy, ix])
-    return found
+def _source_bits(inputs: Inputs, measured: Measured, width: int, k: int) -> int:
+    """The bits of source `k` that its pixels, its place and its shape set."""
+    rows = inputs.data.shape[0]
+    columns = inputs.data.shape[1]
+    bits = _pixel_bits(inputs, k)
+    box = (inputs.boxes[k, 0], inputs.boxes[k, 1], inputs.boxes[k, 2], inputs.boxes[k, 3])
+    if box[0] == 0 or box[2] == 0 or box[1] == rows or box[3] == columns:
+        bits |= EDGE_TOUCH
+    if measured.counts[k] == 0:
+        bits |= ALL_MASKED
+    if width > 0 and measured.local.pixels[k] < LOCAL_BKG_MIN_PIXELS:
+        bits |= LOCAL_BKG_TOO_FEW_PIXELS
+    if not (measured.moments[k, 0, 0] > 0.0) or measured.shapes.undefined[k]:
+        bits |= UNDEFINED_SHAPE
+    if measured.shapes.singular[k]:
+        bits |= SINGULAR_COVARIANCE
+    return bits
 
 
-def _pixel_bits(inputs: Inputs, bad_error: Array[bool, 2], k: int) -> int:
+def _pixel_bits(inputs: Inputs, k: int) -> int:
     """The masked, NaN data and NaN error bits of source `k`'s pixels, masked ones included."""
     bits = 0
     for iy in range(inputs.boxes[k, 0], inputs.boxes[k, 1]):
         for ix in range(inputs.boxes[k, 2], inputs.boxes[k, 3]):
             if inputs.segm[iy, ix] != inputs.labels[k]:
                 continue
-            bits |= inputs.plane[iy, ix]
-            if bad_error[iy, ix]:
+            bits |= int(inputs.plane[iy, ix])
+            if not isfinite(error_at(inputs.error, iy, ix)):
                 bits |= NON_FINITE_ERROR
     return bits
 

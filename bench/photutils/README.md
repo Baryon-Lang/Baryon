@@ -45,6 +45,7 @@ The run takes about two minutes. It writes a 130 MB image in a temporary directo
 | `detect` | `detect_sources`, 5 times the noise, at least 10 pixels |
 | `deblend` | `deblend_sources` of what `detect` found |
 | `catalog` | `SourceCatalog` of the deblended sources: Kron fluxes, centroids and widths |
+| `catalog_all` | The same with thirteen measurements read: those three, orientations, eccentricities, perimeters, Gini coefficients, extremes, sums, half-light radii, and quadratic and windowed centroids |
 | `apertures` | 100,000 circles of 4 pixels, exact overlap |
 | `psf_alone` | `PSFPhotometry` of 1,000 stars, each fitted by itself |
 | `psf_groups` | The same, with stars within 10 pixels of each other fitted together |
@@ -61,15 +62,17 @@ background        2.163     0.909     1.798      2.4  agree
 star_finder       2.328     0.627     1.101      3.7  agree
 detect            0.199     0.174     0.197      1.1  agree
 deblend           0.158     0.118     0.228      1.3  agree
-catalog           0.425     1.157     1.168      0.4  agree
+catalog           0.429     0.339     0.780      1.3  agree
+catalog_all       0.839     0.395     1.013      2.1  agree
 apertures         0.317     0.325     0.321      1.0  agree
 psf_alone         1.963     0.149     0.185     13.1  agree
 psf_groups        1.954     0.160     0.188     12.2  agree
 ```
 
 The machine is shared, so a case can move by 20% from run to run, and Photutils' fits by half.
-`catalog` was timed with the faster `SourceCatalog` of roadmap 4.2.15.3, without which it takes
-minutes.
+`catalog` and `catalog_all` were timed with the faster `SourceCatalog` of roadmap 4.7.21. On 2 and
+3 cores Baryon takes 0.523 and 0.356 s for `catalog`, 0.564 and 0.454 s for `catalog_all`;
+Photutils runs on one core.
 
 What they say:
 
@@ -79,7 +82,10 @@ What they say:
   one core too.
 - **Detecting, deblending and apertures are level.** Photutils does these in
   compiled code too. On one core `deblend` is 1.4 times slower.
-- **`catalog` is 2.7 times slower**, for about 18,000 sources. It runs on one core.
+- **`catalog` is slower on one core and faster on four**, for about 18,000 sources. Photutils
+  measures a source's property when it is first read; Baryon measures them all when the catalog is
+  made, on every core. So on one core Baryon takes 1.8 times as long for three properties and 1.2
+  times for thirteen, and on four cores it is 1.3 and 2.1 times faster.
 
 A new case is a function in `main.byn`, its twin in `photutils_cases.py`, and a line in `run.py`'s
 `CASES`, with its checksum printed the same way on both sides.

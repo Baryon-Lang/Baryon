@@ -51,7 +51,8 @@ def star_finder(image: Array[f64, 2]) -> Raises[Result, RuntimeError | ValueErro
 
 def segments(image: Array[f64, 2], case: str) -> Raises[Result, RuntimeError | ValueError]:
     """The three steps of a segmentation, `detect`, `deblend` and `catalog`: the time of the one
-    `case` names, with those before it done first."""
+    `case` names, with those before it done first. `catalog` reads three measurements,
+    `catalog_all` thirteen."""
     start = time.perf_counter()
     found = detect_sources(image, THRESHOLD, 10)
     seconds = time.perf_counter() - start
@@ -69,8 +70,15 @@ def segments(image: Array[f64, 2], case: str) -> Raises[Result, RuntimeError | V
     flux = catalog.kron_flux
     x = catalog.x_centroid
     width = catalog.semimajor_axis
-    seconds = time.perf_counter() - start
-    return Result(seconds, flux.sum() + x.sum() + width.sum())
+    total = flux.sum() + x.sum() + width.sum()
+    if case == "catalog_all":
+        for values in [
+            catalog.orientation, catalog.eccentricity, catalog.perimeter, catalog.gini,
+            catalog.min_value, catalog.max_value, catalog.segment_flux, catalog.x_centroid_quad,
+            catalog.x_centroid_win, catalog.flux_radius(0.5),
+        ]:
+            total += values.sum()
+    return Result(time.perf_counter() - start, total)
 
 
 def apertures(image: Array[f64, 2], count: int) -> Raises[Result, ValueError]:

@@ -302,10 +302,15 @@ along `x`, which is east.
 
 ### Cost
 
-Making a catalog passes over each source's bounding box about ten times; the Kron sums and the
-local background cover boxes a few times larger. The windowed centroid needs each half-light
-radius first, so a catalog also runs `flux_radius(0.5)`, about ten partial circle sums per
-source, and up to 16 passes over a Gaussian window per source.
+Making a catalog measures everything at once, the sources shared between the cores; reading a
+property afterwards costs a copy of it. Photutils measures a property when it is first read, so a
+program that reads one or two on one core can be faster there
+([benchmark](../../bench/photutils/README.md)).
+
+A catalog passes over each source's bounding box about ten times; the Kron sums and the local
+background cover boxes a few times larger. The windowed centroid needs each half-light radius
+first, so a catalog also runs `flux_radius(0.5)`, about ten partial circle sums per source, and
+up to 16 passes over a Gaussian window per source.
 
 ## For Photutils users
 
