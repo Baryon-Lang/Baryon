@@ -86,7 +86,7 @@ class GaussianPSF(Struct, PSFModel):
     def bounding_box(self) -> BoundingRectangle:
         """The rectangle outside which the model is taken as 0, `((y_low, y_high), (x_low,
         x_high))`: the smallest around the ellipse of `bbox_factor` standard deviations."""
-        return self.fit_bounding_box()
+        return self.fit_bounding_box(self.parameters)
 
     def __call__(self, x: f64, y: f64) -> f64:
         """The model at `(x, y)`."""
@@ -151,11 +151,12 @@ class GaussianPSF(Struct, PSFModel):
             x, y, values[0], values[1], values[2], values[3], values[4], values[5],
         )
 
-    def fit_bounding_box(self) -> BoundingRectangle:
-        """`bounding_box`, for a function that draws any `PSFModel`."""
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
         return turned_rectangle(
-            self.x_0.value, self.y_0.value, self.bbox_factor * self.x_sigma,
-            self.bbox_factor * self.y_sigma, self.theta.value * DEGREE,
+            values[1], values[2], self.bbox_factor * (values[3] * GAUSSIAN_FWHM_TO_SIGMA),
+            self.bbox_factor * (values[4] * GAUSSIAN_FWHM_TO_SIGMA), values[5] * DEGREE,
         )
 
 
@@ -213,7 +214,7 @@ class CircularGaussianPSF(Struct, PSFModel):
     def bounding_box(self) -> BoundingRectangle:
         """The rectangle outside which the model is taken as 0, `((y_low, y_high), (x_low,
         x_high))`: `bbox_factor` standard deviations to each side."""
-        return self.fit_bounding_box()
+        return self.fit_bounding_box(self.parameters)
 
     def __call__(self, x: f64, y: f64) -> f64:
         """The model at `(x, y)`."""
@@ -269,6 +270,8 @@ class CircularGaussianPSF(Struct, PSFModel):
         """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
         return self.fit_deriv(x, y, values[0], values[1], values[2], values[3])
 
-    def fit_bounding_box(self) -> BoundingRectangle:
-        """`bounding_box`, for a function that draws any `PSFModel`."""
-        return square(self.x_0.value, self.y_0.value, self.bbox_factor * self.sigma)
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        sigma = values[3] * GAUSSIAN_FWHM_TO_SIGMA
+        return square(values[1], values[2], self.bbox_factor * sigma)

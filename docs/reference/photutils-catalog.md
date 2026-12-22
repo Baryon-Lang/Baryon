@@ -369,5 +369,4 @@ Row 4.7.20 of the [roadmap](../../ROADMAP.md) adds these:
 - `to_table(columns=...)` and extra properties, which need a table whose columns are named when
   the program runs ([idea I.89](../../ROADMAP.md#ideas)).
 
-The fitted-PSF properties come with row 4.7.11.
 Photutils 3.1.1's catalog has no Petrosian radius, so neither does Baryon's.

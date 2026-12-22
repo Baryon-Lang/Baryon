@@ -1,6 +1,6 @@
-//! Photutils-Baryon's models of a star's image, `photutils.psf` (roadmap 4.7.11), against the
-//! results Photutils 3.1.1 recorded in `tests/fixtures/psf_models/` and
-//! `tests/fixtures/psf_images/`, and their errors.
+//! Photutils-Baryon's models of a star's image and PSF photometry, `photutils.psf` (roadmap
+//! 4.7.11), against the results Photutils 3.1.1 recorded in `tests/fixtures/psf_models/`,
+//! `tests/fixtures/psf_images/` and `tests/fixtures/psf_photometry/`, and their errors.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -89,13 +89,47 @@ fn bad_psf_images_raise_their_errors() -> io::Result<()> {
     )
 }
 
-/// The reference page's example runs and prints the output the page shows.
+/// `PSFPhotometry`, `IterativePSFPhotometry`, `fit_2dgaussian` and `fit_fwhm` give every column of
+/// Photutils' tables, its flags, and its model and residual images in 33 recorded cases, to 1e-9:
+/// stars alone and in groups, with masks, errors, bounds, a sky and a free width, off the edge and
+/// from a finder.
 #[test]
-fn the_reference_s_psf_example_runs() -> io::Result<()> {
-    let page = include_str!("../../../../docs/reference/photutils-psf.md");
-    let block = page.split("```python\n").nth(1).unwrap_or_default();
-    let program = &block[..block.find("```").unwrap_or_default()];
-    let shown = page.split("```text\n").nth(1).unwrap_or_default();
-    let shown = &shown[..shown.find("```").unwrap_or_default()];
-    prints("photutils-psf-page", program, shown)
+fn psf_photometry_matches_photutils() -> io::Result<()> {
+    prints_beside(
+        "photutils-psf-photometry",
+        include_str!("../fixtures/psf_photometry/photometry.byn"),
+        "psf_photometry",
+        "33 of 33\n",
+    )
+}
+
+/// Arguments PSF photometry cannot use raise Photutils' messages, and `SourceGroups` and
+/// `decode_psf_flags` give Photutils' groups and names.
+#[test]
+fn bad_psf_photometry_raises_its_errors() -> io::Result<()> {
+    prints(
+        "photutils-psf-photometry-errors",
+        include_str!("../fixtures/psf_photometry/errors.byn"),
+        include_str!("../fixtures/psf_photometry/errors.txt"),
+    )
+}
+
+/// The first Baryon program of `page` and the output it shows.
+fn example_of(page: &str) -> (&str, &str) {
+    let block = |fence: &str| {
+        let text = page.split(fence).nth(1).unwrap_or_default();
+        &text[..text.find("```").unwrap_or_default()]
+    };
+    (block("```python\n"), block("```text\n"))
+}
+
+/// The reference pages' examples run and print the output the pages show.
+#[test]
+fn the_reference_s_psf_examples_run() -> io::Result<()> {
+    let (program, shown) = example_of(include_str!("../../../../docs/reference/photutils-psf.md"));
+    prints("photutils-psf-page", program, shown)?;
+    let (program, shown) = example_of(include_str!(
+        "../../../../docs/reference/photutils-psf-photometry.md"
+    ));
+    prints("photutils-psf-photometry-page", program, shown)
 }

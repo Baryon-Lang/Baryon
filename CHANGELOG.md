@@ -12,6 +12,13 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- PSF photometry in `photutils.psf`: `PSFPhotometry` fits a model to every star of an image, from
+  given places or a finder, with groups of overlapping stars fitted together; it takes masks,
+  errors, bounds and a local background, and draws model and residual images.
+  `IterativePSFPhotometry` subtracts the stars and looks for those they hid, and `fit_2dgaussian`
+  and `fit_fwhm` measure one star. Results match Photutils 3.1.1 to 1e-9 given exact slopes for
+  its groups ([Photutils' PSF photometry](docs/reference/photutils-psf-photometry.md), roadmap
+  4.7.11).
 - `photutils.psf`: Photutils' models of a star's image. `GaussianPSF`, `CircularGaussianPSF`,
   `MoffatPSF` and `AiryDiskPSF` give the light at a point, their `...PRF` forms the light in a
   whole pixel, `ImagePSF` takes its shape from an image and `GriddedPSFModel` from a grid of

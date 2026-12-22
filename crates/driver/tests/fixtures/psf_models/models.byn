@@ -32,7 +32,7 @@ def agrees[M: PSFModel](star: M, case: list[str]) -> Raises[bool, ValueError]:
     """Whether `star`, holding the recorded parameters, gives the recorded box and rows."""
     values = floats(case[1])
     model = star.with_parameters(values)
-    y_limits, x_limits = model.fit_bounding_box()
+    y_limits, x_limits = model.fit_bounding_box(values)
     box = Array([y_limits[0], y_limits[1], x_limits[0], x_limits[1]])
     agree = near(box, Array([float(word) for word in case[0].split()[1:]]))
     x = floats(case[2])

@@ -14,14 +14,23 @@ lists every public name of Photutils and what Baryon has for it. Photutils is co
 """
 
 from photutils_psf_airy import AiryDiskPRF as AiryDiskPRF, AiryDiskPSF as AiryDiskPSF
+from photutils_psf_engine import PSFFitInfo as PSFFitInfo
 from photutils_psf_files import stdpsf_reader as stdpsf_reader
 from photutils_psf_files import webbpsf_reader as webbpsf_reader
+from photutils_psf_flags import decode_psf_flags as decode_psf_flags
 from photutils_psf_gaussian import CircularGaussianPSF as CircularGaussianPSF
 from photutils_psf_gaussian import GaussianPSF as GaussianPSF
 from photutils_psf_gaussian_prf import CircularGaussianPRF as CircularGaussianPRF
 from photutils_psf_gaussian_prf import CircularGaussianSigmaPRF as CircularGaussianSigmaPRF
 from photutils_psf_gaussian_prf import GaussianPRF as GaussianPRF
 from photutils_psf_gridded import GriddedPSFModel as GriddedPSFModel
+from photutils_psf_groupers import SourceGrouper as SourceGrouper, SourceGroups as SourceGroups
 from photutils_psf_image import ImagePSF as ImagePSF
+from photutils_psf_iterative import IterativePSFPhotometry as IterativePSFPhotometry
+from photutils_psf_iterative import IterativePSFSource as IterativePSFSource
 from photutils_psf_moffat import MoffatPRF as MoffatPRF, MoffatPSF as MoffatPSF
+from photutils_psf_photometry import PSFPhotometry as PSFPhotometry
 from photutils_psf_profile import PSFModel as PSFModel
+from photutils_psf_start import PSFInitParams as PSFInitParams
+from photutils_psf_table import PSFSource as PSFSource
+from photutils_psf_utils import fit_2dgaussian as fit_2dgaussian, fit_fwhm as fit_fwhm

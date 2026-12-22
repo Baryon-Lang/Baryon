@@ -213,31 +213,31 @@ Baryon and in what order the rows are built.
 | `GaussianPRF` | Mapped | [`GaussianPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `GaussianPSF` | Mapped | [`GaussianPSF`](photutils-psf.md#the-functional-models); numbers without units |
 | `GriddedPSFModel` | Mapped | [`GriddedPSFModel`](photutils-psf.md#models-from-images); images and places as arguments, not an `NDData`; no `plot_grid` or `read` |
-| `GriddedPSFModelRead` | Not yet built | 4.7.11 |
+| `GriddedPSFModelRead` | Not provided | The class behind `GriddedPSFModel.read`; call `stdpsf_reader` or `webbpsf_reader` |
 | `ImagePSF` | Mapped | [`ImagePSF`](photutils-psf.md#models-from-images); no `interpolator` |
-| `IterativePSFPhotometry` | Not yet built | 4.7.11 |
+| `IterativePSFPhotometry` | Mapped | [`IterativePSFPhotometry`](photutils-psf-photometry.md#stars-that-overlap); no `fit_results`, units or `fitter` |
 | `LinkedEPSFStar` | Not yet built | 4.7.12 |
 | `MoffatPRF` | Mapped | [`MoffatPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `MoffatPSF` | Mapped | [`MoffatPSF`](photutils-psf.md#the-functional-models); numbers without units |
-| `ONE_PLANE` | Not yet built | 4.7.11 |
-| `PSFDataProcessor` | Not yet built | 4.7.11 |
-| `PSFFitter` | Not yet built | 4.7.11 |
-| `PSFPhotometry` | Not yet built | 4.7.11 |
-| `PSFResultsAssembler` | Not yet built | 4.7.11 |
-| `PSF_FLAGS` | Not yet built | 4.7.11 |
-| `STDPSFGrid` | Not yet built | 4.7.11 |
-| `SourceGrouper` | Not yet built | 4.7.11 |
-| `SourceGroups` | Not yet built | 4.7.11 |
-| `UNIT_WEIGHT` | Not yet built | 4.7.11 |
-| `ZERO_WEIGHT` | Not yet built | 4.7.11 |
-| `decode_psf_flags` | Not yet built | 4.7.11 |
+| `ONE_PLANE` | Not provided | A constant inside `GriddedPSFModel` |
+| `PSFDataProcessor` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
+| `PSFFitter` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
+| `PSFPhotometry` | Mapped | [`PSFPhotometry`](photutils-psf-photometry.md#fitting-the-stars-of-an-image); starts from a `PSFInitParams`, no `fitter`, units or `NDData` |
+| `PSFResultsAssembler` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
+| `PSF_FLAGS` | Mapped | [The bits](photutils-psf-photometry.md#the-table) and `decode_psf_flags`; no object of constants |
+| `STDPSFGrid` | Not yet built | 4.7.15 |
+| `SourceGrouper` | Mapped | [`SourceGrouper`](photutils-psf-photometry.md#stars-that-overlap) |
+| `SourceGroups` | Mapped | [`SourceGroups`](photutils-psf-photometry.md#stars-that-overlap); no `plot` |
+| `UNIT_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
+| `ZERO_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
+| `decode_psf_flags` | Mapped | [`decode_psf_flags`](photutils-psf-photometry.md#the-table); no `return_bit_values` |
 | `extract_stars` | Not yet built | 4.7.12 |
-| `fit_2dgaussian` | Not yet built | 4.7.11 |
-| `fit_fwhm` | Not yet built | 4.7.11 |
+| `fit_2dgaussian` | Mapped | [`fit_2dgaussian`](photutils-psf-photometry.md#one-star-or-its-width) |
+| `fit_fwhm` | Mapped | [`fit_fwhm`](photutils-psf-photometry.md#one-star-or-its-width) |
 | `grid_from_epsfs` | Not yet built | 4.7.12 |
 | `make_epsf_from_psf` | Not yet built | 4.7.12 |
-| `make_psf_model` | Not yet built | 4.7.11 |
-| `make_psf_model_image` | Not yet built | 4.7.11 |
+| `make_psf_model` | Not provided | Deprecated in Photutils 3.1 and removed in 4.0 |
+| `make_psf_model_image` | Not yet built | 4.7.15 |
 | `stdpsf_reader` | Mapped | [`stdpsf_reader`](photutils-psf.md#reading-hubble-and-webb-models) |
 | `webbpsf_reader` | Mapped | [`webbpsf_reader`](photutils-psf.md#reading-hubble-and-webb-models); `meta` holds three cards |
 

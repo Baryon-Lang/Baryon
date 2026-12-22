@@ -26,8 +26,9 @@ class PSFModel(Fittable2DModel, Protocol):
     has this trait, and a program's own model that has it can be fitted and drawn as they are.
     It is Baryon's own: Photutils checks a model's parameters as the program runs."""
 
-    def fit_bounding_box(self) -> BoundingRectangle:
-        """The rectangle to draw the model in, `((y_low, y_high), (x_low, x_high))`."""
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """The rectangle to draw the model of the parameter `values` in, `((y_low, y_high),
+        (x_low, x_high))`."""
         ...
 
 

@@ -138,7 +138,7 @@ class GriddedPSFModel(Struct, PSFModel):
     @property
     def bounding_box(self) -> BoundingRectangle:
         """The rectangle the images cover, `((y_low, y_high), (x_low, x_high))`."""
-        return self.fit_bounding_box()
+        return self.fit_bounding_box(self.parameters)
 
     def __call__(self, x: f64, y: f64) -> f64:
         """The model at `(x, y)`."""
@@ -224,12 +224,13 @@ class GriddedPSFModel(Struct, PSFModel):
         """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
         return self.fit_deriv(x, y, values[0], values[1], values[2])
 
-    def fit_bounding_box(self) -> BoundingRectangle:
-        """`bounding_box`, for a function that draws any `PSFModel`."""
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
         half_x = f64(self._splines.columns) / 2.0 / f64(self._factors[1])
         half_y = f64(self._splines.rows) / 2.0 / f64(self._factors[0])
-        x = self.x_0.value
-        y = self.y_0.value
+        x = values[1]
+        y = values[2]
         return ((y - half_y, y + half_y), (x - half_x, x + half_x))
 
     def _near(self, x: f64, y: f64) -> list[_Corner]:

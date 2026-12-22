@@ -1,0 +1,139 @@
+"""The table of Photutils-Baryon's `PSFPhotometry` (roadmap 4.7.11) and its quality flags, as
+Photutils' `PSFResultsAssembler` makes them.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, nan
+
+from photutils_psf_engine import StarFit, ceil_of
+from photutils_psf_flags import (
+    NO_CONVERGENCE, NO_COVARIANCE, NON_FINITE_FLUX, NON_FINITE_LOCAL_BKG, NON_FINITE_POSITION,
+    NON_POSITIVE_FLUX, N_PIXELS_FIT_PARTIAL, PARAMETER_NEAR_BOUND, POSITION_OUTSIDE_FIT_REGION,
+    POSITION_OUTSIDE_IMAGE,
+)
+from photutils_psf_start import Starts
+
+
+class PSFSource(Struct):
+    """One row of `PSFPhotometry`'s table, in Photutils' columns. The other free parameters of a
+    model are read with `PSFPhotometry.param_fit` and its like."""
+
+    id: int  # the star's number
+    group_id: int  # the group it was fitted in
+    group_size: int  # the stars of that group
+    local_bkg: f64  # the sky subtracted from its pixels
+    x_init: f64  # where the fit started, pixels
+    y_init: f64
+    flux_init: f64
+    x_fit: f64  # where it ended; NaN for a star that was not fitted
+    y_fit: f64
+    flux_fit: f64
+    x_err: f64  # the 1-sigma errors, NaN for a fixed parameter
+    y_err: f64
+    flux_err: f64
+    n_pixels_fit: int  # the pixels fitted
+    qfit: f64  # the sum of the residuals' sizes over the flux: 0 for a perfect fit
+    cfit: f64  # the central pixel's residual over the flux: large for a star too sharp
+    reduced_chi2: f64  # the reduced chi-squared, NaN without errors
+    flags: int  # the quality flags; `decode_psf_flags` names them
+
+
+def table_of(
+    starts: Starts, fits: list[StarFit], free: list[int], places: tuple[int, int, int],
+    fit_shape: tuple[int, int], shape: tuple[int, int],
+) -> list[PSFSource]:
+    """The rows of the table, in the order of the stars."""
+    sizes: dict[int, int] = {}
+    for group in starts.group_id:
+        sizes[group] = sizes.get(group, 0) + 1
+    rows: list[PSFSource] = []
+    for k in range(len(fits)):
+        size = sizes.get(starts.group_id[k], 0)
+        flags = _flags(starts, k, fits[k], places, fit_shape, shape)
+        rows.append(_row(starts, k, fits[k], (size, flags), free, places))
+    return rows
+
+
+def _row(
+    starts: Starts, k: int, fit: StarFit, counted: tuple[int, int], free: list[int],
+    places: tuple[int, int, int],
+) -> PSFSource:
+    """The row of star `k`; `counted` is the size of its group and its flags."""
+    flux = fit.values[places[2]]
+    return PSFSource(
+        id=starts.id[k], group_id=starts.group_id[k], group_size=counted[0],
+        local_bkg=starts.local_bkg[k], x_init=starts.values[k, places[0]],
+        y_init=starts.values[k, places[1]], flux_init=starts.values[k, places[2]],
+        x_fit=fit.values[places[0]], y_fit=fit.values[places[1]], flux_fit=flux,
+        x_err=error_of(fit, free, places[0]), y_err=error_of(fit, free, places[1]),
+        flux_err=error_of(fit, free, places[2]), n_pixels_fit=fit.n_pixels,
+        qfit=_over(fit.absolute_residuals, flux), cfit=_over(fit.central_residual, flux),
+        reduced_chi2=fit.reduced_chi2, flags=counted[1],
+    )
+
+
+def copied_row(row: PSFSource) -> PSFSource:
+    """A copy of a row."""
+    return PSFSource(
+        row.id, row.group_id, row.group_size, row.local_bkg, row.x_init, row.y_init,
+        row.flux_init, row.x_fit, row.y_fit, row.flux_fit, row.x_err, row.y_err, row.flux_err,
+        row.n_pixels_fit, row.qfit, row.cfit, row.reduced_chi2, row.flags,
+    )
+
+
+def error_of(fit: StarFit, free: list[int], parameter: int) -> f64:
+    """The error of one parameter, NaN for a fixed one."""
+    for k in range(len(free)):
+        if free[k] == parameter:
+            return fit.errors[k]
+    return nan
+
+
+def _over(residual: f64, flux: f64) -> f64:
+    """A residual over the flux, NaN for no residual or no flux, and never a negative 0."""
+    if not isfinite(residual) or flux == 0.0:
+        return nan
+    return residual / flux + 0.0
+
+
+def _flags(
+    starts: Starts, k: int, fit: StarFit, places: tuple[int, int, int],
+    fit_shape: tuple[int, int], shape: tuple[int, int],
+) -> int:
+    """The quality flags of star `k`."""
+    x = fit.values[places[0]]
+    y = fit.values[places[1]]
+    flux = fit.values[places[2]]
+    rows = f64(shape[0])
+    columns = f64(shape[1])
+    flags = fit.reason
+    if fit.n_pixels < fit_shape[0] * fit_shape[1]:
+        flags |= N_PIXELS_FIT_PARTIAL
+    if x < -0.5 or y < -0.5 or x > columns - 0.5 or y > rows - 0.5:
+        flags |= POSITION_OUTSIDE_IMAGE
+    if flux <= 0.0:
+        flags |= NON_POSITIVE_FLUX
+    if fit.fitted and (fit.info.status < 1 or fit.info.status > 4):
+        flags |= NO_CONVERGENCE
+    if fit.info.param_cov is None:
+        flags |= NO_COVARIANCE
+    if fit.near_bound:
+        flags |= PARAMETER_NEAR_BOUND
+    if not (isfinite(x) and isfinite(y)):
+        flags |= NON_FINITE_POSITION
+    if not isfinite(flux):
+        flags |= NON_FINITE_FLUX
+    if not isfinite(starts.local_bkg[k]):
+        flags |= NON_FINITE_LOCAL_BKG
+    # The box fitted, trimmed to the image, from the outer edges of its pixels.
+    x_start = ceil_of(starts.values[k, places[0]] - f64(fit_shape[1]) / 2.0)
+    y_start = ceil_of(starts.values[k, places[1]] - f64(fit_shape[0]) / 2.0)
+    outside = x < max(x_start, 0.0) - 0.5 or y < max(y_start, 0.0) - 0.5
+    outside = outside or x > min(x_start + f64(fit_shape[1]), columns) - 0.5
+    outside = outside or y > min(y_start + f64(fit_shape[0]), rows) - 0.5
+    if outside:
+        flags |= POSITION_OUTSIDE_FIT_REGION
+    return flags

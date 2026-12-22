@@ -6,7 +6,8 @@ function (PSF), the point blurred by the optics and the air. Fitting a model of 
 gives the star's place and brightness, in crowded fields too, where an aperture would take in
 the neighbours. This page describes the models, how a pixel's value differs from a point's, the
 readers for Hubble and Webb models, what everything costs, and what differs from Photutils. The
-photometry that fits whole images of stars is not built yet.
+photometry that fits whole images of stars is on
+[its own page](photutils-psf-photometry.md).
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and what
 Baryon has for it.
 
@@ -139,8 +140,8 @@ the start and end of each fit.
 | `image.origin = (3, 4)` | `ImagePSF(data, origin=(3.0, 4.0))` | `origin` and `oversampling` are fixed at construction |
 | `interpolator=` of `ImagePSF` | The bicubic spline | A custom interpolator is not built |
 | `webbpsf_reader(...).meta` with every header card | `instrume`, `detector` and `filter` | `fits.getheader` has the others |
-| `STDPSFGrid`, `GriddedPSFModel.read`, `plot_grid` | Not built | Call `stdpsf_reader` or `webbpsf_reader` |
-| `PSFPhotometry` and what goes with it | Not built | Roadmap 4.7.11 |
+| `STDPSFGrid`, `GriddedPSFModel.read`, `plot_grid` | Not built (roadmap 4.7.15) | Call `stdpsf_reader` or `webbpsf_reader` |
+| `PSFPhotometry` and what goes with it | [Photutils' PSF photometry](photutils-psf-photometry.md) | Described there |
 
 ## Validation
 

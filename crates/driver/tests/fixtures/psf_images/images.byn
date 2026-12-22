@@ -39,7 +39,7 @@ def agrees[M: PSFModel](start: M, case: list[str]) -> Raises[bool, ValueError]:
     count = len(points) // 2
     x = points[:count].copy()
     y = points[count:].copy()
-    y_limits, x_limits = model.fit_bounding_box()
+    y_limits, x_limits = model.fit_bounding_box(values)
     box = Array([y_limits[0], y_limits[1], x_limits[0], x_limits[1]])
     agree = near(box, floats(case[5]))
     recorded = floats(case[6])

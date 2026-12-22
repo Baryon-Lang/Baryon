@@ -66,13 +66,13 @@ class AiryDiskPSF(Struct, PSFModel):
     @property
     def fwhm(self) -> f64:
         """The full width at half maximum."""
-        return 2.0 * AIRY_HALF_WIDTH * self.radius.value / AIRY_ZERO_OVER_PI / pi
+        return _fwhm(self.radius.value)
 
     @property
     def bounding_box(self) -> BoundingRectangle:
         """The rectangle outside which the model is taken as 0, `((y_low, y_high), (x_low,
         x_high))`: `bbox_factor` full widths at half maximum to each side."""
-        return self.fit_bounding_box()
+        return self.fit_bounding_box(self.parameters)
 
     def __call__(self, x: f64, y: f64) -> f64:
         """The model at `(x, y)`."""
@@ -128,9 +128,10 @@ class AiryDiskPSF(Struct, PSFModel):
         """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
         return self.fit_deriv(x, y, values[0], values[1], values[2], values[3])
 
-    def fit_bounding_box(self) -> BoundingRectangle:
-        """`bounding_box`, for a function that draws any `PSFModel`."""
-        return square(self.x_0.value, self.y_0.value, self.bbox_factor * self.fwhm)
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        return square(values[1], values[2], self.bbox_factor * _fwhm(values[3]))
 
 
 class AiryDiskPRF(Struct, PSFModel):
@@ -180,7 +181,7 @@ class AiryDiskPRF(Struct, PSFModel):
     @property
     def fwhm(self) -> f64:
         """The full width at half maximum."""
-        return 2.0 * AIRY_HALF_WIDTH * self.radius.value / AIRY_ZERO_OVER_PI / pi
+        return _fwhm(self.radius.value)
 
     @property
     def n_nodes(self) -> int:
@@ -191,7 +192,7 @@ class AiryDiskPRF(Struct, PSFModel):
     def bounding_box(self) -> BoundingRectangle:
         """The rectangle outside which the model is taken as 0, `((y_low, y_high), (x_low,
         x_high))`: `bbox_factor` full widths at half maximum to each side."""
-        return self.fit_bounding_box()
+        return self.fit_bounding_box(self.parameters)
 
     def __call__(self, x: f64, y: f64) -> f64:
         """The model at `(x, y)`."""
@@ -247,6 +248,12 @@ class AiryDiskPRF(Struct, PSFModel):
         """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
         return self.fit_deriv(x, y, values[0], values[1], values[2], values[3])
 
-    def fit_bounding_box(self) -> BoundingRectangle:
-        """`bounding_box`, for a function that draws any `PSFModel`."""
-        return square(self.x_0.value, self.y_0.value, self.bbox_factor * self.fwhm)
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        return square(values[1], values[2], self.bbox_factor * _fwhm(values[3]))
+
+
+def _fwhm(radius: f64) -> f64:
+    """The full width at half maximum of an Airy disk whose first dark ring is at `radius`."""
+    return 2.0 * AIRY_HALF_WIDTH * radius / AIRY_ZERO_OVER_PI / pi

@@ -1,0 +1,261 @@
+"""Photutils-Baryon's `PSFPhotometry` (roadmap 4.7.11): the places and fluxes of the stars of an
+image, from a fit of a model of a star to the pixels around each.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite
+
+from astrobaryon_fitting import NonFiniteValueError
+from photutils_local import LocalBackground
+from photutils_psf_engine import FitImage, FitPlan, PSFFitInfo, StarFit, fit_stars
+from photutils_psf_groupers import SourceGrouper
+from photutils_psf_profile import PSFModel
+from photutils_psf_results import FitRecord, chosen, free_places, init_from, place_of
+from photutils_psf_start import (
+    Finder, Measures, PSFInitParams, found_by, parameter_places, start_of,
+)
+from photutils_psf_table import PSFSource, copied_row, table_of
+
+
+class PSFPhotometry[M: PSFModel](Struct):
+    """Photometry by fitting a model of a star, as Photutils' `PSFPhotometry`. Make one from the
+    model and the shape of the box to fit around each star, then call it on an image: with
+    `init_params`, the stars' first places, or with a `finder` that finds them. It returns a
+    table, one row per star, and keeps it in `results`.
+
+    ```
+    from astrobaryon.modeling.fitting import NonFiniteValueError
+    from photutils.psf import CircularGaussianPRF, PSFInitParams, PSFPhotometry
+
+
+    def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+        star = CircularGaussianPRF(flux=500.0, x_0=10.3, y_0=8.8, fwhm=2.7)
+        image: Array[f64, 2] = Array.zeros((21, 21))
+        for i in range(21):
+            for j in range(21):
+                image[i, j] = star(f64(j), f64(i))
+        photometry = PSFPhotometry(CircularGaussianPRF(fwhm=2.7), (5, 5), aperture_radius=4.0)
+        table = photometry(image, init_params=PSFInitParams(Array([10.0]), Array([9.0])))
+        if table is not None:
+            print(table.x_fit[0], table.y_fit[0], table.flux_fit[0])
+    ```
+    """
+
+    psf_model: M  # the model of a star; its free parameters are fitted
+    fit_shape: tuple[int, int]  # the rows and columns of the box fitted, odd
+    finder: Finder | None  # what finds the stars when they are not given
+    grouper: SourceGrouper | None  # what groups the stars that are fitted together
+    fitter_maxiters: int  # the evaluations a fit may make
+    xy_bounds: tuple[f64 | None, f64 | None]  # how far a star may move along `x` and `y`
+    aperture_radius: f64 | None  # the circle first fluxes are measured in
+    local_bkg_estimator: LocalBackground | None  # what measures the sky around each star
+    init_params: PSFInitParams | None  # what the last fits started from
+    fit_info: list[PSFFitInfo]  # how each star's fit ended, in the table's order
+    fit_record: FitRecord  # what the last call found, which the methods below read
+
+    def __init__(
+        self, psf_model: M, fit_shape: tuple[int, int], *, finder: Owned[Finder | None] = None,
+        grouper: SourceGrouper | None = None, fitter_maxiters: int = 100,
+        xy_bounds: tuple[f64 | None, f64 | None] = (None, None),
+        aperture_radius: f64 | None = None,
+        local_bkg_estimator: Owned[LocalBackground | None] = None,
+    ) -> Raises[None, ValueError]:
+        """The photometry of `psf_model` over boxes of `fit_shape`, `(rows, columns)`. Raises
+        `ValueError` with Photutils' messages for a shape that is not odd and above 0, a bound
+        or radius that is not above 0 and finite, or `fitter_maxiters` below 1. The finder and the
+        background estimator move into the photometry."""
+        if fit_shape[0] % 2 == 0 or fit_shape[1] % 2 == 0:
+            raise ValueError("fit_shape must have an odd value for both axes")
+        if fit_shape[0] < 1 or fit_shape[1] < 1:
+            raise ValueError("fit_shape must be >= 1")
+        for reach in (xy_bounds[0], xy_bounds[1]):
+            if reach is None:
+                continue
+            if reach <= 0.0:
+                raise ValueError("xy_bounds must be strictly positive")
+            if not isfinite(reach):
+                raise ValueError("xy_bounds must be finite")
+        if aperture_radius is not None:
+            if not (aperture_radius > 0.0 and isfinite(aperture_radius)):
+                raise ValueError("aperture_radius must be a strictly-positive scalar")
+        if fitter_maxiters < 1:
+            raise ValueError("fitter_maxiters must be a strictly-positive integer")
+        self.psf_model = psf_model.with_parameters(_values_of(psf_model))
+        self.fit_shape = fit_shape
+        self.finder = finder
+        self.grouper = grouper
+        self.fitter_maxiters = fitter_maxiters
+        self.xy_bounds = xy_bounds
+        self.aperture_radius = aperture_radius
+        self.local_bkg_estimator = local_bkg_estimator
+        self.init_params = None
+        self.fit_info = []
+        self.fit_record = _empty_record(psf_model)
+
+    def __call__(
+        self: InOut[Self], data: Array[f64, 2], *, mask: Array[bool, 2] | None = None,
+        error: Array[f64, 2] | None = None, init_params: PSFInitParams | None = None,
+    ) -> Raises[DataFrame[PSFSource] | None, RuntimeError | ValueError | NonFiniteValueError]:
+        """The table of the stars of `data`, or `None` when the finder finds none. `mask` is True
+        where a pixel is left out, as every pixel that is not finite is, and `error` holds the
+        pixels' 1-sigma errors, which weight the fit. A row's flux starts at the one in
+        `init_params`, or at the sum in a circle of `aperture_radius`, less the local
+        background. Raises `ValueError` with Photutils' messages for arrays of another shape, no
+        stars and no finder, no fluxes and no radius, a model with nothing to fit, or errors that
+        are not above 0 where a star is fitted.
+
+        Costs, for each group of `n` stars, some ten evaluations of `n` models over the pixels of
+        `n` boxes, so a large group is slow. Groups are fitted on every core."""
+        places = parameter_places(self.psf_model)
+        _check_shapes(data, mask, error)
+        masked = _masked(data, mask)
+        self.fit_record = _empty_record(self.psf_model)
+        self.init_params = None
+        self.fit_info = []
+        given: PSFInitParams | None = None
+        if init_params is not None:
+            given = init_params.copied()
+        else:
+            given = found_by(self.finder, data, masked)
+        if given is None:
+            return None
+        starts = start_of(
+            self.psf_model, given, data, masked, Measures(self.aperture_radius, places),
+            self.local_bkg_estimator, self.grouper,
+        )
+        plan = FitPlan(self.fit_shape, self.xy_bounds, self.fitter_maxiters, places)
+        image = FitImage(data.copy(), _copied(error), masked)
+        fits = fit_stars(
+            self.psf_model, image, starts.values, starts.local_bkg, starts.group_id, plan
+        )
+        rows = table_of(
+            starts, fits, free_places(self.psf_model), places, self.fit_shape, data.shape
+        )
+        order = starts.id.argsort()
+        self.fit_record.store(rows, starts, fits, order)
+        for k in order:
+            self.fit_info.append(fits[k].info.copied())
+        self.init_params = given
+        return self.results
+
+    @property
+    def results(self) -> DataFrame[PSFSource] | None:
+        """The last call's table, or `None` when it found no star or nothing has been fitted. Each
+        read makes the table anew."""
+        if len(self.fit_record.rows) == 0:
+            return None
+        return DataFrame([copied_row(row) for row in self.fit_record.rows])
+
+    def param_init(self, name: str) -> Raises[Array[f64, 1], ValueError]:
+        """The first value of the model's parameter `name` for each star of `results`, the
+        column `<name>_init` of Photutils' table."""
+        self.fit_record.check("PSFPhotometry")
+        return self.fit_record.starts[:, place_of(self.psf_model, name)].copy()
+
+    def param_fit(self, name: str) -> Raises[Array[f64, 1], ValueError]:
+        """The fitted value of the model's parameter `name` for each star of `results`, the
+        column `<name>_fit` of Photutils' table. Raises `ValueError` for a name the model does
+        not have, or before the first call.
+
+        ```
+        from photutils.psf import CircularGaussianPRF, PSFPhotometry
+
+
+        def main() -> Raises[None, ValueError]:
+            model = CircularGaussianPRF(fwhm=3.0)
+            model.fwhm.fixed = False
+            photometry = PSFPhotometry(model, (7, 7))
+            try:
+                print(photometry.param_fit("fwhm"))
+            except ValueError as error:
+                print(error.message)  # nothing has been fitted yet
+        ```
+        """
+        self.fit_record.check("PSFPhotometry")
+        return self.fit_record.values[:, place_of(self.psf_model, name)].copy()
+
+    def param_err(self, name: str) -> Raises[Array[f64, 1], ValueError]:
+        """The error of the model's parameter `name` for each star of `results`, the column
+        `<name>_err` of Photutils' table, NaN for a fixed parameter."""
+        self.fit_record.check("PSFPhotometry")
+        return self.fit_record.errors_of(self.psf_model, name)
+
+    def results_to_init_params(self) -> Raises[PSFInitParams | None, ValueError]:
+        """The fitted places, fluxes and other free parameters as the start of another run, the
+        stars without a finite fit left out and the rest numbered from 1, or `None` when none is
+        left."""
+        kept = self.fit_record.finite()
+        if len(kept) == 0:
+            return None
+        return init_from(self.psf_model, chosen(self.fit_record.values, kept))
+
+    def decode_flags(self) -> Raises[dict[int, list[str]], ValueError]:
+        """The names of each star's quality flags, by its `id`."""
+        self.fit_record.check("PSFPhotometry")
+        return self.fit_record.flags()
+
+    def make_model_image(
+        self, shape: tuple[int, int], *, psf_shape: tuple[int, int] | None = None,
+        include_local_bkg: bool = False,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """An image of the fitted stars, each drawn over a box of `psf_shape`, or over its model's
+        bounding box. With `include_local_bkg` the sky measured around each star is added over
+        its box, more than once where boxes overlap. Stars without a finite fit are left out.
+        Raises `ValueError` before the first call. Costs one evaluation of the model for each
+        pixel of each box, on every core."""
+        self.fit_record.check("PSFPhotometry")
+        return self.fit_record.image(self.psf_model, shape, psf_shape, include_local_bkg)
+
+    def make_residual_image(
+        self, data: Array[f64, 2], *, psf_shape: tuple[int, int] | None = None,
+        include_local_bkg: bool = False,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """`data` less the fitted stars, as `make_model_image` draws them."""
+        model = self.make_model_image(
+            data.shape, psf_shape=psf_shape, include_local_bkg=include_local_bkg
+        )
+        return data - model
+
+
+def _empty_record[M: PSFModel](model: M) -> FitRecord:
+    """The record of no stars of `model`."""
+    return FitRecord(len(model.fit_parameters()), len(free_places(model)))
+
+
+def _check_shapes(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, error: Array[f64, 2] | None
+) -> Raises[None, ValueError]:
+    """Photutils' errors for a mask or error image of another shape."""
+    rows, columns = data.shape
+    if error is not None and (error.shape[0] != rows or error.shape[1] != columns):
+        raise ValueError("data and error must have the same shape")
+    if mask is not None and (mask.shape[0] != rows or mask.shape[1] != columns):
+        raise ValueError("data and mask must have the same shape")
+
+
+def _masked(data: Array[f64, 2], mask: Array[bool, 2] | None) -> Array[bool, 2] | None:
+    """`mask` with every pixel that is not finite added, or None when no pixel is masked."""
+    rows, columns = data.shape
+    out: Array[bool, 2] = Array.zeros((rows, columns), dtype=bool)
+    found = mask is not None
+    for i in range(rows):
+        for j in range(columns):
+            bad = not isfinite(data[i, j])
+            found = found or bad
+            out[i, j] = bad or (mask is not None and mask[i, j])
+    return out if found else None
+
+
+def _copied(values: Array[f64, 2] | None) -> Array[f64, 2] | None:
+    """A copy of `values`, or None."""
+    if values is None:
+        return None
+    return values.copy()
+
+
+def _values_of[M: PSFModel](model: M) -> Array[f64, 1]:
+    """The values of the model's parameters."""
+    return Array([parameter.value for parameter in model.fit_parameters()])

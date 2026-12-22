@@ -1,0 +1,157 @@
+"""What Photutils-Baryon's `PSFPhotometry` and `IterativePSFPhotometry` keep of a run (roadmap
+4.7.11): the rows of the table and the values of every parameter, from which both read columns,
+name flags, start another run and draw the stars.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, nan
+
+from photutils_psf_engine import StarFit
+from photutils_psf_flags import decode_psf_flags
+from photutils_psf_profile import PSFModel
+from photutils_psf_render import drawn
+from photutils_psf_start import PSFInitParams, Starts, parameter_places
+from photutils_psf_table import PSFSource, copied_row
+
+
+class FitRecord(Struct):
+    """The stars of a run, in the order of its table. Every array has a row per star; its
+    columns are the model's parameters, but for `errors`, which has the free ones alone."""
+
+    rows: list[PSFSource]  # the table's rows, empty before a run
+    starts: Array[f64, 2]  # each parameter's first value
+    values: Array[f64, 2]  # its fitted value
+    errors: Array[f64, 2]  # its error
+
+    def __init__(self, parameters: int, free: int):
+        """A record of no stars, for a model of `parameters` parameters, `free` of them free."""
+        self.rows = []
+        self.starts = Array.zeros((0, parameters))
+        self.values = Array.zeros((0, parameters))
+        self.errors = Array.zeros((0, free))
+
+    def emptied(self) -> FitRecord:
+        """A record of no stars, for the same model."""
+        return FitRecord(self.values.shape[1], self.errors.shape[1])
+
+    def store(
+        self: InOut[Self], rows: list[PSFSource], starts: Starts, fits: list[StarFit],
+        order: Array[int, 1],
+    ):
+        """Keeps a run's stars, star `order[0]` first."""
+        n = len(fits)
+        self.starts = Array.zeros((n, starts.values.shape[1]))
+        self.values = Array.zeros((n, starts.values.shape[1]))
+        self.errors = Array.zeros((n, self.errors.shape[1]))
+        for k in range(n):
+            self.rows.append(copied_row(rows[order[k]]))
+            self.starts[k, :] = starts.values[order[k], :]
+            self.values[k, :] = fits[order[k]].values
+            self.errors[k, :] = fits[order[k]].errors
+
+    def extend(self: InOut[Self], other: FitRecord):
+        """Adds the stars of `other` after these."""
+        for row in other.rows:
+            self.rows.append(copied_row(row))
+        self.starts = stacked(self.starts, other.starts)
+        self.values = stacked(self.values, other.values)
+        self.errors = stacked(self.errors, other.errors)
+
+    def check(self, owner: str) -> Raises[None, ValueError]:
+        """Photutils' error when there are no results, for the class `owner`."""
+        if len(self.rows) == 0:
+            raise ValueError(
+                f"No results available. Please run the {owner} instance first."
+            )
+
+    def errors_of[M: PSFModel](self, model: M, name: str) -> Raises[Array[f64, 1], ValueError]:
+        """The errors of the parameter `name`, NaN when it is fixed."""
+        place = place_of(model, name)
+        free = free_places(model)
+        for k in range(len(free)):
+            if free[k] == place:
+                return self.errors[:, k].copy()
+        return Array.zeros(self.values.shape[0]) + nan
+
+    def finite(self) -> list[int]:
+        """The stars whose fitted values are all finite."""
+        kept: list[int] = []
+        for k in range(self.values.shape[0]):
+            finite = True
+            for p in range(self.values.shape[1]):
+                finite = finite and isfinite(self.values[k, p])
+            if finite:
+                kept.append(k)
+        return kept
+
+    def flags(self) -> Raises[dict[int, list[str]], ValueError]:
+        """The names of each star's quality flags, by its `id`."""
+        named: dict[int, list[str]] = {}
+        for row in self.rows:
+            named[row.id] = decode_psf_flags(row.flags)
+        return named
+
+    def image[M: PSFModel](
+        self, model: M, shape: tuple[int, int], psf_shape: tuple[int, int] | None, sky: bool
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """An image of the stars, `drawn`, with the local background of each when `sky`."""
+        levels: Array[f64, 1] = Array.zeros(len(self.rows))
+        if sky:
+            for k in range(len(self.rows)):
+                if isfinite(self.rows[k].local_bkg):
+                    levels[k] = self.rows[k].local_bkg
+        return drawn(model, shape, self.values, levels, psf_shape, parameter_places(model))
+
+
+def free_places[M: PSFModel](model: M) -> list[int]:
+    """Where the free parameters of `model` are."""
+    parameters = model.fit_parameters()
+    return [p for p in range(len(parameters)) if not parameters[p].fixed]
+
+
+def place_of[M: PSFModel](model: M, name: str) -> Raises[int, ValueError]:
+    """Where the parameter `name` of `model` is; `ValueError` when it has none."""
+    parameters = model.fit_parameters()
+    for p in range(len(parameters)):
+        if parameters[p].name == name:
+            return p
+    raise ValueError(f"the psf_model has no parameter {name}")
+
+
+def init_from[M: PSFModel](
+    model: M, values: Array[f64, 2]
+) -> Raises[PSFInitParams, ValueError]:
+    """The start of a run from every parameter's value, a row per star."""
+    places = parameter_places(model)
+    start = PSFInitParams(
+        values[:, places[0]].copy(), values[:, places[1]].copy(), flux=values[:, places[2]].copy()
+    )
+    others = [
+        p for p in free_places(model) if p != places[0] and p != places[1] and p != places[2]
+    ]
+    parameters = model.fit_parameters()
+    start.extra_values = Array.zeros((values.shape[0], len(others)))
+    for c in range(len(others)):
+        start.extra_names.append(parameters[others[c]].name.copy())
+        start.extra_values[:, c] = values[:, others[c]]
+    return start
+
+
+def chosen(values: Array[f64, 2], rows: list[int]) -> Array[f64, 2]:
+    """The given rows of `values`."""
+    out: Array[f64, 2] = Array.zeros((len(rows), values.shape[1]))
+    for k in range(len(rows)):
+        out[k, :] = values[rows[k], :]
+    return out
+
+
+def stacked(first: Array[f64, 2], second: Array[f64, 2]) -> Array[f64, 2]:
+    """The rows of `first`, then those of `second`."""
+    n = first.shape[0]
+    out: Array[f64, 2] = Array.zeros((n + second.shape[0], first.shape[1]))
+    out[:n, :] = first
+    out[n:, :] = second
+    return out

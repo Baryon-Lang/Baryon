@@ -1,0 +1,56 @@
+"""Photutils-Baryon's quality flags of PSF photometry (roadmap 4.7.11) and
+`decode_psf_flags`, which names them.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+N_PIXELS_FIT_PARTIAL: Final = 1  # fewer pixels were fitted than `fit_shape` holds
+POSITION_OUTSIDE_IMAGE: Final = 2  # the fitted place is off the image
+NON_POSITIVE_FLUX: Final = 4  # the fitted flux is 0 or below
+NO_CONVERGENCE: Final = 8  # the fit may not have converged
+NO_COVARIANCE: Final = 16  # there is no covariance, so no errors
+PARAMETER_NEAR_BOUND: Final = 32  # a fitted parameter is within 0.01 of a bound
+NO_OVERLAP: Final = 64  # the star's box is off the image
+FULLY_MASKED: Final = 128  # every pixel of the box is masked
+TOO_FEW_PIXELS: Final = 256  # fewer pixels are left than parameters to fit
+NON_FINITE_POSITION: Final = 512  # the fitted place is NaN or infinite
+NON_FINITE_FLUX: Final = 1024  # the fitted flux is NaN or infinite
+NON_FINITE_LOCAL_BKG: Final = 2048  # the local background is, so none was subtracted
+POSITION_OUTSIDE_FIT_REGION: Final = 4096  # the fitted place is off the pixels fitted
+
+
+def decode_psf_flags(flags: int) -> Raises[list[str], ValueError]:
+    """The names of the flag bits set in `flags`, lowest bit first, as Photutils'
+    `decode_psf_flags`; `ValueError` for a negative value.
+
+    ```
+    from photutils.psf import decode_psf_flags
+
+
+    def main() -> Raises[None, ValueError]:
+        print(decode_psf_flags(5))  # ['n_pixels_fit_partial', 'non_positive_flux']
+    ```
+    """
+    if flags < 0:
+        raise ValueError("Flag value must be a nonnegative integer")
+    every = [
+        "n_pixels_fit_partial", "position_outside_image", "non_positive_flux", "no_convergence",
+        "no_covariance", "parameter_near_bound", "no_overlap", "fully_masked", "too_few_pixels",
+        "non_finite_position", "non_finite_flux", "non_finite_local_bkg",
+        "position_outside_fit_region",
+    ]
+    names: list[str] = []
+    for k in range(len(every)):
+        if (flags >> k) & 1 != 0:
+            names.append(every[k].copy())
+    return names
+
+
+def decode_psf_flags(flags: Array[int, 1]) -> Raises[list[list[str]], ValueError]:
+    """The names of the flag bits set in each of `flags`."""
+    decoded: list[list[str]] = []
+    for k in range(flags.shape[0]):
+        decoded.append(decode_psf_flags(flags[k]))
+    return decoded

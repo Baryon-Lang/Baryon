@@ -166,7 +166,7 @@ def _maxfev(maxiter: int, n: int, deriving: bool) -> int:
     return (100 if deriving else 200) * (n + 1)
 
 
-def _trf_checked(limits: Limits, points: Points, options: Options) -> Raises[None, ValueError]:
+def trf_checked(limits: Limits, points: Points, options: Options) -> Raises[None, ValueError]:
     """Nothing when `least_squares` takes this fit; otherwise its `ValueError`, as `AstroPy`
     meets it: no free parameter, no point, a call limit below 1, a lower bound not below its
     upper bound, or a start outside its bounds (roadmap 1.9.1196 and 1.9.1199)."""
@@ -242,7 +242,7 @@ def trf_1d[M: Fittable1DModel](
     deriving = not options.estimate_jacobian
     if deriving:
         deriving = model.fit_derivatives(points.x, limits.start) is not None
-    _trf_checked(limits, points, options)
+    trf_checked(limits, points, options)
     args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), False))
     bounds = free_bounds(limits)
     if deriving:
@@ -265,7 +265,7 @@ def trf_2d[M: Fittable2DModel](
     deriving = not options.estimate_jacobian
     if deriving:
         deriving = model.fit_derivatives(points.x, points.y, limits.start) is not None
-    _trf_checked(limits, points, options)
+    trf_checked(limits, points, options)
     args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), False))
     bounds = free_bounds(limits)
     if deriving:

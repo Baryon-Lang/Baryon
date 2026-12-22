@@ -85,7 +85,9 @@ convolved image is the height of the best-fitting Gaussian there above a flat sk
 of the convolved image above `threshold` are the candidates, searched within `min_separation`
 pixels, 2.5 times `fwhm` by default (0 searches the kernel's own footprint). Each candidate is
 measured in a cutout the kernel's size about its peak, and kept if its measures pass the
-filters. Calling the finder, `finder(image)`, is `finder.find_stars(image)`.
+filters. Calling the finder, `finder(image)`, is `finder.find_stars(image)`. Baryon adds
+`finder.find_centroids(image)`, the centroids alone, which has one form for the three finders;
+[`PSFPhotometry`](photutils-psf-photometry.md) finds its stars with it.
 
 ```python
 from photutils.datasets import make_100gaussians_image

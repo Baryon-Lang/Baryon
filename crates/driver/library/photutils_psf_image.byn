@@ -122,7 +122,7 @@ class ImagePSF(Struct, PSFModel):
     @property
     def bounding_box(self) -> BoundingRectangle:
         """The rectangle the image covers, `((y_low, y_high), (x_low, x_high))`."""
-        return self.fit_bounding_box()
+        return self.fit_bounding_box(self.parameters)
 
     def __call__(self, x: f64, y: f64) -> f64:
         """The model at `(x, y)`."""
@@ -197,15 +197,16 @@ class ImagePSF(Struct, PSFModel):
         """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
         return self.fit_deriv(x, y, values[0], values[1], values[2])
 
-    def fit_bounding_box(self) -> BoundingRectangle:
-        """`bounding_box`, for a function that draws any `PSFModel`."""
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
         frame = self._frame
         half_x = f64(self._spline.columns) / 2.0 / f64(frame.x_factor)
         half_y = f64(self._spline.rows) / 2.0 / f64(frame.y_factor)
         shift_x = (f64(self._spline.columns - 1) / 2.0 - frame.x_origin) / f64(frame.x_factor)
         shift_y = (f64(self._spline.rows - 1) / 2.0 - frame.y_origin) / f64(frame.y_factor)
-        x = self.x_0.value
-        y = self.y_0.value
+        x = values[1]
+        y = values[2]
         return (
             (y - half_y + shift_y, y + half_y + shift_y),
             (x - half_x + shift_x, x + half_x + shift_x),

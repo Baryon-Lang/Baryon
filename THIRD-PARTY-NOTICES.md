@@ -923,16 +923,26 @@ by Photutils itself.
 | [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | The exact and subpixel overlap of a polygon and a pixel, from `geometry/_polygon_overlap.pyx`, and the polygon checks of `aperture/polygon.py` |
 | [`crates/driver/library/photutils_profile.byn`](crates/driver/library/photutils_profile.byn) | `ProfileBase`'s checks, photometry and normalization, from `profiles/core.py`, and `_calc_ee` and `_calc_size`, from `profiles/curve_of_growth.py` |
 | [`crates/driver/library/photutils_psf_airy.byn`](crates/driver/library/photutils_psf_airy.byn) | `AiryDiskPSF` and `AiryDiskPRF`, from `psf/functional_models.py` |
+| [`crates/driver/library/photutils_psf_engine.byn`](crates/driver/library/photutils_psf_engine.byn) | The cutouts, group fits, errors and residual sums of `PSFPhotometry`, from `psf/_components.py` and `psf/photometry.py` |
 | [`crates/driver/library/photutils_psf_files.byn`](crates/driver/library/photutils_psf_files.byn) | `stdpsf_reader` and `webbpsf_reader`, from `psf/model_io.py` |
+| [`crates/driver/library/photutils_psf_flags.byn`](crates/driver/library/photutils_psf_flags.byn) | The quality flags and `decode_psf_flags`, from `psf/flags.py` |
 | [`crates/driver/library/photutils_psf_gaussian.byn`](crates/driver/library/photutils_psf_gaussian.byn) | `GaussianPSF` and `CircularGaussianPSF`, from `psf/functional_models.py` |
 | [`crates/driver/library/photutils_psf_gaussian_prf.byn`](crates/driver/library/photutils_psf_gaussian_prf.byn) | `GaussianPRF`, `CircularGaussianPRF` and `CircularGaussianSigmaPRF`, from `psf/functional_models.py` |
 | [`crates/driver/library/photutils_psf_gridded.byn`](crates/driver/library/photutils_psf_gridded.byn) | `GriddedPSFModel`, from `psf/gridded_models.py` |
+| [`crates/driver/library/photutils_psf_groupers.byn`](crates/driver/library/photutils_psf_groupers.byn) | `SourceGrouper` and `SourceGroups`, from `psf/groupers.py` |
 | [`crates/driver/library/photutils_psf_image.byn`](crates/driver/library/photutils_psf_image.byn) | `ImagePSF`, from `psf/image_models.py` |
+| [`crates/driver/library/photutils_psf_iterative.byn`](crates/driver/library/photutils_psf_iterative.byn) | `IterativePSFPhotometry`, from `psf/iterative.py` |
 | [`crates/driver/library/photutils_psf_moffat.byn`](crates/driver/library/photutils_psf_moffat.byn) | `MoffatPSF` and `MoffatPRF`, from `psf/functional_models.py` |
 | [`crates/driver/library/photutils_psf_normal.byn`](crates/driver/library/photutils_psf_normal.byn) | The Gaussians averaged over a pixel and their derivatives, from `psf/functional_models.py` |
+| [`crates/driver/library/photutils_psf_photometry.byn`](crates/driver/library/photutils_psf_photometry.byn) | `PSFPhotometry`, from `psf/photometry.py` |
 | [`crates/driver/library/photutils_psf_profile.byn`](crates/driver/library/photutils_psf_profile.byn) | The quadrature over a pixel and the bounding boxes, from `psf/functional_models.py` |
+| [`crates/driver/library/photutils_psf_render.byn`](crates/driver/library/photutils_psf_render.byn) | The model images, from `psf/_components.py` |
+| [`crates/driver/library/photutils_psf_results.byn`](crates/driver/library/photutils_psf_results.byn) | What a run keeps and reads back, from `psf/photometry.py` |
 | [`crates/driver/library/photutils_psf_shapes.byn`](crates/driver/library/photutils_psf_shapes.byn) | The shapes of the Gaussian, Moffat and Airy models and their derivatives, from `psf/functional_models.py` |
 | [`crates/driver/library/photutils_psf_spline.byn`](crates/driver/library/photutils_psf_spline.byn) | `bispline_sum` and `bispline_sum_deriv`, from `psf/_bispline.pyx` |
+| [`crates/driver/library/photutils_psf_start.byn`](crates/driver/library/photutils_psf_start.byn) | The first places, sky and fluxes, from `psf/_components.py` |
+| [`crates/driver/library/photutils_psf_table.byn`](crates/driver/library/photutils_psf_table.byn) | The table and its flags, from `psf/_components.py` |
+| [`crates/driver/library/photutils_psf_utils.byn`](crates/driver/library/photutils_psf_utils.byn) | `fit_2dgaussian` and `fit_fwhm`, from `psf/utils.py` |
 | [`crates/driver/library/photutils_radial.byn`](crates/driver/library/photutils_radial.byn) | `RadialProfile` and `_data_profile`, from `profiles/radial_profile.py` |
 | [`crates/driver/library/photutils_rectangle.byn`](crates/driver/library/photutils_rectangle.byn) | The exact and subpixel overlap of a turned rectangle and a pixel |
 | [`crates/driver/library/photutils_results.byn`](crates/driver/library/photutils_results.byn) | `AperturePhotometry` and `decode_aperture_flags`, from `aperture/photometry.py` and `aperture/flags.py`, and the segmentation inputs' checks, from `aperture/_segmentation.py` |

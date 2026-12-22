@@ -67,13 +67,13 @@ class MoffatPSF(Struct, PSFModel):
     @property
     def fwhm(self) -> f64:
         """The full width at half maximum."""
-        return 2.0 * self.alpha.value * sqrt(pow(2.0, 1.0 / self.beta.value) - 1.0)
+        return _fwhm(self.alpha.value, self.beta.value)
 
     @property
     def bounding_box(self) -> BoundingRectangle:
         """The rectangle outside which the model is taken as 0, `((y_low, y_high), (x_low,
         x_high))`: `bbox_factor` full widths at half maximum to each side."""
-        return self.fit_bounding_box()
+        return self.fit_bounding_box(self.parameters)
 
     def __call__(self, x: f64, y: f64) -> f64:
         """The model at `(x, y)`."""
@@ -135,9 +135,11 @@ class MoffatPSF(Struct, PSFModel):
         """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
         return self.fit_deriv(x, y, values[0], values[1], values[2], values[3], values[4])
 
-    def fit_bounding_box(self) -> BoundingRectangle:
-        """`bounding_box`, for a function that draws any `PSFModel`."""
-        return square(self.x_0.value, self.y_0.value, self.bbox_factor * self.fwhm)
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        width = _fwhm(values[3], values[4])
+        return square(values[1], values[2], self.bbox_factor * width)
 
 
 class MoffatPRF(Struct, PSFModel):
@@ -191,7 +193,7 @@ class MoffatPRF(Struct, PSFModel):
     @property
     def fwhm(self) -> f64:
         """The full width at half maximum."""
-        return 2.0 * self.alpha.value * sqrt(pow(2.0, 1.0 / self.beta.value) - 1.0)
+        return _fwhm(self.alpha.value, self.beta.value)
 
     @property
     def n_nodes(self) -> int:
@@ -202,7 +204,7 @@ class MoffatPRF(Struct, PSFModel):
     def bounding_box(self) -> BoundingRectangle:
         """The rectangle outside which the model is taken as 0, `((y_low, y_high), (x_low,
         x_high))`: `bbox_factor` full widths at half maximum to each side."""
-        return self.fit_bounding_box()
+        return self.fit_bounding_box(self.parameters)
 
     def __call__(self, x: f64, y: f64) -> f64:
         """The model at `(x, y)`."""
@@ -264,6 +266,13 @@ class MoffatPRF(Struct, PSFModel):
         """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
         return self.fit_deriv(x, y, values[0], values[1], values[2], values[3], values[4])
 
-    def fit_bounding_box(self) -> BoundingRectangle:
-        """`bounding_box`, for a function that draws any `PSFModel`."""
-        return square(self.x_0.value, self.y_0.value, self.bbox_factor * self.fwhm)
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        width = _fwhm(values[3], values[4])
+        return square(values[1], values[2], self.bbox_factor * width)
+
+
+def _fwhm(alpha: f64, beta: f64) -> f64:
+    """The full width at half maximum of a Moffat profile."""
+    return 2.0 * alpha * sqrt(pow(2.0, 1.0 / beta) - 1.0)
