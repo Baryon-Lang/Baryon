@@ -430,6 +430,14 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `special.betainc` and `betaincinv` with large parameters, radial Mathieu functions that
   overflow, and a patch `alpha` outside 0 to 1 behave as Python, SciPy and matplotlib do
   (roadmap 1.9.916, 1.9.923, 1.9.942, 1.9.947, 1.9.1022, 1.9.948).
+- Fixed: `reversed`, `enumerate` and `zip` walk a long range of `i8`, `i16` or `i32` instead of
+  panicking, and a step of the smallest `i64`; a range of more numbers than an `int` counts
+  panics in `--release` too; `@default_types` fills only the type arguments a call leaves
+  open, and one that names its own class is refused; the compiler no longer hangs on generic
+  structs that hold each other with ever larger type arguments; a property promoted from an
+  embedded generic struct builds; and `zeros` of `Array[str, 1]` or `Array[int | None, 1]` is refused
+  with a clear message (roadmap 1.9.490, 1.9.493, 1.9.494, 1.9.1208, 1.9.1211, 1.9.1213,
+  1.9.1268, 1.9.1269).
 - Fixed: a type parameter's instance that Python refuses with `TypeError`, a complex value
   converted to a real type or a width on a list, stops the build with an error naming roadmap
   item 1.7.32 (roadmap 1.9.450).
@@ -457,6 +465,15 @@ Changes merged since 0.4.1. They become the notes of the next release.
   frame or text array as a union member, a method defined once per signature called through
   an embedded field, and a generic struct holding itself with a larger type argument, which
   is now an error (roadmap 1.9.865, 1.9.881, 1.9.889, 1.9.1089, 1.9.1090, 1.9.988, 1.9.888).
+- Fixed: `photutils.isophote` returns or raises where it hung or stopped the program: an outer
+  isophote with too few samples ends the way out, where Photutils fits it again for ever; a
+  `step` that does not grow the ellipse, an ellipticity past 1, an empty `IsophoteList`, a centre
+  of NaN and harmonic fits of arrays of two lengths raise; a semimajor axis far larger than the
+  image costs nothing; and `build_ellipse_model` takes any `sma_interval` above 0 (issues #1817
+  to #1825, roadmap 1.9.1281 to 1.9.1289).
+- Fixed: `special.wofz` gives SciPy's infinities where it overflows below the real axis, from
+  about Im z = −26.7, and SciPy's values at infinity, where it gave NaN (issue #1816, roadmap
+  1.9.1280).
 - Fixed: a target of unpacking or of a `for` loop gets an assignment's checks, so an element
   of a text array, a property and a frame's `shape` are refused instead of losing the write,
   and a dict's entry stored while the dict is held, `d["b"] = len([d])`, is refused instead
@@ -484,6 +501,16 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `f64`, a spline of the largest degree and a derivative of the smallest or largest order
   panic with a message, where they hung, crashed or overflowed (roadmap 1.9.918, 1.9.913,
   1.9.1069, 1.9.1068).
+- Fixed: in `astrobaryon.wcs`, the poles and the antimeridian of the ARC, ZEA, AIT, CAR, CEA and
+  MER maps come back from their own pixels, not as NaN; Galactic axes give Galactic positions
+  whatever `RADESYS` says; and a matrix without an inverse has a pixel area of 0 (issues #1831 to
+  #1833, roadmap 1.9.1293 to 1.9.1295).
+- Fixed: `CCDData.read` reads a mask stored as any type of number, not bytes alone, and counts a
+  file's extensions once (issue #1835, roadmap 1.9.1297).
+- Fixed: in `astrobaryon.visualization`, a `HistEqStretch` of a constant image gives NaN, and a
+  percentile of NaN raises `ValueError`; both stopped the program. The inverse of a `SinhStretch`
+  too steep to undo stops the program with AstroPy's message, where it gave NaN for every value
+  (issues #1834, #1836 and #1837, roadmap 1.9.1296, 1.9.1298 and 1.9.1299).
 - Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, on a NaN objective, a NaN
   line-search step or a NaN trial point, where SciPy reports success; an objective that falls
   to `-inf` ends as in SciPy. `least_squares(method="trf")` stops with status -3 when residuals

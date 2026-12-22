@@ -5,9 +5,9 @@
 //! module), or, where they leave one open, from the class's `@default_types` (decision 0091).
 
 use super::calls::Arguments;
+use super::flow::State;
 use super::members::Member;
 use super::{Body, relations};
-use crate::outline::{Kind, outline};
 use crate::properties::is_property;
 use database::File;
 use syntax::NodeId;
@@ -77,6 +77,10 @@ impl<'db> Body<'db> {
             ..signature.clone()
         };
         let before = self.lowerer.diagnostics.len();
+        let entered = self
+            .lowerer
+            .has_defaults(file, name)
+            .then(|| self.state.clone());
         let returns = self.check_call(
             node,
             &callee,
@@ -97,17 +101,16 @@ impl<'db> Body<'db> {
             .zip(&found)
             .find(|(_, ty)| matches!(ty.kind(self.db), TypeKind::Unknown));
         if unfixed.is_some()
-            && let Some(Kind::Class(written)) = outline(self.db, file).get(name).map(|e| &e.kind)
-            && let Some(defaults) = self.lowerer.default_arguments(file, name, written)
+            && let Some(filled) = self.lowerer.filled_arguments((file, name), &found)
         {
             // The class's `@default_types` say what its arguments left open (decision 0091):
-            // the call is checked again as `Class[defaults].function(...)`.
-            self.lowerer.diagnostics.truncate(before);
-            self.typed.calls.remove(&Key(node));
+            // the call is checked again as `Class[filled].function(...)`, and
+            // the first check is undone, so an `Owned` argument moves once.
+            self.undo_call(node, before, entered);
             let nominal = Nominal {
                 file,
                 name,
-                arguments: defaults,
+                arguments: filled,
             };
             let ty = Type::new(self.db, TypeKind::Struct(nominal.clone()));
             self.typed.expressions.insert(Key(value), ty);
@@ -132,6 +135,16 @@ impl<'db> Body<'db> {
         let class = Type::new(self.db, TypeKind::Struct(class));
         self.typed.expressions.insert(Key(value), class);
         returns
+    }
+
+    /// Undoes a check of the call `node`, to check it again at other type arguments: the errors
+    /// after the first `reported` go, and the variables it moved are as in `entered` again.
+    pub(super) fn undo_call(&mut self, node: NodeId, reported: usize, entered: Option<State<'db>>) {
+        self.lowerer.diagnostics.truncate(reported);
+        self.typed.calls.remove(&Key(node));
+        if let Some(entered) = entered {
+            self.state = entered;
+        }
     }
 
     /// `Point.origin()` or `Point.at(2.5)`: a method of the struct `nominal`, of type `ty`,

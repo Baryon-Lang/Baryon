@@ -20,6 +20,7 @@ mod joining;
 mod numpy_methods;
 mod order;
 mod ranges;
+mod typed;
 mod views;
 
 use super::builtin_keywords::creation_dtype;
@@ -141,49 +142,6 @@ impl<'db> Body<'db> {
         match rank {
             Some(rank) => Type::new(self.db, TypeKind::Array { element, rank }),
             None => self.lowerer.unknown(),
-        }
-    }
-
-    /// `Array[f64, 1].zeros(n)`, `Array[f64].zeros((n,))`, or the same with `ones` or `fill`:
-    /// the element type written on the class instead of as `dtype`. `class` is the subscript.
-    /// The array is the one `Array.zeros(n, dtype=f64)` makes, so lowering builds it the same
-    /// way; a rank written on the class must match the shape's.
-    pub(super) fn typed_array_function(
-        &mut self,
-        node: NodeId,
-        class: NodeId,
-        name: &str,
-        arguments: &Arguments,
-    ) -> Type<'db> {
-        let written = self.lowerer.arguments(class);
-        let written = match written.as_slice() {
-            &[element] => {
-                let element = self.lowerer.lower(element);
-                Type::new(self.db, TypeKind::Array { element, rank: 1 })
-            }
-            _ => self.lowerer.lower(class),
-        };
-        let &TypeKind::Array {
-            element,
-            rank: written_rank,
-        } = written.kind(self.db)
-        else {
-            self.untyped(arguments);
-            return written;
-        };
-        if let Some(refused) = self.other_dtype(name, arguments, element) {
-            return refused;
-        }
-        let ty = self.array_function(node, name, arguments, Some(written));
-        let ranked = self.lowerer.arguments(class).len() == 2;
-        match ty.kind(self.db) {
-            &TypeKind::Array { rank, .. } if ranked && rank != written_rank => {
-                let message = format!(
-                    "the shape gives {rank} dimension(s), but the class says {written_rank}"
-                );
-                self.lowerer.error(node, &message, "ranks differ", None)
-            }
-            _ => ty,
         }
     }
 

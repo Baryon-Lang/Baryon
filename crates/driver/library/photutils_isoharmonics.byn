@@ -53,8 +53,8 @@ def fit_first_and_second_harmonics(
 ) -> Raises[HarmonicFit, RuntimeError]:
     """The first and second harmonics of `intensities` at the angles `phi`, fitted from the
     intensities' mean and 1 for every amplitude, as Photutils' function: `RuntimeError` with
-    SciPy's message when the fit fails, and with `leastsq`'s improper-input message when there
-    are fewer intensities than the five coefficients."""
+    SciPy's message when the fit fails, with NumPy's when the two arrays differ in length, and with
+    `leastsq`'s improper-input message when there are fewer intensities than the five coefficients."""
     start: Array[f64, 1] = Array.zeros(5) + 1.0
     start[0] = intensities.sum() / f64(intensities.shape[0])
     return _fit(first_and_second_harmonic_function, phi, intensities, start)
@@ -77,9 +77,14 @@ def _fit(
 ) -> Raises[HarmonicFit, RuntimeError]:
     """`leastsq` of `model(xdata, c) - intensities` from `start`, Photutils' `_least_squares_fit`:
     a fit ending with `info` above 4 raises, as does one with fewer values than coefficients, with
-    SciPy's message (SciPy raises `TypeError`)."""
+    SciPy's message (SciPy raises `TypeError`), or whose arrays differ in length, with NumPy's
+    (NumPy raises `ValueError`)."""
     n = start.shape[0]
     m = intensities.shape[0]
+    if xdata.shape[0] != m:
+        raise RuntimeError(
+            f"operands could not be broadcast together with shapes ({xdata.shape[0]},) ({m},) "
+        )
     if n > m:
         raise RuntimeError(
             f"Improper input: func input vector length N={n} must not exceed func output "

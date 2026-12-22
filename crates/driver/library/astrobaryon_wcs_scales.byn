@@ -33,11 +33,13 @@ def proj_plane_pixel_area(wcs: WCS) -> Raises[f64, ValueError]:
     """A pixel's area on the projection plane, square degrees: the absolute determinant of
     `pixel_scale_matrix`, found as NumPy's `det` finds it, so it has `AstroPy`'s bits: LAPACK's
     LU decomposition with partial pivoting, which scales by the pivot's reciprocal, then the
-    exponential of the sum of the logarithms of its diagonal. Raises `AstroPy`'s `ValueError`
-    for a system without celestial axes."""
+    exponential of the sum of the logarithms of its diagonal; 0 for a matrix with no inverse.
+    Raises `AstroPy`'s `ValueError` for a system without celestial axes."""
     if not wcs.has_celestial:
         raise ValueError("Pixel area is defined only for 2D pixels.")
     matrix = wcs.pixel_scale_matrix
+    if matrix[0, 0] == 0.0 and matrix[1, 0] == 0.0:
+        return 0.0  # no pivot: LAPACK stops here, and NumPy's `det` is 0
     pivot = matrix[0, 0]
     second = matrix[1, 1] - matrix[1, 0] * (1.0 / matrix[0, 0]) * matrix[0, 1]
     if abs(matrix[1, 0]) > abs(matrix[0, 0]):

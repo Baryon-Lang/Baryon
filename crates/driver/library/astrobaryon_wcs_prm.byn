@@ -132,16 +132,39 @@ def _partner(ctype: str) -> str:
     return head[:1] + "LON" + rest
 
 
+def is_celestial(prm: Wcsprm) -> bool:
+    """Whether `prm`'s axes are a longitude and a latitude that can be set up, whether or not
+    its matrix has an inverse, as AstroPy finds it (roadmap 1.9.1295, Neon's issue #1833). A row
+    of zeros leaves an axis without a scale, and gives False where AstroPy raises."""
+    if prm.naxis != 2:
+        return False
+    matrix = linear_matrix(prm)
+    for row in range(2):
+        if matrix[row, 0] == 0.0 and matrix[row, 1] == 0.0:
+            return False
+    try:
+        ready = _set_up(prm, Array([[1.0, 0.0], [0.0, 1.0]]))
+        return ready.celestial
+    except ValueError:
+        return False
+
+
 def setup(prm: Wcsprm) -> Raises[Setup, ValueError]:
-    """`prm` made ready for transforming points. Raises `ValueError` for anything but two
-    axes, axes that are not a longitude and a latitude of one projection or both linear, a
-    projection not built yet, a singular matrix, units other than degrees or a pole that does
-    not fit."""
+    """`prm` made ready for transforming points. Raises `ValueError` as `_set_up` does."""
+    if prm.naxis != 2:
+        raise ValueError("only two-axis world coordinate systems are built yet")
+    return _set_up(prm, linear_matrix(prm))
+
+
+def _set_up(prm: Wcsprm, matrix: Owned[Array[f64, 2]]) -> Raises[Setup, ValueError]:
+    """`prm` made ready for transforming points, with the linear matrix `matrix`. Raises
+    `ValueError` for anything but two axes, axes that are not a longitude and a latitude of one
+    projection or both linear, a projection not built yet, a singular matrix, units other than
+    degrees or a pole that does not fit."""
     if prm.naxis != 2:
         raise ValueError("only two-axis world coordinate systems are built yet")
     first = _axis_kind(prm.ctype[0])
     second = _axis_kind(prm.ctype[1])
-    matrix = linear_matrix(prm)
     det = matrix[0, 0] * matrix[1, 1] - matrix[0, 1] * matrix[1, 0]
     if det == 0.0 or not isfinite(det):
         raise ValueError("PCi_ja matrix is singular.")

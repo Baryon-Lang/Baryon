@@ -107,17 +107,17 @@ class CCDData(Struct):
         data: Array[f64, 2] = fits.getdata(filename, hdu)
         uncertainty: Uncertainty | None = None
         mask: Array[bool, 2] | None = None
-        extension = 1
-        while extension < _extensions(filename):
-            name = _name(fits.getheader(filename, extension))
+        for extension in range(1, _extensions(filename)):
+            cards = fits.getheader(filename, extension)
+            name = _name(cards)
             if hdu_uncertainty != "" and name == hdu_uncertainty.upper():
-                kind = _kind(fits.getheader(filename, extension))
+                kind = _kind(cards)
                 array: Array[f64, 2] = fits.getdata(filename, extension)
                 uncertainty = Uncertainty(array, None, kind)
             if hdu_mask != "" and name == hdu_mask.upper():
-                flags: Array[u8, 2] = fits.getdata(filename, extension)
-                mask = flags != u8(0)
-            extension += 1
+                # Read as floats, which every image type reads as (roadmap 1.9.1297).
+                flags: Array[f64, 2] = fits.getdata(filename, extension)
+                mask = flags != 0.0
         used = _file_unit(header, unit)
         wcs = _read_wcs(header)
         return CCDData(data, uncertainty, mask, wcs, _without_wcs(header, wcs), unit=used)

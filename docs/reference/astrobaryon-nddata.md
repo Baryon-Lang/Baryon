@@ -181,7 +181,8 @@ file differs from AstroPy's in those comments alone.
 `CCDData.read(filename, hdu=0, unit=None, hdu_uncertainty="UNCERT", hdu_mask="MASK")` reads such
 a file as AstroPy's `CCDData.read` does: the unit `unit`, or else `BUNIT`, with AstroPy's
 corrections of `ADU`, `ELECTRONS/S`, `ELECTRONS` and `electrons`; the uncertainty and the mask
-from their extensions; and the world coordinate system, whose cards it takes out of `meta`.
+from their extensions, a mask of any number type, true where it is not 0; and the world
+coordinate system, whose cards it takes out of `meta`.
 With `hdu=0` and no image in the primary HDU, it reads the first image extension, with the
 primary HDU's cards that it lacks after its own. A
 `BUNIT` that is not a unit, or no unit at all, raises AstroPy's `ValueError`.

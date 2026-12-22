@@ -120,7 +120,7 @@ deviations where their fit fails. `iso.fix_geometry(other)` gives it `other`'s e
 An `IsophoteList` holds `.isophotes`, a `list[Isophote]`. Each field above, `sma` to `b4_err`,
 is also a property of the list: an `Array[f64, 1]` with one value per isophote, NaN for None
 and 1 or 0 for `valid`. `.sort()` sorts by semimajor axis, `.append(iso)` adds one and
-`.get_closest(sma)` gives a copy of the nearest.
+`.get_closest(sma)` gives a copy of the nearest, or raises `ValueError` for an empty list.
 
 ## `build_ellipse_model`
 
@@ -135,7 +135,8 @@ is the weighted mean of what reached it, and `fill` where nothing did. `high_har
 the third and fourth harmonic deviations. Subtracting the model from the image shows what the
 ellipses do not describe, such as a bar, a dust lane or a companion.
 
-`build_ellipse_model` raises `ValueError` for an empty list. With too few isophotes, or ones
+`build_ellipse_model` raises `ValueError` for an empty list, a negative number of rows or
+columns, or an `sma_interval` of 0 or NaN. With too few isophotes, or ones
 too close together, for the splines' knots, it panics with SciPy's message, where SciPy raises
 `ValueError`.
 
@@ -216,12 +217,12 @@ isophote: pixels with `linear_growth`, a fraction of `sma` otherwise.
 | `.update_sma(step)`, `.reset_sma(step)` | The next semimajor axis outward, and the first one inward with its step |
 | `.find_center(image, threshold=0.1, verbose=True)` | Moves the centre to the best peak in the 11 by 11 pixels about it, as below |
 
-`find_center` scores each pixel near the centre (the image's centre when the ellipse's is off
-the image) by the mean of a disc of 36 pixels about it less the mean of a ring of 44 pixels
-round that, over the root of the sum of their variances, and moves the centre to the best
-pixel when its score is above `threshold`. It needs the 16 by 16 window about every pixel
-scored to lie on the image, and raises `ValueError` with NumPy's message where one does not,
-where Photutils raises NumPy's `MaskError`. `verbose` is accepted and logs nothing.
+`find_center` scores each pixel near the centre (the image's centre when the ellipse's is off the
+image) by the mean of a disc of 36 pixels about it less the mean of a ring of 44 pixels round that,
+over the root of the sum of their variances, and moves the centre to the best pixel when its score
+is above `threshold`. It needs the 16 by 16 window about every pixel scored to lie on the image,
+and raises `ValueError` with NumPy's message where one does not, where Photutils raises NumPy's
+`MaskError`; a centre of NaN raises too. `verbose` is accepted and logs nothing.
 
 The geometry keeps state as Photutils' does: sampling with an area integrator changes its
 sector width, and the next sampling starts from it.
@@ -259,7 +260,10 @@ clipping then keep the samples within `sclip` standard deviations of their mean.
 | `.coordinates()` | The image x and y of each sample |
 | `.geometry` | A copy of the ellipse |
 
-`EllipseSample` raises `ValueError` for an unknown `integrmode` or a mask of another shape.
+`EllipseSample` raises `ValueError` for an unknown `integrmode`, a mask of another shape, an
+`sma` that is not above 0, numbers that are not finite, and an `eps` above 1, or of 1 with
+`"mean"` or `"median"`. An ellipse with `sma` above 100,000 pixels and ten times the image's
+rows and columns together is taken to miss the image, and tries no samples.
 
 ## Harmonic fits
 
@@ -273,7 +277,8 @@ A `HarmonicFit` holds `.coefficients` and `.covariance`, SciPy's `cov_x`: the in
 fit's normal matrix, which times the residuals' variance gives the coefficients' covariance;
 None where that matrix is singular. The fits are SciPy's `leastsq`, MINPACK's
 Levenberg-Marquardt `lmdif`, from the intensities' mean and 1 for every amplitude. They raise
-`RuntimeError` when the fit fails or when there are fewer samples than coefficients.
+`RuntimeError` when the fit fails, when there are fewer samples than coefficients, and when
+`phi` and `intensities` differ in length.
 
 ### Sampling cost
 
@@ -288,7 +293,7 @@ area integrators; an ellipse of semimajor axis `a` takes about `2 pi a` samples,
 | `from photutils.isophote import EllipseGeometry, EllipseSample` | The same | None |
 | `EllipseSample(np.ma.masked_array(data, mask=m), sma)` | `EllipseSample(data, sma, mask=m)` | A mask is its own argument |
 | `EllipseSample(data, sma, integrmode="spline")` | `ValueError` when made | Photutils raises `KeyError` when sampling |
-| `coeffs, cov = fit_first_and_second_harmonics(phi, values)` | `fit = fit_first_and_second_harmonics(phi, values)`, then `fit.coefficients`, `fit.covariance` | A struct, not a pair; `RuntimeError` also where SciPy raises `TypeError` for too few samples |
+| `coeffs, cov = fit_first_and_second_harmonics(phi, values)` | `fit = fit_first_and_second_harmonics(phi, values)`, then `fit.coefficients`, `fit.covariance` | A struct, not a pair; `RuntimeError` also where SciPy raises `TypeError` for too few samples and NumPy `ValueError` for arrays of two lengths |
 | `sample.values[0]` | `sample.values[0, :]` | One index per dimension |
 | `geometry.fix` | A `list[bool]` | Not an array |
 | `Ellipse(np.ma.masked_array(data, mask=m))` | `Ellipse(data, mask=m)` | A mask is its own argument |
@@ -304,7 +309,11 @@ area integrators; an ellipse of semimajor axis `a` takes about `2 pi a` samples,
 | `fit_isophote(..., isophote_list=lst)` | Fits from `lst`'s last ellipse | Does not add to `lst` |
 | `fit_image` warnings (nothing fixed, no meaningful fit) | No warning | The empty list alone |
 | `fit_image` whose first isophote fails, or `maxit=0` | `IndexError`, or `ValueError` for `maxit` | Photutils raises `IndexError`, or `AttributeError` for `maxit` |
-| `fit_image(maxrit=r)` with no `maxsma` | Never ends, as Photutils | Give `maxsma` with `maxrit` |
+| `fit_image` where an outer isophote has too few samples to be kept (code 3) | Goes on to the inner isophotes | Photutils fits the same axis again without end |
+| `fit_image(maxrit=r)` with no `maxsma`, or an infinite one | Goes on to the inner isophotes once an ellipse no longer meets the image | Photutils never ends |
+| `fit_image` with a `step` of 0, below 0 or NaN, or a `minsma` of NaN | `ValueError` | Photutils never ends |
+| `EllipseSample(data, sma, eps=1.5)`, or `Ellipse` with such a geometry | `ValueError` | Photutils never ends |
+| `EllipseSample(data, sma).total_points` with `sma` past 100,000 and ten times the image's rows and columns together | 0 | Photutils counts each point it tries off the image |
 | A median sector with NaN pixels | The same, but the order of NaNs | Python's sort leaves NaNs where its comparisons put them; Baryon's insertion sort may put them elsewhere |
 
 ## Validation

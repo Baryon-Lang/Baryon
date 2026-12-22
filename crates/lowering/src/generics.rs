@@ -73,10 +73,15 @@ impl<'db> Builder<'db> {
             arguments.first().copied().flatten()
         };
         // A method promoted from an embedded struct (decision 0031) takes the type arguments
-        // of the embedded field, not of the struct written before the dot (roadmap 1.9.858).
-        let promotion = self
-            .tree
-            .child(node, Role::Function)
+        // of the embedded field, not of the struct written before the dot (roadmap 1.9.858). A
+        // property read, `w.count`, is recorded as a call on the attribute itself, and its path
+        // there too (roadmap 1.9.1211, Neon's issue #1730).
+        let function = if self.tree.kind(node) == SyntaxKind::Attribute {
+            Some(node)
+        } else {
+            self.tree.child(node, Role::Function)
+        };
+        let promotion = function
             .map(|function| self.typed.promotion(function).to_vec())
             .unwrap_or_default();
         before_dot.into_iter().chain(receiver).find_map(|value| {
