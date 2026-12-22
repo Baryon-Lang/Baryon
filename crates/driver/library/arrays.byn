@@ -1,12 +1,9 @@
 """Array functions written in Baryon (decision 0038): text tables (decision 0043) and ranges.
 
-A program calls these as `Array.loadtxt(path)` and `Array.savetxt(path, a)`, with NumPy's names.
-The checker sends each call to the function here that fits: `loadtxt` for a table and
-`loadtxt_vector` where the context needs a rank-1 array, `savetxt` for a table and
-`savetxt_vector` for a rank-1 array. No program can import this file.
-
-Each reads and writes what NumPy's `loadtxt` and `savetxt` do, byte for byte, and fails with
-NumPy's `ValueError` messages, word for word.
+Programs call `Array.loadtxt(path)` and `Array.savetxt(path, a)`, with NumPy's names, and none can
+import this file. The checker sends each call to the function here that fits: `loadtxt` and
+`savetxt` for a table, `loadtxt_vector` and `savetxt_vector` for a rank-1 array. Each reads and
+writes as NumPy's does, byte for byte, and fails with NumPy's `ValueError`s, word for word.
 """
 
 
@@ -39,14 +36,16 @@ def _read(
 ) -> Raises[_Table, OSError | ValueError]:
     """The numbers of the text file `fname`, read as `numpy.loadtxt` reads them.
 
-    The first `skiprows` lines are skipped whatever they hold. On every other line, the text
-    from `comments` on is dropped, unless `comments` is empty; a line with nothing left but
-    whitespace is skipped. The rest is split on `delimiter`, or on runs of whitespace when it is
-    empty, and each field, stripped of whitespace, is one number. Reading stops after
+    The first `skiprows` lines are skipped, a negative count refused. On every other line the
+    text from `comments` on is dropped, unless `comments` is empty. An empty `delimiter` splits on
+    runs of whitespace and skips a line of whitespace alone; any other splits at every one of it,
+    a tab or space at either end included, and skips only an empty line. Reading stops after
     `max_rows` rows when it is not negative. Every row must have as many numbers as the first.
 
     Reads one line at a time, so the cost is the numbers kept plus the longest line.
     """
+    if skiprows < 0:
+        raise ValueError("argument must be nonnegative")
     table = _Table([], 0, 0)
     skipped = 0
     with open(fname) as source:
@@ -56,12 +55,13 @@ def _read(
                 continue
             if max_rows >= 0 and table.rows >= max_rows:
                 break
-            text = line
+            text = line.rstrip("\n")
             if comments != "":
                 found = text.find(comments)
                 if found >= 0:
                     text = text[:found].copy()
-            text = text.strip()
+            if delimiter == "":
+                text = text.strip()
             if text == "":
                 continue
             fields = text.split() if delimiter == "" else text.split(delimiter)
@@ -76,7 +76,7 @@ def _read(
             column = 0
             for field in fields:
                 column += 1
-                table.values.append(_number(field.strip(), table.rows, column))
+                table.values.append(_number(field, table.rows, column))
             table.rows += 1
     return table
 

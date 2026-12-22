@@ -258,7 +258,9 @@ fn put(
     stored: &[u8],
 ) -> io::Result<()> {
     let grows = needed > header.records;
-    let slots = if grows { slots(header)? } else { None };
+    // Checked for every write: a value written into a record already there destroys a variable
+    // that overlaps its own just as a new record does (roadmap 1.9.1345, Neon's issue #1924).
+    let slots = slots(header)?.filter(|_| grows);
     if runs.iter().any(|&(place, _)| place < header.end) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,

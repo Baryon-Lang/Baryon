@@ -37,8 +37,9 @@ class MaxNLocator(Struct):
         """The tick positions for the range `vmin` to `vmax`, as matplotlib's `tick_values`.
 
         The first and last ticks may fall just outside the range; an axis draws only the ones
-        inside. A range too narrow for `f64` to split is widened first, as matplotlib's
-        `nonsingular` widens it. Costs a few dozen operations plus one per tick.
+        inside. One that would pass the largest `f64` is left out. A range too narrow for `f64`
+        to split is widened first, as matplotlib's `nonsingular` widens it. Costs a few dozen
+        operations plus one per tick.
 
         Panics with matplotlib's message when the range is wider than the largest `f64`, as
         from -1e308 to 1e308, where matplotlib raises `ValueError` (roadmap 1.9.913).
@@ -71,7 +72,8 @@ class MaxNLocator(Struct):
             n = first
             while n < last + 1.0:
                 tick = n * step + base
-                ticks.append(tick + offset)
+                if isfinite(tick + offset):
+                    ticks.append(tick + offset)
                 if low <= tick and tick <= high:
                     inside += 1
                 n += 1.0
@@ -244,7 +246,9 @@ class LogFormatterSciNotation(Struct):
 
     def format_ticks(self, values: list[f64]) -> list[str]:
         """The label of each tick in `values`, as matplotlib's `format_ticks`: `""` for a tick
-        left unlabelled. The values must be above 0."""
+        left unlabelled. The values must be at least 0; 0 and infinity, which `LogLocator` gives
+        one step past the smallest and largest `f64`, are left unlabelled, where matplotlib
+        fails with `OverflowError` (roadmap 1.9.1330)."""
         low = log(min(self.vmin, self.vmax), 10.0)
         high = log(max(self.vmin, self.vmax), 10.0)
         below = floor(low)
@@ -257,6 +261,9 @@ class LogFormatterSciNotation(Struct):
             multiples = [1, 2, 3, 4, 6, 10]
         labels: list[str] = []
         for value in values:
+            if value == 0.0 or not isfinite(value):
+                labels.append("")
+                continue
             power = log(value, 10.0)
             decade = _close_to_whole(power)
             exponent = round(power) if decade else floor(power)
@@ -297,7 +304,7 @@ def _scale_range(low: f64, high: f64, bins: int) -> tuple[f64, f64]:
     """The power of ten that sizes the steps, and the offset subtracted from the range before
     stepping when its numbers are large next to its width, as matplotlib's `scale_range`."""
     width = abs(high - low)
-    middle = (high + low) / 2.0
+    middle = high / 2.0 + low / 2.0  # halved first: near 1e308 the sum is infinite
     offset = 0.0
     if abs(middle) / width >= 100.0:
         offset = copysign(10.0 ** _divmod(log10(abs(middle)), 1.0)[0], middle)

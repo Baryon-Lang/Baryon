@@ -244,7 +244,9 @@ def _floats(
         raise fits_refused(plan, column, path, name, kind)
     if fits_at(plan, column, 6) != 0 and not (code == "K" and fits_at(plan, column, 6) == 2):
         scaling = _scale(plan, column)
-        values = scaling[1] + scaling[0] * values
+        values = scaling[0] * values
+        if scaling[1] != 0.0:  # adding 0 would turn a -0 into 0, so AstroPy does not
+            values = scaling[1] + values
     if masked:
         missing = _nans(values)
     return values

@@ -25,6 +25,12 @@ use std::collections::HashMap;
 /// all memory.
 const MOST_OBJECTS: usize = 1 << 20;
 
+/// The deepest a group may lie below the root. Reading a group reads its members, one call inside
+/// another, so a damaged file with 20,000 groups each in the one before used up the stack and
+/// crashed (roadmap 1.9.1341, Neon's issue #1909). HDF5 sets no limit, and real files nest a few
+/// levels.
+const DEEPEST: usize = 512;
+
 /// The most soft links one lookup follows, HDF5's own limit (`H5L_NUM_LINKS`), past which
 /// h5py reports "too many links": a cycle of soft links never ends otherwise.
 const MOST_LINKS: usize = 16;
@@ -32,6 +38,8 @@ const MOST_LINKS: usize = 16;
 /// What the walk has found so far.
 #[derive(Default)]
 pub(super) struct Walk {
+    /// How many groups the walk is inside of.
+    depth: usize,
     /// The objects listed, the root first and each group's members after it.
     pub(super) objects: Vec<Object>,
     /// The path of each external link, and h5py's reason it cannot be opened.
@@ -51,7 +59,8 @@ impl Walk {
     ///
     /// # Errors
     ///
-    /// A damaged object, or more than [`MOST_OBJECTS`] objects and links, is reported.
+    /// A damaged object, more than [`MOST_OBJECTS`] objects and links, or a group more than
+    /// [`DEEPEST`] levels down is reported.
     pub(super) fn object(
         &mut self,
         source: &mut Source,
@@ -85,6 +94,12 @@ impl Walk {
             attributes,
         });
         if group {
+            if self.depth > DEEPEST {
+                return Err(format!(
+                    "the HDF5 file nests groups more than {DEEPEST} deep"
+                ));
+            }
+            self.depth += 1;
             let mut links = groups::links(source, &messages).map_err(within)?;
             links.sort_by(|left, right| left.0.cmp(&right.0));
             self.groups.insert(address, path.to_owned());
@@ -96,6 +111,7 @@ impl Walk {
                     Target::External => self.dangling.push((child, "can't open file")),
                 }
             }
+            self.depth -= 1;
         }
         Ok(())
     }

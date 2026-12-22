@@ -42,11 +42,12 @@ def _little() -> bool:
 
 def _big(data: Array[u8, 1], at: int, size: int) -> int:
     """The signed big-endian whole number of `size` bytes at `at` of `data`."""
-    number = 0
-    for index in range(size):
-        number = (number << 8) | int(data[at + index])
-    if size < 8 and number >= 1 << (8 * size - 1):
-        number -= 1 << (8 * size)
+    # The first byte holds the sign, so it is taken off there: shifted in with the others, the
+    # sign of 8 bytes passed an `int` (roadmap 1.9.1343, Neon's issue #1922).
+    first = int(data[at])
+    number = first - 256 if first >= 128 else first
+    for index in range(1, size):
+        number = number * 256 + int(data[at + index])
     return number
 
 
@@ -250,8 +251,7 @@ def _tile(
 def tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
     """The image of the HDU `ext` of the FITS file `path`, decoded, when that HDU is a
     tile-compressed image: the numbers of its `ZBITPIX` type in this machine's byte order,
-    `ZNAXIS1` fastest. No bytes for any other HDU. An `ext` below 0 counts from the end, and
-    `fits_tiles_header`'s `OMITTED` is AstroPy's choice.
+    `ZNAXIS1` fastest. No bytes for any other HDU. An `ext` below 0 counts from the end.
 
     Raises `OSError` with the kind `INVALID_DATA` when the table, a descriptor or a tile's
     bytes are damaged, and as the operating system does when the file cannot be read.

@@ -78,6 +78,19 @@ fn records_that_would_destroy_other_bytes_are_refused_before_any_is_written() {
 }
 
 #[test]
+fn a_write_that_adds_no_record_keeps_other_variables_too() {
+    // Neon's file (roadmap 1.9.1345, issue #1924): two record variables in one place, and two
+    // records already there. Writing one put its value in the other. So for two fixed-size
+    // variables, whose values no record moves.
+    let (t, x): (&[u32], &[u32]) = (&[0], &[1]);
+    let mut records = crafted(4, &[(b"v1", t, 4, 200), (b"v2", t, 4, 200)]);
+    records[4..8].copy_from_slice(&2_u32.to_be_bytes());
+    refused("overlap-kept", &records, "record variables that overlap");
+    let fixed = crafted(1, &[(b"v1", x, 4, 200), (b"v2", x, 4, 200)]);
+    refused("overlap-fixed", &fixed, "fixed-size variables that overlap");
+}
+
+#[test]
 fn values_placed_inside_the_header_are_refused() {
     // A fixed-size variable adds no records, so only its own values could destroy the header.
     let bytes = crafted(1, &[(b"v2", &[1], 4, 0)]);

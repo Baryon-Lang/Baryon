@@ -124,10 +124,8 @@ pub unsafe extern "C" fn baryon_rt_fits_read(
     let path = unsafe { text(path, length) };
     // SAFETY: the caller guarantees a readable array of bytes at `decoded`.
     let decoded = unsafe { gather(decoded, 1) };
-    let result = fits::chosen(path, ext).and_then(|ext| {
-        let hdu = fits::read_hdu(path, ext)?;
-        read(path, ext, &hdu, pixel, rank, &decoded)
-    });
+    let result =
+        fits::read_hdu(path, ext).and_then(|hdu| read(path, ext, &hdu, pixel, rank, &decoded));
     // SAFETY: the caller guarantees `1 + 2 * rank` writable words at `out`, and `read` gives a
     // shape `rank` long.
     let write = |(data, shape): (*mut u8, Vec<usize>)| unsafe { write_header(out, data, &shape) };

@@ -173,7 +173,7 @@ def main():
     big[39, 39] = -100
     print(big)
     print(Mat2((1, -20), (3, 4)), (Array([True, False]), 1))
-    print(Grid(Array.ones(2, dtype=f32)))
+    print(Grid(Array.ones(2)))
     print(Array([1 + 2j, -0.5j]), Array.zeros((2, 0)))
 ";
     assert_eq!(

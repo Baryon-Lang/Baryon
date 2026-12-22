@@ -300,3 +300,68 @@ fn the_reference_s_time_series_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("astrobaryon-timeseries-page", program, shown)
 }
+
+/// An infinite `TIME`, where `AstroPy` makes a time that is NaN, raises `ValueError` naming its
+/// row (roadmap 1.9.1336, issue #1898): it stopped the program.
+#[test]
+fn an_infinite_time_in_a_light_curve_raises() -> io::Result<()> {
+    let program = LIGHT_CURVE.replace(
+        "    curve = light_curve_times(\"light_curve.fits\")\n    print(",
+        "    try:\n        light_curve_times(\"infinite.fits\")\n    except ValueError as error:\n        \
+         print(error.message)\n    curve = light_curve_times(\"light_curve.fits\")\n    print(",
+    );
+    let directory = package("astrobaryon-timeseries-infinite", &[("main.byn", &program)])?;
+    let fixtures =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_timeseries");
+    let mut curve = fs::read(fixtures.join("light_curve.fits"))?;
+    fs::write(directory.join("light_curve.fits"), &curve)?;
+    // The table is the last block, and its rows of 12 bytes start with TIME.
+    let second = curve.len() - 2880 + 12;
+    curve[second..second + 8].copy_from_slice(&f64::INFINITY.to_be_bytes());
+    fs::write(directory.join("infinite.fits"), &curve)?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let printed = String::from_utf8_lossy(&ran.stdout);
+    assert_eq!(
+        printed.lines().next(),
+        Some(
+            "TIME must be a number of days, not inf in row 1: AstroPy makes a time that is NaN, \
+             and a Baryon Time holds no NaN"
+        )
+    );
+    Ok(())
+}
+
+/// A negative count of bins raises `NumPy`'s message, as in `AstroPy`, with a size or without one
+/// (roadmap 1.9.1337, issue #1899): it counted as no count at all.
+#[test]
+fn a_negative_count_of_bins_raises() {
+    prints(
+        "astrobaryon-timeseries-negative-count",
+        r#"from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon.timeseries import aggregate_downsample
+
+
+def tried(days: Array[f64, 1], size: Quantity[u.s] | None, n_bins: int) -> Raises[None, IndexError]:
+    try:
+        t = Time(days, format="jd", scale="tdb")
+        binned = aggregate_downsample(t, days, time_bin_size=size, n_bins=n_bins)
+        print(binned.values)
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, IndexError]:
+    several = Array([2458000.0, 2458000.5, 2458003.5])
+    tried(several, 86400.0 * u.s, -1)
+    tried(several, 86400.0 * u.s, -2)
+    tried(several, None, -1)
+    tried(Array([2458000.0]), None, -1)
+"#,
+        &"negative dimensions are not allowed\n".repeat(4),
+    )
+    .unwrap();
+}

@@ -364,7 +364,7 @@ mod writing;
 pub(crate) use checksum::verify;
 use image::{converted, fitting};
 pub(crate) use image::{image_in_file, read_image};
-pub(crate) use tiled::{chosen, read_decoded};
+pub(crate) use tiled::read_decoded;
 pub(crate) use writing::write;
 #[cfg(test)]
 use writing::{mandatory, push_card};

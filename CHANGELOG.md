@@ -362,6 +362,27 @@ Changes merged since 0.4.1. They become the notes of the next release.
   nested in one another's arguments are checked once each, not 2, 4, 8 times. A generic call
   converts a quantity to the unit its parameter names, as a plain call does (issues #1905 and
   #1906, found by Claude, roadmap 1.9.2014, 1.9.2015).
+- Fixed: `Array.loadtxt` reads a delimiter of spaces or tabs at the ends of a line as NumPy does
+  and raises `ValueError` for a negative `skiprows`; `interpolate.splrep` refuses `task=1` when
+  knots are given too (issues #1894 to #1896, found by Neon, roadmap 1.9.1333 to 1.9.1335).
+- Fixed: `light_curve_times` raises `ValueError` for an infinite `TIME` instead of stopping the
+  program, and `aggregate_downsample` for a negative `n_bins`, which it ignored (issues #1898
+  and #1899, found by Neon, roadmap 1.9.1336, 1.9.1337).
+- Fixed: a stored 0 in FITS data with a negative scale and no offset reads as -0.0, and appending
+  to a `fits.Header` keeps the blank card after its only other card, both as in AstroPy; the
+  NDData page names the cards padded unlike AstroPy's (issues #1902 to #1904, found by Claude,
+  roadmap 1.9.2011 to 1.9.2013).
+- Fixed: `in`, a new card and `comments` work on a `fits.Header` held in a struct field or a list
+  element, as in `ccd.meta["EXPTIME"] = 30.0`, which did not compile (issue #1935, found by
+  Claude, roadmap 1.9.2034).
+- Fixed: a FITS header with a number near the ends of an `int`, in `BITPIX`, `NAXISn`, `PCOUNT`,
+  `TFIELDS`, `TFORMn`, `TZEROn` or a compressed tile's descriptor, is refused or read instead of
+  overflowing; and `fits.getdata` with `ext=-9223372036854775807` no longer reads the first image
+  (issues #1907, #1908 and #1921 to #1923, found by Neon, roadmap 1.9.1339, 1.9.1340 and
+  1.9.1342 to 1.9.1344).
+- Fixed: an HDF5 file that nests groups more than 512 deep raises `OSError` instead of crashing,
+  and a write to a NetCDF file whose variables overlap is refused, one that adds no record
+  included (issues #1909 and #1924, found by Neon, roadmap 1.9.1341, 1.9.1345).
 - Fixed: a unit's text is read by AstroPy's grammar in `NDData`, `CCDData` and `BUNIT`: `.5 m`,
   `2. m` and `(m) (s)` are read; `0 m`, `1e400 m`, `%%`, `(m / s)` and `1/m/s` raise
   `ValueError`; `%` sorts by its name, `d %`; and a power past 2,147,483,647 raises
@@ -378,6 +399,28 @@ Changes merged since 0.4.1. They become the notes of the next release.
   a compile error, since the conversions work in `f64` (roadmap 1.9.1257, 1.9.1249).
 - Fixed: `aggregate_downsample` sorts times that are out of order before it bins them, as
   AstroPy does; it gave wrong bins, or a `ValueError` about shapes (roadmap 1.9.499).
+- Fixed: a keyword that a built-in does not take is a compile error. Two kinds of call used to
+  compile and are now refused: `min` or `max` of several values with a keyword, `min(1, 2,
+  default=0)`, which compared the keyword's value too and gave 0; and `Array.zeros`,
+  `Array.ones` or `Array.fill`, `Array[f64, 1].zeros` and its kin included, with a keyword other
+  than `dtype=`, such as a misspelled `dtyp=f32`, which was dropped. `Array([1.0], dtype=f32)`,
+  and any keyword of `Fixed`, `list`, `dict`, `tuple`, `str` or `Exception`, passed
+  `baryon check` and then failed to build; write `Array(values).astype(f32)` (roadmap 1.9.2008).
+- Fixed: a `dtype` given to `Array.zeros`, `Array.ones` or `Array.fill` decides the element type,
+  so `Array[f64, 1].zeros(4, dtype=i32)` and `a: Array[f64, 1] = Array.zeros(4, dtype=i32)` are
+  errors, where the other type won without a word (roadmap 1.9.1338).
+- Fixed: a program reads `sys.argv` in one pass, however many arguments it is given; the time
+  grew with the square of their number, 6 s for 16,000 file names and now 0.013 s (roadmap
+  1.9.2009).
+- Fixed: `Axes.errorbar` draws with its default `fmt=""`, a line through the points, where it
+  always stopped the program (roadmap 1.9.1326).
+- Fixed: a `byplot` axis that reaches 1e308 draws and is labelled, where it stopped the program
+  with "the value does not fit in `i64`"; matplotlib fails there too (roadmap 1.9.1330).
+- Fixed: `Axes.contourf` panics on an `alpha` outside 0 to 1, and `Axes.text` on a NaN or infinite
+  `fontsize`, where they stopped inside the PNG writer or wrote `nan` and `inf` into a PDF file;
+  a `fontsize` below 1 is drawn at 1, as matplotlib draws it (roadmap 1.9.1331).
+- Fixed: `Axes.imshow` of an array with no rows or no columns draws no image, as in matplotlib,
+  where it wrote an image of size 0 that no viewer can read (roadmap 1.9.1332).
 - Fixed: `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below
   0 and for more bins than memory can hold, with Python's message where AstroPy fails, where
   it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).
