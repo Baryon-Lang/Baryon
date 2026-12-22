@@ -311,7 +311,7 @@ impl<'db> Builder<'db> {
                 let own = self.element(ty);
                 let (left, right) = (child(Role::Left)?, child(Role::Right)?);
                 let left = self.tree_of(left, own)?;
-                let right = self.tree_of(right, own)?;
+                let right = self.right_tree(operator, right, own)?;
                 Some(Elementwise::Binary(
                     operator,
                     Box::new(left),

@@ -2,7 +2,7 @@
 //! release build (decision 0048, roadmap 1.9.2045 and 1.9.2048, issues #1946 and #1957). Both
 //! builds compute `**` with an exponent written as 2, 0.5 or -1 as `x * x`, a square root or
 //! `1 / x`, and any other `**`, and every `math` function, with the C library, also in a loop
-//! that LLVM vectorizes (roadmap 1.9.2067).
+//! that LLVM vectorizes (roadmap 1.9.2067), and on arrays as on numbers (roadmap 1.9.2069).
 
 use super::{BARYON, build_runtime, package, stderr};
 use std::fmt::Write as _;
@@ -225,5 +225,53 @@ def main():
 fn powers_in_a_vectorized_loop_are_the_same_in_both_builds() {
     let [debug, release] = both_builds("vectorized-powers", VECTORIZED).unwrap();
     assert!(release.starts_with("[0, 0, 0, 0, 0, 0, 0]\n"), "{release}");
+    assert_eq!(debug, release);
+}
+
+/// Named exponents, on a number, on an array and in every in-place form, and written ones.
+const NAMED: &str = "\
+from math import pow
+
+N: Final = 2
+NF: Final = 2.0
+
+
+def main():
+    z = 147.94389253408883
+    a = Array([z, 3.0])
+    p = pow(z, 2.0)
+    s = z * z
+    print(p, s)
+    print(a[0] ** NF == p, (a ** NF)[0] == p, a[0] ** N == p, (a ** N)[0] == p)
+    whole = a.copy()
+    whole **= NF
+    part = a.copy()
+    part[0:2] **= N
+    chosen = a.copy()
+    chosen[a > 5.0] **= NF
+    print(whole[0] == p, part[0] == p, chosen[0] == p)
+    whole = a.copy()
+    whole **= 2.0
+    part = a.copy()
+    part[0:2] **= 2
+    chosen = a.copy()
+    chosen[a > 5.0] **= 2.0
+    print(whole[0] == s, part[0] == s, chosen[0] == s, (a ** 2)[0] == s)
+    gaps: Array[f64 | None, 1] = Array([z, None])
+    print((gaps ** NF)[0] == p, (gaps ** 2)[0] == s)
+    gaps **= NF
+    print(gaps[0] == p)
+";
+
+/// An exponent that is a `Final`, not a number written there, is C's `pow` on an array as on a
+/// number: `(a ** NF)[0]` was `x * x` and `a[0] ** NF` was not (roadmap 1.9.2069, issue #2012).
+#[test]
+fn a_named_exponent_gives_an_array_what_it_gives_a_number() {
+    let [debug, release] = both_builds("named-exponents", NAMED).unwrap();
+    assert_eq!(
+        debug,
+        "21887.395338138027 21887.395338138023\nTrue True True True\nTrue True True\n\
+         True True True True\nTrue True\nTrue\n"
+    );
     assert_eq!(debug, release);
 }

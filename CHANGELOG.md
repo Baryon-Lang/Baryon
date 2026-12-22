@@ -646,6 +646,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a power over an array or in a loop, such as `8.0 ** a`, gives the same digits in a release
   build as in a debug build. A power of 8 is slower for it, as fast as any other power (roadmap
   1.9.2067; #2009; found by Claude).
+- Fixed: a generic function that calls itself with a larger type each time, as in
+  `nested((x, k), k - 1)`, is an error at the call; the build ran until memory was gone (roadmap
+  1.9.2068; #2011; found by Claude).
+- Fixed: `a ** N` on an array, with `N: Final = 2`, gives the digits of `a[i] ** N`; the last digit
+  could differ (roadmap 1.9.2069; #2012; found by Claude).
 - Fixed: `astrobaryon.wcs` maps in CAR, CEA, MER or AIT centred next to a celestial pole have the
   right longitudes, which were 180 degrees out within 1e-7 degrees of it, and a NaN pixel of an
   AIT map has a NaN declination (roadmap 1.9.2046 and 1.9.2047; #1949 and #1955; #1956; found by

@@ -15,7 +15,8 @@
 
 use crate::builder::Builder;
 use mir::{
-    BinaryOperator, Constant, ConstantValue, MathFunction, Operand, Place, Rvalue, TerminatorKind,
+    BinaryOperator, Constant, ConstantValue, Elementwise, MathFunction, Operand, Place, Rvalue,
+    TerminatorKind,
 };
 use syntax::NodeId;
 use types::{Float, Primitive, Type, TypeKind};
@@ -51,6 +52,42 @@ impl<'db> Builder<'db> {
             let exponent = self.operand_as(exponent, ty);
             self.math_call(place, MathFunction::Power, vec![base, exponent], node);
         }
+    }
+
+    /// The [`Elementwise`] tree of `node`, the right side of `operator` on arrays of `element`s.
+    pub(crate) fn right_tree(
+        &mut self,
+        operator: BinaryOperator,
+        node: NodeId,
+        element: Type<'db>,
+    ) -> Option<Elementwise<'db>> {
+        let tree = self.tree_of(node, element)?;
+        Some(match tree {
+            Elementwise::Leaf(exponent) if operator == BinaryOperator::Power => {
+                Elementwise::Leaf(self.array_exponent(exponent, node, element))
+            }
+            other => other,
+        })
+    }
+
+    /// `exponent`, the expression `node`, as an operand of `**` on arrays of `element`s.
+    ///
+    /// The `array_expansion` crate takes a constant there for a number the program writes. A
+    /// `Final` is a name, not a written number, so it goes through a local, and `a ** N` gives
+    /// each element the digits of `a[i] ** N` (roadmap 1.9.2069, issue #2012).
+    pub(crate) fn array_exponent(
+        &mut self,
+        exponent: Operand<'db>,
+        node: NodeId,
+        element: Type<'db>,
+    ) -> Operand<'db> {
+        let named = matches!(exponent, Operand::Constant(_)) && !self.is_literal(node);
+        if !named || !self.is_float(element) {
+            return exponent;
+        }
+        let held = Place::from(self.temporary(element, node));
+        self.assign(held.clone(), Rvalue::Use(exponent), node);
+        Operand::Copy(held)
     }
 
     /// The number `node` writes, when it is a number literal, possibly signed. It is read from the

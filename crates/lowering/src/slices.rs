@@ -457,7 +457,7 @@ impl<'db> Builder<'db> {
         value: NodeId,
         node: NodeId,
     ) {
-        if let Some(right) = self.tree_of(value, self.element(ty)) {
+        if let Some(right) = self.right_tree(operator, value, self.element(ty)) {
             self.update_view(view, operator, right, node);
         }
     }

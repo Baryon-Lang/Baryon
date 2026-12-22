@@ -137,6 +137,7 @@ mod from_name;
 mod fusion;
 mod generic_methods;
 mod grid;
+mod growing_types;
 mod guide;
 mod gzip_open;
 mod h5by;
