@@ -181,6 +181,8 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
   group above it, such as `g["back"] = f["/"]`, is followed too: `f["g/back/a"]` is `a`. A
   group is read once however many hard links lead to it. External links are not opened. A
   file Baryon writes has no links of these kinds.
+- **Groups nest up to 512 deep.** A file that nests them deeper raises `OSError`, where HDF5 sets
+  no limit.
 
 ## Not built yet
 

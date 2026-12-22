@@ -4,6 +4,7 @@
 //! The programs and what they must print are in `tests/fixtures/fits_headers/`, written by its
 //! `record.py`.
 
+use super::examples::prints;
 use super::{Scratch, baryon_build, package, stderr};
 use std::fs;
 use std::io;
@@ -167,4 +168,99 @@ fn a_value_no_card_can_hold_panics() -> io::Result<()> {
         );
     }
     Ok(())
+}
+
+/// A header of one card and then only blank ones keeps them when a card is appended, since
+/// `AstroPy`'s count of the blank cards at the end never reaches the first card; `insert` uses one
+/// up all the same (roadmap 1.9.2012, issue #1903). `AstroPy` 8.0.3 prints the same lists.
+#[test]
+fn blank_cards_after_one_card_are_kept() {
+    prints(
+        "fits-only-blanks",
+        r#"import fits
+
+
+def main() -> Raises[None, ValueError]:
+    header = fits.Header()
+    header.add_blank("")
+    header.append(("EXPTIME", False, "x/y"))
+    print(header.keys())
+    header.insert(-1, ("DATE", 1.5))
+    print(header.keys())
+    header.append(("FLAG", 1.5))
+    print(header.keys())
+    second = fits.Header()
+    second.add_blank("")
+    second.add_blank("")
+    second["A"] = 1
+    print(second.keys())
+    second["B"] = 2
+    print(second.keys())
+    third = fits.Header()
+    third.add_blank("")
+    third.add_blank("")
+    third.insert(0, ("A", 1))
+    print(third.keys())
+"#,
+        "['EXPTIME', '']\n['EXPTIME', 'DATE']\n['EXPTIME', 'DATE', 'FLAG']\n['A', '', '']\n\
+         ['A', 'B', '']\n['A', '']\n",
+    )
+    .unwrap();
+}
+
+/// A header held in a struct field, a longer path, an embedded struct or a list element takes
+/// `in`, a new card and a comment as a variable does, and the index of a list is worked out once
+/// (roadmap 1.9.2034, issue #1935).
+#[test]
+fn headers_in_fields_and_lists_are_tested_and_changed() {
+    prints(
+        "fits-header-places",
+        r#"import fits
+
+
+class Box(Struct):
+    bag: fits.Header
+
+
+class Shelf(Struct):
+    box: Box
+    bags: list[fits.Header]
+
+
+class Night(Struct):
+    shelf: Embed[Shelf]
+
+    def mark(self: InOut[Self]):
+        self.bags[0]["OBSERVER"] = "Hubble"
+        self.shelf.box.bag["OBSERVER"] = ("Hubble", "who observed")
+
+
+def next_index(calls: InOut[list[int]]) -> int:
+    calls.append(1)
+    return len(calls) - 1
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    box = Box(fits.Header())
+    box.bag["A"] = 1
+    box.bag["A"] = (2, "a count")
+    print("A" in box.bag, "B" not in box.bag, box.bag.comments["A"])
+    box.bag.comments["A"] = "changed"
+    night = Night(Shelf(box, [fits.Header(), fits.Header()]))
+    night.shelf.box.bag["C"] = "text"
+    night.mark()
+    calls: list[int] = []
+    night.bags[next_index(calls)]["D"] = True
+    night.bags[next_index(calls)]["D"] = 2.5
+    night.bags[-1].comments["D"] = "a number"
+    print(len(calls), "D" in night.bags[0], "OBSERVER" in night.shelf.bags[1])
+    for name in ["A", "C", "OBSERVER"]:
+        print(name in night.shelf.box.bag, night.box.bag.comments[name])
+    for bag in night.bags:
+        print(bag.keys(), bag.comments["D"])
+"#,
+        "True True a count\n2 True False\nTrue changed\nTrue \nTrue who observed\n\
+         ['OBSERVER', 'D'] \n['D'] a number\n",
+    )
+    .unwrap();
 }

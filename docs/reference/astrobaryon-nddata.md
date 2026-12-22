@@ -128,9 +128,10 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
     meta = fits.Header()
     meta["EXPTIME"] = (30.0, "seconds")
     ccd = CCDData(image, StdDevUncertainty(image * 0.1), image > 150.0, None, meta, unit="adu")
+    ccd.meta["FILTER"] = ("r", "the filter used")
     ccd.write("frame.fits", overwrite=True)
     again = CCDData.read("frame.fits")
-    print(again.unit, again.meta.keys())
+    print(again.unit, "FILTER" in again.meta, again.meta.keys())
     spread = again.uncertainty
     if spread is not None:
         print(spread.uncertainty_type, spread.unit, spread.array[0, 0])
@@ -138,7 +139,7 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
 
 ```text
 erg / (s cm2)
-adu ['SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAXIS2', 'EXTEND', 'EXPTIME', 'BUNIT']
+adu True ['SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAXIS2', 'EXTEND', 'EXPTIME', 'FILTER', 'BUNIT']
 std adu 10.0
 ```
 
@@ -184,7 +185,8 @@ AstroPy's `CCDData.write` writes, byte for byte: the image as the primary HDU wi
 `to_header(relax=True)`; the mask as bytes in the extension `MASK`; and the uncertainty in
 `UNCERT`, after a `UTYPE` card naming its kind. A world coordinate system's cards carry
 AstroBaryon's own comments ([card 203](astrobaryon-wcs.md#writing-a-header)), so with one the
-file differs from AstroPy's in those comments alone.
+file differs from AstroPy's in those comments, and in the spaces that pad the text of the `CUNIT`
+and `RADESYS` cards, `'deg     '` for AstroPy's `'deg'`, which every FITS reader drops.
 
 `CCDData.read(filename, hdu=0, unit=None, hdu_uncertainty="UNCERT", hdu_mask="MASK")` reads such
 a file as AstroPy's `CCDData.read` does: the unit `unit`, or else `BUNIT`, with AstroPy's

@@ -55,7 +55,7 @@ fn the_nddata_page_s_example_runs() -> io::Result<()> {
 }
 
 /// The reference page's `NDData` and `CCDData` example runs and prints the output the page
-/// shows.
+/// shows. It runs in its own package, since it writes `frame.fits`.
 #[test]
 fn the_nddata_page_s_container_example_runs() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/astrobaryon-nddata.md");
@@ -63,7 +63,13 @@ fn the_nddata_page_s_container_example_runs() -> io::Result<()> {
     let program = &block[..block.find("```").unwrap_or_default()];
     let shown = page.split("```text\n").nth(2).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
-    prints("astrobaryon-nddata-containers", program, shown)
+    let directory = package("astrobaryon-nddata-containers", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), shown);
+    Ok(())
 }
 
 /// Builds the fixture program `name` from `tests/fixtures/nddata/` in a package with copies of

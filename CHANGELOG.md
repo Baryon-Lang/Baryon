@@ -356,6 +356,27 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `Array.loadtxt` reads a delimiter of spaces or tabs at the ends of a line as NumPy does
+  and raises `ValueError` for a negative `skiprows`; `interpolate.splrep` refuses `task=1` when
+  knots are given too (issues #1894 to #1896, found by Neon, roadmap 1.9.1333 to 1.9.1335).
+- Fixed: `light_curve_times` raises `ValueError` for an infinite `TIME` instead of stopping the
+  program, and `aggregate_downsample` for a negative `n_bins`, which it ignored (issues #1898
+  and #1899, found by Neon, roadmap 1.9.1336, 1.9.1337).
+- Fixed: a stored 0 in FITS data with a negative scale and no offset reads as -0.0, and appending
+  to a `fits.Header` keeps the blank card after its only other card, both as in AstroPy; the
+  NDData page names the cards padded unlike AstroPy's (issues #1902 to #1904, found by Claude,
+  roadmap 1.9.2011 to 1.9.2013).
+- Fixed: `in`, a new card and `comments` work on a `fits.Header` held in a struct field or a list
+  element, as in `ccd.meta["EXPTIME"] = 30.0`, which did not compile (issue #1935, found by
+  Claude, roadmap 1.9.2034).
+- Fixed: a FITS header with a number near the ends of an `int`, in `BITPIX`, `NAXISn`, `PCOUNT`,
+  `TFIELDS`, `TFORMn`, `TZEROn` or a compressed tile's descriptor, is refused or read instead of
+  overflowing; and `fits.getdata` with `ext=-9223372036854775807` no longer reads the first image
+  (issues #1907, #1908 and #1921 to #1923, found by Neon, roadmap 1.9.1339, 1.9.1340 and
+  1.9.1342 to 1.9.1344).
+- Fixed: an HDF5 file that nests groups more than 512 deep raises `OSError` instead of crashing,
+  and a write to a NetCDF file whose variables overlap is refused, one that adds no record
+  included (issues #1909 and #1924, found by Neon, roadmap 1.9.1341, 1.9.1345).
 - Fixed: a unit's text is read by AstroPy's grammar in `NDData`, `CCDData` and `BUNIT`: `.5 m`,
   `2. m` and `(m) (s)` are read; `0 m`, `1e400 m`, `%%`, `(m / s)` and `1/m/s` raise
   `ValueError`; `%` sorts by its name, `d %`; and a power past 2,147,483,647 raises

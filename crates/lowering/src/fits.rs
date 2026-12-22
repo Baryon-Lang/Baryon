@@ -7,9 +7,9 @@
 //! - `fits.getdata(filename, ext, checksum=checksum)` checks the file's checksums first when
 //!   `checksum` is given, asks `<std>/fits.byn`'s `_tiles` to decode the HDU when it is a
 //!   tile-compressed image, then passes the path, the HDU and the decoded pixels; the element type
-//!   and rank are the destination's. An `ext` left out is `AstroPy`'s choice. Where the destination
-//!   is a `DataFrame`, the checker recorded the call as `fits.table`, a binary table that the
-//!   `fits_table` module reads (decision 0079).
+//!   and rank are the destination's. An `ext` left out is `AstroPy`'s choice, which
+//!   `_first_image` makes. Where the destination is a `DataFrame`, the checker recorded the call
+//!   as `fits.table`, a binary table that the `fits_table` module reads (decision 0079).
 //!   `fits.writeto` of a frame the checker recorded as `fits.write_table`, a binary table that
 //!   module writes (roadmap 4.2.5.2).
 //! - `fits.writeto(filename, data, header, overwrite, checksum=checksum)` borrows the array
@@ -27,12 +27,7 @@ use mir::{
     Argument, ArrayFile, Builtin, Callee, Constant, ConstantValue, Operand, Place, Projection,
 };
 use syntax::{NodeId, SyntaxKind};
-use types::{Integer, Primitive, Type, TypeKind};
-
-/// The `ext` that `fits.getdata` passes when the program gives none: a number no file has an HDU
-/// for, counted from the start or, below 0, from the end (roadmap 1.9.1250). The runtime's and
-/// the library's `OMITTED` hold the same number.
-pub(crate) const OMITTED_HDU: i128 = i64::MIN as i128 + 1;
+use types::{Integer, Item, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The call `node` of the `fits` built-in `name` into `place`; `arguments` are as the
@@ -103,9 +98,9 @@ impl<'db> Builder<'db> {
     /// `<std>/fits.byn`'s `_tiles(path, ext)` decodes the image when the HDU is a
     /// tile-compressed one (roadmap 4.2.5.3), and gives an empty `Array[u8, 1]` for any other
     /// HDU; then the runtime reads the image, taking the decoded pixels when there are any. An
-    /// `ext` left out is [`OMITTED_HDU`], `AstroPy`'s choice: the primary HDU, or HDU 1 when the
-    /// primary HDU has no axes, where a compressed image always is. Each call goes to the
-    /// `getdata` call's error edge.
+    /// `ext` left out is what `_first_image(path)` gives, `AstroPy`'s choice: the primary HDU, or
+    /// HDU 1 when the primary HDU has no axes, where a compressed image always is. Each call goes
+    /// to the `getdata` call's error edge.
     fn fits_getdata(
         &mut self,
         place: Place,
@@ -113,15 +108,13 @@ impl<'db> Builder<'db> {
         (ext, checksum): (Option<NodeId>, Option<NodeId>),
         node: NodeId,
     ) {
-        let Some(tiles) = self.library_item("fits", "_tiles") else {
+        let (Some(tiles), Some(first)) = (
+            self.library_item("fits", "_tiles"),
+            self.library_item("fits", "_first_image"),
+        ) else {
             return self.unsupported(node, "`fits.getdata` without the standard library");
         };
-        let int = self.int_type();
-        let ext = ext.map_or_else(
-            || Operand::Constant(Constant::integer(int, OMITTED_HDU)),
-            |ext| self.operand_as(ext, int),
-        );
-        let ext = Place::from(self.held(int, ext, node));
+        let given = self.fits_given_hdu(ext, node);
         let path = self.borrow(path);
         if checksum.is_some() {
             let checking = Argument::Owned(self.fits_flag(checksum));
@@ -131,6 +124,7 @@ impl<'db> Builder<'db> {
             let verify = Builtin::ArrayFile(ArrayFile::FitsVerify);
             self.raising_call(verify, given, checked, node);
         }
+        let ext = given.unwrap_or_else(|| self.fits_first_hdu(first, path.clone(), node));
         let byte = Type::new(
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::U8)),
@@ -159,6 +153,35 @@ impl<'db> Builder<'db> {
             Argument::Borrow(Place::from(decoded)),
         ];
         self.raising_call(Builtin::ArrayFile(ArrayFile::FitsData), given, place, node);
+    }
+
+    /// The HDU number that `ext`, the argument of the `fits.getdata` call `node`, gives, held in
+    /// a temporary; `None` when the call has no `ext`.
+    pub(crate) fn fits_given_hdu(&mut self, ext: Option<NodeId>, node: NodeId) -> Option<Place> {
+        let int = self.int_type();
+        let number = self.operand_as(ext?, int);
+        Some(Place::from(self.held(int, number, node)))
+    }
+
+    /// The HDU that a `fits.getdata` call `node` without an `ext` reads of the file `path`: what
+    /// the library function `chooser` gives. It is chosen before the read, not asked for with a
+    /// number that means none, as every number is one a program may give (roadmap 1.9.1344,
+    /// Neon's issue #1923). The call goes to the `getdata` call's error edge.
+    ///
+    /// Cost at run time: the primary header is read once more.
+    pub(crate) fn fits_first_hdu(
+        &mut self,
+        chooser: Item<'db>,
+        path: Place,
+        node: NodeId,
+    ) -> Place {
+        let hdu = Place::from(self.temporary(self.int_type(), node));
+        let callee = Callee::Function {
+            item: chooser,
+            type_arguments: Vec::new(),
+        };
+        self.raising_callee(callee, vec![Argument::Borrow(path)], hdu.clone(), node);
+        hdu
     }
 
     /// Whether `node`, a subscript, a comparison or an attribute, is a read of a `Header` or of
