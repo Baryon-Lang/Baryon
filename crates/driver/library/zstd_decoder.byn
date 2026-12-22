@@ -335,7 +335,9 @@ def unzstd(data: Array[u8, 1], output: InOut[_Output]) -> int:
             window = content_size
         frame_start = output.length
         if content_size > 0:
-            _reserve(output, min(content_size, 1 << 27))
+            # A block of 4 bytes gives 128 KiB at most, so a frame cut short, or a size that is
+            # not its own, gets no more room than its bytes could fill (roadmap 1.9.1262).
+            _reserve(output, min(content_size, 1 << 27, 32768 * (len(data) - position)))
         state = _zstd_state()
         last = 0
         while last == 0:
