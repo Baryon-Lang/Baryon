@@ -92,13 +92,11 @@ pub(crate) fn missing_note(
     let Declaration::Struct { methods, .. } = &db.declaration(item).declaration else {
         return None;
     };
-    let tree = db.parse(nominal.file).tree();
-    let text = nominal.file.source(db).text();
     // Overloads for one receiver name it once (roadmap 1.9.898).
     let mut receivers: Vec<String> = Vec::new();
     for arguments in methods
         .iter()
-        .filter(|method| tree.text(method.name(db), text) == wanted)
+        .filter(|&&method| crate::embed::item_name(db, method) == wanted)
         .filter_map(|&method| receiver_arguments(db, method))
     {
         let shown = Nominal {

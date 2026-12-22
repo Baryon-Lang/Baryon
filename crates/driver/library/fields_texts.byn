@@ -1,0 +1,224 @@
+"""The readers `from_texts` is written with (decision 0096, roadmap 1.7.41): each turns the
+texts given for one field into the field's type, or raises `ValueError` naming the field.
+
+A struct that names `Fields` gets `from_texts(values)`, which the compiler writes as Baryon
+code calling one reader here per field: `one_f64(values, "radius")` for `radius: f64`,
+`list_str(values, "masks")` for `masks: list[str]`. A field that is `T | None` reads as `T`.
+
+Each value is read as Python reads it: an integer as `int(text)` does, then checked to fit its
+type; a float as `float(text)`; a `bool` from exactly `True` or `False`, the texts `argparse`
+writes for a flag. Every error names the field first, `radius: invalid f64 value: 'abc'`, and
+quotes the text as Python's `repr` does, so `argparse` can report it in Python's own words.
+"""
+
+from argparse_text import quoted
+
+
+def _texts(values: dict[str, list[str]], name: str) -> Raises[list[str], ValueError]:
+    """The texts given for the field `name`; raises when none were."""
+    if name not in values:
+        raise ValueError(name + ": no value given")
+    return values[name].copy()
+
+
+def _text(values: dict[str, list[str]], name: str) -> Raises[str, ValueError]:
+    """The one text given for the field `name`, which holds one value; raises when there is
+    none or more than one."""
+    texts = _texts(values, name)
+    if len(texts) != 1:
+        raise ValueError(f"{name}: {len(texts)} values given for one")
+    return texts[0].copy()
+
+
+def _invalid(name: str, type_name: str, text: str) -> ValueError:
+    """The error for `text`, which does not read as `type_name`, given for the field `name`."""
+    return ValueError(name + ": invalid " + type_name + " value: " + quoted(text))
+
+
+def _whole(name: str, text: str, type_name: str) -> Raises[int, ValueError]:
+    """`text` read as `int(text)` reads it, for a field of the integer type `type_name`."""
+    try:
+        return int(text)
+    except ValueError:
+        raise _invalid(name, type_name, text)
+
+
+def _integer(
+    name: str, text: str, type_name: str, low: int, high: int
+) -> Raises[int, ValueError]:
+    """`text` read as `int(text)` reads it, which must lie from `low` to `high`, the range of
+    the integer type `type_name`. A `u64` above the largest `i64` does not read yet."""
+    value = _whole(name, text, type_name)
+    if value < low or value > high:
+        raise _invalid(name, type_name, text)
+    return value
+
+
+def _float(name: str, text: str, type_name: str) -> Raises[float, ValueError]:
+    """`text` read as `float(text)` reads it."""
+    try:
+        return float(text)
+    except ValueError:
+        raise _invalid(name, type_name, text)
+
+
+def _bool(name: str, text: str) -> Raises[bool, ValueError]:
+    """`True` or `False`, read from exactly that text."""
+    if text == "True":
+        return True
+    if text == "False":
+        return False
+    raise _invalid(name, "bool", text)
+
+
+def one_str(values: dict[str, list[str]], name: str) -> Raises[str, ValueError]:
+    """The field `name` of type `str`: its one text."""
+    return _text(values, name)
+
+
+def list_str(values: dict[str, list[str]], name: str) -> Raises[list[str], ValueError]:
+    """The field `name` of type `list[str]`: its texts."""
+    return _texts(values, name)
+
+
+def one_bool(values: dict[str, list[str]], name: str) -> Raises[bool, ValueError]:
+    """The field `name` of type `bool`."""
+    return _bool(name, _text(values, name))
+
+
+def list_bool(values: dict[str, list[str]], name: str) -> Raises[list[bool], ValueError]:
+    """The field `name` of type `list[bool]`."""
+    result: list[bool] = []
+    for text in _texts(values, name):
+        result.append(_bool(name, text))
+    return result
+
+
+def one_f64(values: dict[str, list[str]], name: str) -> Raises[f64, ValueError]:
+    """The field `name` of type `f64`."""
+    return f64(_float(name, _text(values, name), "f64"))
+
+
+def list_f64(values: dict[str, list[str]], name: str) -> Raises[list[f64], ValueError]:
+    """The field `name` of type `list[f64]`."""
+    result: list[f64] = []
+    for text in _texts(values, name):
+        result.append(f64(_float(name, text, "f64")))
+    return result
+
+
+def one_f32(values: dict[str, list[str]], name: str) -> Raises[f32, ValueError]:
+    """The field `name` of type `f32`."""
+    return f32(_float(name, _text(values, name), "f32"))
+
+
+def list_f32(values: dict[str, list[str]], name: str) -> Raises[list[f32], ValueError]:
+    """The field `name` of type `list[f32]`."""
+    result: list[f32] = []
+    for text in _texts(values, name):
+        result.append(f32(_float(name, text, "f32")))
+    return result
+
+
+def one_i64(values: dict[str, list[str]], name: str) -> Raises[i64, ValueError]:
+    """The field `name` of type `i64`."""
+    return _whole(name, _text(values, name), "i64")
+
+
+def list_i64(values: dict[str, list[str]], name: str) -> Raises[list[i64], ValueError]:
+    """The field `name` of type `list[i64]`."""
+    result: list[i64] = []
+    for text in _texts(values, name):
+        result.append(_whole(name, text, "i64"))
+    return result
+
+
+def one_i32(values: dict[str, list[str]], name: str) -> Raises[i32, ValueError]:
+    """The field `name` of type `i32`."""
+    return i32(_integer(name, _text(values, name), "i32", -2147483648, 2147483647))
+
+
+def list_i32(values: dict[str, list[str]], name: str) -> Raises[list[i32], ValueError]:
+    """The field `name` of type `list[i32]`."""
+    result: list[i32] = []
+    for text in _texts(values, name):
+        result.append(i32(_integer(name, text, "i32", -2147483648, 2147483647)))
+    return result
+
+
+def one_i16(values: dict[str, list[str]], name: str) -> Raises[i16, ValueError]:
+    """The field `name` of type `i16`."""
+    return i16(_integer(name, _text(values, name), "i16", -32768, 32767))
+
+
+def list_i16(values: dict[str, list[str]], name: str) -> Raises[list[i16], ValueError]:
+    """The field `name` of type `list[i16]`."""
+    result: list[i16] = []
+    for text in _texts(values, name):
+        result.append(i16(_integer(name, text, "i16", -32768, 32767)))
+    return result
+
+
+def one_i8(values: dict[str, list[str]], name: str) -> Raises[i8, ValueError]:
+    """The field `name` of type `i8`."""
+    return i8(_integer(name, _text(values, name), "i8", -128, 127))
+
+
+def list_i8(values: dict[str, list[str]], name: str) -> Raises[list[i8], ValueError]:
+    """The field `name` of type `list[i8]`."""
+    result: list[i8] = []
+    for text in _texts(values, name):
+        result.append(i8(_integer(name, text, "i8", -128, 127)))
+    return result
+
+
+def one_u64(values: dict[str, list[str]], name: str) -> Raises[u64, ValueError]:
+    """The field `name` of type `u64`."""
+    return u64(_integer(name, _text(values, name), "u64", 0, 9223372036854775807))
+
+
+def list_u64(values: dict[str, list[str]], name: str) -> Raises[list[u64], ValueError]:
+    """The field `name` of type `list[u64]`."""
+    result: list[u64] = []
+    for text in _texts(values, name):
+        result.append(u64(_integer(name, text, "u64", 0, 9223372036854775807)))
+    return result
+
+
+def one_u32(values: dict[str, list[str]], name: str) -> Raises[u32, ValueError]:
+    """The field `name` of type `u32`."""
+    return u32(_integer(name, _text(values, name), "u32", 0, 4294967295))
+
+
+def list_u32(values: dict[str, list[str]], name: str) -> Raises[list[u32], ValueError]:
+    """The field `name` of type `list[u32]`."""
+    result: list[u32] = []
+    for text in _texts(values, name):
+        result.append(u32(_integer(name, text, "u32", 0, 4294967295)))
+    return result
+
+
+def one_u16(values: dict[str, list[str]], name: str) -> Raises[u16, ValueError]:
+    """The field `name` of type `u16`."""
+    return u16(_integer(name, _text(values, name), "u16", 0, 65535))
+
+
+def list_u16(values: dict[str, list[str]], name: str) -> Raises[list[u16], ValueError]:
+    """The field `name` of type `list[u16]`."""
+    result: list[u16] = []
+    for text in _texts(values, name):
+        result.append(u16(_integer(name, text, "u16", 0, 65535)))
+    return result
+
+
+def one_u8(values: dict[str, list[str]], name: str) -> Raises[u8, ValueError]:
+    """The field `name` of type `u8`."""
+    return u8(_integer(name, _text(values, name), "u8", 0, 255))
+
+
+def list_u8(values: dict[str, list[str]], name: str) -> Raises[list[u8], ValueError]:
+    """The field `name` of type `list[u8]`."""
+    result: list[u8] = []
+    for text in _texts(values, name):
+        result.append(u8(_integer(name, text, "u8", 0, 255)))
+    return result

@@ -213,6 +213,9 @@ The rules are those of a [parameter's default](function-types.md#default-paramet
   error; compute the value where the struct is built and pass it.
 - A struct that defines [`__init__`](#__init__) cannot give its fields defaults yet; give the
   default to `__init__`'s parameter instead.
+
+A struct of options with defaults can name the trait `Fields`, and `argparse.parse_args` then
+fills it from a tool's command line ([Command-line tools](command-line-tools.md)).
 - Error types, `Copy` structs and generic structs take defaults too. A field of a generic struct
   whose type is a type parameter may default to a number, `step: T = T(1)`, which becomes that
   number at the type each struct is built with. [What builds today](status.md#syntax) lists the

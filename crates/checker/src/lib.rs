@@ -165,6 +165,7 @@ mod destructors;
 mod elementwise;
 mod embed;
 mod field_defaults;
+mod fields;
 mod forms;
 mod frames;
 mod growth;
@@ -185,6 +186,7 @@ mod units;
 mod written_bounds;
 
 pub use destructors::destructor;
+pub use fields::{FIELDS_FILE_PREFIX, FieldReading, FieldShape, field_reading};
 
 use database::{File, Package};
 use diagnostics::Diagnostic;

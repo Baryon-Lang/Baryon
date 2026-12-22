@@ -127,15 +127,18 @@ fn members(cursor: &Cursor<'_>, base: NodeId) -> Vec<Completion> {
         Declaration::Struct {
             fields, methods, ..
         } if value.is_some_and(|ty| matches!(ty.kind(db), TypeKind::Struct(_))) => {
-            let tree = db.parse(class.file(db)).tree();
-            let text = class.file(db).source(db).text();
             let fields = fields.iter().map(|field| Completion {
                 label: field.name.clone(),
                 kind: CompletionKind::Field,
                 detail: Some(format!("{}: {}", field.name, field.ty.display(db))),
             });
             let methods = methods.iter().map(|&method| Completion {
-                label: tree.text(method.name(db), text).to_owned(),
+                label: {
+                    let file = method.file(db);
+                    let tree = db.parse(file).tree();
+                    tree.text(method.name(db), file.source(db).text())
+                        .to_owned()
+                },
                 kind: CompletionKind::Method,
                 detail: Some(signature(db, method)),
             });

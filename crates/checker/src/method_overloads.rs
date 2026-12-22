@@ -30,7 +30,7 @@ impl Classes<'_> {
         let mut by_name: BTreeMap<&str, Vec<Item<'_>>> = BTreeMap::new();
         for &method in methods {
             by_name
-                .entry(self.text(method.name(self.db)))
+                .entry(crate::embed::item_name(self.db, method))
                 .or_default()
                 .push(method);
         }

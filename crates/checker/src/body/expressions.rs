@@ -203,6 +203,9 @@ impl<'db> Body<'db> {
                     .unwrap_or_else(|| self.lowerer.unknown())
             }
             Some(&Definition::Item(file, name)) => {
+                if let Some(ty) = self.class_value(file, name, expected) {
+                    return ty;
+                }
                 match self.overload_value(node, file, name, expected) {
                     Ok(name) => self.item_value(node, file, name),
                     Err(error) => error,

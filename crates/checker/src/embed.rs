@@ -128,12 +128,10 @@ pub(crate) fn own<'db>(
         let ty = relations::substitute(db, field.ty, nominal.file, &parameters, &nominal.arguments);
         return Some(Own::Field(ty));
     }
-    let tree = db.parse(nominal.file).tree();
-    let text = nominal.file.source(db).text();
     methods
         .iter()
         .filter(|&&method| receivers::applies(db, method, nominal))
-        .find(|method| tree.text(method.name(db), text) == wanted)
+        .find(|&&method| item_name(db, method) == wanted)
         .map(|&method| Own::Method {
             item: method,
             parameters,
@@ -155,11 +153,9 @@ pub(crate) fn own_methods<'db>(
         return Vec::new();
     };
     let parameters = class_parameters(db, nominal);
-    let tree = db.parse(nominal.file).tree();
-    let text = nominal.file.source(db).text();
     methods
         .iter()
-        .filter(|method| tree.text(method.name(db), text) == wanted)
+        .filter(|&&method| item_name(db, method) == wanted)
         .filter(|&&method| receivers::applies(db, method, nominal))
         .map(|&method| Own::Method {
             item: method,
@@ -205,14 +201,12 @@ pub(crate) fn own_names(db: &dyn TypeDb, package: Package, nominal: &Nominal<'_>
     else {
         return Vec::new();
     };
-    let tree = db.parse(nominal.file).tree();
-    let text = nominal.file.source(db).text();
     let mut names: Vec<String> = Vec::new();
     let declared = fields.iter().map(|field| field.name.clone()).chain(
         methods
             .iter()
             .filter(|&&method| receivers::applies(db, method, nominal))
-            .map(|method| tree.text(method.name(db), text).to_owned()),
+            .map(|&method| item_name(db, method).to_owned()),
     );
     for name in declared {
         if !names.contains(&name) {
@@ -298,8 +292,7 @@ pub(crate) fn matching_overload<'db>(
     first: Item<'db>,
     required: &Signature<'db>,
 ) -> (Item<'db>, Option<Signature<'db>>) {
-    let tree = db.parse(owner.file).tree();
-    let name = tree.text(first.name(db), owner.file.source(db).text());
+    let name = item_name(db, first);
     let overloads = own_methods(db, package, owner, name);
     if overloads.len() < 2 {
         return (first, None);
@@ -324,4 +317,14 @@ pub(crate) fn matching_overload<'db>(
                 .then_some((item, Some(defined)))
         })
         .unwrap_or((first, None))
+}
+
+/// The name of the method or function `item` as written, read from the file that declares it:
+/// a struct's methods are in its own file, but the class functions of a struct that names
+/// `Fields` are in the file the application wrote for it (decision 0096).
+pub(crate) fn item_name<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> &'db str {
+    let file = item.file(db);
+    db.parse(file)
+        .tree()
+        .text(item.name(db), file.source(db).text())
 }

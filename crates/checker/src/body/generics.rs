@@ -86,7 +86,15 @@ impl<'db> Body<'db> {
                     continue;
                 }
                 let declared = parameters[index].ty;
-                let expected = self.instantiate(declared, &names, &bindings, false);
+                // A class named for `kind: type[S]` is what fixes `S`, so it is checked
+                // against `type[...]` with `S` still open (record 0096).
+                let expected = self
+                    .instantiate(declared, &names, &bindings, false)
+                    .or_else(|| {
+                        crate::fields::is_class_type(self.db, declared)
+                            .then(|| self.instantiate(declared, &names, &bindings, true))
+                            .flatten()
+                    });
                 let ty = self.expression(argument, expected);
                 self.unify(declared, ty, &names, &mut bindings);
                 found[slot] = Some(ty);

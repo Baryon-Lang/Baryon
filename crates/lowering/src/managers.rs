@@ -152,10 +152,8 @@ impl<'db> Builder<'db> {
         let Declaration::Struct { methods, .. } = &self.db.declaration(class).declaration else {
             return None;
         };
-        let tree = self.db.parse(nominal.file).tree();
-        let text = nominal.file.source(self.db).text();
         methods.iter().copied().find(|&method| {
-            tree.text(method.name(self.db), text) == name && self.takes_receiver(method, nominal)
+            item_name(self.db, method) == name && self.takes_receiver(method, nominal)
         })
     }
 
@@ -333,4 +331,14 @@ impl Exit<'_> {
     pub(crate) fn handlers(&self) -> usize {
         self.handlers
     }
+}
+
+/// The name of the method or function `item` as written, read from the file that declares it:
+/// a struct's methods are in its own file, but the class functions of a struct that names
+/// `Fields` are in the file the application wrote for it (decision 0096).
+pub(crate) fn item_name<'db>(db: &'db dyn types::TypeDb, item: Item<'db>) -> &'db str {
+    let file = item.file(db);
+    db.parse(file)
+        .tree()
+        .text(item.name(db), file.source(db).text())
 }

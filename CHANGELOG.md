@@ -16,6 +16,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   lets the struct be built without it, and each struct built gets a fresh value (decision
   0097). Error types, `Copy` structs and generic structs take defaults too; a struct that
   defines `__init__` cannot yet.
+- `argparse.parse_args(Options)` reads a tool's command line into an options struct, a struct
+  that names the new trait `Fields`: fields with no default are positional arguments, the rest
+  options and flags, as Typer maps them, with the help screen and errors Python's `argparse`
+  prints, word for word ([Command-line tools](docs/reference/command-line-tools.md), decision
+  0096). Such a struct gets the class functions `fields()`, `from_texts()` and `docstring()`.
 
 ### Changed
 
