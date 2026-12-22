@@ -313,14 +313,14 @@ prints
 The algorithm balances `a` by powers of two, so that rows and columns of very different sizes do
 not lose digits, reduces it to Hessenberg form with Householder reflections, then runs the shifted
 double QR iteration and finds the eigenvectors by back-substitution: EISPACK's `balanc`, `orthes`
-and `hqr2`. A matrix whose largest entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of
-two, so the iteration cannot overflow: a small one before the balancing, as LAPACK's `geev` does,
-and a large one after it, which keeps the small entries of a matrix graded over 10^±100. An
-eigenvector whose entries would pass the largest number when the balancing is undone is scaled
-down as a whole. It costs about 25n³ multiply-adds. Raises
-`LinAlgError("Array must not contain infs or NaNs")` for such an entry, as NumPy does, and
-`LinAlgError("Eigenvalues did not converge")` if the iteration does not converge within 100 steps
-for an eigenvalue; panics when `a` is not square.
+and `hqr2`, with the diagonal counted in the balancing, as LAPACK does. A matrix whose largest
+entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of two, so the iteration cannot
+overflow: a small one before the balancing, as LAPACK's `geev` does, and a large one after it,
+which keeps the small entries of a matrix graded over 10^±100. An eigenvector whose entries would
+pass the largest number when the balancing is undone is scaled down as a whole. It costs about 25n³
+multiply-adds. Raises `LinAlgError("Array must not contain infs or NaNs")` for such an entry, as
+NumPy does, and `LinAlgError("Eigenvalues did not converge")` if the iteration does not converge
+within 100 steps for an eigenvalue; panics when `a` is not square.
 
 Accuracy: the eigenvalues match NumPy's on matrices that break simple eigenvalue codes, among them
 Jordan blocks, a matrix with entries from 10⁻¹⁰ to 10¹⁰, two eigenvalues 10⁻¹² apart and the

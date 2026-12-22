@@ -141,3 +141,38 @@ def main() -> Raises[None, LinAlgError]:
 ";
     prints("linalg-graded-eig", program, "1.0 1.0 1.0\nTrue\n").unwrap();
 }
+
+/// `eig` where one entry beside the diagonal is tiny and the one across it is not, whose
+/// balancing left out the diagonal and lost the small entries of the eigenvectors (roadmap
+/// 1.9.2094, issue #2087). The lines after the first compare the size of a v − v w with that of
+/// `a`'s largest entry, the second for `f32`.
+#[test]
+fn eig_beside_a_tiny_entry_off_the_diagonal() {
+    let program = "\
+from linalg import LinAlgError, eig
+
+
+def residue(a: Array[f64, 2]) -> Raises[f64, LinAlgError]:
+    w, v = eig(a)
+    n = a.shape[0]
+    total = 0.0
+    for k in range(n):
+        for i in range(n):
+            entry = -v[i, k] * w[k]
+            for j in range(n):
+                entry += a[i, j] * v[j, k]
+            total += abs(entry)
+    return total
+
+
+def main() -> Raises[None, LinAlgError]:
+    _, v = eig(Array([[2.0, 1e-30], [1e-3, 1.0]]))
+    print(abs(v[1, 0].real - 9.999995000003751e-4) < 1e-18)
+    a: Array[f32, 2] = Array([[2.0, 1e-25], [0.5, 1.0]])
+    w, u = eig(a)
+    print(w[0].real == 2.0 and abs(u[1, 0].real - 0.5 * u[0, 0].real) < 1e-6)
+    print(residue(Array([[2.0, 1e-40], [0.5, 1.0]])) < 1e-15)
+    print(residue(Array([[2.0, 1e-30, 1e-50], [0.5, 1.0, 1e-40], [0.25, 0.5, 3.0]])) < 1e-14)
+";
+    prints("linalg-tiny-entry-eig", program, "True\nTrue\nTrue\nTrue\n").unwrap();
+}

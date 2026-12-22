@@ -190,6 +190,10 @@ def _balance[T: Float](a: InOut[Array[T, 2]]) -> Array[int, 1]:
     column have about the same size, and returns the exponents of `d`'s diagonal, which can pass
     `T`'s range: EISPACK's `balanc` without its permutations. Powers of two scale exactly, and a
     balanced matrix's eigenvalues come out accurate when its entries span many orders of magnitude.
+
+    The sizes count the diagonal entry, as LAPACK's have since 3.5. Without it a row of nothing
+    but one tiny entry beside the diagonal was scaled up to a column of ordinary ones, which
+    left those too small for the iteration to see (roadmap 1.9.2094).
     """
     n = a.shape[0]
     powers = Array.zeros(n, int)
@@ -204,7 +208,10 @@ def _balance[T: Float](a: InOut[Array[T, 2]]) -> Array[int, 1]:
                     column += fabs(a[j, i])
                     row += fabs(a[i, j])
             if column == 0.0 or row == 0.0:
+                # Nothing to balance against.
                 continue
+            column += fabs(a[i, i])
+            row += fabs(a[i, i])
             total = column + row
             factor: T = 1.0
             # Each loop stops before its next step would overflow, so a row or column near the
