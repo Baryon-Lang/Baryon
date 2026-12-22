@@ -451,7 +451,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a catalog's position in text is read by its marks, as AstroPy's `Angle`: `10d20s` was
   read as `10d20m` and is refused, and `10h20m` in a column of degrees is 155 degrees, where it
   was 10.33; a fixed-width column's `col_ends` may be any size; and `erfa.dtf2d` refuses a NaN
-  second (roadmap 1.9.1327 to 1.9.1329; #1887 to #1889; found by Neon).
+  second (roadmap 1.9.1327 to 1.9.1329; #1887 to #1889; #1893;
+  found by Neon).
 - Fixed: a value returned from inside a `with` block, or a nested list stored into a mask or
   position selection, leaked what it held when building it raised part way (roadmap 1.9.1001,
   1.9.1073).
