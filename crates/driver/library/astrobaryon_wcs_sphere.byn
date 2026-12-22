@@ -58,6 +58,10 @@ def pole(
             raise ValueError("Ill-conditioned coordinate transformation parameters")
         base = atan2d(sind(theta0), cosd(theta0) * cosd(phi_p))
         spread = acosd(sind(delta0) / reach)
+        if reach == 1.0 and abs(delta0) > 89.0:
+            # The same angle without the digits an arccosine loses near 0 and 180: within 1e-7
+            # degrees of a celestial pole it lost all of them, and each longitude was 180 out.
+            spread = 90.0 - delta0
     first = _wrapped(base + spread)
     second = _wrapped(base - spread)
     first_fits = first >= -90.0 and first <= 90.0

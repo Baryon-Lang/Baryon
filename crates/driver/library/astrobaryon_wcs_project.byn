@@ -8,7 +8,7 @@ zenithal ones and `(0, 0)` for the others. A point outside a projection's domain
 plane point past the edge of a SIN or AIT map, gives `valid` False; callers turn it into NaN.
 """
 
-from math import copysign, exp, hypot, log, sqrt
+from math import copysign, exp, hypot, isnan, log, sqrt
 
 from astrobaryon_wcs_trig import R2D, acosd, asind, atan2d, atand, cosd, sind, tand
 
@@ -95,7 +95,7 @@ def _aitoff_native(x: f64, y: f64) -> tuple[f64, f64, bool]:
     across = x / (4.0 * R2D)
     up = y / (2.0 * R2D)
     zz = 1.0 - across * across - up * up
-    if zz < 0.5 - ROUNDING:
+    if isnan(zz) or zz < 0.5 - ROUNDING:
         return (0.0, 0.0, False)
     zz = max(zz, 0.5)
     z = sqrt(zz)
