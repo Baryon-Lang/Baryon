@@ -64,8 +64,8 @@ def _fits(val: str, scale: str | None) -> Raises[Reading, ValueError]:
             named = scale_code(read.scale)
         except ValueError:
             message = (
-                f"Scale '{read.scale}' is not in the allowed scales ['local', 'tai', 'tcb', "
-                + "'tcg', 'tdb', 'tt', 'ut1', 'utc']"
+                f"Scale '{read.scale}' is not in the allowed scales ['tai', 'tcb', 'tcg', "
+                + "'tdb', 'tt', 'ut1', 'utc']"
             )
             raise refused("fits", "ValueError", message)
         if scale is None:

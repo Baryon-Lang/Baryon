@@ -83,8 +83,9 @@ fn time_bins_match_astropy() -> io::Result<()> {
     matches_astropy("astrobaryon-timeseries-bins", program, "bins.txt", true)
 }
 
-/// 40 folds into seconds, 20 into phases, 40 binnings by a size and 30 by starts, through the
-/// public `fold` and `aggregate_downsample`, give `AstroPy`'s values, and its `IndexError` where
+/// 40 folds into seconds, 20 into phases, 40 binnings by a size and 30 by starts, and as many
+/// binnings of times out of order (issue #1826), through the public `fold` and
+/// `aggregate_downsample`, give `AstroPy`'s values, and its `IndexError` where
 /// it indexes past the kept rows.
 #[test]
 fn public_functions_match_astropy() -> io::Result<()> {

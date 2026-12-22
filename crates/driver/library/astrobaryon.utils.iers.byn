@@ -53,7 +53,7 @@ class IERS_A(Struct):
     ut1_utc_values: list[f64]  # UT1-UTC of each day, in seconds
     pm_x: list[f64]  # the pole's x of each day, in arcseconds
     pm_y: list[f64]  # the pole's y of each day, in arcseconds
-    ut1_flags: str  # one letter a day, where UT1-UTC came from: `B`, `I` or `P`
+    ut1_flags: str  # one letter a day, where UT1-UTC came from: `B`, `I`, `P`, or a space for none
     pm_flags: str  # one letter a day, where polar motion came from: `B`, `I` or `P`
     data_path: str  # the file the table was read from, or `"bundled"` for the release's
     iers_degraded_accuracy: str  # `"error"` (default) raises past the table; `"ignore"` does not
@@ -169,31 +169,47 @@ def _column(line: str, first: int, last: int) -> str:
     return line[first - 1 : min(last, len(line))].strip()
 
 
+def _number(table: IERS_A, line: str, first: int, last: int) -> Raises[f64, ValueError]:
+    """The number in the columns `first` to `last` of `line`. Raises `ValueError` for text that
+    is no number, and for NaN and one of a thousand million or more, which no day or
+    measurement of the format is: a day past it has no date to give."""
+    text = _column(line, first, last)
+    value = float(text)
+    if not abs(value) < 1e9:
+        raise ValueError(f"{table.data_path}: `{text}` is not a day or a measurement")
+    return value
+
+
 def _read_line(table: InOut[IERS_A], line: str) -> Raises[None, ValueError]:
     """Add the day on one line of a `finals2000A` file to `table`, with the columns its
     `ReadMe.finals2000A` gives, combining Bulletins A and B as AstroPy does. A line with no
-    Bulletin A UT1-UTC or no polar motion flag, as at the file's end, is skipped."""
+    Bulletin A UT1-UTC or no polar motion flag, as at the file's end, is skipped; one with a
+    UT1-UTC but no flag for it is kept with a space, so each day has its flag."""
     pm_flag = _column(line, 17, 17)
     ut1_a = _column(line, 59, 68)
     if pm_flag == "" or ut1_a == "":
         return None
-    mjd = float(_column(line, 8, 15))
+    mjd = _number(table, line, 8, 15)
     if len(table.mjd) > 0 and mjd != table.mjd[len(table.mjd) - 1] + 1.0:
         last = table.mjd[len(table.mjd) - 1]
         raise ValueError(f"{table.data_path}: the day after MJD {last} is MJD {mjd}")
     ut1_flag = _column(line, 58, 58)
-    ut1 = float(ut1_a)
+    if ut1_flag == "":
+        ut1_flag = " "
+    ut1 = _number(table, line, 59, 68)
     ut1_b = _column(line, 155, 165)
     if ut1_b != "":
-        ut1 = float(ut1_b)
+        ut1 = _number(table, line, 155, 165)
         ut1_flag = "B"
     x_b = _column(line, 135, 144)
     y_b = _column(line, 145, 154)
     if x_b != "" and y_b != "":
-        _add(table, mjd, ut1_flag, ut1, "B", float(x_b), float(y_b))
+        x = _number(table, line, 135, 144)
+        y = _number(table, line, 145, 154)
+        _add(table, mjd, ut1_flag, ut1, "B", x, y)
     else:
-        x = float(_column(line, 19, 27))
-        y = float(_column(line, 38, 46))
+        x = _number(table, line, 19, 27)
+        y = _number(table, line, 38, 46)
         _add(table, mjd, ut1_flag, ut1, pm_flag, x, y)
     return None
 

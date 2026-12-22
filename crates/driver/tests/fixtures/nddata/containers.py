@@ -44,6 +44,9 @@ PICKED = [
     "m^-1", "m-2", "m+2", "m(2)", "erg/cm2/s/Hz", "m2 / m", "", "  adu  ", "foo", "km/foo",
     "m s foo2", "counts", "electrons", "m*2", "m)", "m//s", "m/s/", "m/", "m**", "m.",
     "m2.5", "m**0.5", "10**3**2", "dimensionless", "u.m", "solMass/yr",
+    ".5 m", "2. m", "2 . m", "(m) (s)", "(m)(s)", "(m / s)", "((m)) s", "0 m", "1e-400 m",
+    "-2 m", "2.5e-3 m**(1/2) / (s kg)", "%%", "%m", "% m", "mag(1/2)", "dB(1/2)", "dex(1/2)",
+    "d %", "erg-1 W %", "km %", "% electron", "m2147483647",
 ]
 
 

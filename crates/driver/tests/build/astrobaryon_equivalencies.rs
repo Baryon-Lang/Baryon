@@ -8,6 +8,8 @@
 //! physical-type table; its `README.md` says how.
 
 use super::erfa::passes_with;
+use super::examples::prints;
+use std::io;
 
 /// The equivalencies' files, each the name a program imports it by and the text the library
 /// holds.
@@ -46,4 +48,35 @@ fn equivalencies_match_astropy() {
 fn conversions_through_the_public_names_match_astropy() {
     let program = include_str!("../fixtures/astrobaryon_equivalencies/public.byn");
     passes_with("astrobaryon-equivalencies-public", program, &[]).unwrap();
+}
+
+/// A unit in degrees Celsius is named by its physical type in the message for units no pair
+/// joins, as `AstroPy` 8.0.3 names it, reading `deg_C` as kelvins: a temperature, a heat capacity
+/// and a temperature gradient (issue #1782).
+#[test]
+fn degrees_celsius_have_a_physical_type() -> io::Result<()> {
+    prints(
+        "astrobaryon-celsius-type",
+        r"from astrobaryon import units as u
+
+
+def main():
+    both = u.temperature() + u.temperature_energy()
+    try:
+        print((100.0 * u.deg_C).to(u.eV, equivalencies=both))
+    except u.UnitConversionError as error:
+        print(error.message)
+    try:
+        print((1.0 * (u.J / u.deg_C)).to(u.eV, equivalencies=both))
+    except u.UnitConversionError as error:
+        print(error.message)
+    try:
+        print((1.0 * (u.deg_C / u.m)).to(u.eV, equivalencies=both))
+    except u.UnitConversionError as error:
+        print(error.message)
+",
+        "'deg_C' (temperature) and 'eV' (energy/torque/work) are not convertible\n\
+         'J / deg_C' (entropy/heat capacity) and 'eV' (energy/torque/work) are not convertible\n\
+         'deg_C / m' (temperature gradient) and 'eV' (energy/torque/work) are not convertible\n",
+    )
 }

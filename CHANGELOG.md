@@ -356,6 +356,22 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: a unit's text is read by AstroPy's grammar in `NDData`, `CCDData` and `BUNIT`: `.5 m`,
+  `2. m` and `(m) (s)` are read; `0 m`, `1e400 m`, `%%`, `(m / s)` and `1/m/s` raise
+  `ValueError`; `%` sorts by its name, `d %`; and a power past 2,147,483,647 raises
+  `ValueError` instead of leaving a wrong unit (roadmap 1.9.1254, 1.9.1258, 1.9.497).
+- Fixed: `Time` raises `ValueError`, as AstroPy does, instead of stopping the program: for text
+  with letters past ASCII before its last dot, for a decimal year no date reaches, and from
+  `to_scale("ut1", table)` of many times when ERFA refuses one. A scale that is not allowed is no
+  longer told that `local` is (roadmap 1.9.1251 to 1.9.1253, 1.9.1259).
+- Fixed: `IERS_A.read` keeps a day whose UT1-UTC flag is blank in step with its flag, so
+  `predictive_mjd` gives AstroPy's day, and raises `ValueError` for a day or a measurement no
+  table can hold (roadmap 1.9.1255, 1.9.1256).
+- Fixed: a unit in degrees Celsius is named a temperature, or a heat capacity, in the message for
+  units that do not convert, and a `Quantity` of `f32` numbers converted with `equivalencies=` is
+  a compile error, since the conversions work in `f64` (roadmap 1.9.1257, 1.9.1249).
+- Fixed: `aggregate_downsample` sorts times that are out of order before it bins them, as
+  AstroPy does; it gave wrong bins, or a `ValueError` about shapes (roadmap 1.9.499).
 - Fixed: `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below
   0 and for more bins than memory can hold, with Python's message where AstroPy fails, where
   it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).

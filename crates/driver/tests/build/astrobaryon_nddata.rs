@@ -83,7 +83,7 @@ fn run_with(name: &str, files: &[&str]) -> io::Result<(String, Scratch)> {
     Ok((String::from_utf8_lossy(&ran.stdout).into_owned(), directory))
 }
 
-/// `NDData` keeps each of 5,131 unit texts as `AstroPy`'s `str(Unit(text))` writes it, or
+/// `NDData` keeps each of 5,153 unit texts as `AstroPy`'s `str(Unit(text))` writes it, or
 /// raises its message: hand-picked texts, every name in its registry and 400 random products,
 /// quotients and powers; and an uncertainty's unit ends up as `AstroPy`'s, or raises its
 /// message, in 60 random cases (card 204).
@@ -92,6 +92,32 @@ fn units_and_uncertainties_match_astropy() -> io::Result<()> {
     let (printed, _) = run_with("units.byn", &["units.txt", "uncertainties.txt"])?;
     assert_eq!(printed, "done\n");
     Ok(())
+}
+
+/// A unit whose powers no step could hold in an `i64`, written so, multiplied together, raised
+/// again or squared for a variance, raises `ValueError`, and so does a decimal power that is no
+/// simple fraction; `AstroPy` reads them. A release build used to drop the unit or keep a wrong
+/// power (issue #1779).
+#[test]
+fn powers_past_the_limit_raise() -> io::Result<()> {
+    let limit = "a power's numerator and denominator can be at most 2147483647.";
+    let printed = [
+        format!("'m**9223372036854775807 m**1' did not parse as unit: {limit}"),
+        format!("'m**5000000000000000000' did not parse as unit: {limit}"),
+        format!("'(m**10000000000)**10000000000' did not parse as unit: {limit}"),
+        format!("'m(1/1000000000) m(1/1000000001)' did not parse as unit: {limit}"),
+        format!("'m2147483647 m' did not parse as unit: {limit}"),
+        "'m(0.123456)' did not parse as unit: the power 0.123456 is not a fraction with a \
+         denominator up to 100."
+            .to_owned(),
+        "m2147483647".to_owned(),
+        format!("'m2000000000' did not parse as unit: {limit}"),
+    ];
+    prints(
+        "astrobaryon-unit-limits",
+        include_str!("../fixtures/nddata/limits.byn"),
+        &(printed.join("\n") + "\n"),
+    )
 }
 
 /// `CCDData.write` writes `AstroPy`'s files byte for byte, mask, uncertainty, `BUNIT` and
