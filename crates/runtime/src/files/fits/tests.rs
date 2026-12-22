@@ -166,7 +166,7 @@ fn integers_read_as_stored_or_shifted_and_floats_scale_as_astropy_does() {
 
 #[test]
 fn what_is_not_fits_is_invalid_data() {
-    let cases: [(&str, Vec<u8>, &str); 7] = [
+    let cases: [(&str, Vec<u8>, &str); 9] = [
         (
             "text",
             b"1.5 2.5\n".to_vec(),
@@ -221,6 +221,27 @@ fn what_is_not_fits_is_invalid_data() {
                 "PCOUNT  =  9223372036854775807",
             ]),
             "the FITS header describes more data than a file can hold",
+        ),
+        // No FITS number is a word; `AstroPy` 8.0.3 refuses both files (roadmap 1.9.1405).
+        (
+            "scale",
+            block(&[
+                "SIMPLE  =                    T",
+                "BITPIX  =                  -64",
+                "NAXIS   =                    0",
+                "BSCALE  =                  nan",
+            ]),
+            "the FITS keyword BSCALE is not a number: nan",
+        ),
+        (
+            "zero",
+            block(&[
+                "SIMPLE  =                    T",
+                "BITPIX  =                  -64",
+                "NAXIS   =                    0",
+                "BZERO   =                 -INF",
+            ]),
+            "the FITS keyword BZERO is not a number: -INF",
         ),
     ];
     for (name, bytes, message) in cases {

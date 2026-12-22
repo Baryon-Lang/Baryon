@@ -458,7 +458,10 @@ def trf_run_fd[*Ts](
             fun, x0, bounds=bounds, xtol=xtol, diff_step=step, max_nfev=maxiter, args=args
         )
     except ValueError as error:
-        if error.message == "Residuals are not finite in the initial point.":
+        # A Jacobian that is not finite comes from residuals at a step that are not, which
+        # `AstroPy` reports as it does those at the start (roadmap 1.9.1395).
+        start = error.message == "Residuals are not finite in the initial point."
+        if start or error.message == "array must not contain infs or NaNs":
             raise non_finite()
         raise error
     if fit.status == -3:

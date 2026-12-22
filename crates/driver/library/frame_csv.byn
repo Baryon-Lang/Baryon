@@ -105,10 +105,10 @@ def csv_cells(
     split = sep.encode()[0]
     # The columns of text are built from these bytes, so they must be UTF-8 as a whole.
     checked = data.decode()
-    at = 0
+    first = 0
     if checked.startswith("﻿"):
-        at = 3
-    at = csv_skip_blank(data, csv_skip_lines(data, at, skip), split)
+        first = 3
+    at = csv_skip_blank(data, csv_skip_lines(data, first, skip, split), split)
     if at >= len(data):
         if skip > 0 and len(data) > 0:
             raise ValueError(f"{path}: no columns to read after skipping {skip} lines")
@@ -117,7 +117,7 @@ def csv_cells(
     start = at
     at = csv_record(data, at, header, split)
     if at < 0:
-        raise csv_unclosed(path, start)
+        raise csv_unclosed(path, first, start, split)
     width = len(header) // 2
     positions: list[int] = []
     for name in names:
@@ -137,7 +137,7 @@ def csv_cells(
         start = at
         at = csv_record(data, at, fields, split)
         if at < 0:
-            raise csv_unclosed(path, start)
+            raise csv_unclosed(path, first, start, split)
         row += 1
         seen = len(fields) // 2
         if seen > width:

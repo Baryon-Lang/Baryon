@@ -256,13 +256,14 @@ def symbols(line: str) -> list[str]:
     return [entry.strip().upper() for entry in line.split(",")]
 ```
 
-`int(text)` and `float(text)` read a number from text as Python's do: whitespace around it, a
-sign, and underscores between digits, as in `" -1_024\n"`, and for `float` an exponent and
-`inf`, `infinity` and `nan` in any case. Text that is not a number raises
+`int(text)` and `float(text)` read a number from text as Python's do: whitespace around it (but
+not the separators `"\x1c"` to `"\x1f"`, which count as whitespace only in `strip` and `split`), a
+sign, and underscores between digits, as in `" -1_024\n"`, and for `float` an exponent and `inf`,
+`infinity` and `nan` in any case. Text that is not a number raises
 [`ValueError`](errors.md#error-types-the-language-provides) with Python's message, such as
 `invalid literal for int() with base 10: '12a'`, so a function that reads numbers handles it or
-lists it in its `Raises` ([decision 0037](../decisions/0037-reading-numbers-from-text.md)).
-Only `int` and `float` read text; `f32(text)` is an error.
+lists it in its `Raises` ([decision 0037](../decisions/0037-reading-numbers-from-text.md)). Only
+`int` and `float` read text; `f32(text)` is an error.
 
 ```python
 def total(line: str) -> Raises[float, ValueError]:

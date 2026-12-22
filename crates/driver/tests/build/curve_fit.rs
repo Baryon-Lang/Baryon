@@ -242,3 +242,27 @@ fn unusable_data_panics() {
         assert_eq!(panic_report(&run), *report, "{call}");
     }
 }
+
+/// A negative `maxfev` is the default, 200 (n + 1) calls, as in `SciPy`; it was passed on to
+/// MINPACK, which refuses it (roadmap 1.9.1394, Neon's issue #2037).
+#[test]
+fn a_negative_maxfev_is_the_default() {
+    let program = "\
+from optimize import curve_fit
+
+
+def scaled(x: Array[f64, 1], p: Array[f64, 1]) -> Array[f64, 1]:
+    return p[0] * x
+
+
+def main() -> Raises[None, RuntimeError]:
+    x = Array([1.0, 2.0])
+    popt, pcov = curve_fit(scaled, x, Array([2.0, 4.0]), Array([1.0]), maxfev=-5)
+    print(popt[0], pcov[0, 0])
+";
+    let directory = package("curve-fit-negative-maxfev", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "2.0 0.0\n");
+}

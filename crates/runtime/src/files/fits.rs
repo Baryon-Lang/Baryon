@@ -257,9 +257,14 @@ fn describe(cards: Vec<String>, offset: u64) -> Result<Hdu, String> {
     };
     let real = |keyword: &str, default: f64| -> Result<f64, String> {
         value(&cards, keyword).map_or(Ok(default), |text| {
-            text.replace(['D', 'd'], "E")
+            // Rust also reads the words `nan` and `inf`, which no FITS number is (roadmap
+            // 1.9.1405, Neon's issue #2048).
+            let number = text.replace(['D', 'd'], "E");
+            number
                 .parse::<f64>()
-                .map_err(|_| format!("the FITS keyword {keyword} is not a number: {text}"))
+                .ok()
+                .filter(|_| !number.contains(['n', 'N']))
+                .ok_or_else(|| format!("the FITS keyword {keyword} is not a number: {text}"))
         })
     };
     let bitpix = integer("BITPIX")?.ok_or("the FITS header has no BITPIX")?;

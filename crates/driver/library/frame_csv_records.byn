@@ -97,49 +97,61 @@ def csv_skip_blank(data: Array[u8, 1], start: int, split: u8) -> int:
         at = end + 1
 
 
-def csv_unclosed(path: str, start: int) -> Raises[ValueError, OSError]:
+def csv_unclosed(path: str, first: int, start: int, split: u8) -> Raises[ValueError, OSError]:
     """pandas' error for a quote opened in the record that starts at byte `start` of the file
-    at `path` and never closed. pandas names the record's row by the line ends before it that
-    are outside quotes, blank and skipped lines included, counting from 0. The file is read
-    again, since reading it rewrote its quoted fields in place."""
+    at `path` and never closed. pandas names the record's row by the records and lines before
+    it, from byte `first` on, blank and skipped lines included, counting from 0. The file is
+    read again, since reading it rewrote its quoted fields in place."""
     data = Array.fromfile(path, u8)
     row = 0
-    quoted = False
-    at = 0
+    at = first
     while at < start:
-        byte = data[at]
-        at += 1
-        if byte == u8(34):
-            quoted = not quoted
-        elif quoted:
-            continue
-        elif byte == u8(10):
-            row += 1
-        elif byte == u8(13):
-            if at < start and data[at] == u8(10):
-                at += 1
-            row += 1
+        at = _line_end(data, at, split)
+        row += 1
     return ValueError(f"{path}: EOF inside string starting at row {row}")
 
 
-def csv_skip_lines(data: Array[u8, 1], start: int, lines: int) -> int:
+def csv_skip_lines(data: Array[u8, 1], start: int, lines: int, split: u8) -> int:
     """Where the line `lines` lines after byte `start` of `data` begins, for `skiprows=`:
-    every line counts, a blank one too, and a line end inside double quotes ends no line,
+    every line counts, a blank one too, and a line end inside a quoted field ends no line,
     which is how pandas counts them. The end of `data` when it has fewer lines."""
     at = start
     left = lines
-    quoted = False
     while left > 0 and at < len(data):
+        at = _line_end(data, at, split)
+        left -= 1
+    return at
+
+
+def _line_end(data: Array[u8, 1], start: int, split: u8) -> int:
+    """Where the line after the one that starts at byte `start` of `data` begins. A quote opens
+    a quoted field only as a field's first byte, as in `csv_record`: the one in `24" monitor`
+    is a character like any other (roadmap 1.9.1404)."""
+    count = len(data)
+    at = start
+    while at < count:
+        if data[at] == u8(34):
+            at += 1
+            while at < count:
+                if data[at] != u8(34):
+                    at += 1
+                elif at + 1 < count and data[at + 1] == u8(34):
+                    at += 2
+                else:
+                    at += 1
+                    break
+        while at < count:
+            byte = data[at]
+            if byte == split or byte == u8(10) or byte == u8(13):
+                break
+            at += 1
+        if at >= count:
+            return at
         byte = data[at]
         at += 1
-        if byte == u8(34):
-            quoted = not quoted
-        elif quoted:
+        if byte == split:
             continue
-        elif byte == u8(10):
-            left -= 1
-        elif byte == u8(13):
-            if at < len(data) and data[at] == u8(10):
-                at += 1
-            left -= 1
+        if byte == u8(13) and at < count and data[at] == u8(10):
+            at += 1
+        return at
     return at

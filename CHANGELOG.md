@@ -676,8 +676,30 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a `Callable` parameter unpacked from a struct's list or tuple, as in
   `for g, n in jobs.items: g(n)`, a comprehension or a `match`, can be called; the build stopped
   (roadmap 1.9.2077; #2047; found by Claude).
+- Fixed: `CubicSpline`, `PchipInterpolator` and `Akima1DInterpolator` panic with SciPy's message
+  where finite points have slopes that overflow, instead of giving NaN (roadmap 1.9.1393; #2036;
+  found by Neon).
+- Fixed: a negative `maxfev` of `curve_fit` means the default, as in SciPy (roadmap 1.9.1394;
+  #2037; found by Neon).
+- Fixed: `least_squares` with a Jacobian that is not finite raises SciPy's "array must not contain
+  infs or NaNs", and `TRFLSQFitter` AstroPy's `NonFiniteValueError`; both said that the SVD did not
+  converge (roadmap 1.9.1395; #2038; found by Neon).
 - Fixed: a `prange` inside a counted loop builds; clang refused it (roadmap 1.9.1398; #2041; found
   by Neon).
+- Fixed: `Array.load` reads a `.npy` header with spaces before its colons or names in double quotes
+  (roadmap 1.9.1400; #2043; found by Neon).
+- Fixed: `int(text)` and `float(text)` refuse the separators `"\x1c"` to `"\x1f"` around a number,
+  as Python does (roadmap 1.9.1401; #2044; found by Neon).
+- Fixed: `h5by` refuses an HDF5 file whose superblock is damaged, that is shorter than its
+  superblock says or that is still open for writing, and reads one whose stored base address is
+  wrong, as h5py does (roadmap 1.9.1402; #2045; found by Neon).
+- Fixed: `netCDF4` refuses a file with a variable whose second or later dimension is unlimited
+  (roadmap 1.9.1403; #2046; found by Neon).
+- Fixed: `read_csv` with `skiprows=` counts a line whose cell holds a quote inside it, such as
+  `24" monitor`, as one line, and so does the row in the error for a quote never closed (roadmap
+  1.9.1404; #2050; found by Neon).
+- Fixed: `fits.getdata` refuses an image whose `BSCALE` or `BZERO` is `nan` or `inf`, as AstroPy
+  does (roadmap 1.9.1405; #2048; found by Neon).
 - Fixed: `FlatLambdaCDM` with `Om0` above 1 and `Tcmb0` 0 gives distances, and ages past the
   redshift where it stops growing, instead of NaN (roadmap 1.9.1385; #2021; found by Neon).
 - Fixed: a huge `radius`, `sigma` or `origin` in `ndimage`, and a huge `fwhm` or `sigma_radius` of

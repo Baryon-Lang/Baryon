@@ -231,7 +231,7 @@ def curve_fit(
         assert len(sigma) == m, "`sigma` has incorrect shape."
         transform = 1.0 / sigma
     calls = maxfev
-    if calls == 0:
+    if calls <= 0:
         calls = 200 * (n + 1)
     tolerances = (ftol, xtol, gtol, epsfcn)
     fit, info = lmdif(f, xdata, ydata, transform, p0, tolerances, (calls, factor))
