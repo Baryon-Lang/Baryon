@@ -739,9 +739,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   solves matrices with entries over a range of 1e200 or more, where it raised "Eigenvalues did not
   converge" or gave wrong eigenvalues (roadmap 1.9.2084 and 1.9.2085; #2073 and #2074; found by
   Claude).
-- Fixed: `linalg.eig` keeps the small entries of the eigenvectors where one entry beside the diagonal
-  is tiny and the one across it is not, as in `[[2, 1e-30], [1e-3, 1]]`; they came out 0. The last
-  digits of other results can change (roadmap 1.9.2094; #2087; found by Claude).
+- Fixed: `linalg.eig` keeps the small entries of the eigenvectors where one entry beside the
+  diagonal is tiny and the one across it is not, as in `[[2, 1e-30], [1e-3, 1]]`; they came out 0.
+  The last digits of other results can change (roadmap 1.9.2094; #2087; found by Claude).
 - Fixed: `polygamma` is 0 near the largest x, not ±∞, and `owens_t` has its value at a huge `a`, not
   NaN (roadmap 1.9.1411 and 1.9.1412; #2059 and #2060; found by Neon).
 - Fixed: `jvp`, `yvp`, `ivp` and `kvp` have their values at tiny and subnormal x, not NaN (roadmap
@@ -749,8 +749,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
   limits below x = 1e-8 (roadmap 1.9.2086; #2075; found by Claude).
 - Fixed: `hyp1f1` has its value at a large `a` and an x far below 0, as at
   `hyp1f1(135.0, 137.0, -250.0)`, which gave 0 (roadmap 1.9.1418; #2068; found by Neon).
-- Fixed: the derivatives of `spherical_jn` and `spherical_in` are right at a small x, where they were
-  up to 2.5 times off, infinite or NaN (roadmap 1.9.1419; #2069; found by Neon).
+- Fixed: the derivatives of `spherical_jn` and `spherical_in` are right at a small x, where they
+  were up to 2.5 times off, infinite or NaN (roadmap 1.9.1419; #2069; found by Neon).
 - Fixed: `mathieu_a` of order 0 is 0 at a tiny q, not 2e-300, and `mathieu_cem` is 1/√2 there, not 0
   (roadmap 1.9.2090; #2082; found by Claude).
 - Fixed: `betainc`, `betaincc` and their inverses have their values where `a + b` is past the

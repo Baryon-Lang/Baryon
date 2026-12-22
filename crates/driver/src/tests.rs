@@ -43,8 +43,8 @@ fn an_edit_reparses_only_the_edited_file() {
     assert_eq!(parses(&log), 0);
 }
 
-/// A program compiles to the same text every time, drop flags included (roadmap 1.9.2105): they were
-/// numbered in the order of a hash map, which changes from run to run.
+/// A program compiles to the same text every time, drop flags included (roadmap 1.9.2105): they
+/// were numbered in the order of a hash map, which changes from run to run.
 #[test]
 fn a_program_compiles_to_the_same_text_every_time() {
     let part = |name: &str| {
