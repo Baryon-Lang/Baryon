@@ -714,6 +714,31 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `spherical_yn` of order 0 has its finite value at an x near 6e-309, and `pro_cv` and
   `obl_cv` give 0 at m = n = c = 0, not 2e-300 (roadmap 1.9.1407 and 1.9.1416; #2055 and #2064;
   found by Neon).
+- Fixed: `linalg.qr` of a matrix with a column shorter than about 2e-292 (2e-31 in `f32`), and
+  `linalg.eigh` of one with entries off the diagonal below about 1e-154, give NumPy's answers;
+  they gave infinities, NaN or, for a complex `eigh`, eigenvalues off by 2e-5 (roadmap 1.9.1408
+  and 1.9.1409; #2056 and #2057; found by Neon).
+- Fixed: `linalg.eig` gives finite eigenvectors for a matrix whose balancing scales are more than
+  about 1e154 apart; they were NaN (roadmap 1.9.1410; #2058; found by Neon).
+- Fixed: `linalg.eig` gives finite eigenvectors where entries below the diagonal are subnormal, and
+  solves matrices with entries over a range of 1e200 or more, where it raised "Eigenvalues did not
+  converge" or gave wrong eigenvalues (roadmap 1.9.2084 and 1.9.2085; #2073 and #2074; found by
+  Claude).
+- Fixed: `polygamma` is 0 near the largest x, not ±∞, and `owens_t` has its value at a huge `a`, not
+  NaN (roadmap 1.9.1411 and 1.9.1412; #2059 and #2060; found by Neon).
+- Fixed: `jvp`, `yvp`, `ivp` and `kvp` have their values at tiny and subnormal x, not NaN (roadmap
+  1.9.1413; #2061; found by Neon). `jvp` and `yvp` of the second derivative and up have their
+  limits below x = 1e-8 (roadmap 1.9.2086; #2075; found by Claude).
+- Fixed: `hyp1f1` has its value at a large `a` and an x far below 0, as at
+  `hyp1f1(135.0, 137.0, -250.0)`, which gave 0 (roadmap 1.9.1418; #2068; found by Neon).
+- Fixed: the derivatives of `spherical_jn` and `spherical_in` are right at a small x, where they were
+  up to 2.5 times off, infinite or NaN (roadmap 1.9.1419; #2069; found by Neon).
+- Fixed: `mathieu_a` of order 0 is 0 at a tiny q, not 2e-300, and `mathieu_cem` is 1/√2 there, not 0
+  (roadmap 1.9.2090; #2082; found by Claude).
+- Fixed: `betainc`, `betaincc` and their inverses have their values where `a + b` is past the
+  largest `f64`, not NaN, and the inverses are right at shapes below 3e-6, where a shape near 1e-15
+  or less gave any number from 0 to 1 (roadmap 1.9.1414 and 1.9.1415; #2062 and #2063; found by
+  Neon).
 - Fixed: `CubicSpline`, `PchipInterpolator` and `Akima1DInterpolator` panic with SciPy's message
   where finite points have slopes that overflow, instead of giving NaN (roadmap 1.9.1393; #2036;
   found by Neon).

@@ -70,13 +70,18 @@ def spherical_jn(n: int, z: f64, derivative: bool = False) -> f64:
         return _first(n, z)
     if n == 0:
         return -_first(1, z)
-    if z == 0.0:
-        if n == 1:
-            return 1.0 / 3.0
-        return 0.0
     if isinf(z):
         return 0.0
-    return _first(n - 1, z) - (float(n) + 1.0) / z * _first(n, z)
+    current = _first(n, z)
+    if abs(z) < 1.0e-300 or abs(current) < 1.0e-290:
+        # jₙ has few digits or none left, or 1/z overflows. This form of the derivative, equal by
+        # the recurrence in n, needs neither (roadmap 1.9.1419).
+        order = float(n)
+        above = 0.0
+        if n < 9223372036854775807:
+            above = _first(n + 1, z)
+        return (order * _first(n - 1, z) - (order + 1.0) * above) / (2.0 * order + 1.0)
+    return _first(n - 1, z) - (float(n) + 1.0) / z * current
 
 
 def _second(n: int, x: f64) -> f64:
@@ -163,16 +168,18 @@ def spherical_in(n: int, z: f64, derivative: bool = False) -> f64:
         return _modified_first(n, z)
     if n == 0:
         return _modified_first(1, z)
-    if z == 0.0:
-        if n == 1:
-            return 1.0 / 3.0
-        return 0.0
     if isinf(z):
         # iₙ′ has the parity of n + 1, the opposite of iₙ's.
         if z > 0.0 or n % 2 == 1:
             return inf
         return -inf
-    return _modified_first(n - 1, z) - (float(n) + 1.0) / z * _modified_first(n, z)
+    current = _modified_first(n, z)
+    if abs(z) < 1.0e-300 or abs(current) < 1.0e-290 or isinf(current):
+        # As in `spherical_jn`; past the largest `f64` the other form is ∞ − ∞.
+        order = float(n)
+        above = (order + 1.0) * _modified_first(n + 1, z)
+        return (order * _modified_first(n - 1, z) + above) / (2.0 * order + 1.0)
+    return _modified_first(n - 1, z) - (float(n) + 1.0) / z * current
 
 
 def _modified_second(n: int, x: f64) -> f64:

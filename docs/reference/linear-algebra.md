@@ -189,7 +189,9 @@ def qr(a: Array[complex128, 2]) -> tuple[Array[complex128, 2], Array[complex128,
 `q, r = qr(a)` factors an m × n matrix as `q @ r`, NumPy's default `mode="reduced"`: `q` is
 m × k with orthonormal columns and `r` is k × n and upper triangular, for k the smaller of m and
 n. It uses Householder reflections with LAPACK's signs, so `q` and `r` match NumPy's entry by
-entry, not only up to sign. It never fails. Cost: about 4mn² - 4n³/3 multiply-adds.
+entry, not only up to sign. A column shorter than 2⁻⁹⁶⁹ (2⁻¹⁰² in `f32`) is scaled up by a power
+of two first, as LAPACK does, so columns down to the least number an `f64` holds are factored too.
+It never fails. Cost: about 4mn² - 4n³/3 multiply-adds.
 
 For a complex `a`, `q`'s columns are orthonormal in the complex sense, `qᴴ @ q` being the
 identity, and `r`'s diagonal is real. The reflections are made as LAPACK's `zlarfg` makes them,
@@ -312,8 +314,10 @@ The algorithm balances `a` by powers of two, so that rows and columns of very di
 not lose digits, reduces it to Hessenberg form with Householder reflections, then runs the shifted
 double QR iteration and finds the eigenvectors by back-substitution: EISPACK's `balanc`, `orthes`
 and `hqr2`. A matrix whose largest entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of
-two first, as LAPACK's `geev` does, so the iteration cannot overflow. It costs about 25n³
-multiply-adds. Raises
+two, so the iteration cannot overflow: a small one before the balancing, as LAPACK's `geev` does,
+and a large one after it, which keeps the small entries of a matrix graded over 10^±100. An
+eigenvector whose entries would pass the largest number when the balancing is undone is scaled
+down as a whole. It costs about 25n³ multiply-adds. Raises
 `LinAlgError("Array must not contain infs or NaNs")` for such an entry, as NumPy does, and
 `LinAlgError("Eigenvalues did not converge")` if the iteration does not converge within 100 steps
 for an eigenvalue; panics when `a` is not square.
@@ -340,7 +344,7 @@ for those working on the library. A panic inside a function names the file it is
 
 | File | Holds |
 | --- | --- |
-| `linalg_common` | `LinAlgError`, and `epsilon`, the machine epsilon of a float type, which the iterations of `eigh` and `svd` stop at |
+| `linalg_common` | `LinAlgError`, and `epsilon`, the machine epsilon of a float type, which the iterations of `eigh` and `svd` stop at; `scaling_power` and `reflection_power`, the powers of two a matrix or a tiny column is divided by first |
 | `linalg_factor` | `lu_factor`, `lu_solve`, `solve`, `det`, `inv`, `cholesky` and `qr` |
 | `linalg_complex` | The bodies of the `complex128` overloads of `lu_factor`, `lu_solve`, `solve`, `det`, `inv`, `cholesky` and `qr` |
 | `linalg_symmetric` | `eigh` and `eigvalsh`: Householder tridiagonalization and the implicit QL iteration, and their Hermitian `complex128` overloads |

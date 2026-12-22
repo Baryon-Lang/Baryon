@@ -21,7 +21,7 @@ from special_common import is_odd, series_scaled, series_tail, series_tail_wide
 from special_common import times_power_of_two
 from special_gamma import gamma, gammaln, gammasgn, rgamma
 from special_hyp1f1_poles import beside, factorial_times_power, lost_digits, near_pole, ratio
-from special_hyp1f1_poles import vanishes
+from special_hyp1f1_poles import factorial_over, vanishes
 
 _EPSILON: Final = 1.0e-17  # where an `f64` series stops
 _WIDE_EPSILON: Final = 1.0e-33  # where a double-double series stops
@@ -196,6 +196,12 @@ def _below(a: f64, b: f64, y: f64) -> f64:
         half = 0.5 * a
         first = ratio(b - a, half, b - half) * pow(y, -half)
         return first * ratio(b - half, half, b) * pow(y, -half) * total
+    if power < 1.0e-290 and (b > 0.0 or not at_pole):
+        # y⁻ᵃ underflows, or has few digits, where a large Γ(b)/Γ(b − a) brings M back: M was 0 at
+        # `hyp1f1(135.0, 137.0, -250.0)`, which is 3.2e-92 (roadmap 1.9.1418).
+        half = pow(y, 0.5 * ((a - b) - a)) if at_pole else pow(y, -0.5 * a)
+        rest = half * factorial_over(a - b, y) if at_pole else half
+        return lead * half * rest * total
     return lead * power * total
 
 

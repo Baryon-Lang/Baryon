@@ -9,7 +9,7 @@ a complex number, is a float rather than a `T`.
 """
 
 from math import copysign, fabs, hypot, sqrt
-from linalg_common import LinAlgError, split_exponent, times_power_of_two
+from linalg_common import LinAlgError, reflection_power, split_exponent, times_power_of_two
 
 
 def complex_lu_factor(
@@ -197,17 +197,24 @@ def complex_qr(a: Array[complex128, 2]) -> tuple[Array[complex128, 2], Array[com
     tau = Array.zeros(k, complex128)
     for i in range(k):
         alpha = work[i, i]
-        below = _complex_norm_below(work, i)
+        below = complex_norm_from(work, i + 1, i)
         if below == 0.0 and alpha.imag == 0.0:
             continue
         beta = -copysign(hypot(hypot(alpha.real, alpha.imag), below), alpha.real)
+        power = reflection_power(beta)
+        if power != 0:
+            for row in range(i, m):
+                work[row, i] = complex_times_power_of_two(work[row, i], -power)
+            alpha = work[i, i]
+            below = complex_norm_from(work, i + 1, i)
+            beta = -copysign(hypot(hypot(alpha.real, alpha.imag), below), alpha.real)
         tau[i] = complex((beta - alpha.real) / beta, -alpha.imag / beta)
         scale = (1 + 0j) / (alpha - complex(beta, 0.0))
         for row in range(i + 1, m):
             work[row, i] *= scale
         work[i, i] = 1 + 0j
         _reflect(work, tau[i].conjugate(), i, i + 1, n)
-        work[i, i] = complex(beta, 0.0)
+        work[i, i] = complex(times_power_of_two(beta, power), 0.0)
     r = Array.zeros((k, n), complex128)
     for row in range(k):
         for column in range(row, n):
@@ -244,17 +251,23 @@ def _reflect(matrix: InOut[Array[complex128, 2]], tau: complex128, i: int, start
             matrix[row, column] -= total * matrix[row, i]
 
 
-def _complex_norm_below(work: Array[complex128, 2], i: int) -> f64:
-    """The length of column `i` of `work` below the diagonal, as LAPACK's `dznrm2`, scaled by a
-    power of two as `qr`'s `_norm_below` is, so it neither overflows nor underflows.
+def complex_times_power_of_two(z: complex128, e: int) -> complex128:
+    """`z * 2**e`, each part by `times_power_of_two`."""
+    return complex(times_power_of_two(z.real, e), times_power_of_two(z.imag, e))
+
+
+def complex_norm_from(work: Array[complex128, 2], start: int, column: int) -> f64:
+    """The length of `column` of `work` from row `start` down, as LAPACK's `dznrm2`, scaled by a
+    power of two as `qr`'s `_norm_below` is, so it neither overflows nor underflows. The complex
+    `eigh` measures its columns with it too.
     """
     largest = 0.0
-    for row in range(i + 1, work.shape[0]):
-        largest = max(largest, max(fabs(work[row, i].real), fabs(work[row, i].imag)))
+    for row in range(start, work.shape[0]):
+        largest = max(largest, max(fabs(work[row, column].real), fabs(work[row, column].imag)))
     _, power = split_exponent(largest)
     squares = 0.0
-    for row in range(i + 1, work.shape[0]):
-        real = times_power_of_two(work[row, i].real, -power)
-        imag = times_power_of_two(work[row, i].imag, -power)
+    for row in range(start, work.shape[0]):
+        real = times_power_of_two(work[row, column].real, -power)
+        imag = times_power_of_two(work[row, column].imag, -power)
         squares += real * real + imag * imag
     return times_power_of_two(sqrt(squares), power)

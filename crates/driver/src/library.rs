@@ -303,6 +303,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "special_bessel_steed",
     "special_beta",
     "special_beta_large",
+    "special_beta_tiny",
     "special_binom",
     "special_carlson",
     "special_common",
