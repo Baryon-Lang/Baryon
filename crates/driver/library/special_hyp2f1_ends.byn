@@ -39,15 +39,18 @@ def infinite(a: f64, b: f64, c: f64, x: f64) -> f64:
     return copysign(inf, sign)
 
 
-def gamma_ratio(p: f64x2, e: f64) -> tuple[f64, f64, int]:
-    """Γ(p + e)/Γ(p) for |e| below 0.5: ln of its size, its sign, and the number of steps up that
-    take p past the pole of Γ nearest to it, 0 where p is above them all. The logarithm is
-    Σ ψ⁽ᵏ⁻¹⁾(y) eᵏ/k! at y = p + N, the first at least 10, less ln|1 + e/(p + i)| for each step
-    up; the sign is −1 where p and p + e lie on two sides of a pole (roadmap 1.9.1384). Each p + i
-    is formed from the exact sum, since next to a pole its last digits are all it has. NaN where
-    p + e is a pole."""
+def gamma_ratio(p: f64x2, e: f64, top: f64x2) -> tuple[f64, f64, int, f64]:
+    """Γ(p + e)/Γ(p) for |e| below 0.5 and `top`, p + e exactly: ln of its size, less the factor
+    of the pole of Γ nearest p; its sign; the number of steps up that take p past that pole, 0
+    where p is above them all; and ln|1 + e/(p + i)|, the size of the pole's factor, to take from
+    the first. The logarithm is Σ ψ⁽ᵏ⁻¹⁾(y) eᵏ/k! at y = p + N, the first at least 10, less
+    ln|1 + e/(p + i)| for each step up; the sign is −1 where p and p + e lie on two sides of a
+    pole (roadmap 1.9.1384). Each p + i is formed from the exact sum, since next to a pole its
+    last digits are all it has, and so is p + i + e, of which `e`, rounded, leaves nothing where
+    it is tiny beside both (roadmap 1.9.2088). NaN where p + e is a pole."""
     total = 0.0
     sign = 1.0
+    pole = 0.0
     passed = 0
     if p.hi < 0.5:
         passed = int(floor(0.5 - p.hi)) + 1
@@ -55,12 +58,21 @@ def gamma_ratio(p: f64x2, e: f64) -> tuple[f64, f64, int]:
     y = p.hi + p.lo
     while y < 10.0:
         part = e / y
-        if part == -1.0:
-            return nan, sign, passed
-        if part < -1.0:
-            sign = -sign
-        total -= log(fabs(1.0 + part)) if part < -0.5 else log1p(part)
+        size = 0.0
+        if part < -0.5:
+            share = ((top.hi + (steps + 0.0)) + top.lo) / y
+            if share == 0.0:
+                return nan, sign, passed, pole
+            if share < 0.0:
+                sign = -sign
+            size = log(fabs(share))
+        else:
+            size = log1p(part)
         steps += 1
+        if steps == passed:
+            pole = size
+        else:
+            total -= size
         y = (p.hi + steps) + p.lo
     power = e
     for k in range(1, 30):
@@ -69,15 +81,37 @@ def gamma_ratio(p: f64x2, e: f64) -> tuple[f64, f64, int]:
         if fabs(piece) <= 1.0e-18 * fabs(total):
             break
         power *= e / (k + 1.0)
-    return total, sign, passed
+    return total, sign, passed, pole
 
 
 def next_ratio(
-    p: f64x2, e: f64, k: int, last: tuple[f64, f64, int]
-) -> tuple[f64, f64, int]:
+    p: f64x2, e: f64, top: f64x2, k: int, last: tuple[f64, f64, int, f64]
+) -> tuple[f64, f64, int, f64]:
     """`gamma_ratio` at p + k from its values at p + k − 1, `last`, whose steps stay counted from
     p: formed afresh just past the pole, where the sum of logarithms has lost its digits."""
     if k == last[2]:
-        value, sign, _ = gamma_ratio(p.add(f64x2.of(k + 0.0)), e)
-        return value, sign, last[2]
-    return last[0] + log1p(e / ((p.hi + (k - 1.0)) + p.lo)), last[1], last[2]
+        count = f64x2.of(k + 0.0)
+        value, sign, _, pole = gamma_ratio(p.add(count), e, top.add(count))
+        return value, sign, last[2], pole
+    return last[0] + log1p(e / ((p.hi + (k - 1.0)) + p.lo)), last[1], last[2], last[3]
+
+
+def joined_poles(
+    p: f64x2,
+    q: f64x2,
+    e: f64,
+    top: f64x2,
+    one: tuple[f64, f64, int, f64],
+    two: tuple[f64, f64, int, f64],
+) -> f64:
+    """The sum of the pole factors' logarithms of `one` and `two`, the `gamma_ratio` of p and q,
+    `top` being p + e. Where both lie next to a pole, at the distances u and v, the product of
+    the factors is 1 + e (u + v + e)/(u v), often so near 1 that the two logarithms would cancel
+    and leave e's digits only in part: 1e-11 off at an e of 1e-5 (roadmap 1.9.2088)."""
+    if one[2] > 0 and two[2] > 0:
+        u = (p.hi + (one[2] - 1.0)) + p.lo
+        v = (q.hi + (two[2] - 1.0)) + q.lo
+        part = (e / u) * (top.add(q).add(f64x2.of(one[2] + two[2] - 2.0)).hi / v)
+        if fabs(part) < 0.5:
+            return log1p(part)
+    return one[3] + two[3]

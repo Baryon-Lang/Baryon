@@ -789,7 +789,7 @@ Changes merged since 0.4.1. They become the notes of the next release.
   where it is real, as `hyp2f1(1.0, -3.5, -3.5, 1.5)`, not NaN. `special.beta` is 0 or -0 when
   a + b is a whole number at most 0, not NaN, and `hyp1f1(-2.0, -2.0, 0.0)` is 1. A NaN in the
   imaginary part of `irfft`'s last entry for an even length is ignored, as in NumPy (issues #1877
-  to #1882 and #1885, roadmap 1.9.1320 to 1.9.1325 and 1.9.2010).
+  to #1882, #1885 and #2079, roadmap 1.9.1320 to 1.9.1325, 1.9.2010 and 1.9.2087).
 - Changed: `solve_ivp` with an infinite or NaN time, a plot whose data is wider than the largest
   `f64`, a spline of the largest degree and a derivative of the smallest or largest order
   panic with a message, where they hung, crashed or overflowed (roadmap 1.9.918, 1.9.913,
@@ -817,7 +817,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `special`'s `hyp2f1` near x = 1 keeps the digits of a tiny parameter where c − a − b is
   near a whole number; it could be 4% off or worse (issue #1994, roadmap 1.9.2060). Nor does it
   lose them where a parameter lies past a pole of the gamma function from its pair, 0.007% off or
-  worse (issue #2020, roadmap 1.9.1384).
+  worse, nor where a, b and c are all tiny (issues #2020 and #2080, roadmap 1.9.1384 and
+  1.9.2088).
 - Fixed: `special`'s `hyp1f1` keeps its digits at a negative x and a b next to a negative whole
   number, where it could be 0.6% off (issue #1995, roadmap 1.9.2061), or next to 0 with a whole a,
   where it could lose all of them (issue #2010, roadmap 1.9.2062), and where b − a is next to a

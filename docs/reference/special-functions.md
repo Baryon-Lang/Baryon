@@ -181,7 +181,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_hyp1f1_poles` | What `hyp1f1` needs next to the poles of the gamma function |
 | `special_hyperu` | `hyperu` |
 | `special_hyp2f1` | `hyp2f1` |
-| `special_hyp2f1_ends` | Where `hyp2f1`'s series ends, and its values at x = ±∞, and the ratio of two near gamma functions |
+| `special_hyp2f1_ends` | Where `hyp2f1`'s series ends, and its values at x = ±∞, the ratio of two near gamma functions, and the product of two such ratios' factors next to poles |
 | `special_parabolic` | `pbdv`, `pbvv` and `pbwa` |
 | `special_incomplete_gamma` | `gammainc`, `gammaincc`, `gammaincinv` and `gammainccinv` |
 | `special_incomplete_beta` | `betainc`, `betaincc`, `betaincinv` and `betainccinv` |

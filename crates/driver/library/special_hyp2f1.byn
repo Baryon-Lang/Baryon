@@ -23,7 +23,7 @@ from math import pi, pow, sin
 from special_beta import poch
 from special_common import MOST_STEPS, is_odd, series_tail, series_tail_wide
 from special_gamma import factorial, gamma, gammasgn, psi, rgamma
-from special_hyp2f1_ends import gamma_ratio, infinite, is_whole, next_ratio, stops
+from special_hyp2f1_ends import gamma_ratio, infinite, is_whole, joined_poles, next_ratio, stops
 
 _EPSILON: Final = 1.0e-17  # where an `f64` series stops
 _WIDE_EPSILON: Final = 1.0e-33  # where a double-double series stops
@@ -223,9 +223,9 @@ def _near_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int, e: f64) -> f64:
     |Γ| and expm1(Dₖ) −exp(Dₖ) − 1 until k passes it (roadmap 1.9.1384)."""
     s = m + e
     finite = 0.0
+    upper = _sum(c, a.neg(), 0.0)  # not b + (m + e): that sum rounds, and where this is a
+    lower = _sum(c, b.neg(), 0.0)  # tiny parameter it kept no digit (roadmap 1.9.2060)
     if m > 0:
-        upper = _sum(c, a.neg(), 0.0)  # not b + (m + e): that sum rounds, and where this is a
-        lower = _sum(c, b.neg(), 0.0)  # tiny parameter it kept no digit (roadmap 1.9.2060)
         term = _gamma(c) * gamma(s) * _rgamma(upper) * _rgamma(lower)
         finite = term
         for k in range(m - 1):
@@ -233,12 +233,13 @@ def _near_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int, e: f64) -> f64:
             finite += term
     first = _sum(a, _exact(0.0), m + 0.0)
     second = _sum(b, _exact(0.0), m + 0.0)
-    one = gamma_ratio(first, e)
-    two = gamma_ratio(second, e)
-    step_count = gamma_ratio(_exact(m + 1.0), e)[0]
-    step_rest = gamma_ratio(_exact(1.0 - e), e)[0]
+    one = gamma_ratio(first, e, lower)
+    two = gamma_ratio(second, e, upper)
+    step_count = gamma_ratio(_exact(m + 1.0), e, _exact(m + 1.0 + e))[0]
+    step_rest = gamma_ratio(_exact(1.0 - e), e, _exact(1.0))[0]
     lead = _gamma(c) * _rgamma(a) * _rgamma(b) * (pi * e / sin(pi * e))
-    lead *= one[1] * two[1] * exp(-one[0] - two[0]) * pow(w, m + 0.0)
+    pole = joined_poles(first, second, e, lower, one, two)
+    lead *= one[1] * two[1] * exp(pole - one[0] - two[0]) * pow(w, m + 0.0)
     if m % 2 == 1:
         lead = -lead
     logarithm = log(w)
@@ -247,11 +248,12 @@ def _near_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int, e: f64) -> f64:
     for k in range(_TERMS):
         if k > 0:
             h *= _step(first, k - 1.0) * _step(second, k - 1.0) * w / ((m + k + 0.0) * (k - e))
-            one = next_ratio(first, e, k, one)
-            two = next_ratio(second, e, k, two)
+            one = next_ratio(first, e, lower, k, one)
+            two = next_ratio(second, e, upper, k, two)
+            pole = one[3] + two[3] if k == one[2] or k == two[2] else pole
             step_count += log1p(e / (m + k + 0.0))
             step_rest += log1p(e / (k - e))
-        exponent = e * logarithm + one[0] + two[0] - step_count - step_rest
+        exponent = e * logarithm + one[0] + two[0] - pole - step_count - step_rest
         piece = h * (expm1(exponent) if one[1] * two[1] > 0.0 else -exp(exponent) - 1.0) / e
         total += piece
         if fabs(piece) <= _EPSILON * fabs(total) and k > max(2, one[2], two[2]):
@@ -276,7 +278,6 @@ def _transformed(a: f64x2, b: f64x2, c: f64x2, w: f64) -> f64:
         return pow(w, m) * _near_one_whole(left, right, c, w, int(-m))
     if fabs(e) >= _CLEAR:
         return _near_one(a, b, c, w)
-    value = nan
     if m >= 0.0:
         value = _near_whole(a, b, c, w, int(m), e)
     else:
@@ -343,7 +344,7 @@ def _polynomial(n: f64, b: f64, c: f64, x: f64) -> f64:
             best = cancelled
             kept = here
             choice = 1
-    if fabs(x) < 1.0 and not (c <= 0.0 and is_whole(c)):  # c's pole ends Euler's form (1.9.1320)
+    if fabs(x) < 1.0 and (c > 0.0 or not is_whole(c) or stops(b, c)):  # else c's pole ends it
         here, here_size = _series(euler, right, base, x)
         cancelled = _cancellation(here, here_size)
         if cancelled < best:
@@ -357,7 +358,6 @@ def _polynomial(n: f64, b: f64, c: f64, x: f64) -> f64:
             best = cancelled
             kept = here
             choice = 3
-    value = nan
     if choice == 1:
         lead = 1.0
         for k in range(int(-n)):  # c − b exact: a factor near 0 kept c's digits (1.9.408)
