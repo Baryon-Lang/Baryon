@@ -256,5 +256,7 @@ fits stopped early, Gaussian and Moffat stars, a field of 150 stars from a finde
 script gives Photutils' groups the exact derivatives Baryon uses, so that both take the same steps:
 every column then agrees to 1e-9, and on Linux to 1e-11, but for the error of one width that its
 pixels do not constrain. Against Photutils as it is, every column agrees to 1e-6 but the errors of
-one star with no light in its box, which differ by 1e-3. The error messages are Photutils' own, and
-the example above prints what Photutils prints.
+one star with no light in its box, which differ by 1e-3. In 264 other random cases every fitted star
+agreed to 3e-9; `fit_2dgaussian` with a free width, given a place with no star, twice settled on
+another width than Photutils did. The error messages are Photutils' own, and the example above
+prints what Photutils prints.
