@@ -134,11 +134,12 @@ class Polynomial1D(Struct, Linear1DModel):
         """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
         return turned(self.fit_deriv(x))
 
-    def fit_domain(self, x: Array[f64, 1]) -> Polynomial1D:
+    def fit_domain(self, x: Array[f64, 1]) -> Raises[Polynomial1D, ValueError]:
         """A copy with the range of `x` as its domain where it has none, as `LinearLSQFitter`
-        sets it."""
+        sets it. With no points it keeps none, so the fit is NaN, as `AstroPy` fits a
+        `Polynomial1D`."""
         model = self.with_parameters(self.parameters)
-        if self.domain is None:
+        if self.domain is None and x.shape[0] > 0:
             model.domain = low_high(x)
         return model
 
@@ -264,7 +265,7 @@ class Chebyshev1D(Struct, Linear1DModel):
         """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
         return turned(self.fit_deriv(x))
 
-    def fit_domain(self, x: Array[f64, 1]) -> Chebyshev1D:
+    def fit_domain(self, x: Array[f64, 1]) -> Raises[Chebyshev1D, ValueError]:
         """A copy with the range of `x` as its domain where it has none, as `LinearLSQFitter`
         sets it."""
         model = self.with_parameters(self.parameters)
@@ -393,7 +394,7 @@ class Legendre1D(Struct, Linear1DModel):
         """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
         return turned(self.fit_deriv(x))
 
-    def fit_domain(self, x: Array[f64, 1]) -> Legendre1D:
+    def fit_domain(self, x: Array[f64, 1]) -> Raises[Legendre1D, ValueError]:
         """A copy with the range of `x` as its domain where it has none, as `LinearLSQFitter`
         sets it."""
         model = self.with_parameters(self.parameters)

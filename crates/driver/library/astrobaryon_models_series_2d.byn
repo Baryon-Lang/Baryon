@@ -151,7 +151,7 @@ class Chebyshev2D(Struct, Linear2DModel):
         """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
         return turned(self.fit_deriv(x, y))
 
-    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Chebyshev2D:
+    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Raises[Chebyshev2D, ValueError]:
         """A copy with the range of `x` and of `y` as its domains where it has none, as
         `LinearLSQFitter` sets them."""
         model = self.with_parameters(self.parameters)
@@ -301,7 +301,7 @@ class Legendre2D(Struct, Linear2DModel):
         """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
         return turned(self.fit_deriv(x, y))
 
-    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Legendre2D:
+    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Raises[Legendre2D, ValueError]:
         """A copy with the range of `x` and of `y` as its domains where it has none, as
         `LinearLSQFitter` sets them."""
         model = self.with_parameters(self.parameters)

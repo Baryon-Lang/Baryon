@@ -224,7 +224,7 @@ class Planar2D(Struct, Linear2DModel):
         return self.fit_deriv(x, y, values[0], values[1], values[2])
 
 
-    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Planar2D:
+    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Raises[Planar2D, ValueError]:
         """A copy, as `LinearLSQFitter` takes it: the model has no domains."""
         return self.with_parameters(self.parameters)
 
