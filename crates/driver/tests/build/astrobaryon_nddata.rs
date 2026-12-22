@@ -145,3 +145,45 @@ fn ccd_files_match_astropy() -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Sizes and positions `AstroPy` refuses or cuts to nothing.
+const EDGES: &str = "\
+from astrobaryon.nddata import Cutout2D
+from math import inf, nan
+
+
+def shown(position: tuple[f64, f64], size: tuple[f64, f64], mode: str) -> None:
+    image: Array[f64, 2] = Array.zeros((10, 10))
+    try:
+        cutout = Cutout2D(image, position, size, mode=mode)
+        print(cutout.shape, cutout.bbox_original, cutout.input_position_cutout)
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> None:
+    shown((3.0, 3.0), (-2.0, 3.0), \"trim\")
+    shown((3.0, 3.0), (3.0, -2.0), \"strict\")
+    shown((3.0, 3.0), (-2.0, 3.0), \"partial\")
+    shown((3.0, 3.0), (nan, 3.0), \"trim\")
+    shown((3.0, 3.0), (3.0, inf), \"trim\")
+    shown((3.0, 3.0), (1.0e30, 3.0), \"trim\")
+    shown((1.0e30, 3.0), (3.0, 3.0), \"trim\")
+";
+
+/// A cutout with a negative side is empty, as `AstroPy`'s is, and a size that is not finite or
+/// is too large raises, where each stopped the program (roadmap 1.9.2004, issue #1861).
+#[test]
+fn cutouts_of_impossible_sizes_are_empty_or_raise() -> io::Result<()> {
+    prints(
+        "astrobaryon-nddata-edges",
+        EDGES,
+        "(0, 3) ((4, 1), (2, 4)) (1.0, -1.0)\n\
+         (3, 0) ((2, 4), (4, 1)) (-1.0, 1.0)\n\
+         negative dimensions are not allowed\n\
+         cannot convert float NaN to integer\n\
+         cannot convert float infinity to integer\n\
+         a side of 1e+30 pixels is too large\n\
+         Arrays do not overlap.\n",
+    )
+}
