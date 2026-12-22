@@ -123,13 +123,13 @@ fn powers_past_the_limit_raise() -> io::Result<()> {
 /// `CCDData.write` writes `AstroPy`'s files byte for byte, mask, uncertainty, `BUNIT` and
 /// history card included, and `CCDData.read` reads `AstroPy`'s files as it does: unit, cards,
 /// world coordinate system, uncertainty and mask of any number type, the first image after an
-/// empty primary HDU, and its errors for a bad `BUNIT` or none.
+/// empty primary HDU, a blank `BUNIT`, the first extension of a name, and its errors for a bad `BUNIT` or none.
 #[test]
 fn ccd_files_match_astropy() -> io::Result<()> {
     let written = ["written_1.fits", "written_2.fits", "written_3.fits"];
     let read = ["read_1.fits", "read_2.fits", "read_3.fits"];
     let more = ["read_4.fits", "read_5.fits", "read_6.fits"];
-    let masks = ["read_7.fits", "read_8.fits"];
+    let masks = ["read_7.fits", "read_8.fits", "read_9.fits"];
     let files: Vec<&str> = written
         .iter()
         .chain(&read)
@@ -185,5 +185,42 @@ fn cutouts_of_impossible_sizes_are_empty_or_raise() -> io::Result<()> {
          cannot convert float infinity to integer\n\
          a side of 1e+30 pixels is too large\n\
          Arrays do not overlap.\n",
+    )
+}
+
+/// An image whose world coordinate system is not built yet, a TPV one and a TAN one with
+/// SCAMP's distortion.
+const UNBUILT_WCS: &str = "\
+import fits
+
+from astrobaryon.nddata import CCDData
+
+
+def shown(code: str) -> Raises[None, OSError | ValueError | KeyError]:
+    meta = fits.Header()
+    meta[\"CTYPE1\"] = f\"RA---{code}\"
+    meta[\"CTYPE2\"] = f\"DEC--{code}\"
+    meta[\"PV1_5\"] = 0.01
+    image: Array[f64, 2] = Array.ones((2, 3))
+    CCDData(image, meta=meta, unit=\"adu\").write(f\"{code}.fits\", overwrite=True)
+    read = CCDData.read(f\"{code}.fits\")
+    kept: str = read.meta[\"CTYPE1\"]
+    term: float = read.meta[\"PV1_5\"]
+    print(kept, term, read.data.sum(), read.wcs is None)
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    shown(\"TPV\")
+    shown(\"TAN\")
+";
+
+/// `CCDData.read` still reads the image when its world coordinate system is not built yet: `wcs`
+/// is None, and the cards stay in `meta`.
+#[test]
+fn an_unbuilt_wcs_leaves_its_cards() -> io::Result<()> {
+    prints(
+        "astrobaryon-nddata-unbuilt-wcs",
+        UNBUILT_WCS,
+        "RA---TPV 0.01 6.0 True\nRA---TAN 0.01 6.0 True\n",
     )
 }

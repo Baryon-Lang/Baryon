@@ -16,6 +16,7 @@ card 203).
 """
 
 import fits
+from math import nan
 
 from astrobaryon_wcs_prm import Wcsprm, linear_matrix, projection_of, setup
 from astrobaryon_wcs_sip import Sip
@@ -34,7 +35,7 @@ def _axis_name(ctype: str) -> str:
     for index in range(len(letters)):
         if head[:1] == letters[index]:
             family = names[index] + " "
-    if head.endswith("LON"):
+    if head.endswith("LON") or head.endswith("LN"):
         return family + "longitude"
     return family + "latitude"
 
@@ -50,7 +51,7 @@ def _equatorial(ctype: str) -> bool:
 
 def _frame(prm: Wcsprm) -> tuple[str, f64]:
     """`RADESYS` and `EQUINOX` as written: the given ones, or paper II's defaults; NaN for no
-    equinox."""
+    equinox, as for ICRS, which has none."""
     system = prm.radesys.copy()
     equinox = prm.equinox
     if system == "":
@@ -65,6 +66,8 @@ def _frame(prm: Wcsprm) -> tuple[str, f64]:
             equinox = 1950.0
         elif system == "FK5":
             equinox = 2000.0
+    if system == "ICRS":
+        equinox = nan
     return (system.copy(), equinox)
 
 

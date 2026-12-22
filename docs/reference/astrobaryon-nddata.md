@@ -192,8 +192,15 @@ corrections of `ADU`, `ELECTRONS/S`, `ELECTRONS` and `electrons`; the uncertaint
 from their extensions, a mask of any number type, true where it is not 0; and the world
 coordinate system, whose cards it takes out of `meta`.
 With `hdu=0` and no image in the primary HDU, it reads the first image extension, with the
-primary HDU's cards that it lacks after its own. A
-`BUNIT` that is not a unit, or no unit at all, raises AstroPy's `ValueError`.
+primary HDU's cards that it lacks after its own. When two extensions have the same name, the first
+is read. A blank `BUNIT` is a plain number, `unit=""`; a `BUNIT` that is not a unit, or no unit at
+all, raises AstroPy's `ValueError`.
+
+A world coordinate system that `astrobaryon.wcs` does not build yet, such as a TPV one or SCAMP's
+distortion of TAN, does not stop the read: `wcs` is None and its cards stay in `meta`. So does a
+file with no such system give None. To tell them apart, look for `CTYPE1` in `meta`, which is there
+only when the file has a system that was not read. `WCS(fits.getheader(filename))` maps no points
+for one, and its `ValueError` says what is not built.
 
 Taking the mask, the uncertainty or the world coordinate system out of a container moves the
 container, `spread = again.uncertainty` above, since a copy of a struct that may be None is not
@@ -229,6 +236,7 @@ file in memory, the size of its images, and writes it in one call.
 | `Unit(text)` suggesting a near name | Never suggests | The rest of the message is AstroPy's; functions such as `sqrt(m)` are not read |
 | `m**2147483648`, `m(0.123456)` | `ValueError` | A power's parts are at most 2,147,483,647, and a decimal power is a fraction with a denominator up to 100 |
 | `ccd.header`, `to_hdu`, `flags`, `psf`, `as_image_hdu`, `key_uncertainty_type`, `wcs_relax=False` | Not built | Use `meta`; the rest wait for 4.2.15 |
+| `CCDData.read` of a TPV or SCAMP image gives its `wcs` | `wcs` is None | The cards stay in `meta`, `CTYPE1` among them; AstroPy takes them out |
 | Arithmetic and uncertainty propagation | Not built | Roadmap 4.2.15 |
 
 ## Validation
