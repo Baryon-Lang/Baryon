@@ -339,6 +339,7 @@ class Statements(Flow):
         + [Flow.gate]
         + [Flow.leave] * 3
         + [Flow.narrow_and_move]
+        + [Flow.move_by_property] * 3
         + [Flow.expression] * 6
         + [Flow.more] * 7
         + [Flow.generic] * 5
@@ -349,5 +350,5 @@ class Statements(Flow):
         + [Flow.fallible] * 2
         + [Flow.call_function] * 4
     )
-    """Every operation, as many times as its weight, in the order the 0.4.0 hunt used, so a
-    seed still writes the program it wrote then."""
+    """Every operation, as many times as its weight, in the order the 0.4.0 hunt used, with
+    `move_by_property` added for issue #2096 (roadmap 1.100)."""
