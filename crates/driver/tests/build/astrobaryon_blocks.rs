@@ -48,6 +48,46 @@ fn bad_blocks_raise_astropy_s_errors() -> io::Result<()> {
     )
 }
 
+/// Data whose range overflows, binned by a rule.
+const OVERFLOWING: &str = "\
+from astrobaryon.stats import histogram
+
+
+def main() -> None:
+    try:
+        print(histogram(Array([1e308, -1e308, 1e308, 1.0]), \"knuth\"))
+    except ValueError as error:
+        print(error.message)
+";
+
+/// A rule whose edges do not rise raises `NumPy`'s error, as `AstroPy`'s `histogram` does,
+/// where the counts of those edges came back (roadmap 1.9.2006).
+#[test]
+fn a_rule_with_falling_edges_raises() -> io::Result<()> {
+    let printed = "`bins` must increase monotonically, when an array\n";
+    prints("astrobaryon-blocks-overflow", OVERFLOWING, printed)
+}
+
+/// Data with one NaN among its values.
+const ONE_NAN: &str = "\
+from math import nan
+
+from astrobaryon.stats import histogram, knuth_bin_width
+
+
+def main() -> Raises[None, ValueError]:
+    data = Array([3.0, nan, 2.0, 2.0, 7.5])
+    print(knuth_bin_width(data, True), histogram(data, \"knuth\"))
+";
+
+/// Knuth's rule gives data with a NaN a NaN width and NaN edges, as `AstroPy`, where it left the
+/// NaN out without saying so.
+#[test]
+fn knuth_s_rule_keeps_a_nan() -> io::Result<()> {
+    let printed = "(nan, [nan nan nan]) ([0 0], [nan nan nan])\n";
+    prints("astrobaryon-blocks-nan", ONE_NAN, printed)
+}
+
 /// The reference page's example runs and prints the output the page shows.
 #[test]
 fn the_blocks_page_s_example_runs() -> io::Result<()> {
@@ -57,4 +97,21 @@ fn the_blocks_page_s_example_runs() -> io::Result<()> {
     let shown = page.split("```text\n").nth(1).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("astrobaryon-blocks-page", program, shown)
+}
+
+/// Degenerate histograms raise `NumPy`'s message or count nothing instead of panicking: a range
+/// too wide for finite bins, a single bin past the largest f64, and all-NaN or empty data.
+#[test]
+fn degenerate_histograms_raise_instead_of_panicking() -> io::Result<()> {
+    prints(
+        "astrobaryon-blocks-degenerate",
+        include_str!("../fixtures/blocks/degenerate.byn"),
+        "Too many bins for data range. Cannot create 4 finite-sized bins.\n\
+         Too many bins for data range. Cannot create 4 finite-sized bins.\n\
+         Too many bins for data range. Cannot create 1 finite-sized bins.\n\
+         nan\n\
+         (nan, [nan nan nan])\n\
+         ([0 0], [nan nan nan])\n\
+         ([], [])\n",
+    )
 }

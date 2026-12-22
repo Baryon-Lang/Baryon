@@ -73,8 +73,9 @@ def table(path: str) -> Raises[IERS_A, OSError | ValueError]:
 
 Any file in the `finals2000A` format works: `finals2000A.all`, `finals2000A.data` and
 `finals2000A.daily`. `read` raises `OSError` when the file cannot be read, and `ValueError` for a
-line that is not in the format, a file with no days, or days that skip one, with a message that
-names the file and the gap.
+line that is not in the format, a day or a measurement that is not finite or is a billion or
+more, a file with no days, or days that skip one, with a message that names the file and what is
+wrong.
 
 ## The table a program uses by default
 
@@ -108,8 +109,9 @@ AstroPy does:
 - **Each day keeps the best value the file has**: Bulletin B's final value where the file has
   one, else Bulletin A's measured or predicted value, as AstroPy combines them. The fields
   `ut1_flags` and `pm_flags` hold, one letter a day, which it is: `B`, `I` for Bulletin A's
-  measured values, or `P` for a prediction. `table.predictive_mjd()` gives the first day that is
-  a prediction.
+  measured values, `P` for a prediction, or a space for a day whose flag the file leaves blank.
+  `table.predictive_mjd()` gives the first day that is a prediction, or the day after the
+  table's last when none is.
 - **A leap second is taken out of the step.** UT1-UTC jumps by a whole second where UTC gains a
   leap second, so the step between two days loses its whole seconds before the line is drawn,
   and a time on the day of a leap second gets a value without the jump.

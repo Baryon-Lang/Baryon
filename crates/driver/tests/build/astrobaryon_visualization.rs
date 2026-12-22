@@ -135,3 +135,30 @@ fn the_visualization_page_s_example_runs() -> io::Result<()> {
     assert!(fs::read_to_string(directory.join("star.svg"))?.contains("<image"));
     Ok(())
 }
+
+/// The inverse of a stretch that sends every value to one.
+const FLAT: &str = "\
+from astrobaryon.visualization import LinearStretch
+
+
+def main() -> None:
+    undone = LinearStretch(0.0, 0.5).inverse
+    print(undone(Array([0.0, 1.0])))
+";
+
+/// Nothing undoes a linear stretch of slope 0, so asking for its inverse stops the program with
+/// Python's message, where it gave NaN (roadmap 1.9.2002, issue #1859).
+#[test]
+fn a_flat_stretch_has_no_inverse() -> io::Result<()> {
+    let directory = package("astrobaryon-flat-stretch", &[("main.byn", FLAT)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert_eq!(ran.status.code(), Some(101));
+    assert!(
+        stderr(&ran).contains("float division by zero"),
+        "{}",
+        stderr(&ran)
+    );
+    Ok(())
+}

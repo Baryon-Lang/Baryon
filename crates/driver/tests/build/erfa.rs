@@ -83,6 +83,7 @@ fn statuses_match_pyerfa() {
          ERFA function \"jd2cal\" yielded 1 of \"unacceptable date (Note 1)\"\n\
          ERFA function \"dat\" yielded 1 of \"bad fraction (Note 4)\"\n\
          ERFA function \"dtf2d\" yielded 1 of \"bad hour\"\n\
+         ERFA function \"dtf2d\" yielded 1 of \"bad second (<0)\"\n\
          ERFA function \"utctai\" yielded 1 of \"unacceptable date\"\n\
          0.0\n\
          37.0\n\

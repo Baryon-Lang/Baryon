@@ -5,8 +5,9 @@ Usage: NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR" python3 -I record
 
 `clip.txt` was recorded again with AstroPy 8.0.3, which keeps the bounds of a pass that rejects
 every value, so every value is clipped, where 8.0.2 ran one more pass on no values, got NaN
-bounds and clipped none (roadmap 1.9.1043). The other files are 8.0.2's; 8.0.3 differs from them
-only in `biweight_location` of one robust case with an infinite `M`.
+bounds and clipped none (roadmap 1.9.1043). `robust.txt` was too: 8.0.3's `biweight_location` is
+NaN where the median absolute deviation is NaN, where 8.0.2 gave `M` (roadmap 1.9.2000), which
+changed one case, with an infinite `M`. The other files are 8.0.2's, and 8.0.3 gives the same.
 
 Run it with AstroPy 8.0.2 or 8.0.3 and NumPy 2.5.5 installed, and without the optional `bottleneck`
 package, whose medians and sums `astropy.stats` would use instead of NumPy's. The variable

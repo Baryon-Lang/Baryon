@@ -27,7 +27,7 @@ use super::{
 use crate::files::fields::unescaped;
 use crate::files::fits::Pixel;
 use crate::files::{ErrorKind, OsFailure};
-use records::add_records;
+use records::{add_records, slots};
 use std::fs;
 use std::io::{self, Seek, SeekFrom, Write};
 
@@ -60,6 +60,7 @@ pub(crate) fn define(path: &str, line: &str) -> Result<(), OsFailure> {
             dimensions: Vec::new(),
             attributes: Vec::new(),
             variables: Vec::new(),
+            end: 0,
             netcdf4: None,
         };
         return rewrite(path, None, &header);
@@ -246,7 +247,9 @@ pub(crate) fn write(
 ///
 /// # Errors
 ///
-/// The first error the operating system gives.
+/// The first error the operating system gives, and `INVALID_DATA`, with the file as it was, when
+/// a damaged header puts the values or the records where a write would destroy the header or
+/// another variable.
 fn put(
     path: &str,
     header: &Header,
@@ -254,11 +257,20 @@ fn put(
     runs: &[(u64, std::ops::Range<usize>)],
     stored: &[u8],
 ) -> io::Result<()> {
-    let mut file = fs::OpenOptions::new().read(true).write(true).open(path)?;
     let grows = needed > header.records;
-    if grows {
+    // Checked for every write: a value written into a record already there destroys a variable
+    // that overlaps its own just as a new record does (roadmap 1.9.1345, Neon's issue #1924).
+    let slots = slots(header)?.filter(|_| grows);
+    if runs.iter().any(|&(place, _)| place < header.end) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "a variable that begins inside the header",
+        ));
+    }
+    let mut file = fs::OpenOptions::new().read(true).write(true).open(path)?;
+    if let Some(slots) = slots {
         let length = file.metadata()?.len();
-        let added = add_records(&mut file, header, needed);
+        let added = add_records(&mut file, header, &slots, needed);
         if added.is_err() {
             // The error to report is the first; the file keeps its records either way.
             let _ = file.set_len(length);

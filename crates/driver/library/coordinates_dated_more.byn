@@ -28,6 +28,8 @@ The transforms take AstroPy 8's steps, so a result has AstroPy's bits:
   the offset turned back; between two Galactocentric frames AstroPy's merged loopback, one
   matrix and one offset. Only a position with a distance moves, as in AstroPy, which raises
   `ConvertError` for a direction.
+- From ITRS: the CIRS between is at the target's time and the ITRS's place, as AstroPy's path
+  fills it in.
 - Anything else goes through ICRS, as AstroPy's shortest path does, and a position moved into
   the frame it is in stays as it is.
 
@@ -44,11 +46,11 @@ from astrobaryon_frames import wrap_longitude
 from astrobaryon_frames_bodies import aticq_near, body_barycentric
 from astrobaryon_frames_dated import aticq, plus, scaled
 from coordinates_dated import DatedFrame, gcrs_frame, same_frame
-from coordinates_dated_paths import Held, between, distance_in_au, from_icrs, held_angles
-from coordinates_dated_paths import held_at_vector, held_radians, in_unit_of, position_vector
-from coordinates_dated_paths import to_icrs
+from coordinates_dated_paths import Held, between, cirs_at_time, distance_in_au, from_icrs
+from coordinates_dated_paths import held_angles, held_at_vector, held_radians, in_unit_of
+from coordinates_dated_paths import is_direction, position_vector, to_icrs
 from coordinates_frames import GALACTOCENTRIC_FRAME, GCRS_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME
-from coordinates_frames import HCRS_FRAME
+from coordinates_frames import HCRS_FRAME, ITRS_FRAME
 from coordinates_frames import HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, PRECESSED_FRAME
 from coordinates_frames import is_geocentric, is_heliocentric
 from coordinates_frames_more import icrs_to_true_ecliptic
@@ -149,7 +151,7 @@ def _need_distance(h: Held[f64]) -> None:
     to or from the Sun's centre. AstroPy raises `UnitsError` there; a transform here raises
     nothing, so it stops, naming the fix, as reading x, y and z of a direction does (card
     178)."""
-    has_distance = not isnan(h.distance)
+    has_distance = not is_direction(h)
     assert has_distance, "a direction cannot move to or from the Sun's centre: give it a distance"
 
 
@@ -157,7 +159,7 @@ def _need_centre_distance(h: Held[f64]) -> None:
     """Stops the program for a direction, which has no place to move to or from the Galactic
     centre, where AstroPy raises `ConvertError`; as for the Sun's centre, a transform here
     raises nothing."""
-    known = not isnan(h.distance)
+    known = not is_direction(h)
     assert known, "a direction cannot move to or from the Galactic centre: give it a distance"
 
 
@@ -294,36 +296,52 @@ def _gcrs_between(source: DatedFrame, target: DatedFrame) -> DatedFrame:
     return gcrs_frame(target.obstime)
 
 
-def between_any(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[f64]:
+def between_any(
+    h: Held[f64], source: DatedFrame, target: DatedFrame, middle: DatedFrame | None = None,
+) -> Held[f64]:
     """The position `h` in the dated frame `source` moved into the dated frame `target`, by
-    AstroPy's steps for this module's frames and `between` for the rest."""
+    AstroPy's steps for this module's frames and `between` for the rest. `middle` is
+    `itrs_middle` of the two when it is made already."""
     centred = source.code == GALACTOCENTRIC_FRAME or target.code == GALACTOCENTRIC_FRAME
     if not (is_dated_more(source.code) or is_dated_more(target.code) or centred):
-        return between(h, source, target)
+        return between(h, source, target, middle)
     if same_frame(source, target):
         return h
     if source.code == GALACTOCENTRIC_FRAME and target.code == GALACTOCENTRIC_FRAME:
         return _centre_shift(h, source, target)
     if source.code == GALACTOCENTRIC_FRAME or target.code == GALACTOCENTRIC_FRAME:
         return from_icrs_any(to_icrs_any(h, source), target)
+    if source.code == target.code and is_geocentric(source.code) and source.code != PRECESSED_FRAME:
+        return from_icrs_any(to_icrs_any(h, source), target)
     if is_geocentric(source.code):
-        middle = _gcrs_between(source, target)
-        here = between(_unturned(h, source), gcrs_part(source), middle)
-        return between_any(here, middle, target)
+        gcrs = _gcrs_between(source, target)
+        here = between(_unturned(h, source), gcrs_part(source), gcrs)
+        return between_any(here, gcrs, target)
     if is_geocentric(target.code):
-        return _turned(between_any(h, source, gcrs_part(target)), target)
+        return _turned(between_any(h, source, gcrs_part(target), middle), target)
     if source.code == GCRS_FRAME and target.code == HCRS_FRAME:
         return _gcrs_to_hcrs(h, source, target)
     if source.code == target.code:
         return _merged_shift(h, source, target)
+    if source.code == ITRS_FRAME:
+        cirs = middle if middle is not None else cirs_at_time(target, source)
+        return from_icrs_any(to_icrs(between(h, source, cirs), cirs), target)
     return from_icrs_any(to_icrs_any(h, source), target)
 
 
-def to_icrs_toward(h: Held[f64], frame: DatedFrame, obstime: Time[f64] | None) -> Held[f64]:
+def to_icrs_toward(
+    h: Held[f64], frame: DatedFrame, seen: DatedFrame | None, middle: DatedFrame | None = None,
+) -> Held[f64]:
     """The position `h` in the dated `frame` in ICRS on the way to FK4 or FK4NoETerms observed
-    at `obstime`: from a geocentric frame the GCRS between is at that time, as AstroPy fills it
-    in from the target; with no `obstime`, or from another frame, `to_icrs_any`."""
-    if obstime is None or not is_geocentric(frame.code):
+    at the time of the GCRS `seen`: from a geocentric frame the GCRS between is at that time, and
+    from ITRS the CIRS between, as AstroPy fills them in from the target; with no `seen`, or from
+    another frame, `to_icrs_any`. `middle` is `itrs_middle` of the two when it is made
+    already."""
+    if seen is None:
         return to_icrs_any(h, frame)
-    middle = gcrs_frame(obstime)
-    return to_icrs(between_any(h, frame, middle), middle)
+    if is_geocentric(frame.code):
+        return to_icrs(between_any(h, frame, seen), seen)
+    if frame.code == ITRS_FRAME:
+        cirs = middle if middle is not None else cirs_at_time(seen, frame)
+        return to_icrs(between(h, frame, cirs), cirs)
+    return to_icrs_any(h, frame)

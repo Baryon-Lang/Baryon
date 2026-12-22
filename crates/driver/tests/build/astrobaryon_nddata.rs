@@ -55,7 +55,7 @@ fn the_nddata_page_s_example_runs() -> io::Result<()> {
 }
 
 /// The reference page's `NDData` and `CCDData` example runs and prints the output the page
-/// shows.
+/// shows. It runs in its own package, since it writes `frame.fits`.
 #[test]
 fn the_nddata_page_s_container_example_runs() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/astrobaryon-nddata.md");
@@ -63,7 +63,13 @@ fn the_nddata_page_s_container_example_runs() -> io::Result<()> {
     let program = &block[..block.find("```").unwrap_or_default()];
     let shown = page.split("```text\n").nth(2).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
-    prints("astrobaryon-nddata-containers", program, shown)
+    let directory = package("astrobaryon-nddata-containers", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), shown);
+    Ok(())
 }
 
 /// Builds the fixture program `name` from `tests/fixtures/nddata/` in a package with copies of
@@ -83,7 +89,7 @@ fn run_with(name: &str, files: &[&str]) -> io::Result<(String, Scratch)> {
     Ok((String::from_utf8_lossy(&ran.stdout).into_owned(), directory))
 }
 
-/// `NDData` keeps each of 5,131 unit texts as `AstroPy`'s `str(Unit(text))` writes it, or
+/// `NDData` keeps each of 5,153 unit texts as `AstroPy`'s `str(Unit(text))` writes it, or
 /// raises its message: hand-picked texts, every name in its registry and 400 random products,
 /// quotients and powers; and an uncertainty's unit ends up as `AstroPy`'s, or raises its
 /// message, in 60 random cases (card 204).
@@ -94,16 +100,43 @@ fn units_and_uncertainties_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// A unit whose powers no step could hold in an `i64`, written so, multiplied together, raised
+/// again or squared for a variance, raises `ValueError`, and so does a decimal power that is no
+/// simple fraction; `AstroPy` reads them. A release build used to drop the unit or keep a wrong
+/// power (issue #1779).
+#[test]
+fn powers_past_the_limit_raise() -> io::Result<()> {
+    let limit = "a power's numerator and denominator can be at most 2147483647.";
+    let printed = [
+        format!("'m**9223372036854775807 m**1' did not parse as unit: {limit}"),
+        format!("'m**5000000000000000000' did not parse as unit: {limit}"),
+        format!("'(m**10000000000)**10000000000' did not parse as unit: {limit}"),
+        format!("'m(1/1000000000) m(1/1000000001)' did not parse as unit: {limit}"),
+        format!("'m2147483647 m' did not parse as unit: {limit}"),
+        "'m(0.123456)' did not parse as unit: the power 0.123456 is not a fraction with a \
+         denominator up to 100."
+            .to_owned(),
+        "m2147483647".to_owned(),
+        format!("'m2000000000' did not parse as unit: {limit}"),
+    ];
+    prints(
+        "astrobaryon-unit-limits",
+        include_str!("../fixtures/nddata/limits.byn"),
+        &(printed.join("\n") + "\n"),
+    )
+}
+
 /// `CCDData.write` writes `AstroPy`'s files byte for byte, mask, uncertainty, `BUNIT` and
 /// history card included, and `CCDData.read` reads `AstroPy`'s files as it does: unit, cards,
 /// world coordinate system, uncertainty and mask of any number type, the first image after an
-/// empty primary HDU, and its errors for a bad `BUNIT` or none.
+/// empty primary HDU, a blank `BUNIT`, the first extension of a name, and its errors for a bad
+/// `BUNIT` or none.
 #[test]
 fn ccd_files_match_astropy() -> io::Result<()> {
     let written = ["written_1.fits", "written_2.fits", "written_3.fits"];
     let read = ["read_1.fits", "read_2.fits", "read_3.fits"];
     let more = ["read_4.fits", "read_5.fits", "read_6.fits"];
-    let masks = ["read_7.fits", "read_8.fits"];
+    let masks = ["read_7.fits", "read_8.fits", "read_9.fits"];
     let files: Vec<&str> = written
         .iter()
         .chain(&read)
@@ -117,5 +150,56 @@ fn ccd_files_match_astropy() -> io::Result<()> {
         let ours = fs::read(directory.join(format!("ours_{}.fits", index + 1)))?;
         assert!(ours == fs::read(directory.join(file))?, "{file} differs");
     }
+    Ok(())
+}
+
+/// Sizes and positions `AstroPy` refuses or cuts to nothing.
+const EDGES: &str = "\
+from astrobaryon.nddata import Cutout2D
+from math import inf, nan
+
+
+def shown(position: tuple[f64, f64], size: tuple[f64, f64], mode: str) -> None:
+    image: Array[f64, 2] = Array.zeros((10, 10))
+    try:
+        cutout = Cutout2D(image, position, size, mode=mode)
+        print(cutout.shape, cutout.bbox_original, cutout.input_position_cutout)
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> None:
+    shown((3.0, 3.0), (-2.0, 3.0), \"trim\")
+    shown((3.0, 3.0), (3.0, -2.0), \"strict\")
+    shown((3.0, 3.0), (-2.0, 3.0), \"partial\")
+    shown((3.0, 3.0), (nan, 3.0), \"trim\")
+    shown((3.0, 3.0), (3.0, inf), \"trim\")
+    shown((3.0, 3.0), (1.0e30, 3.0), \"trim\")
+    shown((1.0e30, 3.0), (3.0, 3.0), \"trim\")
+";
+
+/// A cutout with a negative side is empty, as `AstroPy`'s is, and a size that is not finite or
+/// is too large raises, where each stopped the program (roadmap 1.9.2004, issue #1861).
+#[test]
+fn cutouts_of_impossible_sizes_are_empty_or_raise() -> io::Result<()> {
+    prints(
+        "astrobaryon-nddata-edges",
+        EDGES,
+        "(0, 3) ((4, 1), (2, 4)) (1.0, -1.0)\n\
+         (3, 0) ((2, 4), (4, 1)) (-1.0, 1.0)\n\
+         negative dimensions are not allowed\n\
+         cannot convert float NaN to integer\n\
+         cannot convert float infinity to integer\n\
+         a side of 1e+30 pixels is too large\n\
+         Arrays do not overlap.\n",
+    )
+}
+
+/// `CCDData.read` still reads the image when its world coordinate system is not built yet: `wcs`
+/// is None, and the cards stay in `meta`.
+#[test]
+fn an_unbuilt_wcs_leaves_its_cards() -> io::Result<()> {
+    let (printed, _) = run_with("unbuilt_wcs.byn", &[])?;
+    assert_eq!(printed, "RA---TPV 0.01 6.0 True\nRA---TAN 0.01 6.0 True\n");
     Ok(())
 }

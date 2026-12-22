@@ -36,6 +36,7 @@ from fits_header_ops import (
     op_where,
 )
 from fits_tiles import tiles as _decoded
+from fits_tiles_header import first_image
 
 
 class Header(Struct):
@@ -445,3 +446,9 @@ def _tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
     """The compiler's call before `fits.getdata(path, ext)` reads an image: the decoded pixels
     when the HDU is a tile-compressed image, else no bytes (`<std>/fits_tiles.byn`)."""
     return _decoded(path, ext)
+
+
+def _first_image(path: str) -> Raises[int, OSError]:
+    """The compiler's call for a `fits.getdata(path)` that names no HDU: the primary HDU, or HDU 1
+    when the primary HDU has no axes, as AstroPy chooses."""
+    return first_image(path)

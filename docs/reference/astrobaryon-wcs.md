@@ -46,10 +46,25 @@ orientation of a sky image, because `CDELT1` is negative. Each pixel is 0.72 arc
 | `WCS(naxis=2)` | An empty system, linear and the identity, to fill in through `w.wcs` |
 
 A header is read as FITS WCS papers I and II define it: `CRPIXi`, `CDELTi`, `CRVALi`, `CTYPEi`,
-`CUNITi`, the `PCi_j` matrix, or the `CDi_j` matrix in place of `PC` and `CDELT`, or the older
-`CROTA2` rotation, `LONPOLE`, `LATPOLE`, `RADESYS`, `EQUINOX` (or `EPOCH`) and the `PVi_m`
-projection parameters, and the SIP distortion's cards (see [Distortion](#distortion)). A card of
-the wrong type raises `KeyError`.
+`CUNITi`, the `PCi_j` matrix, or the `CDi_j` matrix in place of `PC` and `CDELT`, `LONPOLE`,
+`LATPOLE`, `RADESYS`, `EQUINOX` and the `PVi_m` projection parameters, and the SIP distortion's
+cards (see [Distortion](#distortion)). A card of the wrong type raises `KeyError`. Older headers
+are read as AstroPy reads them:
+
+- `CROTAi` of the latitude axis, usually `CROTA2`, turns the axes when there is no `PCi_j` or
+  `CDi_j`. The longitude's `CROTAi`, and `CROTAi` of linear axes, are ignored.
+- `PC001001` and `CD001001` and their like are `PC1_1` and `CD1_1`.
+- `RADECSYS` is `RADESYS`, and `EPOCH` is `EQUINOX`, when the newer card is missing.
+- A `CD` matrix that leaves out an axis scales it by 1.
+- `LONPOLE` 999 is the default pole. `PVi_3` and `PVi_4` of the longitude axis are `LONPOLE` and
+  `LATPOLE`, and come before them.
+- `CUNITi` may spell out `degree` or `degrees`, in any case.
+
+A card that would change the map and is not built raises `ValueError` when points are mapped,
+rather than being left out. The one to know is **SCAMP's distortion**: a `TAN` header with
+`PVi_5` or higher, as SCAMP and the pipelines built on it write, is a `TPV` polynomial, which is
+not built yet. When such a header has SIP cards and `-SIP` in both `CTYPEi` too, SIP is used and
+the `PVi_m` are dropped, as in AstroPy.
 
 `w.wcs` is a `Wcsprm`, whose fields are AstroPy's: `crpix`, `cdelt`, `crval` and `pc` arrays,
 `cd` (NaN until given; `has_cd()` says whether it is), `ctype` and `cunit` lists, `lonpole` (NaN
@@ -57,7 +72,10 @@ for the default), `latpole`, `radesys` and `equinox`, and `set_pv([(i, m, value)
 `get_pv()` for the projection parameters. Set an array as `w.wcs.crval = Array([150.1, 2.2])`.
 
 The axes are a celestial longitude and latitude, `RA` and `DEC` or `GLON` and `GLAT`, `ELON` and
-`ELAT` and the like, in either order, or both linear. The celestial axes are mapped through one
+`ELAT`, the Sun's `HPLN` and `HPLT` and the like, in either order, or both linear. `RA` and
+`DEC`, or `GLON` and `GLAT`, with no projection after them are linear, and so are types such as
+`FREQ-LSR` and `PIXEL`. A type whose code wcslib does not know, such as `ra---tan` in small
+letters, raises `ValueError`. The celestial axes are mapped through one
 of these projections of paper II:
 
 | Code | Projection | Kind |
@@ -199,7 +217,8 @@ def main() -> Raises[None, KeyError | ValueError]:
 - **What the system uses is written.** A `CD` matrix becomes `PCi_j` with `CDELTi` 1, celestial
   axes are in degrees, `LONPOLE` and `LATPOLE` are the pole the transformation uses, and
   `RADESYS` and `EQUINOX` take paper II's defaults: ICRS without an equinox, FK4 before 1984 and
-  FK5 after, an equinox of 1950 for FK4 and 2000 for FK5.
+  FK5 after, an equinox of 1950 for FK4 and 2000 for FK5. ICRS has no equinox, so none is
+  written with it.
 - **`relax=True`** adds the SIP cards, `A_ORDER` and each `A_p_q` that is not 0, then `B`, `AP`
   and `BP`, and writes `-SIP` after each celestial `CTYPEi`; without it, a header has neither,
   as in AstroPy.
@@ -228,6 +247,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `w.pixel_to_world(x_array, y_array)` | The same | A list of `SkyCoord`s, not one `SkyCoord` of many |
 | `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | A list in place of a `SkyCoord` of many; frames FK4, ITRS and planetary not built |
 | `w.pixel_to_world(...)` without celestial axes | `ValueError` | AstroPy gives plain numbers; `pixel_to_world_values` does that here |
+| A CAR, CEA, MER or AIT map centred within 0.01 degrees of the south pole | The right longitudes | wcslib loses digits there: 7e-8 degrees at 1e-4 from the pole, 90 degrees at 1e-7 |
 | `w.to_header(relax)` | The same | Values written whole, not to 14 digits; Baryon's own comments; no `key` |
 
 ## Validation
@@ -239,10 +259,13 @@ values anywhere on the sky and `LONPOLE`, `LATPOLE` and CEA's lambda in some cas
 coordinates of 40 pixels each agree within 1e-11 degrees, and the pixels they map back to
 within 1e-9 pixels; the largest differences seen are 2e-12 degrees and 6e-11 pixels, a few
 rounding errors where AstroPy's wcslib and AstroBaryon order their arithmetic differently.
-Points outside a projection's domain are NaN in both. The pixel scales and areas have AstroPy's
-bits (on Linux; the area within 1e-14 relative elsewhere). Four FITS headers, with `CD`, `PC`,
-`CROTA2` and `PV` cards, read to the same results as AstroPy's to nine decimals, and the errors
-and the page's example are checked too.
+Maps centred from 0.001 to 1e-10 degrees from either pole agree with a 40-digit calculation
+within 2e-12 degrees. Points outside a projection's domain are NaN in both. The pixel scales
+and areas have AstroPy's bits (on Linux; the area within 1e-14 relative elsewhere). Four FITS
+headers, with `CD`, `PC`, `CROTA2` and `PV` cards, read to the same results as AstroPy's to nine
+decimals, and the errors and the page's example are checked too. `tests/fixtures/wcs/cards.py` wrote 28 more headers with
+the older and unusual cards listed under [Making a system](#making-a-system), which read to
+AstroPy's world coordinates, poles and frames to nine decimals.
 
 `tests/fixtures/wcs/sip.py` wrote 60 TAN-SIP headers to `sip.fits`, with `A` and `B` of order 2
 to 5, `AP` and `BP` in two of three, and every sixth distortion a hundred times stronger, and
@@ -269,5 +292,7 @@ digits.
 
 Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and of AstroPy's
 `WCS`: `to_header`'s `key` for alternate systems, `calc_footprint`, `sub` and `celestial`, more
-than two axes, spectral axes, the other projections (TPV, ZPN, the conic and polyconic ones),
+than two axes, spectral axes such as `WAVE-LOG` and `FREQ-W2F`, the other projections (TPV, ZPN,
+the conic and polyconic ones), SCAMP's distortion of `TAN` (`PVi_5` and higher, idea I.93), a
+projection's reference point moved by `PVi_1` and `PVi_2` of the longitude,
 units other than degrees, SIN's slant parameters, the distortion paper's lookup tables, and FK4.

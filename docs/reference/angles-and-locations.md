@@ -33,10 +33,16 @@ def main() -> Raises[None, ValueError]:
   `Angle(2.5 * u.hourangle)`, and keeps its unit ([Units of measure](units.md)).
 - **`Angle(text, unit="")`** reads the text AstroPy's `Angle(text)` reads: a number, or degrees
   or hours with their minutes and seconds, written `10d41m05.25s`, `0h42m44.35s`, `10:41:05.25`
-  or `10 41 05.25`, with an optional sign. A `d` or an `h` names the unit; otherwise `unit`
-  does, and text with neither is the `ValueError` "No unit specified". Minutes and seconds past
-  60, and hours past 24, are `ValueError`s with AstroPy's messages, and so are `"nan"` and
-  `"inf"`, which are not angles.
+  or `10 41 05.25`, with an optional sign and, as the last character, an optional side of the
+  sky, `E`, `W`, `N` or `S`, of which `W` and `S` are negative. A mark names the unit, `d`,
+  `deg`, `degrees` or `°`, `h`, `hr`, `hours` or `ʰ`, and so does `rad`; otherwise `unit` does,
+  and text with neither is the `ValueError` "No unit specified". Minutes or seconds alone,
+  `5m`, `5'` or `5 arcmin`, `5s` or `5 arcsec`, and `mas` and `uas` are read into `unit`, which
+  they need, as an angle is not held in them; AstroPy holds them. Text that is no angle raises
+  AstroPy's message, `Invalid character at col 2 parsing angle '10_20'` or `syntax error parsing
+  angle '10d20h30s'`, `"nan"`, `"inf"` and a whole number with an exponent, `"1e3"`, among them;
+  so do minutes and seconds past 60, and hours past 24 with minutes after them. Units with other
+  prefixes, `mrad` or `harcsec`, are not read.
 - **`degree`, `hour`, `hourangle` and `radian`** are properties, with AstroPy's short names
   `deg` and `rad` for the first and last: the angle in each unit,
   computed as AstroPy converts. An hour is 14.999999999999998 degrees in AstroPy's unit system,

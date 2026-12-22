@@ -190,3 +190,36 @@ fn a_version_two_b_tree_node_with_two_parents_is_refused() {
         )
     );
 }
+
+/// A file whose root holds the group `g`, which holds another, `depth` of them in all.
+fn nested(depth: u64) -> Vec<u8> {
+    let link = |address| {
+        let mut message = vec![1, 0, 1, b'g'];
+        message.extend(packed(&[(address, 8)]));
+        header(&[(0x06, message)])
+    };
+    let size = link(0).len() as u64;
+    let mut last = header(&[]);
+    last.extend([0; 512]);
+    let mut file = superblock(48, 48 + depth * size + last.len() as u64);
+    for group in 1..=depth {
+        file.extend(link(48 + group * size));
+    }
+    file.extend(last);
+    file
+}
+
+#[test]
+fn groups_nested_thousands_deep_are_refused() {
+    // Neon's file (roadmap 1.9.1341, issue #1909): 20,000 groups, each in the one before, used up
+    // the stack. As many as a file may nest are read.
+    assert_eq!(
+        refused("deep", &nested(20_000)),
+        "the HDF5 file nests groups more than 512 deep"
+    );
+    let path = std::env::temp_dir().join(format!("baryon-hdf5-nested-{}.h5", std::process::id()));
+    std::fs::write(&path, nested(512)).unwrap();
+    let file = read_file(path.to_str().unwrap()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(file.objects.len(), 513);
+}

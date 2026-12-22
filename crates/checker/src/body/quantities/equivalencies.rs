@@ -14,7 +14,6 @@
 use super::super::Body;
 use super::super::calls::Arguments;
 use super::super::operator_methods::Operand;
-use crate::units::holds_floats;
 use syntax::NodeId;
 use types::{Call, Callee, Float, Key, Primitive, Type, TypeKind};
 
@@ -125,11 +124,13 @@ impl<'db> Body<'db> {
     }
 
     /// Whether a quantity holding `number` converts through the library's pairs: one `f64`
-    /// or an `Array[f64, 1]`.
+    /// or an `Array[f64, 1]`. An array of `f32` does not: the library's function reads 8-byte
+    /// elements, so passing it one would read past the array's end (issue #1770).
     fn converts_through_pairs(&self, number: Type<'db>) -> bool {
-        match number.kind(self.db) {
-            TypeKind::Array { rank: 1, .. } => holds_floats(self.db, number),
-            _ => number == Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64))),
-        }
+        let one = match number.kind(self.db) {
+            TypeKind::Array { rank: 1, element } => *element,
+            _ => number,
+        };
+        one == Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)))
     }
 }

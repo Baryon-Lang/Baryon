@@ -17,3 +17,7 @@ Each holds the same five bright stars: Sirius, Canopus, Arcturus, Vega and Capel
   and Bayer name, separated by a comma, from 33 on.
 
 To record them again, run `python3 generate.py` in this directory.
+
+`cells.byn` is a program that reads 25 right ascension cells written in different ways, wrong ones
+among them (roadmap 1.9.1327). `cells.txt` holds what AstroPy 8.0.3's `Angle` reads from each;
+run `python3 cells.py` in this directory to record it again.

@@ -13,6 +13,8 @@ from math import ceil, isfinite, nan
 
 from ndimage_measure import ObjectSlice
 
+_FARTHEST: Final = 9007199254740992.0  # 2**53: a pixel past it is on no array
+
 
 def overlap_slices(
     large: tuple[int, int], small: tuple[int, int], position: tuple[f64, f64],
@@ -36,6 +38,8 @@ def overlap_slices(
         raise ValueError('Mode can be only "partial", "trim", or "strict".')
     if not (isfinite(position[0]) and isfinite(position[1])):
         raise ValueError("Input position contains invalid values (NaNs or infs).")
+    if abs(position[0]) >= _FARTHEST or abs(position[1]) >= _FARTHEST:
+        raise ValueError("Arrays do not overlap.")
     row_min = int(ceil(position[0] - float(small[0]) / 2.0))
     column_min = int(ceil(position[1] - float(small[1]) / 2.0))
     row_max = row_min + small[0]
@@ -93,14 +97,17 @@ def extracted(
         raise ValueError("Valid modes are 'partial', 'trim', and 'strict'.")
     large_shape = (array_large.shape[0], array_large.shape[1])
     big, own = overlap_slices(large_shape, shape, position, mode)
-    rows = big.row_stop - big.row_start
-    columns = big.column_stop - big.column_start
+    # A negative side leaves a slice whose end is before its start, which holds nothing.
+    rows = max(0, big.row_stop - big.row_start)
+    columns = max(0, big.column_stop - big.column_start)
     row = position[0] - float(big.row_start)
     column = position[1] - float(big.column_start)
     out: Array[f64, 2] = Array.zeros((rows, columns))
     start_row = 0
     start_column = 0
     if mode == "partial" and (rows != shape[0] or columns != shape[1]):
+        if shape[0] < 0 or shape[1] < 0:
+            raise ValueError("negative dimensions are not allowed")
         out = Array.zeros((shape[0], shape[1])) + fill_value
         start_row = own.row_start
         start_column = own.column_start

@@ -245,6 +245,7 @@ fn parse(reader: &mut Reader<impl Read>) -> Result<Header, Failure> {
         dimensions,
         attributes,
         variables,
+        end: reader.read,
         netcdf4: None,
     })
 }

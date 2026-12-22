@@ -98,8 +98,11 @@ Each function raises the error SciPy raises, of the same type and with SciPy's m
 is not provided, coordinates of the wrong shape, an empty dilation structure or a dilation mask
 of another size; `ValueError` for an `origin` past the filter's edge, an axis the input does not
 have, a negative `radius` or size, a footprint with no True value, a Gaussian `order` above 0 or
-an `affine_transform` matrix of the wrong shape; `IndexError` for a dilation structure with no
-centre.
+an `affine_transform` matrix of the wrong shape, and `gaussian_filter1d` with a `sigma` of 0, where
+SciPy raises `ZeroDivisionError` with the same message; `IndexError` for a dilation structure with
+no centre. With a `radius` given, a Gaussian of infinite `sigma` weighs every pixel alike, its
+limit, and one of NaN `sigma` gives NaN, where SciPy raises `OverflowError` or `ValueError` from
+the radius it does not use.
 
 ## Cost
 
@@ -127,6 +130,7 @@ of the coefficients.
 | `find_objects(labels)` giving a list of slice pairs | A list of `ObjectSlice` | `image[o.row_start:o.row_stop, o.column_start:o.column_stop]` is SciPy's `image[slices]` |
 | `zoom(image, 0.5, grid_mode=False)` warning about `grid_mode` | No warning | The values are SciPy's |
 | `map_coordinates` with NaN coordinates | `cval` in every mode | SciPy gives `cval` too, except under `"nearest"` and `"grid-constant"`, where it gives NaN, or an edge pixel at order 0 |
+| `map_coordinates` or `affine_transform` of an image with no pixels | `cval` at every point, in every mode | SciPy gives `cval` under `"constant"` and `"grid-constant"`, raises `ValueError` for a prefiltered `"nearest"`, and reads memory outside the array for the rest |
 | `label(image, output=array)`, `sum_labels(..., index=np.array)` | `label(image)`, `sum_labels(..., index=[1, 2])` | A list of labels |
 | `binary_erosion`, `grey_erosion`, `median_filter`, `percentile_filter`, `shift`, `rotate`, `center_of_mass`, `distance_transform_edt` and the rest | Not yet | Roadmap 3.22 |
 

@@ -132,10 +132,11 @@ class LombScargle(Struct):
         nyquist_factor: f64 = 5.0,
         minimum_frequency: f64 | None = None,
         maximum_frequency: f64 | None = None,
-    ) -> Array[f64, 1]:
+    ) -> Raises[Array[f64, 1], ValueError]:
         """AstroPy's `autofrequency`: a regular grid of frequencies fine enough to resolve
         each peak with `samples_per_peak` points, up to `nyquist_factor` times the average
-        Nyquist frequency."""
+        Nyquist frequency. Raises `ValueError` for no times, and for a grid whose length is
+        not a finite whole number, as for times all at one moment."""
         low, df, count = frequency_limits(
             self.t, samples_per_peak, nyquist_factor, minimum_frequency, maximum_frequency
         )
@@ -149,8 +150,9 @@ class LombScargle(Struct):
         maximum_frequency: f64 | None = None,
         *,
         return_freq_limits: Literal[True],
-    ) -> tuple[f64, f64]:
-        """The first and last frequency of the `autofrequency` grid."""
+    ) -> Raises[tuple[f64, f64], ValueError]:
+        """The first and last frequency of the `autofrequency` grid. Raises as
+        `autofrequency` does."""
         low, df, count = frequency_limits(
             self.t, samples_per_peak, nyquist_factor, minimum_frequency, maximum_frequency
         )

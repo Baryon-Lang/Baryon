@@ -252,7 +252,8 @@ orthogonal to working precision. Each sweep over the pairs costs about 3mn² mul
 10 sweeps are typical, about 0.3 s for a 300 × 300 matrix on one core, ten times NumPy's time.
 A matrix whose largest entry is past 2^±240 (2^±25 in `f32`) is scaled by a power of two first.
 Like LAPACK's, its error is small relative to the largest singular value, so a singular value
-near 10⁻¹⁰ of the largest keeps only about six digits. A singular vector's sign is not
+near 10⁻¹⁰ of the largest keeps only about six digits, and one below about 10⁻¹⁴⁶ of it can come
+back as 0, unless its column is orthogonal to the others. A singular vector's sign is not
 part of the answer, and it can differ from NumPy's. Raises `LinAlgError("SVD did not converge")`
 after 60 sweeps, as NumPy raises the same message, and for a matrix with an infinite or NaN entry,
 where NumPy raises it for NaN but returns NaN singular values for an infinite entry.
@@ -366,7 +367,12 @@ its default scaling, `norm="backward"`:
   rounding.
 - `rfft(x)` transforms real samples and keeps the first n // 2 + 1 frequencies, since the rest
   are their complex conjugates. `irfft(x, n)` turns such a half spectrum back into n real
-  samples; `n` defaults to 2 * (len(x) - 1), so give it for an odd number of samples.
+  samples; `n` defaults to 2 * (len(x) - 1), so give it for an odd number of samples. It ignores
+  the imaginary part of the first entry, and of the last for an even `n`, NaN and ∞ included.
+- An input that holds NaN or ∞ has no transform. Every entry then comes out as ∞ or NaN, but which
+  of the two, and in which part, follows from how the length is factored, in NumPy as here: NumPy
+  gives `inf+0j` for `[inf, 0, ...]` at length 29 and `nan+nanj` at length 101. Baryon gives
+  `inf+nanj` at length 3 and `nan+nanj` at 29. Test the input with `isfinite`, not the result.
 - `fftfreq(n, d)` and `rfftfreq(n, d)` give each entry's frequency, in cycles per unit of `d`,
   the sample spacing. Each panics when `n` is below 1 or `d` is 0, where NumPy raises.
 

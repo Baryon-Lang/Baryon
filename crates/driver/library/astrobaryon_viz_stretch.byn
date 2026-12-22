@@ -49,7 +49,9 @@ class LinearStretch(Struct):
 
     @property
     def inverse(self) -> LinearStretch:
-        """The linear stretch that undoes this one."""
+        """The linear stretch that undoes this one. Panics for a slope of 0, which nothing
+        undoes and where Python raises `ZeroDivisionError`."""
+        assert self.slope != 0.0, "float division by zero"
         return LinearStretch(1.0 / self.slope, -self.intercept / self.slope)
 
     def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:

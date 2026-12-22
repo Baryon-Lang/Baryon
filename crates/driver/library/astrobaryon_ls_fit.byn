@@ -22,7 +22,10 @@ def design_matrix(
     """AstroPy's `design_matrix`: one row per time, the columns 1 when `bias`, then
     `sin(2 pi i f t)` and `cos(2 pi i f t)` for each harmonic `i` up to `nterms`, every row
     divided by its error `dy` when given. Raises AstroPy's `ValueError` for `nterms` 0
-    without `bias`."""
+    without `bias`, and a `ValueError` for fewer than 0 terms, where AstroPy gives a power of
+    0."""
+    if nterms < 0:
+        raise ValueError(f"nterms must be 0 or more, not {nterms}")
     if nterms == 0 and not bias:
         raise ValueError("cannot have nterms=0 and no bias")
     n = len(t)

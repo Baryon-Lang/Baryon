@@ -20,7 +20,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import cosh, exp, fabs, inf, isinf, log, pi, pow, sin, sinh, sqrt
 from special_bessel_far import far_order_ik, far_order_jy, hankel_ik, hankel_jy_slopes, hankel_up
-from special_common import EULER, MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, half_power
+from special_common import EULER, MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, half_power, log_half
 from special_common import cospi, exp_minus, sinpi, times_power_of_two
 from special_gamma import rgamma, rgamma_near_one
 
@@ -63,7 +63,7 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
     elif nu - x + 1.5 > 0.0:
         whole = int(nu - x + 1.5)
     mu = nu - whole
-    inverse = 1.0 / x
+    inverse = min(1.0 / x, 1.7976931348623157e308)  # finite: 0 · ∞ made slopes NaN
     twice = 2.0 * inverse
     # CF1: J′_ν/J_ν = ν/x − J_{ν+1}/J_ν, by the modified Lentz method.
     sign = 1.0
@@ -86,7 +86,7 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
         ratio *= change
         if d < 0.0:
             sign = -sign
-        if fabs(change - 1.0) < _EPSILON:
+        if not fabs(change - 1.0) >= _EPSILON:  # NaN where 2/x overflows: `_series` has J
             break
     # Down from ν to μ, from J_ν = ±tiny: only the ratio of the ends matters.
     value = sign * _TINY
@@ -217,7 +217,7 @@ def _temme_y(mu: f64, x: f64) -> tuple[f64, f64]:
     fact = 1.0
     if fabs(angle) >= _EPSILON:
         fact = angle / sin(angle)
-    d = -log(half)
+    d = -log_half(x)
     e = mu * d
     fact2 = 1.0
     if fabs(e) >= _EPSILON:
@@ -324,7 +324,7 @@ def bessel_ik_parts(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64, 
         return i, k, i_slope, k_slope, 0
     whole = int(nu + 0.5)
     mu = nu - whole
-    inverse = 1.0 / x
+    inverse = min(1.0 / x, 1.7976931348623157e308)  # finite: 0 · ∞ made slopes NaN
     twice = 2.0 * inverse
     ratio = nu * inverse
     if ratio < _TINY:
@@ -338,7 +338,7 @@ def bessel_ik_parts(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64, 
         c = b + 1.0 / c
         change = c * d
         ratio *= change
-        if fabs(change - 1.0) < _EPSILON:
+        if not fabs(change - 1.0) >= _EPSILON:  # as in `bessel_jy`
             break
     value = _TINY
     slope = ratio * value
@@ -402,7 +402,7 @@ def _temme_k(mu: f64, x: f64) -> tuple[f64, f64]:
     fact = 1.0
     if fabs(angle) >= _EPSILON:
         fact = angle / sin(angle)
-    d = -log(half)
+    d = -log_half(x)
     e = mu * d
     fact2 = 1.0
     if fabs(e) >= _EPSILON:

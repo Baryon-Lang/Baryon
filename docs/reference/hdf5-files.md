@@ -169,8 +169,8 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
   dataset, and a `...` beside other items stands for the axes they leave, so `dset[0, ...]`,
   `dset[..., -1]` and `dset[1, ..., 0]` pick what h5py picks. h5py also takes lists of
   indices, boolean masks and fields of compound types; those are compile errors so far.
-- **Links are followed as h5py follows them, except below a hard link that loops back.** An
-  object linked under two names, by hard or soft links, opens by either. A soft link is
+- **Links are followed as h5py follows them, except external links.** An object
+  linked under two names, by hard or soft links, opens by either. A soft link is
   followed when a path through it is looked up, as HDF5 follows it: it may lead to another
   soft link, or through one, as `f["deep"] = h5py.SoftLink("/softg/y")` does where `softg` is
   a soft link to a group, and a path may pass through the same soft link many times. One
@@ -178,17 +178,18 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
   soft links, or an external link, is in `keys()` and `in` but raises h5py's `KeyError` when
   looked up, where h5py raises `RuntimeError` for more than 16 links; `in` of a path through
   such a cycle is `False`, where h5py raises the same `RuntimeError`. A hard link back to a
-  group above it, such as `g["back"] = f["/"]`, is a key, but what is below it is not walked
-  again: `f["g/back/a"]` raises `KeyError` where h5py opens `a`. External links are not
-  opened. A file Baryon writes has no links of these kinds.
+  group above it, such as `g["back"] = f["/"]`, is followed too: `f["g/back/a"]` is `a`. A
+  group is read once however many hard links lead to it. External links are not opened. A
+  file Baryon writes has no links of these kinds.
+- **Groups nest up to 512 deep.** A file that nests them deeper raises `OSError`, where HDF5 sets
+  no limit.
 
 ## Not built yet
 
-The mode `"a"`, which decision 0052 does not offer yet, comes later. Objects below a hard link
-that loops back and the files external links name come later too, as
-[the differences from h5py](#differences-from-h5py) say. Datasets of strings,
+The mode `"a"`, which decision 0052 does not offer yet, comes later. The files external links name
+come later too, as [the differences from h5py](#differences-from-h5py) say. Datasets of strings,
 compound types, enums, references and variable-length data, external and virtual datasets, the
 szip, LZF and Blosc filters, an extensible array's paged blocks (past about 100,000 chunks along
 the growing axis), scalar datasets read as `dset[()]` come later. NetCDF-4 files open with
-`netCDF4.Dataset`, as [NetCDF files](data-files.md#netcdf-files) shows. Each is an error that
-names it, never silently ignored.
+`netCDF4.Dataset`, as [NetCDF files](data-files.md#netcdf-files) shows. Each is an error that names
+it, never silently ignored.

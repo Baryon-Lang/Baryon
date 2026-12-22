@@ -22,6 +22,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from math import trunc
 
 from erfa import ErfaError, d2dtf, dtf2d, epb, epb2jd, epj, epj2jd
+from erfa_common import failure
 from astrobaryon_time_arithmetic import (
     day_frac, day_frac_over, day_frac_times, round_half_even, two_sum,
 )
@@ -119,8 +120,14 @@ def from_decimal_year(
     """The two-part date, in `scale`, of the decimal year `val1 + val2`, as AstroPy's
     `TimeDecimalYear.set_jds`: the start of the year moved by the year's fraction of the
     interval to the next year's start, both measured as AstroPy's `Time` arithmetic measures
-    them, so in TAI for a UTC time. Raises `ErfaError` for a year `erfa` refuses."""
+    them, so in TAI for a UTC time. Raises `ErfaError` for a year `erfa` refuses, and for one
+    past ±9.2 × 10¹⁸, more than an `int` holds: with AstroPy's error in UTC, where AstroPy refuses
+    it too; in another scale AstroPy wraps such a year round to a meaningless date."""
     sum12, err12 = two_sum(val1, val2)
+    if not abs(sum12) < 9.2e18:
+        if scale == UTC:
+            raise failure("taiutc", "unacceptable date")
+        raise failure("dtf2d", "bad year")
     whole = float(trunc(sum12))
     extra, fraction = two_sum(sum12, -whole)
     fraction += extra + err12

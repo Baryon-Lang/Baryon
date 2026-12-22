@@ -23,6 +23,7 @@ mod ranges;
 mod typed;
 mod views;
 
+use super::builtin_keywords::creation_dtype;
 use super::calls::Arguments;
 use super::{Body, relations};
 use crate::forms::is_copy;
@@ -75,30 +76,23 @@ impl<'db> Body<'db> {
                 Some("arrays are created with `Array.zeros`, `Array.ones`, `Array.fill`, `Array(values)`, `Array.fromfile`, `Array.loadtxt` or `Array.load`"),
             );
         }
+        if let Some(refused) = self.creation_keyword(name, arguments) {
+            return refused;
+        }
         let mut positional = arguments.positional.iter().copied();
         let Some(shape) = positional.next() else {
             let message = format!("`Array.{name}` needs a shape, such as `(nx, ny)`");
             return self.lowerer.error(node, &message, "no shape", None);
         };
         let rank = self.shape(shape);
-        let fill_value = if name == "fill" {
-            positional.next()
-        } else {
-            None
-        };
-        let dtype = positional.next().or_else(|| {
-            arguments
-                .keywords
-                .iter()
-                .find(|&&(keyword, _)| self.tree.text(keyword, self.text) == "dtype")
-                .map(|&(_, value)| value)
-        });
+        let fill_value = positional.next().filter(|_| name == "fill");
+        let dtype = creation_dtype(name, arguments).map(|dtype| self.lowerer.lower(dtype));
         let context = match expected.map(|ty| ty.kind(self.db)) {
             Some(TypeKind::Array { element, .. }) => Some(*element),
             _ => None,
         };
-        let dtype = dtype.map(|dtype| self.lowerer.lower(dtype));
-        let element = match (fill_value, context.or(dtype)) {
+        // A `dtype` decides, so that one the context disagrees with is a mismatch there (#1900).
+        let element = match (fill_value, dtype.or(context)) {
             (Some(value), wanted) => {
                 let found = self.expression(value, wanted);
                 if let Some(wanted) = wanted {

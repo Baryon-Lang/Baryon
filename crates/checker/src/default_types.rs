@@ -142,9 +142,11 @@ impl<'db> Lowerer<'db> {
     }
 
     /// Reports what is wrong with the class `entry`'s `@default_types`, described by `class`: a
-    /// count other than one per type parameter, and a type that does not lower. A class with no
-    /// type parameters is the syntax check's to report, and a default naming one is an undefined
-    /// name, as the decorator stands outside the class's scope.
+    /// count other than one per type parameter, a type that does not lower, and one that does
+    /// not satisfy its parameter's bound, which only the `written_bounds` module's later pass
+    /// looks for (roadmap 1.9.2014, issue #1905). A class with no type parameters is the syntax
+    /// check's to report, and a default naming one is an undefined name, as the decorator stands
+    /// outside the class's scope.
     pub(crate) fn check_default_types(&mut self, entry: &Entry, class: &Class) {
         if class.default_types.is_empty() {
             return;
@@ -167,10 +169,21 @@ impl<'db> Lowerer<'db> {
             return;
         }
         self.defaulting.push((self.file, entry.name));
-        for &node in &class.default_types {
-            self.lower(node);
-        }
+        let defaults: Vec<Type<'db>> = class
+            .default_types
+            .iter()
+            .map(|&node| self.lower(node))
+            .collect();
         self.defaulting.clear();
+        let written = self.tree.text(entry.name, self.text).to_owned();
+        for ((&node, parameter), default) in class
+            .default_types
+            .iter()
+            .zip(class.type_parameters.chunks(1))
+            .zip(defaults.chunks(1))
+        {
+            self.written_bounds(node, &written, self.file, parameter, default);
+        }
     }
 
     /// Whether `ty` names no type parameter and holds no unknown type anywhere in it.

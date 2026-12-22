@@ -90,7 +90,8 @@ def main() -> Raises[None, u.UnitConversionError]:
   AstroPy's message, so it needs a `try` or a `Raises` that lists it. Without `equivalencies=`,
   `q.to(unit)` stays checked when the program is compiled.
 - **Arrays**: a quantity of an `Array[f64, 1]` converts every element, in parallel, after the
-  pair is found once.
+  pair is found once. The numbers must be `f64`: a quantity of `f32` numbers with
+  `equivalencies=` is a compile error.
 - **The rest's unit**: a rest frequency, wavelength or energy is taken in Hz, kHz, MHz, GHz or
   THz; Å, nm, µm, mm, cm or m; or eV or keV. One given in Hz, Å or eV gives AstroPy's bits
   exactly; one in another unit is converted to those first, which can change the last bit of

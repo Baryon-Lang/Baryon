@@ -94,6 +94,7 @@ gives, so a program's NaNs and infinities land where they did:
 | `polygamma(n, 0.0)` | `inf` for odd `n`, `-inf` for even |
 | `polygamma(-1, x)` | `nan` |
 | `beta(0.0, 1.0)`, `beta(-1.0, 2.0)` | `inf` |
+| `beta(-0.5, -0.5)`, `beta(-0.5, -1.5)` | `0.0` and `-0.0`: a + b is a pole of Γ |
 | `beta(-1.0, -1.0)` | `-inf`, SciPy's limit along whole numbers |
 | `poch(3.0, inf)` | `inf` |
 

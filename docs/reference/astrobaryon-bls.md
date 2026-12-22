@@ -91,6 +91,8 @@ for each phase of each duration of each period.
 | `t`, `y` and `dy` broadcast together | `y` and `dy` have one value per time, or one for all; another length raises `ValueError` with AstroBaryon's message |
 | A period with no box that has points both in and out of transit | `power` minus infinity and NaN for the rest; AstroPy's `"fast"` leaves those entries unset and `"slow"` raises `TypeError` |
 | `oversample` as a float | An `int` |
+| Times more than 2**52 periods apart | Folded into one period and searched; AstroPy's C may leave entries unset |
+| `compute_stats` with a transit number past the largest `int` | `ValueError` with AstroBaryon's message |
 
 ## Validation
 

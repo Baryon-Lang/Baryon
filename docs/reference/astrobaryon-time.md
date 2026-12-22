@@ -240,8 +240,12 @@ These also differ from AstroPy, each on purpose:
   format="unix")` from text, through `Decimal`; here that raises `ValueError`.
 - **A number needs its format named.** `Time(2460690.5)` raises `ValueError`, "A number needs
   its format named, such as format="jd" or "unix"", where AstroPy tries its formats in turn.
-- **FITS text naming the local scale**, `(LOCAL)`, raises `ValueError`: Baryon has no local
-  scale.
+- **There is no local scale.** `scale="local"` and FITS text naming it, `(LOCAL)`, raise
+  `ValueError`, and the message's list of allowed scales leaves `local` out, where AstroPy's
+  has it.
+- **A decimal year no date reaches raises `ValueError` in every scale**, such as
+  `Time(1e20, format="decimalyear", scale="tai")`. AstroPy raises for one in UTC, with the same
+  message, and gives a date of no meaning in the other scales.
 - **Day-of-year text of a year outside 1 to 9999 is `"?"`**, as `iso` gives for a date ERFA
   cannot write; AstroPy raises there.
 - **`t.value` is not built**, since its type would depend on the format; read the format's own

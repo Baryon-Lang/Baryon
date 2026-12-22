@@ -138,3 +138,13 @@ fn many_times_in_every_format_match_single_times() {
     let program = include_str!("../fixtures/astrobaryon_time/many_formats.byn");
     passes_with("astrobaryon-time-many-formats", program, &[]).unwrap();
 }
+
+/// Values at the edge of what a `Time` holds raise `AstroPy` 8.0.3's messages, where each used to
+/// panic: text with letters past ASCII before its last dot (issue #1776), a decimal year no date
+/// reaches (issue #1777), and one time of many that ERFA refuses in UT1 (issue #1778). The
+/// messages that list the allowed scales leave out `local`, which Baryon has not (issue #1784).
+#[test]
+fn times_at_the_edges_raise_astropy_s_errors() {
+    let program = include_str!("../fixtures/astrobaryon_time/edges.byn");
+    passes_with("astrobaryon-time-edges", program, &[]).unwrap();
+}

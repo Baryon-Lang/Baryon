@@ -1,0 +1,190 @@
+//! Plots at the edges of their arguments (roadmap 1.9.1326, 1.9.1330 to 1.9.1332 and 1.9.2027),
+//! built and run: `errorbar` with its default format, axes near the largest `f64`, text smaller
+//! than a point, marks whose size is not a length and images with no cells, which stopped the
+//! program or wrote a broken file.
+//! The arguments that panic are in `plotting_figures.rs`.
+
+use super::{baryon_build, package, stderr};
+use std::fs;
+use std::process::Command;
+
+/// Draws each edge case to its own file.
+const PROGRAM: &str = r#"import byplot as plt
+
+
+def limits(low: f64, high: f64, scale: str, fname: str) -> Raises[None, OSError | ValueError]:
+    """Writes to `fname` a plot whose x axis is fixed from `low` to `high` in `scale`."""
+    ax = plt.axes()
+    ax.plot(Array([1.0, 10.0]), Array([1.0, 10.0]))
+    ax.set_xscale(scale)
+    ax.set_xlim(low, high)
+    ax.savefig(fname)
+
+
+def data(low: f64, high: f64, scale: str, fname: str) -> Raises[None, OSError | ValueError]:
+    """Writes to `fname` a line from `low` to `high` on an x axis in `scale` that follows it."""
+    ax = plt.axes()
+    ax.plot(Array([low, high]), Array([1.0, 2.0]))
+    ax.set_xscale(scale)
+    ax.savefig(fname)
+
+
+def bars(fmt: str | None, fname: str) -> Raises[None, OSError | ValueError]:
+    """Writes to `fname` points with error bars in the format `fmt`, or the default one."""
+    ax = plt.axes()
+    x = Array([1.0, 2.0, 3.0])
+    if fmt is None:
+        ax.errorbar(x, x, yerr=0.5 * x)
+    else:
+        ax.errorbar(x, x, yerr=0.5 * x, fmt=fmt)
+    ax.savefig(fname)
+
+
+def text(fontsize: f64, fname: str) -> Raises[None, OSError | ValueError]:
+    """Writes to `fname` a word `fontsize` points tall."""
+    ax = plt.axes()
+    ax.text(0.5, 0.5, "hi", fontsize=fontsize)
+    ax.savefig(fname)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bars(None, "bars.svg")
+    bars("-", "bars-line.svg")
+    limits(1e307, 1e308, "log", "log-limits.svg")
+    limits(0.0, 1.7e308, "linear", "wide-limits.svg")
+    data(1e300, 1.7e308, "log", "log-data.svg")
+    data(1e308, 1.0000000001e308, "linear", "narrow-data.svg")
+    text(-5.0, "negative.png")
+    text(1.0, "one.png")
+    text(1e300, "huge.png")
+    for rows, columns in [(0, 0), (3, 0), (0, 3)]:
+        fig = plt.subplots(1, 2)
+        fig.axes[0].imshow(Array.zeros((rows, columns)))
+        fig.axes[1].imshow(Array.zeros((rows, columns)), extent=(0.0, 1.0, 0.0, 1.0))
+        fig.savefig(f"image-{rows}-{columns}.svg")
+        fig.savefig(f"image-{rows}-{columns}.png")
+        fig.savefig(f"image-{rows}-{columns}.pdf")
+"#;
+
+/// The text of each label in the SVG file `drawn`, in order, a power's exponent after a `^`.
+/// The unlabelled ticks' empty labels are left out.
+fn labels(drawn: &str) -> Vec<String> {
+    drawn
+        .lines()
+        .filter(|line| line.starts_with("<text"))
+        .map(|line| {
+            let mut label = String::new();
+            for piece in line.replace("</tspan><tspan", "</tspan>^<tspan").split('<') {
+                label.push_str(piece.split_once('>').map_or("", |(_, text)| text));
+            }
+            label
+        })
+        .filter(|label| !label.is_empty())
+        .collect()
+}
+
+/// `errorbar`'s default format joins the points as `"-"` does; axes up to the largest `f64` are
+/// labelled as matplotlib 3.11 labels them where it can, and drawn where it fails with
+/// `OverflowError`; a font size below 1 is drawn at 1, as in matplotlib; and an image with no
+/// rows or no columns embeds no image.
+#[test]
+fn plots_at_the_edges_of_their_arguments_draw() {
+    let directory = package("plotting-edges", &[("main.byn", PROGRAM)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable)
+        .current_dir(&directory)
+        .output()
+        .unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    let svg = |name: &str| fs::read_to_string(directory.join(name)).unwrap();
+    let bytes = |name: &str| fs::read(directory.join(name)).unwrap();
+
+    assert_eq!(svg("bars.svg"), svg("bars-line.svg"));
+
+    assert_eq!(labels(&svg("log-limits.svg"))[..2], ["10^307", "10^308"]);
+    assert_eq!(
+        labels(&svg("wide-limits.svg"))[..10],
+        [
+            "0.0", "0.2", "0.4", "0.6", "0.8", "1.0", "1.2", "1.4", "1.6", "1e308"
+        ]
+    );
+    let decades: Vec<String> = (300..=308).map(|power| format!("10^{power}")).collect();
+    assert_eq!(labels(&svg("log-data.svg"))[..9], decades);
+    assert!(labels(&svg("narrow-data.svg")).contains(&"1e298+1e308".to_owned()));
+
+    assert_eq!(bytes("negative.png"), bytes("one.png"));
+
+    for shape in ["0-0", "3-0", "0-3"] {
+        assert!(!svg(&format!("image-{shape}.svg")).contains("<image"));
+        let page = bytes(&format!("image-{shape}.pdf"));
+        assert!(!String::from_utf8_lossy(&page).contains("/Subtype /Image"));
+    }
+}
+
+/// Draws one kind of mark, a legend of it included, at one size to `<kind>-<name>.svg`, for sizes
+/// that are not a length and for 0.
+const SIZES: &str = r#"import byplot as plt
+from math import inf, nan
+
+
+def draw(kind: str, size: f64, fname: str) -> Raises[None, OSError | ValueError]:
+    """Writes to `fname` a plot of `kind` whose mark is `size` points across or wide."""
+    x = Array([1.0, 2.0, 3.0])
+    ax = plt.axes()
+    if kind == "marker":
+        ax.plot(x, x, marker="o", linestyle="", markersize=size, label="a")
+        ax.legend()
+    elif kind == "line":
+        ax.plot(x, x, linewidth=size, label="a")
+        ax.legend()
+    elif kind == "scatter":
+        ax.scatter(x, x, s=size, label="a")
+    elif kind == "cap":
+        ax.errorbar(x, x, yerr=0.1 * x, fmt="o", capsize=size)
+    elif kind == "contour":
+        z = Array([[-1.0, 1.0, 2.0], [1.0, 2.0, 3.0], [2.0, 3.0, 4.0]])
+        ax.contour(x, x, z, linewidths=size)
+    else:
+        ax.add_patch(plt.Circle((2.0, 2.0), 1.0, linewidth=size))
+    ax.set_xlim(0.0, 4.0)
+    ax.set_ylim(0.0, 4.0)
+    ax.savefig(fname)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    sizes = [("zero", 0.0), ("nan", nan), ("inf", inf), ("negative", -4.0), ("huge", 1e300)]
+    for kind in ["marker", "line", "scatter", "cap", "contour", "patch"]:
+        for name, size in sizes:
+            for format in ["svg", "png", "pdf"]:
+                draw(kind, size, f"{kind}-{name}.{format}")
+"#;
+
+/// A marker, line, cap or outline whose size is NaN, infinite or negative draws nothing, as one of
+/// size 0 does and as matplotlib does, and no file holds a number that is not one, as the SVG and
+/// PDF files did (roadmap 1.9.2027, issue #1926).
+#[test]
+fn a_mark_whose_size_is_not_a_length_draws_nothing() {
+    let directory = package("plotting-sizes", &[("main.byn", SIZES)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable)
+        .current_dir(&directory)
+        .output()
+        .unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    let bytes = |name: String| fs::read(directory.join(name)).unwrap();
+    for kind in ["marker", "line", "scatter", "cap", "contour", "patch"] {
+        for format in ["svg", "png", "pdf"] {
+            let nothing = bytes(format!("{kind}-zero.{format}"));
+            for name in ["nan", "inf", "negative"] {
+                let drawn = bytes(format!("{kind}-{name}.{format}"));
+                assert!(drawn == nothing, "{kind} {name} {format}");
+            }
+        }
+        let huge = String::from_utf8(bytes(format!("{kind}-huge.svg"))).unwrap();
+        assert!(!huge.contains("inf") && !huge.contains("nan"), "{kind}");
+    }
+}

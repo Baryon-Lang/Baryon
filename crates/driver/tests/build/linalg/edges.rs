@@ -116,3 +116,39 @@ def main():
          --> <std>/linalg_factor.byn:197:5\n"
     );
 }
+
+/// Two columns whose lengths differ by more than the square root of the number range keep the
+/// short one's length and its unit vector, whose squares are subnormal or 0, in `f64` and
+/// `f32`; and two such short columns come out orthonormal (roadmap 1.9.2043, issue #1944).
+#[test]
+fn a_singular_value_whose_square_underflows() {
+    let program = "\
+from linalg import LinAlgError, svd
+
+
+def gap(u: Array[f64, 2]) -> f64:
+    \"\"\"How far `u` is from orthonormal columns.\"\"\"
+    gram = u.T @ u
+    worst = 0.0
+    for i in range(gram.shape[0]):
+        for j in range(gram.shape[1]):
+            worst = max(worst, abs(gram[i, j] - (1.0 if i == j else 0.0)))
+    return worst
+
+
+def main() -> Raises[None, LinAlgError]:
+    u, s, vh = svd(Array([[1.0, 0.0], [0.0, 3e-162]]))
+    print(s, u[1, 1])
+    narrow: Array[f32, 2] = Array([[1.0, 0.0], [0.0, 5e-23]])
+    v, t, wh = svd(narrow)
+    print(t, v[1, 1])
+    x, y, zh = svd(Array([[1.0, 0.0, 0.0], [0.0, 2e-170, 1e-170], [0.0, 1e-170, 1e-170]]))
+    print(gap(x) < 1e-14, gap(zh) < 1e-14, y[0], y[1] >= y[2])
+";
+    prints(
+        "linalg-svd-short-column",
+        program,
+        "[1.e+000 3.e-162] 1.0\n[1.e+00 5.e-23] 1.0\nTrue True 1.0 True\n",
+    )
+    .unwrap();
+}

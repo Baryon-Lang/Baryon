@@ -126,11 +126,16 @@ def frequency_limits(
     nyquist_factor: f64,
     minimum_frequency: f64 | None,
     maximum_frequency: f64 | None,
-) -> tuple[f64, f64, int]:
+) -> Raises[tuple[f64, f64, int], ValueError]:
     """AstroPy's `autofrequency` grid: its first frequency, its step and its length. The step
     is `1 / baseline / samples_per_peak`; the grid starts half a step up unless
     `minimum_frequency` is given, and ends at the step nearest `nyquist_factor` times the
-    average Nyquist frequency, `n / (2 baseline)`, unless `maximum_frequency` is given."""
+    average Nyquist frequency, `n / (2 baseline)`, unless `maximum_frequency` is given. Raises
+    NumPy's `ValueError` for no times, and Python's for a grid whose length is not a finite
+    whole number, as for times all at one moment or `samples_per_peak` 0 (AstroPy raises
+    `OverflowError` for a length past the largest `int`)."""
+    if len(t) == 0:
+        raise ValueError("zero-size array to reduction operation maximum which has no identity")
     baseline = t.max() - t.min()
     df = 1.0 / baseline / samples_per_peak
     low = 0.5 * df
@@ -139,7 +144,12 @@ def frequency_limits(
     high = nyquist_factor * (0.5 * f64(len(t)) / baseline)
     if maximum_frequency is not None:
         high = maximum_frequency
-    count = 1 + int(rint((high - low) / df))
+    steps = rint((high - low) / df)
+    if isnan(steps):
+        raise ValueError("cannot convert float NaN to integer")
+    if abs(steps) >= 9.2e18:
+        raise ValueError("cannot convert float infinity to integer")
+    count = 1 + int(steps)
     return (low, df, count)
 
 
@@ -163,7 +173,10 @@ def bootstrap_maxima(
     """AstroPy's `_bootstrap_max`: for each of `count` resamplings of the observations with
     replacement, the highest power of the `autopower` periodogram up to `fmax`, sorted
     rising. Each periodogram is AstroPy's default: a floating mean, centred data, one term
-    and the method `"auto"`."""
+    and the method `"auto"`. Raises `ValueError` for fewer than one resampling, where AstroPy
+    raises `IndexError` or NumPy's negative-dimensions `ValueError`."""
+    if count < 1:
+        raise ValueError(f"n_bootstraps must be at least 1, not {count}")
     n = len(y)
     draws = Philox(int(time() * 1.0e9)) if seed is None else Philox(seed)
     settings = TrigSettings(use_fft=True, algorithm="lra", oversampling=5, mfft=4, eps=5.0e-13)

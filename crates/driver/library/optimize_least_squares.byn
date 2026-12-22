@@ -36,6 +36,14 @@ class LeastSquaresResult(Struct):
     success: bool  # whether `status` is positive
 
 
+def _check_length(values: Array[f64, 1], length: int):
+    """Panics with SciPy's message unless `fun` gave as many residuals as at the start: a longer
+    array was cut short without a word (roadmap 1.9.1316)."""
+    assert len(values) == length, (
+        "The array returned by a function changed size between calls"
+    )
+
+
 def _jacobian[*Ts](
     fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
     state: InOut[Trust],
@@ -57,6 +65,7 @@ def _jacobian[*Ts](
         shifted = state.x.copy()
         shifted[j] = x + h
         values = fun(shifted, *args)
+        _check_length(values, m)
         dx = (x + h) - x
         for i in range(m):
             state.fjac[i, j] = (values[i] - state.fvec[i]) / dx
@@ -110,6 +119,7 @@ def _lmder[*Ts](
         while ratio < 0.0001:
             pnorm = proposed(state)
             trial = fun(state.wa2, *args)
+            _check_length(trial, m)
             for i in range(m):
                 state.wa4[i] = trial[i]
             state.nfev += 1
@@ -160,7 +170,12 @@ def least_squares[*Ts](
     if max_nfev is not None:
         calls = max_nfev
     state = trust(x0, f0)
-    status = _status(_lmder(fun, state, args, (ftol, xtol, gtol), (calls, diff_step)))
+    # MINPACK refuses a fit of no parameters, with `info` 0 (roadmap 1.9.1312).
+    status = -1
+    if n == 0:
+        state.nfev = 0
+    else:
+        status = _status(_lmder(fun, state, args, (ftol, xtol, gtol), (calls, diff_step)))
     _jacobian(fun, state, args, diff_step)
     grad: Array[f64, 1] = Array.zeros(n)
     optimality = 0.0

@@ -356,11 +356,97 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: a call that `@default_types` completes checks the type arguments its arguments fix
+  against their bounds, and a default against its own: `Two(words)` with a `list[str]`, on
+  `class Two[A: Copy, B]`, was built, copied the list bit for bit and freed it twice. Such calls
+  nested in one another's arguments are checked once each, not 2, 4, 8 times. A generic call
+  converts a quantity to the unit its parameter names, as a plain call does (issues #1905 and
+  #1906, found by Claude, roadmap 1.9.2014, 1.9.2015).
+- Fixed: `Array.loadtxt` reads a delimiter of spaces or tabs at the ends of a line as NumPy does
+  and raises `ValueError` for a negative `skiprows`; `interpolate.splrep` refuses `task=1` when
+  knots are given too (issues #1894 to #1896, found by Neon, roadmap 1.9.1333 to 1.9.1335).
+- Fixed: `light_curve_times` raises `ValueError` for an infinite `TIME` instead of stopping the
+  program, and `aggregate_downsample` for a negative `n_bins`, which it ignored (issues #1898
+  and #1899, found by Neon, roadmap 1.9.1336, 1.9.1337).
+- Fixed: a stored 0 in FITS data with a negative scale and no offset reads as -0.0, and appending
+  to a `fits.Header` keeps the blank card after its only other card, both as in AstroPy; the
+  NDData page names the cards padded unlike AstroPy's (issues #1902 to #1904, found by Claude,
+  roadmap 1.9.2011 to 1.9.2013).
+- Fixed: `in`, a new card and `comments` work on a `fits.Header` held in a struct field or a list
+  element, as in `ccd.meta["EXPTIME"] = 30.0`, which did not compile (issue #1935, found by
+  Claude, roadmap 1.9.2034).
+- Fixed: a FITS header with a number near the ends of an `int`, in `BITPIX`, `NAXISn`, `PCOUNT`,
+  `TFIELDS`, `TFORMn`, `TZEROn` or a compressed tile's descriptor, is refused or read instead of
+  overflowing; and `fits.getdata` with `ext=-9223372036854775807` no longer reads the first image
+  (issues #1907, #1908 and #1921 to #1923, found by Neon, roadmap 1.9.1339, 1.9.1340 and
+  1.9.1342 to 1.9.1344).
+- Fixed: an HDF5 file that nests groups more than 512 deep raises `OSError` instead of crashing,
+  and a write to a NetCDF file whose variables overlap is refused, one that adds no record
+  included (issues #1909 and #1924, found by Neon, roadmap 1.9.1341, 1.9.1345).
+- Fixed: a unit's text is read by AstroPy's grammar in `NDData`, `CCDData` and `BUNIT`: `.5 m`,
+  `2. m` and `(m) (s)` are read; `0 m`, `1e400 m`, `%%`, `(m / s)` and `1/m/s` raise
+  `ValueError`; `%` sorts by its name, `d %`; and a power past 2,147,483,647 raises
+  `ValueError` instead of leaving a wrong unit (roadmap 1.9.1254, 1.9.1258, 1.9.497).
+- Fixed: `Time` raises `ValueError`, as AstroPy does, instead of stopping the program: for text
+  with letters past ASCII before its last dot, for a decimal year no date reaches, and from
+  `to_scale("ut1", table)` of many times when ERFA refuses one. A scale that is not allowed is no
+  longer told that `local` is (roadmap 1.9.1251 to 1.9.1253, 1.9.1259).
+- Fixed: `IERS_A.read` keeps a day whose UT1-UTC flag is blank in step with its flag, so
+  `predictive_mjd` gives AstroPy's day, and raises `ValueError` for a day or a measurement no
+  table can hold (roadmap 1.9.1255, 1.9.1256).
+- Fixed: a unit in degrees Celsius is named a temperature, or a heat capacity, in the message for
+  units that do not convert, and a `Quantity` of `f32` numbers converted with `equivalencies=` is
+  a compile error, since the conversions work in `f64` (roadmap 1.9.1257, 1.9.1249).
+- Fixed: `aggregate_downsample` sorts times that are out of order before it bins them, as
+  AstroPy does; it gave wrong bins, or a `ValueError` about shapes (roadmap 1.9.499).
+- Fixed: a keyword that a built-in does not take is a compile error. Two kinds of call used to
+  compile and are now refused: `min` or `max` of several values with a keyword, `min(1, 2,
+  default=0)`, which compared the keyword's value too and gave 0; and `Array.zeros`,
+  `Array.ones` or `Array.fill`, `Array[f64, 1].zeros` and its kin included, with a keyword other
+  than `dtype=`, such as a misspelled `dtyp=f32`, which was dropped. `Array([1.0], dtype=f32)`,
+  and any keyword of `Fixed`, `list`, `dict`, `tuple`, `str` or `Exception`, passed
+  `baryon check` and then failed to build; write `Array(values).astype(f32)` (roadmap 1.9.2008).
+- Fixed: a `dtype` given to `Array.zeros`, `Array.ones` or `Array.fill` decides the element type,
+  so `Array[f64, 1].zeros(4, dtype=i32)` and `a: Array[f64, 1] = Array.zeros(4, dtype=i32)` are
+  errors, where the other type won without a word (roadmap 1.9.1338).
+- Fixed: `special.gammainccinv`, `chdtri` and `pdtri` find their answer at a shape from 1e5 and a
+  small probability, where they gave about half of it: `gammainccinv(1e8, 1e-20)` was 5.03e7 for
+  1.0009e8 (roadmap 1.9.2035).
+- Fixed: `curve_fit` panics with SciPy's message on a NaN or infinite `xdata` or `ydata`, where
+  it gave `p0` back as if it were the fit (roadmap 1.9.2037).
+- Fixed: `linalg.svd` keeps a singular value whose square underflows, and gives its vector unit
+  length (roadmap 1.9.2043).
+- Fixed: `special` at the ends of the number range: `hyp1f1` at a large b, which stopped the
+  program or gave ∞ or a wrong number; `wofz` far out below the real axis, NaN for a value near 0;
+  `hyp2f1` where only a factor overflows, −∞ for −3.7e286, and polynomials past the largest `f64`,
+  NaN for ±∞; and `kv`, `kve` and `yv` of a tiny order at x below 1.1e-308, 5e9 for 713.9
+  (roadmap 1.9.2038 to 1.9.2042).
+- Fixed: a `byplot` marker, line, cap or outline whose size is NaN, infinite or negative draws
+  nothing, as in matplotlib, where the SVG and PDF files held `inf` or `nan` and the PNG writer
+  stopped the program (roadmap 1.9.2027).
+- Fixed: a program reads `sys.argv` in one pass, however many arguments it is given; the time
+  grew with the square of their number, 6 s for 16,000 file names and now 0.013 s (roadmap
+  1.9.2009).
+- Fixed: `Axes.errorbar` draws with its default `fmt=""`, a line through the points, where it
+  always stopped the program (roadmap 1.9.1326).
+- Fixed: a `byplot` axis that reaches 1e308 draws and is labelled, where it stopped the program
+  with "the value does not fit in `i64`"; matplotlib fails there too (roadmap 1.9.1330).
+- Fixed: `Axes.contourf` panics on an `alpha` outside 0 to 1, and `Axes.text` on a NaN or infinite
+  `fontsize`, where they stopped inside the PNG writer or wrote `nan` and `inf` into a PDF file;
+  a `fontsize` below 1 is drawn at 1, as matplotlib draws it (roadmap 1.9.1331).
+- Fixed: `Axes.imshow` of an array with no rows or no columns draws no image, as in matplotlib,
+  where it wrote an image of size 0 that no viewer can read (roadmap 1.9.1332).
 - Fixed: `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below
   0 and for more bins than memory can hold, with Python's message where AstroPy fails, where
   it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
+- Fixed: AstroBaryon's histograms and periodograms raise a catchable `ValueError` with NumPy's
+  or AstroPy's message, or give AstroPy's answer, where crafted inputs ended the program: bins
+  that overflow or collapse, all-NaN Knuth data, empty edges, negative `nterms`, fast-method
+  `mfft` and `oversampling` out of range, NaN or huge times, no bootstraps, no times, and a
+  box search folding onto the end of its period or too fine to count (roadmap 1.9.1227 to
+  1.9.1230, 1.9.1234 to 1.9.1245, #1772).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
   `None`, in `print` and in an f-string, as `AstroPy` prints it (roadmap 1.9.484).
 - Fixed: the nightly race check no longer reports a thread cut off inside a file's write
@@ -443,6 +529,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
   fields and shuffle sizes that overflow are refused or read as the HDF5 library reads them
   (roadmap 1.9.925, 1.9.926, 1.9.930, 1.9.943, 1.9.944, 1.9.945, 1.9.946, 1.9.991,
   1.9.993, 1.9.994, 1.9.914, 1.9.915).
+- Fixed: writing to a NetCDF file whose damaged header places its variables over the header or
+  over each other raises `OSError` and leaves the file as it was, where it destroyed the header;
+  a write that picks no values costs nothing however long the other dimensions are; and an HDF5
+  or NetCDF-4 file whose groups are linked many times over by hard links opens at once, where
+  it hung. A path below a hard link that loops back to a group above it is found, as in h5py
+  (issues #1767 to #1769, roadmap 1.9.1246 to 1.9.1248).
 - Fixed: plots, frames, printing and formatting given inputs at the edge finish instead of
   hanging or stopping: an empty array with a long dimension prints `[]`, frame keys at
   plus or minus 2**62 or a tiny float spread sort and group, a hair-thin dashed line, a huge
@@ -472,6 +564,18 @@ Changes merged since 0.4.1. They become the notes of the next release.
   of a text array, a property and a frame's `shape` are refused instead of losing the write,
   and a dict's entry stored while the dict is held, `d["b"] = len([d])`, is refused instead
   of leaking its table (roadmap 1.9.882, 1.9.886).
+- Fixed: `least_squares`, `svd`, `make_interp_spline` and `ndimage` at their edges, as in SciPy.
+  `method="lm"` stops when `fun`'s residuals change length, where it cut a longer array short and
+  reported success, and gives status -1 for no parameters; `method="trf"` fits under bounds up to
+  1e308 and at singular values of 1e62; `linalg.svd` converges for columns of very different
+  lengths; `gaussian_filter1d` raises for a `sigma` of 0, where it gave NaN; an image with no
+  pixels reads `cval` in every mode; and a spline of points without values panics with SciPy's
+  message (issues #1862 to #1868, roadmap 1.9.1310 to 1.9.1316).
+- Fixed: a number printed beside a longer one in an array is filled with its exact digits, as in
+  NumPy: `Array([5e-324, 1.7976931348623157e308])` prints `[4.94065646e-324 1.79769313e+308]`, not
+  `5.00000000e-324`. `f"{1e307:#.0%}"` is `inf%`, not `inf.%`. An empty array whose other axes
+  multiply past memory raises `OSError` when read from a FITS, NetCDF or HDF5 file, where copying it
+  never ended (issues #1871 to #1873, roadmap 1.9.1317 to 1.9.1319).
 - Fixed: damaged or hostile files hung or ended the program instead of raising an error: HDF5
   headers and B-trees that loop or share nodes, an HDF5 compact dataset shorter than its
   shape, FITS images larger than their file, NetCDF headers and records that claim gigabytes,
@@ -480,6 +584,40 @@ Changes merged since 0.4.1. They become the notes of the next release.
   of two bytes; each now raises `OSError` or `ValueError` (roadmap 1.9.997, 1.9.998, 1.9.919,
   1.9.869, 1.9.999, 1.9.906, 1.9.868, 1.9.1074, 1.9.1075, 1.9.907, 1.9.920, 1.9.936,
   1.9.986, 1.9.863).
+- Fixed: arrays of `SkyCoord` positions carry their time of observation and their observer's
+  place from frame to frame as one position does, by AstroPy's steps; they lost them in a chain
+  of transforms and came out up to 19 arcseconds off, or stopped the program. An array refuses
+  another frame's keywords, a negative distance and an `obstime` of another length, and every
+  frame an equinox that is no date (roadmap 1.9.1272 to 1.9.1279; #1806 to #1813; found by
+  Neon).
+- Fixed: `Angle` reads text by AstroPy's grammar: `"10_20"` and `"10d20h30s"` are refused with
+  its messages, `"5m"` in degrees is 5′, and `"10d5mS"` is negative (roadmap 1.9.1271; #1805;
+  found by Neon).
+- Fixed: `astrobaryon.wcs` reads older and unusual FITS headers as AstroPy does: `CROTAi` of
+  either axis, `PC001001` and `CD001001`, a `CD` matrix without cards for one axis, `RADECSYS`,
+  `LONPOLE` and `LATPOLE` in `PVi_3` and `PVi_4`, a `LONPOLE` of 999 or, on the equator, 90, a
+  `LATPOLE` as near to both poles, `degrees` in `CUNITi`, solar axes (`HPLN`, `HPLT`), and
+  `GLON` and `GLAT` with no projection. What it does not build now raises `ValueError` where it
+  gave a wrong position without a word: SCAMP's distortion of a TAN image (`PVi_5` and higher),
+  a projection's moved reference point, spectral axes such as `WAVE-LOG`, and misspelled types
+  such as `ra---tan`. `to_header` writes no `EQUINOX` for ICRS (roadmap 1.9.2016 to 1.9.2026
+  and 1.9.2028 to 1.9.2031; #1910 to #1920 and #1927 to #1930; #1933; found by Claude).
+- Fixed: `knuth_bin_width` and `histogram(..., "knuth")` of data with a NaN give NaN, as AstroPy;
+  the NaN was left out (roadmap 1.9.2044; #1945; #1947; found by Claude).
+- Fixed: `astrobaryon.wcs` maps in CAR, CEA, MER or AIT centred next to a celestial pole have the
+  right longitudes, which were 180 degrees out within 1e-7 degrees of it, and a NaN pixel of an
+  AIT map has a NaN declination (roadmap 1.9.2046 and 1.9.2047; #1949 and #1955; #1956; found by
+  Claude).
+- Fixed: `CCDData.read` takes a blank `BUNIT` as a plain number and the first of two extensions
+  with one name (roadmap 1.9.2032 and 1.9.2033; #1931 and #1932; #1933; found by Claude).
+- Changed: `CCDData.read` of an image whose world coordinate system is not built yet, such as a
+  TPV one, gives a `wcs` of None and leaves the system's cards in `meta`, where it raised;
+  AstroPy builds the system (#1933).
+- Fixed: a catalog's position in text is read by its marks, as AstroPy's `Angle`: `10d20s` was
+  read as `10d20m` and is refused, and `10h20m` in a column of degrees is 155 degrees, where it
+  was 10.33; a fixed-width column's `col_ends` may be any size; and `erfa.dtf2d` refuses a NaN
+  second (roadmap 1.9.1327 to 1.9.1329; #1887 to #1889; #1893;
+  found by Neon).
 - Fixed: a value returned from inside a `with` block, or a nested list stored into a mask or
   position selection, leaked what it held when building it raised part way (roadmap 1.9.1001,
   1.9.1073).
@@ -510,6 +648,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
   huge frequency or `maxp1`, and spheroidal and complex Bessel functions far out; they answer
   as NumPy, Python and SciPy do, or give NaN (roadmap 1.9.874, 1.9.1076, 1.9.1087, 1.9.939,
   1.9.940, 1.9.1059, 1.9.1060, 1.9.937, 1.9.938).
+- Fixed: `special.hyp2f1` is the polynomial's value for a negative whole c below a whole a, where it
+  could have the wrong size or sign, 0 where the function is 0, not NaN, and past x = 1 the value
+  where it is real, as `hyp2f1(1.0, -3.5, -3.5, 1.5)`, not NaN. `special.beta` is 0 or -0 when
+  a + b is a whole number at most 0, not NaN, and `hyp1f1(-2.0, -2.0, 0.0)` is 1. A NaN in the
+  imaginary part of `irfft`'s last entry for an even length is ignored, as in NumPy (issues #1877
+  to #1882 and #1885, roadmap 1.9.1320 to 1.9.1325 and 1.9.2010).
 - Changed: `solve_ivp` with an infinite or NaN time, a plot whose data is wider than the largest
   `f64`, a spline of the largest degree and a derivative of the smallest or largest order
   panic with a message, where they hung, crashed or overflowed (roadmap 1.9.918, 1.9.913,
@@ -539,6 +683,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
   infinite; SciPy reports a false success at `x0` (roadmap 1.9.1109).
 - Fixed: `least_squares(method="trf")` stalled at the start when a singular value passed about
   5.6e51, as SciPy does; it converges (roadmap 1.9.1115).
+- Fixed: `astrobaryon.stats` on empty, NaN and negative input, as in AstroPy. `vonmisesmle` gives a
+  concentration of 0 for no angles or a NaN one, and `kuiper`, `kuiper_two`,
+  `kuiper_false_positive_probability`, `bootstrap` and `poisson_conf_interval` raise `ValueError`
+  where they stopped the program (issues #1842 to #1846, roadmap 1.9.1302 to 1.9.1306).
 - Fixed: `least_squares(method="trf")` with a start on bounds near the largest `f64` answered at
   an infinity, as SciPy does; it stays finite and inside the bounds (roadmap 1.9.1114).
 - Changed: `minimize(method="L-BFGS-B")` raises `ValueError` for a lower bound of `inf` or an
@@ -559,6 +707,14 @@ Changes merged since 0.4.1. They become the notes of the next release.
   Julian date, and a catalog cell with minutes or seconds outside [0, 60] raise `ValueError`,
   as AstroPy does; they were read as NaN, infinity or carried minutes (roadmap 1.9.1122,
   1.9.1124, 1.9.1125).
+- Fixed: `Cutout2D` raises `ValueError` for a size that is NaN, infinite or too large and gives a
+  negative side no pixels; an all-sky `WCS` keeps the right ascension of a reference pixel at 0,
+  where it gave 360, and a header's huge or infinite `CRVAL` or `LONPOLE` no longer hangs or
+  stops the program; `LocalBackground` with a biweight location about its own centre `M` is NaN
+  for a ring with no pixels, and `biweight_location` with `M` for data with a NaN, as AstroPy
+  8.0.3; `histogram` raises when a rule's edges fall; and the `inverse` of a `LinearStretch` of
+  slope 0 stops the program, where it gave NaN (roadmap 1.9.2000 to 1.9.2002, 1.9.2004 and
+  1.9.2006; #1870; found by Claude).
 - Fixed: a convolution kernel sampled at one oversampled point was NaN; it is `[1.]`, as in
   AstroPy (roadmap 1.9.1118).
 - Changed: a convolution kernel of width, standard deviation or radius 0 raises `ValueError`

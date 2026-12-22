@@ -54,7 +54,9 @@ This prints:
   false-alarm probability a new edge must beat (`4 - log(73.53 p0 n^-0.478)`); `gamma`, the
   prior odds of each extra block (`-log(gamma)`); or `ncp_prior` itself. `ncp_prior` wins
   over `gamma`, and `gamma` over `p0`.
-- **Times are sorted for you**: `t` may come in any order, and `x` and `sigma` stand with it.
+- **Times are sorted for you**: `t` may come in any order, and `x` stands with it. `sigma` is not
+  reordered, as in AstroPy 8.0.3, so give unsorted times with one error for all, or sort `t`,
+  `x` and `sigma` together first.
   Repeated times are counted as several events when there is no `x`; with an `x`, they are an
   error, as in AstroPy.
 - **Knuth's rule** maximises the posterior of a piecewise-constant density over the number of
@@ -87,7 +89,10 @@ data into bins at each step of its search, each count a binary search of the sor
 | `knuth_bin_width(data, quiet=False)` | Not built: the search prints nothing |
 | `N/M > 1` warning of regular events | No warnings: the blocks are the same |
 | Counts as an integer array `x` | `x` is an `Array[f64, 1]` of whole numbers |
+| Data whose range overflows, `[1e308, -1e308]`, with a rule | `ValueError` when the rule's edges fall, as NumPy raises |
 | A rule's width that needs 2**52 bins or more | `ValueError` with AstroPy's too-small message; NumPy would try to allocate them |
+| One equal bin across a range wider than the largest `f64` | `ValueError("Too many bins for data range. ...")`, NumPy's message for more bins; NumPy fails with an `IndexError` |
+| `histogram` of data with a NaN and `"knuth"` | NaN edges, as AstroPy, but no element counted: NaN is never counted, where NumPy's search puts every NaN in the last bin |
 
 ### Side by side with AstroPy
 

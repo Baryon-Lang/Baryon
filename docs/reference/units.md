@@ -75,7 +75,8 @@ is wanted, take `.value` or `.to_value(...)`.
 Where the program names a unit in a type, a quantity of the same kind is converted to it
 (decision 0078, point 4):
 
-- a parameter: `travel_time(d, v)` above converts `d` from kiloparsecs to parsecs;
+- a parameter: `travel_time(d, v)` above converts `d` from kiloparsecs to parsecs, and so does a
+  generic function's parameter whose type names a unit;
 - a return type: `return distance / speed` converts to `Myr`;
 - a struct's field: `Star(8.2 * u.kpc)` with `distance: Quantity[u.pc]` stores `8200.0`;
 - an annotation: `span: Quantity[u.m] = 3.0 * u.km` stores `3000.0`.

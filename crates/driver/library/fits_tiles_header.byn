@@ -25,10 +25,6 @@ import os
 from math import isfinite
 from os import ErrorKind
 
-# The `ext` the compiler passes when a program gives `fits.getdata` none: a number no file has an
-# HDU for, counted from the start or from the end. `<std>/frame_fits.byn` holds the same number.
-OMITTED: Final = -9223372036854775807
-
 
 class Column(Struct):
     """Where one column of the table's rows is, and what it holds."""
@@ -186,20 +182,43 @@ def _data_bytes(cards: list[str], path: str) -> Raises[int, OSError]:
         raise damaged(path, f"the FITS header has PCOUNT = {pcount}")
     if gcount < 0:
         raise damaged(path, f"the FITS header has GCOUNT = {gcount}")
+    # Each may be 2**62, whose sum is past an `int` (roadmap 1.9.1342, Neon's issue #1921).
+    if pcount > (1 << 62) - count:
+        raise damaged(path, "the FITS header describes more data than a file can hold")
     elements = pcount + count
     if count == 0 and elements == 0:
         return 0
     bits = whole(cards, "BITPIX", 8, path)
+    # The one number whose sign cannot be turned (roadmap 1.9.1340, Neon's issue #1908).
+    if bits < -9223372036854775807:
+        why = f"the FITS header has BITPIX = {bits}, which the standard does not allow"
+        raise damaged(path, why)
     size = bits // 8 if bits > 0 else -bits // 8
     return _times(_times(size, gcount, path), elements, path)
 
 
+def first_image(path: str) -> Raises[int, OSError]:
+    """The HDU AstroPy reads an image from when a program names none: the primary HDU, 0, or
+    HDU 1 when the primary HDU has no axes, `NAXIS = 0`. 0 for a file that is not FITS, which
+    reading the image then reports.
+
+    The compiler calls it, through `<std>/fits.byn`, for a `fits.getdata` without an `ext`. A
+    number that stood for no `ext` was also one a program could give (roadmap 1.9.1344, Neon's
+    issue #1923)."""
+    size = os.path.getsize(path)
+    if size < 2880:
+        return 0
+    found = _header(path, 0, size)
+    if len(found[0]) == 0 or plain(value(found[0], "SIMPLE")) != "T":
+        return 0
+    return 1 if whole(found[0], "NAXIS", 0, path) == 0 else 0
+
+
 def _hdu(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
     """The cards of the HDU `ext` of the FITS file `path`, where its data starts and its
-    bytes. An `ext` below 0 counts from the last HDU, -1, as AstroPy's does, and `OMITTED` is
-    AstroPy's choice: the primary HDU, or HDU 1 when the primary HDU has no axes, `NAXIS = 0`. A
-    file that is not FITS or has no such HDU gives no cards, which the runtime then reports with
-    its own messages."""
+    bytes. An `ext` below 0 counts from the last HDU, -1, as AstroPy's does. A file that is not
+    FITS or has no such HDU gives no cards, which the runtime then reports with its own
+    messages."""
     size = os.path.getsize(path)
     at = 0
     index = 0
@@ -210,8 +229,6 @@ def _hdu(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
         if index == 0 and (len(cards) == 0 or plain(value(cards, "SIMPLE")) != "T"):
             break
         data = _data_bytes(cards, path)
-        if index == 0 and wanted == OMITTED:
-            wanted = 1 if whole(cards, "NAXIS", 0, path) == 0 else 0
         start = at + found[1]
         if index == wanted:
             return (cards, start, data)
@@ -303,7 +320,7 @@ def _setting(cards: list[str], name: str, default: int, path: str) -> Raises[int
 def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
     """The tile-compressed image of the HDU `ext` of the FITS file `path`, and `True`, when
     that HDU is a binary table with `ZIMAGE = T`; for any other HDU, an empty `Tiled` and
-    `False`. An `ext` below 0 counts from the end, and `OMITTED` is AstroPy's choice.
+    `False`. An `ext` below 0 counts from the end.
 
     Raises `OSError` with the kind `INVALID_DATA` when the header of a compressed image does
     not say what the convention requires: `ZBITPIX`, `ZNAXIS` and each `ZNAXISn`, a known
@@ -353,6 +370,8 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
         raise damaged(path, "the compressed image has no COMPRESSED_DATA column of descriptors")
     rows = whole(cards, "NAXIS2", 0, path)
     width = whole(cards, "NAXIS1", 0, path)
+    if rows < 0 or width < 0:
+        raise damaged(path, f"the compressed image's table has {rows} rows of {width} bytes")
     # The heap starts after the rows and inside the data, so every row and every descriptor's
     # bytes are inside what `tiles` reads.
     heap = whole(cards, "THEAP", _times(rows, width, path), path)

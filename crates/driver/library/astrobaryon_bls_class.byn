@@ -115,8 +115,11 @@ class BoxLeastSquares(Struct):
         from twice the longest duration (or `minimum_period`) to the period that fits
         `minimum_n_transit` transits in the baseline (or `maximum_period`), longest first.
         Raises AstroPy's `ValueError` for `minimum_n_transit` below 2 or a period that is not
-        positive."""
+        positive, and NumPy's for no times."""
         durations = _positive(duration, "duration")
+        if len(self.t) == 0:
+            message = "zero-size array to reduction operation maximum which has no identity"
+            raise ValueError(message)
         baseline = self.t.max() - self.t.min()
         df = frequency_factor * durations.min() / (baseline * baseline)
         low = 2.0 * durations.max()
@@ -135,7 +138,10 @@ class BoxLeastSquares(Struct):
             raise ValueError("minimum_period must be positive")
         minimum_frequency = 1.0 / high
         maximum_frequency = 1.0 / low
-        count = max(1 + int(rint((maximum_frequency - minimum_frequency) / df)), 0)
+        steps = rint((maximum_frequency - minimum_frequency) / df)
+        if not (abs(steps) < 9.2e18):
+            raise ValueError(f"cannot make a period grid of {steps} steps")
+        count = max(1 + int(steps), 0)
         out = Array.zeros(count)
         for k in range(count):
             out[k] = 1.0 / (maximum_frequency - df * f64(k))
@@ -185,6 +191,9 @@ class BoxLeastSquares(Struct):
             raise ValueError(
                 f"Unrecognized method '{way}'\nallowed methods are: ['fast', 'slow']"
             )
+        if len(self.t) == 0:
+            message = "zero-size array to reduction operation minimum which has no identity"
+            raise ValueError(message)
         t_ref = self.t.min()
         middle = median(self.y)
         t = Array.zeros(len(self.t))

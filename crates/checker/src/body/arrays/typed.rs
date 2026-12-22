@@ -42,12 +42,16 @@ impl<'db> Body<'db> {
             _ => written,
         };
         let &TypeKind::Array {
-            rank: written_rank, ..
+            element,
+            rank: written_rank,
         } = written.kind(self.db)
         else {
             self.untyped(arguments);
             return written;
         };
+        if let Some(refused) = self.other_dtype(name, arguments, element) {
+            return refused;
+        }
         let ty = self.array_function(node, name, arguments, Some(written));
         let ranked = self.lowerer.arguments(class).len() == 2;
         match ty.kind(self.db) {

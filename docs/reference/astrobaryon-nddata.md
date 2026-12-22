@@ -100,8 +100,10 @@ and `extract_array(array, shape, position, mode="partial", fill_value=nan)` are 
 under `Cutout2D`, with `position` as `(y, x)`, as AstroPy has them.
 
 Errors are AstroPy's `ValueError` messages: no `wcs` for a sky position or an angle, an unknown
-mode, a position that is not finite, `Arrays do not overlap.` and, in `"strict"` mode, `Arrays
-overlap only partially.`; a sky position the distortion cannot place raises `NoConvergence`.
+mode, a position that is not finite, a size that is NaN, infinite or too large (AstroPy raises
+`OverflowError` for the last two), `Arrays do not overlap.` and, in `"strict"` mode, `Arrays
+overlap only partially.`; a sky position the distortion cannot place raises `NoConvergence`. A
+negative side gives a cutout with no pixels, or `ValueError` in `"partial"` mode, as in AstroPy.
 
 ### Cost
 
@@ -126,9 +128,10 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
     meta = fits.Header()
     meta["EXPTIME"] = (30.0, "seconds")
     ccd = CCDData(image, StdDevUncertainty(image * 0.1), image > 150.0, None, meta, unit="adu")
+    ccd.meta["FILTER"] = ("r", "the filter used")
     ccd.write("frame.fits", overwrite=True)
     again = CCDData.read("frame.fits")
-    print(again.unit, again.meta.keys())
+    print(again.unit, "FILTER" in again.meta, again.meta.keys())
     spread = again.uncertainty
     if spread is not None:
         print(spread.uncertainty_type, spread.unit, spread.array[0, 0])
@@ -136,7 +139,7 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
 
 ```text
 erg / (s cm2)
-adu ['SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAXIS2', 'EXTEND', 'EXPTIME', 'BUNIT']
+adu True ['SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAXIS2', 'EXTEND', 'EXPTIME', 'FILTER', 'BUNIT']
 std adu 10.0
 ```
 
@@ -153,11 +156,17 @@ AstroPy's `str(unit)` writes it, so `"erg/s/cm2"` and `"erg s-1 cm-2"` are both 
 `"erg / (s cm2)"`, and two units are the same when their texts are. Every name in AstroPy's unit
 registry is known, from a table generated from AstroPy itself; products are written with spaces,
 `*` or `.`, powers as `m2`, `s-1`, `m**2`, `m^2` or `m(1/2)`, and a number may come first,
-`10**-17 erg/s/cm2/Angstrom`. A unit AstroPy does not know raises its `ValueError`:
+`10**-17 erg/s/cm2/Angstrom` or `.5 m`. A unit AstroPy does not know raises its `ValueError`, and
+so does text its grammar refuses, such as `0 m`, `(m / s)` or `1/m/s`:
 
 ```text
 'counts' did not parse as unit: At col 0, counts is not a valid unit.  If this is meant ...
 ```
+
+A power is a fraction whose numerator and denominator are at most 2,147,483,647, so that adding
+and multiplying powers stays exact; a larger one, written or reached by a product, a power or a
+variance's square, raises `ValueError`. A decimal power must be a fraction with a denominator up
+to 100, `m(0.5)` or `m(0.3333333333333333)`; another, `m(0.123456)`, raises `ValueError`.
 
 ### Uncertainties
 
@@ -176,7 +185,8 @@ AstroPy's `CCDData.write` writes, byte for byte: the image as the primary HDU wi
 `to_header(relax=True)`; the mask as bytes in the extension `MASK`; and the uncertainty in
 `UNCERT`, after a `UTYPE` card naming its kind. A world coordinate system's cards carry
 AstroBaryon's own comments ([card 203](astrobaryon-wcs.md#writing-a-header)), so with one the
-file differs from AstroPy's in those comments alone.
+file differs from AstroPy's in those comments, and in the spaces that pad the text of the `CUNIT`
+and `RADESYS` cards, `'deg     '` for AstroPy's `'deg'`, which every FITS reader drops.
 
 `CCDData.read(filename, hdu=0, unit=None, hdu_uncertainty="UNCERT", hdu_mask="MASK")` reads such
 a file as AstroPy's `CCDData.read` does: the unit `unit`, or else `BUNIT`, with AstroPy's
@@ -184,8 +194,15 @@ corrections of `ADU`, `ELECTRONS/S`, `ELECTRONS` and `electrons`; the uncertaint
 from their extensions, a mask of any number type, true where it is not 0; and the world
 coordinate system, whose cards it takes out of `meta`.
 With `hdu=0` and no image in the primary HDU, it reads the first image extension, with the
-primary HDU's cards that it lacks after its own. A
-`BUNIT` that is not a unit, or no unit at all, raises AstroPy's `ValueError`.
+primary HDU's cards that it lacks after its own. When two extensions have the same name, the first
+is read. A blank `BUNIT` is a plain number, `unit=""`; a `BUNIT` that is not a unit, or no unit at
+all, raises AstroPy's `ValueError`.
+
+A world coordinate system that `astrobaryon.wcs` does not build yet, such as a TPV one or SCAMP's
+distortion of TAN, does not stop the read: `wcs` is None and its cards stay in `meta`. So does a
+file with no such system give None. To tell them apart, look for `CTYPE1` in `meta`, which is there
+only when the file has a system that was not read. `WCS(fits.getheader(filename))` maps no points
+for one, and its `ValueError` says what is not built.
 
 Taking the mask, the uncertainty or the world coordinate system out of a container moves the
 container, `spread = again.uncertainty` above, since a copy of a struct that may be None is not
@@ -219,8 +236,9 @@ file in memory, the size of its images, and writes it in one call.
 | An uncertainty in a unit convertible to the image's, `km` on `m` | `ValueError` | Its unit must be the one the image gives it (card 204) |
 | An uncertainty of another shape | `ValueError`, `dimensions of uncertainty ... do not match` | AstroPy lets it through |
 | `Unit(text)` suggesting a near name | Never suggests | The rest of the message is AstroPy's; functions such as `sqrt(m)` are not read |
-| `(m/s)**2`, `1/m/s` | Read | AstroPy refuses these two forms |
+| `m**2147483648`, `m(0.123456)` | `ValueError` | A power's parts are at most 2,147,483,647, and a decimal power is a fraction with a denominator up to 100 |
 | `ccd.header`, `to_hdu`, `flags`, `psf`, `as_image_hdu`, `key_uncertainty_type`, `wcs_relax=False` | Not built | Use `meta`; the rest wait for 4.2.15 |
+| `CCDData.read` of a TPV or SCAMP image gives its `wcs` | `wcs` is None | The cards stay in `meta`, `CTYPE1` among them; AstroPy takes them out |
 | Arithmetic and uncertainty propagation | Not built | Roadmap 4.2.15 |
 
 ## Validation
@@ -234,7 +252,7 @@ position's pixel, which AstroBaryon's world coordinate system finds within round
 wcslib's, is within 1e-8 pixels, the bound the chief designer approved (2026-12-20). The errors and
 the page's example are checked too.
 
-`tests/fixtures/nddata/containers.py` recorded the containers with AstroPy 8.0.3: 5,131 unit
+`tests/fixtures/nddata/containers.py` recorded the containers with AstroPy 8.0.3: 5,153 unit
 texts (hand-picked ones, every name in AstroPy's unit registry, and 400 random products,
 quotients and powers) with what AstroPy writes or raises for each; 60 random uncertainties on
 images in seven units; three files `CCDData.write` wrote, which AstroBaryon writes again byte
