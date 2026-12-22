@@ -162,7 +162,8 @@ error: `cwd=` is given twice
   --> main.byn:15:37
    |
 15 |     subprocess.run(["ls"], cwd="a", cwd="b")
-   |                                     ^^^ given already"#
+   |                                     ^^^ given again here
+   = note: a call takes each keyword once"#
     );
 }
 

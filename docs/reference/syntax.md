@@ -244,7 +244,7 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
 | `is None`, `is not None` | yes | `is` and `is not` compare only with `None` |
 | `in`, `not in` | yes | On lists, strings, tuples and dicts |
 | Conditional `a if c else b` | yes | |
-| Calls with positional and keyword arguments | yes | `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](function-types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
+| Calls with positional and keyword arguments | yes | Each keyword at most once; `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](function-types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
 | Attributes `a.b`, subscripts `a[i, j]`, slices `a[1:n, ::2]` | yes | See [Arrays](arrays.md) |
 | Tuples and lists `(a, b)`, `[a, b]` | yes | |
 | List comprehensions `[f(x) for x in xs if p(x)]` | yes | Produce a `list` |
@@ -368,7 +368,8 @@ These three walk sequences in a `for` loop or a comprehension, as in Python. The
 those a `for` loop takes: arrays, lists, strings, tuples of one type and `range`.
 
 - `enumerate(values)` gives `(count, value)` pairs, counting from 0, or from `start` when given:
-  `enumerate(values, 1)` or `enumerate(values, start=1)`. The count is an `int`.
+  `enumerate(values, 1)` or `enumerate(values, start=1)`. The count is an `int`, and one past
+  the largest `int` panics in a debug build, as any `+` does.
 - `zip(a, b, ...)` gives a tuple of one element from each sequence, and stops at the end of the
   shortest, as Python does. It takes at least one sequence, and `strict=` is not built yet:
   compare the lengths with `len` first.

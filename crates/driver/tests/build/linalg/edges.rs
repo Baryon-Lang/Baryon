@@ -1,8 +1,9 @@
 //! Edge cases of `linalg` that the `linalg` oracle suite found (roadmap 1.9.752 to 1.9.754,
-//! 1.9.756 to 1.9.758): an empty matrix in `svd`, a missing direction with no large coordinate in
-//! `svd`'s completion, an infinite entry in `svd`, a zero matrix in `eig`, a row near the largest
-//! number in `eig`'s balancing, and the checks of `lu_solve` with a `b` of no columns. Each line
-//! is the one `NumPy` prints for the same input, from the Python in each test's comment.
+//! 1.9.756 to 1.9.758) and later finds: an empty matrix in `svd`, a missing direction with no
+//! large coordinate in `svd`'s completion, an infinite entry in `svd`, a zero matrix in `eig`, a
+//! row near the largest number in `eig`'s balancing, and the checks of `lu_solve` with a `b` of no
+//! columns. Each line is the one `NumPy` prints for the same input, from the Python in each
+//! test's comment.
 
 use super::super::examples::prints;
 use super::super::{baryon_build, package, panic_report, stderr};
@@ -190,6 +191,29 @@ def main() -> Raises[None, LinAlgError]:
         "linalg-svd-many-rows",
         program,
         "True\nTrue\nTrue\n7 True\n",
+    )
+    .unwrap();
+}
+
+/// Complex `eigh` ignores the numbers above the diagonal and the diagonal's imaginary parts, as
+/// `NumPy` does, also when it picks the power of two it scales by: a `1e308` there gave
+/// eigenvalues of zero for a lower triangle near `1e-100` (roadmap 1.9.1378, issue #2004).
+/// `numpy.linalg.eigh(a)[0]` prints the same line for each matrix.
+#[test]
+fn hermitian_eigh_scales_by_the_entries_it_reads() {
+    prints(
+        "linalg-hermitian-scale",
+        "\
+import linalg
+
+
+def main() -> Raises[None, linalg.LinAlgError]:
+    above = Array([[1e-100 + 0.0j, 1e308 + 0.0j], [1e-100 + 0.0j, 2e-100 + 0.0j]])
+    diagonal = Array([[1e-100 + 1e308j, 0.0j], [1e-100 + 0.0j, 2e-100 + 0.0j]])
+    print(linalg.eigh(above)[0])
+    print(linalg.eigh(diagonal)[0])
+",
+        "[3.81966011e-101 2.61803399e-100]\n[3.81966011e-101 2.61803399e-100]\n",
     )
     .unwrap();
 }

@@ -630,6 +630,17 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a negative `hdu` of a `Catalog` counts from the last HDU, where each stood for no `hdu`,
   and with no `hdu` the first table is read, also after an image extension, as AstroPy's
   `Table.read` does (roadmap 1.9.1371; #1996; found by Neon).
+- Fixed: a keyword given twice in one call is an error in every call, as in Python. `print`,
+  `sorted`, `prange`, `open` and others took the last or read both (roadmap 1.9.1372 to
+  1.9.1374; #1998 to #2000; found by Neon).
+- Fixed: the count of `enumerate` past the largest `int` panics in a debug build instead of
+  wrapping, and `interpolate.BSpline` and `stats.histogram` name the mistake when `k` or `bins` is
+  the largest `int` (roadmap 1.9.1375 to 1.9.1377; #2001 to #2003; found by Neon).
+- Fixed: complex `linalg.eigh` no longer lets huge numbers in the entries it ignores turn the
+  eigenvalues into zeros (roadmap 1.9.1378; #2004; found by Neon).
+- Fixed: `maxiters=-1` of a `SigmaClip` clips along an axis until nothing changes, as in AstroPy,
+  and a negative one does in `ApertureStats`, as in Photutils (roadmap 1.9.1379; #2005; found by
+  Neon and Claude).
 - Fixed: `astrobaryon.wcs` maps in CAR, CEA, MER or AIT centred next to a celestial pole have the
   right longitudes, which were 180 degrees out within 1e-7 degrees of it, and a NaN pixel of an
   AIT map has a NaN declination (roadmap 1.9.2046 and 1.9.2047; #1949 and #1955; #1956; found by

@@ -41,7 +41,9 @@ finds the stars in the smoothed image.
 `cenfunc` is `"median"` or `"mean"` and `stdfunc` `"std"` or `"mad_std"`; any other raises
 `ValueError` with AstroPy's message, as does an axis the data lacks or a mask of another size,
 with NumPy's. As in AstroPy, a `sigma_lower` or `sigma_upper` of 0 takes `sigma`, and a
-`maxiters` of 0 or None clips until nothing changes. Without `ignore_nan`, a NaN makes the
+`maxiters` of 0 or None clips until nothing changes. A negative `maxiters` does what AstroPy's two
+paths do with it: with no axis nothing is clipped, and along an axis -1 clips until nothing changes
+and any other runs one pass. Without `ignore_nan`, a NaN makes the
 median, and so each robust statistic, NaN.
 
 ### Two ways of clipping

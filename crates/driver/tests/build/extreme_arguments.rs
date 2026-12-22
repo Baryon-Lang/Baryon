@@ -1,7 +1,8 @@
 //! Arguments at the edge of their type give a result, a named panic or an error, never a hang,
 //! a crash or a wrong count (Neon's issues #1254, #1327, #1479, #1496, #1295, #1296, #1459,
-//! #1460, #1263, #1258, #1293, #1294, #1468 and #1469). Each case used to overflow an integer
-//! inside the library or the generated code, loop for ever, or ask for an array no machine has.
+//! #1460, #1263, #1258, #1293, #1294, #1468, #1469 and #2001 to #2003). Each case used to overflow
+//! an integer inside the library or the generated code, loop for ever, or ask for an array no
+//! machine has.
 use super::{BARYON, baryon_build, package, panic_report, program_command, stderr};
 use std::process::Command;
 
@@ -113,7 +114,9 @@ def main() -> Raises[None, IntegrationError]:
 /// there, panic with a message instead of overflowing or hanging: an infinite `t_span`
 /// (roadmap 1.9.918), a plot whose limits are a range wider than any float (1.9.913), a
 /// B-spline or interpolating spline of the largest degree (1.9.1069), and derivatives and
-/// antiderivatives of the largest or smallest order (1.9.1068).
+/// antiderivatives of the largest or smallest order (1.9.1068). So do a histogram of the most
+/// bins (1.9.1377) and, in a debug build, a count of `enumerate` past the largest `int`
+/// (1.9.1375).
 #[test]
 fn library_calls_past_any_size_panic_with_a_message() {
     for (name, program, first) in &PANICS {
@@ -128,7 +131,7 @@ fn library_calls_past_any_size_panic_with_a_message() {
 }
 
 /// Each program that panics: its package name, its text and the first line of its report.
-const PANICS: [(&str, &str, &str); 10] = [
+const PANICS: [(&str, &str, &str); 13] = [
     (
         "extreme-t-span",
         "\
@@ -169,7 +172,39 @@ from interpolate import BSpline
 def main():
     print(BSpline(Array([0.0, 1.0]), Array([1.0, 2.0]), 9223372036854775807).k)
 ",
-        "panic: assertion failed: n - 1 >= k, f\"Need at least {2 * k + 2} knots for degree {k}\"",
+        "panic: assertion failed: (len(t) - 2) // 2 >= k, f\"Need at least {2 * k + 2} knots for degree {k}\"",
+    ),
+    (
+        "extreme-spline-degree-no-knots",
+        "\
+from interpolate import BSpline
+
+
+def main():
+    print(BSpline(Array.zeros(0), Array.zeros(0), 9223372036854775807).k)
+",
+        "panic: assertion failed: (len(t) - 2) // 2 >= k, f\"Need at least {2 * k + 2} knots for degree {k}\"",
+    ),
+    (
+        "extreme-histogram-bins",
+        "\
+import stats
+
+
+def main():
+    print(stats.histogram(Array([0.0, 1.0]), 9223372036854775807))
+",
+        "panic: assertion failed: bins < 9223372036854775807, \"histogram needs fewer bins\"",
+    ),
+    (
+        "extreme-enumerate-start",
+        "\
+def main():
+    start = 9223372036854775807
+    for i, x in enumerate([10, 20], start=start):
+        print(i, x)
+",
+        "panic: integer overflow in `+`",
     ),
     (
         "extreme-ppoly-derivative",

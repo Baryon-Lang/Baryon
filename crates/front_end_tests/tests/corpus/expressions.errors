@@ -79,3 +79,24 @@ error: `async` is not supported
    |                 ^^^^^
    = note: version 0 has no asynchronous code; parallel work uses `prange`
 
+error: `sep=` is given twice
+  --> expressions.byn:17:35
+   |
+17 |     print(a, b, sep=":", end="!", sep="-")
+   |                                   ^^^ given again here
+   = note: a call takes each keyword once
+
+error: `accumulate=` is given twice
+  --> expressions.byn:18:43
+   |
+18 |     for i in prange(3, accumulate=joined, accumulate=values):
+   |                                           ^^^^^^^^^^ given again here
+   = note: a call takes each keyword once
+
+error: `reverse=` is given twice
+  --> expressions.byn:19:47
+   |
+19 |         sorted(items, reverse=True, key=show, reverse=False)
+   |                                               ^^^^^^^ given again here
+   = note: a call takes each keyword once
+

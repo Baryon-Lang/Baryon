@@ -357,11 +357,14 @@ def _reflect_columns(
 
 def _hermitian_power(a: Array[complex128, 2]) -> int:
     """The power of two the complex `eigh` divides `a` by first: `scaling_power`'s rule with
-    the limit 2⁴⁵⁸, applied to the largest real or imaginary part.
+    the limit 2⁴⁵⁸, applied to the largest real or imaginary part of the entries `eigh` reads:
+    those below the diagonal and the diagonal's real parts. A large number `eigh` ignores must
+    not choose the power, which would flush the entries it reads to zero (roadmap 1.9.1378).
     """
     largest = 0.0
     for i in range(a.shape[0]):
-        for j in range(a.shape[1]):
+        largest = max(largest, fabs(a[i, i].real))
+        for j in range(i):
             largest = max(largest, max(fabs(a[i, j].real), fabs(a[i, j].imag)))
     if largest == 0.0:
         return 0

@@ -109,7 +109,8 @@ def clip_bounds(s: Array[f64, 1], n: int, clip: SigmaClip) -> tuple[f64, f64]:
     """The final bounds of sigma clipping the `n` ascending values `s`, as Photutils'
     `_sigma_clip_bounds`: each pass finds the centre and spread of the values kept so far,
     summed in ascending order, and keeps those within the bounds, until a pass drops nothing
-    or `maxiters` passes have run. A value survives when it lies within the final bounds."""
+    or `maxiters` passes have run, with no limit when it is negative (roadmap 1.9.1379). A value
+    survives when it lies within the final bounds."""
     lo = 0
     hi = n
     passes = 0
@@ -117,7 +118,7 @@ def clip_bounds(s: Array[f64, 1], n: int, clip: SigmaClip) -> tuple[f64, f64]:
     low_bound = nan
     high_bound = nan
     limit = clip.maxiters
-    while changed != 0 and (limit is None or passes < limit):
+    while changed != 0 and (limit is None or limit < 0 or passes < limit):
         passes += 1
         kept = hi - lo
         if kept == 0:
