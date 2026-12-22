@@ -2,9 +2,9 @@
 //! inverses of the incomplete gamma functions at a large shape and a tiny probability, `hyp1f1`
 //! at a large b, `wofz` far below the real axis, `hyp2f1` where a factor or a power of x leaves
 //! the `f64` range, and the Bessel functions at subnormal x; and at those of its second pass
-//! (1.9.2052, 1.9.2058, 1.9.2059 and 1.9.1366): Bessel slopes at the edge of the range, `hyperu`
-//! where it is a polynomial, and the inverse gamma functions at a tiny or infinite shape. Each
-//! true value is mpmath's at 50 digits or more; each test fails without its fix.
+//! (1.9.2052, 1.9.2058 to 1.9.2060 and 1.9.1366): Bessel slopes at the edge of the range,
+//! `hyperu` where it is a polynomial, the inverse gamma functions at a tiny or infinite shape,
+//! and `hyp2f1` near x = 1 with a tiny parameter. Each true value is mpmath's at 50 digits or more; each test fails without its fix.
 
 use super::special_sweep::matches;
 use std::io;
@@ -273,6 +273,33 @@ def main():
             (f64::NAN, 0.0),
             (f64::INFINITY, 0.0),
             (0.0, 0.0),
+        ],
+    )
+}
+
+/// `hyp2f1` near x = 1 with one parameter next to 0 and c − a − b near a whole number (roadmap
+/// 1.9.2060): c − b was rebuilt from a rounded sum, which kept few digits of the tiny parameter
+/// or none, 4% off here. Moving c by its last digit moves these values by up to 1e-10.
+#[test]
+fn hyp2f1_near_one_with_a_tiny_parameter() -> io::Result<()> {
+    let program = "\
+from special import hyp2f1
+
+
+def main():
+    print(hyp2f1(14.02518744725289, -3.968682128437521e-14, -6.999994417508659, 0.9998703405307736))
+    print(hyp2f1(4.02518744725289, -3.968682128437521e-14, -6.999994417508659, 0.99))
+    print(hyp2f1(14.02518744725289, -3.968682128437521e-14, -6.999994417508659, 0.95))
+    print(hyp2f1(-3.968682128437521e-14, 14.02518744725289, -6.999994417508659, 0.95))
+";
+    matches(
+        "special-far-hyp2f1-tiny-parameter",
+        program,
+        &[
+            (2.981_110_847_868_693e78, 1e-9),
+            (9_114_114_240_809_478.0, 1e-9),
+            (8.636_155_669_984_947e23, 1e-9),
+            (8.636_155_669_984_947e23, 1e-9),
         ],
     )
 }

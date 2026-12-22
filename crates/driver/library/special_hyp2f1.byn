@@ -221,11 +221,10 @@ def _near_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int, e: f64) -> f64:
     Dₖ = e ln w + Δ(a+m+k) + Δ(b+m+k) − Δ(m+k+1) − Δ(k+1−e), Δ(y) = ln Γ(y+e) − ln Γ(y),
     each carried from k to k + 1 by log1p. NaN where a Δ would cross a pole."""
     s = m + e
-    shift = _exact(m + e)
     finite = 0.0
     if m > 0:
-        upper = _sum(b, shift, 0.0)
-        lower = _sum(a, shift, 0.0)
+        upper = _sum(c, a.neg(), 0.0)  # not b + (m + e): that sum rounds, and where this is a
+        lower = _sum(c, b.neg(), 0.0)  # tiny parameter it kept no digit (roadmap 1.9.2060)
         term = _gamma(c) * gamma(s) * _rgamma(upper) * _rgamma(lower)
         finite = term
         for k in range(m - 1):
