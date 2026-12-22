@@ -95,7 +95,7 @@ def circular_peaks(
     inside = 2 * half_side + 1
     within = extreme_box(data, (inside, inside), "constant", 0.0, (0, 0), False)
     peaks = data == around
-    for y in range(data.shape[0]):
+    for y in prange(data.shape[0]):
         for x in range(data.shape[1]):
             if data[y, x] == within[y, x] and not peaks[y, x]:
                 if data[y, x] == _circle_maximum(data, footprint, y, x):
@@ -375,7 +375,7 @@ def _found(
         peaks = image == maximum_filter(image, footprint, "constant", 0.0)
     else:
         peaks = image == extreme_box(image, limits.box_size, "constant", 0.0, (0, 0), False)
-    for y in range(rows):
+    for y in prange(rows):
         for x in range(columns):
             edge = y < border[0] or y >= rows - border[0]
             edge = edge or x < border[1] or x >= columns - border[1]

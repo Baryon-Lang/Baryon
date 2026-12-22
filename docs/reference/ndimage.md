@@ -107,17 +107,21 @@ the radius it does not use.
 
 ## Cost
 
-Each filter reads every pixel once per weight or neighbour: a 2000 by 2000 image correlated with
-9 by 9 weights is about 324 million multiply-adds. Weights that are symmetric or antisymmetric
-take half the multiplies, as in SciPy. `gaussian_filter`, `uniform_filter`, `maximum_filter` and
-`minimum_filter` with a size run one axis at a time: a Gaussian of `sigma` 2 is 17 weights per
-axis, 34 per pixel rather than 289. `uniform_filter1d` keeps a running sum and the
-maximum and minimum filters along an axis keep a ring of candidates, so their cost does not grow
-with `size`. A `generic_filter` calls its function once per pixel with a fresh line of the
-neighbours. Interpolation of order `n` reads `(n + 1)²` coefficients per output pixel, after a
-`spline_filter` of two passes over the image per axis. Each function returns a new image; the
-filters hold one padded line of the input while they work, and the interpolation a padded copy
-of the coefficients.
+Each filter reads every pixel once per weight or neighbour: a 2000 by 2000 image correlated with 9
+by 9 weights is about 324 million multiply-adds. Weights that are symmetric or antisymmetric take
+half the multiplies, as in SciPy. `gaussian_filter`, `uniform_filter`, `maximum_filter` and
+`minimum_filter` with a size run one axis at a time: a Gaussian of `sigma` 2 is 17 weights per axis,
+34 per pixel rather than 289. `uniform_filter1d` keeps a running sum, so its cost does not grow with
+`size`. The maximum and minimum filters of an image compare whole rows at once: a window along a row
+takes one or two more comparisons per pixel each time `size` doubles, and one down the columns one
+for each value up to 32 and then no more than along a row. A small image, a single line and an image
+with a NaN keep a ring of candidates, whose cost does not grow with `size` either. `correlate`,
+`convolve`, the maximum and minimum filters of a box, `zoom` and a diagonal `affine_transform` share
+the rows of all but a small image among every core. A `generic_filter` calls its function once per
+pixel with a fresh line of the neighbours. Interpolation of order `n` reads `(n + 1)²` coefficients
+per output pixel, after a `spline_filter` of two passes over the image per axis. Each function
+returns a new image; the filters hold one padded line of the input while they work, and the
+interpolation a padded copy of the coefficients.
 
 ## For SciPy users
 

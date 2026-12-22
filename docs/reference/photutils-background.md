@@ -165,7 +165,8 @@ NumPy's, so the estimates are Photutils' to the last bit.
 
 ## Cost
 
-Each box's pixels are copied and sorted once, so making the meshes costs about `N log b` for an
+The rows of boxes, and then the rows of the maps, are shared among every core. Each box's pixels
+are copied and sorted once, so making the meshes costs about `N log b` for an
 image of `N` pixels in boxes of `b`, and one copy of a box at a time. Filling, filtering and
 resampling work on the mesh, `N / b` values, and the resampling on its spline's coefficients.
 The finished object holds three full-size maps, the background, the noise and the counts, so it

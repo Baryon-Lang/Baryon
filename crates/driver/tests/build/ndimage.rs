@@ -46,6 +46,18 @@ fn printed(name: &str, program: &str, recorded: &str) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
 }
 
+/// A maximum or minimum filter of an image, which compares whole rows at once, gives the bits of
+/// the same filter of each line alone, which keeps `SciPy`'s ring of candidates: 240 cases with
+/// ties, zeros of both signs, a NaN and windows on both sides of the length that picks the way.
+#[test]
+fn images_and_lines_have_the_same_extremes() -> io::Result<()> {
+    prints(
+        "ndimage-extremes",
+        include_str!("../fixtures/ndimage/extremes.byn"),
+        "15504000 pixels compared, 0 differ\n",
+    )
+}
+
 /// The linear, rank and generic filters give `SciPy`'s values in 240 cases: lines and images
 /// with NaN, infinite values and signed zeros, every boundary mode, random origins and
 /// windows wider than the image.

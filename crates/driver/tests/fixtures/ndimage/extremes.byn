@@ -1,0 +1,60 @@
+"""Filters an image of few values, many of them equal and zeros of both signs, along each axis at
+once, and compares every pixel with the same filter of its line alone. One line at a time keeps a
+ring of candidates, as SciPy does; an image is compared whole rows at a time, by another way for
+short windows and for long ones, and must not differ in any bit."""
+
+from math import copysign, nan
+from ndimage import maximum_filter1d, minimum_filter1d
+
+
+def image_of(rows: int, columns: int, with_nan: bool) -> Array[f64, 2]:
+    """An image of the values -2 to 2 and -0.0, in an order without a pattern."""
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    state = 12345
+    for i in range(rows):
+        for j in range(columns):
+            state = (state * 1103515245 + 12345) % 2147483648
+            value = (state // 65536) % 6
+            image[i, j] = -0.0 if value == 5 else f64(value - 2)
+    if with_nan:
+        image[rows // 2, columns // 3] = nan
+    return image
+
+
+def differences(whole: Array[f64, 1], alone: Array[f64, 1]) -> int:
+    """How many places of two lines differ, the sign of a zero and a NaN included."""
+    count = 0
+    for k in range(len(whole)):
+        both_nan = whole[k] != whole[k] and alone[k] != alone[k]
+        same = whole[k] == alone[k] and copysign(1.0, whole[k]) == copysign(1.0, alone[k])
+        count += 0 if same or both_nan else 1
+    return count
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    """Compares every size, mode and origin, and prints the pixels that differ."""
+    compared = 0
+    wrong = 0
+    for with_nan in [False, True]:
+        image = image_of(170, 95, with_nan)
+        for size in [2, 3, 4, 7, 12, 32, 33, 50]:
+            for mode in ["reflect", "constant", "nearest", "mirror", "wrap"]:
+                for origin in [0, 1 - size // 2, (size - 1) // 2]:
+                    rows_most = maximum_filter1d(image, size, 1, mode, -0.0, origin)
+                    rows_least = minimum_filter1d(image, size, 1, mode, -0.0, origin)
+                    for i in range(170):
+                        line = image[i, :].copy()
+                        most = maximum_filter1d(line, size, 0, mode, -0.0, origin)
+                        least = minimum_filter1d(line, size, 0, mode, -0.0, origin)
+                        wrong += differences(rows_most[i, :], most)
+                        wrong += differences(rows_least[i, :], least)
+                    columns_most = maximum_filter1d(image, size, 0, mode, -0.0, origin)
+                    columns_least = minimum_filter1d(image, size, 0, mode, -0.0, origin)
+                    for j in range(95):
+                        line = image[:, j].copy()
+                        most = maximum_filter1d(line, size, 0, mode, -0.0, origin)
+                        least = minimum_filter1d(line, size, 0, mode, -0.0, origin)
+                        wrong += differences(columns_most[:, j], most)
+                        wrong += differences(columns_least[:, j], least)
+                    compared += 4 * 170 * 95
+    print(compared, "pixels compared,", wrong, "differ")

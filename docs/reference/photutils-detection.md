@@ -70,8 +70,9 @@ image, a mask or threshold image not of `data`'s shape, a negative `border_width
 
 ### Cost
 
-One maximum filter of the image: about three comparisons per pixel along each axis for a box
-of any size, and one per footprint pixel per pixel for a footprint. A `min_separation` of 4 or
+One [maximum filter](ndimage.md#cost) of the image, on every core for a box: two comparisons per
+pixel each time the box's width doubles and one for each of its rows, and for a footprint one per
+footprint pixel per pixel. A `min_separation` of 4 or
 more takes two box filters and checks the circle only at the few pixels they leave unsettled,
 as Photutils does; below 4 it filters with the circle itself. Thinning compares each peak only
 with the peaks of its own value, since no two peaks of different values can be that close.
@@ -236,7 +237,8 @@ A star is dropped when a measure is not finite or its largest pixel is above `pe
 
 One convolution of the image with the kernel, about one multiply-add per kernel pixel per
 image pixel, one peak search, then a few sums over a cutout the kernel's size for each
-candidate. A kernel of `fwhm` 3 is 7 by 7 pixels.
+candidate. A kernel of `fwhm` 3 is 7 by 7 pixels. The convolution and the peak search run on
+every core.
 
 ## For Photutils users
 

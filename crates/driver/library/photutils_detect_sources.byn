@@ -18,10 +18,9 @@ from math import isfinite, isnan, nan
 
 from astrobaryon.stats import SigmaClip
 from astrobaryon_stats_bounds import whole_bounds
-from ndimage_measure import generate_binary_structure, label
 from photutils_calc import nanmean, nanstd
 from photutils_estimators import default_clip
-from photutils_labels import label_stats, relabelled
+from photutils_labels import LabelStats
 from photutils_segmimage import SegmentationImage
 
 
@@ -118,48 +117,86 @@ def detect_threshold(
     return threshold
 
 
-def _footprint(connectivity: int) -> Raises[Array[bool, 2], ValueError]:
-    """The neighbours that join pixels into one source: the four edge neighbours for
-    connectivity 4, all eight for 8. Raises Photutils' `ValueError` otherwise."""
-    if connectivity == 4:
-        return generate_binary_structure(2, 1)
-    if connectivity == 8:
-        return generate_binary_structure(2, 2)
-    raise ValueError(f"Invalid connectivity={connectivity}. Options are 4 or 8")
+def _checked_connectivity(connectivity: int) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` for a connectivity other than 4 or 8."""
+    if connectivity != 4 and connectivity != 8:
+        raise ValueError(f"Invalid connectivity={connectivity}. Options are 4 or 8")
 
 
-def _segments(
-    data: Array[f64, 2], threshold: Array[f64, 2], n_pixels: int, footprint: Array[bool, 2],
-    mask: Array[bool, 2] | None,
-) -> Raises[SegmentationImage | None, ValueError]:
-    """The groups of at least `n_pixels` connected unmasked pixels above `threshold`, numbered
-    from 1 in scan order, or None when there are none. NaN is never above a threshold."""
-    rows = data.shape[0]
-    columns = data.shape[1]
-    above: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+def _above(
+    data: Array[f64, 2], level: f64, levels: Array[f64, 2] | None, mask: Array[bool, 2] | None,
+) -> Array[bool, 2]:
+    """The unmasked pixels of `data` above `level`, or above their own of `levels` when given,
+    the rows shared among every core. NaN is never above a threshold."""
+    above: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1])) != 0.0
+    for i in prange(data.shape[0]):
+        for j in range(data.shape[1]):
+            threshold = level
+            if levels is not None:
+                threshold = levels[i, j]
+            above[i, j] = data[i, j] > threshold
+            if mask is not None:
+                if mask[i, j]:
+                    above[i, j] = False
+    return above
+
+
+def _segments(above: InOut[Array[bool, 2]], n_pixels: int, eight: bool) -> SegmentationImage | None:
+    """The groups of at least `n_pixels` connected pixels of `above`, numbered from 1 in scan
+    order, or None when there are none. Pixels connect through all 8 neighbours with `eight`,
+    else through the 4 along rows and columns.
+
+    Each group is gathered whole from its first pixel in the scan, and measured as it grows, so
+    one pass over the image finds, sizes and numbers the groups. A gathered pixel is cleared from
+    `above`, which is all False afterwards."""
+    rows = above.shape[0]
+    columns = above.shape[1]
+    labels: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    areas: list[int] = []
+    boxes: list[tuple[int, int, int, int]] = []
     for i in range(rows):
         for j in range(columns):
-            masked = False
-            if mask is not None:
-                masked = mask[i, j]
-            above[i, j] = data[i, j] > threshold[i, j] and not masked
-    groups = (Array.zeros((rows, columns), dtype=int), 0)
-    try:
-        groups = label(above, footprint)
-    except RuntimeError:
+            if not above[i, j]:
+                continue
+            group = _gathered(above, i, j, eight)
+            if len(group) < n_pixels:
+                continue
+            areas.append(len(group))
+            box = (i, i + 1, j, j + 1)
+            for y, x in group:
+                labels[y, x] = len(areas)
+                box = (i, max(box[1], y + 1), min(box[2], x), max(box[3], x + 1))
+            boxes.append(box)
+    if len(areas) == 0:
         return None
-    labels = groups[0].copy()
-    stats = label_stats(labels)
-    n = len(stats.labels)
-    numbers: Array[int, 1] = Array.zeros(n, dtype=int)
-    kept = 0
-    for k in range(n):
-        if stats.areas[k] >= n_pixels:
-            kept += 1
-            numbers[k] = kept
-    if kept == 0:
-        return None
-    return SegmentationImage(relabelled(labels, stats.labels, numbers))
+    bounds: Array[int, 2] = Array.zeros((len(areas), 4), dtype=int)
+    for k in range(len(areas)):
+        first_row, row_stop, first_column, column_stop = boxes[k]
+        bounds[k, 0] = first_row
+        bounds[k, 1] = row_stop
+        bounds[k, 2] = first_column
+        bounds[k, 3] = column_stop
+    numbers = Array([k + 1 for k in range(len(areas))])
+    return SegmentationImage(labels, LabelStats(numbers, Array(areas), bounds))
+
+
+def _gathered(
+    above: InOut[Array[bool, 2]], i: int, j: int, eight: bool,
+) -> list[tuple[int, int]]:
+    """The rows and columns of the pixels of `above` connected to pixel `(i, j)`, itself first,
+    each cleared from `above`."""
+    above[i, j] = False
+    group = [(i, j)]
+    at = 0
+    while at < len(group):
+        y, x = group[at]
+        at += 1
+        for row in range(max(y - 1, 0), min(y + 2, above.shape[0])):
+            for column in range(max(x - 1, 0), min(x + 2, above.shape[1])):
+                if above[row, column] and (eight or row == y or column == x):
+                    above[row, column] = False
+                    group.append((row, column))
+    return group
 
 
 def _checked_mask(data: Array[f64, 2], mask: Array[bool, 2] | None) -> Raises[None, ValueError]:
@@ -191,10 +228,11 @@ def detect_sources(
     if n_pixels <= 0:
         raise ValueError(f"n_pixels must be a positive integer, got {n_pixels}")
     _checked_mask(data, mask)
-    footprint = _footprint(connectivity)
+    _checked_connectivity(connectivity)
     if threshold.shape[0] != data.shape[0] or threshold.shape[1] != data.shape[1]:
         raise ValueError("threshold must have the same shape as the input image")
-    return _segments(data, threshold, n_pixels, footprint, mask)
+    above = _above(data, 0.0, threshold, mask)
+    return _segments(above, n_pixels, connectivity == 8)
 
 
 def detect_sources(
@@ -202,5 +240,9 @@ def detect_sources(
     mask: Array[bool, 2] | None = None,
 ) -> Raises[SegmentationImage | None, ValueError]:
     """The sources of `data` above one `threshold` for every pixel."""
-    level = Array.zeros((data.shape[0], data.shape[1])) + threshold
-    return detect_sources(data, level, n_pixels, connectivity=connectivity, mask=mask)
+    if n_pixels <= 0:
+        raise ValueError(f"n_pixels must be a positive integer, got {n_pixels}")
+    _checked_mask(data, mask)
+    _checked_connectivity(connectivity)
+    above = _above(data, threshold, None, mask)
+    return _segments(above, n_pixels, connectivity == 8)

@@ -14,7 +14,11 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import floor, isinf, isnan
 
 from ndimage_interpolation import Reach, prepared, reach, value_at
+from ndimage_lines import SHARED_STEPS
 from ndimage_splines import interpolation_mode
+
+# The output columns reading the same input columns from which `_enlarged` is the faster way.
+_LONG_RUN: Final = 4
 
 
 def _reaches(
@@ -131,12 +135,92 @@ def _sampled(
     coefficients: Array[f64, 2], rows: list[Reach], columns: list[Reach], order: int,
     cval: f64,
 ) -> Array[f64, 2]:
-    """The spline's value at every pair of a row reach and a column reach."""
-    result: Array[f64, 2] = Array.zeros((len(rows), len(columns)))
-    for i in range(len(rows)):
-        for j in range(len(columns)):
+    """The spline's value at every pair of a row reach and a column reach, on every core unless
+    the output is small."""
+    height = len(rows)
+    width = len(columns)
+    result: Array[f64, 2] = Array.zeros((height, width))
+    if height * width * (order + 1) ** 2 < SHARED_STEPS:
+        for i in range(height):
+            for j in range(width):
+                result[i, j] = value_at(coefficients, rows[i], columns[j], order, cval)
+        return result
+    runs = _runs(columns)
+    if width >= _LONG_RUN * (len(runs) - 1):
+        return _enlarged(coefficients, rows, columns, runs, order, cval)
+    for i in prange(height):
+        for j in range(width):
             result[i, j] = value_at(coefficients, rows[i], columns[j], order, cval)
     return result
+
+
+def _enlarged(
+    coefficients: Array[f64, 2], rows: list[Reach], columns: list[Reach], runs: list[int],
+    order: int, cval: f64,
+) -> Array[f64, 2]:
+    """`_sampled` for long `runs` of output columns that read the same input columns, as an
+    enlarged image has. It adds the terms of `value_at` in the same order: coefficient times row
+    weight, times column weight, from 0.0 in row-major order. The first product is the same for a
+    whole output row, and a run takes each pair of points several pixels at a time."""
+    height = len(rows)
+    width = len(columns)
+    result: Array[f64, 2] = Array.zeros((height, width))
+    # Each output column's weight on point `b` of its spline, in row `b`.
+    weights: Array[f64, 2] = Array.zeros((order + 1, width)) + 1.0
+    if order > 0:
+        for j in range(width):
+            weights[:, j] = columns[j].weights
+    length = coefficients.shape[1]
+    for i in prange(height):
+        if rows[i].outside:
+            result[i, :] = cval
+            continue
+        products = _row_products(coefficients, rows[i], order, cval)
+        for run in range(len(runs) - 1):
+            start = runs[run]
+            stop = runs[run + 1]
+            if columns[start].outside:
+                result[i, start:stop] = cval
+                continue
+            for a in range(order + 1):
+                for b in range(order + 1):
+                    place = columns[start].indices[b]
+                    product = products[a, place if place >= 0 else length]
+                    for j in range(start, stop):
+                        result[i, j] += product * weights[b, j]
+    return result
+
+
+def _runs(columns: list[Reach]) -> list[int]:
+    """Where each run of neighbouring output columns that read the same input columns starts,
+    then the number of columns: an image zoomed by 64 has runs of 64."""
+    starts: list[int] = []
+    for j in range(len(columns)):
+        fresh = j == 0
+        if not fresh:
+            fresh = columns[j].outside != columns[j - 1].outside
+            for b in range(len(columns[j].indices)):
+                fresh = fresh or columns[j].indices[b] != columns[j - 1].indices[b]
+        if fresh:
+            starts.append(j)
+    starts.append(len(columns))
+    return starts
+
+
+def _row_products(
+    coefficients: Array[f64, 2], row: Reach, order: int, cval: f64,
+) -> Array[f64, 2]:
+    """For each point of the spline on the row axis, a line of every coefficient of the input row
+    it reads times its weight, then `cval` times its weight, for a column that reads `cval`. An
+    order of 0 has no weights."""
+    length = coefficients.shape[1]
+    products: Array[f64, 2] = Array.fill((order + 1, length + 1), cval)
+    for a in range(order + 1):
+        if row.indices[a] >= 0:
+            products[a, :length] = coefficients[row.indices[a], :]
+        if order > 0:
+            products[a, :] *= row.weights[a]
+    return products
 
 
 def _shape(input: Array[f64, 2], output_shape: tuple[int, int] | None) -> tuple[int, int]:

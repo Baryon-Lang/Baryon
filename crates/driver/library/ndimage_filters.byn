@@ -16,8 +16,8 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import exp, isinf, isnan
 
-from ndimage_lines import OUTSIDE, axis_index, origin_inside, extended
-from ndimage_lines import line_count, line_of, mapping, mode_code, set_line
+from ndimage_lines import OUTSIDE, SHARED_STEPS, axis_index, origin_inside, extended
+from ndimage_lines import line_count, line_of, mapped, mapping, mode_code, set_line
 
 DBL_EPSILON: Final = 2.220446049250313e-16  # C's DBL_EPSILON: weights this close are "equal"
 SMALLEST_SIGMA: Final = 1e-15  # `gaussian_filter` leaves an axis with a smaller sigma alone
@@ -161,7 +161,7 @@ def _correlated_image(
     """`input` correlated with the two-dimensional `weights`, as `NI_Correlate`: the weights
     within `DBL_EPSILON` of 0 left out, the rest added in row-major order from 0.0, with `cval`
     for each point outside the image under "constant". Cost: one multiply-add per pixel and
-    weight kept."""
+    weight kept, the rows of all but a small image shared among every core."""
     height = weights.shape[0]
     width = weights.shape[1]
     if height == 0 or width == 0:
@@ -177,24 +177,57 @@ def _correlated_image(
     code = mode_code(mode)
     rows = input.shape[0]
     columns = input.shape[1]
-    row_map = mapping(rows, height, origins[0], code)
-    column_map = mapping(columns, width, origins[1], code)
     result: Array[f64, 2] = Array.zeros((rows, columns))
-    for i in range(rows):
-        for j in range(columns):
-            value = 0.0
-            for a in range(height):
-                row = row_map[i, a]
-                for b in range(width):
-                    weight = weights[a, b]
-                    if abs(weight) > DBL_EPSILON:
-                        column = column_map[j, b]
-                        if row == OUTSIDE or column == OUTSIDE:
-                            value += weight * cval
-                        else:
-                            value += weight * input[row, column]
-            result[i, j] = value
+    if rows == 0 or columns == 0:
+        return result
+    row_map = mapping(rows, height, origins[0], code)
+    before = width // 2 + origins[1]
+    reads = Array([mapped(k - before, columns, code) for k in range(columns + width - 1)])
+    if rows * columns * height * width < SHARED_STEPS:
+        for i in range(rows):
+            result[i, :] = _correlated_row(input, weights, row_map[i, :], reads, before, cval)
+        return result
+    for i in prange(rows):
+        result[i, :] = _correlated_row(input, weights, row_map[i, :], reads, before, cval)
     return result
+
+
+def _correlated_row(
+    input: Array[f64, 2], weights: Array[f64, 2], rows: Array[int, 1], reads: Array[int, 1],
+    before: int, cval: f64,
+) -> Array[f64, 1]:
+    """One row of `_correlated_image`, whose window reads `rows` of `input`, their columns as in
+    `_widened`. The whole row takes one weight before the next: each pixel gets its terms in the
+    order it would alone, so the bits are the same, and the processor adds several pixels at
+    once."""
+    columns = input.shape[1]
+    result: Array[f64, 1] = Array.zeros(columns)
+    for a in range(weights.shape[0]):
+        line = _widened(input, rows[a], reads, before, cval)
+        for b in range(weights.shape[1]):
+            weight = weights[a, b]
+            if abs(weight) > DBL_EPSILON:
+                result += weight * line[b:b + columns]
+    return result
+
+
+def _widened(
+    input: Array[f64, 2], row: int, reads: Array[int, 1], before: int, cval: f64,
+) -> Array[f64, 1]:
+    """Row `row` of `input` with the pixels a window reads past its ends, `before` of them in
+    front: place `k` holds column `reads[k]`, or `cval` where the row or column is `OUTSIDE`."""
+    line = Array.fill((len(reads),), cval)
+    if row == OUTSIDE:
+        return line
+    columns = input.shape[1]
+    line[before:before + columns] = input[row, :]
+    for k in range(before):
+        if reads[k] != OUTSIDE:
+            line[k] = input[row, reads[k]]
+    for k in range(before + columns, len(reads)):
+        if reads[k] != OUTSIDE:
+            line[k] = input[row, reads[k]]
+    return line
 
 
 def correlate(

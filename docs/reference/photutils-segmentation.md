@@ -379,13 +379,14 @@ def main() -> Raises[None, OSError | ValueError]:
 ### Cost
 
 `detect_threshold` sorts the image's finite pixels once per clipping pass when it measures the
-median. `detect_sources` reads the image once to mark the pixels, once to label them and once to
-measure the labels. Each `SegmentationImage` edit reads and rewrites the whole image once, and
-measures it once more: labels no larger than the image's pixel count are counted in a table
-indexed by label, larger ones by sorting the labelled pixels. `make_source_mask` with a box or
-a footprint costs the footprint's size per pixel.
+median. `detect_sources` reads the image once to mark the pixels, on every core, and once to gather
+them into sources, measuring each as it grows. Each `SegmentationImage` edit rewrites the image in
+place, on every core, and measures it once more: labels no larger than the image's pixel count are
+counted in a table indexed by label, larger ones by sorting the labelled pixels. `make_source_mask`
+with a box or a footprint costs the footprint's size per pixel.
 
-`deblend_sources` works on each source's bounding box alone. Cutting a source of `n` pixels
+`deblend_sources` works on each source's bounding box alone, several sources at once on as many
+cores. Cutting a source of `n` pixels
 into levels costs a binary search per pixel; building its tree of parts adds the pixels one
 level at a time with a union-find, nearly `n` steps in all; and each watershed pass keeps the
 pixels in a binary heap, `n log n`. The basin method runs the watershed once more for each marker

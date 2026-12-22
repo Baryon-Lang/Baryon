@@ -14,7 +14,7 @@ from cm import get_cmap
 from ndimage_measure import ObjectSlice
 from patches import Patch
 from photutils_labels import (
-    LabelStats, copied_stats, index_of, label_stats, missing_numbers, relabelled,
+    LabelStats, apply_numbers, copied_stats, index_of, label_stats, missing_numbers,
 )
 from photutils_masks import BoundingBox, boxes_of
 from photutils_outline import Outline, outline
@@ -375,9 +375,8 @@ class SegmentationImage(Struct):
         """Gives each label the matching one of `numbers`, 0 for background, measures the
         labels again and renumbers the deblending record to match."""
         self._record = remapped(self._record, self._stats.labels, numbers)
-        data = relabelled(self._data, self._stats.labels, numbers)
-        self._stats = label_stats(data)
-        self._data = data
+        apply_numbers(self._data, self._stats.labels, numbers)
+        self._stats = label_stats(self._data)
         self._cmap = None
 
     def relabel_consecutive(self: InOut[Self], start_label: int = 1) -> Raises[None, ValueError]:

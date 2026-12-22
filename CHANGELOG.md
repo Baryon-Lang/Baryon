@@ -12,6 +12,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- Photutils-Baryon uses every core to find what is in an image: `Background2D`, the star finders,
+  `find_peaks`, `detect_sources` and `deblend_sources` take a third to a fifth of the time they
+  took on 4 cores, with the same results to the last bit. So do `ndimage`'s `correlate`,
+  `convolve`, `maximum_filter`, `minimum_filter` and `zoom`
+  ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 4.7.15).
 - Plots in `photutils.psf`: `GriddedPSFModel.plot_grid` and `STDPSFGrid`, which reads every image of
   an STScI `STDPSF` file, draw a grid of star images, `SourceGroups.plot` the groups of overlapping
   stars and `EPSFBuildResults.plot_iterations` how an effective PSF settled
