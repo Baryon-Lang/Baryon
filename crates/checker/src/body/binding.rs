@@ -489,6 +489,7 @@ impl<'db> Body<'db> {
             || self.frame_attribute_assigned(target)
             || self.path_part_changed(target)
             || self.property_changed(target)
+            || (value.is_none() && self.other_unit_unpacked(target, held, ty))
         {
             return;
         }

@@ -100,6 +100,11 @@ its parameter in the unit it names.
 A variable without an annotation keeps the unit it first held. `d = 2.0 * u.km` then
 `d = 500.0 * u.m` is a compile error; write `d = (500.0 * u.m).to(u.km)`.
 
+Unpacking and a loop's target do not convert either. With `distance: Quantity[u.km]`,
+`star.distance = 3000.0 * u.m` stores 3 km, but `star.distance, star.count = 3000.0 * u.m, 7` and
+`for star.distance in [3000.0 * u.m]:` are compile errors, and so are list items, array elements
+and dictionary values given that way. Convert the value first, `(3000.0 * u.m).to(u.km)`.
+
 ## Members of a quantity
 
 | Member | Gives |
