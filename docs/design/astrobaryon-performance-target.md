@@ -152,6 +152,9 @@ takes the Earth's position from 23 µs to 1.2 µs a time.
 | --- | --- |
 | Arrays under `prange` | 2.3 to 3.9 times on 4 cores per stage that splits: Galactic 2.7, proper motion 2.6, distances 3.9, light travel time 2.8, `AltAz` 2.3 |
 | ERFA's tables as constant data (row 3.31.4, built) | `epv00` 188 to 23 µs, `nut00a` 174 to 44 µs; the frames 6 times faster |
+| The nutation series in 8 and 32-bit whole numbers (row 4.2.4.13) | `nut00a` 44 to 26 µs, pyerfa's 25; its tables 150 to 40 KB |
+| Each long series over every time before the next (row 4.2.4.13) | `AltAz` at a time per row 76 to 64 µs a row on one core, AstroPy's 56: the processor learns the branches of one series' sines and forgets them when three take turns |
+| The pole worked out once for a `CIRS` or `ITRS` frame (row 4.2.4.13) | With the line above, 103 to 66 µs a row on one core |
 | A fused pass for fixed frames | ICRS to Galactic 0.215 s against AstroPy's 0.25 s warm, 16 times on 4 cores against its first call |
 | Per-time values once per distinct time (row 4.2.17) | C written per row: 131 s in AstroPy, 1.07 s in Baryon |
 | Writing FITS (row 4.2.5.2) | 3.1 times AstroPy's speed on one core; the write does not split |

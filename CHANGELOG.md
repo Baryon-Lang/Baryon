@@ -45,6 +45,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- Changed: exact transforms into `AltAz`, `CIRS` and `ITRS` are faster when every row has its own
+  time, with the same digits: on one core a row takes 64 µs into `AltAz`, where it took 81, and
+  66 µs into `CIRS`, where it took 103 (roadmap 4.2.4.13).
 - Changed: writing a number as text is about 4 times faster, with the same digits: `to_csv`
   writes a million rows of six `f64` columns in 1.3 s, where it took 5.4 s, and a million
   f-strings of one float take 0.15 s, where they took 0.6 s (roadmap 1.13.23).
