@@ -41,13 +41,13 @@ from coordinates_frames_solar import GeocentricMeanEcliptic, GeocentricTrueEclip
 from coordinates_frames_solar import HeliocentricMeanEcliptic, HeliocentricTrueEcliptic
 from coordinates_frames_solar import PrecessedGeocentric
 from coordinates_sky_parts import bearing, equinox_time, held_latitude, held_length
-from coordinates_sky_parts import held_longitude, held_parsecs, held_unit, keyword_parts
+from coordinates_sky_parts import held_longitude, held_parsecs, held_unit, keyword_family
 from coordinates_sky_parts import ecliptic_frames, equatorial_frames, new_place, no_attribute
 from coordinates_sky_parts import frame_target, many_place_frame, place_frame, sides, unit_name
-from coordinates_sky_parts import vincenty
+from coordinates_sky_parts import keyword_parts, vincenty
 from coordinates_sky_many import held_copy, many_angles, many_latitudes, many_longitudes
 from coordinates_sky_many import many_lengths, many_made, many_parsecs, many_rates, rows_copy
-from coordinates_sky_many import times_copy
+from coordinates_sky_many import many_times, times_copy
 from coordinates_galactocentric import centre_made
 from coordinates_sky_steps import many_dated_to, many_rows_to, many_to, sky_dated_to
 from coordinates_sky_steps import many_more_to, sky_more_to, sky_space_moved, sky_to
@@ -677,7 +677,15 @@ class SkyCoord[V](Struct, Copy):
         """Many positions, one per element of arrays given by the same keywords as one:
         `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)`. The arrays are copied. Raises
         `ValueError` as one position does, and for arrays of different lengths, with AstroPy's
-        messages; an array of length 1 is not broadcast."""
+        messages; an array of length 1 is not broadcast, but for `obstime`, one time for all."""
+        keyword_family(
+            frame,
+            [ra is not None, dec is not None, l is not None, b is not None, lon is not None,
+             lat is not None, sgl is not None, sgb is not None],
+            [pm_ra_cosdec is not None, pm_dec is not None, pm_l_cosb is not None,
+             pm_b is not None, pm_lon_coslat is not None, pm_lat is not None,
+             pm_sgl_cossgb is not None, pm_sgb is not None],
+        )
         first = many_angles(ra, l, lon, sgl)
         second = many_angles(dec, b, lat, sgb)
         if first is None or second is None:
@@ -696,7 +704,7 @@ class SkyCoord[V](Struct, Copy):
         self.equinox1 = where.equinox1
         self.equinox2 = where.equinox2
         self.moved = False
-        self.obstime = times_copy(obstime)
+        self.obstime = many_times(obstime, self.position.lon.shape[0])
         self.rows = None
         self.attributes = attributes_made(obstime is not None, equinox is not None)
         self.attributes.dated = many_place_frame(where, self.obstime)

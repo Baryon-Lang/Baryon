@@ -29,7 +29,7 @@ from astrobaryon import units as u
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from astrobaryon_frames import DEG_TO_RAD, matmul, rotation_matrix_radians
-from astrobaryon_frames_bodies import gcrs_astrom_at
+from astrobaryon_frames_bodies import gcrs_astrom_at, observer_posvel
 from astrobaryon_frames_dated import Instant, Site, gcrs_astrom, geocentre, instant
 from astrobaryon_frames_dated import cirs_to_itrs, geodetic_degrees, observer_astrom, refraction
 from astrobaryon_frames_dated import site_at
@@ -189,6 +189,17 @@ def cirs_frame_at(obstime: Time[f64], when: Instant, code: int) -> Raises[DatedF
         raise ValueError(error.message)
 
 
+def placed_at(frame: DatedFrame, place: Site) -> DatedFrame:
+    """The CIRS or ITRS `frame` with its observer at `place` rather than the Earth's centre:
+    its `apco` there, and its GCRS with the place's position and velocity, as AstroPy's
+    `get_location_gcrs` gives them."""
+    out = frame
+    out.place = place
+    out.astrom = observer_astrom(frame.when, place, 0.0, 0.0)
+    out.paired = gcrs_astrom_at(frame.when, observer_posvel(frame.when, place))
+    return out
+
+
 def _itrs_to_altaz(lon: f64, lat: f64) -> Mat3:
     """The rotation from ITRS to azimuth and altitude at longitude `lon` and latitude `lat` in
     degrees, as AstroPy's `itrs_to_altaz_mat`: x flipped, after the turns about y by the
@@ -302,7 +313,10 @@ def frame_with(
     if frame.code == GCRS_FRAME:
         return gcrs_frame(obstime)
     if frame.code != ALTAZ_FRAME:
-        return cirs_frame_at(obstime, when, frame.code)
+        centred = cirs_frame_at(obstime, when, frame.code)
+        if _same_place(frame, centred):
+            return centred
+        return placed_at(centred, frame.place)
     try:
         return _altaz_at(obstime, when, frame.place, frame.air)
     except ErfaError as error:

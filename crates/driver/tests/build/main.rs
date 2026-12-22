@@ -243,6 +243,7 @@ mod sky_altaz;
 mod sky_apertures;
 mod sky_bodies;
 mod sky_centre;
+mod sky_chains;
 mod sky_coord;
 mod sky_dated;
 mod sky_engine;

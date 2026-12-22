@@ -17,7 +17,7 @@ from coordinates_angles import angle_to, angle_wrap, latitude_check
 from coordinates_dated import DatedFrame
 from coordinates_dated_more import is_dated_more, made_frame
 from coordinates_dated_paths import AU_TO_PC, EQUINOX, OBSTIME, Held, held_at_vector, held_radians
-from coordinates_dated_paths import held_vector, position_vector
+from coordinates_dated_paths import held_vector, is_direction, position_vector
 from coordinates_frame_paths import FrameStep, carried, stepped, stepped_with_distance
 from coordinates_frames import ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, SUPERGALACTIC_FRAME
 from coordinates_frames import GALACTOCENTRIC_FRAME
@@ -63,20 +63,17 @@ def no_attribute(name: str) -> str:
     return f"'SkyCoord' object has no attribute '{name}'"
 
 
-def keyword_parts(
-    frame: str,
-    angles: list[Quantity[u.deg] | None],
-    motions: list[Quantity[u.mas / u.yr] | None],
-) -> Raises[tuple[f64, f64, f64, f64], ValueError]:
-    """The longitude and latitude in degrees, and the proper motion in mas/yr, NaN for none,
-    that `SkyCoord(...)` was given by keyword: `angles` are `ra`, `dec`, `l`, `b`, `lon` and
-    `lat`, `sgl` and `sgb`, and `motions` their proper motions, in that order, each `None` when
-    not given.
+def keyword_family(
+    frame: str, angles: list[bool], motions: list[bool],
+) -> Raises[int, ValueError]:
+    """Which keywords `SkyCoord(..., frame=frame)` takes its position from: the index of the
+    longitude's among `ra`, `dec`, `l`, `b`, `lon`, `lat`, `sgl` and `sgb`, with the latitude's
+    after it and their proper motions at the same places. `angles` and `motions` say which of
+    each were given.
 
     Raises `ValueError` as AstroPy does for a name `frame` does not use, such as `ra` in
     `"galactic"`, which takes `l` and `b` (roadmap 1.9.465), and for a missing longitude or
-    latitude and a proper motion in one coordinate only. A NaN given is kept, as AstroPy keeps
-    it."""
+    latitude and a proper motion in one coordinate only."""
     names = ["ra", "dec", "l", "b", "lon", "lat", "sgl", "sgb"]
     motion_names = [
         "pm_ra_cosdec", "pm_dec", "pm_l_cosb", "pm_b", "pm_lon_coslat", "pm_lat",
@@ -92,21 +89,38 @@ def keyword_parts(
         family = 6
     wrong: list[str] = []
     for k in range(8):
-        if angles[k] is not None and k // 2 != family // 2:
+        if angles[k] and k // 2 != family // 2:
             wrong.append(f"'{names[k]}'")
     for k in range(8):
-        if motions[k] is not None and k // 2 != family // 2:
+        if motions[k] and k // 2 != family // 2:
             wrong.append(f"'{motion_names[k]}'")
     if len(wrong) > 0:
         raise ValueError(f"Unrecognized keyword argument(s) {', '.join(wrong)}")
+    if not (angles[family] and angles[family + 1]):
+        raise ValueError("SkyCoord needs both a longitude and a latitude")
+    if motions[family] != motions[family + 1]:
+        raise ValueError("A proper motion needs both of its components")
+    return family
+
+
+def keyword_parts(
+    frame: str,
+    angles: list[Quantity[u.deg] | None],
+    motions: list[Quantity[u.mas / u.yr] | None],
+) -> Raises[tuple[f64, f64, f64, f64], ValueError]:
+    """The longitude and latitude in degrees, and the proper motion in mas/yr, NaN for none,
+    that `SkyCoord(...)` was given by keyword: `angles` are `ra`, `dec`, `l`, `b`, `lon` and
+    `lat`, `sgl` and `sgb`, and `motions` their proper motions, in that order, each `None` when
+    not given. Raises `ValueError` as `keyword_family` does. A NaN given is kept, as AstroPy
+    keeps it."""
+    family = keyword_family(
+        frame, [angle is not None for angle in angles], [rate is not None for rate in motions],
+    )
     first = angles[family]
     second = angles[family + 1]
-    if first is None or second is None:
-        raise ValueError("SkyCoord needs both a longitude and a latitude")
+    assert first is not None and second is not None
     moving = motions[family]
     rising = motions[family + 1]
-    if (moving is None) != (rising is None):
-        raise ValueError("A proper motion needs both of its components")
     pm_lon = nan if moving is None else moving.value
     pm_lat = nan if rising is None else rising.value
     return (first.value, second.value, pm_lon, pm_lat)
@@ -253,7 +267,7 @@ def held_length(position: Held[f64], index: int) -> Quantity[u.pc]:
     reading one stops the program and names `unit_vector`, which gives its components (card
     178): AstroPy gives them as dimensionless quantities, which a property here cannot be at
     once with the parsecs of a position."""
-    direction = isnan(position.distance)
+    direction = is_direction(position)
     assert not direction, "a direction has no x, y or z in parsecs: read its unit_vector"
     return held_parsecs(position, held_vector(position)[index]) * u.pc
 
@@ -321,11 +335,18 @@ def one_time(times: Time[Array[f64, 1]] | None) -> Time[f64] | None:
     times stop the program: one frame of `coordinates_dated_more` cannot hold them yet."""
     if times is None or times.jd1.shape[0] == 0:
         return None
-    first = times.at(0)
-    for i in range(times.jd1.shape[0]):
-        same = times.jd1[i] == first.jd1 and times.jd2[i] == first.jd2
-        assert same, "positions observed at different times cannot go into this frame yet"
-    return first
+    same = all_one_time(times)
+    assert same, "positions observed at different times cannot go into this frame yet"
+    return times.at(0)
+
+
+def all_one_time(times: Time[Array[f64, 1]]) -> bool:
+    """Whether `times` holds one time, once or more; no times are not one."""
+    n = times.jd1.shape[0]
+    for i in range(n):
+        if times.jd1[i] != times.jd1[0] or times.jd2[i] != times.jd2[0]:
+            return False
+    return n > 0
 
 
 class Target(Struct, Copy):
