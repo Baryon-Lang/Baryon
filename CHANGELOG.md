@@ -12,6 +12,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- Added: `Time.light_travel_time(skycoord, location=site)`, the barycentric light travel time
+  from a site toward one position or many, from one time or a time each, for BJD_TDB; intervals
+  of many (`TimeDelta` arrays) added to one time or to as many; `apply_space_motion` and `secz`
+  on `SkyCoord` arrays. Every value is AstroPy 8.0.3's to the bit when AstroPy's `Time` carries
+  no site ([Light travel time](docs/reference/astrobaryon-time.md#light-travel-time), roadmap
+  4.2.14.2).
 - Added: `match_to_catalog_sky` and `search_around_sky` on `SkyCoord` arrays, and AstroPy's
   `match_coordinates_sky` and `search_around_sky` functions: each position's nearest catalog
   position, or every pair closer than a limit, on the `spatial` module's k-d tree queried in
@@ -26,8 +32,18 @@ Changes merged since 0.4.2. They become the notes of the next release.
   ERFA's built-in series stays the default
   ([JPL ephemeris files](docs/reference/jpl-ephemeris.md), roadmap 4.2.4.7).
 
+### Tests and tools
+
+- Added: the AstroBaryon pipeline benchmark, a survey catalog, a cross-match with cosmology and
+  a time series, stage by stage against AstroPy 8.0.3 on one core and four
+  ([`bench/astrobaryon/pipelines/`](bench/astrobaryon/pipelines/README.md)); the performance
+  target now gives its measured figures.
+
 ### Changed
 
+- Changed: `match_to_catalog_sky` queries its tree in an order that keeps nearby positions
+  together, 2.6 times faster on one core with the same results; a `Time` of many changes scale
+  once per run of equal times; reading the Earth orientation table takes 10 ms, from 130.
 - Changed: `spatial.KDTree` builds about four times faster and its nearest-neighbour queries
   allocate less; every result is the same (roadmap 4.2.4.5).
 - Changed: `GCRS(obstime=t)` and `get_sun(t)` can raise `ValueError`, when the settings file
@@ -43,6 +59,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Faster builds: `baryon build`, `run`, `test` and `check` read only the standard-library files a
   program uses, where they checked all 160,000 lines each time. That took 0.6 seconds of every
   build (roadmap 2.12).
+
+### Fixed
+
+- Fixed: an interval made from a negative number of seconds held `0.0` where AstroPy holds
+  `-0.0` in its first part, as NumPy's rounding keeps the sign of zero.
 
 ## 0.4.2: 479 fixes, and more of AstroBaryon and Photutils-Baryon
 
