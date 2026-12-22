@@ -300,3 +300,52 @@ def main():
         "1.5 pc\n2.0 pc after\nNone\nspeed 220.0 km / s and None\n[1.  2.5] m\n"
     );
 }
+
+/// A quantity whose unit is the target's spelled another way, `u.N * u.m` for `u.J`, unpacks
+/// into a field or an item that may be `None`, and so does one a loop gives, an array included:
+/// the program passed the check and then did not compile (issue #2095, roadmap 1.9.2101).
+#[test]
+fn another_spelling_of_a_unit_unpacks_into_an_optional_target() {
+    let program = "\
+import units as u
+
+
+class Spring(Struct):
+    energy: Quantity[u.J] | None
+    energies: Quantity[Array[f64, 1], u.J] | None
+    count: i64
+
+
+def pair(value: f64) -> tuple[Quantity[u.N * u.m], i64]:
+    return value * u.N * u.m, 2
+
+
+def main():
+    spring = Spring(None, None, 0)
+    spring.energy, spring.count = 3.0 * u.N * u.m, 7
+    print(spring.energy, spring.count)
+    (spring.energy, spring.count), other = pair(4.0), 1
+    print(spring.energy, spring.count, other)
+    for spring.energy in [5.0 * u.N * u.m, 6.0 * u.N * u.m]:
+        print(spring.energy)
+    for count in range(2):
+        spring.energies, spring.count = Array([1.0, 2.5]) * u.N * u.m, count
+        print(spring.energies, spring.count)
+    items: list[Quantity[u.J] | None] = [None, 1.0 * u.J]
+    items[0], other = 8.0 * u.N * u.m, 2
+    print(items[0], items[1], other)
+";
+    let printed = run("quantities-respelled-unpacked", program).unwrap();
+    assert_eq!(
+        printed,
+        concat!(
+            "3.0 J 7\n",
+            "4.0 J 2 1\n",
+            "5.0 J\n",
+            "6.0 J\n",
+            "[1.  2.5] J 0\n",
+            "[1.  2.5] J 1\n",
+            "8.0 J 1.0 J 2\n",
+        )
+    );
+}

@@ -476,9 +476,8 @@ impl<'db> Body<'db> {
     }
 
     /// Binds `ty`, the value `value` when there is one, to the field or element `target` of a
-    /// tuple of targets or a loop. Typed first, so `change` can tell a frame's column,
-    /// `df["price"]`, from an index (roadmap 1.9.109). The targets an assignment refuses are
-    /// refused here too (roadmap 1.9.882).
+    /// tuple of targets or a loop. Typed first, so `change` can tell a frame's column from an
+    /// index (roadmap 1.9.109). Refuses the targets an assignment does (roadmap 1.9.882).
     fn bind_part(&mut self, target: NodeId, ty: Type<'db>, value: Option<NodeId>) {
         let held = self.expression(target, None);
         if self.unit_part_changed(target, held) || self.shared_part_target(target) {
@@ -495,6 +494,7 @@ impl<'db> Body<'db> {
         }
         self.assigned_complex_part(target);
         self.assigned_state_element(target);
-        self.expect(value.unwrap_or(target), held, ty, "the target holds");
+        let found = value.map_or_else(|| self.respelled(held, ty), |_| ty);
+        self.expect(value.unwrap_or(target), held, found, "the target holds");
     }
 }

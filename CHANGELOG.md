@@ -683,6 +683,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   error; the target kept its old value without a word, and a dictionary took 3000 as km. So is one
   a loop gives, `for star.distance in [...]`. Convert it first with `.to(u.km)` (roadmap 1.9.2100;
   #2093; found by Claude).
+- Fixed: a quantity whose unit is the target's spelled another way, `spring.energy, spring.count =
+  3.0 * u.N * u.m, 7` with `energy: Quantity[u.J] | None`, compiles; clang refused the program
+  (roadmap 1.9.2101; #2095; found by Claude).
 - Fixed: `CCDData.write` and `fits.writeto` leave `BLANK` out of an image of floats, where the
   FITS standard forbids it (roadmap 1.9.1422;
   #2084; found by Neon).

@@ -265,6 +265,27 @@ impl<'db> Body<'db> {
         true
     }
 
+    /// `found`, the type of a value with no node of its own, in the spelling of the unit of
+    /// `held`, its target's type, when both spell one unit, such as `u.N * u.m` and `u.J`;
+    /// any other type as it is. The number is the same, but changing the unit is recorded on
+    /// the value's node, here the target, and gave a target that may be `None` the type of one
+    /// that may not, which did not compile (issue #2095, roadmap 1.9.2101).
+    pub(super) fn respelled(&self, held: Type<'db>, found: Type<'db>) -> Type<'db> {
+        let held = match held.kind(self.db) {
+            TypeKind::Optional(inner) => *inner,
+            _ => held,
+        };
+        let (Some((_, unit)), Some((value, other))) =
+            (self.quantity_parts(held), self.quantity_parts(found))
+        else {
+            return found;
+        };
+        match other.conversion_factor(&unit) {
+            Ok(factor) if factor.to_bits() == 1.0_f64.to_bits() => self.quantity(value, unit),
+            _ => found,
+        }
+    }
+
     /// The type of `value.name` at `node` when `value` is a quantity: `value`, its number in
     /// its own unit, or `unit`. `None` for any other name.
     pub(super) fn quantity_attribute(
