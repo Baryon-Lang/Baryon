@@ -12,16 +12,17 @@
 //! `_at`. A read raises `KeyError` for a missing card or one of another type, and an index
 //! `IndexError` past either end.
 //!
-//! The header of a write, of `in` and of `header.comments` is a place whose type is known before
-//! the statement is checked: a variable, a field, as in `ccd.meta["EXPTIME"] = 30.0`, or an
-//! element of a list (roadmap 1.9.2034, issue #1935).
+//! The header of a write and of `header.comments` is a place whose type is known before the
+//! statement is checked: a variable, a field, as in `ccd.meta["EXPTIME"] = 30.0`, an element of a
+//! list or a tuple, or a value of a dict (roadmap 1.9.2034 and 1.9.2055, issues #1935 and #1972).
+//! The header of `in` can be any value, a call's result included.
 
 use super::Body;
 use super::calls::Arguments;
 use crate::embed::{self, Lookup, Own};
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Float, Integer, Primitive, Type, TypeKind};
+use types::{Float, Integer, Primitive, Type, TypeKind, Value};
 
 impl<'db> Body<'db> {
     /// Whether `ty` is the library's `fits.Card`.
@@ -35,15 +36,16 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `node` is a place that holds a `Header`, known before the statement that reads it
-    /// is checked: a variable, a field, as `ccd.meta`, or an element of a list.
-    pub(super) fn names_header(&self, node: NodeId) -> bool {
+    /// is checked: a variable, a field, as `ccd.meta`, an element of a list or a tuple, or a
+    /// value of a dict.
+    pub(super) fn names_header(&mut self, node: NodeId) -> bool {
         self.place_type(node).is_some_and(|ty| self.is_header(ty))
     }
 
-    /// The type of the place `node`, found from the types of its variable, fields and list
+    /// The type of the place `node`, found from the types of its variable, fields and
     /// elements without checking it, so that nothing is reported or recorded; `None` for
     /// anything else, whose type only a check finds.
-    fn place_type(&self, node: NodeId) -> Option<Type<'db>> {
+    fn place_type(&mut self, node: NodeId) -> Option<Type<'db>> {
         match self.tree.kind(node) {
             SyntaxKind::Name => {
                 if let Some((_, narrowed)) = self.narrowed_local(node) {
@@ -72,9 +74,24 @@ impl<'db> Body<'db> {
             SyntaxKind::Subscript => {
                 let base = self.place_type(self.tree.child(node, Role::Value)?)?;
                 let index = self.tree.child(node, Role::Index)?;
+                if self.tree.kind(index) == SyntaxKind::Slice {
+                    return None;
+                }
                 match base.kind(self.db) {
-                    TypeKind::List(element) if self.tree.kind(index) != SyntaxKind::Slice => {
-                        Some(*element)
+                    TypeKind::List(element) => Some(*element),
+                    TypeKind::Dict { value, .. } => Some(*value),
+                    TypeKind::Tuple(items) => {
+                        let Some(Value::Integer(position)) = self.lowerer.evaluate_quietly(index)
+                        else {
+                            return None;
+                        };
+                        let count = i64::try_from(items.len()).ok()?;
+                        let from_start = if position < 0 {
+                            position + count
+                        } else {
+                            position
+                        };
+                        items.get(usize::try_from(from_start).ok()?).copied()
                     }
                     _ => None,
                 }
@@ -140,7 +157,7 @@ impl<'db> Body<'db> {
 
     /// The header whose `comments` the attribute `node` reads, `header.comments`, or
     /// `None` for any other node.
-    fn comments_of(&self, node: NodeId) -> Option<NodeId> {
+    fn comments_of(&mut self, node: NodeId) -> Option<NodeId> {
         let header = self.tree.child(node, Role::Value)?;
         let attribute = self.tree.child(node, Role::Attribute)?;
         let comments = self.tree.kind(node) == SyntaxKind::Attribute
@@ -256,30 +273,33 @@ impl<'db> Body<'db> {
         ty
     }
 
-    /// `key in header` or `key not in header`, the comparison `node` whose one comparator is
-    /// `operator`'s, when `right` is a place that holds a `Header`: a `bool`. `None` for any other
-    /// comparison.
-    pub(super) fn header_contains(&mut self, node: NodeId) -> Option<Type<'db>> {
-        let left = self.tree.child(node, Role::Left)?;
-        let comparators: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-        let [comparator] = comparators[..] else {
-            return None;
-        };
-        let right = self.tree.child(comparator, Role::Right)?;
-        let function = match self.tree.node(comparator).operator() {
+    /// `key in header` or `key not in header`, the comparison `node` by `operator` whose sides
+    /// are checked already, when `right` is a `Header`: a `bool`. `None` for any other
+    /// comparison, and for a chain of more than `count` 1.
+    pub(super) fn header_contains(
+        &mut self,
+        (node, count): (NodeId, usize),
+        operator: syntax::Operator,
+        left: (NodeId, Type<'db>),
+        right: (NodeId, Type<'db>),
+    ) -> Option<Type<'db>> {
+        let function = match operator {
             syntax::Operator::In => "_contains",
             syntax::Operator::NotIn => "_lacks",
             _ => return None,
         };
-        if !self.names_header(right) {
+        if count != 1 || !self.is_header(right.1) {
             return None;
         }
-        let base = self.expression(right, None);
         let arguments = Arguments {
-            positional: vec![left],
+            positional: vec![left.0],
             keywords: Vec::new(),
         };
-        Some(self.header_call(node, function, (right, base), &arguments))
+        // The call reads the key's type found here in place of checking it again.
+        self.checked_early.insert(left.0, left.1);
+        let ty = self.header_call(node, function, right, &arguments);
+        self.forget_early(&[left.0]);
+        Some(ty)
     }
 
     /// `header[key] = value` or `header[key] = (value, comment)`, the assignment of `value` to

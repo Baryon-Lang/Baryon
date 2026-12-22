@@ -130,7 +130,9 @@ fn compressed_images_are_written_as_astropy_writes_them() -> io::Result<()> {
 
 /// `CompImageHDU.writeto` raises `ValueError` for what `AstroPy` refuses, what it writes wrongly
 /// and what is not written yet, and `OSError` for a file that is there, with the messages
-/// below; and the same seed gives the same file twice.
+/// below; and the same seed gives the same file twice, and another seed another file. Each row of
+/// that image is noisy enough to be quantized: a row that is not is kept with gzip, which records
+/// the second it is written in, so two files would now and then differ.
 #[test]
 fn compressed_writes_refuse_what_they_cannot_write() -> io::Result<()> {
     let program = r#"
@@ -168,14 +170,18 @@ def main() -> Raises[None, OSError | ValueError]:
     noisy = Array.zeros((6, 30))
     for row in range(6):
         for column in range(30):
-            noisy[row, column] = float((row * 7919 + column * 104729) % 101) / 10.0
+            noisy[row, column] = float((row * 7919 + column * column * 31) % 101) / 10.0
     first = fits.CompImageHDU(noisy, quantize_method=2, dither_seed=42)
     first.writeto("first.fits")
     second = fits.CompImageHDU(noisy, quantize_method=2, dither_seed=42)
     second.writeto("second.fits")
+    other = fits.CompImageHDU(noisy, quantize_method=2, dither_seed=43)
+    other.writeto("other.fits")
     first_bytes = Array.fromfile("first.fits", u8)
     second_bytes = Array.fromfile("second.fits", u8)
+    other_bytes = Array.fromfile("other.fits", u8)
     print(zlib.crc32(first_bytes) == zlib.crc32(second_bytes), len(first_bytes))
+    print(zlib.crc32(first_bytes) == zlib.crc32(other_bytes))
 "#;
     let (ran, _directory) = run("fits-compressed-refusals", program)?;
     assert!(ran.status.success(), "{}", stderr(&ran));
@@ -196,7 +202,8 @@ def main() -> Raises[None, OSError | ValueError]:
          first image tile (got 10001)\n\
          File out.fits already exists. If you mean to replace it then use the argument \
          \"overwrite=True\".\n\
-         True 11520\n"
+         True 11520\n\
+         False\n"
     );
     Ok(())
 }

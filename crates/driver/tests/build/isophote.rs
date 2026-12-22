@@ -5,7 +5,7 @@
 //! `OpenBLAS` that `SciPy` ships, so they are Photutils' to the last bit on Linux on x86-64.
 
 use super::examples::prints;
-use super::{baryon_build, package, stderr};
+use super::{BARYON, baryon_build, build_runtime, package, stderr};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -61,7 +61,7 @@ fn samples_and_harmonics_match_photutils() -> io::Result<()> {
 /// `Ellipse.fit_image` gives Photutils' isophotes, to the last bit on Linux and elsewhere
 /// within [`fit_tolerance`], all 34 quantities of each, in 40 recorded fits of galaxy images:
 /// every integrator, masks, fixed parameters, linear and geometric steps, inner and outer limits
-/// and isophotes measured without fitting; and
+/// and isophotes measured without fitting, in a debug and a release build (roadmap 1.9.2045); and
 /// `build_ellipse_model` of every fifth fit gives Photutils' image within the same bound, and
 /// `find_center` finds Photutils' centres, or raises its error, from five starts on each image.
 #[test]
@@ -73,11 +73,20 @@ fn image_fits_match_photutils() -> io::Result<()> {
     fs::copy(fixtures.join("model.txt"), directory.join("model.txt"))?;
     fs::copy(fixtures.join("centre.txt"), directory.join("centre.txt"))?;
     fs::write(directory.join("tolerance.txt"), fit_tolerance())?;
-    let (output, executable) = baryon_build(&directory)?;
-    assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&executable).current_dir(&directory).output()?;
-    assert!(ran.status.success(), "{}", stderr(&ran));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    build_runtime();
+    for (mode, name) in [(&[][..], "debug"), (&["--release"][..], "release")] {
+        let executable = directory.join(name);
+        let output = Command::new(BARYON)
+            .arg("build")
+            .args(mode)
+            .arg(directory.join("package"))
+            .arg(&executable)
+            .output()?;
+        assert!(output.status.success(), "{}", stderr(&output));
+        let ran = Command::new(&executable).current_dir(&directory).output()?;
+        assert!(ran.status.success(), "{name}: {}", stderr(&ran));
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n", "{name}");
+    }
     Ok(())
 }
 

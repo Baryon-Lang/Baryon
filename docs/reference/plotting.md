@@ -103,6 +103,7 @@ moved script is never drawn wrong in silence.
 afterwards. Lists and integer arrays come with generic functions over the element type: until
 then, `Array([1.0, 2.0])` makes an array of a list.
 
+A bar or a text whose place, height or width is NaN or infinite is left out, as matplotlib does.
 A point with a NaN or infinite coordinate is left out and breaks the line there, as matplotlib
 breaks it, so missing measurements show as gaps; `scatter` leaves such a point out.
 
@@ -411,7 +412,9 @@ On a logarithmic axis, `LogLocator` ticks every power of ten, or every second or
 than `numticks` decades show, and puts minor ticks at 2 to 9 times each power when fewer than ten
 do. `LogFormatterSciNotation` labels only the powers when the axis spans more than one decade,
 adds 2, 3, 4 and 6 times a power when it spans more than 0.4 of one, and labels every minor tick
-in a narrower range, as matplotlib does. The tests compare both with matplotlib 3.11 for 176
+in a narrower range, as matplotlib does. A range that starts at or below 0 labels only the powers,
+and a negative tick is labelled with a `-`; `LogLocator` panics on such a range, or an infinite
+one, where matplotlib raises. The tests compare both with matplotlib 3.11 for 176
 ranges, from a tenth of a decade to sixty decades. A tick can differ from matplotlib's in its last
 bit: NumPy raises 10 to a power with a vectorized `pow` on some processors that is not always
 correctly rounded, so matplotlib's own ticks differ between machines. Only base 10 is offered.

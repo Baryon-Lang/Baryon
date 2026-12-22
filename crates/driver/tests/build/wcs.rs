@@ -73,11 +73,12 @@ fn headers_read_as_astropy_reads_them() -> io::Result<()> {
     Ok(())
 }
 
-/// 28 headers with older or unusual cards read as `AstroPy` reads them, world coordinates and
+/// 42 headers with older or unusual cards read as `AstroPy` reads them, world coordinates and
 /// poles to nine decimals: `CROTAi` of either axis, `PC00i00j` and `CD00i00j`, one `CD` card,
 /// `RADECSYS`, a `LATPOLE` as near to both poles, `LONPOLE` 999 and 90, `PVi_m` of the longitude,
-/// spelled-out degrees, solar and bare axes, and SIP beside SCAMP's distortion (roadmap
-/// 1.9.2017 to 1.9.2024, 1.9.2026, 1.9.2028, 1.9.2030 and 1.9.2031).
+/// spelled-out degrees, solar and bare axes, SIP beside SCAMP's distortion, a blank `RADESYS`,
+/// and a frame given to axes that have none (roadmap 1.9.2017 to 1.9.2024, 1.9.2026, 1.9.2028,
+/// 1.9.2030, 1.9.2031, 1.9.1362 and 1.9.1364).
 #[test]
 fn older_and_unusual_cards_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/wcs/cards.byn");
@@ -103,6 +104,11 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
          Invalid parameters for cylindrical equal area projection.\n\
          only two-axis world coordinate systems are built yet\n\
          Coordinate arrays are not broadcastable to each other\n\
+         Ill-conditioned coordinate transformation parameters\n\
+         Ill-conditioned coordinate transformation parameters\n\
+         Ill-conditioned coordinate transformation parameters\n\
+         Ill-conditioned coordinate transformation parameters\n\
+         Ill-conditioned coordinate transformation parameters\n\
          Matrix must be square.\n\
          CRPIX wrong length\n\
          Both A and B SIP transform must be defined.\n\
@@ -116,7 +122,8 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
          mode should be either 'all' or 'wcs'\n\
          (nan, nan) (nan, nan)\n\
          nan nan\n\
-         (8.0, 11.0) False\n",
+         (8.0, 11.0) False\n\
+         True\n",
     )
 }
 
@@ -239,7 +246,8 @@ fn a_damaged_angle_never_hangs() -> io::Result<()> {
     )
 }
 
-/// Systems `AstroPy` maps and Baryon does not build yet, then two types wcslib does not know.
+/// Systems `AstroPy` maps and Baryon does not build yet, then types and parameters
+/// wcslib does not know, and grism axes.
 const REFUSED_CARDS: &str = "\
 from astrobaryon.wcs import WCS
 
@@ -260,11 +268,16 @@ def main() -> None:
     shown(\"WAVE-LOG\", \"X\", [(1, 1, 1.0)])
     shown(\"ra---tan\", \"dec--tan\", [(1, 1, 1.0)])
     shown(\"XXXX-TAN\", \"YYYY-TAN\", [(1, 1, 1.0)])
+    shown(\"RA---TAN\", \"DEC--TAN\", [(1, 40, 0.0)])
+    shown(\"RA---SIN\", \"DEC--SIN\", [(1, 40, 0.0)])
+    shown(\"WAVE-GRA\", \"X\", [(1, 1, 1.0)])
+    shown(\"X\", \"FREQ-GRI\", [(1, 1, 1.0)])
+    shown(\"XXXX-GRA\", \"X\", [(1, 1, 1.0)])
 ";
 
 /// A header whose cards give a system that is not built raises `ValueError` saying so, where its
 /// cards were left out of the result, and an axis type wcslib refuses raises its message
-/// (roadmap 1.9.2016, 1.9.2022, 1.9.2025 and 1.9.2029).
+/// (roadmap 1.9.2016, 1.9.2022, 1.9.2025, 1.9.2029, 1.9.1363 and 1.9.1365).
 #[test]
 fn cards_that_change_the_map_are_never_left_out() -> io::Result<()> {
     prints(
@@ -275,7 +288,12 @@ fn cards_that_change_the_map_are_never_left_out() -> io::Result<()> {
          True\n\
          the axis type WAVE-LOG is not built yet False\n\
          Unrecognized projection code (tan in CTYPE1). False\n\
-         Unrecognized celestial type (XXXX-TAN in CTYPE1). False\n",
+         Unrecognized celestial type (XXXX-TAN in CTYPE1). False\n\
+         Invalid parameter number (40) for TPV on axis 1. True\n\
+         PV1_40: Unrecognized coordinate transformation parameter. True\n\
+         the axis type WAVE-GRA is not built yet False\n\
+         the axis type FREQ-GRI is not built yet False\n\
+         Unrecognized projection code (GRA in CTYPE1). False\n",
     )
 }
 
@@ -328,5 +346,35 @@ fn a_map_next_to_a_pole_keeps_its_longitudes() -> io::Result<()> {
          CAR 308.589950018 -89.366717979 0.0000000 10.0000000\n\
          CAR 180.804811177 60.491353531 0.0000000 10.0000000\n\
          (nan, nan)\n",
+    )
+}
+
+/// Writes the header of three pairs of axes named `H`, and prints the comments of their types.
+const SOLAR_COMMENTS: &str = "\
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    for head, name in [(\"HL\", \"ON-CAR\"), (\"HPL\", \"N-TAN\"), (\"HGL\", \"N-CAR\")]:
+        w = WCS(naxis=2)
+        w.wcs.ctype = [head + name, head + name.replace(\"N-\", \"T-\").replace(\"O\", \"A\")]
+        for card in w.to_header().cards:
+            if card.keyword.startswith(\"CTYPE\"):
+                print(card.comment)
+";
+
+/// `to_header` names helioprojective and heliographic axes as what they are, not helioecliptic
+/// (roadmap 1.9.1364).
+#[test]
+fn solar_axes_are_named_in_their_comments() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-solar-comments",
+        SOLAR_COMMENTS,
+        "Helioecliptic longitude, CAR projection\n\
+         Helioecliptic latitude, CAR projection\n\
+         Helioprojective longitude, TAN projection\n\
+         Helioprojective latitude, TAN projection\n\
+         Heliographic longitude, CAR projection\n\
+         Heliographic latitude, CAR projection\n",
     )
 }

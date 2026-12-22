@@ -1,5 +1,6 @@
 //! HDF5 files whose groups are linked more than once by hard links, built and run: `h5by`
-//! reads each group once and finds it under every path, as h5py does. The files were written by
+//! reads each group once and finds it under every path, as h5py does; and slices at the least
+//! `i64`. The files were written by
 //! h5py, as the fixtures' `README.md` says.
 
 use super::h5by::run;
@@ -50,5 +51,32 @@ def main() -> Raises[None, OSError | KeyError]:
          [1 2]\n\
          [1 2]\n\
          \"Unable to synchronously open object (object 'b' doesn't exist)\"\n"
+    );
+}
+
+/// The least `i64` as a slice's stop picks nothing and as a step is refused, where each was read
+/// as a part left out (roadmap 1.9.1355, issue #1966). The message of the step is one off.
+#[test]
+fn h5by_slices_at_the_least_int_pick_nothing() {
+    let program = "\
+import h5by
+
+
+def main() -> Raises[None, OSError | KeyError | IndexError | ValueError]:
+    f = h5by.File(\"earliest.h5\")
+    least: i64 = -9223372036854775807 - 1
+    stop: Array[i64, 1] = f[\"count\"][0:least]
+    start: Array[i64, 1] = f[\"count\"][least:]
+    print(stop, start)
+    try:
+        step: Array[i64, 1] = f[\"count\"][0:3:least]
+        print(step)
+    except ValueError as error:
+        print(error.message)
+";
+    let (output, _) = run("h5by_least", program).unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "[] [ 7 -8  9]\nStep must be >= 1 (got -9223372036854775807)\n"
     );
 }

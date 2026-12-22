@@ -59,7 +59,7 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
 | `comments` | `"#"` | the text that starts a comment, which runs to the end of the line; `""` for none |
 | `delimiter` | `""` | the text between two numbers; `""` means any run of whitespace |
 | `skiprows` | `0` | how many lines to skip first, whatever they hold |
-| `max_rows` | `-1` | how many rows to read at most; a negative number means all |
+| `max_rows` | `None` | how many rows to read at most; `None` means all |
 
 `fname` and `dtype` may be given by position; the rest are given by keyword.
 
@@ -77,9 +77,11 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
   stripped, so `inf`, `-Infinity` and `nan` are numbers, and `0x10` and `1_000` are not.
 - **Bad data raises `ValueError`, with NumPy's message.** A field that is not a number gives
   `could not convert string 'x' to float64 at row 1, column 2.`, counting data rows from 0 and
-  columns from 1 as NumPy does. A row with another number of columns than the first gives `the
-  number of columns changed from 3 to 2 at row 2; use ...`. A negative `skiprows` gives `argument
-  must be nonnegative`. A file that cannot be opened or read
+  columns from 1 as NumPy does, and quoting the field as Python's `repr` does, a tab as `\t`. A
+  row with another number of columns than the first gives `the number of columns changed from 3
+  to 2 at row 2; use ...`. A negative `skiprows` or `max_rows` gives `argument must be
+  nonnegative`, and a line break as `delimiter` or `comments` gives `control character
+  'delimiter' cannot be a newline`, a `TypeError` in NumPy. A file that cannot be opened or read
   raises [`OSError`](files-and-processes.md#errors-oserror).
 - **A file with no data** gives an array of shape `(0, 1)`, as NumPy's does, or `(0,)` at rank 1.
 - **Cost.** The file is read one line at a time. The numbers are kept in a list until the last

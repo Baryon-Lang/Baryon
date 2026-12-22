@@ -7,7 +7,7 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import isfinite, nan, pi, sqrt
+from math import isfinite, nan, pi, pow, sqrt
 
 from photutils_isogeometry import EllipseGeometry, duplicate, misses, usable
 from photutils_isointegrate import Points, integrate, is_area, no_points
@@ -175,7 +175,7 @@ def _gradient(
     sigma_g = std(outer.points.intensities, 0)
     count = f64(len(state.points.intensities))
     count_g = f64(len(outer.points.intensities))
-    error = sqrt(sigma**2 / count + sigma_g**2 / count_g) / sma / step
+    error = sqrt(pow(sigma, 2.0) / count + pow(sigma_g, 2.0) / count_g) / sma / step
     return (gradient, error)
 
 

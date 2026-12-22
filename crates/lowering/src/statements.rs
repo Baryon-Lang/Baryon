@@ -338,8 +338,8 @@ impl<'db> Builder<'db> {
             let Some(place) = self.place(target) else {
                 return;
             };
-            let operands = vec![Operand::Copy(place.clone()), self.operand_as(value, ty)];
-            return self.math_call(place, mir::MathFunction::Power, operands, statement);
+            let base = Operand::Copy(place.clone());
+            return self.float_power(place, (base, value), ty, statement);
         }
         if syntax == Operator::Power && self.is_integer(ty) {
             let Some(place) = self.place(target) else {

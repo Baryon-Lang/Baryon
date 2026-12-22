@@ -89,7 +89,7 @@ as Hipparcos's `HIP` column is: with `prefix="HIP"`, its `91262` is found as `HI
 | `radial_velocity` | The column of radial velocity, km/s | none |
 | `epoch` | The epoch of every position, a Julian year such as `2016.0` | none |
 | `epoch_column` | The column of each row's epoch, a Julian year | none |
-| `hdu` | The HDU of a FITS table | the first table, as AstroPy chooses |
+| `hdu` | The HDU of a FITS table, counted from 0, or from the last, -1, as `fits.getdata`'s `ext` is | the first table, as `Table.read` chooses |
 | `col_names`, `col_starts`, `col_ends` | Fixed-width text: each column's name and its first and last character, 0-based | none |
 
 - **Columns are named by strings**, so any name a file holds can be mapped, `B-V` and

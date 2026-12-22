@@ -370,7 +370,8 @@ those a `for` loop takes: arrays, lists, strings, tuples of one type and `range`
 - `enumerate(values)` gives `(count, value)` pairs, counting from 0, or from `start` when given:
   `enumerate(values, 1)` or `enumerate(values, start=1)`. The count is an `int`.
 - `zip(a, b, ...)` gives a tuple of one element from each sequence, and stops at the end of the
-  shortest, as Python does.
+  shortest, as Python does. It takes at least one sequence, and `strict=` is not built yet:
+  compare the lengths with `len` first.
 - `reversed(values)` gives the elements from the last to the first. It takes a sequence whose
   length is known, so not `enumerate` or `zip`; reverse the sequences inside instead,
   `zip(reversed(a), reversed(b))`.

@@ -1,0 +1,244 @@
+//! A function kept where version 0 cannot keep one is an error of the checker (decision 0026): in
+//! an annotated container, in a list, given to a plain type parameter, or chosen between by a
+//! conditional expression. Each passed the checker and failed in a later stage (roadmap 1.9.1347,
+//! 1.9.1348 and 1.9.2050; issues #1951, #1952 and #1959).
+//!
+//! These tests live in the driver because they need several implementations, and only an
+//! application crate may depend on more than one (decision 0001).
+
+use driver::Session;
+
+/// Checks `text` as the `main.byn` of a package and returns every diagnostic, rendered and
+/// joined by blank lines.
+fn check(text: &str) -> String {
+    let mut session = Session::new();
+    if let Err(error) = session.add_file("main.byn", text.strip_prefix('\n').unwrap_or(text)) {
+        return error.to_string();
+    }
+    session
+        .check()
+        .iter()
+        .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// The annotations of local variables that hold a `Callable` where none can be kept.
+#[test]
+fn an_annotation_that_holds_a_callable_is_an_error() {
+    let program = r#"
+def twice(x: f64) -> f64:
+    return x * 2.0
+
+
+def main():
+    a: dict[str, Callable[[f64], f64]] = {"a": twice}
+    b: list[Callable[[f64], f64]] = []
+    c: Callable[[f64], f64] | None = None
+    d: tuple[Callable[[f64], f64], i64] = (twice, 1)
+    e: Callable[[f64], f64]
+    e = twice
+    f: Callable[[f64], f64] = twice
+    print(a["a"](1.0), len(b), c is None, d[1], e(1.0), f(1.0))
+"#;
+    assert_eq!(check(program),
+        "\
+error: a variable of type `dict[str, Callable[[f64], f64]]` is not supported in version 0
+ --> main.byn:6:8
+  |
+6 |     a: dict[str, Callable[[f64], f64]] = {\"a\": twice}
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Callable` kept as a value
+  = note: neither a container nor an optional can hold a function; choose the function with `if` or `match` where it is called (decision 0026)
+
+error: a variable of type `list[Callable[[f64], f64]]` is not supported in version 0
+ --> main.byn:7:8
+  |
+7 |     b: list[Callable[[f64], f64]] = []
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Callable` kept as a value
+  = note: neither a container nor an optional can hold a function; choose the function with `if` or `match` where it is called (decision 0026)
+
+error: a variable of type `Callable[[f64], f64] | None` is not supported in version 0
+ --> main.byn:8:8
+  |
+8 |     c: Callable[[f64], f64] | None = None
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Callable` kept as a value
+  = note: neither a container nor an optional can hold a function; choose the function with `if` or `match` where it is called (decision 0026)
+
+error: a variable of type `tuple[Callable[[f64], f64], i64]` is not supported in version 0
+ --> main.byn:9:8
+  |
+9 |     d: tuple[Callable[[f64], f64], i64] = (twice, 1)
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a `Callable` kept as a value
+  = note: a tuple knows which function it holds only without an annotation, `t = (f, 1)` (decision 0095)
+
+error: a variable of type `Callable[[f64], f64]` needs its function where it is declared
+  --> main.byn:10:8
+   |
+10 |     e: Callable[[f64], f64]
+   |        ^^^^^^^^^^^^^^^^^^^^ a `Callable` kept as a value
+   = note: which function a variable holds must be known when compiling (decision 0026); write `f = name`, with the function's name"
+    );
+}
+
+/// Functions given to a plain type parameter of a function, a method, a class function, an
+/// `__init__` and a constructor, a received function among them, and held in a list. A function
+/// inside a tuple is allowed, as extra arguments for a callback are (decision 0095).
+#[test]
+fn a_function_kept_as_a_value_is_an_error() {
+    let program = r"
+def twice(x: f64) -> f64:
+    return x * 2.0
+
+
+def first[T](x: T, ys: list[f64]) -> f64:
+    return ys[0]
+
+
+class Box[T](Struct):
+    value: T
+
+
+class Named[T](Struct):
+    size: i64
+
+    def __init__(self, value: T):
+        self.size = 1
+
+    def of(value: T) -> i64:
+        return 2
+
+    def beside[S](self, other: S | None) -> i64:
+        return 3
+
+
+def received(f: Callable[[f64], f64]) -> f64:
+    return first(f, [1.0])
+
+
+def main():
+    print(first(twice, [1.0]), received(twice))
+    box = Box(twice)
+    print(box.value(1.0), Box[Callable[[f64], f64]](twice).value(1.0))
+    print(Named(twice).size, Named.of(twice), Named(1).beside(twice))
+    functions = [twice, twice]
+    print(functions[0](1.0), [g(1.0) for g in [twice]])
+    print(first((twice, 1), [1.0]))
+";
+    assert_eq!(check(program),
+        "\
+error: `first` cannot take a function for `x` in version 0
+  --> main.byn:27:18
+   |
+27 |     return first(f, [1.0])
+   |                  ^ a function
+   = note: a type parameter stands for a value kept when the program runs, which a function is not (decision 0026); a parameter written as a `Callable` takes one
+
+error: `first` cannot take a function for `x` in version 0
+  --> main.byn:31:17
+   |
+31 |     print(first(twice, [1.0]), received(twice))
+   |                 ^^^^^ a function
+   = note: a type parameter stands for a value kept when the program runs, which a function is not (decision 0026); a parameter written as a `Callable` takes one
+
+error: `Box` cannot hold a function for `value` in version 0
+  --> main.byn:32:15
+   |
+32 |     box = Box(twice)
+   |               ^^^^^ a function
+   = note: a type parameter stands for a value kept when the program runs, which a function is not (decision 0026); a parameter written as a `Callable` takes one
+
+error: `Box` cannot hold a function for `value` in version 0
+  --> main.byn:33:53
+   |
+33 |     print(box.value(1.0), Box[Callable[[f64], f64]](twice).value(1.0))
+   |                                                     ^^^^^ a function
+   = note: a type parameter stands for a value kept when the program runs, which a function is not (decision 0026); a parameter written as a `Callable` takes one
+
+error: `Named` cannot take a function for `value` in version 0
+  --> main.byn:34:17
+   |
+34 |     print(Named(twice).size, Named.of(twice), Named(1).beside(twice))
+   |                 ^^^^^ a function
+   = note: a type parameter stands for a value kept when the program runs, which a function is not (decision 0026); a parameter written as a `Callable` takes one
+
+error: `of` cannot take a function for `value` in version 0
+  --> main.byn:34:39
+   |
+34 |     print(Named(twice).size, Named.of(twice), Named(1).beside(twice))
+   |                                       ^^^^^ a function
+   = note: a type parameter stands for a value kept when the program runs, which a function is not (decision 0026); a parameter written as a `Callable` takes one
+
+error: `beside` cannot take a function for `other` in version 0
+  --> main.byn:34:63
+   |
+34 |     print(Named(twice).size, Named.of(twice), Named(1).beside(twice))
+   |                                                               ^^^^^ a function
+   = note: a type parameter stands for a value kept when the program runs, which a function is not (decision 0026); a parameter written as a `Callable` takes one
+
+error: a list cannot hold a function in version 0
+  --> main.byn:35:17
+   |
+35 |     functions = [twice, twice]
+   |                 ^^^^^^^^^^^^^^ its items are functions
+   = note: choose the function with `if` or `match` where it is called (decision 0026)
+
+error: a list cannot hold a function in version 0
+  --> main.byn:36:47
+   |
+36 |     print(functions[0](1.0), [g(1.0) for g in [twice]])
+   |                                               ^^^^^^^ its items are functions
+   = note: choose the function with `if` or `match` where it is called (decision 0026)"
+    );
+}
+
+/// A conditional expression that chooses between two functions, for a `Callable` parameter too,
+/// where each branch alone would fit. The same function in both branches is no choice.
+#[test]
+fn a_choice_between_functions_is_an_error() {
+    let program = r"
+def twice(x: f64) -> f64:
+    return x * 2.0
+
+
+def half(x: f64) -> f64:
+    return x / 2.0
+
+
+def applied(f: Callable[[f64], f64]) -> f64:
+    return f(4.0)
+
+
+def chosen(f: Callable[[f64], f64], g: Callable[[f64], f64], k: i64) -> f64:
+    same = applied(f if k > 0 else f if k > 1 else f)
+    return same + applied(f if k > 0 else g) + applied(f if k > 0 else twice)
+
+
+def main():
+    k = 3
+    print(applied(twice if k > 0 else half), applied(twice if k > 0 else twice))
+    print(chosen(twice, half, k))
+";
+    assert_eq!(check(program),
+        "\
+error: both branches must be one function, found `f` and `g`
+  --> main.byn:15:27
+   |
+15 |     return same + applied(f if k > 0 else g) + applied(f if k > 0 else twice)
+   |                           ^^^^^^^^^^^^^^^^^ branches differ
+   = note: which function a value holds must be known when compiling (decision 0026); call each function in its own branch, `f(x) if condition else g(x)`
+
+error: both branches must be one function, found `f` and `twice`
+  --> main.byn:15:56
+   |
+15 |     return same + applied(f if k > 0 else g) + applied(f if k > 0 else twice)
+   |                                                        ^^^^^^^^^^^^^^^^^^^^^ branches differ
+   = note: which function a value holds must be known when compiling (decision 0026); call each function in its own branch, `f(x) if condition else g(x)`
+
+error: both branches must have one type, found the functions `twice` and `half`
+  --> main.byn:20:19
+   |
+20 |     print(applied(twice if k > 0 else half), applied(twice if k > 0 else twice))
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^ branches differ
+   = note: `twice` and `half` are different functions, and which function a value holds must be known when compiling (decision 0026)"
+    );
+}

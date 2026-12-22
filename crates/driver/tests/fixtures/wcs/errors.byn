@@ -30,8 +30,14 @@ def _tried(case: int) -> Raises[None, ValueError]:
         w.wcs.set_pv([(2, 1, 1.5)])
     elif case == 7:
         w = WCS(naxis=3)
-    else:
+    elif case == 8:
         w.wcs_pix2world(Array([1.0, 2.0]), Array([1.0]), 0)
+    else:
+        # A reference point past a pole, in each projection about its native pole (roadmap
+        # 1.9.2053).
+        name = ["TAN", "SIN", "ARC", "ZEA", "STG"][case - 9].copy()
+        w.wcs.ctype = [f"RA---{name}", f"DEC--{name}"]
+        w.wcs.crval = Array([10.0, [95.0, -90.5, 350.5, 90.000000001, -90.000000001][case - 9]])
     print(w.pixel_to_world_values(0.0, 0.0))
 
 
@@ -75,7 +81,7 @@ def _frame_tried(case: int) -> Raises[str, ValueError]:
 
 
 def main() -> Raises[None, ValueError]:
-    for case in range(9):
+    for case in range(14):
         try:
             _tried(case)
         except ValueError as error:
@@ -100,3 +106,8 @@ def main() -> Raises[None, ValueError]:
     linear = WCS(naxis=2)
     linear.wcs.crval = Array([5.0, 7.0])
     print(linear.pixel_to_world_values(2.0, 3.0), linear.has_celestial)
+    # Within wcslib's 1e-10 degrees of the pole is the pole.
+    edge = WCS(naxis=2)
+    edge.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    edge.wcs.crval = Array([10.0, 90.00000000001])
+    print(edge.pixel_to_world_values(1.0, 0.0)[1] > 87.0)

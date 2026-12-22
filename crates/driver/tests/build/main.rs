@@ -228,6 +228,7 @@ mod plotting_log;
 mod plotting_patches;
 mod plotting_pdf;
 mod plotting_png;
+mod powers;
 mod preview_edges;
 mod print;
 mod process;

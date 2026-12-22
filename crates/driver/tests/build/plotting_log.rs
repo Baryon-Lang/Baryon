@@ -150,3 +150,43 @@ def main():
         panic_report(&ran)
     );
 }
+
+/// Ranges that start at or below 0 and negative ticks are labelled as matplotlib 3.11 labels
+/// them, a range that is not finite labels only powers of ten, and `LogLocator` panics on an
+/// infinite range with a message that says so (roadmap 1.9.1359, issue #1977).
+#[test]
+fn ticks_and_ranges_past_zero_are_labelled() {
+    let program = r"from math import inf, nan
+
+from ticker import LogFormatterSciNotation, LogLocator
+
+
+def main():
+    print(LogFormatterSciNotation(0.0, 10.0).format_ticks([1.0, 10.0, 2.0]))
+    print(LogFormatterSciNotation(-1.0, 10.0).format_ticks([1.0, 2.0, 10.0]))
+    print(LogFormatterSciNotation(1.0, 100.0).format_ticks([-10.0, 20.0]))
+    print(LogFormatterSciNotation(5.0, 8.0).format_ticks([-6.0, 6.0]))
+    print(LogFormatterSciNotation(1.0, inf).format_ticks([1.0, 2.0]))
+    print(LogFormatterSciNotation(nan, nan).format_ticks([1.0, nan]))
+    print(LogLocator([1.0], 9).tick_values(1.0, inf))
+";
+    let (ran, _directory) = run("plotting-log-past-zero", program).unwrap();
+    assert_eq!(ran.status.code(), Some(101));
+    assert!(
+        panic_report(&ran).starts_with(
+            "panic: assertion failed: isfinite(high), \"the range of a logarithmic axis must be"
+        ),
+        "{}",
+        panic_report(&ran)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout).replace("\\\\", "\\"),
+        r"['$\mathdefault{10^{0}}$', '$\mathdefault{10^{1}}$', '']
+['$\mathdefault{10^{0}}$', '', '$\mathdefault{10^{1}}$']
+['$\mathdefault{-10^{1}}$', '']
+['$\mathdefault{-6\times10^{0}}$', '$\mathdefault{6\times10^{0}}$']
+['$\mathdefault{10^{0}}$', '']
+['$\mathdefault{10^{0}}$', '']
+"
+    );
+}

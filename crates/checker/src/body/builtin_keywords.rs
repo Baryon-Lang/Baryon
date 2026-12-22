@@ -93,14 +93,103 @@ impl<'db> Body<'db> {
         Some(ty)
     }
 
-    /// The error for a keyword of `Array.zeros`, `Array.ones` or `Array.fill`, the function
-    /// `name`, other than `dtype`, or for a `dtype` given twice, or `None` when there is neither:
-    /// a misspelled or second `dtype=` was dropped without a word (issue #1875).
+    /// The error for a keyword given to `callee`, such as `list.append`, all of whose arguments
+    /// are given by position, or `None` when there is no keyword. The arguments are typed with
+    /// no expectation when there is one. A `range` dropped its keywords without a word, and the
+    /// methods of lists and arrays failed only when they were built (issues #1990 and #1992).
+    pub(super) fn no_keywords(&mut self, callee: &str, arguments: &Arguments) -> Option<Type<'db>> {
+        let &(keyword, _) = arguments.keywords.first()?;
+        self.untyped(arguments);
+        let message = format!("`{callee}` takes no keyword arguments");
+        Some(
+            self.lowerer
+                .error(keyword, &message, "a keyword argument", None),
+        )
+    }
+
+    /// The error for a keyword of the `zip` call `node`, or for no sequence at all, or `None`
+    /// when there is neither. Python's `strict=` is not built yet, and Python's `zip()` is an
+    /// empty loop, which a program has no use for (issue #1991).
+    pub(super) fn zip_refused(&mut self, node: NodeId, arguments: &Arguments) -> Option<Type<'db>> {
+        let Some(&(keyword, _)) = arguments.keywords.first() else {
+            return arguments.positional.is_empty().then(|| {
+                self.lowerer.error(
+                    node,
+                    "`zip` takes at least one sequence",
+                    "no sequence",
+                    Some("for example `zip(names, values)`"),
+                )
+            });
+        };
+        if self.tree.text(keyword, self.text) != "strict" {
+            return self.no_keywords("zip", arguments);
+        }
+        self.untyped(arguments);
+        Some(self.lowerer.error(
+            keyword,
+            "`zip` with `strict=` is not built yet",
+            "not built yet",
+            Some("`zip` stops at the end of the shortest; compare the lengths with `len` first"),
+        ))
+    }
+
+    /// The error for the call `node` of `function` on the built-in class `class`, such as
+    /// `Fixed.zeros(3)` or `list.nonsense()`, which has no such function. The check let each
+    /// through, and the build failed (issue #1992).
+    pub(super) fn no_class_function(
+        &mut self,
+        node: NodeId,
+        class: &str,
+        function: &str,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        self.untyped(arguments);
+        let message = format!("`{class}` has no function `{function}`");
+        let hint = match class {
+            "Fixed" => "name its element type and shape: `Fixed[f64, (3,)].zeros()`",
+            "Array" => {
+                "with its type written it has `zeros`, `ones` and `fill`; call others on `Array`"
+            }
+            _ => "call a method on a value: `value.method()`",
+        };
+        self.lowerer
+            .error(node, &message, "not defined", Some(hint))
+    }
+
+    /// Reports the call `node` of `name`, `range` or `prange`, unless it has one to three
+    /// positional arguments, `given` of them (issue #1990).
+    pub(super) fn range_count(&mut self, node: NodeId, name: &str, given: usize) {
+        if (1..=3).contains(&given) {
+            return;
+        }
+        let message = format!("`{name}` takes one to three integers, found {given}");
+        let hint =
+            format!("write `{name}(stop)`, `{name}(start, stop)` or `{name}(start, stop, step)`");
+        self.lowerer
+            .error(node, &message, "wrong number of arguments", Some(&hint));
+    }
+
+    /// The error for an argument of `Array.zeros`, `Array.ones` or `Array.fill`, the function
+    /// `name`, that it does not take: one after the `dtype`, a keyword other than `dtype`, or a
+    /// `dtype` given twice. `None` when there is none. Each was dropped without a word (issues
+    /// #1875 and #1958).
     pub(super) fn creation_keyword(
         &mut self,
         name: &str,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
+        let taken = dtype_position(name) + 1;
+        if let Some(&extra) = arguments.positional.get(taken) {
+            let message = format!(
+                "`Array.{name}(...)` takes {taken} arguments, found {}",
+                arguments.positional.len() + arguments.keywords.len()
+            );
+            self.untyped(arguments);
+            return Some(
+                self.lowerer
+                    .error(extra, &message, "one argument too many", None),
+            );
+        }
         let Some(&(keyword, _)) = arguments
             .keywords
             .iter()

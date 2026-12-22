@@ -399,7 +399,10 @@ impl<'db> Body<'db> {
         }
         let function = self.tree.child(iterator, Role::Function)?;
         if self.tree.kind(function) != SyntaxKind::Attribute
-            || !self.arguments(iterator).positional.is_empty()
+            || self
+                .tree
+                .child(iterator, Role::Arguments)
+                .is_some_and(|list| self.tree.children_with(list, Role::Item).next().is_some())
         {
             return None;
         }

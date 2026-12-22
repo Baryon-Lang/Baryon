@@ -604,12 +604,60 @@ Changes merged since 0.4.1. They become the notes of the next release.
   and 1.9.2028 to 1.9.2031; #1910 to #1920 and #1927 to #1930; #1933; found by Claude).
 - Fixed: `knuth_bin_width` and `histogram(..., "knuth")` of data with a NaN give NaN, as AstroPy;
   the NaN was left out (roadmap 1.9.2044; #1945; #1947; found by Claude).
+- Fixed: `x ** 2`, `x ** 0.5`, `x ** -1`, powers of 2, 4, 8 and so on, and `math.exp2` of a
+  constant give the same last digit in a debug and a release build. `**` with an exponent written
+  as 2, 0.5 or -1 is `x * x`, a square root or `1 / x`; every other power, and `math.pow`, is C's
+  `pow`, so `2.0 ** x` takes longer in a release build than it did, and `math.exp2(x)` is the fast
+  form. Library functions whose Python original squares a number with C's `pow`, such as
+  `photutils.isophote`'s fits, call `math.pow`, so release builds now give the original's last
+  digit too (roadmap 1.9.2045; #1946; found by Claude).
+- Fixed: a `math` function of an `f32` constant gives the same last digit in both builds; a release
+  build worked it out in `f64` (roadmap 1.9.2048; #1957; found by Claude).
+- Fixed: a struct that reaches a generic one holding ever larger instances of itself no longer hangs
+  `check` and `build`, and a generic struct with more than sixteen instances of another is checked
+  to the end (roadmap 1.9.1346 and 1.9.1349; #1950 and #1954; found by Neon).
+- Fixed: `baryon check` refuses the functions kept as values that the build cannot compile: given to
+  a plain type parameter, in a list, in an annotated container or optional, and chosen by a
+  conditional expression (roadmap 1.9.1347, 1.9.1348 and 1.9.2050; #1951, #1952 and #1959; found by
+  Neon and Claude).
+- Fixed: an argument after the `dtype` of `Array.zeros`, `ones` and `fill` is an error; it was
+  dropped without a word (roadmap 1.9.2049; #1958; found by Claude).
+- Fixed: `baryon check` refuses the arguments that `range`, `prange`, `zip`, loops over a `dict` and
+  the methods of lists and arrays do not take. `range(1, 5, foo=2)` dropped the keyword without a
+  word, and the others failed to build. So does a function that a built-in class does not have, such
+  as `list.fromkeys`; `Fixed[f64, (3,)].zeros()`, without an alias, now builds (roadmap 1.9.1368 to
+  1.9.1370; #1990 to #1992; found by Neon).
+- Fixed: a negative `hdu` of a `Catalog` counts from the last HDU, where each stood for no `hdu`,
+  and with no `hdu` the first table is read, also after an image extension, as AstroPy's
+  `Table.read` does (roadmap 1.9.1371; #1996; found by Neon).
 - Fixed: `astrobaryon.wcs` maps in CAR, CEA, MER or AIT centred next to a celestial pole have the
   right longitudes, which were 180 degrees out within 1e-7 degrees of it, and a NaN pixel of an
   AIT map has a NaN declination (roadmap 1.9.2046 and 1.9.2047; #1949 and #1955; #1956; found by
   Claude).
+- Fixed: `astrobaryon.wcs` reads a `RADECSYS` after a blank `RADESYS`, refuses a `PVi_m` no
+  projection takes (`PV1_40`), holds no `RADESYS` for galactic, solar and linear axes, names
+  `HPLN` and `HPLT` helioprojective, and says that `WAVE-GRA` and `WAVE-GRI` are not built yet
+  (roadmap 1.9.1362 to 1.9.1365; #1980 to #1983; #1989; found by Neon).
 - Fixed: `CCDData.read` takes a blank `BUNIT` as a plain number and the first of two extensions
   with one name (roadmap 1.9.2032 and 1.9.2033; #1931 and #1932; #1933; found by Claude).
+- Fixed: the least `i64` as the start, stop or step of a NetCDF or HDF5 slice was read as a part
+  left out, so a write could replace and add records it did not name, and a very negative stop of a
+  NetCDF write is no longer refused (roadmap 1.9.1355 and 1.9.1356; #1966 and #1967; found by Neon).
+- Fixed: `astrobaryon.wcs` raises for a reference latitude past 90 or -90 under TAN, SIN, ARC, ZEA
+  and STG, as AstroPy; it mapped pixels anyway (roadmap 1.9.2053; #1970; found by Claude).
+- Fixed: the text of a unit in `NDData` and `CCDData` leaves out a product that is exactly 1, as
+  AstroPy's does: `beam.s.Hz` is `beam` (roadmap 1.9.2054; #1971; found by Claude).
+- Fixed: `in`, a new card and a comment work on a `fits.Header` in a dict or a tuple, and `in` on
+  one a call returns (roadmap 1.9.2055; #1972; found by Claude).
+- Fixed: `Array.loadtxt`'s error quotes a field that is not a number as NumPy's does, a tab as `\t`
+  (roadmap 1.9.2056; #1973; found by Claude).
+- Changed: `Array.loadtxt` refuses a negative `max_rows` and a line break as `delimiter` or
+  `comments`, as NumPy does. `max_rows=None`, the new default, reads every row, which `-1` did
+  (roadmap 1.9.1360 and 1.9.1361; #1978 and #1979; found by Neon).
+- Fixed: a `byplot` bar or text at a NaN or infinite place, or a bar of such a height or width,
+  draws nothing; the SVG and PDF files held `nan` and `inf`. A logarithmic axis draws data at the
+  least and largest `f64`, and `LogFormatterSciNotation` labels negative ticks and ranges from 0
+  as matplotlib does (roadmap 1.9.1357 to 1.9.1359; #1975 to #1977; found by Neon).
 - Changed: `CCDData.read` of an image whose world coordinate system is not built yet, such as a
   TPV one, gives a `wcs` of None and leaves the system's cards in `meta`, where it raised;
   AstroPy builds the system (#1933).

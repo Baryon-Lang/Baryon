@@ -228,7 +228,8 @@ with its own type parameters, `next: Node[T] | None`, with concrete ones, `Node[
 its parameters in another order. It cannot hold itself with a type argument built from its
 parameters, as `next: Node[list[T]] | None`: a `Node[i64]` would hold a `Node[list[i64]]`, which
 holds a `Node[list[list[i64]]]`, a new type at every step that the compiler would lay out for
-ever. The error is at the class, and through another struct too:
+ever. The error is at the class, and through another struct too, however many structs it holds. A
+struct that only holds such a `Node` gets no error of its own:
 
 ```text
 error: `Node` holds itself with a larger type argument, which would make a new type at every step

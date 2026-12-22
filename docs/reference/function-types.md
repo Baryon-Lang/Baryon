@@ -94,15 +94,21 @@ and the call costs nothing ([decision 0026](../decisions/0026-functions-as-argum
 - **A local may hold a module-level function too**, `f = sq`, with or without an annotation:
   `f: Callable[[f64], f64] = sq` checks `sq`'s signature, and `f` is still `sq`, so `f(2.0)` is
   a direct call of `sq`, and a function that raises raises through it.
-- **Which function a name holds must be known when compiling**, so a local that holds one of
-  two different functions depending on a branch is reported when building, and so is any
-  assignment to a `Callable` parameter, `f = g`: the parameter holds the function passed for
-  the whole call. The report comes from the backend, which "does not compile" a `Callable`
-  value yet.
+- **Which function a name holds must be known when compiling.** A conditional expression that
+  chooses between two, `applied(sq if k > 0 else cube)`, is an error; call each in its own branch,
+  `applied(sq) if k > 0 else applied(cube)`. So is a variable declared `f: Callable[...]` without
+  its function. A local assigned one of two `Callable` parameters depending on an `if` statement is
+  reported when building, and so is any assignment to a `Callable` parameter, `f = g`: the
+  parameter holds the function passed for the whole call. That report comes from the backend, which
+  "does not compile" a `Callable` value yet.
 - **In a tuple**, a function keeps its own type, so `t = (sq, 2.0)` and then `t[0](t[1])` is a
-  direct call of `sq`. A list may hold such tuples when they all hold one function. A `dict`
-  cannot hold a function, alone or in a tuple, which the checker reports
+  direct call of `sq`. A list may hold such tuples when they all hold one function. A list or a
+  `dict` of functions themselves, `[sq]`, a `dict` of such tuples, and an annotation such as
+  `list[Callable[[f64], f64]]` or `Callable[[f64], f64] | None` are errors
   ([decision 0095](../decisions/0095-functions-handed-on-to-function-values.md)).
+- **A plain type parameter takes no function**: for `def first[T](x: T, y: T) -> T`, `first(sq, sq)`
+  is an error, and so is `Box(sq)` for a struct with a field `value: T`. Declare the parameter as a
+  `Callable` instead.
 - **In a `prange` loop**, a `Callable` parameter or such a local may be called; each iteration
   calls the function directly.
 

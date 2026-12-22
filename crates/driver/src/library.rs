@@ -35,6 +35,7 @@ pub(crate) fn files() -> impl Iterator<Item = &'static (&'static str, &'static s
 /// `Photutils-Baryon`'s, which [`astronomy::ASTRONOMY`] lists.
 const GENERAL: &[(&str, &str)] = library! {
     "arrays",
+    "arrays_text",
     "artist",
     "axis",
     "backend_agg",

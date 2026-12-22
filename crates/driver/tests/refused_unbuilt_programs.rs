@@ -6,6 +6,7 @@
 //! application crate may depend on more than one (decision 0001).
 
 use driver::Session;
+use std::fmt::Write as _;
 
 /// Checks `main.byn` and returns every diagnostic, rendered and joined by blank lines.
 fn check_one(text: &str) -> String {
@@ -196,6 +197,106 @@ error: `A` holds itself with a larger type argument, which would make a new type
 4 | class A[T](Struct):
   |       ^
   = note: through the field `second`; hold `A[T]` there instead"
+    );
+}
+
+/// A struct that is not generic, or is generic in something else, and reaches one that holds ever
+/// larger instances of itself is checked and ends (roadmap 1.9.1349, issue #1954): the padding
+/// check laid out `B[i64]`, `B[list[i64]]` and so on for ever, directly, through another struct
+/// and in a tuple.
+#[test]
+fn a_struct_reaching_ever_larger_ones_is_checked() {
+    let program = r"class B[U](Struct):
+    next: B[list[U]] | None
+
+class C[V](Struct):
+    b: B[V] | None
+
+class Direct(Struct):
+    x: B[i64] | None
+
+class Through(Struct):
+    small: i8
+    c: C[i64] | None
+
+class Tupled[T](Struct):
+    t: T
+    pair: tuple[B[i64] | None, i64]
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `B` holds itself with a larger type argument, which would make a new type at every step
+ --> main.byn:1:7
+  |
+1 | class B[U](Struct):
+  |       ^
+  = note: through the field `next`; hold `B[U]` there instead"
+    );
+}
+
+/// A generic struct's checks follow every instance it holds, however many (roadmap 1.9.1346,
+/// issue #1950): past sixteen of one struct they ended without a word, so a struct that contains
+/// itself, or is `Copy` and holds itself, passed. An instance that holds the struct is found
+/// behind one that does not, `B[i64]` before `B[Late[T]]`.
+#[test]
+fn a_struct_holding_many_instances_is_checked_to_the_end() {
+    let mut fields = String::new();
+    for size in 2..22 {
+        let items = vec!["T"; size].join(", ");
+        let _ = writeln!(fields, "    c{size}: B[tuple[{items}]]");
+    }
+    let program = format!(
+        "\
+class B[U](Struct, Copy):
+    u: U
+
+class Late[T](Struct):
+    first: B[i64]
+    second: B[Late[T]]
+
+class Value[T](Struct):
+{fields}    nxt: Value[T]
+
+class Copied[T: Copy](Struct, Copy):
+{fields}    nxt: Copied[T] | None
+
+class Growing[T](Struct):
+{fields}    nxt: list[Growing[list[T]]]
+
+class Fine[T](Struct):
+{fields}    nxt: Fine[T] | None
+"
+    );
+    assert_eq!(check_one(&program),
+        "\
+error: `Late` contains itself, so it would be infinitely large
+ --> main.byn:4:7
+  |
+4 | class Late[T](Struct):
+  |       ^^^^
+  = note: through the field `second`; hold it through a `list`, a `dict` or `Late | None` instead
+
+error: `Value` contains itself, so it would be infinitely large
+ --> main.byn:8:7
+  |
+8 | class Value[T](Struct):
+  |       ^^^^^
+  = note: through the field `nxt`; hold it through a `list`, a `dict` or `Value | None` instead
+
+error: `Copied` is declared `Copy`, but it holds itself, so it is not a copy type
+  --> main.byn:31:7
+   |
+31 | class Copied[T: Copy](Struct, Copy):
+   |       ^^^^^^
+   = note: a struct that holds itself keeps it on the heap, which a copy by its bits would free twice; remove `Copy`, and write `.copy()` where a second one is wanted
+
+error: `Growing` holds itself with a larger type argument, which would make a new type at every step
+  --> main.byn:54:7
+   |
+54 | class Growing[T](Struct):
+   |       ^^^^^^^
+   = note: through the field `nxt`; hold `Growing[T]` there instead"
     );
 }
 
