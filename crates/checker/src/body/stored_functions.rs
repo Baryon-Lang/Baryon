@@ -113,7 +113,10 @@ impl<'db> Body<'db> {
                     node,
                     "a list cannot hold a function in version 0",
                     "its items are functions",
-                    Some("choose the function with `if` or `match` where it is called (decision 0026)"),
+                    Some(
+                        "choose the function with `if` or `match` where it is called \
+                         (decision 0026)",
+                    ),
                 ),
             };
         }
