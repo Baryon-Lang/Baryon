@@ -203,6 +203,9 @@ impl<'db> Body<'db> {
         );
         match *name {
             "range" | "prange" => {
+                if *name == "range" && self.no_keywords("range", &arguments).is_some() {
+                    return Some(int);
+                }
                 let mut element: Option<Type<'db>> = None;
                 for &argument in &arguments.positional {
                     let found = self.expression(argument, Some(element.unwrap_or(int)));
@@ -225,11 +228,8 @@ impl<'db> Body<'db> {
                 }
                 if *name == "prange" {
                     self.prange_keywords(&arguments);
-                } else {
-                    for &(_, value) in &arguments.keywords {
-                        self.expression(value, None);
-                    }
                 }
+                self.range_count(iterator, name, arguments.positional.len());
                 Some(element.unwrap_or(int))
             }
             "simd" => {
@@ -274,6 +274,9 @@ impl<'db> Body<'db> {
             }
             "reversed" => Some(self.reversed(iterator, &arguments)),
             "zip" => {
+                if let Some(refused) = self.zip_refused(iterator, &arguments) {
+                    return Some(refused);
+                }
                 let elements = arguments
                     .positional
                     .iter()
@@ -426,19 +429,20 @@ impl<'db> Body<'db> {
                     return;
                 };
                 let method = self.tree.text(attribute, self.text);
-                // `Array[f64, 1].zeros(n)` names the class through a subscript.
+                // `Array[f64, 1].zeros(n)` and `Fixed[f64, (3,)].zeros()` name the class through a
+                // subscript.
                 let class = (self.tree.kind(value) == SyntaxKind::Subscript)
                     .then(|| self.tree.child(value, Role::Value))
                     .flatten()
                     .filter(|&class| {
                         matches!(
                             self.lowerer.definition(class),
-                            Some(Definition::Builtin("Array"))
+                            Some(Definition::Builtin("Array" | "Fixed"))
                         )
                     });
                 let owner = match self.lowerer.definition(class.unwrap_or(value)) {
                     Some(Definition::Builtin("Array")) => "Array",
-                    Some(Definition::Item(..)) => "Fixed",
+                    Some(Definition::Builtin("Fixed") | Definition::Item(..)) => "Fixed",
                     _ => {
                         receiver = Some(value);
                         // A method of a quantity's array is the array's (decision 0078).

@@ -1,8 +1,8 @@
-//! Keywords the built-in constructors, `min`, `max` and `Array`'s creation functions do not take
-//! (issue #1875): each is an error where it is written. `Array([1.0], dtype=f32)` passed the
-//! checker as an array of `f64`, `min(1, 2, default=0)` compared the 0 too, and a misspelled
-//! `dtype=` of `Array.zeros` was dropped without a word. The rendered diagnostics are compared
-//! in full.
+//! Keywords the built-in constructors, `min`, `max`, `Array`'s creation functions, `range`, `zip`
+//! and the methods of lists and arrays do not take (issues #1875 and #1990 to #1992): each is an
+//! error where it is written. `Array([1.0], dtype=f32)` passed the checker as an array of `f64`,
+//! `min(1, 2, default=0)` compared the 0 too, and a misspelled `dtype=` of `Array.zeros` was
+//! dropped without a word. The rendered diagnostics are compared in full.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -200,5 +200,222 @@ error: expected `Array[f64, 1]`, found `Array[i32, 1]`
   |
 5 |     d: Array[f64, 1] = Array.zeros(4, dtype=i32)
   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `Array[f64, 1]`"
+    );
+}
+
+/// `range`, `prange` and `zip` refuse a keyword and a wrong number of arguments. `range` dropped
+/// a keyword without a word, and the rest passed the checker and failed to build (issues #1990
+/// and #1991).
+#[test]
+fn a_loop_over_range_or_zip_takes_the_arguments_python_takes() {
+    let program = r#"
+def main():
+    for i in range(1, 5, foo=2):
+        print(i)
+    for i in range(1, 5, 1, 99):
+        print(i)
+    for i, j in enumerate(range()):
+        print(i, j)
+    print([i for i in range(stop=3)])
+    for a, b in zip([1], [2], foo=1):
+        print(a, b)
+    for a, b in zip([1, 2], [3], strict=True):
+        print(a, b)
+    for i in zip():
+        print(1)
+    for k in {"a": 1}.keys(foo=1):
+        print(k)
+"#;
+    assert_eq!(
+        check(program),
+        "\
+error: `range` takes no keyword arguments
+ --> main.byn:2:26
+  |
+2 |     for i in range(1, 5, foo=2):
+  |                          ^^^ a keyword argument
+
+error: `range` takes one to three integers, found 4
+ --> main.byn:4:14
+  |
+4 |     for i in range(1, 5, 1, 99):
+  |              ^^^^^^^^^^^^^^^^^^ wrong number of arguments
+  = note: write `range(stop)`, `range(start, stop)` or `range(start, stop, step)`
+
+error: `range` takes one to three integers, found 0
+ --> main.byn:6:27
+  |
+6 |     for i, j in enumerate(range()):
+  |                           ^^^^^^^ wrong number of arguments
+  = note: write `range(stop)`, `range(start, stop)` or `range(start, stop, step)`
+
+error: `range` takes no keyword arguments
+ --> main.byn:8:29
+  |
+8 |     print([i for i in range(stop=3)])
+  |                             ^^^^ a keyword argument
+
+error: `zip` takes no keyword arguments
+ --> main.byn:9:31
+  |
+9 |     for a, b in zip([1], [2], foo=1):
+  |                               ^^^ a keyword argument
+
+error: `zip` with `strict=` is not built yet
+  --> main.byn:11:34
+   |
+11 |     for a, b in zip([1, 2], [3], strict=True):
+   |                                  ^^^^^^ not built yet
+   = note: `zip` stops at the end of the shortest; compare the lengths with `len` first
+
+error: `zip` takes at least one sequence
+  --> main.byn:13:14
+   |
+13 |     for i in zip():
+   |              ^^^^^ no sequence
+   = note: for example `zip(names, values)`
+
+error: `dict.keys` takes no keyword arguments
+  --> main.byn:15:14
+   |
+15 |     for k in {\"a\": 1}.keys(foo=1):
+   |              ^^^^^^^^^^^^^^^^^^^^ a keyword argument"
+    );
+}
+
+/// The methods of lists, `Array` and `Fixed` whose arguments are positions refuse a keyword; each
+/// passed the checker and failed to build (issue #1992).
+#[test]
+fn a_method_of_a_list_or_an_array_takes_no_keyword() {
+    let program = r"
+def main():
+    xs = [1, 2]
+    xs.append(2, foo=3)
+    xs.append(value=2)
+    print(xs.pop(foo=3))
+    print(xs.copy(foo=3))
+    a = Array([1.0, 2.0])
+    a.fill(9.0, foo=3)
+    print(a.copy(foo=3), a.dot(a, foo=3))
+    v = Fixed[f64, (3,)].fill(1.0, nonsense=3)
+    w = Fixed[f64, (2,)].zeros()
+    print(v, w.round(foo=3))
+";
+    assert_eq!(
+        check(program),
+        "\
+error: `list.append` takes no keyword arguments
+ --> main.byn:3:18
+  |
+3 |     xs.append(2, foo=3)
+  |                  ^^^ a keyword argument
+
+error: `list.append` takes no keyword arguments
+ --> main.byn:4:15
+  |
+4 |     xs.append(value=2)
+  |               ^^^^^ a keyword argument
+
+error: `list.pop` takes no keyword arguments
+ --> main.byn:5:18
+  |
+5 |     print(xs.pop(foo=3))
+  |                  ^^^ a keyword argument
+
+error: `list.copy` takes no keyword arguments
+ --> main.byn:6:19
+  |
+6 |     print(xs.copy(foo=3))
+  |                   ^^^ a keyword argument
+
+error: `Array.fill` takes no keyword arguments
+ --> main.byn:8:17
+  |
+8 |     a.fill(9.0, foo=3)
+  |                 ^^^ a keyword argument
+
+error: `Array.copy` takes no keyword arguments
+ --> main.byn:9:18
+  |
+9 |     print(a.copy(foo=3), a.dot(a, foo=3))
+  |                  ^^^ a keyword argument
+
+error: `Array.dot` takes no keyword arguments
+ --> main.byn:9:35
+  |
+9 |     print(a.copy(foo=3), a.dot(a, foo=3))
+  |                                   ^^^ a keyword argument
+
+error: `Fixed.fill` takes no keyword arguments
+  --> main.byn:10:36
+   |
+10 |     v = Fixed[f64, (3,)].fill(1.0, nonsense=3)
+   |                                    ^^^^^^^^ a keyword argument
+
+error: `Fixed.round` takes no keyword arguments
+  --> main.byn:12:22
+   |
+12 |     print(v, w.round(foo=3))
+   |                      ^^^ a keyword argument"
+    );
+}
+
+/// A function a built-in class does not have is an error, also when its type arguments are written;
+/// the checker let each through, whatever its result was used for (issue #1992).
+#[test]
+fn a_built_in_class_has_only_its_own_functions() {
+    let program = r"
+def main():
+    a: str = Fixed.zeros(3)
+    b: str = Fixed[f64, (2,)].zeros()
+    c = list.nonsense(1)
+    d = dict[str, int].fromkeys(4)
+    e = Array[f64, 1].nonsense(3)
+    f = int.from_bytes(3)
+    print(a, b, c, d, e, f)
+";
+    assert_eq!(
+        check(program),
+        "\
+error: `Fixed` has no function `zeros`
+ --> main.byn:2:14
+  |
+2 |     a: str = Fixed.zeros(3)
+  |              ^^^^^^^^^^^^^^ not defined
+  = note: name its element type and shape: `Fixed[f64, (3,)].zeros()`
+
+error: expected `str`, found `Fixed[f64, (2,)]`
+ --> main.byn:3:14
+  |
+3 |     b: str = Fixed[f64, (2,)].zeros()
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `str`
+
+error: `list` has no function `nonsense`
+ --> main.byn:4:9
+  |
+4 |     c = list.nonsense(1)
+  |         ^^^^^^^^^^^^^^^^ not defined
+  = note: call a method on a value: `value.method()`
+
+error: `dict` has no function `fromkeys`
+ --> main.byn:5:9
+  |
+5 |     d = dict[str, int].fromkeys(4)
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ not defined
+  = note: call a method on a value: `value.method()`
+
+error: `Array` has no function `nonsense`
+ --> main.byn:6:9
+  |
+6 |     e = Array[f64, 1].nonsense(3)
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^ not defined
+  = note: with its type written it has `zeros`, `ones` and `fill`; call others on `Array`
+
+error: `int` has no function `from_bytes`
+ --> main.byn:7:9
+  |
+7 |     f = int.from_bytes(3)
+  |         ^^^^^^^^^^^^^^^^^ not defined
+  = note: call a method on a value: `value.method()`"
     );
 }

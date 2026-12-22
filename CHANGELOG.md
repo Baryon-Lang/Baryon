@@ -622,6 +622,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   Neon and Claude).
 - Fixed: an argument after the `dtype` of `Array.zeros`, `ones` and `fill` is an error; it was
   dropped without a word (roadmap 1.9.2049; #1958; found by Claude).
+- Fixed: `baryon check` refuses the arguments that `range`, `prange`, `zip`, loops over a `dict` and
+  the methods of lists and arrays do not take. `range(1, 5, foo=2)` dropped the keyword without a
+  word, and the others failed to build. So does a function that a built-in class does not have, such
+  as `list.fromkeys`; `Fixed[f64, (3,)].zeros()`, without an alias, now builds (roadmap 1.9.1368 to
+  1.9.1370; #1990 to #1992; found by Neon).
 - Fixed: `astrobaryon.wcs` maps in CAR, CEA, MER or AIT centred next to a celestial pole have the
   right longitudes, which were 180 degrees out within 1e-7 degrees of it, and a NaN pixel of an
   AIT map has a NaN declination (roadmap 1.9.2046 and 1.9.2047; #1949 and #1955; #1956; found by
