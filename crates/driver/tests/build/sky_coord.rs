@@ -32,6 +32,17 @@ fn sky_coordinates_match_astropy() -> io::Result<()> {
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
     let expected = include_str!("../fixtures/sky_coord/expected.txt");
+    matches_astropy(&printed, expected);
+    Ok(())
+}
+
+/// Checks what a program `printed` against what `AstroPy` prints, `expected`: the same to the
+/// bit on Linux, and as [`close`] checks each line elsewhere.
+///
+/// # Panics
+///
+/// When they differ by more.
+fn matches_astropy(printed: &str, expected: &str) {
     if cfg!(target_os = "linux") {
         assert_eq!(printed, expected);
     } else {
@@ -40,7 +51,6 @@ fn sky_coordinates_match_astropy() -> io::Result<()> {
             close(got, want);
         }
     }
-    Ok(())
 }
 
 /// Checks a printed line against the recorded one off Linux: the same words, and each number
@@ -107,6 +117,46 @@ def main() -> Raises[None, ValueError | IERSRangeError | OSError]:
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
         "nan 0.0\nnan 1.0\nIERSRangeError\n"
+    );
+    Ok(())
+}
+
+/// The angles of another position, a `Longitude` and a `Latitude`, make one, in order or by name,
+/// in every family of frames, and so do arrays of them and of `Angle`s, 24 positions each, with
+/// `AstroPy` 8.0.3's messages for bad ones (roadmap 4.2.4.14).
+#[test]
+fn angles_of_positions_make_positions() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_angles/main.byn");
+    let directory = package("sky-angles", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&executable).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    matches_astropy(
+        &String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/sky_angles/expected.txt"),
+    );
+    Ok(())
+}
+
+/// A latitude where a longitude belongs does not build, where `AstroPy` raises `TypeError`.
+#[test]
+fn a_latitude_is_not_taken_for_a_longitude() -> io::Result<()> {
+    let program = "\
+import astrobaryon.units as u
+from astrobaryon.coordinates import Latitude, Longitude, SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    SkyCoord(Latitude(5.0 * u.deg), Longitude(10.0 * u.deg))
+";
+    let directory = package("sky-angles-swapped", &[("main.byn", program)])?;
+    let (output, _) = baryon_build(&directory)?;
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("no overload of `SkyCoord` takes these arguments"),
+        "{}",
+        stderr(&output)
     );
     Ok(())
 }

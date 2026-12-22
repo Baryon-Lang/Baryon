@@ -26,7 +26,9 @@ def main() -> Raises[None, ValueError]:
   another frame, such as `ra` in `"galactic"`, and a negative distance are refused as for one
   position. `obstime` holds a time for each position, or one for all; another count raises
   NumPy's `shape mismatch` message where the positions are made, where AstroPy raises it only
-  in the first transform that reads the times.
+  in the first transform that reads the times. Two `Angle`s of arrays, `SkyCoord(Angle(ras,
+  "hourangle"), Angle(decs, "deg"))`, and the angles of other positions, `SkyCoord(c.ra, c.dec)`
+  or `SkyCoord(ra=c.ra, dec=c.dec)`, make them as they make one position.
 - **Reading them**: `ra`, `dec`, `l`, `b`, `lon`, `lat`, `az` and `alt` are a `Longitude` or
   `Latitude` holding an array ([Angles](angles-and-locations.md#many-angles)), `distance` is a
   `Quantity` of parsecs, NaN where a position has none, and `frame_name` is the frame.

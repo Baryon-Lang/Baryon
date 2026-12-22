@@ -138,6 +138,20 @@ def keyword_parts(
     return (first.value, second.value, pm_lon, pm_lat)
 
 
+def longitude_given(angle: Longitude[f64] | None) -> Quantity[u.deg] | None:
+    """A longitude `SkyCoord(...)` was given by keyword in degrees, or `None` when not given."""
+    if angle is None:
+        return None
+    return angle.degree * u.deg
+
+
+def latitude_given(angle: Latitude[f64] | None) -> Quantity[u.deg] | None:
+    """A latitude, as `longitude_given` gives a longitude."""
+    if angle is None:
+        return None
+    return angle.degree * u.deg
+
+
 def ordered_motion(
     frame: str, motions: list[Quantity[u.mas / u.yr] | None],
 ) -> Raises[tuple[f64, f64], ValueError]:

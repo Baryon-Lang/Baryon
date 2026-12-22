@@ -60,6 +60,11 @@ def main() -> Raises[None, ValueError]:
 - **`SkyCoord(lon, lat)`** with two `Angle`s, or with two texts that `Angle` reads,
   `SkyCoord("0h42m44.3s", "+41d16m09s")`, takes the same `frame`, `distance`, `equinox` and
   `obstime` after them. A longitude's text may end in `E` or `W` and a latitude's in `N` or `S`.
+- **The angles of another position** make one too: a `Longitude` and a `Latitude`, in order,
+  `SkyCoord(c.ra, c.dec)`, or by the keywords above, `SkyCoord(ra=c.ra, dec=c.dec)` and
+  `SkyCoord(l=c.l, b=c.b, frame="galactic")`. Both angles are of the same kind: a `Longitude` does
+  not go with a quantity or an `Angle`. A `Latitude` where the longitude belongs does not build,
+  where AstroPy raises `TypeError`.
 
 A latitude past ±90°, an unknown frame or equinox, a missing longitude or latitude and half a
 proper motion are `ValueError`s, with AstroPy's message where AstroPy has one:
@@ -311,6 +316,7 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `SkyCoord(ra=10.68 * u.deg, dec=41.27 * u.deg, distance=770 * u.kpc)` | The same | The distance is held in parsecs; see [Validation](#validation) |
 | `SkyCoord(l=..., b=..., frame="galactic")`, `SkyCoord(..., frame=FK5(equinox="J1975"))` | `SkyCoord(l=..., b=..., frame="galactic")`, `SkyCoord(..., frame="fk5", equinox="J1975")` | The frame is named by text; its equinox is a keyword |
 | `SkyCoord("0h42m44.3s", "+41d16m09s")`, `SkyCoord(Angle(...), Angle(...))` | The same | None |
+| `SkyCoord(c.ra, c.dec)`, `SkyCoord(ra=c.ra, dec=c.dec)` | The same | A `Longitude` goes with a `Latitude` only: AstroPy also takes `SkyCoord(c.ra, 5 * u.deg)`. An `Angle` is given in order, without a keyword |
 | `SkyCoord(10.68, 41.27, unit="deg")`, `SkyCoord("00 42 44.3 +41 16 09", unit=(u.hourangle, u.deg))` | `SkyCoord(ra=10.68 * u.deg, dec=41.27 * u.deg)`, `SkyCoord(Angle("00 42 44.3", "hourangle"), Angle("+41 16 09", "deg"))` | Numbers need their unit; one text for both angles is not read |
 | `c.ra`, `c.dec`, `c.l`, `c.b`, `c.distance`, `c.pm_ra_cosdec`, `c.radial_velocity` | The same | The distance prints in parsecs |
 | `print(c)`, `print(c.ra)` | Prints the struct's own fields | Not AstroPy's `<SkyCoord (ICRS): (ra, dec) in deg (10.68, 41.27)>` or `10d40m48s` yet (idea I.94): print `c.ra.degree` and `c.dec.degree` |
@@ -327,7 +333,7 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `get_body(body, time, location, ephemeris=...)`, `get_sun(time)` | The same, and `table=` after `location` | `ephemeris` is `"builtin"` or a file's path, with the settings file's file as the default ([JPL ephemeris files](jpl-ephemeris.md)), and `location` is required to be an `EarthLocation` or left out; `time.location` is not read |
 | `SkyCoord.from_name(name)`, `frame=` | `SkyCoord.from_name(name, catalogs)`, `frame=` | Offline, from the program's catalogs or the settings file's ([Star catalogs](catalogs.md#a-skycoord-from-a-name)); AstroPy's to the bit for the same position |
 | `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)`, `c.transform_to(frame)`, `c.ra` | The same | A frame of many times pairs time `i` with position `i`, without broadcasting; arrays of length 1 are not broadcast; `c[i]` is `c.at(i)` and `list(c)` is `c.each()`; `len(c)`, slices, `separation`, `x`, `y` and `z` of many are not built |
-| `SkyCoord([...], [...])` | `SkyCoord(Angle(...), Angle(...))` for one position | Lists are not read |
+| `SkyCoord([...], [...])` | `SkyCoord(Angle(ras, "hourangle"), Angle(decs, "deg"))`, `ras` and `decs` arrays of numbers | Lists of texts are not read |
 
 ## Side by side with AstroPy
 

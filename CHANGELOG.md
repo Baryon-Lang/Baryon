@@ -12,6 +12,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `SkyCoord(c.ra, c.dec)` and `SkyCoord(ra=c.ra, dec=c.dec)` make a position from the angles of
+  another, one or many, and two arrays of `Angle` make many positions, as in AstroPy
+  ([Making a position](docs/reference/sky-coordinates.md#making-a-position), roadmap 4.2.4.14).
 - One `SkyCoord` holding many positions goes straight to pixels: `WCS.world_to_pixel`,
   `skycoord_to_pixel` and every sky aperture of `photutils.aperture` take it, and `at` and `each`
   take single positions out of it

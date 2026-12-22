@@ -46,13 +46,14 @@ from coordinates_sky_parts import bearing, equinox_time, held_latitude, held_len
 from coordinates_sky_parts import held_longitude, held_parsecs, held_unit, keyword_family
 from coordinates_sky_parts import ecliptic_frames, equatorial_frames, new_place, no_attribute
 from coordinates_sky_parts import frame_target, many_place_frame, place_frame, sides, unit_name
-from coordinates_sky_parts import keyword_parts, one_time, ordered_motion, vincenty
+from coordinates_sky_parts import keyword_parts, latitude_given, longitude_given, one_time
+from coordinates_sky_parts import ordered_motion, vincenty
 from coordinates_sky_match import catalog_checked, direction, directions, limits_checked
 from coordinates_sky_match import matched, one_held, pairs_within
 from coordinates_sky_many import held_copy, many_angles, many_latitudes, many_longitudes
 from coordinates_sky_many import many_lengths, many_made, many_parsecs, many_rates, rows_copy
 from coordinates_sky_many import many_times, moved_many, secz_many, time_at, times_copy
-from coordinates_sky_many import times_filled
+from coordinates_sky_many import latitudes_given, longitudes_given, times_filled
 from coordinates_galactocentric import centre_made
 from coordinates_sky_steps import many_dated_to, many_rows_to, many_to, sky_dated_to
 from coordinates_sky_steps import many_more_to, sky_more_to, sky_space_moved, sky_to
@@ -194,6 +195,81 @@ class SkyCoord[V](Struct, Copy):
         self.pm_lon_coslat = nan
         self.pm_lat = nan
         self.radial_velocity_km_s = nan
+        self.obstime = obstime
+        self.rows = None
+        self.attributes = attributes_made(obstime is not None, equinox is not None)
+        self.attributes.dated = place_frame(where, obstime)
+
+    def __init__(
+        self: SkyCoord[f64],
+        lon: Longitude[f64],
+        lat: Latitude[f64],
+        frame: str = "icrs",
+        distance: Quantity[u.pc] | None = None,
+        equinox: str | None = None,
+        obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The same from a `Longitude` and a `Latitude`, as the angles of another position are:
+        `SkyCoord(c.ra, c.dec)`. The other way round, or with two of a kind, the program does
+        not build, where AstroPy raises `TypeError`."""
+        where = new_place(frame, equinox, lon.degree, lat.degree)
+        self.frame_code = where.frame_code
+        self.equinox1 = where.equinox1
+        self.equinox2 = where.equinox2
+        self.position = held_degrees(where.lon, where.lat, distance)
+        self.moved = False
+        self.pm_lon_coslat = nan
+        self.pm_lat = nan
+        self.radial_velocity_km_s = nan
+        self.obstime = obstime
+        self.rows = None
+        self.attributes = attributes_made(obstime is not None, equinox is not None)
+        self.attributes.dated = place_frame(where, obstime)
+
+    def __init__(
+        self: SkyCoord[f64],
+        *,
+        ra: Longitude[f64] | None = None,
+        dec: Latitude[f64] | None = None,
+        distance: Quantity[u.pc] | None = None,
+        pm_ra_cosdec: Quantity[u.mas / u.yr] | None = None,
+        pm_dec: Quantity[u.mas / u.yr] | None = None,
+        radial_velocity: Quantity[u.km / u.s] | None = None,
+        frame: str = "icrs",
+        equinox: str | None = None,
+        obstime: Time[f64] | None = None,
+        l: Longitude[f64] | None = None,
+        b: Latitude[f64] | None = None,
+        pm_l_cosb: Quantity[u.mas / u.yr] | None = None,
+        pm_b: Quantity[u.mas / u.yr] | None = None,
+        lon: Longitude[f64] | None = None,
+        lat: Latitude[f64] | None = None,
+        pm_lon_coslat: Quantity[u.mas / u.yr] | None = None,
+        pm_lat: Quantity[u.mas / u.yr] | None = None,
+        sgl: Longitude[f64] | None = None,
+        sgb: Latitude[f64] | None = None,
+        pm_sgl_cossgb: Quantity[u.mas / u.yr] | None = None,
+        pm_sgb: Quantity[u.mas / u.yr] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The keyword form for the angles of another position, `SkyCoord(ra=c.ra, dec=c.dec)`
+        or `SkyCoord(l=c.l, b=c.b, frame="galactic")`. Raises `ValueError` as the form of
+        quantities does."""
+        parts = keyword_parts(
+            frame,
+            [longitude_given(ra), latitude_given(dec), longitude_given(l), latitude_given(b),
+             longitude_given(lon), latitude_given(lat), longitude_given(sgl),
+             latitude_given(sgb)],
+            [pm_ra_cosdec, pm_dec, pm_l_cosb, pm_b, pm_lon_coslat, pm_lat, pm_sgl_cossgb, pm_sgb],
+        )
+        where = new_place(frame, equinox, parts[0], parts[1])
+        self.frame_code = where.frame_code
+        self.equinox1 = where.equinox1
+        self.equinox2 = where.equinox2
+        self.position = held_degrees(where.lon, where.lat, distance)
+        self.moved = False
+        self.pm_lon_coslat = parts[2]
+        self.pm_lat = parts[3]
+        self.radial_velocity_km_s = nan if radial_velocity is None else radial_velocity.value
         self.obstime = obstime
         self.rows = None
         self.attributes = attributes_made(obstime is not None, equinox is not None)
@@ -814,6 +890,121 @@ class SkyCoord[V](Struct, Copy):
              pm_b is not None, pm_lon_coslat is not None, pm_lat is not None,
              pm_sgl_cossgb is not None, pm_sgb is not None],
         )
+        where = new_place(frame, equinox, 0.0, 0.0)
+        position, along, across, velocities = many_made(
+            first, second, distance,
+            many_rates(pm_ra_cosdec, pm_l_cosb, pm_lon_coslat, pm_sgl_cossgb),
+            many_rates(pm_dec, pm_b, pm_lat, pm_sgb), radial_velocity,
+        )
+        self.position = position
+        self.pm_lon_coslat = along
+        self.pm_lat = across
+        self.radial_velocity_km_s = velocities
+        self.frame_code = where.frame_code
+        self.equinox1 = where.equinox1
+        self.equinox2 = where.equinox2
+        self.moved = False
+        self.obstime = many_times(obstime, self.position.lon.shape[0])
+        self.rows = None
+        self.attributes = attributes_made(obstime is not None, equinox is not None)
+        self.attributes.dated = many_place_frame(where, self.obstime)
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]],
+        lon: Angle[Array[f64, 1]],
+        lat: Angle[Array[f64, 1]],
+        frame: str = "icrs",
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+        equinox: str | None = None,
+        obstime: Time[Array[f64, 1]] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions at the `Angle`s `lon` and `lat`, each an array of them, as
+        `SkyCoord(Angle(ras, "hourangle"), Angle(decs, "deg"))`. Raises `ValueError` as the
+        keyword form does."""
+        where = new_place(frame, equinox, 0.0, 0.0)
+        position, along, across, velocities = many_made(
+            lon.degree * u.deg, lat.degree * u.deg, distance, None, None, None,
+        )
+        self.position = position
+        self.pm_lon_coslat = along
+        self.pm_lat = across
+        self.radial_velocity_km_s = velocities
+        self.frame_code = where.frame_code
+        self.equinox1 = where.equinox1
+        self.equinox2 = where.equinox2
+        self.moved = False
+        self.obstime = many_times(obstime, self.position.lon.shape[0])
+        self.rows = None
+        self.attributes = attributes_made(obstime is not None, equinox is not None)
+        self.attributes.dated = many_place_frame(where, self.obstime)
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]],
+        lon: Longitude[Array[f64, 1]],
+        lat: Latitude[Array[f64, 1]],
+        frame: str = "icrs",
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+        equinox: str | None = None,
+        obstime: Time[Array[f64, 1]] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The same from arrays of longitudes and latitudes, as the angles of other positions
+        are: `SkyCoord(c.ra, c.dec)`."""
+        where = new_place(frame, equinox, 0.0, 0.0)
+        position, along, across, velocities = many_made(
+            lon.degree * u.deg, lat.degree * u.deg, distance, None, None, None,
+        )
+        self.position = position
+        self.pm_lon_coslat = along
+        self.pm_lat = across
+        self.radial_velocity_km_s = velocities
+        self.frame_code = where.frame_code
+        self.equinox1 = where.equinox1
+        self.equinox2 = where.equinox2
+        self.moved = False
+        self.obstime = many_times(obstime, self.position.lon.shape[0])
+        self.rows = None
+        self.attributes = attributes_made(obstime is not None, equinox is not None)
+        self.attributes.dated = many_place_frame(where, self.obstime)
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]],
+        *,
+        ra: Longitude[Array[f64, 1]] | None = None,
+        dec: Latitude[Array[f64, 1]] | None = None,
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+        pm_ra_cosdec: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        pm_dec: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        radial_velocity: Quantity[Array[f64, 1], u.km / u.s] | None = None,
+        frame: str = "icrs",
+        equinox: str | None = None,
+        obstime: Time[Array[f64, 1]] | None = None,
+        l: Longitude[Array[f64, 1]] | None = None,
+        b: Latitude[Array[f64, 1]] | None = None,
+        pm_l_cosb: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        pm_b: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        lon: Longitude[Array[f64, 1]] | None = None,
+        lat: Latitude[Array[f64, 1]] | None = None,
+        pm_lon_coslat: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        pm_lat: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        sgl: Longitude[Array[f64, 1]] | None = None,
+        sgb: Latitude[Array[f64, 1]] | None = None,
+        pm_sgl_cossgb: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        pm_sgb: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The keyword form for arrays of longitudes and latitudes, `SkyCoord(ra=c.ra,
+        dec=c.dec)`, as one position's is."""
+        keyword_family(
+            frame,
+            [ra is not None, dec is not None, l is not None, b is not None, lon is not None,
+             lat is not None, sgl is not None, sgb is not None],
+            [pm_ra_cosdec is not None, pm_dec is not None, pm_l_cosb is not None,
+             pm_b is not None, pm_lon_coslat is not None, pm_lat is not None,
+             pm_sgl_cossgb is not None, pm_sgb is not None],
+        )
+        first = longitudes_given(ra, l, lon, sgl)
+        second = latitudes_given(dec, b, lat, sgb)
+        if first is None or second is None:
+            raise ValueError("SkyCoord needs both a longitude and a latitude")
         where = new_place(frame, equinox, 0.0, 0.0)
         position, along, across, velocities = many_made(
             first, second, distance,

@@ -231,6 +231,35 @@ def many_angles(
     return first.copy() if first is not None else None
 
 
+def longitudes_given(
+    first: Longitude[Array[f64, 1]] | None, second: Longitude[Array[f64, 1]] | None,
+    third: Longitude[Array[f64, 1]] | None, fourth: Longitude[Array[f64, 1]] | None,
+) -> Quantity[Array[f64, 1], u.deg] | None:
+    """The last of the longitudes given by keyword, `ra`, `l`, `lon` and `sgl`, in degrees, or
+    `None` when none is given."""
+    if fourth is not None:
+        return fourth.degree * u.deg
+    if third is not None:
+        return third.degree * u.deg
+    if second is not None:
+        return second.degree * u.deg
+    return first.degree * u.deg if first is not None else None
+
+
+def latitudes_given(
+    first: Latitude[Array[f64, 1]] | None, second: Latitude[Array[f64, 1]] | None,
+    third: Latitude[Array[f64, 1]] | None, fourth: Latitude[Array[f64, 1]] | None,
+) -> Quantity[Array[f64, 1], u.deg] | None:
+    """The last of the latitudes `dec`, `b`, `lat` and `sgb`, as `longitudes_given`."""
+    if fourth is not None:
+        return fourth.degree * u.deg
+    if third is not None:
+        return third.degree * u.deg
+    if second is not None:
+        return second.degree * u.deg
+    return first.degree * u.deg if first is not None else None
+
+
 def many_rates(
     first: Quantity[Array[f64, 1], u.mas / u.yr] | None,
     second: Quantity[Array[f64, 1], u.mas / u.yr] | None,
