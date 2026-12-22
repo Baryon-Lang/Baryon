@@ -1,5 +1,5 @@
 """`CCDData.read` and `write` keep the reference time of an image with a world coordinate system,
-its `MJDREF`, `MJDREFI`, `MJDREFF` and `DATEREF` cards (issue #2030)."""
+its `MJDREF`, `MJDREFI`, `MJDREFF` and `DATEREF` cards (issues #2030 and #2081)."""
 
 import fits
 
@@ -54,3 +54,12 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
     date = fits.Header()
     date["DATEREF"] = "2000-01-01"
     shown("date", date)
+    beside_date = fits.Header()
+    beside_date["MJDREF"] = 0.0
+    beside_date["DATEREF"] = "2000-01-01"
+    shown("beside_date", beside_date)
+    beside_parts = fits.Header()
+    beside_parts["MJDREF"] = 0.0
+    beside_parts["MJDREFI"] = 51544
+    beside_parts["MJDREFF"] = 0.5
+    shown("beside_parts", beside_parts)

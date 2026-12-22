@@ -311,8 +311,8 @@ def _without_wcs(header: fits.Header, wcs: WCS | None) -> Raises[fits.Header, Va
     """`header` without the cards of `wcs`, as AstroPy's reader takes them out: each keyword
     of `wcs.to_header(relax=True)` but `JD-OBS`, `MJD-OBS` and `DATE-OBS`, then the `CDi_j`
     cards when that writes `PCi_j` ones, and the SIP coefficients below each polynomial's order
-    in both indices. An `MJDREF` other than 0 stays, since a `WCS` does not hold it (issue
-    #2030)."""
+    in both indices. An `MJDREF` other than 0, or beside another card about the reference time,
+    stays, since a `WCS` does not hold it (issues #2030 and #2081)."""
     out = fits.Header(header.cards)
     if wcs is None:
         return out
@@ -339,9 +339,13 @@ def _without_wcs(header: fits.Header, wcs: WCS | None) -> Raises[fits.Header, Va
 
 
 def _has_reference(header: fits.Header) -> bool:
-    """Whether `header` has an `MJDREF` card, the reference time in days, that is not 0."""
+    """Whether `header` has an `MJDREF` card, the reference time in days, that says something: one
+    that is not 0, or a 0 beside another card about that time (issue #2081)."""
     if "MJDREF" not in header:
         return False
+    for keyword in ["MJDREFI", "MJDREFF", "DATEREF"]:
+        if keyword in header:
+            return True
     try:
         days: float = header["MJDREF"]
         return days != 0.0

@@ -213,10 +213,10 @@ fn an_unbuilt_wcs_leaves_its_cards() -> io::Result<()> {
     Ok(())
 }
 
-/// `CCDData.read` and `write` keep an image's reference time: an `MJDREF` other than 0 stays in
-/// `meta`, and no `MJDREF` of 0 is written over it or beside `MJDREFI`, `MJDREFF` or `DATEREF`.
-/// `AstroPy` keeps a whole `MJDREF` in its `WCS` and writes it back from there; ours stays in
-/// `meta`.
+/// `CCDData.read` and `write` keep an image's reference time: an `MJDREF` other than 0, or a 0
+/// beside another card about that time, stays in `meta`, and no `MJDREF` of 0 is written over it
+/// or beside `MJDREFI`, `MJDREFF` or `DATEREF`. `AstroPy` keeps a whole `MJDREF` in its `WCS` and
+/// writes it back from there; ours stays in `meta`.
 #[test]
 fn an_image_keeps_its_reference_time() -> io::Result<()> {
     let (printed, _) = run_with("reference_time.byn", &[])?;
@@ -229,7 +229,11 @@ fn an_image_keeps_its_reference_time() -> io::Result<()> {
          integer False\n  meta: MJDREF = 51544\n  file: MJDREF = 51544\n\
          parts False\n  meta: MJDREFI = 51544 MJDREFF = 0.5\n  \
          file: MJDREFI = 51544 MJDREFF = 0.5\n\
-         date False\n  meta: DATEREF = '2000-01-01'\n  file: DATEREF = '2000-01-01'\n",
+         date False\n  meta: DATEREF = '2000-01-01'\n  file: DATEREF = '2000-01-01'\n\
+         beside_date False\n  meta: MJDREF = 0.0 DATEREF = '2000-01-01'\n  \
+         file: MJDREF = 0.0 DATEREF = '2000-01-01'\n\
+         beside_parts False\n  meta: MJDREF = 0.0 MJDREFI = 51544 MJDREFF = 0.5\n  \
+         file: MJDREF = 0.0 MJDREFI = 51544 MJDREFF = 0.5\n",
     );
     Ok(())
 }
