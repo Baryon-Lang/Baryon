@@ -22,10 +22,11 @@ fn tolerance() -> &'static str {
 }
 
 /// `RadialProfile`, `CurveOfGrowth`, `EllipticalCurveOfGrowth` and `EnsquaredCurveOfGrowth` give
-/// Photutils' values in 140 recorded cases: sources on and off the image, non-finite pixels, error
-/// images, masks, every method, both normalizations, and the curves read at sizes and enclosed
-/// fluxes. Every value has Photutils' bits on Linux and is within [`tolerance`] elsewhere, but the
-/// sizes found from an enclosed flux, which `SciPy` finds through LAPACK, to 1e-14 relative.
+/// Photutils' values in 180 recorded cases, 40 of them `RadialProfile`'s two fits: sources on and
+/// off the image, non-finite pixels, error images, masks, every method, both normalizations, and
+/// the curves read at sizes and enclosed fluxes. Every value has Photutils' bits on Linux and is
+/// within [`tolerance`] elsewhere, but the sizes found from an enclosed flux, which `SciPy` finds
+/// through LAPACK, to 1e-14 relative, and the fits to 1e-12.
 #[test]
 fn profiles_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/profiles/profiles.byn");
@@ -69,13 +70,39 @@ fn bad_profile_arguments_raise_their_errors() -> io::Result<()> {
     )
 }
 
-/// The reference page's example runs and prints the output the page shows.
+/// Every class's `plot` and `plot_error` save the SVG the same calls on the axes save, and its
+/// `apertures` have the sizes it was given.
 #[test]
-fn the_reference_s_profiles_example_runs() -> io::Result<()> {
+fn profiles_draw_themselves_and_hold_their_apertures() -> io::Result<()> {
+    prints(
+        "photutils-profiles-plots",
+        include_str!("../fixtures/profiles/plots.byn"),
+        "radial True\n\
+         circle 1.0\n\
+         annulus 1.0 3.0\n\
+         circles True\n\
+         [1.0, 2.0, 4.0, 8.0]\n\
+         ellipses True\n\
+         [(1.0, 0.5, 0.3), (2.0, 1.0, 0.3), (4.0, 2.0, 0.3), (8.0, 4.0, 0.3)]\n\
+         squares True\n\
+         [(2.0, 2.0), (4.0, 4.0), (8.0, 8.0), (16.0, 16.0)]\n\
+         no errors True\n",
+    )
+}
+
+/// The reference page's two programs run and print the output the page shows.
+#[test]
+fn the_reference_s_profiles_examples_run() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/photutils-profiles.md");
-    let block = page.split("```python\n").nth(1).unwrap_or_default();
-    let program = &block[..block.find("```").unwrap_or_default()];
-    let shown = page.split("```text\n").nth(1).unwrap_or_default();
-    let shown = &shown[..shown.find("```").unwrap_or_default()];
-    prints("photutils-profiles-page", program, shown)
+    for (example, name) in [
+        (1, "photutils-profiles-page"),
+        (2, "photutils-profiles-fits"),
+    ] {
+        let block = page.split("```python\n").nth(example).unwrap_or_default();
+        let program = &block[..block.find("```").unwrap_or_default()];
+        let shown = page.split("```text\n").nth(example).unwrap_or_default();
+        let shown = &shown[..shown.find("```").unwrap_or_default()];
+        prints(name, program, shown)?;
+    }
+    Ok(())
 }

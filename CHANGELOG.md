@@ -12,6 +12,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `RadialProfile` fits a Gaussian and a Moffat to a star's profile: `gaussian_fit`,
+  `gaussian_fwhm`, `moffat_fit`, `moffat_fwhm` and the fitted values, to 1e-12 of Photutils'.
+  Every profile and curve of growth has its `apertures`, `plot` and `plot_error`
+  ([Radial profiles](docs/reference/photutils-profiles.md#fitting-a-stars-width), roadmap 4.7.14).
 - [Photometry with Photutils-Baryon](docs/guide/astronomy-photometry.md), a guide page: take away
   an uneven sky and measure every source, measure stars given by their place on the sky, follow a
   star's light outward and fit ellipses to a galaxy, each program beside its Photutils version.
