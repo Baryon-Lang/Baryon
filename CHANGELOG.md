@@ -363,6 +363,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   than `dtype=`, such as a misspelled `dtyp=f32`, which was dropped. `Array([1.0], dtype=f32)`,
   and any keyword of `Fixed`, `list`, `dict`, `tuple`, `str` or `Exception`, passed
   `baryon check` and then failed to build; write `Array(values).astype(f32)` (roadmap 1.9.2008).
+- Fixed: a `dtype` given to `Array.zeros`, `Array.ones` or `Array.fill` decides the element type,
+  so `Array[f64, 1].zeros(4, dtype=i32)` and `a: Array[f64, 1] = Array.zeros(4, dtype=i32)` are
+  errors, where the other type won without a word (roadmap 1.9.1338).
 - Fixed: a program reads `sys.argv` in one pass, however many arguments it is given; the time
   grew with the square of their number, 6 s for 16,000 file names and now 0.013 s (roadmap
   1.9.2009).

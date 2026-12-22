@@ -123,3 +123,41 @@ error: `Array.fill(...)` has no parameter `order`
   = note: it takes the shape and the value by position, then `dtype=`"
     );
 }
+
+/// A `dtype=` that disagrees with the class or with the type the array is for is an error, where
+/// the other type won without a word; one that agrees is allowed (issue #1900).
+#[test]
+fn a_dtype_that_disagrees_is_an_error() {
+    let program = r"
+def main():
+    a = Array[f64, 1].zeros(4, dtype=i32)
+    b = Array[i32, 1].fill(4, 2, f64)
+    c = Array[f32].ones(4, dtype=f32)
+    d: Array[f64, 1] = Array.zeros(4, dtype=i32)
+    e: Array[f64, 2] = Array.ones((2, 2), f64)
+    print(a, b, c, d, e)
+";
+    assert_eq!(
+        check(program),
+        "\
+error: `dtype` is `i32`, but the class says `f64`
+ --> main.byn:2:38
+  |
+2 |     a = Array[f64, 1].zeros(4, dtype=i32)
+  |                                      ^^^ element types differ
+  = note: the class already gives the element type: leave `dtype` out
+
+error: `dtype` is `f64`, but the class says `i32`
+ --> main.byn:3:34
+  |
+3 |     b = Array[i32, 1].fill(4, 2, f64)
+  |                                  ^^^ element types differ
+  = note: the class already gives the element type: leave `dtype` out
+
+error: expected `Array[f64, 1]`, found `Array[i32, 1]`
+ --> main.byn:5:24
+  |
+5 |     d: Array[f64, 1] = Array.zeros(4, dtype=i32)
+  |                        ^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `Array[f64, 1]`"
+    );
+}

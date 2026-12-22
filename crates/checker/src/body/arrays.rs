@@ -22,6 +22,7 @@ mod order;
 mod ranges;
 mod views;
 
+use super::builtin_keywords::creation_dtype;
 use super::calls::Arguments;
 use super::{Body, relations};
 use crate::forms::is_copy;
@@ -83,20 +84,14 @@ impl<'db> Body<'db> {
             return self.lowerer.error(node, &message, "no shape", None);
         };
         let rank = self.shape(shape);
-        let fill_value = if name == "fill" {
-            positional.next()
-        } else {
-            None
-        };
-        // `dtype` is the only keyword left.
-        let dtype = positional.next();
-        let dtype = dtype.or_else(|| arguments.keywords.first().map(|&(_, value)| value));
+        let fill_value = positional.next().filter(|_| name == "fill");
+        let dtype = creation_dtype(name, arguments).map(|dtype| self.lowerer.lower(dtype));
         let context = match expected.map(|ty| ty.kind(self.db)) {
             Some(TypeKind::Array { element, .. }) => Some(*element),
             _ => None,
         };
-        let dtype = dtype.map(|dtype| self.lowerer.lower(dtype));
-        let element = match (fill_value, context.or(dtype)) {
+        // A `dtype` decides, so that one the context disagrees with is a mismatch there (#1900).
+        let element = match (fill_value, dtype.or(context)) {
             (Some(value), wanted) => {
                 let found = self.expression(value, wanted);
                 if let Some(wanted) = wanted {
@@ -169,12 +164,16 @@ impl<'db> Body<'db> {
             _ => self.lowerer.lower(class),
         };
         let &TypeKind::Array {
-            rank: written_rank, ..
+            element,
+            rank: written_rank,
         } = written.kind(self.db)
         else {
             self.untyped(arguments);
             return written;
         };
+        if let Some(refused) = self.other_dtype(name, arguments, element) {
+            return refused;
+        }
         let ty = self.array_function(node, name, arguments, Some(written));
         let ranked = self.lowerer.arguments(class).len() == 2;
         match ty.kind(self.db) {
