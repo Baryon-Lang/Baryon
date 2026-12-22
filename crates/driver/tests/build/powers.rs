@@ -5,6 +5,7 @@
 
 use super::{BARYON, build_runtime, package, stderr};
 use std::fmt::Write as _;
+use std::io;
 use std::process::Command;
 
 /// Counts, over 20,000 numbers, the powers that are not what both builds must compute: the three
@@ -67,29 +68,29 @@ def main():
 ";
 
 /// Builds `program` as the package `name` without and with `--release`; what each prints.
-fn both_builds(name: &str, program: &str) -> [String; 2] {
+fn both_builds(name: &str, program: &str) -> io::Result<[String; 2]> {
     build_runtime();
-    let directory = package(name, &[("main.byn", program)]).unwrap();
-    [(&[][..], "debug"), (&["--release"][..], "release")].map(|(mode, build)| {
+    let directory = package(name, &[("main.byn", program)])?;
+    let printed = |mode: &[&str], build: &str| -> io::Result<String> {
         let executable = directory.join(build);
         let output = Command::new(BARYON)
             .arg("build")
             .args(mode)
             .arg(directory.join("package"))
             .arg(&executable)
-            .output()
-            .unwrap();
+            .output()?;
         assert!(output.status.success(), "{}", stderr(&output));
-        let ran = Command::new(&executable).output().unwrap();
+        let ran = Command::new(&executable).output()?;
         assert_eq!(stderr(&ran), "");
-        String::from_utf8_lossy(&ran.stdout).into_owned()
-    })
+        Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+    };
+    Ok([printed(&[], "debug")?, printed(&["--release"], "release")?])
 }
 
 /// Both builds print the same, and the values the reference states.
 #[test]
 fn powers_are_the_same_in_both_builds() {
-    let [debug, release] = both_builds("powers", PROGRAM);
+    let [debug, release] = both_builds("powers", PROGRAM).unwrap();
     let expected = "\
 21887.395338138023 21887.395338138027 21887.395338138027
 [0, 0, 0, 0, 0]
@@ -141,7 +142,8 @@ fn f32_functions_of_constants_are_the_same_in_both_builds() {
             );
         }
     }
-    let [debug, release] = both_builds("narrow-functions", &NARROW.replace("CHECKS", &checks));
+    let [debug, release] =
+        both_builds("narrow-functions", &NARROW.replace("CHECKS", &checks)).unwrap();
     assert_eq!(debug, release);
     for line in debug.lines().filter(|line| *line != "0") {
         let (constant, computed) = line.split_once(' ').unwrap();
