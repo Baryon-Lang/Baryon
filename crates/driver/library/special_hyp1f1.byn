@@ -20,7 +20,8 @@ from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus, 
 from special_common import is_odd, series_scaled, series_tail, series_tail_wide
 from special_common import times_power_of_two
 from special_gamma import gamma, gammaln, gammasgn, rgamma
-from special_hyp1f1_poles import beside, factorial_over, lost_digits, near_pole, ratio
+from special_hyp1f1_poles import beside, factorial_times_power, lost_digits, near_pole, ratio
+from special_hyp1f1_poles import vanishes
 
 _EPSILON: Final = 1.0e-17  # where an `f64` series stops
 _WIDE_EPSILON: Final = 1.0e-33  # where a double-double series stops
@@ -174,12 +175,14 @@ def _below(a: f64, b: f64, y: f64) -> f64:
         # b − a rounded to the pole of Γ itself, −n, where 1/Γ is (−1)ⁿ n! times the distance; n!
         # is taken with y⁻ᵃ, since it can pass the range where M does not (roadmap 1.9.1397).
         lead = gamma(b) * (-lost if is_odd(b - a) else lost)
-        power = factorial_over(a - b, y) * pow(y, (a - b) - a)
+        power = factorial_times_power(a - b, a, y)
         weight = gammaln(a - b + 1.0)
     elif b > -0.5:
         total *= beside(b - a, lost)
     elif not is_integer(a):  # a whole a gives a product, which has no poles
         total *= beside(b, -lost) * beside(b - a, lost)
+    if (isinf(lead) or isnan(lead)) and vanishes(a, b, y):
+        return 0.0
     if isnan(lead) or isinf(lead) or lead == 0.0:
         # No `f64` lead: past x − b of 1.7e7 the reference gives NaN (roadmap 1.9.421).
         return nan

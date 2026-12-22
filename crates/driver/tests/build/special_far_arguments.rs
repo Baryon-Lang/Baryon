@@ -422,6 +422,23 @@ def main():
     )
 }
 
+/// `hyp1f1` at a huge negative x where a factor of its leading term passes the range: a
+/// factorial over a power beside a pole, a whole a, and a large b. The values are below every
+/// `f64`, and it gave NaN after seconds of summing (issue #2090, roadmap 1.9.2097).
+#[test]
+fn hyp1f1_vanishes_at_a_huge_negative_x() -> io::Result<()> {
+    let program = "\
+from special import hyp1f1
+
+
+def main():
+    print(hyp1f1(141.37367152003128, -71.62632847996873, -1.444134817918887e42))
+    print(hyp1f1(238.0, -10.999999999999998, -7.551767801790644e55))
+    print(hyp1f1(451.3027162619511, 189.30271626195108, -2.6137800779095404e140))
+";
+    matches("special-far-hyp1f1-vanishes", program, &[(0.0, 0.0); 3])
+}
+
 /// `hyperu` at a whole a below 0 where the polynomial passes the largest `f64` (roadmap 1.9.2058):
 /// ∞ where every term is above 0, not NaN, and the value itself where only a step on the way
 /// passes it.

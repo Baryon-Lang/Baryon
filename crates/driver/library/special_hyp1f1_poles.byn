@@ -4,10 +4,11 @@ digits b − a rounds away, which count there, and ratios of gamma functions tha
 The compiler reads this file for `<std>/special_hyp1f1.byn`; a program cannot import it.
 """
 
-from math import fabs, floor
+from math import exp, fabs, floor, isinf, log, pow
 from special_beta import poch
-from special_gamma import gamma, rgamma
+from special_gamma import gamma, gammaln, rgamma
 
+_LEAST: Final = -760.0  # e to this is 0, and still is with a factor of 1e6 beside it
 _BESIDE: Final = 1.0e-3  # how near a pole of Γ a parameter keeps b − a exactly
 
 
@@ -56,3 +57,26 @@ def factorial_over(n: f64, y: f64) -> f64:
         product *= k / y
         k += 1.0
     return product
+
+
+def factorial_times_power(n: f64, a: f64, y: f64) -> f64:
+    """n! y⁻ᵃ for a whole n from 0 and a y above n, as n!/yⁿ times yⁿ⁻ᵃ, or through logarithms,
+    a few digits less exact, where the first has few digits left or the second is past the
+    largest `f64`: 0 · ∞ made `hyp1f1(141.4, -71.6, -1.4e42)` NaN (roadmap 1.9.2097)."""
+    falling = factorial_over(n, y)
+    rising = pow(y, n - a)
+    if falling < 1.0e-307 or isinf(rising):
+        return exp(gammaln(n + 1.0) - a * log(y))
+    return falling * rising
+
+
+def vanishes(a: f64, b: f64, y: f64) -> bool:
+    """Whether M(a, b, −y) for an a above 0 is under every `f64` at a large y, where a factor of
+    it is past the largest (roadmap 1.9.2097): both leading terms, Γ(b)/Γ(b − a) y⁻ᵃ and
+    Γ(b)/Γ(a) e⁻ʸ y^(a−b), are, in logarithms. For b below a, 1/|Γ(b − a)| is at most (a − b)!."""
+    if a <= 0.0:
+        return False
+    over = gammaln(a - b + 1.0) if a > b else -gammaln(b - a)
+    slow = over - a * log(y)
+    fast = (a - b) * log(y) - y - gammaln(a)
+    return gammaln(b) + max(slow, fast) < _LEAST
