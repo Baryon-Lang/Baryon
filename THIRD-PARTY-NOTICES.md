@@ -835,7 +835,7 @@ routines and its batch photometry driver, `aperture/_batch_photometry.pyx`.
 `photutils.background` follows `background/background_2d.py`, the batch statistics of
 `aperture/_batch_stats.pyx` and the estimators of `background/core.py`. `photutils.detection`
 follows `detection/peakfinder.py`, `core.py`, `daofinder.py` and `irafstarfinder.py`,
-`photutils.centroids` follows `centroids/core.py`, and `photutils.segmentation` follows
+`photutils.centroids` follows `centroids/core.py`, `gaussian.py` and `_utils.py`, and `photutils.segmentation` follows
 `segmentation/detect.py`, `core.py`, `utils.py`, `deblend.py`, `finder.py`, `_deblend_markers.pyx`
 and `_deblend_watershed.pyx`. The recorded names and values were written
 by Photutils itself.
@@ -876,6 +876,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils_cattable.byn`](crates/driver/library/photutils_cattable.byn) | The catalog table's row, Photutils' default columns from `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catview.byn`](crates/driver/library/photutils_catview.byn) | The catalog's per-source views and ellipses, from `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catwin.byn`](crates/driver/library/photutils_catwin.byn) | The windowed centroids, from `segmentation/catalog.py` and `segmentation/_batch_catalog.pyx` |
+| [`crates/driver/library/photutils_centroid_gaussian.byn`](crates/driver/library/photutils_centroid_gaussian.byn) | `centroid_1dg` and `centroid_2dg`, from `centroids/gaussian.py`, and `_validate_gaussian_inputs`, `_gaussian1d_moments` and `_gaussian2d_moments`, from `centroids/_utils.py` |
 | [`crates/driver/library/photutils_centroid_sources.byn`](crates/driver/library/photutils_centroid_sources.byn) | `centroid_sources`, from `centroids/core.py` |
 | [`crates/driver/library/photutils_centroids.byn`](crates/driver/library/photutils_centroids.byn) | `centroid_com`, `centroid_quadratic`, `CentroidQuadratic` and `_process_data_mask`, from `centroids/core.py` and `centroids/_utils.py`, and `as_pair`'s checks, from `utils/_parameters.py` |
 | [`crates/driver/library/photutils_colormap.byn`](crates/driver/library/photutils_colormap.byn) | `make_random_cmap`, from `utils/colormaps.py` |

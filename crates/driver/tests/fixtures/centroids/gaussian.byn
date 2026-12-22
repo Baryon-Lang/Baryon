@@ -1,0 +1,117 @@
+"""The Gaussian centroids against the 180 cases Photutils 3.1.1 recorded in `gaussian.txt` (see
+`gaussian.py`). `tolerance.txt` holds the bound on every centroid, in pixels. A case Photutils
+refuses must raise its message. Prints `done`, or each case that differs and the largest
+difference."""
+
+from photutils.centroids import centroid_1dg, centroid_2dg, centroid_sources
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds."""
+    fields = line.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _image(line: str, rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+    """The image a line holds in row order."""
+    values = _floats(line)
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = values[i * columns + j]
+    return out
+
+
+def _errors(line: str, rows: int, columns: int) -> Raises[Array[f64, 2] | None, ValueError]:
+    """The errors a line holds in row order, or None for `None`."""
+    if line == "None":
+        return None
+    return _image(line, rows, columns)
+
+
+def _mask(line: str, rows: int, columns: int) -> Array[bool, 2] | None:
+    """The mask a line holds, `0` or `1` per pixel, or None for `None`."""
+    if line == "None":
+        return None
+    fields = line.split(" ")
+    out: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = fields[i * columns + j] == "1"
+    return out
+
+
+def _sources(
+    header: list[str], data: Array[f64, 2], error: Array[f64, 2] | None,
+    mask: Array[bool, 2] | None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The centroids `x1 y1 x2 y2` of a `sources` case, its box and two positions in the
+    header."""
+    xs = Array([float(header[4]), float(header[6])])
+    ys = Array([float(header[5]), float(header[7])])
+    x, y = centroid_sources(
+        data, xs, ys, box_size=int(header[3]), error=error, mask=mask,
+        centroid_func=centroid_2dg,
+    )
+    return Array([x[0], y[0], x[1], y[1]])
+
+
+def _difference(case: int, lines: list[str]) -> Raises[f64, ValueError]:
+    """How many pixels one case's centroid is from the recorded one, its five lines from
+    `5 * case`: 0 for the same message, and 1 for a message where only one has it."""
+    header = lines[5 * case].split(" ")
+    rows = int(header[1])
+    columns = int(header[2])
+    data = _image(lines[5 * case + 1], rows, columns)
+    mask = _mask(lines[5 * case + 2], rows, columns)
+    error = _errors(lines[5 * case + 3], rows, columns)
+    want = lines[5 * case + 4].copy()
+    try:
+        if header[0] == "1dg":
+            got = centroid_1dg(data, error=error, mask=mask)
+        elif header[0] == "sources":
+            got = _sources(header, data, error, mask)
+        else:
+            got = centroid_2dg(data, error=error, mask=mask)
+        if want.startswith("ValueError"):
+            print(f"case {case}: {got}, want {want}")
+            return 1.0
+        centre = _floats(want)
+        if got.shape[0] != centre.shape[0]:
+            print(f"case {case}: {got.shape[0]} values, want {centre.shape[0]}")
+            return 1.0
+        return abs(got - centre).max()
+    except ValueError as problem:
+        if want == "ValueError " + problem.message:
+            return 0.0
+        print(f"case {case}: {problem.message}, want {want}")
+        return 1.0
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bound = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            bound = float(line.strip())
+    lines: list[str] = []
+    with open("gaussian.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    cases = len(lines) // 5
+    wrong = 0
+    largest = 0.0
+    for case in range(cases):
+        difference = _difference(case, lines)
+        largest = max(largest, difference)
+        if not difference <= bound:
+            print(f"case {case}: {difference} pixels away")
+            wrong += 1
+    if cases != 180:
+        print(f"{cases} cases, want 180")
+    elif wrong == 0:
+        print("done")
+    else:
+        print(largest)

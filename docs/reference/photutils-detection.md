@@ -247,7 +247,7 @@ candidate. A kernel of `fwhm` 3 is 7 by 7 pixels.
 | `n_peaks=np.inf` | `n_peaks=None`, the default | All peaks |
 | `border_width=(ny, nx)` | Not taken | One number for both axes |
 | Equal peak values cut by `n_peaks` | Largest first, equal values in reverse row order | Photutils orders equal values as NumPy's default sort leaves them, which can differ; the values, and which pixels have them, are the same |
-| `centroid_func=centroid_com`, `error=` | Not yet built | Comes with the centroids of row 4.7.7 |
+| `centroid_func=centroid_com`, `error=` | Not yet built | Give [`centroid_sources`](photutils-centroids.md) the `x_peak` and `y_peak` columns, with the same `centroid_func` and `error` |
 | `wcs=`, the `skycoord_peak` column | Not yet built | A frame's column cannot hold a `SkyCoord` until the tables of roadmap 4.2.6; `w.pixel_to_world(x, y)` of the `x_peak` and `y_peak` columns gives the same positions |
 | `Quantity` data and threshold | Not taken | Plain numbers, in `data`'s units |
 | `NoDetectionsWarning` | None | Baryon has no warnings yet; `None` is returned as in Photutils |

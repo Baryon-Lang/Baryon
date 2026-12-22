@@ -96,11 +96,11 @@ Baryon and in what order the rows are built.
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
 | `CentroidQuadratic` | Mapped | [`CentroidQuadratic`](photutils-centroids.md#the-centroids); `centroid_sources` takes a function in its place |
-| `centroid_1dg` | Not yet built | 4.7.7, after the fitters of 4.2.7.1 |
-| `centroid_2dg` | Not yet built | 4.7.7, after the fitters of 4.2.7.1 |
+| `centroid_1dg` | Mapped | [`centroid_1dg`](photutils-centroids.md#the-centroids); within 1e-12 pixels |
+| `centroid_2dg` | Mapped | [`centroid_2dg`](photutils-centroids.md#the-centroids); within 1e-12 pixels |
 | `centroid_com` | Mapped | [`centroid_com`](photutils-centroids.md#the-centroids); images only |
 | `centroid_quadratic` | Mapped | [`centroid_quadratic`](photutils-centroids.md#the-centroids); one side for both axes, within 1e-13 pixels |
-| `centroid_sources` | Mapped | [`centroid_sources`](photutils-centroids.md#the-centroids); `centroid_func` must be given, a function of the image and the mask |
+| `centroid_sources` | Mapped | [`centroid_sources`](photutils-centroids.md#the-centroids); `centroid_func` is a function of the image and the mask, or of the image, its errors and the mask |
 | `centroid_symmetry` | Mapped | [`centroid_symmetry`](photutils-centroids.md#the-centroids) |
 
 ## `photutils.converters`
@@ -157,7 +157,7 @@ Baryon and in what order the rows are built.
 | `StarFinder` | Mapped | [`StarFinder`](photutils-detection.md#starfinder) |
 | `StarFinderBase` | Not provided | Each finder is its own struct with `find_stars` and `__call__`; a finder of your own is not taken |
 | `StarFinderCatalogBase` | Not provided | Each finder returns its table; the catalog object is not exposed |
-| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); `centroid_func` waits for 4.7.7, and `wcs` for a table column that holds a `SkyCoord` (4.2.6) |
+| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); `centroid_func` is not built, so give `centroid_sources` the peaks, and `wcs` waits for a table column that holds a `SkyCoord` (4.2.6) |
 
 ## `photutils.isophote`
 

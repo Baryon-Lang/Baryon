@@ -10,6 +10,13 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Added
+
+- `photutils.centroids` gains Photutils' `centroid_1dg` and `centroid_2dg`, which fit Gaussians to
+  a star with its errors and mask, within 1e-12 pixels of Photutils 3.1.1 on Linux;
+  `centroid_sources` takes `error=`, and `centroid_com` where no `centroid_func` is given
+  ([Photutils' centroids](docs/reference/photutils-centroids.md), roadmap 4.7.7).
+
 ### Changed
 
 - Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`
