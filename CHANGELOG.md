@@ -12,6 +12,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`
+  read from text, 0.07 seconds where it took 0.10. Both read the text's bytes once instead of
+  cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).
+- Faster: `x in [a, b, c]` with the list written out there compares `x` with each item and makes
+  no list, for numbers, `bool`s, enum members and text literals (roadmap 4.2.4.15).
 - Faster builds of functions with many ways out, a `raise` or a call that can fail: the code that
   frees what a function owns is written once and shared, not repeated at each exit. `clang` takes
   a third less time over a program that reads a FITS file (roadmap 2.12).
