@@ -216,13 +216,13 @@ def _too_many(bins: f64) -> str:
 
 
 def _counted(
-    time: Time[Array[f64, 1]], start: Time[f64], n_bins: int, size: f64,
+    time: Time[Array[f64, 1]], start: Time[f64], n_bins: int | None, size: f64,
 ) -> Raises[int, ValueError]:
     """`n_bins`, or the bins of `size` seconds that reach the last time from `start`, as
     `aggregate_downsample` counts them when no count is given. Raises `ValueError` with
     Python's message where AstroPy's `int` of the count fails, for a size of 0 or NaN, and
     for more than `_MOST_BINS` bins, where AstroPy runs out of memory."""
-    if n_bins >= 0:
+    if n_bins is not None:
         return n_bins
     duration = (time.at(len(time.jd1) - 1) - start).sec
     bins = duration / size
@@ -247,8 +247,8 @@ def aggregate_downsample(
     `n_bins`; their count is `n_bins`, or as many as reach the last time. `aggregate_func`
     names the reduction: `"nanmean"`, AstroPy's default, `"mean"`, `"median"`, `"nanmedian"`,
     `"sum"`, `"nansum"`, `"min"`, `"max"`, `"nanmin"`, `"nanmax"`, `"std"` or `"nanstd"`.
-    Raises `ValueError` with AstroPy's message for neither a size nor a count, an unknown
-    function or values of another length, and NumPy's `IndexError` where AstroPy indexes an
+    Raises `ValueError` with AstroPy's message for neither a size nor a count, a negative count, an
+    unknown function or values of another length, and NumPy's `IndexError` where AstroPy indexes an
     empty array."""
     if len(time.jd1) == 0:
         raise IndexError("index -1 is out of bounds for axis 0 with size 0")
@@ -264,7 +264,7 @@ def aggregate_downsample(
             "With single 'time_bin_start' either 'n_bins', 'time_bin_size' or time_bin_end' "
             + "must be provided"
         )
-    count = _counted(times, start, -1 if n_bins is None else n_bins, size)
+    count = _counted(times, start, n_bins, size)
     if count > 0 and not isfinite(size):
         raise ValueError(
             f"time_bin_size must be finite, not {size} s: AstroPy makes bins that start at no "
@@ -335,8 +335,9 @@ def light_curve_times(
     `timed` says which rows those are, to pick the same rows of the other columns. Raises
     `RuntimeError` with AstroPy's message where it raises `NotImplementedError`: a telescope
     other than Kepler or TESS, a file of `EXTVER` above 1, or times not in TDB; `KeyError` for a
-    missing keyword; `ValueError` for a table without a `TIME` column of numbers; and `OSError`
-    for a file that cannot be read."""
+    missing keyword; `ValueError` for a table without a `TIME` column of numbers or with an
+    infinite `TIME`, which AstroPy reads as a time that is NaN; and `OSError` for a file that
+    cannot be read."""
     primary = fits.getheader(filename)
     telescope = _header_text(primary, "TELESCOP")
     if telescope.lower() != "tess" and telescope.lower() != "kepler":
@@ -360,6 +361,12 @@ def light_curve_times(
     fraction: float = table["BJDREFF"]
     rows: DataFrame[_TimeColumn] = fits.getdata(filename, 1)
     timed = timed_rows(rows.TIME)
+    for row in range(len(rows.TIME)):
+        if isinf(rows.TIME[row]):
+            raise ValueError(
+                f"TIME must be a number of days, not {rows.TIME[row]} in row {row}: AstroPy makes "
+                + "a time that is NaN, and a Baryon Time holds no NaN"
+            )
     jd1, jd2 = light_curve_parts(rows.TIME[timed], whole, fraction)
     return LightCurveTimes(_tdb(jd1, jd2), timed)
 

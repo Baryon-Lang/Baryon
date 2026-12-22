@@ -17,7 +17,8 @@ pub(super) struct Slots {
     places: Vec<(usize, usize, Vec<u8>)>,
 }
 
-/// Where the records after `header`'s last one go; `None` when it has no record variable.
+/// Where the records after `header`'s last one go; `None` when it has no record variable. Its
+/// checks hold for any write to the file, one that adds no record included.
 ///
 /// Everything a write relies on is checked here, before it touches the file: records placed
 /// over the header or over other values would destroy them, and no error after that brings
@@ -26,17 +27,27 @@ pub(super) struct Slots {
 /// # Errors
 ///
 /// `INVALID_DATA` when the record variables lie past 2^64 bytes, inside the header, over a
-/// fixed-size variable or over each other.
+/// fixed-size variable or over each other, or when two fixed-size variables overlap.
 pub(super) fn slots(header: &Header) -> io::Result<Option<Slots>> {
     let step = header.record_size();
     let (records, fixed): (Vec<&Variable>, Vec<&Variable>) = header
         .variables
         .iter()
         .partition(|variable| header.is_record(variable));
+    let damaged = |message: &'static str| io::Error::new(io::ErrorKind::InvalidData, message);
+    let mut ends: Vec<(u64, u64)> = fixed
+        .iter()
+        .map(|variable| (variable.begin, slot(header, variable) as u64))
+        .filter(|&(_, size)| size > 0)
+        .map(|(begin, size)| (begin, begin.saturating_add(size)))
+        .collect();
+    ends.sort_unstable();
+    if ends.windows(2).any(|pair| pair[0].1 > pair[1].0) {
+        return Err(damaged("fixed-size variables that overlap"));
+    }
     let Some(first) = records.iter().map(|variable| variable.begin).min() else {
         return Ok(None);
     };
-    let damaged = |message: &'static str| io::Error::new(io::ErrorKind::InvalidData, message);
     let too_large = || damaged("a record past 2^64 bytes");
     let one = usize::try_from(step).map_err(|_| too_large())?;
     let mut slots = Vec::with_capacity(records.len());
@@ -60,10 +71,7 @@ pub(super) fn slots(header: &Header) -> io::Result<Option<Slots>> {
     if first < header.end {
         return Err(damaged("a record variable that begins inside the header"));
     }
-    if fixed.iter().any(|variable| {
-        let size = slot(header, variable) as u64;
-        size > 0 && variable.begin.saturating_add(size) > first
-    }) {
+    if ends.last().is_some_and(|&(_, end)| end > first) {
         return Err(damaged(
             "records that begin before a fixed-size variable ends",
         ));

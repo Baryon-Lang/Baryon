@@ -69,13 +69,17 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
   row, as NumPy squeezes it; a file of more rows and columns raises `ValueError`. NumPy decides
   the rank from the file, which a compiled program cannot know before it runs.
 - **Lines are read as NumPy reads them.** After the first `skiprows` lines, everything from
-  `comments` to the end of a line is dropped, and a line with nothing left is skipped. Each field
+  `comments` to the end of a line is dropped, and a line with nothing left is skipped, with the
+  default `delimiter` one of whitespace alone too. Any other `delimiter` splits at each place it
+  stands, so a tab or space that starts or ends a line of `delimiter="\t"` or `" "` makes an empty
+  field, which is not a number. Each field
   is read with [`float(text)`](types.md#indexing-slicing-and-methods) after its whitespace is
   stripped, so `inf`, `-Infinity` and `nan` are numbers, and `0x10` and `1_000` are not.
 - **Bad data raises `ValueError`, with NumPy's message.** A field that is not a number gives
   `could not convert string 'x' to float64 at row 1, column 2.`, counting data rows from 0 and
   columns from 1 as NumPy does. A row with another number of columns than the first gives `the
-  number of columns changed from 3 to 2 at row 2; use ...`. A file that cannot be opened or read
+  number of columns changed from 3 to 2 at row 2; use ...`. A negative `skiprows` gives `argument
+  must be nonnegative`. A file that cannot be opened or read
   raises [`OSError`](files-and-processes.md#errors-oserror).
 - **A file with no data** gives an array of shape `(0, 1)`, as NumPy's does, or `(0,)` at rank 1.
 - **Cost.** The file is read one line at a time. The numbers are kept in a list until the last
@@ -429,7 +433,8 @@ the same calls, fill values and padding included; the tests compare them.
   raises `ValueError`, as a read's does.
 - **What the format refuses raises `OSError`** with the kind `INVALID_DATA` and `netCDF4`'s
   message: a name already in use, a second unlimited dimension, or the unlimited dimension
-  anywhere but first.
+  anywhere but first. So does any write to a damaged file whose header puts one variable over
+  another, or over the header, before a byte of the file is changed.
 
 ### Not built yet
 

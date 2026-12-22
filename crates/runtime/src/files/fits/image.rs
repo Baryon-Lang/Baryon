@@ -7,6 +7,7 @@
 use super::{BUFFER, ErrorKind, Hdu, OsFailure, Pixel};
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
+use std::ops::Add;
 
 /// Checks that the file at `path` holds every byte of `hdu`'s image, before memory is asked
 /// for it: a header of 2,880 bytes can name an image of 800 GB, which ended the program when
@@ -111,6 +112,16 @@ pub(super) fn fitting(hdu: &Hdu, pixel: Pixel) -> Result<usize, String> {
     Ok(usize::try_from(hdu.bitpix.unsigned_abs() / 8).unwrap_or(8))
 }
 
+/// `value`, a pixel times `BSCALE`, plus `zero`, `hdu`'s `BZERO` in the pixel's precision. A
+/// `BZERO` of 0 is not added, as in `AstroPy`: adding it would turn a -0 into 0.
+fn shifted<T: Add<Output = T>>(value: T, zero: T, hdu: &Hdu) -> T {
+    if hdu.bzero == 0.0 {
+        value
+    } else {
+        value + zero
+    }
+}
+
 /// Writes into `element` the value of one stored big-endian number `stored`, of `hdu`'s
 /// `BITPIX`, as an element of `pixel`, which `read_image` has checked fits it.
 fn convert(stored: &[u8], hdu: &Hdu, pixel: Pixel, element: &mut [u8]) {
@@ -164,7 +175,7 @@ fn convert(stored: &[u8], hdu: &Hdu, pixel: Pixel, element: &mut [u8]) {
                 float as f32
             };
             let value = if scaled {
-                value * hdu.bscale as f32 + hdu.bzero as f32
+                shifted(value * hdu.bscale as f32, hdu.bzero as f32, hdu)
             } else {
                 value
             };
@@ -172,7 +183,7 @@ fn convert(stored: &[u8], hdu: &Hdu, pixel: Pixel, element: &mut [u8]) {
         }
         Pixel::F64 => {
             let value = if scaled {
-                float * hdu.bscale + hdu.bzero
+                shifted(float * hdu.bscale, hdu.bzero, hdu)
             } else {
                 float
             };

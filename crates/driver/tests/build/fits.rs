@@ -4,6 +4,7 @@
 //!
 //! The files in `tests/fixtures/fits` were written by `AstroPy`; its `README.md` says how.
 
+use super::examples::prints;
 use super::{Scratch, baryon_build, package};
 use std::fs;
 use std::io;
@@ -199,4 +200,40 @@ def main() -> Raises[None, OSError]:
          Keyword 'OBJECT' does not hold a number.\n\
          Keyword 'NOPE' not found.\n"
     );
+}
+
+/// A stored 0 with a negative scale and no offset reads as -0, in an image and in a table's
+/// column, since `AstroPy` adds only an offset that is not 0 (roadmap 1.9.2011, issue #1902).
+#[test]
+fn a_negative_scale_keeps_the_sign_of_a_zero() {
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/negative_scale");
+    prints(
+        "fits-negative-scale",
+        &format!(
+            r#"import fits
+
+
+class Row(Struct):
+    plain: f64
+    moved: f64
+
+
+class Narrow(Struct):
+    plain: f32
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    rows: DataFrame[Row] = fits.getdata("{fixtures}/table.fits", 1)
+    print(rows.plain, rows.moved)
+    narrow: DataFrame[Narrow] = fits.getdata("{fixtures}/table.fits", 1)
+    print(narrow.plain)
+    image: Array[f64, 1] = fits.getdata("{fixtures}/image.fits")
+    print(image)
+    single: Array[f32, 1] = fits.getdata("{fixtures}/image.fits")
+    print(single)
+"#
+        ),
+        "[-0. -6.  8.] [ 1. -5.  9.]\n[-0. -6.  8.]\n[-0. -6.  8.]\n[-0. -6.  8.]\n",
+    )
+    .unwrap();
 }

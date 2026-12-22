@@ -78,7 +78,8 @@ checks the code before it reads a value:
 | `bool` | logical values (`L`), or one bit (`X`) |
 | `str` | text (`A`) of any width |
 
-- **Scaling is AstroPy's.** A column with `TSCAL` and `TZERO` holds `TZERO + TSCAL * stored`.
+- **Scaling is AstroPy's.** A column with `TSCAL` and `TZERO` holds `TZERO + TSCAL * stored`,
+  and a stored 0 with a negative `TSCAL` and no `TZERO` reads as -0.
   Read as floats, every column is scaled, in `f64`. Read as whole numbers, a column scaled by
   anything but a whole `TZERO` is a `ValueError`, since its values need not be whole; a whole
   `TZERO` is how a table stores unsigned numbers, `I` with `TZERO = 32768` for a `u16`, `J`
