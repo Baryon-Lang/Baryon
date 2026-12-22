@@ -235,9 +235,11 @@ impl<'db> Builder<'db> {
 
     /// `target = value` where computing the target's place calls a function, as
     /// `xs[d.take()] = d.take()`: the value first, then the place, as Python computes them
-    /// (roadmap 1.9.169). A view is written in place (`view_value_first`).
+    /// (roadmap 1.9.169). A view is written in place (`view_value_first`). An array that is a
+    /// field or an element of a list, `rows[len(rows) - 1] = row()`, is no view: it owns its
+    /// memory, so the old array is dropped and the new one moves in.
     fn store_value_first(&mut self, target: NodeId, value: NodeId) {
-        if self.is_array(self.ty(target)) {
+        if self.is_view_target(target) {
             return self.view_value_first(target, value);
         }
         let ty = self.ty(target);

@@ -87,7 +87,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The array `a` in `a.unchecked`, when `value` is that attribute.
-    fn unchecked_base(&self, value: NodeId) -> Option<NodeId> {
+    pub(crate) fn unchecked_base(&self, value: NodeId) -> Option<NodeId> {
         let attribute = self.tree.child(value, Role::Attribute)?;
         (self.tree.kind(value) == SyntaxKind::Attribute && self.text_of(attribute) == "unchecked")
             .then(|| self.tree.child(value, Role::Value))

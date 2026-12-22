@@ -436,6 +436,23 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// Whether the assignment target `target` is part of an array's memory, `a[1:]`, `a[i, :]`
+    /// or `a.T`, rather than a whole array that a variable, a field, or an element of a list
+    /// or a dict owns.
+    pub(crate) fn is_view_target(&self, target: NodeId) -> bool {
+        if !self.is_array(self.ty(target)) {
+            return false;
+        }
+        match self.tree.kind(target) {
+            SyntaxKind::Subscript => self
+                .tree
+                .child(target, Role::Value)
+                .map(|value| self.unchecked_base(value).unwrap_or(value))
+                .is_some_and(|array| self.is_array(self.ty(array))),
+            _ => self.is_array_view(target),
+        }
+    }
+
     /// `target = value` where `target` is a view whose bounds or indices call a function,
     /// `a[start():stop()] = value()`. The value is built in place, element by element, so the
     /// parts of it that run code are computed first, as Python computes the value before the

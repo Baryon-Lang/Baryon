@@ -684,6 +684,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `for g, n in jobs.items: g(n)`, a comprehension or a `match`, is an error of `baryon check` that
   says to put the list or tuple in a variable first; only the build stopped (roadmap 1.9.2077;
   #2047; found by Claude).
+- Fixed: `rows[len(rows) - 1] = row()` on a list of arrays, `stars[last()].flux = row()` and any
+  other store of a whole array whose target calls a function frees the array it replaces; each one
+  leaked it (roadmap 1.9.2091; #2083; found by Claude).
 - Fixed: `h5by` reads compressed datasets of a file with a user block, as MATLAB 7.3's `.mat` files
   have, instead of raising `OSError` (roadmap 1.9.2081; #2065; found by Claude).
 - Fixed: `spherical_yn` of order 0 has its finite value at an x near 6e-309, and `pro_cv` and
