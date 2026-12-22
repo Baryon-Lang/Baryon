@@ -12,6 +12,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- One `SkyCoord` holding many positions goes straight to pixels: `WCS.world_to_pixel`,
+  `skycoord_to_pixel` and every sky aperture of `photutils.aperture` take it, and `at` and `each`
+  take single positions out of it
+  ([Many positions on the sky](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.4.12).
 - Added: `Time.light_travel_time(skycoord, location=site)`, the barycentric light travel time
   from a site toward one position or many, from one time or a time each, for BJD_TDB; intervals
   of many (`TimeDelta` arrays) added to one time or to as many; `apply_space_motion` and `secz`

@@ -39,6 +39,22 @@ fn sky_apertures_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// One `SkyCoord` holding 81 positions goes to pixels through the 40 systems, by
+/// `world_to_pixel`, `skycoord_to_pixel` and the seven sky apertures, with the bits a list of the
+/// same positions gives; a `SkyCoord` of no positions is refused.
+#[test]
+fn many_positions_in_one_coordinate_match_a_list_of_them() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_apertures/arrays.byn");
+    let printed = fixture_output("photutils-sky-arrays", program, &["systems.fits"])?;
+    assert_eq!(
+        printed,
+        "58320 pixels compared, 0 differ\n\
+         'positions' must hold at least one position\n\
+         'positions' must hold at least one position\n"
+    );
+    Ok(())
+}
+
 /// 20 systems measure an image through sky apertures with `wcs=` as Photutils does:
 /// `aperture_photometry`, `AperturePhotometry` and `ApertureStats`, their sums, areas and
 /// centroids, and the sky centroids and orientations, within the bounds the fixture names.

@@ -270,6 +270,13 @@ def times_copy(obstime: Time[Array[f64, 1]] | None) -> Time[Array[f64, 1]] | Non
     return obstime.copy()
 
 
+def time_at(times: Time[Array[f64, 1]] | None, index: int) -> Time[f64] | None:
+    """The time at `index` of `times`, or `None`."""
+    if times is None:
+        return None
+    return times.at(index)
+
+
 def many_times(
     obstime: Time[Array[f64, 1]] | None, n: int,
 ) -> Raises[Time[Array[f64, 1]] | None, ValueError]:

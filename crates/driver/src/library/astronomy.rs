@@ -217,6 +217,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils_starfinder",
     "photutils_starkernel",
     "photutils_symmetry",
+    "photutils_to_sky",
     "photutils_watershed",
     "photutils_windows",
 };

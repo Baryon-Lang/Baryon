@@ -23,6 +23,7 @@ from coordinates_angle import Angle, Latitude, Longitude
 from coordinates_angles import angle_to
 from coordinates_catalog import Catalogs, NameResolveError
 from coordinates_dated import DatedFrame, seen_from
+from coordinates_dated_many import held_at
 from coordinates_dated_more import is_dated_more
 from coordinates_dated_frames import CIRS, GCRS, ITRS, AltAz
 from coordinates_dated_rows import Rows
@@ -50,11 +51,12 @@ from coordinates_sky_match import catalog_checked, direction, directions, limits
 from coordinates_sky_match import matched, one_held, pairs_within
 from coordinates_sky_many import held_copy, many_angles, many_latitudes, many_longitudes
 from coordinates_sky_many import many_lengths, many_made, many_parsecs, many_rates, rows_copy
-from coordinates_sky_many import many_times, moved_many, secz_many, times_copy, times_filled
+from coordinates_sky_many import many_times, moved_many, secz_many, time_at, times_copy
+from coordinates_sky_many import times_filled
 from coordinates_galactocentric import centre_made
 from coordinates_sky_steps import many_dated_to, many_rows_to, many_to, sky_dated_to
 from coordinates_sky_steps import many_more_to, sky_more_to, sky_space_moved, sky_to
-from coordinates_sky_steps import many_centre_to, sky_centre_to
+from coordinates_sky_steps import many_centre_to, sky_at, sky_centre_to, sky_each
 from math import isnan, nan, sin
 
 
@@ -831,6 +833,24 @@ class SkyCoord[V](Struct, Copy):
         self.attributes = attributes_made(obstime is not None, equinox is not None)
         self.attributes.dated = many_place_frame(where, self.obstime)
 
+    def __init__(
+        self: SkyCoord[f64], many: SkyCoord[Array[f64, 1]], index: int, frame: DatedFrame | None,
+    ):
+        """The position at `index`, 0 or more, of `many`, in the dated `frame` or none. Internal:
+        a program calls `many.at(index)`."""
+        self.frame_code = many.frame_code
+        self.equinox1 = many.equinox1
+        self.equinox2 = many.equinox2
+        self.position = held_at(many.position, index)
+        self.pm_lon_coslat = many.pm_lon_coslat[index]
+        self.pm_lat = many.pm_lat[index]
+        self.radial_velocity_km_s = many.radial_velocity_km_s[index]
+        self.obstime = time_at(many.obstime, index)
+        self.rows = None
+        self.attributes = many.attributes
+        self.attributes.dated = frame
+        self.moved = many.moved
+
     def __init__(self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]]):
         """A copy of the positions `other`, as AstroPy's `SkyCoord(other)` makes one."""
         self.frame_code = other.frame_code
@@ -844,6 +864,15 @@ class SkyCoord[V](Struct, Copy):
         self.rows = rows_copy(other.rows)
         self.attributes = other.attributes
         self.moved = other.moved
+
+    def at(self: SkyCoord[Array[f64, 1]], index: int) -> SkyCoord[f64]:
+        """The position at `index`, one `SkyCoord`, as AstroPy's `c[index]`; a negative index
+        counts from the end. For many of them, `each` is faster."""
+        return sky_at(self, index)
+
+    def each(self: SkyCoord[Array[f64, 1]]) -> list[SkyCoord[f64]]:
+        """Every position as a `SkyCoord` of its own, in order, as AstroPy's `list(c)`."""
+        return sky_each(self)
 
     @property
     def frame_name(self: SkyCoord[Array[f64, 1]]) -> str:

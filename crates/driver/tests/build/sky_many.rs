@@ -102,6 +102,16 @@ fn sky_coordinate_arrays_match_single_positions_to_the_bit() -> io::Result<()> {
     )
 }
 
+/// `at` and `each` take one position out of an array with its distance, motion, time and frame,
+/// in frames of one time and of many, and it goes back to ICRS with the bits the array does.
+#[test]
+fn elements_of_sky_coordinate_arrays_match_the_arrays() -> io::Result<()> {
+    passes(
+        "sky_elements",
+        include_str!("../fixtures/sky_many/elements.byn"),
+    )
+}
+
 /// The public frames at many times, `AltAz(obstime=times, ...)` and the others, give each
 /// position of a `SkyCoord` array the bits a frame at that position's time gives one position.
 #[test]

@@ -15,7 +15,7 @@ from photutils_masks import ApertureMask, BoundingBox, aperture_masks, bounding_
 from photutils_photometry import Shape, polygon_shape, rectangle_shape
 from photutils_plot import plot_shapes
 from photutils_skyapertures import SkyRectangularAnnulus, SkyRectangularAperture
-from photutils_skyapertures import rectangle_to_sky, rectangular_annulus_to_sky
+from photutils_to_sky import rectangle_to_sky, rectangular_annulus_to_sky
 from photutils_skypolygon import SkyPolygonAperture, polygon_to_sky
 from photutils_polygon import Polygon, numpy_sum, signed_area, simple_polygon
 from photutils_shapes import checked_positions, inner_size, one_position, outer_size

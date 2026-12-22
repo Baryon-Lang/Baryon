@@ -1,0 +1,81 @@
+"""Checks `at` and `each` of `SkyCoord` arrays: 60 positions with distances, motions and times,
+made in ICRS, FK5 and Galactic, and seen in `AltAz` at one time and at a time each, must come out
+one by one with the values their array holds, and go back to ICRS with the bits the array goes
+back with. Prints `done`, or how many values differ."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, EarthLocation, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from math import isnan
+
+
+def same(a: f64, b: f64) -> bool:
+    """Whether `a` and `b` are the same value, NaN counting as equal to NaN."""
+    return a == b or (isnan(a) and isnan(b))
+
+
+def wrong_in(many: SkyCoord[Array[f64, 1]], dates: Array[f64, 1]) -> int:
+    """How many elements of `many` differ from it, read one at a time, together and from the
+    end, go back to ICRS otherwise, or were not observed at `dates`."""
+    back = many.icrs
+    listed = many.each()
+    n = back.ra.degree.shape[0]
+    wrong = 0 if len(listed) == n else 1
+    lon = back.ra.degree
+    lat = back.dec.degree
+    far = back.distance.value
+    for i in range(n):
+        for one in [many.at(i), many.at(i - n), listed[i]]:
+            home = one.icrs
+            if not same(home.ra.degree, lon[i]) or not same(home.dec.degree, lat[i]):
+                wrong += 1
+            if not same(home.distance.value, far[i]) or one.frame_name != many.frame_name:
+                wrong += 1
+            seen = one.obstime
+            if seen is None:
+                wrong += 1
+            elif seen.jd != dates[i]:
+                wrong += 1
+    return wrong
+
+
+def main() -> Raises[None, ValueError | IERSRangeError]:
+    """Checks each array."""
+    table = IERS_A.open()
+    n = 60
+    lon = Array.zeros(n)
+    lat = Array.zeros(n)
+    far = Array.zeros(n)
+    dates = Array.zeros(n)
+    for i in range(n):
+        lon[i] = (i * 137.50776405003785) % 360.0
+        lat[i] = ((i * 0.6180339887498949) % 1.0) * 180.0 - 90.0
+        far[i] = 1.0 + ((i * 0.7548776662466927) % 1.0) * 5000.0
+        dates[i] = 2459000.5 + (i % 7) * 3.217
+    times = Time(dates, format="jd")
+    rate = u.mas / u.yr
+    stars = SkyCoord(ra=lon * u.deg, dec=lat * u.deg, distance=far * u.pc, pm_ra_cosdec=lat * rate,
+                     pm_dec=lon * rate, radial_velocity=lat * (u.km / u.s), obstime=times)
+    old = SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame="fk5", equinox="J1975", obstime=times)
+    plane = SkyCoord(l=lon * u.deg, b=lat * u.deg, frame="galactic", obstime=times)
+    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
+    still = SkyCoord(ra=lon * u.deg, dec=lat * u.deg)
+    once = still.transform_to(AltAz(obstime=times.at(3), location=site, table=table))
+    each = still.transform_to(AltAz(obstime=times, location=site, table=table))
+    wrong = 0
+    for i in range(n):
+        one = stars.at(i)
+        if one.pm_ra_cosdec.value != lat[i] or one.pm_dec.value != lon[i]:
+            wrong += 1
+        if one.radial_velocity.value != lat[i]:
+            wrong += 1
+        tilted = each.at(i)
+        if tilted.az.degree != each.az.degree[i] or tilted.alt.degree != each.alt.degree[i]:
+            wrong += 1
+    wrong += wrong_in(stars, dates) + wrong_in(old, dates) + wrong_in(plane, dates)
+    wrong += wrong_in(once, Array.zeros(n) + dates[3]) + wrong_in(each, dates)
+    if wrong == 0:
+        print("done")
+    else:
+        print("wrong", wrong)
