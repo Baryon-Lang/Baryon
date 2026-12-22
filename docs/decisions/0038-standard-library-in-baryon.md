@@ -68,7 +68,9 @@ that exists, and repeats it again for `CompletedProcess`, `Path` and every data 
   Go to definition and hover in the editor show their source.
 - Every build parses and checks the library files: a few hundred lines today, well under a
   millisecond. A library that grows large would be cached or checked once; that is a later
-  decision.
+  decision. *It grew to 160,000 lines and 0.6 seconds a build, so since roadmap 2.12 it is
+  checked once: the driver's test `the_standard_library_checks_clean` checks every file, and a
+  build parses, resolves and lowers only the files the program reaches.*
 - Resolution gains one rule: a standard member or built-in name may be defined by a library
   file. The resolver, not each later stage, applies it.
 - The library files must stay valid for every check the compiler runs on user code, including

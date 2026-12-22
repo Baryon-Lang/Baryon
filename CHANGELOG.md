@@ -10,6 +10,12 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Changed
+
+- Faster builds: `baryon build`, `run`, `test` and `check` read only the standard-library files a
+  program uses, where they checked all 160,000 lines each time. That took 0.6 seconds of every
+  build (roadmap 2.12).
+
 ## 0.4.2: 479 fixes, and more of AstroBaryon and Photutils-Baryon
 
 Everything merged since 0.4.1. Most of it is fixes: every real bug that 0.4.1 listed as known, and
