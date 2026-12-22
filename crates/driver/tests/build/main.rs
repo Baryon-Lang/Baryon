@@ -170,6 +170,7 @@ mod mask_truth;
 mod math;
 mod method_overloads;
 mod minimize;
+mod minimize_nan;
 mod minimize_scalar;
 mod missing_distinct;
 mod missing_dropped;

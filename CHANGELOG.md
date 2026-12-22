@@ -721,6 +721,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   to `-inf` ends as in SciPy. `least_squares(method="trf")` stops with status -3 when residuals
   that are not finite shrink its step to nothing, or when a trial point holding a NaN gives
   finite residuals, where SciPy may report success (roadmap 1.9.1108, 1.9.1116).
+  L-BFGS-B steps back from a trial point where the objective is NaN, as in SciPy and 0.4.1, and
+  fails only where the run ends on a NaN; the result then holds the last finite point (issue
+  #1937, roadmap 1.9.2036).
 - Changed: `least_squares(method="trf")` raises `ValueError` when a robust loss overflows for
   finite residuals, where it returned a status computed from a NaN or infinite cost (roadmap
   1.9.1117).
