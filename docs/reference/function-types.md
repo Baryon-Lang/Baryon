@@ -102,7 +102,10 @@ and the call costs nothing ([decision 0026](../decisions/0026-functions-as-argum
   parameter holds the function passed for the whole call. That report comes from the backend, which
   "does not compile" a `Callable` value yet.
 - **In a tuple**, a function keeps its own type, so `t = (sq, 2.0)` and then `t[0](t[1])` is a
-  direct call of `sq`. A list may hold such tuples when they all hold one function. A list or a
+  direct call of `sq`. A list may hold such tuples when they all hold one function, and so may a
+  struct's generic field: with `b = Box((sq, 2.0))`, `b.value[0](3.0)` calls `sq`. A `Callable`
+  parameter is followed through tuples in locals only: after `xs = [(f, 1)]`, `xs[0][0](3.0)` is
+  an error, and so is `(f, 1) if k > 0 else (g, 1)` for two parameters. A list or a
   `dict` of functions themselves, `[sq]`, a `dict` of such tuples, and an annotation such as
   `list[Callable[[f64], f64]]` or `Callable[[f64], f64] | None` are errors
   ([decision 0095](../decisions/0095-functions-handed-on-to-function-values.md)).

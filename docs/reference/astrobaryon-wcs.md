@@ -117,8 +117,8 @@ side of the sky under TAN, gives NaN, as in AstroPy. A point past the edge of an
 ZEA, AIT, CAR, CEA or MER) by rounding alone, about 1e-13 degrees, counts as on it, so a pole
 and the antimeridian come back from their own pixels. A system that cannot map raises
 `ValueError` with wcslib's message: axes that do not pair, a singular matrix, a pole that does
-not fit the reference point, a reference latitude past 90 or -90 under TAN, SIN, ARC, ZEA or STG,
-or what is not built yet.
+not fit the reference point, a reference latitude past 90 or -90, or NaN, under TAN, SIN, ARC,
+ZEA or STG, or what is not built yet.
 
 `pixel_to_world_values` and `world_to_pixel_values` go through the distortion, as AstroPy's
 do; `wcs_pix2world` and `wcs_world2pix` leave it out.

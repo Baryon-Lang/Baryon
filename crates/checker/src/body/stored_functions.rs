@@ -1,12 +1,13 @@
 //! Function values where version 0 cannot keep them (decision 0026): given to a plain type
-//! parameter, held in a list, or chosen between when the program runs.
+//! parameter, held in a list, chosen between when the program runs, or read back out of a list or
+//! a struct.
 //!
 //! A function is a value of its own type, and what calls it is compiled once per function, so
 //! which one a name holds is known when compiling. A `Callable` parameter, a local and a tuple keep
 //! that; the places here would need a function value at run time. Each once passed the checker and
 //! stopped in a later stage, as "this is a compiler bug" or a type the backend does not compile
-//! (roadmap 1.9.1347, 1.9.1348 and 1.9.2050). A dict's functions are reported by the `dicts`
-//! module, and a `Callable` inside an annotation by [`callables`](crate::callables).
+//! (roadmap 1.9.1347, 1.9.1348, 1.9.1380, 1.9.1381 and 1.9.2050). A dict's functions are reported by
+//! the `dicts` module, and a `Callable` inside an annotation by [`callables`](crate::callables).
 //!
 //! ```text
 //! error: `apply` cannot take a function for `x` in version 0
@@ -96,6 +97,10 @@ impl<'db> Body<'db> {
                 }
             }
         }
+        if found.is_empty() {
+            // Where a function is kept whole, the report of that is the cause.
+            return self.read_functions();
+        }
         found.sort_by_key(|&(node, _)| self.tree.span(node).start());
         for (node, message) in found {
             match message {
@@ -122,6 +127,91 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Reports each `Callable` parameter read back out of a list or a struct that holds it in a
+    /// tuple, as in `xs = [(f, 1)]` and then `xs[0][0](x)`, and each list of tuples that hold
+    /// different ones. The type of `xs` says that it holds some function of the signature, not
+    /// which one, where a tuple in a local is followed to `f` (roadmap 1.9.1380). A module-level
+    /// function has a type of its own, which a list and a struct keep.
+    fn read_functions(&mut self) {
+        let received = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Callable { .. });
+        let mut found: Vec<(NodeId, String)> = Vec::new();
+        for (&Key(node), &ty) in &self.typed.expressions {
+            if received(ty) && self.kept_in(node) {
+                let text = self.tree.text(node, self.text);
+                found.push((node, format!("`{text}` may be any function in version 0")));
+            } else if self.tree.kind(node) == SyntaxKind::List {
+                let mut items = self.tree.children_with(node, Role::Item);
+                let first = items.next();
+                let differing =
+                    first.and_then(|first| items.find_map(|item| self.differing(first, item)));
+                if let Some((first, other)) = differing {
+                    let named = |node| self.tree.text(node, self.text);
+                    let (first, other) = (named(first), named(other));
+                    found.push((
+                        node,
+                        format!("list items must hold one function, found `{first}` and `{other}`"),
+                    ));
+                }
+            }
+        }
+        found.sort_by_key(|&(node, _)| self.tree.span(node).start());
+        for (node, message) in found {
+            self.lowerer.error(
+                node,
+                &message,
+                "not known when compiling",
+                Some(
+                    "neither a list nor a struct says which function a `Callable` parameter \
+                     received (decisions 0026 and 0095); use the parameter itself, or a tuple in \
+                     a variable",
+                ),
+            );
+        }
+    }
+
+    /// Whether `node` reads an item of a value that a list or a struct holds: `xs[0][0]` or
+    /// `b.v[0]`, but not `t[0]` or `t[0][1]` of a tuple `t`.
+    fn kept_in(&self, node: NodeId) -> bool {
+        if self.tree.kind(node) != SyntaxKind::Subscript {
+            return self.tree.kind(node) == SyntaxKind::Attribute;
+        }
+        let Some(value) = self.tree.child(node, Role::Value) else {
+            return false;
+        };
+        let held = self.typed.expressions.get(&Key(value));
+        held.is_some_and(|ty| !matches!(ty.kind(self.db), TypeKind::Tuple(_)))
+            || self.kept_in(value)
+    }
+
+    /// The first two `Callable` values at one place of the tuples `value` and `other` that are
+    /// not one parameter or local, as `f` and `g` in `(f, 1)` and `(g, 1)`. `None` where they
+    /// agree, or where either is not written as a tuple, which the backend then compares.
+    fn differing(&self, value: NodeId, other: NodeId) -> Option<(NodeId, NodeId)> {
+        let (value, other) = (self.branch_tuple(value), self.branch_tuple(other));
+        if [value, other].map(|node| self.tree.kind(node)) == [SyntaxKind::Tuple; 2] {
+            return self
+                .tree
+                .children_with(value, Role::Item)
+                .zip(self.tree.children_with(other, Role::Item))
+                .find_map(|(value, other)| self.differing(value, other));
+        }
+        let (first, second) = (self.branch_local(value)?, self.branch_local(other)?);
+        let ty = self.typed.expressions.get(&Key(value))?;
+        (matches!(ty.kind(self.db), TypeKind::Callable { .. }) && first != second)
+            .then_some((value, other))
+    }
+
+    /// The first branch of `node`, through nested conditional expressions, whose branches were
+    /// compared when they were checked; any other expression is itself.
+    fn branch_tuple(&self, node: NodeId) -> NodeId {
+        match self.tree.child(node, Role::Value) {
+            Some(value) if self.tree.kind(node) == SyntaxKind::Conditional => {
+                self.branch_tuple(value)
+            }
+            _ => node,
+        }
+    }
+
     /// Whether `ty` is a list whose items, or its items' items, are functions. A tuple keeps the
     /// type of the function it holds, so a list of tuples that all hold one function builds
     /// (decision 0095).
@@ -138,8 +228,9 @@ impl<'db> Body<'db> {
     /// Whether the conditional expression whose branches `value` and `other` have the types
     /// `value_type` and `other_type` chooses between functions, after reporting it. Two different
     /// functions have different types; two `Callable` parameters of one signature do not, so those
-    /// are compared by name. The same function in both branches is no choice. Tuples that hold
-    /// functions are left to the check that both branches have one type.
+    /// are compared by name, also inside tuples written as the branches (roadmap 1.9.1381). The
+    /// same function in both branches is no choice. Tuples that hold module-level functions are
+    /// left to the check that both branches have one type.
     pub(super) fn chooses_function(
         &mut self,
         node: NodeId,
@@ -150,7 +241,10 @@ impl<'db> Body<'db> {
         let function =
             |ty: Type<'db>| received(ty) || matches!(ty.kind(self.db), TypeKind::Function { .. });
         if !function(value_type) || !function(other_type) {
-            return false;
+            return match self.differing(value, other) {
+                Some(functions) => self.chosen_between(node, functions),
+                None => false,
+            };
         }
         if value_type == other_type {
             if !received(value_type) {
@@ -173,6 +267,12 @@ impl<'db> Body<'db> {
                 .error(node, &message, "branches differ", reason.as_deref());
             return true;
         }
+        self.chosen_between(node, (value, other))
+    }
+
+    /// Reports that the conditional expression `node` chooses between the functions `value` and
+    /// `other`. Always true.
+    fn chosen_between(&mut self, node: NodeId, (value, other): (NodeId, NodeId)) -> bool {
         let named = |branch| self.tree.text(branch, self.text);
         let message = format!(
             "both branches must be one function, found `{}` and `{}`",
