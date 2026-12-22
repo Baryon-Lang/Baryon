@@ -41,6 +41,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- Changed: writing a number as text is about 4 times faster, with the same digits: `to_csv`
+  writes a million rows of six `f64` columns in 1.3 s, where it took 5.4 s, and a million
+  f-strings of one float take 0.15 s, where they took 0.6 s (roadmap 1.13.23).
 - Changed: `match_to_catalog_sky` queries its tree in an order that keeps nearby positions
   together, 2.6 times faster on one core with the same results; a `Time` of many changes scale
   once per run of equal times; reading the Earth orientation table takes 10 ms, from 130.

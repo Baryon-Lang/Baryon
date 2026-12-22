@@ -13,22 +13,24 @@ never copies their status.
 
 ## Verdict
 
-Measured on 2026-12-14 (row 4.2.14.2), every figure from a release build on one 4-core machine,
+Measured on 2026-12-14 (row 4.2.14.2), and pipeline B again on 2026-12-22 once writing numbers
+as text was faster (row 1.13.23), every figure from a release build on one 4-core machine,
 against the expert AstroPy code, AstroPy's import left out:
 
 | Pipeline | AstroPy | Baryon, 1 core | Baryon, 4 cores |
 | --- | --- | --- | --- |
 | A, survey catalog | 2.78 s | 1.05 s, **2.6 times** | 0.63 s, **4.4 times** |
-| B, cross-match and cosmology | 13.84 s | 6.93 s, **2.0 times** | 3.90 s, **3.6 times** |
+| B, cross-match and cosmology | 14.62 s | 6.19 s, **2.4 times** | 2.91 s, **5.0 times** |
 | C, time series | 0.74 s | 1.07 s, **0.7 times** | 0.47 s, **1.6 times** |
 
-- **5 times on 4 cores: not met yet.** The estimates of 2026-12-09 said 6.2, 8.7 and 6.7 times.
-  The stages that scale reached them (ICRS to Galactic 16 times, the distances 12 times); the
-  stages that do not, which the estimates took to be small, hold the totals down: writing text
-  (B's CSV, 1.45 s against AstroPy's 0.83), the k-d tree build (0.55 s, one core), reading the
-  files and building `SkyCoord` (slower than AstroPy by 0.01 to 0.06 s each), and in C the
-  per-exposure frame values. Without B's CSV stage, B is 5.3 times on 4 cores.
-- **3 times on one core: not met**, as forecast: A 2.6, B 2.0, and C 0.7 times, where C's
+- **5 times on 4 cores: met by B, by no margin, and not yet by A and C.** B's 5.0 rests on
+  AstroPy's own total, which moved between 13.8 and 15.1 s from run to run. The estimates of
+  2026-12-09 said 6.2, 8.7 and 6.7 times. The stages that scale reached them (ICRS to Galactic
+  16 times, the distances 12 times); the stages that do not, which the estimates took to be
+  small, hold the totals down: the k-d tree build (0.55 s, one core), reading the files and
+  building `SkyCoord` (slower than AstroPy by 0.01 to 0.06 s each), and in C the per-exposure
+  frame values.
+- **3 times on one core: not met**, as forecast: A 2.6, B 2.4, and C 0.7 times, where C's
   per-exposure ERFA series cost Baryon about 170 µs against AstroPy's broadcast C code.
 - **Against the obvious per-row AstroPy code**, which pipeline C's Baryon program is, Baryon is
   122 times faster on one core and 280 times on 4 (AstroPy 131 s).
@@ -71,8 +73,9 @@ runs Baryon, and `run.py` runs both and prints the tables below. The earlier pro
 
 ## Measurements
 
-Seconds for 1,000,000 rows, measured with `run.py --runs 3`. Pipeline B matches the 1,000,000
-sources against 2,000,000 and keeps 997,794 pairs within 1 arcsecond.
+Seconds for 1,000,000 rows, measured with `run.py --runs 3`, and pipeline B with
+`--runs 5`. Pipeline B matches the 1,000,000 sources against 2,000,000 and keeps 997,794 pairs
+within 1 arcsecond.
 
 ### A, survey catalog
 
@@ -94,15 +97,15 @@ import, A is 3.1 times on one core and 5.3 times on 4.
 
 | Stage | AstroPy | Baryon, 1 core | Baryon, 4 cores |
 | --- | --- | --- | --- |
-| FITS read, both | 0.072 | 0.121 | 0.136 |
-| Build `SkyCoord`, both | 0.091 | 0.127 | 0.132 |
-| `match_to_catalog_sky` | 2.470 | 1.989 | 1.174 |
-| Cut at 1 arcsecond and join | 0.117 | 0.041 | 0.047 |
-| `Planck18` luminosity distance | 4.826 | 1.525 | 0.388 |
-| Distance modulus | 4.830 | 1.524 | 0.394 |
-| FITS write | 0.605 | 0.208 | 0.180 |
-| CSV write, first 100,000 rows | 0.827 | 1.399 | 1.447 |
-| **Total** | **13.838** | **6.932**, 2.0 times | **3.897**, 3.6 times |
+| FITS read, both | 0.085 | 0.147 | 0.142 |
+| Build `SkyCoord`, both | 0.102 | 0.149 | 0.141 |
+| `match_to_catalog_sky` | 2.996 | 2.328 | 1.280 |
+| Cut at 1 arcsecond and join | 0.122 | 0.041 | 0.051 |
+| `Planck18` luminosity distance | 4.839 | 1.502 | 0.391 |
+| Distance modulus | 4.885 | 1.514 | 0.396 |
+| FITS write | 0.761 | 0.194 | 0.184 |
+| CSV write, first 100,000 rows | 0.828 | 0.312 | 0.321 |
+| **Total** | **14.619** | **6.187**, 2.4 times | **2.908**, 5.0 times |
 
 The match is the k-d tree build, 0.55 s on one core in either run, then a query that splits
 across the cores. `Planck18.distances`, one integral for both values, would take the two
@@ -152,7 +155,7 @@ takes the Earth's position from 23 µs to 1.2 µs a time.
 | A fused pass for fixed frames | ICRS to Galactic 0.215 s against AstroPy's 0.25 s warm, 16 times on 4 cores against its first call |
 | Per-time values once per distinct time (row 4.2.17) | C written per row: 131 s in AstroPy, 1.07 s in Baryon |
 | Writing FITS (row 4.2.5.2) | 3.1 times AstroPy's speed on one core; the write does not split |
-| Text output | Baryon's CSV is 1.7 times slower than AstroPy's: the largest single loss (row 1.13.23) |
+| Shortest digits of a float in one pass, CSV cells written straight to the file (row 1.13.23) | B's CSV 1.40 to 0.31 s on one core, 2.7 times AstroPy's speed; a million rows of six numbers 5.4 to 1.3 s. The write does not split |
 
 Found and fixed while building the benchmark, in the same pull request: the IERS table read
 joined strings in a loop (0.13 s to 0.010 s); `match_to_catalog_sky` now queries the tree in
@@ -169,15 +172,14 @@ faster on 4 cores, and the stages that do not split as small. Both were off:
 - Whole stages split 2.3 to 3.9 times, not 3.8 to 4.2: a stage also allocates its result,
   converts units and checks for failures, on one core.
 - The stages that do not split are not small once the rest has split. On 4 cores they are
-  60% of A (reading, building `SkyCoord`, writing), half of B (the CSV alone is 37%), and in C
+  60% of A (reading, building `SkyCoord`, writing), just under half of B, and in C
   the building of a million-element `Time` and `SkyCoord` that AstroPy's broadcast avoids.
 
 ## The work that is left, in order of what it adds on 4 cores
 
 | Work | Row | Moves |
 | --- | --- | --- |
-| Shortest round-trip number-to-text for `to_csv`, split across cores | 1.13.23 | B's CSV, 1.45 s; at 0.3 s or less B passes 5 times on 4 cores |
-| Building the k-d tree on several cores | none yet | B's match: 0.55 s of the tree build, one core today |
+| Building the k-d tree on several cores | none yet | B's match: 0.55 s of the tree build, one core today; B then passes 5 times with room to spare |
 | Writing FITS and building `SkyCoord` on several cores | none yet | A: 0.37 s that do not split; 0.07 s less takes A past 5 times |
 | Broadcast forms for pipeline C (one `Time` per exposure against the sources) and frame values shared by the light travel time and `AltAz` | none yet | C: removes the million-element builds and half the 2,000 frames; 4 cores still about 3 times the expert code, the frames' ERFA series at C speed being the floor |
 

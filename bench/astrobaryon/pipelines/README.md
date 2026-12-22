@@ -49,14 +49,14 @@ checksum differs between the sides by more than one part in 10⁹.
 
 ## Results
 
-Recorded on 2026-12-14 on one 4-core Intel Xeon at 2.3 GHz, AstroPy 8.0.3, NumPy 2.5.5, in
-seconds; the stage tables are in the
+Recorded on 2026-12-14, and pipeline B on 2026-12-22 with `--runs 5`, on one 4-core
+Intel Xeon at 2.3 GHz, AstroPy 8.0.3, NumPy 2.5.5, in seconds; the stage tables are in the
 [performance target](../../../docs/design/astrobaryon-performance-target.md#measurements).
 
 | Pipeline | AstroPy | Baryon, 1 core | Baryon, 4 cores |
 | --- | --- | --- | --- |
 | A, survey catalog | 2.777 | 1.052, 2.6 times | 0.627, 4.4 times |
-| B, cross-match and cosmology | 13.838 | 6.932, 2.0 times | 3.897, 3.6 times |
+| B, cross-match and cosmology | 14.619 | 6.187, 2.4 times | 2.908, 5.0 times |
 | C, time series, against the expert code | 0.736 | 1.074, 0.7 times | 0.469, 1.6 times |
 
 AstroPy's per-row code for pipeline C takes 131 s.
