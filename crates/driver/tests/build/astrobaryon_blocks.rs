@@ -68,6 +68,26 @@ fn a_rule_with_falling_edges_raises() -> io::Result<()> {
     prints("astrobaryon-blocks-overflow", OVERFLOWING, printed)
 }
 
+/// Data with one NaN among its values.
+const ONE_NAN: &str = "\
+from math import nan
+
+from astrobaryon.stats import histogram, knuth_bin_width
+
+
+def main() -> Raises[None, ValueError]:
+    data = Array([3.0, nan, 2.0, 2.0, 7.5])
+    print(knuth_bin_width(data, True), histogram(data, \"knuth\"))
+";
+
+/// Knuth's rule gives data with a NaN a NaN width and NaN edges, as `AstroPy`, where it left the
+/// NaN out without saying so.
+#[test]
+fn knuth_s_rule_keeps_a_nan() -> io::Result<()> {
+    let printed = "(nan, [nan nan nan]) ([0 0], [nan nan nan])\n";
+    prints("astrobaryon-blocks-nan", ONE_NAN, printed)
+}
+
 /// The reference page's example runs and prints the output the page shows.
 #[test]
 fn the_blocks_page_s_example_runs() -> io::Result<()> {

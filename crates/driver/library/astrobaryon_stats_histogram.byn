@@ -180,9 +180,9 @@ def _knuth_fitness(number: Array[f64, 1], data: Array[f64, 1]) -> f64:
 
 def knuth_bin_width(data: Array[f64, 1]) -> Raises[f64, ValueError]:
     """Knuth's bin width, as AstroPy's `knuth_bin_width`: equal bins whose number maximises
-    the Bayesian posterior of a piecewise-constant density (Knuth 2006). Raises AstroPy's
-    `ValueError` for fewer than four elements. Cost: a Nelder-Mead search, each step counting
-    the data into the bins."""
+    the Bayesian posterior of a piecewise-constant density (Knuth 2006); NaN for data with a
+    NaN. Raises AstroPy's `ValueError` for fewer than four elements. Cost: a Nelder-Mead
+    search, each step counting the data into the bins."""
     dx, _ = knuth_bin_width(data, True)
     return dx
 
@@ -193,8 +193,8 @@ def knuth_bin_width(
     """Knuth's width and its bin edges, from the smallest to the largest element."""
     _, start = freedman_bin_width(data, True)
     ordered = _sorted(data)
-    if len(ordered) == 0:
-        # All NaN: AstroPy's search keeps its start, one more edge than the Freedman bins, and
+    if len(ordered) < len(data):
+        # A NaN: AstroPy's search keeps its start, one more edge than the Freedman bins, and
         # every edge and the width are NaN.
         return (nan, Array.fill(len(start) + 1, nan))
     found = minimize(

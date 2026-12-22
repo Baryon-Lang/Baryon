@@ -544,6 +544,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
   a projection's moved reference point, spectral axes such as `WAVE-LOG`, and misspelled types
   such as `ra---tan`. `to_header` writes no `EQUINOX` for ICRS (roadmap 1.9.2016 to 1.9.2026
   and 1.9.2028 to 1.9.2031; #1910 to #1920 and #1927 to #1930; #1933; found by Claude).
+- Fixed: `knuth_bin_width` and `histogram(..., "knuth")` of data with a NaN give NaN, as AstroPy;
+  the NaN was left out (roadmap 1.9.2044; #1945; #1947; found by Claude).
 - Fixed: `CCDData.read` takes a blank `BUNIT` as a plain number and the first of two extensions
   with one name (roadmap 1.9.2032 and 1.9.2033; #1931 and #1932; #1933; found by Claude).
 - Changed: `CCDData.read` of an image whose world coordinate system is not built yet, such as a
