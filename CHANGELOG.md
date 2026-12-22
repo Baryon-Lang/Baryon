@@ -12,6 +12,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- Faster builds of functions with many ways out, a `raise` or a call that can fail: the code that
+  frees what a function owns is written once and shared, not repeated at each exit. `clang` takes
+  a third less time over a program that reads a FITS file (roadmap 2.12).
 - Faster builds: `baryon build`, `run`, `test` and `check` read only the standard-library files a
   program uses, where they checked all 160,000 lines each time. That took 0.6 seconds of every
   build (roadmap 2.12).
