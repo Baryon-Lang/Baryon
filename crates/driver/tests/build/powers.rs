@@ -1,7 +1,8 @@
 //! Powers of floats, and `math` functions of `f32` constants, give the same bits in a debug and a
 //! release build (decision 0048, roadmap 1.9.2045 and 1.9.2048, issues #1946 and #1957). Both
 //! builds compute `**` with an exponent written as 2, 0.5 or -1 as `x * x`, a square root or
-//! `1 / x`, and any other `**`, and every `math` function, with the C library.
+//! `1 / x`, and any other `**`, and every `math` function, with the C library, also in a loop
+//! that LLVM vectorizes (roadmap 1.9.2067).
 
 use super::{BARYON, build_runtime, package, stderr};
 use std::fmt::Write as _;
@@ -150,4 +151,79 @@ fn f32_functions_of_constants_are_the_same_in_both_builds() {
         assert_eq!(constant, computed);
     }
     assert!(debug.contains("\n0\n"), "{debug}");
+}
+
+/// Counts, over 1,000 numbers, the results of a loop that differ from the same function called
+/// one number at a time, in a loop that appends and so is not vectorized: a power of 8 in a plain
+/// loop, a `simd` loop and over a whole array, in `f64` and `f32`; `exp2`; and `f32` functions of
+/// a number and of a constant.
+const VECTORIZED: &str = "\
+import math
+
+
+def raised(x: f64, y: f64) -> f64:
+    return x ** y
+
+
+def main():
+    n = 1000
+    a: Array[f64, 1] = Array.zeros(n)
+    f: Array[f32, 1] = Array.zeros(n)
+    looped: Array[f64, 1] = Array.zeros(n)
+    lanes: Array[f64, 1] = Array.zeros(n)
+    doubled: Array[f64, 1] = Array.zeros(n)
+    waves: Array[f32, 1] = Array.zeros(n)
+    shifted: Array[f32, 1] = Array.zeros(n)
+    for i in range(n):
+        a[i] = 0.1 + float(i) * 0.01237
+        f[i] = f32(a[i])
+    for i in range(n):
+        looped[i] = 8.0 ** a[i]
+    for i in simd(range(n)):
+        lanes[i] = 8.0 ** a[i]
+    for i in range(n):
+        doubled[i] = math.exp2(a[i]) + math.exp2(0.7)
+    for i in range(n):
+        waves[i] = math.sin(f[i]) + math.exp(f[i])
+    for i in range(n):
+        shifted[i] = f[i] * math.sin(f32(0.7)) + math.exp(f32(1.3)) + math.log(f32(2.9))
+    whole = 8.0 ** a
+    single = f32(8.0) ** f
+    held: list[f64] = [0.7]
+    small: list[f32] = [0.7, 1.3, 2.9]
+    different = [0, 0, 0, 0, 0, 0, 0]
+    ones: list[f64] = []
+    twos: list[f64] = []
+    singles: list[f32] = []
+    for i in range(n):
+        ones.append(raised(8.0, a[i]))
+        twos.append(math.exp2(a[i]) + math.exp2(held[0]))
+        singles.append(f32(8.0) ** f[i])
+    for i in range(n):
+        different[0] += int(looped[i] != ones[i])
+        different[1] += int(lanes[i] != ones[i])
+        different[2] += int(whole[i] != ones[i])
+        different[3] += int(single[i] != singles[i])
+        different[4] += int(doubled[i] != twos[i])
+    singles = []
+    for i in range(n):
+        singles.append(math.sin(f[i]) + math.exp(f[i]))
+    for i in range(n):
+        different[5] += int(waves[i] != singles[i])
+    singles = []
+    for i in range(n):
+        singles.append(f[i] * math.sin(small[0]) + math.exp(small[1]) + math.log(small[2]))
+    for i in range(n):
+        different[6] += int(shifted[i] != singles[i])
+    print(different)
+    print(whole.sum(), single.sum(), doubled.sum(), waves.sum(), shifted.sum())
+";
+
+/// A vectorized loop gives each number what one call gives it, in both builds: 608 of these
+/// powers of 8 differed in a release build, where LLVM made them `exp2(3 * x)` (roadmap 1.9.2067).
+#[test]
+fn powers_in_a_vectorized_loop_are_the_same_in_both_builds() {
+    let [debug, release] = both_builds("vectorized-powers", VECTORIZED).unwrap();
+    assert!(release.starts_with("[0, 0, 0, 0, 0, 0, 0]\n"), "{release}");
+    assert_eq!(debug, release);
 }
