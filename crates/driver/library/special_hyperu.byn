@@ -351,6 +351,10 @@ def _whole_a(a: f64, b: f64, x: f64) -> f64:
     value, ratio, _ = _polynomial(int(-a), b, x, 1.0, False)
     if ratio <= 4.0:
         return value
+    if b <= 1.0 + a and -a * log(max(x, 1.0 + a - b)) > 710.0:
+        # Every term is above 0, and the first, xᵐ, or the last, (−b − m + 1)ᵐ or more, is past
+        # the largest `f64`.
+        return inf
     whole = floor(b + 0.5) + 0.0 if fabs(b) < 1.0e10 else b
     if whole <= 0.0 and a - whole + 1.0 <= 0.0 and fabs(b - whole) < _NEAR_ZERO:
         return pow(x, 1.0 - whole) * hyperu(a - whole + 1.0, 2.0 - whole, x)

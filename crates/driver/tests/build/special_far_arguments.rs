@@ -353,3 +353,59 @@ def main():
         &[(f64::NAN, 0.0), (f64::NAN, 0.0), (f64::INFINITY, 0.0)],
     )
 }
+
+/// `hyp1f1` at a negative x and a b next to 0 with a whole a (roadmap 1.9.2062): b − a rounded b
+/// away, so the first value was 0.01% off, the second 8e-8, and the third and fourth were 0. For an
+/// a that is not whole, and past the range of the factors, the values are as they were.
+#[test]
+fn hyp1f1_beside_a_zero_b() -> io::Result<()> {
+    let program = "\
+from special import hyp1f1
+
+
+def main():
+    print(hyp1f1(2.0, 1e-12, -50.0))
+    print(hyp1f1(3.0, 1e-10, -1000.0))
+    print(hyp1f1(3.0, -1e-17, -1000.0))
+    print(hyp1f1(3.0, -1e-17, -1e10))
+    print(hyp1f1(2.5, -1e-17, -1e10))
+    print(hyp1f1(170.0, -1e-17, -1e19))
+";
+    matches(
+        "special-far-hyp1f1-beside-zero-b",
+        program,
+        &[
+            (0.000_909_797_165_531_705_6, 1e-9),
+            (-6.072_727_275_341_847e-9, 1e-11),
+            (-6.072_727_276_457_013e-9, 1e-11),
+            (-6.000_000_007_2e-30, 1e-11),
+            (1.057_855_470_077_666_5e-8, 1e-11),
+            (0.0, 0.0),
+        ],
+    )
+}
+
+/// `hyperu` at a whole a below 0 where the polynomial passes the largest `f64` (roadmap 1.9.2058):
+/// ∞ where every term is above 0, not NaN, and the value itself where only a step on the way
+/// passes it.
+#[test]
+fn hyperu_where_the_polynomial_overflows() -> io::Result<()> {
+    let program = "\
+from special import hyperu
+
+
+def main():
+    print(hyperu(-3.0, -1.7e308, 1e10))
+    print(hyperu(-170.0, -1.7e308, 2.5))
+    print(hyperu(-1.0, -1.7e308, 1e300))
+";
+    matches(
+        "special-far-hyperu-overflow",
+        program,
+        &[
+            (f64::INFINITY, 0.0),
+            (f64::INFINITY, 0.0),
+            (1.700_000_01e308, 1e-13),
+        ],
+    )
+}
