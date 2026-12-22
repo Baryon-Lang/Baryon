@@ -28,7 +28,7 @@ def rice_decoded(
     blocks of `blocksize`, as signed numbers of that width.
 
     Raises `OSError` with the kind `INVALID_DATA` for a width other than 1, 2 or 4, a block
-    size below 1, or a tile that ends before its pixels do.
+    size below 1, or a tile that ends before its pixels do or goes on after them.
     """
     if bytepix != 1 and bytepix != 2 and bytepix != 4:
         raise damaged(path, f"a RICE_1 tile has {bytepix} bytes to a pixel, not 1, 2 or 4")
@@ -94,16 +94,20 @@ def rice_decoded(
                 while held < split:
                     if at >= size:
                         raise damaged(path, "a RICE_1 tile ends before its pixels do")
-                    buffer = (buffer << 8) | int(coded[at])
+                    # CFITSIO's buffer is 32 bits wide, which only the splits 26 to 30, that no
+                    # coder writes, overflow: their numbers lose the same bits here.
+                    buffer = ((buffer << 8) | int(coded[at])) & 4294967295
                     at += 1
                     held += 8
                 held -= split
-                folded = (high << split) | (buffer >> held)
+                folded = ((high << split) | (buffer >> held)) & mask
                 buffer &= (1 << held) - 1
             difference = -(folded >> 1) - 1 if folded & 1 == 1 else folded >> 1
             last = (last + difference) & mask
             values[index] = last - (1 << width) if last >= 1 << (width - 1) else last
         start = end
+    if at < size:
+        raise damaged(path, "a RICE_1 tile has unused bytes at its end")
     return values
 
 

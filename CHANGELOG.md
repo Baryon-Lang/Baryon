@@ -365,6 +365,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `None`, in `print` and in an f-string, as `AstroPy` prints it (roadmap 1.9.484).
 - Fixed: the nightly race check no longer reports a thread cut off inside a file's write
   when another thread ends the program with `sys.exit` (roadmap 1.9.483).
+- Fixed: crafted FITS files raise `OSError` with the kind `INVALID_DATA` where they hung,
+  overflowed, asked for terabytes or read garbage: compressed images whose sizes, columns,
+  descriptors, settings or tiles do not hang together, `PLIO_1` tiles that start before their
+  first pixel, and a `NAXIS` past 999; a header byte past ASCII reads as `?` and a quoted `/`
+  stays in the checksum error's HDU name, as AstroPy reads them (roadmap 1.9.1214 to
+  1.9.1226, #1773).
 - Fixed: the nightly race check no longer reports glibc passing a wake-up on from inside
   `pthread_cond_wait` without the lock, which its suppression meant to hide but named under
   the wrong kind (roadmap 1.9.489).
@@ -479,6 +485,25 @@ Changes merged since 0.4.1. They become the notes of the next release.
   1.9.1073).
 - Fixed: a `range` whose next value would pass the largest `int`, as with a huge step, wrapped
   around and looped for ever; it stops (roadmap 1.9.909).
+- Fixed: `fits.getdata(path)` of a primary image with an axis of length 0 reads that image, as in
+  AstroPy and 0.4.1, and no longer looks for one in HDU 1 (issue #1849, roadmap 1.9.1309).
+- Fixed: a `netCDF4.Dataset` or an `h5by.File` that nothing keeps no longer leaks its description
+  (issue #1848, roadmap 1.9.1308).
+- Changed: `ext=-1` of `fits.getdata` and `fits.getheader` is the file's last HDU, as in AstroPy.
+  `getdata` took any negative `ext` for one left out, and `getheader` refused it (issue #1771,
+  roadmap 1.9.1250).
+- Changed: `fits.writeto` stores an `i8 | None`, `u16 | None` or `u32 | None` column in the next
+  wider signed type. AstroPy could not read an unsigned column with a missing value (issue #1829,
+  roadmap 1.9.1291).
+- Fixed: a FITS card keeps the whole of a comment too long for it, and writes it once a longer
+  string gives it a card of its own (issue #1801, roadmap 1.9.496).
+- Fixed: a `fits.getheader` that nothing keeps no longer leaks its cards (issue #1828, roadmap
+  1.9.1290).
+- Fixed: compressed FITS images at the edges of the format. Codes no coder writes, a `ZBLANK` of
+  NaN and the largest `ZDITHER0` read as AstroPy reads them; a `PLIO_1` tile kept whole can be
+  read; a tile that cannot be quantized is kept whole; and a long string after a HIERARCH keyword
+  of 67 characters or more no longer stops the program (issues #1790 to #1793, #1830, #1838 and
+  #1839, roadmap 1.9.1264 to 1.9.1267, 1.9.1292, 1.9.1300 and 1.9.1301).
 - Fixed: library calls given arguments at the edge of their type hung or crashed on an
   overflow: `Array.round` with huge `decimals`, `zlib` with the smallest `wbits`, `a85encode`
   with a huge `wrapcol`, `perm` past 2^53, `zeta` far below zero, `quad` with an infinite or

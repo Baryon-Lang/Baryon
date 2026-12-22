@@ -1,13 +1,16 @@
 """Writes the FITS header fixture again with AstroPy 8.0.3: `ops.txt`, the header edits
 `edits.byn` makes, and `edits.txt`, what AstroPy prints for them; `cards.fits`, headers of
-every kind of card, and `cards.txt`, what AstroPy reads from them; and `access.txt`, what
-AstroPy prints for `access.byn`'s reads and writes by index, comments and cards.
+every kind of card, and `cards.txt`, what AstroPy reads from them; `access.txt`, what
+AstroPy prints for `access.byn`'s reads and writes by index, comments and cards; and `cut.txt`,
+what it prints for `cut.byn`'s cut comments and long strings.
 
 Run from this directory: `python3 record.py`.
 """
 
+import tempfile
 import warnings
 
+import numpy as np
 from astropy.io import fits
 
 warnings.simplefilter("ignore")
@@ -388,9 +391,63 @@ def record_access():
         file.write("\n".join(out) + "\n")
 
 
+def record_cut():
+    """Writes `cut.txt`: what AstroPy prints for the steps of `cut.byn`, comments cut at the end
+    of their card and long strings after HIERARCH keywords."""
+    out = []
+
+    def text_of(header):
+        return header.tostring(sep="\n", endcard=False, padding=False)
+
+    value = "a" * 80
+    for length in [47, 48, 50, 80, 100]:
+        comment = ("0123456789" * 10)[:length]
+        header = fits.Header()
+        header.append(("SIZE", length))
+        header.append(("OBSID", False, comment))
+        header.insert(0, ("FIRST", 1.5, comment))
+        header["LATER"] = (2, comment)
+        header.append("", end=True)
+        header.add_history("made here")
+        out.append(text_of(header))
+        comments = header.comments
+        out.append(f"{comments['OBSID']} {comments[0]} {comments['LATER']}")
+        header["OBSID"] = value
+        header.rename_keyword("FIRST", "RENAMED")
+        header.comments["LATER"] = header.comments["LATER"] + "!"
+        out.append(text_of(header))
+        header["OBSID"] = 3
+        header["LATER"] = "short"
+        header["RENAMED"] = value
+        out.append(text_of(header))
+        kept = header.copy()
+        kept["OBSID"] = value
+        out.append(text_of(kept))
+        card = fits.Card("ALONE", 7, comment)
+        out.append(f"{card.image} {card.comment}")
+        card.verify("exception")
+        added = fits.Header()
+        added.append(card)
+        added["ALONE"] = value
+        out.append(text_of(added))
+        with tempfile.TemporaryDirectory() as directory:
+            path = f"{directory}/cut.fits"
+            fits.writeto(path, np.zeros(2, dtype=np.int16), header)
+            read = fits.getheader(path)
+        out.append(text_of(read))
+        out.append(f"{header.comments['OBSID']} {read.comments['OBSID']}")
+    for length in range(56, 96):
+        for text in ["x" * 30, "x y " * 20, "it's " * 9]:
+            out.append(fits.Card("A" * length, text).image)
+            out.append(fits.Card("A" * length, text, "a note").image)
+    with open("cut.txt", "w") as file:
+        file.write("\n".join(out) + "\n")
+
+
 def main():
     record_cards()
     record_access()
+    record_cut()
     ops = []
     out = []
     for name, case in CASES.items():

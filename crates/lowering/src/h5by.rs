@@ -21,7 +21,6 @@
 use crate::builder::Builder;
 use mir::{
     Argument, ArrayFile, Builtin, Callee, Constant, ConstantValue, Operand, Place, Projection,
-    Rvalue,
 };
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Item, Nominal, Type, TypeKind};
@@ -46,15 +45,12 @@ impl<'db> Builder<'db> {
             ("h5by.File", &[Some(path)]) => {
                 let path = self.text_argument(path);
                 // The `File`'s description lines, and no writer: it is opened to read.
-                let lines = place.clone().project(Projection::Field(0));
-                let open = Builtin::ArrayFile(ArrayFile::Hdf5Open);
-                self.raising_call(open, vec![path], lines, node);
-                let writer = place.project(Projection::Field(1));
-                let absent = Constant {
+                let absent = Operand::Constant(Constant {
                     ty: self.optional_writer(),
                     value: ConstantValue::None,
-                };
-                self.assign(writer, Rvalue::Use(Operand::Constant(absent)), node);
+                });
+                let open = ArrayFile::Hdf5Open;
+                self.wrapped_call(open, vec![path], vec![absent], place, node);
             }
             ("h5by.create", &[Some(path)]) => self.h5by_create(place, path, node),
             ("h5by.change", &[Some(file), Some(line)]) => {
