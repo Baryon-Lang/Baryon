@@ -438,3 +438,47 @@ error: lowering does not handle `zeros` of an array of `Boundary` yet
   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
     );
 }
+
+/// A list written out on the right of `in` is not made: the value is compared with each item in
+/// turn, stopping at the first that is equal (roadmap 4.2.4.15).
+#[test]
+fn a_list_beside_in_is_compared_item_by_item() {
+    let program = r"
+def known(code: int) -> bool:
+    return code in [1, 4]
+";
+    assert_eq!(
+        lower(program, &["known"]),
+        r"fn(_1: i64) -> bool {
+    let _0: bool; // return
+    let _1: i64; // parameter code
+    let _2: i64;
+    let _3: bool;
+    let _4: i64;
+    let _5: i64;
+
+    bb0: {
+        _2 = copy _1;
+        _4 = 1_i64;
+        _5 = 4_i64;
+        _3 = Equal(copy _4, copy _2);
+        branch copy _3 -> [true: bb1, false: bb2];
+    }
+
+    bb1: {
+        _0 = copy _3;
+        return;
+    }
+
+    bb2: {
+        _3 = Equal(copy _5, copy _2);
+        branch copy _3 -> [true: bb1, false: bb3];
+    }
+
+    bb3: {
+        goto -> bb1;
+    }
+}
+"
+    );
+}
