@@ -201,7 +201,8 @@ with the header and a new card, as the same lines with `from astropy.io import f
 - **A missing pixel is NaN in a float array.** An integer image names the stored number of a missing
   pixel in its `BLANK` card, and a float array gives NaN there, as AstroPy does. An integer array
   has no NaN and gives the number itself, so read such an image as floats. `BLANK` means nothing in
-  an image of floats.
+  an image of floats, where the FITS standard forbids it, so `fits.writeto` leaves a header's
+  `BLANK` out of one; AstroPy writes it and warns of an invalid keyword.
 - **An `f32` array of a scaled 32 or 64-bit image** is scaled in `f32`, where AstroPy gives
   `float64`: read it as an `f64` array to keep small values next to a large `BZERO`.
 - **Images hold integers or floats**: `u8`, `i8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32`

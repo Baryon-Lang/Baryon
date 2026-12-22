@@ -237,3 +237,20 @@ fn an_image_keeps_its_reference_time() -> io::Result<()> {
     );
     Ok(())
 }
+
+/// `CCDData.write` and `fits.writeto` leave `BLANK` out of an image of floats, where the FITS
+/// standard forbids it, and keep it in one of whole numbers. `AstroPy` 8.0.3 keeps it in both
+/// and warns of an invalid keyword (issue #2084, roadmap 1.9.1422).
+#[test]
+fn a_missing_pixel_s_number_is_written_with_whole_numbers_only() -> io::Result<()> {
+    let (printed, _) = run_with("blank.byn", &[])?;
+    assert_eq!(
+        printed,
+        "whole.fits True [nan  2.]\n\
+         single.fits False [-3.2768e+04  2.0000e+00]\n\
+         double.fits False [-3.2768e+04  2.0000e+00]\n\
+         True\n\
+         ccd.fits False [nan  2.]\n",
+    );
+    Ok(())
+}

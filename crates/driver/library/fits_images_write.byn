@@ -48,11 +48,15 @@ def _card(key: str, value: str, comment: str) -> str:
     return f"{card:<80}"
 
 
-def _replaced(card: str) -> bool:
-    """Whether AstroPy drops the program's `card` because the header's first cards replace it:
-    `SIMPLE`, `XTENSION`, `BITPIX`, `NAXIS` and each `NAXISn`, `EXTEND`, `PCOUNT`, `GCOUNT`,
-    `BSCALE`, `BZERO` and `END`."""
+def _replaced(card: str, bitpix: int) -> bool:
+    """Whether the program's `card` is left out of an image of `bitpix` bits a pixel. AstroPy
+    drops those the header's first cards replace: `SIMPLE`, `XTENSION`, `BITPIX`, `NAXIS` and
+    each `NAXISn`, `EXTEND`, `PCOUNT`, `GCOUNT`, `BSCALE`, `BZERO` and `END`. `BLANK`, the
+    stored number of a missing pixel, is dropped from floats, `bitpix` below 0, where the FITS
+    standard forbids it (section 4.4.2.5): a missing float is NaN (roadmap 1.9.1422)."""
     key = card[:8].rstrip()
+    if key == "BLANK" and bitpix < 0:
+        return True
     fixed = ["SIMPLE", "XTENSION", "BITPIX", "NAXIS", "EXTEND", "PCOUNT", "GCOUNT", "BSCALE"]
     if key in fixed or key == "BZERO" or key == "END":
         return True
@@ -90,7 +94,7 @@ def _header(image: Image, primary: bool, extended: bool) -> str:
     whole block."""
     text = "".join(_first(image, primary, extended))
     for card in image.cards:
-        if not _replaced(card):
+        if not _replaced(card, image.bitpix):
             text = text + card
     text = text + f"{'END':<80}"
     while len(text) % 2880 != 0:

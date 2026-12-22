@@ -664,6 +664,16 @@ Changes merged since 0.4.1. They become the notes of the next release.
   an `MJDREF` of 0 over it or beside `MJDREFI`, `MJDREFF` or `DATEREF`; an image lost its reference
   time. An `MJDREF` of 0 beside one of those cards stays too (roadmap 1.9.2071 and 1.9.2089;
   #2030 and #2081; found by Claude).
+- Fixed: `SkyCoord(120.0 * u.deg, 10.0 * u.deg, frame="galactic")`, the two angles in order, works
+  in every frame again, one position or many, as in 0.4.1 and AstroPy; a method's definition with
+  parameters after `*` no longer competes for a call that gives them in order (roadmap 1.9.2092;
+  #2085; found by Claude).
+- Fixed: `Longitude("10N", "deg")` and `Latitude("10E", "deg")` raise `ValueError` with AstroPy's
+  message, and so does a `SkyCoord` made from such text (roadmap 1.9.2093;
+  #2086; found by Claude).
+- Fixed: `CCDData.write` and `fits.writeto` leave `BLANK` out of an image of floats, where the
+  FITS standard forbids it (roadmap 1.9.1422;
+  #2084; found by Neon).
 - Fixed: `fits.getdata` of an unsigned 64-bit image into floats, and of a 32-bit one into `f32`s,
   gives small numbers as they are; 1 and 5 came out as 0. `CCDData.read` too (roadmap 1.9.2079;
   #2052; found by Claude).

@@ -109,6 +109,50 @@ fn angle_text_matches_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// Text that ends in a side of the sky the angle does not have, `N` or `S` for a longitude and
+/// `E` or `W` for a latitude, is refused with `AstroPy`'s message before it is read, in a
+/// `SkyCoord` too (issue #2086, roadmap 1.9.2093).
+#[test]
+fn a_side_of_the_other_kind_of_angle_is_refused() -> io::Result<()> {
+    let program = r#"
+from astrobaryon.coordinates import Latitude, Longitude, SkyCoord
+
+
+def main():
+    for text in ["10N", "10dS", "10dW", "xN"]:
+        try:
+            print(Longitude(text, "deg").degree)
+        except ValueError as error:
+            print(error.message)
+    for text in ["10E", "10dW", "10dS"]:
+        try:
+            print(Latitude(text, "deg").degree)
+        except ValueError as error:
+            print(error.message)
+    for lon, lat in [("10dE", "20dS"), ("10dN", "20dN"), ("10dE", "20dE")]:
+        try:
+            place = SkyCoord(lon, lat)
+            print(place.ra.degree, place.dec.degree)
+        except ValueError as error:
+            print(error.message)
+"#;
+    let directory = package("angle-sides", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable).output()?;
+    assert!(run.status.success(), "{run:?}");
+    let longitude = "A Longitude angle cannot be created from a Latitude angle.";
+    let latitude = "A Latitude angle cannot be created from a Longitude angle";
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        format!(
+            "{longitude}\n{longitude}\n350.0\n{longitude}\n{latitude}\n{latitude}\n-10.0\n\
+             10.0 -20.0\n{longitude}\n{latitude}\n"
+        )
+    );
+    Ok(())
+}
+
 /// An array of latitudes out of range, some NaN, is refused with `AstroPy`'s message, whose
 /// smallest and largest are NaN too, and an array wrapped at NaN or holding -0.0 comes out as
 /// `AstroPy` 8.0.3's does (roadmap 1.9.1270).
