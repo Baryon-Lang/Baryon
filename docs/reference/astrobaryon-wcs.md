@@ -220,7 +220,8 @@ def main() -> Raises[None, KeyError | ValueError]:
 
 - **The cards:** `WCSAXES`, `CRPIXi`, each `PCi_j` that differs from the identity's, `CDELTi`,
   `CUNITi` and `CTYPEi` where set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial axes,
-  `LATPOLE`, `MJDREF`, then `RADESYS` and `EQUINOX` for equatorial and ecliptic axes.
+  `LATPOLE`, `MJDREF`, then `RADESYS` and `EQUINOX` for equatorial and ecliptic axes. `MJDREF` is
+  always 0: a `WCS` does not hold the reference time of the header it was read from.
 - **What the system uses is written.** A `CD` matrix becomes `PCi_j` with `CDELTi` 1, celestial
   axes are in degrees, `LONPOLE` and `LATPOLE` are the pole the transformation uses, and
   `RADESYS` and `EQUINOX` take paper II's defaults: ICRS without an equinox, FK4 before 1984 and

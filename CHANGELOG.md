@@ -660,6 +660,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   as AstroPy does, instead of giving NaN (roadmap 1.9.1382; #2016; found by Neon).
 - Fixed: `m[:, 0] = d["a"]`, an array in a dict stored into a slice, builds; clang refused it
   (roadmap 1.9.2070; #2018; found by Claude).
+- Fixed: `CCDData.read` keeps an `MJDREF` card other than 0 in `meta`, and `write` no longer writes
+  an `MJDREF` of 0 over it or beside `MJDREFI`, `MJDREFF` or `DATEREF`; an image lost its reference
+  time (roadmap 1.9.2071; #2030; found by Claude).
 - Fixed: `minimize` with `method="L-BFGS-B"` goes on from a point where the slope is infinite, such
   as a bound at 0 under a square root, instead of failing (roadmap 1.9.1383; #2019; found by Neon).
 - Fixed: a generic function that calls itself twice with larger types, as in
