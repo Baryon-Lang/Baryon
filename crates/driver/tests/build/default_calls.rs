@@ -21,7 +21,7 @@ fn calls_filled_by_defaults_own_and_free_each_value_once() {
 /// again, or the function is an ordinary generic one, which refused it.
 #[test]
 fn a_quantity_beside_a_type_parameter_is_converted_once() {
-    let program = r#"
+    let program = r"
 from astrobaryon import units as u
 
 
@@ -45,7 +45,7 @@ def main():
     print(Placed([1.5], 2.0 * u.kpc).distance)
     print(Placed([], 2.0 * u.kpc).distance)
     print(Placed([], second(1, 2.0 * u.kpc)).distance)
-"#;
+";
     assert_eq!(
         memchecked("default-calls-units", program).unwrap(),
         "2000.0 pc\n2000.0 pc\n2000.0 pc\n"
