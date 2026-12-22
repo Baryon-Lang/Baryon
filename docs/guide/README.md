@@ -28,6 +28,7 @@ Read them in order:
 | [Integration](integration.md) | `scipy.integrate`'s functions: `quad`, integrating samples, differential equations with `solve_ivp` and DOP853; moving from SciPy; speed against SciPy |
 | [Astronomy with AstroBaryon](astronomy.md) | AstroPy's jobs in Baryon: plan a night's observation, write times in every scale, turn a redshift into distances, each beside its AstroPy version |
 | [Measuring with AstroBaryon](astronomy-measurements.md) | Find, centre and measure the stars in an image and fit one, then write a log's times in other formats and a spectral line in other units, each beside its AstroPy and Photutils version |
+| [Photometry with Photutils-Baryon](astronomy-photometry.md) | Photutils' user-guide tasks: take away an uneven sky and measure every source, measure stars given by their place on the sky, follow a star's light outward and fit ellipses to a galaxy, each beside its Photutils version |
 
 [Coding Baryon in VS Code](vscode.md) sets up an editor alongside them.
 

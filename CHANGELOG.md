@@ -12,6 +12,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- [Photometry with Photutils-Baryon](docs/guide/astronomy-photometry.md), a guide page: take away
+  an uneven sky and measure every source, measure stars given by their place on the sky, follow a
+  star's light outward and fit ellipses to a galaxy, each program beside its Photutils version.
+  [A benchmark](bench/photutils/README.md) times those steps against Photutils 3.1.1 on a large
+  image (roadmap 4.7.15).
 - Photutils-Baryon uses every core to find what is in an image: `Background2D`, the star finders,
   `find_peaks`, `detect_sources` and `deblend_sources` take a third to a fifth of the time they
   took on 4 cores, with the same results to the last bit. So do `ndimage`'s `correlate`,

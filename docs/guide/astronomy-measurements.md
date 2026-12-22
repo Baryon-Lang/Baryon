@@ -330,6 +330,8 @@ print(f"from the centre: {galaxy.x.value:.4f} {galaxy.y.value:.4f} {galaxy.z.val
 
 ## Where to go next
 
+- [Photometry with Photutils-Baryon](astronomy-photometry.md) works through Photutils' own tasks:
+  uneven skies, touching stars, apertures on the sky, profiles and galaxies.
 - [Photutils' source catalogs](../reference/photutils-catalog.md) measures every source of a
   segmentation image at once.
 - [Building models](../reference/astrobaryon-modeling.md) lists every model the fitters take.
