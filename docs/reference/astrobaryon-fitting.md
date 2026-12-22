@@ -231,3 +231,5 @@ lines of points.
 | `LMLSQFitter`, `DogBoxLSQFitter`, `SLSQPLSQFitter`, `SimplexLSQFitter`, `FittingWithOutlierRemoval` | Not yet | Roadmap 4.2.7 |
 | A subclass of `Fittable2DModel` with `evaluate` and `fit_deriv` | A struct that names `Fittable2DModel` and has its four methods | Traits, not inheritance (decision 0031); the values come as one array |
 | Parameters and data with units | Not yet | Units on parameters follow roadmap 4.2.3 |
+| `IndexError` from `TRFLSQFitter` on no data | `ValueError`, with the same message | The fitters raise no `IndexError`; every bad input is a `ValueError` |
+| `TypeError` from `LevMarLSQFitter` on fewer points than free parameters | `ValueError`, with `SciPy`'s message | Baryon has no `TypeError` |

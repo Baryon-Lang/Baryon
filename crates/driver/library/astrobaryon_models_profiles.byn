@@ -311,7 +311,7 @@ class Const1D(Struct, Linear1DModel):
         """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
         return self.fit_deriv(x, values[0])
 
-    def fit_domain(self, x: Array[f64, 1]) -> Const1D:
+    def fit_domain(self, x: Array[f64, 1]) -> Raises[Const1D, ValueError]:
         """A copy, as `LinearLSQFitter` takes it: the model has no domain."""
         return self.with_parameters(self.parameters)
 
@@ -407,7 +407,7 @@ class Linear1D(Struct, Linear1DModel):
         return self.fit_deriv(x, values[0], values[1])
 
 
-    def fit_domain(self, x: Array[f64, 1]) -> Linear1D:
+    def fit_domain(self, x: Array[f64, 1]) -> Raises[Linear1D, ValueError]:
         """A copy, as `LinearLSQFitter` takes it: the model has no domain."""
         return self.with_parameters(self.parameters)
 

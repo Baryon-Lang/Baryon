@@ -106,8 +106,10 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
         # 1.9.752).
         return
     machine_epsilon = epsilon(work[0, 0])
+    # Below this a product of two squared lengths may have lost digits or underflowed to 0, as
+    # for columns scaled to 1e-150 (roadmap 1.9.1202).
     one: T = 1.0
-    least = times_power_of_two(one, -103 if machine_epsilon > 1e-10 else -970)
+    least = times_power_of_two(one, -970 if machine_epsilon < 1e-10 else -103)
     for _ in range(60):
         rotated = False
         for p in range(columns - 1):
@@ -119,24 +121,24 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
                     alpha += work[p, row] * work[p, row]
                     beta += work[q, row] * work[q, row]
                     gamma += work[p, row] * work[q, row]
-                if gamma == 0.0 or fabs(gamma) <= machine_epsilon * sqrt(alpha * beta):
+                product = alpha * beta
+                # Below `least` the product is taken length by length, so the test still sees
+                # how far apart the two columns are.
+                bound = sqrt(product) if product >= least else sqrt(alpha) * sqrt(beta)
+                if gamma == 0.0 or fabs(gamma) <= machine_epsilon * bound:
                     continue
-                if alpha * beta < least:
-                    # The product has underflowed, so the test above has no meaning.
-                    if alpha < least or beta < least:
-                        short = p if alpha < beta else q
-                        for row in range(rows):
-                            work[short, row] = 0.0
-                        continue
-                    if fabs(gamma) <= machine_epsilon * sqrt(alpha) * sqrt(beta):
-                        continue
+                if alpha < least or beta < least:
+                    short = p if alpha < beta else q
+                    for row in range(rows):
+                        work[short, row] = 0.0
+                    continue
                 rotated = True
                 zeta = (beta - alpha) / (2.0 * gamma)
                 t = copysign(1.0, zeta) / (fabs(zeta) + sqrt(1.0 + zeta * zeta))
                 if t == 0.0:
                     # `zeta * zeta` overflows between columns of very different lengths, which
                     # left them unrotated in every sweep; t is then 1 / (2 zeta) to the last
-                    # digit (roadmap 1.9.1313).
+                    # digit (roadmap 1.9.1202 and 1.9.1313).
                     t = gamma / (beta - alpha)
                 c = 1.0 / sqrt(1.0 + t * t)
                 s = c * t

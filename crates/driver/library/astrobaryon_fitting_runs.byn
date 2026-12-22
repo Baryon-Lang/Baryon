@@ -72,6 +72,34 @@ def raveled(values: Array[f64, 2]) -> Array[f64, 1]:
     return out
 
 
+# The inputs and measured values of a fit on an image, each raveled: `x`, `y` and `z`.
+Raveled = tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]
+
+
+def _same_shape(first: Array[f64, 2], second: Array[f64, 2]) -> bool:
+    """Whether the two grids have the same rows and columns."""
+    return first.shape[0] == second.shape[0] and first.shape[1] == second.shape[1]
+
+
+def grid_raveled(
+    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], weights: Array[f64, 2] | None,
+) -> Raises[tuple[Raveled, Array[f64, 1] | None], ValueError]:
+    """The grids `x`, `y` and `z` and the `weights` of a fit on an image, each raveled row by
+    row. Raises `ValueError` with `AstroPy`'s message when the grids differ in shape, and with
+    NumPy's when the weights have another shape than `z` (roadmap 1.9.1200)."""
+    if not (_same_shape(x, z) and _same_shape(y, z)):
+        raise ValueError("x, y and z should have the same shape")
+    plain: Array[f64, 1] | None = None
+    if weights is not None:
+        if not _same_shape(weights, z):
+            raise ValueError(
+                f"operands could not be broadcast together with shapes {weights.shape} "
+                + f"{z.shape} "
+            )
+        plain = raveled(weights)
+    return ((raveled(x), raveled(y), raveled(z)), plain)
+
+
 def points_of(
     arrays: Owned[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]],
     weights: Array[f64, 1] | None,
@@ -79,29 +107,39 @@ def points_of(
 ) -> Raises[Points, ValueError]:
     """The points of a fit from `arrays` (the inputs `x` and `y`, `y` empty for a one-input
     model, and the measured values) and `weights`. With `keep_finite`, the points where any of
-    them is not finite are left out, as `filter_non_finite=True` does, and `ValueError` is
-    raised with `AstroPy`'s message when none is left. Panics when the lengths differ."""
+    them is not finite are left out, as `filter_non_finite=True` does. Raises `ValueError` with
+    `AstroPy`'s message when none is left, and with `AstroPy`'s or NumPy's when the lengths
+    differ; one weight is taken for every point, as NumPy broadcasts it (roadmap 1.9.1198)."""
     x, y, measured = arrays
     m = len(measured)
-    assert len(x) == m and (len(y) == 0 or len(y) == m), "x, y and z should have the same shape"
-    if weights is not None:
-        assert len(weights) == m, "the weights should have the shape of the data"
+    if len(y) == 0 and len(x) != m:
+        raise ValueError("x and y should have the same shape")
+    if len(y) > 0 and (len(x) != m or len(y) != m):
+        raise ValueError("x, y and z should have the same shape")
+    given = _copied(weights)
+    if given is not None and len(given) == 1 and m != 1:
+        # One weight for every point, as NumPy broadcasts it.
+        given = Array.fill(m, given[0])
+    if given is not None and len(given) != m:
+        raise ValueError(
+            f"operands could not be broadcast together with shapes ({len(given)},) ({m},) "
+        )
     if not keep_finite:
-        return Points(x, y, measured, _copied(weights))
+        return Points(x, y, measured, given)
     kept: list[int] = []
     for i in range(m):
         good = math.isfinite(x[i]) and math.isfinite(measured[i])
         if len(y) > 0:
             good = good and math.isfinite(y[i])
-        if weights is not None:
-            good = good and math.isfinite(weights[i])
+        if given is not None:
+            good = good and math.isfinite(given[i])
         if good:
             kept.append(i)
     if len(kept) == 0:
         raise ValueError("All input data or weights are non-finite.")
     return Points(
         _taken(x, kept), _taken(y, kept) if len(y) > 0 else y, _taken(measured, kept),
-        _taken(weights, kept) if weights is not None else None,
+        _taken(given, kept) if given is not None else None,
     )
 
 
@@ -120,9 +158,36 @@ def _taken(values: Array[f64, 1], kept: list[int]) -> Array[f64, 1]:
     return out
 
 
+def _maxfev(maxiter: int, n: int, deriving: bool) -> int:
+    """MINPACK's call limit: `maxiter`, or for none above 0 `leastsq`'s default, 100 (n + 1)
+    calls with derivatives and 200 (n + 1) without (roadmap 1.9.1203)."""
+    if maxiter > 0:
+        return maxiter
+    return (100 if deriving else 200) * (n + 1)
+
+
+def _trf_checked(limits: Limits, points: Points, options: Options) -> Raises[None, ValueError]:
+    """Nothing when `least_squares` takes this fit; otherwise its `ValueError`, as `AstroPy`
+    meets it: no free parameter, no point, a call limit below 1, a lower bound not below its
+    upper bound, or a start outside its bounds (roadmap 1.9.1196 and 1.9.1199)."""
+    if len(limits.free) == 0:
+        raise ValueError("`bounds` must contain 2 elements.")
+    if len(points.measured) == 0:
+        raise ValueError("index 0 is out of bounds for axis 0 with size 0")
+    if options.maxiter <= 0:
+        raise ValueError("`max_nfev` must be None or positive integer.")
+    for p in limits.free:
+        if limits.lower[p] >= limits.upper[p]:
+            raise ValueError("Each lower bound must be strictly less than each upper bound.")
+    for p in limits.free:
+        start = limits.start[p]
+        if not (start >= limits.lower[p] and start <= limits.upper[p]):
+            raise ValueError("Initial guess is outside of provided bounds")
+
+
 def levmar_1d[M: Fittable1DModel](
     model: M, points: Owned[Points], options: Options
-) -> Raises[tuple[M, LevMarFitInfo], NonFiniteValueError]:
+) -> Raises[tuple[M, LevMarFitInfo], NonFiniteValueError | ValueError]:
     """`LevMarLSQFitter`'s fit of the one-input `model` to `points`: the fitted model and the
     fit's `fit_info`."""
     limits = limits_of(model.fit_parameters(), True)
@@ -132,20 +197,20 @@ def levmar_1d[M: Fittable1DModel](
     if deriving:
         deriving = model.fit_derivatives(points.x, limits.start) is not None
     args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), True))
-    settings = (options.maxiter, options.acc)
+    settings = (_maxfev(options.maxiter, len(x0), deriving), options.acc)
     if deriving:
         state, info, njev = levmar_jac(residuals_1d[M], jacobian_1d[M], x0, settings, args)
         fit = levmar_info(state, info, njev, settings)
         return levmar_done(model, limits, fit, state.x, (options, plain))
     step = options.epsilon * options.epsilon
-    state, info = levmar_fd(residuals_1d[M], x0, (options.maxiter, options.acc, step), args)
+    state, info = levmar_fd(residuals_1d[M], x0, (settings[0], options.acc, step), args)
     fit = levmar_info(state, info, None, settings)
     return levmar_done(model, limits, fit, state.x, (options, plain))
 
 
 def levmar_2d[M: Fittable2DModel](
     model: M, points: Owned[Points], options: Options
-) -> Raises[tuple[M, LevMarFitInfo], NonFiniteValueError]:
+) -> Raises[tuple[M, LevMarFitInfo], NonFiniteValueError | ValueError]:
     """`LevMarLSQFitter`'s fit of the two-input `model` to `points`: the fitted model and the
     fit's `fit_info`."""
     limits = limits_of(model.fit_parameters(), True)
@@ -155,13 +220,13 @@ def levmar_2d[M: Fittable2DModel](
     if deriving:
         deriving = model.fit_derivatives(points.x, points.y, limits.start) is not None
     args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), True))
-    settings = (options.maxiter, options.acc)
+    settings = (_maxfev(options.maxiter, len(x0), deriving), options.acc)
     if deriving:
         state, info, njev = levmar_jac(residuals_2d[M], jacobian_2d[M], x0, settings, args)
         fit = levmar_info(state, info, njev, settings)
         return levmar_done(model, limits, fit, state.x, (options, plain))
     step = options.epsilon * options.epsilon
-    state, info = levmar_fd(residuals_2d[M], x0, (options.maxiter, options.acc, step), args)
+    state, info = levmar_fd(residuals_2d[M], x0, (settings[0], options.acc, step), args)
     fit = levmar_info(state, info, None, settings)
     return levmar_done(model, limits, fit, state.x, (options, plain))
 
@@ -177,6 +242,7 @@ def trf_1d[M: Fittable1DModel](
     deriving = not options.estimate_jacobian
     if deriving:
         deriving = model.fit_derivatives(points.x, limits.start) is not None
+    _trf_checked(limits, points, options)
     args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), False))
     bounds = free_bounds(limits)
     if deriving:
@@ -199,6 +265,7 @@ def trf_2d[M: Fittable2DModel](
     deriving = not options.estimate_jacobian
     if deriving:
         deriving = model.fit_derivatives(points.x, points.y, limits.start) is not None
+    _trf_checked(limits, points, options)
     args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), False))
     bounds = free_bounds(limits)
     if deriving:
