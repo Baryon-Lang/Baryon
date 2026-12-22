@@ -246,22 +246,30 @@ fn defaulted_parameters<'db>(
     else {
         return Vec::new();
     };
-    let names = tree
+    let nodes = tree
         .child(function, Role::Parameters)
         .into_iter()
         .flat_map(|parameters| tree.children(parameters))
         .filter(|&parameter| tree.kind(parameter) == SyntaxKind::Parameter)
-        .filter_map(|parameter| tree.child(parameter, Role::Name));
+        .filter_map(|parameter| Some((tree.child(parameter, Role::Name)?, parameter)));
+    let typed = db.body(item);
     signature
         .parameters
         .iter()
-        .zip(names)
-        .map(|(parameter, name)| monomorphize::Defaulted {
+        .zip(nodes)
+        .map(|(parameter, (name, node))| monomorphize::Defaulted {
             default: parameter
                 .default
                 .then(|| Item::new(db, item.package(db), file, name)),
             ty: parameter.ty,
             mode: parameter.mode,
+            // A `Callable` parameter that defaults to a module-level function is passed that
+            // function itself (roadmap 1.9.1209).
+            function: tree
+                .child(node, Role::Default)
+                .filter(|_| matches!(parameter.ty.kind(db), TypeKind::Callable { .. }))
+                .and_then(|default| typed.expression(default))
+                .filter(|ty| matches!(ty.kind(db), TypeKind::Function { .. })),
         })
         .collect()
 }

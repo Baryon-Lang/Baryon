@@ -17,14 +17,37 @@ pub(crate) enum DefaultArgument<'db> {
 }
 
 impl<'db> Builder<'db> {
+    /// Whether `node`, whose value is a function, only names it: a name, a module's attribute,
+    /// or either with type arguments, `residuals[Gaussian]` (decision 0092). Computing such a
+    /// node does nothing.
+    fn names_function(&self, node: NodeId) -> bool {
+        match self.tree.kind(node) {
+            SyntaxKind::Name | SyntaxKind::Attribute => true,
+            SyntaxKind::Subscript => self.tree.child(node, Role::Value).is_some_and(|value| {
+                self.typed.expression(value).is_none_or(|ty| {
+                    !matches!(
+                        ty.kind(self.db),
+                        TypeKind::Tuple(_) | TypeKind::List(_) | TypeKind::Dict { .. }
+                    )
+                }) && self.names_function(value)
+            }),
+            _ => false,
+        }
+    }
+
     /// The constant `node` names: a `Final` constant, by its name or through its module as in
     /// `units.G`, an enum member such as `Side.LEFT`, or a
     /// module-level function read as a value, such as `lorenz` passed to a `Callable`
     /// parameter. A function's value takes no bytes, since its type names the function
-    /// (decision 0026), so it is written as `None` at that type.
+    /// (decision 0026), so it is written as `None` at that type. Any other expression whose
+    /// value is a function, such as `(square, xs.pop())[0]`, is computed like any value, for
+    /// what its parts do (roadmap 1.9.495).
     pub(crate) fn named_constant(&mut self, node: NodeId) -> Option<Constant<'db>> {
         let ty = self.ty(node);
         if matches!(ty.kind(self.db), TypeKind::Function { .. }) {
+            if !self.names_function(node) {
+                return None;
+            }
             return Some(Constant {
                 ty,
                 value: ConstantValue::None,

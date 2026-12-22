@@ -10,14 +10,16 @@ use types::{Integer, Item, Primitive, Type, TypeKind};
 
 /// Turns the call of a trait's method `call.0` at block `index`, whose receiver is a union with
 /// the members `call.1` (decision 0032), into a switch on the member the union holds and, for
-/// each member, a call of that member's method on the receiver read as the member. Every call
-/// keeps the original's destination, target and error edge. The call is left as it is when a
+/// each member, a call of that member's method on the receiver read as the member, at its
+/// class's type arguments followed by `call.2`, the method's own, such as the function a
+/// `Callable` parameter is given (roadmap 1.9.1210). Every call keeps the original's
+/// destination, target and error edge. The call is left as it is when a
 /// member does not implement the method, which the checker has already reported.
 pub(crate) fn member_calls<'db>(
     db: &'db dyn salsa::Database,
     body: &mut Body<'db>,
     index: usize,
-    (item, members): (Item<'db>, &[Type<'db>]),
+    (item, members, own): (Item<'db>, &[Type<'db>], &[Type<'db>]),
     implementation: &Implementation<'_, 'db>,
 ) {
     let Some(found) = members
@@ -44,7 +46,10 @@ pub(crate) fn member_calls<'db>(
         {
             *callee = Callee::Function {
                 item: method,
-                type_arguments: method_arguments,
+                type_arguments: method_arguments
+                    .into_iter()
+                    .chain(own.iter().copied())
+                    .collect(),
             };
             if let Some(receiver) = arguments.first_mut().and_then(argument_place) {
                 receiver.projections.push(Projection::Member(position));

@@ -97,7 +97,12 @@ and the call costs nothing ([decision 0026](../decisions/0026-functions-as-argum
 - **Which function a name holds must be known when compiling**, so a local that holds one of
   two different functions depending on a branch is reported when building, and so is any
   assignment to a `Callable` parameter, `f = g`: the parameter holds the function passed for
-  the whole call.
+  the whole call. The report comes from the backend, which "does not compile" a `Callable`
+  value yet.
+- **In a tuple**, a function keeps its own type, so `t = (sq, 2.0)` and then `t[0](t[1])` is a
+  direct call of `sq`. A list may hold such tuples when they all hold one function. A `dict`
+  cannot hold a function, alone or in a tuple, which the checker reports
+  ([decision 0095](../decisions/0095-functions-handed-on-to-function-values.md)).
 - **In a `prange` loop**, a `Callable` parameter or such a local may be called; each iteration
   calls the function directly.
 
@@ -121,6 +126,10 @@ def centroid(data: Array[f64, 1], func: Callable[[Array[f64, 1]], f64]) -> f64:
 
 print(centroid(Array([1.0, 2.0, 3.0]), com))   # 6.0
 ```
+
+A left-out parameter that is itself a `Callable` passes the function it defaults to. A local
+that holds a function keeps its defaults too: after `f = com`, whether or not `f` is annotated
+with such a `Callable`, the call `f(a)` is `com(a)`.
 
 The parameters left out must not be `InOut`, since the caller could never see the change, and the
 function must not raise; a generic function passed with its type arguments written (decision

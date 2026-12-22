@@ -44,6 +44,27 @@ pub(crate) struct Substitution<'a, 'db> {
 }
 
 impl<'db> Substitution<'_, 'db> {
+    /// The `Callable` type `callable` with the types in its signature replaced, but not the
+    /// whole of it, which may be a `Callable` parameter's type and so stand for a function.
+    pub(crate) fn signature(&self, callable: Type<'db>) -> Type<'db> {
+        let TypeKind::Callable {
+            parameters,
+            modes,
+            returns,
+        } = callable.kind(self.db)
+        else {
+            return callable;
+        };
+        Type::new(
+            self.db,
+            TypeKind::Callable {
+                parameters: parameters.iter().map(|&ty| self.ty(ty)).collect(),
+                modes: modes.clone(),
+                returns: self.ty(*returns),
+            },
+        )
+    }
+
     /// `ty` with every parameter replaced, interned.
     fn ty(&self, ty: Type<'db>) -> Type<'db> {
         let list = |types: &[Type<'db>]| types.iter().map(|&ty| self.ty(ty)).collect::<Vec<_>>();

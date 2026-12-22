@@ -69,6 +69,15 @@ impl<'db> Builder<'db> {
         {
             return self.array_npy(place, name, &arguments, node);
         }
+        let mut given = given;
+        if matches!(call.callee, types::Callee::Value) {
+            // A call through a value holding a function may leave out the function's trailing
+            // defaults; monomorphization adds them once it knows the function (roadmap
+            // 1.9.1212).
+            while given.last() == Some(&None) {
+                given.pop();
+            }
+        }
         let Some(arguments) = given.into_iter().collect::<Option<Vec<NodeId>>>() else {
             return self.unsupported(node, "calls that leave out a defaulted argument");
         };
