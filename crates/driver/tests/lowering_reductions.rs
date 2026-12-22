@@ -53,8 +53,17 @@ fn(_1: InOut[Array[i64, 1]], _2: Array[i64, 1]) -> None {
     let _9: i64;
     let _10: bool;
     let _11: i64;
-    let _12: tuple[i64, bool];
-    let _13: bool;
+    let _12: bool;
+    let _13: u64;
+    let _14: u64;
+    let _15: u64;
+    let _16: i64;
+    let _17: bool;
+    let _18: u64;
+    let _19: u64;
+    let _20: u64;
+    let _21: u64;
+    let _22: i64;
 
     bb0: {
         _4 = 0_i64;
@@ -68,22 +77,29 @@ fn(_1: InOut[Array[i64, 1]], _2: Array[i64, 1]) -> None {
     }
 
     bb1: {
-        _12 = CheckedSubtract(copy _8, copy _7);
-        _13 = Not(copy _12.1);
-        assert(copy _13, no overflow: Subtract) -> bb3;
-    }
-
-    bb2: {
-        parallel_for body0(copy _9; _2, accumulate _1) -> bb4;
-    }
-
-    bb3: {
-        _11 = copy _12.0;
-        _9 = copy _11;
+        _11 = BitAnd(copy _7, 9223372036854775807_i64);
+        _12 = Less(copy _7, 0_i64);
+        _13 = u64(copy _11);
+        _14 = u64(copy _12);
+        _14 = ShiftLeft(copy _14, 63_u64);
+        _15 = BitOr(copy _13, copy _14);
+        _16 = BitAnd(copy _8, 9223372036854775807_i64);
+        _17 = Less(copy _8, 0_i64);
+        _18 = u64(copy _16);
+        _19 = u64(copy _17);
+        _19 = ShiftLeft(copy _19, 63_u64);
+        _20 = BitOr(copy _18, copy _19);
+        _21 = Subtract(copy _20, copy _15);
+        _22 = i64(copy _21);
+        _9 = copy _22;
         goto -> bb2;
     }
 
-    bb4: {
+    bb2: {
+        parallel_for body0(copy _9; _2, accumulate _1) -> bb3;
+    }
+
+    bb3: {
         _0 = None;
         return;
     }
@@ -179,8 +195,17 @@ fn(_1: InOut[Atoms], _2: i64) -> None {
     let _8: i64;
     let _9: bool;
     let _10: i64;
-    let _11: tuple[i64, bool];
-    let _12: bool;
+    let _11: bool;
+    let _12: u64;
+    let _13: u64;
+    let _14: u64;
+    let _15: i64;
+    let _16: bool;
+    let _17: u64;
+    let _18: u64;
+    let _19: u64;
+    let _20: u64;
+    let _21: i64;
 
     bb0: {
         _4 = 0_i64;
@@ -193,22 +218,29 @@ fn(_1: InOut[Atoms], _2: i64) -> None {
     }
 
     bb1: {
-        _11 = CheckedSubtract(copy _7, copy _6);
-        _12 = Not(copy _11.1);
-        assert(copy _12, no overflow: Subtract) -> bb3;
-    }
-
-    bb2: {
-        parallel_for body0(copy _8; _1, accumulate _1.0) -> bb4;
-    }
-
-    bb3: {
-        _10 = copy _11.0;
-        _8 = copy _10;
+        _10 = BitAnd(copy _6, 9223372036854775807_i64);
+        _11 = Less(copy _6, 0_i64);
+        _12 = u64(copy _10);
+        _13 = u64(copy _11);
+        _13 = ShiftLeft(copy _13, 63_u64);
+        _14 = BitOr(copy _12, copy _13);
+        _15 = BitAnd(copy _7, 9223372036854775807_i64);
+        _16 = Less(copy _7, 0_i64);
+        _17 = u64(copy _15);
+        _18 = u64(copy _16);
+        _18 = ShiftLeft(copy _18, 63_u64);
+        _19 = BitOr(copy _17, copy _18);
+        _20 = Subtract(copy _19, copy _14);
+        _21 = i64(copy _20);
+        _8 = copy _21;
         goto -> bb2;
     }
 
-    bb4: {
+    bb2: {
+        parallel_for body0(copy _8; _1, accumulate _1.0) -> bb3;
+    }
+
+    bb3: {
         _0 = None;
         return;
     }
@@ -283,8 +315,17 @@ fn(_1: Array[f64, 1]) -> f64 {
     let _14: i64;
     let _15: bool;
     let _16: i64;
-    let _17: tuple[i64, bool];
-    let _18: bool;
+    let _17: bool;
+    let _18: u64;
+    let _19: u64;
+    let _20: u64;
+    let _21: i64;
+    let _22: bool;
+    let _23: u64;
+    let _24: u64;
+    let _25: u64;
+    let _26: u64;
+    let _27: i64;
 
     bb0: {
         _4 = len(_1, 0);
@@ -308,22 +349,29 @@ fn(_1: Array[f64, 1]) -> f64 {
     }
 
     bb2: {
-        _17 = CheckedSubtract(copy _13, copy _12);
-        _18 = Not(copy _17.1);
-        assert(copy _18, no overflow: Subtract) -> bb4;
-    }
-
-    bb3: {
-        parallel_for body0(copy _14; _1, reduce Min _2) -> bb5;
-    }
-
-    bb4: {
-        _16 = copy _17.0;
-        _14 = copy _16;
+        _16 = BitAnd(copy _12, 9223372036854775807_i64);
+        _17 = Less(copy _12, 0_i64);
+        _18 = u64(copy _16);
+        _19 = u64(copy _17);
+        _19 = ShiftLeft(copy _19, 63_u64);
+        _20 = BitOr(copy _18, copy _19);
+        _21 = BitAnd(copy _13, 9223372036854775807_i64);
+        _22 = Less(copy _13, 0_i64);
+        _23 = u64(copy _21);
+        _24 = u64(copy _22);
+        _24 = ShiftLeft(copy _24, 63_u64);
+        _25 = BitOr(copy _23, copy _24);
+        _26 = Subtract(copy _25, copy _20);
+        _27 = i64(copy _26);
+        _14 = copy _27;
         goto -> bb3;
     }
 
-    bb5: {
+    bb3: {
+        parallel_for body0(copy _14; _1, reduce Min _2) -> bb4;
+    }
+
+    bb4: {
         _0 = copy _2;
         return;
     }

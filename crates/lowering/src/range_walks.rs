@@ -4,7 +4,7 @@
 
 use crate::builder::Builder;
 use crate::iterators::Walk;
-use mir::{BinaryOperator, Check, Constant, Local, Operand, Place, Rvalue};
+use mir::{BinaryOperator, Constant, Local, Operand, Place, Rvalue};
 use syntax::NodeId;
 use types::{Integer, Primitive, Type, TypeKind};
 
@@ -39,7 +39,7 @@ impl<'db> Builder<'db> {
         }
         let end = self.temporary(ty, bound);
         self.write(Place::from(end), ty, bound);
-        let length = self.range_length((start, end), step, ty, node)?;
+        let length = self.range_length((start, end), step, ty, node);
         Some(Walk::Range {
             first: start,
             step,
@@ -51,19 +51,20 @@ impl<'db> Builder<'db> {
 
     /// How many numbers `range(start, end, step)` of the integer type `ty` has, into a new
     /// `int` local: `ceil((end - start) / step)` when the range is not empty, zero when it is.
-    /// The numbers are first widened to `i64` or `u64`, and the count is taken from their
-    /// quotients and remainders by the step, `(q_end - q_start) + (r_end > r_start)`, so it
-    /// never computes `end - start` itself: that wrapped for an `i8` range from 100 to -100,
-    /// which ran 56 times, a `u8` range to 255, and an `i64` range to its largest value, which
-    /// ran none (roadmap 1.9.885). Only a count past the largest `int`, of an `i64` range by
-    /// 1 longer than that, overflows, as every length does.
+    /// The numbers are first widened to `i64` or `u64`, and the count is taken in `u64`, which
+    /// holds the distance between any two of them: computed in the range's own type it wrapped,
+    /// so an `i8` range from 100 to -100 ran 56 times (roadmap 1.9.885), and in `i64` a step of
+    /// the smallest `i64` ran none (roadmap 1.9.1268, Neon's issue #1794). Only a count past the
+    /// largest `int`, of a range such as `range(-2**63, 0)`, does not fit, as no length does:
+    /// converting it panics in every build, where `--release` ran none (roadmap 1.9.1269,
+    /// Neon's issue #1795).
     pub(crate) fn range_length(
         &mut self,
         (start, end): (Local, Local),
         step: i128,
         ty: Type<'db>,
         node: NodeId,
-    ) -> Option<Local> {
+    ) -> Local {
         let signed = matches!(
             ty.kind(self.db),
             TypeKind::Primitive(Primitive::Integer(integer)) if integer.is_signed()
@@ -71,10 +72,7 @@ impl<'db> Builder<'db> {
         let wide = if signed {
             self.int_type()
         } else {
-            Type::new(
-                self.db,
-                TypeKind::Primitive(Primitive::Integer(Integer::U64)),
-            )
+            self.unsigned_type()
         };
         let widened = |builder: &mut Self, local: Local| {
             let operand = builder.convert(Operand::Copy(Place::from(local)), ty, wide, node);
@@ -96,93 +94,89 @@ impl<'db> Builder<'db> {
         let (count, join) = (self.new_block(), self.new_block());
         self.branch(Operand::Copy(Place::from(positive)), (count, join), node);
         self.start(count);
-        let steps = self.steps_between((from, to), step.unsigned_abs(), wide, node)?;
+        let steps = self.steps_between((from, to), step.unsigned_abs(), wide, node);
         let as_int = self.convert(
             Operand::Copy(Place::from(steps)),
-            wide,
+            self.unsigned_type(),
             self.int_type(),
             node,
         );
         self.assign(Place::from(length), Rvalue::Use(as_int), node);
         self.jump(&mut Some(join), node);
         self.start(join);
-        Some(length)
+        length
     }
 
-    /// How many steps of `step`, at least one, lie in `from <= x < to`, both of the wide
-    /// integer type `wide`, into a new `wide` local: `(q_to - q_from) + (r_to > r_from)` with
-    /// the quotients and remainders by the step, or `to - from` itself when the step is one.
-    /// The caller has already checked that `from < to`.
+    /// How many steps of `step`, at least one, lie in `from <= x < to`, both of the type `wide`,
+    /// `i64` or `u64`, into a new `u64` local: `(to - from - 1) / step + 1`. The caller has
+    /// already checked that `from < to`, so the distance is right in `u64` even where it passes
+    /// the largest `i64`, and nothing here overflows.
     fn steps_between(
         &mut self,
         (from, to): (Local, Local),
         step: u128,
         wide: Type<'db>,
         node: NodeId,
-    ) -> Option<Local> {
-        let subtract = BinaryOperator::Subtract;
-        if step == 1 {
-            // A step of one needs no quotients: the count is the difference itself.
-            let steps = self.temporary(wide, node);
-            self.checked_as(
-                Place::from(steps),
-                (subtract, Check::NoOverflow(subtract)),
-                (
-                    Operand::Copy(Place::from(to)),
-                    Operand::Copy(Place::from(from)),
-                ),
-                wide,
-                node,
-            );
-            return Some(steps);
-        }
-        let size = Operand::Constant(Constant::integer(wide, i128::try_from(step).ok()?));
-        let part = |builder: &mut Self, operator: BinaryOperator, local: Local| {
-            let result = builder.temporary(wide, node);
-            let rvalue = Rvalue::Binary(operator, Operand::Copy(Place::from(local)), size.clone());
-            builder.assign(Place::from(result), rvalue, node);
-            result
+    ) -> Local {
+        let unsigned = self.unsigned_type();
+        let (from, to) = if wide == unsigned {
+            (from, to)
+        } else {
+            (self.unsigned_bits(from, node), self.unsigned_bits(to, node))
         };
-        let (high, low) = (
-            part(self, BinaryOperator::FloorDivide, to),
-            part(self, BinaryOperator::Remainder, to),
+        let steps = self.binary_locals(BinaryOperator::Subtract, (to, from), unsigned, node);
+        if step == 1 {
+            return steps;
+        }
+        // `step` is at most 2**63, the smallest `i64` without its sign, so it fits.
+        let size = i128::try_from(step).unwrap_or(i128::MAX);
+        for (operator, value) in [
+            (BinaryOperator::Subtract, 1),
+            (BinaryOperator::FloorDivide, size),
+            (BinaryOperator::Add, 1),
+        ] {
+            let constant = Operand::Constant(Constant::integer(unsigned, value));
+            let rvalue = Rvalue::Binary(operator, Operand::Copy(Place::from(steps)), constant);
+            self.assign(Place::from(steps), rvalue, node);
+        }
+        steps
+    }
+
+    /// The bits of the `i64` `local` as a `u64`, into a new local: a number below zero gives
+    /// itself plus 2**64. A conversion would refuse one, so the sign is moved apart from the
+    /// other 63 bits; optimized, it is no instruction at all.
+    fn unsigned_bits(&mut self, local: Local, node: NodeId) -> Local {
+        let (int, unsigned) = (self.int_type(), self.unsigned_type());
+        let copy = |local: Local| Operand::Copy(Place::from(local));
+        let low = self.temporary(int, node);
+        let largest = Operand::Constant(Constant::integer(int, i128::from(i64::MAX)));
+        let rvalue = Rvalue::Binary(BinaryOperator::BitAnd, copy(local), largest);
+        self.assign(Place::from(low), rvalue, node);
+        let zero = Operand::Constant(Constant::integer(int, 0));
+        let negative = self.compare_locals(BinaryOperator::Less, local, Some(zero), node);
+        let (bits, sign) = (
+            self.temporary(unsigned, node),
+            self.temporary(unsigned, node),
         );
-        let (high_from, low_from) = (
-            part(self, BinaryOperator::FloorDivide, from),
-            part(self, BinaryOperator::Remainder, from),
-        );
-        let whole = self.temporary(wide, node);
-        self.checked_as(
-            Place::from(whole),
-            (subtract, Check::NoOverflow(subtract)),
-            (
-                Operand::Copy(Place::from(high)),
-                Operand::Copy(Place::from(high_from)),
-            ),
-            wide,
+        self.assign(
+            Place::from(bits),
+            Rvalue::Convert(copy(low), unsigned),
             node,
         );
-        let partial = self.compare_locals(
-            BinaryOperator::Greater,
-            low,
-            Some(Operand::Copy(Place::from(low_from))),
+        self.assign(
+            Place::from(sign),
+            Rvalue::Convert(copy(negative), unsigned),
             node,
         );
-        let extra = self.temporary(wide, node);
-        let converted = Rvalue::Convert(Operand::Copy(Place::from(partial)), wide);
-        self.assign(Place::from(extra), converted, node);
-        let steps = self.temporary(wide, node);
-        let add = BinaryOperator::Add;
-        self.checked_as(
-            Place::from(steps),
-            (add, Check::NoOverflow(add)),
-            (
-                Operand::Copy(Place::from(whole)),
-                Operand::Copy(Place::from(extra)),
-            ),
-            wide,
-            node,
-        );
-        Some(steps)
+        let place = Operand::Constant(Constant::integer(unsigned, 63));
+        let shifted = Rvalue::Binary(BinaryOperator::ShiftLeft, copy(sign), place);
+        self.assign(Place::from(sign), shifted, node);
+        self.binary_locals(BinaryOperator::BitOr, (bits, sign), unsigned, node)
+    }
+
+    /// `u64`, the type a range's numbers are counted in.
+    fn unsigned_type(&self) -> Type<'db> {
+        let kind = TypeKind::Primitive(Primitive::Integer(Integer::U64));
+        Type::new(self.db, kind)
     }
 }

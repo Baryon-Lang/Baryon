@@ -134,7 +134,8 @@ def main():
   without a default.
 - **What a default may be.** Any type that names no type parameter: `f64`, `Array[f64, 1]`, a
   struct. The decorator stands outside the class, so the class's own parameters are undefined
-  names there. A list of the wrong length is an error on the class, and no default applies.
+  names there. It may not need its own class's default, as `Slot` or `list[Slot]` on `Slot`
+  would. A list of the wrong length is an error on the class, and no default applies.
 - **Written arguments.** A class written with arguments, `Slot[i64]`, takes exactly those. A
   partial list is an error, as for a class without defaults.
 

@@ -76,6 +76,10 @@ impl<'db> Body<'db> {
             ..signature.clone()
         };
         let before = self.lowerer.diagnostics.len();
+        let entered = self
+            .lowerer
+            .has_defaults(file, name)
+            .then(|| self.state.clone());
         let method = Callee::Method(initializer);
         let returns = self.check_call(node, callee, &signature, None, method, arguments);
         if parameters.is_empty() {
@@ -94,19 +98,18 @@ impl<'db> Body<'db> {
             .zip(&found)
             .find(|(_, ty)| relations::is_unknown(self.db, **ty));
         if unfixed.is_some()
-            && let Some(Kind::Class(written)) = outline(self.db, file).get(name).map(|e| &e.kind)
-            && let Some(defaults) = self.lowerer.default_arguments(file, name, written)
+            && let Some(filled) = self.lowerer.filled_arguments((file, name), &found)
         {
             // The class's `@default_types` say what the arguments left open (decision 0091):
-            // the call is checked again as `Class[defaults](...)`.
-            self.lowerer.diagnostics.truncate(before);
-            self.typed.calls.remove(&Key(node));
+            // the call is checked again as `Class[filled](...)`, and
+            // the first check is undone, so an `Owned` argument moves once.
+            self.undo_call(node, before, entered);
             let built = Type::new(
                 self.db,
                 TypeKind::Struct(Nominal {
                     file,
                     name,
-                    arguments: defaults,
+                    arguments: filled,
                 }),
             );
             let class = (file, name);
