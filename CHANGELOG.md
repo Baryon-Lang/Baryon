@@ -537,12 +537,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
   gave a wrong position without a word: SCAMP's distortion of a TAN image (`PVi_5` and higher),
   a projection's moved reference point, spectral axes such as `WAVE-LOG`, and misspelled types
   such as `ra---tan`. `to_header` writes no `EQUINOX` for ICRS (roadmap 1.9.2016 to 1.9.2026
-  and 1.9.2028 to 1.9.2031; #1910 to #1920 and #1927 to #1930; #PRNUM; found by Claude).
+  and 1.9.2028 to 1.9.2031; #1910 to #1920 and #1927 to #1930; #1933; found by Claude).
 - Fixed: `CCDData.read` takes a blank `BUNIT` as a plain number and the first of two extensions
-  with one name (roadmap 1.9.2032 and 1.9.2033; #1931 and #1932; #PRNUM; found by Claude).
+  with one name (roadmap 1.9.2032 and 1.9.2033; #1931 and #1932; #1933; found by Claude).
 - Changed: `CCDData.read` of an image whose world coordinate system is not built yet, such as a
   TPV one, gives a `wcs` of None and leaves the system's cards in `meta`, where it raised;
-  AstroPy builds the system (#PRNUM).
+  AstroPy builds the system (#1933).
 - Fixed: a catalog's position in text is read by its marks, as AstroPy's `Angle`: `10d20s` was
   read as `10d20m` and is refused, and `10h20m` in a column of degrees is 155 degrees, where it
   was 10.33; a fixed-width column's `col_ends` may be any size; and `erfa.dtf2d` refuses a NaN

@@ -137,7 +137,13 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
         header[f"CRVAL{i + 1}"] = (prm.crval[i], note)
     for axis, number, value in prm.pv:
         name = projection_of(prm.ctype[axis - 1])
-        header[f"PV{axis}_{number}"] = (value, f"Parameter {number} of the {name} projection")
+        written = value
+        if ready.celestial and axis == ready.lng + 1:
+            if number == 3:  # the pole the transformation uses, as `LONPOLE` and `LATPOLE`
+                written = ready.rotation.phi
+            elif number == 4:
+                written = ready.rotation.delta
+        header[f"PV{axis}_{number}"] = (written, f"Parameter {number} of the {name} projection")
     latpole = prm.latpole
     if ready.celestial:
         header["LONPOLE"] = (ready.rotation.phi, "[deg] Native longitude of the celestial pole")

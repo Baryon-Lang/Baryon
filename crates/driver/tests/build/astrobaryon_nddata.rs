@@ -188,39 +188,11 @@ fn cutouts_of_impossible_sizes_are_empty_or_raise() -> io::Result<()> {
     )
 }
 
-/// An image whose world coordinate system is not built yet, a TPV one and a TAN one with
-/// SCAMP's distortion.
-const UNBUILT_WCS: &str = "\
-import fits
-
-from astrobaryon.nddata import CCDData
-
-
-def shown(code: str) -> Raises[None, OSError | ValueError | KeyError]:
-    meta = fits.Header()
-    meta[\"CTYPE1\"] = f\"RA---{code}\"
-    meta[\"CTYPE2\"] = f\"DEC--{code}\"
-    meta[\"PV1_5\"] = 0.01
-    image: Array[f64, 2] = Array.ones((2, 3))
-    CCDData(image, meta=meta, unit=\"adu\").write(f\"{code}.fits\", overwrite=True)
-    read = CCDData.read(f\"{code}.fits\")
-    kept: str = read.meta[\"CTYPE1\"]
-    term: float = read.meta[\"PV1_5\"]
-    print(kept, term, read.data.sum(), read.wcs is None)
-
-
-def main() -> Raises[None, OSError | ValueError | KeyError]:
-    shown(\"TPV\")
-    shown(\"TAN\")
-";
-
 /// `CCDData.read` still reads the image when its world coordinate system is not built yet: `wcs`
 /// is None, and the cards stay in `meta`.
 #[test]
 fn an_unbuilt_wcs_leaves_its_cards() -> io::Result<()> {
-    prints(
-        "astrobaryon-nddata-unbuilt-wcs",
-        UNBUILT_WCS,
-        "RA---TPV 0.01 6.0 True\nRA---TAN 0.01 6.0 True\n",
-    )
+    let (printed, _) = run_with("unbuilt_wcs.byn", &[])?;
+    assert_eq!(printed, "RA---TPV 0.01 6.0 True\nRA---TAN 0.01 6.0 True\n");
+    Ok(())
 }

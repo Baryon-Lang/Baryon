@@ -1,0 +1,25 @@
+"""`CCDData.read` reads an image whose world coordinate system is not built yet, a TPV one and a
+TAN one with SCAMP's distortion: `wcs` is None, and the cards stay in `meta`."""
+
+import fits
+
+from astrobaryon.nddata import CCDData
+
+
+def shown(code: str) -> Raises[None, OSError | ValueError | KeyError]:
+    """Writes an image with a system of the projection `code` and prints what is read back."""
+    meta = fits.Header()
+    meta["CTYPE1"] = f"RA---{code}"
+    meta["CTYPE2"] = f"DEC--{code}"
+    meta["PV1_5"] = 0.01
+    image: Array[f64, 2] = Array.ones((2, 3))
+    CCDData(image, meta=meta, unit="adu").write(f"{code}.fits", overwrite=True)
+    read = CCDData.read(f"{code}.fits")
+    kept: str = read.meta["CTYPE1"]
+    term: float = read.meta["PV1_5"]
+    print(kept, term, read.data.sum(), read.wcs is None)
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    shown("TPV")
+    shown("TAN")
