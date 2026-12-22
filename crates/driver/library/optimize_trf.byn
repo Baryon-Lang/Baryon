@@ -293,7 +293,10 @@ def _trf_step_to_next_jac[*Ts](
                 continue
 
             cost_new = loss_cost(f_new, state.loss, state.f_scale)
-            _check_cost(cost_new)
+            # A cost that overflows at a trial point is only a worse one: the step is refused
+            # and the radius shrinks, as in SciPy (roadmap 1.9.1313).
+            if cost_new != math.inf:
+                _check_cost(cost_new)
             actual_reduction = state.cost - cost_new
             delta_new, ratio = update_tr_radius(
                 state.delta,

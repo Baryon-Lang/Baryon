@@ -264,6 +264,9 @@ def _gaussian_weights(
         reach = radius
     if reach < 0:
         raise ValueError("Radius must be a nonnegative integer.")
+    if sigma * sigma == 0.0:
+        # The kernel divides by it: SciPy's `ZeroDivisionError` (roadmap 1.9.1311).
+        raise ValueError("float division by zero")
     return _reversed(gaussian_kernel(sigma, reach))
 
 

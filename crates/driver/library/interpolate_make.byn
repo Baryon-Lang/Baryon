@@ -65,11 +65,12 @@ def make_interp_spline(
     if check_finite:
         _check_finite(x)
         _check_finite(y)
-    # NumPy's `allclose(y[0], y[-1], atol=1e-15)`, with its default `rtol` of 1e-5.
-    same = fabs(y[0] - y[len(y) - 1]) <= 1e-15 + 1e-5 * fabs(y[len(y) - 1])
-    assert same or not periodic, (
-        "First and last points does not match while periodic case expected"
-    )
+    if periodic and len(y) > 0:
+        # NumPy's `allclose(y[0], y[-1], atol=1e-15)`, with its default `rtol` of 1e-5.
+        last = y[len(y) - 1]
+        assert fabs(y[0] - last) <= 1e-15 + 1e-5 * fabs(last), (
+            "First and last points does not match while periodic case expected"
+        )
     assert n == len(y), f"Shapes of x ({n},) and y ({len(y)},) are incompatible"
     for i in range(n - 1):
         assert x[i + 1] != x[i], "Expect x to not have duplicates"

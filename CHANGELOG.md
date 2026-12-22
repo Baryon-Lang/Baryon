@@ -356,6 +356,18 @@ Changes merged since 0.4.1. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `least_squares`, `svd`, `make_interp_spline` and `ndimage` at their edges, as in SciPy.
+  `method="lm"` stops when `fun`'s residuals change length, where it cut a longer array short and
+  reported success, and gives status -1 for no parameters; `method="trf"` fits under bounds up to
+  1e308 and at singular values of 1e62; `linalg.svd` converges for columns of very different
+  lengths; `gaussian_filter1d` raises for a `sigma` of 0, where it gave NaN; an image with no
+  pixels reads `cval` in every mode; and a spline of points without values panics with SciPy's
+  message (issues #1862 to #1868, roadmap 1.9.1310 to 1.9.1316).
+- Fixed: a number printed beside a longer one in an array is filled with its exact digits, as in
+  NumPy: `Array([5e-324, 1.7976931348623157e308])` prints `[4.94065646e-324 1.79769313e+308]`, not
+  `5.00000000e-324`. `f"{1e307:#.0%}"` is `inf%`, not `inf.%`. An empty array whose other axes
+  multiply past memory raises `OSError` when read from a FITS, NetCDF or HDF5 file, where copying it
+  never ended (issues #1871 to #1873, roadmap 1.9.1317 to 1.9.1319).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or

@@ -252,7 +252,8 @@ orthogonal to working precision. Each sweep over the pairs costs about 3mn² mul
 10 sweeps are typical, about 0.3 s for a 300 × 300 matrix on one core, ten times NumPy's time.
 A matrix whose largest entry is past 2^±240 (2^±25 in `f32`) is scaled by a power of two first.
 Like LAPACK's, its error is small relative to the largest singular value, so a singular value
-near 10⁻¹⁰ of the largest keeps only about six digits. A singular vector's sign is not
+near 10⁻¹⁰ of the largest keeps only about six digits, and one below about 10⁻¹⁴⁶ of it can come
+back as 0. A singular vector's sign is not
 part of the answer, and it can differ from NumPy's. Raises `LinAlgError("SVD did not converge")`
 after 60 sweeps, as NumPy raises the same message, and for a matrix with an infinite or NaN entry,
 where NumPy raises it for NaN but returns NaN singular values for an infinite entry.

@@ -23,6 +23,7 @@ use super::print_array::{
 use super::string_lists::{OwnedList, TextValue, write_list};
 use super::strings::text;
 use crate::files::fits::{self, Pixel};
+use crate::files::npy::fits_memory;
 use crate::files::{ErrorKind, OsFailure};
 use crate::memory;
 use crate::panic::{Failure, panic};
@@ -176,6 +177,11 @@ fn read(
     // already decoded, and `read_decoded` checks that they are the image's size.
     if tiled.is_none() {
         fits::image_in_file(path, hdu)?;
+    }
+    if !fits_memory(hdu.axes.iter().map(|&length| length as u64), pixel.size()) {
+        return Err(invalid(format!(
+            "HDU {ext} of the FITS file holds an image larger than memory can hold"
+        )));
     }
     let size = pixel.size();
     let (pointer, layout) = match memory::array_layout(count, size, size)

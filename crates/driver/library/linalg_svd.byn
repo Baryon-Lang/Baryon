@@ -94,7 +94,10 @@ def svdvals[T: Float](a: Array[T, 2]) -> Raises[Array[T, 1], LinAlgError]:
 def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) -> Raises[None, LinAlgError]:
     """Rotates pairs of rows of `work`, each a column of the matrix being decomposed, until every
     pair is orthogonal to working precision, applying the same rotations to the rows of `v`.
-    Rows are used so that each rotation reads contiguous memory.
+    Rows are used so that each rotation reads contiguous memory. A row so short that its squared
+    length has lost its digits, below 2⁻⁹⁷⁰ (2⁻¹⁰³ in `f32`), cannot be tested, and is set to 0
+    if it is not orthogonal: it is nothing beside the longest, which is near 1 or longer than
+    2⁻²⁴¹ (roadmap 1.9.1313).
     """
     columns = work.shape[0]
     rows = work.shape[1]
@@ -103,6 +106,8 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
         # 1.9.752).
         return
     machine_epsilon = epsilon(work[0, 0])
+    one: T = 1.0
+    least = times_power_of_two(one, -103 if machine_epsilon > 1e-10 else -970)
     for _ in range(60):
         rotated = False
         for p in range(columns - 1):
@@ -116,9 +121,23 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
                     gamma += work[p, row] * work[q, row]
                 if gamma == 0.0 or fabs(gamma) <= machine_epsilon * sqrt(alpha * beta):
                     continue
+                if alpha * beta < least:
+                    # The product has underflowed, so the test above has no meaning.
+                    if alpha < least or beta < least:
+                        short = p if alpha < beta else q
+                        for row in range(rows):
+                            work[short, row] = 0.0
+                        continue
+                    if fabs(gamma) <= machine_epsilon * sqrt(alpha) * sqrt(beta):
+                        continue
                 rotated = True
                 zeta = (beta - alpha) / (2.0 * gamma)
                 t = copysign(1.0, zeta) / (fabs(zeta) + sqrt(1.0 + zeta * zeta))
+                if t == 0.0:
+                    # `zeta * zeta` overflows between columns of very different lengths, which
+                    # left them unrotated in every sweep; t is then 1 / (2 zeta) to the last
+                    # digit (roadmap 1.9.1313).
+                    t = gamma / (beta - alpha)
                 c = 1.0 / sqrt(1.0 + t * t)
                 s = c * t
                 for row in range(rows):

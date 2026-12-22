@@ -27,7 +27,9 @@ Signature, error-handling, and measured numerical accuracy differences between B
   SciPy's midpoint `0.5 * (lb + ub)` or its shift off a bound overflows to an infinity, the
   midpoint is taken as `0.5 * lb + 0.5 * ub`, or the start stays on its bound.
   A singular value past about 5.6e51 no longer stalls: where `denom ** 3` in Moré's secular
-  derivative overflows, the same term is formed as `(suf / denom) ** 2 / denom`. A scaled
+  derivative overflows, the same term is formed without the cube, and the fit can end elsewhere:
+  for residuals `x0 - 1`, `1e62 * (x1 - 2)` and `x0 + x1` under `loss="cauchy"`, Baryon reaches
+  a cost of 1.0986 where SciPy reports success at its start, with a cost of 143.45. A scaled
   Jacobian whose singular value squared overflows `f64`, as with `x_scale=[1e300, 1e-300]`,
   still stalls at the start, as in SciPy.
   A robust loss that is not finite for finite residuals, from an `f_scale` whose square

@@ -146,7 +146,8 @@ def main():
 
 /// Residuals that stay NaN after a finite start shrink the radius until the step is nothing,
 /// and `trf` then stops at `x0` with status -3, where `SciPy` calls `fun` with a NaN `x` and
-/// reports success (roadmap 1.9.1116, Neon's issue #1534).
+/// reports success (roadmap 1.9.1116, Neon's issue #1534). The radius shrinks to nothing in 513
+/// calls, which the default `max_nfev` of 200 would cut short with status 0.
 #[test]
 fn residuals_that_stay_nan_end_in_failure() {
     prints(
@@ -169,10 +170,10 @@ def j_id(x: Array[f64, 1]) -> Array[f64, 2]:
 
 
 def main() -> Raises[None, ValueError]:
-    r = least_squares(f_guard_nan, Array([0.0, 0.0]), jac=j_id)
+    r = least_squares(f_guard_nan, Array([0.0, 0.0]), jac=j_id, max_nfev=1000)
     print("result:", r.status, r.success, r.nfev, r.njev, r.cost, r.optimality, r.x)
 "#,
-        "result: -3 False 180 1 2.5 2.0 [0. 0.]\n",
+        "result: -3 False 513 1 2.5 2.0 [0. 0.]\n",
     )
     .unwrap();
 }

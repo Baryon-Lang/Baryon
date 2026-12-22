@@ -129,9 +129,6 @@ def _padded(input: Array[f64, 2], mode: int, cval: f64) -> Array[f64, 2]:
     rows = input.shape[0]
     columns = input.shape[1]
     padded: Array[f64, 2] = Array.zeros((rows + 2 * PREPAD, columns + 2 * PREPAD))
-    # An empty axis has no edge pixel to repeat; nothing reads it (roadmap 1.9.1048).
-    if rows == 0 or columns == 0:
-        return padded
     for i in range(rows + 2 * PREPAD):
         row = min(max(i - PREPAD, 0), rows - 1)
         for j in range(columns + 2 * PREPAD):
@@ -157,10 +154,13 @@ def prepared(
 ) -> Raises[Prepared, RuntimeError]:
     """The image's coefficients for `order`, after SciPy's check that the order is 0 to 5:
     the spline filter's output when `prefilter` and the order is 2 or more, padded first for
-    "nearest" and "grid-constant"; else the image as it is."""
+    "nearest" and "grid-constant"; else, or when it has no pixels, the image as it is."""
     if order < 0 or order > 5:
         raise RuntimeError("spline order not supported")
-    if not prefilter or order <= 1:
+    # An image with no pixels has no edge to repeat, and padded it would no longer be empty, so
+    # `reach` would not give `cval` (roadmap 1.9.1310).
+    empty = input.shape[0] == 0 or input.shape[1] == 0
+    if empty or not prefilter or order <= 1:
         return Prepared(coefficients=input.copy(), padding=0)
     if mode == NEAREST or mode == GRID_CONSTANT:
         padded = _padded(input, mode, cval)

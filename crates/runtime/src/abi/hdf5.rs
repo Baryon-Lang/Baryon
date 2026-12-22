@@ -23,6 +23,7 @@ use super::strings::text;
 use crate::files::fits::Pixel;
 use crate::files::hdf5::{self, Dataset, Hdf5, selection};
 use crate::files::netcdf::{Item, SubscriptFailure};
+use crate::files::npy::fits_memory;
 use crate::files::{ErrorKind, OsFailure};
 use crate::memory;
 use crate::panic::panic;
@@ -338,10 +339,8 @@ fn read(
     let axes = selection::select(items, &dataset.shape)?;
     // A damaged file's shape can claim more values than memory has bytes: refused here, before
     // anything is allocated, rather than ending the program.
-    let too_many = selection::count(&axes)
-        .and_then(|count| count.checked_mul(pixel.size() as u64))
-        .is_none_or(|bytes| bytes > isize::MAX as u64);
-    if too_many {
+    let shape = selection::shape(&axes);
+    if !fits_memory(shape.into_iter(), pixel.size()) {
         return Err(SubscriptFailure::Os(OsFailure::new(
             ErrorKind::InvalidData,
             format!("the HDF5 dataset {name} picks more values than an array can hold"),

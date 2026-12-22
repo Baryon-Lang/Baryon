@@ -193,7 +193,8 @@ and `success` false mean `max_nfev` ran out. Non-finite residuals at `x0` or an 
 convergence failure (such as a non-finite Jacobian) raise `ValueError`; invalid `bounds`
 (`lb >= ub`, shape mismatch, out-of-bounds or NaN `x0`), invalid `x_scale`, bad tolerances,
 `max_nfev` below 1, non-positive/non-finite `f_scale`, a wrong `jac` shape, or `m < n` under
-`"lm"` panic with SciPy's message.
+`"lm"` panic with SciPy's message, as does a `fun` whose residuals change length between calls.
+A fit of no parameters under `"lm"` gives `status` -1, MINPACK's "Improper input parameters".
 
 ## Newton's method and the secant method
 

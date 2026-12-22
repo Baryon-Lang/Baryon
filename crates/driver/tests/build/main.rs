@@ -228,6 +228,7 @@ mod quad;
 mod quad_weight;
 mod rect_bivariate_spline;
 mod reductions;
+mod reference_edges;
 mod root_scalar;
 mod segmentation;
 mod segments;
