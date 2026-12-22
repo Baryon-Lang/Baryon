@@ -1,14 +1,16 @@
 """The tree of models a compound holds (roadmap 4.2.7.5), shared by `CompoundModel1D` and
 `CompoundModel2D`: `AstroPy` 8.0's `CompoundModel` for the arithmetic of models, for one model
 fed into another (`|`) and for `fix_inputs`, evaluated and differentiated in `AstroPy`'s order
-of operations, so its values and derivatives have `AstroPy`'s bits.
+of operations, so its values and derivatives have `AstroPy`'s bits. `astrobaryon_models_joins`
+builds them.
 
 A `Tree` keeps its models, the leaves, in two lists, one of the union `Model1D` and one of
-`Model2D`, and what to do with them as a postfix program, a list of steps. So a compound has
-one type however it was built: it grows in a loop, and a fitter compiles for it once (card 216:
-a run-time tree in one struct). Its parameters are the leaves' in order, each name ending in
-`_` and its leaf's number, as `AstroPy` names them; an input `fix_inputs` holds takes a number
-too, as in `AstroPy`, though it has no parameters.
+`Model2D`, with the leaves of a program's own types in two more (roadmap 4.2.7.6), since a
+union holds only types it names; and what to do with them as a postfix program, a list of
+steps. So a compound has one type however it was built: it grows in a loop, and a fitter
+compiles for it once (card 216: a run-time tree in one struct). Its parameters are the leaves'
+in order, each name ending in `_` and its leaf's number, as `AstroPy` names them; an input
+`fix_inputs` holds takes a number too, as in `AstroPy`, though it has no parameters.
 
 Internal to the standard library: `astrobaryon.modeling.models` re-exports the compounds.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
@@ -21,7 +23,9 @@ from astrobaryon_models_compound_leaves import Model1D, copied_leaf
 from astrobaryon_models_compound_leaves_2d import (
     Model2D, Submodel, copied_leaf_2d, submodel_of, submodel_of_2d,
 )
-from astrobaryon_models_fittable import copied, holding
+from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, copied, holding
+from astrobaryon_models_lines import Const1D
+from astrobaryon_models_moffat import Const2D
 from astrobaryon_models_parameter import Parameter
 
 # What a step of the program does. An operator takes the two values made last and leaves one.
@@ -39,12 +43,14 @@ LEAVE: Final = 8  # goes back to the inputs in use before the last `PIPE` or `FI
 ONE_INPUT: Final = 0
 TWO_INPUTS: Final = 1
 HELD_INPUT: Final = 2
+OWN_ONE_INPUT: Final = 3  # a model of the program's own, of one input
+OWN_TWO_INPUTS: Final = 4  # and of two
 
 
 class Part(Struct, Copy):
     """One numbered part of a compound: a leaf, or an input `fix_inputs` holds."""
 
-    kind: int  # `ONE_INPUT`, `TWO_INPUTS` or `HELD_INPUT`
+    kind: int  # `ONE_INPUT`, `TWO_INPUTS`, `HELD_INPUT` or one of the `OWN_` kinds
     at: int  # where it is in the tree's list of that kind
 
 
@@ -69,11 +75,16 @@ class _Inputs(Struct):
     y: Array[f64, 1]  # the second, empty for models of one
 
 
-class Tree(Struct):
-    """The models of a compound and how they are joined."""
+@default_types(Const1D, Const2D)
+class Tree[A: Fittable1DModel, B: Fittable2DModel](Struct):
+    """The models of a compound and how they are joined. `A` and `B` are the types of the
+    program's own leaves; a compound without any has `Const1D` and `Const2D` there, and may
+    hold those as own leaves too."""
 
     lines: list[Model1D]  # the leaves of one input
     images: list[Model2D]  # the leaves of two inputs
+    own_lines: list[A]  # the program's own leaves of one input
+    own_images: list[B]  # and of two
     held: list[HeldInput]  # the inputs `fix_inputs` holds
     parts: list[Part]  # what each number is, in `AstroPy`'s order: left to right as written
     steps: list[Step]  # the postfix program
@@ -95,22 +106,29 @@ class Tree(Struct):
         """A copy of every parameter, in order."""
         return [copied(parameter) for parameter in self.parameter_list]
 
-    def holding(self, values: Array[f64, 1]) -> Tree:
+    def holding(self, values: Array[f64, 1]) -> Tree[A, B]:
         """A copy of the tree whose parameters hold `values`, with the same constraints."""
         lines: list[Model1D] = []
         images: list[Model2D] = []
+        own_lines: list[A] = []
+        own_images: list[B] = []
         for p in range(len(self.parts)):
-            own = self.values_of(p, values)
+            leaf_values = self.values_of(p, values)
+            at = self.parts[p].at
             if self.parts[p].kind == ONE_INPUT:
-                lines.append(copied_leaf(self.lines[self.parts[p].at], own))
+                lines.append(copied_leaf(self.lines[at], leaf_values))
             elif self.parts[p].kind == TWO_INPUTS:
-                images.append(copied_leaf_2d(self.images[self.parts[p].at], own))
+                images.append(copied_leaf_2d(self.images[at], leaf_values))
+            elif self.parts[p].kind == OWN_ONE_INPUT:
+                own_lines.append(self.own_lines[at].with_parameters(leaf_values))
+            elif self.parts[p].kind == OWN_TWO_INPUTS:
+                own_images.append(self.own_images[at].with_parameters(leaf_values))
         parameters: list[Parameter] = []
         for k in range(len(self.parameter_list)):
             parameters.append(holding(self.parameter_list[k], values[k]))
         return Tree(
-            lines, images, self.held.copy(), self.parts.copy(), self.steps.copy(), parameters,
-            self.starts.copy(),
+            lines, images, own_lines, own_images, self.held.copy(), self.parts.copy(),
+            self.steps.copy(), parameters, self.starts.copy(),
         )
 
     def values_of(self, part: int, values: Array[f64, 1]) -> Array[f64, 1]:
@@ -129,6 +147,10 @@ class Tree(Struct):
             return self.lines[at].fit_parameters()
         if self.parts[part].kind == TWO_INPUTS:
             return self.images[at].fit_parameters()
+        if self.parts[part].kind == OWN_ONE_INPUT:
+            return self.own_lines[at].fit_parameters()
+        if self.parts[part].kind == OWN_TWO_INPUTS:
+            return self.own_images[at].fit_parameters()
         return []
 
     def found(self, name: str) -> int:
@@ -153,12 +175,28 @@ class Tree(Struct):
 
     def submodel(self, part: int) -> Submodel:
         """A copy of leaf `part` holding the tree's values of its parameters. Panics when
-        `part` is an input `fix_inputs` holds, which is no model."""
-        assert self.parts[part].kind != HELD_INPUT, "this submodel is a held input, not a model"
+        `part` is an input `fix_inputs` holds, which is no model, or a model of the program's
+        own, which `Submodel` does not name."""
+        kind = self.parts[part].kind
+        assert kind != HELD_INPUT, "this submodel is a held input, not a model"
+        assert kind == ONE_INPUT or kind == TWO_INPUTS, "read this submodel with own_submodel"
         own = self.values_of(part, self.values())
-        if self.parts[part].kind == ONE_INPUT:
+        if kind == ONE_INPUT:
             return submodel_of(self.lines[self.parts[part].at], own)
         return submodel_of_2d(self.images[self.parts[part].at], own)
+
+    def own_line(self, part: int) -> A:
+        """A copy of leaf `part`, a model of the program's own of one input, holding the tree's
+        values of its parameters. Panics when `part` is anything else."""
+        assert self.parts[part].kind == OWN_ONE_INPUT, "read this submodel with submodel"
+        own = self.values_of(part, self.values())
+        return self.own_lines[self.parts[part].at].with_parameters(own)
+
+    def own_image(self, part: int) -> B:
+        """`own_line` for a model of two inputs."""
+        assert self.parts[part].kind == OWN_TWO_INPUTS, "read this submodel with submodel"
+        own = self.values_of(part, self.values())
+        return self.own_images[self.parts[part].at].with_parameters(own)
 
     def evaluated(
         self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
@@ -192,18 +230,28 @@ class Tree(Struct):
     ) -> Array[f64, 1]:
         """Leaf `part` of the parameter `values` at the points."""
         own = self.values_of(part, values)
+        at = self.parts[part].at
         if self.parts[part].kind == ONE_INPUT:
-            return self.lines[self.parts[part].at].fit_evaluate(x, own)
-        return self.images[self.parts[part].at].fit_evaluate(x, y, own)
+            return self.lines[at].fit_evaluate(x, own)
+        if self.parts[part].kind == OWN_ONE_INPUT:
+            return self.own_lines[at].fit_evaluate(x, own)
+        if self.parts[part].kind == OWN_TWO_INPUTS:
+            return self.own_images[at].fit_evaluate(x, y, own)
+        return self.images[at].fit_evaluate(x, y, own)
 
     def _leaf_derivatives(
         self, part: int, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
     ) -> Array[f64, 2] | None:
         """The derivatives of leaf `part` of the parameter `values` at the points."""
         own = self.values_of(part, values)
+        at = self.parts[part].at
         if self.parts[part].kind == ONE_INPUT:
-            return self.lines[self.parts[part].at].fit_derivatives(x, own)
-        return self.images[self.parts[part].at].fit_derivatives(x, y, own)
+            return self.lines[at].fit_derivatives(x, own)
+        if self.parts[part].kind == OWN_ONE_INPUT:
+            return self.own_lines[at].fit_derivatives(x, own)
+        if self.parts[part].kind == OWN_TWO_INPUTS:
+            return self.own_images[at].fit_derivatives(x, y, own)
+        return self.images[at].fit_derivatives(x, y, own)
 
     def derived(
         self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
@@ -289,96 +337,4 @@ def chained(
                 out[first + i, k] = -left[k] * (right_rows[i, k] / (right[k] * right[k]))
             else:
                 out[first + i, k] = right_rows[i, k]
-    return out
-
-
-def leaf_of_one(leaf: Model1D) -> Tree:
-    """The tree of the one-input model `leaf` alone. Its parameters have their plain names,
-    which `joined_tree` numbers."""
-    parameters = leaf.fit_parameters()
-    lines = [copied_leaf(leaf, _values(parameters))]
-    return Tree(
-        lines, [], [], [Part(ONE_INPUT, 0)], [Step(LEAF, 0)], parameters, [0, len(parameters)],
-    )
-
-
-def leaf_of_two(leaf: Model2D) -> Tree:
-    """The tree of the two-input model `leaf` alone, as `leaf_of_one`."""
-    parameters = leaf.fit_parameters()
-    images = [copied_leaf_2d(leaf, _values(parameters))]
-    return Tree(
-        [], images, [], [Part(TWO_INPUTS, 0)], [Step(LEAF, 0)], parameters, [0, len(parameters)],
-    )
-
-
-def _values(parameters: list[Parameter]) -> Array[f64, 1]:
-    """The values of `parameters`."""
-    out: Array[f64, 1] = Array.zeros(len(parameters))
-    for k in range(len(parameters)):
-        out[k] = parameters[k].value
-    return out
-
-
-def _empty() -> Tree:
-    """A tree with nothing in it, for `_append` to fill."""
-    return Tree([], [], [], [], [], [], [0])
-
-
-def _append(out: InOut[Tree], tree: Tree):
-    """Adds the parts, parameters and steps of `tree` to `out`, numbered after those there,
-    and names every parameter again for its leaf's new number."""
-    offset = len(out.parts)
-    for p in range(len(tree.parts)):
-        own = tree.values_of(p, tree.values())
-        at = tree.parts[p].at
-        kind = tree.parts[p].kind
-        if kind == ONE_INPUT:
-            out.parts.append(Part(kind, len(out.lines)))
-            out.lines.append(copied_leaf(tree.lines[at], own))
-        elif kind == TWO_INPUTS:
-            out.parts.append(Part(kind, len(out.images)))
-            out.images.append(copied_leaf_2d(tree.images[at], own))
-        else:
-            out.parts.append(Part(kind, len(out.held)))
-            out.held.append(tree.held[at])
-        leaf_parameters = tree.leaf_parameters(p)
-        for i in range(len(leaf_parameters)):
-            parameter = copied(tree.parameter_list[tree.starts[p] + i])
-            parameter.name = f"{leaf_parameters[i].name}_{offset + p}"
-            out.parameter_list.append(parameter)
-        out.starts.append(len(out.parameter_list))
-    for step in tree.steps:
-        moved = step.part + offset if step.kind == LEAF or step.kind == FIX else 0
-        out.steps.append(Step(step.kind, moved))
-
-
-def joined_tree(left: Tree, right: Tree, operator: int) -> Tree:
-    """The tree `left operator right`: the parts of `left` then of `right`, their programs one
-    after the other and `operator` last."""
-    out = _empty()
-    _append(out, left)
-    _append(out, right)
-    out.steps.append(Step(operator, 0))
-    return out
-
-
-def piped_tree(left: Tree, right: Tree) -> Tree:
-    """The tree `left | right`: `right`, of one input, called on the values of `left`."""
-    out = _empty()
-    _append(out, left)
-    out.steps.append(Step(PIPE, 0))
-    _append(out, right)
-    out.steps.append(Step(LEAVE, 0))
-    return out
-
-
-def fixed_tree(tree: Tree, held: HeldInput) -> Tree:
-    """The tree of one input that `tree`, of two, is with one of them `held`."""
-    out = _empty()
-    out.steps.append(Step(FIX, len(tree.parts)))
-    _append(out, tree)
-    out.steps.append(Step(LEAVE, 0))
-    out.parts.append(Part(HELD_INPUT, len(out.held)))
-    out.held.append(held)
-    out.starts.append(len(out.parameter_list))
     return out

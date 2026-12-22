@@ -21,7 +21,8 @@ the same operators, by `|` and by `fix_inputs`. Per case six lines: the tokens i
 order, where an operator ends in `2` when its left side takes two inputs and `fix:x:1.5` holds
 an input of the compound before it; the `x` of the points; their `y`, or `None` for a compound
 of one input; the values; the parameters' names; and `fit_deriv` as above.
-`nested_fits.txt` holds what `nested_fits.byn` prints (see `write_fits`).
+`nested_fits.txt` holds what `nested_fits.byn` prints (see `write_fits`), and `own.txt` what
+`own.byn` prints (see `write_own`): compounds of models a program writes itself.
 
 Every float is written with `repr`, so it reads back to the same bits.
 """
@@ -209,8 +210,79 @@ def write_fits():
     (HERE / "nested_fits.txt").write_text("\n".join(lines) + "\n")
 
 
+class Hump(core.Fittable1DModel):
+    """`height / (1 + (x / width) * (x / width))`, the own model of one input of `own.byn`."""
+
+    height = core.Parameter(default=1.0)
+    width = core.Parameter(default=1.0)
+
+    @staticmethod
+    def evaluate(x, height, width):
+        ratio = x / width
+        return height / (1.0 + ratio * ratio)
+
+    @staticmethod
+    def fit_deriv(x, height, width):
+        ratio = x / width
+        below = 1.0 + ratio * ratio
+        return [1.0 / below, 2.0 * height * ratio * ratio / (width * below * below)]
+
+
+class Saddle(core.Fittable2DModel):
+    """`slope * x * y`, the own model of two inputs of `own.byn`."""
+
+    slope = core.Parameter(default=1.0)
+
+    @staticmethod
+    def evaluate(x, y, slope):
+        return slope * x * y
+
+    @staticmethod
+    def fit_deriv(x, y, slope):
+        return [x * y]
+
+
+def write_own():
+    """Write `own.txt`: per compound its parameters' names, its values and, for `+`, `-`, `*`
+    and `/`, its derivatives, at the points of `own.byn`; then the parameters of its two fits by
+    `LevMarLSQFitter`."""
+    x = np.arange(8) * 0.4 - 1.0
+    y = np.arange(8) * 0.3 + 0.2
+    hump = Hump(2.0, 0.7)
+    line = models.Gaussian1D(1.5, 0.4, 0.6)
+    saddle = Saddle(0.3)
+    star = models.Gaussian2D(4.0, 0.5, 1.0, 0.8, 0.9)
+    lines = []
+
+    def add(model, *points):
+        lines.append(" ".join(model.param_names))
+        lines.append(text(model(*points)))
+        if callable(model.fit_deriv):
+            lines.append(text(model.fit_deriv(*points, *model.parameters)))
+
+    for model in [
+        hump + line, line - hump, hump * hump, line / (hump + models.Const1D(3.0)),
+        (models.Const1D(1.0) + line) * (line + hump), hump ** models.Const1D(2.5),
+        models.Shift(0.3) | hump, hump | models.Scale(3.0), hump | line,
+    ]:
+        add(model, x)
+    for model in [
+        saddle + star, star * saddle, saddle / (star + models.Const2D(9.0)),
+        saddle | models.Scale(2.0),
+    ]:
+        add(model, x, y)
+    x = np.arange(40) * 0.2 - 3.0
+    ratio = x / 0.8
+    noise = np.array([(k * 7) % 5 - 2.0 for k in range(40)])
+    data = 3.0 / (1.0 + ratio * ratio) + 0.5 + 0.02 * noise
+    fitter = fitting.LevMarLSQFitter()
+    lines.append(text(fitter(Hump(2.0, 1.0) + models.Const1D(0.2), x, data).parameters))
+    lines.append(text(fitter(models.Linear1D(0.0, 0.1) + Hump(2.0, 1.0), x, data).parameters))
+    (HERE / "own.txt").write_text("\n".join(lines) + "\n")
+
+
 def main():
-    """Write `compound.txt`, `nested.txt` and `nested_fits.txt`."""
+    """Write `compound.txt`, `nested.txt`, `nested_fits.txt` and `own.txt`."""
     assert astropy.__version__ == "8.0.3", astropy.__version__
     assert "AVX512_SPR" in os.environ.get("NPY_DISABLE_CPU_FEATURES", "")
     rng = np.random.default_rng(4275)
@@ -226,6 +298,7 @@ def main():
             lines += [" ".join(tokens), text(x), text(model(x)), rows]
         write_nested()
     write_fits()
+    write_own()
     (HERE / "compound.txt").write_text("\n".join(lines) + "\n")
 
 

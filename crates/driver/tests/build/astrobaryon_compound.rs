@@ -296,3 +296,73 @@ fn the_reference_s_compound_examples_run() -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Compounds of models a program writes itself, of one input and of two, with each other and
+/// with the library's on either side of an operator, have `AstroPy`'s names, values and
+/// derivatives to the last bit, and `LevMarLSQFitter` fits them to `AstroPy`'s last bit. On
+/// Linux alone, as [`compound_models_fit_as_astropy`].
+#[test]
+fn compounds_of_own_models_match_astropy() -> io::Result<()> {
+    if !cfg!(target_os = "linux") {
+        return Ok(());
+    }
+    prints(
+        "astrobaryon-own-compounds",
+        include_str!("../fixtures/astrobaryon_compound/own.byn"),
+        include_str!("../fixtures/astrobaryon_compound/own.txt"),
+    )
+}
+
+/// The parts of compounds with leaves the library's operators do not take: a black body, a
+/// `Const1D` put in as an own model, which joins as the library leaf it is, and a compound told
+/// apart from a leaf by `match`. The last line reads an own leaf with `submodel`, which panics.
+const OWN_PARTS: &str = r#"from astrobaryon import units as u
+from astrobaryon.modeling.models import (
+    BlackBody, CompoundModel1D, CompoundModel2D, Const1D, Const2D, Gaussian1D, Gaussian2D,
+    Linear1D, Operand1D,
+)
+
+
+def kind(model: Operand1D) -> str:
+    match model:
+        case CompoundModel1D() as compound:
+            return f"compound of {compound.n_submodels}"
+        case _:
+            return "leaf"
+
+
+def main() -> Raises[None, ValueError]:
+    star = CompoundModel1D(BlackBody(5000.0 * u.K)) + Linear1D(0.0, 1.0)
+    print(star.param_names, star.n_submodels)
+    print(star.own_submodel(0).parameters)
+    own = CompoundModel1D(Const1D(2.0))
+    print((own + own)(0.0), (own + Gaussian1D())(0.0), (Gaussian1D() + own)(0.0))
+    print((star - star)(6e14), kind(own + own), kind(Const1D()))
+    sky = CompoundModel2D(Const2D(2.0))
+    print((sky + Gaussian2D())(0.0, 0.0), (Gaussian2D() - sky)(0.0, 0.0), sky.param_names)
+    print(star.submodel(0) is None)
+"#;
+
+/// [`OWN_PARTS`] prints the parts and stops at its last line.
+#[test]
+fn compounds_give_back_own_models() -> io::Result<()> {
+    let directory = package("astrobaryon-own-parts", &[("main.byn", OWN_PARTS)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "['temperature_0', 'scale_0', 'slope_1', 'intercept_1'] 2\n\
+         [5.e+03 1.e+00]\n\
+         4.0 3.0 3.0\n\
+         0.0 compound of 2 leaf\n\
+         3.0 -1.0 ['amplitude_0']\n"
+    );
+    assert!(!ran.status.success());
+    assert!(
+        stderr(&ran).contains("read this submodel with own_submodel"),
+        "{}",
+        stderr(&ran)
+    );
+    Ok(())
+}

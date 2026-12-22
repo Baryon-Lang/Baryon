@@ -22,7 +22,8 @@ from astrobaryon_models_profiles import Lorentz1D, Moffat1D
 from astrobaryon_models_radial import AiryDisk2D, Sersic1D, Sersic2D
 from astrobaryon_models_series_2d import Chebyshev2D, Legendre2D
 from astrobaryon_models_shifts import Multiply, Scale, Shift
-from astrobaryon_models_tree import Tree, leaf_of_two
+from astrobaryon_models_joins import leaf_of_two
+from astrobaryon_models_tree import Tree
 from astrobaryon_models_voigt import Voigt1D
 
 # The library's two-input models, which a compound holds as its leaves.

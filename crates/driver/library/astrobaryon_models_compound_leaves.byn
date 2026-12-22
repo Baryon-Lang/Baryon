@@ -18,7 +18,8 @@ from astrobaryon_models_powerlaws import BrokenPowerLaw1D, PowerLaw1D
 from astrobaryon_models_profiles import Lorentz1D, Moffat1D
 from astrobaryon_models_radial import Sersic1D
 from astrobaryon_models_shifts import Multiply, Scale, Shift
-from astrobaryon_models_tree import Tree, leaf_of_one
+from astrobaryon_models_joins import leaf_of_one
+from astrobaryon_models_tree import Tree
 from astrobaryon_models_voigt import Voigt1D
 
 # The library's one-input models, which a compound holds as its leaves.

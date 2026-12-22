@@ -151,23 +151,21 @@ def count(n: i64, x: f64, cat: Cat) -> i64:
     );
 }
 
-/// A class pattern through an alias of one instantiation of a generic struct, on a union of
-/// instantiations, names the documented limit, class patterns on generic structs, where it
-/// named only "this pattern on a union".
+/// A class pattern without type arguments on a union that holds two instantiations of its
+/// struct names the limit it meets, that several members match it, where it named only "this
+/// pattern on a union". An alias of one instantiation picks its member and builds
+/// (`unions::generic_members_are_picked_and_taken_apart`).
 #[test]
-fn an_alias_pattern_on_a_union_of_instantiations_names_the_limit() {
+fn a_pattern_two_instantiations_match_names_the_limit() {
     let program = r"
 class Pair[T](Struct):
     a: T
     b: T
 
 
-PS = Pair[str]
-
-
 def f(q: Pair[i64] | Pair[str]) -> i64:
     match q:
-        case PS(a=x):
+        case Pair():
             return 1
         case _:
             return 0
@@ -185,8 +183,10 @@ def f(q: Pair[i64] | Pair[str]) -> i64:
         .map(|error| diagnostics::render(error, &session).to_string())
         .collect();
     assert!(
-        rendered[0]
-            .starts_with("error: lowering does not handle class patterns on generic structs"),
+        rendered[0].starts_with(
+            "error: lowering does not handle a class pattern that several members of the union \
+             match yet"
+        ),
         "{}",
         rendered.join("\n\n")
     );

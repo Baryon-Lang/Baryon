@@ -2,7 +2,7 @@
 
 `astrobaryon.modeling.models` is AstroPy's models with AstroPy's names: a line profile, a star's
 image or a flat sky written as a value that holds its parameters, called on points to give the model
-there (roadmap 4.2.7.1, 4.2.7.3, 4.2.7.4 and 4.2.7.5). It holds the models Photutils fits to stars,
+there (roadmap 4.2.7.1 and 4.2.7.3 to 4.2.7.6). It holds the models Photutils fits to stars,
 `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's other functional models: line
 profiles, power laws, boxes, planes, the Airy disk, the Sersic profiles of galaxies, the polynomial
 series in one and two dimensions, the black body, and compounds: models joined by arithmetic, fed
@@ -105,7 +105,7 @@ Sersic profile: both sit within the bounds of [accuracy](#accuracy).
 | `Chebyshev2D`, `Legendre2D` | `x_degree`, `y_degree`, then `x_domain`, `x_window`, `y_domain`, `y_window`, `coefficients` | Every product `P_i(x) P_j(y)` with `i <= x_degree` and `j <= y_degree` |
 | `Shift` | `offset=0.0` | `x + offset`, a coordinate moved; `inverse` moves it back |
 | `Scale`, `Multiply` | `factor=1.0` | `factor * x`; `inverse` divides. AstroPy's two differ for units alone |
-| `CompoundModel1D`, `CompoundModel2D` | Built by `+`, `-`, `*`, `/`, `**` and `\|`, or by `fix_inputs` | Models of one input, or of two, joined as AstroPy's `CompoundModel` joins them ([compound models](#compound-models)) |
+| `CompoundModel1D`, `CompoundModel2D` | Built by `+`, `-`, `*`, `/`, `**` and `\|`, by `fix_inputs`, or from a model of your own | Models of one input, or of two, joined as AstroPy's `CompoundModel` joins them ([compound models](#compound-models)) |
 | `Model1D`, `Model2D`, `Operand1D`, `Operand2D`, `Submodel` | — | The unions of the models a compound joins ([compound models](#compound-models)) |
 | `FittableModel`, `Fittable1DModel`, `Fittable2DModel` | — | The traits a fitter fits a model by, which every model here has and a program's own model can name ([a model of your own](astrobaryon-fitting.md#a-model-of-your-own)) |
 | `Linear1DModel`, `Linear2DModel` | — | The traits of a model linear in its parameters, which `LinearLSQFitter` solves in one step: the polynomials, `Const1D`, `Linear1D` and `Planar2D` |
@@ -256,7 +256,8 @@ It prints what AstroPy 8.0.3 prints for the same fit:
 1.999060 4.001934
 ```
 
-- The leaves are every model here but `BlackBody`: the unions `Model1D` and `Model2D`.
+- The leaves are every model here but `BlackBody`, the unions `Model1D` and `Model2D`, and
+  [models of your own](#models-of-your-own-in-a-compound), which a `BlackBody` joins as.
   `Operand1D` is the first and `CompoundModel1D`, the type each operator takes on its right, and
   `Operand2D` the same of two inputs. Each leaf is copied in, so the models a compound was built
   from stay as they were.
@@ -345,6 +346,60 @@ is number 2 here, and `n_submodels` is 3. `fix_inputs` raises `ValueError` for a
 `"x"` and `"y"`, with AstroPy's message, and unless it is given exactly one of them. A compound
 made with it can be fitted.
 
+### Models of your own in a compound
+
+A struct with the [fitting trait](astrobaryon-fitting.md#a-model-of-your-own) of its number of
+inputs joins a compound once it is put into one, `CompoundModel1D(Hump(2.0, 0.7))`. From there
+the operators work as on the models here, with a library model on either side:
+
+```python
+from astrobaryon.modeling.models import (
+    CompoundModel1D, Const1D, Fittable1DModel, Gaussian1D, Parameter,
+)
+
+
+class Hump(Struct, Fittable1DModel):
+    """`height / (1 + (x / width)**2)`."""
+
+    height: f64
+    width: f64
+
+    def fit_parameters(self) -> list[Parameter]:
+        return [Parameter("height", self.height), Parameter("width", self.width)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Hump:
+        return Hump(values[0], values[1])
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        out: Array[f64, 1] = Array.zeros(len(x))
+        for k in range(len(x)):
+            ratio = x[k] / values[1]
+            out[k] = values[0] / (1.0 + ratio * ratio)
+        return out
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        return None  # a fitter then estimates them by differences
+
+
+def main():
+    hump = CompoundModel1D(Hump(2.0, 1.0))
+    model = Const1D(0.5) + hump + Gaussian1D(1.0, 3.0, 0.2)
+    print(model.param_names)
+    print(model(1.0), model.own_submodel(1).height)
+```
+
+```text
+['amplitude_0', 'height_1', 'width_1', 'amplitude_2', 'mean_2', 'stddev_2']
+1.5 2.0
+```
+
+The compound's type names the model, `CompoundModel1D[Hump]`, so a function that takes one
+writes that; `CompoundModel1D` alone is a compound of the models here. A compound holds one type
+of your own models, as many of them as you like. `own_submodel(1)` gives such a leaf back, where
+`submodel` gives a model of the library. The struct's constraints, `fixed`, bounds and `tied`, are
+those its `fit_parameters` gives when it goes in; set others with `set_parameter`. What your model
+costs is what its methods cost: they are called directly.
+
 ## Accuracy
 
 Every model gives AstroPy 8.0.3's bits, values and derivatives, where the C library is glibc;
@@ -391,5 +446,6 @@ and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 b
 | `fix_inputs(g, {"y": 1.0})`, `fix_inputs(g, {1: 1.0})` | `fix_inputs(g, {"y": 1.0})` | The input by name only, and exactly one, a number; every two-input model takes it, where AstroPy's two-input polynomials refuse it; and the compounds made with it can be fitted, where AstroPy 8.0.3 raises `AttributeError` |
 | `model[i]` of an input `fix_inputs` holds | `submodel(i)` stops the program | It is not a model |
 | `LinearLSQFitter()(Shift(), x, y)` | Does not compile | `Shift` has a term its parameter does not multiply, which `LinearLSQFitter` does not take yet; `Scale` and `Multiply` are fitted |
-| `a & b`, `Mapping`, `Identity`, compounds of a program's own model or of `BlackBody` | Not yet | Models of several outputs and leaves of other types are the rest of roadmap 4.2.7.5 |
+| `MyModel() + Gaussian1D()` | `CompoundModel1D(MyModel(...)) + Gaussian1D()` | A model of your own, or a `BlackBody`, is put into a compound first. A compound holds one type of them; `fix_inputs` takes none, and `\|` feeds an image model into one-input models of the library alone. A `BlackBody` gives its plain number, without its unit, inside a compound ([models of your own](#models-of-your-own-in-a-compound)) |
+| `a & b`, `Mapping`, `Identity` | Not yet | Models of several outputs are roadmap 4.2.7.7 |
 | The other models of `astropy.modeling` | Not yet | Such as the rotations, projections and spline models, roadmap 4.2.7 |

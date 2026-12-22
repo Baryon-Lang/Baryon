@@ -12,6 +12,16 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- A compound model holds models a program writes itself: `CompoundModel1D(MyModel(...))` puts one
+  in, `CompoundModel2D` one of two inputs, and the operators join it to AstroBaryon's models on
+  either side, with AstroPy's parameter names, values, derivatives and fits. A `BlackBody` joins a
+  compound the same way
+  ([Models of your own](docs/reference/astrobaryon-modeling.md#models-of-your-own-in-a-compound),
+  roadmap 4.2.7.6).
+- `match` takes a generic struct apart, alone or as a member of a union, where the build stopped
+  before; an alias, `PS = Pair[str]`, picks one of two instantiations in a union. A method called
+  on a union with a generic member builds in every order of the members' names
+  ([Unions](docs/reference/structs.md#unions-of-structs), roadmap 4.2.7.6).
 - Tied parameters in `LevMarLSQFitter` and `TRFLSQFitter`: flag a parameter
   `tied = True` and pass the function that sets the tied values as `tied=`, as AstroPy's
   `tied`; the function runs on every call of the model and its derivatives, and
@@ -112,8 +122,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 - Fixed: checking a `match` on a union of structs no longer takes time that multiplies with every
   optional field inside them: one on four structs of eight parameters each took 24 seconds, and
-  one on AstroBaryon's 29 models nearly five minutes ([#2113](https://github.com/Baryon-Lang/Baryon/issues/2113),
-  roadmap 1.9.2114).
+  one on AstroBaryon's 29 models nearly five minutes (issue #2113, found by Claude, roadmap
+  1.9.2114).
 
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 

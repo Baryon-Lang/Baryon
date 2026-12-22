@@ -9,8 +9,8 @@
 //! each field it names, by position or by keyword, with the same tests as any other part.
 //!
 //! The first version leaves out what [`patterns`](crate::patterns) leaves out (captures of
-//! values that are not copy types, captures inside `a | b`), and class patterns on generic
-//! structs, whose field types would need the struct's type arguments.
+//! values that are not copy types, captures inside `a | b`), and a class pattern that names a
+//! generic struct without its type arguments on a union that holds it at two of them.
 
 use crate::builder::Builder;
 use crate::frames::erase;
@@ -168,15 +168,8 @@ impl<'db> Builder<'db> {
         captures: &mut Vec<Capture<'db>>,
     ) -> bool {
         let Some(position) = self.member_of(pattern, members) else {
-            // A class pattern naming one instantiation of a generic struct, through an alias
-            // such as `PS = Pair[str]`, meets the documented limit (roadmap 1.9.393).
-            let generic = self.tree.kind(pattern) == SyntaxKind::PatternClass
-                && members.iter().any(|member| {
-                    matches!(member.kind(self.db), TypeKind::Struct(nominal)
-                        if !nominal.arguments.is_empty())
-                });
-            let what = if generic {
-                "class patterns on generic structs"
+            let what = if self.tree.kind(pattern) == SyntaxKind::PatternClass {
+                "a class pattern that several members of the union match"
             } else {
                 "this pattern on a union"
             };
@@ -237,15 +230,20 @@ impl<'db> Builder<'db> {
     }
 
     /// The position in `members` of the member `pattern` matches: the struct a class pattern
-    /// names, `None` for `case None:`, or the enum of an enum member.
+    /// names, `None` for `case None:`, or the enum of an enum member. `None` as well for a class
+    /// pattern without type arguments, `case Pair():`, on a union with two members of that
+    /// class, `Pair[i64] | Pair[str]`: an alias of one, `PS = Pair[str]`, picks it.
     fn member_of(&self, pattern: NodeId, members: &[Type<'db>]) -> Option<usize> {
         match self.tree.kind(pattern) {
             SyntaxKind::PatternClass => {
-                let class = self.pattern_class(pattern)?;
-                members.iter().position(|&member| {
+                let (class, written) = self.pattern_class(pattern)?;
+                let mut matching = members.iter().enumerate().filter(|(_, member)| {
                     matches!(member.kind(self.db), TypeKind::Struct(nominal)
-                        if (nominal.file, nominal.name) == class)
-                })
+                        if (nominal.file, nominal.name) == class
+                            && written.is_none_or(|written| written == **member))
+                });
+                let (position, _) = matching.next()?;
+                matching.next().is_none().then_some(position)
             }
             SyntaxKind::PatternSingleton if self.text_of(pattern) == "None" => members
                 .iter()
@@ -259,17 +257,30 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The class a class pattern names, as the file and `Name` node that declare it.
-    fn pattern_class(&self, pattern: NodeId) -> Option<(database::File, NodeId)> {
+    /// The class a class pattern names, as the file and `Name` node that declare it, with its
+    /// type when the pattern names it through an alias that writes its type arguments,
+    /// `PS = Pair[str]`.
+    fn pattern_class(
+        &self,
+        pattern: NodeId,
+    ) -> Option<((database::File, NodeId), Option<Type<'db>>)> {
         let class = self.tree.child(pattern, Role::Class)?;
         let name = match self.tree.kind(class) {
             SyntaxKind::Attribute => self.tree.child(class, Role::Attribute)?,
             _ => class,
         };
-        match self.definition(name) {
-            Some(&Definition::Item(file, name)) => Some((file, name)),
-            _ => None,
+        let &Definition::Item(file, name) = self.definition(name)? else {
+            return None;
+        };
+        let item = Item::new(self.db, self.package, file, name);
+        if let types::Declaration::Alias(ty) = &self.db.declaration(item).declaration {
+            let ty = erase(self.db, *ty);
+            let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+                return None;
+            };
+            return Some(((nominal.file, nominal.name), Some(ty)));
         }
+        Some(((file, name), None))
     }
 
     /// Ends the current block with a call of the method `item`, the first member's method of
@@ -375,13 +386,11 @@ impl<'db> Builder<'db> {
             self.unsupported(pattern, "class patterns on values other than structs");
             return false;
         };
-        if !nominal.arguments.is_empty() {
-            self.unsupported(pattern, "class patterns on generic structs");
-            return false;
-        }
         let Some(fields) = self.fields((nominal.file, nominal.name)) else {
             return false;
         };
+        let item = Item::new(self.db, self.package, nominal.file, nominal.name);
+        let field_types = self.field_types(item, ty);
         let items: Vec<NodeId> = self.tree.children_with(pattern, Role::Item).collect();
         let mut position = 0;
         for item in items {
@@ -401,11 +410,11 @@ impl<'db> Builder<'db> {
                 position += 1;
                 (position - 1, item)
             };
-            let (Some(field), Ok(step)) = (fields.get(index), u32::try_from(index)) else {
+            let (Some(&field), Ok(step)) = (field_types.get(index), u32::try_from(index)) else {
                 return false;
             };
             let part = place.clone().project(Projection::Field(step));
-            if !self.test(sub, part, field.ty, fail, captures) {
+            if !self.test(sub, part, field, fail, captures) {
                 return false;
             }
         }

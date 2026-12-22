@@ -11,12 +11,17 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon_models_compound_leaves import Operand1D, leaf_tree
 from astrobaryon_models_compound_leaves_2d import Operand2D, Submodel, leaf_tree_2d
 from astrobaryon_models_fittable import Fittable1DModel, copied
+from astrobaryon_models_joins import (
+    fixed_tree, joined_to_library, joined_tree, library_joined_to, own_leaf_of_one,
+)
+from astrobaryon_models_lines import Const1D
+from astrobaryon_models_moffat import Const2D
 from astrobaryon_models_parameter import Parameter
-from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT, HeldInput, Tree
-from astrobaryon_models_tree import fixed_tree, joined_tree, piped_tree
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, PIPE, POWER, SUBTRACT, HeldInput, Tree
 
 
-class CompoundModel1D(Struct, Fittable1DModel):
+@default_types(Const1D)
+class CompoundModel1D[U: Fittable1DModel](Struct, Fittable1DModel):
     """Models of one input joined by `+`, `-`, `*`, `/`, `**` and `|`, as `AstroPy`'s
     `CompoundModel`: `g1 + g2` of two models, or of a compound and a model, is one, and so is
     what `fix_inputs` gives.
@@ -32,7 +37,16 @@ class CompoundModel1D(Struct, Fittable1DModel):
     ```
     """
 
-    tree: Tree  # the models, how they are joined, and every parameter
+    tree: Tree[U, Const2D]  # the models, how they are joined, and every parameter
+
+    def __init__(self, *, tree: Owned[Tree[U, Const2D]]):
+        """The compound that holds `tree`."""
+        self.tree = tree
+
+    def __init__(self, model: U):
+        """The compound of `model` alone, a struct of the program's own that implements
+        `Fittable1DModel`. The operators join it to other models."""
+        self.tree = own_leaf_of_one(model)
 
     @property
     def param_names(self) -> list[str]:
@@ -92,8 +106,17 @@ class CompoundModel1D(Struct, Fittable1DModel):
 
         # Panics
 
-        Panics when there is no leaf `index`, or it is an input `fix_inputs` holds."""
+        Panics when there is no leaf `index`, or it is an input `fix_inputs` holds or a model
+        of the program's own."""
         return self.tree.submodel(index)
+
+    def own_submodel(self, index: int) -> U:
+        """`submodel` for a leaf of the program's own type.
+
+        # Panics
+
+        Panics when leaf `index` is missing, or is not of the type `U`."""
+        return self.tree.own_line(index)
 
     def __call__(self, x: f64) -> f64:
         """The compound at `x`."""
@@ -103,39 +126,87 @@ class CompoundModel1D(Struct, Fittable1DModel):
         """The compound at each point of `x`."""
         return self.fit_evaluate(x, self.parameters)
 
-    def __add__(self, other: Operand1D) -> CompoundModel1D:
+    def __add__(self, other: Operand1D) -> CompoundModel1D[U]:
         """The compound `self + other`."""
-        return joined(self, other, ADD)
+        return CompoundModel1D(tree=joined_to_library(self.tree, leaf_tree(other), ADD))
 
-    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+    def __sub__(self, other: Operand1D) -> CompoundModel1D[U]:
         """The compound `self - other`."""
-        return joined(self, other, SUBTRACT)
+        return CompoundModel1D(tree=joined_to_library(self.tree, leaf_tree(other), SUBTRACT))
 
-    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+    def __mul__(self, other: Operand1D) -> CompoundModel1D[U]:
         """The compound `self * other`."""
-        return joined(self, other, MULTIPLY)
+        return CompoundModel1D(tree=joined_to_library(self.tree, leaf_tree(other), MULTIPLY))
 
-    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D[U]:
         """The compound `self / other`."""
-        return joined(self, other, DIVIDE)
+        return CompoundModel1D(tree=joined_to_library(self.tree, leaf_tree(other), DIVIDE))
 
-    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+    def __pow__(self, other: Operand1D) -> CompoundModel1D[U]:
         """The compound `self ** other`."""
-        return joined(self, other, POWER)
+        return CompoundModel1D(tree=joined_to_library(self.tree, leaf_tree(other), POWER))
 
-    def __or__(self, other: Operand1D) -> CompoundModel1D:
+    def __or__(self, other: Operand1D) -> CompoundModel1D[U]:
         """The compound `self | other`: `other` called on the values of `self`."""
-        return piped(self, other)
+        return CompoundModel1D(tree=joined_to_library(self.tree, leaf_tree(other), PIPE))
+
+    def __add__(self, other: CompoundModel1D[U]) -> CompoundModel1D[U]:
+        """The compound `self + other`, both with models of the type `U`."""
+        return CompoundModel1D(tree=joined_tree(self.tree, other.tree, ADD))
+
+    def __sub__(self, other: CompoundModel1D[U]) -> CompoundModel1D[U]:
+        """The compound `self - other`, both with models of the type `U`."""
+        return CompoundModel1D(tree=joined_tree(self.tree, other.tree, SUBTRACT))
+
+    def __mul__(self, other: CompoundModel1D[U]) -> CompoundModel1D[U]:
+        """The compound `self * other`, both with models of the type `U`."""
+        return CompoundModel1D(tree=joined_tree(self.tree, other.tree, MULTIPLY))
+
+    def __truediv__(self, other: CompoundModel1D[U]) -> CompoundModel1D[U]:
+        """The compound `self / other`, both with models of the type `U`."""
+        return CompoundModel1D(tree=joined_tree(self.tree, other.tree, DIVIDE))
+
+    def __pow__(self, other: CompoundModel1D[U]) -> CompoundModel1D[U]:
+        """The compound `self ** other`, both with models of the type `U`."""
+        return CompoundModel1D(tree=joined_tree(self.tree, other.tree, POWER))
+
+    def __or__(self, other: CompoundModel1D[U]) -> CompoundModel1D[U]:
+        """The compound `self | other`, both with models of the type `U`."""
+        return CompoundModel1D(tree=joined_tree(self.tree, other.tree, PIPE))
+
+    def __radd__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `other + self`, `other` of the library's models."""
+        return CompoundModel1D(tree=library_joined_to(leaf_tree(other), self.tree, ADD))
+
+    def __rsub__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `other - self`, `other` of the library's models."""
+        return CompoundModel1D(tree=library_joined_to(leaf_tree(other), self.tree, SUBTRACT))
+
+    def __rmul__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `other * self`, `other` of the library's models."""
+        return CompoundModel1D(tree=library_joined_to(leaf_tree(other), self.tree, MULTIPLY))
+
+    def __rtruediv__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `other / self`, `other` of the library's models."""
+        return CompoundModel1D(tree=library_joined_to(leaf_tree(other), self.tree, DIVIDE))
+
+    def __rpow__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `other ** self`, `other` of the library's models."""
+        return CompoundModel1D(tree=library_joined_to(leaf_tree(other), self.tree, POWER))
+
+    def __ror__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `other | self`, `other` of the library's models."""
+        return CompoundModel1D(tree=library_joined_to(leaf_tree(other), self.tree, PIPE))
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
         return self.tree.parameters()
 
-    def with_parameters(self, values: Array[f64, 1]) -> CompoundModel1D:
+    def with_parameters(self, values: Array[f64, 1]) -> CompoundModel1D[U]:
         """A copy holding `values`, in the order of `param_names`, with the same constraints,
         as a fitter gives it."""
-        return CompoundModel1D(self.tree.holding(values))
+        return CompoundModel1D(tree=self.tree.holding(values))
 
     def fit_evaluate(
         self, x: Array[f64, 1], values: Array[f64, 1]
@@ -154,14 +225,14 @@ class CompoundModel1D(Struct, Fittable1DModel):
 
 
 def joined(left: Operand1D, right: Operand1D, operator: int) -> CompoundModel1D:
-    """The compound `left operator right`, `operator` one of the codes of
-    `astrobaryon_models_tree`."""
-    return CompoundModel1D(joined_tree(leaf_tree(left), leaf_tree(right), operator))
+    """The compound `left operator right` of the library's models, `operator` one of the codes
+    of `astrobaryon_models_tree`."""
+    return CompoundModel1D(tree=joined_tree(leaf_tree(left), leaf_tree(right), operator))
 
 
 def piped(left: Operand1D, right: Operand1D) -> CompoundModel1D:
     """The compound `left | right`."""
-    return CompoundModel1D(piped_tree(leaf_tree(left), leaf_tree(right)))
+    return joined(left, right, PIPE)
 
 
 def fix_inputs(model: Operand2D, values: dict[str, f64]) -> Raises[CompoundModel1D, ValueError]:
@@ -191,4 +262,4 @@ def fix_inputs(model: Operand2D, values: dict[str, f64]) -> Raises[CompoundModel
         raise ValueError("fix_inputs holds one of the inputs 'x' and 'y'.")
     axis = 0 if "x" in values else 1
     held = HeldInput(axis, values.get("x", 0.0) if axis == 0 else values.get("y", 0.0))
-    return CompoundModel1D(fixed_tree(leaf_tree_2d(model), held))
+    return CompoundModel1D(tree=fixed_tree(leaf_tree_2d(model), held))
