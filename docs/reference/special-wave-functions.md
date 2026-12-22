@@ -128,7 +128,7 @@ it is summed from cancel by up to 64 times. Outside the tested ranges these can 
   otherwise, as SciPy gives. A c of 0 or a negative whole number is ∞ unless a or b ends the
   series first, as SciPy gives. An infinite c gives 1, and an infinite a or b NaN. At x = ±∞ a
   polynomial gives ∞ with the sign of its last term, and F gives 0 at −∞ for a and b above 0,
-  where SciPy gives NaN.
+  where SciPy gives NaN. Where F is exactly 0, as `hyp2f1(-0.5, 1.5, 0.5, 0.5)`, it is 0.0.
 
 ## Parabolic cylinder functions
 

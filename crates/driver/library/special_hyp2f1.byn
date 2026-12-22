@@ -11,10 +11,9 @@ double-double. Near x = 1, and far below 0 by way of Pfaff's form, the series be
 (DLMF 15.8.2). A polynomial, a or b a whole number at most 0, is summed in x, 1 − x or 1/x
 (DLMF 15.8.6 and 15.8.7), or by Euler's form, whichever cancels least.
 
-Each new parameter, such as a − b + 1, is carried as an exact sum of two `f64`s (`math.f64x2`),
-and each factor (p + k) of a series and each gamma function of one is formed from that sum: a
-parameter rounded near a negative whole number −k would lose its digits in p + k, which can
-cost 10,000 ULP.
+Each new parameter, such as a − b + 1, is an exact sum of two `f64`s (`math.f64x2`), and each
+factor (p + k) of a series and each gamma function of one is formed from that sum: a parameter
+rounded near a negative whole number −k would lose its digits in p + k, up to 10,000 ULP.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
@@ -29,6 +28,7 @@ _EPSILON: Final = 1.0e-17  # where an `f64` series stops
 _WIDE_EPSILON: Final = 1.0e-33  # where a double-double series stops
 _CLEAN: Final = 2.0  # an `f64` series whose terms sum to at most this over its value is kept
 _WIDE: Final = 1.0e14  # a double-double series whose terms sum to less than this is kept
+_ZERO: Final = 0.99e14  # just below `_WIDE`: any other form that holds goes first
 _TERMS: Final = 20000  # the most terms a series takes: enough for x up to about 0.998
 _NEAR: Final = 0.9  # past this, x goes to 1 − x
 _CLEAR: Final = 0.05  # how far c − a − b must be from a whole number for DLMF 15.8.4 as it is
@@ -133,15 +133,15 @@ def _series_wide(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
 
 
 def _cancellation(total: f64, size: f64) -> f64:
-    """How much a sum's terms cancel: their sizes' sum over its value; ∞ if not finite or 0."""
-    if isnan(total) or isinf(total) or isinf(size) or total == 0.0:
+    """How much a sum's terms cancel: their sizes' sum over its value, ∞ if not finite. For a sum
+    of 0 it is `_ZERO`, so that double-double says whether it is one (roadmap 1.9.1321)."""
+    if isnan(total) or isinf(total) or isinf(size):
         return inf
-    return size / fabs(total)
+    return size / fabs(total) if total != 0.0 else _ZERO
 
 
 def _finish(a: f64x2, b: f64x2, c: f64x2, x: f64, total: f64, cancelled: f64) -> f64:
-    """`total`, the `f64` series, where it barely cancels; the double-double series where it
-    cancels by less than `_WIDE`; NaN beyond."""
+    """`total` where it barely cancels, the double-double series below `_WIDE`, else NaN."""
     if cancelled <= _CLEAN:
         return total
     if cancelled < _WIDE:
@@ -335,7 +335,7 @@ def _polynomial(n: f64, b: f64, c: f64, x: f64) -> f64:
             best = cancelled
             kept = here
             choice = 1
-    if fabs(x) < 1.0:
+    if fabs(x) < 1.0 and not (c <= 0.0 and _whole(c)):  # c's pole ends Euler's form (1.9.1320)
         here, here_size = _series(euler, right, base, x)
         cancelled = _cancellation(here, here_size)
         if cancelled < best:
@@ -415,7 +415,7 @@ def _general(a: f64, b: f64, c: f64, x: f64) -> f64:
             here, size = _series(second, left, base, z)
         # A sum past the largest `f64`, of late terms all of one sign, is kept (1.9.259).
         cancelled = 0.0 if isinf(here) else _cancellation(here, size)
-        if cancelled < best:
+        if cancelled < best or (cancelled == best and candidate < 2):  # x is exact, z is not
             best = cancelled
             total = here
             choice = candidate

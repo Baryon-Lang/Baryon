@@ -367,7 +367,12 @@ its default scaling, `norm="backward"`:
   rounding.
 - `rfft(x)` transforms real samples and keeps the first n // 2 + 1 frequencies, since the rest
   are their complex conjugates. `irfft(x, n)` turns such a half spectrum back into n real
-  samples; `n` defaults to 2 * (len(x) - 1), so give it for an odd number of samples.
+  samples; `n` defaults to 2 * (len(x) - 1), so give it for an odd number of samples. It ignores
+  the imaginary part of the first entry, and of the last for an even `n`, NaN and ∞ included.
+- An input that holds NaN or ∞ has no transform. Every entry then comes out as ∞ or NaN, but which
+  of the two, and in which part, follows from how the length is factored, in NumPy as here: NumPy
+  gives `inf+0j` for `[inf, 0, ...]` at length 29 and `nan+nanj` at length 101. Baryon gives
+  `inf+nanj` at length 3 and `nan+nanj` at 29. Test the input with `isfinite`, not the result.
 - `fftfreq(n, d)` and `rfftfreq(n, d)` give each entry's frequency, in cycles per unit of `d`,
   the sample spacing. Each panics when `n` is below 1 or `d` is 0, where NumPy raises.
 
