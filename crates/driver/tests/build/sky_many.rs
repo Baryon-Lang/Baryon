@@ -152,22 +152,46 @@ fn interpolated_frames_match_astropy_s_interpolator() -> io::Result<()> {
     Ok(())
 }
 
-/// Positions of which some lack a proper motion keep their places through two transforms,
-/// `AstroPy`'s within a microarcsecond. Where the first lacked one and a later one had it, the
-/// later one came out in another part of the sky (roadmap 1.9.2112).
-#[test]
-fn positions_beside_ones_without_a_motion_keep_their_places() -> io::Result<()> {
-    let program = include_str!("../fixtures/sky_missing_motions/main.byn");
-    let directory = package("sky_missing_motions", &[("main.byn", program)])?;
+/// Builds and runs the fixture `name`'s `program`, whose positions must be those of `expected`,
+/// `AstroPy`'s, within a microarcsecond.
+///
+/// # Errors
+///
+/// When writing the package or starting `baryon` or the program fails.
+fn places_match(name: &str, program: &str, expected: &str) -> io::Result<()> {
+    let directory = package(name, &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
-    let expected = include_str!("../fixtures/sky_missing_motions/expected.txt");
     assert_eq!(printed.lines().count(), expected.lines().count());
     for (got, want) in printed.lines().zip(expected.lines()) {
         close(got, want);
     }
     Ok(())
+}
+
+/// Positions of which some lack a proper motion keep their places through two transforms. Where
+/// the first lacked one and a later one had it, the later one came out in another part of the
+/// sky (roadmap 1.9.2112).
+#[test]
+fn positions_beside_ones_without_a_motion_keep_their_places() -> io::Result<()> {
+    places_match(
+        "sky_missing_motions",
+        include_str!("../fixtures/sky_missing_motions/main.byn"),
+        include_str!("../fixtures/sky_missing_motions/expected.txt"),
+    )
+}
+
+/// Positions with a time each keep their places through a frame at one time that only some of
+/// them share. The first shared it and stayed a vector, so a later one that did not was read as
+/// a vector it never had, about 0.8 radians away (roadmap 1.9.2113).
+#[test]
+fn positions_at_other_times_than_the_first_keep_their_places() -> io::Result<()> {
+    places_match(
+        "sky_missed_times",
+        include_str!("../fixtures/sky_missed_times/main.byn"),
+        include_str!("../fixtures/sky_missed_times/expected.txt"),
+    )
 }

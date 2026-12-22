@@ -17,7 +17,7 @@ from astrobaryon_frames_dated import instant
 from coordinates_dated import DatedFrame, frame_with, gcrs_frame
 from coordinates_dated_many import BETWEEN, FROM_ICRS, TOWARD, HeldMany, held_at
 from coordinates_dated_more import between_any, to_icrs_toward
-from coordinates_dated_paths import Held, itrs_middle
+from coordinates_dated_paths import Held, itrs_middle, position_vector
 from coordinates_dated_times import step, time_groups
 from coordinates_frames import GCRS_FRAME
 from erfa import ErfaError
@@ -138,10 +138,32 @@ def _row_step(
     return step(h, i, kind, target if kind == FROM_ICRS else source)
 
 
+def _hold_one_way(h: InOut[HeldMany], as_vector: Array[bool, 1]) -> None:
+    """Holds every position of `h` the same way, since `h.is_vector` says it once for all:
+    `as_vector` says which are held as vectors, and when only some are, the others get the
+    vector of their angles, the one the next step would make for one position. Without it the
+    first position's way was read for the rest, and one that only had angles pointed elsewhere
+    (roadmap 1.9.2113)."""
+    n = as_vector.shape[0]
+    given = 0
+    for i in range(n):
+        if as_vector[i]:
+            given += 1
+    if given > 0 and given < n:
+        for i in range(n):
+            if not as_vector[i]:
+                v = position_vector(held_at(h, i))
+                h.x[i] = v[0]
+                h.y[i] = v[1]
+                h.z[i] = v[2]
+    h.is_vector = given > 0
+
+
 def rows_moved(h: HeldMany, kind: int, source: RowFrames, target: RowFrames) -> HeldMany:
     """Every position of `h` moved by `kind`, `FROM_ICRS` into its `target` frame, `TO_ICRS`
     out of its `source` frame, `BETWEEN` the two, or `TOWARD` FK4, out of its `source` frame
-    through the GCRS `target`, in parallel."""
+    through the GCRS `target`, in parallel. Where some end held as vectors and others as angles,
+    as when only some are in the target's frame already, all are held as vectors."""
     n = h.lon.shape[0]
     out_lon = Array.zeros(n)
     out_lat = Array.zeros(n)
@@ -149,6 +171,7 @@ def rows_moved(h: HeldMany, kind: int, source: RowFrames, target: RowFrames) -> 
     out_x = Array.zeros(n)
     out_y = Array.zeros(n)
     out_z = Array.zeros(n)
+    as_vector = Array.zeros(n, dtype=bool)
     middle: DatedFrame | None = None
     if len(source.frames) == 1 and len(target.frames) == 1:
         middle = itrs_middle(source.frames[0], target.frames[0])
@@ -161,13 +184,14 @@ def rows_moved(h: HeldMany, kind: int, source: RowFrames, target: RowFrames) -> 
         out_x[i] = moved.x
         out_y[i] = moved.y
         out_z[i] = moved.z
-    is_vector = False
+        as_vector[i] = moved.is_vector
     unit_code = h.unit_code
     if n > 0:
         first = _row_step(h, 0, kind, source.frames[int(source.group[0])],
                           target.frames[int(target.group[0])], middle)
-        is_vector = first.is_vector
         unit_code = first.unit_code
-    return Held(
-        out_lon, out_lat, unit_code, out_distance, h.in_au, is_vector, out_x, out_y, out_z,
+    out = Held(
+        out_lon, out_lat, unit_code, out_distance, h.in_au, False, out_x, out_y, out_z,
     )
+    _hold_one_way(out, as_vector)
+    return out

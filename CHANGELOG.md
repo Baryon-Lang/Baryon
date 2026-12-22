@@ -360,6 +360,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   (NaN) and a later one has it keeps every place through two transforms, such as Galactic and then
   `GCRS`: the later star came out in another part of the sky (roadmap 1.9.2112; #2111;
   found by Claude).
+- Fixed: an array of `SkyCoord` positions with a time each, `ITRS(obstime=times)`, keeps every
+  place through `CIRS` or `AltAz` at a time only some of them share, and on to a third frame: the
+  others came out in another part of the sky (roadmap 1.9.2113; #2112; found by Claude).
 - Fixed: a program builds to the same bytes every time. The flags that say which values are still
   to be freed were numbered in an order that changed from run to run (issue #2099, roadmap
   1.9.2105).
