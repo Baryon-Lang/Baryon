@@ -294,6 +294,34 @@ def fits_table_hdu(path: str) -> Raises[int, OSError]:
     return 1 if _data_bytes(found[0], True, path) == 0 else 0
 
 
+def fits_first_table(path: str) -> Raises[int, OSError | ValueError]:
+    """The first HDU of the FITS file `path` that is a binary table, which AstroPy's `Table.read`
+    reads when a program names none (roadmap 1.9.1371, Neon's issue #1996). A `fits.getdata`
+    chooses otherwise, as `fits_table_hdu` says.
+
+    Raises `OSError` when the file cannot be read or is not FITS, and `ValueError`, with
+    AstroPy's words, when it has no table."""
+    size = os.path.getsize(path)
+    fits_table_hdu(path)  # raises when the file is not FITS
+    at = 0
+    index = 0
+    while at < size:
+        found = _header(path, at, size)
+        extension = _text(_value(found[0], "XTENSION"))
+        if index > 0 and (extension == "BINTABLE" or extension == "A3DTABLE"):
+            return index
+        at = _next_hdu(at + found[1], _data_bytes(found[0], index == 0, path), size)
+        index += 1
+    raise ValueError(f"{path}: No table found")
+
+
+def _next_hdu(start: int, data: int, size: int) -> int:
+    """The byte after the HDU whose data starts at the byte `start` and takes `data` bytes, in a
+    file of `size` bytes. Data past the end of the file is the last there is; rounding a size near
+    2**63 up to a block would pass an `int`."""
+    return size if data > size - start else start + (data + 2879) // 2880 * 2880
+
+
 def fits_table_plan(
     path: str, ext: int, names: list[str]
 ) -> Raises[list[int], OSError | ValueError]:
@@ -331,9 +359,7 @@ def fits_table_plan(
                 what = _kind(cards, path)
                 raise ValueError(f"{path}: HDU {wanted} is {what}, not a binary table")
             return _columns(cards, path, start, size, names)
-        # Data past the end of the file is the last there is; rounding a size near 2**63 up to
-        # a block would pass an `int`.
-        at = size if data > size - start else start + (data + 2879) // 2880 * 2880
+        at = _next_hdu(start, data, size)
         index += 1
 
 

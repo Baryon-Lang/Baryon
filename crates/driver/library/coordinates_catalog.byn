@@ -64,7 +64,7 @@ class Catalog(Struct):
     radial_velocity: str  # the radial velocity column, km/s
     epoch: f64 | None  # one epoch for every row, a Julian year
     epoch_column: str  # the column of each row's epoch, a Julian year
-    hdu: int  # the FITS HDU of the table, -1 for AstroPy's choice
+    hdu: int | None  # the FITS HDU of the table, below 0 from the last; None for the first one
     col_names: list[str]  # fixed-width text: the name of each column
     col_starts: list[int]  # fixed-width text: each column's first character, 0-based
     col_ends: list[int]  # fixed-width text: each column's last character, 0-based, included
@@ -87,7 +87,7 @@ class Catalog(Struct):
         radial_velocity: str = "",
         epoch: f64 | None = None,
         epoch_column: str = "",
-        hdu: int = -1,
+        hdu: int | None = None,
         col_names: list[str] = [],
         col_starts: list[int] = [],
         col_ends: list[int] = [],
@@ -396,7 +396,7 @@ def _configured(section: ConfigSection) -> Raises[Catalog, ValueError]:
         radial_velocity=config_text(section, "radial_velocity", ""),
         epoch=config_float(section, "epoch"),
         epoch_column=config_text(section, "epoch_column", ""),
-        hdu=config_int(section, "hdu", -1),
+        hdu=config_int(section, "hdu"),
         col_names=config_list(section, "col_names"),
         col_starts=config_ints(section, "col_starts"),
         col_ends=config_ints(section, "col_ends"),

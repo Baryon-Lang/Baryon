@@ -627,6 +627,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   word, and the others failed to build. So does a function that a built-in class does not have, such
   as `list.fromkeys`; `Fixed[f64, (3,)].zeros()`, without an alias, now builds (roadmap 1.9.1368 to
   1.9.1370; #1990 to #1992; found by Neon).
+- Fixed: a negative `hdu` of a `Catalog` counts from the last HDU, where each stood for no `hdu`,
+  and with no `hdu` the first table is read, also after an image extension, as AstroPy's
+  `Table.read` does (roadmap 1.9.1371; #1996; found by Neon).
 - Fixed: `astrobaryon.wcs` maps in CAR, CEA, MER or AIT centred next to a celestial pole have the
   right longitudes, which were 180 degrees out within 1e-7 degrees of it, and a NaN pixel of an
   AIT map has a NaN declination (roadmap 1.9.2046 and 1.9.2047; #1949 and #1955; #1956; found by

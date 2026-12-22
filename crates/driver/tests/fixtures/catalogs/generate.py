@@ -7,6 +7,7 @@ positions AstroPy's `Angle` reads from the sexagesimal text, which the tests exp
 
 import numpy as np
 from astropy.coordinates import Angle
+from astropy.io import fits
 from astropy.table import Table
 
 # Five bright stars: names, positions as text and as degrees, Hipparcos numbers, motions,
@@ -40,6 +41,16 @@ table.write("bright.csv", format="ascii.csv", overwrite=True)
 table.write("bright.ecsv", format="ascii.ecsv", overwrite=True)
 table.write("bright.parquet", format="parquet", overwrite=True)
 table.write("bright.fits", format="fits", overwrite=True)
+
+# Two tables after an image, for the HDU numbers of issue #1996: an empty primary HDU, an image,
+# and the first two and the last two stars. `Table.read` reads HDU 2 when none is named.
+hdus = [fits.PrimaryHDU(), fits.ImageHDU(np.zeros((2, 2)))]
+hdus += [fits.table_to_hdu(table[["Name", "RAdeg", "DEdeg"]][part]) for part in ([0, 1], [3, 4])]
+fits.HDUList(hdus).writeto("hdus.fits", overwrite=True)
+fits.PrimaryHDU(np.zeros((2, 2))).writeto("image.fits", overwrite=True)
+print(None, list(Table.read("hdus.fits")["Name"]))
+for hdu in (2, 3, -1, -2):  # `Table.read` takes no number below 0 here, and `getdata` does
+    print(hdu, list(fits.getdata("hdus.fits", ext=hdu)["Name"]))
 
 # Text positions, tab-separated, and the epoch of each row in a column.
 text = Table({"name": names, "ra": ra_text, "dec": dec_text, "epoch": [2000.0] * 5})
