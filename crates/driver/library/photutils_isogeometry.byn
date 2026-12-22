@@ -10,7 +10,7 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import acos, asin, cos, isfinite, isnan, pi, sin, sqrt
+from math import acos, asin, cos, isfinite, isnan, pi, pow, sin, sqrt
 
 PHI_MIN: Final = 0.05  # the smallest angular width of a sector, radians
 PHI_MAX: Final = 0.2  # the largest angular width of a sector, radians
@@ -26,7 +26,7 @@ def _area(sma: f64, eps: f64, phi: f64, r: f64) -> f64:
     signal = aux / abs(aux)
     if abs(aux) >= 1.0:
         aux = signal
-    return abs(sma**2 * (1.0 - eps) / 2.0 * acos(aux))
+    return abs(pow(sma, 2.0) * (1.0 - eps) / 2.0 * acos(aux))
 
 
 class EllipseGeometry(Struct):
@@ -100,7 +100,7 @@ class EllipseGeometry(Struct):
         one = 1.0 - self.eps
         across = one * cos(angle)
         along = sin(angle)
-        return self.sma * one / sqrt(across**2 + along**2)
+        return self.sma * one / sqrt(pow(across, 2.0) + pow(along, 2.0))
 
     def radii(self, angles: Array[f64, 2]) -> Array[f64, 2]:
         """`radius` at each of `angles`, as Photutils' `radius` of an array."""
@@ -253,7 +253,7 @@ def _norm(one: f64, phi: f64) -> f64:
     """`sqrt((one cos phi)**2 + (sin phi)**2)`."""
     across = one * cos(phi)
     along = sin(phi)
-    return sqrt(across**2 + along**2)
+    return sqrt(pow(across, 2.0) + pow(along, 2.0))
 
 
 def array_radius(geometry: EllipseGeometry, angle: f64) -> f64:
@@ -277,7 +277,7 @@ def _polar(x1: f64, y1: f64, pa: f64, scalar: bool) -> tuple[f64, f64]:
     `scalar` point, as Python floats take them, else products, as NumPy's arrays do."""
     radius = x1 * x1 + y1 * y1
     if scalar:
-        radius = x1**2 + y1**2
+        radius = pow(x1, 2.0) + pow(y1, 2.0)
     angle = 1.0
     if radius > 0.0:
         radius = sqrt(radius)
@@ -346,7 +346,7 @@ def _centre(
                 )
             inner_mean, inner_std = _window_stats(image, j1, i1, True)
             outer_mean, outer_std = _window_stats(image, j1, i1, False)
-            merit = (inner_mean - outer_mean) / sqrt(inner_std**2 + outer_std**2)
+            merit = (inner_mean - outer_mean) / sqrt(pow(inner_std, 2.0) + pow(outer_std, 2.0))
             if merit > best:
                 best = merit
                 best_i = i
