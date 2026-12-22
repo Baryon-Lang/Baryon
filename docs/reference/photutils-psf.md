@@ -116,6 +116,37 @@ several detectors needs `detector_id`:
 `GriddedPSFModel` whose `meta` holds the instrument, detector and filter as text. They raise
 `OSError` for a file that cannot be read and `ValueError` for one that is something else.
 
+## Looking at a grid of models
+
+`grid.plot_grid(ax)` draws a `GriddedPSFModel`'s images side by side on a
+[`byplot`](plotting.md) axes, each at its place on the detector, on a logarithmic scale of four
+decades. `STDPSFGrid(filename)` holds every image of an `STDPSF` file, those of all its detectors,
+for looking only, and has the same `plot_grid`:
+
+```python
+import byplot as plt
+from photutils.psf import STDPSFGrid
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    images = STDPSFGrid("STDPSF_ACSWFC_F814W.fits")
+    print(images.grid_shape, images.meta["filter"])
+    fig = plt.subplots(1, 2, figsize=(14.0, 6.0))
+    images.plot_grid(fig.axes[0])
+    images.plot_grid(fig.axes[1], deltas=True, cmap="RdBu_r")
+    fig.savefig("grid.png")
+```
+
+| Argument | What it does |
+| --- | --- |
+| `deltas` | Draws each image less the mean of them all, which shows how the PSF changes; blank images stay at 0 and are left out of the mean |
+| `peak_norm` | Divides by the brightest pixel, or with `deltas` by the mean image's |
+| `vmax_scale` | Where the colors end, as a share of the largest value: 1, or 0.03 with `deltas` |
+| `cmap` | The [colormap](plotting.md#images)'s name |
+| `dividers`, `divider_color`, `divider_ls` | Whether lines part the images, and their color and style |
+
+NIRCam's short-wavelength file holds eight detectors: orange lines part them, and each is named.
+
 ## Cost
 
 A point of a Gaussian or Moffat PSF costs one exponential or power; a PRF costs four error
@@ -135,12 +166,14 @@ the start and end of each fit.
 | `flux` or `x_0` as a `Quantity` | Plain numbers | Not built |
 | `CircularGaussianPRF.n_nodes = 7` after making it | `n_nodes` when making it | Fixed at construction; below 1 it stops the program, where Photutils raises `ValueError` |
 | `GriddedPSFModel(NDData(data, meta=meta))` | `GriddedPSFModel(data, places, oversampling=4)` | Baryon's `NDData` holds one image, so the images and places are arguments |
-| `grid.data.shape[1:]` | `grid.psf_shape` | The images are kept as splines |
+| `grid.data` | The same | Read back from the splines, to about 1e-16 of the largest pixel; `grid.psf_shape` costs nothing |
 | `ImagePSF.data` | The same | Read back from the spline, to about 1e-16 of the largest pixel |
 | `image.origin = (3, 4)` | `ImagePSF(data, origin=(3.0, 4.0))` | `origin` and `oversampling` are fixed at construction |
 | `interpolator=` of `ImagePSF` | The bicubic spline | A custom interpolator is not built |
 | `webbpsf_reader(...).meta` with every header card | `instrume`, `detector` and `filter` | `fits.getheader` has the others |
-| `STDPSFGrid`, `GriddedPSFModel.read`, `plot_grid` | Not built (roadmap 4.7.15) | Call `stdpsf_reader` or `webbpsf_reader` |
+| `GriddedPSFModel.read(filename)` | `stdpsf_reader(filename)` or `webbpsf_reader(filename)` | You say which kind of file it is |
+| `fig = grid.plot_grid(ax=ax)` | `grid.plot_grid(ax)` | `ax` is needed, as `byplot` has no current axes, so there is no `figsize`; nothing is returned; colors are `byplot`'s names |
+| `print(STDPSFGrid(filename))` | `print(images.grid_shape, images.meta)` | A struct prints its fields |
 | `PSFPhotometry` and what goes with it | [Photutils' PSF photometry](photutils-psf-photometry.md) | Described there |
 
 ## Validation

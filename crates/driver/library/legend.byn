@@ -94,7 +94,10 @@ def draw_legend[R: RendererBase](
                 size = artist.markersize
                 renderer.draw_markers(at, level, artist.marker, size, artist.color, edge, False)
             baseline = middle + 0.5 * row - descent
-            renderer.draw_text(start + 28.0, baseline, artist.label, FONT_SIZE, "start", False)
+            text_left = start + 28.0
+            renderer.draw_text(
+                text_left, baseline, artist.label, FONT_SIZE, "start", False, "#000000",
+            )
             k += 1
 
 

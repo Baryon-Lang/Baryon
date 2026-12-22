@@ -12,6 +12,14 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- Plots in `photutils.psf`: `GriddedPSFModel.plot_grid` and `STDPSFGrid`, which reads every image of
+  an STScI `STDPSF` file, draw a grid of star images, `SourceGroups.plot` the groups of overlapping
+  stars and `EPSFBuildResults.plot_iterations` how an effective PSF settled
+  ([Photutils' PSF models](docs/reference/photutils-psf.md#looking-at-a-grid-of-models), roadmap
+  4.7.15).
+- `byplot`: `set_xticks` and `set_yticks` put an axis's ticks where you say and name them,
+  `subplots` takes `figsize`, `text` a `color` and `set_title` a `fontsize`
+  ([Plotting](docs/reference/plotting.md#ticks-you-choose), roadmap 4.7.15).
 - Simulated images in `photutils.datasets`: `make_model_image` draws any 2-D model once for each
   row of a table of its parameters, at the centres of the pixels or averaged over them, and
   `make_model_params`, `make_random_models_table` and `params_table_to_models` make and use such

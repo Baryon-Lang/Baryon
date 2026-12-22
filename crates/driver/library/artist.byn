@@ -77,6 +77,13 @@ class Colorbar(Struct):
     ticklabels: list[str]  # each tick's text; empty for the numbers `ticker` writes
 
 
+class Ticks(Struct):
+    """The ticks `byplot`'s `Axes.set_xticks` and `set_yticks` fix on an axis."""
+
+    at: Array[f64, 1]  # where they are; empty for no ticks
+    labels: list[str]  # each one's text; empty for the numbers `ticker` writes
+
+
 class Text(Struct):
     """A piece of text on an axes, as matplotlib's `Text`: `text` written `size` points tall at
     the data point `(x, y)`, aligned to it by `ha` and `va` as `byplot`'s `Axes.text` says. It is
@@ -89,6 +96,7 @@ class Text(Struct):
     size: f64  # its font size, in points
     ha: str  # `"left"`, `"center"` or `"right"`: which of its sides is at `x`
     va: str  # `"baseline"`, `"bottom"`, `"center"` or `"top"`: what is at `y`
+    color: str  # its color, as `"#rrggbb"`
 
 
 class View(Struct):

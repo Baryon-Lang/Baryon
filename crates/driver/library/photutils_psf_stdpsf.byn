@@ -1,0 +1,68 @@
+"""Photutils-Baryon's `STDPSFGrid` (roadmap 4.7.15): every star image of a file of STScI's
+`STDPSF` library, to look at.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from byplot import Axes
+
+from photutils_psf_files import library_of
+from photutils_psf_plots import plot_grid
+
+
+class STDPSFGrid(Struct):
+    """The images of an `STDPSF` file, those of every detector it holds, as Photutils'
+    `STDPSFGrid`. It is for looking at a file; `stdpsf_reader` makes the model that measures.
+
+    ```
+    import byplot as plt
+    from photutils.psf import STDPSFGrid
+
+    def main() -> Raises[None, OSError | ValueError]:
+        ax = plt.axes()
+        STDPSFGrid("STDPSF_ACSWFC_F814W.fits").plot_grid(ax)
+        ax.savefig("grid.png")
+    ```
+    """
+
+    data: Array[f64, 3]  # the images, by `y` and then `x` of their place
+    grid_xypos: Array[f64, 2]  # each image's place `(x, y)` on the detector
+    grid_shape: tuple[int, int]  # how many places there are along `y` and along `x`
+    oversampling: tuple[int, int]  # the images' pixels per detector pixel, always 4 and 4
+    meta: dict[str, str]  # what the file's name says: `instrument`, `detector`, `filter`
+
+    def __init__(self, filename: str) -> Raises[None, OSError | ValueError]:
+        """The images in the file `filename`.
+
+        # Errors
+
+        Raises `OSError` when the file cannot be read and `ValueError` with Photutils' messages
+        when it is not an `STDPSF` file."""
+        library = library_of(filename)
+        self.grid_xypos = library.places()
+        self.grid_shape = (len(library.y), len(library.x))
+        self.oversampling = (4, 4)
+        self.meta = library.meta.copy()
+        self.data = library.images.copy()
+
+    def plot_grid(
+        self, ax: InOut[Axes], *, vmax_scale: f64 | None = None, peak_norm: bool = False,
+        deltas: bool = False, cmap: str = "viridis", dividers: bool = True,
+        divider_color: str = "#a9a9a9", divider_ls: str = "-",
+    ) -> Raises[None, ValueError]:
+        """Draws the images side by side on `ax`, as `GriddedPSFModel.plot_grid` does; a file of
+        NIRCam's eight short-wavelength detectors also gets its detectors' names and orange lines
+        between them."""
+        rows, columns = self.grid_shape
+        x: Array[f64, 1] = Array.zeros(columns)
+        for k in range(columns):
+            x[k] = self.grid_xypos[k, 0]
+        y: Array[f64, 1] = Array.zeros(rows)
+        for k in range(rows):
+            y[k] = self.grid_xypos[k * columns, 1]
+        plot_grid(
+            self.data, x, y, self.meta, ax, vmax_scale, peak_norm, deltas, cmap, dividers,
+            divider_color, divider_ls,
+        )

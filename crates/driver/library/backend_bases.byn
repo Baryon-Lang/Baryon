@@ -87,10 +87,11 @@ class RendererBase(Protocol):
         ...
 
     def draw_text(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool,
+        color: str,
     ) -> None:
         """Writes `text` in DejaVu Sans with its baseline at `(x, y)`, anchored at `"start"`,
-        `"middle"` or `"end"`, turned to read upwards when `rotate` is true."""
+        `"middle"` or `"end"`, turned to read upwards when `rotate` is true, in `color`."""
         ...
 
     def get_text_width_height_descent(self: Self, text: str, size: f64) -> tuple[f64, f64, f64]:

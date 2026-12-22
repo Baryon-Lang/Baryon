@@ -64,6 +64,16 @@ class SplineStack(Struct):
             s0 * x.b0 + s1 * x.b1 + s2 * x.b2 + s3 * x.b3,
         )
 
+    def image(self, k: int) -> Array[f64, 2]:
+        """Image `k` read back from its spline, which passes through every pixel to about 1e-16
+        of the largest."""
+        out: Array[f64, 2] = Array.zeros((self.rows, self.columns))
+        for i in range(self.rows):
+            y = cubic_basis(f64(i), self.rows)
+            for j in range(self.columns):
+                out[i, j] = self.surface(k, cubic_basis(f64(j), self.columns), y).value
+        return out
+
     def _along(self, image: int, column: int, y: CubicBasis) -> tuple[f64, f64]:
         """One column's coefficients summed with the basis `y`, and with its derivatives."""
         at = column * self.rows + y.first

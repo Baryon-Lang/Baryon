@@ -180,7 +180,9 @@ those linked to them, into one group, which is fitted at the same time. About 2.
 star's width at half maximum is a good distance. Called on `x` and `y` it gives each star's group,
 numbered from 1; `SourceGroups(x, y, groups)` then has the groups' number, sizes, centres and
 members. In a dense field groups grow long chains, and a fit's cost rises steeply with its group:
-keep `min_separation` as small as the field allows.
+keep `min_separation` as small as the field allows. `groups.plot(ax, radius)` on a `SourceGroups`
+draws a circle about each star on a [`byplot`](plotting.md) axes, one color to a group, and with
+`label_groups=True` each group's number.
 
 `IterativePSFPhotometry(psf_model, fit_shape, finder, aperture_radius=..., ...)` takes the same
 arguments, with `maxiters` passes, 3 unless given, and `sub_shape`, the box each star is subtracted
@@ -238,7 +240,7 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 | `results_to_init_params(remove_invalid=, reset_ids=)` | `results_to_init_params()` | Stars without a finite fit are left out, and numbered from 1 |
 | `results_to_model_params` | `param_fit(name)` | The same values |
 | `IterativePSFPhotometry.fit_results` | `photometry`, the last pass | Earlier passes are in the table, by `iter_detected` |
-| `SourceGroups.plot` | Not built | Roadmap 4.7.15 |
+| `groups.plot(5.0, ax=ax)` | `groups.plot(ax, 5.0)` | `ax` is needed; the seeded colors are [Baryon's](photutils-utils.md); `cmap` is a colormap's name; no `label_kwargs`; nothing is returned |
 | `make_psf_model` | Not provided | Deprecated in Photutils 3.1 |
 | Images with units, or an `NDData` | Plain arrays | Not built |
 | Photutils' warnings | No warning | The flags say the same |
@@ -248,8 +250,8 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 
 `crates/driver/tests/build/photutils_psf.rs` checks 33 cases that
 `tests/fixtures/psf_photometry/record.py` recorded with Photutils 3.1.1: single stars and groups,
-with and without errors, a sky, bounds, a free width, masked and missing pixels, stars off the
-edge, fits stopped early, Gaussian and Moffat stars, a field of 150 stars from a finder, both modes of
+with and without errors, a sky, bounds, a free width, masked and missing pixels, stars off the edge,
+fits stopped early, Gaussian and Moffat stars, a field of 150 stars from a finder, both modes of
 `IterativePSFPhotometry`, model and residual images, `fit_2dgaussian` and `fit_fwhm`. For them the
 script gives Photutils' groups the exact derivatives Baryon uses, so that both take the same steps:
 every column then agrees to 1e-9, and on Linux to 1e-11, but for the error of one width that its

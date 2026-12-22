@@ -101,13 +101,7 @@ class ImagePSF(Struct, PSFModel):
     def data(self) -> Array[f64, 2]:
         """The image, read back from its spline, which passes through every pixel to about
         1e-16 of the largest."""
-        out: Array[f64, 2] = Array.zeros((self._spline.rows, self._spline.columns))
-        for i in range(self._spline.rows):
-            y = cubic_basis(f64(i), self._spline.rows)
-            for j in range(self._spline.columns):
-                x = cubic_basis(f64(j), self._spline.columns)
-                out[i, j] = self._spline.surface(0, x, y).value
-        return out
+        return self._spline.image(0)
 
     @property
     def origin(self) -> tuple[f64, f64]:

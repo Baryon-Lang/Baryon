@@ -6,10 +6,12 @@ copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; t
 is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from byplot import Axes
 from math import isfinite
 
 from astrobaryon_models_fittable import copied, holding
 from astrobaryon_models_parameter import Parameter
+from photutils_psf_plots import plot_grid
 from photutils_psf_profile import BoundingRectangle, PSFModel, at_point, on_grid
 from photutils_psf_spline import SplineStack, cubic_basis, spline_stack
 
@@ -109,6 +111,16 @@ class GriddedPSFModel(Struct, PSFModel):
     def parameters(self) -> Array[f64, 1]:
         """The parameters' values, in the order of `param_names`."""
         return Array([self.flux.value, self.x_0.value, self.y_0.value])
+
+    @property
+    def data(self) -> Array[f64, 3]:
+        """The images, in the order of `grid_xypos`, read back from their splines, to about
+        1e-16 of the largest pixel."""
+        rows, columns = self.psf_shape
+        out: Array[f64, 3] = Array.zeros((self._grid.places.shape[0], rows, columns))
+        for k in range(out.shape[0]):
+            out[k, :, :] = self._splines.image(k)
+        return out
 
     @property
     def grid_xypos(self) -> Array[f64, 2]:
@@ -232,6 +244,22 @@ class GriddedPSFModel(Struct, PSFModel):
         x = values[1]
         y = values[2]
         return ((y - half_y, y + half_y), (x - half_x, x + half_x))
+
+    def plot_grid(
+        self, ax: InOut[Axes], *, vmax_scale: f64 | None = None, peak_norm: bool = False,
+        deltas: bool = False, cmap: str = "viridis", dividers: bool = True,
+        divider_color: str = "#a9a9a9", divider_ls: str = "-",
+    ) -> Raises[None, ValueError]:
+        """Draws the images side by side on `ax`, each at its place in the grid, as Photutils'
+        `plot_grid`: on a logarithmic scale of four decades below the brightest pixel times
+        `vmax_scale`, 1 if left out, or with `deltas` their differences from the mean image,
+        between plus and minus the largest times `vmax_scale`, 0.03 if left out. `peak_norm`
+        divides by the peak, `dividers` draws lines between the images. Raises Photutils'
+        `ValueError` for `deltas` of images that are all blank."""
+        plot_grid(
+            self.data, self._grid.x, self._grid.y, self.meta, ax, vmax_scale, peak_norm, deltas,
+            cmap, dividers, divider_color, divider_ls,
+        )
 
     def _near(self, x: f64, y: f64) -> list[_Corner]:
         """The images around `(x, y)` with their weights, linear along each axis."""

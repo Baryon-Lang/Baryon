@@ -212,7 +212,7 @@ Baryon and in what order the rows are built.
 | `EPSFStars` | Not yet built | 4.7.12 |
 | `GaussianPRF` | Mapped | [`GaussianPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `GaussianPSF` | Mapped | [`GaussianPSF`](photutils-psf.md#the-functional-models); numbers without units |
-| `GriddedPSFModel` | Mapped | [`GriddedPSFModel`](photutils-psf.md#models-from-images); images and places as arguments, not an `NDData`; no `plot_grid` or `read` |
+| `GriddedPSFModel` | Mapped | [`GriddedPSFModel`](photutils-psf.md#models-from-images); images and places as arguments, not an `NDData`; no `read` |
 | `GriddedPSFModelRead` | Not provided | The class behind `GriddedPSFModel.read`; call `stdpsf_reader` or `webbpsf_reader` |
 | `ImagePSF` | Mapped | [`ImagePSF`](photutils-psf.md#models-from-images); no `interpolator` |
 | `IterativePSFPhotometry` | Mapped | [`IterativePSFPhotometry`](photutils-psf-photometry.md#stars-that-overlap); no `fit_results`, units or `fitter` |
@@ -225,9 +225,9 @@ Baryon and in what order the rows are built.
 | `PSFPhotometry` | Mapped | [`PSFPhotometry`](photutils-psf-photometry.md#fitting-the-stars-of-an-image); starts from a `PSFInitParams`, no `fitter`, units or `NDData` |
 | `PSFResultsAssembler` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
 | `PSF_FLAGS` | Mapped | [The bits](photutils-psf-photometry.md#the-table) and `decode_psf_flags`; no object of constants |
-| `STDPSFGrid` | Not yet built | 4.7.15 |
+| `STDPSFGrid` | Mapped | [`STDPSFGrid`](photutils-psf.md#looking-at-a-grid-of-models) |
 | `SourceGrouper` | Mapped | [`SourceGrouper`](photutils-psf-photometry.md#stars-that-overlap) |
-| `SourceGroups` | Mapped | [`SourceGroups`](photutils-psf-photometry.md#stars-that-overlap); no `plot` |
+| `SourceGroups` | Mapped | [`SourceGroups`](photutils-psf-photometry.md#stars-that-overlap) |
 | `UNIT_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
 | `ZERO_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
 | `decode_psf_flags` | Mapped | [`decode_psf_flags`](photutils-psf-photometry.md#the-table); no `return_bit_values` |

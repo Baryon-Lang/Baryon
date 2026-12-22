@@ -86,7 +86,7 @@ moved script is never drawn wrong in silence.
 | `counts, edges = ax.hist(x, bins=10, color="", label="")` | Draws the histogram of `x` in `bins` equal bins and returns the counts and the `bins + 1` edges | `Axes.hist`, which also returns the bars |
 | `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", color="", capsize=0.0, label="")` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars | `Axes.errorbar`, with errors of the data's length |
 | `ax.fill_between(x, y1, y2=Array.zeros(0), color="", alpha=1.0, label="")` | Fills the area between the curves `y1` and `y2`, or down to 0 when `y2` is left out | `Axes.fill_between` |
-| `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1 | `Axes.text` |
+| `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline", color="k")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1 | `Axes.text` |
 | `ax.add_patch(p)` | Draws the [patch](#patches) `p` in data coordinates | `Axes.add_patch` |
 | `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws the lines where the `Array[f64, 2]` `Z` crosses each level | `Axes.contour(x, y, Z, ...)` |
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0)` | Fills the bands between neighbouring levels of `Z` | `Axes.contourf(x, y, Z, ...)` |
@@ -94,9 +94,10 @@ moved script is never drawn wrong in silence.
 | `ax.grid(visible=True)` | Draws light gray lines across the axes at every tick, or stops drawing them | `Axes.grid` |
 | `ax.imshow(X, cmap="viridis", vmin=None, vmax=None, origin="upper", aspect="equal", extent=None, alpha=1.0)` | Draws the `Array[f64, 2]` `X` as an image, one colored cell per element; `cmap` is a name or a table of colors | `Axes.imshow` |
 | `ax.colorbar(label="", ticks=Array.zeros(0), ticklabels=[])` | Draws a colorbar of the last image on the right of the axes, with ticks at `ticks` named by `ticklabels` when they are given | `Figure.colorbar(im, ax=ax, label=..., ticks=...)`, then `cbar.ax.set_yticklabels` |
-| `ax.set_title(label)` | Sets the title, centred above the axes, at 12 points | `Axes.set_title` |
+| `ax.set_title(label, fontsize=12.0)` | Sets the title, centred above the axes | `Axes.set_title` |
 | `ax.set_xlabel(xlabel)`, `ax.set_ylabel(ylabel)` | Sets the label under the x axis, or left of the y axis | `Axes.set_xlabel`, `Axes.set_ylabel` |
 | `ax.set_xlim(left, right)`, `ax.set_ylim(bottom, top)` | Fixes the range shown; a first value larger than the second turns the axis around | `Axes.set_xlim`, `Axes.set_ylim` |
+| `ax.set_xticks(ticks, labels=[])`, `ax.set_yticks(ticks, labels=[])` | Puts an axis's ticks at the given values, none for an empty array, named by `labels` or by their numbers; the range widens to hold them | `Axes.set_xticks`, `Axes.set_yticks` |
 | `ax.set_xscale(value)`, `ax.set_yscale(value)` | Lays an axis out evenly, `"linear"`, or by the logarithm of the value, `"log"` | `Axes.set_xscale`, `Axes.set_yscale` |
 | `ax.savefig(fname)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](plot-files.md#png-files) or [`.pdf`](plot-files.md#pdf-files) | `Figure.savefig` |
 
@@ -281,12 +282,11 @@ coordinates, as `matplotlib.patches` does, and `ax.add_patch` draws them.
 
 ### Grids of plots
 
-`plt.subplots(nrows, ncols)` makes a `Figure` holding a grid of empty axes, laid out with
-matplotlib's default subplot parameters: the grid fills the same box one axes fills, with gaps of
-a fifth of an axes between them. `fig.axes` lists them row by row, so in a 2 by 3 grid
-`fig.axes[0]` is the top left one and `fig.axes[3]` the first of the second row. Each is an
-ordinary `Axes`, with its own color cycles, ranges and legend, and `fig.savefig` writes them all
-in one file.
+`plt.subplots(nrows, ncols, figsize=(6.4, 4.8))` makes a `Figure` holding a grid of empty axes, laid
+out with matplotlib's default subplot parameters: the grid fills the same box one axes fills, with
+gaps of a fifth of an axes between them. `fig.axes` lists them row by row, so in a 2 by 3 grid
+`fig.axes[0]` is the top left one and `fig.axes[3]` the first of the second row. Each is an ordinary
+`Axes`, with its own color cycles, ranges and legend, and `fig.savefig` writes them all in one file.
 
 ```python
 import byplot as plt
@@ -306,8 +306,31 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 Labels and titles of neighbouring axes can overlap when the grid is dense, as they do in
-matplotlib without `constrained_layout`, which is not offered yet. `subplots` panics when either
-count is below 1, where matplotlib raises `ValueError`.
+matplotlib without `constrained_layout`, which is not offered yet; a larger `figsize`, the
+figure's width and height in inches, makes room. `subplots` panics when either count is below 1 or
+either size is not a positive number, where matplotlib raises `ValueError`.
+
+### Ticks you choose
+
+An axis picks its own ticks. `set_xticks` and `set_yticks` put them where you say, and a second
+argument names them, which suits categories:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    bands = Array([0.0, 1.0, 2.0, 3.0])
+    ax.bar(bands, Array([18.2, 17.1, 16.6, 16.4]))
+    ax.set_xticks(bands, ["g", "r", "i", "z"])
+    ax.set_yticks(Array([0.0, 10.0, 20.0]))
+    ax.set_ylabel("magnitude")
+    ax.savefig("bands.svg")
+```
+
+An empty array takes an axis's ticks away. The range shown widens to hold every tick, as
+matplotlib's does. Grid lines follow the ticks, and a logarithmic axis keeps its minor ones.
 
 ### Markers
 
@@ -449,8 +472,8 @@ them; this table is for those working on the library, and on the PNG and PDF bac
 
 | Item | Does | matplotlib |
 | --- | --- | --- |
-| `XAxis(vmin, vmax, left, right, bottom, log)` | The axis along the bottom of an axes, laid from `left` to `right` points at `bottom`, by the logarithm of the value when `log` is set | `axis.XAxis` |
-| `YAxis(vmin, vmax, bottom, top, left, log)` | The axis along the left of an axes | `axis.YAxis` |
+| `XAxis(vmin, vmax, left, right, bottom, log, ticks)` | The axis along the bottom of an axes, laid from `left` to `right` points at `bottom`, by the logarithm of the value when `log` is set, with the `Ticks` a program fixed or `None` | `axis.XAxis` |
+| `YAxis(vmin, vmax, bottom, top, left, log, ticks)` | The axis along the left of an axes | `axis.YAxis` |
 | `axis.get_majorticklocs()`, `axis.get_minorticklocs()` | The tick positions, with as many intervals as fit the axis's length; minor ticks only on a logarithmic axis | `Axis.get_majorticklocs`, `Axis.get_minorticklocs` |
 | `axis.draw(renderer)` | Draws the ticks, minor ticks shorter and thinner, their labels and the offset text; returns where the axis label goes | `Axis.draw` |
 | `RendererBase` | The trait every renderer has: the drawing calls below and `get_text_width_height_descent`. The drawing functions are generic over it, `[R: RendererBase]`, so `byplot` lays a figure out once for every format | `backend_bases.RendererBase` |
@@ -465,8 +488,8 @@ them; this table is for those working on the library, and on the PNG and PDF bac
 | `contour_set(x, y, z, levels, filled, colors, cmap, linewidth, alpha, artists)`, `contour_levels(z)`, `contour_lines(x, y, z, level)`, `contour_bands(x, y, z, lower, upper, lowest)` | Build `contour`'s and `contourf`'s artists; matplotlib's levels; one level's lines; one band's polygons | `ContourSet`, `ContourSet._autolev`, `contourpy`'s `mpl2014` |
 | `cmap.to_hex(x)` | The color of `x` as `#rrggbb`, each channel rounded to the nearest byte | `colors.to_hex(cmap(x))` |
 | `View(left, top, right, bottom, x0, x1, y0, y1, log_x, log_y)` | Where an axes sits, in points, the data range it shows and which axes are logarithmic; `view.to_x(x)` and `view.to_y(y)` map data to points | `Axes.transData` |
-| `Figure(axes, nrows, ncols)`, `fig.savefig(fname)` | A grid of axes, as `subplots` makes it, and its file | `figure.Figure` |
-| `subplot_box(row, column, nrows, ncols)` | The box, in points, of one cell of a grid in the default figure | `GridSpec.get_grid_positions` |
+| `Figure(axes, nrows, ncols, figsize)`, `fig.savefig(fname)` | A grid of axes, as `subplots` makes it, and its file | `figure.Figure` |
+| `subplot_box(row, column, nrows, ncols, across, down)` | The box, in points, of one cell of a grid in a figure `across` by `down` points | `GridSpec.get_grid_positions` |
 | `draw_axes(ax, cell, renderer)` | Finds an axes' ranges, places its box in its cell and draws all of it | `Figure.draw`, `Axes.draw` |
 | `check_format(fname)` | The format the file's extension names, `"svg"`, `"png"` or `"pdf"`; raises `savefig`'s `ValueError` for any other | `FigureCanvasBase.savefig`'s check |
 | `save_axes(ax, fname)` | Writes a figure of one axes in the format the name picks | `Axes.savefig` |
@@ -502,10 +525,11 @@ text and images are stored, and how large a file gets.
 `savefig` raises `ValueError` for any extension but `.svg`, `.png` and `.pdf`, with matplotlib's
 message, such as `Format 'jpg' is not supported (supported formats: pdf, png, svg)`, and `OSError`
 when the file cannot be written. `plot`, `scatter`, `bar`, `errorbar` or `fill_between` with arrays
-of different lengths, an unknown color, line style, legend place, colormap or table of colors, `errorbar` format or
-`text` alignment, a NaN or infinite `fontsize`, an `imshow` `origin` or `aspect` it does not
-know, an `alpha` outside 0 to 1, contour levels that do not rise or a grid that does not match its
-`x` and `y`, a `hist` with fewer than one bin, a `subplots` grid with no rows or columns, or a
-`colorbar` before any image panics, and so does `savefig` on an unknown marker, where matplotlib
-raises `ValueError` or `RuntimeError`: each is a mistake in the program, not in its data
-([decision 0046](../decisions/0046-plotting.md)).
+of different lengths, an unknown color, line style, legend place, colormap or table of colors,
+`errorbar` format or `text` alignment, a NaN or infinite `fontsize`, an `imshow` `origin` or
+`aspect` it does not know, an `alpha` outside 0 to 1, contour levels that do not rise or a grid that
+does not match its `x` and `y`, a `hist` with fewer than one bin, a `subplots` grid with no rows or
+columns or a size that is not positive, tick labels that do not match their ticks, a tick that is
+not finite, or a `colorbar` before any image panics, and so does `savefig` on an unknown marker,
+where matplotlib raises `ValueError` or `RuntimeError`: each is a mistake in the program, not in its
+data ([decision 0046](../decisions/0046-plotting.md)).

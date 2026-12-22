@@ -189,24 +189,26 @@ class RendererSVG(Struct, RendererBase):
         )
 
     def draw_text(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool,
+        color: str,
     ) -> None:
         """Writes `text` with its baseline at `(x, y)`, `size` points tall in DejaVu Sans,
         anchored at `anchor`: `"start"`, `"middle"` or `"end"`. `rotate` turns it to read
         upwards, as a y label does. XML's special characters are escaped, so any text is safe.
+        `color` is `"#rrggbb"`.
         A label `ticker.LogFormatterSciNotation` writes, `$\\mathdefault{2\\times10^{3}}$`, is
         drawn as matplotlib's mathtext draws it, with the exponent raised and smaller; it is
         never turned.
         """
         if is_math_label(text):
-            self._draw_math(x, y, text, size, anchor)
+            self._draw_math(x, y, text, size, anchor, color)
             return
         place = f'x="{_number(x)}" y="{_number(y)}"'
         if rotate:
             place = f'transform="translate({_number(x)} {_number(y)}) rotate(-90)"'
         self.elements.append(
             f'<text {place} font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, '
-            + f'sans-serif" font-size="{size}" text-anchor="{anchor}" fill="#000000">'
+            + f'sans-serif" font-size="{size}" text-anchor="{anchor}" fill="{color}">'
             + f"{_escape(text)}</text>"
         )
 
@@ -226,7 +228,9 @@ class RendererSVG(Struct, RendererBase):
             return (math_layout(text, size)[4], 1.1762 * size, 0.3224 * size)
         return (approximate_width(text) * size, size, 492.0 / 2048.0 * size)
 
-    def _draw_math(self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str) -> None:
+    def _draw_math(
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, color: str
+    ) -> None:
         """Draws the mathtext label `text` as `draw_text` describes, each piece placed where
         matplotlib's mathtext puts it, so the viewer's own spacing cannot move it."""
         coefficient, exponent, at_ten, at_exponent, width = math_layout(text, size)
@@ -245,7 +249,7 @@ class RendererSVG(Struct, RendererBase):
             )
         self.elements.append(
             f'<text font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, '
-            + f'sans-serif" font-size="{size}" fill="#000000">{pieces}'
+            + f'sans-serif" font-size="{size}" fill="{color}">{pieces}'
             + f'<tspan x="{_number(left + at_ten)}" y="{_number(y)}">10</tspan>'
             + f'<tspan x="{_number(left + at_exponent)}" y="{_number(raised)}" '
             + f'font-size="{0.7 * size:.1f}">{exponent}</tspan></text>'

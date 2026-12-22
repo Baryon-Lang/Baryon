@@ -12,12 +12,22 @@ import fits
 from photutils_psf_gridded import GriddedPSFModel
 
 
-class _Library(Struct):
+class Library(Struct):
     """The images of one file and the detector positions they were made for."""
 
     images: Array[f64, 3]  # the images, by `y` and then `x` of their place
     x: list[int]  # the columns of the places
     y: list[int]  # the rows of the places
+    meta: dict[str, str]  # what the file's name says; set for the whole file only
+
+    def places(self) -> Array[f64, 2]:
+        """Each image's place `(x, y)`, one row each."""
+        found: Array[f64, 2] = Array.zeros((len(self.x) * len(self.y), 2))
+        for i in range(len(self.y)):
+            for j in range(len(self.x)):
+                found[i * len(self.x) + j, 0] = f64(self.x[j])
+                found[i * len(self.x) + j, 1] = f64(self.y[i])
+        return found
 
 
 class _Mosaic(Struct):
@@ -52,13 +62,15 @@ def stdpsf_reader(
         library = _detector(library, _wfpc2(), detector_id, "WFPC2")
     elif count == 200:
         library = _detector(library, _nircam(), detector_id, "NRCSW")
-    places: Array[f64, 2] = Array.zeros((library.images.shape[0], 2))
-    for i in range(len(library.y)):
-        for j in range(len(library.x)):
-            places[i * len(library.x) + j, 0] = f64(library.x[j])
-            places[i * len(library.x) + j, 1] = f64(library.y[i])
     meta = _name_parts(filename, detector_id)
-    return GriddedPSFModel(library.images, places, oversampling=4, meta=meta)
+    return GriddedPSFModel(library.images, library.places(), oversampling=4, meta=meta)
+
+
+def library_of(filename: str) -> Raises[Library, OSError | ValueError]:
+    """Every image of an `STDPSF` file and what its name says, for `STDPSFGrid`."""
+    library = _library(filename, _header(filename))
+    library.meta = _name_parts(filename, None)
+    return library
 
 
 def webbpsf_reader(filename: str) -> Raises[GriddedPSFModel, OSError | ValueError]:
@@ -130,7 +142,7 @@ def _images(filename: str, header: fits.Header) -> Raises[Array[f64, 3], OSError
 
 def _library(
     filename: str, header: fits.Header
-) -> Raises[_Library, OSError | ValueError]:
+) -> Raises[Library, OSError | ValueError]:
     """The images of an `STDPSF` file and their places, from cards `IPSFX01`, `JPSFY01` and so
     on, or for NIRCam from cards of five numbers each. The cards count pixels from 1."""
     for key in ["NAXIS3", "NXPSFS", "NYPSFS"]:
@@ -152,10 +164,10 @@ def _library(
                 y.append(int(word) - 1)
     else:
         raise ValueError("Unknown STDPSF FITS file")
-    return _Library(_images(filename, header), x, y)
+    return Library(_images(filename, header), x, y, {})
 
 
-def _chip(library: _Library, detector_id: int | None) -> Raises[_Library, ValueError]:
+def _chip(library: Library, detector_id: int | None) -> Raises[Library, ValueError]:
     """The half of the images made for one of the two chips of ACS/WFC or WFC3/UVIS."""
     if detector_id is None:
         raise ValueError("detector_id must be specified for ACS/WFC and WFC3/UVIS ePSFs")
@@ -167,12 +179,12 @@ def _chip(library: _Library, detector_id: int | None) -> Raises[_Library, ValueE
     count = library.images.shape[0] // 2
     start = (detector_id - 1) * count
     images = library.images[start:start + count, :, :].copy()
-    return _Library(images, library.x.copy(), y)
+    return Library(images, library.x.copy(), y, {})
 
 
 def _detector(
-    library: _Library, mosaic: _Mosaic, detector_id: int | None, instrument: str
-) -> Raises[_Library, ValueError]:
+    library: Library, mosaic: _Mosaic, detector_id: int | None, instrument: str
+) -> Raises[Library, ValueError]:
     """The images made for one detector of a mosaic, with their places on that detector."""
     if detector_id is None:
         raise ValueError(f"detector_id must be specified for {instrument} ePSFs")
@@ -192,7 +204,7 @@ def _detector(
             images[i * across + j, :, :] = library.images[source, :, :]
     x = [library.x[column * across + j] - column * mosaic.size for j in range(across)]
     y = [library.y[row * up + i] - row * mosaic.size for i in range(up)]
-    return _Library(images, x, y)
+    return Library(images, x, y, {})
 
 
 def _wfpc2() -> _Mosaic:

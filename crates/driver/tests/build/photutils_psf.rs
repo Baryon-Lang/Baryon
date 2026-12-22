@@ -89,6 +89,19 @@ fn bad_psf_images_raise_their_errors() -> io::Result<()> {
     )
 }
 
+/// The plots of star groups, of a grid of images, of a file of `NIRCam`'s eight detectors and of an
+/// ePSF's passes hold the titles, tick labels, names and colors Photutils' hold; the drawing of
+/// images and lines itself is tested with `byplot`.
+#[test]
+fn psf_plots_say_what_photutils_says() -> io::Result<()> {
+    prints_beside(
+        "photutils-psf-plots",
+        include_str!("../fixtures/psf_plots/plots.byn"),
+        "psf_images",
+        include_str!("../fixtures/psf_plots/plots.txt"),
+    )
+}
+
 /// `PSFPhotometry`, `IterativePSFPhotometry`, `fit_2dgaussian` and `fit_fwhm` give every column of
 /// Photutils' tables, its flags, and its model and residual images in 33 recorded cases, to 1e-9:
 /// stars alone and in groups, with masks, errors, bounds, a sky and a free width, off the edge and
