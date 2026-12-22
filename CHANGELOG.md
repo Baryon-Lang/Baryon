@@ -12,6 +12,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- Changed: `d[n.tag] = (n, other.tag)`, where `tag` is a property, `n` was checked for `None` and
+  both sides read a property or a struct's operator, is a compile error: the value now runs
+  first, and moves `n` before the key reads it. Read the key first, `key = n.tag`
+  (roadmap 1.9.2102).
 - Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`
   read from text, 0.07 seconds where it took 0.10. Both read the text's bytes once instead of
   cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).
@@ -23,6 +27,13 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Faster builds: `baryon build`, `run`, `test` and `check` read only the standard-library files a
   program uses, where they checked all 160,000 lines each time. That took 0.6 seconds of every
   build (roadmap 2.12).
+
+### Fixed
+
+- Fixed: `xs[a.index] = b.value` runs a property or a struct's operator in the target after the
+  value when the value holds a call, a property or an operator too, as Python does and as a call
+  written there did; it ran before the value, which showed when the two print or panic
+  ([#2096](https://github.com/Baryon-Lang/Baryon/issues/2096), roadmap 1.9.2102).
 
 ## 0.4.2: 479 fixes, and more of AstroBaryon and Photutils-Baryon
 
