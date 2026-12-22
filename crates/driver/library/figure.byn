@@ -166,6 +166,13 @@ def subplot_box(row: int, column: int, nrows: int, ncols: int) -> tuple[f64, f64
     return (left * WIDTH, (1.0 - top) * HEIGHT, right, (1.0 - (top - height)) * HEIGHT)
 
 
+def is_log(value: str) -> bool:
+    """Whether the scale `value` is `"log"`; panics unless it is that or `"linear"`."""
+    known = value == "linear" or value == "log"
+    assert known, f"{value!r} is not a scale: use 'linear' or 'log'"
+    return value == "log"
+
+
 def _box(
     ax: Axes, cell: tuple[f64, f64, f64, f64], x0: f64, x1: f64, y0: f64, y1: f64
 ) -> tuple[f64, f64, f64, f64]:
@@ -174,7 +181,7 @@ def _box(
     about its centre so a unit of x and of y are the same length, as matplotlib's
     `apply_aspect` narrows it."""
     left, top, right, bottom = cell
-    if ax.colorbar_on:
+    if len(ax.colorbars) > 0:
         right = right - 0.2 * (right - left)
     if ax.aspect_equal and len(ax.images) > 0:
         across = abs(x1 - x0)
@@ -267,7 +274,7 @@ def draw_axes[R: RendererBase](
         _draw_text(text, view, renderer)
     if ax.legend_loc != "":
         draw_legend(ax.artists, ax.legend_loc, view, renderer)
-    if ax.colorbar_on:
+    if len(ax.colorbars) > 0:
         cell_left, cell_top, cell_right, cell_bottom = cell
         slot = cell_right - 0.15 * (cell_right - cell_left)
         height = cell_bottom - cell_top
@@ -277,7 +284,7 @@ def draw_axes[R: RendererBase](
             cell_top,
             height / 20.0,
             height,
-            ax.colorbar_label,
+            ax.colorbars[len(ax.colorbars) - 1],
             renderer,
         )
 

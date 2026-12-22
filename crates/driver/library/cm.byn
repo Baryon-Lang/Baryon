@@ -10,48 +10,70 @@ perceptually uniform maps `viridis` (the default), `plasma`, `inferno`, `magma` 
 are here, with `gray` and `Greys`, and the diverging `coolwarm` and `RdBu`; a name ending in
 `_r` is the same map reversed. Lines and filled areas take the colors rounded to the nearest
 byte, as matplotlib writes them into an SVG file, where images take them rounded down, as its
-images are; a second table, one bit a channel, records which way each rounds.
+images are; a second table, one bit a channel, records which way each rounds. `listed` makes a
+colormap of a program's own colors, as matplotlib's `ListedColormap`.
 """
 
 from math import isnan
 
 
 class Colormap(Struct):
-    """A colormap: its `name` and its 256 colors, as matplotlib's `Colormap`. Get one by name
-    with `get_cmap`.
+    """A colormap: its `name` and its colors, 256 in matplotlib's own, as matplotlib's
+    `Colormap`. Get one by name with `get_cmap`, or make one of a table with `listed`.
     """
 
-    name: str  # matplotlib's name for it, such as "viridis"
-    colors: Array[u8, 2]  # 256 rows of red, green and blue, 0 to 255, from 0 up to 1
+    name: str  # matplotlib's name for it, such as "viridis"; "" for a listed one
+    colors: Array[u8, 2]  # rows of red, green, blue and alpha, 0 to 255, from 0 up to 1
     nearest: Array[u8, 2]  # the same colors rounded to the nearest byte instead of down
 
     def to_rgba_bytes(self: Self, x: f64) -> tuple[u8, u8, u8, u8]:
         """The color of `x`, as matplotlib's `cmap(x, bytes=True)` gives it: the table entry
-        `int(x * 256)`, with 1 itself the last entry; below 0 the first color and above 1 the
-        last, as matplotlib's default under and over colors are; NaN fully transparent black,
-        its default bad color."""
+        `int(x * n)` of `n`, with 1 itself the last entry; below 0 the first color and above 1
+        the last, as matplotlib's default under and over colors are; NaN fully transparent
+        black, its default bad color."""
         if isnan(x):
             return (u8(0), u8(0), u8(0), u8(0))
-        index = 0
+        row = self._row(x)
+        return (self.colors[row, 0], self.colors[row, 1], self.colors[row, 2], self.colors[row, 3])
+
+    def _row(self: Self, x: f64) -> int:
+        """The table row of `x`: the first at or below 0, or for NaN, and the last from 1."""
+        n = self.colors.shape[0]
         if x >= 1.0:
-            index = 255
-        elif x > 0.0:
-            index = int(x * 256.0)
-        return (self.colors[index, 0], self.colors[index, 1], self.colors[index, 2], u8(255))
+            return n - 1
+        return min(n - 1, int(x * f64(n))) if x > 0.0 else 0
 
     def to_hex(self: Self, x: f64) -> str:
         """The color of `x` as `#rrggbb` text, as matplotlib's `to_hex(cmap(x))` writes it for a
         line or a filled area: the table entry `to_rgba_bytes` picks, with each channel rounded
         to the nearest byte, where `cmap(x, bytes=True)` rounds it down. NaN is black."""
-        index = 0
-        if x >= 1.0:
-            index = 255
-        elif x > 0.0:
-            index = int(x * 256.0)
+        index = self._row(x)
         red = self.nearest[index, 0]
         green = self.nearest[index, 1]
         blue = self.nearest[index, 2]
         return f"#{red:02x}{green:02x}{blue:02x}"
+
+
+def listed(table: Array[f64, 2]) -> Colormap:
+    """The colormap whose colors are the rows of `table`, from 0 up to 1, as matplotlib's
+    `ListedColormap(table)`: red, green, blue and, with a fourth column, alpha, each from 0 to
+    1. Panics on a table with no rows, with other than 3 or 4 columns, or with a value outside 0
+    to 1, where matplotlib raises `ValueError`."""
+    n = table.shape[0]
+    channels = table.shape[1]
+    assert n > 0, "a colormap needs at least one color"
+    assert channels == 3 or channels == 4, "a colormap's rows are RGB or RGBA"
+    colors: Array[u8, 2] = Array.zeros((n, 4))
+    nearest: Array[u8, 2] = Array.zeros((n, 4))
+    for k in range(n):
+        colors[k, 3] = u8(255)
+        nearest[k, 3] = u8(255)
+        for channel in range(channels):
+            value = table[k, channel]
+            assert value >= 0.0 and value <= 1.0, "RGBA values should be within 0-1 range"
+            colors[k, channel] = u8(int(value * 255.0))
+            nearest[k, channel] = u8(int(round(value * 255.0)))
+    return Colormap("", colors, nearest)
 
 
 def get_cmap(name: str) -> Colormap:
@@ -68,12 +90,14 @@ def get_cmap(name: str) -> Colormap:
         f"{name!r} is not a colormap: use 'viridis', 'plasma', 'inferno', 'magma', 'cividis', "
         + "'gray', 'Greys', 'coolwarm' or 'RdBu', or one of them with '_r'"
     )
-    colors: Array[u8, 2] = Array.zeros((256, 3))
-    nearest: Array[u8, 2] = Array.zeros((256, 3))
+    colors: Array[u8, 2] = Array.zeros((256, 4))
+    nearest: Array[u8, 2] = Array.zeros((256, 4))
     up = _rounding(base)
     digits = "0123456789abcdef"
     for k in range(256):
         row = 255 - k if reverse else k
+        colors[row, 3] = u8(255)
+        nearest[row, 3] = u8(255)
         for channel in range(3):
             at = 6 * k + 2 * channel
             high = digits.find(table[at])

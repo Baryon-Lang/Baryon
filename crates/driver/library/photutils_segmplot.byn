@@ -1,7 +1,8 @@
 """The drawing helpers of `SegmentationImage` (roadmap 4.7.16): each label's outline as a
 `byplot` patch, as Photutils 3.1.1's `to_patches`, `get_patches` and `plot_patches` make
-matplotlib `PathPatch`es of its Shapely polygons, and the random colour table of
-`make_cmap`, from `segmentation/core.py`.
+matplotlib `PathPatch`es of its Shapely polygons, the random colour table of `make_cmap`, and
+the label image itself as `imshow` and `imshow_map` draw it (roadmap 4.7.19), from
+`segmentation/core.py`.
 
 A patch holds every ring of a label, NaN between rings. A hole's ring runs the other way round
 from its piece's, so a filled patch leaves the hole empty by the nonzero rule, as Photutils'
@@ -14,10 +15,14 @@ Internal to the standard library: `photutils_segmimage` uses it. Photutils is co
 `THIRD-PARTY-NOTICES.md`.
 """
 
+from byplot import Axes
+from cm import Colormap, get_cmap, listed
 from colors import to_rgb
+from image import make_image
 from math import nan
 from patches import Patch, outline_patch
 from photutils_colormap import make_random_cmap
+from photutils_labels import index_of
 from photutils_outline import Outline
 
 
@@ -79,3 +84,73 @@ def _rgba(color: str) -> Raises[tuple[f64, f64, f64, f64], ValueError]:
             raise ValueError(f"Invalid RGBA argument: '{color}'")
         values.append(float(16 * high + low) / 255.0)
     return (values[0], values[1], values[2], values[3])
+
+
+def copied_table(table: Array[f64, 2] | None) -> Array[f64, 2] | None:
+    """An independent copy of `table`, or None for None."""
+    return None if table is None else table.copy()
+
+
+def label_colors(given: Array[f64, 2] | None, own: Array[f64, 2] | None) -> Colormap:
+    """The colormap of the table `given`, or of the label image's `own` when None; with
+    neither, for an image with no labels, matplotlib's default, as Photutils' `imshow` has."""
+    if given is not None:
+        return listed(given)
+    if own is not None:
+        return listed(own)
+    return get_cmap("viridis")
+
+
+def draw_labels(
+    data: Array[int, 2], top: int, colors: Owned[Colormap], alpha: f64, ax: InOut[Axes],
+) -> None:
+    """Draws the whole numbers `data`, 0 to `top`, on `ax` with row 0 at the bottom, each in
+    its own one of `top + 1` `colors`, as Photutils' `imshow` with limits of half a number past
+    each end."""
+    high = float(top) + 0.5
+    ax.images.append(make_image(data * 1.0, colors, -0.5, high, "lower", None, alpha))
+    ax.aspect_equal = True
+
+
+def shown_values(data: Array[int, 2], labels: Array[int, 1]) -> Array[int, 1]:
+    """The distinct values of `data`, rising: its sorted `labels`, after 0 when it has
+    background."""
+    first = 1 if (data == 0).any() else 0
+    values: Array[int, 1] = Array.zeros(len(labels) + first, dtype=int)
+    for k in range(len(labels)):
+        values[k + first] = labels[k]
+    return values
+
+
+def rows_of(table: Array[f64, 2] | None, rows: Array[int, 1]) -> Array[f64, 2] | None:
+    """The `rows` of `table`, in their order, as NumPy's `table[rows]`; None for None."""
+    if table is None:
+        return None
+    found: Array[f64, 2] = Array.zeros((len(rows), table.shape[1]))
+    for k in range(len(rows)):
+        for channel in range(table.shape[1]):
+            found[k, channel] = table[rows[k], channel]
+    return found
+
+
+def draw_mapped(
+    data: Array[int, 2], values: Owned[Array[int, 1]], n_labels: int, colors: Owned[Colormap],
+    alpha: f64, max_labels: int, ax: InOut[Axes],
+) -> tuple[Array[f64, 1], Array[int, 1]] | None:
+    """Draws `data` on `ax` with each value replaced by its place among its distinct `values`,
+    as Photutils' `imshow_map`, in `colors`. Adds a colorbar with a tick at each place named by
+    the value there, and gives both, unless there are no labels or more than `max_labels`."""
+    places: Array[int, 2] = Array.zeros((data.shape[0], data.shape[1]), dtype=int)
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            places[i, j] = index_of(values, data[i, j])
+    draw_labels(places, max(0, len(values) - 1), colors, alpha, ax)
+    if n_labels == 0 or n_labels > max_labels:
+        return None
+    ticks: Array[f64, 1] = Array.zeros(len(values))
+    texts: list[str] = []
+    for k in range(len(values)):
+        ticks[k] = float(k)
+        texts.append(f"{values[k]}")
+    ax.colorbar(ticks=ticks, ticklabels=texts)
+    return (ticks, values)

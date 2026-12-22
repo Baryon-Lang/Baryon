@@ -109,21 +109,30 @@ class YAxis(Struct):
         """Draws the ticks inside the range, pointing left, their labels left of them and the
         offset text, if any, above the top end; returns how far left the labels reach, in
         points, where a y label goes."""
-        return self._draw_side(renderer, -1.0)
+        return self._draw_side(renderer, -1.0, self.get_majorticklocs(), [])
 
-    def draw_right[R: RendererBase](self: Self, renderer: InOut[R]) -> f64:
+    def draw_right[R: RendererBase](
+        self: Self, renderer: InOut[R], ticks: Array[f64, 1], ticklabels: list[str]
+    ) -> f64:
         """Draws the axis on the right of the line at `left`, as matplotlib's
         `set_ticks_position("right")` puts it on a colorbar: ticks pointing right, their labels
         right of them, and the offset text, if any, above the top end, ending at the line;
-        returns how far right the labels reach, in points, where a colorbar's label goes."""
-        return self._draw_side(renderer, 1.0)
+        returns how far right the labels reach, in points, where a colorbar's label goes. The
+        ticks are at `ticks`, or where `get_majorticklocs` puts them when it is empty, and their
+        labels are `ticklabels`, or the numbers when it is empty."""
+        if len(ticks) == 0:
+            return self._draw_side(renderer, 1.0, self.get_majorticklocs(), ticklabels)
+        return self._draw_side(renderer, 1.0, [tick for tick in ticks], ticklabels)
 
-    def _draw_side[R: RendererBase](self: Self, renderer: InOut[R], outward: f64) -> f64:
-        """Draws the axis with its ticks and labels on the side `outward` points to: -1 for
-        the left, 1 for the right; returns how far out the labels reach."""
-        ticks = self.get_majorticklocs()
+    def _draw_side[R: RendererBase](
+        self: Self, renderer: InOut[R], outward: f64, ticks: list[f64], ticklabels: list[str]
+    ) -> f64:
+        """Draws the axis with its major `ticks` and labels on the side `outward` points to: -1
+        for the left, 1 for the right. `ticklabels` are the labels, and then there is no offset
+        text; empty, the numbers are. Returns how far out the labels reach."""
         minor = self.get_minorticklocs()
-        labels = _labels(self.vmin, self.vmax, ticks, self.log)
+        named = len(ticklabels) > 0
+        labels = ticklabels.copy() if named else _labels(self.vmin, self.vmax, ticks, self.log)
         for label in _labels(self.vmin, self.vmax, minor, self.log):
             labels.append(label.copy())
         anchor = "end" if outward < 0.0 else "start"
@@ -145,7 +154,7 @@ class YAxis(Struct):
                 renderer.draw_text(edge, middle, labels[k], FONT_SIZE, anchor, False)
                 if labels[k] != "":
                     reach = min(reach, edge - wide) if outward < 0.0 else max(reach, edge + wide)
-        if not self.log:
+        if not self.log and not named:
             offset = ScalarFormatter(self.vmin, self.vmax).get_offset(ticks)
             if offset != "":
                 above = self.top - OFFSET_PAD

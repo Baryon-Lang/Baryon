@@ -10,15 +10,15 @@ turns its values into pixels and hands them to the renderer, which embeds them a
 
 from artist import Image, View
 from backend_bases import RendererBase
-from cm import Colormap, get_cmap
+from cm import Colormap
 from math import inf, isfinite
 
 
 def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) -> None:
     """Draws `image` stretched over its extent where `view` puts it, row 0 along the top or
-    bottom edge as `image.upper` says, clipped to the axes. Each
-    value is colored as matplotlib's `imshow` colors it, through `Normalize(vmin, vmax)` and
-    the colormap; a NaN is left transparent. An image whose cells are at least three pixels
+    bottom edge as `image.upper` says, clipped to the axes. Each value is colored as
+    matplotlib's `imshow` colors it, through `Normalize(vmin, vmax)` and the colormap, its alpha
+    times the image's; a NaN is left transparent. An image whose cells are at least three pixels
     across each way, at matplotlib's default 100 dots an inch, keeps them sharp, as
     matplotlib's `"nearest"` interpolation does; a smaller one lets the viewer smooth it, as
     matplotlib's antialiasing does. Costs a few operations a cell and, in an SVG file, from
@@ -36,18 +36,17 @@ def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) ->
     down = view.to_y(Array([first, last]))
     flip_rows = down[0] > down[1]
     flip_columns = across[0] > across[1]
-    cmap = get_cmap(image.cmap)
     pixels: Array[u8, 3] = Array.zeros((rows, columns, 4))
     for i in range(rows):
         for j in range(columns):
             source_i = rows - 1 - i if flip_rows else i
             source_j = columns - 1 - j if flip_columns else j
             value = normalize(image.data[source_i, source_j], image.vmin, image.vmax)
-            red, green, blue, alpha = cmap.to_rgba_bytes(value)
+            red, green, blue, alpha = image.cmap.to_rgba_bytes(value)
             pixels[i, j, 0] = red
             pixels[i, j, 1] = green
             pixels[i, j, 2] = blue
-            pixels[i, j, 3] = alpha
+            pixels[i, j, 3] = faded(alpha, image.alpha)
     width = abs(across[1] - across[0])
     height = abs(down[1] - down[0])
     pixels_a_point = 100.0 / 72.0  # matplotlib's default 100 dots an inch, over 72 points
@@ -60,18 +59,21 @@ def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) ->
 
 def make_image(
     X: Array[f64, 2],
-    cmap: str,
+    cmap: Owned[Colormap],
     vmin: f64 | None,
     vmax: f64 | None,
-    upper: bool,
+    origin: str,
     extent: tuple[f64, f64, f64, f64] | None,
+    alpha: f64,
 ) -> Image:
     """The `Image` `byplot`'s `imshow` records: a copy of `X` colored by `cmap` from `vmin` to
     `vmax`, which default to its smallest and largest finite values, or 0 and 1 when it has
     none, over `extent`, which defaults to cells centred on whole numbers, row 0 at the top when
-    `upper` is set. Panics on an unknown `cmap`, as `cm.get_cmap` does. Costs one pass over
-    `X`."""
-    get_cmap(cmap)
+    `origin` is `"upper"`, at opacity `alpha`. Panics on another `origin` than `"upper"` or
+    `"lower"` and on an `alpha` outside 0 to 1. Costs one pass over `X`."""
+    assert origin == "upper" or origin == "lower", "imshow's origin is 'upper' or 'lower'"
+    assert alpha >= 0.0 and alpha <= 1.0, "alpha must be between 0 and 1, inclusive"
+    upper = origin == "upper"
     low = inf
     high = -inf
     for i in range(X.shape[0]):
@@ -89,7 +91,13 @@ def make_image(
     edges = (-0.5, right, down, -0.5) if upper else (-0.5, right, -0.5, down)
     if extent is not None:
         edges = extent
-    return Image(X.copy(), cmap.copy(), bottom, top, edges, upper)
+    return Image(X.copy(), cmap, bottom, top, edges, upper, alpha)
+
+
+def equal_aspect(aspect: str) -> bool:
+    """Whether `imshow`'s `aspect` is `"equal"`; panics unless it is that or `"auto"`."""
+    assert aspect == "equal" or aspect == "auto", "imshow's aspect is 'equal' or 'auto'"
+    return aspect == "equal"
 
 
 def normalize(value: f64, vmin: f64, vmax: f64) -> f64:
@@ -102,13 +110,20 @@ def normalize(value: f64, vmin: f64, vmax: f64) -> f64:
     return (value - vmin) / (vmax - vmin)
 
 
-def colormap_strip(cmap: Colormap) -> Array[u8, 3]:
-    """The 256 colors of `cmap` as an image one pixel wide, its last color at the top, as a
-    colorbar shows them.
+def faded(alpha: u8, opacity: f64) -> u8:
+    """`alpha` times `opacity`, in 32 bits and rounded down, as matplotlib's `AxesImage` applies
+    its own alpha to a color's."""
+    return u8(int(f32(alpha) * f32(opacity)))
+
+
+def colormap_strip(cmap: Colormap, alpha: f64) -> Array[u8, 3]:
+    """The colors of `cmap` at opacity `alpha` as an image one pixel wide, its last color at
+    the top, as a colorbar shows them.
     """
-    pixels: Array[u8, 3] = Array.zeros((256, 1, 4))
-    for k in range(256):
+    n = cmap.colors.shape[0]
+    pixels: Array[u8, 3] = Array.zeros((n, 1, 4))
+    for k in range(n):
         for channel in range(3):
-            pixels[255 - k, 0, channel] = cmap.colors[k, channel]
-        pixels[255 - k, 0, 3] = u8(255)
+            pixels[n - 1 - k, 0, channel] = cmap.colors[k, channel]
+        pixels[n - 1 - k, 0, 3] = faded(cmap.colors[k, 3], alpha)
     return pixels

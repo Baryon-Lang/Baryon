@@ -1,0 +1,62 @@
+"""Draws the label images `record.py` recorded, each to `<case>.svg`, and prints each
+`imshow_map`'s ticks and labels."""
+
+import byplot as plt
+from photutils.segmentation import SegmentationImage
+
+ROWS: Final = 7
+COLUMNS: Final = 9
+
+
+def labels(case: int, distinct: int, step: int) -> Array[int, 2]:
+    """The labels of a case: a fixed pattern of `distinct` values, `step` apart."""
+    found: Array[int, 2] = Array.zeros((ROWS, COLUMNS), dtype=int)
+    for i in range(ROWS):
+        for j in range(COLUMNS):
+            found[i, j] = (i * i * 7 + j * 13 + case * i * j) % distinct * step
+    return found
+
+
+def table(rows: int, columns: int) -> Array[f64, 2]:
+    """`rows` colours that repeat no neighbour, with an alpha column when `columns` is 4."""
+    found = Array.zeros((rows, columns))
+    for k in range(rows):
+        found[k, 0] = f64(k * 37 % 101) / 100.0
+        found[k, 1] = f64(k * 53 % 97) / 96.0
+        found[k, 2] = f64(k * 71 % 89) / 88.0
+        if columns == 4:
+            found[k, 3] = 1.0 - f64(k % 4) / 7.0
+    return found
+
+
+def shown(name: str, bar: Owned[tuple[Array[f64, 1], Array[int, 1]] | None]) -> None:
+    """Prints a colorbar's ticks and labels as `record.py` writes them."""
+    if bar is None:
+        print(name, "None")
+        return
+    ticks, names = bar
+    print(name, " ".join([f"{int(tick)}" for tick in ticks]), "|",
+          " ".join([f"{value}" for value in names]))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    settings = [(5, 1, 1.0), (8, 3, 0.5), (9, 1000, 0.3), (12, 2, 0.85), (1, 1, 0.5),
+                (2, 70000, 0.11)]
+    for case in range(len(settings)):
+        distinct, step, alpha = settings[case]
+        segm = SegmentationImage(labels(case, distinct, step))
+        rows = min(segm.max_label, 40) + 1
+        for kind, columns in [("rgb", 3), ("rgba", 4)]:
+            ax = plt.axes()
+            segm.imshow(ax, cmap=table(rows, columns), alpha=alpha)
+            ax.savefig(f"imshow-{case}-{kind}.svg")
+            ax = plt.axes()
+            bar = segm.imshow_map(ax, cmap=table(rows, columns), alpha=alpha, max_labels=8)
+            shown(f"map-{case}-{kind}", bar)
+            ax.savefig(f"map-{case}-{kind}.svg")
+        ax = plt.axes()
+        segm.imshow(ax, cmap="plasma", alpha=alpha)
+        ax.savefig(f"imshow-{case}-name.svg")
+        ax = plt.axes()
+        shown(f"map-{case}-name", segm.imshow_map(ax, cmap="plasma", alpha=alpha, max_labels=8))
+        ax.savefig(f"map-{case}-name.svg")

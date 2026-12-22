@@ -20,11 +20,13 @@ points, colors from the `tab10` cycle, and ticks placed and labelled by `ticker`
 `MaxNLocator` and `ScalarFormatter`, as matplotlib's are.
 """
 
-from artist import Artist, Image, Kind, Text, dashes, drawn_size, error_bars, filled
+from artist import Artist, Colorbar, Image, Kind, Text, dashes, drawn_size, error_bars, filled
+from cm import get_cmap, listed
+from colorbar import make_colorbar
 from colors import to_hex
 from contour import contour_set
-from figure import Figure, save_axes
-from image import make_image
+from figure import Figure, is_log, save_axes
+from image import equal_aspect, make_image
 from legend import location_code
 from math import inf, isfinite
 from patches import Circle as Circle
@@ -58,10 +60,9 @@ class Axes(Struct):
     legend_loc: str  # where the legend goes, as `legend`'s `loc`; "" for no legend
     images: list[Image]  # every image, in the order drawn
     texts: list[Text]  # every piece of text, in the order written
-    colorbar_label: str  # the colorbar's label; "" for none
+    colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn, for the last image
     grid_on: bool  # whether grid lines are drawn at the ticks
     aspect_equal: bool  # whether a unit of x and of y are the same length, as for images
-    colorbar_on: bool  # whether a colorbar of the last image is drawn beside the axes
     xlog: bool  # whether the x axis is logarithmic, as `set_xscale("log")` makes it
     ylog: bool  # whether the y axis is logarithmic
 
@@ -338,40 +339,45 @@ class Axes(Struct):
         contour_set(x, y, Z, levels, True, "", cmap, 0.0, alpha, self.artists)
 
     def imshow(
-        self: InOut[Self],
-        X: Array[f64, 2],
-        cmap: str = "viridis",
-        vmin: f64 | None = None,
-        vmax: f64 | None = None,
-        origin: str = "upper",
-        aspect: str = "equal",
-        extent: tuple[f64, f64, f64, f64] | None = None,
+        self: InOut[Self], X: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
+        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
     ) -> None:
         """Draws `X` as an image, as matplotlib's `imshow`: element `X[i, j]` is a cell centred
         on x = `j` and y = `i`, colored by the colormap `cmap`, a name `cm.get_cmap` knows,
-        from `vmin` to `vmax`, which default to the smallest and largest finite element. A NaN
-        element is left transparent. `origin="upper"` puts row 0 at the top, as matplotlib
-        does, and `"lower"` at the bottom. `extent=(left, right, bottom, top)` stretches the
-        image over that rectangle of data coordinates instead. `aspect="equal"` keeps a unit of
-        x and of y the same length by narrowing the axes, and `"auto"` lets the image fill the
-        axes. An `X` with no rows or no columns draws no image. Copies `X`.
+        from `vmin` to `vmax`, which default to the smallest and largest finite element, at
+        opacity `alpha`. A NaN element is left transparent. `origin="upper"` puts row 0 at the
+        top, as matplotlib does, and `"lower"` at the bottom. `extent=(left, right, bottom,
+        top)` stretches the image over that rectangle of data coordinates instead.
+        `aspect="equal"` keeps a unit of x and of y the same length by narrowing the axes, and
+        `"auto"` lets the image fill the axes. An `X` with no rows or no columns draws no image.
+        Copies `X`. Panics on a `cmap`, `origin`, `aspect` or `alpha` matplotlib raises
+        `ValueError` for."""
+        self.images.append(make_image(X, get_cmap(cmap), vmin, vmax, origin, extent, alpha))
+        self.aspect_equal = equal_aspect(aspect)
 
-        Panics on an unknown `cmap`, `origin` or `aspect`, where matplotlib raises
-        `ValueError`.
-        """
-        assert origin == "upper" or origin == "lower", "imshow's origin is 'upper' or 'lower'"
-        assert aspect == "equal" or aspect == "auto", "imshow's aspect is 'equal' or 'auto'"
-        self.images.append(make_image(X, cmap, vmin, vmax, origin == "upper", extent))
-        self.aspect_equal = aspect == "equal"
+    def imshow(
+        self: InOut[Self], X: Array[f64, 2], cmap: Array[f64, 2], vmin: f64 | None = None,
+        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
+    ) -> None:
+        """`imshow` colored by the rows of `cmap`, red, green, blue and perhaps alpha from 0 to
+        1, as matplotlib draws with `ListedColormap(cmap)`: the first at `vmin`, the last at
+        `vmax`, each over an equal part of the range between."""
+        self.images.append(make_image(X, listed(cmap), vmin, vmax, origin, extent, alpha))
+        self.aspect_equal = equal_aspect(aspect)
 
-    def colorbar(self: InOut[Self], label: str = "") -> None:
+    def colorbar(
+        self: InOut[Self], label: str = "", ticks: Array[f64, 1] = Array.zeros(0),
+        ticklabels: list[str] = [],
+    ) -> None:
         """Draws a colorbar of the last image beside the axes, as matplotlib's
         `Figure.colorbar(im, ax=ax)`: it takes 15% of the axes' width on the right, after a
-        gap of 5%, and `label` is written beside its ticks. Panics when there is no image yet,
-        where matplotlib raises `RuntimeError`."""
+        gap of 5%, and `label` is written beside its ticks. `ticks` places the ticks and
+        `ticklabels` names each, as `set_yticklabels` does. Panics when there is no image yet
+        or `ticklabels` is not one per tick, where matplotlib raises."""
         assert len(self.images) > 0, "colorbar needs an image: call imshow first"
-        self.colorbar_on = True
-        self.colorbar_label = label.copy()
+        self.colorbars.append(make_colorbar(label, ticks, ticklabels))
 
     def _color(self: InOut[Self], color: str, line: bool) -> str:
         """The SVG color of `color`, or when it is `""` the next color of the cycle: the lines'
@@ -417,15 +423,11 @@ class Axes(Struct):
         matplotlib's `set_xscale`. A log axis is ticked at powers of ten labelled `10³`, with
         minor ticks between, and leaves out points at or below 0. Panics on any other scale,
         where matplotlib raises `ValueError`."""
-        known = value == "linear" or value == "log"
-        assert known, f"{value!r} is not a scale: use 'linear' or 'log'"
-        self.xlog = value == "log"
+        self.xlog = is_log(value)
 
     def set_yscale(self: InOut[Self], value: str) -> None:
         """Lays the y axis out evenly or by the logarithm of y, as `set_xscale` does x."""
-        known = value == "linear" or value == "log"
-        assert known, f"{value!r} is not a scale: use 'linear' or 'log'"
-        self.ylog = value == "log"
+        self.ylog = is_log(value)
 
     def legend(self: InOut[Self], loc: str = "best") -> None:
         """Shows a legend of every artist with a label, as matplotlib's `legend`: a sample of
@@ -472,7 +474,7 @@ def axes() -> Axes:
         ax.set_title("empty")
     ```
     """
-    return Axes([], "", "", "", None, None, 0, 0, "", [], [], "", False, False, False, False, False)
+    return Axes([], "", "", "", None, None, 0, 0, "", [], [], [], False, False, False, False)
 
 
 def subplots(nrows: int = 1, ncols: int = 1) -> Figure:

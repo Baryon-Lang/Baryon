@@ -25,6 +25,30 @@ class LabelStats(Struct):
     bounds: Array[int, 2]  # per label: first row, row stop, first column, column stop
 
 
+def copied_stats(stats: LabelStats) -> LabelStats:
+    """An independent copy of `stats`."""
+    return LabelStats(stats.labels.copy(), stats.areas.copy(), stats.bounds.copy())
+
+
+def missing_numbers(labels: Array[int, 1]) -> Array[int, 1]:
+    """The numbers from 1 to the largest of the sorted `labels` that are not among them, in
+    increasing order; none for no labels."""
+    n = len(labels)
+    if n == 0:
+        return Array.zeros(0, dtype=int)
+    largest = labels[n - 1]
+    missing: Array[int, 1] = Array.zeros(largest - n, dtype=int)
+    place = 0
+    k = 0
+    for value in range(1, largest + 1):
+        if k < n and labels[k] == value:
+            k += 1
+        else:
+            missing[place] = value
+            place += 1
+    return missing
+
+
 def index_of(labels: Array[int, 1], label: int) -> int:
     """Where `label` sits in the sorted `labels`, or would be inserted before the first larger
     one: NumPy's `searchsorted(labels, label)`."""

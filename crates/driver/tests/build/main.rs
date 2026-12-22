@@ -241,6 +241,7 @@ mod rect_bivariate_spline;
 mod reductions;
 mod reference_edges;
 mod root_scalar;
+mod segment_images;
 mod segmentation;
 mod segments;
 mod shapes;

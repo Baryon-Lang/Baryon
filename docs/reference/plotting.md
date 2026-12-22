@@ -68,6 +68,7 @@ A matplotlib script changes in two places:
 | `fig.savefig("p.svg")` | `ax.savefig("p.svg")` | The axes are saved in a figure of their own |
 | `fig, axs = plt.subplots(2, 2)`, `axs[1, 0].plot(t, x)` | `fig = plt.subplots(2, 2)`, `fig.axes[2].plot(t, x)` | The figure owns its axes, so they are reached through it, row by row, as matplotlib's `fig.axes` lists them |
 | `ax.errorbar(x, y, yerr=None)`, `ax.fill_between(x, y1, 0.5)` | leave `yerr` out; `ax.fill_between(x, y1, Array.fill(len(x), 0.5))` | An array argument that may be absent is an empty array by default, and the curves are arrays |
+| `ax.imshow(z, cmap=ListedColormap(table))` | `ax.imshow(z, cmap=table)` | The table of colors is the colormap |
 | `im = ax.imshow(z)`, `fig.colorbar(im)` | `ax.imshow(z)`, `ax.colorbar()` | The colorbar belongs to the axes and shows its last image, as there is no `fig` to ask |
 | `plt.plot(t, x)`, `plt.savefig(...)` | not provided | These draw on a hidden current figure, a module-level variable, and Baryon has none: a parallel loop would race on it |
 
@@ -91,8 +92,8 @@ moved script is never drawn wrong in silence.
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0)` | Fills the bands between neighbouring levels of `Z` | `Axes.contourf(x, y, Z, ...)` |
 | `ax.legend(loc="best")` | Draws a legend of every labelled line, set of markers, set of bars, set of error bars and filled area | `Axes.legend` |
 | `ax.grid(visible=True)` | Draws light gray lines across the axes at every tick, or stops drawing them | `Axes.grid` |
-| `ax.imshow(X, cmap="viridis", vmin=None, vmax=None, origin="upper", aspect="equal", extent=None)` | Draws the `Array[f64, 2]` `X` as an image, one colored cell per element | `Axes.imshow` |
-| `ax.colorbar(label="")` | Draws a colorbar of the last image on the right of the axes | `Figure.colorbar(im, ax=ax, label=...)` |
+| `ax.imshow(X, cmap="viridis", vmin=None, vmax=None, origin="upper", aspect="equal", extent=None, alpha=1.0)` | Draws the `Array[f64, 2]` `X` as an image, one colored cell per element; `cmap` is a name or a table of colors | `Axes.imshow` |
+| `ax.colorbar(label="", ticks=Array.zeros(0), ticklabels=[])` | Draws a colorbar of the last image on the right of the axes, with ticks at `ticks` named by `ticklabels` when they are given | `Figure.colorbar(im, ax=ax, label=..., ticks=...)`, then `cbar.ax.set_yticklabels` |
 | `ax.set_title(label)` | Sets the title, centred above the axes, at 12 points | `Axes.set_title` |
 | `ax.set_xlabel(xlabel)`, `ax.set_ylabel(ylabel)` | Sets the label under the x axis, or left of the y axis | `Axes.set_xlabel`, `Axes.set_ylabel` |
 | `ax.set_xlim(left, right)`, `ax.set_ylim(bottom, top)` | Fixes the range shown; a first value larger than the second turns the axis around | `Axes.set_xlim`, `Axes.set_ylim` |
@@ -143,8 +144,30 @@ same colors reversed. Each is matplotlib's table of 256 colors, and a value pick
 matplotlib picks it, so an image's pixels are matplotlib's bytes; the tests check every map
 against colors recorded from matplotlib.
 
+`cmap` can also be your own table of colors, an `Array[f64, 2]` with one row a color: red, green,
+blue and, if you like, alpha, each from 0 to 1. It is matplotlib's `ListedColormap(table)`: `n`
+rows split the range from `vmin` to `vmax` into `n` equal parts. For whole numbers 0 to `n - 1`,
+`vmin=-0.5` and `vmax=n - 0.5` give each number its own row. `alpha` fades the whole image, from
+1, opaque, to 0.
+
 `colorbar` takes 20% of the axes' width on the right, as matplotlib's default does, and draws
-the colormap from `vmin` to `vmax` with ticks placed and labelled by `ticker`.
+the colormap from `vmin` to `vmax` with ticks placed and labelled by `ticker`. `ticks` places
+them yourself, and `ticklabels` names each one, which suits an image of classes:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    land = Array([[0.0, 0.0, 1.0], [0.0, 2.0, 1.0], [2.0, 2.0, 1.0]])
+    colors = Array([[0.1, 0.3, 0.7], [0.8, 0.7, 0.5], [0.2, 0.5, 0.2]])
+    ax = plt.axes()
+    ax.imshow(land, cmap=colors, vmin=-0.5, vmax=2.5)
+    ax.colorbar(ticks=Array([0.0, 1.0, 2.0]), ticklabels=["sea", "sand", "forest"])
+    ax.savefig("land.svg")
+```
+
+A map of numbers over a grid is drawn the same way with a named colormap:
 
 ```python
 import byplot as plt
@@ -453,10 +476,10 @@ them; this table is for those working on the library, and on the PNG and PDF bac
 | `to_rgb(c)` | A color's red, green and blue, each from 0 to 1 | `colors.to_rgb` |
 | `draw_legend(artists, loc, view, renderer)` | Draws a legend of the labelled artists at `loc`, `"best"` included | `legend.Legend` |
 | `location_code(loc)` | matplotlib's number for a legend place: 0 for `"best"`, 1 to 10, or -1 | `Legend.codes` |
-| `Image(data, cmap, vmin, vmax, extent, upper)` | An image as an axes keeps it | `image.AxesImage` |
+| `Image(data, cmap, vmin, vmax, extent, upper, alpha)`, `Colorbar(label, ticks, ticklabels)` | An image, and a colorbar, as an axes keeps it | `image.AxesImage`, `colorbar.Colorbar` |
 | `draw_image(image, view, renderer)`, `normalize(value, vmin, vmax)` | Draws an image where a view puts it; maps a value to 0 to 1 | `AxesImage.draw`, `colors.Normalize` |
-| `draw_colorbar(image, left, top, width, height, label, renderer)` | Draws an image's colorbar in a rectangle | `colorbar.Colorbar` |
-| `get_cmap(name)`, `cmap.to_rgba_bytes(x)` | A colormap by name; the color of `x` as four bytes | `colormaps[name]`, `cmap(x, bytes=True)` |
+| `draw_colorbar(image, left, top, width, height, colorbar, renderer)` | Draws an image's colorbar in a rectangle | `colorbar.Colorbar` |
+| `get_cmap(name)`, `listed(table)`, `cmap.to_rgba_bytes(x)` | A colormap by name, or of a table of colors; the color of `x` as four bytes | `colormaps[name]`, `ListedColormap(table)`, `cmap(x, bytes=True)` |
 | `renderer.draw_image(x, y, width, height, pixels, smooth, clip)` | Draws an `Array[u8, 3]` of RGBA pixels stretched over a rectangle | `RendererSVG.draw_image` |
 | `encode(pixels)` | The bytes of a PNG file of an `Array[u8, 3]` of RGBA pixels, its data uncompressed, as an SVG file embeds it | `_png.write_png` |
 | `write_png(pixels)` | The same PNG, its data compressed with `zlib`, as `savefig` writes it | `_png.write_png` |
@@ -479,7 +502,7 @@ text and images are stored, and how large a file gets.
 `savefig` raises `ValueError` for any extension but `.svg`, `.png` and `.pdf`, with matplotlib's
 message, such as `Format 'jpg' is not supported (supported formats: pdf, png, svg)`, and `OSError`
 when the file cannot be written. `plot`, `scatter`, `bar`, `errorbar` or `fill_between` with arrays
-of different lengths, an unknown color, line style, legend place, colormap, `errorbar` format or
+of different lengths, an unknown color, line style, legend place, colormap or table of colors, `errorbar` format or
 `text` alignment, a NaN or infinite `fontsize`, an `imshow` `origin` or `aspect` it does not
 know, an `alpha` outside 0 to 1, contour levels that do not rise or a grid that does not match its
 `x` and `y`, a `hist` with fewer than one bin, a `subplots` grid with no rows or columns, or a

@@ -12,6 +12,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `SegmentationImage` draws itself: `imshow`, `imshow_map` with a colorbar that names each label,
+  and `reset_cmap`, with matplotlib's pixels to the byte. `byplot`'s `imshow` takes a table of
+  colours as `cmap`, as matplotlib's `ListedColormap`, and `alpha`, and `colorbar` takes `ticks`
+  and `ticklabels` ([Photutils' segmentation](docs/reference/photutils-segmentation.md),
+  [Plotting](docs/reference/plotting.md), roadmap 4.7.19).
 - `photutils.centroids` gains Photutils' `centroid_1dg` and `centroid_2dg`, which fit Gaussians to
   a star with its errors and mask, within 1e-12 pixels of Photutils 3.1.1 on Linux;
   `centroid_sources` takes `error=`, and `centroid_com` where no `centroid_func` is given

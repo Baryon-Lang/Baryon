@@ -5,8 +5,9 @@
 use super::{baryon_build, package, panic_report, program_command, stderr};
 use std::io;
 
-/// Builds the program `text` as the `main.byn` of the package `name`, runs it, and checks that
-/// it prints `expected`, nothing else, and exits with status 0.
+/// Builds the program `text` as the `main.byn` of the package `name`, runs it in the package's
+/// directory, so any file it writes goes with it, and checks that it prints `expected`, nothing
+/// else, and exits with status 0.
 ///
 /// # Errors
 ///
@@ -15,7 +16,7 @@ pub(super) fn prints(name: &str, text: &str, expected: &str) -> io::Result<()> {
     let directory = package(name, &[("main.byn", text)])?;
     let (output, program) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let ran = program_command(&program).output()?;
+    let ran = program_command(&program).current_dir(&directory).output()?;
     assert_eq!(stderr(&ran), "");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
     assert_eq!(ran.status.code(), Some(0));
