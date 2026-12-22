@@ -95,8 +95,10 @@ as Hipparcos's `HIP` column is: with `prefix="HIP"`, its `91262` is found as `HI
 - **Columns are named by strings**, so any name a file holds can be mapped, `B-V` and
   `e_RAdeg` included.
 - **A position in text is read as sexagesimal**, as AstroPy's `Angle` reads it: `06 45 08.9`,
-  `-16:42:58` or `6h45m08.9s`, in the column's unit, hours for `ra_unit="hourangle"`. A number
-  is read in the column's unit. Every position comes back in degrees.
+  `-16:42:58` or `6h45m08.9s`, in the column's unit, hours for `ra_unit="hourangle"`. Marks
+  in the text name its unit instead, so `6h45m` is in hours in a column of degrees, and a part
+  may not be skipped: `10d20s` is an error. A number is read in the column's unit. Every
+  position comes back in degrees.
 - **Units are strings for now.** Once units are checked when compiling (roadmap 4.2.3.1), the
   same keywords take units.
 
@@ -285,6 +287,8 @@ The build tests check the lookup against AstroPy 8.0.2's own reading of the same
   `tests/fixtures/openngc/generate.py`, bit for bit. AstroPy's hour angle is
   14.999999999999998 degrees, not 15, and the lookup multiplies by the same number; with 15,
   three rows in four were one bit off.
+- `tests/fixtures/catalogs/cells.byn` reads 25 cells written in different ways, wrong ones among
+  them, against AstroPy 8.0.3's `Angle`, bit for bit.
 
 ## Cost
 
