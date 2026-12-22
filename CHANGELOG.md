@@ -20,6 +20,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- Changed: `convolve` runs on every core and several values at a time, with the same bits: on 4
+  cores a 2048 by 2048 image takes 0.07 s with 9 by 9 weights, where it took 0.53 s, and 0.28 s with
+  25 by 25, where it took 4.3 s. `sigma_clip` of such an image takes 0.29 s, where it took 0.42 s, and
+  along its columns 0.05 s, where it took 0.22 s (roadmap 4.7.22).
 - Changed: `fft2`, `ifft2`, `rfft2`, `irfft2` and `convolve_fft` run on every core and compute their
   tables once, with the same digits: on 4 cores `convolve_fft` of a 2048 by 2048 image takes 1.0 s,
   where it took 2.9 s, and `fft2` of 1024 by 1024 values a quarter of the time (roadmap 4.2.9.5).

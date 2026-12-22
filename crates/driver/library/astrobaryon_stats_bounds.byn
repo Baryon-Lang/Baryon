@@ -16,7 +16,8 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from math import isfinite, nan, sqrt
-from stats import median
+
+from stats_select import median_of
 
 MAD_TO_STD: Final = 1.482602218505602  # 1 / the normal distribution's 0.75 quantile
 
@@ -142,27 +143,15 @@ def lane_bounds(lane: Array[f64, 1], clipping: Clipping) -> tuple[f64, f64]:
     return buffer_bounds(buffer, count, clipping)
 
 
-def mad_std_of(values: Array[f64, 1]) -> f64:
-    """`AstroPy`'s `mad_std` of `values`: the median of the absolute deviations from the median,
-    each a NumPy `median`, times `MAD_TO_STD`. NaN when any value is NaN or `values` is
-    empty."""
-    centre = median(values)
-    return median(abs(values - centre)) * MAD_TO_STD
-
-
-def _inside(values: Array[f64, 1], lower: f64, upper: f64) -> Array[f64, 1]:
-    """The values from `lower` to `upper`, bounds included, in order: NumPy's
-    `values[(values >= lower) & (values <= upper)]`."""
-    count = 0
-    for i in range(len(values)):
+def _pack(values: InOut[Array[f64, 1]], count: int, lower: f64, upper: f64) -> int:
+    """Packs those of the first `count` values that are from `lower` to `upper`, bounds included,
+    to the front in order, NumPy's `values[(values >= lower) & (values <= upper)]`, and returns
+    how many there are."""
+    kept = 0
+    for i in range(count):
         if values[i] >= lower and values[i] <= upper:
-            count += 1
-    kept: Array[f64, 1] = Array.zeros(count)
-    count = 0
-    for i in range(len(values)):
-        if values[i] >= lower and values[i] <= upper:
-            kept[count] = values[i]
-            count += 1
+            values[kept] = values[i]
+            kept += 1
     return kept
 
 
@@ -174,43 +163,50 @@ class Kept(Struct):
     upper: f64  # the upper bound, or NaN when no pass ran
 
 
-def whole_bounds(finite: Array[f64, 1], clipping: Clipping) -> Kept:
+def whole_bounds(finite: Owned[Array[f64, 1]], clipping: Clipping) -> Kept:
     """The clipping bounds of `finite`, the data's finite values in C order, as `AstroPy`'s
     no-axis path finds them: centre and spread by NumPy's `median`, `mean`, `std` or `mad_std`
     of the values left, then the values inside the bounds kept, until a pass keeps them all or
     `maxiters` passes, or a pass rejects every value, whose bounds then stay. NaN bounds when
     no pass runs or no value is given.
 
-    Each pass copies the values it keeps; NumPy's median copies them once more.
+    The sums need the values in order, but the median does not: it is found in a copy that keeps
+    the order the last selection left, which the next one starts from (roadmap 4.7.22).
     """
     lower = nan
     upper = nan
-    values = finite.copy()
+    values = finite
+    needs_middle = clipping.use_median or clipping.use_mad_std
+    pool = values.copy() if needs_middle else Array.zeros(0)
+    size = len(values)
     changed = 1
     iteration = 0
     while changed != 0 and (clipping.unlimited or iteration < clipping.maxiters):
         iteration += 1
-        size = len(values)
         centre = nan
         spread = nan
         if size > 0:
-            if clipping.use_median:
-                centre = median(values)
-            else:
-                centre = values.mean()
+            middle = median_of(pool, size) if needs_middle else nan
+            centre = middle if clipping.use_median else values[:size].mean()
             if clipping.use_mad_std:
-                spread = mad_std_of(values)
+                deviations = abs(pool[:size] - middle)
+                spread = median_of(deviations, size) * MAD_TO_STD
             else:
-                spread = values.std()
+                spread = values[:size].std()
         lower = centre - spread * clipping.sigma_lower
         upper = centre + spread * clipping.sigma_upper
-        values = _inside(values, lower, upper)
+        kept = _pack(values, size, lower, upper)
+        if needs_middle:
+            _pack(pool, size, lower, upper)
+        changed = size - kept
+        size = kept
         # When every value is rejected, this pass's bounds stay, so every value is clipped,
         # as `AstroPy` 8 stops; a further pass on no values gave NaN bounds, which clip none
         # (roadmap 1.9.1043).
-        if len(values) == 0:
+        if size == 0:
             break
-        changed = size - len(values)
+    if size < len(values):
+        values = values[:size].copy()
     return Kept(values=values, lower=lower, upper=upper)
 
 

@@ -6,7 +6,7 @@ standard deviation are array methods, `a.mean()`, `a.var()` and `a.std()`, as in
 
 from math import isfinite, isnan, nan, sqrt, trunc
 
-from stats_select import quantile_of, selected, smallest_after
+from stats_select import median_of, quantile_of
 
 
 def _has_nan(a: Array[f64, 1]) -> bool:
@@ -30,11 +30,7 @@ def median(a: Array[f64, 1]) -> f64:
     if n == 0 or _has_nan(a):
         return nan
     values = a.copy()
-    half = n // 2
-    if n % 2 == 1:
-        return 0.0 + selected(values, half)
-    low = selected(values, half - 1)
-    return (0.0 + (low + smallest_after(values, half - 1))) / 2.0
+    return median_of(values, n)
 
 
 def quantile(a: Array[f64, 1], q: f64) -> f64:
