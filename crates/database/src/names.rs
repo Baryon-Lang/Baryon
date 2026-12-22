@@ -146,8 +146,9 @@ pub const BUILTINS: [&str; 66] = [
 /// 4.7.7's centroids, `photutils.segmentation` roadmap 4.7.9's source segmentation, and
 /// `photutils.morphology`, `photutils.profiles`, `photutils.psf_matching` and `photutils.utils`
 /// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
-/// utilities, and `photutils.isophote` roadmap 4.7.13's elliptical isophote fitting.
-pub const STANDARD_MODULES: [&str; 54] = [
+/// utilities, `photutils.psf` roadmap 4.7.11's point spread functions, and `photutils.isophote`
+/// roadmap 4.7.13's elliptical isophote fitting.
+pub const STANDARD_MODULES: [&str; 55] = [
     "math",
     "random",
     "sys",
@@ -199,6 +200,7 @@ pub const STANDARD_MODULES: [&str; 54] = [
     "photutils.segmentation",
     "photutils.morphology",
     "photutils.profiles",
+    "photutils.psf",
     "photutils.psf_matching",
     "photutils.utils",
     "photutils.isophote",

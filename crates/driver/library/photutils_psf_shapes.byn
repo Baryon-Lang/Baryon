@@ -1,0 +1,199 @@
+"""The shapes behind Photutils-Baryon's point spread functions (roadmap 4.7.11): the Gaussian,
+Moffat and Airy profiles, each with its constants worked out once, and their derivatives, with
+Photutils' formulas from `psf/functional_models.py`.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, exp, hypot, isinf, isnan, log, pi, pow, sin, sqrt
+
+from astrobaryon_models_radial import AIRY_ZERO_OVER_PI
+from photutils_psf_profile import DEGREE, GAUSSIAN_FWHM_TO_SIGMA, PointProfile
+from special_bessel_jy import j0, j1
+
+JUST_ABOVE_ONE: Final = 1.0000000000000002  # the next `f64` after 1, Moffat's lowest `beta`
+
+
+class GaussianProfile(Struct, PointProfile):
+    """A Gaussian with turned axes, `amplitude * exp(-(a dx**2 + b dx dy + c dy**2))`."""
+
+    flux: f64  # the total flux
+    norm: f64  # the peak of a Gaussian of flux 1
+    x_sigma: f64  # the standard deviation along the first axis
+    y_sigma: f64  # the standard deviation along the second axis
+    theta: f64  # the turn of the axes, radians counterclockwise
+    a: f64  # the coefficient of `dx**2`
+    b: f64  # the coefficient of `dx dy`
+    c: f64  # the coefficient of `dy**2`
+
+    def __init__(self, flux: f64, x_fwhm: f64, y_fwhm: f64, theta: f64):
+        """The Gaussian of the model's parameters, `theta` in degrees."""
+        self.flux = flux
+        self.x_sigma = x_fwhm * GAUSSIAN_FWHM_TO_SIGMA
+        self.y_sigma = y_fwhm * GAUSSIAN_FWHM_TO_SIGMA
+        self.theta = theta * DEGREE
+        x_var = self.x_sigma * self.x_sigma
+        y_var = self.y_sigma * self.y_sigma
+        cos_squared = cos(self.theta) * cos(self.theta)
+        sin_squared = sin(self.theta) * sin(self.theta)
+        sin_double = sin(2.0 * self.theta)
+        self.a = 0.5 * (cos_squared / x_var + sin_squared / y_var)
+        self.b = 0.5 * (sin_double / x_var - sin_double / y_var)
+        self.c = 0.5 * (sin_squared / x_var + cos_squared / y_var)
+        self.norm = 1.0 / (2.0 * pi * self.x_sigma * self.y_sigma)
+
+    def slope_count(self) -> int:
+        """Six: `flux`, `x_0`, `y_0`, `x_fwhm`, `y_fwhm` and `theta`."""
+        return 6
+
+    def value(self, dx: f64, dy: f64) -> f64:
+        """The Gaussian at an offset from its centre."""
+        return self.flux * self.norm * exp(-self._exponent(dx, dy))
+
+    def slopes(self, dx: f64, dy: f64, out: InOut[Array[f64, 1]]) -> None:
+        """The derivatives at an offset, that of `theta` per degree."""
+        cos_theta = cos(self.theta)
+        sin_theta = sin(self.theta)
+        cos_double = cos(2.0 * self.theta)
+        sin_double = sin(2.0 * self.theta)
+        x_var = self.x_sigma * self.x_sigma
+        y_var = self.y_sigma * self.y_sigma
+        unit = self.norm * exp(-self._exponent(dx, dy))
+        value = self.flux * unit
+        # Along the turned axes: `u` and `v` are the offsets, so the exponent is
+        # `u**2 / (2 x_var) + v**2 / (2 y_var)`.
+        u = cos_theta * cos_theta * dx * dx + sin_double * dx * dy + sin_theta * sin_theta * dy * dy
+        v = sin_theta * sin_theta * dx * dx - sin_double * dx * dy + cos_theta * cos_theta * dy * dy
+        a_turn = sin_theta * cos_theta * (1.0 / y_var - 1.0 / x_var)
+        b_turn = cos_double / x_var - cos_double / y_var
+        out[0] = unit
+        out[1] = value * (2.0 * self.a * dx + self.b * dy)
+        out[2] = value * (self.b * dx + 2.0 * self.c * dy)
+        out[3] = value * (u / x_var - 1.0) / self.x_sigma * GAUSSIAN_FWHM_TO_SIGMA
+        out[4] = value * (v / y_var - 1.0) / self.y_sigma * GAUSSIAN_FWHM_TO_SIGMA
+        out[5] = -value * (a_turn * dx * dx + b_turn * dx * dy - a_turn * dy * dy) * DEGREE
+
+    def _exponent(self, dx: f64, dy: f64) -> f64:
+        """What the exponential is of, negated."""
+        return self.a * dx * dx + self.b * dx * dy + self.c * dy * dy
+
+
+class RoundGaussianProfile(Struct, PointProfile):
+    """A round Gaussian, `amplitude * exp(-r**2 / (2 sigma**2))`."""
+
+    flux: f64  # the total flux
+    sigma: f64  # the standard deviation
+
+    def __init__(self, flux: f64, fwhm: f64):
+        """The Gaussian of full width at half maximum `fwhm`."""
+        self.flux = flux
+        self.sigma = fwhm * GAUSSIAN_FWHM_TO_SIGMA
+
+    def slope_count(self) -> int:
+        """Four: `flux`, `x_0`, `y_0` and `fwhm`."""
+        return 4
+
+    def value(self, dx: f64, dy: f64) -> f64:
+        """The Gaussian at an offset from its centre."""
+        variance = self.sigma * self.sigma
+        return self.flux / (2.0 * pi * variance) * exp(-0.5 * (dx * dx + dy * dy) / variance)
+
+    def slopes(self, dx: f64, dy: f64, out: InOut[Array[f64, 1]]) -> None:
+        """The derivatives at an offset."""
+        variance = self.sigma * self.sigma
+        scaled = (dx * dx + dy * dy) / variance
+        unit = exp(-0.5 * scaled) / (2.0 * pi * variance)
+        value = self.flux * unit
+        out[0] = unit
+        out[1] = value * dx / variance
+        out[2] = value * dy / variance
+        out[3] = value * (scaled - 2.0) / self.sigma * GAUSSIAN_FWHM_TO_SIGMA
+
+
+class MoffatProfile(Struct, PointProfile):
+    """A Moffat profile, `amplitude * (1 + r**2 / alpha**2)**(-beta)`."""
+
+    flux: f64  # the total flux
+    alpha: f64  # the radius that sets the width of the core
+    beta: f64  # how fast the wings fall
+
+    def slope_count(self) -> int:
+        """Five: `flux`, `x_0`, `y_0`, `alpha` and `beta`."""
+        return 5
+
+    def value(self, dx: f64, dy: f64) -> f64:
+        """The profile at an offset from its centre."""
+        square = self.alpha * self.alpha
+        amplitude = self.flux * (self.beta - 1.0) / (pi * square)
+        return amplitude * pow(1.0 + (dx * dx + dy * dy) / square, -self.beta)
+
+    def slopes(self, dx: f64, dy: f64, out: InOut[Array[f64, 1]]) -> None:
+        """The derivatives at an offset."""
+        square = self.alpha * self.alpha
+        scaled = (dx * dx + dy * dy) / square
+        base = 1.0 + scaled
+        profile = pow(base, -self.beta) / (pi * square)
+        value = self.flux * (self.beta - 1.0) * profile
+        position = 2.0 * self.beta * value / (square * base)
+        out[0] = (self.beta - 1.0) * profile
+        out[1] = position * dx
+        out[2] = position * dy
+        out[3] = 2.0 * value / self.alpha * (self.beta * scaled / base - 1.0)
+        out[4] = self.flux * profile * (1.0 - (self.beta - 1.0) * log(base))
+
+
+class AiryProfile(Struct, PointProfile):
+    """An Airy disk, `amplitude * (2 J1(t) / t)**2` with `t` the distance times
+    `pi * 1.2197 / radius`."""
+
+    flux: f64  # the total flux
+    scale: f64  # the radius of the first dark ring over 1.2197
+
+    def __init__(self, flux: f64, radius: f64):
+        """The disk whose first dark ring has the radius `radius`."""
+        self.flux = flux
+        self.scale = radius / AIRY_ZERO_OVER_PI
+
+    def slope_count(self) -> int:
+        """Four: `flux`, `x_0`, `y_0` and `radius`."""
+        return 4
+
+    def value(self, dx: f64, dy: f64) -> f64:
+        """The disk at an offset from its centre: 0 where the offset is infinite."""
+        t = pi * (sqrt(dx * dx + dy * dy) / self.scale)
+        if isnan(t):
+            return t
+        ring = 1.0
+        if isinf(t):
+            ring = 0.0
+        elif t > 0.0:
+            ring = 2.0 * j1(t) / t
+        return ring * ring * (self.flux / (4.0 / pi * (self.scale * self.scale)))
+
+    def slopes(self, dx: f64, dy: f64, out: InOut[Array[f64, 1]]) -> None:
+        """The derivatives at an offset, through `J1(t) / t` and `J2(t) / t**2`."""
+        t = pi * hypot(dx, dy) / self.scale
+        first = j1(t) / t if t > 0.0 else 0.5
+        second = _second_ratio(t, first)
+        amplitude = pi / (4.0 * (self.scale * self.scale))
+        profile = 4.0 * (first * first)
+        slope_over_t = -8.0 * first * second
+        turn = pi / self.scale
+        position = -self.flux * amplitude * slope_over_t * (turn * turn)
+        out[0] = amplitude * profile
+        out[1] = position * dx
+        out[2] = position * dy
+        per_scale = -self.flux * amplitude / self.scale * (2.0 * profile + slope_over_t * (t * t))
+        out[3] = per_scale / AIRY_ZERO_OVER_PI
+
+
+def _second_ratio(t: f64, first: f64) -> f64:
+    """`J2(t) / t**2`, from its power series below 0.3, where the recurrence from `first`,
+    `J1(t) / t`, would lose digits."""
+    square = t * t
+    if t < 0.3:
+        inner = 1.0 - square / 60.0 * (1.0 - square / 96.0)
+        return 0.125 * (1.0 - square / 12.0 * (1.0 - square / 32.0 * inner))
+    return (2.0 * first - j0(t)) / square

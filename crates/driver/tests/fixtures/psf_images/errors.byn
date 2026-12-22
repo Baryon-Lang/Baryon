@@ -1,0 +1,58 @@
+"""Prints the message of each error Photutils-Baryon's image-based PSF models and their readers
+raise."""
+
+from math import inf, nan
+from photutils.psf import GriddedPSFModel, ImagePSF, stdpsf_reader, webbpsf_reader
+
+
+def image_error(data: Array[f64, 2], middle: tuple[f64, f64] | None, factor: int):
+    """Prints why an `ImagePSF` cannot be made."""
+    try:
+        ImagePSF(data, origin=middle, oversampling=factor)
+    except ValueError as error:
+        print(error.message)
+
+
+def grid_error(count: int, side: int, places: Array[f64, 2], factor: int):
+    """Prints why a `GriddedPSFModel` cannot be made."""
+    data: Array[f64, 3] = Array.zeros((count, side, side))
+    try:
+        GriddedPSFModel(data, places, oversampling=factor)
+    except ValueError as error:
+        print(error.message)
+
+
+def file_error(name: str, chip: int | None) -> Raises[None, OSError]:
+    """Prints why a file cannot be read as STScI's library."""
+    try:
+        stdpsf_reader(name, detector_id=chip)
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError]:
+    good: Array[f64, 2] = Array.zeros((5, 5))
+    holed = good.copy()
+    holed[2, 3] = nan
+    image_error(holed, None, 1)
+    image_error(Array.zeros((3, 5)), None, 1)
+    image_error(good, (inf, 1.0), 1)
+    image_error(good, None, 0)
+    corners = Array([[0.0, 0.0], [9.0, 0.0], [0.0, 9.0], [9.0, 9.0]])
+    grid_error(4, 3, corners, 1)
+    grid_error(3, 5, corners, 1)
+    grid_error(5, 5, corners, 1)
+    grid_error(4, 5, corners, 0)
+    grid_error(4, 5, Array([[0.0, 0.0], [9.0, 0.0], [0.0, 9.0], [9.0, 0.0]]), 1)
+    grid_error(4, 5, Array([[0.0, 0.0], [9.0, 0.0], [0.0, 9.0], [9.0, 8.0]]), 1)
+    file_error("STDPSF_ACSWFC_F814W_mock.fits", None)
+    file_error("STDPSF_WFC3UV_F814W_mock.fits", 3)
+    file_error("STDPSF_WFPC2_F814W_mock.fits", None)
+    file_error("STDPSF_WFPC2_F814W_mock.fits", 5)
+    file_error("STDPSF_NRCSW_F150W_mock.fits", None)
+    file_error("STDPSF_NRCSW_F150W_mock.fits", 0)
+    file_error("nircam_nrcb4_f150w_fovp101_samp4_npsf1_mock.fits", None)
+    try:
+        webbpsf_reader("STDPSF_WFPC2_F814W_mock.fits")
+    except ValueError as error:
+        print(error.message)

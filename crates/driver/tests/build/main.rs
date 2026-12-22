@@ -219,6 +219,7 @@ mod paths;
 mod photutils;
 mod photutils_depth;
 mod photutils_profiles;
+mod photutils_psf;
 mod photutils_psf_matching;
 mod photutils_utils;
 mod plotting;

@@ -200,25 +200,25 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `AiryDiskPRF` | Not yet built | 4.7.11 |
-| `AiryDiskPSF` | Not yet built | 4.7.11 |
-| `CircularGaussianPRF` | Not yet built | 4.7.11 |
-| `CircularGaussianPSF` | Not yet built | 4.7.11 |
-| `CircularGaussianSigmaPRF` | Not yet built | 4.7.11 |
+| `AiryDiskPRF` | Mapped | [`AiryDiskPRF`](photutils-psf.md#the-functional-models); numbers without units |
+| `AiryDiskPSF` | Mapped | [`AiryDiskPSF`](photutils-psf.md#the-functional-models); numbers without units |
+| `CircularGaussianPRF` | Mapped | [`CircularGaussianPRF`](photutils-psf.md#the-functional-models); numbers without units |
+| `CircularGaussianPSF` | Mapped | [`CircularGaussianPSF`](photutils-psf.md#the-functional-models); numbers without units |
+| `CircularGaussianSigmaPRF` | Mapped | [`CircularGaussianSigmaPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `EPSFBuildResults` | Not yet built | 4.7.12 |
 | `EPSFBuilder` | Not yet built | 4.7.12 |
 | `EPSFFitter` | Not yet built | 4.7.12 |
 | `EPSFStar` | Not yet built | 4.7.12 |
 | `EPSFStars` | Not yet built | 4.7.12 |
-| `GaussianPRF` | Not yet built | 4.7.11 |
-| `GaussianPSF` | Not yet built | 4.7.11 |
-| `GriddedPSFModel` | Not yet built | 4.7.11 |
+| `GaussianPRF` | Mapped | [`GaussianPRF`](photutils-psf.md#the-functional-models); numbers without units |
+| `GaussianPSF` | Mapped | [`GaussianPSF`](photutils-psf.md#the-functional-models); numbers without units |
+| `GriddedPSFModel` | Mapped | [`GriddedPSFModel`](photutils-psf.md#models-from-images); images and places as arguments, not an `NDData`; no `plot_grid` or `read` |
 | `GriddedPSFModelRead` | Not yet built | 4.7.11 |
-| `ImagePSF` | Not yet built | 4.7.11 |
+| `ImagePSF` | Mapped | [`ImagePSF`](photutils-psf.md#models-from-images); no `interpolator` |
 | `IterativePSFPhotometry` | Not yet built | 4.7.11 |
 | `LinkedEPSFStar` | Not yet built | 4.7.12 |
-| `MoffatPRF` | Not yet built | 4.7.11 |
-| `MoffatPSF` | Not yet built | 4.7.11 |
+| `MoffatPRF` | Mapped | [`MoffatPRF`](photutils-psf.md#the-functional-models); numbers without units |
+| `MoffatPSF` | Mapped | [`MoffatPSF`](photutils-psf.md#the-functional-models); numbers without units |
 | `ONE_PLANE` | Not yet built | 4.7.11 |
 | `PSFDataProcessor` | Not yet built | 4.7.11 |
 | `PSFFitter` | Not yet built | 4.7.11 |
@@ -238,8 +238,8 @@ Baryon and in what order the rows are built.
 | `make_epsf_from_psf` | Not yet built | 4.7.12 |
 | `make_psf_model` | Not yet built | 4.7.11 |
 | `make_psf_model_image` | Not yet built | 4.7.11 |
-| `stdpsf_reader` | Not yet built | 4.7.11 |
-| `webbpsf_reader` | Not yet built | 4.7.11 |
+| `stdpsf_reader` | Mapped | [`stdpsf_reader`](photutils-psf.md#reading-hubble-and-webb-models) |
+| `webbpsf_reader` | Mapped | [`webbpsf_reader`](photutils-psf.md#reading-hubble-and-webb-models); `meta` holds three cards |
 
 ## `photutils.psf_matching`
 
@@ -275,10 +275,10 @@ Baryon and in what order the rows are built.
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
 | `CutoutImage` | Mapped | [`CutoutImage`](photutils-utils.md#cutoutimage); always a copy; `ValueError` for AstroPy's overlap errors |
-| `DeblendWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
+| `DeblendWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md) |
 | `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); other random apertures for a seed (Baryon's `Philox` generator); the clipper as the second argument; no progress bar |
-| `NoDetectionsWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
-| `PhotutilsDeprecationWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
+| `NoDetectionsWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md) |
+| `PhotutilsDeprecationWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md) |
 | `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row; equal distances ordered by index |
 | `calc_total_error` | Mapped | [`calc_total_error`](photutils-utils.md#calc_total_error); no units |
 | `circular_footprint` | Mapped | [`circular_footprint`](photutils-utils.md#circular_footprint); a whole-number radius and image |

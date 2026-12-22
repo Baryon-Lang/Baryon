@@ -12,6 +12,13 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `photutils.psf`: Photutils' models of a star's image. `GaussianPSF`, `CircularGaussianPSF`,
+  `MoffatPSF` and `AiryDiskPSF` give the light at a point, their `...PRF` forms the light in a
+  whole pixel, `ImagePSF` takes its shape from an image and `GriddedPSFModel` from a grid of
+  them across the detector, which `stdpsf_reader` and `webbpsf_reader` read from STScI's files
+  for Hubble and Webb. AstroBaryon's fitters take every one, and values and derivatives match
+  Photutils 3.1.1 to 1e-13 ([Photutils' PSF models](docs/reference/photutils-psf.md), roadmap
+  4.7.11).
 - `SegmentationImage` draws itself: `imshow`, `imshow_map` with a colorbar that names each label,
   and `reset_cmap`, with matplotlib's pixels to the byte. `byplot`'s `imshow` takes a table of
   colours as `cmap`, as matplotlib's `ListedColormap`, and `alpha`, and `colorbar` takes `ticks`
