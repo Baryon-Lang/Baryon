@@ -410,3 +410,33 @@ error: `p` is moved by this call and also passed to it
    = note: a value this call moves cannot also be read through another argument; pass a copy: `p.T.copy()`"
     );
 }
+
+/// A generic function that changes its argument needs it in the same unit. A converted copy would
+/// take the change and be dropped, so the caller's value would silently stay as it was.
+#[test]
+fn a_generic_call_changes_only_the_unit_it_names() {
+    let program = r"
+import units as u
+
+
+def reset[T](d: InOut[Quantity[u.pc]], seed: T):
+    d = 5.0 * u.pc
+
+
+def main():
+    k = 2.0 * u.kpc
+    reset(k, 1)
+    p = 2.0 * u.pc
+    reset(p, 1)
+";
+    assert_eq!(
+        check(program),
+        "\
+error: `d` is changed by the call, so it must have type `Quantity[f64, pc]`, found `Quantity[f64, kpc]`
+  --> main.byn:11:11
+   |
+11 |     reset(k, 1)
+   |           ^ type `Quantity[f64, kpc]`
+   = note: the function may give it any `Quantity[f64, pc]`; declare the variable with that type: `k: Quantity[f64, pc]`"
+    );
+}

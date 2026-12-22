@@ -169,11 +169,9 @@ impl<'db> Body<'db> {
         // converts it (decision 0078 point 4); a type parameter takes the type it is given.
         let converted = !relations::is_open(self.db, parameter.ty)
             && self.unit_expected(argument, expected, ty);
-        if converted {
-            return;
-        }
-        if !relations::compatible(self.db, expected, ty)
-            || (unfixed && !self.fits(parameter.ty, ty))
+        if !converted
+            && (!relations::compatible(self.db, expected, ty)
+                || (unfixed && !self.fits(parameter.ty, ty)))
         {
             let shown = if unfixed { parameter.ty } else { expected };
             let message = format!(
