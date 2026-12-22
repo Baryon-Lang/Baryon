@@ -10,7 +10,7 @@ fn float_powers_call_pow() {
     let program = "\
         def cube(x: f64) -> f64:\n\
         \x20   y = x ** 3\n\
-        \x20   y **= 0.5\n\
+        \x20   y **= 1.5\n\
         \x20   return y\n";
     assert_eq!(
         lower(program, "cube"),
@@ -25,11 +25,72 @@ fn(_1: f64) -> f64 {
     }
 
     bb1: {
-        _2 = call math.pow(owned copy _2, owned 0.5_f64) -> [return: bb2];
+        _2 = call math.pow(owned copy _2, owned 1.5_f64) -> [return: bb2];
     }
 
     bb2: {
         _0 = copy _2;
+        return;
+    }
+}
+"
+    );
+}
+
+/// `**` with an exponent written as 2, -1 or 0.5 is a product, a quotient and a square root, which
+/// gives infinity for minus infinity as `pow` does, whatever the build (roadmap 1.9.2045);
+/// `math.pow` with the same exponent stays a call of `pow`.
+#[test]
+fn short_powers_are_one_operation() {
+    let program = "\
+        import math\n\
+        \n\
+        \n\
+        def short(x: f64) -> f64:\n\
+        \x20   y = x ** 2\n\
+        \x20   y **= -1\n\
+        \x20   y = math.pow(y, 2)\n\
+        \x20   return y ** 0.5\n";
+    assert_eq!(
+        lower(program, "short"),
+        "\
+fn(_1: f64) -> f64 {
+    let _0: f64; // return
+    let _1: f64; // parameter x
+    let _2: f64; // y
+    let _3: f64;
+    let _4: f64;
+    let _5: f64;
+    let _6: bool;
+
+    bb0: {
+        _3 = copy _1;
+        _2 = Multiply(copy _3, copy _3);
+        _2 = Divide(1.0_f64, copy _2);
+        _2 = call math.pow(owned copy _2, owned 2.0_f64) -> [return: bb1];
+    }
+
+    bb1: {
+        _4 = copy _2;
+        _5 = call math.sqrt(owned copy _4) -> [return: bb2];
+    }
+
+    bb2: {
+        _5 = call math.fabs(owned copy _5) -> [return: bb3];
+    }
+
+    bb3: {
+        _6 = Equal(copy _4, -inf_f64);
+        branch copy _6 -> [true: bb4, false: bb5];
+    }
+
+    bb4: {
+        _5 = inf_f64;
+        goto -> bb5;
+    }
+
+    bb5: {
+        _0 = copy _5;
         return;
     }
 }

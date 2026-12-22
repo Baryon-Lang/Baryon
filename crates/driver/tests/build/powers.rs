@@ -1,14 +1,14 @@
 //! Powers of floats give the same bits in a debug and a release build (decision 0048, roadmap
-//! 1.9.2045, issue #1946): both compute `x ** 2` as `x * x`, `x ** 0.5` as a square root,
-//! `x ** -1` as `1 / x` and `2 ** y` as `exp2(y)`, however the exponent is written, and any other
-//! power with the C library's `pow`.
+//! 1.9.2045, issue #1946): both compute `**` with an exponent written as 2, 0.5 or -1 as `x * x`,
+//! a square root or `1 / x`, and any other `**`, and every `math.pow`, with the C library's `pow`.
 
 use super::{BARYON, build_runtime, package, stderr};
 use std::process::Command;
 
-/// Counts the powers that are not the value both builds must compute, over 20,000 numbers, each
-/// kind written with a constant exponent, a variable one, on an `f32`, on an array and in place.
-/// Before the fix a debug build counted some of every kind. Then it prints powers no equation
+/// Counts, over 20,000 numbers, the powers that are not what both builds must compute: the three
+/// short ones on an `f64`, an `f32`, a type parameter, an array and in place, and `math.pow` and a
+/// variable exponent, which must agree with each other. Before the fix a debug build counted some
+/// of the first three and a release build some of the last. Then it prints powers no equation
 /// gives, which only the comparison of the two builds' output checks: those of 8 and 0.25
 /// differed in every second line.
 const PROGRAM: &str = "\
@@ -19,8 +19,13 @@ def raised(x: f64, n: f64) -> f64:
     return x ** n
 
 
+def generic[T: Float](x: T) -> T:
+    return x ** 2 + x ** 0.5 + x ** -1
+
+
 def main():
-    print(147.94389253408883 ** 2, 133.07189760354348 ** 2)
+    z = 147.94389253408883
+    print(147.94389253408883 ** 2, math.pow(z, 2.0), raised(z, 2.0))
     n = 20000
     x: Array[f64, 1] = Array.zeros(n)
     state = 1
@@ -32,16 +37,21 @@ def main():
     inverses = x.copy()
     inverses **= -1.0
     different = [0, 0, 0, 0, 0]
+    exponents = [2.0, 0.5, -1.0]
     for i in range(n):
         v = x[i]
         w = f32(v)
-        different[0] += int(v ** 2 != v * v) + int(raised(v, 2.0) != v * v) + int(squares[i] != v * v)
-        different[1] += int(v ** 0.5 != math.sqrt(v)) + int(raised(v, 0.5) != math.sqrt(v))
-        different[1] += int(roots[i] != math.sqrt(v))
-        different[2] += int(v ** -1 != 1.0 / v) + int(raised(v, -1.0) != 1.0 / v)
-        different[2] += int(inverses[i] != 1.0 / v)
-        different[3] += int(2.0 ** v != math.exp2(v)) + int(raised(2.0, v) != math.exp2(v))
-        different[4] += int(w ** f32(2.0) != w * w) + int(w ** f32(0.5) != math.sqrt(w))
+        u = v
+        u **= 2
+        different[0] += int(v ** 2 != v * v) + int(squares[i] != v * v) + int(u != v * v)
+        different[1] += int(v ** 0.5 != math.sqrt(v)) + int(roots[i] != math.sqrt(v))
+        different[2] += int(v ** -1 != 1.0 / v) + int(inverses[i] != 1.0 / v)
+        different[3] += int(w ** 2 != w * w) + int(w ** 0.5 != math.sqrt(w))
+        different[3] += int(generic(v) != v * v + math.sqrt(v) + 1.0 / v)
+        different[4] += int(math.pow(v, 2.0) != raised(v, exponents[0]))
+        different[4] += int(math.pow(v, 0.5) != raised(v, exponents[1]))
+        different[4] += int(math.pow(v, -1.0) != raised(v, exponents[2]))
+        different[4] += int(math.pow(2.0, v) != 2.0 ** v)
     print(different)
     for z in [-0.0, -math.inf, math.inf, math.nan, -4.0]:
         print(z ** 0.5, z ** 2, z ** -1, raised(z, 0.5), raised(z, -1.0), math.pow(z, 0.5))
@@ -49,10 +59,12 @@ def main():
     for i in range(20):
         v = x[i]
         print(8.0 ** (v / 10.0), 0.25 ** v, v ** 3, v ** -0.5, 10.0 ** (v / 7.0))
+    edges = Array([-0.0, -math.inf, math.nan, 4.0])
+    print(edges ** 0.5, edges ** -1)
     print(2.0 ** 0.3, math.exp2(0.7), 8.0 ** 0.37, 3.0 ** 0.37)
 ";
 
-/// Both builds print the same, and the values are those the reference states.
+/// Both builds print the same, and the values the reference states.
 #[test]
 fn powers_are_the_same_in_both_builds() {
     build_runtime();
@@ -73,7 +85,7 @@ fn powers_are_the_same_in_both_builds() {
         outputs.push(String::from_utf8_lossy(&ran.stdout).into_owned());
     }
     let expected = "\
-21887.395338138023 17708.12993180796
+21887.395338138023 21887.395338138027 21887.395338138027
 [0, 0, 0, 0, 0]
 0.0 0.0 -inf 0.0 -inf 0.0
 inf inf -0.0 inf -0.0 inf

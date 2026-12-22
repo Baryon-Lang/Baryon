@@ -590,9 +590,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `knuth_bin_width` and `histogram(..., "knuth")` of data with a NaN give NaN, as AstroPy;
   the NaN was left out (roadmap 1.9.2044; #1945; #1947; found by Claude).
 - Fixed: `x ** 2`, `x ** 0.5`, `x ** -1`, powers of 2, 4, 8 and so on, and `math.exp2` of a
-  constant give the same last digit in a debug and a release build: `x * x`, a square root,
-  `1 / x`, `exp2` for a base of 2, and C's `pow` for the rest (roadmap 1.9.2045; #1946; found by
-  Claude).
+  constant give the same last digit in a debug and a release build. `**` with an exponent written
+  as 2, 0.5 or -1 is `x * x`, a square root or `1 / x`; every other power, and `math.pow`, is C's
+  `pow`, so `2.0 ** x` takes longer in a release build than it did, and `math.exp2(x)` is the fast
+  form (roadmap 1.9.2045; #1946; found by Claude).
 - Fixed: `CCDData.read` takes a blank `BUNIT` as a plain number and the first of two extensions
   with one name (roadmap 1.9.2032 and 1.9.2033; #1931 and #1932; #1933; found by Claude).
 - Changed: `CCDData.read` of an image whose world coordinate system is not built yet, such as a

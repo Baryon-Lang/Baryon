@@ -1,11 +1,12 @@
-//! Mathematical functions of floats: the `math` functions the checker types, `x ** y` and
-//! `x **= y` on floats and complex numbers, the built-in `round(x)`, and `round` of the elements of a `Fixed` array,
-//! each a call of a [`Builtin::Math`] function that a backend writes itself; `floor`, `ceil` and
-//! `trunc`, such a call and a conversion to `int`; `isnan`, `isinf` and `isfinite`, comparisons;
-//! `degrees`, `radians` and `log(x, base)`, arithmetic; and the built-in `abs(x)`, a comparison
-//! and a subtraction.
+//! Mathematical functions of floats: the `math` functions the checker types, the built-in
+//! `round(x)`, and `round` of the elements of a `Fixed` array, each a call of a
+//! [`Builtin::Math`] function that a backend writes itself; `floor`, `ceil` and `trunc`, such a
+//! call and a conversion to `int`; `isnan`, `isinf` and `isfinite`, comparisons; `degrees`,
+//! `radians` and `log(x, base)`, arithmetic; and the built-in `abs(x)`, a comparison and a
+//! subtraction.
 //! The operands convert to the result's float type first, as number mixing says (decision 0014),
-//! so `x ** 3` on an `f64` is `pow(x, 3.0)` and `sqrt(n)` on an integer is `sqrt(f64(n))`.
+//! so `pow(x, 3)` on an `f64` is `pow(x, 3.0)` and `sqrt(n)` on an integer is `sqrt(f64(n))`.
+//! `x ** y` on floats is in the `float_powers` module.
 //!
 //! `x ** n` and `x **= n` on integers are repeated squaring in the IR, with a panic on a negative
 //! exponent, as the reference's errors chapter says, and each multiplication checked for
