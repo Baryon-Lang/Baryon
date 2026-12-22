@@ -236,9 +236,10 @@ def rows_moved(h: HeldMany, kind: int, source: RowFrames, target: RowFrames) -> 
         out_lon[i] = moved.lon
         out_lat[i] = moved.lat
         out_distance[i] = moved.distance
-        out_x[i] = moved.x
-        out_y[i] = moved.y
-        out_z[i] = moved.z
+        if moved.is_vector:
+            out_x[i] = moved.x
+            out_y[i] = moved.y
+            out_z[i] = moved.z
         as_vector[i] = moved.is_vector
     unit_code = h.unit_code
     if n > 0:

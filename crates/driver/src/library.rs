@@ -88,6 +88,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "coordinates_sky_many",
     "coordinates_sky_match",
     "coordinates_sky_parts",
+    "coordinates_sky_paths",
     "coordinates_sky_steps",
     "cosmology_arrays",
     "cosmology_closed",

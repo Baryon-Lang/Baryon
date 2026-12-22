@@ -50,11 +50,13 @@ from coordinates_sky_parts import keyword_parts, latitude_given, longitude_given
 from coordinates_sky_parts import ordered_motion, vincenty
 from coordinates_sky_match import catalog_checked, direction, directions, limits_checked
 from coordinates_sky_match import matched, one_held, pairs_within
+from coordinates_dated_many import HeldMany
 from coordinates_sky_many import held_copy, many_angles, many_latitudes, many_longitudes
 from coordinates_sky_many import many_lengths, many_made, many_parsecs, many_rates, rows_copy
-from coordinates_sky_many import many_times, moved_many, secz_many, time_at, times_copy
+from coordinates_sky_many import many_times, moved_many, secz_many, times_copy
 from coordinates_sky_many import latitudes_given, longitudes_given, times_filled
 from coordinates_galactocentric import centre_made
+from coordinates_sky_paths import time_at
 from coordinates_sky_steps import many_dated_to, many_rows_to, many_to, sky_dated_to
 from coordinates_sky_steps import many_more_to, sky_more_to, sky_space_moved, sky_to
 from coordinates_sky_steps import many_centre_to, sky_at, sky_centre_to, sky_each
@@ -1056,6 +1058,23 @@ class SkyCoord[V](Struct, Copy):
         self.attributes = other.attributes
         self.moved = other.moved
 
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]], position: Owned[HeldMany],
+    ):
+        """The positions `other` with their angles and distances replaced by `position`, which
+        is kept, not copied. Internal: a transform makes its result with it."""
+        self.frame_code = other.frame_code
+        self.equinox1 = other.equinox1
+        self.equinox2 = other.equinox2
+        self.position = position
+        self.pm_lon_coslat = other.pm_lon_coslat.copy()
+        self.pm_lat = other.pm_lat.copy()
+        self.radial_velocity_km_s = other.radial_velocity_km_s.copy()
+        self.obstime = times_copy(other.obstime)
+        self.rows = rows_copy(other.rows)
+        self.attributes = other.attributes
+        self.moved = other.moved
+
     def at(self: SkyCoord[Array[f64, 1]], index: int) -> SkyCoord[f64]:
         """The position at `index`, one `SkyCoord`, as AstroPy's `c[index]`; a negative index
         counts from the end. For many of them, `each` is faster."""
@@ -1455,8 +1474,7 @@ class SkyCoord[V](Struct, Copy):
         `nthneighbor` positions."""
         catalog_checked(catalogcoord.position, False, 0)
         there = self._beside(catalogcoord)
-        unit = SkyCoord(there)
-        unit.position = directions(there.position)
+        unit = SkyCoord(there, directions(there.position))
         second = unit._beside(catalogcoord)
         third = second._beside(catalogcoord)
         spaced = there._beside(catalogcoord)
@@ -1513,12 +1531,11 @@ class SkyCoord[V](Struct, Copy):
         distances where they have them, each from its own `obstime` to `new_obstime`, as AstroPy's
         `apply_space_motion` moves an array; each holds one position's bits. Raises
         the `ValueError` one position raises, for the first that fails."""
-        out = SkyCoord(self)
         moved = moved_many(self.position, self.pm_lon_coslat, self.pm_lat,
                            self.radial_velocity_km_s, self.obstime, new_obstime, self.moved,
                            self.frame_code)
         position, across, up, velocity = moved
-        out.position = position
+        out = SkyCoord(self, position)
         out.pm_lon_coslat = across
         out.pm_lat = up
         out.radial_velocity_km_s = velocity

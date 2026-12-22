@@ -48,6 +48,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- Changed: a `SkyCoord` of many positions transforms faster, with the same digits: on 4 cores a
+  million positions with distances take 0.05 s into `HCRS`, where they took 0.09 s, and 100,000 with
+  a time each take 0.05 s into `FK4`, where they took 0.15 s (roadmap 4.2.4.16).
 - Changed: exact transforms into `AltAz`, `CIRS` and `ITRS` are faster when every row has its own
   time, with the same digits: on one core a row takes 64 µs into `AltAz`, where it took 81, and
   66 µs into `CIRS`, where it took 103 (roadmap 4.2.4.13).

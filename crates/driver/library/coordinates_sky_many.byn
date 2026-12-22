@@ -17,11 +17,11 @@ from coordinates_dated import DatedFrame
 from coordinates_dated_many import HeldMany, held_at
 from coordinates_dated_rows import RowFrames, Rows, one_frame, row_frames
 from coordinates_dated_paths import OBSTIME, Held, negative_distance
-from coordinates_frame_paths import FrameStep
 from coordinates_frames import ICRS_FRAME
 from coordinates_lengths import LENGTH_PC
 from coordinates_sky_parts import equinox_time, held_length, held_parsecs, moved_place, turned
 from coordinates_sky_parts import unit_name
+from coordinates_sky_paths import ManyPaths
 from astrobaryon_frames import space_motion_full
 from erfa import ErfaError
 from math import isnan, nan, sin
@@ -30,10 +30,10 @@ NO_FAILURE: Final = 9223372036854775807  # the `min` reduction's start: no posit
 
 
 def turned_many(
-    h: HeldMany, paths: list[list[FrameStep]], part_velocity: bool,
+    h: HeldMany, paths: ManyPaths, part_velocity: bool,
 ) -> HeldMany:
     """Every position of `h` carried through the steps of a path by `turned`, in parallel,
-    held in radians after: the one path of `paths` for all, or each position's own;
+    held in radians after, each by its path of `paths`;
     `part_velocity` says whether they have part of a velocity (`turned`). It goes for all of
     them, as for an array in AstroPy, since they are held one way, as angles or as vectors:
     with one answer for each, the first position's way was read for the rest, and one that
@@ -46,18 +46,20 @@ def turned_many(
     out_x = Array.zeros(n)
     out_y = Array.zeros(n)
     out_z = Array.zeros(n)
-    each = len(paths) > 1
     for i in prange(n):
-        moved = turned(held_at(h, i), paths[i if each else 0], part_velocity)
+        moved = turned(held_at(h, i), paths.first, part_velocity) if not paths.each else (
+            turned(held_at(h, i), paths.at(i), part_velocity)
+        )
         out_lon[i] = moved.lon
         out_lat[i] = moved.lat
         out_distance[i] = moved.distance
-        out_x[i] = moved.x
-        out_y[i] = moved.y
-        out_z[i] = moved.z
+        if moved.is_vector:
+            out_x[i] = moved.x
+            out_y[i] = moved.y
+            out_z[i] = moved.z
     is_vector = False
     if n > 0:
-        first = turned(held_at(h, 0), paths[0], part_velocity)
+        first = turned(held_at(h, 0), paths.first, part_velocity)
         is_vector = first.is_vector
     return Held(
         out_lon, out_lat, 2, out_distance, h.length_unit, is_vector, out_x, out_y, out_z,
@@ -111,8 +113,16 @@ def held_copy(h: HeldMany) -> HeldMany:
     """A copy of the positions `h`, every array copied."""
     return Held(
         h.lon.copy(), h.lat.copy(), h.unit_code, h.distance.copy(), h.length_unit, h.is_vector,
-        h.x.copy(), h.y.copy(), h.z.copy(),
+        _vector_copy(h, h.x), _vector_copy(h, h.y), _vector_copy(h, h.z),
     )
+
+
+def _vector_copy(h: HeldMany, part: Array[f64, 1]) -> Array[f64, 1]:
+    """A copy of one component of the vectors of `h`, or zeros when it holds angles, whose
+    vectors are not read: a new array of zeros costs nothing until something writes to it."""
+    if h.is_vector:
+        return part.copy()
+    return Array.zeros(part.shape[0])
 
 
 def many_held(
@@ -297,13 +307,6 @@ def times_copy(obstime: Time[Array[f64, 1]] | None) -> Time[Array[f64, 1]] | Non
     if obstime is None:
         return None
     return obstime.copy()
-
-
-def time_at(times: Time[Array[f64, 1]] | None, index: int) -> Time[f64] | None:
-    """The time at `index` of `times`, or `None`."""
-    if times is None:
-        return None
-    return times.at(index)
 
 
 def many_times(
