@@ -1,7 +1,7 @@
-//! Plots at the edges of their arguments (roadmap 1.9.1326, 1.9.1330 to 1.9.1332 and
-//! 1.9.2027), built and
-//! run: `errorbar` with its default format, axes near the largest `f64`, text smaller than a
-//! point and images with no cells draw, where they stopped the program or wrote a broken file.
+//! Plots at the edges of their arguments (roadmap 1.9.1326, 1.9.1330 to 1.9.1332 and 1.9.2027),
+//! built and run: `errorbar` with its default format, axes near the largest `f64`, text smaller
+//! than a point, marks whose size is not a length and images with no cells, which stopped the
+//! program or wrote a broken file.
 //! The arguments that panic are in `plotting_figures.rs`.
 
 use super::{baryon_build, package, stderr};
@@ -144,7 +144,8 @@ def draw(kind: str, size: f64, fname: str) -> Raises[None, OSError | ValueError]
     elif kind == "cap":
         ax.errorbar(x, x, yerr=0.1 * x, fmt="o", capsize=size)
     elif kind == "contour":
-        ax.contour(x, x, Array([[-1.0, 1.0, 2.0], [1.0, 2.0, 3.0], [2.0, 3.0, 4.0]]), linewidths=size)
+        z = Array([[-1.0, 1.0, 2.0], [1.0, 2.0, 3.0], [2.0, 3.0, 4.0]])
+        ax.contour(x, x, z, linewidths=size)
     else:
         ax.add_patch(plt.Circle((2.0, 2.0), 1.0, linewidth=size))
     ax.set_xlim(0.0, 4.0)
@@ -153,8 +154,9 @@ def draw(kind: str, size: f64, fname: str) -> Raises[None, OSError | ValueError]
 
 
 def main() -> Raises[None, OSError | ValueError]:
+    sizes = [("zero", 0.0), ("nan", nan), ("inf", inf), ("negative", -4.0), ("huge", 1e300)]
     for kind in ["marker", "line", "scatter", "cap", "contour", "patch"]:
-        for name, size in [("zero", 0.0), ("nan", nan), ("inf", inf), ("negative", -4.0), ("huge", 1e300)]:
+        for name, size in sizes:
             for format in ["svg", "png", "pdf"]:
                 draw(kind, size, f"{kind}-{name}.{format}")
 "#;
