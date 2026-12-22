@@ -671,6 +671,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `Longitude("10N", "deg")` and `Latitude("10E", "deg")` raise `ValueError` with AstroPy's
   message, and so does a `SkyCoord` made from such text (roadmap 1.9.2093;
   #2086; found by Claude).
+- Fixed: a quantity is converted once inside a loop over text or structs, or one that moves a
+  value; `x: Quantity[u.deg] = 60.0 * u.arcmin` there gave 1/60 of a degree without a word, and so
+  did an argument in another unit. Programs that convert units in such a loop printed wrong numbers
+  in 0.4.1 (roadmap 1.9.2095; #2088; found by Claude).
 - Fixed: `CCDData.write` and `fits.writeto` leave `BLANK` out of an image of floats, where the
   FITS standard forbids it (roadmap 1.9.1422;
   #2084; found by Neon).
