@@ -22,8 +22,8 @@ from math import copysign, exp, expm1, f64x2, fabs, floor, inf, isinf, isnan, lo
 from math import pi, pow, sin
 from special_beta import poch
 from special_common import MOST_STEPS, is_odd, series_tail, series_tail_wide
-from special_gamma import factorial, gamma, gammasgn, log_gamma_step, psi, rgamma
-from special_hyp2f1_ends import infinite, is_whole, stops
+from special_gamma import factorial, gamma, gammasgn, psi, rgamma
+from special_hyp2f1_ends import gamma_ratio, infinite, is_whole, next_ratio, stops
 
 _EPSILON: Final = 1.0e-17  # where an `f64` series stops
 _WIDE_EPSILON: Final = 1.0e-33  # where a double-double series stops
@@ -219,7 +219,8 @@ def _near_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int, e: f64) -> f64:
     first m, the k-th pair is −P Q wᵐ⁺ᵏ Γ(a+m)Γ(b+m)/(Γ(a+m+e)Γ(b+m+e)) hₖ expm1(Dₖ)/e, with
     P = (−1)ᵐ Γ(c)/(Γ(a)Γ(b)), Q = πe/sin(πe), hₖ = (a+m)ₖ (b+m)ₖ/(Γ(m+k+1)Γ(k+1−e)) and
     Dₖ = e ln w + Δ(a+m+k) + Δ(b+m+k) − Δ(m+k+1) − Δ(k+1−e), Δ(y) = ln Γ(y+e) − ln Γ(y),
-    each carried from k to k + 1 by log1p. NaN where a Δ would cross a pole."""
+    each carried from k to k + 1 by `next_ratio`. Where a pole lies between y and y + e, Δ is of
+    |Γ| and expm1(Dₖ) −exp(Dₖ) − 1 until k passes it (roadmap 1.9.1384)."""
     s = m + e
     finite = 0.0
     if m > 0:
@@ -230,14 +231,14 @@ def _near_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int, e: f64) -> f64:
         for k in range(m - 1):
             term *= _step(a, k + 0.0) * _step(b, k + 0.0) * w / ((1.0 - s + k) * (k + 1.0))
             finite += term
-    first = _step(a, m + 0.0)
-    second = _step(b, m + 0.0)
-    step_first = log_gamma_step(first, e)
-    step_second = log_gamma_step(second, e)
-    step_count = log_gamma_step(m + 1.0, e)
-    step_rest = log_gamma_step(1.0 - e, e)
+    first = _sum(a, _exact(0.0), m + 0.0)
+    second = _sum(b, _exact(0.0), m + 0.0)
+    one = gamma_ratio(first, e)
+    two = gamma_ratio(second, e)
+    step_count = gamma_ratio(_exact(m + 1.0), e)[0]
+    step_rest = gamma_ratio(_exact(1.0 - e), e)[0]
     lead = _gamma(c) * _rgamma(a) * _rgamma(b) * (pi * e / sin(pi * e))
-    lead *= exp(-step_first - step_second) * pow(w, m + 0.0)
+    lead *= one[1] * two[1] * exp(-one[0] - two[0]) * pow(w, m + 0.0)
     if m % 2 == 1:
         lead = -lead
     logarithm = log(w)
@@ -245,15 +246,15 @@ def _near_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int, e: f64) -> f64:
     total = 0.0
     for k in range(_TERMS):
         if k > 0:
-            h *= (first + k - 1.0) * (second + k - 1.0) * w / ((m + k + 0.0) * (k - e))
-            step_first += log1p(e / (first + k - 1.0))
-            step_second += log1p(e / (second + k - 1.0))
+            h *= _step(first, k - 1.0) * _step(second, k - 1.0) * w / ((m + k + 0.0) * (k - e))
+            one = next_ratio(first, e, k, one)
+            two = next_ratio(second, e, k, two)
             step_count += log1p(e / (m + k + 0.0))
             step_rest += log1p(e / (k - e))
-        exponent = e * logarithm + step_first + step_second - step_count - step_rest
-        piece = h * expm1(exponent) / e
+        exponent = e * logarithm + one[0] + two[0] - step_count - step_rest
+        piece = h * (expm1(exponent) if one[1] * two[1] > 0.0 else -exp(exponent) - 1.0) / e
         total += piece
-        if fabs(piece) <= _EPSILON * fabs(total) and k > 2:
+        if fabs(piece) <= _EPSILON * fabs(total) and k > max(2, one[2], two[2]):
             break
     return finite - lead * total
 

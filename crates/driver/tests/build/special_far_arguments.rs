@@ -409,3 +409,32 @@ def main():
         ],
     )
 }
+
+/// `hyp2f1` near x = 1, or far below 0, where c − a − b is near a whole number and a pole of Γ
+/// lies between the parameters its two parts pair (issue #2020, roadmap 1.9.1384): the parts,
+/// which grow as 1/(c − a − b − m), were then summed unjoined, 0.007% off in the first value.
+#[test]
+fn hyp2f1_near_one_across_a_pole() -> io::Result<()> {
+    let program = "\
+from special import hyp2f1
+
+
+def main():
+    print(hyp2f1(10.0, -1e-14, 5.00000000000001, 0.99))
+    print(hyp2f1(10.0, -1e-14, 5.000000000001, 0.99))
+    print(hyp2f1(10.0, -1e-14, 5.0000000001, 0.99))
+    print(hyp2f1(9.312622413708574, -8.000000000193642, -1.6873775864851916, 0.9466454968437378))
+    print(hyp2f1(5.5713281536794845, 5.571328153928414, -1.4286718465993429, -2414.697943505011))
+";
+    matches(
+        "special-far-hyp2f1-across-a-pole",
+        program,
+        &[
+            (0.999_999_830_937_897_9, 1e-14),
+            (0.999_999_830_937_897_9, 1e-14),
+            (0.999_999_830_937_898, 1e-14),
+            (25_516.863_818_608_752, 1e-13),
+            (-3.048_672_533_211_859e-17, 1e-13),
+        ],
+    )
+}
