@@ -1009,7 +1009,8 @@ documentation 9; tests and tools 3. Found by Claude 121, Neon 358.
 
 Found after the fixes for this release closed on 2026-12-22 at 02:00 UTC, in code new since 0.4.1.
 Each needs input that is absurd or crafted, none is a memory-safety bug, and each is labelled
-`release: after-tag` for the next release (the chief designer, 2026-12-21).
+`release: after-tag` for the next release. #2105 gives a wrong value; the others stop the program,
+hang or take long.
 
 - [#1960](https://github.com/Baryon-Lang/Baryon/issues/1960) Calls nested many levels deep in an
   argument beside an empty list make `baryon check` take twice as long for each level.
@@ -1026,11 +1027,11 @@ Each needs input that is absurd or crafted, none is a memory-safety bug, and eac
 - [#2039](https://github.com/Baryon-Lang/Baryon/issues/2039) `astrobaryon.stats.histogram` stops
   the program when asked for the largest `i64` as its number of bins.
 - [#2105](https://github.com/Baryon-Lang/Baryon/issues/2105) `special.hyp2f1` is up to 1% off
-  for a b within 1e-12 of a negative whole number together with a c of 1e-10 or smaller, and can be
-  0 for a c within 1e-7 of one together with an a or b of 1e-18 or smaller.
+  for a b within 1e-12 of a negative whole number together with a c of 1e-10 or smaller. It can also
+  be 0 or 0.1% off, with no error, for a c within 1e-7 of a negative whole number, such as
+  -172.00000005, together with an a or b of 1e-18 or smaller. 0.4.1 is right for both.
 
-These are in 0.4.1 too, and wait by the same decision (the chief designer, 2026-12-22). A first fix
-of #2096 was not safe:
+These are in 0.4.1 too, and wait for the next release. A first fix of #2096 was not safe:
 
 - [#2096](https://github.com/Baryon-Lang/Baryon/issues/2096) In `xs[a.index] = b.value`, a property
   in the target runs before the value, where Python runs the value first. It shows only when both
@@ -1044,6 +1045,11 @@ of #2096 was not safe:
   for `None` and `p` an array, is refused as if `x` were moved. Write `x.a[p].copy()`.
 - [#2110](https://github.com/Baryon-Lang/Baryon/issues/2110) A `SkyCoord` with a radial velocity can
   differ from AstroPy in the last digit after `.galactic`.
+- [#2113](https://github.com/Baryon-Lang/Baryon/issues/2113) `baryon check` takes long for a `match`
+  on a union of several structs with many optional fields: 24 seconds for four structs of eight.
+- [#2114](https://github.com/Baryon-Lang/Baryon/issues/2114) A `SkyCoord` whose `pm_ra_cosdec` is
+  NaN and whose `pm_dec` is a number keeps `pm_dec` as it was after a change of frame, where AstroPy
+  gives NaN. Leave both out, or give both.
 
 0.4.1's own list of known issues named seven that 0.4.1 had fixed already:
 [#1357](https://github.com/Baryon-Lang/Baryon/issues/1357),
