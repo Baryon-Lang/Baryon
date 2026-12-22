@@ -5,10 +5,10 @@ image or a flat sky written as a value that holds its parameters, called on poin
 there (roadmap 4.2.7.1, 4.2.7.3, 4.2.7.4 and 4.2.7.5). It holds the models Photutils fits to stars,
 `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's other functional models: line
 profiles, power laws, boxes, planes, the Airy disk, the Sersic profiles of galaxies, the polynomial
-series in one and two dimensions, the black body, and compounds of one-input models joined by
-arithmetic ([what it holds](#what-it-holds)). Values and derivatives have AstroPy 8.0.3's bits, but
-for the four models [accuracy](#accuracy) lists. The fitters that move the parameters to fit data,
-`LevMarLSQFitter`, `TRFLSQFitter` and `LinearLSQFitter`, are in
+series in one and two dimensions, the black body, and compounds: models joined by arithmetic, fed
+into one another or with an input held ([what it holds](#what-it-holds)). Values and derivatives
+have AstroPy 8.0.3's bits, but for the four models [accuracy](#accuracy) lists. The fitters that
+move the parameters to fit data, `LevMarLSQFitter`, `TRFLSQFitter` and `LinearLSQFitter`, are in
 [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md).
 
 ```python
@@ -103,7 +103,10 @@ Sersic profile: both sit within the bounds of [accuracy](#accuracy).
 | `Polynomial2D` | `degree`, then `x_domain`, `y_domain`, `x_window`, `y_window`, `coefficients` | Every power `x**i y**j` with `i + j <= degree` |
 | `BlackBody` | `temperature=5000 K`, `scale=1.0` | The Planck function `2 h nu**3 / (c**2 (exp(h nu / k T) - 1))` times `scale`, per unit frequency or, for a `scale` in `erg / (cm2 AA s sr)`, per unit wavelength ([black bodies](#black-bodies)) |
 | `Chebyshev2D`, `Legendre2D` | `x_degree`, `y_degree`, then `x_domain`, `x_window`, `y_domain`, `y_window`, `coefficients` | Every product `P_i(x) P_j(y)` with `i <= x_degree` and `j <= y_degree` |
-| `CompoundModel1D`, `Model1D`, `Operand1D` | Built by `+`, `-`, `*`, `/` and `**` | One-input models joined by arithmetic, as AstroPy's `CompoundModel`, and the unions of the models it joins ([compound models](#compound-models)) |
+| `Shift` | `offset=0.0` | `x + offset`, a coordinate moved; `inverse` moves it back |
+| `Scale`, `Multiply` | `factor=1.0` | `factor * x`; `inverse` divides. AstroPy's two differ for units alone |
+| `CompoundModel1D`, `CompoundModel2D` | Built by `+`, `-`, `*`, `/`, `**` and `\|`, or by `fix_inputs` | Models of one input, or of two, joined as AstroPy's `CompoundModel` joins them ([compound models](#compound-models)) |
+| `Model1D`, `Model2D`, `Operand1D`, `Operand2D`, `Submodel` | — | The unions of the models a compound joins ([compound models](#compound-models)) |
 | `FittableModel`, `Fittable1DModel`, `Fittable2DModel` | — | The traits a fitter fits a model by, which every model here has and a program's own model can name ([a model of your own](astrobaryon-fitting.md#a-model-of-your-own)) |
 | `Linear1DModel`, `Linear2DModel` | — | The traits of a model linear in its parameters, which `LinearLSQFitter` solves in one step: the polynomials, `Const1D`, `Linear1D` and `Planar2D` |
 | `Parameter` | `name`, `value`, `fixed=False`, `min=None`, `max=None` | One parameter: `model.amplitude.value` reads or sets the number, `fixed` holds it during a fit, `min` and `max` bound it, and `bounds` gives both |
@@ -253,9 +256,10 @@ It prints what AstroPy 8.0.3 prints for the same fit:
 1.999060 4.001934
 ```
 
-- The leaves are every one-input model here but `BlackBody`: the union `Model1D`. `Operand1D`
-  is that union and `CompoundModel1D`, the type each operator takes on its right. Each leaf is
-  copied in, so the models a compound was built from stay as they were.
+- The leaves are every model here but `BlackBody`: the unions `Model1D` and `Model2D`.
+  `Operand1D` is the first and `CompoundModel1D`, the type each operator takes on its right, and
+  `Operand2D` the same of two inputs. Each leaf is copied in, so the models a compound was built
+  from stay as they were.
 - `param_names` gives each leaf's names followed by `_` and the leaf's number from 0, as
   AstroPy names them, and `parameters` their values. `parameter("mean_1")` gives a copy of one
   parameter, to read its value, `fixed` and bounds, and `set_parameter("mean_1", p)` puts
@@ -263,14 +267,83 @@ It prints what AstroPy 8.0.3 prints for the same fit:
   does not have. `value("mean_1")` and `set_value("mean_1", 2.0)` read and set a value alone
   and panic for an unknown name, for a [tie function](astrobaryon-fitting.md#tied-parameters),
   which cannot raise. `submodel(1)` gives a copy of a leaf, holding the compound's values, as a
-  `Model1D` to take apart with `match`, and `n_submodels` counts the leaves.
+  `Submodel`, the union of every model, to take apart with `match`, and `n_submodels` counts
+  the leaves.
 - Values join the leaves' values point by point, as NumPy does, so they are AstroPy's to the
   last bit. `fit_derivatives` follows AstroPy's sum, difference, product and quotient rules
   from the leaves' derivatives, and is None, so that a fitter estimates by differences, when a
-  leaf has none or the compound has `**`, as in AstroPy.
+  leaf has none, as `Const2D`, or the compound has `**`, `|` or `fix_inputs`, as in AstroPy.
 - A variable keeps the type it first held, so a loop that grows a compound starts from one:
   `model = Const1D(0.4) + Gaussian1D(...)`, then `model = model + ...` in the loop, where
   AstroPy can start from a single model.
+
+### Models of images
+
+Two-input models join the same way into a `CompoundModel2D`, for stars that touch, on their sky:
+
+```python
+from astrobaryon.modeling.fitting import NonFiniteValueError, TRFLSQFitter
+from astrobaryon.modeling.models import Const2D, Gaussian2D
+
+
+def main() -> Raises[None, KeyError | NonFiniteValueError | ValueError]:
+    x = Array.zeros((12, 15))
+    y = Array.zeros((12, 15))
+    for i in range(12):
+        for j in range(15):
+            x[i, j] = f64(j)
+            y[i, j] = f64(i)
+    sky = Const2D(10.0)
+    image = (sky + Gaussian2D(50.0, 5.0, 6.0) + Gaussian2D(30.0, 8.0, 5.0))(x, y)
+    scene = Const2D(8.0) + Gaussian2D(40.0, 4.6, 6.3) + Gaussian2D(20.0, 8.3, 5.3)
+    for name in ["theta_1", "theta_2"]:
+        angle = scene.parameter(name)
+        angle.fixed = True
+        scene.set_parameter(name, angle)
+    fitted = TRFLSQFitter()(scene, x, y, image)
+    for name in ["amplitude_0", "amplitude_1", "x_mean_1", "amplitude_2", "x_mean_2"]:
+        print(name, f"{fitted.value(name):.4f}")
+```
+
+```text
+amplitude_0 10.0000
+amplitude_1 50.0000
+x_mean_1 5.0000
+amplitude_2 30.0000
+x_mean_2 8.0000
+```
+
+### One model into another
+
+`a | b` calls `b` on the values of `a`, so `Shift` and `Scale` before a profile move and stretch
+it, and after it scale its height. `b` takes one input; `a` may take two, which makes a
+`CompoundModel2D`. `fix_inputs`, from `astrobaryon.modeling` as in AstroPy, holds one input of a
+two-input model, which leaves a `CompoundModel1D`: a cut across an image.
+
+```python
+from astrobaryon.modeling import fix_inputs
+from astrobaryon.modeling.models import Const1D, Gaussian1D, Gaussian2D, Scale, Shift
+
+
+def main() -> Raises[None, ValueError]:
+    moved = Shift(-5.0) | Gaussian1D(1.0, 0.0, 0.5) | Scale(3.0)
+    print(moved.param_names)
+    print(f"{moved(5.0):.4f} {moved(5.5):.4f}")
+    star = Gaussian2D(2.0, 5.0, 6.0, 1.0, 1.0)
+    cut = fix_inputs(star, {"y": 7.0}) + Const1D(0.5)
+    print(cut.param_names[6], f"{cut(5.0):.4f}")
+```
+
+```text
+['offset_0', 'amplitude_1', 'mean_1', 'stddev_1', 'factor_2']
+3.0000 1.8196
+amplitude_2 1.7131
+```
+
+The input held takes a number of its own, as in AstroPy, though it has no parameters: `Const1D`
+is number 2 here, and `n_submodels` is 3. `fix_inputs` raises `ValueError` for a name other than
+`"x"` and `"y"`, with AstroPy's message, and unless it is given exactly one of them. A compound
+made with it can be fitted.
 
 ## Accuracy
 
@@ -315,5 +388,8 @@ and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 b
 | `g.amplitude.tied = function` | `g.amplitude.tied = True`, and the function passed to the fitter as `tied=` | The function goes to the fitter, not the parameter ([tied parameters](astrobaryon-fitting.md#tied-parameters)) |
 | `Gaussian2D(cov_matrix=...)`, parameters with units | Not yet | `cov_matrix` is not provided; parameters with units on any model are idea I.91, after the run-time unit of roadmap 4.2.3 |
 | `g = Gaussian1D() + Const1D()`, `g.amplitude_0`, `g[1]` | `g = Gaussian1D() + Const1D()`, `g.parameter("amplitude_0")`, `g.submodel(1)` | A parameter is read by name and set with `set_parameter`; a leaf is a copy, its parameters not shared with the compound; a union on the left of an operator takes the operator's method, `left.__add__(right)`, for now ([compound models](#compound-models)) |
-| `model2d + model2d`, `\|`, `&`, `fix_inputs`, compounds of a program's own model or of `BlackBody` | Not yet | Compounds of two-input models, composition, joins, fixed inputs and leaves of other types are roadmap 4.2.7.5's next steps |
+| `fix_inputs(g, {"y": 1.0})`, `fix_inputs(g, {1: 1.0})` | `fix_inputs(g, {"y": 1.0})` | The input by name only, and exactly one, a number; every two-input model takes it, where AstroPy's two-input polynomials refuse it; and the compounds made with it can be fitted, where AstroPy 8.0.3 raises `AttributeError` |
+| `model[i]` of an input `fix_inputs` holds | `submodel(i)` stops the program | It is not a model |
+| `LinearLSQFitter()(Shift(), x, y)` | Does not compile | `Shift` has a term its parameter does not multiply, which `LinearLSQFitter` does not take yet; `Scale` and `Multiply` are fitted |
+| `a & b`, `Mapping`, `Identity`, compounds of a program's own model or of `BlackBody` | Not yet | Models of several outputs and leaves of other types are the rest of roadmap 4.2.7.5 |
 | The other models of `astropy.modeling` | Not yet | Such as the rotations, projections and spline models, roadmap 4.2.7 |

@@ -1,5 +1,5 @@
-//! `AstroBaryon`'s compound models, `CompoundModel1D` of `astrobaryon.modeling.models` (roadmap
-//! 4.2.7.5), against the values and derivatives `AstroPy` 8.0.3 recorded in
+//! `AstroBaryon`'s compound models, `CompoundModel1D` and `CompoundModel2D` of
+//! `astrobaryon.modeling.models` and `astrobaryon.modeling.fix_inputs` (roadmap 4.2.7.5), against the values and derivatives `AstroPy` 8.0.3 recorded in
 //! `tests/fixtures/astrobaryon_compound/`, their names and parameters, and compounds fitted.
 //! A compound joins its models' values point by point as `NumPy` does, so its values are
 //! `AstroPy`'s to the last bit where its models' are.
@@ -23,19 +23,13 @@ fn tolerance() -> &'static str {
     }
 }
 
-/// Compounds of up to six models joined by every operator give `AstroPy`'s values and
-/// derivatives in the recorded cases, and None where `AstroPy` gives no derivatives: on Linux
-/// to the last bit and elsewhere to [`tolerance`].
-#[test]
-fn compound_models_match_astropy() -> io::Result<()> {
-    let program = include_str!("../fixtures/astrobaryon_compound/compound.byn");
-    let directory = package("astrobaryon-compound", &[("main.byn", program)])?;
+/// Builds the program `program` of `tests/fixtures/astrobaryon_compound/`, runs it beside the
+/// recorded cases `cases` and [`tolerance`], and checks that it prints `done`.
+fn matches_recorded(name: &str, program: &str, cases: &str) -> io::Result<()> {
+    let directory = package(name, &[("main.byn", program)])?;
     let fixtures =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_compound");
-    fs::copy(
-        fixtures.join("compound.txt"),
-        directory.join("compound.txt"),
-    )?;
+    fs::copy(fixtures.join(cases), directory.join(cases))?;
     fs::write(directory.join("tolerance.txt"), tolerance())?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
@@ -45,13 +39,129 @@ fn compound_models_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
-/// A compound's names, parameters by name, leaves and errors.
-const NAMES: &str = r#"from astrobaryon.modeling.models import (
-    Const1D, Gaussian1D, Model1D, Polynomial1D,
+/// Compounds of up to six models joined by every operator give `AstroPy`'s values and
+/// derivatives in the recorded cases, and None where `AstroPy` gives no derivatives: on Linux
+/// to the last bit and elsewhere to [`tolerance`].
+#[test]
+fn compound_models_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_compound/compound.byn");
+    matches_recorded("astrobaryon-compound", program, "compound.txt")
+}
+
+/// Compounds of one-input and two-input models, joined by the operators, `|` and `fix_inputs`
+/// at any depth, give `AstroPy`'s values, names and derivatives in the recorded cases, as
+/// [`compound_models_match_astropy`] checks them.
+#[test]
+fn nested_compounds_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_compound/nested.byn");
+    matches_recorded("astrobaryon-nested", program, "nested.txt")
+}
+
+/// `LevMarLSQFitter` fits a compound of images and one through `|` to `AstroPy`'s last bit and
+/// `TRFLSQFitter` within its stopping tolerance, and both fit a compound of `fix_inputs`, which
+/// `AstroPy` refuses. On Linux alone, as [`compound_models_fit_as_astropy`].
+#[test]
+fn nested_compounds_fit_as_astropy() -> io::Result<()> {
+    if !cfg!(target_os = "linux") {
+        return Ok(());
+    }
+    prints(
+        "astrobaryon-nested-fits",
+        include_str!("../fixtures/astrobaryon_compound/nested_fits.byn"),
+        include_str!("../fixtures/astrobaryon_compound/nested_fits.txt"),
+    )
+}
+
+/// `fix_inputs`'s results and errors, the parts of a nested compound, and the inverses of the
+/// one-step models. The last line asks for the part `fix_inputs` holds, which is no model.
+const NESTED: &str = r#"from astrobaryon.modeling import fix_inputs
+from astrobaryon.modeling.models import (
+    Const1D, Const2D, Gaussian1D, Gaussian2D, Multiply, Scale, Shift, Submodel,
 )
 
 
-def show(leaf: Model1D):
+def show(leaf: Submodel):
+    match leaf:
+        case Gaussian2D() as star:
+            print("star", star.x_mean.value)
+        case Scale() as scale:
+            print("scale", scale.factor.value)
+        case _:
+            print("another model")
+
+
+def cut(values: dict[str, f64]):
+    """Prints a star cut at `values`, or why it cannot be."""
+    try:
+        print(fix_inputs(Gaussian2D(2.0, 5.0, 6.0), values)(5.0))
+    except ValueError as error:
+        print("ValueError", error.message)
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    cut({"x": 5.0})
+    cut({"y": 6.0})
+    cut({"z": 1.0})
+    cut({"x": 5.0, "y": 6.0})
+    cut({})
+    model = fix_inputs(Const2D(1.0) + Gaussian2D(2.0, 5.0, 6.0), {"y": 6.0}) | Scale(3.0)
+    print(model.param_names, model.n_submodels, model(5.0))
+    show(model.submodel(1))
+    show(model.submodel(3))
+    show(model.submodel(0))
+    model.set_value("factor_3", 0.5)
+    print(model(5.0))
+    show(model.submodel(3))
+    back = Shift(2.0).inverse
+    less = Scale(4.0).inverse
+    part = Multiply(4.0).inverse
+    print(back(8.0), less(8.0), part(8.0))
+    before = Shift(-5.0) | (Gaussian1D(1.0, 0.0, 1.0) + Const1D(0.5)) | Scale(2.0)
+    print(before.param_names, before(5.0))
+    show(model.submodel(2))
+"#;
+
+/// [`NESTED`] prints what `AstroPy` gives, with `AstroPy`'s message for an unknown input, and
+/// stops at its last line.
+#[test]
+fn nested_compounds_have_astropy_s_parts() -> io::Result<()> {
+    let directory = package("astrobaryon-nested-parts", &[("main.byn", NESTED)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "1.2130613194252668\n\
+         2.0\n\
+         ValueError Substitution key string not among possible input choices.\n\
+         ValueError fix_inputs holds one of the inputs 'x' and 'y'.\n\
+         ValueError fix_inputs holds one of the inputs 'x' and 'y'.\n\
+         ['amplitude_0', 'amplitude_1', 'x_mean_1', 'y_mean_1', 'x_stddev_1', 'y_stddev_1', \
+         'theta_1', 'factor_3'] 4 9.0\n\
+         star 5.0\n\
+         scale 3.0\n\
+         another model\n\
+         1.5\n\
+         scale 0.5\n\
+         6.0 2.0 2.0\n\
+         ['offset_0', 'amplitude_1', 'mean_1', 'stddev_1', 'amplitude_2', 'factor_3'] 3.0\n",
+    );
+    assert!(!ran.status.success());
+    assert!(
+        stderr(&ran).contains("this submodel is a held input, not a model"),
+        "{}",
+        stderr(&ran)
+    );
+    Ok(())
+}
+
+/// A compound's names, parameters by name, leaves and errors.
+const NAMES: &str = r#"from astrobaryon.modeling.models import (
+    Const1D, Gaussian1D, Polynomial1D, Submodel,
+)
+
+
+def show(leaf: Submodel):
     match leaf:
         case Gaussian1D() as bump:
             print(bump.mean.value, bump.param_names[0])
@@ -165,17 +275,24 @@ fn compound_models_fit_as_astropy() -> io::Result<()> {
     )
 }
 
-/// The models page's compound example, read from the page itself, prints what the page shows.
+/// The models page's compound examples, read from the page itself, print what the page shows.
 #[test]
-fn the_reference_s_compound_example_runs() -> io::Result<()> {
+fn the_reference_s_compound_examples_run() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/astrobaryon-modeling.md");
-    let section = page
-        .split("## Compound models\n")
-        .nth(1)
-        .unwrap_or_default();
-    let block = section.split("```python\n").nth(1).unwrap_or_default();
-    let program = &block[..block.find("```").unwrap_or_default()];
-    let shown = section.split("```text\n").nth(1).unwrap_or_default();
-    let shown = &shown[..shown.find("```").unwrap_or_default()];
-    prints("astrobaryon-compound-page", program, shown)
+    for (name, heading) in [
+        ("astrobaryon-compound-page", "## Compound models\n"),
+        ("astrobaryon-images-page", "### Models of images\n"),
+        ("astrobaryon-nested-page", "### One model into another\n"),
+    ] {
+        let section = page.split(heading).nth(1).unwrap_or_default();
+        let block = section.split("```python\n").nth(1).unwrap_or_default();
+        let program = &block[..block.find("```").unwrap_or_default()];
+        let shown = section.split("```text\n").nth(1).unwrap_or_default();
+        prints(
+            name,
+            program,
+            &shown[..shown.find("```").unwrap_or_default()],
+        )?;
+    }
+    Ok(())
 }

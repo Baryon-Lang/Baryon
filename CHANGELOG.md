@@ -18,11 +18,13 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `CompoundModel1D.value` and `set_value` read and set parameters by name inside it. 48 recorded
   AstroPy fits match, `LevMarLSQFitter`'s to the last bit
   ([Tied parameters](docs/reference/astrobaryon-fitting.md#tied-parameters), roadmap 4.2.7.2).
-- `astrobaryon.modeling.models` builds compound models: one-input models joined by `+`, `-`,
-  `*`, `/` and `**` make a `CompoundModel1D`, which grows in a loop, names its parameters as
-  AstroPy does (`amplitude_1`), reads and sets them by name, and gives AstroPy 8.0.3's values
-  and chain-rule derivatives to the last bit, so `LevMarLSQFitter` fits a sum of lines on a
-  baseline as AstroPy does
+- `astrobaryon.modeling.models` builds compound models, as AstroPy does: `+`, `-`, `*`, `/` and
+  `**` join models of one input into a `CompoundModel1D` and models of two into a
+  `CompoundModel2D`, `|` calls one model on another's values, and
+  `astrobaryon.modeling.fix_inputs` holds one input of a two-input model. A compound grows in a
+  loop, names its parameters as AstroPy does (`amplitude_1`), reads and sets them by name, gives
+  AstroPy 8.0.3's values and derivatives to the last bit, and is fitted by the fitters, stars that
+  touch included. With it come `Shift`, `Scale` and `Multiply`
   ([Compound models](docs/reference/astrobaryon-modeling.md#compound-models), roadmap 4.2.7.5).
 - `astrobaryon.modeling.models` holds AstroPy's `BlackBody`, the Planck function of a
   temperature in kelvins, per unit frequency or, given a `scale` in `erg / (cm2 AA s sr)`, per

@@ -1,9 +1,10 @@
 """The `astrobaryon.modeling.models` module: `AstroPy`'s models with `AstroPy`'s names (roadmap
-4.2.7.1, 4.2.7.3, 4.2.7.4): so far `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D`,
+4.2.7.1, 4.2.7.3 to 4.2.7.5): so far `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D`,
 `Lorentz1D`, `Moffat1D`, `Const1D`, `Linear1D`, `Box1D`, `Trapezoid1D`, `PowerLaw1D`,
 `BrokenPowerLaw1D`, `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box2D`, `Planar2D`,
-`AiryDisk2D`, `Sersic1D`, `Sersic2D`, the polynomial series and `BlackBody`, a function that
-builds a `BlackBodyNu` or a `BlackBodyLambda`.
+`AiryDisk2D`, `Sersic1D`, `Sersic2D`, the polynomial series, `Shift`, `Scale`, `Multiply` and
+`BlackBody`, a function that builds a `BlackBodyNu` or a `BlackBodyLambda`; and the compounds
+`+`, `-`, `*`, `/`, `**` and `|` make of them, `CompoundModel1D` and `CompoundModel2D`.
 
 A model holds its parameters as `Parameter` fields, `model.amplitude.value`, and is called on
 points, a line of points or a grid to give its values there, as in `AstroPy`. `evaluate` and
@@ -21,8 +22,12 @@ from astrobaryon_models_blackbody_lambda import BlackBodyLambda as BlackBodyLamb
 from astrobaryon_models_boxes import Box1D as Box1D
 from astrobaryon_models_boxes import Trapezoid1D as Trapezoid1D
 from astrobaryon_models_compound import CompoundModel1D as CompoundModel1D
+from astrobaryon_models_compound_2d import CompoundModel2D as CompoundModel2D
 from astrobaryon_models_compound_leaves import Model1D as Model1D
 from astrobaryon_models_compound_leaves import Operand1D as Operand1D
+from astrobaryon_models_compound_leaves_2d import Model2D as Model2D
+from astrobaryon_models_compound_leaves_2d import Operand2D as Operand2D
+from astrobaryon_models_compound_leaves_2d import Submodel as Submodel
 from astrobaryon_models_curved_powerlaws import (
     ExponentialCutoffPowerLaw1D as ExponentialCutoffPowerLaw1D,
 )
@@ -54,4 +59,7 @@ from astrobaryon_models_radial import Sersic1D as Sersic1D
 from astrobaryon_models_radial import Sersic2D as Sersic2D
 from astrobaryon_models_series_2d import Chebyshev2D as Chebyshev2D
 from astrobaryon_models_series_2d import Legendre2D as Legendre2D
+from astrobaryon_models_shifts import Multiply as Multiply
+from astrobaryon_models_shifts import Scale as Scale
+from astrobaryon_models_shifts import Shift as Shift
 from astrobaryon_models_voigt import Voigt1D as Voigt1D

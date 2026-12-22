@@ -127,7 +127,8 @@ pub const BUILTINS: [&str; 66] = [
 /// clipping and robust statistics and `astrobaryon.convolution` its convolution with kernels,
 /// named as `astropy.stats` and `astropy.convolution` are, and `astrobaryon.modeling.models`
 /// and `astrobaryon.modeling.fitting` roadmap 4.2.7.1's models and the fitters that fit them to
-/// data, named as `astropy.modeling.models` and `astropy.modeling.fitting` are, and
+/// data, named as `astropy.modeling.models` and `astropy.modeling.fitting` are, with
+/// `astrobaryon.modeling` for what `astropy.modeling` itself holds, and
 /// `astrobaryon.wcs` and `astrobaryon.wcs.utils` roadmap 3.32.1's celestial world coordinate
 /// systems and their helpers, named as `astropy.wcs` and `astropy.wcs.utils` are, and
 /// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, named as
@@ -148,7 +149,7 @@ pub const BUILTINS: [&str; 66] = [
 /// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
 /// utilities, `photutils.psf` roadmap 4.7.11's point spread functions, and `photutils.isophote`
 /// roadmap 4.7.13's elliptical isophote fitting.
-pub const STANDARD_MODULES: [&str; 55] = [
+pub const STANDARD_MODULES: [&str; 56] = [
     "math",
     "random",
     "sys",
@@ -185,6 +186,7 @@ pub const STANDARD_MODULES: [&str; 55] = [
     "astrobaryon.constants",
     "astrobaryon.stats",
     "astrobaryon.convolution",
+    "astrobaryon.modeling",
     "astrobaryon.modeling.models",
     "astrobaryon.modeling.fitting",
     "astrobaryon.wcs",

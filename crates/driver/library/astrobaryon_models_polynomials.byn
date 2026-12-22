@@ -15,13 +15,12 @@ Internal to the standard library: `astrobaryon.modeling.models` re-exports the p
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from astrobaryon_models_compound import (
-    ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT, CompoundModel1D, joined,
-)
+from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Linear1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
 from astrobaryon_models_series_terms import chebyshev_sum, coefficient_names, horner, legendre_sum
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_windows import (
     low_high, mapped_all, named_coefficients, turned, window_of,
 )
@@ -131,6 +130,11 @@ class Polynomial1D(Struct, Linear1DModel):
     def __pow__(self, other: Operand1D) -> CompoundModel1D:
         """The compound model `self ** other`, as `AstroPy`'s."""
         return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The coefficients, with their values and constraints, for a fitter."""
@@ -283,6 +287,11 @@ class Chebyshev1D(Struct, Linear1DModel):
         """The compound model `self ** other`, as `AstroPy`'s."""
         return joined(self, other, POWER)
 
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
     def fit_parameters(self) -> list[Parameter]:
         """The coefficients, with their values and constraints, for a fitter."""
         out: list[Parameter] = []
@@ -431,6 +440,11 @@ class Legendre1D(Struct, Linear1DModel):
     def __pow__(self, other: Operand1D) -> CompoundModel1D:
         """The compound model `self ** other`, as `AstroPy`'s."""
         return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The coefficients, with their values and constraints, for a fitter."""
