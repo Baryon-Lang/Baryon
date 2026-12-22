@@ -194,24 +194,35 @@ fn edges_follow_scipy() {
     prints("curve-fit-edges", EDGES, expected).unwrap();
 }
 
-/// Calls whose data have the wrong length, each with the report it stops with, where `SciPy`
+/// Calls whose data have the wrong length, or a NaN or infinite point, which gave `p0` back as
+/// the answer (roadmap 1.9.2037, issue #1938), each with the report it stops with, where `SciPy`
 /// raises `ValueError` or `TypeError` (decision 0065 point 3).
-const BAD_INPUT: [(&str, &str); 2] = [
+const BAD_INPUT: [(&str, &str); 4] = [
     (
         "curve_fit(line, x, y, Array([1.0, 1.0]), Array([0.1, 0.2]))",
         "panic: assertion failed: len(sigma) == m, \"`sigma` has incorrect shape.\"\n  \
-         --> <std>/optimize.byn:227:9\n",
+         --> <std>/optimize.byn:231:9\n",
     ),
     (
         "curve_fit(line, Array([1.0]), Array([2.0, 3.0]), Array([1.0, 1.0]))",
         "panic: assertion failed: len(fitted) == len(ydata), f\"the model gave {len(fitted)} \
          values for {len(ydata)}\"\n  --> <std>/optimize_lmdif.byn:29:5\n",
     ),
+    (
+        "curve_fit(line, x, Array([1.0, 2.9, 1e308 * 10.0 - 1e308 * 10.0, 7.1, 8.8]), Array([1.0, 1.0]))",
+        "panic: assertion failed: finite, \"array must not contain infs or NaNs\"\n  \
+         --> <std>/optimize.byn:228:5\n",
+    ),
+    (
+        "curve_fit(line, Array([0.0, 1.0, 1e308 * 10.0, 3.0, 4.0]), y, Array([1.0, 1.0]))",
+        "panic: assertion failed: finite, \"array must not contain infs or NaNs\"\n  \
+         --> <std>/optimize.byn:228:5\n",
+    ),
 ];
 
 /// Each call of [`BAD_INPUT`] stops its program with status 101 and its report.
 #[test]
-fn data_of_the_wrong_length_panics() {
+fn unusable_data_panics() {
     let header = EDGES
         .split("    try:")
         .next()

@@ -14,6 +14,8 @@ Signature, error-handling, and measured numerical accuracy differences between B
 - `curve_fit` takes `xdata`, `ydata` and `sigma` as one-dimensional `f64` arrays: no
   two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `bounds`,
   `jac`, `check_finite`, `nan_policy`, `full_output` or `diag`, and `method` is `"lm"` only.
+  A NaN or infinite `xdata` or `ydata` panics with the message of the `ValueError` SciPy raises
+  with its default `check_finite=True`.
 - `curve_fit` gives a `pcov` of infinities without SciPy's `OptimizeWarning`.
 - `least_squares` supports `method="trf"` (default) and `method="lm"`; `"dogbox"`, finite-difference
   `jac` strings (`"2-point"`, `"3-point"`), `x_scale="jac"`, `tr_solver="lsmr"`, `jac_sparsity`,

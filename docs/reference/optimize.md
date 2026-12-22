@@ -121,8 +121,8 @@ def main() -> Raises[None, RuntimeError]:
 because it ran out of calls or a tolerance is too small to reach, raises `RuntimeError` with
 SciPy's message, `Optimal parameters not found: ...`. A `pcov` that cannot be estimated, because
 the Jacobian is singular or there are no more points than parameters, is all infinities, as
-SciPy's is. A `sigma` whose length differs from `ydata`'s, or more parameters than points,
-panics with SciPy's message.
+SciPy's is. A `sigma` whose length differs from `ydata`'s, more parameters than points, or a NaN
+or infinite `xdata` or `ydata` panics with SciPy's message, so leave such points out first.
 
 `pcov` is SciPy's to the bit where OpenBLAS runs its SkylakeX kernel, as it does on a recent
 Intel or AMD processor: SciPy inverts the factor and multiplies it by its transpose in OpenBLAS,
