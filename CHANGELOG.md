@@ -10,6 +10,14 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Added
+
+- `CCDData` gains AstroPy's `add`, `subtract`, `multiply` and `divide`, with another image, an
+  array or a number: the unit, the mask and the uncertainty, a standard deviation, a variance or
+  an inverse variance, with a correlation or without, are carried with the pixels, to AstroPy
+  8.0.3's last bit ([Arithmetic](docs/reference/astrobaryon-nddata.md#arithmetic), roadmap
+  4.2.15.5).
+
 ### Changed
 
 - Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`

@@ -6,9 +6,17 @@ required. `write` writes what AstroPy 8's `CCDData.write` writes, byte for byte:
 the primary HDU with the cards of `meta`, `BUNIT` and the world coordinate system's cards; the
 mask as an extension of bytes named `MASK`; the uncertainty as one named `UNCERT`, with a
 `UTYPE` card naming its kind. `CCDData.read` reads such a file back as AstroPy's
-`CCDData.read` does, taking the world coordinate system's cards out of `meta` into `wcs`.
+`CCDData.read` does, taking the world coordinate system's cards out of `meta` into `wcs`. `add`
+and its like use `astrobaryon_nddata_arithmetic.byn` (roadmap 4.2.15.5).
 """
 
+from astrobaryon_nddata_arithmetic import checked_shapes
+from astrobaryon_nddata_arithmetic import result_data
+from astrobaryon_nddata_arithmetic import result_mask
+from astrobaryon_nddata_arithmetic import result_uncertainty
+from astrobaryon_nddata_arithmetic import result_unit
+from astrobaryon_nddata_arithmetic import uncertainty_copy
+from astrobaryon_nddata_cutout import moved_wcs
 from astrobaryon_nddata_data import NDData
 from astrobaryon_nddata_data import Uncertainty
 from astrobaryon_nddata_data import checked_mask
@@ -25,8 +33,7 @@ from fits_images_write import image_f64
 
 
 class CCDData(Struct):
-    """An image from a camera, as AstroPy's `CCDData`: `NDData`'s pixels, uncertainty, mask,
-    world coordinate system and cards, with a unit it must have.
+    """An image from a camera, as AstroPy's `CCDData`: `NDData` with a unit it must have.
 
     ```
     from astrobaryon.nddata import CCDData, StdDevUncertainty
@@ -67,6 +74,116 @@ class CCDData(Struct):
     def shape(self) -> tuple[int, int]:
         """The image's shape, `(rows, columns)`."""
         return self.data.shape
+
+    def add(
+        self, operand: CCDData, *, propagate_uncertainties: bool | None = True,
+        uncertainty_correlation: float = 0.0, handle_meta: str | None = None,
+    ) -> Raises[CCDData, ValueError]:
+        """This image plus the image `operand`, as AstroPy's `CCDData.add`: the pixels, the
+        unit, the uncertainty carried to first order and either's masked pixels, with this
+        image's world coordinate system, or `operand`'s when it has none. The cards of `meta`
+        are left out unless `handle_meta` is `"first_found"`. `propagate_uncertainties` false
+        keeps the first uncertainty found as it is, and None leaves it out;
+        `uncertainty_correlation` is the correlation of the two images' errors, from -1 to 1.
+        Raises `ValueError` for two units a sum cannot have, uncertainties of two kinds, and
+        shapes that do not broadcast. Cost: a new image, uncertainty and mask."""
+        return _applied(
+            "add", self, operand, propagate_uncertainties, uncertainty_correlation, handle_meta
+        )
+
+    def add(
+        self, operand: Array[f64, 2], *, propagate_uncertainties: bool | None = True,
+        handle_meta: str | None = None,
+    ) -> Raises[CCDData, ValueError]:
+        """This image plus the plain numbers `operand`, which have no uncertainty."""
+        plain = CCDData(operand, unit="")
+        return _applied("add", self, plain, propagate_uncertainties, 0.0, handle_meta)
+
+    def add(
+        self, operand: float, *, propagate_uncertainties: bool | None = True,
+        handle_meta: str | None = None,
+    ) -> Raises[CCDData, ValueError]:
+        """This image plus the plain number `operand`, which has no uncertainty."""
+        plain = CCDData(Array.zeros((1, 1)) + operand, unit="")
+        return _applied("add", self, plain, propagate_uncertainties, 0.0, handle_meta)
+
+    def subtract(
+        self, operand: CCDData, *, propagate_uncertainties: bool | None = True,
+        uncertainty_correlation: float = 0.0, handle_meta: str | None = None,
+    ) -> Raises[CCDData, ValueError]:
+        """This image minus the image `operand`, as AstroPy's `CCDData.subtract``; the other
+        arguments and the errors are `add`'s."""
+        return _applied(
+            "subtract", self, operand, propagate_uncertainties, uncertainty_correlation, handle_meta
+        )
+
+    def subtract(
+        self, operand: Array[f64, 2], *, propagate_uncertainties: bool | None = True,
+        handle_meta: str | None = None,
+    ) -> Raises[CCDData, ValueError]:
+        """This image minus the plain numbers `operand`, which have no uncertainty."""
+        plain = CCDData(operand, unit="")
+        return _applied("subtract", self, plain, propagate_uncertainties, 0.0, handle_meta)
+
+    def subtract(
+        self, operand: float, *, propagate_uncertainties: bool | None = True,
+        handle_meta: str | None = None,
+    ) -> Raises[CCDData, ValueError]:
+        """This image minus the plain number `operand`, which has no uncertainty."""
+        plain = CCDData(Array.zeros((1, 1)) + operand, unit="")
+        return _applied("subtract", self, plain, propagate_uncertainties, 0.0, handle_meta)
+
+    def multiply(
+        self, operand: CCDData, *, propagate_uncertainties: bool | None = True,
+        uncertainty_correlation: float = 0.0, handle_meta: str | None = None,
+    ) -> Raises[CCDData, ValueError]:
+        """This image times the image `operand`, as AstroPy's `CCDData.multiply``; the other
+        arguments and the errors are `add`'s."""
+        return _applied(
+            "multiply", self, operand, propagate_uncertainties, uncertainty_correlation, handle_meta
+        )
+
+    def multiply(
+        self, operand: Array[f64, 2], *, propagate_uncertainties: bool | None = True,
+        handle_meta: str | None = None,
+    ) -> Raises[CCDData, ValueError]:
+        """This image times the plain numbers `operand`, which have no uncertainty."""
+        plain = CCDData(operand, unit="")
+        return _applied("multiply", self, plain, propagate_uncertainties, 0.0, handle_meta)
+
+    def multiply(
+        self, operand: float, *, propagate_uncertainties: bool | None = True,
+        handle_meta: str | None = None,
+    ) -> Raises[CCDData, ValueError]:
+        """This image times the plain number `operand`, which has no uncertainty."""
+        plain = CCDData(Array.zeros((1, 1)) + operand, unit="")
+        return _applied("multiply", self, plain, propagate_uncertainties, 0.0, handle_meta)
+
+    def divide(
+        self, operand: CCDData, *, propagate_uncertainties: bool | None = True,
+        uncertainty_correlation: float = 0.0, handle_meta: str | None = None,
+    ) -> Raises[CCDData, ValueError]:
+        """This image over the image `operand`, as AstroPy's `CCDData.divide``; the other
+        arguments and the errors are `add`'s."""
+        return _applied(
+            "divide", self, operand, propagate_uncertainties, uncertainty_correlation, handle_meta
+        )
+
+    def divide(
+        self, operand: Array[f64, 2], *, propagate_uncertainties: bool | None = True,
+        handle_meta: str | None = None,
+    ) -> Raises[CCDData, ValueError]:
+        """This image over the plain numbers `operand`, which have no uncertainty."""
+        plain = CCDData(operand, unit="")
+        return _applied("divide", self, plain, propagate_uncertainties, 0.0, handle_meta)
+
+    def divide(
+        self, operand: float, *, propagate_uncertainties: bool | None = True,
+        handle_meta: str | None = None,
+    ) -> Raises[CCDData, ValueError]:
+        """This image over the plain number `operand`, which has no uncertainty."""
+        plain = CCDData(Array.zeros((1, 1)) + operand, unit="")
+        return _applied("divide", self, plain, propagate_uncertainties, 0.0, handle_meta)
 
     def write(
         self, filename: str, hdu_mask: str = "MASK", hdu_uncertainty: str = "UNCERT",
@@ -122,6 +239,48 @@ class CCDData(Struct):
         used = _file_unit(header, unit)
         wcs = _read_wcs(header)
         return CCDData(data, uncertainty, mask, wcs, _without_wcs(header, wcs), unit=used)
+
+
+def _applied(
+    operation: str, first: CCDData, second: CCDData, propagate: bool | None, correlation: float,
+    handle_meta: str | None,
+) -> Raises[CCDData, ValueError]:
+    """`operation` on `first` and `second`, with the arguments of `CCDData.add`."""
+    checked_shapes(first.data.shape, second.data.shape)
+    unit = result_unit(operation, first.unit, second.unit)
+    data = result_data(operation, first.data, second.data)
+    uncertainty: Uncertainty | None = None
+    if propagate is not None:
+        if propagate:
+            uncertainty = result_uncertainty(
+                operation, first.data, first.uncertainty, second.data, second.uncertainty,
+                correlation, data.shape,
+            )
+        elif first.uncertainty is not None:
+            uncertainty = uncertainty_copy(first.uncertainty)
+        else:
+            uncertainty = uncertainty_copy(second.uncertainty)
+    meta = fits.Header()
+    if handle_meta is not None:
+        if handle_meta != "first_found" and handle_meta != "ff":
+            raise ValueError(f"handle_meta must be 'first_found' or None, not '{handle_meta}'")
+        meta = fits.Header(first.meta.cards if len(first.meta.cards) > 0 else second.meta.cards)
+    # Filled in field by field, as `CCDData(data, ...)` would copy the new image and mask.
+    out = CCDData(Array.zeros((1, 1)), None, None, None, meta, unit=unit)
+    out.uncertainty = checked_uncertainty(uncertainty, data, unit)
+    out.mask = result_mask(first.mask, second.mask, data.shape)
+    out.wcs = _wcs_copy(first.wcs) if first.wcs is not None else _wcs_copy(second.wcs)
+    out.data = data
+    return out
+
+
+def _wcs_copy(wcs: WCS | None) -> Raises[WCS | None, ValueError]:
+    """A copy of `wcs`, or None without one."""
+    if wcs is None:
+        return None
+    out = moved_wcs(wcs, 0.0, 0.0)
+    out.pixel_shape = wcs.pixel_shape
+    return out
 
 
 def _primary_cards(

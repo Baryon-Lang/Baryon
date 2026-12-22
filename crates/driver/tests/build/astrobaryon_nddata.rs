@@ -162,6 +162,66 @@ fn ccd_files_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// `CCDData.add`, `subtract`, `multiply` and `divide` give `AstroPy`'s unit, mask, pixels and
+/// uncertainty to the bit in 400 random cases: the three kinds of uncertainty, one or none of
+/// them, correlations, plain arrays and numbers, repeated rows and columns, and the pairs of
+/// units and kinds `AstroPy` refuses.
+#[test]
+fn ccd_arithmetic_matches_astropy() -> io::Result<()> {
+    let (printed, _) = run_with("arithmetic.byn", &["arithmetic.txt"])?;
+    assert_eq!(printed, "done\n");
+    Ok(())
+}
+
+/// `CCDData` arithmetic's messages, and what it gives where `AstroPy` stops: a smaller image's
+/// mask and uncertainty are repeated, and a correlation with an exact image changes nothing.
+#[test]
+fn ccd_arithmetic_at_its_edges() -> io::Result<()> {
+    let (printed, _) = run_with("arithmetic_edges.byn", &[])?;
+    let shown = "\
+Can only apply 'add' function to images in the same unit, not 'adu' and 'electron'
+Can only apply 'add' function to images in the same unit, not 'Jy' and 'mJy'
+the uncertainties 'std' and 'var' are of two kinds: give both images the same kind
+operands could not be broadcast together with shapes (2,2) (3,3) 
+Unit adu of uncertainty incompatible with unit adu2 of data
+handle_meta must be 'first_found' or None, not 'last'
+[[2. 4.]
+ [2. 4.]]
+[[False  True]
+ [False  True]]
+std adu
+[[1. 3.]
+ [1. 3.]]
+[[2. 2.]
+ [2. 2.]]
+[[ True  True]
+ [ True  True]]
+std adu2
+[[2. 2.]
+ [2. 2.]]
+[[3. 3.]
+ [3. 3.]]
+ivar 1 / adu2
+[[4. 4.]
+ [4. 4.]]
+True False
+";
+    assert_eq!(printed, shown);
+    Ok(())
+}
+
+/// The reference page's reduction of a CCD frame runs and prints the output the page shows,
+/// which is `AstroPy`'s.
+#[test]
+fn the_nddata_page_s_arithmetic_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-nddata.md");
+    let block = page.split("```python\n").nth(3).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = page.split("```text\n").nth(4).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("astrobaryon-nddata-arithmetic", program, shown)
+}
+
 /// Sizes and positions `AstroPy` refuses or cuts to nothing.
 const EDGES: &str = "\
 from astrobaryon.nddata import Cutout2D

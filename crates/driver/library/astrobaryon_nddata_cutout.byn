@@ -372,6 +372,14 @@ def cut_wcs(
         return None
     x = float(placed.slices_original.column_start - placed.slices_cutout.column_start)
     y = float(placed.slices_original.row_start - placed.slices_cutout.row_start)
+    out = moved_wcs(wcs, x, y)
+    out.pixel_shape = (data.shape[1], data.shape[0])
+    return out
+
+
+def moved_wcs(wcs: WCS, x: f64, y: f64) -> Raises[WCS, ValueError]:
+    """A copy of `wcs` with its reference pixel, and the distortion's, moved back by `x` and
+    `y` pixels, and no `pixel_shape`: `moved_wcs(wcs, 0.0, 0.0)` is a plain copy."""
     out = WCS(naxis=wcs.wcs.naxis)
     out.wcs.crpix = wcs.wcs.crpix.copy()
     out.wcs.crpix[0] = out.wcs.crpix[0] - x
@@ -387,7 +395,6 @@ def cut_wcs(
     out.wcs.radesys = wcs.wcs.radesys.copy()
     out.wcs.equinox = wcs.wcs.equinox
     out.wcs.pv = wcs.wcs.pv.copy()
-    out.pixel_shape = (data.shape[1], data.shape[0])
     out.sip = moved_sip(wcs.sip, x, y)
     return out
 
