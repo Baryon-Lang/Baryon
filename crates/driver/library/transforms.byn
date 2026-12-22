@@ -11,6 +11,8 @@ others from the data with `autoscale` when a figure is drawn.
 from artist import Artist, Image, Kind
 from math import ceil, floor, inf, isfinite, log10
 
+LARGEST: Final = 1.7976931348623157e308  # the largest f64, which a logarithmic margin may pass
+
 
 def nonsingular(low: f64, high: f64, expander: f64, tiny: f64) -> tuple[f64, f64]:
     """`low` and `high`, widened by `expander` of their size when they are within `tiny` of
@@ -49,8 +51,9 @@ def autoscale(
     1 with no data. The last image's extent turns an axis around when it runs backwards, as
     the default extent of an image with row 0 at the top runs y downwards. On a logarithmic
     axis, `log`, only values above 0 count, the margin is 5% of the range's logarithm, as
-    matplotlib takes it in the axis's own scale, and with no data the range is 1 to 10. Costs one
-    pass over the data.
+    matplotlib takes it in the axis's own scale, and with no data the range is 1 to 10. A margin
+    that would pass the largest `f64` stops there, where matplotlib shows 1 to 10 and none of the
+    data. Costs one pass over the data.
     """
     low = inf
     high = -inf
@@ -99,7 +102,7 @@ def autoscale(
             high = 10.0 ** f64(floor(log10(high)) + 1)
         margin = 0.05 * (log10(high) - log10(low))
         bottom = 10.0 ** (log10(low) - margin)
-        top = 10.0 ** (log10(high) + margin)
+        top = min(10.0 ** (log10(high) + margin), LARGEST)
     else:
         low, high = nonsingular(low, high, 0.05, 1e-15)
         margin = 0.05 * (high - low)

@@ -366,6 +366,15 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a program reads `sys.argv` in one pass, however many arguments it is given; the time
   grew with the square of their number, 6 s for 16,000 file names and now 0.013 s (roadmap
   1.9.2009).
+- Fixed: `Axes.errorbar` draws with its default `fmt=""`, a line through the points, where it
+  always stopped the program (roadmap 1.9.1326).
+- Fixed: a `byplot` axis that reaches 1e308 draws and is labelled, where it stopped the program
+  with "the value does not fit in `i64`"; matplotlib fails there too (roadmap 1.9.1330).
+- Fixed: `Axes.contourf` panics on an `alpha` outside 0 to 1, and `Axes.text` on a NaN or infinite
+  `fontsize`, where they stopped inside the PNG writer or wrote `nan` and `inf` into a PDF file;
+  a `fontsize` below 1 is drawn at 1, as matplotlib draws it (roadmap 1.9.1331).
+- Fixed: `Axes.imshow` of an array with no rows or no columns draws no image, as in matplotlib,
+  where it wrote an image of size 0 that no viewer can read (roadmap 1.9.1332).
 - Fixed: `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below
   0 and for more bins than memory can hold, with Python's message where AstroPy fails, where
   it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).

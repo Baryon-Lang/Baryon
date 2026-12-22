@@ -23,9 +23,12 @@ def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) ->
     matplotlib's `"nearest"` interpolation does; a smaller one lets the viewer smooth it, as
     matplotlib's antialiasing does. Costs a few operations a cell and, in an SVG file, from
     about 0.5 bytes a cell for a smooth field to about 2.3 for noise, as its PNG compresses.
+    Draws nothing for an image with no rows or no columns, as matplotlib does.
     """
     rows = image.data.shape[0]
     columns = image.data.shape[1]
+    if rows == 0 or columns == 0:
+        return
     left_edge, right_edge, bottom_edge, top_edge = image.extent
     first = top_edge if image.upper else bottom_edge
     last = bottom_edge if image.upper else top_edge
