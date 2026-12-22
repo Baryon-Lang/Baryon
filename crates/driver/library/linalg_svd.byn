@@ -107,6 +107,11 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
     length has lost its digits, below 2⁻⁹⁷⁰ (2⁻¹⁰³ in `f32`), is tested on copies near length 1
     and set to 0 if it is not orthogonal: it is nothing beside the longest, which is near 1 or
     longer than 2⁻²⁴¹ (roadmap 1.9.1313 and 1.9.2043).
+
+    A pair is rotated while its cosine is above ε, but only a cosine above √rows · ε, the
+    tolerance of LAPACK's `dgesvj`, asks for one more sweep: a sum over the rows has a rounding
+    error near that, so an orthogonal pair can stay just above ε under rotations too small to
+    change it, and the sweeps never ended for some matrices of full rank (roadmap 1.9.2065).
     """
     columns = work.shape[0]
     rows = work.shape[1]
@@ -115,6 +120,7 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
         # 1.9.752).
         return
     machine_epsilon = epsilon(work[0, 0])
+    settled = sqrt(T(rows)) * machine_epsilon
     # Below this a product of two squared lengths may have lost digits or underflowed to 0, as
     # for columns scaled to 1e-150 (roadmap 1.9.1202).
     least = _least_square(work[0, 0])
@@ -130,7 +136,7 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
                     beta += work[q, row] * work[q, row]
                     gamma += work[p, row] * work[q, row]
                 if alpha < least or beta < least:
-                    if not _orthogonal(work, p, q, machine_epsilon):
+                    if not _orthogonal(work, p, q, settled):
                         short = p if alpha < beta else q
                         for row in range(rows):
                             work[short, row] = 0.0
@@ -141,7 +147,8 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
                 bound = sqrt(product) if product >= least else sqrt(alpha) * sqrt(beta)
                 if gamma == 0.0 or fabs(gamma) <= machine_epsilon * bound:
                     continue
-                rotated = True
+                if fabs(gamma) > settled * bound:
+                    rotated = True
                 zeta = (beta - alpha) / (2.0 * gamma)
                 t = copysign(1.0, zeta) / (fabs(zeta) + sqrt(1.0 + zeta * zeta))
                 if t == 0.0:

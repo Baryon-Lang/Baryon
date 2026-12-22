@@ -723,6 +723,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `special`'s `gammaincinv`, `gammainccinv` and `chdtri` give the right tiny number, or 0,
   at a tiny shape, not about 1e-203 (issue #1987, roadmap 1.9.2059), and NaN at an infinite one,
   not ∞ (issue #1984, roadmap 1.9.1366).
+- Fixed: `linalg`'s `svd` finishes on every ordinary matrix with many rows. It raised "SVD did not
+  converge" on a few of full rank, and so did fits with `TRFLSQFitter` (issue #1988, roadmap
+  1.9.2065).
 - Fixed: three calls of `astrobaryon` with input out of range raise `ValueError`. `LombScargle`'s
   `"fasper"` method with a huge `oversampling` ran forever (issue #1961), a unit such as
   `10**400 m` was read as `inf m` (issue #1962), and `BoxLeastSquares.power` with a NaN or

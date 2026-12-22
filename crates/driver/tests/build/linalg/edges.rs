@@ -152,3 +152,44 @@ def main() -> Raises[None, LinAlgError]:
     )
     .unwrap();
 }
+
+/// Two matrices of ordinary full rank whose sweeps never ended: with this many rows a pair of
+/// orthogonal columns stayed just above ε under rotations too small to change it, and `svd`
+/// raised "SVD did not converge" (roadmap 1.9.2065, issue #1988). The columns are the powers of
+/// x at even steps from −1 to 1; the singular values are `NumPy`'s to 1e-14.
+#[test]
+fn an_svd_of_many_rows_converges() {
+    let program = "\
+from linalg import LinAlgError, svd
+
+
+def powers(rows: int, columns: int) -> Array[f64, 2]:
+    a = Array.zeros((rows, columns))
+    for i in range(rows):
+        power = 1.0
+        for j in range(columns):
+            a[i, j] = power
+            power *= -1.0 + 2.0 * i / (rows - 1.0)
+    return a
+
+
+def main() -> Raises[None, LinAlgError]:
+    a = powers(82, 4)
+    u, s, vh = svd(a, False)
+    known = Array([9.614042347424657, 6.258159818179496, 2.6051198904684676, 1.1999087694008053])
+    print(abs(s - known).max() < 1e-14 * known[0])
+    print(abs((u * s) @ vh - a).max() < 1e-14 * known[0])
+    gram = u.T @ u
+    for i in range(4):
+        gram[i, i] -= 1.0
+    print(abs(gram).max() < 1e-14)
+    _, t, _ = svd(powers(163, 7), False)
+    print(len(t), t[6] > 0.1)
+";
+    prints(
+        "linalg-svd-many-rows",
+        program,
+        "True\nTrue\nTrue\n7 True\n",
+    )
+    .unwrap();
+}
