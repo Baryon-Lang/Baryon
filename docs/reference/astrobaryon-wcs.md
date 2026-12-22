@@ -302,4 +302,5 @@ Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and 
 than two axes, spectral axes such as `WAVE-LOG`, `FREQ-W2F` and the grism's `WAVE-GRA` and
 `WAVE-GRI`, the other projections (TPV, ZPN, the conic and polyconic ones), SCAMP's distortion of
 `TAN` (`PVi_5` to `PVi_39`, idea I.93), a projection's reference point moved by `PVi_1` and
-`PVi_2` of the longitude, units other than degrees, SIN's slant parameters, the distortion paper's lookup tables, and FK4.
+`PVi_2` of the longitude, units other than degrees, SIN's slant parameters, the distortion
+paper's lookup tables, and FK4.
