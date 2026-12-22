@@ -158,6 +158,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fits_quantize",
     "fits_rice",
     "fits_tiles",
+    "fits_tiles_code",
     "fits_tiles_header",
     "fits_tiles_write",
     "font",

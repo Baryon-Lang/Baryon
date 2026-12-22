@@ -6,312 +6,24 @@ HDU of four cards and no data, then a binary table with `ZIMAGE = T`, one row a 
 tiled-image convention of the FITS standard 4.0, section 10. Its header has AstroPy's cards in
 AstroPy's order, with AstroPy's comments; each row holds a descriptor, the length and place in
 the heap of its tile's compressed bytes, and for quantized floats a second one, `ZSCALE` and
-`ZZERO`. The tiles are cut from the image with `ZNAXIS1` fastest, a tile at the far edge cut
-short, and each is compressed by the codec named:
+`ZZERO`. `<std>/fits_tiles_code.byn` cuts the image into tiles and compresses them.
 
-- `NOCOMPRESS` stores the tile's numbers big-endian; `GZIP_1` gzips them, and `GZIP_2` gzips
-  them with their bytes shuffled, every number's first byte, then every second byte, and so on.
-  Gzip runs at level 9 and records the time of writing, as Python's `gzip.compress` does.
-- `RICE_1` and `PLIO_1` are `<std>/fits_rice.byn`'s and `<std>/fits_plio.byn`'s coders.
-
-Floats are quantized by `<std>/fits_quantize.byn` unless `quantize_level` is 0; a tile that does
-not quantize is gzipped whole in `GZIP_COMPRESSED_DATA`, as AstroPy does.
-
-Cost: each tile is copied out of the image once and compressed once; the file is built in
-memory, the size of the compressed image, then written in one call.
+Cost: the file is built in memory, the size of the compressed image, then written in one call.
 """
 
-import gzip
 from os import ErrorKind
 from pathlib import Path
-from time import time
-from fits_plio import plio_coded
-from fits_quantize import quantized, random_values
-from fits_rice import rice_coded
 from fits_tiles import swapped
+from fits_tiles_code import Coded, Pixels, Settings, compressed
 from fits_checksum import fits_checksummed, fits_stamp, fits_sum, fits_sum_cards
 from frame_fits_write import fits_card, fits_header, fits_text, fits_whole
-
-LARGEST_LEVEL: Final = 3.4028234663852886e38  # the largest `f32`, as CFITSIO takes the level
-
-
-def _codecs() -> list[str]:
-    """The codecs AstroPy knows, in the order its messages list them."""
-    return ["NOCOMPRESS", "RICE_1", "GZIP_1", "GZIP_2", "PLIO_1", "HCOMPRESS_1"]
-
-
-class Pixels(Struct):
-    """An image as a compressed HDU stores it: whole numbers or floats, a row at a time, each
-    image taken as planes of rows of columns, one plane or one row when it has fewer axes."""
-
-    wholes: Array[i64, 1]  # the stored whole numbers, `BZERO` taken off; empty for floats
-    floats: Array[f64, 1]  # the floats, each exactly as the image held it; empty for numbers
-    zero: str  # the `BZERO` card's value, or "" for none
-    planes: int  # the image's planes, `ZNAXIS3`, 1 for an image of one or two dimensions
-    rows: int  # the image's rows, `ZNAXIS2`, 1 for an image of one dimension
-    columns: int  # the image's columns, `ZNAXIS1`
-    rank: int  # the image's dimensions, 1, 2 or 3
-    bitpix: int  # the stored type's `BITPIX`: 8, 16, 32 or 64, or -32 or -64 for floats
-
-
-class Settings(Struct):
-    """How to compress an image, as AstroPy's `CompImageHDU` takes it."""
-
-    codec: str  # the codec, `ZCMPTYPE`
-    level: f64  # floats' steps per noise, a step when negative, or 0 for whole floats
-    tile: tuple[int, int, int]  # the tiles' planes, rows and columns
-    method: int  # -1 rounds; 1 and 2 dither
-    seed: int  # the dither's seed, 0 for the clock, -1 for the first tile's bytes
-
-
-class Coded(Struct):
-    """The compressed tiles of an image, in order, and what the header says of them."""
-
-    tiles: list[Array[u8, 1]]  # each tile's bytes, in its heap order
-    fallback: list[bool]  # whether each tile is floats gzipped whole
-    scales: list[f64]  # each tile's `ZSCALE`, 0 when not quantized
-    zeros: list[f64]  # each tile's `ZZERO`, 0 when not quantized
-    bitpix: int  # `ZBITPIX`, which a 64-bit image coded in 32 bits changes
-    seed: int  # `ZDITHER0`, or 0 when the floats are not dithered
-    blanked: bool  # whether a NaN was kept as `ZBLANK`
-    zero: str  # the `BZERO` card's value, or "" for none
-
-
-def _big(values: Array[i64, 1], width: int) -> Array[u8, 1]:
-    """The whole numbers `values` as big-endian numbers `width` bytes wide; `B` is unsigned."""
-    if width == 1:
-        return values.astype(u8).tobytes()
-    if width == 2:
-        return swapped(values.astype(i16).tobytes(), 2)
-    if width == 4:
-        return swapped(values.astype(i32).tobytes(), 4)
-    return swapped(values.tobytes(), 8)
-
-
-def _big_floats(values: Array[f64, 1], width: int) -> Array[u8, 1]:
-    """The floats `values` as big-endian `f32`s or `f64`s, `width` bytes each."""
-    if width == 4:
-        return swapped(values.astype(f32).tobytes(), 4)
-    return swapped(values.tobytes(), 8)
-
-
-def _shuffled(data: Array[u8, 1], width: int) -> Array[u8, 1]:
-    """The bytes of `data`'s numbers of `width` bytes, every first byte, then every second."""
-    count = len(data) // width
-    out = Array.fill((len(data),), u8(0))
-    for number in range(count):
-        for index in range(width):
-            out[index * count + number] = data[number * width + index]
-    return out
-
-
-def _gzipped(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
-    """`data` as Python's `gzip.compress(data)` gives it: level 9, stamped with the time now."""
-    return gzip.compress(data, 9, int(time()))
-
-
-def _seed(pixels: Pixels, tile: tuple[int, int, int], dither_seed: int) -> Raises[int, ValueError]:
-    """The `ZDITHER0` AstroPy picks for `dither_seed`: the seed itself from 1 to 10,000; for 0,
-    the clock's seconds; for -1, the sum of the first tile's bytes; each of the last two taken
-    modulo 10,000, plus 1. Raises AstroPy's `ValueError` for any other seed."""
-    if dither_seed < -1 or dither_seed > 10000:
-        message = "Seed for random dithering must be either between 1 and 10000 inclusive, 0 for "
-        message = message + "autogeneration from the system clock, or -1 for autogeneration from "
-        message = message + f"a checksum of the first image tile (got {dither_seed})"
-        raise ValueError(message)
-    if dither_seed > 0:
-        return dither_seed
-    if dither_seed == 0:
-        return int(time()) % 10000 + 1
-    first = _cut_floats(pixels, (0, 0, 0), tile)
-    data = _big_floats(first, -pixels.bitpix // 8)
-    total = 0
-    for index in range(len(data)):
-        total += int(data[index])
-    return total % 10000 + 1
-
-
-def _cut(pixels: Pixels, corner: tuple[int, int, int], tile: tuple[int, int, int]) -> Array[i64, 1]:
-    """The whole numbers of the tile whose first pixel is at `corner`, `(plane, row, column)`."""
-    front, top, left = corner
-    back = min(front + tile[0], pixels.planes)
-    bottom = min(top + tile[1], pixels.rows)
-    width = min(left + tile[2], pixels.columns) - left
-    out = Array.fill(((back - front) * (bottom - top) * width,), i64(0))
-    at = 0
-    for plane in range(front, back):
-        for row in range(top, bottom):
-            start = (plane * pixels.rows + row) * pixels.columns + left
-            out[at : at + width] = pixels.wholes[start : start + width]
-            at += width
-    return out
-
-
-def _cut_floats(
-    pixels: Pixels, corner: tuple[int, int, int], tile: tuple[int, int, int]
-) -> Array[f64, 1]:
-    """The floats of the tile whose first pixel is at `corner`, `(plane, row, column)`."""
-    front, top, left = corner
-    back = min(front + tile[0], pixels.planes)
-    bottom = min(top + tile[1], pixels.rows)
-    width = min(left + tile[2], pixels.columns) - left
-    out = Array.zeros((back - front) * (bottom - top) * width)
-    at = 0
-    for plane in range(front, back):
-        for row in range(top, bottom):
-            start = (plane * pixels.rows + row) * pixels.columns + left
-            out[at : at + width] = pixels.floats[start : start + width]
-            at += width
-    return out
-
-
-def _corners(pixels: Pixels, tile: tuple[int, int, int]) -> list[tuple[int, int, int]]:
-    """The first pixel of each tile, `(plane, row, column)`, in the table's order: columns
-    fastest, then rows, then planes."""
-    corners: list[tuple[int, int, int]] = []
-    for front in range(0, pixels.planes, tile[0]):
-        for top in range(0, pixels.rows, tile[1]):
-            for left in range(0, pixels.columns, tile[2]):
-                corners.append((front, top, left))
-    return corners
-
-
-def _coded(
-    values: Array[i64, 1], width: int, codec: str, bytepix: int
-) -> Raises[Array[u8, 1], OSError | ValueError]:
-    """The whole numbers `values`, `width` bytes each, compressed by `codec`."""
-    if codec == "RICE_1":
-        return rice_coded(values, 32, bytepix)
-    if codec == "PLIO_1":
-        for index in range(len(values)):
-            if values[index] < 0 or values[index] >= 16777216:
-                raise ValueError("data out of range for PLIO compression (0 - 2**24)")
-        return plio_coded(values)
-    data = _big(values, width)
-    if codec == "GZIP_1":
-        return _gzipped(data)
-    if codec == "GZIP_2":
-        return _gzipped(_shuffled(data, width))
-    return data
-
-
-def _narrowed(pixels: Pixels, codec: str) -> Raises[tuple[Array[i64, 1], str], ValueError]:
-    """The 64-bit whole numbers of `pixels` as `RICE_1` and `PLIO_1` take them, in 32 bits, and
-    the `BZERO` they then need, as AstroPy narrows them. Raises AstroPy's `ValueError` when a
-    number does not fit."""
-    unsigned = pixels.zero != ""
-    count = len(pixels.wholes)
-    out = Array.fill((count,), i64(0))
-    half = 4611686018427387904
-    for index in range(count):
-        value = pixels.wholes[index]
-        if unsigned:
-            # The `u64` the image held, `value + 2**63`, is kept if below 2**32, then stored
-            # less 2**31; the sum is taken in halves so it never leaves `i64`.
-            if value >= -half - half + 4294967296:
-                value = 9223372036854775807
-            else:
-                value = value + half + (half - 2147483648)
-        if value < -2147483648 or value > 2147483647:
-            message = f"{codec} compression doesn't support 64 integers, but data cannot be "
-            raise ValueError(message + "converted to 32 bits without overflow")
-        out[index] = value
-    return (out, "2147483648" if unsigned else "")
-
-
-def _checked(
-    pixels: Pixels, codec: str, tile: tuple[int, int, int], level: f64, method: int
-) -> Raises[None, ValueError]:
-    """Raises `ValueError` for what AstroPy refuses or writes wrongly: a codec it does not know,
-    `HCOMPRESS_1`, which is not written yet, a tile that is not positive, a dither method other
-    than -1, 1 or 2, a level that is NaN or past an `f32`, `PLIO_1` of unsigned numbers wider
-    than 8 bits, and floats kept whole by `RICE_1` or `PLIO_1`, which code whole numbers only."""
-    if codec not in _codecs():
-        message = "Unknown compression type provided (supported are 'NOCOMPRESS', 'RICE_1', "
-        raise ValueError(message + "'GZIP_1', 'GZIP_2', 'PLIO_1', 'HCOMPRESS_1')")
-    if codec == "HCOMPRESS_1":
-        raise ValueError("HCOMPRESS_1 tiles are not written yet (roadmap 4.2.5.4)")
-    if tile[0] < 1 or tile[1] < 1 or tile[2] < 1:
-        raise ValueError("tile_shape must be positive")
-    if method != -1 and method != 1 and method != 2:
-        raise ValueError(f"quantize_method must be -1, 1 or 2, not {method}")
-    if pixels.bitpix < 0 and not abs(level) <= LARGEST_LEVEL:
-        raise ValueError(f"quantize_level must be a number an f32 can hold, not {level}")
-    if codec == "PLIO_1" and pixels.zero != "" and pixels.bitpix > 8:
-        message = "PLIO_1 compression does not support unsigned integers larger than 8 bits"
-        raise ValueError(message)
-    if pixels.bitpix < 0 and level == 0.0 and (codec == "RICE_1" or codec == "PLIO_1"):
-        message = f"{codec} compresses whole numbers: floats kept whole need GZIP_1, GZIP_2 "
-        raise ValueError(message + "or NOCOMPRESS")
-
-
-def _compressed(
-    pixels: Pixels,
-    codec: str,
-    tile: tuple[int, int, int],
-    level: f64,
-    method: int,
-    dither_seed: int,
-) -> Raises[Coded, OSError | ValueError]:
-    """Every tile of `pixels` compressed by `codec`, in the table's order."""
-    _checked(pixels, codec, tile, level, method)
-    floats = pixels.bitpix < 0
-    quantize = floats and level != 0.0
-    wholes = pixels.wholes.copy()
-    zero = pixels.zero.copy()
-    bitpix = pixels.bitpix
-    if bitpix == 64 and (codec == "RICE_1" or codec == "PLIO_1"):
-        wholes, zero = _narrowed(pixels, codec)
-        bitpix = 32
-    seed = 0
-    if floats and method != -1:
-        seed = _seed(pixels, tile, dither_seed)
-    bytepix = 1 if bitpix == 8 else 2 if bitpix == 16 else 4
-    narrowed = Pixels(
-        wholes, Array.zeros(0), "", pixels.planes, pixels.rows, pixels.columns, pixels.rank, bitpix
-    )
-    coded = Coded([], [], [], [], bitpix, seed, False, zero)
-    randoms = random_values()
-    row = 0
-    for corner in _corners(pixels, tile):
-        if not floats:
-            numbers = _cut(narrowed, corner, tile)
-            coded.tiles.append(_coded(numbers, bitpix // 8, codec, bytepix))
-            coded.fallback.append(False)
-            coded.scales.append(0.0)
-            coded.zeros.append(0.0)
-        else:
-            values = _cut_floats(pixels, corner, tile)
-            done = False
-            if quantize:
-                wholes_tile, scale, offset, done, blanked = quantized(
-                    values, level, method, row + seed, bitpix == -32, randoms
-                )
-                if done:
-                    coded.tiles.append(_coded(wholes_tile, 4, codec, 4))
-                    coded.scales.append(scale)
-                    coded.zeros.append(offset)
-                    coded.blanked = coded.blanked or blanked
-            if not done:
-                data = _big_floats(values, -bitpix // 8)
-                if codec == "NOCOMPRESS" and not quantize:
-                    coded.tiles.append(data)
-                elif codec == "GZIP_2" and not quantize:
-                    coded.tiles.append(_gzipped(_shuffled(data, -bitpix // 8)))
-                else:
-                    coded.tiles.append(_gzipped(data))
-                coded.scales.append(0.0)
-                coded.zeros.append(0.0)
-            coded.fallback.append(not done and quantize)
-        row += 1
-    return coded
 
 
 def _elements(coded: Coded, row: int, codec: str) -> int:
     """How many elements the descriptor of the tile in row `row` gives: 16-bit words for a tile
     `PLIO_1` coded, and bytes for any other, a tile that fell back to gzip included."""
-    size = len(coded.tiles[row])
-    return size // 2 if codec == "PLIO_1" and not coded.fallback[row] else size
+    size = len(coded.tiles[row].data)
+    return size // 2 if codec == "PLIO_1" and not coded.tiles[row].fallback else size
 
 
 def _form(element: str, largest: int) -> str:
@@ -330,8 +42,8 @@ def _cards(
     largest_gzip = 0
     heap = 0
     for row in range(rows):
-        heap += len(coded.tiles[row])
-        if coded.fallback[row]:
+        heap += len(coded.tiles[row].data)
+        if coded.tiles[row].fallback:
             largest_gzip = max(largest_gzip, counts[row])
         else:
             largest = max(largest, counts[row])
@@ -408,8 +120,8 @@ def fits_tiles_write(
     `checksum`, to give each HDU `CHECKSUM` and `DATASUM` cards as AstroPy does.
 
     Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false,
-    and as the operating system does when it cannot be written; `ValueError` as `_checked`,
-    `_seed` and `_narrowed` say, and for `PLIO_1` of a number outside 0 to 2**24 - 1.
+    and as the operating system does when it cannot be written; `ValueError` as
+    `compressed` says.
     """
     overwrite, checksum = flags
     if not overwrite and Path(path).exists():
@@ -420,7 +132,7 @@ def fits_tiles_write(
     tile = settings.tile
     level = settings.level
     method = settings.method
-    coded = _compressed(pixels, codec, tile, level, method, settings.seed)
+    coded = compressed(pixels, settings)
     quantize = pixels.bitpix < 0 and level != 0.0
     primary = [
         fits_card("SIMPLE", f"{'T':>20}", "conforms to FITS standard"),
@@ -441,7 +153,7 @@ def fits_tiles_write(
     width = 32 if quantize else 8
     heap = 0
     for row in range(rows):
-        heap += len(coded.tiles[row])
+        heap += len(coded.tiles[row].data)
     if heap > 2147483647:
         raise ValueError("compressed images of more than 2 GiB of tiles are not written yet")
     data = rows * width + heap
@@ -450,9 +162,9 @@ def fits_tiles_write(
     table = Array.fill((rows * width // 4,), i32(0))
     offset = 0
     for row in range(rows):
-        size = len(coded.tiles[row])
+        size = len(coded.tiles[row].data)
         count = _elements(coded, row, codec)
-        column = 2 if coded.fallback[row] else 0
+        column = 2 if coded.tiles[row].fallback else 0
         table[row * width // 4 + column] = i32(count)
         table[row * width // 4 + column + 1] = i32(offset)
         offset += size
@@ -460,15 +172,15 @@ def fits_tiles_write(
     if quantize:
         doubles = Array.zeros(2 * rows)
         for row in range(rows):
-            doubles[2 * row] = coded.scales[row]
-            doubles[2 * row + 1] = coded.zeros[row]
+            doubles[2 * row] = coded.tiles[row].scale
+            doubles[2 * row + 1] = coded.tiles[row].zero
         big = swapped(doubles.tobytes(), 8)
         for row in range(rows):
             _put(out, len(head_bytes) + row * width + 16, big[16 * row : 16 * row + 16].copy())
     at = len(head_bytes) + rows * width
     for row in range(rows):
-        _put(out, at, coded.tiles[row])
-        at += len(coded.tiles[row])
+        _put(out, at, coded.tiles[row].data)
+        at += len(coded.tiles[row].data)
     if checksum:
         datasum = fits_sum(out, len(head_bytes), len(out), 0)
         cards[len(cards) - 1] = fits_sum_cards(datasum, stamp)[1].copy()
