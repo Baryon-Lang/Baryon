@@ -131,6 +131,40 @@ error: `Array.zeros(...)` is given `dtype` twice
     );
 }
 
+/// An argument after the `dtype` is an error that points at it; it was dropped without a word
+/// (roadmap 1.9.2049, issue #1958).
+#[test]
+fn an_argument_after_the_dtype_is_an_error() {
+    let program = r#"
+def main():
+    a = Array.zeros(2, f32, f64)
+    b = Array.fill(2, 1.0, f32, "x")
+    c = Array[f32, 1].ones(2, f32, 7)
+    print(a, b, c, Array.fill(2, 1.0, f32))
+"#;
+    assert_eq!(
+        check(program),
+        "\
+error: `Array.zeros(...)` takes 2 arguments, found 3
+ --> main.byn:2:29
+  |
+2 |     a = Array.zeros(2, f32, f64)
+  |                             ^^^ one argument too many
+
+error: `Array.fill(...)` takes 3 arguments, found 4
+ --> main.byn:3:33
+  |
+3 |     b = Array.fill(2, 1.0, f32, \"x\")
+  |                                 ^^^ one argument too many
+
+error: `Array.ones(...)` takes 2 arguments, found 3
+ --> main.byn:4:36
+  |
+4 |     c = Array[f32, 1].ones(2, f32, 7)
+  |                                    ^ one argument too many"
+    );
+}
+
 /// A `dtype=` that disagrees with the class or with the type the array is for is an error, where
 /// the other type won without a word; one that agrees is allowed (issue #1900).
 #[test]

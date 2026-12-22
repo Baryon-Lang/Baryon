@@ -211,11 +211,11 @@ impl<'db> Body<'db> {
 
     /// `name: annotation = value`: the annotation fixes the variable's type.
     pub(super) fn annotated(&mut self, statement: NodeId) {
+        let value = self.tree.child(statement, Role::Value);
         let ty = match self.tree.child(statement, Role::Annotation) {
-            Some(annotation) => self.lowerer.lower(annotation),
+            Some(annotation) => self.lowerer.local_annotation(annotation, value.is_some()),
             None => self.lowerer.unknown(),
         };
-        let value = self.tree.child(statement, Role::Value);
         if let (Some(target), Some(value)) = (self.tree.child(statement, Role::Target), value)
             && matches!(ty.kind(self.db), TypeKind::Callable { .. })
         {

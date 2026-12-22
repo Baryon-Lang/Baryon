@@ -136,6 +136,7 @@ mod statement_exclusive;
 mod statements;
 mod states;
 mod statistics;
+mod stored_functions;
 mod streams;
 mod struct_operators;
 mod subprocess;
@@ -235,6 +236,7 @@ pub(crate) fn check<'db>(
         }
     }
     body.lent_conditionals();
+    body.stored_functions();
     body.captures_outside_cases();
     if entry.class.is_none() {
         body.overlapping_overloads(entry.name);

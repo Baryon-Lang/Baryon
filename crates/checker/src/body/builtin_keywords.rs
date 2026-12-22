@@ -93,14 +93,27 @@ impl<'db> Body<'db> {
         Some(ty)
     }
 
-    /// The error for a keyword of `Array.zeros`, `Array.ones` or `Array.fill`, the function
-    /// `name`, other than `dtype`, or for a `dtype` given twice, or `None` when there is neither:
-    /// a misspelled or second `dtype=` was dropped without a word (issue #1875).
+    /// The error for an argument of `Array.zeros`, `Array.ones` or `Array.fill`, the function
+    /// `name`, that it does not take: one after the `dtype`, a keyword other than `dtype`, or a
+    /// `dtype` given twice. `None` when there is none. Each was dropped without a word (issues
+    /// #1875 and #1958).
     pub(super) fn creation_keyword(
         &mut self,
         name: &str,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
+        let taken = dtype_position(name) + 1;
+        if let Some(&extra) = arguments.positional.get(taken) {
+            let message = format!(
+                "`Array.{name}(...)` takes {taken} arguments, found {}",
+                arguments.positional.len() + arguments.keywords.len()
+            );
+            self.untyped(arguments);
+            return Some(
+                self.lowerer
+                    .error(extra, &message, "one argument too many", None),
+            );
+        }
         let Some(&(keyword, _)) = arguments
             .keywords
             .iter()

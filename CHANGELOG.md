@@ -611,6 +611,15 @@ Changes merged since 0.4.1. They become the notes of the next release.
   form (roadmap 1.9.2045; #1946; found by Claude).
 - Fixed: a `math` function of an `f32` constant gives the same last digit in both builds; a release
   build worked it out in `f64` (roadmap 1.9.2048; #1957; found by Claude).
+- Fixed: a struct that reaches a generic one holding ever larger instances of itself no longer hangs
+  `check` and `build`, and a generic struct with more than sixteen instances of another is checked
+  to the end (roadmap 1.9.1346 and 1.9.1349; #1950 and #1954; found by Neon).
+- Fixed: `baryon check` refuses the functions kept as values that the build cannot compile: given to
+  a plain type parameter, in a list, in an annotated container or optional, and chosen by a
+  conditional expression (roadmap 1.9.1347, 1.9.1348 and 1.9.2050; #1951, #1952 and #1959; found by
+  Neon and Claude).
+- Fixed: an argument after the `dtype` of `Array.zeros`, `ones` and `fill` is an error; it was
+  dropped without a word (roadmap 1.9.2049; #1958; found by Claude).
 - Fixed: `astrobaryon.wcs` maps in CAR, CEA, MER or AIT centred next to a celestial pole have the
   right longitudes, which were 180 degrees out within 1e-7 degrees of it, and a NaN pixel of an
   AIT map has a NaN declination (roadmap 1.9.2046 and 1.9.2047; #1949 and #1955; #1956; found by

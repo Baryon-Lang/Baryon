@@ -143,16 +143,12 @@ impl<'db> Body<'db> {
             .unwrap_or_default();
         let entry = self.state.narrowed.clone();
         self.assume(&yes);
-        let value = self
-            .tree
-            .child(node, Role::Value)
-            .map(|value| self.expression(value, expected));
+        let first = self.tree.child(node, Role::Value);
+        let value = first.map(|value| self.expression(value, expected));
         self.state.narrowed.clone_from(&entry);
         self.assume(&no);
-        let other = self
-            .tree
-            .child(node, Role::Else)
-            .map(|other| self.expression(other, expected.or(value)));
+        let second = self.tree.child(node, Role::Else);
+        let other = second.map(|other| self.expression(other, expected.or(value)));
         self.state.narrowed = entry;
         let Some(value) = value else {
             return self.lowerer.unknown();
@@ -169,6 +165,11 @@ impl<'db> Body<'db> {
         let Some(other) = other else {
             return value;
         };
+        if let (Some(first), Some(second)) = (first, second)
+            && self.chooses_function(node, (first, value), (second, other))
+        {
+            return self.lowerer.unknown();
+        }
         if relations::compatible(self.db, value, other) {
             return value;
         }
