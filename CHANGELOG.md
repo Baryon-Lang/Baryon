@@ -742,6 +742,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `linalg.eig` keeps the small entries of the eigenvectors where one entry beside the
   diagonal is tiny and the one across it is not, as in `[[2, 1e-30], [1e-3, 1]]`; they came out 0.
   The last digits of other results can change (roadmap 1.9.2094; #2087; found by Claude).
+- Fixed: `linalg.eig` gives the eigenvalues of a matrix with an entry past about 1e162, or 1e25 in
+  `f32`, as `[[2, 0], [1e162, 1]]`: 2 came out 1.5, and an eigenvector could be NaN (roadmap
+  1.9.1423; #2102; found by Neon).
 - Fixed: `polygamma` is 0 near the largest x, not ±∞, and `owens_t` has its value at a huge `a`, not
   NaN (roadmap 1.9.1411 and 1.9.1412; #2059 and #2060; found by Neon).
 - Fixed: `jvp`, `yvp`, `ivp` and `kvp` have their values at tiny and subnormal x, not NaN (roadmap
