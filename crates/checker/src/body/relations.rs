@@ -7,7 +7,7 @@ use types::{Nominal, Parameter, Signature, Type, TypeDb, TypeKind};
 
 mod shorter_callables;
 
-pub(crate) use shorter_callables::shown;
+pub(crate) use shorter_callables::{defaulted, shown};
 
 /// Whether a value of type `found` may stand where `expected` is needed.
 ///
