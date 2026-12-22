@@ -1,0 +1,126 @@
+"""Checks `make_model_image` against the images Photutils 3.1.1 drew (`images.txt`, written by
+`record.py`). Prints how many cases agree to 1e-14 of the image's largest value, and each that does
+not; then what `make_model_params`, `make_random_models_table`, `params_table_to_models` and
+`make_psf_model_image` give, whose random numbers are Baryon's own."""
+
+from math import isfinite
+
+from astrobaryon.modeling.models import Gaussian2D, Moffat2D
+from photutils.datasets import (
+    make_model_image, make_model_params, make_random_models_table, params_table_to_models,
+)
+from photutils.psf import CircularGaussianPRF, GaussianPSF, make_psf_model_image
+
+ROWS: Final = 24  # the height of every image
+COLUMNS: Final = 30  # and its width
+
+
+class Case(Struct):
+    """One recorded image."""
+
+    name: str  # which model and settings
+    params: dict[str, Array[f64, 1]]  # its table
+    image: Array[f64, 2]  # Photutils' image
+
+
+def read() -> Raises[list[Case], OSError | ValueError]:
+    """The recorded cases."""
+    with open("images.txt") as file:
+        lines = file.read().split("\n")
+    cases: list[Case] = []
+    at = 0
+    while at < len(lines) and len(lines[at]) > 0:
+        head = lines[at].split()
+        columns = int(head[2])
+        rows = int(head[3])
+        params: dict[str, Array[f64, 1]] = {}
+        for c in range(columns):
+            words = lines[at + 1 + c].split()
+            params[words[0].copy()] = Array([float(words[k]) for k in range(1, len(words))])
+        image: Array[f64, 2] = Array.zeros((rows, int(head[4])))
+        for i in range(rows):
+            words = lines[at + 1 + columns + i].split()
+            for j in range(len(words)):
+                image[i, j] = float(words[j])
+        cases.append(Case(head[0].copy(), params, image))
+        at += 1 + columns + rows
+    return cases
+
+
+def drawn(case: Case) -> Raises[Array[f64, 2], ValueError]:
+    """The case's image as Baryon draws it."""
+    if case.name == "stars":
+        star = CircularGaussianPRF()
+        return make_model_image((ROWS, COLUMNS), star, case.params, model_shape=(9, 12))
+    if case.name == "ovals":
+        model = GaussianPSF(y_fwhm=2.0)
+        return make_model_image((ROWS, COLUMNS), model, case.params, model_shape=(15, 11))
+    if case.name == "galaxies":
+        galaxy = Gaussian2D(y_stddev=1.5, theta=0.4)
+        return make_model_image(
+            (ROWS, COLUMNS), galaxy, case.params, model_shape=(17, 17), x_name="x_mean",
+            y_name="y_mean", params_map={"amplitude": "peak"}, discretize_method="oversample",
+            discretize_oversample=2,
+        )
+    return make_model_image(
+        (ROWS, COLUMNS), Moffat2D(alpha=2.5), case.params, model_shape=(11, 13),
+        discretize_method=case.name, discretize_oversample=5,
+    )
+
+
+def nearest(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
+    """The square of the distance between the two nearest of the places."""
+    least = 1e30
+    for a in range(len(x)):
+        for b in range(a):
+            least = min(least, (x[a] - x[b]) ** 2 + (y[a] - y[b]) ** 2)
+    return least
+
+
+def column(values: Array[f64, 1]) -> Array[f64, 1]:
+    """A copy of one column of a table."""
+    return values.copy()
+
+
+def check_params() -> Raises[None, ValueError]:
+    """What the random tables must hold whatever the numbers."""
+    ranges = {"flux": (100.0, 500.0), "fwhm": (2.0, 3.0)}
+    params = make_model_params(
+        (100, 200), 40, ranges, min_separation=8.0, border_size=(5, 10), seed=3
+    )
+    print(", ".join([f"{name} {len(params[name])}" for name in params]))
+    x = column(params["x_0"])
+    y = column(params["y_0"])
+    print(x.min() >= 10.0, x.max() < 190.0, y.min() >= 5.0, y.max() < 95.0, nearest(x, y) > 64.0)
+    flux = column(params["flux"])
+    print(flux.min() >= 100.0, flux.max() < 500.0, 260.0 < flux.mean() < 340.0)
+    same = make_model_params(
+        (100, 200), 40, ranges, min_separation=8.0, border_size=(5, 10), seed=3
+    )
+    other = make_model_params((100, 200), 40, ranges, min_separation=8.0, seed=4)
+    print(same["flux"][39] == flux[39], other["flux"][39] == flux[39])
+    crowded = make_model_params((20, 20), 50, min_separation=10.0)
+    print(0 < len(crowded["x_0"]) < 10, len(make_model_params((20, 20), 0)["x_0"]))
+    loose = make_random_models_table(1000, {"theta": (-1.0, 1.0)}, seed=1)
+    print(len(loose["theta"]), abs(loose["theta"].mean()) < 0.1)
+    models = params_table_to_models(same, CircularGaussianPRF())
+    print(len(models), models[7].flux.value == flux[7], models[7].fwhm.value == same["fwhm"][7])
+    image, truth = make_psf_model_image(
+        (100, 120), CircularGaussianPRF(fwhm=2.5), 12, {"flux": (100.0, 200.0), "none": (0.0, 1.0)},
+        min_separation=12.0,
+    )
+    print(", ".join([name.copy() for name in truth]), abs(image.sum() - truth["flux"].sum()) < 1e-3)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Checks every case."""
+    agree = 0
+    cases = read()
+    for case in cases:
+        off = abs(drawn(case) - case.image).max() / case.image.max()
+        if off <= 1e-14:
+            agree += 1
+        else:
+            print(f"{case.name}: {off:.2e}")
+    print(f"{agree} of {len(cases)}")
+    check_params()

@@ -218,6 +218,7 @@ mod parts;
 mod paths;
 mod photutils;
 mod photutils_depth;
+mod photutils_model_images;
 mod photutils_profiles;
 mod photutils_psf;
 mod photutils_psf_matching;

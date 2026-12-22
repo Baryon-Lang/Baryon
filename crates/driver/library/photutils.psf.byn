@@ -9,8 +9,8 @@ function, the value averaged over a pixel, which is what a detector records.
 
 `docs/reference/photutils-psf.md` describes the module, and `docs/reference/photutils-coverage.md`
 lists every public name of Photutils and what Baryon has for it. Photutils is copyright
-(c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice is in
-`THIRD-PARTY-NOTICES.md`.
+(c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from photutils_psf_airy import AiryDiskPRF as AiryDiskPRF, AiryDiskPSF as AiryDiskPSF
@@ -31,6 +31,7 @@ from photutils_psf_iterative import IterativePSFSource as IterativePSFSource
 from photutils_psf_moffat import MoffatPRF as MoffatPRF, MoffatPSF as MoffatPSF
 from photutils_psf_photometry import PSFPhotometry as PSFPhotometry
 from photutils_psf_profile import PSFModel as PSFModel
+from photutils_psf_simulation import make_psf_model_image as make_psf_model_image
 from photutils_psf_start import PSFInitParams as PSFInitParams
 from photutils_psf_table import PSFSource as PSFSource
 from photutils_psf_utils import fit_2dgaussian as fit_2dgaussian, fit_fwhm as fit_fwhm

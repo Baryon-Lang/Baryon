@@ -141,12 +141,12 @@ Baryon and in what order the rows are built.
 | `make_100gaussians_image` | Mapped | [`make_100gaussians_image`](photutils-datasets.md) |
 | `make_4gaussians_image` | Mapped | [`make_4gaussians_image`](photutils-datasets.md) |
 | `make_gwcs` | Not provided | GWCS is a different standard from FITS WCS |
-| `make_model_image` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
-| `make_model_params` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
+| `make_model_image` | Mapped | [`make_model_image`](photutils-datasets.md#simulated-images); `model_shape` always given |
+| `make_model_params` | Mapped | [`make_model_params`](photutils-datasets.md#simulated-images); ranges in a `dict` |
 | `make_noise_image` | Mapped | [`make_noise_image`](photutils-datasets.md) |
-| `make_random_models_table` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
+| `make_random_models_table` | Mapped | [`make_random_models_table`](photutils-datasets.md#simulated-images) |
 | `make_wcs` | Mapped | [`make_wcs`](photutils-datasets.md#a-world-coordinate-system) |
-| `params_table_to_models` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
+| `params_table_to_models` | Mapped | [`params_table_to_models`](photutils-datasets.md#simulated-images) |
 
 ## `photutils.detection`
 
@@ -237,7 +237,7 @@ Baryon and in what order the rows are built.
 | `grid_from_epsfs` | Not yet built | 4.7.12 |
 | `make_epsf_from_psf` | Not yet built | 4.7.12 |
 | `make_psf_model` | Not provided | Deprecated in Photutils 3.1 and removed in 4.0 |
-| `make_psf_model_image` | Not yet built | 4.7.15 |
+| `make_psf_model_image` | Mapped | [`make_psf_model_image`](photutils-datasets.md#simulated-images); ranges in a `dict` |
 | `stdpsf_reader` | Mapped | [`stdpsf_reader`](photutils-psf.md#reading-hubble-and-webb-models) |
 | `webbpsf_reader` | Mapped | [`webbpsf_reader`](photutils-psf.md#reading-hubble-and-webb-models); `meta` holds three cards |
 

@@ -12,6 +12,13 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- Simulated images in `photutils.datasets`: `make_model_image` draws any 2-D model once for each
+  row of a table of its parameters, at the centres of the pixels or averaged over them, and
+  `make_model_params`, `make_random_models_table` and `params_table_to_models` make and use such
+  tables. `photutils.psf` gains `make_psf_model_image`, an image of stars at random places with
+  the truth beside it. Images match Photutils 3.1.1 to 1e-14
+  ([Photutils' example images and noise](docs/reference/photutils-datasets.md#simulated-images),
+  roadmap 4.7.2 and 4.7.15).
 - PSF photometry in `photutils.psf`: `PSFPhotometry` fits a model to every star of an image, from
   given places or a finder, with groups of overlapping stars fitted together; it takes masks,
   errors, bounds and a local background, and draws model and residual images.

@@ -1,0 +1,21 @@
+no error
+shape must be > 0
+model_shape must be > 0
+key "x_mean" not in model parameter names
+value "y_0" not in params_table column names
+Invalid discretize_method: 'nearest'. discretize_method must be one of ('center', 'interp', 'oversample', 'integrate')
+discretize_method 'integrate' is not provided; 'oversample' with a large discretize_oversample is close
+discretize_oversample must be > 0, got 0
+params has 3 values of 'flux' for 2 sources
+no error
+shape must be > 0
+n_sources must be >= 0
+border_size must be >= 0
+border_size is too large for the given shape
+x_0 cannot be used as a keyword argument because it is the name of the ID or a position column
+id cannot be used as a keyword argument because it is the name of the ID or a position column
+expected non-negative integer
+n_sources must be >= 0
+No matching model parameter names found in params_table
+params has 2 values of 'x_0' for 3 sources
+border_size is too large for the given shape

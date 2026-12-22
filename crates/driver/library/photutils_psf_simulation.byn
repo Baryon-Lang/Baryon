@@ -1,0 +1,65 @@
+"""Simulated images of stars (roadmap 4.7.15): Photutils' `make_psf_model_image`.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from photutils_model_image import make_model_image
+from photutils_model_params import make_model_params
+from photutils_psf_engine import ceil_of
+from photutils_psf_profile import PSFModel
+
+
+def make_psf_model_image[M: PSFModel](
+    shape: tuple[int, int], psf_model: M, n_sources: int,
+    ranges: dict[str, tuple[f64, f64]] | None = None, *,
+    model_shape: tuple[int, int] | None = None,
+    min_separation: f64 = 1.0, border_size: tuple[int, int] | None = None, seed: int | None = 0,
+) -> Raises[tuple[Array[f64, 2], dict[str, Array[f64, 1]]], ValueError]:
+    """An image of `shape`, `(rows, columns)`, of `n_sources` stars at random places, and their
+    parameters, as Photutils' `make_psf_model_image`: something to try a finder or a fit on, with
+    the truth beside it.
+
+    ```
+    from photutils.psf import CircularGaussianPRF, make_psf_model_image
+
+
+    def main() -> Raises[None, ValueError]:
+        model = CircularGaussianPRF(fwhm=3.5)
+        image, truth = make_psf_model_image(
+            (150, 200), model, 10, {"flux": (100.0, 250.0)}, min_separation=10.0
+        )
+        print(image.shape, len(truth["x_0"]), abs(image.sum() - truth["flux"].sum()) < 0.1)
+    ```
+
+    `ranges` holds the limits between which a parameter is drawn evenly for each star; the others
+    keep the model's value, and names the model does not have, and `x_0` and `y_0`, are not read.
+    Each star is drawn on `model_shape` pixels, or the size of the model's bounding box. The
+    stars are at least `min_separation` pixels apart, and `border_size` pixels, `(rows,
+    columns)`, from the edges, or half of `model_shape` without it. The table has a column for
+    `x_0`, `y_0` and each name read from `ranges`, with a value for each star; it has fewer stars
+    than asked when no more fit, where Photutils warns.
+
+    The same `seed` gives the same image, though not Photutils', whose random numbers are others;
+    `None` gives another on each call. Raises `ValueError` as `make_model_params` and
+    `make_model_image` do."""
+    parameters = psf_model.fit_parameters()
+    size = model_shape
+    if size is None:
+        y_side, x_side = psf_model.fit_bounding_box(Array([p.value for p in parameters]))
+        size = (int(ceil_of(y_side[1] - y_side[0])), int(ceil_of(x_side[1] - x_side[0])))
+    border = border_size
+    if border is None:
+        border = (max(size[0] - 1, 0) // 2, max(size[1] - 1, 0) // 2)
+    names = [p.name.copy() for p in parameters]
+    read: dict[str, tuple[f64, f64]] = {}
+    if ranges is not None:
+        for name, limits in ranges.items():
+            if name in names and name != "x_0" and name != "y_0":
+                read[name.copy()] = limits
+    params = make_model_params(
+        shape, n_sources, read, min_separation=min_separation, border_size=border, seed=seed
+    )
+    image = make_model_image(shape, psf_model, params, model_shape=size)
+    return (image, params)
