@@ -140,6 +140,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fft",
     "fft_axes",
     "fft_engine",
+    "fft_lines",
     "figure",
     "fits",
     "fits_card_class",
