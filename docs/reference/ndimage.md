@@ -99,8 +99,8 @@ is not provided, coordinates of the wrong shape, an empty dilation structure or 
 of another size; `ValueError` for an `origin` past the filter's edge, an axis the input does not
 have, a negative `radius` or size, a footprint with no True value, a Gaussian `order` above 0 or
 an `affine_transform` matrix of the wrong shape, and `gaussian_filter1d` with a `sigma` of 0, where
-SciPy raises `ZeroDivisionError` with the same message; `IndexError` for a dilation structure with no
-centre.
+SciPy raises `ZeroDivisionError` with the same message; `IndexError` for a dilation structure with
+no centre.
 
 ## Cost
 
