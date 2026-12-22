@@ -101,3 +101,49 @@ error: `Pair` takes 1 type argument, found 0
    |             ^^^^ wrong number of arguments";
     assert_eq!(check_one(program), expected);
 }
+
+/// A default type that needs its own class's default is an error, directly, inside another
+/// type or through another class (roadmap 1.9.493, issue #1798); each overflowed the
+/// compiler's stack.
+#[test]
+fn a_default_that_names_its_own_class_is_refused() {
+    let own = "\
+@default_types(list[Slot])
+class Slot[V](Struct):
+    value: V
+";
+    assert_eq!(
+        check_one(own),
+        "\
+error: the default type of `Slot` needs that default itself
+ --> main.byn:1:21
+  |
+1 | @default_types(list[Slot])
+  |                     ^^^^ no default yet
+  = note: write the type arguments here, for example `Slot[f64]`"
+    );
+    let through_another = "\
+@default_types(B)
+class A[V](Struct):
+    value: V
+
+@default_types(A)
+class B[V](Struct):
+    value: V
+";
+    assert_eq!(
+        check_one(through_another),
+        "\
+error: `B` takes 1 type argument, found 0
+ --> main.byn:1:16
+  |
+1 | @default_types(B)
+  |                ^ wrong number of arguments
+
+error: `A` takes 1 type argument, found 0
+ --> main.byn:5:16
+  |
+5 | @default_types(A)
+  |                ^ wrong number of arguments"
+    );
+}

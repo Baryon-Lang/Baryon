@@ -166,3 +166,102 @@ error: `B` holds itself with a larger type argument, which would make a new type
   = note: through the field `a`; hold `B[U]` there instead"
     );
 }
+
+/// Two instances of one struct are both followed when checking that a generic struct does not
+/// hold itself with a larger type argument (roadmap 1.9.1208, Neon's issue #1727): `A[T]` holds
+/// `B[i64]` and `B[list[T]]`, and following `B` once, by its class alone, missed that the
+/// second holds `A[list[T]]`, so `baryon check` and `baryon build` hung laying out `A`.
+#[test]
+fn a_struct_holding_itself_through_a_second_instance_is_refused() {
+    let program = r"class B[U](Struct):
+    a: A[U] | None
+
+class A[T](Struct):
+    first: B[i64] | None
+    second: B[list[T]] | None
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `B` holds itself with a larger type argument, which would make a new type at every step
+ --> main.byn:1:7
+  |
+1 | class B[U](Struct):
+  |       ^
+  = note: through the field `a`; hold `B[U]` there instead
+
+error: `A` holds itself with a larger type argument, which would make a new type at every step
+ --> main.byn:4:7
+  |
+4 | class A[T](Struct):
+  |       ^
+  = note: through the field `second`; hold `A[T]` there instead"
+    );
+}
+
+/// `zeros` on the class of a text array or an array of `T | None` is refused as
+/// `Array.zeros(n, dtype=...)` refuses it (roadmap 1.9.1213, Neon's issue #1732); the checker
+/// passed it, and lowering said it did not handle an array of the storage's inner tuple.
+#[test]
+fn zeros_of_a_text_or_optional_array_class_is_refused() {
+    let program = "def main() -> None:
+    a = Array[str, 1].zeros(3)
+    b = Array[int | None, 1].zeros(3)
+    print(len(a), len(b))
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `Array.zeros` cannot make an array of `str` yet
+ --> main.byn:2:9
+  |
+2 |     a = Array[str, 1].zeros(3)
+  |         ^^^^^^^^^^^^^^^^^^^^^^ an array of `str`
+  = note: make one from a list of strings: `Array(words)`
+
+error: an array's elements must be a copy type, found `i64 | None`
+ --> main.byn:3:9
+  |
+3 |     b = Array[int | None, 1].zeros(3)
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not a copy type
+  = note: a copy type is a number, `bool`, a `Fixed` array, an enum, or a struct declared \
+`Copy`; use a `list` for other values"
+    );
+}
+
+/// A struct that holds one with a growing type argument is checked without hanging, and only
+/// the growing one is reported; and any number of instances at plain types, here 17, do not
+/// hide the one that grows (roadmap 1.9.1208, Neon's issue #1727).
+#[test]
+fn the_check_of_growing_type_arguments_ends_and_misses_none() {
+    let holder = r"class B[U](Struct):
+    b: B[tuple[U, U]] | None
+
+class A[T](Struct):
+    b: B[T] | None
+";
+    let reported = |program: &str| {
+        check_one(program)
+            .lines()
+            .filter(|line| line.starts_with("error"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let grows = |name: &str| {
+        format!(
+            "error: `{name}` holds itself with a larger type argument, which would make a new \
+             type at every step"
+        )
+    };
+    assert_eq!(reported(holder), [grows("B")]);
+    let mut many = String::from("class B[U](Struct):\n    a: A[U] | None\n\nclass A[T](Struct):\n");
+    let mut plain = String::from("i64");
+    for field in 0..17 {
+        for part in ["    f", &field.to_string(), ": B[", &plain, "] | None\n"] {
+            many.push_str(part);
+        }
+        plain = format!("list[{plain}]");
+    }
+    many.push_str("    last: B[list[T]] | None\n");
+    assert_eq!(reported(&many), [grows("B"), grows("A")]);
+}

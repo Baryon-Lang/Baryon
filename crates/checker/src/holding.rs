@@ -35,6 +35,11 @@ use crate::outline::Entry;
 use diagnostics::Diagnostic;
 use types::{Declaration, Item, Nominal, Type, TypeKind};
 
+/// How many instances of one other class [`Classes::holds_another_instance`] follows at most, a
+/// bound for a class that grows its own type arguments, `B[U]` holding `B[list[U]]`: that one is
+/// reported at its own declaration, and the checks of a struct that holds it end there.
+const INSTANCES: usize = 16;
+
 impl<'db> Classes<'db> {
     /// Reports the struct `entry`, the class `nominal` names, when one of its fields holds it by
     /// value, through any number of structs, tuples, `Fixed` arrays, unions and optionals
@@ -124,10 +129,11 @@ impl<'db> Classes<'db> {
 
     /// Reports the generic struct `entry`, the class `nominal` names, when its fields hold the same
     /// class with a type argument built from its type parameters, as `class Node[T](Struct)` with a
-    /// field `next: Node[list[T]] | None`, and returns whether it did. `Node[i64]` would then hold
-    /// a `Node[list[i64]]`, which holds a `Node[list[list[i64]]]`, a new type at every step, so no
+    /// field `next: Node[list[T]] | None`, and returns whether the checks of `entry` end here:
+    /// it did, or a class it holds grows that way. `Node[i64]` would then hold a
+    /// `Node[list[i64]]`, which holds a `Node[list[list[i64]]]`, a new type at every step, so no
     /// stage could finish laying them out (roadmap 1.9.888, Neon's issue #1345). Fields are
-    /// followed through containers, optionals and other structs, each other class once.
+    /// followed through containers, optionals and other structs, each instance of those once.
     fn holds_another_instance(
         &self,
         entry: &Entry,
@@ -173,10 +179,28 @@ impl<'db> Classes<'db> {
                         return true;
                     }
                     TypeKind::Struct(inner) => {
-                        if seen.contains(&(inner.file, inner.name)) {
+                        // An instance at types without a type parameter holds only such
+                        // types, never a larger instance of this class. Each other instance
+                        // is followed once, keyed by its type arguments too: keyed by its
+                        // class alone, `B[i64]` hid `B[list[T]]`, through which `A[T]` holds
+                        // `A[list[T]]`, and the layout after it hung (roadmap 1.9.1208, Neon's
+                        // issue #1727).
+                        let open = inner
+                            .arguments
+                            .iter()
+                            .any(|&argument| crate::body::relations::is_open(self.db, argument));
+                        let same = |other: &&Nominal<'db>| {
+                            (other.file, other.name) == (inner.file, inner.name)
+                        };
+                        if !open || seen.contains(inner) {
                             continue;
                         }
-                        seen.push((inner.file, inner.name));
+                        // The class grows its own arguments, which its declaration reports;
+                        // checking this one further would lay it out for ever.
+                        if seen.iter().filter(same).count() >= INSTANCES {
+                            return true;
+                        }
+                        seen.push(inner.clone());
                         if let types::Declared::Struct(inner_fields) = declared(inner) {
                             pending.extend(inner_fields);
                         }
