@@ -11,8 +11,8 @@
 //! Built-ins with keywords of their own, such as `print`'s `sep=` and `sorted`'s `key=`, check
 //! them where they are typed.
 
-use super::Body;
 use super::calls::Arguments;
+use super::{Body, relations};
 use syntax::{NodeId, Role};
 use types::{Key, Primitive, Type};
 
@@ -38,6 +38,9 @@ impl<'db> Body<'db> {
             let Some(index) = parameters.iter().position(|&parameter| parameter == text) else {
                 let message = format!("`{name}(...)` has no parameter `{text}`");
                 let hint = match parameters {
+                    [] if (name, text) == ("Array", "dtype") => {
+                        "convert the array it makes, `Array(values).astype(f32)`".to_owned()
+                    }
                     [] => "pass its arguments by position".to_owned(),
                     _ => format!("its parameters are `{}`", parameters.join("`, `")),
                 };
@@ -89,16 +92,105 @@ impl<'db> Body<'db> {
         }
         Some(ty)
     }
+
+    /// The error for a keyword of `Array.zeros`, `Array.ones` or `Array.fill`, the function
+    /// `name`, other than `dtype`, or for a `dtype` given twice, or `None` when there is neither:
+    /// a misspelled or second `dtype=` was dropped without a word (issue #1875).
+    pub(super) fn creation_keyword(
+        &mut self,
+        name: &str,
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let Some(&(keyword, _)) = arguments
+            .keywords
+            .iter()
+            .find(|&&(keyword, _)| self.tree.text(keyword, self.text) != "dtype")
+        else {
+            let first = usize::from(arguments.positional.len() <= dtype_position(name));
+            let &(again, _) = arguments.keywords.get(first)?;
+            let message = format!("`Array.{name}(...)` is given `dtype` twice");
+            self.untyped(arguments);
+            return Some(
+                self.lowerer
+                    .error(again, &message, "given again here", None),
+            );
+        };
+        let text = self.tree.text(keyword, self.text);
+        let message = format!("`Array.{name}(...)` has no parameter `{text}`");
+        let hint = match name {
+            "fill" => "it takes the shape and the value by position, then `dtype=`",
+            _ => "it takes the shape by position, then `dtype=`",
+        };
+        self.untyped(arguments);
+        Some(
+            self.lowerer
+                .error(keyword, &message, "not a parameter", Some(hint)),
+        )
+    }
+
+    /// The error for `Array[T, N].zeros`, `ones` or `fill`, the function `name`, given a `dtype`
+    /// that is not `element`, the `T` of the class, or `None` when they agree or there is no
+    /// `dtype`: the class won without a word (roadmap 1.9.1338, Neon's issue #1900).
+    pub(super) fn other_dtype(
+        &mut self,
+        name: &str,
+        arguments: &Arguments,
+        element: Type<'db>,
+    ) -> Option<Type<'db>> {
+        if !matches!(name, "zeros" | "ones" | "fill") {
+            return None;
+        }
+        if let Some(refused) = self.creation_keyword(name, arguments) {
+            return Some(refused);
+        }
+        let dtype = creation_dtype(name, arguments)?;
+        let given = self.lowerer.lower(dtype);
+        let unknown =
+            relations::is_unknown(self.db, given) || relations::is_unknown(self.db, element);
+        if given == element || unknown {
+            return None;
+        }
+        let message = format!(
+            "`dtype` is `{}`, but the class says `{}`",
+            self.show(given),
+            self.show(element)
+        );
+        self.untyped(arguments);
+        Some(self.lowerer.error(
+            dtype,
+            &message,
+            "element types differ",
+            Some("the class already gives the element type: leave `dtype` out"),
+        ))
+    }
+}
+
+/// The `dtype` given to `Array.zeros`, `Array.ones` or `Array.fill`, the function `name`: the
+/// argument after the shape, and after the value for `fill`, or else the keyword, of which
+/// `creation_keyword` leaves only `dtype`.
+pub(super) fn creation_dtype(name: &str, arguments: &Arguments) -> Option<NodeId> {
+    let positional = arguments.positional.get(dtype_position(name)).copied();
+    positional.or_else(|| arguments.keywords.first().map(|&(_, value)| value))
+}
+
+/// Where the `dtype` of `Array.zeros`, `Array.ones` or `Array.fill`, the function `name`, stands
+/// among its positions: after the shape, and after the value for `fill`.
+fn dtype_position(name: &str) -> usize {
+    if name == "fill" { 2 } else { 1 }
 }
 
 /// Python's names of the parameters of the built-in `name`, in order, that a call may give by
 /// keyword: none for a conversion such as `float(x)` or for `len` and `abs`, whose argument
-/// Python takes only by position. `None` for a built-in that checks its own keywords.
+/// Python takes only by position; none too for `Array`, `Fixed`, `list`, `dict`, `tuple`, `str`
+/// and `Exception`, which build from their positions alone, and for `min` and `max`, which read a
+/// keyword's value as one more to compare (issue #1875). `None` for a built-in that checks its own
+/// keywords.
 fn keyword_parameters(name: &str) -> Option<&'static [&'static str]> {
     match name {
         "complex" | "complex64" | "complex128" => Some(&["real", "imag"]),
         "round" => Some(&["number", "ndigits"]),
-        "len" | "abs" => Some(&[]),
+        "len" | "abs" | "min" | "max" | "Array" | "Fixed" | "list" | "dict" | "tuple" | "str"
+        | "Exception" => Some(&[]),
         _ if Primitive::from_name(name).is_some() => Some(&[]),
         _ => None,
     }
