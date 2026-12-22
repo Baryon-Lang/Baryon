@@ -5,8 +5,7 @@ use super::examples::prints;
 
 /// `irfft` ignores the imaginary part of the first entry, and of the last for an even length,
 /// when it is NaN or infinite too (roadmap 1.9.1325, issue #1882): a NaN in the last one made
-/// every sample NaN. The last
-/// entry of an odd length has a true imaginary part, which counts.
+/// every sample NaN. The last entry of an odd length has a true imaginary part, which counts.
 #[test]
 fn irfft_ignores_the_parts_a_real_signal_does_not_have() {
     prints(

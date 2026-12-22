@@ -361,11 +361,6 @@ Changes merged since 0.4.1. They become the notes of the next release.
   it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
-- Fixed: `special.hyp2f1` is the polynomial's value for a negative whole c below a whole a, where it
-  could have the wrong size or sign, and 0 where the function is 0, not NaN. `special.beta` is 0 or
-  -0 when a + b is a whole number at most 0, not NaN, and `hyp1f1(-2.0, -2.0, 0.0)` is 1. A NaN in
-  the imaginary part of `irfft`'s last entry for an even length is ignored, as in NumPy (issues
-  #1877 to #1882, roadmap 1.9.1320 to 1.9.1325).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
   `None`, in `print` and in an f-string, as `AstroPy` prints it (roadmap 1.9.484).
 - Fixed: the nightly race check no longer reports a thread cut off inside a file's write
@@ -481,6 +476,11 @@ Changes merged since 0.4.1. They become the notes of the next release.
   huge frequency or `maxp1`, and spheroidal and complex Bessel functions far out; they answer
   as NumPy, Python and SciPy do, or give NaN (roadmap 1.9.874, 1.9.1076, 1.9.1087, 1.9.939,
   1.9.940, 1.9.1059, 1.9.1060, 1.9.937, 1.9.938).
+- Fixed: `special.hyp2f1` is the polynomial's value for a negative whole c below a whole a, where it
+  could have the wrong size or sign, and 0 where the function is 0, not NaN. `special.beta` is 0 or
+  -0 when a + b is a whole number at most 0, not NaN, and `hyp1f1(-2.0, -2.0, 0.0)` is 1. A NaN in
+  the imaginary part of `irfft`'s last entry for an even length is ignored, as in NumPy (issues
+  #1877 to #1882, roadmap 1.9.1320 to 1.9.1325).
 - Changed: `solve_ivp` with an infinite or NaN time, a plot whose data is wider than the largest
   `f64`, a spline of the largest degree and a derivative of the smallest or largest order
   panic with a message, where they hung, crashed or overflowed (roadmap 1.9.918, 1.9.913,
