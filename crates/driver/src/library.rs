@@ -316,6 +316,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "special_hurwitz",
     "special_hyp0f1",
     "special_hyp1f1",
+    "special_hyp1f1_poles",
     "special_hyp2f1",
     "special_hyp2f1_ends",
     "special_hyperu",

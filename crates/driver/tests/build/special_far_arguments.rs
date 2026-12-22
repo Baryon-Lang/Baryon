@@ -385,6 +385,43 @@ def main():
     )
 }
 
+/// `hyp1f1` at a negative x where b − a is next to a negative whole number: with a from 171 on and
+/// b next to 0 a factorial passed the range, and the first four values, below every `f64`, were
+/// ±∞ or NaN (issue #2040, roadmap 1.9.1397); with b just below 1 what b − a rounds away was not
+/// added, 1% off in the fifth (issue #2042, roadmap 1.9.1399). The last is past the range for a
+/// large negative a, where no pole is near.
+#[test]
+fn hyp1f1_where_b_less_a_is_near_a_pole() -> io::Result<()> {
+    let program = "\
+from special import hyp1f1
+
+
+def main():
+    print(hyp1f1(171.0, -1e-17, -100000.0))
+    print(hyp1f1(172.0, -1e-17, -100000.0))
+    print(hyp1f1(171.0, 1e-17, -100000.0))
+    print(hyp1f1(200.0, 1e-17, -100000.0))
+    print(hyp1f1(3.0, 0.999999999999999, -50.0))
+    print(hyp1f1(3.0, 0.999999999999, -50.0))
+    print(hyp1f1(2.0, 0.999999999999, -50.0))
+    print(hyp1f1(-205.84491047403105, -3.3086728085303815e-13, -22417.498271267777))
+";
+    matches(
+        "special-far-hyp1f1-near-a-pole",
+        program,
+        &[
+            (0.0, 0.0),
+            (0.0, 0.0),
+            (0.0, 0.0),
+            (0.0, 0.0),
+            (2.025_797_498_492_979e-19, 1e-13),
+            (-1.921_246_248_871_875_2e-17, 1e-13),
+            (4.352_131_622_957_493_7e-16, 1e-13),
+            (f64::NEG_INFINITY, 0.0),
+        ],
+    )
+}
+
 /// `hyperu` at a whole a below 0 where the polynomial passes the largest `f64` (roadmap 1.9.2058):
 /// ∞ where every term is above 0, not NaN, and the value itself where only a step on the way
 /// passes it.
