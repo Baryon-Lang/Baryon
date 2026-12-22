@@ -335,7 +335,7 @@ def main():
 }
 
 /// `hyp1f1` where b, or b − a, is past every `i64`: looking for the whole number beside it must not
-/// stop the program (roadmap 1.9.2061). SciPy gives the same values.
+/// stop the program (roadmap 1.9.2061). `SciPy` gives the same values.
 #[test]
 fn hyp1f1_past_the_largest_int() -> io::Result<()> {
     let program = "\
