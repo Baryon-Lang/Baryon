@@ -106,6 +106,13 @@ Changes merged since 0.4.2. They become the notes of the next release.
   program uses, where they checked all 160,000 lines each time. That took 0.6 seconds of every
   build (roadmap 2.12).
 
+### Fixed
+
+- Fixed: checking a `match` on a union of structs no longer takes time that multiplies with every
+  optional field inside them: one on four structs of eight parameters each took 24 seconds, and
+  one on AstroBaryon's 29 models nearly five minutes ([#2113](https://github.com/Baryon-Lang/Baryon/issues/2113),
+  roadmap 1.9.2114).
+
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 
 Everything merged since 0.4.1. Most of it is fixes: every real bug that 0.4.1 listed as known, and
