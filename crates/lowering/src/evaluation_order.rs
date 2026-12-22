@@ -211,9 +211,11 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// Whether `node` holds a call anywhere inside it.
+    /// Whether `node` holds a call anywhere inside it, or a [hidden call](Self::is_hidden_call)
+    /// such as a property read, whose order shows when it prints or panics (roadmap 1.9.2102).
     pub(crate) fn calls_within(&self, node: NodeId) -> bool {
         self.tree.kind(node) == SyntaxKind::Call
+            || self.is_hidden_call(node)
             || self
                 .tree
                 .children(node)

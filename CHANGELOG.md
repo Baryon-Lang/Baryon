@@ -359,6 +359,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a program builds to the same bytes every time. The flags that say which values are still
   to be freed were numbered in an order that changed from run to run (issue #2099, roadmap
   1.9.2105).
+- Fixed: `xs[a.index] = b.value` runs a property or a struct's operator in the target after the
+  value, as Python does and as a call written there did; it ran before the value, which showed
+  when the two print or panic ([#2096](https://github.com/Baryon-Lang/Baryon/issues/2096),
+  roadmap 1.9.2102).
 - Fixed: a call that `@default_types` completes checks the type arguments its arguments fix
   against their bounds, and a default against its own: `Two(words)` with a `list[str]`, on
   `class Two[A: Copy, B]`, was built, copied the list bit for bit and freed it twice. Such calls
