@@ -82,10 +82,10 @@ def main():
     .unwrap();
 }
 
-/// Values that are exactly 0 or 1 and came out NaN, as `SciPy` 1.18.1 prints them: `hyp2f1` at
-/// a zero of its polynomial or of its infinite series (roadmap 1.9.1321, issue #1878), `beta` with a + b at a pole of Γ,
-/// its sign that of Γ(a) Γ(b) (1.9.1322, issue #1879), and `hyp1f1` at x = 0 (1.9.1323, issue
-/// #1880).
+/// Values that are exactly 0 or 1 and came out NaN: `hyp2f1` at a zero of its polynomial or of
+/// its infinite series (roadmap 1.9.1321, issue #1878), `beta` with a + b at a pole of Γ, its
+/// sign that of Γ(a) Γ(b) (1.9.1322, issue #1879), and `hyp1f1` at x = 0 (1.9.1323, issue
+/// #1880). `SciPy` 1.18.1 prints the same, but for up to 5e-15 at the first zero of a series.
 #[test]
 fn exact_zeros_and_ones_are_not_nan() {
     prints(
