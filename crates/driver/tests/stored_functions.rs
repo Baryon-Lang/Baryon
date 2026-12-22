@@ -369,3 +369,104 @@ error: expected `tuple[Callable[[f64], f64], i64]`, found `tuple[Callable[[f64],
    = note: `twice` and `half` are different functions, and which function a value holds must be known when compiling (decision 0026)"
     );
 }
+
+/// A `Callable` parameter that a loop, a comprehension or a `match` unpacks straight from a struct
+/// and the function then uses is an error: `last` once called `f` for both loops, since `g` had
+/// one type for the whole function (roadmap 1.9.2077 and 1.9.2082, issues #2047 and #2066). An
+/// unpacked name that is never used, and a list or tuple put in a variable first, check clean.
+#[test]
+fn a_callable_unpacked_from_a_struct_is_an_error() {
+    let program = r"
+class Jobs[T](Struct):
+    items: T
+
+
+def double(x: i64) -> i64:
+    return x * 2
+
+
+def clean(f: Callable[[i64], i64]) -> i64:
+    jobs = Jobs([(f, 10)])
+    result = 0
+    for g, n in jobs.items:
+        result += n
+    items = jobs.items
+    for h, n in items:
+        result += h(n)
+    return result
+
+
+def last(f: Callable[[i64], i64]) -> i64:
+    received = Jobs([(f, 10)])
+    named = Jobs([(double, 10)])
+    result = 0
+    for g, n in received.items:
+        result = g(n)
+    for g, n in named.items:
+        result = g(n)
+    return result
+
+
+def others(f: Callable[[i64], i64]) -> i64:
+    nested = Jobs([[(f, 1)]])
+    result = sum([a(n) for a, n in nested.items[0]])
+    for b, n in reversed(nested.items[0]):
+        result += b(n)
+    match Jobs((f, 1)).items:
+        case (c, n):
+            result += c(n)
+    pair = Jobs(((f, 1), 2))
+    match pair.items:
+        case ((d, n), k):
+            result += d(n) + k
+    return result
+
+
+def main():
+    print(clean(double), last(double), others(double))
+";
+    assert_eq!(check(program),
+        "\
+error: `g` may be any function in version 0
+  --> main.byn:24:9
+   |
+24 |     for g, n in received.items:
+   |         ^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); put `received.items` in a variable first, as in `items = received.items`, and unpack that
+
+error: `g` may be any function in version 0
+  --> main.byn:26:9
+   |
+26 |     for g, n in named.items:
+   |         ^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); put `named.items` in a variable first, as in `items = named.items`, and unpack that
+
+error: `a` may be any function in version 0
+  --> main.byn:33:28
+   |
+33 |     result = sum([a(n) for a, n in nested.items[0]])
+   |                            ^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); put `nested.items[0]` in a variable first, as in `items = nested.items[0]`, and unpack that
+
+error: `b` may be any function in version 0
+  --> main.byn:34:9
+   |
+34 |     for b, n in reversed(nested.items[0]):
+   |         ^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); put `nested.items[0]` in a variable first, as in `items = nested.items[0]`, and unpack that
+
+error: `c` may be any function in version 0
+  --> main.byn:37:15
+   |
+37 |         case (c, n):
+   |               ^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); put `Jobs((f, 1)).items` in a variable first, as in `items = Jobs((f, 1)).items`, and unpack that
+
+error: `d` may be any function in version 0
+  --> main.byn:41:16
+   |
+41 |         case ((d, n), k):
+   |                ^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); put `pair.items` in a variable first, as in `items = pair.items`, and unpack that"
+    );
+}

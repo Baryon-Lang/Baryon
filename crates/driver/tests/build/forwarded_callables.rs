@@ -429,8 +429,8 @@ def main():
 
 /// A module-level function in a tuple that a generic struct holds, also in a struct in it, in a
 /// list of structs and unpacked, is called directly, and so is a `Callable` parameter in a list's
-/// tuples, by index and in loops (roadmap 1.9.1380, issue #2014), and one unpacked from a struct
-/// by a loop, a comprehension or a `match` (roadmap 1.9.2077): the build stopped at most.
+/// tuples, by index and in loops (roadmap 1.9.1380, issue #2014), and in one taken out of a struct
+/// first, as the check advises (roadmap 1.9.2077): the build stopped at most.
 #[test]
 fn a_function_in_a_struct_s_tuple_is_called_directly() {
     let program = "\
@@ -459,14 +459,9 @@ def received(f: Callable[[f64], f64]) -> f64:
         total += t[0](1.0)
     h, n = xs[1]
     jobs = Box(xs.copy())
-    for g, n in jobs.v:
+    items = jobs.v
+    for g, n in items:
         total += g(1.0) * n
-    for g, n in reversed(jobs.v):
-        total += g(1.0) * n
-    match jobs.v[1]:
-        case (g, n):
-            total += g(1.0) * n
-    total += sum([g(1.0) for g, n in jobs.v])
     return total + h(1.0) + sum([h(1.0) for h, n in xs])
 
 
@@ -483,7 +478,7 @@ def main():
     prints(
         "struct-tuple-function",
         program,
-        "4.0 1\n4.0 1.0 1.0 4\n2.0 0.5\n38.0\n",
+        "4.0 1\n4.0 1.0 1.0 4\n2.0 0.5\n24.0\n",
     )
     .unwrap();
 }
