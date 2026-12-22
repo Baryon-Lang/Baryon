@@ -163,6 +163,12 @@ error: a value of type `str` has no absolute value
             "print(list(5))",
             "error: `list` needs a sequence, found `i64`",
         ),
+        // These checked clean and stopped the build (roadmap 1.9.2074).
+        (
+            "print(list(d))",
+            "error: `list` of a `dict` is not built yet",
+        ),
+        ("print(min(d))", "error: `min` of a `dict` is not built yet"),
         (
             "print(max(p))",
             "error: `max` of one value needs a sequence, found `P`",
@@ -194,7 +200,7 @@ fn the_right_types_still_check_clean() {
         "print(1.0 in xs, 2 in xs, \"a1\" in names)",
         "print(xs.pop())",
         "print(xs[t[0]], xs[1:t[1]])",
-        "print(abs(-1), round(1.5), len(d), list(d), min(d), max(xs))",
+        "print(abs(-1), round(1.5), len(d), max(xs))",
         "print(xs + xs, xs * 2, t + t, f\"{red}\")",
         "print(maybe == None, xs == xs)",
     ] {

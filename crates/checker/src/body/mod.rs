@@ -437,25 +437,6 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports `found` where `expected` is needed, at `node`. `context` says where the expected
-    /// type comes from, such as "the function returns".
-    fn expect(&mut self, node: NodeId, expected: Type<'db>, found: Type<'db>, context: &str) {
-        if self.unit_expected(node, expected, found) {
-            return;
-        }
-        if relations::compatible(self.db, expected, found) || self.unchecked(node, expected, found)
-        {
-            return;
-        }
-        let message = format!(
-            "expected `{}`, found `{}`",
-            self.show(expected),
-            self.show(found)
-        );
-        let label = format!("{context} `{}`", self.show(expected));
-        self.lowerer.error(node, &message, &label, None);
-    }
-
     /// The type a number literal on the other side of an operator should take: the other
     /// side's type when it is a number, its element type when it is an array, so `2.0 * a`
     /// with `a: Array[f32, 1]` multiplies by an `f32`, and what a type parameter's bound

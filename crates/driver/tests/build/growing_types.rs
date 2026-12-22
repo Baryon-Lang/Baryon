@@ -108,3 +108,26 @@ fn a_chain_that_ends_builds() {
     let ran = std::process::Command::new(executable).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "7\n");
 }
+
+/// Two calls that grow the type in two ways make twice as many types at each step, which used
+/// up the memory long before one was too large (roadmap 1.9.2073, issue #2032). The error is
+/// the same, and comes once.
+#[test]
+fn a_function_whose_types_multiply_is_refused() {
+    let program = "\
+def grow[T: Copy](x: T, k: i64) -> i64:
+    if k == 0:
+        return 1
+    return grow((x, 1), k - 1) + grow((x, 1.0), k - 1)
+
+
+def main():
+    print(grow(1, 3))
+";
+    let report = refused("growing-twofold", program).unwrap();
+    assert!(
+        report.starts_with("error: `grow` is called with ever larger types"),
+        "{report}"
+    );
+    assert_eq!(report.matches("error:").count(), 1, "{report}");
+}

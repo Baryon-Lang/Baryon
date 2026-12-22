@@ -31,6 +31,8 @@ pub(crate) struct Instances<'db> {
     handed: usize,
     /// How large the type arguments are, to end a chain of calls that would grow for ever.
     sizes: Sizes<'db>,
+    /// The functions already reported for such a chain, each reported once.
+    reported: std::collections::HashSet<Item<'db>>,
 }
 
 impl<'db> Instances<'db> {
@@ -41,6 +43,7 @@ impl<'db> Instances<'db> {
             found: roots,
             handed: 0,
             sizes: Sizes::default(),
+            reported: std::collections::HashSet::new(),
         }
     }
 
@@ -56,9 +59,9 @@ impl<'db> Instances<'db> {
     /// that is not generic finds its root, already found, unless the function is one the roots
     /// leave out, such as a default's.
     ///
-    /// A call at a type larger than any program needs is reported in `errors` and not followed:
-    /// its function calls itself for ever larger types, and collecting would never end (roadmap
-    /// 1.9.2068, issue #2011).
+    /// A call at a type larger than any program needs, or at one nested type too many, is
+    /// reported in `errors` and not followed: its function calls itself for ever larger types,
+    /// and collecting would never end (roadmap 1.9.2068 and 1.9.2073, issues #2011 and #2032).
     pub(crate) fn follow(
         &mut self,
         db: &'db dyn TypeDb,
@@ -85,11 +88,11 @@ impl<'db> Instances<'db> {
                 if !self.seen.insert(instance.clone()) {
                     continue;
                 }
-                if type_arguments
-                    .iter()
-                    .any(|&argument| self.sizes.is_endless(db, argument))
-                {
-                    errors.push(endless(db, *item, block.terminator.span));
+                if self.sizes.is_endless(db, *item, type_arguments) {
+                    // Many instances may make the same call; the first report says it all.
+                    if self.reported.insert(*item) {
+                        errors.push(endless(db, *item, block.terminator.span));
+                    }
                 } else {
                     self.found.push(instance);
                 }

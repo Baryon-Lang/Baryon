@@ -266,7 +266,7 @@ impl<'db> Body<'db> {
             }
             "enumerate" => {
                 let element = match arguments.positional.first() {
-                    Some(&sequence) => self.iteration(sequence),
+                    Some(&sequence) => self.by_position(name, sequence),
                     None => self.lowerer.unknown(),
                 };
                 self.enumerate_start(iterator, &arguments, int);
@@ -280,7 +280,7 @@ impl<'db> Body<'db> {
                 let elements = arguments
                     .positional
                     .iter()
-                    .map(|&sequence| self.iteration(sequence))
+                    .map(|&sequence| self.by_position(name, sequence))
                     .collect();
                 Some(Type::new(self.db, TypeKind::Tuple(elements)))
             }
@@ -355,7 +355,7 @@ impl<'db> Body<'db> {
                 None,
             );
         };
-        let element = self.iteration(*sequence);
+        let element = self.by_position("reversed", *sequence);
         if !arguments.keywords.is_empty() {
             return self.lowerer.error(
                 iterator,

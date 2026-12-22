@@ -365,7 +365,10 @@ message of a panic.
 ### `enumerate`, `zip` and `reversed`
 
 These three walk sequences in a `for` loop or a comprehension, as in Python. The sequences are
-those a `for` loop takes: arrays, lists, strings, tuples of one type and `range`.
+those a `for` loop takes: arrays, lists, strings, tuples of one type and `range`. A `dict`, its
+`keys()`, `values()` and `items()`, a file and an iterator class are not built inside them yet,
+and are errors: loop over one alone and count with `i += 1`, or put a `dict`'s keys in a list
+first, `[key.copy() for key in d]`.
 
 - `enumerate(values)` gives `(count, value)` pairs, counting from 0, or from `start` when given:
   `enumerate(values, 1)` or `enumerate(values, start=1)`. The count is an `int`, and one past
@@ -375,7 +378,8 @@ those a `for` loop takes: arrays, lists, strings, tuples of one type and `range`
   compare the lengths with `len` first.
 - `reversed(values)` gives the elements from the last to the first. It takes a sequence whose
   length is known, so not `enumerate` or `zip`; reverse the sequences inside instead,
-  `zip(reversed(a), reversed(b))`.
+  `zip(reversed(a), reversed(b))`. Text is reversed with `text[::-1]`, since `reversed` of a `str`
+  is not built yet.
 
 ```python
 def main():

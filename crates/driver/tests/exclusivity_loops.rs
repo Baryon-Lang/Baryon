@@ -207,7 +207,7 @@ error: `row` is read after its loop ended
 /// A loop over `enumerate`, `zip` or `reversed` of a collection, however the calls nest,
 /// borrows that collection as the bare loop does (roadmap 1.9.98), so the body cannot replace
 /// it, which would leave the loop reading a freed or shorter buffer. The error is the bare
-/// loop's.
+/// loop's. A dict's views are refused inside them as well (roadmap 1.9.2074).
 #[test]
 fn loops_over_wrapped_collections_are_reported() {
     assert_eq!(check_one(WRAPPED), WRAPPED_DIAGNOSTICS);
@@ -313,6 +313,13 @@ error: `a` cannot be changed while a loop goes over it
 20 |     for i, v in enumerate(a):
    |                           - the loop goes over `a` here
    = note: loop over the indices instead: `for i in range(len(a)):`
+
+error: `enumerate` of a `dict` is not built yet
+  --> main.byn:27:32
+   |
+27 |     for i, (k, v) in enumerate(d.items()):
+   |                                ^^^^^^^^^ not built yet
+   = note: put its keys in a list first: `[key.copy() for key in d]`, or `[key for key in d]` where the keys are numbers
 
 error: `d` cannot be changed while a loop goes over it
   --> main.byn:28:9

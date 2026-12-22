@@ -20,9 +20,13 @@ use types::{Item, Type, TypeKind};
 /// after `substitution` replaced it by the function a parameter of the signature received: the
 /// local may hold another function, which [`copied`] finds from its assignments (roadmap
 /// 1.9.491 and 1.9.492). The parameters of the instance itself, `outermost`, hold what they
-/// received and are left alone; those of an outlined `prange` body are found by [`shared`].
+/// received and are left alone; those of an outlined `prange` body are found by [`shared`]. So
+/// is a local that only takes parts of what a struct holds, as `g` does in
+/// `for g, n in jobs.items` (roadmap 1.9.2077): the tuple put in the struct was given its functions'
+/// own types by [`displayed`], and the backend refuses it where they are not the ones
+/// substituted here.
 ///
-/// Cost: one look at each local of the generic body.
+/// Cost: one look at each local of the generic body, and one visit of its statements.
 pub(crate) fn reopen<'db>(
     substitution: &Substitution<'_, 'db>,
     generic: &Body<'db>,
@@ -32,13 +36,33 @@ pub(crate) fn reopen<'db>(
     for (generic, outlined) in generic.outlined.iter().zip(&mut body.outlined) {
         reopen(substitution, generic, outlined, false);
     }
-    for (declared, local) in generic.locals.iter().zip(&mut body.locals) {
-        if matches!(declared.ty.kind(substitution.db), TypeKind::Callable { .. })
+    let unpacked = unpacked(substitution.db, body);
+    for (index, (declared, local)) in generic.locals.iter().zip(&mut body.locals).enumerate() {
+        if !unpacked[index]
+            && matches!(declared.ty.kind(substitution.db), TypeKind::Callable { .. })
             && !(outermost && matches!(local.kind, LocalKind::Parameter { .. }))
         {
             local.ty = substitution.signature(declared.ty);
         }
     }
+}
+
+/// Whether each local of `body`, by position, is only ever assigned parts of what a struct
+/// holds, whose types [`place_type`] cannot tell.
+fn unpacked(db: &dyn salsa::Database, body: &Body<'_>) -> Vec<bool> {
+    let mut found: Vec<Option<bool>> = vec![None; body.locals.len()];
+    for statement in body.blocks.iter().flat_map(|block| &block.statements) {
+        let StatementKind::Assign(target, value) = &statement.kind else {
+            continue;
+        };
+        let Some(target) = whole(target) else {
+            continue;
+        };
+        let kept = matches!(value, Rvalue::Use(Operand::Copy(place) | Operand::Move(place))
+            if place_type(db, &body.locals, place).is_none());
+        found[target] = Some(kept && found[target] != Some(false));
+    }
+    found.into_iter().map(|kept| kept == Some(true)).collect()
 }
 
 /// Gives each local of `body` that is assigned only one function value, copied as in

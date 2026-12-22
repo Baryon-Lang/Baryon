@@ -662,6 +662,19 @@ Changes merged since 0.4.1. They become the notes of the next release.
   (roadmap 1.9.2070; #2018; found by Claude).
 - Fixed: `minimize` with `method="L-BFGS-B"` goes on from a point where the slope is infinite, such
   as a bound at 0 under a square root, instead of failing (roadmap 1.9.1383; #2019; found by Neon).
+- Fixed: a generic function that calls itself twice with larger types, as in
+  `grow((x, 1), k - 1) + grow((x, 1.0), k - 1)`, is an error; the build ran without end (roadmap
+  1.9.2073; #2032; found by Claude).
+- Fixed: `enumerate`, `zip` and `reversed` of a `dict`, its views, a file or an iterator class,
+  `reversed` of a `str`, and `list`, `min` and `max` of a `dict` are errors of `baryon check` that
+  say what to write; only the build stopped (roadmap 1.9.2074; #2033; found by Claude).
+- Fixed: appending or storing a tuple that holds another function names the two functions, since
+  their types print alike (roadmap 1.9.2076; #2035; found by Claude).
+- Fixed: a `Callable` parameter unpacked from a struct's list or tuple, as in
+  `for g, n in jobs.items: g(n)`, a comprehension or a `match`, can be called; the build stopped
+  (roadmap 1.9.2077; #2047; found by Claude).
+- Fixed: a `prange` inside a counted loop builds; clang refused it (roadmap 1.9.1398; #2041; found
+  by Neon).
 - Fixed: `FlatLambdaCDM` with `Om0` above 1 and `Tcmb0` 0 gives distances, and ages past the
   redshift where it stops growing, instead of NaN (roadmap 1.9.1385; #2021; found by Neon).
 - Fixed: a huge `radius`, `sigma` or `origin` in `ndimage`, and a huge `fwhm` or `sigma_radius` of

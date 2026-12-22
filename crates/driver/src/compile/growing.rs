@@ -4,10 +4,12 @@
 //! `tuple[T, i64]`, for `tuple[tuple[T, i64], i64]` and so on. A program would stop when `k` is 0,
 //! but the compiler makes one instance for each type (decision 0018), so it would never end.
 //! Whether a chain of calls grows for ever cannot be decided in general, so the collection of
-//! instances ends at a type no program needs: one nested too deep or with too many parts.
+//! instances ends at a type no program needs, one nested too deep or with too many parts, and
+//! at more nested types for one function than a program needs: two such calls in one function
+//! give twice as many types at each level (roadmap 1.9.2073).
 
 use std::collections::HashMap;
-use types::{Type, TypeDb, TypeKind};
+use types::{Item, Type, TypeDb, TypeKind};
 
 /// The most levels a type argument may nest, `list[list[i64]]` having two around its `i64`.
 /// Rust's limit is 128 and C++'s, for templates, at least 1,024; a type written by hand has a few.
@@ -17,6 +19,13 @@ const DEEPEST: usize = 64;
 /// is written. A type that holds the last one twice, `tuple[T, T]`, reaches it in 13 steps, where
 /// 64 levels would have 2⁶⁴ parts.
 const LARGEST: usize = 1 << 14;
+
+/// The levels from which a type argument counts as nested, toward [`MOST`].
+const NESTED: usize = 4;
+
+/// The most instances one function may have at type arguments that are [`NESTED`]. A program
+/// has a handful; two calls that grow the type in two ways reach it at 10 levels.
+const MOST: usize = 1 << 10;
 
 /// How large a type is.
 #[derive(Clone, Copy)]
@@ -33,13 +42,33 @@ struct Size {
 pub(crate) struct Sizes<'db> {
     /// The size of each type.
     measured: HashMap<Type<'db>, Size>,
+    /// How many instances of each function have been found at nested type arguments.
+    nested: HashMap<Item<'db>, usize>,
 }
 
 impl<'db> Sizes<'db> {
-    /// Whether `ty`, a type argument, is larger than any program needs.
-    pub(crate) fn is_endless(&mut self, db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
-        let size = self.size(db, ty);
-        size.levels > DEEPEST || size.parts > LARGEST
+    /// Whether a new instance of `item` at the type `arguments` is one no program needs: an
+    /// argument is too large, or `item` has too many instances at nested types. Counts it.
+    pub(crate) fn is_endless(
+        &mut self,
+        db: &'db dyn TypeDb,
+        item: Item<'db>,
+        arguments: &[Type<'db>],
+    ) -> bool {
+        let mut levels = 0;
+        for &argument in arguments {
+            let size = self.size(db, argument);
+            if size.levels > DEEPEST || size.parts > LARGEST {
+                return true;
+            }
+            levels = levels.max(size.levels);
+        }
+        if levels < NESTED {
+            return false;
+        }
+        let count = self.nested.entry(item).or_default();
+        *count += 1;
+        *count > MOST
     }
 
     /// The size of `ty`.

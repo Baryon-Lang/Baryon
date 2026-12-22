@@ -366,3 +366,91 @@ class A[T](Struct):
     many.push_str("    last: B[list[T]] | None\n");
     assert_eq!(reported(&many), [grows("B"), grows("A")]);
 }
+
+/// `enumerate`, `zip` and `reversed` read a sequence by position, and `list` copies one, so a
+/// `dict`, a file or an iterator class is refused with what to write; the check passed and the
+/// build stopped (roadmap 1.9.2074, issue #2033).
+#[test]
+fn what_has_no_positions_is_refused_where_a_sequence_is_walked() {
+    let program = r#"class Down(Struct):
+    n: int
+
+    def __next__(self: InOut[Self]) -> Raises[int, StopIteration]:
+        if self.n == 0:
+            raise StopIteration()
+        self.n -= 1
+        return self.n
+
+
+def main() -> Raises[None, OSError]:
+    d = {"a": 1, "b": 2}
+    for i, (k, v) in enumerate(d.items()):
+        print(i, k, v)
+    for k, n in zip(d, [1, 2]):
+        print(k, n)
+    for v in reversed(d.values()):
+        print(v)
+    print(list(d))
+    for i, n in enumerate(Down(3)):
+        print(i, n)
+    for letter in reversed("abc"):
+        print(letter)
+    with open("notes.txt") as file:
+        for i, line in enumerate(file):
+            print(i, line)
+    names = [key.copy() for key in d]
+    for i, name in enumerate(names):
+        print(i, name)
+"#;
+    assert_eq!(check_one(program),
+        "\
+error: `enumerate` of a `dict` is not built yet
+  --> main.byn:13:32
+   |
+13 |     for i, (k, v) in enumerate(d.items()):
+   |                                ^^^^^^^^^ not built yet
+   = note: put its keys in a list first: `[key.copy() for key in d]`, or `[key for key in d]` where the keys are numbers
+
+error: `zip` of a `dict` is not built yet
+  --> main.byn:15:21
+   |
+15 |     for k, n in zip(d, [1, 2]):
+   |                     ^ not built yet
+   = note: put its keys in a list first: `[key.copy() for key in d]`, or `[key for key in d]` where the keys are numbers
+
+error: `reversed` of a `dict` is not built yet
+  --> main.byn:17:23
+   |
+17 |     for v in reversed(d.values()):
+   |                       ^^^^^^^^^^ not built yet
+   = note: put its keys in a list first: `[key.copy() for key in d]`, or `[key for key in d]` where the keys are numbers
+
+error: `list` of a `dict` is not built yet
+  --> main.byn:19:16
+   |
+19 |     print(list(d))
+   |                ^ not built yet
+   = note: put its keys in a list first: `[key.copy() for key in d]`, or `[key for key in d]` where the keys are numbers
+
+error: `enumerate` of an iterator class is not built yet
+  --> main.byn:20:27
+   |
+20 |     for i, n in enumerate(Down(3)):
+   |                           ^^^^^^^ not built yet
+   = note: loop over it alone, and count in a variable: `i += 1`
+
+error: `reversed` of a `str` is not built yet
+  --> main.byn:22:28
+   |
+22 |     for letter in reversed(\"abc\"):
+   |                            ^^^^^ not built yet
+   = note: reverse the text: `text[::-1]`
+
+error: `enumerate` of a file is not built yet
+  --> main.byn:25:34
+   |
+25 |         for i, line in enumerate(file):
+   |                                  ^^^^ not built yet
+   = note: loop over it alone, and count in a variable: `i += 1`"
+    );
+}

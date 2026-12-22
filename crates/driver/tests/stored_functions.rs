@@ -319,3 +319,53 @@ error: both branches must be one function, found `f` and `g`
    = note: which function a value holds must be known when compiling (decision 0026); call each function in its own branch, `f(x) if condition else g(x)`"
     );
 }
+
+/// Appending a tuple with another function, or storing one in an item or a field, says which
+/// functions differ, as assigning it to a variable does: the two types print alike (roadmap
+/// 1.9.2076, issue #2035).
+#[test]
+fn a_store_of_another_function_names_both() {
+    let program = "\
+class Box[T](Struct):
+    value: T
+
+
+def twice(x: f64) -> f64:
+    return x * 2.0
+
+
+def half(x: f64) -> f64:
+    return x / 2.0
+
+
+def main():
+    xs = [(twice, 1)]
+    xs.append((half, 4))
+    xs[0] = (half, 4)
+    box = Box((twice, 1))
+    box.value = (half, 4)
+";
+    assert_eq!(check(program),
+        "\
+error: expected `tuple[Callable[[f64], f64], i64]`, found `tuple[Callable[[f64], f64], i64]`
+  --> main.byn:15:15
+   |
+15 |     xs.append((half, 4))
+   |               ^^^^^^^^^ the list holds `tuple[Callable[[f64], f64], i64]`
+   = note: `twice` and `half` are different functions, and which function a value holds must be known when compiling (decision 0026)
+
+error: expected `tuple[Callable[[f64], f64], i64]`, found `tuple[Callable[[f64], f64], i64]`
+  --> main.byn:16:13
+   |
+16 |     xs[0] = (half, 4)
+   |             ^^^^^^^^^ the target holds `tuple[Callable[[f64], f64], i64]`
+   = note: `twice` and `half` are different functions, and which function a value holds must be known when compiling (decision 0026)
+
+error: expected `tuple[Callable[[f64], f64], i64]`, found `tuple[Callable[[f64], f64], i64]`
+  --> main.byn:18:17
+   |
+18 |     box.value = (half, 4)
+   |                 ^^^^^^^^^ the target holds `tuple[Callable[[f64], f64], i64]`
+   = note: `twice` and `half` are different functions, and which function a value holds must be known when compiling (decision 0026)"
+    );
+}

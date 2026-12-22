@@ -105,13 +105,15 @@ and the call costs nothing ([decision 0026](../decisions/0026-functions-as-argum
   direct call of `sq`. A list may hold such tuples when they all hold one function, and so may a
   struct's generic field: with `b = Box((sq, 2.0))`, `b.value[0](3.0)` calls `sq`. A `Callable`
   parameter in a list's tuples can be called too, `xs = [(f, 1)]` and then `xs[0][0](3.0)` or
-  `for h, n in xs`. Read straight out of a struct, `b.value[0](3.0)`, it is an error: write
-  `t = b.value` and then `t[0](3.0)`. So is `(f, 1) if k > 0 else (g, 1)`, or both tuples in one
-  list, for two parameters. Two `Callable` parameters of one signature that receive different
-  functions are reported when building if either is put in a tuple in a list or a struct. A list or
-  a `dict` of functions themselves, `[sq]`, a `dict` of such tuples, and an annotation such as
-  `list[Callable[[f64], f64]]` or `Callable[[f64], f64] | None` are errors ([decision
-  0095](../decisions/0095-functions-handed-on-to-function-values.md)).
+  `for h, n in xs`, also where a struct holds the list, `for h, n in b.value`. Read straight out
+  of a struct, `b.value[0](3.0)`, it is an error: write `t = b.value` and then `t[0](3.0)`. So is
+  `(f, 1) if k > 0 else (g, 1)`, or both tuples in one list, for two parameters. Two `Callable`
+  parameters of one signature that receive different functions are reported when building if either
+  is put in a tuple, `t = (f, 1)` or `t = (f, g)`, even one that is never put in a list or a struct;
+  call each by its own name instead. A list or a `dict` of functions themselves, `[sq]`, a `dict` of
+  such tuples, and an annotation such as `list[Callable[[f64], f64]]` or
+  `Callable[[f64], f64] | None` are errors
+  ([decision 0095](../decisions/0095-functions-handed-on-to-function-values.md)).
 - **A plain type parameter takes no function**: for `def first[T](x: T, y: T) -> T`, `first(sq, sq)`
   is an error, and so is `Box(sq)` for a struct with a field `value: T`. Declare the parameter as a
   `Callable` instead.
