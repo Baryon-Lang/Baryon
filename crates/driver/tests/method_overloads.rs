@@ -191,7 +191,7 @@ def main():
 /// it (issue #2085).
 #[test]
 fn a_keyword_only_definition_takes_no_argument_in_order() {
-    let place = r"
+    let place = r#"
 class Place(Struct):
     lon: f64
 
@@ -202,11 +202,11 @@ class Place(Struct):
         self.lon = 1.0
 
     def moved(self, *, by: f64) -> str:
-        return str(by)
+        return f"{by}"
 
     def moved(self, to: f64 | None) -> f64:
         return self.lon
-";
+"#;
     let program = format!(
         "{place}
 
