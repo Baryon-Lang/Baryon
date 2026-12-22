@@ -365,3 +365,31 @@ def main() -> Raises[None, IndexError]:
     )
     .unwrap();
 }
+
+/// Two rows of one time, on the edge of two touching bins of a series out of order, go to the
+/// bins `AstroPy` 8.0.3 gives them (roadmap 1.9.2066, issue #2008): the bins of the rows were
+/// read as rising, and the first two values changed places.
+#[test]
+fn tied_times_on_the_edge_of_two_bins_match_astropy() {
+    let program = "\
+from astrobaryon.time import Time
+from astrobaryon.timeseries import aggregate_downsample
+
+
+def main() -> Raises[None, ValueError | IndexError]:
+    values = Array([5.0, 41.0, 3.0, 42.0, 45.0])
+    days = Array([4.5, 3.5, 2.5, 3.5, 4.0])
+    t = Time(Array.fill(5, 2459000.5), days, format=\"jd\", scale=\"tdb\")
+    bins = Array([3.1, 3.5, 3.7])
+    starts = Time(Array.fill(3, 2459000.5), bins, format=\"jd\", scale=\"tdb\")
+    for name in [\"sum\", \"min\", \"max\", \"mean\"]:
+        r = aggregate_downsample(t, values, time_bin_start=starts, aggregate_func=name)
+        print(name, r.values)
+";
+    prints(
+        "astrobaryon-timeseries-tied-times",
+        program,
+        "sum [41. 42. 50.]\nmin [41. 42.  5.]\nmax [41. 42. 45.]\nmean [41. 42. 25.]\n",
+    )
+    .unwrap();
+}
