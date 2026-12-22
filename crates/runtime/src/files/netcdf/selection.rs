@@ -325,14 +325,13 @@ pub(crate) fn select(
                     Positions::Listed((0..count).map(|row| start + row * stride).collect())
                 } else {
                     // A write's explicit stop may pass the records written, up to the most a
-                    // file holds.
-                    let length = match (unbounded, stop) {
-                        (true, Some(stop)) if stop.unsigned_abs() > MOST_RECORDS => {
-                            return Err(too_many_records(name));
-                        }
-                        (true, Some(stop)) => length.max(stop.unsigned_abs()),
-                        _ => length,
-                    };
+                    // file holds. A negative one counts back from them, so it passes nothing.
+                    let last = stop.filter(|_| unbounded);
+                    let last = last.map_or(0, |stop| u64::try_from(stop).unwrap_or(0));
+                    if last > MOST_RECORDS {
+                        return Err(too_many_records(name));
+                    }
+                    let length = length.max(last);
                     // A write picks as many positions as its array has rows. Past the records
                     // written, more is an error the shape check would report, found here
                     // before they are listed; elsewhere the file's own length bounds them.

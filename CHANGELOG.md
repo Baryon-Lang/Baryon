@@ -637,6 +637,24 @@ Changes merged since 0.4.1. They become the notes of the next release.
   (roadmap 1.9.1362 to 1.9.1365; #1980 to #1983; #1989; found by Neon).
 - Fixed: `CCDData.read` takes a blank `BUNIT` as a plain number and the first of two extensions
   with one name (roadmap 1.9.2032 and 1.9.2033; #1931 and #1932; #1933; found by Claude).
+- Fixed: the least `i64` as the start, stop or step of a NetCDF or HDF5 slice was read as a part
+  left out, so a write could replace and add records it did not name, and a very negative stop of a
+  NetCDF write is no longer refused (roadmap 1.9.1355 and 1.9.1356; #1966 and #1967; found by Neon).
+- Fixed: `astrobaryon.wcs` raises for a reference latitude past 90 or -90 under TAN, SIN, ARC, ZEA
+  and STG, as AstroPy; it mapped pixels anyway (roadmap 1.9.2053; #1970; found by Claude).
+- Fixed: the text of a unit in `NDData` and `CCDData` leaves out a product that is exactly 1, as
+  AstroPy's does: `beam.s.Hz` is `beam` (roadmap 1.9.2054; #1971; found by Claude).
+- Fixed: `in`, a new card and a comment work on a `fits.Header` in a dict or a tuple, and `in` on
+  one a call returns (roadmap 1.9.2055; #1972; found by Claude).
+- Fixed: `Array.loadtxt`'s error quotes a field that is not a number as NumPy's does, a tab as `\t`
+  (roadmap 1.9.2056; #1973; found by Claude).
+- Changed: `Array.loadtxt` refuses a negative `max_rows` and a line break as `delimiter` or
+  `comments`, as NumPy does. `max_rows=None`, the new default, reads every row, which `-1` did
+  (roadmap 1.9.1360 and 1.9.1361; #1978 and #1979; found by Neon).
+- Fixed: a `byplot` bar or text at a NaN or infinite place, or a bar of such a height or width,
+  draws nothing; the SVG and PDF files held `nan` and `inf`. A logarithmic axis draws data at the
+  least and largest `f64`, and `LogFormatterSciNotation` labels negative ticks and ranges from 0
+  as matplotlib does (roadmap 1.9.1357 to 1.9.1359; #1975 to #1977; found by Neon).
 - Changed: `CCDData.read` of an image whose world coordinate system is not built yet, such as a
   TPV one, gives a `wcs` of None and leaves the system's cards in `meta`, where it raised;
   AstroPy builds the system (#1933).
