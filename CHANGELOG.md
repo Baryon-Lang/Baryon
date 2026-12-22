@@ -727,9 +727,9 @@ Changes merged since 0.4.1. They become the notes of the next release.
   converge" on a few of full rank, and so did fits with `TRFLSQFitter` (issue #1988, roadmap
   1.9.2065).
 - Fixed: `special`'s `hyp2f1` near x = 1 keeps the digits of a tiny parameter where c − a − b is
-  near a whole number; it could be 4% off or worse (issue #ISSUEH, roadmap 1.9.2060).
+  near a whole number; it could be 4% off or worse (issue #1994, roadmap 1.9.2060).
 - Fixed: `special`'s `hyp1f1` keeps its digits at a negative x and a b next to a negative whole
-  number, where it could be 0.6% off (issue #ISSUEK, roadmap 1.9.2061).
+  number, where it could be 0.6% off (issue #1995, roadmap 1.9.2061).
 - Fixed: three calls of `astrobaryon` with input out of range raise `ValueError`. `LombScargle`'s
   `"fasper"` method with a huge `oversampling` ran forever (issue #1961), a unit such as
   `10**400 m` was read as `inf m` (issue #1962), and `BoxLeastSquares.power` with a NaN or
