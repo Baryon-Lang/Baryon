@@ -54,7 +54,12 @@ are read as AstroPy reads them:
 - `CROTAi` of the latitude axis, usually `CROTA2`, turns the axes when there is no `PCi_j` or
   `CDi_j`. The longitude's `CROTAi`, and `CROTAi` of linear axes, are ignored.
 - `PC001001` and `CD001001` and their like are `PC1_1` and `CD1_1`.
-- `RADECSYS` is `RADESYS`, and `EPOCH` is `EQUINOX`, when the newer card is missing.
+- `RADECSYS` is `RADESYS`, and the later of the two cards holds, even a blank one. `EPOCH` is
+  `EQUINOX` when that card is missing.
+- `RADESYS` and `EQUINOX` are read for equatorial, ecliptic and helioecliptic axes, `RA`,
+  `ELON` and `HLON`, and take [the defaults](#writing-a-header) `to_header` writes. Galactic,
+  solar and linear axes have no such frame, so there `w.wcs.radesys` is `""` and
+  `w.wcs.equinox` NaN whatever the cards say.
 - A `CD` matrix that leaves out an axis scales it by 1.
 - `LONPOLE` 999 is the default pole. `PVi_3` and `PVi_4` of the longitude axis are `LONPOLE` and
   `LATPOLE`, and come before them.
@@ -64,7 +69,8 @@ A card that would change the map and is not built raises `ValueError` when point
 rather than being left out. The one to know is **SCAMP's distortion**: a `TAN` header with
 `PVi_5` or higher, as SCAMP and the pipelines built on it write, is a `TPV` polynomial, which is
 not built yet. When such a header has SIP cards and `-SIP` in both `CTYPEi` too, SIP is used and
-the `PVi_m` are dropped, as in AstroPy.
+the `PVi_m` are dropped, as in AstroPy. A `PVi_m` no projection takes raises `ValueError` too: `m`
+of 40 or more of a `TAN` axis, and of 5 or more of the longitude in any other projection.
 
 `w.wcs` is a `Wcsprm`, whose fields are AstroPy's: `crpix`, `cdelt`, `crval` and `pc` arrays,
 `cd` (NaN until given; `has_cd()` says whether it is), `ctype` and `cunit` lists, `lonpole` (NaN
@@ -263,9 +269,10 @@ Maps centred from 0.001 to 1e-10 degrees from either pole agree with a 40-digit 
 within 2e-12 degrees. Points outside a projection's domain are NaN in both. The pixel scales
 and areas have AstroPy's bits (on Linux; the area within 1e-14 relative elsewhere). Four FITS
 headers, with `CD`, `PC`, `CROTA2` and `PV` cards, read to the same results as AstroPy's to nine
-decimals, and the errors and the page's example are checked too. `tests/fixtures/wcs/cards.py` wrote 28 more headers with
-the older and unusual cards listed under [Making a system](#making-a-system), which read to
-AstroPy's world coordinates, poles and frames to nine decimals.
+decimals, and the errors and the page's example are checked too.
+`tests/fixtures/wcs/cards.py` wrote 42 more headers with the older and unusual cards listed
+under [Making a system](#making-a-system), which read to AstroPy's world coordinates, poles and
+frames to nine decimals.
 
 `tests/fixtures/wcs/sip.py` wrote 60 TAN-SIP headers to `sip.fits`, with `A` and `B` of order 2
 to 5, `AP` and `BP` in two of three, and every sixth distortion a hundred times stronger, and
@@ -292,7 +299,8 @@ digits.
 
 Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and of AstroPy's
 `WCS`: `to_header`'s `key` for alternate systems, `calc_footprint`, `sub` and `celestial`, more
-than two axes, spectral axes such as `WAVE-LOG` and `FREQ-W2F`, the other projections (TPV, ZPN,
-the conic and polyconic ones), SCAMP's distortion of `TAN` (`PVi_5` and higher, idea I.93), a
-projection's reference point moved by `PVi_1` and `PVi_2` of the longitude,
-units other than degrees, SIN's slant parameters, the distortion paper's lookup tables, and FK4.
+than two axes, spectral axes such as `WAVE-LOG`, `FREQ-W2F` and the grism's `WAVE-GRA` and
+`WAVE-GRI`, the other projections (TPV, ZPN, the conic and polyconic ones), SCAMP's distortion of
+`TAN` (`PVi_5` to `PVi_39`, idea I.93), a projection's reference point moved by `PVi_1` and
+`PVi_2` of the longitude, units other than degrees, SIN's slant parameters, the distortion
+paper's lookup tables, and FK4.
