@@ -11,7 +11,7 @@ figure's size. As matplotlib's, a filled patch is blue, `"C0"`, with no edge, an
 `fill=False` has a black edge, 1 point wide.
 """
 
-from artist import Artist, Kind
+from artist import Artist, Kind, drawn_size
 from colors import to_hex
 from math import cos, pi, sin
 
@@ -135,10 +135,11 @@ def add_patch_artists(drawn: InOut[list[Artist]], patch: Patch) -> None:
             Kind.FILL, patch.x.copy(), patch.y.copy(), Array.zeros(0), patch.facecolor.copy(),
             0.0, [], "", 0.0, "", patch.alpha,
         ))
-    if patch.edgecolor != "" and patch.linewidth > 0.0:
+    width = drawn_size(patch.linewidth)
+    if patch.edgecolor != "" and width > 0.0:
         drawn.append(Artist(
             Kind.PATCH, patch.x.copy(), patch.y.copy(), Array.zeros(0), patch.edgecolor.copy(),
-            patch.linewidth, [], "", 0.0, "", patch.alpha,
+            width, [], "", 0.0, "", patch.alpha,
         ))
 
 

@@ -278,3 +278,55 @@ fn cards_that_change_the_map_are_never_left_out() -> io::Result<()> {
          Unrecognized celestial type (XXXX-TAN in CTYPE1). False\n",
     )
 }
+
+/// Systems whose reference point is a tenth of a millionth of a degree from a celestial pole, a
+/// thousandth, or on it, one with a `LONPOLE` of its own, and a NaN pixel of an AIT map.
+const NEAR_A_POLE: &str = "\
+from math import nan
+
+from astrobaryon.wcs import WCS
+
+
+def shown(name: str, dec: f64, lonpole: f64) -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = [f\"RA---{name}\", f\"DEC--{name}\"]
+    w.wcs.crval = Array([180.0, dec])
+    w.wcs.crpix = Array([50.5, 50.5])
+    w.wcs.cdelt = Array([-0.01, 0.01])
+    w.wcs.lonpole = lonpole
+    lng, lat = w.pixel_to_world_values(0.0, 10.0)
+    x, y = w.world_to_pixel_values(lng, lat)
+    print(f\"{name} {lng:.9f} {lat:.9f} {abs(x):.7f} {y:.7f}\")
+
+
+def main() -> Raises[None, ValueError]:
+    for name in [\"CAR\", \"MER\", \"CEA\", \"AIT\"]:
+        shown(name, 89.9999999, nan)
+    for dec in [89.999, 90.0, -89.9999999, -90.0]:
+        shown(\"CAR\", dec, nan)
+    shown(\"CAR\", 59.9999, 30.0)
+    w = WCS(naxis=2)
+    w.wcs.ctype = [\"RA---AIT\", \"DEC--AIT\"]
+    print(w.pixel_to_world_values(nan, nan))
+";
+
+/// A map centred next to a celestial pole keeps its longitudes, which were 180 degrees out, and
+/// a NaN pixel stays NaN. Every line is `AstroPy`'s but the one at -89.9999999, where wcslib
+/// loses its digits (it gives 218.589950018): there the values are a 40-digit calculation's.
+#[test]
+fn a_map_next_to_a_pole_keeps_its_longitudes() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-near-a-pole",
+        NEAR_A_POLE,
+        "CAR 231.410042911 89.366717917 0.0000000 10.0000000\n\
+         MER 231.410264188 89.366719868 0.0000000 10.0000000\n\
+         CEA 231.409821627 89.366715965 0.0000000 10.0000000\n\
+         AIT 231.410572322 89.366710807 0.0000000 10.0000000\n\
+         CAR 231.339405023 89.366093755 0.0000000 10.0000000\n\
+         CAR 51.410049982 89.366717979 0.0000000 10.0000000\n\
+         CAR 308.589942947 -89.366718041 0.0000000 10.0000000\n\
+         CAR 308.589950018 -89.366717979 0.0000000 10.0000000\n\
+         CAR 180.804811177 60.491353531 0.0000000 10.0000000\n\
+         (nan, nan)\n",
+    )
+}

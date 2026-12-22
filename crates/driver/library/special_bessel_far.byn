@@ -13,7 +13,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import cos, exp, fabs, inf, isinf, log, nan, pi, sin, sqrt
-from special_common import cospi, half_power, is_integer, sinpi
+from special_common import cospi, half_power, is_integer, log_half, sinpi
 from special_gamma import gammasgn, gammaln, rgamma, stirling
 
 
@@ -109,8 +109,9 @@ def at_zero(v: f64) -> f64:
 def leading_terms(mu: f64, x: f64) -> bool:
     """Whether Jμ, Yμ, Iμ and Kμ are their series' leading terms for an order μ above 0 at an
     x above 0: x below 1e-100 and (x/2)^{2μ}, the size of the next term of Y and K that their
-    reflection brings, below e⁻⁶⁰, about 1e-26."""
-    return x < 1.0e-100 and mu * log(2.0 / x) > 30.0
+    reflection brings, below e⁻⁶⁰, about 1e-26. The logarithm is not
+    of 2/x, which is ∞ below x = 1.1e-308 (roadmap 1.9.2042)."""
+    return x < 1.0e-100 and mu * log_half(x) < -30.0
 
 
 def second_overflows(v: f64, x: f64, room: f64) -> bool:
@@ -118,7 +119,7 @@ def second_overflows(v: f64, x: f64, room: f64) -> bool:
     below v + 1. There the first kind, which `bessel_jy` and `bessel_ik` find alongside the
     second, came out as 0 · ∞, and the series of the first kind falls by at least 4 a term, so
     it is summed instead (roadmap 1.9.263). Further out Steed's method keeps the first kind."""
-    return v > 0.0 and x * x < v + 1.0 and v * log(2.0 / x) + gammaln(v) > room
+    return v > 0.0 and x * x < v + 1.0 and gammaln(v) - v * log_half(x) > room
 
 
 def series_factor(v: f64, x: f64, sign: f64) -> f64:

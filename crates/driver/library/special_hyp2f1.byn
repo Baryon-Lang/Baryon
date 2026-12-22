@@ -170,6 +170,12 @@ def _near_one(a: f64x2, b: f64x2, c: f64x2, w: f64) -> f64:
     first = _gamma(c) * _gamma(s) * _rgamma(left) * _rgamma(right)
     first *= _summed(a, b, _sum(s.neg(), _exact(0.0), 1.0), w)
     second = pow(w, s.hi) * _gamma(c) * _gamma(s.neg()) * _rgamma(a) * _rgamma(b)
+    least = min(fabs(_rgamma(a)), fabs(_rgamma(b)))
+    if isinf(second) and fabs(first) < inf and least > 1.0e-290:
+        # In halves around paired Γ, a product in range does not pass it (roadmap 1.9.2041).
+        half = pow(w, 0.5 * s.hi)
+        halved = half * (_gamma(c) * _rgamma(a)) * (_gamma(s.neg()) * _rgamma(b)) * half
+        second = second if isnan(halved) else halved
     second *= _summed(left, right, _sum(s, _exact(0.0), 1.0), w)
     return first + second
 
@@ -344,7 +350,7 @@ def _polynomial(n: f64, b: f64, c: f64, x: f64) -> f64:
             best = cancelled
             kept = here
             choice = 2
-    if x < -1.0:
+    if x < -1.0 or (x > 1.0 and isinf(best)):  # past 1 where x's powers overflow (1.9.2041)
         here, here_size = _series(whole, inverse_upper, inverse_lower, 1.0 / x)
         cancelled = _cancellation(here, here_size)
         if cancelled < best:

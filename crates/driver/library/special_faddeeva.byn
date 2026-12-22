@@ -98,10 +98,14 @@ def _twice_exp_minus_square(x: f64, y: f64) -> complex128:
     square = complex(x, y) * complex(x, y)
     if square.real > -700.0:
         scale = exp(-square.real)
+        if scale == 0.0:
+            return complex(0.0, 0.0)  # the angle can be infinite (roadmap 1.9.2040)
         return complex(
             2.0 * (scale * cos(-square.imag)), 2.0 * (scale * sin(-square.imag))
         )
     root = exp((y - x) * (y + x) / 2.0)
+    if root == 0.0:
+        return complex(0.0, 0.0)
     angle = -2.0 * x * y
     return complex(root * cos(angle) * 2.0 * root, root * sin(angle) * 2.0 * root)
 

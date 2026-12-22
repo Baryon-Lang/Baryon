@@ -409,6 +409,21 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: a `dtype` given to `Array.zeros`, `Array.ones` or `Array.fill` decides the element type,
   so `Array[f64, 1].zeros(4, dtype=i32)` and `a: Array[f64, 1] = Array.zeros(4, dtype=i32)` are
   errors, where the other type won without a word (roadmap 1.9.1338).
+- Fixed: `special.gammainccinv`, `chdtri` and `pdtri` find their answer at a shape from 1e5 and a
+  small probability, where they gave about half of it: `gammainccinv(1e8, 1e-20)` was 5.03e7 for
+  1.0009e8 (roadmap 1.9.2035).
+- Fixed: `curve_fit` panics with SciPy's message on a NaN or infinite `xdata` or `ydata`, where
+  it gave `p0` back as if it were the fit (roadmap 1.9.2037).
+- Fixed: `linalg.svd` keeps a singular value whose square underflows, and gives its vector unit
+  length (roadmap 1.9.2043).
+- Fixed: `special` at the ends of the number range: `hyp1f1` at a large b, which stopped the
+  program or gave ∞ or a wrong number; `wofz` far out below the real axis, NaN for a value near 0;
+  `hyp2f1` where only a factor overflows, −∞ for −3.7e286, and polynomials past the largest `f64`,
+  NaN for ±∞; and `kv`, `kve` and `yv` of a tiny order at x below 1.1e-308, 5e9 for 713.9
+  (roadmap 1.9.2038 to 1.9.2042).
+- Fixed: a `byplot` marker, line, cap or outline whose size is NaN, infinite or negative draws
+  nothing, as in matplotlib, where the SVG and PDF files held `inf` or `nan` and the PNG writer
+  stopped the program (roadmap 1.9.2027).
 - Fixed: a program reads `sys.argv` in one pass, however many arguments it is given; the time
   grew with the square of their number, 6 s for 16,000 file names and now 0.013 s (roadmap
   1.9.2009).
@@ -596,6 +611,10 @@ Changes merged since 0.4.1. They become the notes of the next release.
   form (roadmap 1.9.2045; #1946; found by Claude).
 - Fixed: a `math` function of an `f32` constant gives the same last digit in both builds; a release
   build worked it out in `f64` (roadmap 1.9.2048; #1957; found by Claude).
+- Fixed: `astrobaryon.wcs` maps in CAR, CEA, MER or AIT centred next to a celestial pole have the
+  right longitudes, which were 180 degrees out within 1e-7 degrees of it, and a NaN pixel of an
+  AIT map has a NaN declination (roadmap 1.9.2046 and 1.9.2047; #1949 and #1955; #1956; found by
+  Claude).
 - Fixed: `CCDData.read` takes a blank `BUNIT` as a plain number and the first of two extensions
   with one name (roadmap 1.9.2032 and 1.9.2033; #1931 and #1932; #1933; found by Claude).
 - Changed: `CCDData.read` of an image whose world coordinate system is not built yet, such as a

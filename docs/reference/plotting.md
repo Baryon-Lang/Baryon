@@ -294,6 +294,11 @@ and `"|"` short lines across and up. In
 so only the markers show. Each marker is written once in the file and placed at every point, so
 a point costs about 60 bytes.
 
+A marker, line, error bar cap or patch outline whose size is 0, negative, NaN or infinite draws
+nothing. matplotlib agrees, but for a negative line width, which its PNG draws at the width
+without its sign; a line width of NaN or infinity, which it writes into an SVG file as `nan` or
+`inf` and which stops its PDF; and `scatter`'s `s`, for which it raises `ValueError`.
+
 ### Legends
 
 A legend lists the artists with a `label`, in the order they were drawn, each with a short
