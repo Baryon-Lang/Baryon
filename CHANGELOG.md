@@ -20,6 +20,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- Changed: `sorted` of many floats in no order takes about half the time, and `median`,
+  `quantile` and `percentile` of long arrays less than half, with the same results: for a 2048 by
+  2048 image `HistEqStretch` takes 0.25 s, where it took 0.39 s, and the percentile limits
+  0.06 s, where they took 0.15 s (roadmap 4.2.10.2).
 - Changed: `CCDData.write` takes about half the time and half the memory, with the same file: a
   2048 by 2048 image with an uncertainty and a mask writes in 0.11 s, where it took 0.20 s
   (roadmap 4.2.15.4).

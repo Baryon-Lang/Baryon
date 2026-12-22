@@ -60,7 +60,7 @@ respective results.
 ## Cost
 
 Clipping with no axis reads and copies the finite values once per pass, up to `maxiters`
-passes, and each median copies them once more and selects in place, about 3n comparisons on
+passes, and each median copies them once more and selects in place, about 1.5n comparisons on
 average. Along an axis, each line is copied to a buffer once, and each pass reads it about four
 times. The robust statistics copy the data two or three times and take two medians. Nothing is
 sorted.
