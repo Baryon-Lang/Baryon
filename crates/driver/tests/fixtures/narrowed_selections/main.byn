@@ -1,0 +1,70 @@
+"""Selections and slices of the fields of a narrowed optional, two in one call, for
+`optional_field_moves.rs` (roadmap 1.9.2110)."""
+
+
+class Star(Struct):
+    a: Array[f64, 1]
+    b: Array[f64, 1]
+    names: list[str]
+    other: list[str]
+    text: str
+
+
+class Two(Struct):
+    names: list[str]
+    other: list[str]
+
+
+class Words(Struct):
+    first: str
+    rest: str
+
+
+class Pair(Struct):
+    a: Array[f64, 1]
+    b: Array[f64, 1]
+
+
+def picked(x: Star | None, p: Array[int, 1]) -> Pair | None:
+    if x is None:
+        return None
+    return Pair(x.a[p], x.b[p])
+
+
+def masked(x: Star | None) -> Pair | None:
+    if x is None:
+        return None
+    return Pair(x.a[x.b > 3.5], x.a[[1, 0]])
+
+
+def sliced(x: Star | None) -> Two | None:
+    if x is None:
+        return None
+    return Two(x.names[1:], x.other[:1])
+
+
+def worded(x: Star | None) -> Words | None:
+    if x is None:
+        return None
+    return Words(x.text[:1], x.text[1:])
+
+
+def twice(a: Array[f64, 1], p: Array[int, 1]) -> Pair:
+    return Pair(a[p], a[p])
+
+
+def star() -> Star:
+    return Star(Array([1.0, 2.0]), Array([3.0, 4.0]), ["x", "yy"], ["z", "w"], "word")
+
+
+def main() -> None:
+    s = star()
+    p = Array([1, 0])
+    one = picked(star(), p)
+    two = masked(star())
+    three = sliced(star())
+    four = worded(star())
+    if one is not None and two is not None and three is not None and four is not None:
+        print(one.a, one.b, two.a, two.b, three.names, three.other, four.first, four.rest)
+    five = twice(s.a, p)
+    print(five.a, five.b, s.a)

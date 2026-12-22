@@ -39,6 +39,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call
+  after a check for `None`: `S(x.a[p], x.b[p])` was refused as moving `x`, though each makes a new
+  value (issue #2109, found by Claude, roadmap 1.9.2110).
 - Fixed: `xs[a.index] = b.value` runs a property or a struct's operator in the target after the
   value when the value holds a call, a property or an operator too, as Python does and as a call
   written there did; it ran before the value, which showed when the two print or panic
