@@ -49,7 +49,10 @@ def _near_one(a: f64x2, b: f64x2, c: f64x2, w: f64) -> tuple[f64, f64]:
     if isinf(second) and fabs(first) < inf and least > 1.0e-290:
         # In halves around paired Γ, a product in range does not pass it (roadmap 1.9.2041).
         half = pow(w, 0.5 * s.hi)
-        halved = half * (gamma_at(c) * rgamma_at(a)) * (gamma_at(s.neg()) * rgamma_at(b)) * half
+        paired = half * (gamma_at(c) * rgamma_at(a))
+        if fabs(gamma_at(c) * rgamma_at(a)) < 1.0e-290:  # that pair alone may be 0 (1.9.2063)
+            paired = half * gamma_at(c) * rgamma_at(a)
+        halved = paired * (gamma_at(s.neg()) * rgamma_at(b)) * half
         second = second if isnan(halved) else halved
     second *= summed(left, right, shifted(s, exact_of(0.0), 1.0), w)
     return first + second, cancellation(first + second, fabs(first) + fabs(second))

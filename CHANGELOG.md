@@ -863,8 +863,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `hyp2f1(-18.0, -18.0, -26.0, 1.1532411012589847)`. `special.beta` is 0 or -0 when
   a + b is a whole number at most 0, not NaN, and `hyp1f1(-2.0, -2.0, 0.0)` is 1. A NaN in the
   imaginary part of `irfft`'s last entry for an even length is ignored, as in NumPy (issues #1877
-  to #1882, #1885, #2079, #2091, #2097 and #2103, roadmap 1.9.1320 to 1.9.1325, 1.9.2010,
-  1.9.2087, 1.9.2098, 1.9.2103 and 1.9.2107).
+  to #1882, #1885, #2079, #2091, #2097, #2103 and #2106, roadmap 1.9.1320 to 1.9.1325,
+  1.9.2010, 1.9.2063, 1.9.2087, 1.9.2098, 1.9.2103 and 1.9.2107).
 - Changed: `solve_ivp` with an infinite or NaN time, a plot whose data is wider than the largest
   `f64`, a spline of the largest degree and a derivative of the smallest or largest order
   panic with a message, where they hung, crashed or overflowed (roadmap 1.9.918, 1.9.913,

@@ -137,6 +137,30 @@ def main():
     )
 }
 
+/// `hyp2f1` at a tiny a beside a c near −170, where Γ(c)/Γ(a) alone is below every `f64` (roadmap
+/// 1.9.2063, issue #2106): 0 for −∞ and for the two values in range, which are mpmath's.
+#[test]
+fn hyp2f1_where_a_factor_underflows() -> io::Result<()> {
+    let program = "\
+from special import hyp2f1
+
+
+def main():
+    print(hyp2f1(-4.853105897141847e-28, -26.806981522263754, -170.62086254299192, 0.999))
+    print(hyp2f1(4.853105897141847e-28, -26.806981522263754, -170.3, 0.9954))
+    print(hyp2f1(4.853105897141847e-28, -26.806981522263754, -170.3, 0.996))
+";
+    matches(
+        "special-far-hyp2f1-tiny",
+        program,
+        &[
+            (f64::NEG_INFINITY, 0.0),
+            (1.951_192_936_634_016_2e274, 1e-12),
+            (1.108_911_537_662_414_2e283, 1e-12),
+        ],
+    )
+}
+
 /// `kv`, `kve`, `yv` and their derivatives at x below 1.1e-308, where 2/x is ∞: at a tiny order
 /// the leading power alone was taken for the whole of K and Y, x = 5e-324 gave NaN, and so did
 /// the derivatives, whose size is past the largest `f64` (roadmap 1.9.2042, issue #1943).
