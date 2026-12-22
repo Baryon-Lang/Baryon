@@ -397,6 +397,8 @@ def hyp1f1(a: f64, b: f64, x: f64) -> f64:
         return nan
     if b <= 0.0 and is_integer(b):
         if a <= 0.0 and is_integer(a) and a >= b:
+            if x == 0.0:  # the late terms' ratios would be 0/0 (roadmap 1.9.1323)
+                return 1.0
             return _series(a, b, x)[0]
         return inf
     if isinf(b) or a == 0.0 or x == 0.0:

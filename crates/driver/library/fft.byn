@@ -73,8 +73,11 @@ def irfft(x: Array[complex128, 1], n: int | None = None) -> Array[f64, 1]:
     assert length >= 1, "irfft needs an output length of at least 1"
     full = Array.zeros(length, complex128)
     for k in range(min(len(x), length // 2 + 1)):
-        full[k] = x[k]
-        if k > 0:
+        if k == 0 or 2 * k == length:
+            # Dropped here: a NaN or infinite one would reach the real parts (roadmap 1.9.1325).
+            full[k] = complex(x[k].real, 0.0)
+        else:
+            full[k] = x[k]
             full[length - k] = x[k].conjugate()
     transformed = transform(full, 1.0)
     result = Array.zeros(length)

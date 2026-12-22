@@ -5,7 +5,8 @@ overflow nor lose digits to cancellation.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, f64x2, fabs, floor, fmod, inf, isinf, isnan, log, log1p, nan, pi, pow
+from math import copysign, exp, f64x2, fabs, floor, fmod, inf, isinf, isnan, log, log1p, nan
+from math import pi, pow
 from special_common import HALF_LOG_TWO_PI, LARGEST_GAMMA, TWO_TO_600, TWO_TO_MINUS_600, is_integer
 from special_common import is_odd, sinpi, times_power_of_two
 from special_gamma import stirling, gamma, gammasgn, rgamma, gammaln, psi
@@ -135,6 +136,10 @@ def beta(a: f64, b: f64) -> f64:
     value = gamma(a) * gamma(b) * _rgamma_of_sum(a, b)
     if value != 0.0 and not isinf(value) and not isnan(value):
         return value
+    if a + b <= 0.0 and is_integer(a + b):
+        # 1/Γ(a + b) is 0 there, and `gammasgn` NaN: 0 with the sign of the numerator, as SciPy
+        # gives (roadmap 1.9.1322).
+        return copysign(0.0, gammasgn(a) * gammasgn(b))
     # A negative argument whose Γ underflows or overflows while the other's does the
     # opposite: the product lost what the ratio keeps (roadmap 1.9.179).
     sign = gammasgn(a) * gammasgn(b) * gammasgn(a + b)
