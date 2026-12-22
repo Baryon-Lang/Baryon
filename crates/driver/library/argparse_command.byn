@@ -1,0 +1,43 @@
+"""The program's side of `argparse`: read `sys.argv`, and print help or an error and exit, as
+Python's `ArgumentParser.parse_args` does (roadmap 1.13.27, decision 0096).
+
+`--help` prints the help screen to standard output and exits with status 0. An error prints
+the usage line and `tool: error: ...` to standard error and exits with status 2, so a shell
+script or a pipeline sees a tool built on Baryon fail exactly as a Python tool fails.
+"""
+
+import sys
+
+from argparse_arguments import Argument
+from argparse_help import format_help, format_usage, width
+from argparse_parse import parse
+
+
+def program_name() -> str:
+    """The name the program was started by, without its directories: Python's
+    `os.path.basename(sys.argv[0])`, which help and errors call the program."""
+    return sys.argv[0].split("/")[-1].copy()
+
+
+def fail(arguments: list[Argument], message: str):
+    """Prints the usage line and `tool: error: message` to standard error and exits with
+    status 2, as Python's `ArgumentParser.error` does."""
+    prog = program_name()
+    print(format_usage(prog, arguments, width()), file=sys.stderr)
+    print(prog + ": error: " + message, file=sys.stderr)
+    sys.exit(2)
+
+
+def command_line(description: str, arguments: list[Argument]) -> dict[str, list[str]]:
+    """The texts the program's command line gives each of `arguments`, by field name, read
+    from `sys.argv`. `--help` prints the help, with `description` below the usage line, and
+    exits; an error is reported by `fail`. Arguments left out have no key."""
+    try:
+        parsed = parse(arguments, sys.argv[1:])
+        if parsed.help:
+            print(format_help(program_name(), description, arguments, width()), end="")
+            sys.exit(0)
+        return parsed.values
+    except ValueError as error:
+        fail(arguments, error.message)
+        return {}

@@ -1,0 +1,168 @@
+"""Text helpers for `argparse`: Python's `repr` of a `str` for error messages, and the line
+wrapping `textwrap.wrap` does for help text (roadmap 1.13.27).
+
+`argparse` prints help and errors as Python 3.13's `argparse` does, character for character,
+so these follow CPython's rules rather than simpler ones: `quoted` picks its quote as `repr`
+does, and `wrap` breaks lines where `textwrap.wrap` breaks them, after whitespace is folded to
+single spaces as `argparse.HelpFormatter` folds it.
+"""
+
+
+def spaces(count: int) -> str:
+    """`count` spaces, or none when `count` is not positive: Python's `" " * count`."""
+    text = ""
+    for _ in range(count):
+        text += " "
+    return text
+
+
+def padded(text: str, width: int) -> str:
+    """`text` followed by spaces up to `width` characters: Python's `f"{text:<{width}}"`.
+    Text already `width` long or longer comes back unchanged."""
+    return text + spaces(width - len(text))
+
+
+def quoted(text: str) -> str:
+    """`text` as Python's `repr` writes a `str`: in single quotes, or double quotes when it
+    holds a single quote and no double quote, with backslash, the chosen quote, newline,
+    carriage return and tab escaped, and other control characters written `\\xNN`."""
+    quote = "'"
+    if text.find("'") >= 0 and text.find('"') < 0:
+        quote = '"'
+    result = quote.copy()
+    for character in text:
+        if character == "\\":
+            result += "\\\\"
+        elif character == quote:
+            result += "\\" + quote
+        elif character == "\n":
+            result += "\\n"
+        elif character == "\r":
+            result += "\\r"
+        elif character == "\t":
+            result += "\\t"
+        elif character < " " or character == "\x7f":
+            result += "\\x" + _hex_byte(character)
+        else:
+            result += character
+    return result + quote
+
+
+def _hex_byte(character: str) -> str:
+    """The two lowercase hexadecimal digits of the control character `character`, U+0000 to
+    U+001F or U+007F, as `repr` writes them after `\\x`."""
+    digits = "0123456789abcdef"
+    code = 127
+    if character != "\x7f":
+        controls = "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
+        controls += "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f"
+        code = controls.find(character)
+    return digits[code // 16] + digits[code % 16]
+
+
+def folded(text: str) -> str:
+    """`text` with each run of whitespace made one space and the ends stripped, as
+    `argparse.HelpFormatter` folds help text before wrapping it."""
+    return " ".join(text.split())
+
+
+def _is_letter(character: str) -> bool:
+    """Whether `character` is an ASCII letter. `textwrap` asks whether a character is a
+    letter of any script; help text outside ASCII is rare, and a non-ASCII letter only
+    changes where a hyphenated word may break."""
+    return (character >= "a" and character <= "z") or (character >= "A" and character <= "Z")
+
+
+def _chunks(text: str) -> list[str]:
+    """The pieces `textwrap` fills lines with, from folded `text`: words, single spaces, and
+    hyphenated words split after each hyphen that has two letters before it and a letter
+    after it, so `well-known` gives `well-` and `known` as `textwrap.TextWrapper` splits it."""
+    chunks: list[str] = []
+    for word in text.split():
+        if len(chunks) > 0:
+            chunks.append(" ")
+        if word.find("-") < 0:
+            chunks.append(word.copy())
+            continue
+        start = 0
+        for i in range(len(word)):
+            if word[i] == "-" and _breaks_after(word, i):
+                chunks.append(word[start:i + 1])
+                start = i + 1
+        chunks.append(word[start:])
+    return chunks
+
+
+def _breaks_after(text: str, i: int) -> bool:
+    """Whether a line may break after the hyphen at `text[i]` of the word `text`: two letters
+    come before it, and a letter, or a hyphen and a letter, come after it."""
+    if i < 2 or i + 1 >= len(text):
+        return False
+    if not (_is_letter(text[i - 1]) and _is_letter(text[i - 2])):
+        return False
+    if _is_letter(text[i + 1]):
+        return True
+    return text[i + 1] == "-" and i + 2 < len(text) and _is_letter(text[i + 2])
+
+
+def wrap(text: str, width: int) -> list[str]:
+    """The lines `textwrap.wrap(folded(text), width)` gives: each line at most `width`
+    characters, broken at spaces or after a hyphen inside a word, with a word longer than a
+    whole line cut, at its last hyphen that fits when it has one. Empty text gives no lines.
+    """
+    chunks = _chunks(folded(text))
+    lines: list[str] = []
+    next = 0
+    while next < len(chunks):
+        line: list[str] = []
+        length = 0
+        if len(lines) > 0 and chunks[next] == " ":
+            next += 1
+        while next < len(chunks) and length + len(chunks[next]) <= width:
+            length += len(chunks[next])
+            line.append(chunks[next].copy())
+            next += 1
+        if next < len(chunks) and len(chunks[next]) > width:
+            room = 1 if width < 1 else width - length
+            length += _cut_long_word(chunks, next, line, room)
+        if len(line) > 0 and line[-1] == " ":
+            line.pop()
+        if len(line) > 0:
+            lines.append("".join(line))
+    return lines
+
+
+def _cut_long_word(
+    chunks: InOut[list[str]], next: int, line: InOut[list[str]], room: int
+) -> int:
+    """Moves the front of `chunks[next]`, a word longer than a whole line, onto `line`: up to
+    and including its last hyphen within `room` characters, if one has text other than
+    hyphens before it, else its first `room` characters, as `TextWrapper._handle_long_word`
+    does: none at all when the line is already full, so the word starts the next line. The
+    rest of the word stays at `chunks[next]`. Gives the number of characters moved."""
+    if room <= 0:
+        return 0
+    word = chunks[next].copy()
+    end = room
+    hyphen = _last_hyphen(word, room)
+    if hyphen > 0 and _has_non_hyphen(word[:hyphen]):
+        end = hyphen + 1
+    line.append(word[:end])
+    chunks[next] = word[end:]
+    return end
+
+
+def _last_hyphen(word: str, room: int) -> int:
+    """The position of the last `-` among the first `room` characters of `word`, or -1."""
+    for i in range(min(room, len(word)) - 1, -1, -1):
+        if word[i] == "-":
+            return i
+    return -1
+
+
+def _has_non_hyphen(text: str) -> bool:
+    """Whether `text` holds a character other than `-`."""
+    for character in text:
+        if character != "-":
+            return True
+    return False

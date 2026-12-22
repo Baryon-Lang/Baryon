@@ -1,0 +1,161 @@
+"""The usage line and help screen of `argparse`, laid out as Python 3.13's
+`argparse.HelpFormatter` lays them out, character for character (roadmap 1.13.27, decision
+0096).
+
+The layout depends on the width of the terminal: Python reads it from the `COLUMNS`
+environment variable, or else asks the terminal, and leaves two columns free. Baryon reads
+`COLUMNS` the same way; when it is not set, it takes 80 columns, which is what Python takes
+when its output is not a terminal, such as in a pipe or a test.
+"""
+
+import os
+
+from argparse_arguments import Argument, invocation, is_positional, usage_part
+from argparse_text import folded, padded, spaces, wrap
+
+
+def width() -> int:
+    """The width help is laid out in: the terminal's columns from `COLUMNS`, else 80, less
+    two, as Python's `HelpFormatter` takes it."""
+    columns = 0
+    text = os.environ.get("COLUMNS")
+    if text is not None:
+        try:
+            columns = int(text)
+        except ValueError:
+            columns = 0
+    if columns <= 0:
+        columns = 80
+    return columns - 2
+
+
+def _lines(parts: list[str], indent: str, first: str, text_width: int) -> list[str]:
+    """`parts` joined by spaces into lines no wider than `text_width` where they fit, each
+    line after the first starting with `indent`; the first starts after `first`, which the
+    caller writes, or with `indent` when `first` is empty. Python's `get_lines` in
+    `_format_usage`."""
+    lines: list[str] = []
+    line: list[str] = []
+    length = len(indent) - 1
+    if first != "":
+        length = len(first) - 1
+    for part in parts:
+        if length + 1 + len(part) > text_width and len(line) > 0:
+            lines.append(indent + " ".join(line))
+            line = []
+            length = len(indent) - 1
+        line.append(part.copy())
+        length += len(part) + 1
+    if len(line) > 0:
+        lines.append(indent + " ".join(line))
+    if first != "" and len(lines) > 0:
+        lines[0] = lines[0][len(indent):].copy()
+    return lines
+
+
+def _usage_parts(arguments: list[Argument], positional: bool) -> list[str]:
+    """The usage pieces of the options, or of the positional arguments, in order."""
+    parts: list[str] = []
+    for argument in arguments:
+        if is_positional(argument) == positional:
+            parts.append(usage_part(argument))
+    return parts
+
+
+def format_usage(prog: str, arguments: list[Argument], text_width: int) -> str:
+    """The usage text, `usage: tool [-h] [--radius RADIUS] image`, wrapped as Python wraps
+    it when it is wider than `text_width`: after the program name when that is short,
+    options and positional arguments on lines of their own, else below the program name."""
+    prefix = "usage: "
+    options = _usage_parts(arguments, False)
+    positionals = _usage_parts(arguments, True)
+    usage = prog.copy()
+    for part in options:
+        usage += " " + part
+    for part in positionals:
+        usage += " " + part
+    if len(prefix) + len(usage) <= text_width:
+        return prefix + usage
+    lines: list[str] = []
+    if 4 * (len(prefix) + len(prog)) <= 3 * text_width:
+        indent = spaces(len(prefix) + len(prog) + 1)
+        first = [prog.copy()]
+        if len(options) > 0:
+            for part in options:
+                first.append(part.copy())
+            lines = _lines(first, indent, prefix, text_width)
+            for line in _lines(positionals, indent, "", text_width):
+                lines.append(line.copy())
+        elif len(positionals) > 0:
+            for part in positionals:
+                first.append(part.copy())
+            lines = _lines(first, indent, prefix, text_width)
+        else:
+            lines = first
+    else:
+        indent = spaces(len(prefix))
+        both = options.copy()
+        for part in positionals:
+            both.append(part.copy())
+        below = _lines(both, indent, "", text_width)
+        if len(below) > 1:
+            below = _lines(options, indent, "", text_width)
+            for line in _lines(positionals, indent, "", text_width):
+                below.append(line.copy())
+        lines = [prog.copy()]
+        for line in below:
+            lines.append(line.copy())
+    return prefix + "\n".join(lines)
+
+
+def _filled(text: str, text_width: int) -> str:
+    """`text` folded and wrapped to `text_width`, as Python fills a description; `%(prog)s`
+    is not expanded."""
+    return "\n".join(wrap(text, max(text_width, 11)))
+
+
+def _action(argument: Argument, help_position: int, total_width: int) -> str:
+    """The lines of the help for `argument`, as Python's `_format_action` writes them: the
+    invocation indented two spaces, and the help text beside it from `help_position`, or on
+    the next line when the invocation is too wide, wrapped to the width left."""
+    header = invocation(argument)
+    action_width = help_position - 4
+    help_lines = wrap(argument.help, max(total_width - help_position, 11))
+    if len(help_lines) == 0:
+        return "  " + header + "\n"
+    text = ""
+    if len(header) <= action_width:
+        text = "  " + padded(header, action_width) + "  " + help_lines[0] + "\n"
+    else:
+        text = "  " + header + "\n" + spaces(help_position) + help_lines[0] + "\n"
+    for i in range(1, len(help_lines)):
+        text += spaces(help_position) + help_lines[i] + "\n"
+    return text
+
+
+def format_help(
+    prog: str, description: str, arguments: list[Argument], total_width: int
+) -> str:
+    """The whole help screen `--help` prints: the usage, the description, then the
+    positional arguments and the options, each under its heading, ending in one newline.
+    A section with no arguments is left out, as Python leaves it out."""
+    longest = 0
+    for argument in arguments:
+        longest = max(longest, len(invocation(argument)) + 2)
+    max_help_position = min(24, max(total_width - 20, 4))
+    help_position = min(longest + 2, max_help_position)
+    text = format_usage(prog, arguments, total_width) + "\n"
+    if folded(description) != "":
+        text += "\n" + _filled(description, total_width) + "\n"
+    positionals = ""
+    options = ""
+    for argument in arguments:
+        if is_positional(argument):
+            positionals += _action(argument, help_position, total_width)
+        else:
+            options += _action(argument, help_position, total_width)
+    if positionals != "":
+        text += "\npositional arguments:\n" + positionals
+    if options != "":
+        text += "\noptions:\n" + options
+    return text

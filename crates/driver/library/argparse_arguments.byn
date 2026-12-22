@@ -1,0 +1,120 @@
+"""The arguments `argparse` reads, one per field of an options struct, and the names and
+pieces of usage text Python's `argparse` writes for each (roadmap 1.13.27, decision 0096).
+
+An `Argument` holds what `argparse.parse_args` worked out from one field by Typer's rule: a
+field with no default is a positional argument, a field with a default is an option
+`--name`, a `bool` is a flag, and a `list` takes many values. The parser in `argparse_parse`
+and the help in `argparse_help` read only these records, so the rule that makes them lives in
+one place.
+"""
+
+
+class Count(Enum):
+    """How many values an argument takes, as Python's `nargs` says it."""
+
+    FLAG = 0
+    """No value: the argument's presence sets it, as `action="store_true"` does."""
+    ONE = 1
+    """Exactly one value, Python's default `nargs=None`."""
+    ONE_OR_MORE = 2
+    """One value or more, `nargs="+"`."""
+    ANY = 3
+    """Any number of values, none included, `nargs="*"`."""
+
+
+class Argument(Struct):
+    """One argument of a command line: a positional argument, an option or a flag."""
+
+    dest: str
+    """The field the argument fills, the key its values are stored under: `radius`."""
+    option: str
+    """The long option, `--radius`, or empty for a positional argument."""
+    short: str
+    """The short option, `-h`, or empty when the argument has none."""
+    metavar: str
+    """The name of its value in help and errors: `RADIUS` for an option, the field name
+    for a positional argument, as Python writes them."""
+    help: str
+    """The help text, from the field's docstring; empty when the field has none."""
+    count: Count
+    """How many values it takes."""
+    required: bool
+    """Whether leaving it out is an error: true for a positional argument."""
+    flag_value: str
+    """The text a flag stores when given, `True` for `--verbose` and `False` for
+    `--no-verbose`; empty for an argument that takes values."""
+    type_name: str
+    """The type of each value as the field writes it, `f64` or `int`, which a value must
+    read as and which an error about a bad value names; `str` for any text."""
+
+
+def is_positional(argument: Argument) -> bool:
+    """Whether `argument` is a positional argument rather than an option."""
+    return argument.option == ""
+
+
+def options(argument: Argument) -> list[str]:
+    """The option strings of `argument` in the order Python lists them, short first:
+    `["-h", "--help"]`. A positional argument has none."""
+    strings: list[str] = []
+    if argument.short != "":
+        strings.append(argument.short.copy())
+    if argument.option != "":
+        strings.append(argument.option.copy())
+    return strings
+
+
+def name(argument: Argument) -> str:
+    """The name an error gives `argument`, as Python's `_get_action_name` does: its option
+    strings joined by `/`, `-h/--help`, or the metavar of a positional argument."""
+    if is_positional(argument):
+        return argument.metavar.copy()
+    return "/".join(options(argument))
+
+
+def values_text(argument: Argument) -> str:
+    """How help and usage write the values `argument` takes, from its metavar `M`: `M` for
+    one value, `M [M ...]` for one or more, `[M ...]` for any number, nothing for a flag."""
+    metavar = argument.metavar.copy()
+    if argument.count == Count.ONE:
+        return metavar
+    if argument.count == Count.ONE_OR_MORE:
+        return metavar + " [" + metavar + " ...]"
+    if argument.count == Count.ANY:
+        return "[" + metavar + " ...]"
+    return ""
+
+
+def usage_part(argument: Argument) -> str:
+    """The piece of the usage line for `argument`: `image`, `[--radius RADIUS]` or
+    `[--verbose]`, an option in brackets unless it is required, written with its first
+    option string, as Python's usage does."""
+    if is_positional(argument):
+        return values_text(argument)
+    part = options(argument)[0].copy()
+    if argument.count != Count.FLAG:
+        part += " " + values_text(argument)
+    if argument.required:
+        return part
+    return "[" + part + "]"
+
+
+def invocation(argument: Argument) -> str:
+    """How the help lists `argument` on the left: `image`, `-h, --help` or
+    `--radius RADIUS`, as Python 3.13 writes them: a positional argument by its metavar
+    alone, however many values it takes, and an option's values once after all its option
+    strings."""
+    if is_positional(argument):
+        return argument.metavar.copy()
+    text = ", ".join(options(argument))
+    if argument.count != Count.FLAG:
+        text += " " + values_text(argument)
+    return text
+
+
+def help_argument() -> Argument:
+    """The `-h, --help` flag every parser has first, as Python's `add_help=True` adds it."""
+    return Argument(
+        "help", "--help", "-h", "", "show this help message and exit", Count.FLAG, False,
+        "True", "str",
+    )
