@@ -83,17 +83,8 @@ impl<'db> Function<'_, '_, 'db> {
                     &intrinsic,
                     &format!("declare {llvm} @{intrinsic}({parameters})"),
                 );
-                // At `-O2` LLVM rewrites `pow` with a constant exponent of 2, 0.5 or -1 or a base
-                // that is a power of 2, and computes `exp2` of a constant as `pow(2, x)`, all with
-                // another last digit than the C library's functions, which `-O0` calls
-                // (decision 0048). `nobuiltin` forbids both. A `pow` of two constants is computed
-                // right, and doing it once saves a call.
                 let constant = !values.iter().any(|value| value.contains('%'));
-                let attribute = match name {
-                    "pow" if !constant => " nobuiltin",
-                    "exp2" => " nobuiltin",
-                    _ => "",
-                };
+                let attribute = call_attribute(name, suffix, constant);
                 self.emit(&format!(
                     "call {llvm} @{intrinsic}({}){attribute}",
                     values.join(", ")
@@ -106,7 +97,12 @@ impl<'db> Function<'_, '_, 'db> {
                     &symbol,
                     &format!("declare {llvm} @{symbol}({parameters}) nounwind"),
                 );
-                self.emit(&format!("call {llvm} @{symbol}({})", values.join(", ")))
+                let constant = !values.iter().any(|value| value.contains('%'));
+                let attribute = call_attribute(name, suffix, constant);
+                self.emit(&format!(
+                    "call {llvm} @{symbol}({}){attribute}",
+                    values.join(", ")
+                ))
             }
             Routine::LogGamma => {
                 // `lgamma_r` writes the sign of gamma through its pointer instead of into C's
@@ -406,6 +402,39 @@ fn routine(function: MathFunction) -> Routine {
         MathFunction::TruncatedRemainder => Routine::Library("fmod"),
         MathFunction::LogGamma => Routine::LogGamma,
     }
+}
+
+/// The attribute, written after the arguments, of a call of the function `name` at the float type
+/// `suffix`, whose arguments are all constants when `constant` says so.
+///
+/// `nobuiltin` keeps LLVM from replacing the call. At `-O2` it does so in three ways that change
+/// the last digit, where `-O0` calls the C library and both builds must agree (decision 0048):
+///
+/// - It rewrites `pow` with a constant exponent of 2, 0.5 or -1, or a base that is a power of 2.
+///   A `pow` of two constants it computes right, which saves a call each time the program runs.
+/// - It computes `exp2` of a constant as `pow(2, x)`.
+/// - It computes an `f32` function of a constant with the `f64` one, `sinhf(x)` as `sinh(x)`
+///   rounded (roadmap 1.9.2048). The functions with one exact or correctly rounded answer, such as
+///   `sqrt` and `floor`, are the same either way, and stay one instruction.
+fn call_attribute(name: &str, suffix: &str, constant: bool) -> &'static str {
+    let exact = [
+        "sqrt",
+        "fabs",
+        "copysign",
+        "fma",
+        "floor",
+        "ceil",
+        "trunc",
+        "roundeven",
+        "fmod",
+    ]
+    .contains(&name);
+    let kept = match name {
+        "pow" => !constant || suffix == "f32",
+        "exp2" => true,
+        _ => suffix == "f32" && !exact,
+    };
+    if kept { " nobuiltin" } else { "" }
 }
 
 /// The C library's name for `name` at the float type `suffix`: `name` itself for `f64`, and

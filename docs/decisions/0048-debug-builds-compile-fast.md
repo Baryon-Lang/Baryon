@@ -97,3 +97,5 @@ The chief designer chose this on 2026-11-12.
   rewrites `llvm.pow` at `-O2` and not at `-O0`, so `x ** 2`, `x ** 0.5`, `x ** -1` and a power
   whose base is a power of 2 differed in the last digit. Lowering now writes the first three as
   `x * x`, a square root and `1 / x`, and LLVM may not rewrite any other call of `pow`.
+- 2026-12-22, roadmap 1.9.2048: `math` functions of an `f32` constant broke it too, `sinh(f32(c))`
+  among them. At `-O2` LLVM computes one with the `f64` function and rounds; it may no longer.

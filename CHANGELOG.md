@@ -594,6 +594,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
   as 2, 0.5 or -1 is `x * x`, a square root or `1 / x`; every other power, and `math.pow`, is C's
   `pow`, so `2.0 ** x` takes longer in a release build than it did, and `math.exp2(x)` is the fast
   form (roadmap 1.9.2045; #1946; found by Claude).
+- Fixed: a `math` function of an `f32` constant gives the same last digit in both builds; a release
+  build worked it out in `f64` (roadmap 1.9.2048; #1957; found by Claude).
 - Fixed: `CCDData.read` takes a blank `BUNIT` as a plain number and the first of two extensions
   with one name (roadmap 1.9.2032 and 1.9.2033; #1931 and #1932; #1933; found by Claude).
 - Changed: `CCDData.read` of an image whose world coordinate system is not built yet, such as a

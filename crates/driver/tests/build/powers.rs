@@ -1,8 +1,10 @@
-//! Powers of floats give the same bits in a debug and a release build (decision 0048, roadmap
-//! 1.9.2045, issue #1946): both compute `**` with an exponent written as 2, 0.5 or -1 as `x * x`,
-//! a square root or `1 / x`, and any other `**`, and every `math.pow`, with the C library's `pow`.
+//! Powers of floats, and `math` functions of `f32` constants, give the same bits in a debug and a
+//! release build (decision 0048, roadmap 1.9.2045 and 1.9.2048, issues #1946 and #1957). Both
+//! builds compute `**` with an exponent written as 2, 0.5 or -1 as `x * x`, a square root or
+//! `1 / x`, and any other `**`, and every `math` function, with the C library.
 
 use super::{BARYON, build_runtime, package, stderr};
+use std::fmt::Write as _;
 use std::process::Command;
 
 /// Counts, over 20,000 numbers, the powers that are not what both builds must compute: the three
@@ -64,14 +66,12 @@ def main():
     print(2.0 ** 0.3, math.exp2(0.7), 8.0 ** 0.37, 3.0 ** 0.37)
 ";
 
-/// Both builds print the same, and the values the reference states.
-#[test]
-fn powers_are_the_same_in_both_builds() {
+/// Builds `program` as the package `name` without and with `--release`; what each prints.
+fn both_builds(name: &str, program: &str) -> [String; 2] {
     build_runtime();
-    let directory = package("powers", &[("main.byn", PROGRAM)]).unwrap();
-    let mut outputs = Vec::new();
-    for (mode, name) in [(&[][..], "debug"), (&["--release"][..], "release")] {
-        let executable = directory.join(name);
+    let directory = package(name, &[("main.byn", program)]).unwrap();
+    [(&[][..], "debug"), (&["--release"][..], "release")].map(|(mode, build)| {
+        let executable = directory.join(build);
         let output = Command::new(BARYON)
             .arg("build")
             .args(mode)
@@ -82,8 +82,14 @@ fn powers_are_the_same_in_both_builds() {
         assert!(output.status.success(), "{}", stderr(&output));
         let ran = Command::new(&executable).output().unwrap();
         assert_eq!(stderr(&ran), "");
-        outputs.push(String::from_utf8_lossy(&ran.stdout).into_owned());
-    }
+        String::from_utf8_lossy(&ran.stdout).into_owned()
+    })
+}
+
+/// Both builds print the same, and the values the reference states.
+#[test]
+fn powers_are_the_same_in_both_builds() {
+    let [debug, release] = both_builds("powers", PROGRAM);
     let expected = "\
 21887.395338138023 21887.395338138027 21887.395338138027
 [0, 0, 0, 0, 0]
@@ -94,6 +100,52 @@ nan nan nan nan nan nan
 nan 16.0 -0.25 nan -0.25 nan
 5e-324 8.98846567431158e+307 inf 1000.0
 ";
-    assert!(outputs[0].starts_with(expected), "{}", outputs[0]);
-    assert_eq!(outputs[0], outputs[1]);
+    assert!(debug.starts_with(expected), "{debug}");
+    assert_eq!(debug, release);
+}
+
+/// `math` functions of an `f32` constant, which a release build once worked out in `f64`
+/// (roadmap 1.9.2048, issue #1957), each beside the same function of a list's element, which no
+/// build can work out early. Every line holds one number twice, and the two builds print the same.
+const NARROW: &str = "\
+import math
+
+
+def main():
+    held: list[f32] = [1.2621893882751465, 0.3300131559371948]
+    print(math.sinh(f32(1.2621893882751465)), math.sinh(held[0]))
+    print(math.cosh(f32(1.2621893882751465)), math.cosh(held[0]))
+    different = 0
+CHECKS    print(different)
+    held[0] = 1.2621893882751465
+    print(f32(1.2621893882751465) ** f32(0.3300131559371948), held[0] ** held[1])
+";
+
+/// The functions of one `f32` that `NARROW` compares, at twenty constants each.
+const FUNCTIONS: [&str; 15] = [
+    "sinh", "cosh", "tanh", "sin", "cos", "tan", "asin", "acos", "atan", "exp", "exp2", "log",
+    "log2", "log10", "cbrt",
+];
+
+/// A constant argument gives what the same number gives when the program computes it.
+#[test]
+fn f32_functions_of_constants_are_the_same_in_both_builds() {
+    let mut checks = String::new();
+    for step in 1..=20_u8 {
+        let value = f32::from(step) * 0.047_19;
+        for function in FUNCTIONS {
+            let _ = writeln!(checks, "    held[0] = {value}");
+            let _ = writeln!(
+                checks,
+                "    different += int(math.{function}(f32({value})) != math.{function}(held[0]))"
+            );
+        }
+    }
+    let [debug, release] = both_builds("narrow-functions", &NARROW.replace("CHECKS", &checks));
+    assert_eq!(debug, release);
+    for line in debug.lines().filter(|line| *line != "0") {
+        let (constant, computed) = line.split_once(' ').unwrap();
+        assert_eq!(constant, computed);
+    }
+    assert!(debug.contains("\n0\n"), "{debug}");
 }
