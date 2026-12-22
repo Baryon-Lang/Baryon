@@ -151,3 +151,23 @@ fn interpolated_frames_match_astropy_s_interpolator() -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Positions of which some lack a proper motion keep their places through two transforms,
+/// `AstroPy`'s within a microarcsecond. Where the first lacked one and a later one had it, the
+/// later one came out in another part of the sky (roadmap 1.9.2112).
+#[test]
+fn positions_beside_ones_without_a_motion_keep_their_places() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_missing_motions/main.byn");
+    let directory = package("sky_missing_motions", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let printed = String::from_utf8_lossy(&ran.stdout);
+    let expected = include_str!("../fixtures/sky_missing_motions/expected.txt");
+    assert_eq!(printed.lines().count(), expected.lines().count());
+    for (got, want) in printed.lines().zip(expected.lines()) {
+        close(got, want);
+    }
+    Ok(())
+}

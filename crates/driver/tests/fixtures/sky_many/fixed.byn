@@ -1,8 +1,9 @@
 """Checks the array forms of `SkyCoord`'s fixed rotations and angle readings against the scalar
-ones: 2,000 positions, every other one with a distance and every third with a proper motion,
-from ICRS into the galactic frame, FK5 at J2025.5, the ecliptic at J2000, FK4 at B1950 with its
-E-terms, the supergalactic frame and the true ecliptic at J2010, and their angles in degrees. Each array element must hold the bits the one-position step gives. Prints `done`,
-or how many values differ."""
+ones: 2,000 positions, every other one with a distance, first without and then with proper
+motions, from ICRS into the galactic frame, FK5 at J2025.5, the ecliptic at J2000, FK4 at B1950
+with its E-terms, the supergalactic frame and the true ecliptic at J2010, and their angles in
+degrees. Each array element must hold the bits the one-position step gives. Prints `done`, or how
+many values differ."""
 
 from astrobaryon_frames import J2000_TT1, J2000_TT2
 from coordinates_angles import angle_to
@@ -32,12 +33,10 @@ def main() -> Raises[None, ValueError]:
     lon = Array.zeros(n)
     lat = Array.zeros(n)
     distance = Array.zeros(n)
-    moving = Array.zeros(n, dtype=bool)
     for i in range(n):
         lon[i] = (i * 137.50776405003785) % 360.0
         lat[i] = ((i * 0.6180339887498949) % 1.0) * 180.0 - 90.0
         distance[i] = 1.0 + ((i * 0.7548776662466927) % 1.0) * 5000.0 if i % 2 == 0 else nan
-        moving[i] = i % 3 == 0
     start = held_many(lon, lat, 0, distance, False)
     later = equinox_parts("J2025.5")
     start_equinox = (J2000_TT1, J2000_TT2)
@@ -50,17 +49,19 @@ def main() -> Raises[None, ValueError]:
         from_icrs(TRUE_ECLIPTIC_FRAME, equinox_parts("J2010")),
     ]
     wrong = 0
-    for path in paths:
-        many = turned_many(start, [path.copy()], moving)
-        for i in range(n):
-            one = turned(held_at(start, i), path, moving[i])
-            if not (same(many.lon[i], one.lon) and same(many.lat[i], one.lat)
-                    and same(many.distance[i], one.distance) and many.unit_code == one.unit_code):
-                wrong += 1
-        degrees = degrees_many(many.lon, many.unit_code)
-        for i in range(n):
-            if not same(degrees[i], angle_to(many.lon[i], "rad", "deg")):
-                wrong += 1
+    for moving in [False, True]:
+        for path in paths:
+            many = turned_many(start, [path.copy()], moving)
+            for i in range(n):
+                one = turned(held_at(start, i), path, moving)
+                if not (same(many.lon[i], one.lon) and same(many.lat[i], one.lat)
+                        and same(many.distance[i], one.distance)
+                        and many.unit_code == one.unit_code):
+                    wrong += 1
+            degrees = degrees_many(many.lon, many.unit_code)
+            for i in range(n):
+                if not same(degrees[i], angle_to(many.lon[i], "rad", "deg")):
+                    wrong += 1
     if wrong == 0:
         print("done")
     else:
