@@ -591,7 +591,7 @@ Changes merged since 0.4.1. They become the notes of the next release.
   the NaN was left out (roadmap 1.9.2044; #1945; #1947; found by Claude).
 - Fixed: `astrobaryon.wcs` maps in CAR, CEA, MER or AIT centred next to a celestial pole have the
   right longitudes, which were 180 degrees out within 1e-7 degrees of it, and a NaN pixel of an
-  AIT map has a NaN declination (roadmap 1.9.2046 and 1.9.2047; #1949 and #1955; #PRNUM; found by
+  AIT map has a NaN declination (roadmap 1.9.2046 and 1.9.2047; #1949 and #1955; #1956; found by
   Claude).
 - Fixed: `CCDData.read` takes a blank `BUNIT` as a plain number and the first of two extensions
   with one name (roadmap 1.9.2032 and 1.9.2033; #1931 and #1932; #1933; found by Claude).
