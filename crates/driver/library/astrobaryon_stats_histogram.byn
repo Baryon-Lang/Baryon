@@ -8,7 +8,7 @@ rule searches the number of bins with SciPy's `fmin`, the Nelder-Mead `minimize`
 `<std>/optimize_minimize.byn`, from the Freedman and Diaconis number.
 """
 
-from math import ceil, inf, isfinite, isnan, log
+from math import ceil, inf, isfinite, isnan, log, nan
 from optimize_minimize import minimize
 from special_gamma import gammaln
 from stats import percentile
@@ -48,7 +48,7 @@ def _counts(ordered: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
     """`numpy.histogram(data, bins=edges)` for an array of edges, of `data` rising without its
     NaNs: how many elements lie in each bin, each bin holding its left edge and the last its
     right edge too, as NumPy's search of the sorted data counts them."""
-    bins = len(edges) - 1
+    bins = max(len(edges) - 1, 0)
     counts = Array.zeros(bins, dtype=int)
     for k in range(bins):
         counts[k] = _below(ordered, edges[k + 1], k == bins - 1) - _below(ordered, edges[k], False)
@@ -57,14 +57,23 @@ def _counts(ordered: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
 
 def _uniform(
     data: Array[f64, 1], bins: int, first: f64, last: f64
-) -> tuple[Array[int, 1], Array[f64, 1]]:
+) -> Raises[tuple[Array[int, 1], Array[f64, 1]], ValueError]:
     """`numpy.histogram(data, bins, range=(first, last))` for `bins` equal bins: NumPy's edges,
     `linspace(first, last, bins + 1)`, and its counts, each element placed by NumPy's
     arithmetic then moved by a bin where the edges say so; elements outside the range are not
-    counted."""
+    counted. Raises NumPy's `ValueError` when the bins cannot all be finite and of some width:
+    when an edge is not finite, two edges meet, or the range's width overflows (NumPy fails
+    there with an `IndexError` for one bin)."""
     edges = Array.linspace(first, last, bins + 1)
-    counts = Array.zeros(bins, dtype=int)
     span = last - first
+    finite = isfinite(span)
+    for k in range(bins + 1):
+        if not isfinite(edges[k]) or (k > 0 and not edges[k - 1] < edges[k]):
+            finite = False
+    if not finite:
+        message = f"Too many bins for data range. Cannot create {bins} finite-sized bins."
+        raise ValueError(message)
+    counts = Array.zeros(bins, dtype=int)
     for i in range(len(data)):
         value = data[i]
         if value >= first and value <= last:
@@ -184,6 +193,10 @@ def knuth_bin_width(
     """Knuth's width and its bin edges, from the smallest to the largest element."""
     _, start = freedman_bin_width(data, True)
     ordered = _sorted(data)
+    if len(ordered) == 0:
+        # All NaN: AstroPy's search keeps its start, one more edge than the Freedman bins, and
+        # every edge and the width are NaN.
+        return (nan, Array.fill(len(start) + 1, nan))
     found = minimize(
         _knuth_fitness, Array([f64(len(start))]), (ordered.copy(),), method="Nelder-Mead"
     )

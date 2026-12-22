@@ -58,3 +58,20 @@ fn the_blocks_page_s_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("astrobaryon-blocks-page", program, shown)
 }
+
+/// Degenerate histograms raise `NumPy`'s message or count nothing instead of panicking: a range
+/// too wide for finite bins, a single bin past the largest f64, and all-NaN or empty data.
+#[test]
+fn degenerate_histograms_raise_instead_of_panicking() -> io::Result<()> {
+    prints(
+        "astrobaryon-blocks-degenerate",
+        include_str!("../fixtures/blocks/degenerate.byn"),
+        "Too many bins for data range. Cannot create 4 finite-sized bins.\n\
+         Too many bins for data range. Cannot create 4 finite-sized bins.\n\
+         Too many bins for data range. Cannot create 1 finite-sized bins.\n\
+         nan\n\
+         (nan, [nan nan nan])\n\
+         ([0 0], [nan nan nan])\n\
+         ([], [])\n",
+    )
+}

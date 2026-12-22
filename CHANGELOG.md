@@ -377,6 +377,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
   it stopped the program (roadmap 1.9.1231 to 1.9.1233, #1766).
 - Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
   OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
+- Fixed: AstroBaryon's histograms and periodograms raise a catchable `ValueError` with NumPy's
+  or AstroPy's message, or give AstroPy's answer, where crafted inputs ended the program: bins
+  that overflow or collapse, all-NaN Knuth data, empty edges, negative `nterms`, fast-method
+  `mfft` and `oversampling` out of range, NaN or huge times, no bootstraps, no times, and a
+  box search folding onto the end of its period or too fine to count (roadmap 1.9.1227 to
+  1.9.1230, 1.9.1234 to 1.9.1245, #1772).
 - Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
   `None`, in `print` and in an f-string, as `AstroPy` prints it (roadmap 1.9.484).
 - Fixed: the nightly race check no longer reports a thread cut off inside a file's write
