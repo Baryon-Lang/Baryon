@@ -247,6 +247,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `w.pixel_to_world(x_array, y_array)` | The same | A list of `SkyCoord`s, not one `SkyCoord` of many |
 | `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | A list in place of a `SkyCoord` of many; frames FK4, ITRS and planetary not built |
 | `w.pixel_to_world(...)` without celestial axes | `ValueError` | AstroPy gives plain numbers; `pixel_to_world_values` does that here |
+| A CAR, CEA, MER or AIT map centred within 0.01 degrees of the south pole | The right longitudes | wcslib loses digits there: 7e-8 degrees at 1e-4 from the pole, 90 degrees at 1e-7 |
 | `w.to_header(relax)` | The same | Values written whole, not to 14 digits; Baryon's own comments; no `key` |
 
 ## Validation
@@ -258,8 +259,9 @@ values anywhere on the sky and `LONPOLE`, `LATPOLE` and CEA's lambda in some cas
 coordinates of 40 pixels each agree within 1e-11 degrees, and the pixels they map back to
 within 1e-9 pixels; the largest differences seen are 2e-12 degrees and 6e-11 pixels, a few
 rounding errors where AstroPy's wcslib and AstroBaryon order their arithmetic differently.
-Points outside a projection's domain are NaN in both. The pixel scales and areas have AstroPy's
-bits (on Linux; the area within 1e-14 relative elsewhere). Four FITS headers, with `CD`, `PC`,
+Maps centred from 0.001 to 1e-10 degrees from either pole agree with a 40-digit calculation
+within 2e-12 degrees. Points outside a projection's domain are NaN in both. The pixel scales
+and areas have AstroPy's bits (on Linux; the area within 1e-14 relative elsewhere). Four FITS headers, with `CD`, `PC`,
 `CROTA2` and `PV` cards, read to the same results as AstroPy's to nine decimals, and the errors
 and the page's example are checked too. `tests/fixtures/wcs/cards.py` wrote 28 more headers with
 the older and unusual cards listed under [Making a system](#making-a-system), which read to
