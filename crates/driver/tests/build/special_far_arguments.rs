@@ -2,9 +2,10 @@
 //! inverses of the incomplete gamma functions at a large shape and a tiny probability, `hyp1f1`
 //! at a large b, `wofz` far below the real axis, `hyp2f1` where a factor or a power of x leaves
 //! the `f64` range, and the Bessel functions at subnormal x; and at those of its second pass
-//! (1.9.2052, 1.9.2058 to 1.9.2060 and 1.9.1366): Bessel slopes at the edge of the range,
+//! (1.9.2052, 1.9.2058 to 1.9.2061 and 1.9.1366): Bessel slopes at the edge of the range,
 //! `hyperu` where it is a polynomial, the inverse gamma functions at a tiny or infinite shape,
-//! and `hyp2f1` near x = 1 with a tiny parameter. Each true value is mpmath's at 50 digits or more; each test fails without its fix.
+//! `hyp2f1` near x = 1 with a tiny parameter, and `hyp1f1` beside a negative whole b.
+//! Each true value is mpmath's at 50 digits or more; each test fails without its fix.
 
 use super::special_sweep::matches;
 use std::io;
@@ -300,6 +301,35 @@ def main():
             (9_114_114_240_809_478.0, 1e-9),
             (8.636_155_669_984_947e23, 1e-9),
             (8.636_155_669_984_947e23, 1e-9),
+        ],
+    )
+}
+
+/// `hyp1f1` at a negative x and a b next to a negative whole number (roadmap 1.9.2061): M has a
+/// term over the distance to that number, and b − a was rounded to an `f64` before it was used, so
+/// the first value was 4e-6 off, the second 0.1% and the third 0.6%.
+#[test]
+fn hyp1f1_beside_a_negative_whole_b() -> io::Result<()> {
+    let program = "\
+from special import hyp1f1
+
+
+def main():
+    print(hyp1f1(4.039966871538285, -44.99999999958056, -493.4287850107912))
+    print(hyp1f1(4.58874477742464e-14, -126.00000000000037, -894.6976256771975))
+    print(hyp1f1(2.1993426886975365e-10, -92.99999999999882, -386.6415958594579))
+    print(hyp1f1(1.4139419966135572e-12, -119.99999999999628, -193.56044646152588))
+    print(hyp1f1(-50.34692125600935, -10.999999999997497, -702.5680999565985))
+";
+    matches(
+        "special-far-hyp1f1-beside-whole-b",
+        program,
+        &[
+            (-11_485.005_034_393_48, 1e-8),
+            (1.124_193_925_899_593_9, 1e-8),
+            (-185.463_834_917_304_5, 1e-8),
+            (0.620_239_229_878_449_9, 1e-8),
+            (-1.509_870_548_420_089_8e103, 1e-8),
         ],
     )
 }

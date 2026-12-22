@@ -29,6 +29,8 @@ _WIDE: Final = 1.0e14  # a double-double series whose terms sum to less than thi
 _DROPPED: Final = -40.0  # the expansion is used where the log of the term it drops is below
 _TERMS: Final = 5000  # the most terms a series takes
 _LARGE: Final = 1.0e150  # a term past this goes to the scaled sum, before one overflows
+_BESIDE: Final = 1.0e-3  # a negative b this near a whole number keeps b − a exactly
+_NUDGE: Final = 9.5367431640625e-7  # 2⁻²⁰, the step in a that gives M's slope
 _TINY: Final = 1.0e-30  # a b nearer 0 than this leaves only its pole's term
 
 
@@ -134,6 +136,23 @@ def _ratio(z: f64, m: f64, b: f64) -> f64:
     return poch(z, m)
 
 
+def _lost(a: f64, b: f64) -> f64:
+    """What rounding takes from b − a: the exact difference less the `f64`."""
+    moved = b - a
+    back = moved - b
+    return (b - (moved - back)) - (a + back)
+
+
+def _beside(z: f64, change: f64) -> f64:
+    """Γ(z)/Γ(z + change) for a z near a negative whole number and a change of about its last
+    digit, where Γ is over the distance to that number, which the change can move by a large
+    part (roadmap 1.9.2061). 1 for any other z, where Γ hardly changes."""
+    distance = z - floor(z + 0.5)
+    if z > 0.0 or distance == 0.0 or fabs(distance) > _BESIDE:
+        return 1.0
+    return (distance + change) / distance
+
+
 def _above(a: f64, b: f64, x: f64) -> f64:
     """M(a, b, x) for large x above 0 (DLMF 13.7.2): Γ(b)/Γ(a) eˣ x^(a−b) Σ (1−a)ₛ (b−a)ₛ / (s!
     xˢ), or NaN where it does not hold to an `f64`. The expansion drops the term
@@ -174,6 +193,8 @@ def _below(a: f64, b: f64, y: f64) -> f64:
         return nan
     total = _expansion(b - a, b, y)
     lead = _ratio(b - a, a, b)
+    if b < 0.0:
+        total *= _beside(b, -_lost(a, b)) * _beside(b - a, _lost(a, b))
     if isnan(total) or isnan(lead) or isinf(lead) or lead == 0.0:
         # No `f64` lead: past x − b of 1.7e7 the reference gives NaN (roadmap 1.9.421).
         return nan
@@ -450,8 +471,17 @@ def _kummer(a: f64, b: f64, x: f64) -> f64:
     under its own power of 2: from x = −745 eˣ is 0, and M can be past the largest `f64`, where
     the product is neither (roadmap 1.9.297). An infinite M(b − a, b, −x) has lost its size: for b
     above 0, where M(a, b, x) is at most about (1 + (|a| − x)/b)⁻ᵃ and that is an `f64`, the
-    answer is NaN, not ∞ (roadmap 1.9.2039)."""
-    value, power = _positive_parts(b - a, b, -x)
+    answer is NaN, not ∞ (roadmap 1.9.2039). Next to a negative whole b, M has a term over the
+    distance to it, so what b − a rounds away counts: it is added to first order, from the slope
+    of M in a. `hyp1f1(4.6e-14, -126.00000000000037, -894.7)` was 0.1% off (roadmap 1.9.2061)."""
+    moved = b - a
+    value, power = _positive_parts(moved, b, -x)
+    if b < 0.0 and fabs(b - floor(b + 0.5)) < _BESIDE:
+        lost = _lost(a, b)
+        if lost != 0.0:
+            beyond, beyond_power = _positive_parts(moved + _NUDGE, b, -x)
+            beyond = times_power_of_two(beyond, beyond_power - power)
+            value += lost / _NUDGE * (beyond - value)
     if isinf(value) and b > 0.0 and -a * log1p((fabs(a) - x) / b) < 700.0:
         return nan
     fraction, down = exp_minus(-x)

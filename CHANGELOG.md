@@ -728,6 +728,8 @@ Changes merged since 0.4.1. They become the notes of the next release.
   1.9.2065).
 - Fixed: `special`'s `hyp2f1` near x = 1 keeps the digits of a tiny parameter where c − a − b is
   near a whole number; it could be 4% off or worse (issue #ISSUEH, roadmap 1.9.2060).
+- Fixed: `special`'s `hyp1f1` keeps its digits at a negative x and a b next to a negative whole
+  number, where it could be 0.6% off (issue #ISSUEK, roadmap 1.9.2061).
 - Fixed: three calls of `astrobaryon` with input out of range raise `ValueError`. `LombScargle`'s
   `"fasper"` method with a huge `oversampling` ran forever (issue #1961), a unit such as
   `10**400 m` was read as `inf m` (issue #1962), and `BoxLeastSquares.power` with a NaN or
