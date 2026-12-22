@@ -133,3 +133,34 @@ def main() -> Raises[None, ValueError]:
     )
     .unwrap();
 }
+
+/// At a bound where the slope is infinite and the value finite, `L-BFGS-B` goes on to the minimum
+/// between (roadmap 1.9.1383, issue #2019): it stopped with status 3. `SciPy` 1.18.1 reports
+/// success at the bound itself, whose value is 0.25.
+#[test]
+fn lbfgsb_steps_back_from_an_infinite_slope() {
+    prints(
+        "minimize-lbfgsb-infinite-slope",
+        r#"from math import sqrt
+from optimize import minimize
+
+
+def root(x: Array[f64, 1]) -> f64:
+    distance = sqrt(x[0]) - 0.5
+    return distance * distance + 0.01 * x[0] * x[0]
+
+
+def root_jac(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([1.0 - 0.5 / sqrt(x[0]) + 0.02 * x[0]])
+
+
+def main() -> Raises[None, ValueError]:
+    ends = (Array([0.0]), Array([10.0]))
+    for start in [3.0, 1.0, 10.0]:
+        r = minimize(root, Array([start]), method="L-BFGS-B", jac=root_jac, bounds=ends)
+        print(f"{r.x[0]:.5f} {r.fun:.6f} {r.status} {r.success}")
+"#,
+        "0.24754 0.000619 0 True\n0.24754 0.000619 0 True\n0.24754 0.000619 0 True\n",
+    )
+    .unwrap();
+}

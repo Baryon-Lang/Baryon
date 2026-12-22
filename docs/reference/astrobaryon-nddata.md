@@ -242,7 +242,7 @@ file in memory, the size of its images, and writes it in one call.
 | `m**2147483648`, `m(0.123456)` | `ValueError` | A power's parts are at most 2,147,483,647, and a decimal power is a fraction with a denominator up to 100 |
 | `ccd.header`, `to_hdu`, `flags`, `psf`, `as_image_hdu`, `key_uncertainty_type`, `wcs_relax=False` | Not built | Use `meta`; the rest wait for 4.2.15 |
 | `CCDData.read` of a TPV or SCAMP image gives its `wcs` | `wcs` is None | The cards stay in `meta`, `CTYPE1` among them; AstroPy takes them out |
-| `CCDData.read` of an image with a `wcs` takes its auxiliary cards out of `meta` | They stay in `meta` | `WCSNAME`, `TIMESYS`, `MJDREFI`, `CNAMEi`, `CRDERi`, `CSYERi`, `RESTFRQ`, `RESTWAV`, `SPECSYS`, `SSYSOBS`, `VELOSYS`, `ZSOURCE`, `DATE-AVG`, `MJD-AVG`, `DATEREF`, `XPOSURE`, `TELAPSE`, `TIMEUNIT`, `DSUN_OBS`, `BEPOCH` and `TREFPOS`; positions are the same |
+| `CCDData.read` of an image with a `wcs` takes its auxiliary cards out of `meta` | They stay in `meta` | `WCSNAME`, `TIMESYS`, `MJDREFI`, `CNAMEi`, `CRDERi`, `CSYERi`, `RESTFRQ`, `RESTWAV`, `SPECSYS`, `SSYSOBS`, `VELOSYS`, `ZSOURCE`, `DATE-AVG`, `MJD-AVG`, `DATEREF`, `XPOSURE`, `TELAPSE`, `TIMEUNIT`, `DSUN_OBS`, `BEPOCH`, `TREFPOS`, `DATE-BEG`, `DATE-END`, `MJDREFF`, `TIMEOFFS`, `TSTART`, `TSTOP`, `OBSGEO-X`, `OBSGEO-Y` and `OBSGEO-Z`; positions are the same |
 | Arithmetic and uncertainty propagation | Not built | Roadmap 4.2.15 |
 
 ## Validation

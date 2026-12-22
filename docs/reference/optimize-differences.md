@@ -102,7 +102,9 @@ Signature, error-handling, and measured numerical accuracy differences between B
 - `"L-BFGS-B"` reports failure on NaN, where SciPy may report success: status 3, which SciPy
   does not use, and `success=False`. From a trial point where the objective is NaN, such as one
   outside a logarithm's domain, the line search steps back as SciPy's does, and a run that then
-  converges succeeds. It fails in four cases:
+  converges succeeds. From a point where the objective is finite but its slope infinite, such as a
+  bound at the end of a square root's domain, it halves the interval it searches and goes on to the
+  minimum, where SciPy may stop at that point and report success. It fails in four cases:
 
   | Case | `message` |
   | --- | --- |

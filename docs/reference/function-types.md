@@ -97,18 +97,21 @@ and the call costs nothing ([decision 0026](../decisions/0026-functions-as-argum
 - **Which function a name holds must be known when compiling.** A conditional expression that
   chooses between two, `applied(sq if k > 0 else cube)`, is an error; call each in its own branch,
   `applied(sq) if k > 0 else applied(cube)`. So is a variable declared `f: Callable[...]` without
-  its function. A local assigned one of two `Callable` parameters depending on an `if` statement is
-  reported when building, and so is any assignment to a `Callable` parameter, `f = g`: the
-  parameter holds the function passed for the whole call. That report comes from the backend, which
-  "does not compile" a `Callable` value yet.
+  its function. A variable, a tuple or a struct given one `Callable` parameter and then another, in
+  an `if` statement or by a second assignment, is reported when building, and so is any assignment
+  to a `Callable` parameter, `f = g`: the parameter holds the function passed for the whole call.
+  That report comes from the backend, which "does not compile" a `Callable` value yet.
 - **In a tuple**, a function keeps its own type, so `t = (sq, 2.0)` and then `t[0](t[1])` is a
   direct call of `sq`. A list may hold such tuples when they all hold one function, and so may a
   struct's generic field: with `b = Box((sq, 2.0))`, `b.value[0](3.0)` calls `sq`. A `Callable`
-  parameter is followed through tuples in locals only: after `xs = [(f, 1)]`, `xs[0][0](3.0)` is
-  an error, and so is `(f, 1) if k > 0 else (g, 1)` for two parameters. A list or a
-  `dict` of functions themselves, `[sq]`, a `dict` of such tuples, and an annotation such as
-  `list[Callable[[f64], f64]]` or `Callable[[f64], f64] | None` are errors
-  ([decision 0095](../decisions/0095-functions-handed-on-to-function-values.md)).
+  parameter in a list's tuples can be called too, `xs = [(f, 1)]` and then `xs[0][0](3.0)` or
+  `for h, n in xs`. Read straight out of a struct, `b.value[0](3.0)`, it is an error: write
+  `t = b.value` and then `t[0](3.0)`. So is `(f, 1) if k > 0 else (g, 1)`, or both tuples in one
+  list, for two parameters. Two `Callable` parameters of one signature that receive different
+  functions are reported when building if either is put in a tuple in a list or a struct. A list or
+  a `dict` of functions themselves, `[sq]`, a `dict` of such tuples, and an annotation such as
+  `list[Callable[[f64], f64]]` or `Callable[[f64], f64] | None` are errors ([decision
+  0095](../decisions/0095-functions-handed-on-to-function-values.md)).
 - **A plain type parameter takes no function**: for `def first[T](x: T, y: T) -> T`, `first(sq, sq)`
   is an error, and so is `Box(sq)` for a struct with a field `value: T`. Declare the parameter as a
   `Callable` instead.

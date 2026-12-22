@@ -307,7 +307,9 @@ fn argument_type<'db>(
     place_type(db, locals, place)
 }
 
-/// The type of the value at `place`, when it is a local or a field of a tuple local.
+/// The type of the value at `place`, when it is a local, or is reached from one through fields of
+/// tuples and items of lists, as `h` in `for h, n in pairs` is (roadmap 1.9.1380). The type of a
+/// struct's field needs its declaration, which this crate does not see.
 pub(crate) fn place_type<'db>(
     db: &'db dyn salsa::Database,
     locals: &[LocalDeclaration<'db>],
@@ -315,11 +317,13 @@ pub(crate) fn place_type<'db>(
 ) -> Option<Type<'db>> {
     let mut ty = locals.get(place.local.index())?.ty;
     for projection in &place.projections {
-        let (Projection::Field(position), TypeKind::Tuple(items)) = (projection, ty.kind(db))
-        else {
-            return None;
+        ty = match (projection, ty.kind(db)) {
+            (Projection::Field(position), TypeKind::Tuple(items)) => {
+                *items.get(*position as usize)?
+            }
+            (Projection::Index(_), TypeKind::List(item)) => *item,
+            _ => return None,
         };
-        ty = *items.get(*position as usize)?;
     }
     Some(ty)
 }

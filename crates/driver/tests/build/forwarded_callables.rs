@@ -428,8 +428,8 @@ def main():
 }
 
 /// A module-level function in a tuple that a generic struct holds, also in a struct in it, in a
-/// list of structs and unpacked, is called directly (roadmap 1.9.1380, issue #2014): the build
-/// stopped at each of the first four calls.
+/// list of structs and unpacked, is called directly, and so is a `Callable` parameter in a list's
+/// tuples, by index and in loops (roadmap 1.9.1380, issue #2014): the build stopped at most.
 #[test]
 fn a_function_in_a_struct_s_tuple_is_called_directly() {
     let program = "\
@@ -449,6 +449,17 @@ class Outer[T](Struct):
     b: Box[T]
 
 
+def received(f: Callable[[f64], f64]) -> f64:
+    xs = [(f, 1), (f, 2)]
+    total = xs[0][0](1.0)
+    for h, n in xs:
+        total += h(1.0) * n
+    for t in xs:
+        total += t[0](1.0)
+    h, n = xs[1]
+    return total + h(1.0) + sum([h(1.0) for h, n in xs])
+
+
 def main():
     b = Box((twice, 1))
     print(b.v[0](2.0), b.v[1])
@@ -457,11 +468,12 @@ def main():
     print(o.b.v[0](2.0), o.b.v[1](2.0), xs[1].v[0](2.0), xs[1].v[1])
     f, g = o.b.v
     print(f(1.0), g(1.0))
+    print(received(twice))
 ";
     prints(
         "struct-tuple-function",
         program,
-        "4.0 1\n4.0 1.0 1.0 4\n2.0 0.5\n",
+        "4.0 1\n4.0 1.0 1.0 4\n2.0 0.5\n18.0\n",
     )
     .unwrap();
 }

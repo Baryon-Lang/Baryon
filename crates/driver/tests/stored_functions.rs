@@ -243,7 +243,7 @@ error: both branches must have one type, found the functions `twice` and `half`
     );
 }
 
-/// A `Callable` parameter read back out of a list or a struct that holds its tuple, chosen with
+/// A `Callable` parameter read straight out of a struct that holds its tuple, chosen with
 /// its tuple, and tuples of two parameters in one list. Each passed the checker and stopped the
 /// build (roadmap 1.9.1380 and 1.9.1381; issues #2014 and #2015). A tuple in a local, the same
 /// parameter in both branches, and module-level functions check clean.
@@ -266,11 +266,10 @@ def clean(f: Callable[[f64], f64], k: i64) -> f64:
 
 
 def lost(f: Callable[[f64], f64], g: Callable[[f64], f64]) -> f64:
-    xs = [(f, 1)]
     b = Box((f, 1))
     h = b.value[0]
     both = [(f, 1), (g, 1)]
-    return xs[0][0](1.0) + h(1.0) + float(both[0][1])
+    return b.value[0](1.0) + h(1.0) + float(both[0][1])
 
 
 def chosen(f: Callable[[f64], f64], g: Callable[[f64], f64], k: i64) -> i64:
@@ -285,37 +284,37 @@ def main():
     assert_eq!(check(program),
         "\
 error: `b.value[0]` may be any function in version 0
-  --> main.byn:19:9
+  --> main.byn:18:9
    |
-19 |     h = b.value[0]
+18 |     h = b.value[0]
    |         ^^^^^^^^^^ not known when compiling
-   = note: neither a list nor a struct says which function a `Callable` parameter received (decisions 0026 and 0095); use the parameter itself, or a tuple in a variable
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); use the parameter itself, or put the tuple in a variable first
 
 error: list items must hold one function, found `f` and `g`
+  --> main.byn:19:12
+   |
+19 |     both = [(f, 1), (g, 1)]
+   |            ^^^^^^^^^^^^^^^^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); use the parameter itself, or put the tuple in a variable first
+
+error: `b.value[0]` may be any function in version 0
   --> main.byn:20:12
    |
-20 |     both = [(f, 1), (g, 1)]
-   |            ^^^^^^^^^^^^^^^^ not known when compiling
-   = note: neither a list nor a struct says which function a `Callable` parameter received (decisions 0026 and 0095); use the parameter itself, or a tuple in a variable
-
-error: `xs[0][0]` may be any function in version 0
-  --> main.byn:21:12
-   |
-21 |     return xs[0][0](1.0) + h(1.0) + float(both[0][1])
-   |            ^^^^^^^^ not known when compiling
-   = note: neither a list nor a struct says which function a `Callable` parameter received (decisions 0026 and 0095); use the parameter itself, or a tuple in a variable
+20 |     return b.value[0](1.0) + h(1.0) + float(both[0][1])
+   |            ^^^^^^^^^^ not known when compiling
+   = note: which function a value holds must be known when compiling (decisions 0026 and 0095); use the parameter itself, or put the tuple in a variable first
 
 error: both branches must be one function, found `f` and `g`
-  --> main.byn:25:12
+  --> main.byn:24:12
    |
-25 |     pair = (f, 1) if k > 0 else (g, 1)
+24 |     pair = (f, 1) if k > 0 else (g, 1)
    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^ branches differ
    = note: which function a value holds must be known when compiling (decision 0026); call each function in its own branch, `f(x) if condition else g(x)`
 
 error: both branches must be one function, found `f` and `g`
-  --> main.byn:26:14
+  --> main.byn:25:14
    |
-26 |     nested = (1, (f, 1)) if k > 0 else (1, (g, 1))
+25 |     nested = (1, (f, 1)) if k > 0 else (1, (g, 1))
    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ branches differ
    = note: which function a value holds must be known when compiling (decision 0026); call each function in its own branch, `f(x) if condition else g(x)`"
     );

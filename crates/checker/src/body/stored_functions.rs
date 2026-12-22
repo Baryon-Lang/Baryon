@@ -1,6 +1,6 @@
 //! Function values where version 0 cannot keep them (decision 0026): given to a plain type
-//! parameter, held in a list, chosen between when the program runs, or read back out of a list or
-//! a struct.
+//! parameter, held in a list, chosen between when the program runs, or read back out of a
+//! struct.
 //!
 //! A function is a value of its own type, and what calls it is compiled once per function, so
 //! which one a name holds is known when compiling. A `Callable` parameter, a local and a tuple keep
@@ -127,11 +127,11 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports each `Callable` parameter read back out of a list or a struct that holds it in a
-    /// tuple, as in `xs = [(f, 1)]` and then `xs[0][0](x)`, and each list of tuples that hold
-    /// different ones. The type of `xs` says that it holds some function of the signature, not
-    /// which one, where a tuple in a local is followed to `f` (roadmap 1.9.1380). A module-level
-    /// function has a type of its own, which a list and a struct keep.
+    /// Reports each `Callable` parameter read straight out of a struct that holds it in a tuple, as
+    /// in `b = Box((f, 1))` and then `b.v[0](x)`, and each list of tuples that hold different
+    /// ones. The type of the field says that it is some function of the signature, not which one,
+    /// where a tuple in a local or a list is followed to `f` (roadmap 1.9.1380). A module-level
+    /// function has a type of its own, which a struct keeps.
     fn read_functions(&mut self) {
         let received = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Callable { .. });
         let mut found: Vec<(NodeId, String)> = Vec::new();
@@ -161,26 +161,20 @@ impl<'db> Body<'db> {
                 &message,
                 "not known when compiling",
                 Some(
-                    "neither a list nor a struct says which function a `Callable` parameter \
-                     received (decisions 0026 and 0095); use the parameter itself, or a tuple in \
-                     a variable",
+                    "which function a value holds must be known when compiling (decisions 0026 \
+                     and 0095); use the parameter itself, or put the tuple in a variable first",
                 ),
             );
         }
     }
 
-    /// Whether `node` reads an item of a value that a list or a struct holds: `xs[0][0]` or
-    /// `b.v[0]`, but not `t[0]` or `t[0][1]` of a tuple `t`.
+    /// Whether `node` reads an item of a value that a struct holds, `b.v[0]` or `b.v[0][1]`, but
+    /// not `t[0]` of a tuple or `xs[0][1]` of a list.
     fn kept_in(&self, node: NodeId) -> bool {
-        if self.tree.kind(node) != SyntaxKind::Subscript {
-            return self.tree.kind(node) == SyntaxKind::Attribute;
+        match self.tree.child(node, Role::Value) {
+            Some(value) if self.tree.kind(node) == SyntaxKind::Subscript => self.kept_in(value),
+            _ => self.tree.kind(node) == SyntaxKind::Attribute,
         }
-        let Some(value) = self.tree.child(node, Role::Value) else {
-            return false;
-        };
-        let held = self.typed.expressions.get(&Key(value));
-        held.is_some_and(|ty| !matches!(ty.kind(self.db), TypeKind::Tuple(_)))
-            || self.kept_in(value)
     }
 
     /// The first two `Callable` values at one place of the tuples `value` and `other` that are

@@ -652,11 +652,22 @@ Changes merged since 0.4.1. They become the notes of the next release.
 - Fixed: `a ** N` on an array, with `N: Final = 2`, gives the digits of `a[i] ** N`; the last digit
   could differ (roadmap 1.9.2069; #2012; found by Claude).
 - Fixed: a module-level function in a tuple in a generic struct's field can be called from there,
-  `Box((sq, 1)).value[0](2.0)`. A `Callable` parameter read back out of a list or a struct, or
-  chosen with its tuple, `(f, 1) if c else (g, 1)`, is an error of `baryon check`, where only the
-  build stopped (roadmap 1.9.1380 and 1.9.1381; #2014 and #2015; found by Neon).
+  `Box((sq, 1)).value[0](2.0)`, and a `Callable` parameter in a list of tuples can too,
+  `for h, n in [(f, 1)]`. One read straight out of a struct, or chosen with its tuple,
+  `(f, 1) if c else (g, 1)`, is an error of `baryon check`, where only the build stopped (roadmap
+  1.9.1380 and 1.9.1381; #2014 and #2015; found by Neon).
 - Fixed: `astrobaryon.wcs` raises `ValueError` for a NaN `CRVAL2` under TAN, SIN, ARC, ZEA and STG,
   as AstroPy does, instead of giving NaN (roadmap 1.9.1382; #2016; found by Neon).
+- Fixed: `m[:, 0] = d["a"]`, an array in a dict stored into a slice, builds; clang refused it
+  (roadmap 1.9.2070; #2018; found by Claude).
+- Fixed: `minimize` with `method="L-BFGS-B"` goes on from a point where the slope is infinite, such
+  as a bound at 0 under a square root, instead of failing (roadmap 1.9.1383; #2019; found by Neon).
+- Fixed: `FlatLambdaCDM` with `Om0` above 1 and `Tcmb0` 0 gives distances, and ages past the
+  redshift where it stops growing, instead of NaN (roadmap 1.9.1385; #2021; found by Neon).
+- Fixed: a huge `radius`, `sigma` or `origin` in `ndimage`, and a huge `fwhm` or `sigma_radius` of
+  `DAOStarFinder` and `IRAFStarFinder`, raise an error instead of overflowing, and a huge
+  `min_separation` keeps the brightest peak (roadmap 1.9.1386 to 1.9.1389; #2022 to #2025; found by
+  Neon).
 - Fixed: `astrobaryon.wcs` maps in CAR, CEA, MER or AIT centred next to a celestial pole have the
   right longitudes, which were 180 degrees out within 1e-7 degrees of it, and a NaN pixel of an
   AIT map has a NaN declination (roadmap 1.9.2046 and 1.9.2047; #1949 and #1955; #1956; found by

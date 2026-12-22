@@ -218,5 +218,6 @@ def set_line(image: InOut[Array[f64, 2]], axis: int, index: int, line: Array[f64
 
 def origin_inside(origin: int, size: int) -> bool:
     """Whether a footprint of `size` points centred at `size // 2 + origin` keeps its centre
-    inside itself, SciPy's check on `origin`."""
-    return size // 2 + origin >= 0 and size // 2 + origin < size
+    inside itself, SciPy's check on `origin`. Nothing is added to `origin`, which may be the
+    largest `int` (roadmap 1.9.1387)."""
+    return origin >= -(size // 2) and origin < size - size // 2
