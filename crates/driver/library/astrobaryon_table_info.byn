@@ -1,5 +1,6 @@
-"""What is in a table's file, ECSV or FITS, for a program or a person that does not know its columns (roadmap
-4.2.6.8, decision 0100): `TableInfo`, which `Table.info(path)` of `astrobaryon.table` gives.
+"""What is in a table's file, ECSV or FITS, for a program or a person that does not know its columns
+(roadmap 4.2.6.8, decision 0100): `TableInfo`, which `Table.info(path)` of `astrobaryon.table`
+gives.
 
 It reads the header and walks the rows once, to count them and the missing values. No unit is
 converted. A program cannot import this file.
@@ -8,6 +9,7 @@ converted. A program cannot import this file.
 from astrobaryon_table_columns import TableColumns
 from astrobaryon_table_ecsv_file import ecsv_open, ecsv_row
 from astrobaryon_table_fits import fits_table_info, table_is_fits
+from astrobaryon_table_stored import read_position
 from astrobaryon_units_text import unit_source
 from yaml_nodes import MAPPING, SCALAR, YamlNode
 
@@ -43,7 +45,11 @@ class TableInfo(Struct):
     meta: dict[str, str]
     """The file's notes by name, each as text: `"8.0"` for a number, `[1, 2]` for a list."""
     fields: list[str]
-    """Each column's field in Baryon, `Quantity[u.mas]`; empty for one `Table.read` cannot read."""
+    """Each column's field in Baryon, `Quantity[u.mas]`; empty for one `Table.read` cannot read. The
+    columns that hold one column of positions between them each have `SkyCoord`."""
+    parts_of: list[str]
+    """For each column that holds a part of positions, `place.ra`, the name of the column of
+    positions, `place`; empty for any other."""
 
     def struct(self, name: str) -> str:
         """The class `name` whose fields read every column of the file, to paste into a program,
@@ -52,15 +58,22 @@ class TableInfo(Struct):
         lines = [f"class {name}(Struct):"]
         renamed: list[str] = []
         used: list[str] = []
+        placed: list[str] = []
         for at in range(len(self.names)):
+            name_there = self.names[at].copy()
+            if self.fields[at] == "SkyCoord":
+                name_there = self.parts_of[at].copy()
+                if name_there in placed:
+                    continue
+                placed.append(name_there.copy())
             if self.fields[at] == "":
                 kind = self.types[at].copy()
                 why = "which `Table` does not read yet"
                 lines.append(f"    # {_quoted(self.names[at])}: {kind}, {why}")
                 continue
-            field = _field_name(self.names[at], used)
-            if field != self.names[at]:
-                renamed.append(f"\"{field}\": {_quoted(self.names[at])}")
+            field = _field_name(name_there, used)
+            if field != name_there:
+                renamed.append(f"\"{field}\": {_quoted(name_there)}")
             lines.append(f"    {field}: {self.fields[at]}")
             used.append(field)
         if len(used) == 0:
@@ -100,6 +113,19 @@ def _field_name(name: str, used: list[str]) -> str:
         count += 1
         field = f"{wanted}_{count}"
     return field
+
+
+def _readable_positions(file: TableColumns) -> list[str]:
+    """The columns of positions that `Table.read` reads."""
+    names: list[str] = []
+    for at in range(0, len(file.placed), 2):
+        try:
+            cells: list[int] = []
+            read_position("", file.placed[at + 1], file.names, file.units, cells)
+            names.append(file.placed[at].text.copy())
+        except ValueError:
+            continue
+    return names
 
 
 def _field_type(file: TableColumns, at: int, missing: int) -> str:
@@ -212,10 +238,14 @@ def _listed(path: str, file: TableColumns, rows: int, missing: list[int]) -> Tab
     types: list[str] = []
     fields: list[str] = []
     gaps: list[str] = []
+    parts_of: list[str] = []
+    readable = _readable_positions(file)
     for at in range(width):
         part = file.whole[at].split(", a ")
         types.append(part[-1].copy() if len(part) > 1 else file.types[at].copy())
-        fields.append(_field_type(file, at, missing[at]))
+        whole = "" if types[at] != "SkyCoord" else part[0][1:-1].copy()
+        fields.append("SkyCoord" if whole in readable else _field_type(file, at, missing[at]))
+        parts_of.append(whole)
         gaps.append(f"{missing[at]}" if missing[at] > 0 else "")
     listed = _padded(
         ["name", "type", "unit", "missing", "description"],
@@ -230,5 +260,5 @@ def _listed(path: str, file: TableColumns, rows: int, missing: list[int]) -> Tab
     text = f"{path}: {rows} rows, {width} columns\n" + "\n".join(listed)
     return TableInfo(
         text, path.copy(), rows, file.names.copy(), types, file.units.copy(),
-        file.descriptions.copy(), missing.copy(), meta, fields,
+        file.descriptions.copy(), missing.copy(), meta, fields, parts_of,
     )

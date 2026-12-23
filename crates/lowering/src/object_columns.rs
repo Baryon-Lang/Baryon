@@ -28,20 +28,15 @@ impl<'db> Builder<'db> {
         matches!(ty.kind(self.db), TypeKind::Struct(_))
     }
 
-    /// The library's file of functions for a column whose elements, or whose stored value, are of
-    /// type `ty`, which is a class a column may hold.
-    fn object_file(&self, ty: Type<'db>) -> &'static str {
-        if let TypeKind::Struct(class) = ty.kind(self.db)
-            && self
-                .db
-                .parse(class.file)
-                .tree()
-                .text(class.name, class.file.source(self.db).text())
-                == "SkyCoord"
-        {
-            return POSITIONS;
-        }
-        TIMES
+    /// Whether a column whose elements, or whose stored value, are of type `ty`, a class a column
+    /// may hold, is one of sky positions; it is one of times otherwise.
+    pub(crate) fn is_position(&self, ty: Type<'db>) -> bool {
+        let TypeKind::Struct(class) = ty.kind(self.db) else {
+            return false;
+        };
+        let source = class.file.source(self.db);
+        let tree = self.db.parse(class.file).tree();
+        tree.text(class.name, source.text()) == "SkyCoord"
     }
 
     /// Calls the function `name` of the library's file for a column of the class of `ty`, borrowing
@@ -54,7 +49,12 @@ impl<'db> Builder<'db> {
         returns: Type<'db>,
         node: NodeId,
     ) -> Option<Local> {
-        let Some(item) = self.library_function(self.object_file(ty), name) else {
+        let file = if self.is_position(ty) {
+            POSITIONS
+        } else {
+            TIMES
+        };
+        let Some(item) = self.library_function(file, name) else {
             self.unsupported(node, "a column of a class without the standard library");
             return None;
         };

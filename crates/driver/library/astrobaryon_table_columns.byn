@@ -1,14 +1,15 @@
 """What a table's file says about its columns, and whether a frame's fields fit them (roadmap 4.2.6,
 decision 0100). A program cannot import this file.
 
-`<std>/astrobaryon_table_ecsv_file.byn` fills in a `TableColumns` from the header of an ECSV file and
-`<std>/astrobaryon_table_fits.byn` from that of a FITS table, so the two are checked by one set of
-rules here: a field's type reads the column's, its unit converts from the column's, and nothing the
-header says of a column, a unit, a time's scale, a position's frame, is lost without an error.
+`<std>/astrobaryon_table_ecsv_file.byn` fills in a `TableColumns` from the header of an ECSV file
+and `<std>/astrobaryon_table_fits.byn` from that of a FITS table, so the two are checked by one set
+of rules here: a field's type reads the column's, its unit converts from the column's, and nothing
+the header says of a column, a unit, a time's scale, a position's frame, is lost without an error.
 """
 
 from astrobaryon_units_text import unit_factor
-from yaml_nodes import MAPPING, SCALAR, SEQUENCE, YamlNode
+from astrobaryon_table_stored import read_position, stored_columns, time_cells, time_kind
+from yaml_nodes import MAPPING, SEQUENCE, YamlNode
 
 
 class TableColumns(Struct):
@@ -29,48 +30,13 @@ class TableColumns(Struct):
     times: list[str]
     """For each column that holds a `Time` by itself, its format, scale and precision, as
     `iso tdb 3`; empty for any other."""
+    placed: list[YamlNode]
+    """The columns of positions, each a `SkyCoord` whose parts are columns of the file: its name,
+    then how the header describes it, in turn."""
     descriptions: list[str]
     """What the header says about each column; empty where it says nothing."""
     notes: list[YamlNode]
     """The table's notes, AstroPy's `meta`: mappings, each of one name or more."""
-
-
-def _stored_columns(node: YamlNode, names: InOut[list[str]]) -> None:
-    """Adds to `names` each column that `node`, how one of AstroPy's objects is stored, refers to."""
-    for item in node.items:
-        if item.tag == "!astropy.table.SerializedColumn":
-            at = item.find("name")
-            if at >= 0:
-                names.append(item.items[at].text.copy())
-        _stored_columns(item, names)
-
-
-def time_cells(format: str) -> str:
-    """The type of the cells that hold times in AstroPy's format `format`, `string` or `float64`.
-    Empty for a format `Time` does not have."""
-    texts = ["iso", "isot", "jyear_str", "byear_str", "yday", "fits", "datetime"]
-    numbers = [
-        "jd", "mjd", "unix", "unix_tai", "gps", "cxcsec", "decimalyear", "jyear", "byear",
-    ]
-    if format in texts:
-        return "string"
-    return "float64" if format in numbers else ""
-
-
-def _time_kind(stored: YamlNode) -> str:
-    """The format, scale and precision of a column of times whose values the file holds in that one
-    column and which the header describes as `stored`, as one text, `iso tdb 3`. Empty when the
-    header says more of the times than a `Time` keeps, the place on Earth they were taken at, or
-    lacks one of the three."""
-    if stored.find("value") < 0 or stored.find("location") >= 0:
-        return ""
-    parts: list[str] = []
-    for key in ["format", "scale", "precision"]:
-        at = stored.find(key)
-        if at < 0 or stored.items[at].kind != SCALAR or stored.items[at].text.find(" ") >= 0:
-            return ""
-        parts.append(stored.items[at].text.copy())
-    return " ".join(parts)
 
 
 def _mark_parts(header: InOut[TableColumns], objects: YamlNode) -> None:
@@ -82,9 +48,12 @@ def _mark_parts(header: InOut[TableColumns], objects: YamlNode) -> None:
         name = objects.items[at].text.copy()
         stored = objects.items[at + 1].copied()
         columns: list[str] = []
-        _stored_columns(stored, columns)
+        stored_columns(stored, columns)
         found = stored.find("__class__")
         kind = "" if found < 0 else stored.items[found].text.split(".")[-1].copy()
+        if kind == "SkyCoord":
+            header.placed.append(objects.items[at].copied())
+            header.placed.append(stored.copied())
         if len(columns) <= 1 and kind in ["Quantity", "Angle", "Longitude", "Latitude", "Distance"]:
             continue
         for index in range(len(header.names)):
@@ -93,7 +62,7 @@ def _mark_parts(header: InOut[TableColumns], objects: YamlNode) -> None:
                 if kind == "Time" and len(columns) > 1:
                     header.whole[index] += f" held in {len(columns)} columns"
                 elif kind == "Time":
-                    header.times[index] = _time_kind(stored)
+                    header.times[index] = time_kind(stored)
                     if stored.find("location") >= 0:
                         header.whole[index] += " with a place on Earth"
                     elif time_cells(header.times[index].split(" ")[0]) != header.types[index]:
@@ -155,6 +124,24 @@ def _factor(
     return 1.0 if abs(factor - 1.0) < 1e-14 else factor
 
 
+def _placed(
+    path: str, header: TableColumns, name: str, kept: InOut[list[int]],
+) -> Raises[str, ValueError]:
+    """What the header says of the column of positions called `name`, as `PositionKind.text`. Adds
+    the columns that hold its parts to `kept`."""
+    for at in range(0, len(header.placed), 2):
+        if header.placed[at].text == name:
+            where = f"{path}: the column '{name}'"
+            stored = header.placed[at + 1].copied()
+            return read_position(where, stored, header.names, header.units, kept).text()
+    for at in range(len(header.names)):
+        if header.names[at] == name:
+            message = f"{path}: the column '{name}' holds {header.types[at]}, not positions"
+            raise ValueError(message + "; read it as that type and make a `SkyCoord` of it")
+    there = ", ".join(header.names)
+    raise ValueError(f"{path}: the table has no column '{name}'; it has {there}")
+
+
 def checked_columns(
     path: str,
     header: TableColumns,
@@ -164,11 +151,21 @@ def checked_columns(
     units: list[str],
     scales: list[float],
     bases: list[str],
-) -> Raises[tuple[list[int], list[float]], ValueError]:
-    """Which column of the file each wanted one is, and the number that converts it."""
+) -> Raises[tuple[list[int], list[float], list[str]], ValueError]:
+    """Which column of the file each wanted one is, the number that converts it, and, for one of
+    times or positions, what the header says of it as one text. The first list goes on past the
+    wanted columns with those that hold the further parts of positions."""
     positions: list[int] = []
     factors: list[float] = []
+    kinds: list[str] = []
+    kept = [0 for _ in range(len(names))]
     for index in range(len(names)):
+        if datatypes[index] == "SkyCoord":
+            # Its parts stand past the wanted columns, so its own slot only repeats the first.
+            kinds.append(_placed(path, header, names[index], kept))
+            positions.append(kept[-1])
+            factors.append(1.0)
+            continue
         at = -1
         for place in range(len(header.names)):
             if header.names[place] == names[index]:
@@ -187,9 +184,13 @@ def checked_columns(
             if header.times[at] != "":
                 positions.append(at)
                 factors.append(1.0)
+                kinds.append(header.times[at].copy())
                 continue
         elif header.times[at] != "":
             raise ValueError(f"{where} holds times; declare the field as a `Time`")
+        if len(header.placed) > 0 and header.whole[at].endswith(", a SkyCoord"):
+            message = f"{where} is stored as part of {header.whole[at]}"
+            raise ValueError(message + ", whose frame it would lose; read that as a `SkyCoord`")
         if header.whole[at] != "":
             message = f"{where} is stored as part of {header.whole[at]}"
             raise ValueError(message + ", which `Table` does not read yet")
@@ -206,4 +207,7 @@ def checked_columns(
         else:
             factors.append(1.0)
         positions.append(at)
-    return (positions, factors)
+        kinds.append("")
+    for index in range(len(names)):
+        kept[index] = positions[index]
+    return (kept, factors, kinds)

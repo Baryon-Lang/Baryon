@@ -29,3 +29,11 @@ and write them again with `Table.write` (roadmap 4.2.6.2 and 4.2.6.3).
   are not Baryon names, two of which give one field name, and units that `astrobaryon.units` spells
   another way or that have a number in front.
 - `mask.ecsv`: a column whose missing values are marked in a second column, AstroPy's `data_mask`.
+- `positions.ecsv`: a column of positions in each of eleven frames, with distances, motions and times
+  of observation. Baryon must write these bytes when it writes the table it read.
+- `positions-far.ecsv`: Galactic positions with distances in kiloparsecs, one of them unknown, proper
+  motions and velocities; `positions-far-expected.txt` holds the distances in parsecs, the second
+  motions and the velocities.
+- `positions-lost.ecsv`: positions that say more than `Table.read` reads: a frame of a place on
+  Earth, one centred on the Galaxy, x, y and z, a time with a place, an equinox in UTC, and one that is
+  missing; and plain numbers.

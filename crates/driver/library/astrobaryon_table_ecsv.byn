@@ -26,23 +26,26 @@ def ecsv_cells(
     units: list[str],
     scales: list[float],
     bases: list[str],
-) -> Raises[tuple[Array[u8, 1], list[int], list[float], list[str]], OSError | ValueError]:
+) -> Raises[tuple[Array[u8, 1], list[int], list[float], list[str], int], OSError | ValueError]:
     """Reads the ECSV file `path` and finds the cells of the columns `names`. The other lists say
-    what each one's field holds: its type in ECSV's names, `float64`, or `Time`; whether it is a
-    quantity; and, for one, its unit as AstroPy writes it, the unit's scale and its irreducible
-    units.
+    what each one's field holds: its type in ECSV's names, `float64`, or `Time` or `SkyCoord`;
+    whether it is a quantity; and, for one, its unit as AstroPy writes it, the unit's scale and its
+    irreducible units.
 
     Gives the file's bytes, the bounds of each cell, as `csv_cells` of `<std>/frame_csv.byn` does,
     for each column the number that converts it to its field's unit, and for each column of times
     its format, scale and precision as one text, which `ecsv_times` of
-    `<std>/astrobaryon_table_ecsv_times.byn` reads.
+    `<std>/astrobaryon_table_ecsv_times.byn` reads, or for one of positions the text that
+    `ecsv_positions` of `<std>/astrobaryon_table_ecsv_positions.byn` reads. The last number is how
+    many cells are kept of each row: one for each of `names`, in their order, then the further
+    parts of the positions.
 
     Raises `OSError` when the file cannot be read, and `ValueError`, naming the file, when it is
     not UTF-8 or not ECSV, when it lacks one of `names`, when a column's type or unit does not fit
     its field, and when a row has another number of fields than the table has columns.
     """
     file = ecsv_open(path, format)
-    positions, factors = checked_columns(
+    positions, factors, kinds = checked_columns(
         path, file.columns, names, datatypes, quantities, units, scales, bases
     )
     bounds: list[int] = []
@@ -51,8 +54,7 @@ def ecsv_cells(
         for position in positions:
             bounds.append(fields[2 * position])
             bounds.append(fields[2 * position + 1])
-    kinds = [file.columns.times[position].copy() for position in positions]
-    return (file.data, bounds, factors, kinds)
+    return (file.data, bounds, factors, kinds, len(positions))
 
 
 def ecsv_converted(values: InOut[Array[f64, 1]], factors: list[float], column: int) -> None:

@@ -48,8 +48,10 @@ each may carry new features as well as fixes.
   roadmap 4.2.6.4).
 - **A `DataFrame` column of sky positions**, `place: SkyCoord`: one frame of reference, with distances,
   motions and times of observation kept row by row through every operation. Two frames of reference in
-  one column stop the program. Files do not take positions yet
-  ([reference](docs/reference/astrobaryon-table.md#columns-of-positions), roadmap 4.2.6.5).
+  one column stop the program. `Table.read` and `Table.write` keep the frame, equinox and time of
+  observation in an ECSV file as AstroPy does, and positions that say more than the file or a
+  `SkyCoord` holds are an error
+  ([reference](docs/reference/astrobaryon-table.md#columns-of-positions), roadmap 4.2.6.5 and 4.2.6.12).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
