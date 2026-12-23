@@ -2,8 +2,8 @@
 
 `astrobaryon.time` is AstroPy's `Time` and `TimeDelta` for one time at a time, with AstroPy's
 names, scales, formats and error messages, and AstroPy's results to the last bit (roadmaps
-4.2.2.2 and 4.2.2.3). [What builds today](status.md#fundamental-astronomy) lists what is in
-and what is not.
+4.2.2.2 and 4.2.2.3). [What works and what is coming](status.md#fundamental-astronomy) lists what is
+in and what is not.
 
 ```python
 from astrobaryon.time import Time, TimeDelta

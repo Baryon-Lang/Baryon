@@ -7,7 +7,7 @@ assumes you can read Python; it does not assume you know Rust, C or Fortran.
 Everything here runs today. Every program in this guide is built and run in CI exactly as written,
 and every output shown is what the command printed, so if a step does not work for you, that is a
 bug: please open an issue. The compiler is a prototype and does not build the whole language yet;
-[What builds today](../reference/status.md) lists what it does.
+[What works and what is coming](../reference/status.md) lists what it does.
 
 Before you start, [Install Baryon](install.md) puts `baryon` on your machine in about five
 minutes. This guide is then the first of thirteen pages that together teach how to code in Baryon.
@@ -436,5 +436,5 @@ It keeps watching until you stop it with `Ctrl-C`.
   on.
 - The [example programs](../examples/README.md) are larger programs that build and run today:
   molecular dynamics, a heat equation solver, conjugate gradient, Runge-Kutta and Monte Carlo.
-  [What builds today](../reference/status.md) says what else the compiler builds.
+  [What works and what is coming](../reference/status.md) says what else the compiler builds.
 - The [language reference](../reference/README.md) defines everything else.

@@ -2,8 +2,8 @@
 
 `astrobaryon.units` is AstroPy's table of units: every unit `astropy.units` names, under every
 name AstroPy gives it, for the compile-time quantities of [Units of measure](units.md)
-(roadmap 4.2.3.1). [What builds today](status.md#fundamental-astronomy) lists what is in and
-what is not.
+(roadmap 4.2.3.1). [What works and what is coming](status.md#fundamental-astronomy) lists what is in
+and what is not.
 
 ```python
 from astrobaryon import units as u
