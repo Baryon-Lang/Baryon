@@ -71,7 +71,9 @@ def main() -> Raises[None, ValueError]:
         line,
     )
     refuse(Brush(5.0), [Touch(nan, 0.0)])
-    refuse(Brush(5.0), [Touch(0.0, 0.0), Touch(1e12, 0.0)])
+    refuse(Brush(5.0), [Touch(2.0, 2.0, pressure=inf)])
+    refuse(Brush(1e10), line)
+    refuse(Brush(5.0), [Touch(0.0, 0.0), Touch(1e8, 0.0)])
     try:
         print(Brush(5.0).stroke((0, 4), line).size)
     except ValueError as error:

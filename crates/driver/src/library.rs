@@ -263,6 +263,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_areas",
     "images_blend",
     "images_blur",
+    "images_box",
     "images_brushes_dabs",
     "images_brushes_paint",
     "images_brushes_stamps",

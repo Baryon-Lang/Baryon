@@ -22,11 +22,12 @@ from math import isfinite
 from images import Image
 from images.layers import with_layer
 from images.selections import Selection
+from images_box import box_of, part_of, put_back
 from images_linear import light_of, of_light
 from images_retouch_heal import healed
 from images_retouch_light import Tones as Tones
 from images_retouch_light import lit
-from images_retouch_move import along_plane, moved, straight
+from images_retouch_move import Move, along_plane, moved, seen, straight
 
 
 def clone(
@@ -58,8 +59,17 @@ def clone(
     `ValueError` when `selection` has another size than `image`, a place is not finite, or `plane`
     has not 4 corners that go around once, or has a place beyond its horizon.
     """
-    copy = _copy(image, picture, source, target, plane)
-    return with_layer(image, Image.fromarray(copy), selection=selection)
+    move = _move(source, target, plane)
+    _check_size(image, selection)
+    mask = selection.to_array()
+    box = box_of(mask)
+    if box[2] == 0:
+        return image.copy()
+    copy = _copy(image, picture, move, box)
+    chosen = Selection.from_array(part_of(mask, box))
+    return put_back(
+        image, with_layer(image.crop(box), Image.fromarray(copy), selection=chosen), box
+    )
 
 
 def heal(
@@ -87,12 +97,18 @@ def heal(
 
     As for `clone`.
     """
-    width, height = selection.size
-    if width != image.width or height != image.height:
-        raise ValueError("images and selection do not match")
-    copy = _copy(image, picture, source, target, plane)
-    fitted = healed(_samples(image), copy, selection.to_array())
-    return with_layer(image, Image.fromarray(fitted), selection=selection)
+    move = _move(source, target, plane)
+    _check_size(image, selection)
+    mask = selection.to_array()
+    # With the pixels next to it, which say what colours to meet.
+    box = box_of(mask, 1)
+    if box[2] == 0:
+        return image.copy()
+    mask = part_of(mask, box)
+    part = image.crop(box)
+    fitted = healed(_samples(part), _copy(image, picture, move, box), mask)
+    chosen = Selection.from_array(mask)
+    return put_back(image, with_layer(part, Image.fromarray(fitted), selection=chosen), box)
 
 
 def dodge(
@@ -115,26 +131,42 @@ def dodge(
     `ValueError` when `selection` has another size than `image`, or `stops` is not finite or beyond
     20 either way.
     """
+    _check_size(image, selection)
+    if not isfinite(stops) or abs(stops) > 20.0:
+        raise ValueError(f"stops is -20 to 20, not {stops}")
+    mask = selection.to_array()
+    box = box_of(mask)
+    if box[2] == 0:
+        return image.copy()
+    part = image.crop(box)
+    brighter = lit(light_of(part), part_of(mask, box), stops, tones)
+    return put_back(image, of_light(part, brighter), box)
+
+
+def _check_size(image: Image, selection: Selection) -> Raises[None, ValueError]:
+    """`ValueError` unless `selection` has the size of `image`."""
     width, height = selection.size
     if width != image.width or height != image.height:
         raise ValueError("images and selection do not match")
-    if not isfinite(stops) or abs(stops) > 20.0:
-        raise ValueError(f"stops is -20 to 20, not {stops}")
-    return of_light(image, lit(light_of(image), selection.to_array(), stops, tones))
+
+
+def _move(
+    source: tuple[f64, f64], target: tuple[f64, f64], plane: list[tuple[f64, f64]]
+) -> Raises[Move, ValueError]:
+    """The move that brings `source` to `target`, along `plane` unless that is empty."""
+    return straight(source, target) if len(plane) == 0 else along_plane(source, target, plane)
 
 
 def _copy(
-    image: Image,
-    picture: Image | None,
-    source: tuple[f64, f64],
-    target: tuple[f64, f64],
-    plane: list[tuple[f64, f64]],
+    image: Image, picture: Image | None, move: Move, box: tuple[int, int, int, int]
 ) -> Raises[Array[f32, 3], ValueError]:
-    """`picture`, or `image` without one, moved so that `source` lies on `target`."""
-    move = straight(source, target) if len(plane) == 0 else along_plane(source, target, plane)
+    """What `move` brings into `box` from `picture`, or from `image` without one."""
+    shape, corner = (box[3] - box[1], box[2] - box[0]), (box[0], box[1])
     if picture is not None:
-        return moved(_samples(picture), (image.height, image.width), move)
-    return moved(_samples(image), (image.height, image.width), move)
+        part = seen(box, picture.size, move)
+        return moved(_samples(picture.crop(part)), shape, move, corner, (part[0], part[1]))
+    part = seen(box, image.size, move)
+    return moved(_samples(image.crop(part)), shape, move, corner, (part[0], part[1]))
 
 
 def _samples(image: Image) -> Raises[Array[f32, 3], ValueError]:

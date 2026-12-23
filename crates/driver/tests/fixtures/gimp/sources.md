@@ -252,8 +252,9 @@ GIMP's manual says what each filter of its Render menu is for. The random number
 | `scattered`, `nearest` | Published: Worley (1996), "A cellular texture basis function". Minkowski's distances for every shape between a diamond and a square. Within 0.0000001 of NumPy, which tries every point |
 | `checked`, `ruled` | Plain geometry: the share of each pixel that is covered |
 | `rippled` | Published: Young's rule of superposition (1802) |
+| `swayed` | Published: Kaneko (1989), "Pattern dynamics in spatiotemporal chaos", Physica D 34. Equal to the same steps in NumPy |
 | `escapes` | Published: Peitgen and Richter (1986), "The Beauty of Fractals"; Vepstas (1997), "Renormalizing the Mandelbrot escape", for parts of a round. The Mandelbrot set has the area of the literature, 1.51 |
-| `flame` | Published: Barnsley (1988), "Fractals Everywhere"; Draves and Reckase (2003, revised 2008), "The fractal flame algorithm", for the variations, the colours and the logarithm of the count. That the brightest pixel is 1 and brightness is alpha are our own. Equal to the same jumps in NumPy |
+| `flame` | Published: Barnsley (1988), "Fractals Everywhere"; Draves and Reckase (2003, revised 2008), "The fractal flame algorithm", for the variations, the colours, the logarithm of the count, the last map and the symmetry. That the brightest pixel is 1 and brightness is alpha are our own. Equal to the same jumps in NumPy |
 | `spirograph`, `lissajous` | Textbook curves: hypotrochoid, epitrochoid and the figures of Lissajous |
 | `maze` | Published: depth first search, and Prim (1957), "Shortest connection networks and some generalizations", the two methods that GIMP's manual names |
 | `color_by_brightness` | GIMP's manual for what it is for. Brightness is the grey of `convert("L")` |
