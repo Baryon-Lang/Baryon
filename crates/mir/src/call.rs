@@ -5,6 +5,7 @@
 
 use crate::{
     ArrayFile, FileMethod, MathFunction, Operand, PathMethod, Place, TextArrayStep, TextMethod,
+    WarningsFunction,
 };
 use types::{Item, Type};
 
@@ -342,6 +343,10 @@ pub enum Builtin {
     /// output is not UTF-8. A program that exits with a status other than 0 is not a failure.
     /// Captured output is held in memory whole.
     Run,
+    /// An operation of the `warnings` module (decision 0082), such as `warnings.warn`; the
+    /// [`WarningsFunction`] says which, and what its arguments and destination are. None can
+    /// fail, so the call has no error edge.
+    Warnings(WarningsFunction),
 }
 
 impl Builtin {
@@ -377,6 +382,10 @@ impl Builtin {
     /// assert_eq!(mir::Builtin::Path(mir::PathMethod::Parent).name(), "Path.parent");
     /// assert_eq!(mir::Builtin::ArrayFile(mir::ArrayFile::ToFile).name(), "Array.tofile");
     /// assert_eq!(mir::Builtin::Run.name(), "subprocess.run");
+    /// assert_eq!(
+    ///     mir::Builtin::Warnings(mir::WarningsFunction::Warn).name(),
+    ///     "warnings.warn"
+    /// );
     /// ```
     #[must_use]
     pub fn name(self) -> &'static str {
@@ -424,6 +433,7 @@ impl Builtin {
             Self::Path(method) => method.name(),
             Self::ArrayFile(method) => method.name(),
             Self::Run => "subprocess.run",
+            Self::Warnings(function) => function.name(),
         }
     }
 }
