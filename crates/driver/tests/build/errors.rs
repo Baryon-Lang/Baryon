@@ -1,7 +1,7 @@
 //! Errors and panics in built programs: errors raised, passed on and caught, an error that ends
 //! `main`, and the backtrace a panic prints.
 
-use super::{BACKTRACE, baryon_build, package, panic_report, stderr};
+use super::{BACKTRACE, BARYON, baryon_build, build_runtime, package, panic_report, stderr};
 use std::process::Command;
 
 /// Errors end to end (decision 0005): functions that raise, a call whose error passes on to its
@@ -367,6 +367,71 @@ no slot 11
 ";
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
     assert_eq!(ran.status.code(), Some(0));
+}
+
+/// A release build's backtrace names the line of the check that failed when LLVM could join it
+/// with the ones beside it, and keeps a caller whose two calls LLVM did join.
+#[test]
+fn a_release_build_keeps_its_backtraces() {
+    let checks = "\
+import sys
+
+
+def main():
+    n = len(sys.argv)
+    values: Array[f64, 1] = Array.zeros(2)
+    total = values[n]
+    total += values[n + 1]
+    total += values[n + 2]
+    print(total)
+";
+    let calls = "\
+import sys
+
+
+def deep(values: Array[f64, 1], n: i64) -> f64:
+    if n > 40:
+        return deep(values, n - 2) + deep(values, n - 1)
+    total = 0.0
+    for i in range(n):
+        total += values[n - i]
+    return total
+
+
+def main():
+    n = len(sys.argv)
+    values: Array[f64, 1] = Array.zeros(4)
+    total = 0.0
+    if n == 5:
+        total = deep(values, n + 1)
+    elif n == 7:
+        total = deep(values, n + 3)
+    else:
+        total = deep(values, n + 4)
+    print(total)
+";
+    build_runtime();
+    for (name, program, function, line) in [
+        ("release_checks", checks, "main.main", 8),
+        ("release_calls", calls, "main.deep", 9),
+    ] {
+        let directory = package(name, &[("main.byn", program)]).unwrap();
+        let ran = Command::new(BARYON)
+            .args(["run", "--release"])
+            .arg(directory.join("package"))
+            .output()
+            .unwrap();
+        assert_eq!(ran.status.code(), Some(101));
+        let report = stderr(&ran);
+        let (_, backtrace) = report
+            .split_once(BACKTRACE)
+            .expect("the panic has a backtrace");
+        let frames: Vec<&str> = backtrace.lines().map(str::trim).collect();
+        assert!(frames[0].starts_with("main.main at "), "{report}");
+        let last = frames.last().unwrap();
+        assert!(last.starts_with(&format!("{function} at ")), "{report}");
+        assert!(last.contains(&format!("main.byn:{line}:")), "{report}");
+    }
 }
 
 /// A panic ends its report with the `.byn` frames that led to it, most recent last, each with

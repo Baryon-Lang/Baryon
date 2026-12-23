@@ -89,7 +89,8 @@ impl<'db> Function<'_, '_, 'db> {
                 let location = self.constants.location(self.span);
                 self.declare(
                     "baryon_rt_warnings_fail",
-                    "declare void @baryon_rt_warnings_fail(ptr, i64, ptr) noreturn nounwind",
+                    "declare void @baryon_rt_warnings_fail(ptr, i64, ptr) \
+                     nomerge noreturn nounwind",
                 );
                 self.line(&format!(
                     "call void @baryon_rt_warnings_fail(ptr {message}, i64 {length}, ptr {location})"

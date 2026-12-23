@@ -241,6 +241,11 @@ Debug and release builds both include the debug information a backtrace needs
 ([`baryon build`](commands.md#debug-and-release-builds)), so every panic prints one. A program without that information
 prints the message and location only.
 
+In a release build the optimizer can join calls of one function from two lines, such as those of an
+`if` and its `else`, into one call that belongs to neither line. The check that failed always keeps
+its line; a caller whose line was lost this way is listed as `main.main at an unknown line`, and
+one joined from two calls on the same line has no column. A debug build has them all.
+
 Panics cannot be caught, by `try` or anything else. A bug that could be caught would be a bug that
 could be ignored, and a simulation that ignores an index error produces wrong numbers that look
 right. This is the largest difference from Python, where every failure is an exception.
