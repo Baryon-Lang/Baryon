@@ -341,6 +341,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   whatever a `for` loop goes over: a `dict`, `d.items()`, `range`, `zip`, `enumerate`, `reversed`,
   the characters of a `str`, a tuple or an array. `sorted(stars, key=f)` takes a list of any type
   that has a copy ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.65 and 1.7.66).
+- `names[i], names[j] = names[j], names[i]` swaps two elements of any type, and two fields the
+  same way, without a copy
+  ([Tuple assignment](docs/reference/values-and-references.md#tuple-assignment), roadmap 1.7.84).
 
 ### Changed
 
