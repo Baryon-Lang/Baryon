@@ -190,10 +190,11 @@ impl<'db> Builder<'db> {
         let TypeKind::List(element) = ty.kind(self.db) else {
             return self.unsupported(node, "`sorted` of anything but a list");
         };
-        let orderable = matches!(
-            element.kind(self.db),
-            TypeKind::Str | TypeKind::Primitive(_)
-        ) && !self.is_complex(*element);
+        let orderable = self.is_float_parameter(*element)
+            || matches!(
+                element.kind(self.db),
+                TypeKind::Str | TypeKind::Primitive(_)
+            ) && !self.is_complex(*element);
         if !orderable {
             return self.unsupported(node, "`sorted` of a list of these elements");
         }

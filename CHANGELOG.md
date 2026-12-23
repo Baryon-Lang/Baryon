@@ -5,6 +5,22 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+Changes merged since 0.5.0. They become the notes of the next release.
+
+### Added
+
+- A generic function on `[T: Float]` can use `//`, `%`, `abs(x)`, `round(x, 2)` and `min(x, 0.0)`
+  on a `T`, and `sum`, `min`, `max`, `sorted` and `in` on a `list[T]`, with the results the same
+  code gives for `f32` and `f64`. Each stopped the build ([Generics](docs/reference/generics.md),
+  roadmap 1.7.32, its first part).
+
+### Fixed
+
+- `baryon check` refuses `str(value)` of a type parameter's value and says to write `f"{value}"`,
+  which builds; only the build stopped (roadmap 1.7.32).
+
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
 Everything merged since 0.4.2. AstroBaryon and Photutils-Baryon, previews until now, become

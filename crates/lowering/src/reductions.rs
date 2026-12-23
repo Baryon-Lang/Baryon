@@ -83,7 +83,10 @@ impl<'db> Builder<'db> {
             }
             _ => return self.unsupported(node, "`sum` of this value"),
         };
-        if !matches!(element.kind(self.db), TypeKind::Primitive(_)) || self.is_complex(element) {
+        let float = self.is_float(element) || self.is_float_parameter(element);
+        if !float && !matches!(element.kind(self.db), TypeKind::Primitive(_))
+            || self.is_complex(element)
+        {
             return self.unsupported(node, "`sum` of a list of complex numbers");
         }
         let result = self.ty(node);
@@ -99,7 +102,7 @@ impl<'db> Builder<'db> {
             let at = list.clone().project(Projection::Index(vec![index]));
             builder.convert(Operand::Copy(at), element, result, node)
         };
-        if !self.is_float(element) {
+        if !float {
             self.index_loop((0, length), node, &mut |builder, index| {
                 let value = read(builder, index);
                 let operands = (Operand::Copy(Place::from(total)), value);

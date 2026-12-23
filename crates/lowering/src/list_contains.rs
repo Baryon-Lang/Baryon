@@ -31,6 +31,7 @@ impl<'db> Builder<'db> {
         };
         let is_text = matches!(element.kind(self.db), TypeKind::Str);
         let comparable = is_text
+            || self.is_float_parameter(element)
             || matches!(
                 element.kind(self.db),
                 TypeKind::Primitive(_) | TypeKind::Enum(_)
