@@ -1,19 +1,20 @@
 //! `fits.getval`, `setval`, `delval` and `info` (roadmap 4.2.5.8), against the files `AstroPy`
 //! 8.0.3 made with the same calls, recorded in `tests/fixtures/fits_files/` by its `record.py`.
 
-use super::{baryon_build, package, stderr};
+use super::fits_checksum::timeless;
+use super::{Scratch, baryon_build, package, stderr};
 use std::fs;
 use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// Builds and runs `program` as the package `name` with the fixture's files `files` beside it,
-/// and gives what it printed.
+/// Builds and runs `program` as the package `name` with the fixture's files `files` beside it, and
+/// gives what it printed and the package's directory, which is removed when it is dropped.
 ///
 /// # Errors
 ///
 /// Fails when the package cannot be written or the program cannot be run.
-fn printed(name: &str, program: &str, files: &[&str]) -> io::Result<String> {
+fn run(name: &str, program: &str, files: &[&str]) -> io::Result<(String, Scratch)> {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fits_files");
     let directory = package(name, &[("main.byn", program)])?;
     for file in files {
@@ -23,7 +24,32 @@ fn printed(name: &str, program: &str, files: &[&str]) -> io::Result<String> {
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
     assert!(ran.status.success(), "{}", stderr(&ran));
-    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+    Ok((String::from_utf8_lossy(&ran.stdout).into_owned(), directory))
+}
+
+/// What [`run`] printed.
+///
+/// # Errors
+///
+/// Fails when [`run`] does.
+fn printed(name: &str, program: &str, files: &[&str]) -> io::Result<String> {
+    Ok(run(name, program, files)?.0)
+}
+
+/// A changed header that has checksum cards gets the ones `AstroPy` writes, so every sum of the file
+/// still holds; a deleted card stays deleted.
+#[test]
+fn checksum_cards_are_renewed() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_files/sealed.byn");
+    let (shown, directory) = run("fits-sealed", program, &["sealed.fits"])?;
+    assert_eq!(
+        shown,
+        "11.0\nFalse True\nFalse\nKeyword 'KEY3' not found.\n"
+    );
+    let astropy = include_bytes!("../fixtures/fits_files/sealed_after.fits");
+    let ours = fs::read(directory.join("after.fits"))?;
+    assert!(timeless(&ours) == timeless(astropy), "after.fits differs");
+    Ok(())
 }
 
 /// Random calls of `setval` and `delval`, on seven types of HDU and with every argument, leave the

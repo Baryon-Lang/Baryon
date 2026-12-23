@@ -1,0 +1,29 @@
+"""Changes the headers of `sealed.fits`, which have checksum cards, as `record.py` does with AstroPy,
+and checks that every sum still holds (roadmap 4.2.5.8)."""
+
+import fits
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    """Writes `after.fits`, then deletes checksum cards from it."""
+    path = "after.fits"
+    Array.fromfile("sealed.fits", u8).tofile(path)
+    fits.setval(path, "OBJECT", value="Vega")
+    fits.setval(path, "NOTE", value=1.5, before="CHECKSUM")
+    fits.setval(path, "DATASUM", value=3, ext=1)
+    fits.delval(path, "OBJECT", 2)
+    for number in range(40):
+        fits.setval(path, f"KEY{number}", value=number, ext=3)
+    # `checksum=True` raises unless the sums of every HDU hold.
+    image: Array[f32, 2] = fits.getdata(path, checksum=True)
+    print(image[2, 3])
+    Array.fromfile(path, u8).tofile("deleted.fits")
+    fits.delval("deleted.fits", "CHECKSUM")
+    print("CHECKSUM" in fits.getheader("deleted.fits"), "DATASUM" in fits.getheader("deleted.fits"))
+    fits.delval("deleted.fits", "DATASUM")
+    print("DATASUM" in fits.getheader("deleted.fits"))
+    image = fits.getdata("deleted.fits", checksum=True)
+    try:
+        fits.setval(path, "NEW", value=1, after="key3")
+    except KeyError as error:
+        print(error.message)

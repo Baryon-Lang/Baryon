@@ -3,8 +3,8 @@
 them; a program cannot import this file.
 
 `setval` and `delval` change the cards of one header and leave every other byte of the file as
-it is. AstroPy keeps a `CHECKSUM` card that no longer holds when it changes a header without
-`checksum=True`, and so do these.
+it is. A header that has a `CHECKSUM` or `DATASUM` card gets new ones after the change, as AstroPy
+writes them, so the file still passes a check.
 
 AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -14,6 +14,7 @@ import os
 
 from fits_card_format import card_lookup
 from fits_card_parse import card_commentary
+from fits_checksum import fits_checksummed, fits_stamp, fits_sum
 from fits_header_edit import edit_find, edit_image, edit_insert, edit_parts
 from fits_header_edit import edit_remove_card, edit_set_card, edit_starts
 from fits_header_ops import entry_bool, entry_float, entry_int, entry_str, entry_undefined
@@ -94,7 +95,7 @@ def delval(
     filename: str, keyword: str, ext: int = 0
 ) -> Raises[None, OSError | KeyError | ValueError]:
     """Deletes every card `keyword` of the HDU `ext` of the FITS file `filename`, as AstroPy's
-    `fits.delval`.
+    `fits.delval`, which writes a deleted `CHECKSUM` or `DATASUM` again; this one does not.
 
     ```
     import fits
@@ -107,13 +108,14 @@ def delval(
 
     Raises AstroPy's `KeyError` when there is none, and otherwise as `setval` does. Cost: the
     file is read and written whole."""
-    records, at, _ = hdu_at(filename, ext)
+    records, at, data = hdu_at(filename, ext)
     _there(records, filename, ext)
     size = _header_size(records)
+    sums = _sums(records)
     layout = _layout(records)
     op_remove(records, keyword, False, True)
     _kept(records, layout)
-    _put(filename, records, at - size, at)
+    _put(filename, records, (at - size, at, data), sums)
 
 
 def info(filename: str) -> Raises[None, OSError]:
@@ -205,13 +207,14 @@ def _set(
     change: _Change,
 ) -> Raises[None, OSError | KeyError | ValueError]:
     """`setval` with the value as `entry`, None to keep the card's own."""
-    records, at, _ = hdu_at(filename, ext)
+    records, at, data = hdu_at(filename, ext)
     _there(records, filename, ext)
     size = _header_size(records)
+    sums = _sums(records)
     layout = _layout(records)
     _set_card(records, keyword, entry, change)
     _kept(records, layout)
-    _put(filename, records, at - size, at)
+    _put(filename, records, (at - size, at, data), sums)
 
 
 def _set_card(
@@ -251,13 +254,44 @@ def _move(records: InOut[list[str]], card: int, change: _Change) -> Raises[None,
     edit_insert(records, target, image, True)
 
 
+def _sums(records: list[str]) -> tuple[bool, bool]:
+    """Whether the header `records` has a `CHECKSUM` card, and whether it has a `DATASUM` one."""
+    return (edit_find(records, "CHECKSUM") >= 0, edit_find(records, "DATASUM") >= 0)
+
+
+def _renewed(
+    records: InOut[list[str]], sums: tuple[bool, bool], datasum: int
+) -> Raises[bool, KeyError | ValueError]:
+    """Writes the checksum cards of the changed header `records` again, where `sums` says which it
+    had and `datasum` is the sum of its data, as AstroPy's `add_checksum` does: a header with a
+    `CHECKSUM` gets both, the `CHECKSUM` before the `DATASUM` and 16 zeros for its value, and gives
+    True. A card that the change deleted stays deleted, where AstroPy writes it again."""
+    summed = sums[0] and edit_find(records, "CHECKSUM") >= 0
+    if summed or (sums[1] and edit_find(records, "DATASUM") >= 0):
+        note = _change(f"data unit checksum updated {fits_stamp()}", None, None, False)
+        _set_card(records, "DATASUM", entry_str(f"{datasum}"), note)
+    if summed:
+        note = _change(f"HDU checksum updated {fits_stamp()}", "DATASUM", None, False)
+        _set_card(records, "CHECKSUM", entry_str("0000000000000000"), note)
+    return summed
+
+
 def _put(
-    filename: str, records: list[str], start: int, end: int
-) -> Raises[None, OSError | ValueError]:
-    """Writes the file `filename` again with the header `records` in place of the bytes from
-    `start` to `end`."""
-    head = op_text(records, "", True, True).encode()
+    filename: str, records: InOut[list[str]], place: tuple[int, int, int], sums: tuple[bool, bool]
+) -> Raises[None, OSError | KeyError | ValueError]:
+    """Writes the file `filename` again with the header `records` in place of the old one. `place`
+    is where that starts, where its data starts and the bytes of the data; `sums` is what `_sums`
+    gave for the old header."""
+    start, end, data = place
     old = Array.fromfile(filename, u8)
+    datasum = 0
+    if sums[0] or sums[1]:
+        # Whole blocks; a file cut short is summed as far as it goes.
+        stop = min(end + (data + 2879) // 2880 * 2880, len(old))
+        datasum = fits_sum(old, end, stop - (stop - end) % 4, 0)
+    summed = _renewed(records, sums, datasum)
+    text = op_text(records, "", True, True)
+    head = (fits_checksummed(text, datasum) if summed else text.copy()).encode()
     out: Array[u8, 1] = Array.zeros(len(old) + len(head) - (end - start), u8)
     out[:start] = old[:start]
     out[start : start + len(head)] = head

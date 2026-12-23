@@ -296,7 +296,10 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 - **The cards that say how the data is laid out**, from `SIMPLE` or `XTENSION` to the last
   `NAXISn`, `EXTEND`, `PCOUNT`, `GCOUNT` or `TFIELDS`, cannot be changed, moved or parted:
   `ValueError`. AstroPy puts some of them back and writes others.
-- **Checksums** are not renewed, as in AstroPy: a `CHECKSUM` card no longer holds after a change.
+- **Checksums still hold.** A changed header that has a `CHECKSUM` or `DATASUM` card gets new ones,
+  as in AstroPy, so `fits.getdata(filename, checksum=True)` still passes. AstroPy also writes the
+  time in the cards of the file's other HDUs again; here they keep theirs. `delval` of `CHECKSUM`
+  deletes the card, which AstroPy writes back. In a compressed image AstroPy drops both cards.
 - **A compressed image** changes the cards of the table that holds it, which `fits.getheader`
   reads.
 - **`ext`** is a number. AstroPy's `extname=` and `extver=`, an index for `before` and `after`,

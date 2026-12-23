@@ -3,7 +3,8 @@
 
 Writes `start.fits`, a file of each type of HDU, and `changes.txt`: a line a call, tab-separated,
 then after each group of calls a line with the SHA-256 of the whole file, or before it a line
-with the message of the `KeyError` a call raised. Run it with
+with the message of the `KeyError` a call raised. Writes also `sealed.fits` and
+`sealed_after.fits`, for the checksum cards. Run it with
 `python record.py` where AstroPy 8.0.3 is installed; it writes next to itself.
 """
 
@@ -61,11 +62,39 @@ def start(path):
     ]).writeto(path, overwrite=True)
 
 
+def sealed():
+    """Writes `sealed.fits`, whose HDUs have a `CHECKSUM` and a `DATASUM` card, a `DATASUM` alone or
+    a `CHECKSUM` alone, and `sealed_after.fits`, what AstroPy makes of it with the changes of
+    `sealed.byn`, which touch every HDU."""
+    path = HERE / "sealed.fits"
+    image = np.arange(12, dtype="f4").reshape(3, 4)
+    table = [fits.Column("a", "J", array=[1, 2, 3])]
+    hdus = [fits.PrimaryHDU(image), fits.ImageHDU(image + 1), fits.ImageHDU(image + 2),
+            fits.BinTableHDU.from_columns(table, name="CAT")]
+    for hdu in hdus:
+        hdu.header["OBJECT"] = "M31"
+    hdus[0].add_checksum()
+    hdus[0].header["GAIN"] = 2
+    hdus[1].add_datasum()
+    hdus[2].add_checksum(override_datasum=True)
+    hdus[3].add_checksum()
+    fits.HDUList(hdus).writeto(path, overwrite=True)
+    after = HERE / "sealed_after.fits"
+    shutil.copy(path, after)
+    fits.setval(after, "OBJECT", value="Vega")
+    fits.setval(after, "NOTE", value=1.5, before="CHECKSUM")
+    fits.setval(after, "DATASUM", value=3, ext=1)
+    fits.delval(after, "OBJECT", 2)
+    for number in range(40):
+        fits.setval(after, f"KEY{number}", value=number, ext=3)
+
+
 def main():
     """Writes the start file, the calls and what comes of them."""
     warnings.simplefilter("ignore")
     choose = random.Random(20261223)
     start(HERE / "start.fits")
+    sealed()
     work = HERE / "work.fits"
     lines = []
     for _ in range(60):
