@@ -139,6 +139,7 @@ mod selection;
 mod sequences;
 mod shared;
 mod shown_parameters;
+mod sort_keys;
 mod source_order;
 mod spread_calls;
 mod start;

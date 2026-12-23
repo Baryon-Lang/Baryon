@@ -311,6 +311,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "pdf_file",
     "png",
     "raster",
+    "sort_keys",
     "spatial",
     "spatial_kdtree",
     "spatial_ranges",

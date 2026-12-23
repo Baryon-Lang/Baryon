@@ -23,6 +23,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
   known only at run time inside `enumerate`, `zip` and `reversed`
   ([Lists](docs/reference/collection-types.md#lists),
   [`for` loops](docs/reference/syntax.md#enumerate-zip-and-reversed), roadmap 1.7.55).
+- `sorted(values, key=f)` and `values.sort(key=f)`, with a function you write, `len`, `abs`,
+  `str.lower` or `str.upper`, and keys that may be tuples; and `sum(array, start)`
+  ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.56).
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
 - **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with
