@@ -13,6 +13,7 @@ from images_light import image_of, light_of
 from images_modes import depth_in
 from images_ranks import median_bytes, median_words
 from images_smooth import Neighborhood, median_blurred
+from images_solid import solid_mode
 
 
 def gaussian_blur(
@@ -43,7 +44,7 @@ def gaussian_blur(
     """
     check_radius(radius)
     cut = 5.0 if exact else 0.0
-    depth = depth_in(image.mode)
+    depth = depth_in(solid_mode(image))
     if depth == 8:
         return Image.fromarray(blurred_bytes(image.to_array(u8), radius, radius, cut))
     if depth == 16:
@@ -68,7 +69,7 @@ def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
     `ValueError` when `radius` is not from 0 to 1000.
     """
     check_count("radius", radius, 0, 1000)
-    depth = depth_in(image.mode)
+    depth = depth_in(solid_mode(image))
     if depth == 8:
         return Image.fromarray(median_bytes(image.to_array(u8), radius))
     if depth == 16:
@@ -76,7 +77,7 @@ def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
     # The order of sRGB numbers is that of their light.
     pixels = image.convert("RGBA;F").to_array(f32).astype(f64)
     middle = median_blurred(pixels, radius, Neighborhood.CIRCLE, 0.5, 0.5)
-    return Image.fromarray(middle.astype(f32)).convert(image.mode)
+    return Image.fromarray(middle.astype(f32)).convert(solid_mode(image))
 
 
 def unsharp_mask(
@@ -100,4 +101,4 @@ def unsharp_mask(
     check_finite(threshold)
     if threshold < 0.0:
         raise ValueError("threshold must be >= 0")
-    return image_of(sharpened(light_of(image), radius, amount, threshold), image.mode)
+    return image_of(sharpened(light_of(image), radius, amount, threshold), solid_mode(image))

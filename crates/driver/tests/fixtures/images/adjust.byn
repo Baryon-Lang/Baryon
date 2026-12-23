@@ -169,6 +169,7 @@ def taken_apart() -> Raises[None, ValueError]:
     """The parts of the colour in every model, and the colour put together from them."""
     for model in [
         Model.HSV, Model.HSL, Model.CMYK, Model.LAB, Model.LCH, Model.YCBCR_601, Model.YCBCR_709,
+        Model.LAB_D65, Model.LCH_D65,
     ]:
         parts = decompose(color("RGB;16"), model)
         numbers = [int(part.to_array(u8)[0, 0, 0]) for part in parts]

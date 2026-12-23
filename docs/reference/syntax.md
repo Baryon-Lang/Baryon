@@ -272,7 +272,7 @@ Rules:
 | Expression | Accepted | Notes |
 | --- | --- | --- |
 | Number, string, `True`, `False`, `None` literals | yes | `1_000_000`, `0x1F`, `1e-10`, `2j`; see [number literals](types.md#number-literals) |
-| f-strings with format specifications | yes | `f"{energy:10.4f}"` |
+| f-strings with format specifications | yes | `f"{energy:10.4f}"`, `f"{energy:{width}.4f}"`, `f"{energy=}"` and `f"{name!r}"`; see [`str`](types.md#indexing-slicing-and-methods) |
 | Arithmetic `+ - * / // % **` and unary `-` `+` | yes | See [number mixing](types.md#number-mixing) |
 | Matrix product `@` | yes | On rank-2 arrays and `Fixed` matrices |
 | Bitwise `& \| ^ ~ << >>` | yes | Integers only |
@@ -287,7 +287,8 @@ Rules:
 | List comprehensions `[f(x) for x in xs if p(x)]` | yes | Produce a `list` |
 | Dict displays `{k: v}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Dict comprehensions `{k: v for x in e if c}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
-| Set displays, set comprehensions, generator expressions | no | Not in version 0 |
+| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any` or `all`. See [Generators in `sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all) |
+| Set displays, set comprehensions | no | Not in version 0 |
 | Assignment expressions `x := e` | no | |
 | `lambda` | no | |
 
@@ -322,9 +323,11 @@ in scope, with no import.
 | `Dyn` | Reserved for a value of any type with a trait, `Dyn[Body]`; an error until roadmap 3.5 | [Types](generics.md#declaring-a-trait) |
 
 Python's own built-in names that the language keeps, with their Python meaning where it applies:
-`print`, `len`, `range`, `round`, `abs`, `min`, `max`, `sum`, `enumerate`, `zip`, `sorted`,
-`reversed`, `int`, `float`, `complex`, `bool`, `str`, `list`, `tuple`, `True`, `False`, `None`,
-`Exception`, `Warning` and the [warning categories](warnings.md#categories), `Enum` and `open`, which [Files and processes](files-and-processes.md) describes.
+`print`, `len`, `range`, `round`, `abs`, `min`, `max`, `sum`, `any`, `all`, `chr`, `ord`,
+`enumerate`, `zip`, `sorted`, `reversed`, `int`, `float`, `complex`, `bool`, `str`, `list`, `tuple`, `True`, `False`, `None`,
+`Exception`, `Warning` and the [warning categories](warnings.md#categories), `Enum` and `open`,
+which [Files and processes](files-and-processes.md) describes.
+[Everyday built-in functions](built-in-functions.md) shows those that have no chapter of their own.
 
 `print(a, b, ...)` writes its arguments to standard output as Python does: separated by one space,
 followed by a line end. A float prints as Python's `repr` writes it, with the fewest digits that

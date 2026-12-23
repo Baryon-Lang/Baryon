@@ -143,6 +143,12 @@ pub enum Rvalue<'db> {
     /// first when it is not already known, as it does for an index. Running out of memory panics.
     /// The array is owned by the place it is assigned to, which drops it like any other array.
     NewArray(Type<'db>, Vec<Operand<'db>>),
+    /// A [`NewArray`](Self::NewArray) whose elements are all the number 0, or `False`: every byte of
+    /// it is zero, so the element type is one whose zero is, a primitive type. Nothing need write
+    /// it. A large one costs no pass over its memory, since the operating system gives a program
+    /// pages of zeros and each core that writes a part first touches that part, where a loop that
+    /// stores the zeros runs on one core and touches all of it.
+    ZeroedArray(Type<'db>, Vec<Operand<'db>>),
     /// The length of one dimension of the array at the place, as an `i64`; dimension 0 is the
     /// outermost. For a list, dimension 0 is its number of elements, and for a `dict` its number
     /// of keys.
@@ -168,8 +174,8 @@ pub enum Rvalue<'db> {
     Elementwise(Box<Elementwise<'db>>),
     /// A new, owned `str` written from its pieces in order: an f-string such as
     /// `f"step {i}: {energy:.6f}"`, a `copy()` of a `str`, which is one piece with the default
-    /// specification, or `a + b` of two. Each value is read where it is, as a borrow, and its
-    /// specification has been checked against its type (decision 0022).
+    /// specification, or `a + b` of two. Each value is read where it is, as a borrow, and a
+    /// specification written in the source has been checked against its type (decision 0022).
     Format(Vec<Piece>),
 }
 
@@ -183,6 +189,38 @@ pub enum Piece {
     /// default specification writes it as `print` does. With that one the place may hold any value
     /// `print` writes, and be a view of an array, `f"{a[1, :]}"`.
     Value(Place, FormatSpec),
+    /// The value at the first place, written with the specification at the second, which the
+    /// program made as it ran. A `str` there holds the specification's text, `f"{x:{spec}}"`; the
+    /// empty one writes the value as `print` does. A tuple holds its parts, for one whose width
+    /// or precision alone was computed, `f"{x:{width}.2f}"`: the fields of the runtime's
+    /// `FilledSpec`. A specification that is malformed, or that the value's type does not take,
+    /// panics, where Python raises `ValueError`.
+    Formatted(Place, Place),
+    /// The value at the place, written as Python's `repr` writes it, for `f"{x=}"` and
+    /// `f"{x!r}"`: as `print` writes it inside a list, so a `str` is quoted.
+    Repr(Place),
+}
+
+impl Piece {
+    /// The places the piece reads: none for literal text, the value, and the specification when
+    /// the program made it.
+    ///
+    /// ```
+    /// use mir::{Local, Piece};
+    ///
+    /// let (value, spec) = (Local::new(1), Local::new(2));
+    /// let piece = Piece::Formatted(value.into(), spec.into());
+    /// assert_eq!(piece.places().count(), 2);
+    /// assert_eq!(Piece::Text("T = ".to_owned()).places().count(), 0);
+    /// ```
+    pub fn places(&self) -> impl Iterator<Item = &Place> {
+        let (value, spec) = match self {
+            Self::Text(_) => (None, None),
+            Self::Value(value, _) | Self::Repr(value) => (Some(value), None),
+            Self::Formatted(value, spec) => (Some(value), Some(spec)),
+        };
+        value.into_iter().chain(spec)
+    }
 }
 
 /// One node of a whole-array expression. Leaves are arrays, all of one shape, or scalars that

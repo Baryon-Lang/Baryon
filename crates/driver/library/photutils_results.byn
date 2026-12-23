@@ -1,5 +1,6 @@
-"""Photutils-Baryon's `AperturePhotometry` (roadmap 4.7.4), as Photutils 3.1.1's: the flux, its error, the area that counted and quality flags of each
-aperture, with NaN and infinite data pixels left out and flagged.
+"""Photutils-Baryon's `AperturePhotometry` (roadmap 4.7.4), as Photutils 3.1.1's: the flux, its
+error, the area that counted and quality flags of each aperture, with NaN and infinite
+data pixels left out and flagged.
 
 Internal to the standard library: `photutils.aperture` re-exports it. Photutils is copyright
 (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice is in

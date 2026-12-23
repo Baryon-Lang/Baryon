@@ -1,6 +1,7 @@
 //! Resolving imports: finding the module, package or definition an import names.
 
 use crate::items::{Binding, Import, ImportTarget, module_items};
+use crate::python_names::module_note;
 use database::{Db, Definition, File, ModuleName, Modules, STANDARD_MODULES};
 use diagnostics::Diagnostic;
 use syntax::{NodeId, SyntaxTree};
@@ -122,7 +123,12 @@ impl<'a> Importer<'a> {
         ModuleName::from_dotted(path)
             .filter(|name| self.exists(name))
             .map(Definition::Module)
-            .ok_or_else(|| Failure::new(format!("no module named `{path}`"), "no such module", at))
+            .ok_or_else(|| Failure {
+                message: format!("no module named `{path}`"),
+                label: "no such module",
+                note: module_note(path),
+                at,
+            })
     }
 
     /// Whether the package has a module or a package called `name`.

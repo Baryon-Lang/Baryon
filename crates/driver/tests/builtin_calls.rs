@@ -112,6 +112,7 @@ error: expected `f64`, found `i64`
   |
 8 |     g: f64 = math.floor(b)
   |              ^^^^^^^^^^^^^ the annotation says `f64`
+  = note: convert it: `f64(math.floor(b))`
 
 error: expected `i64`, found `bool`
  --> main.byn:9:14
@@ -443,11 +444,11 @@ error: `sorted` has no parameter `order`
   |                                                               ^^^^^ unknown parameter
   = note: `sorted` takes the values, then `key=` and `reverse=`
 
-error: `sorted` sorts a list, found `i64`
+error: `sorted` needs a sequence of one type, found `i64`
  --> main.byn:5:18
   |
 5 |     print(sorted(3), sorted(zs), round(2.5, 1.0))
-  |                  ^ not a list
+  |                  ^ not a sequence
 
 error: `sorted` is not defined on complex numbers
  --> main.byn:5:29

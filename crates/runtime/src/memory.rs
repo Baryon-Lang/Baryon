@@ -80,8 +80,14 @@ pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> 
     })
 }
 
-/// Allocates memory for `layout` with every byte zero, for memory that is read into, such as an
-/// array filled from a file. A zero-sized layout allocates nothing, as in [`allocate`].
+/// The size in bytes below which [`allocate_zeroed`] writes the zeros itself. The system's
+/// `malloc` keeps small blocks at hand for each thread and glibc's `calloc` does not use them, so
+/// asking for zeros costs about 8 ns more than asking for memory and writing them.
+const WRITTEN_ZEROS: usize = 4096;
+
+/// Allocates memory for `layout` with every byte zero, for `Array.zeros` and for memory that is
+/// read into, such as an array filled from a file. A zero-sized layout allocates nothing, as in
+/// [`allocate`].
 ///
 /// Cost: the system allocator maps a large request as fresh pages, which the operating system
 /// zeroes as each is first touched, so this costs no pass over the memory.
@@ -92,6 +98,15 @@ pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> 
 pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
     if layout.size() == 0 {
         return Ok(dangling(layout));
+    }
+    if layout.size() < WRITTEN_ZEROS {
+        let pointer = allocate(layout)?;
+        // SAFETY: the allocation holds `layout.size()` bytes and nothing else refers to it.
+        #[allow(unsafe_code, reason = "writes the zeros of a small block")]
+        unsafe {
+            pointer.write_bytes(0, layout.size());
+        }
+        return Ok(pointer);
     }
     let pointer = match large_blocks::whole(layout) {
         // SAFETY: a whole block is larger than its array, so its size is not zero.

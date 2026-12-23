@@ -1,5 +1,7 @@
 //! The functions compiled code calls for the methods of `str` that make or read a `list[str]`
-//! (roadmap 1.13.12): `split(sep)`, `split()` and `join`.
+//! (roadmap 1.13.12): `split(sep)`, `split()`, `splitlines()` and `join`; and of the ones that
+//! cut text at most so many times (roadmap 1.7.91): `split` and `rsplit` with a limit, and
+//! `partition` and `rpartition`, which make a tuple of three.
 //!
 //! A `str` argument arrives as the address of its UTF-8 bytes and their count, with the static
 //! flag of decision 0022 already masked off. A new list is written to an [`OwnedList`] the caller
@@ -28,7 +30,7 @@ use super::string_methods::text;
 use super::text::{OwnedText, owned};
 use crate::memory;
 use crate::panic::panic;
-use crate::strings;
+use crate::strings::{self, Origin};
 
 /// A `list[str]` header as compiled code holds it: the elements, how many there are, and how
 /// many the buffer has room for. A list the runtime makes has room for exactly its elements, in
@@ -148,6 +150,125 @@ pub unsafe extern "C" fn baryon_rt_str_split_whitespace(
     let text = unsafe { self::text(text, length) };
     // SAFETY: the caller guarantees `out` is writable.
     unsafe { write_list(&strings::split_whitespace(text), out) };
+}
+
+/// Writes the pieces of the text at `text` between at most `limit` occurrences of the text at
+/// `separator` to `out`, counted from the end when `from_end` is true: Python's
+/// `text.split(separator, limit)` and `text.rsplit(separator, limit)`. A negative limit is none.
+/// The separator is not empty: compiled code panics first.
+///
+/// # Panics
+///
+/// Ends the program with a panic when the system has no memory left.
+///
+/// # Safety
+///
+/// `text` points to `length` readable bytes of UTF-8 and `separator` to `separator_length`, or
+/// the length is 0, and `out` points to a writable [`OwnedList`].
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_str_split_at_most(
+    text: *const u8,
+    length: usize,
+    separator: *const u8,
+    separator_length: usize,
+    limit: i64,
+    from_end: bool,
+    out: *mut OwnedList,
+) {
+    // SAFETY: the caller guarantees both texts are readable UTF-8.
+    let text = unsafe { self::text(text, length) };
+    // SAFETY: as for the text.
+    let separator = unsafe { self::text(separator, separator_length) };
+    let pieces = strings::split_at_most(text, separator, limit, Origin::from_flag(from_end));
+    // SAFETY: the caller guarantees `out` is writable.
+    unsafe { write_list(&pieces, out) };
+}
+
+/// Writes the words of the text at `text` to `out`, with at most `limit` splits, made from the
+/// end when `from_end` is true: Python's `text.split(maxsplit=limit)` and
+/// `text.rsplit(maxsplit=limit)`. A negative limit is none.
+///
+/// # Panics
+///
+/// Ends the program with a panic when the system has no memory left.
+///
+/// # Safety
+///
+/// `text` points to `length` readable bytes of UTF-8, or `length` is 0, and `out` points to a
+/// writable [`OwnedList`].
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_str_split_whitespace_at_most(
+    text: *const u8,
+    length: usize,
+    limit: i64,
+    from_end: bool,
+    out: *mut OwnedList,
+) {
+    // SAFETY: the caller guarantees the text is readable UTF-8.
+    let text = unsafe { self::text(text, length) };
+    let words = strings::split_whitespace_at_most(text, limit, Origin::from_flag(from_end));
+    // SAFETY: the caller guarantees `out` is writable.
+    unsafe { write_list(&words, out) };
+}
+
+/// Writes the text before the first occurrence of the text at `separator` in the text at
+/// `text`, the separator and the text after it to the three texts at `out`, or the last when
+/// `from_end` is true: Python's `partition` and `rpartition`. `out` is a `tuple[str, str, str]`
+/// as compiled code lays it out, one `str` after another. The separator is not empty: compiled
+/// code panics first.
+///
+/// # Panics
+///
+/// Ends the program with a panic when the system has no memory left.
+///
+/// # Safety
+///
+/// `text` points to `length` readable bytes of UTF-8 and `separator` to `separator_length`, or
+/// the length is 0, and `out` points to three writable [`OwnedText`]s.
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_str_partition(
+    text: *const u8,
+    length: usize,
+    separator: *const u8,
+    separator_length: usize,
+    from_end: bool,
+    out: *mut [OwnedText; 3],
+) {
+    // SAFETY: the caller guarantees both texts are readable UTF-8.
+    let text = unsafe { self::text(text, length) };
+    // SAFETY: as for the text.
+    let separator = unsafe { self::text(separator, separator_length) };
+    let parts = strings::partition(text, separator, Origin::from_flag(from_end));
+    // SAFETY: the caller guarantees `out` is writable.
+    unsafe { out.write(parts.map(owned)) };
+}
+
+/// Writes the lines of the text at `text` to `out`, each with its line end when `keep` is true,
+/// as Python's `text.splitlines(keep)`.
+///
+/// # Panics
+///
+/// Ends the program with a panic when the system has no memory left.
+///
+/// # Safety
+///
+/// `text` points to `length` readable bytes of UTF-8, or `length` is 0, and `out` points to a
+/// writable [`OwnedList`].
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_str_split_lines(
+    text: *const u8,
+    length: usize,
+    keep: bool,
+    out: *mut OwnedList,
+) {
+    // SAFETY: the caller guarantees the text is readable UTF-8.
+    let text = unsafe { self::text(text, length) };
+    // SAFETY: the caller guarantees `out` is writable.
+    unsafe { write_list(&strings::split_lines(text, keep), out) };
 }
 
 /// The `count` `str` values at `pieces` joined into a new `str` with the text at `separator`

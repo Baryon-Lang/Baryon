@@ -57,8 +57,10 @@
 //!   in place by `=` and `+=` and copied in and back when passed `InOut` (the `slices` module).
 //!   Whole-array arithmetic stays one
 //!   [`Elementwise`](mir::Rvalue::Elementwise) expression for array expansion to loop over.
-//!   `Array.zeros`, `ones` and `fill` allocate with [`NewArray`](mir::Rvalue::NewArray) and fill
-//!   the elements in a loop nest; a `Fixed` array is an [`Aggregate`](mir::Rvalue::Aggregate) of
+//!   `Array.zeros` of numbers and `bool`s is a [`ZeroedArray`](mir::Rvalue::ZeroedArray), which
+//!   needs no writing. Other `zeros`, `ones` and `fill` allocate with
+//!   [`NewArray`](mir::Rvalue::NewArray) and fill the elements in a loop nest; a `Fixed` array is
+//!   an [`Aggregate`](mir::Rvalue::Aggregate) of
 //!   its elements in row-major order. `a.copy()` is a whole-array expression of `a` alone;
 //!   `a.sum()` and `a.dot(b)` of floats call [`Builtin::Sum`](mir::Builtin::Sum) and
 //!   [`Builtin::Dot`](mir::Builtin::Dot), and of integers add in a loop nest; `a.min()` and
@@ -313,12 +315,12 @@ mod chosen_stores;
 mod class_items;
 mod class_loops;
 mod collections;
+mod compensated;
 mod complex;
 mod comprehensions;
 mod conditionals;
 mod constant_integers;
 mod constants;
-mod conversions;
 mod creation;
 mod defaults;
 mod device;
@@ -328,14 +330,18 @@ mod enums;
 mod errors;
 mod escapes;
 mod evaluation_order;
+mod everyday_builtins;
 mod expressions;
 mod extremes;
 mod facts;
 mod field_defaults;
 mod files;
+mod filled_specs;
 mod fits;
+mod fits_make;
 mod fits_table;
 mod float_powers;
+mod formatted;
 mod frame_counts;
 mod frame_csv;
 mod frame_describe;
@@ -355,6 +361,7 @@ mod frame_sort;
 mod frame_stack;
 mod frame_text;
 mod frames;
+mod generators;
 mod generics;
 mod h5by;
 mod h5by_deflate;
@@ -364,6 +371,7 @@ mod in_place;
 mod initializers;
 mod integer_checks;
 mod item_comparisons;
+mod iterable_lists;
 mod iterators;
 mod joining;
 mod kept_axes;
@@ -383,6 +391,7 @@ mod methods;
 mod named_constants;
 mod nested_arrays;
 mod netcdf;
+mod number_builtins;
 mod numpy_methods;
 mod object_columns;
 mod operators;
@@ -423,6 +432,7 @@ mod tests;
 mod text;
 mod text_arrays;
 mod text_methods;
+mod text_searches;
 mod unions;
 mod unit_equivalencies;
 mod units;

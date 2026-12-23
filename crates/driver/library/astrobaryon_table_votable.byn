@@ -10,6 +10,7 @@ from astrobaryon_table_columns import TableColumns, checked_columns
 from astrobaryon_table_votable_file import votable_bytes, votable_columns, votable_open
 from astrobaryon_table_votable_file import votable_row
 from astrobaryon_units_votable import is_unit
+from frame_csv_parts import csv_one_part
 
 
 def table_is_votable(path: str, format: str) -> bool:
@@ -84,7 +85,7 @@ def votable_cells(
     units: list[str],
     scales: list[float],
     bases: list[str],
-) -> Raises[tuple[Array[u8, 1], list[int], list[float], list[str], int], OSError | ValueError]:
+) -> Raises[tuple[Array[u8, 1], Array[i64, 2], list[float], list[str], int], OSError | ValueError]:
     """`ecsv_cells` of `<std>/astrobaryon_table_ecsv.byn` for the VOTable `path`. Raises `OSError`
     when the file cannot be read, and `ValueError`, naming the file, when it is not a VOTable with
     one table, when it lacks one of `names`, and when a column's type or unit does not fit its
@@ -105,7 +106,8 @@ def votable_cells(
         for position in positions:
             bounds.append(fields[2 * position])
             bounds.append(fields[2 * position + 1])
-    return (votable_bytes(file), bounds, factors, kinds, len(positions))
+    bounded = csv_one_part(bounds, len(positions))
+    return (votable_bytes(file), bounded, factors, kinds, len(positions))
 
 
 def votable_info(

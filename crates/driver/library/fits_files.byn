@@ -1,5 +1,5 @@
-"""The functions of `fits` that change or list a whole FITS file (roadmap 4.2.5.8): `setval`,
-`delval` and `info`, from AstroPy 8.0.3's `astropy/io/fits/convenience.py`. `fits` re-exports
+"""The functions of `fits` that change a FITS file in place (roadmap 4.2.5.8): `setval` and
+`delval`, from AstroPy 8.0.3's `astropy/io/fits/convenience.py`. `fits` re-exports
 them; a program cannot import this file.
 
 `setval` and `delval` change the cards of one header and leave every other byte of the file as
@@ -10,8 +10,6 @@ AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-import os
-
 from fits_card_format import card_lookup
 from fits_card_parse import card_commentary
 from fits_checksum import fits_checksummed, fits_stamp, fits_sum
@@ -19,12 +17,11 @@ from fits_header_edit import edit_find, edit_image, edit_insert, edit_parts
 from fits_header_edit import edit_remove_card, edit_set_card, edit_starts
 from fits_header_ops import entry_bool, entry_float, entry_int, entry_str, entry_undefined
 from fits_header_ops import new_image, op_remove, op_set, op_text, op_where
-from fits_info import described
-from fits_tiles_header import damaged, data_bytes, hdu_at, header_at, plain
+from fits_tiles_header import damaged, hdu_at, plain
 from fits_tiles_header import value as field_of
 
 
-class _Change(Struct):
+class Change(Struct):
     """What `setval` changes in a card, besides its value."""
 
     comment: str  # the new comment, `""` when none is given
@@ -56,7 +53,7 @@ def setval(
     `OSError` when the file cannot be read or written, or has no
     HDU `ext`. A value, keyword or comment no card can hold panics, as in `header[key] = value`.
     Cost: the file is read and written whole."""
-    _set(filename, keyword, ext, entry_str(value), _change(comment, before, after, savecomment))
+    _set(filename, keyword, ext, entry_str(value), card_change(comment, before, after, savecomment))
 
 
 def setval(
@@ -64,7 +61,7 @@ def setval(
     before: str | None = None, after: str | None = None, savecomment: bool = False,
 ) -> Raises[None, OSError | KeyError | ValueError]:
     """Sets a card to an `int`."""
-    _set(filename, keyword, ext, entry_int(value), _change(comment, before, after, savecomment))
+    _set(filename, keyword, ext, entry_int(value), card_change(comment, before, after, savecomment))
 
 
 def setval(
@@ -72,7 +69,8 @@ def setval(
     before: str | None = None, after: str | None = None, savecomment: bool = False,
 ) -> Raises[None, OSError | KeyError | ValueError]:
     """Sets a card to a `float`."""
-    _set(filename, keyword, ext, entry_float(value), _change(comment, before, after, savecomment))
+    change = card_change(comment, before, after, savecomment)
+    _set(filename, keyword, ext, entry_float(value), change)
 
 
 def setval(
@@ -80,7 +78,8 @@ def setval(
     before: str | None = None, after: str | None = None, savecomment: bool = False,
 ) -> Raises[None, OSError | KeyError | ValueError]:
     """Sets a card to a `bool`."""
-    _set(filename, keyword, ext, entry_bool(value), _change(comment, before, after, savecomment))
+    change = card_change(comment, before, after, savecomment)
+    _set(filename, keyword, ext, entry_bool(value), change)
 
 
 def setval(
@@ -88,7 +87,7 @@ def setval(
     before: str | None = None, after: str | None = None,
 ) -> Raises[None, OSError | KeyError | ValueError]:
     """Sets a card's comment and keeps its value; a new card has no value."""
-    _set(filename, keyword, ext, None, _change(comment, before, after, False))
+    _set(filename, keyword, ext, None, card_change(comment, before, after, False))
 
 
 def delval(
@@ -118,44 +117,11 @@ def delval(
     _put(filename, records, (at - size, at, data), sums)
 
 
-def info(filename: str) -> Raises[None, OSError]:
-    """Prints a line for each HDU of the FITS file `filename`, as AstroPy's `fits.info`: its
-    number, name, version, type, how many cards its header has, its size and what it holds.
-
-    ```
-    import fits
-
-    fits.writeto("star.fits", Array.zeros((2, 3)), overwrite=True)
-    fits.info("star.fits")
-    ```
-
-    Raises `OSError` when the file cannot be read or is not FITS. Cost: each header is read,
-    and no data."""
-    size = os.path.getsize(filename)
-    lines = [f"Filename: {filename}"]
-    lines.append("No.    Name      Ver    Type      Cards   Dimensions   Format")
-    at = 0
-    number = 0
-    while at + 2880 <= size:
-        cards, taken = header_at(filename, at, size)
-        first = "SIMPLE  =" if number == 0 else "XTENSION="
-        if len(cards) == 0 or not cards[0].startswith(first):
-            if number == 0:
-                break
-            raise damaged(filename, f"HDU {number} does not start with XTENSION")
-        lines.append(f"{number:3d}  {described(cards, filename)}")
-        at += taken + (data_bytes(cards, filename) + 2879) // 2880 * 2880
-        number += 1
-    if number == 0:
-        raise damaged(filename, "the file is not a FITS file: it does not start with SIMPLE")
-    print("\n".join(lines))
-
-
-def _change(
+def card_change(
     comment: str | None, before: str | None, after: str | None, savecomment: bool
-) -> _Change:
+) -> Change:
     """The change `setval` was asked for."""
-    change = _Change("", False, savecomment, "", 0)
+    change = Change("", False, savecomment, "", 0)
     if comment is not None:
         change.comment = comment.copy()
         change.commented = True
@@ -204,7 +170,7 @@ def _kept(records: list[str], layout: str) -> Raises[None, ValueError]:
 
 def _set(
     filename: str, keyword: str, ext: int, entry: tuple[str, str, str] | None,
-    change: _Change,
+    change: Change,
 ) -> Raises[None, OSError | KeyError | ValueError]:
     """`setval` with the value as `entry`, None to keep the card's own."""
     records, at, data = hdu_at(filename, ext)
@@ -212,13 +178,13 @@ def _set(
     size = _header_size(records)
     sums = _sums(records)
     layout = _layout(records)
-    _set_card(records, keyword, entry, change)
+    card_set(records, keyword, entry, change)
     _kept(records, layout)
     _put(filename, records, (at - size, at, data), sums)
 
 
-def _set_card(
-    records: InOut[list[str]], keyword: str, entry: tuple[str, str, str] | None, change: _Change
+def card_set(
+    records: InOut[list[str]], keyword: str, entry: tuple[str, str, str] | None, change: Change
 ) -> Raises[None, KeyError | ValueError]:
     """AstroPy's `Header.set(keyword, value, comment, before, after)`."""
     found = edit_find(records, keyword)
@@ -243,7 +209,7 @@ def _set_card(
     edit_insert(records, at, new_image(keyword, made, change.comment)[0], True)
 
 
-def _move(records: InOut[list[str]], card: int, change: _Change) -> Raises[None, KeyError]:
+def _move(records: InOut[list[str]], card: int, change: Change) -> Raises[None, KeyError]:
     """Moves the card numbered `card` next to the card `change.place`."""
     target = op_where(records, change.place) + change.side - 1
     if target == card or target == card + 1:
@@ -263,17 +229,24 @@ def _renewed(
     records: InOut[list[str]], sums: tuple[bool, bool], datasum: int
 ) -> Raises[bool, KeyError | ValueError]:
     """Writes the checksum cards of the changed header `records` again, where `sums` says which it
-    had and `datasum` is the sum of its data, as AstroPy's `add_checksum` does: a header with a
-    `CHECKSUM` gets both, the `CHECKSUM` before the `DATASUM` and 16 zeros for its value, and gives
+    had and `datasum` is the sum of its data: a header with a `CHECKSUM` gets both, and gives
     True. A card that the change deleted stays deleted, where AstroPy writes it again."""
     summed = sums[0] and edit_find(records, "CHECKSUM") >= 0
     if summed or (sums[1] and edit_find(records, "DATASUM") >= 0):
-        note = _change(f"data unit checksum updated {fits_stamp()}", None, None, False)
-        _set_card(records, "DATASUM", entry_str(f"{datasum}"), note)
-    if summed:
-        note = _change(f"HDU checksum updated {fits_stamp()}", "DATASUM", None, False)
-        _set_card(records, "CHECKSUM", entry_str("0000000000000000"), note)
+        sums_set(records, datasum, summed)
     return summed
+
+
+def sums_set(
+    records: InOut[list[str]], datasum: int, both: bool
+) -> Raises[None, KeyError | ValueError]:
+    """Sets the `DATASUM` card of the header `records` to `datasum`, and with `both` a `CHECKSUM`
+    card before it, 16 zeros for `fits_checksummed` to fill, as AstroPy's `add_checksum` does."""
+    note = card_change(f"data unit checksum updated {fits_stamp()}", None, None, False)
+    card_set(records, "DATASUM", entry_str(f"{datasum}"), note)
+    if both:
+        note = card_change(f"HDU checksum updated {fits_stamp()}", "DATASUM", None, False)
+        card_set(records, "CHECKSUM", entry_str("0000000000000000"), note)
 
 
 def _put(
