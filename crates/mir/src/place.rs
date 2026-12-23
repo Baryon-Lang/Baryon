@@ -87,8 +87,9 @@ pub enum Projection {
     /// A view is a borrow, so a place that ends in this step is used only where a borrow can
     /// be: as a `Borrow` or `InOut` argument, read by [`Length`](crate::Rvalue::Length), as a
     /// leaf of a whole-array expression, or as the destination of one, which writes the
-    /// elements in place. It is never moved, copied whole, dropped or assigned whole, which
-    /// [`Body::validate`](crate::Body::validate) checks. A further
+    /// elements in place. It may also be copied as the value of a `T | None` that is lent to a
+    /// call and never dropped. It is never moved, copied whole anywhere else, dropped or
+    /// assigned whole, which [`Body::validate`](crate::Body::validate) checks. A further
     /// [`Index`](Projection::Index) step names one of its elements.
     ///
     /// The step itself is unchecked, like [`Index`](Projection::Index): lowering puts a

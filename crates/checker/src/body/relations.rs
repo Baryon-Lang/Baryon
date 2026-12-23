@@ -140,6 +140,13 @@ pub(crate) fn holds_text_array<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool 
     contains(db, ty, &|ty| matches!(ty.kind(db), TypeKind::TextArray))
 }
 
+/// Whether `ty` is or contains an array in a GPU's memory, a `DeviceArray`.
+pub(crate) fn holds_device_array<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
+    contains(db, ty, &|ty| {
+        matches!(ty.kind(db), TypeKind::DeviceArray { .. })
+    })
+}
+
 /// Whether `ty` is or contains an array with missing values, `Array[T | None, 1]`.
 pub(crate) fn holds_optional_array<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
     contains(db, ty, &|ty| {

@@ -166,3 +166,31 @@ def main():
     for name in lists:
         print(name, len(lists[name]))
 "#;
+
+/// A slice of a field stored back into the same field: a new list or `str`, not the field moved
+/// into itself, so the statement's rule has nothing to refuse (roadmap 1.9.2119).
+#[test]
+fn a_slice_of_a_field_replaces_the_field() {
+    let printed = printed_with_no_memory_error(
+        "slice-into-its-field",
+        r#"class A(Struct):
+    names: list[str]
+    text: str
+
+    def keep(self: InOut[Self]):
+        self.names = self.names[1:3]
+        self.text = self.text[1:3]
+
+
+def main():
+    a = A(["a", "b", "c", "d"], "abcd")
+    a.keep()
+    print(a.names, a.text)
+    rows = [a.names[0:1], a.names[:]]
+    rows[1] = rows[1][1:]
+    print(rows)
+"#,
+    )
+    .unwrap();
+    assert_eq!(printed, "['b', 'c'] bc\n[['b'], ['c']]\n");
+}

@@ -108,9 +108,12 @@ def main() -> Raises[None, KeyError | IndexError | ValueError]:
   from where it goes, as `header[key]` does, and raises `KeyError` for a card of another type.
 - **`card.verify(option="warn")`** checks the card against the standard, as AstroPy does for
   the options `"ignore"`, `"warn"`, `"exception"`, `"fix"` and `"silentfix"`, and `"fix"` or
-  `"silentfix"` joined to `"+ignore"`, `"+warn"` or `"+exception"`. A fault it can fix is fixed
-  in the card; one it cannot, or any fault under `"exception"`, raises `fits.VerifyError` with
-  AstroPy's report. Any other option raises `ValueError`, `Option 'bad' not recognized.`
+  `"silentfix"` joined to `"+ignore"`, `"+warn"` or `"+exception"`. `"warn"` gives AstroPy's
+  report of the faults as `fits.VerifyWarning`s, one a line. The `"fix"` options fix in the card
+  what they can and warn that they did, `"silentfix"` without the warning; a fault they cannot
+  fix, or any fault under `"exception"`, raises `fits.VerifyError` with the report, warns under
+  `"+warn"` and is passed over under `"+ignore"`. Any other option raises
+  `ValueError`, `Option 'bad' not recognized.`
 
 ## Reading cards that bend the standard
 
@@ -122,7 +125,8 @@ follows no convention AstroPy knows reads as a string, its text after column 8.
 
 `header.tostring()` and `totextfile` write each such card fixed, as AstroPy fixes a card it read
 before writing it: the keyword upper case, `=` in column 9, a number's exponent letter upper
-case with no spaces, and a value that matched nothing written as a string.
+case with no spaces, and a value that matched nothing written as a string. A
+`fits.VerifyWarning` for each line of AstroPy's report says what was fixed.
 
 ## Errors
 
@@ -154,6 +158,17 @@ raised, as in AstroPy:
 | `ValueError` | `rename_keyword` between commentary and other keywords, or to `CONTINUE` | AstroPy's message |
 | `OSError` | `totextfile` of a file that is there, without `overwrite` | AstroPy's message |
 
+## Warnings
+
+Where AstroPy warns, so does Baryon, with the same text ([Warnings](warnings.md)):
+
+| Category | Given when |
+| --- | --- |
+| `fits.VerifyWarning` | A new card's keyword is longer than 8 characters, or has a character the standard does not allow, so it becomes a HIERARCH card; write `HIERARCH ` before the keyword to ask for one |
+| `fits.VerifyWarning` | A card is too long, and its comment is cut |
+| `fits.VerifyWarning` | `card.verify`, `tostring` or `totextfile` finds a fault |
+| `AstropyUserWarning` | `insert`, or `rename_keyword` with `force=True`, gives the header a second card of a keyword that is not commentary |
+
 ## Cost
 
 A header keeps its cards as their text, as the file holds them, and each method walks them:
@@ -165,13 +180,13 @@ has tens or hundreds of cards, so each call takes microseconds.
 - **A changed card's float keeps its text.** Setting a card's comment, `header[key] = (value,
   comment)` with the value it has, keeps the number as the card writes it, as AstroPy does for
   a card it read. AstroPy writes a float it set itself, in the same session, afresh.
-- **No warnings.** Where AstroPy warns, making a HIERARCH card for a long keyword, inserting a
-  duplicate keyword or fixing a card, Baryon says nothing; Baryon has no warnings yet (roadmap
-  1.7.23).
+- **`fits.VerifyWarning`** is `astropy.io.fits.verify.VerifyWarning`.
+- **A cut comment warns when the card is made**, and a faulty card each time the header is
+  written; AstroPy warns when a cut card is first written, and once of a faulty one.
+- **`"fix"` raises for every fault it cannot fix.** AstroPy only warns when one it could fix
+  comes after it in the report, as the last line decides.
 - **`card.image`** is the card's text as it was made or read; AstroPy fixes a card it read
   when its image is read, and Baryon only when `verify` fixes it or the header is written.
-- **`"warn"` reports nothing.** `card.verify("warn")` and the `+warn` options fix as AstroPy
-  does but say nothing until Baryon has warnings (roadmap 1.7.23).
 - **A record-valued keyword card**, such as `DP1 = 'AXIS.1: 1'`, reads as a string card;
   AstroPy reads it as a keyword `DP1.AXIS.1` holding a number.
 

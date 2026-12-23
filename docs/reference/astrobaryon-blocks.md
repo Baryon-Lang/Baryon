@@ -87,11 +87,12 @@ data into bins at each step of its search, each count a binary search of the sor
 | `dt` with another fitness | Ignored; AstroPy raises `TypeError` |
 | `histogram(a, weights=w)`, `density=True` | Not built |
 | `knuth_bin_width(data, quiet=False)` | Not built: the search prints nothing |
-| `N/M > 1` warning of regular events | No warnings: the blocks are the same |
+| `N/M > 1` warning of regular events, once at each step | Once a call, with the same text |
 | Counts as an integer array `x` | `x` is an `Array[f64, 1]` of whole numbers |
 | Data whose range overflows, `[1e308, -1e308]`, with a rule | `ValueError` when the rule's edges fall, as NumPy raises |
 | A rule's width that needs 2**52 bins or more | `ValueError` with AstroPy's too-small message; NumPy would try to allocate them |
 | One equal bin across a range wider than the largest `f64` | `ValueError("Too many bins for data range. ...")`, NumPy's message for more bins; NumPy fails with an `IndexError` |
+| `histogram` with more than 2**60 bins | `ValueError`, where AstroPy raises `IndexError` or `MemoryError` |
 | `histogram` of data with a NaN and `"knuth"` | NaN edges, as AstroPy, but no element counted: NaN is never counted, where NumPy's search puts every NaN in the last bin |
 
 ### Side by side with AstroPy
@@ -116,9 +117,9 @@ counts, edges = histogram(arrivals, "blocks")
 ## Validation
 
 [`record.py`](../../crates/driver/tests/fixtures/blocks/record.py) in `tests/fixtures/blocks/`
-records AstroPy 8.0.3's answers for 200 random `bayesian_blocks` calls (events with and
-without counts and repeated times, regular events, point measures with no, one or many errors,
-under each way of setting the prior), 150 histograms (each rule and equal bins, with and
-without a range) and 60 bin widths. `blocks.byn` checks every edge, count and width to the
-bit, and every error message word for word; `errors.byn` checks the error messages of bad
-calls. The recorder runs NumPy with its own vector code off, so NumPy's `log` is glibc's.
+records AstroPy 8.0.3's answers for 200 random `bayesian_blocks` calls (events with and without
+counts and repeated times, regular events, point measures with no, one or many errors, under each
+way of setting the prior), 150 histograms (each rule and equal bins, with and without a range) and
+60 bin widths. `blocks.byn` checks every edge, count and width to the bit, and every error message
+word for word; `errors.byn` checks the error messages of bad calls. The recorder runs NumPy on
+Baryon's [correctly rounded functions](array-functions.md#correct-rounding).

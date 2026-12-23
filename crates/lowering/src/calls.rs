@@ -62,6 +62,12 @@ impl<'db> Builder<'db> {
             return self.warnings_call(place, &name, &given, node);
         }
         if let types::Callee::Builtin(name) = &call.callee
+            && (name.starts_with("gpu.") || name.starts_with("DeviceArray."))
+        {
+            let name = name.clone();
+            return self.device_call(place, &name, &given, node);
+        }
+        if let types::Callee::Builtin(name) = &call.callee
             && name.starts_with("h5by.")
         {
             let name = name.clone();

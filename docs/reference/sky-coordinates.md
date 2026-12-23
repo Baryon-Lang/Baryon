@@ -51,8 +51,9 @@ def main() -> Raises[None, ValueError]:
 - **`distance=`** is a quantity of length, `pm_ra_cosdec=` and `pm_dec=` (or `pm_l_cosb=` and
   `pm_b=`, `pm_lon_coslat=` and `pm_lat=`, `pm_sgl_cossgb=` and `pm_sgb=`) a proper motion in
   any unit of angle per time, and `radial_velocity=` a speed. Each is optional; a proper
-  motion needs both its components. A negative distance raises `ValueError`, as in AstroPy; a
-  distance of zero is a distance.
+  motion needs both its components. One of them may be NaN, a rate that is not known: the
+  position still has a motion, as in AstroPy, and `apply_space_motion` gives NaN for it. A
+  negative distance raises `ValueError`, as in AstroPy; a distance of zero is a distance.
 - **`equinox=`** sets the equinox of FK5, FK4 and the ecliptics as a Julian epoch,
   `"J2025.5"`, or a Besselian one, `"B1975"`: B1950 in FK4 and FK4NoETerms unless given, J2000
   in the rest. **`obstime=`** is the `Time` the position was observed at, which
@@ -79,8 +80,8 @@ name here, all of which it can be made in but Galactocentric.
 
 - **`ra` and `dec`**, **`l` and `b`**, **`lon` and `lat`** are the position's longitude, a
   `Longitude`, and latitude, a `Latitude` ([Angles](angles-and-locations.md#angles)). Only the
-  pair of the coordinate's own frame exists; another one panics with AstroPy's message,
-  `'SkyCoord' object has no attribute 'ra'`.
+  pair of the coordinate's own frame exists; another one panics, where
+  AstroPy raises `'SkyCoord' object has no attribute 'ra'`.
 - **`distance`** is the distance in parsecs, NaN parsecs for a position without one;
   **`has_distance`** says which.
 - **`pm_ra_cosdec`**, **`pm_dec`**, **`pm_l_cosb`**, **`pm_b`** in mas/yr and
@@ -235,52 +236,9 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
 
 ## The Sun, the Moon and the planets
 
-`get_body(body, time)` is where the Sun, the Moon or a planet is seen from the Earth's centre at
-`time`, and `get_body(body, time, location)` where it is seen from a place on the Earth, each a
-`SkyCoord` in the GCRS at `time` with its distance in au, as AstroPy's `get_body` gives it with
-its built-in ephemeris, or in km from a JPL file ([JPL ephemeris files](jpl-ephemeris.md)).
-`get_sun(time)` is AstroPy's quicker Sun.
-
-```python
-from astrobaryon import units as u
-from astrobaryon.coordinates import AltAz, EarthLocation, get_body, get_sun
-from astrobaryon.time import Time
-from astrobaryon.utils.iers import IERS_A, IERSRangeError
-
-
-def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
-    table = IERS_A.open()
-    when = Time("2025-03-01 03:00:00")
-    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
-    moon = get_body("moon", when, site, table)
-    print(moon.ra.degree, moon.dec.degree)   # 355.26114341858784 -1.4546352493089831
-    print(moon.distance.to(u.km))            # 366460.04636163637 km
-    seen = moon.transform_to(AltAz(obstime=when, location=site, table=table))
-    print(seen.az.degree, seen.alt.degree)   # 240.31598222776307 -39.46117134410771
-    sun = get_sun(when)
-    print(sun.ra.degree, sun.dec.degree)     # 341.92791428171444 -7.659126993987168
-    mars = get_body("mars", when)
-    print(mars.distance.to(u.au))            # 0.8632043436817276 AU
-```
-
-- **`body`** is `"sun"`, `"moon"`, `"earth"`, `"mercury"`, `"venus"`,
-  `"earth-moon-barycenter"`, `"mars"`, `"jupiter"`, `"saturn"`, `"uranus"` or `"neptune"`, in
-  any case, as AstroPy names them; any other raises `ValueError`. The positions come from
-  ERFA's `epv00`, `moon98` and `plan94`, the ephemeris AstroPy calls `"builtin"`, unless the
-  settings file names a JPL file, or `ephemeris=` names one for the call
-  ([JPL ephemeris files](jpl-ephemeris.md)); a file also has `"pluto"`.
-- `get_body` finds where the light seen at `time` left the body, repeating until the light
-  travel time changes by less than 10 ns, then adds light deflection and aberration for the
-  observer. With `location` the GCRS frame carries the place's GCRS position and velocity,
-  AstroPy's `obsgeoloc` and `obsgeovel`, so the Moon is up to a degree from where the Earth's
-  centre sees it, and a later `transform_to(GCRS(obstime=t))` keeps that observer, as AstroPy's
-  attribute merging does. The form with `location` reads the default Earth orientation table,
-  or the one passed after it.
-- `get_sun` turns the Earth's heliocentric position around and adds the aberration of the
-  Earth's velocity, with no light travel time or deflection: from 2000 to 2026 it is up to
-  0.013″ from `get_body("sun", time)`.
-- A body's distance is held in au, as AstroPy holds it, so every transform keeps AstroPy's
-  bits; `distance` gives it in parsecs, and `.to(u.au)` or `.to(u.km)` back.
+`get_body` and `get_sun` give the Sun, the Moon and the planets as `SkyCoord`s, and
+`get_body_barycentric` their places in space. They have their own page,
+[The Sun, the Moon and the planets](sky-bodies.md).
 
 ## Many positions in one `SkyCoord`
 
@@ -331,6 +289,8 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `c.transform_to(GCRS(obstime=t)).ra`, `c.transform_to(CIRS(obstime=t)).dec` | The same | None, to the last bit |
 | `ITRS(obstime=t)`, `c.x`, `c.y`, `c.z` | The same, and `table=` | `obstime` is required and `location` is not taken; `x`, `y` and `z` are parsecs and stop the program for a direction, whose components `unit_vector` gives as plain numbers; `earth_location` is not built |
 | `get_body(body, time, location, ephemeris=...)`, `get_sun(time)` | The same, and `table=` after `location` | `ephemeris` is `"builtin"` or a file's path, with the settings file's file as the default ([JPL ephemeris files](jpl-ephemeris.md)), and `location` is required to be an `EarthLocation` or left out; `time.location` is not read |
+| `get_body_barycentric(body, time, ephemeris)`, `get_body_barycentric_posvel(...)` | The same | Always au and au a day, where AstroPy gives km and km a day from a JPL file; an array of three, `p[0]` for `p.x`; one time |
+| `with erfa_astrom.set(ErfaAstromInterpolator(300 * u.s)):` | `c.transform_to(frame, erfa_astrom=ErfaAstromInterpolator(300 * u.s))` | Named by the call, not set for a block ([Faster transforms at many times](sky-interpolation.md)) |
 | `SkyCoord.from_name(name)`, `frame=` | `SkyCoord.from_name(name, catalogs)`, `frame=` | Offline, from the program's catalogs or the settings file's ([Star catalogs](catalogs.md#a-skycoord-from-a-name)); AstroPy's to the bit for the same position |
 | `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)`, `c.transform_to(frame)`, `c.ra` | The same | A frame of many times pairs time `i` with position `i`, without broadcasting; arrays of length 1 are not broadcast; `c[i]` is `c.at(i)` and `list(c)` is `c.each()`; `len(c)`, slices, `separation`, `x`, `y` and `z` of many are not built |
 | `SkyCoord([...], [...])` | `SkyCoord(Angle(ras, "hourangle"), Angle(decs, "deg"))`, `ras` and `decs` arrays of numbers | Lists of texts are not read |
@@ -417,13 +377,16 @@ random times, seen from the Earth's centre and from three observatories, and the
 `get_sun` at six of the times, each moved into ICRS, CIRS, `AltAz` with and without
 refraction, a GCRS at another time and `ITRS`. That is 224 lines, every digit AstroPy's.
 
-That check holds on Linux, where Baryon and NumPy call the same maths library, glibc, for
-`sin`, `cos` and `atan2`. On a CPU with AVX-512, NumPy 2.5 uses its own `arctan2`, which
-differs from glibc's in the last bit for about one value in thirteen; the fixture is recorded
-with that code turned off, as `generate.py` says. On macOS, Apple's maths library can round a
-last bit differently, so there an angle may differ from AstroPy's by up to one microarcsecond
-and any other number by 1e-13 of itself or of 1, whichever is larger (the chief designer,
-2026-12-13).
+`tests/build/sky_barycentric.rs` does the same for `get_body_barycentric` and
+`get_body_barycentric_posvel` with `tests/fixtures/sky_barycentric/generate.py`: the eleven
+bodies of ERFA's series at 12 random times each and four of a small JPL file at 12, beside
+AstroPy's after its own `.to(u.au)`. That is 360 lines, every digit AstroPy's.
+
+That check holds when AstroPy runs on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding). An ordinary AstroPy's `sin`, `cos` and `atan2` can
+round a last bit differently, and on a CPU with AVX-512 NumPy 2.5 uses its own `arctan2`, which
+does so for about one value in thirteen. On macOS the tests still allow an angle one microarcsecond
+and any other number 1e-13 of itself or of 1, whichever is larger (roadmap 3.31.3).
 
 A distance given to `SkyCoord` is held in parsecs, where AstroPy keeps the unit it was given. A
 transform rotates the position as a vector of that length, so with a distance in another unit the
@@ -494,17 +457,10 @@ row: 40, 60, 73 and 59 s on the same machine, measured on 100,000 rows. Most of 
 ERFA's `nut00a` and `epv00` for each frame, `epv00` copying its tables on every call until the
 compiler can hold them as constants (roadmap 2.10).
 
-When every row has a different time, as an event list's do, no frame is shared. AstroPy offers
-an interpolator for that case, opt-in, `erfa_astrom.set(ErfaAstromInterpolator(300 * u.s))`,
-and `coordinates_dated_interpolated` gives the same frames (roadmap 4.2.4.6): the Earth's
-position and velocity, the polar motion and the CIP are computed at support times on a grid of
-the chosen resolution around the rows' times and interpolated to each row as NumPy's `interp`
-does, while each row's TT, UT1, Earth rotation angle and s' stay exact. Every row matches
-AstroPy's interpolator to the bit. For 200,000 rows at 200,000 times in `AltAz` with
-refraction, at 300 s, it takes 0.26 s on one core and 0.09 s on 4, against 0.16 to 0.27 s for
-AstroPy's interpolator and 18.9 s on one core for exact frames; the largest change in altitude
-against the exact frames is 0.06 microarcseconds. It waits, as the rest of this section does,
-for `SkyCoord` and `Time` to hold arrays, which will choose how a program turns it on.
+When every row has a different time, as an event list's do, no frame is shared, and an exact
+transform into `AltAz` takes 4.3 to 5.0 s for 200,000 rows on 4 cores. `erfa_astrom=` brings that
+to about 0.1 s for a stated loss of accuracy: see
+[Faster transforms at many times](sky-interpolation.md).
 
 ## Not built yet
 
@@ -513,8 +469,7 @@ for `SkyCoord` and `Time` to hold arrays, which will choose how a program turns 
   `SkyCoord.from_name` and `get_body` for many positions; velocities of many positions carried
   through a transform.
 - A position made directly in a dated frame.
-- `get_body` for an array of times, and `get_body_barycentric` and
-  `get_body_barycentric_posvel`.
+- `get_body`, `get_body_barycentric` and `get_body_barycentric_posvel` for an array of times.
 - `GCRS(obsgeoloc=..., obsgeovel=...)`, `CIRS(location=...)`, `ITRS(location=...)`,
   `earth_location`, and a dated frame's `obstime` taken from the coordinate's when the frame is
   given none.
