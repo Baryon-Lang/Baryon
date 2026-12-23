@@ -127,7 +127,7 @@ from special import erfc, ndtr, ndtri
 def main():
     print(erfc(10.0))       # 2.088487583762545e-45, where 1 - erf(10.0) is 0
     print(ndtr(1.96))       # 0.9750021048517795
-    print(ndtri(0.975))     # 1.959963984540054
+    print(ndtri(0.975))     # 1.9599639845400538
 ```
 
 How each is computed:
@@ -147,10 +147,11 @@ How each is computed:
 - **`erfinv`** refines a first guess by Halley's method. Above |y| = 0.5 it is
   `erfcinv(1 − |y|)`, where the subtraction is exact. **`erfcinv`** below 0.5 solves
   −x² + log erfcx(x) = log q by Newton's method, which stays finite for the smallest `q`.
-- **`ndtri`** starts from a rational function fitted with mpmath: of 0.180625 − q² times
-  q = p − ½ for |q| up to 0.425, and of t = √(−log p) beyond, in two pieces split at t = 5,
-  with p taken as 1 − p above ½. One Halley step on erf(x/√2) = 2q in the centre, or one Newton
-  step on −v² + log erfcx(v) = log 2p in the tails, takes the fit's 6 ULP to 2.
+- **`ndtri`** is one of three rational functions fitted with mpmath, each a correction to a term
+  that is exact or nearly so, which keeps the result within 3 ULP without a refining step
+  (roadmap 3.18.38). For q = p − ½ up to 0.45 in size it is 2q plus q times a function of q².
+  Beyond, with p taken as 1 − p above ½, it is r = √(−2 log p) less a function of r, in two
+  pieces split at r = 8, and what rounding lost in r is found with `fma` and put back.
 - **`log_ndtr`** is log1p(−Φ(−x)) above 0, log Φ(x) down to −20, and log(erfcx(u) / 2) − u²
   with u = −x/√2 below, so it is finite where Φ underflows.
 - **`dawsn`** below 8 is the continued fraction x / (1 + 2x² / (3 − 4x² / (5 + ⋯))), from a
