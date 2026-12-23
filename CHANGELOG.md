@@ -334,6 +334,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([FITS files](docs/reference/data-files.md#fits-files), roadmap 4.2.5.7).
 - `a.argmax()` and `a.argmin()` of a long array of floats are three times faster, as fast as
   NumPy's: 1.1 ms for four million numbers in random order (roadmap 1.14.27).
+- `a.max()` and `a.min()` of a long array of floats are up to eight times faster, and of `int`s
+  twice, with the same results: four million `f64`s take 1.3 ms, where they took 10.5, and as many
+  `int`s 1.6, where they took 3.5 ([Array methods](docs/reference/array-methods.md), roadmap
+  1.14.28).
 
 ### Fixed
 
