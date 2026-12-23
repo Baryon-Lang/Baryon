@@ -48,6 +48,13 @@ class FontFile(Struct):
         """The number of four bytes at `at`."""
         return (self.short(at) << 16) | self.short(at + 2)
 
+    def tag(self, at: int) -> Raises[str, OSError]:
+        """The name of four letters at `at`."""
+        name = ""
+        for j in range(4):
+            name += _letter(self.byte(at + j))
+        return name
+
     def table(self, name: str) -> Raises[int, OSError]:
         """Where the table called `name` starts."""
         at = self.tables.get(name, -1)
@@ -148,10 +155,7 @@ def read_font(data: Owned[Array[u8, 1]], index: int) -> Raises[FontFile, OSError
         raise bad_font("it is not a TrueType or OpenType font")
     for k in range(font.short(start + 4)):
         entry = start + 12 + 16 * k
-        name = ""
-        for j in range(4):
-            name += _letter(font.byte(entry + j))
-        font.tables[name] = font.long(entry + 8)
+        font.tables[font.tag(entry)] = font.long(entry + 8)
 
     head, tall = font.table("head"), font.table("hhea")
     font.units = float(font.short(head + 18))

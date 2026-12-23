@@ -34,8 +34,9 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `matting.byn` | The program that compares `images_matting.byn` with `matting_shares.npy` |
 | `matting_in.npy`, `matting_shares.npy` | A soft disc before another pattern, and what is known of its shares, the true ones and those that SciPy finds |
 | `matting.py` | The script that writes those two with NumPy and SciPy |
+| `font_rules.byn` | The program that lays texts out by the rules in `baryon-test.ttf`, and again with every byte damaged in turn |
 | `font_file.byn` | The program that reads `baryon-test.ttf`, whole and with every byte damaged in turn |
-| `baryon-test.ttf` | A font of ten glyphs, our own, in each way a TrueType file has of storing an outline |
+| `baryon-test.ttf` | A font of ten glyphs, our own, in each way a TrueType file has of storing an outline, with rules for pairs, ligatures and marks |
 | `fonts.byn` | The program that checks `images.fonts` as a program calls it, and every error |
 | `font.py` | The script that draws that font with fontTools |
 | `outlines.byn` | The program that compares the outlines `images_paths_fit.byn` finds with `outlines.npy`, and the curves it fits with the shapes they came from |

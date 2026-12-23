@@ -57,7 +57,7 @@ const FONTS: &str = "\
 4 characters: 160 6 12 128 162 205
 3 characters: 145 4 10 130 155 200
 4 characters: 120 6 10 120 132 319
-2 characters: 60 4 10 118 70 200
+2 characters: 60 4 10 120 70 200
 4 characters: 50 4 10 145 60 443
 1 characters: 100 3 35 135 85 195
 1 characters: 50 2 15 130 55 200
@@ -82,6 +82,70 @@ size must be above 0, not 0.0
 start must be finite
 none.ttf No such file or directory
 baryon-test.ttf cannot read the font: it has no font 1
+";
+
+/// Pairs, ligatures, marks and rules that wait for other letters give the places that `HarfBuzz`
+/// gives for the same font, and rules with a damaged byte come to an end.
+#[test]
+fn the_rules_of_a_font_place_its_letters() -> io::Result<()> {
+    let found = printed_beside(
+        "images-font-rules",
+        include_str!("../fixtures/images/font_rules.byn"),
+        &[
+            (
+                "images_fonts_context.byn",
+                include_str!("../../library/images_fonts_context.byn"),
+            ),
+            (
+                "images_fonts_file.byn",
+                include_str!("../../library/images_fonts_file.byn"),
+            ),
+            (
+                "images_fonts_lines.byn",
+                include_str!("../../library/images_fonts_lines.byn"),
+            ),
+            (
+                "images_fonts_shape.byn",
+                include_str!("../../library/images_fonts_shape.byn"),
+            ),
+            (
+                "images_fonts_tables.byn",
+                include_str!("../../library/images_fonts_tables.byn"),
+            ),
+        ],
+        &["baryon-test.ttf"],
+    )?;
+    assert_eq!(found, FONT_RULES);
+    Ok(())
+}
+
+/// What `font_rules.byn` prints.
+const FONT_RULES: &str = "\
+'Viol' 1600: 3 at 0; 6 at 600; 4 at 850; 5 at 1350;
+'AVA' 1720: 2 at 0; 3 at 520; 2 at 1120;
+'AoVoA' 2720: 2 at 0; 4 at 560; 3 at 1060; 4 at 1620; 2 at 2120;
+'oo' 1000: 9 at 0;
+'ooo' 1500: 9 at 0; 4 at 1000;
+'lll' 750: 5 at 0; 6 at 250; 5 at 500;
+'llll' 1000: 5 at 0; 6 at 250; 5 at 500; 5 at 750;
+'VlA' 1440: 3 at 0; 5 at 600; 2 at 840;
+'ViA' 1440: 3 at 0; 6 at 600; 2 at 840;
+'Vl' 850: 3 at 0; 5 at 600;
+'A°' 600: 2 at 0; 7 at 600, -20;
+'Å' 600: 2 at 0; 7 at 600, -20;
+'o°°V°' 1100: 4 at 0; 7 at 550, -160; 7 at 550, -40; 3 at 500; 7 at 1050, -160;
+'l°' 250: 5 at 0; 7 at 250;
+'A°V' 1200: 2 at 0; 7 at 600, -20; 3 at 600;
+'oЖo' 1500: 4 at 0; 0 at 500; 4 at 1000;
+'o o' 1250: 4 at 0; 1 at 500; 4 at 750;
+'' 0:
+' ' 250: 1 at 0;
+the older table of pairs, for a font without rules
+'AVA' 1670: 2 at 0; 3 at 530; 2 at 1070;
+'oo' 1005: 4 at 0; 4 at 505;
+'A°V' 1130: 2 at 0; 7 at 530; 3 at 530;
+damaged
+6580 still read, 844 refused
 ";
 
 /// What `font_file.byn` prints.
@@ -119,6 +183,6 @@ cannot read the font: it has no font 2
 cannot read the font: the file ends too early
 cannot read the font: it is not a TrueType or OpenType font
 damaged
-one byte: 4407 still read, 441 refused
-cut short: 1072 of 1212 refused
+one byte: 7050 still read, 422 refused
+cut short: 1136 of 1868 refused
 ";

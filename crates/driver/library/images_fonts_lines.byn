@@ -7,9 +7,10 @@ right. Those need rules that are not here yet, and without them text would be dr
 """
 
 from images_fonts_file import FontFile
+from images_fonts_shape import Letter, shaped
 
 
-class Placed(Struct):
+class Placed(Struct, Copy):
     """A glyph and where the pen is when it is drawn, in the font's units from the start of the
     line, y upwards."""
 
@@ -54,14 +55,58 @@ def lines_of(text: str) -> Raises[list[list[int]], ValueError]:
 
 def laid_out(font: FontFile, line: list[int]) -> Raises[tuple[list[Placed], f64], OSError]:
     """The glyphs for the characters `line`, and how far the pen has moved past the last one, in the
-    font's units."""
+    font's units. Each stretch of one script gets the font's rules for it."""
     placed: list[Placed] = []
     pen = 0.0
+    glyphs: list[int] = []
+    script = "DFLT"  # OpenType's name for no script in particular
     for code in line:
-        glyph = font.glyph_of(code)
-        placed.append(Placed(glyph, pen, 0.0))
-        pen += font.advance(glyph)
+        own = _script_of(code)
+        if own != "" and script != "DFLT" and own != script:
+            pen = _add_run(placed, pen, shaped(font, script, glyphs))
+            glyphs = []
+        if own != "":
+            script = own
+        glyphs.append(font.glyph_of(code))
+    if len(glyphs) > 0:
+        pen = _add_run(placed, pen, shaped(font, script, glyphs))
     return (placed, pen)
+
+
+def _add_run(placed: InOut[list[Placed]], start: f64, letters: list[Letter]) -> f64:
+    """Adds `letters` to `placed` with the pen at `start`, and gives where the pen is after them."""
+    first = len(placed)
+    pen = start
+    for letter in letters:
+        if letter.base >= 0:
+            base = placed[first + letter.base]
+            placed.append(Placed(letter.glyph, base.x + letter.right, base.y + letter.up))
+        else:
+            placed.append(Placed(letter.glyph, pen + letter.right, letter.up))
+        pen += letter.advance
+    return pen
+
+
+def _script_of(code: int) -> str:
+    """OpenType's name for the script of the character `code`, or nothing for signs, digits, spaces
+    and accents, which go with the letters before them."""
+    if code < 0x41 or 0x5B <= code <= 0x60 or 0x7B <= code <= 0xA9:
+        return ""
+    for first, last, script in [
+        (0x41, 0xAA, "latn"), (0xBA, 0xBA, "latn"), (0xC0, 0xD6, "latn"), (0xD8, 0xF6, "latn"),
+        (0xF8, 0x2B8, "latn"), (0x370, 0x3FF, "grek"), (0x400, 0x52F, "cyrl"),
+        (0x531, 0x58F, "armn"), (0x10A0, 0x10FF, "geor"), (0x1200, 0x139F, "ethi"),
+        (0x13A0, 0x13FF, "cher"), (0x1400, 0x167F, "cans"), (0x1E00, 0x1EFF, "latn"),
+        (0x1F00, 0x1FFF, "grek"), (0x2C60, 0x2C7F, "latn"), (0x2DE0, 0x2DFF, "cyrl"),
+        (0x3041, 0x30FF, "kana"), (0x3105, 0x312F, "bopo"), (0x3131, 0x318E, "hang"),
+        (0x3400, 0x9FFF, "hani"), (0xA640, 0xA69F, "cyrl"), (0xA722, 0xA7FF, "latn"),
+        (0xAB30, 0xAB6F, "latn"), (0xAC00, 0xD7A3, "hang"), (0xF900, 0xFAFF, "hani"),
+        (0xFB00, 0xFB06, "latn"), (0xFF21, 0xFF5A, "latn"), (0xFF66, 0xFF9F, "kana"),
+        (0x20000, 0x3FFFF, "hani"),
+    ]:
+        if first <= code <= last:
+            return script.copy()
+    return ""
 
 
 def _needs_shaping(code: int) -> bool:

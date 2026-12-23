@@ -2,11 +2,14 @@
 
 Run from this folder with fontTools: `python3 font.py`. Its ten glyphs hold each way that a TrueType
 file has of storing an outline: lines, curves, a contour with no point on the curve, and glyphs made
-of others that are moved, scaled, turned or joined at a point.
+of others that are moved, scaled, turned or joined at a point. It has a rule of each kind for simple
+scripts too: pairs that move closer, letters that join, and marks that sit on letters.
 """
 
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib import newTable
+from fontTools.ttLib.tables._k_e_r_n import KernTable_format_0
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
 
 ORDER = [".notdef", "space", "A", "V", "o", "l", "i", "ring", "Aring", "face"]
@@ -20,6 +23,31 @@ CHARACTERS = {
     # A run of characters whose glyphs do not follow one another.
     0xE000: "o", 0xE001: "l", 0xE002: "o", 0xE003: "A", 0xE004: "V", 0xE005: "i",
 }
+
+RULES = """
+languagesystem DFLT dflt;
+languagesystem latn dflt;
+
+feature ccmp { sub Aring by A ring; } ccmp;
+feature liga { sub o o by face; } liga;
+
+# An l between two others becomes an i, and then nothing else happens to it.
+lookup other { sub l by i; } other;
+feature calt { sub l l' lookup other l; } calt;
+
+feature kern {
+    pos A V -80;
+    pos [A V] [o face] -40;
+    pos V' [i l]' -10 A;
+} kern;
+
+markClass ring <anchor -300 720> @above;
+feature mark {
+    pos base A <anchor 300 700> mark @above;
+    pos base [o V] <anchor 250 560> mark @above;
+} mark;
+feature mkmk { pos mark ring <anchor -300 840> mark @above; } mkmk;
+"""
 
 
 def drawn(lines: list, curves: list = ()) -> Glyph:
@@ -106,6 +134,11 @@ def main() -> None:
     font.setupNameTable({"familyName": "Baryon Test", "styleName": "Regular"})
     font.setupOS2(sTypoAscender=800, sTypoDescender=-200, sTypoLineGap=100)
     font.setupPost(keepGlyphNames=False)
+    font.addOpenTypeFeatures(RULES)
+    pairs = KernTable_format_0()
+    pairs.coverage, pairs.kernTable = 1, {("A", "V"): -70, ("V", "A"): -60, ("o", "o"): 5}
+    font.font["kern"] = newTable("kern")
+    font.font["kern"].version, font.font["kern"].kernTables = 0, [pairs]
     font.font["head"].created = font.font["head"].modified = 0
     font.font.recalcTimestamp = False
     font.save("baryon-test.ttf")

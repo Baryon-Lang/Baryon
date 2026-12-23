@@ -164,12 +164,15 @@ are left out, since the author remembers some; a program gives the lengths.
 
 Distort is left out. Its steps are in a script that GIMP ships, which nobody read.
 
-## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`)
+## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`,
+`images_fonts_tables`, `images_fonts_context`, `images_fonts_shape`)
 
 These are not compared with GIMP, which leaves them to other libraries. Nobody read the code of
 those, FreeType, HarfBuzz and Pango. FreeType was run to compare: every glyph of 57 TrueType fonts,
 172,397 in all, has the same points, widths and characters, but for FreeType's rounding of scaled
-parts to whole units.
+parts to whole units. HarfBuzz was run too: seven lines of text in 105 fonts have the same glyphs at
+the same places, but in one font, which lacks a letter that HarfBuzz puts together from two; an
+eighth, of accents, differs in 31 fonts that have no rule for some of them.
 
 | Function | Source |
 | --- | --- |
@@ -177,4 +180,7 @@ parts to whole units.
 | `glyph_of` | Published: OpenType 1.9.1, `cmap`, layouts 0, 4, 6, 10 and 12 |
 | `truetype_curves` | Published: OpenType 1.9.1, `glyf` and `loca`, and Apple's TrueType Reference Manual, chapter 6. How deep parts may lie in parts is our choice |
 | `laid_out` | Published: OpenType 1.9.1, `hmtx` |
+| `rules_of`, `coverage_of`, `class_of`, `is_passed` | Published: OpenType 1.9.1, "OpenType Layout Common Table Formats", chapter 2, and `GDEF`. Which features are on follows what the registry of features says of each |
+| `found_in` | Published: the sequence contexts of the same chapter |
+| `shaped` | Published: OpenType 1.9.1, `GSUB`, `GPOS` and `kern`. A mark has no width since `GDEF` calls it non-spacing |
 | `_needs_shaping` | Our choice, from the Unicode Standard's list of blocks |

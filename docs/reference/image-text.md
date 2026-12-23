@@ -101,14 +101,17 @@ programs that push letters onto whole pixels, are not run. Text below about 12 p
 looks softer than in a window, and looks right in print.
 
 - A character that the font lacks is drawn as the font's sign for that, most often an empty box.
-- Letters keep the distance that the font gives each. Pairs such as `AV` do not move closer yet.
-- An accent that follows its letter as a character of its own is drawn where the font puts it, which
-  may not be over the letter. Use the letter that has it, `é` as one character.
+- The font's own rules are followed, as a good typesetter would: pairs such as `AV` move closer,
+  letters such as `ffi` join into one sign where the font has it, and an accent that is a character of
+  its own sits on the letter before it. `getlength` counts all of this.
+- A font without a rule for an accent draws it where it stands, which may not be over the letter. The
+  letter that has the accent, `é` as one character, is always right.
 - Variable fonts are drawn in their default form, and coloured ones without their colours.
 
-Not built yet: kerning and ligatures (roadmap 4.8.15.3), fonts with the outlines of PostScript, most
-`.otf` files (4.8.15.4), text along a path (4.8.15.5), finding installed fonts by name (4.8.15.6),
-broken and justified lines (4.8.15.7), and scripts that need shaping.
+Not built yet: a font's optional features, such as small capitals, and a way to turn the standard ones
+off; the PostScript outlines of most `.otf` files (roadmap 4.8.15.4); text along a path (4.8.15.5);
+finding installed fonts by name (4.8.15.6); broken and justified lines (4.8.15.7); and scripts that
+need shaping.
 
 ## Errors
 
@@ -127,5 +130,5 @@ letter can have no more points than the format allows.
 
 Reading a font reads its whole file: 0.7 megabytes for DejaVu Sans, and up to 20 or so for a Chinese
 one. A letter's outline is read each time it is drawn.
-On 4 cores, a page of 5,700 letters becomes a path in 0.02 seconds, and filling it on a picture of
+On 4 cores, a page of 5,700 letters becomes a path in 0.04 seconds, and filling it on a picture of
 3 million pixels takes 0.13.
