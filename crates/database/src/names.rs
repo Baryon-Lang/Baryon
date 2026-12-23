@@ -120,7 +120,9 @@ pub const BUILTINS: [&str; 66] = [
 /// 3.31's ERFA astronomy routines, named as `pyerfa`'s
 /// `erfa` is (decision 0039). `astrobaryon.utils.iers` is roadmap 4.2.2.1's Earth orientation
 /// data and `astrobaryon.coordinates` roadmap 4.2.4's celestial coordinates, its offline catalog
-/// lookup first (decision 0080). `astrobaryon.time` is roadmap 4.2.2.2's `Time` and `TimeDelta`,
+/// lookup first (decision 0080); `astrobaryon.coordinates.erfa_astrom` its interpolator for
+/// transforms at many times (roadmap 4.2.4.6). `astrobaryon.time` is roadmap 4.2.2.2's `Time`
+/// and `TimeDelta`,
 /// named as `AstroPy`'s `astropy.time` is, and `astrobaryon.units` and `astrobaryon.constants`
 /// roadmap 4.2.3.1's table of units and its physical and astronomical constants, named as
 /// `astropy.units` and `astropy.constants` are. `astrobaryon.stats` is roadmap 4.2.9.1's sigma
@@ -131,7 +133,8 @@ pub const BUILTINS: [&str; 66] = [
 /// `astrobaryon.modeling` for what `astropy.modeling` itself holds, and
 /// `astrobaryon.wcs` and `astrobaryon.wcs.utils` roadmap 3.32.1's celestial world coordinate
 /// systems and their helpers, named as `astropy.wcs` and `astropy.wcs.utils` are, and
-/// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, named as
+/// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, with
+/// `astrobaryon.visualization.wcsaxes` roadmap 4.2.10.3's sky axes, named as
 /// `astropy.visualization` is, and `astrobaryon.nddata` roadmap 4.2.15.1's cutouts and image
 /// containers, named as `astropy.nddata` is, and `astrobaryon.timeseries` roadmap 4.2.9.2's
 /// Lomb-Scargle and box least squares periodograms, named as `astropy.timeseries` is.
@@ -149,7 +152,7 @@ pub const BUILTINS: [&str; 66] = [
 /// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
 /// utilities, `photutils.psf` roadmap 4.7.11's point spread functions, and `photutils.isophote`
 /// roadmap 4.7.13's elliptical isophote fitting.
-pub const STANDARD_MODULES: [&str; 56] = [
+pub const STANDARD_MODULES: [&str; 58] = [
     "math",
     "random",
     "sys",
@@ -180,6 +183,7 @@ pub const STANDARD_MODULES: [&str; 56] = [
     "erfa",
     "astrobaryon.utils.iers",
     "astrobaryon.coordinates",
+    "astrobaryon.coordinates.erfa_astrom",
     "astrobaryon.cosmology",
     "astrobaryon.time",
     "astrobaryon.units",
@@ -192,6 +196,7 @@ pub const STANDARD_MODULES: [&str; 56] = [
     "astrobaryon.wcs",
     "astrobaryon.wcs.utils",
     "astrobaryon.visualization",
+    "astrobaryon.visualization.wcsaxes",
     "astrobaryon.nddata",
     "astrobaryon.timeseries",
     "photutils.datasets",

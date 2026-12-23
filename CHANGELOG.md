@@ -12,6 +12,20 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `transform_to(frame, erfa_astrom=ErfaAstromInterpolator(300 * u.s))`: into and out of `GCRS`,
+  `CIRS`, `ITRS` and `AltAz` about 45 times faster when every position has its own time, as
+  AstroPy's interpolator is, for a largest change of 0.06 microarcseconds in a star. Leave it out
+  for satellites, which can move by arcseconds
+  ([Faster transforms at many times](docs/reference/sky-interpolation.md), roadmap 4.2.4.6).
+- `get_body_barycentric` and `get_body_barycentric_posvel`: where the Sun, the Moon and the
+  planets are from the solar system's barycentre, and how fast they move, always in au and au a
+  day, where AstroPy gives km from a JPL file
+  ([Where a body is](docs/reference/sky-coordinates.md#where-a-body-is-from-the-barycentre),
+  roadmap 4.2.4.10).
+- `astrobaryon.visualization.wcsaxes`: `WCSAxes` draws an image with right ascension and
+  declination, or any two celestial coordinates, along its edges and their grid over it, with
+  AstroPy's ticks and labels, and marks `SkyCoord` positions on it
+  ([Plots with sky axes](docs/reference/astrobaryon-sky-axes.md), roadmap 4.2.10.3).
 - Effective PSFs in `photutils.psf`: `extract_stars` cuts stars out of an image, or the same stars
   out of several through their world coordinates, and `EPSFBuilder` makes from them a model of a
   star's image finer than the pixels, for `PSFPhotometry` to measure with. `make_epsf_from_psf`

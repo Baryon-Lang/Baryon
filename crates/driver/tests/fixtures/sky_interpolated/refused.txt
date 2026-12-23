@@ -1,0 +1,13 @@
+time_resolution must be positive and finite, got 0.0 days
+time_resolution must be positive and finite, got -0.003472222222222222 days
+time_resolution must be positive and finite, got nan days
+time_resolution must be positive and finite, got inf days
+erfa_astrom cannot interpolate altaz to cirs: transform to icrs first, or leave it out for the exact transform
+erfa_astrom cannot interpolate gcrs to itrs: transform to icrs first, or leave it out for the exact transform
+erfa_astrom cannot interpolate gcrs to hcrs: transform to icrs first, or leave it out for the exact transform
+erfa_astrom cannot interpolate icrs to geocentricmeanecliptic: leave it out for the exact transform
+2 positions cannot be paired with a frame of 3 times
+True True
+True True
+True True
+False True

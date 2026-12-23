@@ -1,0 +1,239 @@
+"""Where a system's coordinates run over an image, where each crosses an edge, and the lines of its
+grid, as AstroPy 8.0.3's `WCSAxes` finds them (roadmap 4.2.10.3). Internal to
+`astrobaryon.visualization.wcsaxes`.
+
+The image is the rectangle of pixels `(x0, x1, y0, y1)`. A coordinate's range is read off 51 by 51
+points of it, its ticks off 1,000 points of each edge, straight between them, and a grid line runs
+through 1,000 points, so the cost does not grow with the image.
+"""
+
+from math import hypot, inf, isnan, nan, trunc
+
+from astrobaryon_wcs_wcs import WCS
+from coordinates_sky_parts import vincenty
+
+RANGE_POINTS: Final = 51  # the points along each side the ranges are read at
+EDGE_POINTS: Final = 1000  # the points along an edge the ticks are looked for between
+LINE_POINTS: Final = 1000  # the points of a grid line
+RADIANS: Final = 0.017453292519943295  # one degree
+LAST_LONGITUDE: Final = 359.99999999999994  # the largest `f64` below 360
+
+
+class Crossing(Struct, Copy):
+    """A tick: where one of its coordinate's ticks crosses an edge."""
+
+    place: f64  # the pixel along the edge, x on the bottom one and y on the left one
+    value: f64  # the tick's coordinate, in degrees, a longitude from 0 to 360
+    along: f64  # how far along the edge, the bottom one rightwards and the left one downwards
+
+
+def coordinate_ranges(
+    wcs: WCS, view: tuple[f64, f64, f64, f64], longitude: int,
+) -> Raises[list[tuple[f64, f64]], ValueError]:
+    """The lowest and highest value of each of the two coordinates over the pixels `view`, in
+    degrees and widened by a tenth each way; `longitude` is the axis that is one. A longitude
+    that covers more than 300 degrees gets the whole turn, and one across 0 may start below it.
+    Raises `ValueError` as `WCS.pixel_to_world_values` does, and when no point of `view` is on
+    the sky, where AstroPy draws no ticks."""
+    x0, x1, y0, y1 = view
+    n = RANGE_POINTS
+    across = Array.linspace(x0, x1, n)
+    up = Array.linspace(y0, y1, n)
+    x: Array[f64, 1] = Array.zeros(n * n)
+    y: Array[f64, 1] = Array.zeros(n * n)
+    for k in range(n * n):
+        x[k] = across[k % n]
+        y[k] = up[k // n]
+    first, second = wcs.pixel_to_world_values(x, y)
+    ranges = [_range(first, longitude == 0), _range(second, longitude == 1)]
+    for low, high in ranges:
+        if not low <= high:
+            raise ValueError("no pixel of the axes is on the sky")
+    return ranges
+
+
+def _range(values: Array[f64, 1], longitude: bool) -> tuple[f64, f64]:
+    """The range of the coordinate `values`, read row by row, as `coordinate_ranges` gives it."""
+    n = RANGE_POINTS
+    world = values.copy()
+    # A step of more than half a turn is the wrap from 360 to 0, taken out along the first row
+    # and then between it and every other row.
+    jumps: Array[f64, 1] = Array.zeros(n)
+    for j in range(1, n):
+        jumps[j] = _turns(world[j] - world[j - 1])
+    for j in range(1, n):
+        world[j] -= jumps[j]
+    for k in range(n, n * n):
+        world[k] -= _turns(world[k] - world[k % n])
+    low, high = _extremes(world)
+    # The range from 0 to 360 or from -180 to 180 is taken instead where it is no wider.
+    whole = world.copy()
+    half = world.copy()
+    for k in range(n * n):
+        whole[k] = world[k] % 360.0
+        half[k] = whole[k] - 360.0 if whole[k] > 180.0 else whole[k]
+    other_low, other_high = _extremes(whole)
+    if other_high - other_low <= high - low and high - low < 360.0:
+        low = other_low
+        high = other_high
+    other_low, other_high = _extremes(half)
+    if other_high - other_low < 360.0 and high - low >= other_high - other_low:
+        low = other_low
+        high = other_high
+    margin = 0.1 * (high - low)
+    if not longitude:
+        return (max(-90.0, low - margin), min(90.0, high + margin))
+    if high - low > 300.0:
+        return (0.0, LAST_LONGITUDE)
+    if low < 0.0:
+        return (max(-180.0, low - margin), min(180.0, high + margin))
+    return (max(0.0, low - margin), min(360.0, high + margin))
+
+
+def _turns(jump: f64) -> f64:
+    """The whole turns in `jump`, in degrees, to the nearest one; 0 for a NaN one."""
+    if jump > 180.0:
+        return 360.0 * trunc((jump + 180.0) / 360.0)
+    if jump < -180.0:
+        return 360.0 * trunc((jump - 180.0) / 360.0)
+    return 0.0
+
+
+def _extremes(values: Array[f64, 1]) -> tuple[f64, f64]:
+    """The smallest and largest of `values` that are not NaN, `(inf, -inf)` when all are."""
+    low = inf
+    high = -inf
+    for value in values:
+        if value < low:
+            low = value
+        if value > high:
+            high = value
+    return (low, high)
+
+
+def edge_world(
+    wcs: WCS, view: tuple[f64, f64, f64, f64], left: bool,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The points of the bottom edge of `view` from the left, or of its left edge from the top:
+    the pixel along the edge and the two coordinates of each."""
+    x0, x1, y0, y1 = view
+    part = Array.linspace(0.0, 1.0, EDGE_POINTS)
+    along = part * (y0 - y1) + y1 if left else part * (x1 - x0) + x0
+    along[EDGE_POINTS - 1] = y0 if left else x1
+    fixed = Array.fill(EDGE_POINTS, x0 if left else y0)
+    if left:
+        first, second = wcs.pixel_to_world_values(fixed, along)
+        return (along, first, second)
+    first, second = wcs.pixel_to_world_values(along, fixed)
+    return (along, first, second)
+
+
+def crossings(
+    along: Array[f64, 1], world: Array[f64, 1], ticks: list[f64], longitude: bool,
+) -> list[Crossing]:
+    """Where the coordinate whose values along an edge are `world`, at the pixels `along`, takes
+    each of the values `ticks`, in order along the edge."""
+    found: list[Crossing] = []
+    n = len(world)
+    wanted = ticks.copy()
+    if longitude:
+        for tick in ticks:
+            wanted.append(tick + 360.0)
+    for tick in wanted:
+        for i in range(n - 1):
+            here = world[i]
+            there = world[i + 1]
+            if longitude:
+                here = here % 360.0
+                there = there % 360.0
+                if there - here > 180.0:
+                    here += 360.0
+                elif here - there > 180.0:
+                    there += 360.0
+            last = i == n - 2 and tick - there == 0.0
+            if not (tick - here == 0.0 or (tick - here) * (tick - there) < 0.0 or last):
+                continue
+            if abs(here - there) <= 1.0e-13 + 1.0e-13 * abs(there):
+                continue  # the coordinate does not change along the edge
+            part = (tick - here) / (there - here)
+            place = along[i] + part * (along[i + 1] - along[i])
+            value = tick % 360.0 if longitude else tick
+            found.append(Crossing(place, value, float(i) + part))
+    order = Array([crossing.along for crossing in found]).argsort()
+    return [found[k] for k in order]
+
+
+def grid_line(
+    wcs: WCS, ranges: list[tuple[f64, f64]], axis: int, tick: f64, longitude: int,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The pixels of the line on which coordinate `axis` is `tick`, over the other one's range,
+    with a NaN point wherever the line breaks: where the projection has no pixel or folds the
+    point back onto another, and where a step is ten times the one before it."""
+    n = LINE_POINTS
+    low, high = ranges[1 - axis]
+    fixed = Array.fill(n, tick)
+    running = Array.linspace(low, high, n)
+    first = fixed.copy() if axis == 0 else running.copy()
+    second = running if axis == 0 else fixed
+    x, y = wcs.world_to_pixel_values(first, second)
+    back_first, back_second = wcs.pixel_to_world_values(x, y)
+    scale = _apart(longitude, (first[0], second[0]), (first[1], second[1]))
+    out_x: list[f64] = []
+    out_y: list[f64] = []
+    hidden = True
+    before = nan
+    for k in range(n):
+        bad = isnan(x[k]) or isnan(y[k])
+        returned = (back_first[k], back_second[k])
+        bad = bad or _apart(longitude, (first[k], second[k]), returned) > scale
+        step = nan
+        if k > 0:
+            step = hypot(x[k] - x[k - 1], y[k] - y[k - 1])
+        far = step > 10.0 * before
+        if k == 1:
+            far = step > 10.0 * hypot(x[2] - x[1], y[2] - y[1])
+        if (bad or hidden or far) and len(out_x) > 0 and not isnan(out_x[len(out_x) - 1]):
+            out_x.append(nan)
+            out_y.append(nan)
+        if not bad:
+            out_x.append(x[k])
+            out_y.append(y[k])
+        hidden = bad
+        before = step
+    return (Array(out_x), Array(out_y))
+
+
+def _apart(longitude: int, here: tuple[f64, f64], there: tuple[f64, f64]) -> f64:
+    """The angle in radians between two positions in degrees, whose `longitude` part, 0 or 1, is
+    the longitude."""
+    lon1, lat1 = here
+    lon2, lat2 = there
+    if longitude == 1:
+        lat1, lon1 = here
+        lat2, lon2 = there
+    return vincenty(lon2 * RADIANS - lon1 * RADIANS, lat1 * RADIANS, lat2 * RADIANS)
+
+
+def within(
+    x: Array[f64, 1], y: Array[f64, 1], view: tuple[f64, f64, f64, f64],
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The line through the points `(x, y)`, broken at NaN ones, without the points outside
+    `view` whose neighbours are outside too, so a figure's file holds only what it shows."""
+    x0, x1, y0, y1 = view
+    left = min(x0, x1)
+    right = max(x0, x1)
+    bottom = min(y0, y1)
+    top = max(y0, y1)
+    n = len(x)
+    inside = [left <= x[k] <= right and bottom <= y[k] <= top for k in range(n)]
+    out_x: list[f64] = []
+    out_y: list[f64] = []
+    for k in range(n):
+        kept = inside[k] or (k > 0 and inside[k - 1]) or (k < n - 1 and inside[k + 1])
+        if kept:
+            out_x.append(x[k])
+            out_y.append(y[k])
+        elif len(out_x) > 0 and not isnan(out_x[len(out_x) - 1]):
+            out_x.append(nan)
+            out_y.append(nan)
+    return (Array(out_x), Array(out_y))

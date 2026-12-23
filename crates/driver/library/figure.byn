@@ -181,7 +181,7 @@ def _dashes(style: str, linewidth: f64) -> list[f64]:
     return [length * linewidth for length in pattern]
 
 
-def _range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
+def shown_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
     """The range one axis of `ax` shows: the limits `set_xlim` or `set_ylim` fixed, or else the
     data's, as `transforms.autoscale` finds them."""
     fixed = ax.xlim if along_x else ax.ylim
@@ -273,8 +273,8 @@ def draw_axes[R: RendererBase](
     filled areas and patches, the grid, lines and error bars, the frame, the axes' ticks and
     labels, the title, text, the legend and the colorbar, in matplotlib's order. Costs a few
     operations a point of each artist and a byte or so of the file for each."""
-    x0, x1 = _range(ax, True)
-    y0, y1 = _range(ax, False)
+    x0, x1 = shown_range(ax, True)
+    y0, y1 = shown_range(ax, False)
     left, top, right, bottom = _box(ax, cell, x0, x1, y0, y1)
     view = View(left, top, right, bottom, x0, x1, y0, y1, ax.xlog, ax.ylog)
     renderer.set_clip(left, top, right - left, bottom - top)
