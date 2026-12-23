@@ -28,7 +28,7 @@ from photutils_epsf_results import (
 )
 from photutils_epsf_stars import EPSFStars, FITTED
 from photutils_epsf_warnings import warn_excluded, warn_nonuniform_phases, warn_unmeasured
-from photutils_estimators import default_clip
+from photutils_calc import default_clip
 from photutils_missing import interpolate_missing
 from photutils_psf_image import ImagePSF
 from stats import median
