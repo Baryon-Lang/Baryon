@@ -2250,12 +2250,11 @@ Release 1.0.0 follows on Friday 2026-12-25 in the evening, Pacific time (the chi
 - **The Baryon Basics book (0.8.24).**
 
 A program that builds with 1.0.0 keeps building through every 1.x release, unless a memory-safety
-fix has to refuse it. A program's own file wins over a module the library gains later (1.5.1). The
-image library and loops on a GPU ship as previews, outside that promise
+fix has to refuse it. The promise covers the names the reference describes, not a library's
+undocumented parts. A library's union may gain members, so a `match` on one ends with `case _:`. A
+program's own file wins over a module the library gains later (1.5.1). The image library and loops
+on a GPU ship as previews, outside that promise
 ([decision 0105](docs/decisions/0105-what-1-0-0-promises.md)).
-fix has to refuse it. A library's union may gain members, so a `match` on one ends with `case _:`.
-The image library and loops on a GPU ship as previews, outside that promise ([decision
-0105](docs/decisions/0105-what-1-0-0-promises.md)).
 
 1.0.0 does not wait for the image editor, step 3 of that plan, with the windows, controls and GPU
 drawing it needs (3.5, 4.6.6, 4.6.7, 4.6.8, 4.6.10, 4.8.3 and 4.8.4). Work on it goes on beside the
