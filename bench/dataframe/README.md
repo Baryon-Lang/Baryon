@@ -77,7 +77,8 @@ What they say:
 - `sort` is ahead of pandas and `merge` a little behind it. `sort_values` by a column of `f64`
   deals the values into buckets and sorts each one, and half of what is left is copying the
   three columns into their new order. Since roadmap 3.13.32 every core copies a part: with four
-  cores a sort of a table of four columns took 0.32 s, from 0.58, where one core takes 0.93. `merge` sorts the keys of both frames by counting.
+  cores a sort of a table of four columns took 0.32 s, from 0.58, where one core takes 0.93.
+  `merge` sorts the keys of both frames by counting.
 - `groupby` is 1.3 times behind pandas, and its sums are still correctly rounded, where
   pandas's are compensated but not exact. It was five times behind, 0.870 s against 0.177 s,
   on 2026-11-19, before roadmap 3.13.21. Three things changed, none of them a result: a sum
