@@ -115,6 +115,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   else "none")`, `len(xs if ok else ys)` and `show(people()[0].name if ok else name)` build, where
   they were errors that asked for a copy. Nothing is copied or moved, so both variables stay usable
   ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.7.53).
+- Lists have `insert`, `clear` and `pop` with an index, `xs.pop(0)`, which was a compile
+  error ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.54).
+- Lists have `remove` and `index`, with `index`'s start and stop. A value that is not there stops
+  the program and is named, `'flux' is not in the list`
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.58).
 
 ### Changed
 
