@@ -156,7 +156,7 @@ than GIMP.
 | `border` | Published: the gradient of Rivest, Soille and Beucher (1993), and the manual's half inside, half outside |
 | `without_holes` | Published: Vincent (1993) |
 | `traced` in `images_scissors` | Published: Mortensen and Barrett (1995) for the weights, and (1998) for the costs and the search. How far a way may leave its ends is our choice |
-| `cut_out` in `images_matting` | Published: Levin, Lischinski and Weiss (2006), solved as Hestenes and Stiefel (1952) and Tatebe (1993) describe. How GIMP does it was not looked at |
+| `cut_out` in `images_matting` | Published: Levin, Lischinski and Weiss (2006), solved as Hestenes and Stiefel (1952) and Tatebe (1993) describe. |
 | What is past the picture's edges, in all of them | Published: the manual's "Selected areas continue outside the image" |
 
 Distort is left out.
