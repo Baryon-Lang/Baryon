@@ -90,7 +90,8 @@ def main():
 type of the elements and the start, as `+` mixes them. A list sums as CPython 3.12 sums it, bit
 for bit: integers exactly, each `+` checked for overflow; floats with Neumaier's compensation,
 which keeps the rounding error of each addition and adds it back once at the end, so
-`sum([1e16, 1.0, -1e16])` is `1.0` and ten `0.1`s sum to `1.0`. An array sums as
+`sum([1e16, 1.0, -1e16])` is `1.0` and ten `0.1`s sum to `1.0` (the one exception is a running total
+of exactly the largest `f64`, which may lose the kept errors). An array sums as
 [`a.sum()`](array-methods.md#the-order-sum-adds-in) does, in NumPy's pairwise order, so array code
 matches NumPy. `min` and `max` of an empty list panic, and a NaN anywhere makes them NaN, as for
 an [array](array-methods.md#methods).

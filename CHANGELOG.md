@@ -25,6 +25,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Text methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.71 and
   1.7.74).
 
+### Changed
+
+- `sum` of a list of floats takes about 14% less time, with the same result bit for bit, rounding
+  error included ([Everyday built-in functions](docs/reference/built-in-functions.md), roadmap
+  1.7.70).
+
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
 Everything merged since 0.4.2. AstroBaryon and Photutils-Baryon, previews until now, become

@@ -20,7 +20,7 @@
 
 use crate::builder::Builder;
 use crate::loops::Pass;
-use mir::{Argument, Builtin, Callee, Local, Operand, Place, Rvalue, TerminatorKind};
+use mir::{Argument, Builtin, Callee, Local, Place, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
@@ -28,9 +28,17 @@ use types::{Type, TypeKind};
 /// current block, inside a scope of its own.
 pub(crate) type Inner<'inner, 'db> = &'inner mut dyn FnMut(&mut Builder<'db>);
 
-/// When the loops of a generator stop before their end: when the `bool` in the local, which the
-/// innermost loop writes, is the one given.
-pub(crate) type Settled = Option<(Local, bool)>;
+/// When the loops of a generator stop before their end: when the `bool` in `found`, which the
+/// innermost loop writes, is `stop`, which then becomes `answer` too.
+#[derive(Clone, Copy)]
+pub(crate) struct Settled {
+    /// What the last value was.
+    pub(crate) found: Local,
+    /// The result: `not stop` until a value settles it.
+    pub(crate) answer: Local,
+    /// The value that settles it, `True` for `any` and `False` for `all`.
+    pub(crate) stop: bool,
+}
 
 impl<'db> Builder<'db> {
     /// The list comprehension `node` into `place`: an empty list, then one loop per `for`
@@ -61,7 +69,12 @@ impl<'db> Builder<'db> {
 
     /// The loops of the comprehension or generator `node`, running `inner` for each value, until
     /// `settled` says to stop.
-    pub(crate) fn each_value(&mut self, node: NodeId, settled: Settled, inner: Inner<'_, 'db>) {
+    pub(crate) fn each_value(
+        &mut self,
+        node: NodeId,
+        settled: Option<Settled>,
+        inner: Inner<'_, 'db>,
+    ) {
         let clauses: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
         self.clauses(&clauses, settled, inner);
     }
@@ -72,7 +85,7 @@ impl<'db> Builder<'db> {
     /// With `settled`, each loop looks at its `bool` after each pass, once the pass's
     /// temporaries are dropped, and leaves as a `break` does. An outer loop sees it settled by
     /// the loop inside it and leaves in turn.
-    fn clauses(&mut self, clauses: &[NodeId], settled: Settled, inner: Inner<'_, 'db>) {
+    fn clauses(&mut self, clauses: &[NodeId], settled: Option<Settled>, inner: Inner<'_, 'db>) {
         let Some((&clause, rest)) = clauses.split_first() else {
             return inner(self);
         };
@@ -100,9 +113,14 @@ impl<'db> Builder<'db> {
             builder.clauses(rest, settled, inner);
             builder.leave(clause);
             match settled {
-                Some((found, stop)) if !builder.is_dead() => {
-                    let exits = if stop { (end, next) } else { (next, end) };
-                    builder.branch(Operand::Copy(Place::from(found)), exits, clause);
+                Some(settled) if !builder.is_dead() => {
+                    // The innermost loop tests its value; a loop around it, the answer so far.
+                    let tested = if rest.is_empty() {
+                        settled.found
+                    } else {
+                        settled.answer
+                    };
+                    builder.leave_when_settled(tested, settled, (next, end), clause);
                 }
                 _ => builder.jump(&mut Some(next), clause),
             }
