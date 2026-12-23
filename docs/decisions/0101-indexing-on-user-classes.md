@@ -46,22 +46,39 @@ change the tree.
 
 ## The open question: what may `x[i]` be?
 
-1. **The element itself, or a new value, as the method's `return` says (recommended).** When
-   every `return` of a `__getitem__` names a part of `self`, by the same fields and any indices, as
-   `return self.children[i]` does, `x[i]` is that element, under the rules a list's element follows.
-   Any other `__getitem__` gives a new value. Python's usual code compiles unchanged.
-2. **The same, marked in the signature.** `-> Borrow[Element]` gives the element, and a plain
-   `-> Element` a new value. The reader sees which from the signature, at the price of a new word
-   that Python code does not have.
+1. **The element itself, or a new value, as the method's `return` says.** When every `return` of
+   a `__getitem__` names a part of `self`, by the same fields and any indices, as
+   `return self.children[i]` does, `x[i]` is that element, under the rules a list's element
+   follows. Any other `__getitem__` gives a new value. Python's usual code compiles unchanged.
+2. **The same, marked in the signature (recommended).** `-> Borrow[Element]` gives the element, and
+   a plain `-> Element` a new value. Python code of this kind needs one word added, and the error
+   for leaving it out can say so.
 3. **Always a new value.** `x[i]` is a method call and nothing more. A class whose elements are not
    copy types must copy them, and `root[0].text = "x"` is a compile error.
 
-Option 3 is a part of option 1: programs written for it compile and mean the same under
-option 1, so starting with it closes no door.
+### Option 1 conflicts with the design plan
+
+The [design plan](../design/language-design-plan.md) says inference never crosses functions, and
+that "checking one function needs only the signatures of the functions it calls, never their
+bodies". That is what makes checking parallel, and why an edit inside one body re-checks only that
+body. The checker keeps to it today: it asks for a function's checked body only to report that
+function's own errors. Under option 1 a caller's check would depend on the body of `__getitem__`,
+the first exception. A trait, which has no bodies, could never promise an element. Option 2 keeps
+the rule, so it is recommended although Python code needs an edit.
+
+### Moving from one option to another later
+
+Option 2 or 3 can be widened to option 1 without breaking programs, because of point 6 below.
+Returning an element that is not a copy type, unmarked, is an error until then. For a copy type,
+`bag[0]` would change from a new value to the element, which matters where a call changes `bag`.
+An ordinary method shows the difference: `push(bag, bag.get(0))` compiles today, and
+`push(bag, bag.ps[0])` is refused (both run on 2026-12-23). Point 6 refuses `push(bag, bag[0])`
+under every option, so no program can come to rely on it. The other way, from option 1 to option
+2, breaks every class that would then need the word.
 
 ## Proposed decision
 
-Points 1 to 7 hold whichever option is chosen. Point 8 is option 1.
+Points 1 to 7 hold whichever option is chosen. Point 8 is option 2.
 
 1. **Reading and writing.** `x[i]` calls `x.__getitem__(i)`. `x[i] = v` calls
    `x.__setitem__(i, v)`, whose `self` is `InOut[Self]`. `del x[i]` calls `x.__delitem__(i)`.
@@ -82,22 +99,28 @@ Points 1 to 7 hold whichever option is chosen. Point 8 is option 1.
    takes an `int`, can be looped over: `for v in x` visits `x[0]` to `x[len(x) - 1]`. Python instead
    counts up until `IndexError`.
 6. **Errors and modes.** A method may return `Raises[T, KeyError]`, handled as any call's error.
-   The exclusivity checks treat `x[i]` as a use of `x`, as they treat a list's element.
+   Under
+   every option the exclusivity checks treat `x[i]` as they treat a list's element, so
+   `push(x, x[0])` is an error when `push` changes `x`, even where `x[0]` is a new value.
 7. **Found as operators are:** on the class itself, at compile time, as one direct call. An
    `Embed` field's methods are not used. A trait may list these methods.
-8. **The element itself (option 1).** When a `__getitem__`'s every `return` names the same part of
-   `self`, `x[i]` can be read, passed to a call, changed in place where `x` can be changed, and
-   indexed again. Keeping it is an error that suggests `.copy()`, unless it is a copy type. A loop
-   by point 5 borrows each element. This holds for `__getitem__` only: `root.find("a")` still
-   gives a new value, and a trait's `__getitem__` gives a new value, since a trait has no body to
-   read.
+8. **The element itself (option 2).** A `__getitem__` declared `-> Borrow[T]` returns, at every
+   `return`, the same part of `self`, by the same fields and any indices; anything else is an
+   error there. `x[i]` can then be read, passed to a call, changed in place where `x` can be
+   changed, and indexed again. Keeping it is an error that suggests `.copy()`, unless it is a copy
+   type. A loop by point 5 borrows each element. `Borrow[T]` is allowed on `__getitem__` only:
+   `root.find("a")` still gives a new value.
 
 ## How point 8 can be built
 
 The compiled method does not return a reference. It returns *where* the element is: the indices in
 `self.children[...]`. The caller, which knows the field, then goes there as it goes to a list's
 element, and the bounds check stays with that step. Nothing new should be needed after lowering, and
-no borrow outlives its statement, so decision 0006 keeps its reason.
+no borrow outlives its statement, so decision 0006 keeps its reason. Both options 1 and 2 would be
+built this way, so they should run equally fast.
+
+The caller's lowering, unlike its check, must know which field the method returns. Lowering already
+reads a called function's checked body for its default arguments.
 
 The equivalent program, written by hand as `root.children[root.where(0)].text = "z"`, compiles on
 main today, reads, writes, passes the element as `InOut`, and nests. The compiler work itself has
@@ -126,9 +149,8 @@ rule, the path's belongs to `@property`, and the frame's two stay.
 
 - `root[0]`, `isolist[i]`, `times[i]`, `catalog[i]`, `len(...)` and `in` read as in Python.
 - No program that compiles today changes: each form is an error now.
-- Under option 1 the body of a `__getitem__` decides what callers may do. Changing
-  `return self.children[i]` to return a copy turns callers' `root[0].text = "x"` into a compile
-  error, never into a silent loss. Documentation and the editor must show which kind it is.
+- Under option 2 the signature tells the reader, the documentation and the editor which kind an
+  index gives. A Python class that hands out its elements needs `Borrow[...]` added.
 - A class that passes its index to a list, `return self.children[i]`, panics on `root[-1]` as a
   list does for a negative index known only when the program runs. It must add the length itself.
 
