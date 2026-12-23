@@ -176,7 +176,7 @@ error: `list[i64]` has no method `push`
   |
 7 |     counts.push(2)
   |     ^^^^^^^^^^^^^^ not defined
-  = note: a list has `append`, `pop`, `copy`, `sort`, `reverse` and `count`, and works with `len`, indexing, slicing, `in` and loops
+  = note: a list has `append`, `extend`, `pop`, `copy`, `sort`, `reverse` and `count`, and works with `len`, indexing, slicing, `in` and loops
 
 error: `Array[f64, 2]` has no attribute `length`
  --> main.byn:8:9

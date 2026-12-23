@@ -282,3 +282,34 @@ def contains_item():
     x = (make(1), 2)
     print(x in [(make(1), 1), (make(1), 2)])
     show(x[0])
+
+
+# site: join_list
+# Lists joined into a new one: temporaries give their items up, whatever they are, and one of
+# them raises before the join (roadmap 1.7.51).
+def join_list_risky(k: int) -> Raises[list[ITEM], Oops]:
+    if k == 2:
+        raise Oops(f"bad{k}")
+    return [make(k)]
+
+
+def join_list():
+    xs = [NEW1] + [NEW2, NEW3] + [make(4)]
+    show(xs[3])
+    for k in range(1, 3):
+        try:
+            ys = [make(k)] + join_list_risky(k)
+            show(ys[1])
+        except Oops:
+            print("caught")
+
+
+# site: extend_list
+# A list grown in place, by a list written out and by a call's result.
+def extend_list():
+    xs = [NEW1]
+    xs += [NEW2, NEW3]
+    xs.extend([make(k) for k in range(4, 6)])
+    xs.extend([])
+    show(xs[1])
+    show(xs[3])
