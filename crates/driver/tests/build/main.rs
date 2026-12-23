@@ -376,6 +376,7 @@ mod union_with_none;
 mod unions;
 mod unit_scales;
 mod units;
+mod units_close;
 mod univariate_splines;
 mod unwind_leaks;
 mod user_iterators;

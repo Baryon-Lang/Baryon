@@ -172,6 +172,34 @@ holds plain numbers and one multiply for each conversion ([Units of
 measure](units.md)). Importing the table adds no time a build can measure: `baryon check` of a
 program that uses it takes 0.22 s, the same as one that does not.
 
+## Comparing within a tolerance
+
+```python
+from astrobaryon import units as u
+
+
+def main():
+    measured = Array([1.0, 2.0, 3.0]) * u.pc
+    listed = Array([3.26156378, 6.6, 9.78469133]) * u.lyr
+    print(u.isclose(measured, listed))                       # [ True False  True]
+    print(u.allclose(measured, listed, atol=0.1 * u.lyr))    # True
+    print(u.isclose(1.0 * u.km, 1000.02 * u.m, rtol=1e-4))   # True
+```
+
+- **`u.isclose(a, b, rtol=1e-5, atol=0, equal_nan=False)`** says whether `a` and `b` agree: a
+  `bool` for two numbers, and an array of them for two arrays of one shape or an array and a
+  number. **`u.allclose`** takes the same and says whether all of them do.
+- Two values are close when they are within `atol + rtol * abs(b)` of each other. `b` and `atol`
+  are converted to the unit of `a` first. `atol` is zero unless given, and has a unit: NumPy's
+  `1e-8` would mean nothing without one. Zero is then close to nothing but zero.
+- Two infinities of one sign are close. NaN is close to nothing, unless `equal_nan=True`, which
+  makes two NaNs close.
+- Units of different kinds, or a plain number beside a quantity with a unit, are refused when the
+  program is compiled, where AstroPy raises `UnitConversionError` when it runs. Plain numbers and
+  ratios such as `u.percent` compare with each other.
+- They take numbers and arrays of one or two dimensions of `f64`. Two arrays of different shapes
+  panic, where AstroPy stretches a length of one. `a` is the array when one of the two is a number.
+
 ## Magnitudes
 
 AstroPy's logarithmic units are in the table as AstroPy's plain units are (roadmap 4.2.3.2,
@@ -224,6 +252,7 @@ AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, fro
 | `u.Unit("km / s")`, units parsed from text | Not yet: units are known when the program is compiled (roadmap 4.2.3) |
 | `q.si`, `q.cgs`, `q.decompose()` | Not yet (roadmap 3.35.1) |
 | `q.to(u.GHz, equivalencies=u.spectral())` and AstroPy's other equivalencies | The same, checked when the program runs ([Equivalencies](#equivalencies)) |
+| `u.allclose(a, b)`, `u.isclose(a, b, atol=0.1 * u.lyr)` | The same; other kinds of unit are a compile error ([Comparing within a tolerance](#comparing-within-a-tolerance)) |
 | `u.percent`, `u.one`, `u.dimensionless_unscaled` | The same |
 | `u.mag`, `u.mmag`, `u.dex`, `u.dB` | The same, as plain units ([Magnitudes](#magnitudes)) |
 | `u.Magnitude(flux)`, `u.ABmag`, `u.STmag` | Not yet ([Magnitudes](#magnitudes)) |

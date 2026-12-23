@@ -95,6 +95,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `SkyCoord(az=..., alt=..., frame=AltAz(...))` or `SkyCoord(ha=..., dec=..., frame=HADec(...))`, one
   position or a night's log of them, AstroPy 8.0.3's to the bit
   ([reference](docs/reference/sky-pointing.md), roadmap 4.2.18.7).
+- **`units.allclose` and `units.isclose`**: whether quantities agree within a tolerance, each in
+  its own unit; units of different kinds are a compile error
+  ([reference](docs/reference/astrobaryon-units.md#comparing-within-a-tolerance), roadmap
+  4.2.18.13).
 - **`Distance`**, from a length, a parallax, a distance modulus or a redshift, one or many, and
   `SkyCoord(..., distance=Distance(parallax=p))`; and `concatenate`, which joins the positions of
   several `SkyCoord`s in one ([distances](docs/reference/angles-and-locations.md#distances),

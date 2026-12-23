@@ -180,6 +180,10 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+# Whether quantities agree within a tolerance (roadmap 4.2.18.13).
+from astrobaryon_units_close import allclose as allclose
+from astrobaryon_units_close import isclose as isclose
+
 # AstroPy's unit equivalencies (roadmap 4.2.3.4, record 0094), for
 # `q.to(unit, equivalencies=u.spectral())`.
 from astrobaryon_units_equivalencies import Equivalencies as Equivalencies
