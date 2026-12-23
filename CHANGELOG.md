@@ -194,6 +194,26 @@ Changes merged since 0.5.0. They become the notes of the next release.
   of the Moon or a planet, which have no stars
   ([Line up and stack a night's frames](docs/guide/astronomy-align.md), roadmap 4.8.9, 4.9.9.1,
   4.9.9.2).
+- `images.stacking.drizzle` puts shifted frames together on a finer grid without resampling them, by
+  the method of Fruchter and Hook. With `color="R"` it takes raw frames of a colour camera and fills
+  in no colours, which made drawn red stars a fifth narrower. The numbers are those of STScI's
+  `drizzle` ([reference](docs/reference/image-drizzle.md), roadmap 4.9.12).
+- `images.stacking.match_levels` works out the scale, the sky level and the weight of each frame of a
+  stack from its stars, its sky and its noise
+  ([reference](docs/reference/image-stacking.md#frames-that-differ), roadmap 4.9.10.6).
+- `images.stacking` has three more rules for throwing out satellites and cosmic rays:
+  `WinsorizedClip()`, the best choice from 8 frames on, `DriftClip()`, for a sky that brightens or
+  fades through the night, and `LinearFitClip()`, a line through the sorted values
+  ([reference](docs/reference/image-stacking.md#throwing-out-what-is-far-off), roadmap 4.9.10.5).
+- Tile-compressed FITS images read faster: the `RICE_1` decoder takes several bits at once and tiles
+  are decoded on every core. A 2048 by 2048 image of dithered `f32`s takes 0.06 s instead of 0.12
+  ([reference](docs/reference/fits-compressed.md), roadmap 4.2.5.9).
+- **Stacking frames.** [`images.stacking`](docs/reference/image-stacking.md) makes one deep frame
+  of many aligned ones, and leaves out satellites and cosmic rays: `stack(frames,
+  clip=SigmaClip(3.0))` takes the mean or the median at each pixel, with a weight, a scale and an
+  offset for each frame, and says how many frames each pixel used. Given paths of `.npy` or FITS
+  files, compressed ones too, it reads some rows of each at a time, so 100 frames of 4096 by 4096
+  stack in 450 MB. The numbers are ccdproc's and AstroPy's to the last bit (roadmap 4.9.10).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

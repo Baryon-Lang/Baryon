@@ -175,7 +175,9 @@ pub const BUILTINS: [&str; 68] = [
 /// 4.8.13.2's selections.
 /// image library, with Pillow's names (decision 0102), and `images.transforms` roadmap 4.8.9's
 /// transforms and resampling of pictures and astronomical frames.
-pub const STANDARD_MODULES: [&str; 72] = [
+/// transforms and resampling of pictures and astronomical frames, and `images.stacking` roadmap
+/// 4.9.10's stacking of frames with rejection of outliers.
+pub const STANDARD_MODULES: [&str; 73] = [
     "math",
     "random",
     "sys",
@@ -193,6 +195,7 @@ pub const STANDARD_MODULES: [&str; 72] = [
     "images.filters",
     "images.layers",
     "images.selections",
+    "images.stacking",
     "images.transforms",
     "spatial",
     "optimize",
