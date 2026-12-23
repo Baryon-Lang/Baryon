@@ -1,5 +1,6 @@
 //! The image library's PNG decoder and encoder (roadmap 4.6.3.1 and 4.6.3.2), built and run. A
-//! program cannot import their files, so each test puts copies of them in its own package, beside the program.
+//! program cannot import their files, so each test puts copies of them in its own package,
+//! beside the program.
 //!
 //! The PNG files and what a second decoder reads from them are in `tests/fixtures/png`; its
 //! `README.md` says how they were made.
@@ -109,7 +110,8 @@ fn pictures_match_a_second_decoder_and_damage_is_named() -> io::Result<()> {
 }
 
 /// Every image written again, at three compression levels, holds what it held: size, palette,
-/// transparent colours, other chunks and samples.
+/// transparent colours, other chunks and samples. So does one whose compressed data is cut into
+/// chunks of 7 bytes, as data past the 2 GiB a chunk may hold is.
 #[test]
 fn written_images_read_back_the_same() -> io::Result<()> {
     let mut files = vec![("main.byn", ENCODE)];

@@ -1,5 +1,6 @@
-//! `images` (roadmap 4.6.3.3, 4.6.5.1 and 4.6.5.2), built and run: every PNG file of `tests/fixtures/png` opened, converted
-//! and saved in every mode, the number types, the errors, and the reference page's programs.
+//! `images` (roadmap 4.6.3.3, 4.6.5.1 and 4.6.5.2), built and run: every PNG file of
+//! `tests/fixtures/png` opened, converted and saved in every mode, the number types, the errors,
+//! and the reference page's programs.
 //!
 //! What each file holds in each mode is in `tests/fixtures/images`; its `README.md` says how it
 //! was worked out.

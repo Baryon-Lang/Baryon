@@ -1,6 +1,7 @@
 # What images hold in every mode
 
-The list [`../../build/images.rs`](../../build/images.rs) checks `images` against (roadmap 4.6.3.3, 4.6.5.1 and 4.6.5.2).
+The list [`../../build/images.rs`](../../build/images.rs) checks `images` against (roadmap 4.6.3.3,
+4.6.5.1 and 4.6.5.2).
 
 | File | What it is |
 | --- | --- |
