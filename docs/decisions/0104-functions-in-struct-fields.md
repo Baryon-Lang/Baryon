@@ -1,6 +1,6 @@
 # 0104. A struct field may hold a function, called through a pointer
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-23
 Roadmap: 1.7.50
 
