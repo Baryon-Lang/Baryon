@@ -205,6 +205,7 @@ for; Baryon makes them at once.
 
 | Photutils | Photutils-Baryon | Differences |
 | --- | --- | --- |
+| `Background2D(nddata, 50)` | `Background2D(nddata.data, 50, mask=nddata.mask)` | Photutils takes the `NDData` but does not read its mask, so its bad pixels count; leave `mask=` out for the same numbers |
 | `from photutils.background import Background2D, MedianBackground` | The same | None |
 | `Background2D(data, (50, 50), filter_size=(3, 3), bkg_estimator=MedianBackground())` | The same | None: the same meshes and maps, to the bit |
 | `Background2D(data, 50)` | The same | None |

@@ -234,6 +234,7 @@ mod photutils;
 mod photutils_depth;
 mod photutils_epsf;
 mod photutils_model_images;
+mod photutils_nddata;
 mod photutils_polygons;
 mod photutils_profiles;
 mod photutils_psf;

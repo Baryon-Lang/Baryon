@@ -222,7 +222,7 @@ Baryon and in what order the rows are built.
 | `ONE_PLANE` | Not provided | A constant inside `GriddedPSFModel` |
 | `PSFDataProcessor` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
 | `PSFFitter` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
-| `PSFPhotometry` | Mapped | [`PSFPhotometry`](photutils-psf-photometry.md#fitting-the-stars-of-an-image); starts from a `PSFInitParams`; no units or `NDData` |
+| `PSFPhotometry` | Mapped | [`PSFPhotometry`](photutils-psf-photometry.md#fitting-the-stars-of-an-image); starts from a `PSFInitParams`; no units |
 | `PSFResultsAssembler` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
 | `PSF_FLAGS` | Mapped | [The bits](photutils-psf-photometry.md#the-table) and `decode_psf_flags`; no object of constants |
 | `STDPSFGrid` | Mapped | [`STDPSFGrid`](photutils-psf.md#looking-at-a-grid-of-models) |

@@ -170,7 +170,7 @@ agree with Photutils' within 1e-14 relative (2.2e-15 seen), the bound the chief 
 | A profile of `Quantity` data | Plain numbers | No units |
 | A centre that is not finite | `ValueError` when the profile is made | Photutils raises when the profile is first read |
 | `rp.data_profile` when the radii's box misses the image | Empty arrays | Photutils raises NumPy's error |
-| `theta` as an angle `Quantity` | Radians | No units |
+| `theta` as an angle `Quantity` | The same | `profile.theta` is a number of radians |
 | Photutils' warnings (masked non-finite pixels, a profile that cannot be normalized or fitted) | The same | None |
 | `rp.gaussian_fit` and the five like it | The same, or `None` | `None` too when the fit fails; fitted at each read, where Photutils keeps the fit |
 | `profile.plot(ax)`, `profile.plot_error(ax)` | The same | `ax` is needed, and they return nothing |

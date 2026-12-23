@@ -93,8 +93,9 @@ area only when the ring lies wholly on the image and nothing in it is masked.
 | `.area` | `pi * a * b`, or `pi * (a_out * b_out - a_in * b_in)` |
 
 They raise `ValueError` with Photutils' messages for an axis that is not above zero, an outer
-axis not above its inner one, or a bad position. `theta` is a plain number of radians, as
-Photutils takes a number; an angle with units is not taken yet.
+axis not above its inner one, or a bad position. `theta` is a plain number of radians, or an angle
+with a unit, such as `theta=30.0 * u.deg`; the field `.theta` holds radians either way. An annulus
+takes an angle with a unit by its name only.
 
 An ellipse's pixel fractions follow Photutils' method: each pixel is mapped into the frame where
 the ellipse is the unit circle, split into two triangles, and each triangle's overlap with the
@@ -304,6 +305,45 @@ of an `Array[int, 1]`, and raises `ValueError` for a negative value. The other b
 Photutils' flag table, 512 to 16384, belong to
 [`ApertureStats`](photutils-aperture-stats.md); it names them too.
 
+### Images that carry their own mask and errors
+
+`AperturePhotometry` and [`ApertureStats`](photutils-aperture-stats.md) take an [`NDData` or a
+`CCDData`](astrobaryon-nddata.md) in place of an array, and read the rest from it: its mask, its
+errors where they are a `StdDevUncertainty`, and its world coordinate system, which also places
+sky apertures. So an image calibrated with `CCDData`'s arithmetic, or read from a FITS file, is
+measured as it is:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.nddata import CCDData, StdDevUncertainty
+from photutils.aperture import AperturePhotometry, EllipticalAperture
+from photutils.datasets import make_4gaussians_image
+
+
+def main() -> Raises[None, ValueError]:
+    image = make_4gaussians_image(noise=False) - 5.0
+    dead: Array[bool, 2] = Array.zeros((100, 200), dtype=bool)
+    dead[25, 150] = True
+    error = StdDevUncertainty(Array.zeros((100, 200)) + 5.0)
+    frame = CCDData(image, unit="adu", uncertainty=error, mask=dead)
+    ellipse = EllipticalAperture((150.0, 25.0), 10.0, 6.0, theta=30.0 * u.deg)
+    phot = AperturePhotometry(frame, ellipse)
+    print(f"{phot.flux[0]:.3f} {phot.flux_err[0]:.3f} {phot.area[0]:.3f} {frame.unit}")
+    print(phot.decode_flags())
+```
+
+```text
+7800.801 66.722 187.496 adu
+{1: ['masked_pixels']}
+```
+
+The measurements are plain numbers in the image's unit, where Photutils gives a `Quantity`. As in
+Photutils, a `VarianceUncertainty` or an `InverseVariance` gives no errors here;
+[PSF photometry](photutils-psf-photometry.md) turns them into standard deviations. `error=`, `mask=`
+and `wcs=` are not arguments of this form: Photutils ignores them with a warning. It costs a copy of
+the image and what it carries. For a function that takes only an array, pass `frame.data` and
+`mask=frame.mask`, as in `Background2D(frame.data, 50, mask=frame.mask)`.
+
 ### Several apertures at once
 
 A list of apertures at the same positions is measured in one call, as in Photutils: circles of
@@ -402,7 +442,7 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | --- | --- | --- |
 | `from photutils.aperture import CircularAperture, CircularAnnulus, aperture_photometry` | The same | None |
 | `CircularAnnulus((30, 40), r_in=5, r_out=8)` | `CircularAnnulus((30.0, 40.0), 5.0, 8.0)` | None |
-| `EllipticalAperture((30, 40), a=6, b=3, theta=Angle(30, "deg"))` | `EllipticalAperture((30.0, 40.0), 6.0, 3.0, theta=radians(30.0))` | `theta` is in radians; an angle with units is not taken yet |
+| `EllipticalAperture((30, 40), a=6, b=3, theta=Angle(30, "deg"))` | `EllipticalAperture((30.0, 40.0), 6.0, 3.0, theta=30.0 * u.deg)` | `aperture.theta` is a number of radians, not a `Quantity` |
 | `EllipticalAnnulus((30, 40), a_in=6, a_out=9, b_out=5)` | `EllipticalAnnulus((30.0, 40.0), 6.0, 9.0, 5.0)` | None |
 | `RectangularAperture((30, 40), w=8, h=4, theta=0.5)` | `RectangularAperture((30.0, 40.0), 8.0, 4.0, theta=0.5)` | None |
 | `RectangularAnnulus((30, 40), w_in=8, w_out=12, h_out=6)` | `RectangularAnnulus((30.0, 40.0), 8.0, 12.0, 6.0)` | None |
@@ -415,7 +455,9 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | A list of apertures, `aperture_photometry(data, [a1, a2])` | `AperturePhotometry(data, [a1, a2])`, or one call per aperture | `AperturePhotometry`'s `flux[k, j]` is `aperture_sum_j` of row `k`; columns named when the program runs, `aperture_sum_0`, ..., wait for idea I.89 |
 | `aperture_photometry(data, sky_aperture, wcs=w)`, `AperturePhotometry(data, sky_aperture, wcs=w)` | The same | `wcs` is needed with a sky aperture: leaving it out is a compile error, where Photutils raises `ValueError` |
 | `aperture_photometry(data, aperture, wcs=w)` with a pixel aperture; `table["sky_center"]`, `phot.sky_center` | `table.sky_center`, `phot.sky_center` | A `list[SkyCoord]`, or `None` without `wcs` or a sky aperture |
-| `NDData` input, `Quantity` data | Not yet built | None |
+| `AperturePhotometry(nddata, aperture)` | The same, for an `NDData` or a `CCDData` | [Plain numbers in its unit](#images-that-carry-their-own-mask-and-errors); `error=`, `mask=` and `wcs=` beside it are a compile error, where Photutils ignores them with a warning |
+| `aperture_photometry(nddata, aperture)` | `AperturePhotometry(nddata, aperture)` | None |
+| `Quantity` data | Not yet built | Roadmap 4.7.32 |
 | `aperture.to_mask()` for one position | `aperture.to_mask().pop()` | Baryon always gives a list, one mask per position |
 | `aperture.bbox` for one position | `aperture.bbox[0]` | A list, as for masks |
 | `BoundingBox.from_float(xmin, xmax, ymin, ymax)` | The same | An edge that is not finite raises `ValueError`, also where Photutils raises `OverflowError` |
@@ -502,6 +544,11 @@ functions](array-functions.md#correct-rounding): the port visits the same pixels
 with the same arithmetic as Photutils' Cython driver. On macOS the tests still allow 1e-14 of the
 value, or of 1 when it is smaller (roadmap 3.31.3). The tests also check Photutils' thirty-three
 error messages and what `BoundingBox` and `ApertureMask` print for a mask that runs off the image.
+
+The measurements of an `NDData` and a `CCDData`, with each kind of uncertainty, a mask and a world
+coordinate system, by every form of `AperturePhotometry` and `ApertureStats` and by `PSFPhotometry`,
+and of apertures and models whose angle has a unit, print the ten digits Photutils prints
+(`tests/fixtures/nddata_photometry/`).
 
 ## Not built yet
 

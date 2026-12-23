@@ -46,6 +46,10 @@ each position of `aperture`, any of the seven aperture shapes or a
 each statistic is then a property holding one value per position, in the order of the
 positions.
 
+`data` can also be an `NDData` or a `CCDData`, whose own mask, errors and world coordinate system
+are then used ([Images that carry their own mask and
+errors](photutils-aperture.md#images-that-carry-their-own-mask-and-errors)).
+
 - `error` is each pixel's 1-sigma error, for `sum_err`.
 - `mask` marks pixels to leave out. NaN and infinite data pixels are always left out.
 - `sigma_clip` is an [AstroBaryon `SigmaClip`](astrobaryon-stats.md) that clips each aperture's

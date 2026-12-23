@@ -197,6 +197,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `results_to_model_params` gives the fitted parameters by the model's names ([A fitter or a finder
   of your own choice](docs/reference/photutils-psf-photometry.md#a-fitter-or-a-finder-of-your-own-choice),
   roadmap 4.7.30).
+- `AperturePhotometry`, `ApertureStats`, `PSFPhotometry` and `IterativePSFPhotometry` take an
+  `NDData` or a `CCDData` and use its own mask, errors and world coordinate system ([Images that
+  carry their own mask and
+  errors](docs/reference/photutils-aperture.md#images-that-carry-their-own-mask-and-errors)). The
+  `theta` of apertures, regular polygons, elliptical curves of growth and Gaussian PSF models can
+  have a unit, as `theta=30.0 * u.deg` (roadmap 4.7.31).
 - `make_model_image` draws each source on its own bounding box, on one of `bbox_factor` widths, or
   on one from `model_shapes`
   ([The box of each source](docs/reference/photutils-datasets.md#the-box-of-each-source)). It and the
