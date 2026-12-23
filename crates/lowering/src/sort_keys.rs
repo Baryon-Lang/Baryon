@@ -102,7 +102,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The positions of the elements of the list at `list`, of type `ty`, in the order of what
-    /// `key` gives for each, falling with `reverse=True` at the call `node`: an array of `i64`s,
+    /// `key` key_type for each, falling with `reverse=True` at the call `node`: an array of `i64`s,
     /// dropped when the statement ends. Equal keys keep their order either way. `None` after a
     /// report.
     fn key_order(
@@ -114,16 +114,16 @@ impl<'db> Builder<'db> {
         let boolean = self.boolean_type();
         let flag = self.reversed_flag(node);
         let reverse = self.held(boolean, flag, node);
-        let gives = self.key_type(key)?;
+        let key_type = self.key_type(key)?;
         let mut columns = Vec::new();
-        self.key_lists((gives, &mut Vec::new()), &mut columns, node);
+        self.key_lists((key_type, &mut Vec::new()), &mut columns, node);
         let length = self.length(list, ty, 0, node);
         let count = self.held(self.int_type(), length, node);
         let callee = self.called_function(key);
         let counted = Operand::Copy(Place::from(count));
         self.loop_nest(&[counted], &mut Vec::new(), node, &mut |builder, at| {
             let element = list.clone().project(Projection::Index(at.to_vec()));
-            let given = Place::from(builder.temporary(gives, node));
+            let given = Place::from(builder.temporary(key_type, node));
             builder.key_call(callee.clone(), element, given.clone(), node);
             for keys in &columns {
                 let mut item = given.clone();
@@ -143,7 +143,7 @@ impl<'db> Builder<'db> {
         // The last item first: each sort keeps the order of the one before among equal keys.
         for keys in columns.iter().rev() {
             let Some((function, type_arguments)) = self.key_sort(keys.ty) else {
-                self.unsupported(key, "a `key=` that gives a value of this type");
+                self.unsupported(key, "a `key=` that key_type a value of this type");
                 return None;
             };
             let arguments = [keys.list, order, reverse].map(Place::from).to_vec();
