@@ -296,6 +296,20 @@ def main():
     error = np.round(rng.uniform(0.4, 0.6, data.shape), 3)
     record_fit("fit-errors", holed, xypos=places, fit_shape=(7, 7), fwhm=3.0, error=error)
 
+    # Stars narrower than a pixel. The second is off the image, where none of its light falls on
+    # a pixel, beside one that is not; the fourth is far below the noise, beside a bright one.
+    narrow = psf.CircularGaussianPRF(fwhm=0.8)
+    stars = np.array([
+        [2.3, 9.2, 600.0], [-3.4, 8.7, 500.0], [18.2, 12.4, 900.0], [21.7, 13.6, 0.05],
+        [11.4, 20.3, 0.05],
+    ])
+    data = scene(rng, narrow, (28, 30), stars, 0.4)
+    error = np.full(data.shape, 0.4)
+    start = {**near(rng, stars, 0.2), "flux": np.array([500.0, 400.0, 800.0, 0.1, 0.1])}
+    keywords = {"fit": (7, 7), "bounds": (1.0, 1.0)}
+    record("unseen", narrow, data, start, **keywords)
+    record("unseen-groups", narrow, data, start, sep=7.0, error=error, **keywords)
+
 
 if __name__ == "__main__":
     main()

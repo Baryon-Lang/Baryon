@@ -140,7 +140,7 @@ are scaled by how far the pixels scatter about the fit.
 | `local_bkg` | The sky subtracted from its pixels |
 | `x_init`, `y_init`, `flux_init` | Where the fit started |
 | `x_fit`, `y_fit`, `flux_fit` | Where it ended, NaN for a star that could not be fitted |
-| `x_err`, `y_err`, `flux_err` | The 1-sigma errors, NaN for a fixed parameter |
+| `x_err`, `y_err`, `flux_err` | The 1-sigma errors, NaN for a fixed parameter and for a star flagged 16 |
 | `n_pixels_fit` | The unmasked pixels fitted |
 | `qfit` | The sum of the residuals' sizes over the flux; near 0 for a good fit |
 | `cfit` | The central pixel's residual over the flux: well above 0 for something sharper than a star, such as a cosmic ray, and below 0 for something wider, such as a galaxy |
@@ -163,7 +163,7 @@ it for one value or an array:
 | 2 | `position_outside_image` | The fitted place is off the image |
 | 4 | `non_positive_flux` | The fitted flux is 0 or less |
 | 8 | `no_convergence` | The fit ran out of evaluations |
-| 16 | `no_covariance` | The fit has no covariance, so no errors |
+| 16 | `no_covariance` | No covariance is known, so no errors: no more pixels than free parameters, or [pixels that do not measure the star](#stars-the-pixels-do-not-measure) |
 | 32 | `parameter_near_bound` | A free parameter ended within 0.01 of a bound |
 | 64 | `no_overlap` | The box is off the image; not fitted |
 | 128 | `fully_masked` | Every pixel of the box is masked; not fitted |
@@ -192,6 +192,23 @@ over. It stops early when the finder finds nothing more. `mode` chooses what a p
   stars keep the errors their hidden neighbours gave them.
 - `"all"` fits every star again in the original image, those found before starting from where they
   ended. It needs a grouper, costs more and suits crowded fields.
+
+## Stars the pixels do not measure
+
+A fit can end where its pixels say nothing about one of a star's parameters: the star ran off the
+image, say, so that moving it further changes no pixel of its box. No error is then known. Such a
+star has NaN for every error, no `param_cov` in its fit's record, and flag 16, `no_covariance`,
+usually with flags 2 and 4096 for its place. The rest of its group keep their errors.
+
+A star that is only measured badly, such as one far below the noise, keeps its errors, however
+large they are.
+
+The test uses the singular values of the fit's Jacobian, the derivatives of every pixel by every
+free parameter. Photutils drops the smallest of them, those at most 2.2e-16 times the largest and
+the number of pixels, before it forms the errors, and so counts the directions they stand for as
+known exactly: a star that ran off the image has errors of 0, or of a number like 1e40, and no
+flag for it. Baryon gives a star no errors when more than 1e-8 of any of its parameters lies along
+those directions. For a star that is measured that share is 0 to rounding.
 
 ## Images of the fit
 
@@ -236,6 +253,7 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 | A group's fit | The same method with exact derivatives | Photutils' model of a group has none, so its fitter estimates them. Places and fluxes agree to 1e-6 of their value; a star with no useful pixels can differ more |
 | `finder=` any function | One of the three star finders | A function of your own is not taken: find the stars and pass `init_params` |
 | `xy_bounds=0.5` | `xy_bounds=(0.5, 0.5)` | Always a pair, as is `fit_shape` |
+| `x_err` of a star its pixels do not measure: 0, or a number of no meaning | NaN, and flag 16 | [No error is known](#stars-the-pixels-do-not-measure) |
 | `PSF_FLAGS.NO_CONVERGENCE` | The bits in the table above | `decode_psf_flags` names them |
 | `make_model_image`, `make_residual_image` | The same | None |
 | `results_to_init_params(remove_invalid=, reset_ids=)` | `results_to_init_params()` | Stars without a finite fit are left out, and numbered from 1 |
@@ -249,15 +267,19 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 
 ## Validation
 
-`crates/driver/tests/build/photutils_psf.rs` checks 33 cases that
+`crates/driver/tests/build/photutils_psf.rs` checks 35 cases that
 `tests/fixtures/psf_photometry/record.py` recorded with Photutils 3.1.1: single stars and groups,
 with and without errors, a sky, bounds, a free width, masked and missing pixels, stars off the edge,
 fits stopped early, Gaussian and Moffat stars, a field of 150 stars from a finder, both modes of
 `IterativePSFPhotometry`, model and residual images, `fit_2dgaussian` and `fit_fwhm`. For them the
 script gives Photutils' groups the exact derivatives Baryon uses, so that both take the same steps:
 every column then agrees to 1e-9, and on Linux to 1e-11, but for the error of one width that its
-pixels do not constrain. Against Photutils as it is, every column agrees to 1e-6 but the errors of
-one star with no light in its box, which differ by 1e-3. In 264 other random cases every fitted star
-agreed to 3e-9; `fit_2dgaussian` with a free width, given a place with no star, twice settled on
-another width than Photutils did. The error messages are Photutils' own, and the example above
-prints what Photutils prints.
+pixels hardly constrain, and the errors and flag of the four [stars their pixels do not
+measure](#stars-the-pixels-do-not-measure). Against Photutils as it is, every column agrees to 1e-6
+but the errors of one star with no light in its box, which differ by 1e-3. In 264 other random cases
+every fitted star agreed to 3e-9; `fit_2dgaussian` with a free width, given a place with no star,
+twice settled on another width than Photutils did. In 1,600 more random fields, 6,748 fits of a star
+chosen to go badly, 971 stars had no known error, and 1,866 with an error above a pixel kept it.
+Where both programs ended a fit at the same place, the stars without errors were those that
+Photutils' own Jacobian says are not measured. The error messages are Photutils' own, and the
+example above prints what Photutils prints.

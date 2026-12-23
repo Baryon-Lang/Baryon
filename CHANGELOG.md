@@ -161,7 +161,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `IterativePSFPhotometry` subtracts the stars and looks for those they hid, and `fit_2dgaussian`
   and `fit_fwhm` measure one star. Results match Photutils 3.1.1 to 1e-9 given exact slopes for
   its groups ([Photutils' PSF photometry](docs/reference/photutils-psf-photometry.md), roadmap
-  4.7.11).
+  4.7.11). A star whose pixels do not measure it, as one whose fit ran off the image, has NaN
+  errors and flag 16, where Photutils gives errors of 0 or a number of no meaning
+  ([Stars the pixels do not
+  measure](docs/reference/photutils-psf-photometry.md#stars-the-pixels-do-not-measure), roadmap
+  4.7.23).
 - `photutils.psf`: Photutils' models of a star's image. `GaussianPSF`, `CircularGaussianPSF`,
   `MoffatPSF` and `AiryDiskPSF` give the light at a point, their `...PRF` forms the light in a
   whole pixel, `ImagePSF` takes its shape from an image and `GriddedPSFModel` from a grid of
