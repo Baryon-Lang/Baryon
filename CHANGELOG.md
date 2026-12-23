@@ -32,6 +32,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   convert (roadmap 1.7.29, #1046; found by Claude).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
+- `with Gate() as g:` binds a `g` declared before with a wider type, `g: Gate | None = None` or a
+  union, for context managers and files (roadmap 1.7.31).
+- Class patterns on generic structs: `case Pair(a=x):` on a `Pair[i64]`, and on a union a pattern
+  through an alias of one instantiation, `PS = Pair[str]` then `case PS(a=x):`. On a union of two
+  of them the plain name is a compile error that says to write the alias (roadmap 1.7.30).
 - A struct's `@property` may raise: declare `-> Raises[f64, ValueError]`, and the function that
   reads `star.distance` catches the error or declares it, as for a call
   ([Properties that raise](docs/reference/properties.md#properties-that-raise),
