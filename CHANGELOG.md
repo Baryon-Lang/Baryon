@@ -320,6 +320,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
   optional field inside them: one on four structs of eight parameters each took 24 seconds, and
   one on AstroBaryon's 29 models nearly five minutes (issue #2113, found by Claude, roadmap
   1.9.2114).
+- Fixed: `special.sph_harm_y` gave 0 at some large degrees, those with values near 1 from about
+  1,950, as `sph_harm_y(2400, 600, 0.25, 0.0)`, which is 0.43. It is now right to degrees in the
+  thousands ([#2322](https://github.com/Baryon-Lang/Baryon/issues/2322), found by Claude,
+  roadmap 1.9.2152).
 - Fixed: `linalg.eig` gives accurate eigenvectors again for a matrix with subnormal entries beside
   entries near 1; one could be 33% off (roadmap 1.9.2116; #2124; found by Claude).
 - Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call
