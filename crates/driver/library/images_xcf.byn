@@ -43,7 +43,7 @@ LINEAR: Final = 1  # the spaces two colours are mixed in, by the numbers of the 
 PERCEPTUAL: Final = 2  # sRGB numbers; 4 stands for them too
 LAB: Final = 3  # CIE L*a*b*
 
-FIRST_MODE: Final = 23  # the first of the modes that `_modes` lists
+FIRST_MODE: Final = 23  # the first of the modes that `modes` lists
 PASSES: Final = 61  # the mode of a group that passes through
 
 
@@ -146,7 +146,7 @@ def _mode(file: Xcf, given: XcfLayer) -> Raises[Blend, OSError]:
     name = _missing(given.mode)
     if name != "":
         raise bad_xcf(f"layer \"{given.name}\" has the blend mode {name}, which is not read")
-    mode, usual = _modes()[given.mode - FIRST_MODE]
+    mode, usual = modes()[given.mode - FIRST_MODE]
     space = abs(setting(file.data, given.properties, BLEND_SPACE, 0))
     space = PERCEPTUAL if space == 4 else space
     # Where the colours only cover each other or are compared, `usual` is 0: any space does.
@@ -172,7 +172,7 @@ def _missing(mode: int) -> str:
     return ""
 
 
-def _modes() -> list[tuple[Blend, int]]:
+def modes() -> list[tuple[Blend, int]]:
     """The modes from number `FIRST_MODE` on, each with the space GIMP blends it in."""
     return [
         (Blend.OVERLAY, PERCEPTUAL),

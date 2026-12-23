@@ -341,7 +341,7 @@ def _layer(
     made.has_mask = mask != 0
     if version >= 20:
         made.effects = len(_pointers(data, at + 2 * file.pointer, file.pointer)[0])
-    # An empty group is 0 by 0 pixels, and the pixels of any group follow from its layers.
+    # The pixels of a group follow from its layers.
     if not is_group:
         _check_size(width, height, f"layer \"{made.name}\"")
         channels = (3 if base == 0 else 1) + kind % 2

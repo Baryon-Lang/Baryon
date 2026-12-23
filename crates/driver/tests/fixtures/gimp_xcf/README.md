@@ -29,6 +29,6 @@ The specification leaves these open:
 | The version after `v003` | `v` and three digits |
 | Where the places in `PROP_ITEM_PATH` start | At 0, from the top; a group comes before its layers |
 | Where a layer in a group lies | Its offsets count from the picture's corner, as those of the group do |
-| How large a group and its mask are | As large as its layers together; an empty group is 0 by 0 |
-| The space of each mode when it is left to GIMP | The table `_modes` in `images_xcf` |
+| How large a group and its mask are | As large as its layers together, hidden ones too; an empty group is 1 by 1 |
+| The space of each mode when it is left to GIMP | The table `modes` in `images_xcf` |
 | What a mask holds in a file of linear or sRGB samples | Shares that count as they are, in both |
