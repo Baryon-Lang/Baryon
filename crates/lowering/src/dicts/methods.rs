@@ -89,7 +89,8 @@ impl<'db> Builder<'db> {
         let result = self.ty(node);
         // A union's value is one of the union with `None` as it is.
         let union = self.union_members(result).is_some();
-        let rvalue = if default.is_some() || union {
+        // A value that may be `None` is the result as it is too: a `T | None` holds one `None`.
+        let rvalue = if default.is_some() || union || held == result {
             Rvalue::Use(value)
         } else {
             Rvalue::Aggregate(result, vec![value])
