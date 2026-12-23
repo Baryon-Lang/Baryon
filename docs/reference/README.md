@@ -250,5 +250,5 @@ reference leaves the feature out.
 
 These are planned and will get their sections as the work that needs them starts: column-major
 array layout ([decision 0008](../decisions/0008-row-major-arrays.md) promises an opt-in), the
-`stencil` loop form, `with fastmath:`, closures, generators, `set` and its comprehensions,
+`stencil` loop form, `with fastmath:`, closures, generators as values, `set` and its comprehensions,
 and the full method lists of the standard library types.

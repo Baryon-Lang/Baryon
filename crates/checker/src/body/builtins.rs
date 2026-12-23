@@ -33,6 +33,7 @@ impl<'db> Body<'db> {
             .chain(arguments.keywords.iter().map(|&(_, value)| value))
             .collect();
         let key = self.key_keyword(name, arguments);
+        self.generator_start(name, arguments);
         let types: Vec<Type<'db>> = all
             .iter()
             .map(|&argument| match key {
@@ -68,6 +69,9 @@ impl<'db> Body<'db> {
             && let Some(ty) = self.reduction(node, name, arguments, &types)
         {
             return ty;
+        }
+        if matches!(name, "any" | "all") {
+            return self.truth_of(node, name, arguments, &types);
         }
         if name == "sorted" {
             return self.sorted(node, arguments, &types);
@@ -117,13 +121,14 @@ impl<'db> Body<'db> {
 
     /// Reports each positional argument of the built-in `name`, of types `types`, that may be
     /// `None` where the built-in needs a value: a number conversion, `len`, `abs`, `round`,
-    /// `min`, `max`, `sum` and `sorted` (roadmap 1.9.152). Returns whether any was reported.
+    /// `min`, `max`, `sum`, `any`, `all` and `sorted` (roadmap 1.9.152). Returns whether any
+    /// was reported.
     /// `print` and `str` show `None`, so they take one.
     fn needs_present(&mut self, name: &str, arguments: &Arguments, types: &[Type<'db>]) -> bool {
         let needs = Primitive::from_name(name).is_some()
             || matches!(
                 name,
-                "len" | "abs" | "round" | "min" | "max" | "sum" | "sorted" | "list"
+                "len" | "abs" | "round" | "min" | "max" | "sum" | "any" | "all" | "sorted" | "list"
             );
         let mut reported = false;
         if needs {

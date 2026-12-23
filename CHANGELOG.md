@@ -326,6 +326,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and `ord`, each as in Python, over every script Unicode knows
   ([Text methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.71 and
   1.7.74).
+- `any` and `all`, and generators in `sum`, `any` and `all`: `sum(x * x for x in xs)` adds as it
+  goes and builds no list, and `any(x < 0.0 for x in xs)` stops at the first `True`. `sum` of
+  `bool`s counts the `True`s ([Everyday built-in
+  functions](docs/reference/built-in-functions.md#any-and-all), roadmap 1.7.69 and 1.7.70).
 
 ### Changed
 
@@ -497,6 +501,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   calls. A program that adds two AstroBaryon models compiled every model there is and now
   compiles those two: 0.21 s instead of 0.40 s, and 0.69 s instead of 2.3 s with `--release`
   ([Unions of structs](docs/reference/structs.md#unions-of-structs), roadmap 4.2.19.3).
+- `sum` of a list of floats takes about 14% less time, with the same result bit for bit, rounding
+  error included ([Everyday built-in functions](docs/reference/built-in-functions.md), roadmap
+  1.7.70).
 
 ### Fixed
 

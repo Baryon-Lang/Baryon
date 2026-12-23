@@ -1,4 +1,5 @@
-//! Python's everyday built-in functions (roadmap 1.7.71). `chr(code)` and `ord(character)` are
+//! Python's everyday built-in functions (roadmap 1.7.69 and 1.7.71). `any` and `all`
+//! are the `generators` module's. `chr(code)` and `ord(character)` are
 //! [`TextMethod::FromCode`] and [`TextMethod::CodeOf`] calls, which panic for a number that is
 //! no character and for text that is not one character.
 
@@ -17,6 +18,10 @@ impl Builder<'_> {
         node: NodeId,
     ) -> bool {
         let (method, argument) = match (name, arguments) {
+            ("any" | "all", &[values]) => {
+                self.truth_of_values(place.clone(), name == "all", values, node);
+                return true;
+            }
             ("chr", &[code]) => {
                 let code = self.operand_as(code, self.int_type());
                 (TextMethod::FromCode, Argument::Owned(code))
