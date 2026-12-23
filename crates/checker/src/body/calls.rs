@@ -77,7 +77,7 @@ impl<'db> Body<'db> {
                 member: Some(member),
             }) if member == "Philox" => self.philox(node, &arguments),
             Some(Definition::Standard {
-                module: module @ ("sys" | "os" | "time"),
+                module: module @ ("sys" | "os" | "os.path" | "time"),
                 member: Some(member),
             }) => {
                 let (module, member) = (*module, member.clone());
@@ -102,7 +102,6 @@ impl<'db> Body<'db> {
                 self.record_environ(node, &method, &arguments, ty);
                 ty
             }
-            None if self.os_path_value(function) => self.os_path_call(node, function, &arguments),
             None if self.tree.kind(function) == SyntaxKind::Attribute => {
                 let grouped = self.grouped_call(node, function, &arguments);
                 grouped.unwrap_or_else(|| self.method_call(node, function, &arguments, expected))

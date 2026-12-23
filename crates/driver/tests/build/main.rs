@@ -284,6 +284,7 @@ mod optional_sorts;
 mod optional_stores;
 mod optional_text_comparisons;
 mod options_structs;
+mod os_path;
 mod overflow;
 mod owned_arguments;
 mod ownership;
