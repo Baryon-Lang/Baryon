@@ -816,6 +816,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   processor's cache better, a power of two from 2¹⁸. On 4 cores `fft` of 2²⁰ points takes 20 ms, where
   it took 72, and of 2²² points 0.14 s, where it took 0.48; NumPy takes 36 ms and 0.20 s
   ([`fft`](docs/reference/linear-algebra.md#fft), roadmap 3.10.12).
+- `left.merge(right, on=key)` with one key of numbers is about five times as fast, inner, left or
+  right: 10,000,000 rows join 1,000 in 0.14 s on 4 cores, where it took 0.83 s. The rows and their
+  order are the same ([Joining](docs/reference/dataframe-operations.md#joining), roadmap 3.13.27).
 
 ### Fixed
 
