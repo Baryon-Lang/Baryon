@@ -525,7 +525,7 @@ internal files. A panic inside a transform names the file it is in.
 | `fft` | `fft`, `ifft`, `rfft`, `irfft`, `fftfreq`, `rfftfreq`, `fft2`, `ifft2`, `rfft2` and `irfft2` |
 | `fft_axes` | `fftn` and `ifftn`, one overload for each rank from 1 to 4 |
 | `fft_engine` | The transform of one vector, radix-2, mixed-radix or Bluestein's by its length |
-| `fft_lines` | The transforms of a matrix's rows and columns, 32 lines at a time on every core, with the bits `fft_engine` gives each line |
+| `fft_lines` | The transforms of a matrix's rows and columns, 32 lines at a time on every core, with the bits `fft_engine` gives each line; a line alone goes to `fft_long` |
 | `fft_passes` | The passes that transform many lines at once, which `fft_lines` and `fft_long` share |
 | `fft_long` | The transform of one long vector in two steps on every core, with the bits of `fft_engine`, which it calls for a short one |
 | `fft_real` | What `rfft` and `irfft` do around the complex transform |

@@ -92,6 +92,28 @@ fn fft_convolution_matches_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// `convolve_fft` transforms rows that are equal once and keeps its transforms in blocks (roadmap
+/// 2.24), and gives the bits of `AstroPy`'s steps written out with `fftn` and `ifftn` of whole
+/// padded images: for images of fewer rows than are transformed together, one group of them and
+/// more, a kernel as large as the image, lines, and rows with values missing, all of them, some
+/// and none, with zeros and with a `fill_value` around the data.
+#[test]
+fn fft_convolution_has_the_bits_of_its_steps_on_whole_images() {
+    let program = include_str!("../fixtures/astrobaryon_convolution/steps.byn");
+    let printed = "\
+5 9 True
+5 9 True
+32 40 True
+45 70 True
+40 33 True
+1 77 True
+1 50 True
+70 3 True
+1 70000 True
+";
+    prints("astrobaryon-fft-steps", program, printed).unwrap();
+}
+
 /// `interpolate_replace_nans` gives `AstroPy`'s values in 60 cases: to the bit by `convolve`,
 /// within [`TRANSFORM_BOUND`] by `convolve_fft`.
 #[test]
