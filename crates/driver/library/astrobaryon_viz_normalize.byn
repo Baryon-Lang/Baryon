@@ -13,12 +13,12 @@ is always empty for a plain image, the values here are the same.
 
 from byplot import Axes
 
-from astrobaryon_viz_apply import Stretch, duplicate, inverse_of, stretched
+from astrobaryon_viz_apply import Stretch, duplicate, inverse_of, stretch_all
 from astrobaryon_viz_curves import AsinhStretch, LogStretch, SinhStretch
 from astrobaryon_viz_interval import AsymmetricPercentileInterval, Interval, ManualInterval
 from astrobaryon_viz_interval import MinMaxInterval, PercentileInterval, duplicate_interval
 from astrobaryon_viz_interval import limits_of
-from astrobaryon_viz_steps import clipped, finite_values, flat, largest, shaped, smallest
+from astrobaryon_viz_steps import finite_values, flat, largest, scale_all, smallest
 from astrobaryon_viz_stretch import LinearStretch, PowerStretch, SqrtStretch
 
 
@@ -80,7 +80,11 @@ class ImageNormalize(Struct):
         invalid: f64 | None = None,
     ) -> Raises[Array[f64, 2], ValueError]:
         """The normalized image."""
-        return shaped(self(flat(values), clip, invalid), values)
+        if self.vmin is None or self.vmax is None:
+            self._set_limits(flat(values))
+        out = values.copy()
+        self._normalize(out.reshape(out.shape[0] * out.shape[1]), clip, invalid)
+        return out
 
     def __call__(
         self: InOut[Self], values: Array[f64, 1], clip: bool | None = None,
@@ -90,22 +94,27 @@ class ImageNormalize(Struct):
         normalization's by default), then stretched, with `invalid` (the normalization's by
         default) for a stretch's NaN from a negative value. A missing limit is set from
         `values` first, as AstroPy does. Raises `ValueError` when `vmin` is above `vmax`."""
+        self._set_limits(values)
+        out = values.copy()
+        self._normalize(out, clip, invalid)
+        return out
+
+    def _normalize(
+        self, out: InOut[Array[f64, 1]], clip: bool | None, invalid: f64 | None,
+    ) -> Raises[None, ValueError]:
+        """Normalizes the values `out` in place, once both limits are set."""
         clipping = self.clip if clip is None else clip
         replacement = self.invalid if invalid is None else invalid
-        self._set_limits(values)
         low = _limit(self.vmin)
         high = _limit(self.vmax)
-        out = values.copy()
         if low == high:
             for k in range(len(out)):
                 out[k] = out[k] * 0.0
-            return out
+            return
         if low > high:
             raise ValueError("vmin must be less than or equal to vmax")
-        for k in range(len(out)):
-            y = (out[k] - low) / (high - low)
-            out[k] = clipped(y) if clipping else y
-        return stretched(self.stretch, out, False, replacement)
+        scale_all(out, low, high, clipping)
+        stretch_all(self.stretch, out, False, replacement)
 
     def __call__(
         self: InOut[Self], value: f64, clip: bool | None = None, invalid: f64 | None = None,
@@ -125,20 +134,27 @@ class ImageNormalize(Struct):
         """The image values that normalize to `values`: the inverse stretch, unclipped, then
         scaled back from 0 and 1 onto `vmin` and `vmax`. Raises `ValueError` when a limit is
         not set yet, where AstroPy raises `TypeError`."""
-        if self.vmin is None or self.vmax is None:
-            raise ValueError("vmin and vmax are not set: give data or call the norm first")
-        low = _limit(self.vmin)
-        high = _limit(self.vmax)
-        out = stretched(inverse_of(self.stretch), values, False, invalid)
-        for k in range(len(out)):
-            out[k] = out[k] * (high - low) + low
+        out = values.copy()
+        self._undo(out, invalid)
         return out
 
     def inverse(
         self, values: Array[f64, 2], invalid: f64 | None = None,
     ) -> Raises[Array[f64, 2], ValueError]:
         """The image values that normalize to the image `values`."""
-        return shaped(self.inverse(flat(values), invalid), values)
+        out = values.copy()
+        self._undo(out.reshape(out.shape[0] * out.shape[1]), invalid)
+        return out
+
+    def _undo(self, out: InOut[Array[f64, 1]], invalid: f64 | None) -> Raises[None, ValueError]:
+        """Replaces the normalized values `out` by the image values, as `inverse`."""
+        if self.vmin is None or self.vmax is None:
+            raise ValueError("vmin and vmax are not set: give data or call the norm first")
+        low = _limit(self.vmin)
+        high = _limit(self.vmax)
+        stretch_all(inverse_of(self.stretch), out, False, invalid)
+        for k in range(len(out)):
+            out[k] = out[k] * (high - low) + low
 
 
 class SimpleNorm(Struct):
