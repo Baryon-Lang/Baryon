@@ -155,6 +155,9 @@ fn exceptional(x: f64) -> f64 {
         f64::INFINITY
     } else if x <= SMALLEST {
         0.0
+    } else if x == f64::EPSILON / 2.0 {
+        // The sum lies halfway between two floats, and the power just above it (issue #2233).
+        1.0 + f64::EPSILON
     } else {
         1.0 + x
     }
