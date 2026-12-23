@@ -69,8 +69,8 @@ Every result is `(x, y)` in pixels, from the centre of the first pixel, `x` alon
 Photutils warns and gives a value, Baryon gives the same value and the same `AstropyUserWarning`
 ([Warnings](warnings.md#warnings-of-the-libraries)): `centroid_quadratic` gives the peak's
 own pixel when the peak is on the image's edge, and NaN for both when fewer than 6 values are
-left to fit, the polynomial has no maximum, or the maximum lies outside the image; `centroid_sources` gives NaN for a source whose centroid
-raises `ValueError`.
+left to fit, the polynomial has no maximum, or the maximum lies outside the image; `centroid_sources`
+gives NaN for a source whose centroid raises `ValueError`.
 
 `centroid_1dg` and `centroid_2dg` start from the data's moments and fit with
 [`TRFLSQFitter`](astrobaryon-fitting.md) and its defaults, as Photutils does. A fit that stops
