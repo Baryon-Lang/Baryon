@@ -366,10 +366,6 @@ impl<'db> Body<'db> {
                 None => self.operands(left_node, right_node),
             };
             let sides = ((left_node, left_type), (right_node, right_type));
-            if let Some(contains) = self.header_contains((node, count), operator, sides.0, sides.1)
-            {
-                return contains;
-            }
             if self.struct_comparison((node, comparator), operator, sides.0, sides.1) {
                 (left, left_node) = (Some(right_type), right_node);
                 continue;

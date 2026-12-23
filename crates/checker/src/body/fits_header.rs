@@ -1,21 +1,19 @@
 //! A FITS `Header`'s values (decision 0044 and its amendment of 2026-12-20): `header[key]` and
-//! `header[index]`, `header.get(key, default)`, `key in header`, `header[key] = value`,
-//! `header.comments[key]` read and set, and a `Card`'s `card.value`, as `AstroPy`'s `Header`
-//! and `Card` read and set them.
+//! `header[index]`, `header.get(key, default)`, `header[key] = value`, `header.comments[key]`
+//! read and set, and a `Card`'s `card.value`, as `AstroPy`'s `Header` and `Card` read and set
+//! them. `key in header` is the class's own `__contains__` (decision 0101).
 //!
 //! A card holds a string, an integer, a float or a logical value, and a Baryon value has one
 //! type, so a read takes its type from the context, as `exposure: float = header["EXPTIME"]`
 //! does, and a write from the value. Each is a call of a function of the library's
 //! `<std>/fits_header_access.byn`, which reads and writes the cards' text: the checker records
-//! the call on the subscript, the comparison, the attribute or the target, and lowering lowers
-//! it as any call is lowered. An `int` key is an index and calls the function whose name ends
-//! `_at`. A read raises `KeyError` for a missing card or one of another type, and an index
+//! the call on the subscript, the attribute or the target, and lowering lowers it as any call is
+//! lowered. An `int` key is an index and calls the function whose name ends `_at`. A read raises `KeyError` for a missing card or one of another type, and an index
 //! `IndexError` past either end.
 //!
 //! The header of a write and of `header.comments` is a place whose type is known before the
 //! statement is checked: a variable, a field, as in `ccd.meta["EXPTIME"] = 30.0`, an element of a
 //! list or a tuple, or a value of a dict (roadmap 1.9.2034 and 1.9.2055, issues #1935 and #1972).
-//! The header of `in` can be any value, a call's result included.
 
 use super::Body;
 use super::calls::Arguments;
@@ -272,35 +270,6 @@ impl<'db> Body<'db> {
         let ty = self.header_call(node, &format!("_get_{kind}_or"), (value, base), &given);
         self.forget_early(&[key, default]);
         ty
-    }
-
-    /// `key in header` or `key not in header`, the comparison `node` by `operator` whose sides
-    /// are checked already, when `right` is a `Header`: a `bool`. `None` for any other
-    /// comparison, and for a chain of more than `count` 1.
-    pub(super) fn header_contains(
-        &mut self,
-        (node, count): (NodeId, usize),
-        operator: syntax::Operator,
-        left: (NodeId, Type<'db>),
-        right: (NodeId, Type<'db>),
-    ) -> Option<Type<'db>> {
-        let function = match operator {
-            syntax::Operator::In => "_contains",
-            syntax::Operator::NotIn => "_lacks",
-            _ => return None,
-        };
-        if count != 1 || !self.is_header(right.1) {
-            return None;
-        }
-        let arguments = Arguments {
-            positional: vec![left.0],
-            keywords: Vec::new(),
-        };
-        // The call reads the key's type found here in place of checking it again.
-        self.checked_early.insert(left.0, left.1);
-        let ty = self.header_call(node, function, right, &arguments);
-        self.forget_early(&[left.0]);
-        Some(ty)
     }
 
     /// `header[key] = value` or `header[key] = (value, comment)`, the assignment of `value` to
