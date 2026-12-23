@@ -46,7 +46,7 @@ impl<'db> Body<'db> {
             (TypeKind::Array { element, rank: 1 }, TypeKind::List(item)) => {
                 if element == item {
                     Some(format!("an array is made from a list: `Array({value})`"))
-                } else if self.is_plain_number(*element) && self.is_plain_number(*item) {
+                } else if self.is_arithmetic_number(*element) && self.is_arithmetic_number(*item) {
                     Some(format!(
                         "an array is made from a list: `Array({value}).astype({})`",
                         self.show(*element)
@@ -72,10 +72,10 @@ impl<'db> Body<'db> {
         right: Type<'db>,
     ) -> Option<&'static str> {
         let text = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Str);
-        let numbers = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::List(element) if self.is_plain_number(*element));
+        let numbers = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::List(element) if self.is_arithmetic_number(*element));
         if operator == Operator::Add
-            && (text(left) && self.is_plain_number(right)
-                || self.is_plain_number(left) && text(right))
+            && (text(left) && self.is_arithmetic_number(right)
+                || self.is_arithmetic_number(left) && text(right))
         {
             return Some("write the number inside an f-string: `f\"n = {n}\"`");
         }
@@ -91,14 +91,14 @@ impl<'db> Body<'db> {
             && (numbers(left) || numbers(right))
             && [left, right]
                 .iter()
-                .all(|&ty| numbers(ty) || self.is_plain_number(ty)))
+                .all(|&ty| numbers(ty) || self.is_arithmetic_number(ty)))
         .then_some(
             "arithmetic on every element is an array's: make one from the list, `Array(values)`",
         )
     }
 
     /// Whether `ty` is a number, which `bool` is not.
-    fn is_plain_number(&self, ty: Type<'db>) -> bool {
+    fn is_arithmetic_number(&self, ty: Type<'db>) -> bool {
         matches!(ty.kind(self.db), TypeKind::Primitive(primitive) if *primitive != Primitive::Bool)
     }
 
