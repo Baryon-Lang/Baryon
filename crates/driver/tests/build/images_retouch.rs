@@ -1,6 +1,7 @@
 //! `images.retouch` (roadmap 4.8.17): clone and the other tools that repair a picture.
 
-use super::images::{page_holds, printed_beside};
+use super::images::page_holds;
+use super::images_maths::printed_beside;
 use std::io;
 
 /// Parts of a picture are copied to the places that numbers worked out apart give, and what makes

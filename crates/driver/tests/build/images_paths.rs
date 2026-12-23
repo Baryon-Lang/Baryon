@@ -1,7 +1,8 @@
 //! The files behind `images.paths` (roadmap 4.8.14): curves, what they fill and what a pen draws
 //! along them, against what Shapely gives.
 
-use super::images::{page_holds, printed, printed_beside};
+use super::images::{page_holds, printed};
+use super::images_maths::printed_beside;
 use std::io;
 
 /// Filled and stroked curves cover what `paths.py` worked out with Shapely, and small ones what a

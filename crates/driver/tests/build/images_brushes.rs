@@ -1,6 +1,7 @@
 //! `images.brushes`, the files behind it, `images.fills` and `images.resources` (roadmap 4.8.16).
 
-use super::images::{page_holds, printed_beside};
+use super::images::page_holds;
+use super::images_maths::printed_beside;
 use std::io;
 
 /// Marks and lines cover the areas that formulas give, and a stroke has its marks where the

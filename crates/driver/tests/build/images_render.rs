@@ -1,6 +1,7 @@
 //! `images.render` (roadmap 4.8.11): pictures made from numbers alone.
 
-use super::images::{page_holds, printed_beside};
+use super::images::page_holds;
+use super::images_maths::printed_beside;
 use std::io;
 
 /// Noise and cells have the values of the papers' formulas, join as tiles, and refuse settings that

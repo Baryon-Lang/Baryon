@@ -1,6 +1,7 @@
 //! The files behind `images.fonts` (roadmap 4.8.15): font files and the outlines in them.
 
-use super::images::{page_holds, printed_beside};
+use super::images::page_holds;
+use super::images_maths::printed_beside;
 use std::io;
 
 /// The font that `font.py` draws has the measures, characters and outlines it was drawn with, in

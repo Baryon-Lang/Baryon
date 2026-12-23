@@ -5,10 +5,10 @@
 //! What each file holds in each mode is in `tests/fixtures/images`; its `README.md` says how it
 //! was worked out.
 
+use super::images_maths::printed_beside;
 use super::{baryon_build, package, program_command, stderr};
 use std::fs;
 use std::io;
-use std::path::Path;
 
 /// Builds the package `name` of one file, `main.byn` holding `text`, runs it with `inputs`, names
 /// and contents, beside it, and gives what it prints.
@@ -159,32 +159,6 @@ width must be >= 0
 ";
     assert_eq!(found, expected);
     Ok(())
-}
-
-/// Builds and runs `text` beside copies of `files`, which are internal files of the library that a
-/// program cannot import, and of the fixtures `inputs`, and gives what it prints.
-///
-/// # Errors
-///
-/// Fails when the package cannot be written or the program cannot be run.
-pub(crate) fn printed_beside(
-    name: &str,
-    text: &str,
-    files: &[(&str, &str)],
-    inputs: &[&str],
-) -> io::Result<String> {
-    let mut sources = vec![("main.byn", text)];
-    sources.extend(files);
-    let directory = package(name, &sources)?;
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/images");
-    for file in inputs {
-        fs::copy(fixtures.join(file), directory.join(file))?;
-    }
-    let (output, program) = baryon_build(&directory)?;
-    assert!(output.status.success(), "{}", stderr(&output));
-    let ran = program_command(&program).current_dir(&directory).output()?;
-    assert_eq!(stderr(&ran), "");
-    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
 }
 
 /// Each program of the reference page prints what the page says.
