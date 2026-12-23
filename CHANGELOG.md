@@ -122,6 +122,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `ax.savefig("plot.png", dpi=300)`, and `fig.savefig`, set a PNG's dots an inch
   ([Colors](docs/reference/plotting.md#colors-and-line-styles),
   [PNG files](docs/reference/plot-files.md#png-files), roadmap 3.15.10).
+- **The plots of matplotlib's beginner tutorials draw**: `ax.plot(x, y, "r--")` and `ax.plot(y)`;
+  `ax.bar(names, values)` over a `list[str]`, `scatter` and `plot` too; `loglog`, `semilogx` and
+  `semilogy`; `axhline` and `axvline`; `axis`, `fig.suptitle` and titles of several lines;
+  `legend(["model", "data"])`; `alpha` for lines, markers and bars; `hist(density=True)`; and
+  `errorbar` with one number as an error, and `ecolor`
+  ([Plotting](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
 - Lists have `remove` and `index`, with `index`'s start and stop. A value that is not there stops
   the program and is named, `'flux' is not in the list`
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.58).
@@ -282,6 +288,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that raises, or shows a value that has no text yet, is now checked as it is elsewhere
   ([The message of an `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap
   1.7.44).
+- **The third argument of `ax.plot` is matplotlib's short form**, `"r--"`, where it was `color`. A
+  color name there still colors the line; a line width given fourth without its name needs
+  `linewidth=` ([Short forms](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
 - **`t.datetime` raises `ValueError`** for a time in a leap second or a year outside 1 to 9999, with
   AstroPy's message, where it stopped the program. A function that reads it catches the error or
   declares it ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.4).

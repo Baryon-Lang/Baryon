@@ -7,6 +7,9 @@ backends to come.
 | Item | Does | matplotlib |
 | --- | --- | --- |
 | `XAxis(vmin, vmax, left, right, bottom, log, ticks)` | The axis along the bottom of an axes, laid from `left` to `right` points at `bottom`, by the logarithm of the value when `log` is set, with the `Ticks` a program fixed or `None` | `axis.XAxis` |
+| `axes_base()`, `AxesBase` | An empty `AxesBase`: the artists, titles, ranges, scales, ticks and named categories, and the methods that set them. `Axes` embeds one | `axes._base._AxesBase` |
+| `plot_format(fmt)`, `find_color(c)` | The line style, marker and color of a short form such as `"r--"`; a color's `#rrggbb`, or `""` for no color | `axes._base._process_plot_format`, `colors.is_color_like` |
+| `view.points(artist)` | Where an artist's points fall on the page, those of `axhline` and `axvline` by fractions of the axes | `Artist.get_transform` |
 | `YAxis(vmin, vmax, bottom, top, left, log, ticks)` | The axis along the left of an axes | `axis.YAxis` |
 | `axis.get_majorticklocs()`, `axis.get_minorticklocs()` | The tick positions, with as many intervals as fit the axis's length; minor ticks only on a logarithmic axis | `Axis.get_majorticklocs`, `Axis.get_minorticklocs` |
 | `axis.draw(renderer)` | Draws the ticks, minor ticks shorter and thinner, their labels and the offset text; returns where the axis label goes | `Axis.draw` |
@@ -15,7 +18,7 @@ backends to come.
 | `renderer.draw_path`, `draw_markers`, `draw_rectangle`, `draw_polygon`, `draw_text` | Draw lines, markers, rectangles, filled polygons and text, in points from the top left corner; `draw_text` draws a `LogFormatterSciNotation` label with its exponent raised | The renderer methods of the same names, `draw_path_collection` for polygons |
 | `renderer.get_text_width_height_descent(text, size)` | About how wide a text is, and the height and depth of its line | `RendererBase.get_text_width_height_descent` |
 | `renderer.tostring()` | The SVG file's text | What `savefig` writes |
-| `Artist(kind, x, y, widths, color, linewidth, dashes, marker, markersize, label, alpha)` | One line, set of markers, set of bars, set of error bars, filled area or patch edge, as an axes keeps it; `kind` is `Kind.LINE`, `Kind.MARKERS`, `Kind.BARS`, `Kind.ERRORS`, `Kind.FILL`, `Kind.CONTOUR`, `Kind.FILLED` or `Kind.PATCH` | `Line2D`, `PathCollection`, `BarContainer`, `LineCollection`, `FillBetweenPolyCollection` |
+| `Artist(kind, x, y, widths, color, linewidth, dashes, marker, markersize, label, alpha)` | One line, set of markers, set of bars, set of error bars, filled area or patch edge, as an axes keeps it; `kind` is `Kind.LINE`, `Kind.MARKERS`, `Kind.BARS`, `Kind.ERRORS`, `Kind.FILL`, `Kind.CONTOUR`, `Kind.FILLED`, `Kind.PATCH`, `Kind.ACROSS` or `Kind.UPRIGHT` | `Line2D`, `PathCollection`, `BarContainer`, `LineCollection`, `FillBetweenPolyCollection` |
 | `error_bars(x, y, error, across, color, capsize)`, `filled(x, y1, y2, color, alpha)`, `dashes(style, linewidth)` | Build `errorbar`'s and `fill_between`'s artists; a line style's dash lengths | `Axes.errorbar`, `Axes.fill_between`, `Line2D.set_linestyle` |
 | `Patch(x, y, facecolor, edgecolor, linewidth, alpha)`, `outline_patch(x, y, fill, color, edgecolor, facecolor, linewidth, alpha)`, `add_patch_artists(artists, patch)` | A patch as its outline, closed loops with NaN between them; the patch of any outline, with matplotlib's default colors; the fill and edge artists `add_patch` draws | `patches.Patch`, `patches.PathPatch` |
 | `Text(x, y, text, size, ha, va)` | A piece of text as an axes keeps it | `text.Text` |

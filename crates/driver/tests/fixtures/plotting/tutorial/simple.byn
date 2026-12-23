@@ -1,0 +1,14 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(0.0, 2.0, 33)
+    fig = plt.subplots(figsize=(5.0, 2.7))
+    fig.axes[0].plot(x, x, label="linear")
+    fig.axes[0].plot(x, x * x, label="quadratic")
+    fig.axes[0].plot(x, x * x * x, label="cubic")
+    fig.axes[0].set_xlabel("x label")
+    fig.axes[0].set_ylabel("y label")
+    fig.axes[0].set_title("Simple Plot")
+    fig.axes[0].legend()
+    fig.savefig("simple.svg")

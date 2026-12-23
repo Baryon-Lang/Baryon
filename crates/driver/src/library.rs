@@ -43,6 +43,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "arrays",
     "arrays_text",
     "artist",
+    "axes_base",
     "axis",
     "backend_agg",
     "backend_bases",
