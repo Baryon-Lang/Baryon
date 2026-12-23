@@ -116,6 +116,7 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 | ICO, CUR | The largest picture of the icon or cursor |
 | XPM, XBM | X11's icons and bitmaps |
 | Radiance HDR | Red, green and blue in floats, as stored: the file's `EXPOSURE` is not divided out, and is not kept |
+| DDS | The textures of games: BC1 to BC7 (DXT1 to DXT5, ATI1, ATI2, BC6H), and pixels stored plainly in 8 to 32 bits, 16-bit samples or floats of 16 and 32. The first and largest picture, without its smaller copies or the other sides of a cube |
 
 - 16-bit samples stay 16-bit, in colour too, and floats stay floats. Samples of 1, 2 or 4 bits
   become 8-bit, 0 to 255.

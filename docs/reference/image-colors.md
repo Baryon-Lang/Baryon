@@ -226,8 +226,14 @@ parts together:
 | `HSL` | Hue, saturation, lightness | The same |
 | `LAB` | L*, a*, b* | L* by 100; a* and b* from -127.5 to 127.5 |
 | `LCH` | L*, chroma, hue | By 100, 200 and 360 |
+| `LAB_D65`, `LCH_D65` | The same two, against another white | The same |
 | `CMYK` | Cyan, magenta, yellow, black ink | From light, without a printer's profile |
 | `YCBCR_601`, `YCBCR_709` | Lightness, blueness, redness, by ITU-R BT.601 or BT.709 | The last two from -0.5 to 0.5 |
+
+**Lab numbers depend on what counts as white.** `LAB` and `LCH` take D50, the white of print, as
+Pillow and colour profiles do. scikit-image and most tables of screen colours take D65, the white of
+sRGB itself, which is `LAB_D65` here. The red of sRGB is L* 54.29, a* 80.80, b* 69.89 against D50,
+and 53.24, 80.09, 67.20 against D65. Greys are the same in both.
 
 Use it to change one thing and leave the rest. Noise in a dim photograph is mostly in the colours,
 and detail mostly in the lightness, so this blurs only the colours:
