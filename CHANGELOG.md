@@ -30,8 +30,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `convolve`, `maximum_filter`, `minimum_filter` and `zoom`
   ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 4.7.15).
 - Plots in `photutils.psf`: `GriddedPSFModel.plot_grid` and `STDPSFGrid`, which reads every image of
-  an STScI `STDPSF` file, draw a grid of star images, `SourceGroups.plot` the groups of overlapping
-  stars and `EPSFBuildResults.plot_iterations` how an effective PSF settled
+  an STScI `STDPSF` file, draw a grid of star images, and `SourceGroups.plot` the groups of
+  overlapping stars
   ([Photutils' PSF models](docs/reference/photutils-psf.md#looking-at-a-grid-of-models), roadmap
   4.7.15).
 - `byplot`: `set_xticks` and `set_yticks` put an axis's ticks where you say and name them,
