@@ -22,7 +22,7 @@ cut-in-scan: JPEG file: its image data is cut short
 cut-at-scan: JPEG file: its image data is cut short
 cut-between-scans: JPEG file: it ends before its end marker
 huge: JPEG file: its image data is too short for its size
-past-limit: JPEG file: it has 178970884 pixels, more than the limit of 178956970
+past-limit: JPEG file: it is 13378 by 13378, more than the limit of 178956970 pixels
 zero-width: JPEG file: its width or height is 0
 zero-height: JPEG file: its width or height is 0
 12-bits: JPEG file: 12 bits a sample are not supported
@@ -65,7 +65,11 @@ longest side: 65535
 ";
 
 /// The library's files that decode a JPEG file, by name.
-const DECODER: [(&str, &str); 3] = [
+const DECODER: [(&str, &str); 4] = [
+    (
+        "images_limit.byn",
+        include_str!("../../library/images_limit.byn"),
+    ),
     ("jpeg_read.byn", include_str!("../../library/jpeg_read.byn")),
     (
         "jpeg_codes.byn",

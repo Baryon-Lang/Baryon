@@ -13,7 +13,11 @@ use std::io;
 const DECODE: &str = include_str!("../fixtures/png/decode.byn");
 
 /// The library's files that decode a PNG file, by name.
-const DECODER: [(&str, &str); 3] = [
+const DECODER: [(&str, &str); 4] = [
+    (
+        "images_limit.byn",
+        include_str!("../../library/images_limit.byn"),
+    ),
     ("png_read.byn", include_str!("../../library/png_read.byn")),
     ("png_rows.byn", include_str!("../../library/png_rows.byn")),
     (
@@ -52,8 +56,11 @@ no-header: PNG file: it does not start with an IHDR chunk
 header-crc: PNG file: a chunk's CRC does not match its data
 zero-width: PNG file: its width or height is not from 1 to 2147483647
 huge-side: PNG file: its width or height is not from 1 to 2147483647
-huge: PNG file: its image data is too short for its size
-large-claim: PNG file: its image data is too short for its size
+huge: PNG file: it is 2147483647 by 2147483647, more than the limit of 178956970 pixels
+past-limit: PNG file: it is 13378 by 13378, more than the limit of 178956970 pixels
+at-limit: PNG file: its image data is too short for its size
+at-limit-interlaced: PNG file: its image data is too short for its size
+large-claim: PNG file: it is 60000 by 60000, more than the limit of 178956970 pixels
 bad-depth: PNG file: it has no colour type 2 with 4 bits a sample
 bad-colour: PNG file: it has no colour type 5 with 8 bits a sample
 bad-method: PNG file: it has an unknown compression, filter or interlace method

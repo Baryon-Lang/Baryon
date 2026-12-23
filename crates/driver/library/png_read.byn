@@ -10,6 +10,7 @@ rows into arrays of samples. Nothing here decides what a program sees as an imag
 from os import ErrorKind
 from zlib import crc32, decompress
 
+from images_limit import MOST_PIXELS, past_limit
 from png_rows import deinterlaced, filtered_size, unfiltered
 
 GREY: Final = 0  # one grey sample a pixel
@@ -78,7 +79,9 @@ def word32(data: Array[u8, 1], at: int) -> int:
     return high | (int(data[at + 2]) << 8) | int(data[at + 3])
 
 
-def read_png(data: Array[u8, 1]) -> Raises[PngImage, OSError]:
+def read_png(
+    data: Array[u8, 1], most_pixels: int = MOST_PIXELS
+) -> Raises[PngImage, OSError]:
     """The image in `data`, the bytes of a whole PNG file.
 
     Like libpng, it skips a damaged chunk that the image can be drawn without, and refuses a
@@ -88,12 +91,16 @@ def read_png(data: Array[u8, 1]) -> Raises[PngImage, OSError]:
     # Errors
 
     `OSError` with the kind `INVALID_DATA` for a file that is not PNG, is cut short, or breaks
-    the specification. A file cannot make this reserve more than about 1,000 times its own
-    size, the most deflate can shrink by, whatever width and height it claims.
+    the specification. So is a picture of more than `most_pixels`, before memory is reserved for
+    it: a small file can hold a very large one. Below the limit, a file cannot make this reserve
+    more than about 1,000 times its own size, the most deflate can shrink by.
     """
     if not is_png(data):
         raise bad_png("the first eight bytes are not PNG's signature")
     width, height, depth, layout, interlaced = _header(data)
+    too_large = past_limit(width, height, most_pixels)
+    if too_large != "":
+        raise bad_png(too_large)
     palette: Array[u8, 1] = Array.zeros(0, u8)
     transparency: Array[u8, 1] = Array.zeros(0, u8)
     extras: list[Chunk] = []

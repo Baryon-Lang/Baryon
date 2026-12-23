@@ -12,6 +12,7 @@ not exist or scans out of the standard's order are errors, where libjpeg goes on
 
 from os import ErrorKind
 
+from images_limit import MOST_PIXELS, past_limit
 from jpeg_codes import (
     BAD_CODE,
     Bits,
@@ -26,7 +27,6 @@ from jpeg_codes import (
 )
 from jpeg_pixels import Component, colored, plane
 
-MOST_PIXELS: Final = 178956970  # a larger picture is refused, as by Pillow, unless it is asked for
 _MOST_SCANS: Final = 100  # encoders write about 10; each costs time however short it is
 
 
@@ -224,8 +224,9 @@ def _frame(
     height, width, count = _word(body, 1), _word(body, 3), int(body[5])
     if width == 0 or height == 0:
         raise bad_jpeg("its width or height is 0")
-    if width * height > most_pixels:
-        raise bad_jpeg(f"it has {width * height} pixels, more than the limit of {most_pixels}")
+    too_large = past_limit(width, height, most_pixels)
+    if too_large != "":
+        raise bad_jpeg(too_large)
     if count != 1 and count != 3:
         raise bad_jpeg(f"{count} colour channels are not supported")
     most_across, most_down = 1, 1
