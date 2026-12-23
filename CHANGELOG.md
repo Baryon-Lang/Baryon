@@ -363,6 +363,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   such column do not sort the rows either: the `max` of 10 million rows takes 0.02 s on 4 cores and
   0.09 s on one, where it took 0.31 s, and the `std` 0.07 s and 0.20 s, where it took 0.37 s, with
   the same digits (roadmap 3.13.31).
+- **`fits.open`** lists the HDUs of a FITS file, for reading, as AstroPy's does: `hdul[1]`,
+  `hdul["SCI"]`, `hdul["SCI", 2]`, loops, `with`, and each HDU's `header`, `name`, `ver` and
+  `is_image`. `image: Array[f32, 2] = hdul[1].data` reads its image, and
+  `stars: DataFrame[Star] = hdul["CAT"].data` its table, from the file on each use; `baryon
+  check` warns of one repeated in a loop
+  ([reference](docs/reference/data-files.md#opening-a-file), roadmap 4.2.19.2).
 
 ### Changed
 
