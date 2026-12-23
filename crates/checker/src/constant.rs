@@ -2,8 +2,8 @@
 //! `Fixed` shape while compiling.
 //!
 //! A constant is built from number literals, other constants, those of `math` such as `math.pi`,
-//! the arithmetic operators and `math.sqrt` (language reference, "Types", "Constants"). The arithmetic follows the rules the program
-//! follows when it runs: `//` rounds toward negative infinity and `%` takes the sign of the
+//! the arithmetic operators and `math.sqrt` (language reference, "Types", "Constants"). The
+//! arithmetic follows the rules the program follows when it runs: `//` rounds toward negative infinity and `%` takes the sign of the
 //! divisor, as in Python; `/` on two integers gives a float; an integer and a float give a float;
 //! an integer power needs a non-negative exponent. Integers are 64-bit, and a result that does
 //! not fit is an error rather than a wrapped number.

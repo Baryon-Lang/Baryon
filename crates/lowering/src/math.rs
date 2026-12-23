@@ -99,7 +99,8 @@ impl<'db> Builder<'db> {
         let (from, to) = (self.ty(argument), self.ty(node));
         let value = self.operand(argument);
         // A `Float` type parameter's instance is a float too, rounded in its own type (roadmap
-        // 1.9.431) or converted as it is, once the parameter is replaced (1.7.82); an integer or a `bool` only converts.
+        // 1.9.431) or converted as it is, once the parameter is replaced (1.7.82); an integer or
+        // a `bool` only converts.
         let parameter = self.is_float_parameter(from);
         let float = self.is_float(from) || parameter;
         if parameter && function == MathFunction::Truncate {
@@ -194,8 +195,8 @@ impl<'db> Builder<'db> {
     }
 
     /// `round(x)` with one argument, into `place`: the nearest integer, ties to even, as
-    /// Python's `round` gives, so `round(2.5)` is 2. A float rounds with [`MathFunction::RoundEven`]
-    /// and then converts, which panics when the result does not fit in the integer, as every
+    /// Python's `round` gives, so `round(2.5)` is 2. A float rounds with
+    /// [`MathFunction::RoundEven`] and then converts, which panics when the result does not fit in the integer, as every
     /// float-to-integer conversion does. An integer is already whole.
     pub(crate) fn round(&mut self, place: Place, argument: NodeId, node: NodeId) {
         self.whole(place, MathFunction::RoundEven, argument, node);
