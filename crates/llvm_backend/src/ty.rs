@@ -119,10 +119,10 @@ impl<'db> Types<'_, 'db> {
             | TypeKind::Standard(types::StandardType::File | types::StandardType::Hdf5Writer) => {
                 Ok("ptr".to_owned())
             }
-            // `T | None` with a call fixing `T` to an optional: the two levels would let a `None`
-            // inside fail `is None` while it prints as `None` (issue #973), so it is not built.
-            // A union that holds `None`, `Wall | Side | None`, admits `None` too (issue #1012).
-            TypeKind::Optional(value) if self.admits_none(*value) => {
+            // Two levels of `None` would let the one inside fail `is None` while it prints as
+            // `None` (issue #973). `monomorphize::flatten_optionals` leaves none, so this reports
+            // a stage that builds one.
+            TypeKind::Optional(value) if types::admits_none(self.db, *value) => {
                 Err(Unsupported::new(format!(
                     "an optional of an optional, made from `T | None` when a call fixes `T` to `{}`,",
                     value.display(self.db)
@@ -138,18 +138,6 @@ impl<'db> Types<'_, 'db> {
                 Ok(format!("i{}", layout.size() * 8))
             }
             _ => Err(self.unsupported(ty)),
-        }
-    }
-
-    /// Whether a value of `ty` may already be `None`: an optional, or a union with `None`
-    /// among its members. `T | None` with a call fixing `T` to such a type keeps two levels.
-    fn admits_none(&self, ty: Type<'db>) -> bool {
-        match ty.kind(self.db) {
-            TypeKind::Optional(_) => true,
-            TypeKind::Union(members) => members
-                .iter()
-                .any(|member| matches!(member.kind(self.db), TypeKind::None)),
-            _ => false,
         }
     }
 

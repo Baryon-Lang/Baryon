@@ -3,7 +3,9 @@
 //! `errorbar` takes it. Also optional values of every kind passed on, narrowed and given a
 //! default.
 
+use super::examples::prints;
 use super::{baryon_build, package, panic_report, stderr};
+use std::io;
 use std::process::Command;
 
 /// An `Array`, a `str`, a list and a member of a union of structs, each passed as a variable,
@@ -131,100 +133,36 @@ def main():
     );
 }
 
-/// `T | None` where a call fixes `T` to an optional would hold two levels of `None`, so a `None`
-/// inside failed `is None` while printing as `None` (issue #973). The build reports it at each
-/// function that holds such a value, until the instance is flattened.
+/// `T | None` where a call fixes `T` to `i64 | None`, `str | None` or `Wall | Side | None` holds
+/// one `None`, as Python's `Optional` does: wrapped, returned, narrowed, matched, and kept in
+/// fields, tuples, lists and dicts (issues #973 and #1012, roadmap 1.7.20). Each `.txt` is what
+/// Python 3.13 prints for the program beside it, with the names Python lacks defined as nothing.
 #[test]
-fn an_optional_of_an_optional_is_not_built() {
-    let program = "\
-def some[T](x: Owned[T], keep: bool) -> T | None:
-    if keep:
-        return x
-    return None
-
-
-def first[T: Copy](xs: list[T]) -> T | None:
-    if len(xs) == 0:
-        return None
-    return xs[0]
-
-
-def main():
-    n: i64 | None = None
-    print(some(n, True) is None)
-    values: list[i64 | None] = [None, 4]
-    print(first(values) is None)
-";
-    let directory = package("optional-of-optional", &[("main.byn", program)]).unwrap();
-    let (built, _) = baryon_build(&directory).unwrap();
-    assert!(!built.status.success());
-    assert_eq!(stderr(&built), TWO_LEVELS);
+fn an_optional_of_an_optional_is_one_optional() -> io::Result<()> {
+    prints(
+        "optional-levels-functions",
+        include_str!("../fixtures/optional_levels/functions.byn"),
+        include_str!("../fixtures/optional_levels/functions.txt"),
+    )?;
+    prints(
+        "optional-levels-classes",
+        include_str!("../fixtures/optional_levels/classes.byn"),
+        include_str!("../fixtures/optional_levels/classes.txt"),
+    )
 }
 
-/// What [`an_optional_of_an_optional_is_not_built`] reports.
-const TWO_LEVELS: &str = "\
-error: the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `i64 | None`, yet
-  --> main.byn:13:5
-   |
-13 | def main():
-   |     ^^^^ the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `i64 | None`, yet
-
-error: the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `i64 | None`, yet
- --> main.byn:1:5
-  |
-1 | def some[T](x: Owned[T], keep: bool) -> T | None:
-  |     ^^^^ the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `i64 | None`, yet
-
-error: the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `i64 | None`, yet
- --> main.byn:7:5
-  |
-7 | def first[T: Copy](xs: list[T]) -> T | None:
-  |     ^^^^^ the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `i64 | None`, yet
-
-";
-
-/// `T | None` with a call fixing `T` to a union that holds `None` is two levels too: the
-/// instance's type is an optional of `Wall | Side | None`, so a `None` inside failed `is None`
-/// (issue #1012). It is reported as not built yet, as an optional of an optional is.
+/// `T | None` with `T` a union is the union with `None` (roadmap 1.7.29, issue #1046): each
+/// goes where the other is expected, through fields, lists, `InOut` parameters and results.
 #[test]
-fn an_optional_of_a_union_with_none_is_not_built() {
-    let program = "\
-class Wall(Struct):
-    width: i64
-
-
-class Side(Struct):
-    name: str
-
-
-def some[T](x: Owned[T], keep: bool) -> T | None:
-    if keep:
-        return x
-    return None
-
-
-def main():
-    hit: Wall | Side | None = None
-    print(some(hit, True) is None)
-";
-    let directory = package("optional-of-union", &[("main.byn", program)]).unwrap();
-    let (built, _) = baryon_build(&directory).unwrap();
-    assert!(!built.status.success());
-    assert_eq!(stderr(&built), UNION_LEVELS);
+fn an_optional_of_a_union_is_the_union_with_none() -> io::Result<()> {
+    prints(
+        "optional-levels-unions",
+        include_str!("../fixtures/optional_levels/unions.byn"),
+        include_str!("../fixtures/optional_levels/unions.txt"),
+    )?;
+    prints(
+        "optional-levels-copied-unions",
+        include_str!("../fixtures/optional_levels/copied_unions.byn"),
+        include_str!("../fixtures/optional_levels/copied_unions.txt"),
+    )
 }
-
-/// What [`an_optional_of_a_union_with_none_is_not_built`] reports.
-const UNION_LEVELS: &str = "\
-error: the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `Side | Wall | None`, yet
-  --> main.byn:15:5
-   |
-15 | def main():
-   |     ^^^^ the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `Side | Wall | None`, yet
-
-error: the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `Side | Wall | None`, yet
- --> main.byn:9:5
-  |
-9 | def some[T](x: Owned[T], keep: bool) -> T | None:
-  |     ^^^^ the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `Side | Wall | None`, yet
-
-";

@@ -27,6 +27,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   results are the same; `-W ignore::ErfaWarning` hides them (roadmap 1.7.26).
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
+- `T | None` in a generic function or class where `T` is itself an optional, as `first(xs)` with
+  `xs: list[int | None]`, builds, and holds one `None` as in Python (roadmap 1.7.20).
+- `T | None` in a generic where `T` is a union is the union with `None`: `opt(pet)` gives a
+  `Cat | Dog | None`, and one can be passed for a `T | None`. They were two types that did not
+  convert (roadmap 1.7.29, #1046; found by Claude).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
 - A struct's `@property` may raise: declare `-> Raises[f64, ValueError]`, and the function that
