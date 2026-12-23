@@ -8,7 +8,8 @@
 //! Values compare as in Python: `1`, `1.0` and `True` are one value, and a text is its characters.
 //! A number may be a [constant expression](crate::constant), or one of the bit operators on whole
 //! numbers, which such an expression does not have: enums of flags are written `WRITE = 1 << 1`
-//! and `BOTH = READ | WRITE`. A tuple compares item by item. The name of an earlier member is that
+//! and `BOTH = READ | WRITE`. A text with a prefix, a quote or an escape inside, `"\n"`, is equal
+//! only to one written the same way. A tuple compares item by item. The name of an earlier member is that
 //! member's value. Any other value, such as a call or a tuple holding one, is not looked into, and
 //! passes.
 
@@ -27,6 +28,8 @@ enum Given {
     Float(u64),
     /// A text's characters.
     Text(String),
+    /// A text literal as written, for one with a prefix, a quote or an escape inside.
+    Written(String),
     /// A tuple's items.
     Tuple(Vec<Given>),
     /// `None`.
@@ -134,9 +137,13 @@ impl Lowerer<'_> {
         let tree = self.tree;
         match tree.kind(node) {
             SyntaxKind::None => Some(Given::Nothing),
-            SyntaxKind::StringLiteral => {
-                crate::body::string_literal(tree, self.text, node).map(Given::Text)
-            }
+            // Only lowering reads escapes. Two literals written alike are one text without that.
+            SyntaxKind::StringLiteral => Some(
+                crate::body::string_literal(tree, self.text, node).map_or_else(
+                    || Given::Written(tree.text(node, self.text).to_owned()),
+                    Given::Text,
+                ),
+            ),
             SyntaxKind::Tuple => tree
                 .children_with(node, Role::Item)
                 .map(|item| self.given(item, members))

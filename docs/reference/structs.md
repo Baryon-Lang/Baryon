@@ -349,7 +349,8 @@ Give each member its own value. Two members with one value, `RED = 1` and `CRIMS
 compile error for now; Python makes `CRIMSON` a second name of `RED`. Values compare as in Python,
 so `1`, `1.0` and `True` are one value, and so are `3` and `READ | WRITE` after `READ = 1` and
 `WRITE = 1 << 1`. Tuples compare item by item. A value that the check does not compute, such as a
-call, `abs(-1)`, is not compared (roadmap 1.9.2153).
+call, `abs(-1)`, is not compared, and a text with a prefix, a quote or a backslash in it, such as
+`"\n"`, is compared only with one written the same way (roadmap 1.9.2153).
 
 A `match` must handle every value of its subject. Over an enum, that means a `case` for each
 member or a final `case _:`; the compiler names a member that is missing, so adding a member to an
