@@ -5,7 +5,8 @@ are those of [Pillow](https://pillow.readthedocs.io), the image library of Pytho
 program needs a changed import and the few changes
 [listed below](#differences-from-pillow)
 ([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG today;
-JPEG, TIFF and drawing are [roadmap](../../ROADMAP.md) 4.6.4 and later.
+JPEG and TIFF are [roadmap](../../ROADMAP.md) 4.6.4 and later. [Image filters and
+layers](image-filters.md) has the adjustments, blurs and blend modes.
 
 | Name | What it is |
 | --- | --- |

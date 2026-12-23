@@ -160,10 +160,82 @@ width must be >= 0
     Ok(())
 }
 
-/// Each program of the reference page prints what the page says.
+/// The filters and layers a program calls: nothing changes without a setting, single pixels follow
+/// their formulas, the mode and the alpha stay, and wrong settings raise.
+#[test]
+fn filters_and_layers_keep_the_mode_and_check_their_settings() -> io::Result<()> {
+    let found = printed(
+        "images-filters",
+        include_str!("../fixtures/images/filters.byn"),
+        &[],
+    )?;
+    assert_eq!(found, FILTERS);
+    Ok(())
+}
+
+/// What `filters.byn` prints. `NumPy` gave the same for the pixels that have a formula.
+const FILTERS: &str = "\
+RGBA 0 samples changed
+RGBA;16 0 samples changed
+LA 0 samples changed
+RGB 0 samples changed
+levels RGB [  0 128 255]
+levels, gamma 2 RGB [114 181 228]
+levels, turned round RGB [204 127  51]
+brightness RGB [190 205 231]
+contrast RGB [188 188 188]
+hue RGB [204  51 128]
+no saturation RGB [128 128 128]
+16 bits RGB;16 [  0 128 255]
+float RGB;F [  0 128 255]
+grey L [114]
+speck RGB [  0 255   0]
+median RGB [0 0 0]
+gaussian RGB [ 0 77  0]
+flat RGB [ 51 128 204]
+flat, sharper RGB [ 51 128 204]
+sharper RGB [ 0 96  0]
+half white RGB [188 188 188]
+multiply RGB [51 61  0]
+screen RGB [255 192 204]
+in the picture's mode L;F [151]
+on nothing RGBA [255 128   0 255]
+on nothing, multiply RGBA [0 0 0 0]
+nothing on it RGB [ 51 128 204]
+low_input and high_input must differ
+gamma must be > 0
+a setting must be finite
+contrast is -1 to 1, not 1.5
+saturation is -1 to 1, not nan
+radius must be >= 0
+radius must be >= 0
+threshold must be >= 0
+opacity is 0 to 1, not 1.1
+images do not match
+";
+
+/// Each program of the reference pages prints what its page says.
 #[test]
 fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
-    let page = include_str!("../../../../docs/reference/images.md");
+    page_holds(
+        "images",
+        include_str!("../../../../docs/reference/images.md"),
+        6,
+    )?;
+    page_holds(
+        "image-filters",
+        include_str!("../../../../docs/reference/image-filters.md"),
+        2,
+    )
+}
+
+/// Checks that each of the `count` programs of a reference page, called `title`, prints what the
+/// page says.
+///
+/// # Errors
+///
+/// As for `printed`.
+fn page_holds(title: &str, page: &str, count: usize) -> io::Result<()> {
     let mut programs = 0;
     for part in page.split("```python\n").skip(1) {
         let (program, rest) = part.split_once("```").unwrap_or((part, ""));
@@ -172,9 +244,9 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
             .and_then(|(_, after)| after.split_once("```"));
         let expected = shown.map_or("", |(text, _)| text);
         programs += 1;
-        let name = format!("images-page-{programs}");
+        let name = format!("{title}-page-{programs}");
         assert_eq!(printed(&name, program, &[])?, expected);
     }
-    assert_eq!(programs, 6);
+    assert_eq!(programs, count);
     Ok(())
 }

@@ -222,6 +222,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "hashlib_rounds",
     "image",
     "images",
+    "images.filters",
+    "images.layers",
     "images_blend",
     "images_blur",
     "images_colors",

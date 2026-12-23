@@ -1,0 +1,258 @@
+"""Filters for pictures: the adjustments of GIMP's Colors menu and the effects of its Filters menu
+(roadmap 4.8.5.6).
+
+Each function takes an `Image` of `images` first and its settings after, and gives a new picture.
+The one it was given stays as it is:
+
+```python
+from images import Image
+from images.filters import gaussian_blur, levels
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    photo = levels(Image.open("moon.png"), gamma=1.3)
+    gaussian_blur(photo, 2.0).save("soft.png")
+```
+
+The result has the mode of the picture given. An 8-bit one is rounded to 8 bits after each filter,
+so for several in a row `convert("RGB;16")` or `convert("RGB;F")` first keeps the fine steps. A grey
+picture stays grey. Samples are taken to be sRGB numbers, as in most files; each function says
+whether it works on those or on the light they stand for.
+
+The functions use only what `images` offers every program, so a filter of your own can be written in
+the same way. The maths is in the files `images_tones`, `images_hues`, `images_blur`,
+`images_smooth` and `images_edges`, each of which names its sources, and is compared there with what
+GIMP gives. `images.layers` puts one picture on another.
+"""
+
+from math import isfinite
+
+from images import Image
+from images_blur import gaussian_blurred
+from images_colors import encoded, linear
+from images_edges import sharpened
+from images_hues import hue_saturated
+from images_smooth import Neighborhood, median_blurred
+from images_tones import brightness_contrast as _brightened
+from images_tones import levels as _leveled
+
+
+def levels(
+    image: Image,
+    low_input: f64 = 0.0,
+    high_input: f64 = 1.0,
+    gamma: f64 = 1.0,
+    low_output: f64 = 0.0,
+    high_output: f64 = 1.0,
+) -> Raises[Image, ValueError]:
+    """The picture with its samples from `low_input` to `high_input` stretched over `low_output` to
+    `high_output`, all from 0, black, to 1, white. A `gamma` above 1 brightens the middle, and one
+    below 1 darkens it. Works on sRGB numbers, as GIMP's Levels does by default.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        levels(Image.open("moon.png"), 0.1, 0.9).save("clear.png")
+    ```
+
+    # Errors
+
+    `ValueError` when the two inputs are equal, `gamma` is not above 0, or a setting is not finite.
+    """
+    for setting in [low_input, high_input, gamma, low_output, high_output]:
+        _check_finite(setting)
+    if low_input == high_input:
+        raise ValueError("low_input and high_input must differ")
+    if gamma <= 0.0:
+        raise ValueError("gamma must be > 0")
+    pixels = _floats(image)
+    for row in prange(image.height):
+        for column in range(image.width):
+            for channel in range(3):
+                old = f64(pixels[row, column, channel])
+                new = _leveled(old, low_input, high_input, gamma, low_output, high_output)
+                pixels[row, column, channel] = f32(new)
+    return _like(image, pixels)
+
+
+def brightness_contrast(
+    image: Image, brightness: f64 = 0.0, contrast: f64 = 0.0
+) -> Raises[Image, ValueError]:
+    """The picture made brighter by `brightness` and its contrast stronger by `contrast`, each from
+    -1 to 1, where 0 changes nothing. Works on light, as GIMP's Brightness-Contrast does.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        brightness_contrast(Image.open("moon.png"), contrast=0.2).save("strong.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a setting is outside -1 to 1.
+    """
+    _check_share("brightness", brightness)
+    _check_share("contrast", contrast)
+    pixels = _floats(image)
+    for row in prange(image.height):
+        for column in range(image.width):
+            for channel in range(3):
+                light = linear(f64(pixels[row, column, channel]))
+                changed = _brightened(light, brightness, contrast)
+                pixels[row, column, channel] = f32(encoded(changed))
+    return _like(image, pixels)
+
+
+def hue_saturation(
+    image: Image, hue: f64 = 0.0, saturation: f64 = 0.0, lightness: f64 = 0.0
+) -> Raises[Image, ValueError]:
+    """The picture with its hues turned by `hue` degrees, and its colours made stronger by
+    `saturation` and lighter by `lightness`, both from -1 to 1. A saturation of -1 leaves greys.
+    Works on the HSL of the sRGB numbers, as GIMP's Hue-Saturation does.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        hue_saturation(Image.open("rose.png"), saturation=0.3).save("vivid.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `hue` is not finite, or another setting is outside -1 to 1.
+    """
+    _check_finite(hue)
+    _check_share("saturation", saturation)
+    _check_share("lightness", lightness)
+    pixels = _floats(image)
+    for row in prange(image.height):
+        for column in range(image.width):
+            old = (
+                f64(pixels[row, column, 0]),
+                f64(pixels[row, column, 1]),
+                f64(pixels[row, column, 2]),
+            )
+            red, green, blue = hue_saturated(old, hue / 180.0, saturation, lightness, 1.0)
+            pixels[row, column, 0] = f32(red)
+            pixels[row, column, 1] = f32(green)
+            pixels[row, column, 2] = f32(blue)
+    return _like(image, pixels)
+
+
+def gaussian_blur(
+    image: Image, radius: f64 = 2.0
+) -> Raises[Image, RuntimeError | ValueError]:
+    """The picture out of focus: each pixel becomes the mean of those around it, weighed by a
+    Gaussian whose standard deviation is `radius` pixels. Works on light, so that a bright point
+    spreads as in a camera. The edge pixels repeat outwards.
+
+    Pillow's `GaussianBlur` has the same `radius`, but blurs the sRGB numbers, which makes the
+    surroundings of a bright point darker.
+
+    ```python
+    def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+        gaussian_blur(Image.open("moon.png"), 4.0).save("soft.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is below 0 or not finite. `RuntimeError` is for a failure inside the
+    filter, which no picture is known to cause.
+    """
+    _check_radius(radius)
+    return _of_light(image, gaussian_blurred(_light(image), radius, radius, False))
+
+
+def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
+    """The picture with each sample replaced by the middle one, in order, of those in the circle of
+    `radius` pixels around it. Specks vanish and edges stay sharp. The edge pixels repeat outwards.
+
+    The time grows a little faster than the square of the radius.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        median_blur(Image.open("dusty.png"), 2).save("clean.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is below 0.
+    """
+    if radius < 0:
+        raise ValueError("radius must be >= 0")
+    return _of_light(
+        image, median_blurred(_light(image), radius, Neighborhood.CIRCLE, 0.5, 0.5)
+    )
+
+
+def unsharp_mask(
+    image: Image, radius: f64 = 3.0, amount: f64 = 0.5, threshold: f64 = 0.0
+) -> Raises[Image, RuntimeError | ValueError]:
+    """The picture made sharper: each pixel moves away from its Gaussian blur of `radius` pixels by
+    `amount` times the difference. A `threshold` above 0, up to 1, leaves alone what differs less,
+    such as noise in a clear sky. Works on light.
+
+    ```python
+    def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+        unsharp_mask(Image.open("moon.png"), 1.5, 0.8).save("sharp.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` or `threshold` is below 0, or a setting is not finite.
+    `RuntimeError` as for `gaussian_blur`.
+    """
+    _check_radius(radius)
+    _check_finite(amount)
+    _check_finite(threshold)
+    if threshold < 0.0:
+        raise ValueError("threshold must be >= 0")
+    return _of_light(image, sharpened(_light(image), radius, amount, threshold))
+
+
+def _floats(image: Image) -> Raises[Array[f32, 3], ValueError]:
+    """The red, green, blue and alpha of `image`, 0 to 1."""
+    return image.convert("RGBA;F").to_array(f32)
+
+
+def _like(image: Image, pixels: Array[f32, 3]) -> Raises[Image, ValueError]:
+    """The picture that holds `pixels`, red, green, blue and alpha, in the mode of `image`."""
+    return Image.fromarray(pixels).convert(image.mode)
+
+
+def _light(image: Image) -> Raises[Array[f64, 3], ValueError]:
+    """`image` as the files of maths take it: red, green and blue in linear light, and alpha."""
+    pixels = _floats(image)
+    light = Array.zeros((pixels.shape[0], pixels.shape[1], 4), f64)
+    for row in prange(pixels.shape[0]):
+        for column in range(pixels.shape[1]):
+            for channel in range(3):
+                light[row, column, channel] = linear(f64(pixels[row, column, channel]))
+            light[row, column, 3] = f64(pixels[row, column, 3])
+    return light
+
+
+def _of_light(image: Image, light: Array[f64, 3]) -> Raises[Image, ValueError]:
+    """The inverse of `_light`, in the mode of `image`."""
+    pixels = Array.zeros((light.shape[0], light.shape[1], 4), f32)
+    for row in prange(light.shape[0]):
+        for column in range(light.shape[1]):
+            for channel in range(3):
+                pixels[row, column, channel] = f32(encoded(light[row, column, channel]))
+            pixels[row, column, 3] = f32(light[row, column, 3])
+    return _like(image, pixels)
+
+
+def _check_finite(setting: f64) -> Raises[None, ValueError]:
+    """Refuses a setting that is infinite or not a number."""
+    if not isfinite(setting):
+        raise ValueError("a setting must be finite")
+
+
+def _check_radius(radius: f64) -> Raises[None, ValueError]:
+    """Refuses a radius that is not a distance."""
+    _check_finite(radius)
+    if radius < 0.0:
+        raise ValueError("radius must be >= 0")
+
+
+def _check_share(name: str, setting: f64) -> Raises[None, ValueError]:
+    """Refuses a setting, called `name`, outside -1 to 1."""
+    if not (setting >= -1.0 and setting <= 1.0):
+        raise ValueError(f"{name} is -1 to 1, not {setting}")
