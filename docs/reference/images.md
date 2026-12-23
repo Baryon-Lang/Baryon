@@ -6,7 +6,8 @@ program needs a changed import and the few changes
 [listed below](#differences-from-pillow)
 ([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG today;
 JPEG and TIFF are [roadmap](../../ROADMAP.md) 4.6.4 and later. [Image filters and
-layers](image-filters.md) has the adjustments, blurs and blend modes.
+layers](image-filters.md) has the adjustments, blurs and blend modes, and
+[Image selections](image-selections.md) limits them to a part of a picture.
 
 | Name | What it is |
 | --- | --- |

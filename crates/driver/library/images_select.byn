@@ -75,7 +75,8 @@ def alike(
     difference of 1 is about the least an eye can see, and black and white are 100 apart.
 
     A fully clear pixel shows no colour, so it is never selected. With `clear` it is if `color` is
-    fully clear too, and then nothing else is. Other alphas do not count."""
+    fully clear too, and then nothing else is. Other alphas do not count. Samples outside 0 to 1
+    count as the nearer end and NaN as 0, as a screen would show them."""
     rows, columns = samples.shape[0], samples.shape[1]
     mask = Array.zeros((rows, columns), f32)
     if color[3] <= 0.0:
@@ -90,7 +91,6 @@ def alike(
     reach = 1.75 * threshold + 1.0e-9  # and a little for rounding
     _, low, _ = lab_to_xyz(wanted[0] - reach, 0.0, 0.0, d65())
     _, high, _ = lab_to_xyz(wanted[0] + reach, 0.0, 0.0, d65())
-    is_usual = wanted[0] >= 0.0 and wanted[0] <= 100.0
     for row in prange(rows):
         # Neighbours often have the same colour, which then need not be measured again.
         red, green, blue = f32(-1.0), f32(-1.0), f32(-1.0)
@@ -103,7 +103,7 @@ def alike(
                 red, green, blue = a, b, c
                 place = _xyz(f64(a), f64(b), f64(c))
                 y = place[1]
-                if is_usual and y >= 0.0 and y <= 1.0 and (y < low or y > high):
+                if y < low or y > high:
                     value = 0.0
                 else:
                     value = 1.0 if ciede2000(_lab(place), wanted) <= threshold else 0.0
@@ -141,8 +141,13 @@ def _quarter_steps(radius: f64) -> int:
 
 
 def _xyz(red: f64, green: f64, blue: f64) -> tuple[f64, f64, f64]:
-    """The CIE X, Y and Z of an sRGB colour."""
-    return rgb_to_xyz(linear(red), linear(green), linear(blue))
+    """The CIE X, Y and Z of an sRGB colour, each number held to 0 to 1."""
+    return rgb_to_xyz(linear(_held(red)), linear(_held(green)), linear(_held(blue)))
+
+
+def _held(value: f64) -> f64:
+    """`value` within 0 to 1, and 0 for NaN."""
+    return min(value, 1.0) if value > 0.0 else 0.0
 
 
 def _lab(place: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:

@@ -13,7 +13,7 @@ follow in [roadmap](../../ROADMAP.md) 4.8.
 | [`gaussian_blur(image, radius=2.0)`](#blurring-and-sharpening) | Puts it out of focus |
 | [`median_blur(image, radius=3)`](#blurring-and-sharpening) | Removes specks and keeps edges |
 | [`unsharp_mask(image, radius=3.0, amount=0.5, threshold=0.0)`](#blurring-and-sharpening) | Sharpens it |
-| [`with_layer(image, layer, mode=Blend.NORMAL, opacity=1.0)`](#laying-one-picture-on-another) | The picture with another on top |
+| [`with_layer(image, layer, mode=Blend.NORMAL, opacity=1.0, selection=None)`](#laying-one-picture-on-another) | The picture with another on top |
 
 Each is a function that takes the picture first and gives a new one of the same mode. The old one
 stays as it is.
@@ -122,6 +122,9 @@ the 33 modes of `Blend`, with GIMP's names:
 | `DIFFERENCE`, `EXCLUSION`, `SUBTRACT`, `GRAIN_EXTRACT`, `GRAIN_MERGE`, `DIVIDE` | Compare or combine the two |
 | `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`, `HSL_COLOR` | Take one part of the layer's colour |
 | `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR`, `LCH_LIGHTNESS`, `LUMINANCE` | The same, by how colours look to the eye |
+
+With a `selection` the layer shows only there. [Image selections](image-selections.md) has those,
+and limits any filter to a part of the picture as well.
 
 `NORMAL` also fills in where `image` is clear. Every other mode changes only what is there. Half a
 white layer on black gives 188 of 255, half the light, where the mean of the numbers would be 128.

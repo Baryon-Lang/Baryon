@@ -160,6 +160,7 @@ mod iers;
 mod image_colors;
 mod images;
 mod images_gif;
+mod images_selections;
 mod inflate;
 mod initializers;
 mod integer_edges;

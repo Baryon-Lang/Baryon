@@ -28,6 +28,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `select.byn` | The program that compares `images_select.byn` and `images_masks.byn` with the other `select_*.npy` files, and checks what must hold for any selection |
 | `select_soft.npy`, `select_masks.npy`, `select_colors.npy`, `select_alike.npy` | A soft selection at random, what each command makes of it, a picture of few colours, and what is selected in it by colour |
 | `select.py` | The script that writes those four with NumPy, SciPy and scikit-image |
+| `selections.byn` | The program that checks `images.selections` and `with_layer` as a program calls them, and every error |
 
 ## Regenerating
 

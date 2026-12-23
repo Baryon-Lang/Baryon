@@ -1,0 +1,207 @@
+//! `images.selections` and the files behind it (roadmap 4.8.13): each operation against what `SciPy`
+//! and scikit-image give, and a program that uses them.
+
+use super::images::{printed, printed_beside};
+use std::io;
+
+/// Selections by shape and by colour, and what changes them, equal what `select.py` worked out with
+/// `SciPy` and scikit-image, and small shapes cover what a pencil says.
+#[test]
+fn selections_follow_their_definitions() -> io::Result<()> {
+    let found = printed_beside(
+        "images-select",
+        include_str!("../fixtures/images/select.byn"),
+        &[
+            (
+                "images_select.byn",
+                include_str!("../../library/images_select.byn"),
+            ),
+            (
+                "images_masks.byn",
+                include_str!("../../library/images_masks.byn"),
+            ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            ("raster.byn", include_str!("../../library/raster.byn")),
+        ],
+        &[
+            "select_soft.npy",
+            "select_masks.npy",
+            "select_colors.npy",
+            "select_alike.npy",
+        ],
+    )?;
+    assert_eq!(found, SELECT);
+    Ok(())
+}
+
+/// What `select.byn` prints.
+const SELECT: &str = "\
+feather: equal
+feather, goes on: equal
+grow by 1: equal
+grow by 4.3: equal
+shrink by 4.3: equal
+shrink, goes on: equal
+border of 3: equal
+without holes: equal
+ellipse: equal
+alike: equal
+the very same colour: 1.0
+connected: equal
+by corners too: equal
+a full one stays full: equal
+nothing by nothing: equal
+farther than the picture: equal
+shrunk to nothing: equal
+twice inverted: equal
+joined with itself: equal
+less itself: equal
+sharp twice: equal
+only the clear ones: equal
+nor those: equal
+from outside: equal
+grown in small pictures, wrong: 0
+box
+[[0.    0.    0.    0.   ]
+ [0.5   1.    1.    0.25 ]
+ [0.25  0.5   0.5   0.125]]
+triangle
+[[1.  1.  0.5]
+ [1.  0.5 0. ]
+ [0.5 0.  0. ]]
+reaching past the edges
+[[1.  0.5]
+ [1.  0.5]]
+beside the picture: 0.0
+two points: 0.0
+circle: 3.14159
+round corners: 3114.16 of 3114.16
+";
+
+/// Selections as a program makes, joins, changes and uses them, on pictures small enough to work out
+/// by hand, and every error.
+#[test]
+fn selections_limit_filters_and_layers() -> io::Result<()> {
+    let found = printed(
+        "images-selections",
+        include_str!("../fixtures/images/selections.byn"),
+        &[],
+    )?;
+    assert_eq!(found, SELECTIONS);
+    Ok(())
+}
+
+/// What `selections.byn` prints.
+const SELECTIONS: &str = "\
+rectangle:
+   0.25 1 1 0 0
+round:
+   0.893 0.893
+ellipse:
+   0.785 0.785
+   0.785 0.785
+polygon:
+   0.25 0.75
+a line:
+   0 0
+by name:
+   1 1 0 1 0
+   0 0 1 0 1
+by place:
+   0 0 1 0 1
+   1 1 0 0 0
+near it:
+   1 1 1 1 1
+   1 1 1 0 1
+the wand:
+   1 1 0 0 0
+   0 0 0 0 0
+the wand, elsewhere:
+   0 0 0 0 0
+   0 0 0 0 1
+over corners:
+   1 1 0 1 0
+   0 0 1 0 1
+clear, not asked for:
+   0 0 0 0 0
+   0 0 0 0 0
+clear:
+   0 0 0 0 0
+   0 0 0 1 0
+clear, by the wand:
+   0 0 0 0 0
+   0 0 0 1 0
+from a file:
+   0.4 1 1 0 0
+size (5, 1) mode L;F
+or:
+   1 1 1 0 0
+and:
+   0.25 1 0.5 0 0
+less:
+   0 0 0.5 0 0
+not:
+   0.75 0 0 1 1
+grown:
+   1 1 1 1 0 0 0
+shrunk:
+   0 0 0 0 0 0 0
+shrunk, continues:
+   1 1 0 0 0 0 0
+border, continues:
+   0 0 1 1 0 0 0
+feathered:
+   0.995 0.941 0.699 0.301 0.0586 0.00457 0.000134
+feathered, sharp again:
+   1 1 1 0 0 0 0
+by nothing:
+   1 1 1 0 0 0 0
+hole 0.0 1.0
+L [188 255   0]
+RGBA [188 255   0]
+RGB;16 [188 255   0]
+RGB;F [188 255   0]
+kept to the bit True replaced 1.0
+into clear [255   0   0 128]
+out to clear [255   0   0 128]
+normal [198 255 100]
+screen [159 198 100]
+whole [198 198 198]
+odd samples, black:
+   1 1 0 1 0 1
+odd sample 1 True
+odd sample 2 True
+odd sample 3 True
+odd sample 4 True
+odd sample 5 True
+a huge box:
+   1 1 1 1 1 1
+a huge ellipse:
+   1 1 1
+beside it:
+   0 0 0
+no box:
+   0 0 0
+one pixel True (1, 1)
+kept 0.0
+0 a picture is at least 1 by 1
+1 a box is left, top, right, bottom
+2 a box must be finite
+3 radius is 0 to 10000, not -1.0
+4 a point must be finite
+5 unknown color specifier: 'blurple'
+6 threshold must be >= 0, not -1.0
+7 no pixel at (4, 0)
+8 no pixel at (0, -1)
+9 a selection holds 0 to 1, not 1.5
+10 radius is 0 to 10000, not 1000000000.0
+11 radius is 0 to 10000, not -0.5
+12 radius is 0 to 10000, not -0.5
+13 radius is 0 to 10000, not -0.5
+14 selections do not match
+15 images and selection do not match
+16 images and selection do not match
+";

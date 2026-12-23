@@ -87,7 +87,8 @@ def shrunk(mask: Array[f32, 2], radius: f64, goes_on: bool) -> Array[f32, 2]:
     """Shrink: each pixel becomes the smallest number of the pixels whose middles are at most
     `radius` pixels from its own. Past the edges of the picture nothing is selected, so a selection
     that touches one shrinks away from it. If it `goes_on`, it stays there."""
-    return -_spread(-mask, radius, f32(-inf) if goes_on else f32(0.0))
+    # Taken from 0, since the minus of 0 would be printed as -0.
+    return f32(0.0) - _spread(-mask, radius, f32(-inf) if goes_on else f32(0.0))
 
 
 def border(mask: Array[f32, 2], radius: f64, goes_on: bool) -> Array[f32, 2]:

@@ -16,7 +16,7 @@ use std::path::Path;
 /// # Errors
 ///
 /// Fails when the package cannot be written or the program cannot be run.
-fn printed(name: &str, text: &str, inputs: &[(&str, &str)]) -> io::Result<String> {
+pub(crate) fn printed(name: &str, text: &str, inputs: &[(&str, &str)]) -> io::Result<String> {
     let directory = package(name, &[("main.byn", text)])?;
     for (file, contents) in inputs {
         fs::write(directory.join(file), contents)?;
@@ -167,7 +167,7 @@ width must be >= 0
 /// # Errors
 ///
 /// Fails when the package cannot be written or the program cannot be run.
-fn printed_beside(
+pub(crate) fn printed_beside(
     name: &str,
     text: &str,
     files: &[(&str, &str)],
@@ -232,83 +232,6 @@ fn noise_follows_the_manual_and_the_seed() -> io::Result<()> {
     assert_eq!(found, NOISE);
     Ok(())
 }
-
-/// Selections by shape and by colour, and what changes them, equal what `select.py` worked out with
-/// `SciPy` and scikit-image, and small shapes cover what a pencil says.
-#[test]
-fn selections_follow_their_definitions() -> io::Result<()> {
-    let found = printed_beside(
-        "images-select",
-        include_str!("../fixtures/images/select.byn"),
-        &[
-            (
-                "images_select.byn",
-                include_str!("../../library/images_select.byn"),
-            ),
-            (
-                "images_masks.byn",
-                include_str!("../../library/images_masks.byn"),
-            ),
-            (
-                "images_colors.byn",
-                include_str!("../../library/images_colors.byn"),
-            ),
-            ("raster.byn", include_str!("../../library/raster.byn")),
-        ],
-        &[
-            "select_soft.npy",
-            "select_masks.npy",
-            "select_colors.npy",
-            "select_alike.npy",
-        ],
-    )?;
-    assert_eq!(found, SELECT);
-    Ok(())
-}
-
-/// What `select.byn` prints.
-const SELECT: &str = "\
-feather: equal
-feather, goes on: equal
-grow by 1: equal
-grow by 4.3: equal
-shrink by 4.3: equal
-shrink, goes on: equal
-border of 3: equal
-without holes: equal
-ellipse: equal
-alike: equal
-the very same colour: 1.0
-connected: equal
-by corners too: equal
-a full one stays full: equal
-nothing by nothing: equal
-farther than the picture: equal
-shrunk to nothing: equal
-twice inverted: equal
-joined with itself: equal
-less itself: equal
-sharp twice: equal
-only the clear ones: equal
-nor those: equal
-from outside: equal
-grown in small pictures, wrong: 0
-box
-[[0.    0.    0.    0.   ]
- [0.5   1.    1.    0.25 ]
- [0.25  0.5   0.5   0.125]]
-triangle
-[[1.  1.  0.5]
- [1.  0.5 0. ]
- [0.5 0.  0. ]]
-reaching past the edges
-[[1.  0.5]
- [1.  0.5]]
-beside the picture: 0.0
-two points: 0.0
-circle: 3.14159
-round corners: 3114.16 of 3114.16
-";
 
 /// What `noise.byn` prints.
 const NOISE: &str = "\
@@ -411,6 +334,11 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
         "image-filters",
         include_str!("../../../../docs/reference/image-filters.md"),
         2,
+    )?;
+    page_holds(
+        "image-selections",
+        include_str!("../../../../docs/reference/image-selections.md"),
+        3,
     )
 }
 
