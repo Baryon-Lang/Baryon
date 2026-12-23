@@ -1,7 +1,7 @@
-//! A standard module's member written as a type (roadmap 1.9.56). `random.Philox`, the
-//! generator the compiler builds in (decision 0028), is the only one: written as a parameter's
-//! type, `g: InOut[Philox]`, it is the same type `Philox(seed)` gives. Any other member, or the
-//! module itself, is an error where it is written, rather than an unknown type that the backend
+//! A standard module's member written as a type (roadmap 1.9.56). There are two the compiler
+//! builds in: `random.Philox`, the generator (decision 0028), written as a parameter's type,
+//! `g: InOut[Philox]`, is the same type `Philox(seed)` gives; and `gpu.DeviceArray[f64, 1]` is an
+//! array in a GPU's memory (decision 0093). Any other member, or the module itself, is an error where it is written, rather than an unknown type that the backend
 //! stops on later:
 //!
 //! ```text
@@ -26,6 +26,18 @@ impl<'db> Lowerer<'db> {
             let message = format!("`{module}` is a module, not a type");
             return self.error(node, &message, "expected a type", None);
         };
+        if (module, member) == ("gpu", "DeviceArray") {
+            let arguments = subscript.map_or_else(Vec::new, |subscript| self.arguments(subscript));
+            return match arguments[..] {
+                [element, rank] => self.device_array(element, rank),
+                _ => self.error(
+                    node,
+                    "`DeviceArray` needs an element type and a number of dimensions",
+                    "not both given",
+                    Some("for example `DeviceArray[f64, 1]`"),
+                ),
+            };
+        }
         if (module, member) != ("random", "Philox") {
             let message = format!("`{module}.{member}` is not a type in Baryon");
             let hint = format!("the language reference lists the types `{module}` has");

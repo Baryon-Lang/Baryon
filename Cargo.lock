@@ -254,6 +254,7 @@ dependencies = [
  "salsa",
  "serde_json",
  "source",
+ "spirv_backend",
  "syntax",
  "syntax_check",
  "types",
@@ -925,6 +926,17 @@ checksum = "d0d5d4b1981b8bbbb7aed204cae5726d683d5d6ac7e74ec54122ea28f315e7c8"
 [[package]]
 name = "source"
 version = "0.4.2"
+
+[[package]]
+name = "spirv_backend"
+version = "0.4.2"
+dependencies = [
+ "database",
+ "mir",
+ "salsa",
+ "source",
+ "types",
+]
 
 [[package]]
 name = "static_assertions"

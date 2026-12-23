@@ -27,6 +27,9 @@ impl<'db> Body<'db> {
         if let Some(result) = self.unit_binary(node, operator, sides.0, sides.1) {
             return result;
         }
+        if self.is_device_array(left_type) || self.is_device_array(right_type) {
+            return self.not_on_host(node, &format!("`{}`", operator.symbol()));
+        }
         if self.is_text_array(left_type) || self.is_text_array(right_type) {
             return self.text_array_unbuilt(node, &format!("`{}`", operator.symbol()));
         }
@@ -184,6 +187,9 @@ impl<'db> Body<'db> {
         }
         if let Some(result) = self.unit_unary(node, operator, operand) {
             return result;
+        }
+        if self.is_device_array(operand) && operator != Operator::Not {
+            return self.not_on_host(node, &format!("`{}`", operator.symbol()));
         }
         if self.is_text_array(operand) {
             return self.text_array_unbuilt(node, &format!("`{}`", operator.symbol()));
@@ -380,15 +386,9 @@ impl<'db> Body<'db> {
             let chained = units.map_or(right_type, |(_, _, chained)| chained);
             let (left_type, right_type) =
                 units.map_or((left_type, right_type), |(left, right, _)| (left, right));
-            if self.is_optional_array(left_type) || self.is_optional_array(right_type) {
-                let compared =
-                    self.optional_array_comparison(comparator, operator, left_type, right_type);
-                self.array_chain(node, count);
-                return compared;
-            }
-            if self.is_text_array(left_type) || self.is_text_array(right_type) {
-                let compared =
-                    self.text_array_comparison(comparator, operator, left_type, right_type);
+            if let Some(compared) =
+                self.special_comparison(comparator, operator, left_type, right_type)
+            {
                 self.array_chain(node, count);
                 return compared;
             }

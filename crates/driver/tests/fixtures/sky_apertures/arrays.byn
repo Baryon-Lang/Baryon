@@ -1,0 +1,113 @@
+"""Checks that one `SkyCoord` holding many positions goes to pixels, through
+`WCS.world_to_pixel`, `skycoord_to_pixel` and the seven sky apertures, with the bits a list of
+the same positions gives, through the 40 systems of `systems.fits` and from ICRS, FK5 and
+Galactic positions. Prints how many pixels were compared and how many differ, then what no
+positions raise."""
+
+import fits
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS, NoConvergence
+from astrobaryon.wcs.utils import skycoord_to_pixel
+from photutils.aperture import (
+    SkyCircularAnnulus,
+    SkyCircularAperture,
+    SkyEllipticalAnnulus,
+    SkyEllipticalAperture,
+    SkyPolygonAperture,
+    SkyRectangularAnnulus,
+    SkyRectangularAperture,
+)
+
+SIDE: Final = 9  # the positions make a square of this many a side
+
+
+class Count(Struct):
+    """What was compared."""
+
+    pixels: int  # pixels compared
+    differ: int  # of them, those with other bits
+
+
+def compare(count: InOut[Count], many: Array[f64, 1], one: Array[f64, 1]) -> None:
+    """Counts the values of `many` and those that are not `one`'s."""
+    assert many.shape[0] == one.shape[0], "another count of pixels"
+    for k in range(one.shape[0]):
+        count.pixels += 1
+        if many[k] != one[k]:
+            count.differ += 1
+
+
+def compare_places(count: InOut[Count], many: Array[f64, 2], one: Array[f64, 2]) -> None:
+    """As `compare`, for an aperture's centres."""
+    compare(count, many[:, 0], one[:, 0])
+    compare(count, many[:, 1], one[:, 1])
+
+
+def positions(w: WCS, frame: str) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """A square of positions about the system's reference pixel, given in `frame`."""
+    n = SIDE * SIDE
+    lon: Array[f64, 1] = Array.zeros(n)
+    lat: Array[f64, 1] = Array.zeros(n)
+    for k in range(n):
+        x = w.wcs.crpix[0] + 3.7 * f64(k % SIDE - 4)
+        y = w.wcs.crpix[1] + 2.9 * f64(k // SIDE - 4)
+        seen = w.pixel_to_world(x, y).transform_to(frame)
+        lon[k] = seen.l.degree if frame == "galactic" else seen.ra.degree
+        lat[k] = seen.b.degree if frame == "galactic" else seen.dec.degree
+    if frame == "galactic":
+        return SkyCoord(l=lon * u.deg, b=lat * u.deg, frame=frame)
+    return SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame=frame)
+
+
+def main() -> Raises[None, KeyError | NoConvergence | OSError | ValueError]:
+    count = Count(0, 0)
+    arc = u.arcsec
+    corners = Array([[0.0, 2.0], [-1.5, -1.0], [1.5, -1.0]]) * u.arcsec
+    frames = ["icrs", "fk5", "galactic"]
+    for case in range(40):
+        w = WCS(fits.getheader("systems.fits", ext=case))
+        many = positions(w, frames[case % 3])
+        listed = many.each()
+        x, y = w.world_to_pixel(many)
+        x_one, y_one = w.world_to_pixel(listed)
+        compare(count, x, x_one)
+        compare(count, y, y_one)
+        bare_x, bare_y = skycoord_to_pixel(many, w, 1, "wcs")
+        bare_x_one, bare_y_one = skycoord_to_pixel(listed, w, 1, "wcs")
+        compare(count, bare_x, bare_x_one)
+        compare(count, bare_y, bare_y_one)
+
+        circle = SkyCircularAperture(many, 1.0 * arc).to_pixel(w)
+        circle_one = SkyCircularAperture(listed, 1.0 * arc).to_pixel(w)
+        compare_places(count, circle.positions, circle_one.positions)
+        ring = SkyCircularAnnulus(many, 1.0 * arc, 2.0 * arc).to_pixel(w)
+        ring_one = SkyCircularAnnulus(listed, 1.0 * arc, 2.0 * arc).to_pixel(w)
+        compare_places(count, ring.positions, ring_one.positions)
+        ellipse = SkyEllipticalAperture(many, 2.0 * arc, 1.0 * arc, 30.0 * u.deg).to_pixel(w)
+        ellipse_one = SkyEllipticalAperture(listed, 2.0 * arc, 1.0 * arc, 30.0 * u.deg).to_pixel(w)
+        compare_places(count, ellipse.positions, ellipse_one.positions)
+        oval_ring = SkyEllipticalAnnulus(many, 1.0 * arc, 2.0 * arc, 1.5 * arc).to_pixel(w)
+        oval_ring_one = SkyEllipticalAnnulus(listed, 1.0 * arc, 2.0 * arc, 1.5 * arc).to_pixel(w)
+        compare_places(count, oval_ring.positions, oval_ring_one.positions)
+        box = SkyRectangularAperture(many, 2.0 * arc, 1.0 * arc, 30.0 * u.deg).to_pixel(w)
+        box_one = SkyRectangularAperture(listed, 2.0 * arc, 1.0 * arc, 30.0 * u.deg).to_pixel(w)
+        compare_places(count, box.positions, box_one.positions)
+        frame = SkyRectangularAnnulus(many, 1.0 * arc, 2.0 * arc, 1.5 * arc).to_pixel(w)
+        frame_one = SkyRectangularAnnulus(listed, 1.0 * arc, 2.0 * arc, 1.5 * arc).to_pixel(w)
+        compare_places(count, frame.positions, frame_one.positions)
+        triangle = SkyPolygonAperture(many, corners).to_pixel(w)
+        triangle_one = SkyPolygonAperture(listed, corners).to_pixel(w)
+        compare_places(count, triangle.positions, triangle_one.positions)
+    print(f"{count.pixels} pixels compared, {count.differ} differ")
+
+    none = SkyCoord(ra=Array.zeros(0) * u.deg, dec=Array.zeros(0) * u.deg)
+    for polygon in [False, True]:
+        try:
+            if polygon:
+                SkyPolygonAperture(none, corners)
+            else:
+                SkyCircularAperture(none, 1.0 * arc)
+            print("nothing raised")
+        except ValueError as error:
+            print(error.message)

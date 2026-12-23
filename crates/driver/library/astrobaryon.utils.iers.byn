@@ -61,15 +61,17 @@ class IERS_A(Struct):
     def open() -> IERS_A:
         """The table the release carries. Costs a few milliseconds to read its 20,000 days."""
         table = IERS_A([], [], [], [], "", "", "bundled", "error")
+        flags = _Flags([], [])
         for line in finals().split("\n"):
             parts = line.split()
             if len(parts) != 6:
                 continue
             try:
-                _add(table, float(parts[0]), parts[1], float(parts[2]), parts[3], float(parts[4]),
-                     float(parts[5]))
+                _add(table, flags, float(parts[0]), parts[1], float(parts[2]), parts[3],
+                     float(parts[4]), float(parts[5]))
             except ValueError:
                 assert False, f"the release's Earth orientation table has a bad line: {line}"
+        _flags_set(table, flags)
         return table
 
     def read(file: str) -> Raises[IERS_A, OSError | ValueError]:
@@ -77,9 +79,11 @@ class IERS_A(Struct):
         `OSError` if it cannot be read, and `ValueError` for a line that is not in the format,
         or for a file with no days or with days that are not consecutive."""
         table = IERS_A([], [], [], [], "", "", file.copy(), "error")
+        flags = _Flags([], [])
         with open(file) as source:
             for line in source:
-                _read_line(table, line.rstrip("\n"))
+                _read_line(table, flags, line.rstrip("\n"))
+        _flags_set(table, flags)
         if len(table.mjd) == 0:
             raise ValueError(f"{file} holds no Earth orientation data")
         return table
@@ -151,14 +155,32 @@ def bundled_date() -> str:
     return finals_date()
 
 
-def _add(table: InOut[IERS_A], mjd: f64, ut1_flag: str, ut1_utc: f64, pm_flag: str, x: f64, y: f64):
-    """Append one day to `table`."""
+class _Flags(Struct):
+    """The days' source letters while a table is read, one text each, joined into the table's
+    two strings at the end: adding a letter to a string copies it, which for 20,000 days
+    copied 200 MB and was most of a table's reading time."""
+
+    ut1: list[str]  # where each day's UT1-UTC came from
+    pm: list[str]  # where each day's polar motion came from
+
+
+def _add(
+    table: InOut[IERS_A], flags: InOut[_Flags], mjd: f64, ut1_flag: str, ut1_utc: f64,
+    pm_flag: str, x: f64, y: f64,
+):
+    """Append one day to `table`, its source letters to `flags`."""
     table.mjd.append(mjd)
-    table.ut1_flags += ut1_flag
+    flags.ut1.append(ut1_flag.copy())
     table.ut1_utc_values.append(ut1_utc)
-    table.pm_flags += pm_flag
+    flags.pm.append(pm_flag.copy())
     table.pm_x.append(x)
     table.pm_y.append(y)
+
+
+def _flags_set(table: InOut[IERS_A], flags: _Flags):
+    """Sets the table's two strings of source letters from those read."""
+    table.ut1_flags = "".join(flags.ut1)
+    table.pm_flags = "".join(flags.pm)
 
 
 def _column(line: str, first: int, last: int) -> str:
@@ -180,7 +202,7 @@ def _number(table: IERS_A, line: str, first: int, last: int) -> Raises[f64, Valu
     return value
 
 
-def _read_line(table: InOut[IERS_A], line: str) -> Raises[None, ValueError]:
+def _read_line(table: InOut[IERS_A], flags: InOut[_Flags], line: str) -> Raises[None, ValueError]:
     """Add the day on one line of a `finals2000A` file to `table`, with the columns its
     `ReadMe.finals2000A` gives, combining Bulletins A and B as AstroPy does. A line with no
     Bulletin A UT1-UTC or no polar motion flag, as at the file's end, is skipped; one with a
@@ -206,11 +228,11 @@ def _read_line(table: InOut[IERS_A], line: str) -> Raises[None, ValueError]:
     if x_b != "" and y_b != "":
         x = _number(table, line, 135, 144)
         y = _number(table, line, 145, 154)
-        _add(table, mjd, ut1_flag, ut1, "B", x, y)
+        _add(table, flags, mjd, ut1_flag, ut1, "B", x, y)
     else:
         x = _number(table, line, 19, 27)
         y = _number(table, line, 38, 46)
-        _add(table, mjd, ut1_flag, ut1, pm_flag, x, y)
+        _add(table, flags, mjd, ut1_flag, ut1, pm_flag, x, y)
     return None
 
 

@@ -13,14 +13,15 @@ moved in parallel.
 
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
-from astrobaryon_frames_dated import instant
-from coordinates_dated import DatedFrame, frame_with, gcrs_frame
+from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris, earth_values
+from astrobaryon_frames_dated import Instant, celestial_pole, instant_in, scales_in
+from coordinates_dated import DatedFrame, frame_with, gcrs_frame_in
 from coordinates_dated_many import BETWEEN, FROM_ICRS, TOWARD, HeldMany, held_at
 from coordinates_dated_more import between_any, to_icrs_toward
 from coordinates_dated_paths import Held, itrs_middle, position_vector
 from coordinates_dated_times import step, time_groups
 from coordinates_frames import GCRS_FRAME
-from erfa import ErfaError
+from erfa import PV, ErfaError, Vec3
 
 
 class Rows[V](Struct, Copy):
@@ -86,37 +87,91 @@ def table_rows(
 
 def _frame_of_row(
     frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]], row: int,
+    ephemeris: Ephemeris | None,
 ) -> Raises[DatedFrame, ValueError]:
-    """`frame` remade at time `row` of `obstime` from that row's values."""
+    """`frame` remade at time `row` of `obstime` from that row's values, the Earth's place
+    from `ephemeris`."""
     if frame.code == GCRS_FRAME:
-        return gcrs_frame(obstime.at(row))
+        return gcrs_frame_in(obstime.at(row), ephemeris)
     try:
-        when = instant(rows.utc1[row], rows.utc2[row], rows.dut1[row], rows.xp[row],
-                       rows.yp[row])
-        return frame_with(frame, obstime.at(row), when)
+        when = instant_in(rows.utc1[row], rows.utc2[row], rows.dut1[row], rows.xp[row],
+                          rows.yp[row], ephemeris)
+        return frame_with(frame, obstime.at(row), when, ephemeris)
     except ErfaError as error:
         raise ValueError(error.message)
+
+
+class _Instants(Struct):
+    """What the frames of the distinct times need, one entry per time."""
+
+    when: list[Instant]  # the time's scales, the pole on the Earth and the Earth's place
+    pole_x: Array[f64, 1]  # the pole in GCRS, x
+    pole_y: Array[f64, 1]  # the pole in GCRS, y
+    failed: Array[bool, 1]  # whether ERFA or the ephemeris refuses the time
+
+
+def _instants(
+    rows: Rows[Array[f64, 1]], first: list[int], ephemeris: Ephemeris | None,
+) -> _Instants:
+    """The instants of the rows `first`. Each of the three long series, for TDB, the Earth's
+    place and the pole, runs over every time before the next starts: a processor learns the
+    branches of one series' sines and forgets them when all three take turns, which costs a
+    sixth of the time of a frame."""
+    count = len(first)
+    blank = Instant(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, PV.zeros(), Vec3.zeros())
+    when = [blank for _ in range(count)]
+    pole_x = Array.zeros(count)
+    pole_y = Array.zeros(count)
+    failed: Array[bool, 1] = Array.zeros(count, bool)
+    for g in prange(count):
+        k = first[g]
+        try:
+            when[g] = scales_in(rows.utc1[k], rows.utc2[k], rows.dut1[k], rows.xp[k], rows.yp[k])
+        except ErfaError:
+            failed[g] = True
+    for g in prange(count):
+        try:
+            when[g].eb, when[g].eh = earth_values(ephemeris, when[g].tdb1, when[g].tdb2)
+        except ValueError:
+            failed[g] = True
+    for g in prange(count):
+        pole_x[g], pole_y[g] = celestial_pole(when[g].tt1, when[g].tt2)
+    return _Instants(when, pole_x, pole_y, failed)
 
 
 def row_frames(
     frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]],
 ) -> Raises[RowFrames, ValueError]:
     """`frame` remade at each distinct time of `obstime`, the frames in parallel. Raises the
-    `ValueError` of the first time ERFA refuses."""
+    `ValueError` of the first time ERFA or the configured ephemeris refuses; the ephemeris
+    the settings file names is read once, here."""
+    ephemeris = configured_ephemeris()
     groups = time_groups(rows.utc1, rows.utc2)
     count = len(groups.first)
     frames: list[DatedFrame] = []
     for g in range(count):
         frames.append(frame)
-    failed = Array.zeros(count).astype(i64)
-    for g in prange(count):
-        try:
-            frames[g] = _frame_of_row(frame, obstime, rows, groups.first[g])
-        except ValueError:
-            failed[g] = 1
+    failed: Array[bool, 1] = Array.zeros(count, bool)
+    if frame.code == GCRS_FRAME:
+        for g in prange(count):
+            try:
+                frames[g] = gcrs_frame_in(obstime.at(groups.first[g]), ephemeris)
+            except ValueError:
+                failed[g] = True
+    else:
+        instants = _instants(rows, groups.first, ephemeris)
+        for g in prange(count):
+            try:
+                frames[g] = frame_with(
+                    frame, obstime.at(groups.first[g]), instants.when[g], ephemeris,
+                    (instants.pole_x[g], instants.pole_y[g]),
+                )
+            except ValueError:
+                failed[g] = True
+        failed = failed | instants.failed
     for g in range(count):
-        if failed[g] == 1:
-            _frame_of_row(frame, obstime, rows, groups.first[g])
+        if failed[g]:
+            _frame_of_row(frame, obstime, rows, groups.first[g], ephemeris)
     return RowFrames(groups.group, frames)
 
 
@@ -181,9 +236,10 @@ def rows_moved(h: HeldMany, kind: int, source: RowFrames, target: RowFrames) -> 
         out_lon[i] = moved.lon
         out_lat[i] = moved.lat
         out_distance[i] = moved.distance
-        out_x[i] = moved.x
-        out_y[i] = moved.y
-        out_z[i] = moved.z
+        if moved.is_vector:
+            out_x[i] = moved.x
+            out_y[i] = moved.y
+            out_z[i] = moved.z
         as_vector[i] = moved.is_vector
     unit_code = h.unit_code
     if n > 0:
@@ -191,7 +247,7 @@ def rows_moved(h: HeldMany, kind: int, source: RowFrames, target: RowFrames) -> 
                           target.frames[int(target.group[0])], middle)
         unit_code = first.unit_code
     out = Held(
-        out_lon, out_lat, unit_code, out_distance, h.in_au, False, out_x, out_y, out_z,
+        out_lon, out_lat, unit_code, out_distance, h.length_unit, False, out_x, out_y, out_z,
     )
     _hold_one_way(out, as_vector)
     return out

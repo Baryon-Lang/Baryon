@@ -16,9 +16,9 @@ from photutils_photometry import Shape, circle_shape, ellipse_shape
 from photutils_plot import plot_shapes
 from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
 from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
-from photutils_skyapertures import annulus_to_sky, circle_to_sky, ellipse_to_sky
-from photutils_skyapertures import annulus_to_sky_ellipse, circle_to_sky_ellipse
-from photutils_skyapertures import elliptical_annulus_to_sky
+from photutils_to_sky import annulus_to_sky, circle_to_sky, ellipse_to_sky
+from photutils_to_sky import annulus_to_sky_ellipse, circle_to_sky_ellipse
+from photutils_to_sky import elliptical_annulus_to_sky
 
 LARGEST: Final = 4503599627370496.0  # 2^52: past it every float is whole and boxes overflow
 

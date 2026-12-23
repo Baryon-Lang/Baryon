@@ -85,6 +85,9 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.array_attribute(node, base, name) {
             return ty;
         }
+        if let Some(ty) = self.device_attribute(node, base, name) {
+            return ty;
+        }
         if name == "unchecked" {
             return self.unchecked_elsewhere(node, base);
         }

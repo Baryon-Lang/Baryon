@@ -203,6 +203,7 @@ impl<'db> Classes<'db> {
                 | TypeKind::Optional(element)
                 | TypeKind::OptionalArray(element)
                 | TypeKind::Array { element, .. }
+                | TypeKind::DeviceArray { element, .. }
                 | TypeKind::Fixed { element, .. } => pending.push(*element),
                 TypeKind::Dict { key, value } => pending.extend([*key, *value]),
                 _ => {}

@@ -204,6 +204,9 @@ impl<'db> Body<'db> {
                     .unwrap_or_else(|| self.lowerer.unknown())
             }
             Some(&Definition::Item(file, name)) => {
+                if let Some(ty) = self.class_value(file, name, expected) {
+                    return ty;
+                }
                 match self.overload_value(node, file, name, expected) {
                     Ok(name) => self.item_value(node, file, name),
                     Err(error) => error,
@@ -349,6 +352,12 @@ impl<'db> Body<'db> {
         for &index in indices.iter().filter(|&&index| !is_none(index)) {
             self.index(index);
         }
+        if let Some(error) = self.unbuilt_slice_index(base, &indices) {
+            return error;
+        }
+        if let Some(element) = self.device_item(node, base, &indices) {
+            return element;
+        }
         let sliced = indices.iter().any(|&index| self.takes_range(index));
         if new_axes
             && !matches!(
@@ -363,9 +372,6 @@ impl<'db> Body<'db> {
                 "not an array",
                 Some("`None` in a subscript adds a dimension of length 1 to an array"),
             );
-        }
-        if let Some(error) = self.unbuilt_slice_index(base, &indices) {
-            return error;
         }
         if let Some(chosen) = self.selection(node, base, &indices) {
             return chosen;
@@ -416,7 +422,7 @@ impl<'db> Body<'db> {
     /// dimension (language reference, "Arrays", "Indexing"). All indices give the element; each
     /// slice keeps its dimension in the view the subscript gives, and each `None` adds a
     /// dimension of length 1 to it, which uses up no dimension of the array (roadmap 3.9).
-    fn array_index(
+    pub(super) fn array_index(
         &mut self,
         node: NodeId,
         base: Type<'db>,

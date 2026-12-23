@@ -8,6 +8,7 @@ from coordinates_angles import angle_to
 from coordinates_dated import altaz_frame, cirs_frame, gcrs_frame
 from coordinates_dated_interpolated import from_icrs_interpolated, to_icrs_interpolated
 from coordinates_dated_many import HeldMany, held_many
+from coordinates_lengths import LENGTH_PC
 from coordinates_earth import EarthLocation
 from coordinates_frames import CIRS_FRAME, ITRS_FRAME
 from math import nan
@@ -46,9 +47,9 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
         for with_distance in [False, True]:
             if k == 2 and with_distance:
                 continue
-            start = held_many(lon, lat, 0, near, False)
+            start = held_many(lon, lat, 0, near, LENGTH_PC)
             if with_distance:
-                start = held_many(lon, lat, 0, far, False)
+                start = held_many(lon, lat, 0, far, LENGTH_PC)
             label = "distance" if with_distance else "direction"
             moved = from_icrs_interpolated(start, frames[k], jd1, jd2, table, resolution)
             shown(names[k] + " " + label, moved, with_distance)

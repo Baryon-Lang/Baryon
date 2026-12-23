@@ -262,8 +262,9 @@ clipping then keep the samples within `sclip` standard deviations of their mean.
 
 `EllipseSample` raises `ValueError` for an unknown `integrmode`, a mask of another shape, an
 `sma` that is not above 0, numbers that are not finite, and an `eps` above 1, or of 1 with
-`"mean"` or `"median"`. An ellipse with `sma` above 100,000 pixels and ten times the image's
-rows and columns together is taken to miss the image, and tries no samples.
+`"mean"` or `"median"`. An ellipse whose longest radius, `sma` or, for an `eps`
+below 0, `sma * (1 - eps)`, is above 100,000 pixels and ten times the image's rows and columns
+together is taken to miss the image, and tries no samples.
 
 ## Harmonic fits
 
@@ -312,6 +313,7 @@ area integrators; an ellipse of semimajor axis `a` takes about `2 pi a` samples,
 | `fit_image` where an outer isophote has too few samples to be kept (code 3) | Goes on to the inner isophotes | Photutils fits the same axis again without end |
 | `fit_image(maxrit=r)` with no `maxsma`, or an infinite one | Goes on to the inner isophotes once an ellipse no longer meets the image | Photutils never ends |
 | `fit_image` with a `step` of 0, below 0 or NaN, or a `minsma` of NaN | `ValueError` | Photutils never ends |
+| `fit_image` from a first `sma` below 0 | `ValueError` | Photutils has no such ellipse, and never ends with a negative `step` |
 | `EllipseSample(data, sma, eps=1.5)`, or `Ellipse` with such a geometry | `ValueError` | Photutils never ends |
 | `EllipseSample(data, sma).total_points` with `sma` past 100,000 and ten times the image's rows and columns together | 0 | Photutils counts each point it tries off the image |
 | A median sector with NaN pixels | The same, but the order of NaNs | Python's sort leaves NaNs where its comparisons put them; Baryon's insertion sort may put them elsewhere |
