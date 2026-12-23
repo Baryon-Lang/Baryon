@@ -110,9 +110,11 @@ impl<'db> Builder<'db> {
     /// counted, as in pandas. An array is one column compared the
     /// way `drop_duplicates` compares a frame's: its elements are numbered as keys,
     /// `first_rows` finds where each number first stands, and `taken` or `counted_values`
-    /// gives the result. Cost for `n` elements: `n log n` comparisons and four arrays of `n`
-    /// integers, dropped when the statement ends. A text array is compared by the integers
-    /// `text_codes` gives for its text, one more sort, and copied with `text_taken`.
+    /// gives the result; for integers `first_integers` finds the rows at once, and for floats
+    /// `first_floats`. Cost for `n` elements: a sort and four arrays of `n` integers, dropped
+    /// when the statement ends, or two passes for integers in a range of about `4n` and for
+    /// numbers with at most 65,536 distinct values. A text array is compared by the
+    /// integers `text_codes` gives for its text, one more sort, and copied with `text_taken`.
     pub(crate) fn array_compared(
         &mut self,
         place: Place,
@@ -146,13 +148,21 @@ impl<'db> Builder<'db> {
         } else {
             return self.unsupported(node, "the distinct elements of this value");
         };
-        let Some(ids) = self.key_ids(&[(key.clone(), compared)], node) else {
-            return;
-        };
         let positions = self.positions_type();
-        let arguments = vec![Place::from(ids)];
-        let Some(rows) = self.frame_call("first_rows", Vec::new(), arguments, positions, node)
-        else {
+        // Integers and floats have ways that need no sort for most columns.
+        let wide = self.sorted_as(compared);
+        let faster = [(int, "first_integers"), (self.float_type(), "first_floats")];
+        let rows = if let Some((_, first)) = faster.into_iter().find(|(ty, _)| *ty == wide) {
+            let wide = self.converted(key.clone(), compared, wide, node);
+            self.frame_call(first, Vec::new(), vec![wide], positions, node)
+        } else {
+            self.key_ids(&[(key.clone(), compared)], node)
+                .and_then(|ids| {
+                    let arguments = vec![Place::from(ids)];
+                    self.frame_call("first_rows", Vec::new(), arguments, positions, node)
+                })
+        };
+        let Some(rows) = rows else {
             return;
         };
         self.drop_later(rows);
