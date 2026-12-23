@@ -359,6 +359,14 @@ def whole(text: str) -> Raises[None, OSError]:
         print(error.message)
 
 
+def print_info() -> Raises[None, OSError]:
+    """Prints how many rows the file has, or what is wrong with it."""
+    try:
+        print("info:", Table.info("x.vot").rows)
+    except ValueError as error:
+        print("info:", error.message)
+
+
 def main() -> Raises[None, OSError | ValueError]:
     double = field("datatype=\"double\"")
     attempt(number("<TR><TD>1</TD></TR>"))
@@ -385,6 +393,27 @@ def main() -> Raises[None, OSError | ValueError]:
     attempt(stream(field("datatype=\"char\" arraysize=\"*\""), "BINARY2", "encoding=\"base64\">AP////8="))
     whole("<VOTABLE><RESOURCE><TABLE>" + number("<TR><TD>1</TD>"))
     whole("<VOTABLE><RESOURCE><INFO name=\"QUERY_STATUS\" value=\"ERROR\">no such star</INFO></RESOURCE></VOTABLE>")
+    # Files cut short after a `<`, then binary tables whose rows take no bytes, then absurd sizes.
+    whole("<VOTABLE><RESOURCE><TABLE>" + double + "<DATA><TABLEDATA><TR><TD>1<")
+    whole("<VOTABLE><RESOURCE><TABLE>" + double + "<DATA><TABLEDATA><TR><TD>1</TD></TR></TABLEDATA><")
+    attempt(stream("", "BINARY", "encoding=\"base64\">AAAA"))
+    print_info()
+    attempt(stream(field("datatype=\"double\" arraysize=\"0\""), "BINARY2", "encoding=\"base64\">AAAA"))
+    print_info()
+    attempt(stream(field("datatype=\"double\" arraysize=\"0\""), "BINARY", "encoding=\"base64\">AAAA"))
+    print_info()
+    attempt(field("datatype=\"double\" arraysize=\"99999999999x99999999999\""))
+    attempt(field("datatype=\"doubleComplex\" arraysize=\"4611686018427387904\""))
+    attempt(field("datatype=\"double\" arraysize=\"-5\""))
+    data = "<VOTABLE>x</VOTABLE>".encode()
+    data[9] = 255
+    data.tofile("x.vot")
+    print_info()
+    Array([31, 139, 8, 0, 0, 0, 0, 0, 0, 3, 179]).astype(u8).tofile("cut.vot.gz")
+    try:
+        print(Table.info("cut.vot.gz"))
+    except OSError as error:
+        print(error.filename, error.strerror)
     whole("<html></html>")
     whole("x,y\n1,2\n")
     line = "<TR><TD>one\r\ntwo\rthree</TD></TR>"
@@ -446,6 +475,19 @@ read [1.5]
 x.vot: the column 'x' holds string, which a field of float64 does not read
 x.vot: the table's rows are not well formed: line 1, column 92
 x.vot: No table found: no such star
+x.vot: the table's rows are not well formed: line 1, column 87
+x.vot: this is not a VOTable: unclosed token: line 1, column 109
+x.vot: the table has no column 'x'; it has no columns
+info: x.vot: the table's rows hold bytes, and its columns take none
+x.vot: the column 'x' holds float64 [0], which a field of float64 does not read
+info: 3
+x.vot: the column 'x' holds float64 [0], which a field of float64 does not read
+info: x.vot: the table's rows hold bytes, and its columns take none
+x.vot: a column has the arraysize '99999999999x99999999999', which is not a size
+x.vot: a column has the arraysize '4611686018427387904', which is not a size
+x.vot: a column has the arraysize '-5', which is not a size
+info: x.vot: this is not a VOTable: 'utf-8' codec can't decode byte 0xff in position 9: invalid start byte
+cut.vot.gz Compressed file ended before the end-of-stream marker was reached
 x.vot: this is not a VOTable: it holds a 'html'
 x.vot: this is not a VOTable: syntax error: line 1, column 0
 True
@@ -463,5 +505,67 @@ False
 fn a_votable_that_would_lose_something_is_refused() -> io::Result<()> {
     let (printed, _) = run("votable-refused", REFUSED, &[], &[])?;
     assert_eq!(printed, REFUSED_PRINTED);
+    Ok(())
+}
+
+/// Reads columns of `f32`s into fields of `f64`s from each format.
+const WIDENED: &str = r##"
+from pathlib import Path
+
+from astrobaryon import units as u
+from astrobaryon.table import Table
+
+
+class Narrow(Struct):
+    plain: f32
+    unit: Quantity[f32, u.mas]
+    gap: f32 | None
+
+
+class Wide(Struct):
+    plain: f64
+    unit: Quantity[u.arcsec]
+    gap: f64 | None
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    header = """# %ECSV 1.0
+# ---
+# datatype:
+# - {name: plain, datatype: float32}
+# - {name: unit, unit: mas, datatype: float32}
+# - {name: gap, datatype: float32}
+plain unit gap
+7.099438e-07 0.1 ""
+0.1 3.3 0.7
+"""
+    Path("narrow.ecsv").write_text(header)
+    stars: DataFrame[Narrow] = Table.read("narrow.ecsv")
+    for path in ["wide.fits", "wide.ecsv", "wide.vot"]:
+        Table.write(stars, path)
+        wide: DataFrame[Wide] = Table.read(path)
+        print(path)
+        for star in wide.itertuples():
+            print(star.plain, star.unit.value, star.gap)
+"##;
+
+/// What [`WIDENED`] prints: what `AstroPy` gives for the same files.
+const WIDENED_PRINTED: &str = r"wide.fits
+7.099437766555639e-07 0.00010000000149011613 None
+0.10000000149011612 0.003299999952316284 0.699999988079071
+wide.ecsv
+7.099437766555639e-07 0.00010000000149011613 None
+0.10000000149011612 0.003299999952316284 0.699999988079071
+wide.vot
+7.099437766555639e-07 0.00010000000149011613 None
+0.10000000149011612 0.003299999952316284 0.699999988079071
+";
+
+/// A column of `f32`s read into a field of `f64`s has the same numbers from every format: the
+/// file's own, not the shortest texts that read back as them.
+#[test]
+fn a_column_of_f32s_widens_the_same_from_every_format() -> io::Result<()> {
+    let (printed, _) = run("votable-widened", WIDENED, &[], &[])?;
+    assert_eq!(printed, WIDENED_PRINTED);
     Ok(())
 }
