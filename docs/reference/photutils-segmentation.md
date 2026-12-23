@@ -417,7 +417,8 @@ it drops.
 | `segm.to_patches()`, `segm.get_patch(1)` | `byplot` patches | The same vertices; the rings of a label in several pieces in the order of their first pixel |
 | `segm.imshow(ax=ax)`, `im, cbar_info = segm.imshow_map(ax=ax)` | `segm.imshow(ax)`, `bar = segm.imshow_map(ax)` | `ax` is needed; `bar` is the ticks and labels alone, as `byplot` has no image or colorbar objects; no `cbar_labelsize`, `figsize` or `dpi`, and one `alpha` for the whole image |
 | `segm.cmap`, `segm.make_cmap(seed=0)` | A table of RGBA rows | `byplot`'s `imshow` takes the table as `cmap`; the random colours are drawn with Philox, so a seed gives other colours than Photutils' |
-| `segm[0]`, `segm.to_regions()` | Not built yet | See below |
+| `segm[10:50, 20:80]` | The same | A `ValueError` when no pixel is left; `segm[0]` is a compile error, and Photutils' `TypeError` |
+| `segm.to_regions()` | Not built yet | See below |
 | `NoDetectionsWarning`, `AstropyUserWarning`, `DeblendWarning` | The same | Given as in Photutils: no source found, a negative threshold, `relabel_consecutive` of an image with no labels, a deblending mode that fell back |
 | `Quantity` data | Not taken | Plain numbers |
 
@@ -461,5 +462,3 @@ and every colorbar has Photutils' ticks and labels.
 ## Not built yet
 
 - `to_regions`, `get_region` and `get_regions`: Baryon has no `regions` package.
-- Indexing a segmentation image, `segm[0]` for a segment and `segm[10:50, 10:50]` for a slice,
-  waits on class `__getitem__`.

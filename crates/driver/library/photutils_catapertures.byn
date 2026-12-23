@@ -17,7 +17,8 @@ from byplot import Axes
 from photutils_boxes import RectangularAnnulus
 from photutils_catkron import Ellipses, kron_radius
 from photutils_catlocal import LOCAL_BKG_SCALE
-from photutils_shapes import CircularAperture, EllipticalAperture
+from photutils_ellipticals import EllipticalAperture
+from photutils_shapes import CircularAperture
 
 
 def kron_apertures(

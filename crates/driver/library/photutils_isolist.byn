@@ -11,6 +11,7 @@ from math import isnan, nan
 
 from photutils_isoresult import Isophote, IsophoteRow, table_row
 from photutils_isosample import copied
+from photutils_places import chosen_places
 
 
 class IsophoteList(Struct):
@@ -20,11 +21,58 @@ class IsophoteList(Struct):
 
     ```
     isolist = ellipse.fit_image()
-    print(len(isolist.isophotes), isolist.sma[0], isolist.intens[0])
+    print(len(isolist), isolist[0].intens, isolist.sma[0])
     ```
     """
 
     isophotes: list[Isophote]  # the isophotes, by semimajor axis once sorted
+
+    def __len__(self) -> int:
+        """How many isophotes there are."""
+        return len(self.isophotes)
+
+    def __getitem__(self, index: int) -> Borrow[Isophote]:
+        """The isophote at `index` itself, counted from the end when negative. Panics past the
+        ends, as a list does."""
+        return self.isophotes[index if index >= 0 else len(self.isophotes) + index]
+
+    def __getitem__(self, index: slice) -> IsophoteList:
+        """A list of copies of the isophotes in the slice `index`."""
+        at = chosen_places(len(self), index)
+        return IsophoteList([isophote_copy(self.isophotes[k]) for k in at])
+
+    def __setitem__(self: InOut[Self], index: int, isophote: Owned[Isophote]) -> None:
+        """Puts `isophote` at `index`, in place of the one there."""
+        self.isophotes[index if index >= 0 else len(self.isophotes) + index] = isophote
+
+    def __delitem__(self: InOut[Self], index: int) -> None:
+        """Takes the isophote at `index` out of the list. Panics past the ends."""
+        place = index if index >= 0 else len(self.isophotes) + index
+        assert 0 <= place and place < len(self.isophotes), "list assignment index out of range"
+        after = self[place + 1:]
+        while len(self.isophotes) > place:
+            self.isophotes.pop()
+        self.extend(after)
+
+    def __add__(self, other: IsophoteList) -> IsophoteList:
+        """A list of copies of these isophotes, then those of `other`."""
+        joined = self[:]
+        joined.extend(other)
+        return joined
+
+    def insert(self: InOut[Self], index: int, isophote: Owned[Isophote]) -> None:
+        """Puts `isophote` before the one at `index`, as Python's `list.insert`."""
+        place = max(index if index >= 0 else len(self.isophotes) + index, 0)
+        after = self[place:]
+        while len(self.isophotes) > place:
+            self.isophotes.pop()
+        self.isophotes.append(isophote)
+        self.extend(after)
+
+    def extend(self: InOut[Self], other: IsophoteList) -> None:
+        """Adds copies of the isophotes of `other` at the end."""
+        for iso in other.isophotes:
+            self.isophotes.append(isophote_copy(iso))
 
     def append(self: InOut[Self], isophote: Owned[Isophote]) -> None:
         """Adds `isophote` at the end."""
