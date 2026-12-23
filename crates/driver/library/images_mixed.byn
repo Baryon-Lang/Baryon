@@ -36,15 +36,16 @@ class How(Struct):
 
     exchanges: bool  # the one above takes the other's place, and the rest is not used
     mode: Blend
-    composite: Composite
+    composite: Composite  # `UNION` or `BACKDROP`
     opacity: f64
 
 
 def mixed(
     image: Image, above: Image, shares: Array[f32, 2], how: How
 ) -> Raises[Image, ValueError]:
-    """`image` mixed with `above`, of the same size, as light, in the mode of `image`. `shares`
-    says for each pixel how much of `above` counts, 0 to 1; without rows, all does.
+    """`image` mixed with `above`, of the same size, as light, in the mode of `image`. An `above` of
+    one pixel counts as that colour everywhere. `shares` says for each pixel how much of `above`
+    counts, 0 to 1; without rows, all does.
 
     # Errors
 
@@ -89,6 +90,7 @@ def _mix[T: Number](
     `white`, and the `light` of the one above."""
     rows, columns, channels = samples.shape
     has_alpha = channels == 4
+    plain = light.shape[0] == 1 and light.shape[1] == 1
     for row in prange(rows):
         for column in range(columns):
             share = f64(shares[row, column]) if shares.shape[0] > 0 else 1.0
@@ -96,20 +98,30 @@ def _mix[T: Number](
                 share *= how.opacity
             if share <= 0.0:
                 continue
+            i, j = (0, 0) if plain else (row, column)
+            alpha = f64(light[i, j, 3]) if light.shape[2] == 4 else 1.0
+            if alpha <= 0.0 and not how.exchanges:
+                # Neither way of compositing changes what lies below a clear pixel.
+                continue
             old = (
                 load(samples[row, column, 0], tables),
                 load(samples[row, column, 1], tables),
                 load(samples[row, column, 2], tables),
                 number(samples[row, column, 3]) / white if has_alpha else 1.0,
             )
-            new = (
-                f64(light[row, column, 0]),
-                f64(light[row, column, 1]),
-                f64(light[row, column, 2]),
-                f64(light[row, column, 3]) if light.shape[2] == 4 else 1.0,
-            )
+            new = (f64(light[i, j, 0]), f64(light[i, j, 1]), f64(light[i, j, 2]), alpha)
             if how.exchanges:
                 made = _exchanged(old, new, share)
+            elif how.mode == Blend.NORMAL and old[3] == 1.0:
+                # `laid_over` for the commonest layer: an opaque picture shows through by what the
+                # layer leaves, and stays opaque.
+                shows = 1.0 - alpha * share
+                made = (
+                    new[0] + shows * (old[0] - new[0]),
+                    new[1] + shows * (old[1] - new[1]),
+                    new[2] + shows * (old[2] - new[2]),
+                    1.0,
+                )
             else:
                 made = laid_over(old, new, how.mode, share, how.composite)
             samples[row, column, 0] = store(made[0], tables)
