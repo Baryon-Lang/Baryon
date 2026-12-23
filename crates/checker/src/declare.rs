@@ -187,6 +187,7 @@ impl<'db> Lowerer<'db> {
             type_parameters,
             parameters,
             returns,
+            borrows: false,
         };
         if crate::initializers::is_initializer(self.db, self.file, entry) {
             return self.initializer_signature(statement, signature);

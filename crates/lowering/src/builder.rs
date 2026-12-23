@@ -248,6 +248,7 @@ impl<'db> Builder<'db> {
             type_parameters: Vec::new(),
             parameters: Vec::new(),
             returns,
+            borrows: false,
         };
         let mut builder = Self::new(db, item, &signature, typed, function, class);
         builder.body.locals.truncate(1);

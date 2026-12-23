@@ -441,5 +441,6 @@ pub(super) fn copy_signature(base: Type<'_>) -> Signature<'_> {
             default: false,
         }],
         returns: base,
+        borrows: false,
     }
 }
