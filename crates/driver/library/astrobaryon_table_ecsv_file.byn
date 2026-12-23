@@ -43,17 +43,17 @@ class EcsvFile(Struct):
 
 
 def ecsv_format(path: str, format: str) -> Raises[None, ValueError]:
-    """Checks that `Table` reads and writes the file `path`, which is not a FITS file, as ECSV:
+    """Checks that `Table` reads and writes the file `path`, neither FITS nor a VOTable, as ECSV:
     `format`, what the program wrote as `format=`, is one of AstroPy's two names for it, or is
     empty and the path ends in `.ecsv`. Raises `ValueError` otherwise."""
     if format == "ascii.ecsv" or format == "ecsv":
         return
     if format != "":
         message = f"{path}: `Table` has no format '{format}' yet"
-        raise ValueError(message + "; it has 'ascii.ecsv' and 'fits'")
+        raise ValueError(message + "; it has 'ascii.ecsv', 'fits' and 'votable'")
     if not path.lower().endswith(".ecsv"):
         message = f"{path}: the file's name does not say its format"
-        raise ValueError(message + "; end it in .ecsv or .fits, or give `format=`")
+        raise ValueError(message + "; end it in .ecsv, .fits or .vot, or give `format=`")
 
 
 def _line_end(data: Array[u8, 1], start: int) -> int:

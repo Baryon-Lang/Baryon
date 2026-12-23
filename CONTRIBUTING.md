@@ -182,20 +182,21 @@ dependency must be usable under both licenses (rule 6).
 7. Run `cargo xtask ci` and make it pass, then mark the pull request ready for review. A draft gets
    no CI run, so keep unfinished work as a draft. CI runs the same command on Linux for every push
    to a pull request that is ready, and on macOS (Apple silicon) too once it carries the
-   `ready-to-merge` label, drafts included, and on every push to `main`. A macOS minute costs ten Linux minutes, so CI saves it for the run that
-   decides the merge. On Linux, CI splits the command into four parts on four machines at once
-   (`cargo xtask ci --shard K/4`), which together run exactly what `cargo xtask ci` runs. A
-   change to Markdown alone, outside `docs/guide/`, runs only the conflict, roadmap and link
-   checks.
+   `ready-to-merge` label, drafts included, and on every push to `main`. A macOS minute costs ten
+   Linux minutes, so CI saves it for the run that decides the merge. On Linux, CI splits the
+   command into four parts on four machines at once (`cargo xtask ci --shard K/4`), which together
+   run exactly what `cargo xtask ci` runs. A change to Markdown alone, outside `docs/guide/`, runs
+   only the conflict, roadmap and link checks.
 8. Write commits as [Conventional Commits](https://www.conventionalcommits.org/):
    `type(scope): summary`, imperative mood, at most 72 characters, with a body that explains why.
    Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`.
 9. Add the `ready-to-merge` label, which starts the macOS run. A pull request merges only when
    every job, macOS included, is green on its last commit. A skipped job, as a draft's are, is not
-   a pass: the macOS job and all four Linux parts must each say `success`. `main` always passes CI; pull requests are squash-merged. Until 1.0.0 is out, 8 to 15
-   reviewed pull requests may share one run: they are stacked on one branch, every Linux and macOS
-   job runs on the result, and when it is green they merge one after another and leave `main` as
-   exactly the tree that was tested. After 1.0.0 every pull request needs its own green run again.
+   a pass: the macOS job and all four Linux parts must each say `success`. `main` always passes CI;
+   pull requests are squash-merged. Until 1.0.0 is out, 8 to 15 reviewed pull requests may share
+   one run: they are stacked on one branch, every Linux and macOS job runs on the result, and when
+   it is green they merge one after another and leave `main` as exactly the tree that was tested.
+   After 1.0.0 every pull request needs its own green run again.
 
 The Rust toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml) and `Cargo.lock` is
 committed, so every machine builds the same thing.

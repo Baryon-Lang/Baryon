@@ -15,7 +15,7 @@ from astrobaryon.utils.exceptions import AstropyUserWarning
 from interpolate_hermite import PchipInterpolator
 from photutils_centroids import warn_nonfinite
 from photutils_photometry import Method, Shape, aperture_sums, named_method
-from photutils_shapes import checked_positions, one_position
+from photutils_sizes import checked_positions, one_position
 
 
 class Setup(Struct):

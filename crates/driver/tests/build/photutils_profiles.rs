@@ -84,6 +84,37 @@ fn profiles_draw_themselves_and_hold_their_apertures() -> io::Result<()> {
     )
 }
 
+/// One size or one enclosed flux gives the number that an array holding it gives, for each of the
+/// three curves of growth.
+#[test]
+fn a_curve_reads_one_size_as_it_reads_an_array() -> io::Result<()> {
+    prints(
+        "photutils-profiles-one",
+        r"from photutils.profiles import (
+    CurveOfGrowth, EllipticalCurveOfGrowth, EnsquaredCurveOfGrowth,
+)
+
+
+def main() -> Raises[None, ValueError]:
+    image = Array.fill((21, 21), 2.0)
+    sizes = Array([1.0, 2.0, 4.0, 8.0])
+    centre = (10.0, 10.0)
+    circle = CurveOfGrowth(image, centre, sizes)
+    ellipse = EllipticalCurveOfGrowth(image, centre, sizes, 0.5)
+    square = EnsquaredCurveOfGrowth(image, centre, sizes)
+    at = Array([3.0])
+    print(circle.calc_ee_at_radius(3.0) == circle.calc_ee_at_radius(at)[0])
+    print(ellipse.calc_ee_at_radius(3.0) == ellipse.calc_ee_at_radius(at)[0])
+    print(square.calc_ee_at_half_size(3.0) == square.calc_ee_at_half_size(at)[0])
+    light = Array([50.0])
+    print(circle.calc_radius_at_ee(50.0) == circle.calc_radius_at_ee(light)[0])
+    print(ellipse.calc_radius_at_ee(50.0) == ellipse.calc_radius_at_ee(light)[0])
+    print(square.calc_half_size_at_ee(50.0) == square.calc_half_size_at_ee(light)[0])
+",
+        "True\nTrue\nTrue\nTrue\nTrue\nTrue\n",
+    )
+}
+
 /// The reference page's two programs run and print the output the page shows.
 #[test]
 fn the_reference_s_profiles_examples_run() -> io::Result<()> {

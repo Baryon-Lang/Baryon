@@ -96,3 +96,66 @@ def main() -> Raises[None, OSError]:
          9 True True True True True\n"
     );
 }
+
+/// The internal `first_bytes`, which readers of picture files use, gives exactly the first bytes
+/// of a stream, however many are asked for: of a stored block, a block of each kind of code, and a
+/// long run of one byte. A program cannot import it, so the test copies `zlib`'s internal files.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn a_limit_gives_exactly_the_first_bytes() -> std::io::Result<()> {
+    let program = "\
+from zlib import compress, decompress
+from zlib_streams import first_bytes
+
+
+def main() -> Raises[None, OSError]:
+    text = Array.zeros(700, u8)
+    for i in range(700):
+        text[i] = u8(97 + (i * i // 11) % 23) if i < 400 else u8(7)
+    wrong = 0
+    checked = 0
+    for level in [0, 1, 9]:
+        for length in [0, 1, 20, 700]:
+            stream = compress(text[:length].copy(), level)
+            for size in range(length + 300):
+                found, error = first_bytes(stream, size)
+                checked += 1
+                if error != 0 or len(found) != min(size, length):
+                    wrong += 1
+                    continue
+                for i in range(len(found)):
+                    if found[i] != text[i]:
+                        wrong += 1
+    print(checked, \"limits\", wrong, \"wrong\")
+    stream = compress(text)
+    print(first_bytes(stream[:20].copy(), 700)[1], first_bytes(text, 9)[1])
+    stream[len(stream) - 1] ^= u8(1)
+    print(first_bytes(stream, 700)[1], first_bytes(stream, 699)[1], first_bytes(stream, 701)[1])
+";
+    let directory = package(
+        "zlib-limit",
+        &[
+            ("main.byn", program),
+            (
+                "zlib_streams.byn",
+                include_str!("../../library/zlib_streams.byn"),
+            ),
+            (
+                "zlib_inflate.byn",
+                include_str!("../../library/zlib_inflate.byn"),
+            ),
+        ],
+    )?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", super::stderr(&output));
+    let ran = super::program_command(&program).output()?;
+    assert_eq!(super::stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "5763 limits 0 wrong\n1 13\n16 0 16\n"
+    );
+    Ok(())
+}

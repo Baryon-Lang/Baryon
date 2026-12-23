@@ -279,3 +279,37 @@ fn what_a_time_does_not_hold_is_named() -> io::Result<()> {
     assert_eq!(printed, LOST_PRINTED);
     Ok(())
 }
+
+/// Prints a frame with times in the format `datetime`, one of them in a leap second.
+const DATETIMES: &str = r#"
+from astrobaryon.time import Time
+
+
+class Shot(Struct):
+    when: Time
+
+
+def main() -> Raises[None, ValueError]:
+    shots = DataFrame([
+        Shot(Time("2020-01-02 03:04:05", format="datetime", scale="utc")),
+        Shot(Time("2020-01-02 03:04:05.25", scale="utc")),
+        Shot(Time("2016-12-31 23:59:60.5", scale="utc")),
+    ])
+    print(shots)
+"#;
+
+/// What [`DATETIMES`] prints.
+const DATETIMES_PRINTED: &str = r"                        when
+0        2020-01-02 03:04:05
+1 2020-01-02 03:04:05.250000
+2 2016-12-31 23:59:60.500000
+";
+
+/// A column in the format `datetime` prints as Python writes one, and a time in a leap second,
+/// which no `datetime` holds, does not stop the program.
+#[test]
+fn a_column_of_datetimes_is_printed() -> io::Result<()> {
+    let (printed, _) = run("times-datetimes", DATETIMES, &[], &[])?;
+    assert_eq!(printed, DATETIMES_PRINTED);
+    Ok(())
+}

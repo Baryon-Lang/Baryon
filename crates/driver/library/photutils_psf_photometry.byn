@@ -10,16 +10,20 @@ import warnings
 
 from math import isfinite
 
+from astrobaryon.modeling.fitting import TRFLSQFitter
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_fitting import NonFiniteValueError
 from photutils_local import LocalBackground
-from photutils_psf_engine import FitImage, FitPlan, PSFFitInfo, StarFit, fit_stars
+from photutils_nddata import AnyImage, image_parts
+from photutils_psf_engine import FitImage, PSFFitInfo, StarFit, fit_stars
 from photutils_psf_flags import NO_CONVERGENCE
 from photutils_psf_groupers import SourceGrouper
 from photutils_psf_profile import PSFModel
-from photutils_psf_results import FitRecord, chosen, free_places, init_from, place_of
+from photutils_psf_results import FitRecord, free_places, place_of
+from photutils_psf_solve import FitPlan, Fitter, clips
 from photutils_psf_start import (
-    Finder, Measures, PSFInitParams, found_by, parameter_places, start_of,
+    Finder, Measures, PSFFinder, PSFInitParams, found_by, found_by_own, parameter_places,
+    start_of,
 )
 from photutils_psf_table import PSFSource, copied_row, table_of
 
@@ -52,6 +56,7 @@ class PSFPhotometry[M: PSFModel](Struct):
     fit_shape: tuple[int, int]  # the rows and columns of the box fitted, odd
     finder: Finder | None  # what finds the stars when they are not given
     grouper: SourceGrouper | None  # what groups the stars that are fitted together
+    fitter: Fitter  # what fits the model
     fitter_maxiters: int  # the evaluations a fit may make
     xy_bounds: tuple[f64 | None, f64 | None]  # how far a star may move along `x` and `y`
     aperture_radius: f64 | None  # the circle first fluxes are measured in
@@ -60,10 +65,12 @@ class PSFPhotometry[M: PSFModel](Struct):
     init_params: PSFInitParams | None  # what the last fits started from
     fit_info: list[PSFFitInfo]  # how each star's fit ended, in the table's order
     fit_record: FitRecord  # what the last call found, which the methods below read
+    unit: str  # the unit of the last call's fluxes, that of an `NDData` or `CCDData`, or `""`
 
     def __init__(
         self, psf_model: M, fit_shape: tuple[int, int], *, finder: Owned[Finder | None] = None,
-        grouper: SourceGrouper | None = None, fitter_maxiters: int = 100,
+        grouper: SourceGrouper | None = None, fitter: Owned[Fitter | None] = None,
+        fitter_maxiters: int = 100,
         xy_bounds: tuple[f64 | None, f64 | None] = (None, None),
         aperture_radius: f64 | None = None,
         local_bkg_estimator: Owned[LocalBackground | None] = None,
@@ -72,8 +79,10 @@ class PSFPhotometry[M: PSFModel](Struct):
         """The photometry of `psf_model` over boxes of `fit_shape`, `(rows, columns)`. Raises
         `ValueError` with Photutils' messages for a shape that is not odd and above 0, a bound
         or radius that is not above 0 and finite, or `fitter_maxiters` or
-        `group_warning_threshold` below 1. The finder and the
-        background estimator move into the photometry."""
+        `group_warning_threshold` below 1. `fitter` is a `TRFLSQFitter()`, which is also what fits
+        without one, or a `LevMarLSQFitter()`; their `fit_info` is not filled in, as the fits
+        of all stars are in the photometry's. The finder, the fitter and the background
+        estimator move into the photometry."""
         if fit_shape[0] % 2 == 0 or fit_shape[1] % 2 == 0:
             raise ValueError("fit_shape must have an odd value for both axes")
         if fit_shape[0] < 1 or fit_shape[1] < 1:
@@ -96,6 +105,10 @@ class PSFPhotometry[M: PSFModel](Struct):
         self.fit_shape = fit_shape
         self.finder = finder
         self.grouper = grouper
+        if fitter is None:
+            self.fitter = TRFLSQFitter()
+        else:
+            self.fitter = fitter
         self.fitter_maxiters = fitter_maxiters
         self.xy_bounds = xy_bounds
         self.aperture_radius = aperture_radius
@@ -104,6 +117,7 @@ class PSFPhotometry[M: PSFModel](Struct):
         self.init_params = None
         self.fit_info = []
         self.fit_record = _empty_record(psf_model)
+        self.unit = ""
 
     def __call__(
         self: InOut[Self], data: Array[f64, 2], *, mask: Array[bool, 2] | None = None,
@@ -121,38 +135,79 @@ class PSFPhotometry[M: PSFModel](Struct):
 
         Costs, for each group of `n` stars, some ten evaluations of `n` models over the pixels of
         `n` boxes, so a large group is slow. Groups are fitted on every core."""
-        found = self._fitted(data, mask, error, init_params)
-        if self._unconverged():
-            warnings.warn(
-                'One or more fit(s) may not have converged. Please check the "flags" column in '
-                + "the output table.", AstropyUserWarning,
-            )
-        return found
-
-    def _fitted(
-        self: InOut[Self], data: Array[f64, 2], mask: Array[bool, 2] | None,
-        error: Array[f64, 2] | None, init_params: PSFInitParams | None,
-    ) -> Raises[DataFrame[PSFSource] | None, RuntimeError | ValueError | NonFiniteValueError]:
-        """The call, without its warning of a fit that may not have converged."""
-        places = parameter_places(self.psf_model)
-        _check_shapes(data, mask, error)
-        masked = masked_pixels(data, mask)
-        self.fit_record = _empty_record(self.psf_model)
-        self.init_params = None
-        self.fit_info = []
+        masked = self._begun(data, mask, error)
         given: PSFInitParams | None = None
         if init_params is not None:
             given = init_params.copied()
         else:
             given = found_by(self.finder, data, masked)
+        found = self._fitted(data, masked, error, given)
+        self._warn_unconverged()
+        return found
+
+    def __call__[F: PSFFinder](
+        self: InOut[Self], data: Array[f64, 2], *, finder: F,
+        mask: Array[bool, 2] | None = None, error: Array[f64, 2] | None = None,
+    ) -> Raises[DataFrame[PSFSource] | None, RuntimeError | ValueError | NonFiniteValueError]:
+        """The same, starting at the places that `finder`, a star finder of the program's own,
+        finds in `data`."""
+        masked = self._begun(data, mask, error)
+        given = found_by_own(finder, data, masked)
+        found = self._fitted(data, masked, error, given)
+        self._warn_unconverged()
+        return found
+
+    def __call__(
+        self: InOut[Self], data: AnyImage, *, init_params: PSFInitParams | None = None
+    ) -> Raises[DataFrame[PSFSource] | None, RuntimeError | ValueError | NonFiniteValueError]:
+        """The table of the stars of an `NDData` or `CCDData`, with its own mask, and its own
+        errors as standard deviations, whichever kind they are. Costs a copy of them more."""
+        parts = image_parts(data, True)
+        found = self(parts.data, mask=parts.mask, error=parts.error, init_params=init_params)
+        self.unit = parts.unit.copy()
+        return found
+
+    def __call__[F: PSFFinder](
+        self: InOut[Self], data: AnyImage, *, finder: F
+    ) -> Raises[DataFrame[PSFSource] | None, RuntimeError | ValueError | NonFiniteValueError]:
+        """The same, starting where `finder`, a star finder of the program's own, says."""
+        parts = image_parts(data, True)
+        found = self(parts.data, finder=finder, mask=parts.mask, error=parts.error)
+        self.unit = parts.unit.copy()
+        return found
+
+    def _begun(
+        self: InOut[Self], data: Array[f64, 2], mask: Array[bool, 2] | None,
+        error: Array[f64, 2] | None,
+    ) -> Raises[Array[bool, 2] | None, ValueError]:
+        """Checks the model and the arrays, forgets the last call, and gives the pixels to leave
+        out."""
+        parameter_places(self.psf_model)
+        _check_shapes(data, mask, error)
+        masked = masked_pixels(data, mask)
+        self.fit_record = _empty_record(self.psf_model)
+        self.init_params = None
+        self.fit_info = []
+        self.unit = ""
+        return masked
+
+    def _fitted(
+        self: InOut[Self], data: Array[f64, 2], masked: Owned[Array[bool, 2] | None],
+        error: Array[f64, 2] | None, given: Owned[PSFInitParams | None],
+    ) -> Raises[DataFrame[PSFSource] | None, RuntimeError | ValueError | NonFiniteValueError]:
+        """The table of the stars that start at `given`, or None for no star, without the warning
+        of a fit that may not have converged."""
         if given is None:
             return None
+        places = parameter_places(self.psf_model)
         starts = start_of(
             self.psf_model, given, data, masked, Measures(self.aperture_radius, places),
             self.local_bkg_estimator, self.grouper,
         )
         self._warn_large_groups(starts.group_id)
-        plan = FitPlan(self.fit_shape, self.xy_bounds, self.fitter_maxiters, places)
+        plan = FitPlan(
+            self.fit_shape, self.xy_bounds, self.fitter_maxiters, clips(self.fitter), places
+        )
         image = FitImage(data.copy(), _copied(error), masked)
         fits = fit_stars(
             self.psf_model, image, starts.values, starts.local_bkg, starts.group_id, plan
@@ -173,6 +228,14 @@ class PSFPhotometry[M: PSFModel](Struct):
             if row.flags & NO_CONVERGENCE != 0:
                 return True
         return False
+
+    def _warn_unconverged(self) -> None:
+        """Photutils' warning when a fit of the last call may not have converged."""
+        if self._unconverged():
+            warnings.warn(
+                'One or more fit(s) may not have converged. Please check the "flags" column in '
+                + "the output table.", AstropyUserWarning,
+            )
 
     def _warn_large_groups(self, groups: Array[int, 1]) -> None:
         """Photutils' warning when a number of `groups` stands for more stars than
@@ -231,14 +294,23 @@ class PSFPhotometry[M: PSFModel](Struct):
         self.fit_record.check("PSFPhotometry")
         return self.fit_record.errors_of(self.psf_model, name)
 
-    def results_to_init_params(self) -> Raises[PSFInitParams | None, ValueError]:
-        """The fitted places, fluxes and other free parameters as the start of another run, the
-        stars without a finite fit left out and the rest numbered from 1, or `None` when none is
-        left."""
-        kept = self.fit_record.finite()
-        if len(kept) == 0:
-            return None
-        return init_from(self.psf_model, chosen(self.fit_record.values, kept))
+    def results_to_init_params(
+        self, *, remove_invalid: bool = True, reset_ids: bool = True
+    ) -> Raises[PSFInitParams | None, ValueError]:
+        """The fitted places, fluxes and other free parameters as the start of another run, or
+        `None` before a run or when no star is left. Stars without a finite fit are left out and
+        the rest numbered from 1; with `reset_ids=False` the rest keep their numbers, and with
+        `remove_invalid=False` every star is kept, with its number."""
+        return self.fit_record.init_params(self.psf_model, remove_invalid, reset_ids)
+
+    def results_to_model_params(
+        self, *, remove_invalid: bool = True
+    ) -> Raises[dict[str, Array[f64, 1]] | None, ValueError]:
+        """The fitted `x_0`, `y_0`, `flux` and other free parameters by the model's names, an
+        entry per star in the order of `results`, as `photutils.datasets.make_model_image` takes
+        them, or `None` before a run or when no star is left. Stars without a finite fit are left
+        out unless `remove_invalid=False`."""
+        return self.fit_record.model_params(self.psf_model, remove_invalid)
 
     def decode_flags(self) -> Raises[dict[int, list[str]], ValueError]:
         """The names of each star's quality flags, by its `id`."""

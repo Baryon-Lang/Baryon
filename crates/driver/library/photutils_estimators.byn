@@ -1,24 +1,29 @@
-"""The background and background RMS estimators of `photutils.background` (roadmap 4.7.3), as
-Photutils 3.1.1's `background/core.py` names them: six ways to estimate the sky level of a box
-and three to estimate its noise. Each is a struct of its settings that can also be called on a
-line or an image, as Photutils' `calc_background` and `calc_background_rms` with no axis compute
-them; `BackgroundEstimator` and `RMSEstimator` are the unions `Background2D` takes, and
-`box_spec` reduces a pair of them and a clipper to what the batch statistics of
-`photutils_boxstats` need, as `_make_box_stats_spec` does.
+"""The background estimators of `photutils.background` (roadmap 4.7.3), as Photutils 3.1.1's
+`background/core.py` names them: six ways to estimate the sky level of a box. Each is a struct
+of its settings that can also be called on a line or an image, whole or along an axis, as
+Photutils' `calc_background` computes it. `photutils_rms` has the three of its noise.
+`BackgroundEstimator` and `RMSEstimator` are the unions `Background2D` takes, and `box_spec`
+reduces a pair of them and a clipper to what the batch statistics of `photutils_boxstats` need,
+as `_make_box_stats_spec` does.
 
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import nan, sqrt
+from math import nan
 
 from astrobaryon.stats import SigmaClip
-from astrobaryon_stats_biweight import deviation, flat, location, midvariance
-from astrobaryon_stats_bounds import MAD_TO_STD
+from astrobaryon_stats_biweight import location
+from astrobaryon_stats_nan import nan_mean, nan_median, nan_std
 from photutils_boxstats import (
     CENTRE_MEAN, CENTRE_MEDIAN, SPREAD_MAD_STD, SPREAD_STD, BoxSpec,
 )
-from photutils_calc import nanmean, nanmedian, nanstd, prepared, sextractor
+from photutils_calc import (
+    LineEstimator, along, check_line_axis, default_clip, prepared, sextractor,
+)
+from photutils_rms import (
+    BiweightScaleBackgroundRMS, MADStdBackgroundRMS, RMSEstimator, StdBackgroundRMS,
+)
 
 KIND_MEAN: Final = 0  # the background is the mean
 KIND_MEDIAN: Final = 1  # the background is the median
@@ -30,12 +35,7 @@ RMS_MAD_STD: Final = 1  # the RMS is `mad_std`
 RMS_BIWEIGHT: Final = 2  # the RMS is the biweight scale
 
 
-def default_clip() -> Raises[SigmaClip, ValueError]:
-    """Photutils' default clipper, `SIGMA_CLIP`: 3 sigma, at most 10 passes."""
-    return SigmaClip(sigma=3.0, maxiters=10)
-
-
-class MeanBackground(Struct):
+class MeanBackground(Struct, LineEstimator):
     """The background as the mean of the values left after sigma clipping."""
 
     sigma_clip: SigmaClip | None  # the clipper, or None for no clipping
@@ -48,26 +48,47 @@ class MeanBackground(Struct):
         """The estimator with `sigma_clip`, or no clipping for None."""
         self.sigma_clip = sigma_clip
 
-    def calc_background(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """The estimate of `data` on its own, as Photutils' `calc_background` with no axis: the mean
-        of `data`'s values left after clipping, NaN ignored. Raises `ValueError` from the
-        clipper."""
-        return nanmean(prepared(data, self.sigma_clip))
+    def calc_background(
+        self, data: Array[f64, 1], axis: int | None = None,
+    ) -> Raises[f64, ValueError]:
+        """The estimate of the line `data`: the mean of its values left after clipping, NaN ignored,
+        and NaN when none is left. Raises `ValueError` from the clipper and for an `axis` other than
+        0 or -1."""
+        check_line_axis(axis)
+        return self._line(prepared(data, self.sigma_clip), False)
 
     def calc_background(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
-        """The estimate of every element of the image `data`, as with no axis."""
-        return self.calc_background(flat(data))
+        """The estimate of every element of the image `data`, as Photutils' with no axis."""
+        return self._line(prepared(data, self.sigma_clip), False)
 
-    def __call__(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """`calc_background(data)`, as calling the estimator does in Photutils."""
-        return self.calc_background(data)
+    def calc_background(
+        self, data: Array[f64, 2], axis: int,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The estimate of each line of the image `data` along `axis`, clipped on its own: one for
+        each column with 0 or -2, for each row with 1 or -1. Raises `ValueError` for another
+        axis."""
+        return along(self, self.sigma_clip, data, axis)
+
+    def __call__(
+        self, data: Array[f64, 1], axis: int | None = None,
+    ) -> Raises[f64, ValueError]:
+        """`calc_background(data, axis)`, as calling the estimator does in Photutils."""
+        return self.calc_background(data, axis)
 
     def __call__(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
         """`calc_background(data)` of every element of an image."""
         return self.calc_background(data)
 
+    def __call__(self, data: Array[f64, 2], axis: int) -> Raises[Array[f64, 1], ValueError]:
+        """`calc_background(data, axis)` of each line of an image."""
+        return self.calc_background(data, axis)
 
-class MedianBackground(Struct):
+    def _line(self, values: Array[f64, 1], running: bool) -> f64:
+        """The estimate of the clipped `values`, summed one after another with `running`."""
+        return nan_mean(values, running)
+
+
+class MedianBackground(Struct, LineEstimator):
     """The background as the median of the values left after sigma clipping."""
 
     sigma_clip: SigmaClip | None  # the clipper, or None for no clipping
@@ -80,26 +101,47 @@ class MedianBackground(Struct):
         """The estimator with `sigma_clip`, or no clipping for None."""
         self.sigma_clip = sigma_clip
 
-    def calc_background(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """The estimate of `data` on its own, as Photutils' `calc_background` with no axis: the
-        median of `data`'s values left after clipping, NaN ignored. Raises `ValueError` from the
-        clipper."""
-        return nanmedian(prepared(data, self.sigma_clip))
+    def calc_background(
+        self, data: Array[f64, 1], axis: int | None = None,
+    ) -> Raises[f64, ValueError]:
+        """The estimate of the line `data`: the median of its values left after clipping, NaN
+        ignored, and NaN when none is left. Raises `ValueError` from the clipper and for an `axis`
+        other than 0 or -1."""
+        check_line_axis(axis)
+        return self._line(prepared(data, self.sigma_clip), False)
 
     def calc_background(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
-        """The estimate of every element of the image `data`, as with no axis."""
-        return self.calc_background(flat(data))
+        """The estimate of every element of the image `data`, as Photutils' with no axis."""
+        return self._line(prepared(data, self.sigma_clip), False)
 
-    def __call__(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """`calc_background(data)`, as calling the estimator does in Photutils."""
-        return self.calc_background(data)
+    def calc_background(
+        self, data: Array[f64, 2], axis: int,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The estimate of each line of the image `data` along `axis`, clipped on its own: one for
+        each column with 0 or -2, for each row with 1 or -1. Raises `ValueError` for another
+        axis."""
+        return along(self, self.sigma_clip, data, axis)
+
+    def __call__(
+        self, data: Array[f64, 1], axis: int | None = None,
+    ) -> Raises[f64, ValueError]:
+        """`calc_background(data, axis)`, as calling the estimator does in Photutils."""
+        return self.calc_background(data, axis)
 
     def __call__(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
         """`calc_background(data)` of every element of an image."""
         return self.calc_background(data)
 
+    def __call__(self, data: Array[f64, 2], axis: int) -> Raises[Array[f64, 1], ValueError]:
+        """`calc_background(data, axis)` of each line of an image."""
+        return self.calc_background(data, axis)
 
-class ModeEstimatorBackground(Struct):
+    def _line(self, values: Array[f64, 1], running: bool) -> f64:
+        """The estimate of the clipped `values`, summed one after another with `running`."""
+        return nan_median(values)
+
+
+class ModeEstimatorBackground(Struct, LineEstimator):
     """The background as `median_factor * median - mean_factor * mean`, Pearson's estimate of
     the mode for a skewed distribution, `3 * median - 2 * mean` by default."""
 
@@ -123,27 +165,49 @@ class ModeEstimatorBackground(Struct):
         self.mean_factor = mean_factor
         self.sigma_clip = sigma_clip
 
-    def calc_background(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """The estimate of `data` on its own, as Photutils' `calc_background` with no axis:
-        `median_factor * median - mean_factor * mean` of `data`'s values left after clipping. Raises
-        `ValueError` from the clipper."""
-        values = prepared(data, self.sigma_clip)
-        return (self.median_factor * nanmedian(values)) - (self.mean_factor * nanmean(values))
+    def calc_background(
+        self, data: Array[f64, 1], axis: int | None = None,
+    ) -> Raises[f64, ValueError]:
+        """The estimate of the line `data`: `median_factor * median - mean_factor * mean` of its
+        values left after clipping, NaN ignored, and NaN when none is left. Raises `ValueError` from
+        the clipper and for an `axis` other than 0 or -1."""
+        check_line_axis(axis)
+        return self._line(prepared(data, self.sigma_clip), False)
 
     def calc_background(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
-        """The estimate of every element of the image `data`, as with no axis."""
-        return self.calc_background(flat(data))
+        """The estimate of every element of the image `data`, as Photutils' with no axis."""
+        return self._line(prepared(data, self.sigma_clip), False)
 
-    def __call__(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """`calc_background(data)`, as calling the estimator does in Photutils."""
-        return self.calc_background(data)
+    def calc_background(
+        self, data: Array[f64, 2], axis: int,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The estimate of each line of the image `data` along `axis`, clipped on its own: one for
+        each column with 0 or -2, for each row with 1 or -1. Raises `ValueError` for another
+        axis."""
+        return along(self, self.sigma_clip, data, axis)
+
+    def __call__(
+        self, data: Array[f64, 1], axis: int | None = None,
+    ) -> Raises[f64, ValueError]:
+        """`calc_background(data, axis)`, as calling the estimator does in Photutils."""
+        return self.calc_background(data, axis)
 
     def __call__(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
         """`calc_background(data)` of every element of an image."""
         return self.calc_background(data)
 
+    def __call__(self, data: Array[f64, 2], axis: int) -> Raises[Array[f64, 1], ValueError]:
+        """`calc_background(data, axis)` of each line of an image."""
+        return self.calc_background(data, axis)
 
-class MMMBackground(Struct):
+    def _line(self, values: Array[f64, 1], running: bool) -> f64:
+        """The estimate of the clipped `values`, summed one after another with `running`."""
+        return (self.median_factor * nan_median(values)) - (
+            self.mean_factor * nan_mean(values, running)
+        )
+
+
+class MMMBackground(Struct, LineEstimator):
     """The background as DAOPHOT's MMM estimate, `3 * median - 2 * mean`: the mode estimator
     with its default factors."""
 
@@ -157,27 +221,47 @@ class MMMBackground(Struct):
         """The estimator with `sigma_clip`, or no clipping for None."""
         self.sigma_clip = sigma_clip
 
-    def calc_background(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """The estimate of `data` on its own, as Photutils' `calc_background` with no axis: `3 *
-        median - 2 * mean` of `data`'s values left after clipping. Raises `ValueError` from the
-        clipper."""
-        values = prepared(data, self.sigma_clip)
-        return (3.0 * nanmedian(values)) - (2.0 * nanmean(values))
+    def calc_background(
+        self, data: Array[f64, 1], axis: int | None = None,
+    ) -> Raises[f64, ValueError]:
+        """The estimate of the line `data`: `3 * median - 2 * mean` of its values left after
+        clipping, NaN ignored, and NaN when none is left. Raises `ValueError` from the clipper and
+        for an `axis` other than 0 or -1."""
+        check_line_axis(axis)
+        return self._line(prepared(data, self.sigma_clip), False)
 
     def calc_background(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
-        """The estimate of every element of the image `data`, as with no axis."""
-        return self.calc_background(flat(data))
+        """The estimate of every element of the image `data`, as Photutils' with no axis."""
+        return self._line(prepared(data, self.sigma_clip), False)
 
-    def __call__(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """`calc_background(data)`, as calling the estimator does in Photutils."""
-        return self.calc_background(data)
+    def calc_background(
+        self, data: Array[f64, 2], axis: int,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The estimate of each line of the image `data` along `axis`, clipped on its own: one for
+        each column with 0 or -2, for each row with 1 or -1. Raises `ValueError` for another
+        axis."""
+        return along(self, self.sigma_clip, data, axis)
+
+    def __call__(
+        self, data: Array[f64, 1], axis: int | None = None,
+    ) -> Raises[f64, ValueError]:
+        """`calc_background(data, axis)`, as calling the estimator does in Photutils."""
+        return self.calc_background(data, axis)
 
     def __call__(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
         """`calc_background(data)` of every element of an image."""
         return self.calc_background(data)
 
+    def __call__(self, data: Array[f64, 2], axis: int) -> Raises[Array[f64, 1], ValueError]:
+        """`calc_background(data, axis)` of each line of an image."""
+        return self.calc_background(data, axis)
 
-class SExtractorBackground(Struct):
+    def _line(self, values: Array[f64, 1], running: bool) -> f64:
+        """The estimate of the clipped `values`, summed one after another with `running`."""
+        return (3.0 * nan_median(values)) - (2.0 * nan_mean(values, running))
+
+
+class SExtractorBackground(Struct, LineEstimator):
     """The background as SExtractor estimates it: `2.5 * median - 1.5 * mean`, except the
     median when the mean and median differ by 0.3 standard deviations or more, and the mean
     when the standard deviation is 0."""
@@ -192,27 +276,49 @@ class SExtractorBackground(Struct):
         """The estimator with `sigma_clip`, or no clipping for None."""
         self.sigma_clip = sigma_clip
 
-    def calc_background(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """The estimate of `data` on its own, as Photutils' `calc_background` with no axis:
-        SExtractor's mix of the mean and median of `data`'s values left after clipping. Raises
-        `ValueError` from the clipper."""
-        values = prepared(data, self.sigma_clip)
-        return sextractor(nanmean(values), nanmedian(values), nanstd(values))
+    def calc_background(
+        self, data: Array[f64, 1], axis: int | None = None,
+    ) -> Raises[f64, ValueError]:
+        """The estimate of the line `data`: SExtractor's mix of the mean and median of its values
+        left after clipping, NaN ignored, and NaN when none is left. Raises `ValueError` from the
+        clipper and for an `axis` other than 0 or -1."""
+        check_line_axis(axis)
+        return self._line(prepared(data, self.sigma_clip), False)
 
     def calc_background(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
-        """The estimate of every element of the image `data`, as with no axis."""
-        return self.calc_background(flat(data))
+        """The estimate of every element of the image `data`, as Photutils' with no axis."""
+        return self._line(prepared(data, self.sigma_clip), False)
 
-    def __call__(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """`calc_background(data)`, as calling the estimator does in Photutils."""
-        return self.calc_background(data)
+    def calc_background(
+        self, data: Array[f64, 2], axis: int,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The estimate of each line of the image `data` along `axis`, clipped on its own: one for
+        each column with 0 or -2, for each row with 1 or -1. Raises `ValueError` for another
+        axis."""
+        return along(self, self.sigma_clip, data, axis)
+
+    def __call__(
+        self, data: Array[f64, 1], axis: int | None = None,
+    ) -> Raises[f64, ValueError]:
+        """`calc_background(data, axis)`, as calling the estimator does in Photutils."""
+        return self.calc_background(data, axis)
 
     def __call__(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
         """`calc_background(data)` of every element of an image."""
         return self.calc_background(data)
 
+    def __call__(self, data: Array[f64, 2], axis: int) -> Raises[Array[f64, 1], ValueError]:
+        """`calc_background(data, axis)` of each line of an image."""
+        return self.calc_background(data, axis)
 
-class BiweightLocationBackground(Struct):
+    def _line(self, values: Array[f64, 1], running: bool) -> f64:
+        """The estimate of the clipped `values`, summed one after another with `running`."""
+        return sextractor(
+            nan_mean(values, running), nan_median(values), nan_std(values, 0, running),
+        )
+
+
+class BiweightLocationBackground(Struct, LineEstimator):
     """The background as the biweight location, tuning constant `c`, about `M`, or about the
     median when `M` is None."""
 
@@ -234,136 +340,50 @@ class BiweightLocationBackground(Struct):
         self.M = M
         self.sigma_clip = sigma_clip
 
-    def calc_background(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """The estimate of `data` on its own, as Photutils' `calc_background` with no axis: the
-        biweight location of `data`'s values left after clipping, NaN ignored. Raises `ValueError`
-        from the clipper."""
-        return location(prepared(data, self.sigma_clip), self.c, self.M, True)
+    def calc_background(
+        self, data: Array[f64, 1], axis: int | None = None,
+    ) -> Raises[f64, ValueError]:
+        """The estimate of the line `data`: the biweight location of its values left after clipping,
+        NaN ignored, and NaN when none is left. Raises `ValueError` from the clipper and for an
+        `axis` other than 0 or -1."""
+        check_line_axis(axis)
+        return self._line(prepared(data, self.sigma_clip), False)
 
     def calc_background(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
-        """The estimate of every element of the image `data`, as with no axis."""
-        return self.calc_background(flat(data))
+        """The estimate of every element of the image `data`, as Photutils' with no axis."""
+        return self._line(prepared(data, self.sigma_clip), False)
 
-    def __call__(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """`calc_background(data)`, as calling the estimator does in Photutils."""
-        return self.calc_background(data)
+    def calc_background(
+        self, data: Array[f64, 2], axis: int,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The estimate of each line of the image `data` along `axis`, clipped on its own: one for
+        each column with 0 or -2, for each row with 1 or -1. Raises `ValueError` for another
+        axis."""
+        return along(self, self.sigma_clip, data, axis)
+
+    def __call__(
+        self, data: Array[f64, 1], axis: int | None = None,
+    ) -> Raises[f64, ValueError]:
+        """`calc_background(data, axis)`, as calling the estimator does in Photutils."""
+        return self.calc_background(data, axis)
 
     def __call__(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
         """`calc_background(data)` of every element of an image."""
         return self.calc_background(data)
 
+    def __call__(self, data: Array[f64, 2], axis: int) -> Raises[Array[f64, 1], ValueError]:
+        """`calc_background(data, axis)` of each line of an image."""
+        return self.calc_background(data, axis)
 
-class StdBackgroundRMS(Struct):
-    """The background noise as the standard deviation of the values left after clipping."""
-
-    sigma_clip: SigmaClip | None  # the clipper, or None for no clipping
-
-    def __init__(self) -> Raises[None, ValueError]:
-        """The estimator with Photutils' default clipper, 3 sigma and 10 passes."""
-        self.sigma_clip = default_clip()
-
-    def __init__(self, sigma_clip: Owned[SigmaClip | None]) -> None:
-        """The estimator with `sigma_clip`, or no clipping for None."""
-        self.sigma_clip = sigma_clip
-
-    def calc_background_rms(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """The estimate of `data` on its own, as Photutils' `calc_background_rms` with no axis: the
-        standard deviation of `data`'s values left after clipping, NaN ignored. Raises `ValueError`
-        from the clipper."""
-        return nanstd(prepared(data, self.sigma_clip))
-
-    def calc_background_rms(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
-        """The estimate of every element of the image `data`, as with no axis."""
-        return self.calc_background_rms(flat(data))
-
-    def __call__(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """`calc_background_rms(data)`, as calling the estimator does in Photutils."""
-        return self.calc_background_rms(data)
-
-    def __call__(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
-        """`calc_background_rms(data)` of every element of an image."""
-        return self.calc_background_rms(data)
-
-
-class MADStdBackgroundRMS(Struct):
-    """The background noise as `mad_std`, the median absolute deviation scaled to a standard
-    deviation, of the values left after clipping."""
-
-    sigma_clip: SigmaClip | None  # the clipper, or None for no clipping
-
-    def __init__(self) -> Raises[None, ValueError]:
-        """The estimator with Photutils' default clipper, 3 sigma and 10 passes."""
-        self.sigma_clip = default_clip()
-
-    def __init__(self, sigma_clip: Owned[SigmaClip | None]) -> None:
-        """The estimator with `sigma_clip`, or no clipping for None."""
-        self.sigma_clip = sigma_clip
-
-    def calc_background_rms(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """The estimate of `data` on its own, as Photutils' `calc_background_rms` with no axis:
-        `mad_std` of `data`'s values left after clipping, NaN ignored. Raises `ValueError` from the
-        clipper."""
-        return deviation(prepared(data, self.sigma_clip), True) * MAD_TO_STD
-
-    def calc_background_rms(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
-        """The estimate of every element of the image `data`, as with no axis."""
-        return self.calc_background_rms(flat(data))
-
-    def __call__(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """`calc_background_rms(data)`, as calling the estimator does in Photutils."""
-        return self.calc_background_rms(data)
-
-    def __call__(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
-        """`calc_background_rms(data)` of every element of an image."""
-        return self.calc_background_rms(data)
-
-
-class BiweightScaleBackgroundRMS(Struct):
-    """The background noise as the biweight scale, tuning constant `c`, about `M`, or about
-    the median when `M` is None."""
-
-    c: f64  # the tuning constant
-    M: f64 | None  # the centre the scale is found about, or None for the median
-    sigma_clip: SigmaClip | None  # the clipper, or None for no clipping
-
-    def __init__(self, c: f64 = 9.0, M: f64 | None = None) -> Raises[None, ValueError]:
-        """The estimator with Photutils' default clipper, 3 sigma and 10 passes."""
-        self.c = c
-        self.M = M
-        self.sigma_clip = default_clip()
-
-    def __init__(
-        self, sigma_clip: Owned[SigmaClip | None], c: f64 = 9.0, M: f64 | None = None,
-    ) -> None:
-        """The estimator with `sigma_clip`, or no clipping for None."""
-        self.c = c
-        self.M = M
-        self.sigma_clip = sigma_clip
-
-    def calc_background_rms(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """The estimate of `data` on its own, as Photutils' `calc_background_rms` with no axis: the
-        biweight scale of `data`'s values left after clipping, NaN ignored. Raises `ValueError` from
-        the clipper."""
-        return sqrt(midvariance(prepared(data, self.sigma_clip), self.c, self.M, False, True))
-
-    def calc_background_rms(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
-        """The estimate of every element of the image `data`, as with no axis."""
-        return self.calc_background_rms(flat(data))
-
-    def __call__(self, data: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """`calc_background_rms(data)`, as calling the estimator does in Photutils."""
-        return self.calc_background_rms(data)
-
-    def __call__(self, data: Array[f64, 2]) -> Raises[f64, ValueError]:
-        """`calc_background_rms(data)` of every element of an image."""
-        return self.calc_background_rms(data)
+    def _line(self, values: Array[f64, 1], running: bool) -> f64:
+        """The estimate of the clipped `values`, summed one after another with `running`."""
+        return location(values, self.c, self.M, True, running)
 
 
 BackgroundEstimator = (
     MeanBackground | MedianBackground | ModeEstimatorBackground | MMMBackground
     | SExtractorBackground | BiweightLocationBackground
 )
-RMSEstimator = StdBackgroundRMS | MADStdBackgroundRMS | BiweightScaleBackgroundRMS
 
 
 class Estimates(Struct, Copy):
@@ -391,14 +411,16 @@ def box_spec(
     spec = BoxSpec(
         clip=False, sigma_lower=0.0, sigma_upper=0.0, maxiters=0, centre=CENTRE_MEDIAN,
         spread=SPREAD_STD, biweight_location=False, location_c=nan, location_m=nan,
-        biweight_scale=False, scale_c=nan, scale_m=nan, mad_std=False,
+        biweight_scale=False, scale_c=nan, scale_m=nan, mad_std=False, grow=0.0, unlimited=False,
     )
     if clip is not None:
         spec.clip = True
         spec.sigma_lower = clip.sigma_lower
         spec.sigma_upper = clip.sigma_upper
         spec.maxiters = -1
+        spec.grow = clip.grow
         limit = clip.maxiters
+        spec.unlimited = limit is None
         if limit is not None:
             spec.maxiters = limit
         if clip.cenfunc == "mean":

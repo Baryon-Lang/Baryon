@@ -49,3 +49,31 @@ fn bad_depth_arguments_raise_their_errors() -> io::Result<()> {
          n_colors must be at least 1\n",
     )
 }
+
+/// A clipper that grows leaves out the fluxes beside a clipped one and measures the rest, where
+/// Photutils 3.1.1 gives NaN for both limits (roadmap 4.7.27).
+#[test]
+fn a_clipper_that_grows_measures_the_fluxes_it_keeps() -> io::Result<()> {
+    prints(
+        "photutils-depth-grown",
+        "\
+from astrobaryon.stats import SigmaClip
+from photutils.utils import ImageDepth
+
+
+def main() -> Raises[None, ValueError]:
+    data: Array[f64, 2] = Array.zeros((60, 60))
+    for i in range(60):
+        for j in range(60):
+            data[i, j] = float((7 * i + 11 * j * j) % 13)
+    data[30, 30] = 5000.0
+    limits: list[f64] = []
+    for grow in [0.0, 1.0]:
+        clip = SigmaClip(sigma=2.0, maxiters=2, grow=grow)
+        depth = ImageDepth(3.0, clip, n_apertures=100, n_iters=2, seed=3)
+        limits.append(depth(data, None)[0])
+    print(limits[1] > 0.0, limits[1] < limits[0])
+",
+        "True True\n",
+    )
+}

@@ -97,28 +97,27 @@ has a Baryon form that rules already settle, so the port needs no new language r
   estimators went the other way when 4.7.3 was built: `Background2D(...,
   bkg_estimator=MedianBackground())` takes a union of Photutils' six background estimators,
   and `bkg_rms_estimator` a union of its three RMS estimators, because Photutils' fast path
-  only ever runs those. An estimator trait, for a user's own estimator, can be added later
-  without changing a call.
-- **"Any aperture" is a closed union.** `aperture_photometry` takes a list of apertures of
-  mixed shapes; Photutils' shapes are a fixed set, so a union of the aperture structs carries
-  them, as unions of structs do today. `Dyn` (3.5) is not needed.
+  only ever runs those. An estimator of a user's own is a function, passed in the same
+  parameter (roadmap 4.7.34), as a PSF-matching window is; neither needs a trait.
+- **"Any aperture" is a trait, and a closed union in a list.** A function takes any aperture
+  through `PixelAperture` or `SkyAperture`, compiled once per shape. `AperturePhotometry` also
+  takes a list of apertures of mixed shapes; Photutils' shapes are a fixed set, so the unions
+  `AnyPixelAperture` and `AnySkyAperture` carry them. `Dyn` (3.5) is not needed.
 - **Lazy properties are read from one pass.** `SourceCatalog` and `ApertureStats` compute about
   300 properties on first access and cache them. In Baryon one pass over each source, when the
   object is made, computes the image moments and statistics every property starts from, as
   Photutils' own batch Cython does, and each property reads that result, so the cost is paid
   once and no hidden mutable cache is needed. The properties keep Photutils' spelling,
   `stats.mean`, as `AperturePhotometry`'s `flux` does.
-- **Warnings become values or errors.** Baryon has no run-time warnings. Following
-  [decision 0065](../decisions/0065-integrate-api.md): a finder that finds nothing returns
-  `None` (`T | None`), as Photutils already does beside its `NoDetectionsWarning`; a fit that
-  does not converge sets the `flags` column Photutils already has; input that makes no sense
-  panics, as wrong shapes do elsewhere. Every case is listed in the transition guide.
+- **Warnings stay warnings.** Photutils-Baryon warns where Photutils does, through Baryon's
+  [`warnings`](../reference/warnings.md) module. Beside the warning, a finder that finds nothing
+  returns `None` (`T | None`), as Photutils does; a fit that does not converge sets the `flags`
+  column Photutils has; input that makes no sense panics, as wrong shapes do elsewhere. Every
+  case is listed in the transition guide.
 - **Tables are DataFrames.** Photutils returns AstroPy `QTable`s. In Baryon each result is a
-  `DataFrame` whose schema is a struct, with Photutils' column names. `to_table(columns=[...])`
-  takes its schema from the context, as `read_csv` does
-  ([decision 0045](../decisions/0045-dataframe.md)), so the compiler checks every column a
-  program reads. Units on columns arrive with AstroBaryon's tables (4.2.6); until then each
-  column's unit is in its documentation.
+  `DataFrame` whose schema is a struct, with Photutils' column names. A table of other
+  columns is a `DataFrame` that names them with their values, with units where the program gives
+  them (4.7.44), so the compiler checks every column a program reads.
 - **Inputs are arrays.** Photutils accepts NumPy arrays, `Quantity` arrays and `NDData`.
   Baryon takes `Array[f64, 2]` with `error=` and `mask=` keywords, as Photutils does for plain
   arrays; `NDData` inputs follow 4.2.15, and units on images follow 3.35 and 4.2.3.
@@ -277,6 +276,34 @@ table: DataFrame[Shapes] = catalog.to_table(columns=["label", "xcentroid", "ycen
 name and type. `catalog.to_table()` with no columns gives Photutils' default set, in a schema
 the library defines.
 
+As built (roadmap 4.7.44), a table of other columns names them with their values, which needs no
+struct and takes units: `DataFrame({"label": catalog.label, "area": catalog.area * u.pix**2})`.
+The chief designer settled on that form alone: `to_table(columns=...)` is not provided.
+
+## The second comparison
+
+Rows 4.7.2 to 4.7.23 were planned from Photutils' 197 public names. On 2026-12-23, with every name
+mapped or ruled out, a second comparison went deeper: every argument, method and property of
+those names in 3.1.1, and every chapter of its user guide. What it found is rows 4.7.24 to
+4.7.34, in order of use to an astronomer:
+
+| Row | What | Why there |
+| --- | --- | --- |
+| 4.7.24 | Lists of positions and of apertures, `to_table`, every core | The first program in Photutils' guide |
+| 4.7.25 | The rest of `ApertureStats` | Its masking of neighbours, for crowded fields |
+| 4.7.26 | `find_peaks` with a centroid | One call for what takes two |
+| 4.7.27 | The rest of the backgrounds | Sky subtraction comes before every measurement |
+| 4.7.28 | Model images with a box per source | Images of stars of very different brightness |
+| 4.7.29 | The rest of the polygons | `from_vertices` is how a region is drawn |
+| 4.7.30 | The rest of PSF photometry | Fitters and finders of one's own |
+| 4.7.31 | `NDData` inputs, angles with units | Saves unpacking an image by hand |
+| 4.7.32 | Images with units | Built: the results carry the unit's name and the numbers stay plain, because an image's unit is known only when the program runs |
+| 4.7.33 | The missing guide chapters | Each uses what is built today |
+| 4.7.34 | Estimators, windows and penalties of one's own | Few programs write one |
+
+Photutils' `@classmethod` constructors need nothing new: a method written without `self` is
+called through its class, as `SkyCoord.from_name` is.
+
 ## Documentation is a deliverable
 
 Each row meets the [five documentation rules](astrobaryon-roadmap.md#documentation-is-a-deliverable)
@@ -292,7 +319,7 @@ not provided or not yet built.
 | Part | Why |
 | --- | --- |
 | The ASDF converters (`photutils.converters`) | Baryon has no ASDF reader or writer; they return if an ASDF row is added |
-| `region_to_aperture`, `aperture_to_region`, `to_regions`, `to_polygons` | They hand shapes to the `regions`, `shapely` and `rasterio` packages, which have no Baryon counterpart; a DS9 region file reader can be an idea row |
+| `region_to_aperture`, `aperture_to_region`, `to_polygons` | The first two turn an object of the `regions` package into an aperture and back: in Baryon a [region](../reference/regions.md) holds the aperture itself (roadmap 4.7.35). The third hands shapes to `shapely` and `rasterio`, which have no Baryon counterpart |
 | The remote example loaders (`load_spitzer_image`, `load_star_image` and the rest) | No networking before 3.30, and the files' licences do not allow copying; examples use generated images |
 | `make_gwcs` | GWCS is a different standard from FITS WCS |
 | `use_dblquad=True` in PSF normalisation | Needs a 2-D adaptive quadrature; the default path is ported |

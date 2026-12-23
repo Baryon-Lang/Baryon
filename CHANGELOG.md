@@ -115,6 +115,103 @@ Changes merged since 0.5.0. They become the notes of the next release.
   else "none")`, `len(xs if ok else ys)` and `show(people()[0].name if ok else name)` build, where
   they were errors that asked for a copy. Nothing is copied or moved, so both variables stay usable
   ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.7.53).
+- Lists have `insert`, `clear` and `pop` with an index, `xs.pop(0)`, which was a compile
+  error ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.54).
+- Lists have `remove` and `index`, with `index`'s start and stop. A value that is not there stops
+  the program and is named, `'flux' is not in the list`
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.58).
+- **VOTable files**: `Table.read("gaia.vot")`, `Table.write` and `Table.info` take the format of the
+  Gaia archive and VizieR, `.vot.gz` included, with its units. 300,000 rows of five columns read in
+  0.52 s against AstroPy's 2.22, and write in 0.85 s against 5.2
+  ([reference](docs/reference/votable-files.md), roadmap 4.2.6.6).
+- **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to the
+  field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the columns.
+  A unit, a time's scale or a position's frame that would be lost is an error
+  ([reference](docs/reference/astrobaryon-table-fits.md), roadmap 4.2.6.7).
+- **A column of times in a FITS table**: `Table.read` and `Table.write` keep every bit of each time and
+  its scale, as AstroPy stores them, and read the dates other programs write
+  ([reference](docs/reference/astrobaryon-table-fits.md#times-in-fits-files), roadmap 4.2.6.11).
+- **A column of sky positions in a FITS table**: `Table.read` and `Table.write` keep the frame,
+  equinox, distances, motions and times of observation, as AstroPy stores them
+  ([reference](docs/reference/astrobaryon-table-fits.md#positions-in-fits-files), roadmap 4.2.6.14).
+- `ndimage` gains the rest of everyday `scipy.ndimage`: `median_filter`, `percentile_filter`,
+  `rank_filter`, `sobel`, `prewitt`, `laplace`, `gaussian_laplace`, `gaussian_gradient_magnitude`,
+  derivatives of the Gaussian, `binary_erosion`, `binary_opening`, `binary_closing`,
+  `binary_fill_holes`, `grey_erosion`, `grey_opening`, `grey_closing`, `distance_transform_edt`,
+  `center_of_mass`, `shift` and `rotate`
+  ([Image filters and measurements](docs/reference/ndimage.md), roadmap 3.22.4).
+- Added `interpolate.interp1d` (roadmap 3.21.6), SciPy 1.18.1's legacy 1-D interpolator across
+  string kinds (`"linear"`, `"nearest"`, `"nearest-up"`, `"previous"`, `"next"`, `"zero"`,
+  `"slinear"`, `"quadratic"`, `"cubic"`) and non-negative integer spline orders, with overloaded
+  `__init__` for scalar, `(below, above)` tuple, and `"extrapolate"` `fill_value` forms,
+  matching SciPy bit-for-bit on Linux x86_64 for all non-spline kinds, `"zero"`, and `"slinear"`
+  (and matching `make_interp_spline`'s OpenBLAS `dgbsv` rounding for `k >= 2`).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG files
+  with Pillow's names, 16-bit colour included, and gives their pixels as arrays:
+  `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
+  `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
+  program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
+  still change (roadmap 4.6.3, 4.6.5).
+- **Image filters, layers and selections.** Three more modules, previews too, do the work of GIMP's
+  menus: [`images.filters`](docs/reference/image-filters.md) has 31 colour adjustments, 14 blurs and
+  area filters and 20 filters for detail, edges and noise; `images.layers` lays pictures on each
+  other through 33 blend modes; and [`images.selections`](docs/reference/image-selections.md)
+  limits both to a part of a picture (roadmap 4.8.5, 4.8.7, 4.8.8, 4.8.10, 4.8.12, 4.8.13).
+- Photutils-Baryon's lists of sources take an index, a slice, a list of places or a mask, as
+  Photutils' do: `catalog[catalog.kron_flux > 100.0]`, `stats[0]`, `isolist[2:5]`, and
+  `apertures[flux > 100.0]` for every aperture shape; `segm[10:50, 20:80]` cuts a segmentation image
+  ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).
+- **DS9 region files.** `regions` reads the region files of SAOImage DS9 into Photutils-Baryon's
+  apertures and writes them, as AstroPy's `regions` package does: `Regions.read("stars.reg")`. A
+  shape that no aperture can hold gives a warning and is listed in `regions.skipped`
+  ([reference](docs/reference/regions.md), roadmap 4.7.35). `SegmentationImage.to_regions` gives the
+  outlines of the detected sources, to look at in DS9.
+- `stats.median` and `stats.quantile` of large arrays in no order are faster, with the same results:
+  16 ms instead of 41 for four million values. `SourceCatalog` with local backgrounds takes 0.45 s
+  on one core instead of 0.50 for 2,000 sources
+  ([survey field](bench/photutils/survey/README.md), roadmap 4.7.39).
+- `astrobaryon.convolution.convolve` of an image with NaN or masked pixels is faster, with the same
+  results: 0.11 s on one core instead of 0.19 for a 5 by 5 kernel over 2048 by 2048 pixels, as fast
+  as AstroPy. `deblend_sources` measures its result from the sources it split, not the whole image
+  ([survey field](bench/photutils/survey/README.md), roadmap 4.7.38).
+- Photutils-Baryon's local backgrounds (`SourceCatalog(..., local_bkg_width=24)`) and
+  `ApertureStats` are faster, with the same results: a catalog of 2,000 sources with local
+  backgrounds takes 0.50 s on one core instead of 1.97. A new benchmark measures a realistic field
+  from raw counts to fitted stars and compares every value with Photutils
+  ([survey field](bench/photutils/survey/README.md), roadmap 4.7.37).
+- `for source in catalog` over a `SourceCatalog` keeps the image around each source, not a copy of
+  the whole one: 0.018 ms a source at any image size, where Photutils takes 0.26 ms
+  ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.36).
+- Fitting a model to an image is faster: `TRFLSQFitter` and `optimize.least_squares` with
+  `method="trf"` factor the derivatives of 1,000 points or more to a small matrix first, and
+  `Sersic2D` uses every core. Nine Sérsic fits of about 50,000 pixels take 0.8 s on four cores and
+  1.1 on one instead of 2.5 ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.42,
+  4.7.43).
+- A second end-to-end benchmark of Photutils-Baryon: nine galaxies, among them one cut by the edge
+  and one behind a masked star, measured by isophotes, profiles, curves of growth and Sérsic fits.
+  All 485 isophotes have Photutils' bits, and take 0.8 s on one core instead of 77
+  ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.41).
+- [From a raw frame to a catalog](docs/guide/astronomy-survey.md), a guide page for astronomers who
+  know Photutils: one image from its sky to its fitted stars and the shape of a galaxy, checked
+  against what was drawn, with the Photutils program that prints the same lines (roadmap 4.7.40).
+- Photutils-Baryon's `AperturePhotometry`, `ApertureStats`, `PSFPhotometry` and
+  `IterativePSFPhotometry` have `unit`, the name of the unit of the `NDData` or `CCDData` they
+  measured; the numbers stay plain, and `phot.flux * u.electron` makes a quantity
+  ([reference](docs/reference/photutils-aperture.md#images-that-carry-their-own-mask-and-errors),
+  roadmap 4.7.32).
+- `CentroidQuadratic` takes a box of other rows than columns, `fit_boxsize=(5, 7)`, as Photutils'
+  does ([reference](docs/reference/photutils-centroids.md#for-photutils-users), roadmap 4.7.45).
+- A table of any columns of a Photutils-Baryon catalogue, with units:
+  `DataFrame({"label": catalog.label, "flux": catalog.kron_flux * u.electron})`, which `Table.write`
+  saves for AstroPy
+  ([reference](docs/reference/photutils-catalog.md#choosing-the-tables-columns), roadmap 4.7.44).
+- `SegmentationImage.get_label_mapping` says which sources of one detection became which of another,
+  and `get_overlap_slices` of `BoundingBox` and `ApertureMask` where they lie on an image
+  ([reference](docs/reference/photutils-segmentation.md#segmentationimage), roadmap 4.7.46).
+- **`solve_ivp` solves stiff equations**: `method="Radau"` and `method="BDF"` are SciPy's implicit
+  methods and take SciPy's steps, with `jac=` for a Jacobian of your own
+  ([Stiff equations](docs/reference/differential-equations.md#stiff-equations-radau-and-bdf),
+  roadmap 3.19.11).
 
 ### Changed
 
@@ -125,6 +222,81 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that raises, or shows a value that has no text yet, is now checked as it is elsewhere
   ([The message of an `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap
   1.7.44).
+- **`t.datetime` raises `ValueError`** for a time in a leap second or a year outside 1 to 9999, with
+  AstroPy's message, where it stopped the program. A function that reads it catches the error or
+  declares it ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.4).
+- **`SkyPolygonAperture.vertices` is a property,** as in Photutils: write `sky.vertices`, not
+  `sky.vertices()` ([Sky apertures](docs/reference/photutils-sky-apertures.md), roadmap 4.2.2.4).
+- **`t.ut1` raises `IERSRangeError`** for a date past the Earth orientation table, where it stopped
+  the program. A function that reads it catches the error or declares it, with `OSError` and
+  `ValueError` for a table that cannot be read. `iers_degraded_accuracy = ignore` in the settings
+  file accepts the table's last value instead ([UT1](docs/reference/astrobaryon-time.md#ut1),
+  roadmap 4.2.2.5).
+- `ndimage`'s `correlate1d`, `convolve1d`, `gaussian_filter` and `gaussian_filter1d` of an image and
+  an `affine_transform` with a full matrix run on every core, with the same bits
+  ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.4).
+- Several apertures in one call: `AperturePhotometry(image, [circle, ring])` measures a list of
+  apertures at the same positions, a row per position and a column per aperture. Every aperture
+  takes its positions as a list, `CircularAperture([(30.0, 40.0), (50.0, 60.0)], r=3)`, and
+  `to_table` gives the results as a `DataFrame`. Aperture photometry uses every core: 100,000
+  circles take 0.12 s on 4 cores, where they took 0.33 s
+  ([Several apertures at once](docs/reference/photutils-aperture.md#several-apertures-at-once),
+  roadmap 4.7.24).
+- `find_peaks` takes `centroid_func=` and `error=`, and gives a centroid beside each peak
+  ([A centroid beside each peak](docs/reference/photutils-detection.md#a-centroid-beside-each-peak),
+  roadmap 4.7.26).
+- `ApertureStats` leaves out or corrects neighbouring sources' light with `segmentation_image=`,
+  `labels=` and `mask_method=`, chooses apertures with `select_id` and `select_ids`, and gives
+  `to_table`, `bbox` and the cutouts `data_cutout`, `data_sum_cutout` and `error_sum_cutout` with
+  their masks. It runs on every core: 100,000 circles take 0.6 s on 4 cores, where Photutils takes
+  1.1 s ([Crowded fields](docs/reference/photutils-aperture-stats.md#crowded-fields), roadmap
+  4.7.25).
+- `SourceCatalog` gives each source's own apertures, to draw or to measure another image in:
+  `kron_aperture`, `make_kron_apertures`, `make_circular_apertures`, `local_background_aperture`,
+  `plot_kron_apertures` and `plot_circular_apertures`. A Kron aperture is always an ellipse, where
+  Photutils gives a circle for a source below the smallest circular radius
+  ([The sources' apertures](docs/reference/photutils-catalog.md#the-sources-apertures), roadmap
+  4.7.20).
+- `SigmaClip`, `sigma_clip` and `sigma_clipped_stats` take `grow=`, which clips the neighbours of a
+  clipped value too ([Clipping that grows](docs/reference/astrobaryon-stats.md#clipping-that-grows)),
+  in every part of Photutils-Baryon that takes a clipper. The background and RMS estimators take
+  `axis=`; `Background2D` takes `filter_size=3` and draws its boxes with `plot_meshes`; and
+  `LocalBackground` takes lists of positions and runs on every core: 20,000 rings take 0.10 s on 4
+  cores, where Photutils takes 0.20 s with 4 threads
+  ([Background estimation](docs/reference/photutils-background.md), roadmap 4.7.27).
+- `make_model_image` draws each source on its own bounding box, on one of `bbox_factor` widths, or
+  on one from `model_shapes`
+  ([The box of each source](docs/reference/photutils-datasets.md#the-box-of-each-source)). It and the
+  kernels of `astrobaryon.convolution` take `"integrate"`, the model integrated over each pixel,
+  with AstroPy's bits for a smooth model: 1,000 stars in boxes of 25 by 25 take 2.8 s on 4 cores.
+  `Gaussian2D` and `Box2D` have `bounding_box` (roadmap 4.7.28).
+- Polygon apertures from corners in an image or on the sky, `PolygonAperture.from_vertices`, and
+  regular ones, `from_regular_polygon`, with their radii, side and angles; `to_polygon` of circles,
+  ellipses and rectangles; `area_overlap`, the area of an aperture that lies on an image; and
+  `BoundingBox.from_float` ([Photutils' polygon
+  apertures](docs/reference/photutils-polygon-apertures.md), roadmap 4.7.29).
+- `PSFPhotometry` and `IterativePSFPhotometry` take `fitter=LevMarLSQFitter()`, and a star finder of
+  your own, a struct with the trait `PSFFinder`, as `finder=` when they are called. Their
+  `results_to_init_params` can keep the stars without a fit and the stars' numbers, and
+  `results_to_model_params` gives the fitted parameters by the model's names ([A fitter or a finder
+  of your own choice](docs/reference/photutils-psf-photometry.md#a-fitter-or-a-finder-of-your-own-choice),
+  roadmap 4.7.30).
+- `AperturePhotometry`, `ApertureStats`, `PSFPhotometry` and `IterativePSFPhotometry` take an
+  `NDData` or a `CCDData` and use its own mask, errors and world coordinate system ([Images that
+  carry their own mask and
+  errors](docs/reference/photutils-aperture.md#images-that-carry-their-own-mask-and-errors)). The
+  `theta` of apertures, regular polygons, elliptical curves of growth and Gaussian PSF models can
+  have a unit, as `theta=30.0 * u.deg` (roadmap 4.7.31).
+- `Background2D` and `LocalBackground` take a function of your own as `bkg_estimator=`, and
+  `Background2D` one for the noise as `bkg_rms_estimator=` ([An estimator of your
+  own](docs/reference/photutils-background.md#an-estimator-of-your-own)). `make_kernel` and
+  `make_wiener_kernel` take one as `window=`, and an operator of your own as `penalty=` ([A window
+  or a penalty of your
+  own](docs/reference/photutils-psf-matching.md#a-window-or-a-penalty-of-your-own), roadmap 4.7.34).
+- [Choosing how to measure](docs/guide/astronomy-choices.md), a guide page: which point a coordinate
+  names, one sky or a map, five ways to centre a star, widths, matching images of different
+  sharpness, grouping stars, and speed, each program beside its Photutils version. A curve of growth
+  can be read at one size, `growth.calc_radius_at_ee(0.5)` (roadmap 4.7.33).
 
 ### Fixed
 
@@ -159,6 +331,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
   π ([#2377](https://github.com/Baryon-Lang/Baryon/issues/2377), found by Neon, roadmap 1.9.1439).
 - `baryon check` refuses `str(value)` of a type parameter's value and says to write `f"{value}"`,
   which builds; only the build stopped (roadmap 1.7.32).
+- A FITS header that holds a character past ASCII, such as `é` in a comment, reads with a `?` for each
+  of its bytes, as in AstroPy. A table's header stopped the program with an index out of range, and
+  `fits.getheader` kept the character and then could not read the card's value (issue #2464,
+  roadmap 1.9.2190).
+- Two functions of a class without `self` may share a name when only their first parameter differs,
+  `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])`; they were refused as defined twice
+  ([Methods defined more than once](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
+  [#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), found by Claude, roadmap 1.9.2121).
+- Fixed: two functions of a class, which take no `self`, may share a name when only their first
+  parameter's type differs, as `Image.make` for an `Array[u8, 3]` and for an `Array[u16, 3]`
+  ([#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), roadmap 1.9.2121).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

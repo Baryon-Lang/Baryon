@@ -1,0 +1,83 @@
+"""Internal file of the image library (roadmap 4.8.19.3): writes a TGA file, from the Truevision TGA
+File Format Specification, version 2.0 (1991). A program cannot import this file.
+"""
+
+
+def write_tga(samples: Array[u8, 3], packed: bool = False) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of a TGA file with the picture `samples`, rows by columns by channels: 1 for greys,
+    2 for greys with alpha, 3 for red, green and blue, 4 with alpha. `read_tga` gives the same back.
+    `packed` stores equal neighbours once: that makes drawings small, but not photographs with
+    noise.
+
+    The lowest row comes first, the order that every program reads.
+
+    # Errors
+
+    `ValueError` for a picture without pixels, or wider or higher than 65535 pixels.
+    """
+    height, width, channels = samples.shape
+    if not 1 <= width <= 65535 or not 1 <= height <= 65535:
+        raise ValueError(f"a TGA file is 1 to 65535 pixels wide and high, not {width} by {height}")
+    size = width * channels
+    most = size + (width + 127) // 128 if packed else size
+    rows: Array[u8, 2] = Array.zeros((height, most), u8)
+    lengths: Array[int, 1] = Array.zeros(height, int)
+    for line in prange(height):
+        plain: Array[u8, 1] = Array.zeros(size, u8)
+        row = height - 1 - line
+        for column in range(width):
+            for channel in range(channels):
+                source = 2 - channel if channels >= 3 and channel < 3 else channel
+                plain[column * channels + channel] = samples[row, column, source]
+        if packed:
+            lengths[line] = _pack(plain, channels, rows[line, :])
+        else:
+            rows[line, :] = plain
+            lengths[line] = size
+    out: Array[u8, 1] = Array.zeros(18 + int(lengths.sum()), u8)
+    out[2] = u8((2 if channels >= 3 else 3) + (8 if packed else 0))
+    for i, value in enumerate([width, height]):
+        out[12 + 2 * i] = u8(value & 255)
+        out[13 + 2 * i] = u8(value >> 8)
+    out[16] = u8(8 * channels)
+    out[17] = u8(8 if channels % 2 == 0 else 0)  # how many bits of each pixel are alpha
+    at = 18
+    for line in range(height):
+        out[at : at + lengths[line]] = rows[line, : lengths[line]]
+        at += lengths[line]
+    return out
+
+
+def _pack(plain: Array[u8, 1], step: int, out: InOut[Array[u8, 1]]) -> int:
+    """Run-length encodes a row of pixels of `step` bytes into `out`, and gives the length. Two
+    equal pixels or more are a run, unless they are of one byte, where a run of two saves
+    nothing."""
+    width = len(plain) // step
+    least = 3 if step == 1 else 2
+    at, to = 0, 0
+    while at < width:
+        run = _run(plain, step, at)
+        count = run
+        if run < least:
+            count = 1
+            while count < 128 and at + count < width and _run(plain, step, at + count) < least:
+                count += 1
+        is_run = run >= least
+        out[to] = u8(count - 1 + (128 if is_run else 0))
+        size = step if is_run else step * count
+        for i in range(size):
+            out[to + 1 + i] = plain[at * step + i]
+        to += 1 + size
+        at += count
+    return to
+
+
+def _run(plain: Array[u8, 1], step: int, at: int) -> int:
+    """How many pixels from the one numbered `at` are the same, 128 at most."""
+    count = 1
+    while count < 128 and (at + count + 1) * step <= len(plain):
+        for i in range(step):
+            if plain[(at + count) * step + i] != plain[at * step + i]:
+                return count
+        count += 1
+    return count

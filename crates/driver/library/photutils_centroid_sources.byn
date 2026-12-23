@@ -35,7 +35,7 @@ def _footprint(
     Raises Photutils' `ValueError` for an even or nonpositive `box_size` and a footprint with
     no True value."""
     if footprint is None:
-        sides = box_sides("box_size", box_size, box_size, box_size)
+        sides = box_sides("box_size", (box_size, box_size), box_size, box_size)
         square: Array[bool, 2] = Array.zeros((sides[0], sides[1])) == 0.0
         return square
     for i in range(footprint.shape[0]):

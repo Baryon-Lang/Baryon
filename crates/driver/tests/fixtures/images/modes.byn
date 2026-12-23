@@ -1,0 +1,67 @@
+"""Opens every PNG file of `images.txt`, converts it to each mode, and compares the samples with
+`modes.txt`, which `record.py` wrote. Each mode PNG can hold is saved and opened again.
+"""
+
+from zlib import crc32
+
+from images import Image
+
+MODES: Final = "L LA RGB RGBA I;16 LA;16 RGB;16 RGBA;16 L;F LA;F RGB;F RGBA;F"
+
+
+def digit(code: u8) -> int:
+    """The value of a hexadecimal digit given as its byte."""
+    return int(code) - 48 if code < 58 else int(code) - 87
+
+
+def from_hex(text: str) -> Array[u8, 1]:
+    """The bytes `text` spells, two digits each."""
+    codes = text.encode()
+    data: Array[u8, 1] = Array.zeros(len(codes) // 2, u8)
+    for i in range(len(data)):
+        data[i] = u8(16 * digit(codes[2 * i]) + digit(codes[2 * i + 1]))
+    return data
+
+
+def check_of(image: Image) -> int:
+    """The CRC-32 of the samples of `image` in its own number type."""
+    if image.mode.endswith("16"):
+        return crc32(image.to_array(u16).tobytes())
+    if image.mode.endswith("F"):
+        return crc32(image.to_array(f32).tobytes())
+    return crc32(image.to_array(u8).tobytes())
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Checks every file in every mode."""
+    wanted: list[str] = []
+    with open("modes.txt") as file:
+        for line in file:
+            wanted.append(line.copy())
+    modes = MODES.split(" ")
+    row = 0
+    same = 0
+    saved = 0
+    with open("images.txt") as file:
+        for line in file:
+            words = line.split()
+            expected = wanted[row].split()
+            row += 1
+            from_hex(words[1]).tofile("held.png")
+            image = Image.open("held.png")
+            fits = image.width == int(words[3]) and image.height == int(words[2])
+            if words[0] != expected[0] or image.mode != expected[1] or not fits:
+                print(f"{words[0]}: opened as {image.mode}, {image.size}")
+            for i in range(len(modes)):
+                converted = image.convert(modes[i])
+                check = check_of(converted)
+                if converted.mode != modes[i] or check != int(expected[i + 2]):
+                    print(f"{words[0]} in {modes[i]}: {converted.mode}, {check}")
+                    continue
+                same += 1
+                if i < 8:
+                    converted.save("saved.png", compress_level=1)
+                    again = Image.open("saved.png")
+                    if again.mode == modes[i] and check_of(again) == check:
+                        saved += 1
+    print(f"{same} pictures as expected, {saved} the same after saving")

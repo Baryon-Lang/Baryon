@@ -26,7 +26,7 @@ def main() -> Raises[None, ValueError | IndexError]:
             image[i, j] = 1000.0 * exp(-(dx * dx + 4.0 * dy * dy) / 400.0)
     ellipse = Ellipse(image, EllipseGeometry(40.0, 40.0, 20.0, 0.4, 0.0))
     isolist = ellipse.fit_image(maxsma=40.0)
-    print(f"{len(isolist.isophotes)} isophotes")
+    print(f"{len(isolist)} isophotes")
     sma = isolist.sma
     intens = isolist.intens
     eps = isolist.eps
@@ -117,7 +117,10 @@ An `Isophote` has the ellipse, `.sma`, `.eps`, `.pa`, `.x0` and `.y0` (the centr
 A field is None where Photutils' is None: the central pixel's `rms` and fluxes, and the
 deviations where their fit fails. `iso.fix_geometry(other)` gives it `other`'s ellipse.
 
-An `IsophoteList` holds `.isophotes`, a `list[Isophote]`. Each field above, `sma` to `b4_err`,
+An `IsophoteList` is used as a list: `isolist[0]` and `isolist[-1]` are its isophotes themselves,
+`len(isolist)` counts them, `for iso in isolist:` goes through them, and `isolist[2:5]` and
+`isolist + other` are lists of copies. `isolist[1] = iso`, `del isolist[1]`, `.insert(1, iso)` and
+`.extend(other)` change it. `.isophotes` is the `list[Isophote]` it holds. Each field above, `sma` to `b4_err`,
 is also a property of the list: an `Array[f64, 1]` with one value per isophote, NaN for None
 and 1 or 0 for `valid`; `.get_names()` lists the names of these properties. `.sort()` sorts by
 semimajor axis, `.append(iso)` adds one and `.get_closest(sma)` gives a copy of the nearest, or
@@ -301,12 +304,13 @@ area integrators; an ellipse of semimajor axis `a` takes about `2 pi a` samples,
 | `geometry.fix` | A `list[bool]` | Not an array |
 | `Ellipse(np.ma.masked_array(data, mask=m))` | `Ellipse(data, mask=m)` | A mask is its own argument |
 | `Ellipse(data, geometry=g)` | The same | Baryon copies `g`; Photutils' `fit_image` changes the caller's `g` |
-| `isolist[k]`, `len(isolist)`, `for iso in isolist` | `isolist.isophotes[k]`, `len(isolist.isophotes)`, `for iso in isolist.isophotes` | Through the list field |
-| `isolist[2:5]`, `isolist + other` | Slice or join `isolist.isophotes` | Not built on the list |
+| `isolist[k]`, `len(isolist)`, `for iso in isolist` | The same | None |
+| `isolist[2:5]`, `isolist + other`, `isolist.extend(other)` | The same | The isophotes are copied, where Photutils shares them |
+| `isolist += other` | `isolist.extend(other)` | `+=` on the list copies it all again |
 | `iso.sample` | `iso.values`, `iso.geometry`, `iso.sampled_coordinates()` | An isophote keeps its samples, not the image |
 | `isolist.to_table()`, `iso.to_table()` | The same, a `DataFrame[IsophoteRow]` | The main columns only, read as `table.sma`; angles are plain numbers of degrees; None is NaN |
 | `print(iso)` | `print(iso.to_table())` | `print` shows a struct's fields |
-| `isolist.to_table(columns="all")` | `isolist.rms` and the other properties | See below |
+| `isolist.to_table(columns="all")` | `DataFrame({"sma": isolist.sma, "rms": isolist.rms})`, with the columns wanted | [The columns are named with their values](photutils-catalog.md#choosing-the-tables-columns) |
 | `INTEGRATORS` | Not provided | A dictionary of Photutils' internal classes; `integrmode` takes their names |
 | `build_ellipse_model(image.shape, isolist)` | The same | A spline the knots do not suit panics, where SciPy raises `ValueError` |
 | `geometry.find_center(image)` near an edge | `ValueError` | Photutils raises `MaskError` |
@@ -357,7 +361,7 @@ each fit's own stated error.
 
 ## Not built yet
 
-`to_table(columns=...)` beyond the main columns: a table's columns are fixed when the program
-compiles, and one whose columns are named by strings waits for a design (idea I.89 of the
-[roadmap](../../ROADMAP.md)). Until then each quantity is an array, such as `isolist.rms`, and a
-struct of your own holds the ones you want as a row of a `DataFrame`.
+Nothing of the fit's results. A table of other columns than the main ones is a `DataFrame` that names
+them, such as `DataFrame({"sma": isolist.sma, "rms": isolist.rms})`, where Photutils writes
+`isolist.to_table(columns=["sma", "rms"])`:
+[Choosing the table's columns](photutils-catalog.md#choosing-the-tables-columns).

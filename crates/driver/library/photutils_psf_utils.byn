@@ -52,11 +52,7 @@ def fit_2dgaussian(
     Raises `ValueError` with Photutils' message for several stars without a `fit_shape`, and as
     `PSFPhotometry` does."""
     fit = _fitted(data, xypos, fwhm, fix_fwhm, fit_shape, mask, error)
-    if fit._unconverged():
-        warnings.warn(
-            'One or more fit(s) may not have converged. Please check the "flags" column in the '
-            + "output table.", AstropyUserWarning,
-        )
+    fit._warn_unconverged()
     return fit
 
 
@@ -105,7 +101,8 @@ def _fitted(
     start = PSFInitParams(
         places[:, 0].copy(), places[:, 1].copy(), flux=_box_sums(data, masked, places, box)
     )
-    found = photometry._fitted(data, masked, error, start)
+    left_out = photometry._begun(data, masked, error)
+    found = photometry._fitted(data, left_out, error, start)
     if found is None:
         raise ValueError("xypos must not be empty")
     return photometry

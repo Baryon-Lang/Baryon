@@ -59,7 +59,7 @@ each star's first position and returns each star's centroid in the image's pixel
 | --- | --- |
 | `centroid_com(data, mask=None)` | The centre of mass, `(x, y)`, the values weighted by their column and row. Masked and nonfinite values count as 0; values that sum to less than 1e-30 in size give NaN for both |
 | `centroid_quadratic(data, mask=None, *, fit_boxsize=5)` | The maximum of `c0 + c1 x + c2 y + c3 x y + c4 x² + c5 y²` fitted by least squares to the `fit_boxsize` square about the largest value, moved inside the image near an edge. Masked and nonfinite values are left out of the fit |
-| `CentroidQuadratic(fit_boxsize=5)` | `centroid_quadratic` with its box kept: `CentroidQuadratic(fit_boxsize=7)(image)` |
+| `CentroidQuadratic(fit_boxsize=5)` | `centroid_quadratic` with its box kept: `CentroidQuadratic(fit_boxsize=7)(image)`, or `fit_boxsize=(5, 7)` for 5 rows and 7 columns |
 | `centroid_1dg(data, error=None, mask=None)` | The means of two `Gaussian1D`s, one fitted to the sums of the columns and one to the sums of the rows, each sum weighted by the inverse of its error when `error`, the 1-sigma error of each pixel, is given. Masked and nonfinite pixels add 0 to their sums, so one near the peak pulls the centroid |
 | `centroid_2dg(data, error=None, mask=None)` | The centre of a turned `Gaussian2D` fitted to the pixels, each weighted by the inverse of its error when `error` is given. Masked and nonfinite pixels are left out of the fit |
 | `centroid_symmetry(data, *, mask=None, radius=None)` | The centre of symmetry: the point about which the image, interpolated by a bicubic spline, differs least from itself turned half a turn over a disk of `radius` pixels, 0.3 times the shorter side unless given. Masked and nonfinite pixels are filled from their neighbours and count for less; an image with no two different finite values gives NaN for both |
@@ -168,7 +168,7 @@ a radius of 15 takes about a hundred thousand spline evaluations.
 | `from photutils.centroids import centroid_com` | The same | None |
 | `centroid_com(data, mask=mask)` | The same | None: the same centroid, to the bit on every platform; images only, not lines or cubes |
 | `centroid_quadratic(data, fit_boxsize=7)` | The same | Agrees to 1e-13 pixels: NumPy solves the fit with LAPACK, Baryon with its own decomposition |
-| `fit_boxsize=(5, 7)` | Not taken | One odd side for both axes |
+| `centroid_quadratic(data, fit_boxsize=(5, 7))` | `CentroidQuadratic(fit_boxsize=(5, 7))(data)` | 5 rows by 7 columns; the function takes one odd side for both |
 | `centroid_1dg(data, error=error, mask=mask)`, `centroid_2dg(...)` | The same | Agree to 1e-12 pixels: the fits' singular value decompositions are Baryon's own, not LAPACK's. A fit that does not converge can end elsewhere |
 | `centroid_symmetry(data, mask=mask, radius=4.0)` | The same | None: the same centroid, to the bit |
 | `xpeak=`, `ypeak=`, `search_boxsize=` | Not taken | Deprecated in Photutils 3 |
@@ -201,8 +201,3 @@ star, 5 to 25 pixels a side, half with errors, some with masks or NaN and infini
 that Photutils refuses; and `centroid_sources` with `centroid_2dg` and errors on 20 images of two
 stars. Every one is within 1e-12 pixels of Photutils', the largest difference recorded being 5e-15.
 A further test checks every other error message.
-
-## Not built yet
-
-- `find_peaks`' `centroid_func`, which adds columns of centroids to its table. Give
-  `centroid_sources` the table's `x_peak` and `y_peak` instead.

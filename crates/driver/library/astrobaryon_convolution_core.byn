@@ -147,6 +147,58 @@ def _pad_image(
     return padded
 
 
+class Padded(Struct):
+    """A padded image, its NaN set to 0 and noted when they are to be interpolated over: a 0 adds
+    nothing to a sum, so the sums run over every value alike, and only the weights must know
+    which were missing."""
+
+    values: Array[f64, 2]  # the image
+    missing: Array[bool, 2]  # whether each value was NaN; empty when no NaN is interpolated over
+    starts: Array[int, 1]  # where each row's `places` begin, and one past the last row's
+    places: Array[int, 1]  # the columns of the NaNs, row by row
+
+
+def _noted(values: Owned[Array[f64, 2]], interpolate: bool) -> Padded:
+    """`values` as `Padded`, NaNs left as they are when they are not to be interpolated over."""
+    rows = values.shape[0]
+    columns = values.shape[1]
+    starts = Array.zeros(rows + 1, int)
+    if not interpolate:
+        return Padded(
+            values=values, missing=Array.zeros((0, 0), bool), starts=starts,
+            places=Array.zeros(0, int),
+        )
+    counts = Array.zeros(rows, int)
+    for i in prange(rows):
+        found = 0
+        for j in range(columns):
+            found += int(isnan(values[i, j]))
+        counts[i] = found
+    for i in range(rows):
+        starts[i + 1] = starts[i] + counts[i]
+    missing = Array.zeros((rows, columns), bool)
+    places = Array.zeros(starts[rows], int)
+    for i in range(rows):
+        if counts[i] == 0:
+            continue
+        at = starts[i]
+        for j in range(columns):
+            if isnan(values[i, j]):
+                values[i, j] = 0.0
+                missing[i, j] = True
+                places[at] = j
+                at += 1
+    return Padded(values=values, missing=missing, starts=starts, places=places)
+
+
+def _weights_sum(kernel: Array[f64, 2]) -> f64:
+    """The sum of the weights of `kernel` in the order `_add_products` takes them."""
+    total = 0.0
+    for k in range(kernel.shape[0] * kernel.shape[1]):
+        total += _weight(kernel, k)
+    return total
+
+
 def _add_products(
     top: InOut[Array[f64, 1]], padded: Array[f64, 2], kernel: Array[f64, 2], first: int,
 ) -> None:
@@ -154,50 +206,74 @@ def _add_products(
     `padded` under it, when its first weight is at row `first`, column `c`. The weights go in
     `convolve2d`'s order, four of them over the whole row before the next four, so each sum
     grows in that order and the processor adds several columns at a time."""
-    height = kernel.shape[0]
+    count = top.shape[0]
     width = kernel.shape[1]
-    points = height * width
+    points = kernel.shape[0] * width
     whole = points // 4 * 4
     for k in range(0, whole, 4):
-        ra = first + k // width
-        rb = first + (k + 1) // width
-        rc = first + (k + 2) // width
-        rd = first + (k + 3) // width
         ja = k % width
         jb = (k + 1) % width
         jc = (k + 2) % width
         jd = (k + 3) % width
-        wa = _weight(kernel, k)
-        wb = _weight(kernel, k + 1)
-        wc = _weight(kernel, k + 2)
-        wd = _weight(kernel, k + 3)
-        for c in range(top.shape[0]):
-            total = top[c] + padded[ra, c + ja] * wa + padded[rb, c + jb] * wb
-            top[c] = total + padded[rc, c + jc] * wc + padded[rd, c + jd] * wd
+        _add_four(
+            top, padded[first + k // width, ja:ja + count],
+            padded[first + (k + 1) // width, jb:jb + count],
+            padded[first + (k + 2) // width, jc:jc + count],
+            padded[first + (k + 3) // width, jd:jd + count], _weight(kernel, k),
+            _weight(kernel, k + 1), _weight(kernel, k + 2), _weight(kernel, k + 3),
+        )
     for k in range(whole, points):
         row = first + k // width
         column = k % width
         weight = _weight(kernel, k)
-        for c in range(top.shape[0]):
+        for c in range(count):
             top[c] += padded[row, c + column] * weight
 
 
-def _add_known(
-    top: InOut[Array[f64, 1]], bottom: InOut[Array[f64, 1]], padded: Array[f64, 2],
-    kernel: Array[f64, 2], first: int,
+def _add_four(
+    top: InOut[Array[f64, 1]], a: Array[f64, 1], b: Array[f64, 1], c: Array[f64, 1],
+    d: Array[f64, 1], wa: f64, wb: f64, wc: f64, wd: f64,
 ) -> None:
-    """`_add_products` over the values that are not NaN, with the sum of their weights in
-    `bottom`. A NaN adds 0, which leaves a sum as it is: none is ever -0, since each starts at
-    0."""
+    """Adds to each element of `top` the products of the values `a`, `b`, `c` and `d` at its place
+    and their weights, in that order. The rows come as slices, read by the loop's counter alone,
+    so that the compiler checks their bounds once, before the loop."""
+    for i in range(top.shape[0]):
+        total = top[i] + a[i] * wa + b[i] * wb
+        top[i] = total + c[i] * wc + d[i] * wd
+
+
+def _known_weights(
+    padded: Padded, kernel: Array[f64, 2], first: int, whole: f64,
+) -> Array[f64, 1]:
+    """For each place of the kernel in `_add_products`, the sum of its weights on values that are
+    not NaN, in the same order; `whole` is that sum with no NaN. While NaNs are few, only the
+    places that reach one are summed."""
+    height = kernel.shape[0]
     width = kernel.shape[1]
-    for k in range(kernel.shape[0] * width):
+    count = padded.values.shape[1] - width + 1
+    bottom = Array.fill(count, whole)
+    begin = padded.starts[first]
+    end = padded.starts[first + height]
+    if (end - begin) * width * 4 < count:
+        for n in range(begin, end):
+            column = padded.places[n]
+            for c in range(max(column - width + 1, 0), min(column + 1, count)):
+                if bottom[c] != whole:
+                    continue  # summed already, for another NaN
+                bottom[c] = 0.0
+                for k in range(height * width):
+                    if not padded.missing[first + k // width, c + k % width]:
+                        bottom[c] += _weight(kernel, k)
+        return bottom
+    for c in range(count):
+        bottom[c] = 0.0
+    for k in range(height * width):
         row = first + k // width
         column = k % width
         weight = _weight(kernel, k)
-        for c in range(top.shape[0]):
-            value = padded[row, c + column]
-            top[c] += 0.0 if isnan(value) else value * weight
-            bottom[c] += 0.0 if isnan(value) else weight
+        for c in range(count):
+            bottom[c] += 0.0 if padded.missing[row, c + column] else weight
+    return bottom
 
 
 def _weight(kernel: Array[f64, 2], k: int) -> f64:
@@ -207,23 +283,29 @@ def _weight(kernel: Array[f64, 2], k: int) -> f64:
 
 
 def _row_sums(
-    padded: Array[f64, 2], kernel: Array[f64, 2], first: int, interpolate: bool,
+    padded: Padded, kernel: Array[f64, 2], first: int, interpolate: bool, whole: f64,
 ) -> Array[f64, 1]:
     """The sums of `_add_products` for the row of pixels whose first weights are at row `first` of
     `padded`, one for each place the kernel fits across it; or, to `interpolate` over NaN, each
     sum over the values that are not NaN divided by that of their weights, the pixel itself where
-    those come to 0."""
-    count = padded.shape[1] - kernel.shape[1] + 1
+    those come to 0. `whole` is `_weights_sum` of the kernel."""
+    count = padded.values.shape[1] - kernel.shape[1] + 1
     top = Array.zeros(count)
+    _add_products(top, padded.values, kernel, first)
     if not interpolate:
-        _add_products(top, padded, kernel, first)
         return top
-    bottom = Array.zeros(count)
-    _add_known(top, bottom, padded, kernel, first)
+    if whole != 0.0 and padded.starts[first] == padded.starts[first + kernel.shape[0]]:
+        for c in range(count):
+            top[c] = top[c] / whole
+        return top
+    bottom = _known_weights(padded, kernel, first, whole)
     row = first + kernel.shape[0] // 2
     middle = kernel.shape[1] // 2
     for c in range(count):
-        top[c] = padded[row, c + middle] if bottom[c] == 0.0 else top[c] / bottom[c]
+        if bottom[c] == 0.0:
+            top[c] = nan if padded.missing[row, c + middle] else padded.values[row, c + middle]
+        else:
+            top[c] = top[c] / bottom[c]
     return top
 
 
@@ -263,6 +345,7 @@ def convolve_line(
     edge = half if embedded else 0
     piece = max(PIECE, width)
     pieces = (n - 2 * edge + piece - 1) // piece
+    whole = _weights_sum(weights)
     sums = Array.zeros((pieces, piece))
     for p in prange(pieces):
         # The last piece can reach past the padding, where nothing reads its sums.
@@ -270,7 +353,7 @@ def convolve_line(
         for j in range(piece + 2 * half):
             at = _padded_index(p * piece + j - half + edge, n, settings.boundary)
             padded[0, j] = _filled(data[at], settings) if at >= 0 else settings.fill_value
-        found = _row_sums(padded, weights, 0, interpolate)
+        found = _row_sums(_noted(padded, interpolate), weights, 0, interpolate, whole)
         for c in range(piece):
             sums[p, c] = found[c]
     result = Array.zeros(n)
@@ -311,14 +394,15 @@ def convolve_image(
         )
     interpolate = _interpolates(isnan(data.sum()), settings)
     total = kernel_sum(kernel.sum(), interpolate, settings)
-    padded = _pad_image(data, half, settings)
+    padded = _noted(_pad_image(data, half, settings), interpolate)
+    whole = _weights_sum(kernel)
     # With no boundary the pixels within half a kernel of an edge have no sum, and are 0.
     top_edge = half[0] if embedded else 0
     left_edge = half[1] if embedded else 0
     result = Array.zeros((rows, columns))
     for i in prange(rows):
         if i >= top_edge and i < rows - top_edge:
-            top = _row_sums(padded, kernel, i - top_edge, interpolate)
+            top = _row_sums(padded, kernel, i - top_edge, interpolate, whole)
             for c in range(len(top)):
                 result[i, left_edge + c] = top[c]
         for j in range(columns):

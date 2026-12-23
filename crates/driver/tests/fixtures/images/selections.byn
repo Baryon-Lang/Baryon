@@ -1,0 +1,234 @@
+"""What `images.selections` and `with_layer` promise a program (roadmap 4.8.13.2), on small pictures
+whose results can be worked out by hand, and every error."""
+
+import math
+
+from images import Image
+from images.filters import levels
+from images.layers import Blend, with_layer
+from images.selections import Selection
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    makers()
+    outlines()
+    cut_outs()
+    joins()
+    changes()
+    mixes()
+    layers()
+    odd()
+    errors()
+
+
+def makers() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Each way to make a selection."""
+    show("rectangle", Selection.rectangle((5, 1), (0.75, 0, 3, 1)))
+    show("round", Selection.rectangle((2, 1), (0, 0, 2, 1), radius=9.0))
+    show("ellipse", Selection.ellipse((2, 2), (0, 0, 2, 2)))
+    show("polygon", Selection.polygon((2, 1), [(0, 0), (2, 0), (2, 1)]))
+    show("a line", Selection.polygon((2, 1), [(0, 0), (2, 1)]))
+    picture = stripes()
+    show("by name", Selection.by_color(picture, "red"))
+    show("by place", Selection.by_color(picture, (2, 0)))
+    show("near it", Selection.by_color(picture, "red", threshold=70.0))
+    show("the wand", Selection.region(picture, (0, 0)))
+    show("the wand, elsewhere", Selection.region(picture, (4, 1)))
+    show("over corners", Selection.region(picture, (4, 1), diagonal=True))
+    show("clear, not asked for", Selection.by_color(picture, (3, 1)))
+    show("clear", Selection.by_color(picture, "#00000000", transparent=True))
+    show("clear, by the wand", Selection.region(picture, (3, 1), transparent=True))
+    soft = Selection.rectangle((5, 1), (0.6, 0, 3, 1))
+    soft.to_image().convert("I;16").save("mask.png")
+    show("from a file", Selection.from_image(Image.open("mask.png")))
+    print("size", soft.size, "mode", soft.to_image().mode)
+
+
+def outlines() -> Raises[None, RuntimeError | ValueError]:
+    """The scissors on a sharp square, from three of its corners and one place on its side."""
+    pixels: Array[u8, 2] = Array.zeros((30, 40), u8)
+    pixels[8:22, 10:31] = u8(200)
+    square = Image.fromarray(pixels)
+    found = Selection.scissors(square, [(10, 8), (30, 8), (30, 21), (10, 15)], scale=0.5)
+    mask = found.to_array()
+    print("scissors: inside", mask[9:21, 11:30].min(), "outside", mask[:7, :].max(), end=" ")
+    print(mask[23:, :].max(), f"in all {mask.astype(f64).sum():.1f} of {20 * 13}")
+
+
+def cut_outs() -> Raises[None, ValueError]:
+    """Foreground Select on a row that fades from red to blue, repeated, with both ends marked, and
+    on a picture of one colour, where nothing tells what belongs to what."""
+    faded: Array[f32, 3] = Array.zeros((3, 9, 3), f32)
+    for column in range(9):
+        faded[:, column, 0] = f32(1.0 - column / 8.0)
+        faded[:, column, 2] = f32(column / 8.0)
+    size = (9, 3)
+    left, right = Selection.rectangle(size, (0, 0, 1, 3)), Selection.rectangle(size, (8, 0, 9, 3))
+    show("cut out", Selection.foreground(Image.fromarray(faded), left, right))
+    faded[:, :, :] = f32(math.nan)
+    show("of one colour", Selection.foreground(Image.fromarray(faded), left, right))
+
+
+def joins() -> Raises[None, ValueError]:
+    """The four operators on soft edges."""
+    first = Selection.rectangle((5, 1), (0.75, 0, 3, 1))
+    second = Selection.rectangle((5, 1), (0, 0, 2.5, 1))
+    show("or", first | second)
+    show("and", first & second)
+    show("less", first - second)
+    show("not", ~first)
+
+
+def changes() -> Raises[None, ValueError]:
+    """The Select menu on one row, and the edges of the picture."""
+    left = Selection.rectangle((7, 1), (0, 0, 3, 1))
+    show("grown", left.grow(1.0))
+    show("shrunk", left.shrink(1.0))
+    show("shrunk, continues", left.shrink(1.0, continues=True))
+    show("border, continues", left.border(1.0, continues=True))
+    show("feathered", left.feather(1.0, continues=True))
+    show("feathered, sharp again", left.feather(1.0, continues=True).sharpen())
+    show("by nothing", left.feather(0.0) & left.grow(0.0) & left.shrink(0.0))
+    ring = Selection.rectangle((5, 5), (0, 0, 5, 5)) - Selection.rectangle((5, 5), (2, 2, 3, 3))
+    print("hole", ring.to_array()[2, 2], ring.remove_holes().to_array()[2, 2])
+
+
+def mixes() -> Raises[None, ValueError]:
+    """`apply` in each mode: what is not selected stays to the bit, and the rest is mixed as light
+    and by alpha."""
+    half = Selection.rectangle((3, 1), (0.5, 0, 2, 1))
+    black = Image.fromarray(Array.zeros((1, 3), u8))
+    white = Image.fromarray(Array.fill((1, 3), u8(255)))
+    for mode in ["L", "RGBA", "RGB;16", "RGB;F"]:
+        result = half.apply(black.convert(mode), white.convert(mode))
+        print(result.mode, result.to_array(u8)[0, :, 0])
+    odd: Array[f32, 3] = Array.zeros((1, 3, 3), f32)
+    odd[0, :, :] = f32(0.1234567)
+    kept = half.apply(Image.fromarray(odd), white).to_array(f32)
+    print("kept to the bit", bool(kept[0, 2, 1] == odd[0, 2, 1]), "replaced", kept[0, 1, 0])
+    clear: Array[u8, 3] = Array.zeros((1, 3, 4), u8)
+    red = white.convert("RGBA").to_array(u8)
+    red[0, :, 1:3] = u8(0)
+    into = half.apply(Image.fromarray(clear), Image.fromarray(red))
+    print("into clear", into.to_array(u8)[0, 0, :])
+    out_of = half.apply(Image.fromarray(red), Image.fromarray(clear))
+    print("out to clear", out_of.to_array(u8)[0, 0, :])
+
+
+def layers() -> Raises[None, ValueError]:
+    """A layer that shows only where selected."""
+    half = Selection.rectangle((3, 1), (0.5, 0, 2, 1))
+    grey = Image.fromarray(Array.fill((1, 3), u8(100)))
+    white = Image.fromarray(Array.fill((1, 3), u8(255)))
+    print("normal", with_layer(grey, white, selection=half).to_array(u8)[0, :, 0])
+    print("screen", with_layer(grey, white, Blend.SCREEN, 0.5, half).to_array(u8)[0, :, 0])
+    print("whole", with_layer(grey, white, opacity=0.5).to_array(u8)[0, :, 0])
+
+
+def odd() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Samples no screen can show, shapes far larger than the picture, and one pixel."""
+    pixels: Array[f32, 3] = Array.zeros((1, 6, 3), f32)
+    pixels[0, 1, :] = f32(float("nan"))
+    pixels[0, 2, 0] = f32(math.inf)
+    pixels[0, 3, 1] = f32(-math.inf)
+    pixels[0, 4, :] = f32(1e30)
+    pixels[0, 5, 2] = f32(-7.0)
+    picture = Image.fromarray(pixels)
+    show("odd samples, black", Selection.by_color(picture, "black"))
+    for column in range(1, 6):
+        found = Selection.region(picture, (column, 0), threshold=1e300).to_array()
+        print("odd sample", column, found[0, :].sum() >= 0.0)
+    outline = Selection.scissors(picture, [(0, 0), (5, 0), (3, 0)])
+    print("scissors along odd samples", outline.to_array().sum())
+    whole = Selection.rectangle(picture.size, (-1e300, -1e300, 1e300, 1e300))
+    show("a huge box", whole)
+    show("a huge ellipse", Selection.ellipse((3, 1), (-1e12, -1e12, 1e12, 1e12)))
+    show("beside it", Selection.ellipse((3, 1), (1e200, 1e200, 1e300, 1e300)))
+    show("no box", Selection.rectangle((3, 1), (1, 0, 1, 1), radius=1.0))
+    one = Selection.rectangle((1, 1), (0, 0, 1, 1))
+    print("one pixel", one.feather(10000.0).to_array()[0, 0] < 0.001, one.border(5.0).size)
+    print("kept", whole.apply(picture, picture).to_array(f32)[0, 0, 0])
+
+
+def stripes() -> Raises[Image, ValueError]:
+    """Two rows of five: red, red, blue, red, blue over blue, blue, red, clear, red."""
+    pixels: Array[u8, 3] = Array.zeros((2, 5, 4), u8)
+    for row in range(2):
+        for column in range(5):
+            is_red = column in [0, 1, 3] if row == 0 else column in [2, 4]
+            pixels[row, column, 0 if is_red else 2] = u8(255)
+            pixels[row, column, 3] = u8(255)
+    pixels[1, 3, 3] = u8(0)
+    return Image.fromarray(pixels)
+
+
+def show(name: str, selection: Selection) -> None:
+    """Prints the numbers of a selection, row by row."""
+    mask = selection.to_array()
+    print(f"{name}:")
+    for row in range(mask.shape[0]):
+        print("  ", " ".join([f"{mask[row, column]:.3g}" for column in range(mask.shape[1])]))
+
+
+def errors() -> None:
+    """Every setting that is refused."""
+    size = (4, 4)
+    for which in range(24):
+        try:
+            whole = Selection.rectangle(size, (0, 0, 4, 4))
+            small = Selection.rectangle((3, 4), (0, 0, 3, 4))
+            image = Image.fromarray(Array.zeros((4, 4), u8))
+            if which == 0:
+                Selection.rectangle((0, 4), (0, 0, 4, 4))
+            elif which == 1:
+                Selection.rectangle(size, (3, 0, 1, 4))
+            elif which == 2:
+                Selection.ellipse(size, (0, 0, float("inf"), 4))
+            elif which == 3:
+                Selection.rectangle(size, (0, 0, 4, 4), radius=-1.0)
+            elif which == 4:
+                Selection.polygon(size, [(0, 0), (1, 1), (float("nan"), 0)])
+            elif which == 5:
+                Selection.by_color(image, "blurple")
+            elif which == 6:
+                Selection.by_color(image, "red", threshold=-1.0)
+            elif which == 7:
+                Selection.by_color(image, (4, 0))
+            elif which == 8:
+                Selection.region(image, (0, -1))
+            elif which == 9:
+                Selection.from_array(Array.fill((2, 2), f32(1.5)))
+            elif which == 10:
+                whole.feather(1e9)
+            elif which == 11:
+                whole.grow(-0.5)
+            elif which == 12:
+                whole.shrink(-0.5)
+            elif which == 13:
+                whole.border(-0.5)
+            elif which == 14:
+                print((whole | small).size)
+            elif which == 15:
+                small.apply(image, image)
+            elif which == 16:
+                with_layer(image, image, selection=small)
+            elif which == 17:
+                Selection.scissors(image, [(0, 0), (3, 3)])
+            elif which == 18:
+                Selection.scissors(image, [(0, 0), (3, 3), (4, 0)])
+            elif which == 19:
+                Selection.scissors(image, [(0, 0), (3, 3), (3, 0)], scale=-1.0)
+            elif which == 20:
+                Selection.foreground(image, whole, small)
+            elif which == 21:
+                Selection.foreground(image, whole, whole)
+            elif which == 22:
+                Selection.foreground(image, whole, ~whole)
+            else:
+                tiny = Selection.rectangle((2, 4), (0, 0, 2, 4))
+                Selection.foreground(Image.fromarray(Array.zeros((4, 2), u8)), tiny, ~tiny)
+            print(which, "raised nothing")
+        except ValueError as problem:
+            print(which, problem.message)
+        except RuntimeError as problem:
+            print(which, "RuntimeError", problem.message)
