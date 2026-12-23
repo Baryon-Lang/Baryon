@@ -849,10 +849,10 @@ routines and its batch photometry driver, `aperture/_batch_photometry.pyx`.
 `photutils.background` follows `background/background_2d.py`, the batch statistics of
 `aperture/_batch_stats.pyx` and the estimators of `background/core.py`. `photutils.detection`
 follows `detection/peakfinder.py`, `core.py`, `daofinder.py` and `irafstarfinder.py`,
-`photutils.centroids` follows `centroids/core.py`, `gaussian.py` and `_utils.py`, and `photutils.segmentation` follows
-`segmentation/detect.py`, `core.py`, `utils.py`, `deblend.py`, `finder.py`, `_deblend_markers.pyx`
-and `_deblend_watershed.pyx`. The recorded names and values were written
-by Photutils itself.
+`photutils.centroids` follows `centroids/core.py`, `gaussian.py` and `_utils.py`, and
+`photutils.segmentation` follows `segmentation/detect.py`, `core.py`, `utils.py`, `deblend.py`,
+`finder.py`, `_deblend_markers.pyx` and `_deblend_watershed.pyx`. The recorded names and values
+were written by Photutils itself.
 
 | File | Holds |
 | --- | --- |
