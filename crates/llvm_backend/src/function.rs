@@ -6,6 +6,7 @@ use crate::constant_lists;
 use crate::constants::Constants;
 use crate::debug::UNWIND_TABLE;
 use crate::eight_lanes::Lanes;
+use crate::late_checks::LateChecks;
 use crate::literal::wrap;
 use crate::ty::{Repr, Types};
 use mir::{BlockId, Body, LocalKind, Statement, StatementKind, Terminator, TerminatorKind};
@@ -81,6 +82,8 @@ pub(crate) struct Function<'f, 'a, 'db> {
     pub(crate) block: BlockId,
     /// The loops whose calls LLVM could compute eight at a time.
     pub(crate) lanes: Lanes,
+    /// The loops whose conversions report a lost value after the loop.
+    pub(crate) late: LateChecks<'db>,
 }
 
 impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
@@ -117,6 +120,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             in_place: Vec::new(),
             block: BlockId::new(0),
             lanes: Lanes::new(body),
+            late: LateChecks::new(types, body),
         }
     }
 
@@ -311,6 +315,9 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 otherwise,
             } => {
                 let (condition, _) = self.value(condition)?;
+                if self.late_exit(&condition, *then, *otherwise) {
+                    return Ok(());
+                }
                 self.line(&format!(
                     "br i1 {condition}, label %{}, label %{}",
                     block_label(*then),

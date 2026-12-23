@@ -167,6 +167,7 @@ mod ir_agreement;
 mod isophote;
 mod jpl_ephemeris;
 mod kernels;
+mod late_conversions;
 mod least_squares;
 mod least_squares_edges;
 mod library_warnings;

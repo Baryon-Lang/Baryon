@@ -159,7 +159,7 @@ impl Lanes {
 }
 
 /// The mathematical function `terminator` calls, if it calls one.
-fn mathematics(terminator: &TerminatorKind<'_>) -> Option<MathFunction> {
+pub(crate) fn mathematics(terminator: &TerminatorKind<'_>) -> Option<MathFunction> {
     match terminator {
         TerminatorKind::Call {
             callee: Callee::Builtin(Builtin::Math(function)),
@@ -172,7 +172,11 @@ fn mathematics(terminator: &TerminatorKind<'_>) -> Option<MathFunction> {
 /// The blocks of the loop that the jump from block `from` back to block `header` closes: those
 /// that reach `from` without passing `header`. `None` when the function's entry does too, so the
 /// jump goes to an earlier block but closes no loop.
-fn loop_blocks(predecessors: &[Vec<usize>], from: usize, header: usize) -> Option<BTreeSet<usize>> {
+pub(crate) fn loop_blocks(
+    predecessors: &[Vec<usize>],
+    from: usize,
+    header: usize,
+) -> Option<BTreeSet<usize>> {
     let mut blocks = BTreeSet::from([header]);
     let mut waiting = vec![from];
     while let Some(block) = waiting.pop() {
@@ -187,7 +191,7 @@ fn loop_blocks(predecessors: &[Vec<usize>], from: usize, header: usize) -> Optio
 }
 
 /// The blocks `terminator` may jump to.
-fn successors(terminator: &TerminatorKind<'_>) -> Vec<BlockId> {
+pub(crate) fn successors(terminator: &TerminatorKind<'_>) -> Vec<BlockId> {
     match terminator {
         TerminatorKind::Goto(target)
         | TerminatorKind::Assert { target, .. }

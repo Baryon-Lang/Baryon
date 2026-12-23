@@ -388,6 +388,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   long as in 0.4.2, and one of sines about half. Taking a time series from UTC to TDB and folding it
   takes 0.76 times as long on one core and 0.79 times on four
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.26).
+- Faster: a loop that converts a float to an integer type, or an integer to a narrower one, once
+  each time round, `astype` included, converts several elements at once in a release build and
+  checks them after its last one: `f32` to `u8`, `u16` and `i32` takes 0.15 to 0.25 times as long,
+  and `f64` to them 0.35 to 0.55 times. A value that does not fit stops the program with the same
+  message at the same line ([Conversions](docs/reference/types.md#conversions), roadmap 2.14).
 - Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
   checks once before it starts, as other loops do (roadmap 1.13.26).
 - Slower where those functions are called one at a time, for the same bits on every platform: moving

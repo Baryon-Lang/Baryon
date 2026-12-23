@@ -173,6 +173,7 @@ mod entry;
 mod errors;
 mod files;
 mod function;
+mod late_checks;
 mod list;
 mod literal;
 mod math;

@@ -78,6 +78,24 @@ a number's width or kind.
 A conversion that would lose a value panics rather than wraps, because a silently wrapped number in
 a simulation is a wrong answer with no error.
 
+**In loops.** The check costs little in a release build when a `for i in range(...)` loop converts
+once each time round and otherwise only computes, reads and stores numbers, as this one does:
+
+```python
+def to_bytes(x: Array[f32, 1]) -> Array[u8, 1]:
+    out = Array.zeros(len(x), u8)
+    for i in range(len(x)):
+        out[i] = u8(x[i])
+    return out
+```
+
+Such a loop converts several elements at once and checks them all after its last one: 0.21
+nanoseconds an element on one core of a 2.1 GHz Xeon, against 1.06 when each check may stop the
+loop. A value that does not fit stops the program with the same message at the same line. A loop
+that converts twice each time round, uses the result as an index, prints, calls a function that is
+not a mathematical one, or ends early checks each value at once; where the time matters, give each
+conversion a loop of its own. [`astype`](array-ranges.md#converting-elements) is always such a loop.
+
 ### Rounding
 
 `round(x)` is the nearest integer to `x`, an `int`, with a tie going to the even neighbour, as in

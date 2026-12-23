@@ -1,0 +1,115 @@
+//! Conversions in loops: which loops report a lost value after themselves instead of leaving
+//! from the middle (roadmap 2.14).
+
+use super::{Database, assign, end, module, parameter, primitive, span};
+use mir::{
+    BinaryOperator, BlockId, Body, Check, Constant, Local, LocalKind, Operand, Rvalue,
+    TerminatorKind,
+};
+use types::{Float, Integer, Mode, Primitive};
+
+/// The loop's block that converts, and that adds 1 to the counter.
+const STEP: usize = 2;
+
+/// `def last(n: i64) -> i32`: `i32(f64(i))` for each `i` below `n`, converted `times` times.
+fn last(database: &Database, times: usize) -> Body<'_> {
+    let i64 = primitive(database, Primitive::Integer(Integer::I64));
+    let i32 = primitive(database, Primitive::Integer(Integer::I32));
+    let f64 = primitive(database, Primitive::Float(Float::F64));
+    let mut body = Body::new(i32, span());
+    let n = body.push_local(i64, parameter("n", Mode::Borrow), span());
+    let counter = body.push_local(i64, LocalKind::Temporary, span());
+    let bool = primitive(database, Primitive::Bool);
+    let more = body.push_local(bool, LocalKind::Temporary, span());
+    let number = body.push_local(f64, LocalKind::Temporary, span());
+    let copy = |local: Local| Operand::Copy(local.into());
+    let whole = |value| Operand::Constant(Constant::integer(i64, value));
+
+    let header = BlockId::new(1);
+    body.push_block(end(TerminatorKind::Goto(header)));
+    body.push_block(end(TerminatorKind::Branch {
+        condition: copy(more),
+        then: BlockId::new(STEP),
+        otherwise: BlockId::new(3),
+    }));
+    body.push_block(end(TerminatorKind::Goto(header)));
+    body.push_block(end(TerminatorKind::Return));
+    body.blocks[0].statements = vec![
+        assign(counter, Rvalue::Use(whole(0))),
+        assign(Local::RETURN, Rvalue::Convert(whole(0), i32)),
+    ];
+    let less = Rvalue::Binary(BinaryOperator::Less, copy(counter), copy(n));
+    body.blocks[1].statements = vec![assign(more, less)];
+    let mut step = vec![assign(number, Rvalue::Convert(copy(counter), f64))];
+    for _ in 0..times {
+        step.push(assign(Local::RETURN, Rvalue::Convert(copy(number), i32)));
+    }
+    let next = Rvalue::Binary(BinaryOperator::Add, copy(counter), whole(1));
+    step.push(assign(counter, next));
+    body.blocks[STEP].statements = step;
+    body
+}
+
+/// Whether the loop of `body` notes a lost value and reports it after its last pass.
+fn is_late(database: &Database, body: Body<'_>) -> bool {
+    let text = module(database, &[("last", body)]);
+    let noted = text.contains("store i1 false, ptr ");
+    // A value that did not fit goes on, so it must be frozen to be a number at all.
+    assert_eq!(noted, text.contains("= freeze i32 "), "{text}");
+    noted
+}
+
+/// A pass that converts once and does nothing else that shows.
+#[test]
+fn a_counted_loop_reports_after_its_last_pass() {
+    let database = Database::default();
+    assert!(is_late(&database, last(&database, 1)));
+}
+
+/// With two conversions, the panic could not tell which failed first.
+#[test]
+fn a_loop_of_two_conversions_reports_at_once() {
+    let database = Database::default();
+    assert!(!is_late(&database, last(&database, 2)));
+}
+
+/// Another check in the loop could stop the program first, for another reason.
+#[test]
+fn a_loop_with_another_check_reports_at_once() {
+    let database = Database::default();
+    let mut body = last(&database, 1);
+    body.blocks[STEP].terminator = end(TerminatorKind::Assert {
+        condition: Operand::Copy(Local::new(3).into()),
+        check: Check::NonZeroDivisor,
+        target: BlockId::new(1),
+    });
+    assert!(!is_late(&database, body));
+}
+
+/// A loop that changes its own stop might never end once a value is lost.
+#[test]
+fn a_loop_that_moves_its_stop_reports_at_once() {
+    let database = Database::default();
+    let mut body = last(&database, 1);
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    let stop = Rvalue::Convert(Operand::Copy(Local::RETURN.into()), i64);
+    let within = &mut body.blocks[STEP].statements;
+    within.insert(2, assign(Local::new(1), stop));
+    assert!(!is_late(&database, body));
+}
+
+/// The end of a loop that divides by the converted number would be undefined, not a panic.
+#[test]
+fn a_loop_that_divides_by_the_result_reports_at_once() {
+    let database = Database::default();
+    let mut body = last(&database, 1);
+    let copy = |local: Local| Operand::Copy(local.into());
+    let divide = Rvalue::Binary(
+        BinaryOperator::Remainder,
+        copy(Local::RETURN),
+        copy(Local::RETURN),
+    );
+    let within = &mut body.blocks[STEP].statements;
+    within.insert(2, assign(Local::RETURN, divide));
+    assert!(!is_late(&database, body));
+}
