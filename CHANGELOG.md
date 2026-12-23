@@ -25,6 +25,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `sorted(values, key=f)` and `values.sort(key=f)`, with a function you write, `len`, `abs`,
   `str.lower` or `str.upper`, and keys that may be tuples; and `sum(array, start)`
   ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.56).
+- `min` and `max` of a list of `bool`s, `str`s or tuples, `max(words, key=len)`, and
+  `min(times, default=0.0)` or `default=None` for a list that may be empty
+  ([The smallest and largest element](docs/reference/collection-types.md#the-smallest-and-largest-element),
+  roadmap 1.7.57).
 - **Tuples and lists compare item by item**, as in Python: `==`, `!=`, `<`, `<=`, `>` and `>=`, as
   in `a.shape == b.shape`, `pixel == (255, 0, 0)` or `(year, month) < (2026, 6)`; `in` on a tuple
   and on lists of tuples or lists; and `min` and `max` of a tuple

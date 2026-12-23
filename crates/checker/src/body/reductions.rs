@@ -61,8 +61,7 @@ impl<'db> Body<'db> {
         }
         let primitive = match element.kind(self.db) {
             TypeKind::Primitive(primitive) if numbers::is_number(*primitive) => *primitive,
-            // Python orders `str`s and tuples too; lowering reports those as not built yet.
-            _ if name != "sum" => return Some(element),
+            _ if name != "sum" => return Some(self.extreme_of(name, (sequence, ty), element)),
             _ => return Some(self.not_numbers(sequence, ty)),
         };
         if name != "sum" {

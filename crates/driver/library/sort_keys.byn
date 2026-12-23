@@ -8,6 +8,10 @@ order of one such list. Each is stable, so sorting by the last item of a tuple f
 first item last sorts by the tuple. `sort_swaps` then turns the order into swaps, which move the
 elements where they are, so nothing is copied.
 
+The `keep_` functions are for `min` and `max` with a key, or of texts and tuples (roadmap 1.7.57):
+each keeps the positions whose key in one list is the best. Going from a tuple's first item to its
+last, the first position left at the end is the first of the best elements.
+
 The last functions are what a built-in means as a key: `key=len`, `key=abs`, `key=str.lower`
 and `key=str.upper`.
 """
@@ -106,6 +110,41 @@ def sort_swaps(order: Array[i64, 1]) -> Array[i64, 1]:
         holds[source] = moved
         place[moved] = source
     return swaps
+
+
+def keep_numbers[K: Number](
+    keys: list[K], places: Array[i64, 1], smallest: bool
+) -> Array[i64, 1]:
+    """Those of `places` whose number in `keys` is the smallest of theirs, or the largest without
+    `smallest`, in the order they come. Where a key is NaN, those with a NaN, as for `min` and
+    `max` of numbers. One pass to find the best and one to keep its equals."""
+    best = keys[places[0]]
+    for place in places:
+        key = keys[place]
+        better = key < best if smallest else key > best
+        if best == best and (better or key != key):
+            best = key
+    return Array(
+        [place for place in places if keys[place] == best or best != best and keys[place] != keys[place]]
+    )
+
+
+def keep_flags(keys: list[bool], places: Array[i64, 1], smallest: bool) -> Array[i64, 1]:
+    """`keep_numbers` for keys of `bool`, where `False` comes before `True`."""
+    best = keys[places[0]]
+    for place in places:
+        if keys[place] != smallest:
+            best = keys[place]
+    return Array([place for place in places if keys[place] == best])
+
+
+def keep_texts(keys: list[str], places: Array[i64, 1], smallest: bool) -> Array[i64, 1]:
+    """`keep_numbers` for keys of `str`, by code point. No text is copied."""
+    best = places[0]
+    for place in places:
+        if keys[place] < keys[best] if smallest else keys[place] > keys[best]:
+            best = place
+    return Array([place for place in places if keys[place] == keys[best]])
 
 
 def text_length(text: str) -> int:

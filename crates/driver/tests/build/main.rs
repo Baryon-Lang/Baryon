@@ -95,6 +95,7 @@ mod errors;
 mod evaluation_order;
 mod examples;
 mod extreme_arguments;
+mod extremes;
 mod fft;
 mod fft_lines;
 mod fft_special_values;

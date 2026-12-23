@@ -385,23 +385,22 @@ def show(x: f64):
     );
 }
 
-/// `min` and `max` of a list of `str`s check, since Python orders strings, but are not lowered
-/// yet; nor is `sum` of an array with a start, which Python adds one element at a time and
-/// `a.sum()` adds pairwise (roadmap 1.13.13).
+/// `min` and `max` of a list of a type parameter's values check, but are not lowered yet: which
+/// way to compare them is known only for each instance (roadmap 1.7.32).
 #[test]
 fn reductions_not_lowered_yet_are_errors() {
     let program = r"
-def show(names: list[str]):
-    print(min(names))
+def show[T: Number](values: list[T]):
+    print(max(values))
 ";
     assert_eq!(
         lower(program, "show"),
-        r"error: lowering does not handle `min` of a list whose elements are not numbers yet
+        r"error: lowering does not handle `max` of a list whose elements are not numbers yet
  --> main.byn:3:11
   |
-3 |     print(min(names))
-  |           ^^^^^^^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
+3 |     print(max(values))
+  |           ^^^^^^^^^^^ not lowered yet
+  = note: a type parameter's value reaches this form, which waits for checking per instance (roadmap item 1.7.32); give the value a concrete type for now"
     );
 }
 

@@ -41,6 +41,7 @@ impl<'db> Builder<'db> {
         };
         match name {
             "sum" => rest.len() <= 1,
+            "min" | "max" if self.chooses_by_order(values, node) => true,
             "min" | "max" if rest.is_empty() => !number(self.ty(values)),
             "min" | "max" => number(self.ty(node)),
             _ => false,
@@ -57,6 +58,9 @@ impl<'db> Builder<'db> {
         (values, rest): (NodeId, &[NodeId]),
         node: NodeId,
     ) {
+        if name != "sum" && self.chooses_by_order(values, node) {
+            return self.chosen_extreme(&place, name == "min", values, node);
+        }
         match name {
             "sum" => self.sum(place, (values, rest.first().copied()), node),
             _ if rest.is_empty() && self.is_sequence(self.ty(values)) => {
