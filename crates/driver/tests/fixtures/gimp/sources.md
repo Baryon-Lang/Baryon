@@ -114,3 +114,25 @@ its numbers is partly remembered, and the manual does not say it.
 | `hurled` | Published: the manual |
 | `picked`, `slurred` | Published: the manual, the 80% straight above included. The edges are our choice |
 | `scattered` | Published: the manual. That a colour is taken and not swapped is our choice |
+
+## Selections (`images_select`, `images_masks`)
+
+These are not compared with GIMP either. The author remembers parts of its code for the rim of an
+ellipse, for how alike two colours are, and for feathering, growing, shrinking and bordering. So
+each takes another, published definition, chosen before any code was written, and gives other
+numbers than GIMP.
+
+| Function | Source |
+| --- | --- |
+| `round_box`, `filled` | Published: the area of a shape in each pixel, by `raster`, which `byplot` draws with. GIMP's rim is not followed |
+| `alike` | Published: CIEDE2000, CIE 142-2001. GIMP compares colours in another way, which is left out, and so is how it softens the edge. That a clear pixel shows no colour is in the manual |
+| `connected` | Published: the manual, and Rosenfeld and Pfaltz (1966) |
+| `joined`, `inverted` | Published: Zadeh (1965) |
+| `sharpened_mask` | Published: the manual puts the new edge on the dotted line, where half is selected |
+| `feathered` | Published: the Gaussian. That the radius is its standard deviation is our choice. GIMP divides its radius by a number that the author remembers, and that is left out |
+| `grown`, `shrunk` | Published: Sternberg (1986). The disc of the pixels within the radius is our choice. GIMP's is another |
+| `border` | Published: the gradient of Rivest, Soille and Beucher (1993), and the manual's half inside, half outside |
+| `without_holes` | Published: Vincent (1993) |
+| What is past the picture's edges, in all of them | Published: the manual's "Selected areas continue outside the image" |
+
+Distort is left out. Its steps are in a script that GIMP ships, which nobody read.

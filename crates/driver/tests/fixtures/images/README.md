@@ -25,10 +25,14 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `noise.byn` | The program that compares the filters of `images_noise.byn` with `noise.npy`, and measures how strong the noise is |
 | `noise.npy` | What eight cases of those filters make of half of `clean_in.npy` |
 | `noise.py` | The script that writes it with NumPy, whose `Philox` gives the same draws |
+| `select.byn` | The program that compares `images_select.byn` and `images_masks.byn` with the other `select_*.npy` files, and checks what must hold for any selection |
+| `select_soft.npy`, `select_masks.npy`, `select_colors.npy`, `select_alike.npy` | A soft selection at random, what each command makes of it, a picture of few colours, and what is selected in it by colour |
+| `select.py` | The script that writes those four with NumPy, SciPy and scikit-image |
 
 ## Regenerating
 
-With Pillow 13.0.0, `pypng` 0.20220715.0, NumPy and SciPy installed, run this from this directory:
+With Pillow 13.0.0, `pypng` 0.20220715.0, NumPy, SciPy and scikit-image installed,
+run this from this directory:
 
 ```sh
 python3 record.py
@@ -36,4 +40,5 @@ python3 record_sizes.py
 python3 record_shapes.py
 python3 clean.py
 python3 noise.py
+python3 select.py
 ```
