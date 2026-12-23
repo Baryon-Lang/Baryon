@@ -20,7 +20,7 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from astrobaryon_ephemeris import OutOfRangeError, body_position
+from astrobaryon_ephemeris import OutOfRangeError, body_posvel
 from astrobaryon_ephemeris_earth import Ephemeris, os_message
 from astrobaryon_frames import wrap_longitude, matmul
 from astrobaryon_frames_dated import HALF_PI, Instant, Site, minus, plus, scaled
@@ -29,7 +29,7 @@ from astrobaryon_time_deltas import from_delta_jd, shift
 from astrobaryon_time_scales import convert
 from erfa import Astrom, ErfaError, PV, Vec3, ab, anp, apcs, atioq, c2i06a, c2s, c2tcio
 from erfa import epv00, era00, ir, ld, moon98, p2s, pm, pn, pom00, pxp, rxp, s2c, s2p, sp00, tr
-from erfa import fairhead, plan94, trxp
+from erfa import fairhead, plan94, pvmpv, pvppv, trxp
 
 OMEGA_EARTH: Final = 7.292115146706979e-05  # the Earth's rotation rate, rad/s, AstroPy's value
 METRE_TO_AU: Final = 6.684587122268445e-12  # AstroPy's metre to au factor
@@ -95,39 +95,47 @@ def planet_number(body: str) -> int:
     return 0
 
 
-def body_barycentric(body: str, tdb1: f64, tdb2: f64) -> Raises[Vec3, ErfaError]:
-    """The barycentric position in au of `"sun"`, `"moon"`, `"earth"` or a planet at
-    the TDB date `tdb1 + tdb2`, from ERFA's `epv00`, `moon98` and `plan94`, as AstroPy's
-    built-in ephemeris: a planet's heliocentric place is added to the Sun's."""
+def body_barycentric(body: str, tdb1: f64, tdb2: f64) -> Raises[PV, ErfaError]:
+    """The barycentric position in au and velocity in au a day of `"sun"`, `"moon"`,
+    `"earth"` or a planet at the TDB date `tdb1 + tdb2`, from ERFA's `epv00`, `moon98` and
+    `plan94`, as AstroPy's built-in ephemeris: a planet's heliocentric place is added to the
+    Sun's."""
     heliocentric, barycentric = epv00(tdb1, tdb2)
-    earth = _row(barycentric, 0)
     if body == "earth":
-        return earth
+        return barycentric
     if body == "moon":
-        return plus(_row(moon98(tdb1, tdb2), 0), earth)
-    sun = minus(earth, _row(heliocentric, 0))
+        return pvppv(moon98(tdb1, tdb2), barycentric)
+    sun = pvmpv(barycentric, heliocentric)
     if body == "sun":
         return sun
-    return plus(_row(plan94(tdb1, tdb2, planet_number(body)), 0), sun)
+    return pvppv(plan94(tdb1, tdb2, planet_number(body)), sun)
 
 
-def body_place(
+def body_place_velocity(
     body: str, tdb1: f64, tdb2: f64, ephemeris: Ephemeris | None,
-) -> Raises[Vec3, ErfaError | ValueError]:
-    """The barycentric position of `body` at the TDB date `tdb1 + tdb2`: in au from the
-    built-in ephemeris when `ephemeris` is `None`, else in km from the JPL file, as AstroPy's
-    `get_body_barycentric`. Raises `ValueError` for a body or a time the file does not have,
-    with `jplephem`'s or AstroPy's message, or a file that cannot be read."""
+) -> Raises[PV, ErfaError | ValueError]:
+    """The barycentric position and velocity of `body` at the TDB date `tdb1 + tdb2`: in au
+    and au a day from the built-in ephemeris when `ephemeris` is `None`, else in km and km a
+    day from the JPL file, as AstroPy's `get_body_barycentric_posvel`. Raises `ValueError` for
+    a body or a time the file does not have, with `jplephem`'s or AstroPy's message, or a file
+    that cannot be read."""
     if ephemeris is None:
         return body_barycentric(body, tdb1, tdb2)
     try:
-        return body_position(ephemeris.kernel, body, tdb1, tdb2)
+        return body_posvel(ephemeris.kernel, body, tdb1, tdb2)
     except KeyError as error:
         raise ValueError(error.message)
     except OutOfRangeError as error:
         raise ValueError(error.message)
     except OSError as error:
         raise ValueError(os_message(error))
+
+
+def body_place(
+    body: str, tdb1: f64, tdb2: f64, ephemeris: Ephemeris | None,
+) -> Raises[Vec3, ErfaError | ValueError]:
+    """The position of `body_place_velocity`, in au or km, with the same errors."""
+    return _row(body_place_velocity(body, tdb1, tdb2, ephemeris), 0)
 
 
 def apparent_position(

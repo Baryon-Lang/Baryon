@@ -177,8 +177,7 @@ These differ from AstroPy, each a choice of the prototype that the chief designe
   `FLRW`.
 - **`z_at_value` names the method.** A bound method cannot be passed yet, so it is a method of
   the cosmology that takes the name of the method to invert. It gives a plain number where
-  AstroPy gives a redshift `Quantity`, and gives no warning when `fval` is not bracketed by the
-  values at `zmin` and `zmax`; AstroPy's `method`, `bracket` and `verbose` are not built.
+  AstroPy gives a redshift `Quantity`; AstroPy's `method`, `bracket` and `verbose` are not built.
 - **The redshift is a plain number**, as `u.redshift` is not in the units table yet.
 - **An integral that misses its tolerance raises** `IntegrationError`, where AstroPy warns.
 - **A curved model's `comoving_volume` is more accurate than AstroPy's.** AstroPy's closed form

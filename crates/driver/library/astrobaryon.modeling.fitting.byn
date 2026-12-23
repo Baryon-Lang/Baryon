@@ -9,7 +9,8 @@ A fitter is called on a model and the data, `fitter(model, x, y)` for a model of
 leaving the model it was given as it was. A parameter that is `fixed` keeps its value, one flagged
 `tied` is set by the function passed as `tied=`, and one with `bounds` stays within them:
 `LevMarLSQFitter` clips it to them, as `AstroPy` does, and `TRFLSQFitter` keeps every step within
-them. What the fit did is in the fitter's `fit_info`. Any struct with the trait `Fittable1DModel` or
+them. What the fit did is in the fitter's `fit_info`, and a fit that stops before it converges
+gives an `AstropyUserWarning`, as in `AstroPy`. Any struct with the trait `Fittable1DModel` or
 `Fittable2DModel` can be fitted, so a program's own model fits as `Gaussian2D` does.
 
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
@@ -22,7 +23,7 @@ from astrobaryon_fitting import NonFiniteValueError as NonFiniteValueError
 from astrobaryon_fitting import TRFFitInfo as TRFFitInfo
 from astrobaryon_fitting_runs import (
     Options, checked_ties, grid_raveled, levmar_1d, levmar_2d, points_of, trf_1d, trf_2d,
-    untied,
+    untied, warn_unsuccessful_levmar, warn_unsuccessful_trf,
 )
 from astrobaryon_fitting_linear import LinearFitInfo as LinearFitInfo
 from astrobaryon_fitting_linear import linear_1d, linear_2d
@@ -86,6 +87,7 @@ class LevMarLSQFitter(Struct):
         points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
         fitted, info = levmar_1d(model, points, options, untied[M])
+        warn_unsuccessful_levmar(info)
         self.fit_info = info
         return fitted
 
@@ -107,6 +109,7 @@ class LevMarLSQFitter(Struct):
         points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
         fitted, info = levmar_1d(model, points, options, tied)
+        warn_unsuccessful_levmar(info)
         self.fit_info = info
         return fitted
 
@@ -123,6 +126,7 @@ class LevMarLSQFitter(Struct):
         points = points_of(arrays, weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
         fitted, info = levmar_2d(model, points, options, untied[M])
+        warn_unsuccessful_levmar(info)
         self.fit_info = info
         return fitted
 
@@ -145,6 +149,7 @@ class LevMarLSQFitter(Struct):
         points = points_of(arrays, weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
         fitted, info = levmar_2d(model, points, options, tied)
+        warn_unsuccessful_levmar(info)
         self.fit_info = info
         return fitted
 
@@ -163,6 +168,7 @@ class LevMarLSQFitter(Struct):
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
         fitted, info = levmar_2d(model, points, options, untied[M])
+        warn_unsuccessful_levmar(info)
         self.fit_info = info
         return fitted
 
@@ -186,6 +192,7 @@ class LevMarLSQFitter(Struct):
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
         fitted, info = levmar_2d(model, points, options, tied)
+        warn_unsuccessful_levmar(info)
         self.fit_info = info
         return fitted
 
@@ -248,6 +255,7 @@ class TRFLSQFitter(Struct):
         points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
         fitted, info = trf_1d(model, points, options, untied[M])
+        warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
 
@@ -269,6 +277,7 @@ class TRFLSQFitter(Struct):
         points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
         fitted, info = trf_1d(model, points, options, tied)
+        warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
 
@@ -285,6 +294,7 @@ class TRFLSQFitter(Struct):
         points = points_of(arrays, weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
         fitted, info = trf_2d(model, points, options, untied[M])
+        warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
 
@@ -307,6 +317,7 @@ class TRFLSQFitter(Struct):
         points = points_of(arrays, weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
         fitted, info = trf_2d(model, points, options, tied)
+        warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
 
@@ -325,6 +336,7 @@ class TRFLSQFitter(Struct):
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
         fitted, info = trf_2d(model, points, options, untied[M])
+        warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
 
@@ -348,6 +360,7 @@ class TRFLSQFitter(Struct):
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
         fitted, info = trf_2d(model, points, options, tied)
+        warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
 
@@ -360,8 +373,8 @@ class LinearLSQFitter(Struct):
     first, and a series without a domain is given the range of the points, as in `AstroPy`. The
     solve is not LAPACK's, so a fit agrees with `AstroPy`'s within 1e-11 of each parameter
     where the problem is well conditioned rather than to the last bit. `AstroPy`'s
-    `calc_uncertainties` is not offered yet, and a fit of low rank warns of nothing: read
-    `fit_info.rank`.
+    `calc_uncertainties` is not offered yet. A polynomial fitted to too few points to settle its
+    coefficients warns, as in `AstroPy`, and `fit_info.rank` says how many they settle.
 
     ```
     from astrobaryon.modeling.fitting import LinearLSQFitter

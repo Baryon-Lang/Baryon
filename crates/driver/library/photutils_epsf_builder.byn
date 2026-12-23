@@ -1,0 +1,393 @@
+"""Photutils-Baryon's `EPSFBuilder` (roadmap 4.7.12): a model of the image a star makes, finer
+than the detector's pixels, built from many images of stars that fall on the pixels differently,
+as Photutils 3.1.1 builds it from Anderson and King (2000) and Anderson (2016).
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, sqrt
+
+from astrobaryon.stats import SigmaClip
+from astrobaryon_fitting import NonFiniteValueError
+from ndimage import convolve
+from photutils_epsf_center import Centering, center_asymmetry, centered
+from photutils_epsf_checks import (
+    check_stars, checked_box, checked_counts, checked_limits, checked_name, checked_oversampling,
+    checked_shape, model_shape, warn_small_box,
+)
+from photutils_epsf_filters import (
+    REFINE_MIN_OVERSAMPLING, alias_band, measured_fwhm, normalized, odd_size, polynomial_kernel,
+    smoothed_wings, without_aliases,
+)
+from photutils_epsf_fit import fit_stars, middle_residual
+from photutils_epsf_linked import constrain
+from photutils_epsf_results import (
+    EPSFBuildResults, EPSFIteration, copied_iteration, nonuniform_phases,
+)
+from photutils_epsf_stars import EPSFStars, FITTED
+from photutils_epsf_warnings import warn_excluded, warn_nonuniform_phases, warn_unmeasured
+from photutils_estimators import default_clip
+from photutils_missing import interpolate_missing
+from photutils_psf_image import ImagePSF
+from stats import median
+
+KERNEL_FWHM_FRACTION: Final = 0.7  # the automatic kernel's side, in widths of the star
+FIT_FWHM_FRACTION: Final = 2.0  # and the automatic fitting box's
+REFINE_STEPS: Final = 5  # how often the model is rebuilt between two fits when refining
+
+
+class _Auto(Struct):
+    """The kernel and box chosen from the model's width, where they are left to the builder."""
+
+    kernel: Array[f64, 2] | None  # what the model is smoothed with, or None for nothing
+    fit_shape: tuple[int, int] | None  # the box fitted, or None for the whole cutout
+
+
+class _State(Struct):
+    """The model and the stars between two passes."""
+
+    data: Array[f64, 2]  # the model's image
+    stars: EPSFStars  # the stars, with their places as last fitted
+    auto: _Auto  # the kernel and box last used
+    unmeasured: bool  # whether a warning said that the model has no measurable width
+
+
+class _Run(Struct):
+    """A build under way."""
+
+    state: _State  # the model and the stars now
+    images: list[Array[f64, 2]]  # the model's image after each pass
+    made: list[EPSFIteration]  # how each pass went
+
+
+class EPSFBuilder(Struct):
+    """Builds a model of a star's image, an effective PSF, from cutouts of stars, as Photutils'
+    `EPSFBuilder`. Each pass takes what the stars differ from the model by, at the places their
+    pixels fall on it, adds the median, smooths, centres and scales the model, and fits it to
+    each star again for a better place, until the places stop moving.
+
+    ```
+    from photutils.psf import EPSFBuilder, PSFInitParams, extract_stars
+
+    stars = extract_stars(image, PSFInitParams(x, y), size=(25, 25))
+    result = EPSFBuilder(oversampling=4)(stars)
+    print(result.epsf.shape, result.iterations, result.converged)
+    ```
+    """
+
+    oversampling: tuple[int, int]  # the model's pixels to one of the detector's, `(y, x)`
+    shape: tuple[int, int] | None  # the model's rows and columns, or None to hold the cutouts
+    smoothing_kernel: str | None  # `"auto"`, `"quartic"`, `"quadratic"`, or None for none
+    kernel: Array[f64, 2] | None  # weights to smooth with in place of `smoothing_kernel`
+    alias_passband: str | None  # `"auto"`, or None to keep every frequency
+    passband: f64 | None  # the highest frequency kept, in place of the automatic one
+    sigma_clip: SigmaClip | None  # what drops outliers, or None to drop none
+    centering: Centering  # how the model is centred
+    center_accuracy: f64  # the shift of a star, in pixels, below which it has settled
+    converged_fraction: f64  # the share of stars that must have settled
+    fit_shape: str | None  # `"auto"`, or None to fit whole cutouts
+    fit_box: tuple[int, int] | None  # the box fitted, in place of `fit_shape`
+    fitter_maxiters: int  # the evaluations one fit may make
+    maxiters: int  # the most passes until the places settle
+    refinement_iters: int  # the passes after them that sharpen the model
+    constrain_fluxes: bool  # whether the images of a linked star share one flux
+    wing_smoothing: bool  # whether the faint wings are smoothed at the end
+
+    def __init__(
+        self, *, oversampling: int = 4, oversampling_yx: tuple[int, int] | None = None,
+        shape: tuple[int, int] | None = None, smoothing_kernel: str | None = "auto",
+        kernel: Array[f64, 2] | None = None, alias_passband: str | None = "auto",
+        passband: f64 | None = None, sigma_clip: Owned[SigmaClip | None] = default_clip(),
+        recentering_func: str = "centroid_symmetry",
+        recentering_boxsize: tuple[int, int] = (5, 5), recentering_maxiters: int = 20,
+        center_accuracy: f64 = 1e-3, converged_fraction: f64 = 0.95,
+        fit_shape: str | None = "auto", fit_box: tuple[int, int] | None = None,
+        fitter_maxiters: int = 100, constrain_fluxes: bool = True, maxiters: int = 10,
+        refinement_iters: int = 5, wing_smoothing: bool = True,
+    ) -> Raises[None, ValueError]:
+        """A builder with Photutils' settings and defaults. A setting that Photutils takes as
+        either a word or a value is two here: `oversampling` or `oversampling_yx`,
+        `smoothing_kernel` or `kernel`, `alias_passband` or `passband`, `fit_shape` or
+        `fit_box`; the second wins where it is given. `recentering_func` is the name of one of
+        the centroids of `photutils.centroids`: `"centroid_symmetry"`, `"centroid_com"` or
+        `"centroid_quadratic"`. An even side of `shape` becomes the odd one above. Raises
+        `ValueError` with Photutils' messages for a setting out of its range, and gives an
+        `AstropyUserWarning` for an even `shape`, a `center_accuracy` above 1, `maxiters` above
+        100, and a box too small for the centre of symmetry."""
+        self.oversampling = checked_oversampling(oversampling, oversampling_yx)
+        self.shape = checked_shape(shape)
+        checked_counts(recentering_maxiters, fitter_maxiters, maxiters, refinement_iters)
+        centroids = ["centroid_symmetry", "centroid_com", "centroid_quadratic"]
+        if recentering_func not in centroids:
+            raise ValueError(f"unknown recentering_func '{recentering_func}'")
+        box = checked_box("recentering_boxsize", recentering_boxsize)
+        self.centering = Centering(recentering_func.copy(), box, recentering_maxiters)
+        warn_small_box(self.centering, self.oversampling)
+        checked_limits(passband, center_accuracy, converged_fraction, maxiters)
+        self.smoothing_kernel = checked_name(
+            smoothing_kernel, ["auto", "quartic", "quadratic"],
+            "smoothing_kernel must be 'auto', 'quartic', 'quadratic', a 2D array, or None",
+        )
+        self.kernel = _copied(kernel)
+        self.alias_passband = checked_name(
+            alias_passband, ["auto"],
+            "alias_passband must be 'auto', a number between 0 and 1 (exclusive), or None",
+        )
+        self.passband = passband
+        self.sigma_clip = sigma_clip
+        self.center_accuracy = center_accuracy
+        self.converged_fraction = converged_fraction
+        self.fit_shape = checked_name(
+            fit_shape, ["auto"],
+            "fit_shape must be 'auto', an integer, a tuple of integers, or None",
+        )
+        self.fit_box = None
+        if fit_box is not None:
+            self.fit_box = checked_box("fit_shape", fit_box)
+        self.fitter_maxiters = fitter_maxiters
+        self.constrain_fluxes = constrain_fluxes
+        self.maxiters = maxiters
+        self.refinement_iters = refinement_iters
+        self.wing_smoothing = wing_smoothing
+
+    def __call__(
+        self, stars: EPSFStars, *, epsf: ImagePSF | None = None
+    ) -> Raises[EPSFBuildResults, NonFiniteValueError | RuntimeError | ValueError]:
+        """The model built from `stars`, starting from `epsf` or from nothing, as Photutils'
+        `build_epsf`. `stars` is left as it is; the result holds the stars with their new
+        places. Raises `ValueError` with Photutils' messages for no stars, one under 3 pixels a
+        side, a `shape` too small for them, no fit that succeeds, or a model that cannot be
+        scaled. Gives an `AstropyUserWarning` for a star it gives up, a model of no measurable
+        width, and centres that favour some parts of a pixel. Costs, for each pass, one fit per
+        star, and 8 bytes per star and pixel of the model."""
+        start = self._start(stars, epsf)
+        initial = start.data.copy()
+        first = epsf is None
+        run = _Run(start, [], [])
+        limit = _fit_limit(stars)
+        passes = 0
+        converged = False
+        while passes < self.maxiters and not converged:
+            passes += 1
+            converged = self._pass(run, limit, passes, False)
+        built = passes
+        sharp = max(self.oversampling[0], self.oversampling[1]) >= REFINE_MIN_OVERSAMPLING
+        if sharp and self._filters():
+            for _ in range(self.refinement_iters):
+                passes += 1
+                converged = self._pass(run, limit, passes, True)
+        return self._results(run, initial, first, built)
+
+    def _filters(self) -> bool:
+        """Whether high frequencies are taken out of the model."""
+        return self.alias_passband is not None or self.passband is not None
+
+    def _start(
+        self, stars: EPSFStars, epsf: ImagePSF | None
+    ) -> Raises[_State, ValueError]:
+        """The stars, and the model to start from, once both are checked."""
+        given: Array[f64, 2] | None = None
+        if epsf is not None:
+            own = epsf.oversampling
+            if own[0] != self.oversampling[0] or own[1] != self.oversampling[1]:
+                raise ValueError(
+                    f"The input epsf oversampling ({own[0]}, {own[1]}) does not match the "
+                    + f"builder oversampling ({self.oversampling[0]}, {self.oversampling[1]})"
+                )
+            model_shape(stars, self.oversampling, epsf.shape)
+            given = epsf.data
+        check_stars(stars)
+        shape = model_shape(stars, self.oversampling, self.shape)
+        auto = _Auto(None, None)
+        if given is None:
+            return _State(Array.zeros((shape[0], shape[1])), stars.copied(), auto, False)
+        return _State(given, stars.copied(), auto, False)
+
+    def _pass(
+        self, run: InOut[_Run], limit: int, number: int, refine: bool
+    ) -> Raises[bool, NonFiniteValueError | RuntimeError | ValueError]:
+        """One pass: the model rebuilt, five times when refining, and fitted to every star.
+        From the fourth pass a star whose fit fails is given up. Gives whether enough stars
+        have settled."""
+        for _ in range(REFINE_STEPS if refine else 1):
+            image = self._rebuilt(run.state, limit, refine)
+            run.state.data = image
+        before = run.state.stars.cutout_center_flat
+        model = ImagePSF(run.state.data, oversampling=self.oversampling)
+        fit_stars(run.state.stars, model, run.state.auto.fit_shape, self.fitter_maxiters)
+        constrain(run.state.stars, self.constrain_fluxes)
+        failed = 0
+        for k in range(len(run.state.stars.all_stars)):
+            if run.state.stars.all_stars[k].fit_status != FITTED:
+                failed += 1
+        if failed == len(run.state.stars.all_stars):
+            raise ValueError("The ePSF fitting failed for all stars.")
+        if number > 3:
+            for k in range(len(run.state.stars.all_stars)):
+                if run.state.stars.all_stars[k].fit_status != FITTED:
+                    if not run.state.stars.all_stars[k].excluded:
+                        warn_excluded(run.state.stars.all_stars[k], k)
+                    run.state.stars.all_stars[k].excluded = True
+        accuracy = self.center_accuracy * self.center_accuracy
+        share, farthest, common = _shifts(run.state.stars, before, accuracy)
+        converged = share >= self.converged_fraction and common < accuracy
+        run.images.append(run.state.data.copy())
+        run.made.append(
+            EPSFIteration(
+                number, "refine" if refine else "build", converged, share, sqrt(farthest),
+                sqrt(common), failed, 0.0,
+            )
+        )
+        return converged
+
+    def _rebuilt(
+        self, state: InOut[_State], limit: int, refine: bool
+    ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+        """The model's next image: the last one, plus what the stars differ from it by,
+        smoothed, filtered, centred and scaled."""
+        model = ImagePSF(state.data, oversampling=self.oversampling)
+        found = middle_residual(state.stars, model, self.sigma_clip)
+        missing: Array[bool, 2] = Array.zeros((found.shape[0], found.shape[1]), bool)
+        for i in range(found.shape[0]):
+            for j in range(found.shape[1]):
+                missing[i, j] = not isfinite(found[i, j])
+        image = state.data + interpolate_missing(found, missing)
+        state.auto, measured = self._chosen(image, limit)
+        if not (measured or state.unmeasured):
+            by_kernel = self.kernel is None and _is_auto(self.smoothing_kernel)
+            by_box = self.fit_box is None and self.fit_shape is not None
+            warn_unmeasured(by_kernel, by_box, min(5, limit))
+            state.unmeasured = True
+        image = _smoothed(image, state.auto.kernel)
+        if self._filters():
+            bands = [
+                alias_band(self.oversampling[0], self.passband, refine),
+                alias_band(self.oversampling[1], self.passband, refine),
+            ]
+            image = without_aliases(image, self.oversampling, bands)
+        moved, _ = centered(image, self.oversampling, self.centering)
+        return normalized(moved, self.oversampling)
+
+    def _chosen(self, image: Array[f64, 2], limit: int) -> Raises[tuple[_Auto, bool], ValueError]:
+        """The kernel and the fitting box for the model `image`: those set, or for `"auto"` a
+        quartic over 0.7 widths of the star and a box of 2, at most `limit`. A star too narrow
+        for a kernel of 5 pixels is not smoothed; one of no measurable width gets the kernel of
+        5 pixels and a box of 5. Also gives whether the model's width was measured."""
+        fwhm = measured_fwhm(image)
+        kernel_side = 5
+        box_side = 5
+        if fwhm is not None:
+            kernel_side = int(KERNEL_FWHM_FRACTION * min(fwhm[0], fwhm[1]))
+            kernel_side -= 1 - kernel_side % 2
+            kernel_side = min(kernel_side, odd_size(f64(min(image.shape[0], image.shape[1]))) - 2)
+            width = min(fwhm[0] / f64(self.oversampling[0]), fwhm[1] / f64(self.oversampling[1]))
+            box_side = max(5, odd_size(FIT_FWHM_FRACTION * width))
+        kernel = _copied(self.kernel)
+        if kernel is None and self.smoothing_kernel is not None:
+            if self.smoothing_kernel == "quadratic":
+                kernel = polynomial_kernel(5, 2)
+            elif self.smoothing_kernel == "quartic":
+                kernel = polynomial_kernel(5, 4)
+            elif kernel_side >= 5:
+                kernel = polynomial_kernel(kernel_side, 4)
+        box = self.fit_box
+        if box is None and self.fit_shape is not None:
+            box = (min(box_side, limit), min(box_side, limit))
+        return (_Auto(kernel, box), fwhm is not None)
+
+    def _results(
+        self, run: InOut[_Run], initial: Array[f64, 2], from_nothing: bool, built: int
+    ) -> Raises[EPSFBuildResults, RuntimeError | ValueError]:
+        """The results, with the model's wings smoothed."""
+        data = run.state.data.copy()
+        if self.wing_smoothing:
+            smooth = smoothed_wings(data, self.oversampling)
+            if smooth is not None:
+                data = normalized(smooth, self.oversampling)
+        peak = run.images[len(run.images) - 1].max()
+        for k in range(len(run.made)):
+            change = run.images[k].copy()
+            if k > 0:
+                change = change - run.images[k - 1]
+            elif not from_nothing:
+                change = change - initial
+            run.made[k].max_epsf_change = abs(change).max() / peak
+        last = len(run.made) - 1
+        gone: list[int] = []
+        for k in range(len(run.state.stars.all_stars)):
+            if run.state.stars.all_stars[k].excluded:
+                gone.append(k)
+        uneven = nonuniform_phases(run.state.stars)
+        if uneven:
+            warn_nonuniform_phases()
+        asymmetry = center_asymmetry(data, self.oversampling)
+        return EPSFBuildResults(
+            epsf=ImagePSF(data, oversampling=self.oversampling),
+            fitted_stars=run.state.stars.copied(), iterations=built,
+            converged=run.made[last].converged,
+            final_center_accuracy=run.made[last].max_center_shift,
+            final_converged_fraction=run.made[last].converged_fraction,
+            excluded_star_indices=gone, smoothing_kernel=_copied(run.state.auto.kernel),
+            fit_shape=run.state.auto.fit_shape,
+            iteration_epsfs=[image.copy() for image in run.images],
+            initial_epsf=None if from_nothing else initial.copy(),
+            iterations_made=[copied_iteration(row) for row in run.made],
+            center_asymmetry=asymmetry, nonuniform_phases=uneven,
+        )
+
+
+def _is_auto(name: str | None) -> bool:
+    """Whether a setting is the word `"auto"`."""
+    return name is not None and name == "auto"
+
+
+def _smoothed(
+    image: Array[f64, 2], kernel: Array[f64, 2] | None
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`image` convolved with `kernel`, mirrored past its edges, or as it is without one."""
+    if kernel is None:
+        return image.copy()
+    return convolve(image, kernel)
+
+
+def _copied(values: Array[f64, 2] | None) -> Array[f64, 2] | None:
+    """A copy of `values`, or None."""
+    if values is None:
+        return None
+    return values.copy()
+
+
+def _fit_limit(stars: EPSFStars) -> int:
+    """The largest odd side that every cutout holds."""
+    side = stars.all_stars[0].shape[0]
+    for star in stars.all_stars:
+        side = min(side, min(star.shape[0], star.shape[1]))
+    return side - 1 + side % 2
+
+
+def _shifts(
+    stars: EPSFStars, before: Array[f64, 2], accuracy: f64
+) -> tuple[f64, f64, f64]:
+    """How the fitted stars moved since `before`: the share that moved by less than `accuracy`,
+    the farthest, and how far all moved together, as squares of distances. With 3 stars or more
+    the median move is that of all, and is taken off each star's own."""
+    x: list[f64] = []
+    y: list[f64] = []
+    for k in range(len(stars.all_stars)):
+        if stars.all_stars[k].fit_status == FITTED:
+            x.append(stars.all_stars[k].cutout_center[0] - before[k, 0])
+            y.append(stars.all_stars[k].cutout_center[1] - before[k, 1])
+    all_x = 0.0
+    all_y = 0.0
+    if len(x) >= 3:
+        all_x = median(Array(x))
+        all_y = median(Array(y))
+    settled = 0
+    farthest = 0.0
+    for k in range(len(x)):
+        distance = (x[k] - all_x) ** 2 + (y[k] - all_y) ** 2
+        settled += 1 if distance < accuracy else 0
+        farthest = max(farthest, distance)
+    return (f64(settled) / f64(len(x)), farthest, all_x * all_x + all_y * all_y)

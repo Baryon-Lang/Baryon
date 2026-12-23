@@ -6,10 +6,13 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import isfinite, sqrt
 
 from astrobaryon.modeling.fitting import NonFiniteValueError, TRFLSQFitter
 from astrobaryon.modeling.models import Gaussian1D, Moffat1D
+from astrobaryon.utils.exceptions import AstropyUserWarning
 
 START_ALPHA: Final = 2.5  # the power a Moffat fit starts from
 LOWEST_ALPHA: Final = 1.0  # the least power it may reach
@@ -21,19 +24,31 @@ def fitted_gaussian(
 ) -> Gaussian1D | None:
     """The Gaussian centred on 0 that fits the finite values of `profile` at `radius` best, or
     None when there are none or the fit fails. It starts from the largest value and the
-    profile's own spread, or 1 pixel where that is less or the values add up to 0."""
+    profile's own spread, or 1 pixel where that is less or the values add up to 0. Gives
+    Photutils' warnings of a profile with no finite value or a sum of 0, and of a smallest radius
+    too large for the fitted width."""
     radii, values = _finite(radius, profile)
     if radii.shape[0] == 0:
+        _warn_empty("Gaussian")
         return None
     total = values.sum()
     width = 1.0
-    if total != 0.0:
+    if total == 0.0:
+        _warn_zero_sum("Gaussian")
+    else:
         width = max(sqrt(abs((values * (radii * radii)).sum() / total)), 1.0)
     start = Gaussian1D(amplitude=values.max(), mean=0.0, stddev=width)
     start.mean.fixed = True
     fitter = TRFLSQFitter()
     try:
-        return fitter(start, radii, values)
+        fitted = fitter(start, radii, values)
+        if radii.min() > 0.3 * fitted.stddev.value:
+            warnings.warn(
+                "Gaussian fit may be unreliable because the smallest radius with a finite profile "
+                + "value is larger than 0.3 times the fitted standard deviation.",
+                AstropyUserWarning,
+            )
+        return fitted
     except (NonFiniteValueError, ValueError):
         return None
 
@@ -43,13 +58,17 @@ def fitted_moffat(
 ) -> Moffat1D | None:
     """The Moffat profile centred on 0 that fits the finite values of `profile` at `radius` best,
     its power held from 1 to 25, or None when there are none or the fit fails. It starts from
-    the largest value and the farthest radius that keeps half of it, 1 pixel at least."""
+    the largest value and the farthest radius that keeps half of it, 1 pixel at least. Gives
+    Photutils' warnings as `fitted_gaussian` does."""
     radii, values = _finite(radius, profile)
     if radii.shape[0] == 0:
+        _warn_empty("Moffat")
         return None
     highest = values.max()
     width = 1.0
-    if values.sum() != 0.0:
+    if values.sum() == 0.0:
+        _warn_zero_sum("Moffat")
+    else:
         for k in range(radii.shape[0]):
             if values[k] >= highest / 2.0:
                 width = max(width, radii[k])
@@ -63,6 +82,23 @@ def fitted_moffat(
         return fitter(start, radii, values)
     except (NonFiniteValueError, ValueError):
         return None
+
+
+def _warn_empty(name: str) -> None:
+    """Photutils' warning of a profile with no finite value to fit the model `name` to."""
+    warnings.warn(
+        f"The radial profile is entirely nonfinite or masked. Cannot fit a {name}.",
+        AstropyUserWarning,
+    )
+
+
+def _warn_zero_sum(name: str) -> None:
+    """Photutils' warning of a profile whose values add up to 0, which the model `name` cannot
+    start its width from."""
+    warnings.warn(
+        f"The profile sum is zero, so the {name} fit initial guess may be inaccurate.",
+        AstropyUserWarning,
+    )
 
 
 def _finite(

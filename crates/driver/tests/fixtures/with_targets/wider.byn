@@ -1,0 +1,110 @@
+"""`with ... as g:` where `g` was declared with a wider type (roadmap 1.7.31). The file named by
+the first argument is written, then read."""
+
+import sys
+
+
+class Gate(Struct):
+    name: str
+
+    def __enter__(self: Owned[Self]) -> Self:
+        print("open", self.name)
+        return self
+
+    def __exit__(self):
+        print("close", self.name)
+
+
+class Door(Struct):
+    name: str
+    width: int
+
+    def __enter__(self: Owned[Self]) -> Self:
+        print("unlock", self.name)
+        return self
+
+    def __exit__(self: Owned[Self]):
+        print("lock", self.name)
+
+
+class Mark(Struct, Copy):
+    n: int
+
+    def __enter__(self: Owned[Self]) -> Self:
+        return self
+
+    def __exit__(self: InOut[Self]) -> Raises[None, ValueError]:
+        self.n += 1
+        if self.n > 5:
+            raise ValueError(f"mark {self.n}")
+
+
+def show(g: Gate | Door | None) -> str:
+    match g:
+        case None:
+            return "none"
+        case Gate(name):
+            return "gate " + name
+        case Door(name, width):
+            return f"door {name} {width}"
+
+
+def optional(k: int) -> str:
+    g: Gate | None = Gate(f"old {k}")
+    with Gate(f"new {k}") as g:
+        if k == 1:
+            return "early " + g.name
+        print("in", g.name)
+    return "after " + g.name
+
+
+def consumed():
+    d: Door | None = None
+    for k in range(3):
+        with Door(f"d{k}", k) as d:
+            if k == 1:
+                continue
+            print("in", d.name, d.width)
+    d = Door("last", 9)
+    print(d)
+
+
+def member(k: int):
+    g: Gate | Door | None = None
+    with Gate(f"g{k}") as g:
+        print("in", show(g))
+    print(show(g))
+    with Door(f"d{k}", k) as g, Gate("inner") as h:
+        print("in", show(g), h.name)
+    g = None
+    print(show(g))
+
+
+def marked(n: int) -> Raises[int, ValueError]:
+    m: Mark | None = None
+    with Mark(n) as m:
+        m.n += 1
+    return m.n
+
+
+def files() -> Raises[None, OSError]:
+    f: File | None = None
+    with open(sys.argv[1], "w") as f:
+        f.write("one\ntwo\n")
+    r: File | None = None
+    with open(sys.argv[1]) as r:
+        for line in r:
+            print(line.strip())
+
+
+def main() -> Raises[None, OSError]:
+    print(optional(0))
+    print(optional(1))
+    consumed()
+    member(1)
+    try:
+        print(marked(1))
+        print(marked(4))
+    except ValueError as error:
+        print("error", error.message)
+    files()

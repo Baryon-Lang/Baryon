@@ -1,0 +1,141 @@
+"""Internal file of Baryon's XML module (roadmap 3.28.1): the text of a tree. A program cannot
+import this file.
+
+The text is what Python's `xml.etree.ElementTree.tostring(element, encoding="unicode")` gives, with
+its prefixes `ns0`, `ns1` for the namespaces that have no usual one. Two things differ, so that a
+reader always gets the tree back: a name or a character XML cannot hold raises `ValueError`, and a
+`\\r` in text is written `&#13;`, since a reader takes a bare one for a line's end.
+"""
+
+from xml_names import usual_prefix
+from xml_scan import WHOLE, character, scan_name
+from xml_tree import Element
+
+
+class _Prefixes(Struct):
+    """The namespaces a tree uses, in the order met, and how each name is written."""
+
+    uris: list[str]
+    names: list[str]  # the prefix of each; `""` for the default one, which is the first
+    written: dict[str, str]  # each `{namespace}local` as written, `prefix:local`
+    default: str  # the namespace written without a prefix, or `""`
+
+
+def _checked(name: str) -> Raises[str, ValueError]:
+    """The local name `name`, when XML allows it and it has no colon."""
+    data = f"{name}>".encode()
+    found = scan_name(data, 0)
+    if found.result != WHOLE or found.at != len(data) - 1 or ":" in name:
+        raise ValueError(f"\"{name}\" cannot be a name in XML")
+    return name.copy()
+
+
+def _add_name(
+    prefixes: InOut[_Prefixes], name: str, attribute: bool
+) -> Raises[None, ValueError]:
+    """Finds how `name` is written, unless that is known."""
+    key = f"@{name}" if attribute else name.copy()
+    if key in prefixes.written:
+        return
+    close = name.find("}")
+    if not name.startswith("{") or close < 0:
+        if prefixes.default != "" and not attribute:
+            raise ValueError(
+                f"\"{name}\" has no namespace, so it cannot be written under a default one"
+            )
+        prefixes.written[key] = _checked(name)
+        return
+    uri = name[1:close].copy()
+    local = _checked(name[close + 1 :])
+    if uri == "" or uri == prefixes.default and not attribute:
+        prefixes.written[key] = local
+        return
+    prefix = usual_prefix(uri)
+    known = False
+    for k in range(len(prefixes.uris)):
+        if prefixes.uris[k] == uri and prefixes.names[k] != "":
+            prefix = prefixes.names[k].copy()
+            known = True
+    if not known:
+        if prefix == "":
+            prefix = f"ns{len(prefixes.uris)}"
+        if prefix != "xml":
+            prefixes.uris.append(uri)
+            prefixes.names.append(prefix.copy())
+    prefixes.written[key] = f"{prefix}:{local}"
+
+
+def _add_names(prefixes: InOut[_Prefixes], element: Element) -> Raises[None, ValueError]:
+    """Finds how the names in `element` and all below it are written."""
+    _add_name(prefixes, element.tag, False)
+    for name in element.attrib:
+        _add_name(prefixes, name, True)
+    for child in element.children:
+        _add_names(prefixes, child)
+
+
+def _escaped(text: str, attribute: bool) -> Raises[str, ValueError]:
+    """`text` with what markup would misread as references; in an `attribute` also the quote and
+    the line ends and tabs, which a reader would make spaces."""
+    data = text.encode()
+    at = 0
+    special = False
+    while at < len(data):
+        byte = int(data[at])
+        if byte >= 32 and byte < 127:
+            special = special or byte == 38 or byte == 60 or byte == 62 or byte == 34
+            at += 1
+            continue
+        _, size = character(data, at)
+        if size <= 0:
+            raise ValueError(f"the character at byte {at} of a text cannot be in XML")
+        special = special or byte < 32
+        at += size
+    if not special:
+        return text.copy()
+    made = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    made = made.replace("\r", "&#13;")
+    if not attribute:
+        return made
+    return made.replace("\"", "&quot;").replace("\n", "&#10;").replace("\t", "&#09;")
+
+
+def _write(
+    out: InOut[list[str]], prefixes: _Prefixes, element: Element, declared: str
+) -> Raises[None, ValueError]:
+    """Adds the text of `element` and all below it to `out`, with the namespaces `declared`."""
+    name = prefixes.written[element.tag].copy()
+    out.append(f"<{name}{declared}")
+    for key, value in element.attrib.items():
+        written = prefixes.written[f"@{key}"].copy()
+        text = _escaped(value, True)
+        out.append(f" {written}=\"{text}\"")
+    text = _escaped(element.text, False)
+    if len(element.children) == 0 and text == "":
+        out.append(" />")
+    else:
+        out.append(f">{text}")
+        for child in element.children:
+            _write(out, prefixes, child, "")
+        out.append(f"</{name}>")
+    out.append(_escaped(element.tail, False))
+
+
+def text_of(element: Element, default_namespace: str) -> Raises[str, ValueError]:
+    """The XML text of `element`, with `default_namespace`, unless it is `""`, declared as the
+    namespace of names without a prefix."""
+    prefixes = _Prefixes([], [], {}, default_namespace.copy())
+    if default_namespace != "":
+        prefixes.uris.append(default_namespace.copy())
+        prefixes.names.append("")
+    _add_names(prefixes, element)
+    declared: list[str] = []
+    for prefix in sorted(prefixes.names):
+        for k in range(len(prefixes.uris)):
+            if prefixes.names[k] == prefix:
+                uri = _escaped(prefixes.uris[k], True)
+                name = "xmlns" if prefix == "" else f"xmlns:{prefix}"
+                declared.append(f" {name}=\"{uri}\"")
+    out: list[str] = []
+    _write(out, prefixes, element, "".join(declared))
+    return "".join(out)

@@ -5,6 +5,7 @@
 //! and the labels are whole numbers, so they match exactly.
 
 use super::examples::prints;
+use super::library_warnings::prints_and_warns;
 use super::{baryon_build, package, stderr};
 use std::fs;
 use std::io;
@@ -87,7 +88,7 @@ fn segmentation_masking_matches_photutils() -> io::Result<()> {
 /// arguments checked in Photutils' order.
 #[test]
 fn bad_segmentation_raises_photutils_errors() -> io::Result<()> {
-    prints(
+    prints_and_warns(
         "photutils-segmentation-errors",
         include_str!("../fixtures/segmentation/errors.byn"),
         "All-zero footprint is not supported.\n\
@@ -146,6 +147,9 @@ fn bad_segmentation_raises_photutils_errors() -> io::Result<()> {
          labels must have the same length as the number of aperture positions\n\
          [0. 0.] [320 320]\n\
          [3.14159265 3.14159265] [0 0]\n",
+        "AstropyUserWarning: Cannot relabel a segmentation image with no nonzero labels\n\
+         NoDetectionsWarning: No sources were found. Try lowering the threshold or \
+         n_pixels parameters.\n",
     )
 }
 

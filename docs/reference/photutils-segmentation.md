@@ -120,10 +120,10 @@ of another shape than the segmentation image, a segmentation image with no label
 `n_levels` below 1, a `contrast` outside 0 to 1, an unknown `contrast_method` or `mode`, and a
 label the image lacks.
 
-Where Photutils warns that a source fell back to another mode, Baryon falls back the same way
-without the warning: the exponential mode on a source with a value of 0 or below takes the
-hyperbolic sine, and a source cut into more than 200 markers by the exponential or hyperbolic-sine
-mode is cut again linearly.
+Some sources fall back to another mode, as in Photutils, and one `DeblendWarning`, from
+`photutils.utils`, says so for all of them: the exponential mode on a source with a
+value of 0 or below takes the hyperbolic sine, and a source cut into more than 200
+markers by the exponential or hyperbolic-sine mode is cut again linearly.
 
 ### The deblending record
 
@@ -415,10 +415,10 @@ it drops.
 | `segment.make_cutout(data)` | The same | A copy, where Photutils gives a view |
 | `segm.plot_patches(ax=ax, edgecolor="white", lw=2)` | `segm.plot_patches(ax, edgecolor="w", lw=2.0)` | `ax` is needed, as `byplot` has no current axes; the patch takes `edgecolor`, `facecolor`, `lw` and `alpha`, colours by `byplot`'s names |
 | `segm.to_patches()`, `segm.get_patch(1)` | `byplot` patches | The same vertices; the rings of a label in several pieces in the order of their first pixel |
-| `segm.imshow(ax=ax)`, `im, cbar_info = segm.imshow_map(ax=ax)` | `segm.imshow(ax)`, `bar = segm.imshow_map(ax)` | `ax` is needed; `bar` is the ticks and labels alone, as `byplot` has no image or colorbar objects; no `cbar_labelsize`, `figsize` or `dpi`, and one `alpha` for the whole image; no warning when there are too many labels for a colorbar |
+| `segm.imshow(ax=ax)`, `im, cbar_info = segm.imshow_map(ax=ax)` | `segm.imshow(ax)`, `bar = segm.imshow_map(ax)` | `ax` is needed; `bar` is the ticks and labels alone, as `byplot` has no image or colorbar objects; no `cbar_labelsize`, `figsize` or `dpi`, and one `alpha` for the whole image |
 | `segm.cmap`, `segm.make_cmap(seed=0)` | A table of RGBA rows | `byplot`'s `imshow` takes the table as `cmap`; the random colours are drawn with Philox, so a seed gives other colours than Photutils' |
 | `segm[0]`, `segm.to_regions()` | Not built yet | See below |
-| `NoDetectionsWarning`, `AstropyUserWarning`, `DeblendWarning` | None | Baryon has no warnings yet: `detect_sources` returns None, a negative threshold is used as given, `relabel_consecutive` of an image with no labels leaves it as it is, and `deblend_sources` falls back silently |
+| `NoDetectionsWarning`, `AstropyUserWarning`, `DeblendWarning` | The same | Given as in Photutils: no source found, a negative threshold, `relabel_consecutive` of an image with no labels, a deblending mode that fell back |
 | `Quantity` data | Not taken | Plain numbers |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and

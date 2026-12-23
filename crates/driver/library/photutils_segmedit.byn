@@ -8,8 +8,18 @@ Internal to the standard library: `photutils_segmimage` uses it. Photutils is co
 `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from ndimage_morphology import grey_dilation
 from photutils_labels import LabelStats, index_of, label_stats, labels_where, list_text
+
+
+def warn_no_labels() -> None:
+    """Says that an image without labels has nothing to renumber, as Photutils does."""
+    warnings.warn(
+        "Cannot relabel a segmentation image with no nonzero labels", AstropyUserWarning,
+    )
 
 
 def _dilated(mask: Array[bool, 2], footprint: Array[bool, 2]) -> Array[bool, 2]:

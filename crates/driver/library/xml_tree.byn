@@ -1,0 +1,203 @@
+"""Internal file of Baryon's XML module (roadmap 3.28.1): the tree of elements, built from a
+document. A program cannot import this file.
+
+An `Element` owns its children, so a tree is freed with its root.
+"""
+
+import os
+from xml_reader import DONE, END, MORE, START, XmlEvent, XmlReader, xml_reader
+
+_CHUNK: Final = 1048576  # bytes read from a file at a time
+
+
+class Element(Struct):
+    """One element: its name, attributes, text and children."""
+
+    tag: str  # its name, `{namespace}local` or `local`
+    attrib: dict[str, str]  # its attributes, in the order written
+    text: str  # the text before its first child, or `""`
+    tail: str  # the text after its end tag and before the next tag, or `""`
+    children: list[Element]
+
+    def __init__(self, tag: str, attrib: dict[str, str] | None = None):
+        """An element with the name `tag` and the attributes `attrib`, and nothing in it."""
+        self.tag = tag.copy()
+        if attrib is None:
+            self.attrib = {}
+        else:
+            self.attrib = attrib.copy()
+        self.text = ""
+        self.tail = ""
+        self.children = []
+
+    def get(self, key: str) -> str | None:
+        """The attribute `key`, or `None` when there is none."""
+        return self.attrib.get(key)
+
+    def get(self, key: str, default: str) -> str:
+        """The attribute `key`, or `default` when there is none."""
+        return self.attrib.get(key, default.copy())
+
+    def findtext(self, path: str) -> str | None:
+        """The text of the first element at `path`, names divided by `/` from this one's children
+        down, or `None` when there is none. An element without text gives `""`."""
+        return _text_at(self, _steps(path), 0)
+
+    def findtext(self, path: str, default: str) -> str:
+        """The text of the first element at `path`, or `default` when there is none."""
+        found = _text_at(self, _steps(path), 0)
+        if found is None:
+            return default.copy()
+        return found
+
+
+def _steps(path: str) -> list[str]:
+    """The names in `path`, whose `/`s inside a namespace's braces divide nothing."""
+    steps: list[str] = []
+    rest = path.copy()
+    while True:
+        start = 0
+        if rest.startswith("{"):
+            start = max(rest.find("}"), 0)
+        slash = rest[start:].find("/")
+        if slash < 0:
+            steps.append(rest)
+            return steps
+        steps.append(rest[: start + slash].copy())
+        rest = rest[start + slash + 1 :].copy()
+
+
+def _text_at(element: Element, steps: list[str], depth: int) -> str | None:
+    """The text of the first element that `steps` from the one at `depth` lead to."""
+    for child in element.children:
+        if child.tag != steps[depth]:
+            continue
+        if depth + 1 < len(steps):
+            found = _text_at(child, steps, depth + 1)
+            if found is not None:
+                return found
+            continue
+        return child.text.copy()
+    return None
+
+
+class _Builder(Struct):
+    """Builds elements from a reader's events."""
+
+    open: list[Element]  # the elements not yet ended, outermost first
+
+    def text(self: InOut[Self], text: Owned[str]):
+        """Puts `text` in the innermost open element, after its last child."""
+        last = len(self.open) - 1
+        count = len(self.open[last].children)
+        if count == 0:
+            self.open[last].text = text
+        else:
+            self.open[last].children[count - 1].tail = text
+
+    def start(self: InOut[Self], event: XmlEvent):
+        """Opens the element of a start tag."""
+        element = Element(event.name)
+        for k in range(len(event.names)):
+            element.attrib[event.names[k].copy()] = event.values[k].copy()
+        self.open.append(element)
+
+    def end(self: InOut[Self]) -> Element | None:
+        """Ends the innermost element: puts it in its parent, or gives it when it has none."""
+        element = self.open.pop()
+        if len(self.open) == 0:
+            return element
+        self.open[-1].children.append(element)
+        return None
+
+
+def _next_event(
+    reader: InOut[XmlReader], path: str, at: InOut[int], size: int
+) -> Raises[XmlEvent, ValueError | OSError]:
+    """The next event of the file at `path`, of `size` bytes and read up to `at`."""
+    while True:
+        event = reader.read()
+        if event.kind != MORE:
+            return event
+        if at >= size:
+            reader.close()
+        else:
+            count = min(_CHUNK, size - at)
+            reader.feed(Array.fromfile(path, u8, count=count, offset=at))
+            at += count
+
+
+def tree_of_bytes(data: Array[u8, 1], is_text: bool) -> Raises[Element, ValueError]:
+    """The root of the document `data`; `is_text` when the bytes are a `str`'s, whose declared
+    encoding means nothing."""
+    reader = xml_reader(is_text)
+    reader.feed(data)
+    reader.close()
+    builder = _Builder([])
+    while True:
+        event = reader.read()
+        if event.kind == START:
+            builder.start(event)
+        elif event.kind == END:
+            root = builder.end()
+            if root is not None:
+                while event.kind != DONE:
+                    event = reader.read()
+                return root
+        else:
+            builder.text(event.text.copy())
+
+
+def tree_of_file(path: str) -> Raises[Element, ValueError | OSError]:
+    """The root of the document in the file at `path`, read a part at a time."""
+    size = os.path.getsize(path)
+    at = 0
+    reader = xml_reader(False)
+    builder = _Builder([])
+    while True:
+        event = _next_event(reader, path, at, size)
+        if event.kind == START:
+            builder.start(event)
+        elif event.kind == END:
+            root = builder.end()
+            if root is not None:
+                while event.kind != DONE:
+                    event = _next_event(reader, path, at, size)
+                return root
+        else:
+            builder.text(event.text.copy())
+
+
+class ElementsOfFile(Struct):
+    """The elements of one name in a file, one after another; the rest of the file is read and
+    not kept."""
+
+    path: str
+    tag: str
+    size: int  # the file's bytes
+    at: int  # how many of them have been read
+    reader: XmlReader
+    builder: _Builder
+
+    def __next__(self: InOut[Self]) -> Raises[Element, StopIteration | ValueError | OSError]:
+        """The next element named `tag`, with all that is in it."""
+        while True:
+            event = _next_event(self.reader, self.path, self.at, self.size)
+            if event.kind == DONE:
+                raise StopIteration()
+            inside = len(self.builder.open) > 0
+            if event.kind == START:
+                if inside or event.name == self.tag:
+                    self.builder.start(event)
+            elif inside and event.kind == END:
+                element = self.builder.end()
+                if element is not None:
+                    return element
+            elif inside:
+                self.builder.text(event.text.copy())
+
+
+def elements_of_file(path: str, tag: str) -> Raises[ElementsOfFile, OSError]:
+    """The elements named `tag` in the file at `path`. One inside another is only in that one."""
+    size = os.path.getsize(path)
+    return ElementsOfFile(path.copy(), tag.copy(), size, 0, xml_reader(False), _Builder([]))

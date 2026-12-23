@@ -11,7 +11,11 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import cos, hypot, pi
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
 
 
 class SplitCosineBellWindow(Struct, Copy):
@@ -33,8 +37,13 @@ class SplitCosineBellWindow(Struct, Copy):
     def __init__(self, alpha: f64, beta: f64) -> Raises[None, ValueError]:
         """The window of taper `alpha` past radius `beta`. Raises `ValueError` with Photutils'
         message when either is outside [0, 1]. `alpha + beta` above 1 is allowed, the taper
-        then cut off by the array's edges, where Photutils also warns."""
+        then cut off by the array's edges, with an `AstropyUserWarning`."""
         checked_window(alpha, beta)
+        if alpha + beta > 1.0:
+            warnings.warn(
+                "alpha + beta > 1.0, so the taper extends beyond the maximum radius and is "
+                + "truncated by the array edges.", AstropyUserWarning,
+            )
         self.alpha = alpha
         self.beta = beta
 
