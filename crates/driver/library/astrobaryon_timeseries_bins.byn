@@ -63,15 +63,25 @@ def _left(values: Seconds, count: int, x: Seconds, at: int) -> int:
 
 def _kept(times: Seconds, starts: Seconds, ends: Seconds) -> Array[bool, 1]:
     """The rows from the first bin's start to the last bin's end, without those in a gap
-    between two bins."""
+    between two bins. Rounding leaves a gap between about half of all equal bins, so for times
+    in order each gap's rows are found by bisection; times out of order are all tried."""
     last = len(ends.hi) - 1
     count = len(times.hi)
     kept = times.hi == times.hi
     for i in range(count):
         kept[i] = not _below(times, i, starts, 0) and not _below(ends, last, times, i)
+    in_order = True
+    for i in range(count - 1):
+        if not (times.hi[i] <= times.hi[i + 1]) or _below(times, i + 1, times, i):
+            in_order = False
     for k in range(last):
         if _below(ends, k, starts, k + 1):
-            for i in range(count):
+            first = 0
+            stop = count
+            if in_order:
+                first = _left(times, count, ends, k)
+                stop = _left(times, count, starts, k + 1)
+            for i in range(first, stop):
                 if _below(ends, k, times, i) and _below(times, i, starts, k + 1):
                     kept[i] = False
     return kept

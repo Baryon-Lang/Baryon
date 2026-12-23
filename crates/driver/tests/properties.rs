@@ -171,23 +171,17 @@ error: the property `untyped` does not say what it gives
     );
 }
 
-/// A property that changes `self`, one that raises and one with a type parameter of its own;
-/// one of an embedded struct read through the outer struct is built (roadmap 1.7.37).
+/// A property that changes `self` and one with a type parameter of its own; one of an embedded
+/// struct read through the outer struct is built (roadmap 1.7.37).
 #[test]
 fn forms_not_built_yet_say_so() {
-    let program = r#"
+    let program = r"
 class Time(Struct):
     jd1: f64
 
     @property
     def bump(self: InOut[Self]) -> f64:
         self.jd1 += 1.0
-        return self.jd1
-
-    @property
-    def checked(self) -> Raises[f64, ValueError]:
-        if self.jd1 < 0.0:
-            raise ValueError("negative")
         return self.jd1
 
     @property
@@ -206,7 +200,7 @@ class Stamp(Struct):
 def main():
     s = Stamp(Time(1.0))
     print(s.double, s.when.double)
-"#;
+";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
         r"error: a property that takes `self` as `InOut` or `Owned` is not built yet
@@ -216,19 +210,87 @@ def main():
   |         ^^^^ not built yet
   = note: write it as a method, without `@property`, and call it
 
-error: a property that raises is not built yet
+error: a property with type parameters of its own is not built yet
   --> main.byn:10:9
    |
-10 |     def checked(self) -> Raises[f64, ValueError]:
-   |         ^^^^^^^ not built yet
-   = note: write it as a method, without `@property`, and call it
-
-error: a property with type parameters of its own is not built yet
-  --> main.byn:16:9
-   |
-16 |     def scaled[T: Number](self) -> f64:
+10 |     def scaled[T: Number](self) -> f64:
    |         ^^^^^^ not built yet
    = note: write it as a method, without `@property`, and call it"
+    );
+}
+
+/// Reading a property that raises (decision 0098) follows a call's rules: a function that neither
+/// catches nor declares the error, one that declares another, and a `prange` body that lets it out
+/// each get the error a call gets there.
+#[test]
+fn a_raising_property_must_be_handled_where_it_is_read() {
+    let program = r#"
+class Time(Struct):
+    jd1: f64
+
+    @property
+    def checked(self) -> Raises[f64, ValueError]:
+        if self.jd1 < 0.0:
+            raise ValueError("negative")
+        return self.jd1
+
+    @property
+    def twice(self) -> f64:
+        return 2.0 * self.checked
+
+
+def declared(t: Time) -> Raises[f64, ValueError]:
+    return t.checked
+
+
+def other(t: Time) -> Raises[f64, OSError]:
+    return t.checked
+
+
+def parallel(t: Time) -> Raises[f64, ValueError]:
+    out = Array.zeros((4,), f64)
+    for i in prange(4):
+        out[i] = t.checked
+    return out.sum()
+
+
+def main():
+    t = Time(1.0)
+    print(t.checked)
+    try:
+        print(t.checked, declared(t))
+    except ValueError:
+        print("caught")
+"#;
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: reading `checked` can fail with `ValueError`, which is not handled here
+  --> main.byn:12:22
+   |
+12 |         return 2.0 * self.checked
+   |                      ^^^^^^^^^^^^ can fail with `ValueError`
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[f64, ValueError]`
+
+error: reading `checked` can fail with `ValueError`, which is not handled here
+  --> main.byn:20:12
+   |
+20 |     return t.checked
+   |            ^^^^^^^^^ can fail with `ValueError`
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[f64, OSError | ValueError]`
+
+error: reading `checked` can fail with `ValueError`, which is not handled inside this parallel loop
+  --> main.byn:26:18
+   |
+26 |         out[i] = t.checked
+   |                  ^^^^^^^^^ can fail with `ValueError`
+   = note: catch it with `try:` and `except ValueError:` inside the loop body: an error cannot leave a parallel loop
+
+error: reading `checked` can fail with `ValueError`, which is not handled here
+  --> main.byn:32:11
+   |
+32 |     print(t.checked)
+   |           ^^^^^^^^^ can fail with `ValueError`
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`"
     );
 }
 

@@ -1,0 +1,45 @@
+"""Images of stars drawn from their models (roadmap 4.7.11), as Photutils' `make_model_image`
+draws them for `PSFPhotometry`: each star's model in a box around it, added up.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite
+
+from photutils_model_image import CENTERS, Sampling, SourceBox, drawn_in, source_box
+from photutils_psf_engine import ceil_of
+from photutils_psf_profile import PSFModel
+
+
+def drawn[M: PSFModel](
+    model: M, shape: tuple[int, int], values: Array[f64, 2], background: Array[f64, 1],
+    psf_shape: tuple[int, int] | None, places: tuple[int, int, int],
+) -> Array[f64, 2]:
+    """An image of `shape` with a star for each row of `values`, the model's parameters, `x_0`
+    and `y_0` first and second of `places` among them. It is drawn on a box of `psf_shape`, or the
+    size of the model's bounding box, with the star's `background` added over the box. A star with
+    a value that is not finite is left out."""
+    boxes: list[SourceBox] = []
+    for star in range(values.shape[0]):
+        box = _box_of(model, shape, values, star, psf_shape, places)
+        if box is not None:
+            boxes.append(box)
+    return drawn_in(model, shape, values, background, boxes, Sampling(CENTERS, 1))
+
+
+def _box_of[M: PSFModel](
+    model: M, shape: tuple[int, int], values: Array[f64, 2], star: int,
+    psf_shape: tuple[int, int] | None, places: tuple[int, int, int],
+) -> SourceBox | None:
+    """Where one star is drawn, or None for one off the image or with a value that is not
+    finite."""
+    for p in range(values.shape[1]):
+        if not isfinite(values[star, p]):
+            return None
+    y_limits, x_limits = model.fit_bounding_box(values[star, :].copy())
+    size = (ceil_of(y_limits[1] - y_limits[0]), ceil_of(x_limits[1] - x_limits[0]))
+    if psf_shape is not None:
+        size = (f64(psf_shape[0]), f64(psf_shape[1]))
+    return source_box(star, (values[star, places[0]], values[star, places[1]]), size, shape)

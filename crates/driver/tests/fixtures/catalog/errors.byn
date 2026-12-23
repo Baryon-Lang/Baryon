@@ -38,12 +38,21 @@ def _tried(case: int) -> Raises[None, ValueError]:
     elif case == 10:
         other = SourceCatalog(data, SegmentationImage(Array.zeros((4, 4), int) + 1))
         SourceCatalog(data, _labels(), detection_catalog=other)
+    elif case == 11:
+        SourceCatalog(data, _labels()).select_label(2)
+    elif case == 12:
+        SourceCatalog(data, _labels()).select_labels([7, 1, 0, 7])
+    elif case == 13:
+        no_labels: list[int] = []
+        none = SourceCatalog(data, _labels()).select_labels(no_labels)
+        print(none.n_labels, none.segment_flux, none.kron_flux)
+        SourceCatalog(data, _labels(), detection_catalog=none)
     else:
         decode_segmentation_flags(-1)
 
 
 def main() -> Raises[None, ValueError]:
-    for case in range(12):
+    for case in range(15):
         try:
             _tried(case)
         except ValueError as error:

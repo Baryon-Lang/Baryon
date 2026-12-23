@@ -45,6 +45,9 @@ each as written, so every program in them builds and prints what the page shows.
 13. [Measuring with AstroBaryon](guide/astronomy-measurements.md) finds, centres, measures and
     fits the stars in an image, then writes a log's times in other formats and a spectral line
     in other units, each program beside its AstroPy and Photutils version.
+14. [Photometry with Photutils-Baryon](guide/astronomy-photometry.md) takes the sky away and
+    measures every source, measures stars given by their place on the sky, follows a star's
+    light outward and fits ellipses to a galaxy, each program beside its Photutils version.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.
@@ -82,6 +85,7 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`bench/README.md`](../bench/README.md) | The baseline benchmark suite: the kernels, how to run and record them, and the numbers Baryon must match |
 | [`bench/astrobaryon/pipelines/README.md`](../bench/astrobaryon/pipelines/README.md) | Three end-to-end AstroBaryon pipelines against AstroPy 8, stage by stage, on one core and four |
 | [`bench/astrobaryon/README.md`](../bench/astrobaryon/README.md) | The AstroBaryon prototype against AstroPy 8: what is timed, how, and the recorded numbers, slower cases included |
+| [`bench/photutils/README.md`](../bench/photutils/README.md) | Photutils-Baryon against Photutils 3.1.1 on a large crowded field: backgrounds, star finding, segmentation, apertures and star fitting, on one core and four |
 | [`bench/dataframe/README.md`](../bench/dataframe/README.md) | The `DataFrame` benchmark against pandas and Polars at 10 million rows: the operations, how they are timed, and the recorded numbers |
 | [`decisions/`](decisions/README.md) | Every hard-to-reverse choice, why it was made, and what it costs |
 | [`brand/`](brand/README.md) | Baryon's logo: what it shows, and the files the README and the VS Code extension use |
