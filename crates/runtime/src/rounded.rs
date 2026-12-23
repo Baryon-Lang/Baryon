@@ -17,6 +17,9 @@
 //!    result again to about 120 bits in integer arithmetic ([`wide`]), which decides every
 //!    remaining input.
 //!
+//! A sine and a cosine have a shorter step before these two (the [`rest`] module), which decides
+//! all but about one angle in a thousand.
+//!
 //! # Fused multiply-add
 //!
 //! A processor with fused multiply-add computes `a * b + c` with one rounding, which makes the
@@ -33,14 +36,15 @@
 //!
 //! # Eight numbers at once
 //!
-//! The [`lanes`] module gives `exp`, `sin` and `cos` of eight numbers, for loops: the same fast
-//! steps over vector registers, and so the same bits.
+//! The [`lanes`] module gives `exp`, `sin` and `cos` of eight numbers, and the last two together,
+//! for loops: the same first steps over vector registers, and so the same bits.
 //!
 //! # Provenance
 //!
 //! The algorithms and tables are ported from LLVM libc (see `THIRD-PARTY-NOTICES.md`). It also
 //! serves the other rounding modes and sets the C library's `errno`; a Baryon program has
-//! neither, so what only served those is left out. [`hypotenuse`] was written for Baryon.
+//! neither, so what only served those is left out. [`hypotenuse`] and [`rest`] were written for
+//! Baryon.
 
 #![allow(
     clippy::inline_always,
@@ -68,6 +72,7 @@ mod pair;
 mod power;
 mod reduction;
 mod reduction_tables;
+mod rest;
 mod sine_tables;
 mod single;
 mod tangent;

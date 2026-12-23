@@ -1,0 +1,99 @@
+"""Colour images and `hist` refuse what AstroPy refuses, with its messages; a colour image is
+written as a PNG file; and `hist` returns its counts and edges and draws its bars."""
+
+import byplot as plt
+
+from astrobaryon.visualization import (
+    AsinhMapping,
+    AsinhZScaleMapping,
+    LinearMapping,
+    LuptonAsinhStretch,
+    LuptonAsinhZscaleStretch,
+    ManualInterval,
+    hist,
+    make_lupton_rgb,
+    make_rgb,
+)
+
+
+def curve(stretch: f64, Q: f64) -> None:
+    """Prints the numbers of a `LuptonAsinhStretch`, or its error."""
+    try:
+        made = LuptonAsinhStretch(stretch, Q)
+        print(made.stretch, made.Q)
+    except ValueError as error:
+        print(error.message)
+
+
+def drawn(rule: str, most: int) -> None:
+    """Prints the number of bars `rule` draws, or the error."""
+    data = Array([1.0, 1.5, 2.0, 2.2, 2.4, 3.0, 7.5, 8.0])
+    fig = plt.subplots()
+    try:
+        counts, edges = hist(data, bins=rule, ax=fig.axes[0], max_bins=most, label="stars")
+        print(rule, counts, edges, len(fig.axes[0].artists[0].x))
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    """Prints a line or two for each case."""
+    red = Array.zeros((2, 3)) + 1.0
+    try:
+        print(make_rgb(red, red, Array.zeros((2, 2))).shape[0])
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(make_rgb(red, red, red, [ManualInterval()]).shape[0])
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(make_lupton_rgb(red, red, red, minimum=[0.0, 1.0]).shape[0])
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(make_rgb(red, red, red, filename="sky.jpg").shape[0])
+    except ValueError as error:
+        print(error.message)
+    curve(-1.0, 8.0)
+    curve(1.0, -2.0)
+    curve(0.0, 8.0)
+    curve(2.0, 0.0)
+    curve(2.0, 1e12)
+    print(LuptonAsinhStretch(0.5, 10.0)(Array([1.0, 2.0, 3.0]), clip=True))
+    try:
+        print(LinearMapping(minimum=1.0).maximum)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(LinearMapping(1.0, 1.0).maximum)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(AsinhMapping([0.0], 1.0).slope)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(AsinhZScaleMapping(red).slope)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(LuptonAsinhZscaleStretch(Array.zeros((2, 3, 4))).stretch)
+    except ValueError as error:
+        print(error.message)
+    pixels = make_lupton_rgb(red, red * 0.5, red * 0.0, stretch=0.5, Q=10.0, filename="sky.png")
+    written: Array[u8, 1] = Array.fromfile("sky.png")
+    print(pixels[0, 0, :], len(written) > 60, written[1:4])
+    drawn("scott", 100)
+    drawn("blocks", 100)
+    drawn("blocks", 1)
+    drawn("best", 100)
+    fig = plt.subplots()
+    counts, edges = hist(Array([1.0, 2.0, 4.0]), 2, ax=fig.axes[0], range=(0.0, 4.0))
+    print(counts, edges)
+    counts, edges = hist(Array([1.0, 2.0, 4.0]), Array([0.0, 1.5, 9.0]), ax=fig.axes[0])
+    print(counts, edges)
+    try:
+        counts, edges = hist(Array([1.0, 2.0]), 100_000, ax=fig.axes[0])
+    except ValueError as error:
+        print(error.message)

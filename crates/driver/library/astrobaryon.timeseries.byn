@@ -3,7 +3,8 @@ operations (roadmap 4.2.15.2) with AstroPy's names.
 
 `LombScargle` finds periodic signals in unevenly sampled data: the periodogram by any of
 AstroPy's seven methods, the best-fit model at a frequency, and the false-alarm probability
-of a peak. `BoxLeastSquares` finds periodic transits, box-shaped dips such as a planet makes
+of a peak. `LombScargleMultiband` does so with observations in several filters at once (roadmap
+4.2.9.7). `BoxLeastSquares` finds periodic transits, box-shaped dips such as a planet makes
 passing in front of its star, and measures their depth.
 
 `fold` folds times on a period, as `TimeSeries.fold` does; `aggregate_downsample` bins a column
@@ -19,6 +20,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon_ls_class import LombScargle as LombScargle
+from astrobaryon_ls_multiband import LombScargleMultiband as LombScargleMultiband
 from astrobaryon_bls_class import BoxLeastSquares as BoxLeastSquares
 from astrobaryon_bls_class import BoxLeastSquaresResults as BoxLeastSquaresResults
 from astrobaryon_bls_stats import BoxLeastSquaresStats as BoxLeastSquaresStats

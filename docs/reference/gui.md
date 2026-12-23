@@ -1,11 +1,9 @@
 # Buttons, sliders and text fields
 
-The standard `gui` module puts controls in a window: buttons, sliders, check boxes, text fields,
-text and pictures. Baryon draws them itself, so a program looks the same on every system.
-
-This chapter is a preview and may change in any release, outside
-[what 1.0.0 promises](README.md#what-100-promises). It works where the
-[`window` module](window.md) does: on Linux for now.
+This chapter is a **preview**: a later release may change the `gui` module, outside
+[what 1.0.0 promises](README.md#what-100-promises). The module puts controls in a window: buttons,
+sliders, check boxes, text fields, text and pictures. Baryon draws them itself, so a program looks
+the same on every system. It works where the [`window` module](window.md) does: on Linux for now.
 
 ```python
 import gui

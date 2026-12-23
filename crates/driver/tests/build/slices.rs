@@ -164,6 +164,55 @@ def main():
     );
 }
 
+/// A row or a range stored from others of the same array (roadmap 2.23), whichever they are: the
+/// same one, one apart from it, one that shares some of its elements, a column across it, and the
+/// row itself backwards. Each reads the elements as they were before the statement.
+#[test]
+fn slices_stored_from_the_same_array_read_it_as_it_was() {
+    let program = "\
+def rows(a: InOut[Array[f64, 2]], i: int, k: int):
+    a[i, :] = a[i, :] + 10.0 * a[k, :]
+
+
+def shifted(a: InOut[Array[f64, 1]], to: int, back: int):
+    a[to:to + 3] = a[to - back:to - back + 3] + 100.0
+
+
+def main():
+    for k in range(3):
+        a = Array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
+        rows(a, 1, k)
+        print(a[1, :])
+        a[:, k] -= a[1, :]
+        print(a[:, k])
+        a[1, :] = a[1, ::-1] - a[1, :]
+        print(a[1, :])
+    for back in range(5):
+        line = Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+        shifted(line, 4, back)
+        print(line)
+";
+    let (stdout, report, success) = run("slices-same-array", program).unwrap();
+    assert_eq!((report.as_str(), success), ("", true));
+    assert_eq!(
+        stdout,
+        "[14. 25. 36.]\n\
+         [-13. -11. -29.]\n\
+         [ 47.   0. -47.]\n\
+         [44. 55. 66.]\n\
+         [-42.   0. -58.]\n\
+         [ 22.   0. -22.]\n\
+         [74. 85. 96.]\n\
+         [-71.  11. -87.]\n\
+         [-63.   0.  63.]\n\
+         [  0.   1.   2.   3. 104. 105. 106.   7.]\n\
+         [  0.   1.   2.   3. 103. 104. 105.   7.]\n\
+         [  0.   1.   2.   3. 102. 103. 104.   7.]\n\
+         [  0.   1.   2.   3. 101. 102. 103.   7.]\n\
+         [  0.   1.   2.   3. 100. 101. 102.   7.]\n"
+    );
+}
+
 /// Each way a slice fails panics with what went wrong: a bound past the end, a negative
 /// literal that counts back past the start, a reversed range starting at the length, a step of
 /// zero known only at run time, slices of different lengths, and a callee that gives an `InOut`
