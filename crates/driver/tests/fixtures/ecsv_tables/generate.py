@@ -74,6 +74,31 @@ def every_type(rng: random.Random) -> Table:
     return table
 
 
+def catalog() -> QTable:
+    """A table with notes, descriptions, names that are not Baryon names and units whose names in
+    `astrobaryon.units` differ, for `Table.info`."""
+    table = QTable()
+    table["name"] = ["Wolf 359", "61 Cyg A"]
+    table["B-V"] = [2.0, 1.18] * u.mag
+    table["B V"] = [2.0, 1.18]
+    table["2mass id"] = MaskedColumn([5, 7], mask=[False, True])
+    table["class"] = np.array([6, 5], "u1")
+    table["flux (Jy)"] = np.array([1.5, 2.5], "f4") * u.mJy
+    table["density"] = [1.0, 2.0] * u.Unit("erg / (Hz s cm2)")
+    table["root"] = [1.0, 2.0] * u.Unit("m(1/2) / as")
+    table["share"] = [25.0, 50.0] * u.percent
+    table["power"] = [1.0, 2.0] * u.Unit("1e33 erg / s")
+    table["glow"] = [1.0, 2.0] * u.Unit("msolLum")
+    table["when"] = Time(["2024-01-01", "2025-01-02"], scale="tdb")
+    table["name"].info.description = "Common name"
+    table["density"].info.description = "Flux density,\nper hertz"
+    table.meta["epoch"] = 2016.0
+    table.meta["title"] = "Near stars: a sample"
+    table.meta["telescope"] = {"name": "Gaia", "mirrors": [1.45, 0.5]}
+    table.meta["comments"] = ["first", "second"]
+    return table
+
+
 def main() -> None:
     """Write every file."""
     rng = random.Random(4262)
@@ -104,6 +129,7 @@ def main() -> None:
     masked = Table({"count": MaskedColumn([1, 2], mask=[False, True])})
     masked["count"].info.serialize_method["ecsv"] = "data_mask"
     masked.write(HERE / "mask.ecsv", overwrite=True)
+    catalog().write(HERE / "catalog.ecsv", overwrite=True)
 
 
 if __name__ == "__main__":

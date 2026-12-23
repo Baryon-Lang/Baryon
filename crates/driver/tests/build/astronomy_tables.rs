@@ -1,4 +1,5 @@
-//! Astronomy tables in ECSV files, built and run (roadmap 4.2.6.2 and 4.2.6.3, decision 0100):
+//! Astronomy tables in ECSV files, built and run (roadmap 4.2.6.2, 4.2.6.3 and 4.2.6.8, decision
+//! 0100):
 //! `Table.read` gives a frame with the values and the units `AstroPy` 8.0.3 reads, and
 //! `Table.write` writes `AstroPy`'s bytes. Each thing that can be wrong with a file raises an
 //! error that names the file and the column.
@@ -367,5 +368,124 @@ fn a_wrong_file_is_named() -> io::Result<()> {
     assert_eq!(stderr(&output), "");
     assert_eq!(String::from_utf8_lossy(&output.stdout), REPORTED);
     assert!(!directory.join("new.ecsv").exists());
+    Ok(())
+}
+
+/// Prints what is in the file of odd names, then writes the program that reads it to `reader.byn`.
+const INFO: &str = r#"
+from astrobaryon.table import Table, TableInfo
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    info: TableInfo = Table.info("catalog.ecsv")
+    print(info)
+    print(info.rows, info.names[1], info.types[11], info.units[1], info.missing[3])
+    print(info.descriptions[6])
+    for name in info.meta:
+        print(name, "=", info.meta[name])
+    print(f"[{Table.info("empty.ecsv", format="ascii.ecsv").struct("Row")}]")
+    try:
+        print(Table.info("catalog.txt"))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(Table.info("none.ecsv"))
+    except OSError as error:
+        print(error.strerror, error.filename)
+    body = info.struct("Star").replace("\ntable:", "\ndef main() -> Raises[None, OSError | ValueError]:\n    table:")
+    imports = "from astrobaryon import units as u\nfrom astrobaryon.table import Table\n\n\n"
+    with open("reader.byn", "w") as file:
+        file.write(imports + body + "\n    print(table)\n")
+"#;
+
+/// What [`INFO`] prints.
+const INFO_PRINTED: &str = r#"catalog.ecsv: 2 rows, 12 columns
+name       type     unit              missing  description
+name       string                              Common name
+B-V        float64  mag
+B V        float64
+2mass id   int64                      1
+class      uint8
+flux (Jy)  float32  mJy
+density    float64  erg / (Hz s cm2)           Flux density, per hertz
+root       float64  m(1/2) / as
+share      float64  %
+power      float64  1e+33 erg / s
+glow       float64  msolLum
+when       Time
+2 B-V Time mag 1
+Flux density,
+per hertz
+epoch = 2016.0
+title = Near stars: a sample
+telescope = {mirrors: [1.45, 0.5], name: Gaia}
+comments = [first, second]
+[class Row(Struct):
+    name: str
+    note: str
+    double: f64
+    single: f32
+    whole: i64
+    byte: u8
+    count: i32
+    flag: bool
+    known: bool
+    gap: f64
+    B_V: Quantity[u.mag]
+    speed: Quantity[u.km / u.s]
+    faint: Quantity[f32, u.mJy]
+
+
+table: DataFrame[Row] = Table.read("empty.ecsv", columns={"B_V": "B-V"})]
+catalog.txt: the file's name does not say its format; end it in .ecsv, or give format="ascii.ecsv"
+No such file or directory none.ecsv
+"#;
+
+/// The program [`INFO`] writes.
+const READER: &str = r#"from astrobaryon import units as u
+from astrobaryon.table import Table
+
+
+class Star(Struct):
+    name: str
+    B_V: Quantity[u.mag]
+    B_V_2: f64
+    column_2mass_id: i64 | None
+    class_: u8
+    flux_Jy: Quantity[f32, u.mJy]
+    density: Quantity[u.erg / u.Hz / u.s / u.cm ** 2]
+    root: Quantity[u.m ** (1 / 2) / u.attosecond]
+    share: Quantity[u.percent]
+    power: Quantity[u.erg / u.s]
+    glow: Quantity[u.solLum]
+    # "when": Time, which `Table` does not read yet
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    table: DataFrame[Star] = Table.read("catalog.ecsv", columns={"B_V": "B-V", "B_V_2": "B V", "column_2mass_id": "2mass id", "class_": "class", "flux_Jy": "flux (Jy)"})
+    print(table)
+"#;
+
+/// `Table.info` lists a file's columns and notes, and the struct it writes compiles and reads the
+/// file.
+#[test]
+fn the_struct_info_writes_reads_the_file() -> io::Result<()> {
+    let (output, directory) = run("tables-info", INFO, &["catalog.ecsv", "empty.ecsv"])?;
+    assert_eq!(stderr(&output), "");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), INFO_PRINTED);
+    let reader = fs::read_to_string(directory.join("reader.byn"))?;
+    assert_eq!(reader, READER);
+    let (output, _directory) = run("tables-info-reader", &reader, &["catalog.ecsv"])?;
+    assert_eq!(stderr(&output), "");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "       name   B_V  B_V_2  ...  share         power    glow
+              mag         ...      %       erg / s  solLum
+0  Wolf 359  2.00   2.00  ...   25.0  1.000000e+33   0.001
+1  61 Cyg A  1.18   1.18  ...   50.0  2.000000e+33   0.002
+
+[2 rows x 11 columns]
+"
+    );
     Ok(())
 }

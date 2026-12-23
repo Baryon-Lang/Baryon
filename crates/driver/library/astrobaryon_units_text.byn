@@ -422,6 +422,44 @@ def unit_text(text: str) -> Raises[str, ValueError]:
     return _written(gathered(_parsed(text.strip()), text))
 
 
+def _source_name(name: str) -> str:
+    """How a program writes the unit AstroPy writes as `name`. `%` and `as` cannot be names in a
+    program, and `astrobaryon.units` has no prefixed solar units, `MsolLum`, whose own unit is of
+    the same kind and stands in for one."""
+    if name == "%":
+        return "u.percent"
+    if name == "as":
+        return "u.attosecond"
+    for sun in ["solLum", "solMass", "solRad"]:
+        if name.endswith(sun):
+            return "u." + sun
+    return "u." + name
+
+
+def unit_source(text: str) -> Raises[str, ValueError]:
+    """How a program writes a unit of the kind of `Unit(text)` with `astrobaryon.units` as `u`:
+    `km s-1` gives `u.km / u.s`. A number in front is left out, since a unit in a program has none:
+    `1e33 erg / s` gives `u.erg / u.s`, which `Table.read` converts to. Raises `ValueError` with
+    AstroPy's message when `text` is not a unit."""
+    parts = gathered(_parsed(text.strip()), text)
+    over = ""
+    under = ""
+    for index in range(len(parts.names)):
+        name = _source_name(parts.names[index])
+        top = abs(parts.tops[index])
+        if parts.bottoms[index] > 1:
+            name = f"{name} ** ({top} / {parts.bottoms[index]})"
+        elif top > 1:
+            name = f"{name} ** {top}"
+        if parts.tops[index] < 0:
+            under = under + " / " + name
+        else:
+            over = over + (" * " if over != "" else "") + name
+    if over == "":
+        over = "u.dimensionless_unscaled"
+    return over + under
+
+
 def unit_product(first: str, second: str, power: int) -> Raises[str, ValueError]:
     """What AstroPy writes for `Unit(first) * Unit(second) ** power`: `m`, `km / s` and 2 give
     `km2 m / s2`. Raises `ValueError` with AstroPy's message when a text is not a unit."""
