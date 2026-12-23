@@ -197,8 +197,8 @@ This prints `[3 1 2] 3`.
 - **Complex elements are a compile error** for now, since the elements are compared by
   sorting them.
 - `a` is read, not changed. Arrays of higher rank and pandas's `dropna=` are not built.
-- **Cost:** two passes for integers in a range not much wider than `n`, and a table of the
-  range. Otherwise that of a sort, as [`argsort`](#sorting-positions) has, and four arrays of
+- **Cost:** two passes for integers in a range not much wider than `n`, with a table of the
+  range, and for numbers with up to 65,536 distinct values, with a hash table. Otherwise that of a sort, as [`argsort`](#sorting-positions) has, and four arrays of
   `n` integers while it runs.
 
 ### The order `sum` adds in

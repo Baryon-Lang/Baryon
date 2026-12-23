@@ -110,9 +110,10 @@ impl<'db> Builder<'db> {
     /// counted, as in pandas. An array is one column compared the
     /// way `drop_duplicates` compares a frame's: its elements are numbered as keys,
     /// `first_rows` finds where each number first stands, and `taken` or `counted_values`
-    /// gives the result; for whole numbers `first_integers` finds it at once. Cost for `n`
-    /// elements: a sort and four arrays of `n` integers, dropped when the statement ends, or
-    /// two passes for whole numbers in a range of about `4n`. A text array is compared by the
+    /// gives the result; for integers `first_integers` finds the rows at once, and for floats
+    /// `first_floats`. Cost for `n` elements: a sort and four arrays of `n` integers, dropped
+    /// when the statement ends, or two passes for integers in a range of about `4n` and for
+    /// numbers with at most 65,536 distinct values. A text array is compared by the
     /// integers `text_codes` gives for its text, one more sort, and copied with `text_taken`.
     pub(crate) fn array_compared(
         &mut self,
@@ -148,10 +149,12 @@ impl<'db> Builder<'db> {
             return self.unsupported(node, "the distinct elements of this value");
         };
         let positions = self.positions_type();
-        // Whole numbers that are close together need no sort.
-        let rows = if self.sorted_as(compared) == int {
-            let whole = self.converted(key.clone(), compared, int, node);
-            self.frame_call("first_integers", Vec::new(), vec![whole], positions, node)
+        // Integers and floats have ways that need no sort for most columns.
+        let wide = self.sorted_as(compared);
+        let faster = [(int, "first_integers"), (self.float_type(), "first_floats")];
+        let rows = if let Some((_, first)) = faster.into_iter().find(|(ty, _)| *ty == wide) {
+            let wide = self.converted(key.clone(), compared, wide, node);
+            self.frame_call(first, Vec::new(), vec![wide], positions, node)
         } else {
             self.key_ids(&[(key.clone(), compared)], node)
                 .and_then(|ids| {

@@ -259,7 +259,7 @@ impl<'db> Builder<'db> {
     /// Calls the function `name` of `<std>/frames.byn`, `<std>/frame_csv.byn`,
     /// `<std>/frame_csv_types.byn`, `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`,
     /// `<std>/frame_missing.byn`, `<std>/frame_outer.byn`, `<std>/frame_masks.byn`,
-    /// `<std>/frame_order.byn` or `<std>/frame_integers.byn` with `type_arguments`, borrowing
+    /// `<std>/frame_order.byn` or `<std>/frame_distinct.byn` with `type_arguments`, borrowing
     /// each of `arguments`, and gives the temporary of type `returns` that holds its result.
     /// The sort `ordered` of a column of integers or of floats is called as `ordered_integers`
     /// or `ordered_floats`, which sort `i64` and `f64` in about `n` steps (roadmap 3.13.12), with
@@ -339,7 +339,7 @@ impl<'db> Builder<'db> {
     /// calls into: `<std>/frames.byn`, `<std>/frame_csv.byn`, `<std>/frame_csv_types.byn`,
     /// `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`, `<std>/frame_missing.byn`,
     /// `<std>/frame_outer.byn`, `<std>/frame_masks.byn`, `<std>/frame_order.byn`,
-    /// `<std>/frame_integers.byn`, `<std>/frame_holders.byn`, the files of the Parquet reader
+    /// `<std>/frame_distinct.byn`, `<std>/frame_holders.byn`, the files of the Parquet reader
     /// and writer,
     /// `<std>/frame_parquet.byn`, `<std>/frame_parquet_text.byn`,
     /// `<std>/frame_parquet_types.byn`, `<std>/frame_parquet_whole.byn`,
@@ -359,7 +359,7 @@ impl<'db> Builder<'db> {
             "frame_outer",
             "frame_masks",
             "frame_order",
-            "frame_integers",
+            "frame_distinct",
             "frame_holders",
             "frame_fits",
             "frame_fits_columns",

@@ -181,8 +181,9 @@ impl<'db> Builder<'db> {
     /// in rising order, with equal elements in the order they stand in and NaN last. It is
     /// the sort `sort_values` uses, on one column that is the array. Cost: about `n`
     /// steps, on every core for a long array of floats, or `n log n` comparisons
-    /// (`<std>/frame_order.byn`), and up to six arrays of `n` numbers. A text array is put in the order of
-    /// Python's `<` on `str`, at the cost of one more sort, by `text_codes`. An array with
+    /// (`<std>/frame_order.byn`), and up to six arrays of `n` numbers. A text array is
+    /// put in the order of Python's `<` on `str`, at the cost of one more sort, by
+    /// `text_codes`. An array with
     /// missing values has the positions of its `None`s last, after any NaN, in the order
     /// they stand in, as a column of `sort_values` has: three more arrays of positions.
     pub(crate) fn array_argsort(&mut self, place: Place, array: NodeId, node: NodeId) {

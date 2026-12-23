@@ -179,6 +179,30 @@ def distinct(values: Array[i64, 1]) -> bool:
     return True
 
 
+def distinct_floats(values: Array[f64, 1]) -> bool:
+    """`distinct` for floats: the firsts are the rows that begin a run of equal values in their
+    stable order, and every NaN is one value, which `nunique` leaves out."""
+    order = values.argsort()
+    begins = Array.fill((len(values),), False)
+    counted = 0
+    for at in range(len(order)):
+        value = values[order[at]]
+        before = values[order[at - 1]] if at > 0 else 0.0
+        if at == 0 or value != before and (value == value or before == before):
+            begins[order[at]] = True
+            if value == value:
+                counted += 1
+    firsts = values[begins]
+    found = values.unique()
+    if len(found) != len(firsts) or values.nunique() != counted:
+        return False
+    for at in range(len(firsts)):
+        same = found[at] == firsts[at] or (found[at] != found[at] and firsts[at] != firsts[at])
+        if not same:
+            return False
+    return True
+
+
 def main():
     draws = Philox(26)
     for kind in range(6):
@@ -214,7 +238,11 @@ def main():
                 and in_order(huge, huge.argsort())
             )
             flags = in_order((whole > 0).astype(i64), (whole > 0).argsort())
-            firsts = distinct(whole) and distinct(far) and distinct(huge)
+            firsts = (
+                distinct(whole) and distinct(far) and distinct(huge)
+                and distinct_floats(values) and distinct_floats(whole.astype(f64) * 0.37)
+                and distinct_floats(whole.astype(f64) * 1.0e-300)
+            )
             print(kind, count, floats, short, integers, flags, firsts)
 "#;
 
