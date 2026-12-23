@@ -219,6 +219,18 @@ fn accurate_steps_are_correctly_rounded() {
     assert_eq!(failures, Vec::<String>::new());
 }
 
+/// `x**-x` for `x = 1 - k * 2**-53` is a hair below `1 + k * 2**-53`, closer than the accurate
+/// step can tell, so where that lies halfway between two floats it is the lower one (issue #2225).
+#[test]
+fn a_float_below_one_to_its_opposite_is_never_a_tie() {
+    let unit = 2.0_f64.powi(-53);
+    for k in (1..70_000_u32).chain([4_194_303, 8_388_605, 8_388_607]) {
+        let x = 1.0 - f64::from(k) * unit;
+        let expected = 1.0 + f64::from(k / 2) * 2.0 * unit;
+        assert_eq!(super::pow(x, -x).to_bits(), expected.to_bits(), "{k}");
+    }
+}
+
 /// The functions for an `f32` give the nearest `f32`, also where the nearest `f64` lies halfway.
 #[test]
 fn single_functions_are_correctly_rounded() {
