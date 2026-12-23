@@ -244,6 +244,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_paste",
     "images_paths_areas",
     "images_paths_curves",
+    "images_paths_fit",
     "images_paths_strokes",
     "images_resample",
     "images_scissors",

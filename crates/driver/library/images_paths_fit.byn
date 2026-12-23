@@ -1,0 +1,382 @@
+"""Internal file of the image library (roadmap 4.8.14.2): the outline of a selection, as curves of
+few nodes. A program cannot import this file.
+
+Sources, none of them GIMP, some of whose settings for this the author remembers:
+
+- the outline runs where the mask crosses one half between the middles of its pixels, as marching
+  squares finds it (the two-dimensional case of Lorensen and Cline, "Marching cubes", 1987);
+- its corners are found as in Chetverikov and Szabó, "Detection of high curvature points in planar
+  curves" (1999): the sharpest angle of a triangle set into the outline at each place;
+- between corners the curves are fitted as in Schneider, "An algorithm for automatically fitting
+  digitized curves" (Graphics Gems, 1990), written from its text: least squares for the two handles,
+  Newton steps for where each place lies on the curve, and a cut at the worst place.
+"""
+
+from math import cos, hypot, pi
+
+from images_paths_curves import Curve, Node, place_on
+
+# The sides of the triangles that show a corner, in pixels. Two corners are at least `_FAR` apart.
+_NEAR: Final = 2.0
+_FAR: Final = 5.0
+
+# How far along the outline, in pixels, its direction at a place is taken.
+_REACH: Final = 4.0
+
+# How often a fit is made better before it is cut in two. Schneider takes four.
+_ROUNDS: Final = 8
+
+
+class Places(Struct):
+    """Places along an outline."""
+
+    x: list[f64]
+    y: list[f64]
+
+
+def fitted(mask: Array[f32, 2], away: f64, corner: f64) -> list[Curve]:
+    """The outlines of what `mask`, 0 to 1, selects by a half or more, each a closed curve no
+    farther than `away` pixels from the places where the mask crosses a half. A bend sharper than
+    `corner` degrees over a few pixels becomes a corner, put where its two sides meet, up to two
+    pixels out. Going along a curve, the selected side is on the right, so holes go round the other
+    way."""
+    found: list[Curve] = []
+    for places in outlines_of(mask):
+        # Fewer places hold no area: a pixel selected by just a half, on its own.
+        if len(places.x) >= 3:
+            found.append(_fitted(places, away, corner))
+    return found
+
+
+def outlines_of(mask: Array[f32, 2]) -> list[Places]:
+    """The lines at one half of `mask`, each closed, with the higher side on the right. Outside the
+    picture nothing is selected. Where two pixels that touch by a corner are selected and the other
+    two are not, the mean of the four says whether the two are joined."""
+    rows, columns = mask.shape[0], mask.shape[1]
+    seen = Array.zeros((rows, columns), u8)
+    found: list[Places] = []
+    for row in range(rows):
+        for column in range(columns):
+            # A line that goes up between a pixel that is not selected and one that is.
+            if seen[row, column] == 0 and _at(mask, row, column) >= 0.5:
+                if _at(mask, row, column - 1) < 0.5:
+                    found.append(_followed(mask, seen, row, column))
+    return found
+
+
+def _at(mask: Array[f32, 2], row: int, column: int) -> f64:
+    """The value of `mask` at a pixel, and 0 outside the picture."""
+    if 0 <= row < mask.shape[0] and 0 <= column < mask.shape[1]:
+        return f64(mask[row, column])
+    return 0.0
+
+
+def _followed(
+    mask: Array[f32, 2], seen: InOut[Array[u8, 2]], row: int, column: int
+) -> Places:
+    """The outline that goes up on the left of the selected pixel at `row` and `column`. Each such
+    place it comes through is marked in `seen`."""
+    places = Places([], [])
+    outer_row, outer_column = row, column - 1
+    inner_row, inner_column = row, column
+    while True:
+        if inner_row == outer_row and inner_column == outer_column + 1:
+            if seen[inner_row, inner_column] != 0:
+                break
+            seen[inner_row, inner_column] = 1
+        outer, inner = _at(mask, outer_row, outer_column), _at(mask, inner_row, inner_column)
+        share = (0.5 - outer) / (inner - outer)
+        x = outer_column + 0.5 + share * (inner_column - outer_column)
+        y = outer_row + 0.5 + share * (inner_row - outer_row)
+        last = len(places.x) - 1
+        if last < 0 or places.x[last] != x or places.y[last] != y:
+            places.x.append(x)
+            places.y.append(y)
+        # The two pixels ahead, beside the outer one and beside the inner one.
+        ahead_row = outer_column - inner_column
+        ahead_column = inner_row - outer_row
+        left = _at(mask, outer_row + ahead_row, outer_column + ahead_column)
+        right = _at(mask, inner_row + ahead_row, inner_column + ahead_column)
+        joined = outer + inner + left + right >= 2.0
+        if left >= 0.5 and (right >= 0.5 or joined):
+            inner_row, inner_column = outer_row + ahead_row, outer_column + ahead_column
+        elif right < 0.5:
+            outer_row, outer_column = inner_row + ahead_row, inner_column + ahead_column
+        else:
+            outer_row, outer_column = outer_row + ahead_row, outer_column + ahead_column
+            inner_row, inner_column = inner_row + ahead_row, inner_column + ahead_column
+    last = len(places.x) - 1
+    if last > 0 and places.x[0] == places.x[last] and places.y[0] == places.y[last]:
+        return Places(places.x[:last], places.y[:last])
+    return places
+
+
+def _fitted(places: Places, away: f64, corner: f64) -> Curve:
+    """The closed curve through `places`."""
+    corners = _corners(places, corner)
+    count = len(places.x)
+    nodes: list[Node] = []
+    # Starts at a corner, and without any at the first place, where the curve is then smooth.
+    smooth = len(corners) == 0
+    if smooth:
+        corners.append(0)
+    for k in range(len(corners)):
+        start = corners[k]
+        end = corners[k + 1] if k + 1 < len(corners) else corners[0] + count
+        run = Places([], [])
+        for j in range(start, end + 1):
+            run.x.append(places.x[j % count])
+            run.y.append(places.y[j % count])
+        if not smooth:
+            _sharpen(run, places, start % count, end % count)
+        size = len(run.x)
+        first = _way(run, 0, 1)
+        last = _way(run, size - 1, -1)
+        if smooth:
+            first = _unit(first[0] - last[0], first[1] - last[1])
+            last = (-first[0], -first[1])
+        if _is_straight(run, away):
+            for at in [0, size - 1]:
+                place = (run.x[at], run.y[at])
+                nodes.append(Node(place, place, place))
+        else:
+            _fit(nodes, run, first, last, away)
+    return _closed(nodes)
+
+
+def _is_straight(run: Places, away: f64) -> bool:
+    """Whether every place of `run` is within `away` of the straight line between its ends."""
+    size = len(run.x)
+    across, down = run.x[size - 1] - run.x[0], run.y[size - 1] - run.y[0]
+    length = hypot(across, down)
+    if length == 0.0:
+        return False
+    for k in range(size):
+        x, y = run.x[k] - run.x[0], run.y[k] - run.y[0]
+        along = (x * across + y * down) / length
+        if abs(x * down - y * across) > away * length or along < -away or along > length + away:
+            return False
+    return True
+
+
+def _closed(ends: list[Node]) -> Curve:
+    """The closed curve of pieces that lie in `ends` two by two, each ending where the next
+    starts."""
+    nodes: list[Node] = []
+    for k in range(0, len(ends), 2):
+        before = ends[k - 1] if k > 0 else ends[len(ends) - 1]
+        nodes.append(Node(ends[k].point, before.before, ends[k].after))
+    return Curve(nodes, True)
+
+
+def _corners(places: Places, corner: f64) -> list[int]:
+    """The places where the outline bends by more than `corner` degrees, in order. Of those within
+    `_FAR` of each other the sharpest stays."""
+    count = len(places.x)
+    most = cos(pi - corner * pi / 180.0)
+    sharp = Array.zeros(count)
+    for k in prange(count):
+        sharp[k] = _sharpest(places, k, most)
+    near = Array.zeros(count, u8)  # 1 for each place beside a corner already found
+    found: list[int] = []
+    order = (-sharp).argsort()
+    for at in range(count):
+        k = order[at]
+        if sharp[k] <= -1.0:
+            break
+        if near[k] != 0:
+            continue
+        found.append(k)
+        for side in [-1, 1]:
+            for gone in range(count):
+                j = (k + side * gone) % count
+                if hypot(places.x[j] - places.x[k], places.y[j] - places.y[k]) >= _FAR:
+                    break
+                near[j] = 1
+    return sorted(found)
+
+
+def _sharpest(places: Places, k: int, most: f64) -> f64:
+    """The largest cosine of the angle at place `k` of the triangles with sides from `_NEAR` to
+    `_FAR` along the outline, or -1 when none is above `most`."""
+    count = len(places.x)
+    best = -1.0
+    x, y = places.x[k], places.y[k]
+    for back in range(1, count):
+        ax, ay = places.x[(k - back) % count] - x, places.y[(k - back) % count] - y
+        a = hypot(ax, ay)
+        if a > _FAR:
+            break
+        if a < _NEAR:
+            continue
+        for on in range(1, count - back):
+            bx, by = places.x[(k + on) % count] - x, places.y[(k + on) % count] - y
+            b = hypot(bx, by)
+            if b > _FAR:
+                break
+            if b >= _NEAR:
+                best = max(best, (ax * bx + ay * by) / (a * b))
+    return best if best > most else -1.0
+
+
+def _sharpen(run: InOut[Places], places: Places, start: int, end: int) -> None:
+    """Puts the two ends of `run`, the corners `start` and `end` of the outline, where the lines on
+    both sides of each meet, if that is less than two pixels away. Marching squares cuts corners
+    off."""
+    for corner, at in [(start, 0), (end, len(run.x) - 1)]:
+        count = len(places.x)
+        x, y = places.x[corner], places.y[corner]
+        near = [_along(places, corner, side, 2.0) for side in [-1, 1]]
+        far = [_along(places, corner, side, 6.0) for side in [-1, 1]]
+        ax, ay = places.x[near[0]], places.y[near[0]]
+        bx, by = places.x[near[1]], places.y[near[1]]
+        ux, uy = ax - places.x[far[0]], ay - places.y[far[0]]
+        vx, vy = bx - places.x[far[1]], by - places.y[far[1]]
+        across = ux * vy - uy * vx
+        if abs(across) <= 1e-9 * hypot(ux, uy) * hypot(vx, vy):
+            continue
+        t = ((bx - ax) * vy - (by - ay) * vx) / across
+        met_x, met_y = ax + t * ux, ay + t * uy
+        if hypot(met_x - x, met_y - y) < 2.0:
+            run.x[at] = met_x
+            run.y[at] = met_y
+
+
+def _along(places: Places, start: int, side: int, reach: f64) -> int:
+    """The first place `reach` pixels or more from `start`, going to `side`, -1 or 1."""
+    count = len(places.x)
+    for gone in range(1, count):
+        k = (start + side * gone) % count
+        if hypot(places.x[k] - places.x[start], places.y[k] - places.y[start]) >= reach:
+            return k
+    return start
+
+
+def _unit(x: f64, y: f64) -> tuple[f64, f64]:
+    """The direction of `x` and `y`, of length 1, or 0 when both are."""
+    size = hypot(x, y)
+    return (x / size, y / size) if size > 0.0 else (0.0, 0.0)
+
+
+def _way(run: Places, start: int, side: int) -> tuple[f64, f64]:
+    """The direction of the outline from place `start` of `run` to `side`, over `_REACH` pixels or
+    up to its end."""
+    k = start
+    while 0 <= k + side < len(run.x):
+        k += side
+        if hypot(run.x[k] - run.x[start], run.y[k] - run.y[start]) >= _REACH:
+            break
+    return _unit(run.x[k] - run.x[start], run.y[k] - run.y[start])
+
+
+def _fit(
+    nodes: InOut[list[Node]],
+    run: Places,
+    first: tuple[f64, f64],
+    last: tuple[f64, f64],
+    away: f64,
+) -> None:
+    """Adds to `nodes` the two ends of each piece that together stay within `away` of `run`. The
+    first starts along `first`, and the last ends against `last`."""
+    size = len(run.x)
+    shares = _shares(run)
+    worst = size // 2
+    for _ in range(_ROUNDS):
+        ends = _handles(run, shares, first, last)
+        far, worst = _farthest(run, shares, ends)
+        if far <= away or size == 2:
+            nodes.append(ends[0])
+            nodes.append(ends[1])
+            return
+        # Schneider does not try to better a fit that is this far off, but cuts it at once.
+        if far > 4.0 * away:
+            break
+        _closer(run, shares, ends)
+    worst = min(max(worst, 1), size - 2)
+    on = _way(run, worst, 1)
+    back = _way(run, worst, -1)
+    middle = _unit(on[0] - back[0], on[1] - back[1])
+    before = Places(run.x[:worst + 1], run.y[:worst + 1])
+    after = Places(run.x[worst:], run.y[worst:])
+    _fit(nodes, before, first, (-middle[0], -middle[1]), away)
+    _fit(nodes, after, middle, last, away)
+
+
+def _shares(run: Places) -> Array[f64, 1]:
+    """How far along the lines between the places each place is, from 0 to 1."""
+    shares = Array.zeros(len(run.x))
+    for k in range(1, len(run.x)):
+        shares[k] = shares[k - 1] + hypot(run.x[k] - run.x[k - 1], run.y[k] - run.y[k - 1])
+    total = shares[len(run.x) - 1]
+    if total > 0.0:
+        shares /= total
+    return shares
+
+
+def _handles(
+    run: Places, shares: Array[f64, 1], first: tuple[f64, f64], last: tuple[f64, f64]
+) -> tuple[Node, Node]:
+    """The ends of the curve from the first place of `run` to its last, whose handles lie along
+    `first` and `last` where the squares of the distances to the places at `shares` are least."""
+    size = len(run.x)
+    x0, y0, x1, y1 = run.x[0], run.y[0], run.x[size - 1], run.y[size - 1]
+    aa, ab, bb, ar, br = 0.0, 0.0, 0.0, 0.0, 0.0
+    between = first[0] * last[0] + first[1] * last[1]
+    for k in range(size):
+        t = shares[k]
+        s = 1.0 - t
+        a, b = 3.0 * s * s * t, 3.0 * s * t * t
+        start, end = s * s * s + a, b + t * t * t
+        left_x = run.x[k] - start * x0 - end * x1
+        left_y = run.y[k] - start * y0 - end * y1
+        aa += a * a
+        ab += a * b * between
+        bb += b * b
+        ar += a * (first[0] * left_x + first[1] * left_y)
+        br += b * (last[0] * left_x + last[1] * left_y)
+    straight = hypot(x1 - x0, y1 - y0)
+    under = aa * bb - ab * ab
+    near, far = 0.0, 0.0
+    if under > 1e-12 * aa * bb:
+        near = (ar * bb - br * ab) / under
+        far = (aa * br - ab * ar) / under
+    # As Schneider has it: handles that point backwards or are next to nothing make a loop, so a
+    # third of the way from end to end is taken for both.
+    if near < 1e-6 * straight or far < 1e-6 * straight:
+        near, far = straight / 3.0, straight / 3.0
+    return (
+        Node((x0, y0), (x0, y0), (x0 + near * first[0], y0 + near * first[1])),
+        Node((x1, y1), (x1 + far * last[0], y1 + far * last[1]), (x1, y1)),
+    )
+
+
+def _farthest(run: Places, shares: Array[f64, 1], ends: tuple[Node, Node]) -> tuple[f64, int]:
+    """The largest distance from a place of `run` to the curve at its share, and which it is."""
+    most = 0.0
+    at = 0
+    for k in range(len(run.x)):
+        x, y = place_on(ends[0], ends[1], shares[k])
+        far = hypot(x - run.x[k], y - run.y[k])
+        if far > most:
+            most, at = far, k
+    return (most, at)
+
+
+def _closer(run: Places, shares: InOut[Array[f64, 1]], ends: tuple[Node, Node]) -> None:
+    """Moves each share by a step of Newton's method to where the curve is nearest to its place."""
+    a, b = ends[0], ends[1]
+    p = [a.after[0] - a.point[0], b.before[0] - a.after[0], b.point[0] - b.before[0]]
+    q = [a.after[1] - a.point[1], b.before[1] - a.after[1], b.point[1] - b.before[1]]
+    for k in range(len(run.x)):
+        t = shares[k]
+        s = 1.0 - t
+        x, y = place_on(a, b, t)
+        x -= run.x[k]
+        y -= run.y[k]
+        dx = 3.0 * (s * s * p[0] + 2.0 * s * t * p[1] + t * t * p[2])
+        dy = 3.0 * (s * s * q[0] + 2.0 * s * t * q[1] + t * t * q[2])
+        ddx = 6.0 * (s * (p[1] - p[0]) + t * (p[2] - p[1]))
+        ddy = 6.0 * (s * (q[1] - q[0]) + t * (q[2] - q[1]))
+        under = dx * dx + dy * dy + x * ddx + y * ddy
+        if under > 0.0:
+            shares[k] = min(max(t - (x * dx + y * dy) / under, 0.0), 1.0)

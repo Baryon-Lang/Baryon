@@ -34,6 +34,9 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `matting.byn` | The program that compares `images_matting.byn` with `matting_shares.npy` |
 | `matting_in.npy`, `matting_shares.npy` | A soft disc before another pattern, and what is known of its shares, the true ones and those that SciPy finds |
 | `matting.py` | The script that writes those two with NumPy and SciPy |
+| `outlines.byn` | The program that compares the outlines `images_paths_fit.byn` finds with `outlines.npy`, and the curves it fits with the shapes they came from |
+| `outlines_in.npy`, `outlines.npy` | A soft random mask, and how long each line at one half of it is |
+| `outlines.py` | The script that writes those two with NumPy, SciPy and scikit-image |
 | `paths.byn` | The program that compares the `images_paths_*.byn` files with `paths_masks.npy`, and with shapes whose area is easy to work out |
 | `paths_in.npy`, `paths_masks.npy` | Random curves with a pen for each, and how much of each pixel they fill or stroke |
 | `paths.py` | The script that writes those two with NumPy and Shapely |
@@ -53,5 +56,6 @@ python3 noise.py
 python3 select.py
 python3 scissors.py
 python3 matting.py
+python3 outlines.py
 python3 paths.py
 ```

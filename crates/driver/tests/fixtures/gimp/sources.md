@@ -138,7 +138,8 @@ numbers than GIMP.
 | `cut_out` in `images_matting` | Published: Levin, Lischinski and Weiss (2006), solved as Hestenes and Stiefel (1952) and Tatebe (1993) describe. How GIMP does it was not looked at |
 | What is past the picture's edges, in all of them | Published: the manual's "Selected areas continue outside the image" |
 
-## Paths (`images_paths_curves`, `images_paths_areas`, `images_paths_strokes`)
+## Paths (`images_paths_curves`, `images_paths_areas`, `images_paths_strokes`,
+`images_paths_fit`)
 
 These are not compared with GIMP. The author remembers little of its code for them, and none of it
 is used: the words of its stroke dialog are those of PDF and SVG, which define them.
@@ -152,6 +153,9 @@ is used: the words of its stroke dialog are those of PDF and SVG, which define t
 | `inside` | Published: the two rules of ISO 32000-1, 8.5.3.3. The areas follow from them |
 | `outlines` | Published: ISO 32000-1, 8.4.3.3 to 8.4.3.5, and SVG 2, 9.5.3, for a line of no length |
 | `spans` | Published: ISO 32000-1, 8.4.3.6, and SVG 2 for an odd number of lengths. That a closed line's last dash joins the first is our choice, which both leave open |
+| `outlines_of` in `images_paths_fit` | Published: marching squares, the two-dimensional case of Lorensen and Cline (1987). That the mean settles pixels that touch by a corner is our choice |
+| `_corners` | Published: Chetverikov and Szabó (1999). The sizes of the triangles are our choice. GIMP finds corners in another way, whose settings the author partly remembers, and that is left out |
+| `_fit` | Published: Schneider (1990), written from the text. That a run within the distance of a straight line becomes one is our choice |
 
 Stroking with a paint tool waits for the brushes of roadmap 4.8.11. GIMP's ready-made dash patterns
 are left out, since the author remembers some; a program gives the lengths.
