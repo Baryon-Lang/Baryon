@@ -24,10 +24,13 @@ impl<'db> Builder<'db> {
         if matches!(ty.kind(self.db), TypeKind::Str) && syntax == Operator::Add {
             return self.joined(place, &[left, right], node);
         }
+        if self.is_joining(syntax, ty) {
+            return self.joining(place, syntax, (left, right), ty, node);
+        }
         // On a type parameter, `+`, `-` and `*` become the instance's number arithmetic. The
         // others depend on whether the number is an integer: `//` and `%` check the divisor,
-        // and `/` converts integers to `f64`. Under `Float` the instance is a float, so `/` is
-        // its float division too.
+        // and `/` converts integers to `f64`. Under `Float` the instance is a float, so the
+        // three are its float operations too.
         // Under `Float`, `**` is the instance's power, as on a float.
         if syntax == Operator::Power && self.is_float_parameter(ty) {
             let base = self.operand_as(left, ty);
@@ -88,22 +91,30 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether `syntax`, between values of the type parameter `ty`, is one lowering writes as
-    /// the instance's arithmetic: `+`, `-` and `*`, and `/` under `Float`. The others, `//`,
-    /// `%` and `/` under `Number`, depend on whether the instance is an integer, and so do
-    /// their in-place forms.
+    /// the instance's arithmetic: `+`, `-` and `*`, and `/`, `//` and `%` under `Float`. Under
+    /// `Number` those three depend on whether the instance is an integer, and so do their
+    /// in-place forms.
     pub(crate) fn is_generic_operator(&self, syntax: Operator, ty: Type<'db>) -> bool {
         matches!(
             syntax,
             Operator::Add | Operator::Subtract | Operator::Multiply
-        ) || syntax == Operator::Divide && self.is_float_parameter(ty)
+        ) || self.is_float_parameter(ty)
+            && matches!(
+                syntax,
+                Operator::Divide | Operator::FloorDivide | Operator::Modulo
+            )
     }
 
     /// An operand of a type parameter's arithmetic that reads `node` without taking it. A
-    /// variable, field or element is read where it is, as an array is in a whole-array
-    /// expression: moving it would let an instance whose type owns memory, such as an `Array`
-    /// for a `VectorSpace`, free the operand once the arithmetic is done, though the program
-    /// still holds it. Any other expression is a new value, moved in and dropped after use.
+    /// variable, field or element, or one a conditional lends, is read where it is, as an array
+    /// is in a whole-array expression: moving it would let an instance whose type owns memory,
+    /// such as an `Array` for a `VectorSpace`, free the operand once the arithmetic is done,
+    /// though the program still holds it. Any other expression is a new value, moved in and
+    /// dropped after use.
     fn parameter_operand(&mut self, node: NodeId) -> Operand<'db> {
+        if self.typed.lends_in_place(node) {
+            return Operand::Copy(self.borrow(node));
+        }
         if matches!(
             self.tree.kind(node),
             SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
@@ -265,44 +276,6 @@ impl<'db> Builder<'db> {
         self.assign(place, rvalue, node);
     }
 
-    /// A comparison chain, `a < b <= c`, into `place`: each link is computed only when the ones
-    /// before it held, and each operand is computed once.
-    pub(crate) fn compare(&mut self, target: &Place, node: NodeId) {
-        let Some(mut left) = self.tree.child(node, Role::Left) else {
-            return;
-        };
-        let comparators: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-        let place = &self.working_place(target, comparators.len(), node);
-        let mut join = None;
-        let mut previous: Option<Operand<'db>> = None;
-        for (index, comparator) in comparators.into_iter().enumerate() {
-            let Some(right) = self.tree.child(comparator, Role::Right) else {
-                return;
-            };
-            if index > 0 {
-                let next = self.new_block();
-                let end = *join.get_or_insert_with(|| self.new_block());
-                self.terminate(
-                    TerminatorKind::Branch {
-                        condition: Operand::Copy(place.clone()),
-                        then: next,
-                        otherwise: end,
-                    },
-                    comparator,
-                );
-                self.start(next);
-            }
-            let operator = self.tree.node(comparator).operator();
-            previous = self.comparison(place.clone(), operator, left, right, previous, comparator);
-            left = right;
-        }
-        if let Some(end) = join {
-            self.terminate(TerminatorKind::Goto(end), node);
-            self.start(end);
-        }
-        self.finish_working(target, place, node);
-    }
-
     /// One link of a comparison chain, `left op right`, into `place`. `previous` is the left
     /// operand when the link before computed it. Returns the right operand, for the next link.
     pub(crate) fn comparison(
@@ -315,8 +288,8 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> Option<Operand<'db>> {
         if self.is_operator_call(node) {
-            // A struct's comparison method. The checker allows no longer chain, so no later
-            // link reads the right operand.
+            // A struct's comparison method. A later link of the chain reads the right operand
+            // where it is: `compare` computed it already.
             self.struct_comparison(place, operator, node);
             return None;
         }
@@ -336,8 +309,13 @@ impl<'db> Builder<'db> {
             return None;
         }
         if matches!(operator, Operator::In | Operator::NotIn) {
-            match right_type.kind(self.db) {
-                TypeKind::List(_) => {
+            match *right_type.kind(self.db) {
+                // First, since an array of text is stored as a tuple of its bytes and offsets.
+                _ if self.is_text_array(right) => {
+                    self.text_array_contains(place, operator, (left, right), node);
+                    return None;
+                }
+                TypeKind::Tuple(_) | TypeKind::List(_) => {
                     self.list_contains(place, operator, (left, right), node);
                     return None;
                 }
@@ -345,12 +323,8 @@ impl<'db> Builder<'db> {
                     self.dict_contains(place, operator, (left, right), node);
                     return None;
                 }
-                TypeKind::Array { .. } if !self.is_text_array(right) => {
+                TypeKind::Array { .. } => {
                     self.array_contains(place, operator, (left, right), node);
-                    return None;
-                }
-                _ if self.is_text_array(right) => {
-                    self.text_array_contains(place, operator, (left, right), node);
                     return None;
                 }
                 _ => {}
@@ -375,16 +349,15 @@ impl<'db> Builder<'db> {
             self.unsupported(node, &format!("`{}` on `Path` values", operator.symbol()));
             return None;
         }
-        // Numbers, `bool`s and enums are compared so far. A tuple or a `Copy` struct is a copy
-        // type too, but the backend does not compare one, and a list, a dict or another struct
-        // is not compared yet either: say which comparison is not built, rather than stop in
-        // the backend at the function (roadmap 1.9.224).
+        if self.is_sequence(left_type) && self.is_sequence(right_type) {
+            return self.sequence_comparison(place, operator, (left, right), previous, node);
+        }
+        // Numbers, `bool`s and enums are left. A `Copy` struct is a copy type too, but the
+        // backend does not compare one, and a dict or another struct is not compared yet either:
+        // say which comparison is not built, rather than stop in the backend at the function
+        // (roadmap 1.9.224).
         let compared = |builder: &Self, ty: Type<'db>| {
-            builder.is_copy(ty)
-                && !matches!(
-                    ty.kind(builder.db),
-                    TypeKind::Tuple(_) | TypeKind::Struct(_)
-                )
+            builder.is_copy(ty) && !matches!(ty.kind(builder.db), TypeKind::Struct(_))
         };
         let symbol = operator.symbol();
         let Some(operator) = comparison(operator) else {

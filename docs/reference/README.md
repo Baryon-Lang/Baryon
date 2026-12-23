@@ -8,8 +8,20 @@ This is version 0. It covers what the Phase 1 compiler must build, which is enou
 [example programs](../examples/README.md) and the simulations the MVP gate names. Anything it does
 not mention is not in the language yet; the compiler rejects it with a message, never silently.
 
-The compiler does not build all of version 0 yet. [What builds today](status.md) says, chapter by
-chapter, which features `baryon build` compiles into a working program and which it still rejects.
+The compiler does not build all of version 0 yet. [What works and what is coming](status.md) says,
+chapter by chapter, which features `baryon build` compiles into a working program and which it still
+rejects.
+
+## What 1.0.0 promises
+
+A program that builds with Baryon 1.0.0 keeps building with every 1.x release. The one exception is
+a fix for a memory-safety bug, which may have to refuse a program that builds today; the release
+notes then say what to change.
+
+Two parts are previews and may change in any release: the image library, and the
+[`gpu` module](gpu.md) with the loops that run on a graphics card. Each preview says so at the top
+of its page. The promise and its limits are
+[decision 0105](../decisions/0105-what-1-0-0-promises.md).
 
 ## How it relates to the other documents
 
@@ -34,6 +46,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Field defaults](field-defaults.md) | A struct field left out when the struct is built: how its default is written, checked and computed |
 | [Properties](properties.md) | A struct's read-only computed attributes, `@property`, read without parentheses |
 | [Operators on structs](operators.md) | `+`, `==`, `+=` and the rest on a struct through `__add__`, `__eq__`, `__iadd__`: how an operator finds its method, reflected and in-place forms, several operand types |
+| [Indexing, length and loops on classes](class-indexing.md) | `x[i]`, `x[1:3]`, `x[i] = v`, `del x[i]`, `in`, `len` and `for` on a class through `__getitem__` and the rest: overloads by index type, `slice`, and `Borrow[T]`, which hands out the element itself |
 | [Units of measure](units.md) | Quantities, `5.0 * u.km` and `Quantity[u.km / u.s]`: what units allow, where a unit is converted for you, `to`, `value` and `unit`, defining units |
 | [Functions as values](function-types.md) | Default parameter values, functions as arguments, extra arguments for a callback |
 | [Generics and traits](generics.md) | Generic functions and structs, traits, embedded structs |
@@ -79,6 +92,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [FITS headers](fits-headers.md) | `fits.Header`: `fits.Header()`, `append`, `insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, commentary cards, `tostring` and `totextfile`; long strings on `CONTINUE` cards, HIERARCH keywords, cards that bend the standard, the errors and the differences from AstroPy |
 | [FITS compressed images and checksums](fits-compressed.md) | Tile-compressed images read by `fits.getdata` and written by `fits.CompImageHDU` (`RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`, `NOCOMPRESS`, quantized floats), and the `CHECKSUM` and `DATASUM` cards, as AstroPy writes and checks them |
 | [FITS binary tables](fits-tables.md) | `fits.getdata(path, ext)` into a `DataFrame`: which type codes each field reads, `TSCAL` and `TZERO`, missing values, the errors, the cost, and the differences from AstroPy |
+| [Tables with units](astrobaryon-table.md) | `astrobaryon.table`: columns with units, of times and of positions in a `DataFrame`, `Table.read` and `Table.write` of ECSV and FITS files, `Table.info` for a file whose columns are not known, how a unit is converted, missing values, the errors, the cost, and what differs from AstroPy |
 | [Parquet files](parquet-files.md) | `DataFrame.read_parquet(path)` and `df.to_parquet(path)`: which of the file's types each field reads, the codecs and encodings, the errors, the cost, and the differences from pandas |
 
 ### Mathematics
@@ -102,7 +116,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Image filters and measurements](ndimage.md) | The `ndimage` module: SciPy's Gaussian, box, rank and generic filters, correlation, dilation, labelling and measuring patches, and spline interpolation, zooms and affine transforms of images, with SciPy's bits, the boundary modes and what differs from SciPy |
 | [Nearest neighbours](spatial.md) | The `spatial` module: SciPy's `KDTree` with `query`, `query_ball_point` and `query_pairs`, with SciPy's bits and what differs from SciPy |
 | [Times and intervals](astrobaryon-time.md) | AstroBaryon's `Time` and `TimeDelta`: ISO, ISOT, JD and MJD in, UTC, TAI, TT, TDB, TCG and TCB out, arithmetic and comparisons across leap seconds, AstroPy's bits, and what differs from AstroPy |
-| [Time series](astrobaryon-timeseries.md) | `astrobaryon.timeseries`: `fold`, `aggregate_downsample` and the times of a Kepler or TESS light curve, as functions on times and arrays, AstroPy's bits, and what differs from AstroPy |
+| [Time series](astrobaryon-timeseries.md) | `astrobaryon.timeseries`: `TimeSeries.read` of a TESS or Kepler light curve into a `DataFrame` with a column of times, and `fold` and `aggregate_downsample` as functions on times and arrays, AstroPy's bits, and what differs from AstroPy |
 | [AstroPy's constants](astrobaryon-constants.md) | `astrobaryon.constants`: every constant `astropy.constants` gives, `const.G`, `const.c`, `const.M_sun`, as quantities with AstroPy's values, and what is not in it yet |
 | [Moving from AstroPy](astropy-transition.md) | The transition guide: the ten changes every AstroPy user meets, the AstroPy user's table for each subpackage, and the side-by-side programs |
 | [AstroPy coverage](astropy-coverage.md) | Every public name of the AstroPy 8.0.3 subpackages AstroBaryon has started and what Baryon has for it: mapped, not yet built with its roadmap row, or not provided and why |
@@ -113,6 +127,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Lomb-Scargle periodograms](astrobaryon-lombscargle.md) | `astrobaryon.timeseries`: `LombScargle` with AstroPy's seven methods, every normalization, the best-fit model and the false-alarm probability of a peak, and what differs from AstroPy |
 | [Bayesian blocks and fitted histograms](astrobaryon-blocks.md) | `astrobaryon.stats`: `bayesian_blocks` with AstroPy's three fitness functions, and `histogram` with bins by Bayesian blocks or Knuth's, Scott's or Freedman and Diaconis's rule, and what differs from AstroPy |
 | [Circular statistics, Kuiper tests, resampling and count intervals](astrobaryon-stats-tests.md) | `astrobaryon.stats`: `circmean` and the other circular statistics, the Rayleigh and V tests, `kuiper` and `kuiper_two`, `bootstrap`, the jackknife, and `binom_conf_interval` and `poisson_conf_interval` with every interval, and what differs from AstroPy |
+| [Comparing models, success rates, exposure and clustering](astrobaryon-stats-models.md) | `astrobaryon.stats`: the Akaike and Bayesian information criteria, `signal_to_noise_oir_ccd`, `binned_binom_proportion`, `SigmaClippedStats`, the biweight covariance and correlation, the exposure of folded phases, and `RipleysKEstimator`, and what differs from AstroPy |
 | [Convolution with kernels](astrobaryon-convolution.md) | `astrobaryon.convolution`: `convolve` of lines and images with its boundaries and NaN interpolation, the Gaussian, box, top-hat and custom kernels, with AstroPy's bits, and what differs from AstroPy |
 | [Models](astrobaryon-modeling.md) | `astrobaryon.modeling.models`: `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D` with named parameters, `fixed` and bounds, called on points, lines and grids, `evaluate` and `fit_deriv` with AstroPy's bits, and what differs from AstroPy |
 | [Fitting](astrobaryon-fitting.md) | `astrobaryon.modeling.fitting`: `LevMarLSQFitter` and `TRFLSQFitter` with `fixed` and bounds, on lines and grids, AstroPy's results, `fit_info`, fitting a model of your own through the traits, and what differs from AstroPy |
@@ -160,6 +175,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Compression](compression.md) | `zlib`, `gzip`, `compression.zstd`, `bz2` and `lzma`, with Python's names, on byte arrays |
 | [`lzma`](lzma.md) | xz and `.lzma` files: `lzma.decompress`, `lzma.compress` and `lzma.open` |
 | [Base64](base64.md) | The `base64` module: `b64encode` and `b64decode` with `altchars` and `validate`, the URL-safe and standard pairs, base32, base32hex, base16, Ascii85, base85 and Z85, on byte arrays, with Python's bytes and messages |
+| [Regular expressions](regular-expressions.md) | The `re` module: finding, replacing and splitting text by patterns, with Python's names, syntax and matches, the few differences from Python, and what a search costs |
 | [Digests](hashlib.md) | The `hashlib` module: `sha1`, `sha256` and `sha512`, with `update`, `digest`, `hexdigest` and `copy`, on byte arrays, with Python's digests |
 | [XML](xml.md) | The `xml.etree.ElementTree` module: `fromstring`, `parse`, `iterparse` and `tostring`, elements with their attributes, text and children, namespaces, and the limits that protect a program from crafted files |
 
@@ -177,7 +193,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | --- | --- |
 | [Differences from Python](differences-from-python.md) | Every place a Python programmer will be surprised, with the reason |
 | [The `baryon` command](commands.md) | Every command of the `baryon` tool: what it needs, what it prints, and its exit status |
-| [What builds today](status.md) | Which of the above the compiler builds into a working program today, and what it still rejects |
+| [What works and what is coming](status.md) | Which of the above the compiler builds into a working program today, and what it still rejects |
 
 A reader who knows Python should start with [Differences from Python](differences-from-python.md),
 then read [Values and references](values-and-references.md), the one chapter with no Python
@@ -206,7 +222,7 @@ reference leaves the feature out.
 | Question | What is missing until it is decided | Roadmap |
 | --- | --- | --- |
 | How user code declares a trait and how a type implements it. Decided in [decision 0031](../decisions/0031-traits-are-protocols.md) and [specified](generics.md#declaring-a-trait); it builds (roadmap 1.7.10, 1.7.12, 1.9.19) | `Dyn[Body]`, until roadmap 3.5 | D.9 |
-| How to spell an enum whose variants carry data (a sum type). Decided in [decision 0032](../decisions/0032-sum-types-are-unions-of-structs.md), a union of structs, [specified](structs.md#unions-of-structs) and built (roadmap 1.7.13) | A shared method that a member gets from an embedded struct (see [What builds today](status.md#types)) | D.10 |
+| How to spell an enum whose variants carry data (a sum type). Decided in [decision 0032](../decisions/0032-sum-types-are-unions-of-structs.md), a union of structs, [specified](structs.md#unions-of-structs) and built (roadmap 1.7.13) | A shared method that a member gets from an embedded struct (see [What works and what is coming](status.md#types)) | D.10 |
 | Whether a mutable argument is marked at the call site | No marker, per [decision 0006](../decisions/0006-parameter-passing.md) | D.3 |
 
 ## Not yet specified

@@ -1,0 +1,129 @@
+"""AstroBaryon's biweight covariance and correlation (roadmap 4.2.9.6), from AstroPy 8.0.3's
+`astropy/stats/biweight.py`: how variables vary together when some of their measurements are
+outliers. Internal to `astrobaryon.stats`, which re-exports it.
+
+The sums over the data follow NumPy's order but for the products of two variables, which NumPy
+leaves to its BLAS library: those are added pairwise here, so an entry can differ from AstroPy's
+in its last bits.
+"""
+
+from math import sqrt
+from stats import median
+
+from astrobaryon_stats_biweight import deviation
+
+
+def _covariance(
+    data: Array[f64, 2], c: f64, centres: Array[f64, 1], modify_sample_size: bool
+) -> Array[f64, 2]:
+    """AstroPy's biweight midcovariance of the rows of `data` about `centres`."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    weighted = Array.zeros((rows, columns))  # each deviation times (1 - u²)²
+    inside = Array.zeros((rows, columns), dtype=bool)  # whether |u| < 1
+    totals = Array.zeros(rows)  # the sum of (1 - u²)(1 - 5u²)
+    spreads = Array.zeros(rows)  # the median absolute deviation
+    for i in prange(rows):
+        spreads[i] = deviation(data[i, :].copy(), False)
+        terms = Array.zeros(columns)
+        for j in range(columns):
+            d = data[i, j] - centres[i]
+            u = d / (c * spreads[i])
+            inside[i, j] = abs(u) < 1.0
+            square = u * u
+            kept = 1.0 - square if inside[i, j] else 0.0
+            weighted[i, j] = d * (kept * kept)
+            terms[j] = kept * (1.0 - 5.0 * square)
+        totals[i] = terms.sum()
+    covariance = Array.zeros((rows, rows))
+    for i in prange(rows):
+        products = Array.zeros(columns)
+        for k in range(i + 1):
+            shared = 0
+            for j in range(columns):
+                products[j] = weighted[i, j] * weighted[k, j]
+                if inside[i, j] and inside[k, j]:
+                    shared += 1
+            n = f64(shared) if modify_sample_size else f64(columns)
+            value = n * (products.sum() / (totals[i] * totals[k]))
+            if spreads[i] == 0.0 or spreads[k] == 0.0:
+                value = 0.0
+            covariance[i, k] = value
+    for i in range(rows):
+        for k in range(i):
+            covariance[k, i] = covariance[i, k]
+    return covariance
+
+
+def biweight_midcovariance(
+    data: Array[f64, 2], c: f64 = 9.0, M: f64 | None = None, modify_sample_size: bool = False
+) -> Array[f64, 2]:
+    """The biweight midcovariance of the variables in the rows of `data`, one measurement of each
+    to a column, as AstroPy's `biweight_midcovariance`: a covariance matrix that weighs each
+    measurement down by its distance from `M`, the median of its row unless given, to nothing
+    beyond `c` median absolute deviations. The diagonal holds each row's `biweight_midvariance`,
+    and a row whose median absolute deviation is 0 gives zeros. `modify_sample_size` counts only
+    the measurements not weighed to nothing.
+
+    ```
+    from astrobaryon.stats import biweight_midcovariance
+
+    print(biweight_midcovariance(Array([[1.0, 2.0, 3.0, 4.0, 90.0], [2.0, 4.1, 5.9, 8.0, 1.0]])))
+    ```
+
+    Cost: a pass over two rows for each pair of rows, on every core.
+    """
+    centres = Array.zeros(data.shape[0])
+    for i in range(data.shape[0]):
+        if M is None:
+            centres[i] = median(data[i, :].copy())
+        else:
+            centres[i] = M
+    return _covariance(data, c, centres, modify_sample_size)
+
+
+def biweight_midcovariance(
+    data: Array[f64, 2], c: f64 = 9.0, *, M: Array[f64, 1], modify_sample_size: bool = False
+) -> Raises[Array[f64, 2], ValueError]:
+    """The biweight midcovariance about the centres `M`, one for each row. Raises `ValueError`
+    for another number of centres."""
+    if len(M) != data.shape[0]:
+        raise ValueError(f"M must hold one centre for each of the {data.shape[0]} rows")
+    return _covariance(data, c, M, modify_sample_size)
+
+
+def _paired(x: Array[f64, 1], y: Array[f64, 1]) -> Raises[Array[f64, 2], ValueError]:
+    """`x` and `y` as the two rows of an array. Raises AstroPy's `ValueError` when their lengths
+    differ."""
+    if len(x) != len(y):
+        raise ValueError("x and y must have the same shape.")
+    pair = Array.zeros((2, len(x)))
+    for i in range(len(x)):
+        pair[0, i] = x[i]
+        pair[1, i] = y[i]
+    return pair
+
+
+def biweight_midcorrelation(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    c: f64 = 9.0,
+    M: f64 | None = None,
+    modify_sample_size: bool = False,
+) -> Raises[f64, ValueError]:
+    """The biweight midcorrelation of the paired measurements `x` and `y`, as AstroPy's
+    `biweight_midcorrelation`: a correlation coefficient from -1 to 1 that outliers hardly move,
+    from the `biweight_midcovariance` of the two. NaN when the median absolute deviation of
+    either is 0. Raises AstroPy's `ValueError` when their lengths differ.
+
+    ```
+    from astrobaryon.stats import biweight_midcorrelation
+
+
+    def main() -> Raises[None, ValueError]:
+        x = Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+        print(biweight_midcorrelation(x, Array([1.1, 1.9, 3.2, 3.9, 5.1, -40.0])))
+    ```
+    """
+    both = biweight_midcovariance(_paired(x, y), c, M, modify_sample_size)
+    return both[0, 1] / sqrt(both[0, 0] * both[1, 1])

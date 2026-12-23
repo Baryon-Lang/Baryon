@@ -433,7 +433,8 @@ def _associated_legendre(m: int, degree: int, x: f64, ratio: bool) -> tuple[f64,
 def sph_harm_y(n: int, m: int, theta: f64, phi: f64) -> complex128:
     """The spherical harmonic Yₙᵐ(θ, φ), with polar angle `theta` and azimuth `phi`, as
     `scipy.special.sph_harm_y`: √((2n + 1)/(4π) (n − m)!/(n + m)!) Pₙᵐ(cos θ) e^(imφ), with the
-    Condon–Shortley phase. Yₙ^(−m) = (−1)ᵐ conj(Yₙᵐ), and |m| above n gives 0.
+    Condon–Shortley phase. Yₙ^(−m) = (−1)ᵐ conj(Yₙᵐ), and |m| above n gives 0. θ runs from 0 to
+    π; any other counts through cos θ alone, as in SciPy.
 
     The normalized functions are carried through their own recurrence, from
     P̄ₘᵐ = (−1)ᵐ √((2m + 1)!!/((2m)!! 4π)) sinᵐθ, with a power of 2 beside them, so no factorial is
@@ -468,8 +469,9 @@ def _normalized_legendre(m: int, degree: int, theta: f64) -> f64:
     """√((2l + 1)/(4π) (l − m)!/(l + m)!) Pₗᵐ(cos θ) for whole 0 ≤ m ≤ l = `degree`, by
     P̄ₗ = aₗ (cos θ P̄ₗ₋₁ − P̄ₗ₋₂ / aₗ₋₁) with aₗ = √((4l² − 1)/(l² − m²)). The start holds sinᵐθ,
     which underflows where P̄ₗ can grow back to about 1 up the degree and was then 0, so the
-    pair is carried under 2^(600k) (roadmap 1.9.2152)."""
-    sine = sin(theta)
+    pair is carried under 2^(600k) (roadmap 1.9.2152). For θ outside 0 to π the sine counts
+    without its sign, as Pₗᵐ holds (1 − x²)^(m/2), which is never negative (issue #2377)."""
+    sine = abs(sin(theta))
     cosine = cos(theta)
     current = sqrt(0.25 / pi)
     shift = 0

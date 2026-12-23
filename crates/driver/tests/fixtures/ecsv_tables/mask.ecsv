@@ -1,0 +1,15 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: count, datatype: int64}
+# - {name: count.mask, datatype: bool}
+# meta: !!omap
+# - __serialized_columns__:
+#     count:
+#       __class__: astropy.table.column.MaskedColumn
+#       data: !astropy.table.SerializedColumn {name: count}
+#       mask: !astropy.table.SerializedColumn {name: count.mask}
+# schema: astropy-2.0
+count count.mask
+1 False
+2 True

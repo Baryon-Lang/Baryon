@@ -110,8 +110,9 @@ Sizes are the study's estimates, in expert weeks.
 2. **Selection and painting, about 14 weeks:** 4.8.13, 4.8.16.
 3. **Editor prototype, about 32 weeks**, once 4.6.6, 4.6.7, 4.6.8 and 4.6.10 exist: 4.8.29,
    4.8.27, 4.8.28, 4.8.33. It opens, views, adjusts, selects, paints, layers, undoes and
-   exports. Steps 1 to 3, about 87 weeks, are the usable prototype, part of release 1.0.0
-   with the 4.6 and 4.5 rows it needs (the chief designer, 2026-12-13).
+   exports. Steps 1 to 3, about 87 weeks, are the usable prototype. Steps 1 and 2 are part of
+   release 1.0.0; the editor follows it, with the 4.6 rows it needs (the chief designer,
+   2026-12-23).
 4. **Library depth, about 50 weeks:** 4.8.4, 4.8.8, 4.8.6, 4.8.14, 4.8.15, 4.8.11, 4.8.10.
 5. **Files, about 57 weeks:** 4.8.18 (after 4.8.12 to 4.8.15, whose contents XCF stores),
    4.8.19, 4.8.24, 4.8.20, 4.8.21, 4.8.23.
@@ -137,8 +138,9 @@ prerequisites below are not counted, since 4.6 builds them for the black hole pr
 
 ## How the library reads in Baryon
 
-The names below are illustrative: D.34 settles the module's name and whether it keeps Pillow's
-names, and each row settles its own signatures.
+The module is `images` and keeps Pillow's names where Pillow has them
+([decision 0102](../decisions/0102-image-library-named-images.md)). The other names below are
+illustrative: each row settles its own signatures.
 
 ```python
 from images import Image, Document
@@ -228,8 +230,9 @@ as current limits, worded as the AstroBaryon roadmap words them.
 
 ## Open decisions
 
-- **D.34**, already open: the image library's name and whether it keeps Pillow's names. This plan
-  adds GIMP's operations to that library rather than starting a second one.
+- **D.34**, decided by the chief designer on 2026-12-23: the image library is `images`, with
+  Pillow's names ([decision 0102](../decisions/0102-image-library-named-images.md)). This plan adds
+  GIMP's operations to that library rather than starting a second one.
 - **D.37**, decided by the chief designer on 2026-12-09: the editor lives in a separate
   repository in the organisation and depends on released Baryon, as later applications, the
   black hole programs (4.6.11, 4.6.12) included, will. Its name is still open; it cannot be

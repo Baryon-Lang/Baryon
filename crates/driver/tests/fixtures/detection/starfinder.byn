@@ -3,8 +3,8 @@
 sizes, flat kernels and kernels with negative wings, thresholds and threshold images, borders,
 separations, `n_brightest`, `peak_max` and masks, and the kernels Photutils refuses. Every table
 must have Photutils' rows, NaN matching NaN, each value within the relative bound in
-`tolerance.txt`, an absolute bound below 1: 0 on Linux, where the C library's `log`, `log10`
-and `atan2` are glibc's, as NumPy's were. Prints `done`, or each value that differs."""
+`tolerance.txt`, an absolute bound below 1: 0, every bit. Prints `done`, or each value that
+differs."""
 
 from photutils.detection import Star, StarFinder
 

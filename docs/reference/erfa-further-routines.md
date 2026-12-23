@@ -6,7 +6,7 @@ Fundamental Astronomy, and keep `pyerfa`'s names, argument order and result orde
 moved from Python changes `import erfa` to `from erfa import ...` and little else. The types,
 the constants, the errors and the routines of the first tranche (time scales, Earth rotation,
 precession and nutation, astrometry) are in [Fundamental astronomy](erfa.md), roadmap row 3.31.1.
-[What builds today](status.md) says which parts the compiler builds into programs yet.
+[What works and what is coming](status.md) says which parts the compiler builds into programs yet.
 
 Every angle is an `f64` in radians. A vector is a `Vec3`, `Fixed[f64, (3,)]`; a rotation matrix a
 `Mat3`, `Fixed[f64, (3, 3)]`; and a position-velocity vector a `PV`, `Fixed[f64, (2, 3)]`, the
@@ -15,10 +15,9 @@ one, as `pyerfa` does, where ERFA writes into an array the caller passes. Severa
 back as a tuple. These routines take single values; arrays wait, as tranche 1's do.
 
 Each routine does ERFA's arithmetic line for line, in the same order, and passes ERFA's own tests
-from `t_erfa_c.c`, with its tolerances
-([the test programs](../../crates/driver/tests/fixtures/erfa/generate_tranche_two.py)). On macOS
-a result can differ from Linux's in its last bit or two, as tranche 1's do
-([Accuracy](erfa.md#accuracy)).
+from `t_erfa_c.c`, with its tolerances ([the test
+programs](../../crates/driver/tests/fixtures/erfa/generate_tranche_two.py)). A result is the same
+on every platform ([Accuracy](erfa.md#accuracy)).
 
 ## Gnomonic projections
 

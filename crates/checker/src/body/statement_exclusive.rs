@@ -16,9 +16,10 @@
 //! ```
 
 use super::Body;
-use super::exclusive::Step;
+use super::places::Step;
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Role, SyntaxKind};
+use types::{Call, Callee, Declaration, Key, Mode};
 
 impl Body<'_> {
     /// Applies the statement-level rule of decision 0075 once `statement` is checked, given
@@ -95,7 +96,7 @@ impl Body<'_> {
             // never shared (roadmap 1.9.121): `two(s, eats(s))` would free `s` twice.
             let whole = self
                 .place(used)
-                .is_some_and(|(_, steps)| !steps.contains(&Step::Index));
+                .is_some_and(|(_, steps)| !steps.iter().any(Step::is_element));
             // A part moved by one call, `take_text(cat.name, rename(cat))`, is not shared with
             // a call that changes the whole: Python passes the part as it was before the change
             // replaced it, and here the move happens when the call starts, after the change
@@ -118,9 +119,11 @@ impl Body<'_> {
                 let span = self.tree.span(call);
                 // A move by the statement itself matters only to the place its target stores
                 // into, `n.kids = [n]`, which would hold the value it is part of; a key or index
-                // of the target, `d[cat.name] = cat`, is read before the value is stored.
+                // of the target, `d[cat.name] = cat`, is read before the value is stored. The
+                // target of `a -= b` moved into its own operator, one that takes its `self`
+                // over, is given the operator's result afterwards.
                 let inside = if call == statement {
-                    !targets.contains(&used)
+                    argument == used || !targets.contains(&used)
                 } else {
                     span.start() <= used_span.start() && used_span.end() <= span.end()
                 };
@@ -262,10 +265,40 @@ impl Body<'_> {
                     return;
                 }
             }
+            // An operator that moves or changes an operand is a call of a method that does.
+            SyntaxKind::BinaryOperation | SyntaxKind::UnaryOperation
+                if self.takes_operand(node) =>
+            {
+                calls.push(node);
+            }
+            SyntaxKind::Compare
+                if (self.tree.children_with(node, Role::Item))
+                    .any(|link| self.takes_operand(link)) =>
+            {
+                calls.push(node);
+            }
             _ => {}
         }
         for child in self.tree.children(node) {
             self.statement_parts(child, false, calls, uses);
+        }
+    }
+
+    /// Whether the operator or comparison link `node` calls a struct's method that takes an
+    /// operand as `Owned` or `InOut` (decision 0081, point 5).
+    fn takes_operand(&self, node: NodeId) -> bool {
+        let Some(Call {
+            callee: Callee::Method(item),
+            ..
+        }) = self.typed.calls.get(&Key(node))
+        else {
+            return false;
+        };
+        match &self.db.declaration(*item).declaration {
+            Declaration::Function(signature) => {
+                (signature.parameters.iter()).any(|parameter| parameter.mode != Mode::Borrow)
+            }
+            _ => false,
         }
     }
 

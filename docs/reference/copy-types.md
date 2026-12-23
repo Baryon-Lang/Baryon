@@ -45,6 +45,76 @@ would let it copy. This may be relaxed later.
 
 Structs are not copy types by default because a copy of a large struct costs time that the source
 should show. That copy is written `.copy()`, which every value that moves has: an `Array`, a
-`list`, a `str`, and a struct, whose `copy` copies each field unless the struct defines its own.
+`list`, a `dict`, a `str`, and a struct, whose `copy` copies each field unless the struct defines
+its own.
 `Fixed` arrays are copy types because they are small by design; the compiler warns when one has
 more than 64 elements ([decision 0007](../decisions/0007-array-types.md)).
+
+## What `.copy()` makes
+
+A copy owns every part of its own: each element of a list, each key and value of a `dict` and
+each field of a struct is copied too, so changing the copy never changes the original. Python's
+`xs.copy()` shares the elements; `copy.deepcopy(xs)` is the call that does what Baryon's
+`xs.copy()` does.
+
+```python
+class Star(Struct):
+    name: str
+    fluxes: list[f64]
+
+
+class Catalog(Struct):
+    stars: list[Star]
+    notes: dict[str, str]
+
+
+def main():
+    catalog = Catalog([Star("Vega", [1.0, 2.0])], {"filter": "R"})
+    trial = catalog.copy()
+    trial.stars[0].fluxes.append(9.0)
+    trial.notes["filter"] = "V"
+    print(catalog.stars[0].fluxes, catalog.notes)     # [1.0, 2.0] {'filter': 'R'}
+    print(trial.stars[0].fluxes, trial.notes)         # [1.0, 2.0, 9.0] {'filter': 'V'}
+```
+
+It costs one pass over the bytes, and one allocation for each `str`, list and array in the value
+(two for a `dict`). Numbers in a list are copied all at once. A long linked list or a tree is
+copied without using the stack for each link.
+
+A struct may say itself what a copy of it is, with a method `def copy(self) -> Name`. It is
+called for `value.copy()`, and wherever a copied value holds the struct:
+
+```python
+class Sample(Struct):
+    value: f64
+    uses: i64
+
+    def copy(self) -> Sample:
+        return Sample(self.value, 0)
+
+
+def main():
+    samples = [Sample(1.5, 7)]
+    fresh = samples.copy()
+    print(samples[0].uses, fresh[0].uses)     # 7 0
+```
+
+Some values have no copy, and neither does a value that holds one:
+
+- a file, an open HDF5 file, a random generator, whose copy would repeat its numbers, and an
+  array on a GPU inside another value (`d.copy()` alone copies one);
+- a struct whose class has `__del__` and no `copy`: `__del__` would run once for each copy;
+- a struct that holds one whose `copy` has another shape, such as one that raises.
+
+```text
+error: `Owner` has no copy
+  --> main.byn:17:9
+   |
+17 |     a = owner.copy()
+   |         ^^^^^^^^^^^^ copied here
+   = note: `Handle` has a `__del__`, which would run once for each copy; give `Handle` a method `def copy(self) -> Handle` that says what a copy is
+```
+
+A tuple and a `T | None` have no `copy` method: copy the items, `(t[0].copy(), t[1])`, or check
+for `None` first, `o.copy() if o is not None else None`. Inside a struct, a list or a `dict` they
+are copied with the rest.

@@ -1,0 +1,50 @@
+# `a += b` with no `__iadd__` where the target's index is computed (roadmap 3.34.1): each index is
+# computed once, before the value, and the target may be moved into its own operator.
+
+
+class V(Struct):
+    xs: list[f64]
+
+    def __add__(self, other: V) -> V:
+        return V([self.xs[0] + other.xs[0]])
+
+    def __sub__(self: Owned[Self], other: V) -> V:
+        self.xs[0] -= other.xs[0]
+        return self
+
+
+class Box(Struct):
+    vs: list[V]
+
+
+def pick(i: int) -> int:
+    print("pick", i)
+    return i
+
+
+def key(s: str) -> str:
+    print("key", s)
+    return s + "!"
+
+
+def make(x: f64) -> V:
+    print("make", x)
+    return V([x])
+
+
+def main() -> None:
+    vs = [V([1.0]), V([2.0])]
+    vs[pick(0)] += make(5.0)
+    vs[-1] += make(5.0)
+    vs[pick(0) + pick(1)] += make(5.0)
+    print(vs[0].xs, vs[1].xs)
+    boxes = [Box([V([1.0])])]
+    boxes[pick(0)].vs[pick(0)] += V([1.0])
+    print(boxes[0].vs[0].xs)
+    d = {"a!": V([1.0])}
+    d[key("a")] += V([4.0])
+    print(d["a!"].xs)
+    a = V([9.0])
+    a -= V([1.0])
+    a = a - V([1.0])
+    print(a.xs)

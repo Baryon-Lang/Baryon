@@ -2,7 +2,7 @@
 //! with missing values and frames.
 
 use super::{Database, class, layout_of, primitive};
-use crate::{Column, Type, TypeKind};
+use crate::{Column, Nominal, Type, TypeKind};
 
 /// A text array is written `Array[str, 1]`, takes the room of its two buffers, each the three
 /// words of a rank-1 array, and is stored as the tuple of them.
@@ -162,4 +162,40 @@ fn an_optional_column_is_stored_with_its_validity_bitmap() {
     );
     assert_eq!(layout_of(&database, frame), Ok((72, 8)));
     assert_eq!(stored.map(|ty| layout_of(&database, ty)), Some(Ok((72, 8))));
+}
+
+/// A column of a class that holds one value or many, `Time[f64]`, reads as the class's array
+/// form, which is how the frame stores it.
+#[test]
+fn a_column_of_a_class_is_its_array_form() {
+    let database = Database::default();
+    let time = class(&database, "Time", false);
+    let TypeKind::Struct(nominal) = time.kind(&database) else {
+        panic!("`class` declares a struct");
+    };
+    let of = |argument| {
+        let arguments = vec![argument];
+        let nominal = nominal.clone();
+        let kind = TypeKind::Struct(Nominal {
+            arguments,
+            ..nominal
+        });
+        Type::new(&database, kind)
+    };
+    let element = primitive(&database, "f64");
+    let many = of(Type::new(&database, TypeKind::Array { element, rank: 1 }));
+    let column = Column {
+        name: "seen".to_owned(),
+        element: of(element),
+    };
+    assert_eq!(column.array(&database), many);
+    let frame = TypeKind::DataFrame {
+        columns: vec![column],
+        row: None,
+    };
+    let stored = Type::new(&database, frame).frame_storage(&database);
+    assert_eq!(
+        stored,
+        Some(Type::new(&database, TypeKind::Tuple(vec![many])))
+    );
 }

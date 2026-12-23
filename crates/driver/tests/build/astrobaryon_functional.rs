@@ -1,8 +1,7 @@
-//! `AstroBaryon`'s functional models, `astrobaryon.modeling.models` (roadmap 4.2.7.3), against
-//! the values and derivatives `AstroPy` 8.0.3 recorded in
-//! `tests/fixtures/astrobaryon_functional/`, and the models fitted. The models go through the C
-//! library's `pow`, `exp` and `log`, so their values are `AstroPy`'s to the last bit where it is
-//! glibc's.
+//! `AstroBaryon`'s functional models, `astrobaryon.modeling.models` (roadmap 4.2.7.3), against the
+//! values and derivatives `AstroPy` 8.0.3 recorded in `tests/fixtures/astrobaryon_functional/`,
+//! and the models fitted. The models go through `pow`, `exp` and `log`, which Baryon rounds
+//! correctly, so their values are `AstroPy`'s to the last bit, recorded with the same functions.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -11,11 +10,9 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far a model's value may stray from `AstroPy`'s where the C library is not glibc, as
-/// `AstroPy`'s was when it recorded them: 1e-14 of the larger of the value and the case's
-/// largest value, the bound the chief designer approved for the platform's last-bit
-/// differences in its maths functions (2026-12-13), with the case's largest value as the floor
-/// for values far out in a model's tail. On Linux it is 0, every bit.
+/// How far a model's value may stray from `AstroPy`'s, relative to the larger of the value and the
+/// case's largest value, the scale of values far out in a model's tail: 0, every bit, on every
+/// platform, since Baryon's maths functions are correctly rounded (roadmap 3.31.3).
 ///
 /// The second line bounds `AiryDisk2D` and the Sersic profiles, and the third `Voigt1D`, on
 /// every platform: they go through Baryon's `j1`, `gammaincinv` and `wofz` where `AstroPy` goes
@@ -24,17 +21,10 @@ use std::process::Command;
 /// `Voigt1D`'s derivative in `fwhm_G` loses digits to cancellation on both sides. The recorded
 /// Airy and Sersic values differ by up to 1.3e-14 of their scale, bounded at 1e-13, and
 /// `Voigt1D`'s values and derivatives by up to 3e-13, bounded at 1e-12 (card 214).
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0\n1e-13\n1e-12\n"
-    } else {
-        "1e-14\n1e-13\n1e-12\n"
-    }
-}
+const TOLERANCE: &str = "0\n1e-13\n1e-12\n";
 
-/// Every functional model, called on a line of points, a grid and one point, and its
-/// `evaluate` and `fit_deriv`, gives `AstroPy`'s values in the recorded cases: on Linux to the
-/// last bit and elsewhere to [`tolerance`].
+/// Every functional model, called on a line of points, a grid and one point, and its `evaluate`
+/// and `fit_deriv`, gives `AstroPy`'s values in the recorded cases to [`TOLERANCE`].
 #[test]
 fn functional_models_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/astrobaryon_functional/models.byn");
@@ -42,7 +32,7 @@ fn functional_models_match_astropy() -> io::Result<()> {
     let fixtures =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_functional");
     fs::copy(fixtures.join("models.txt"), directory.join("models.txt"))?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -76,8 +66,8 @@ def main() -> Raises[None, NonFiniteValueError | ValueError]:
 ";
 
 /// `LevMarLSQFitter` fits a Lorentzian, a Moffat profile and a power law to data and gives
-/// `AstroPy` 8.0.3's parameters to the last bit on Linux, as this script printed them, run with
-/// `NumPy`'s AVX-512 code off:
+/// `AstroPy` 8.0.3's parameters to the last bit, as this script printed them, run with `NumPy`'s
+/// AVX-512 code off:
 ///
 /// ```text
 /// import numpy as np, math
@@ -93,14 +83,8 @@ def main() -> Raises[None, NonFiniteValueError | ValueError]:
 ///               for i in range(60)])
 /// print(*f(PowerLaw1D(1.0, 1.5, 1.0), x, y).parameters)
 /// ```
-///
-/// Elsewhere the C library's last bits differ and a fit carries them on, as
-/// `astrobaryon_fitting`'s test allows, so the test runs on Linux alone.
 #[test]
 fn functional_models_fit_as_astropy() -> io::Result<()> {
-    if !cfg!(target_os = "linux") {
-        return Ok(());
-    }
     prints(
         "astrobaryon-functional-fits",
         FITS,

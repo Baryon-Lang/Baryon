@@ -1,7 +1,6 @@
 """The Gaussian, box and top-hat kernels against the 100 kernels AstroPy 8.0.2 recorded in
-`kernels.txt` (see `record.py`). Each weight must equal AstroPy's to within the relative bound
-in `tolerance.txt`: 0, the last bit, where the C library is glibc, as AstroPy's was. Prints
-`done`, or each weight that differs."""
+`kernels.txt` (see `record.py`). Each weight must equal AstroPy's to within the relative bound in
+`tolerance.txt`: 0, the last bit. Prints `done`, or each weight that differs."""
 
 from astrobaryon.convolution import (
     Box1DKernel, Box2DKernel, Gaussian1DKernel, Gaussian2DKernel, Kernel1D, Kernel2D,

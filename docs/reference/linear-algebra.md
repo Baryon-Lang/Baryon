@@ -1,7 +1,7 @@
 # Linear algebra and FFT
 
-[What builds today](status.md#linear-algebra-and-fft) says which parts of this chapter the
-compiler builds into programs yet.
+[What works and what is coming](status.md#linear-algebra-and-fft) says which parts of this chapter
+the compiler builds into programs yet.
 
 The standard modules `linalg` and `fft` solve linear systems, factor matrices and take Fourier
 transforms, with NumPy's names and results ([decision 0040](../decisions/0040-linear-algebra-and-fft.md)).
@@ -310,10 +310,13 @@ prints
 [5. 2.]
 ```
 
-The algorithm balances `a` by powers of two, so that rows and columns of very different sizes do
-not lose digits, reduces it to Hessenberg form with Householder reflections, then runs the shifted
-double QR iteration and finds the eigenvectors by back-substitution: EISPACK's `balanc`, `orthes`
-and `hqr2`, with the diagonal counted in the balancing, as LAPACK does. A matrix whose largest
+The algorithm first swaps rows and columns to set aside those that hold only zeros beside the
+diagonal, whose diagonal entries are eigenvalues as they stand. It balances the rest by powers of
+two, so that rows and columns of very different sizes do not lose digits, reduces it to Hessenberg
+form with Householder reflections, then runs the shifted double QR iteration and finds the
+eigenvectors by back-substitution: EISPACK's `balanc`, `orthes` and `hqr2`, with the diagonal
+counted in the balancing and an entry below the diagonal taken as 0 only by LAPACK's stricter test,
+as in `geev`. A matrix whose largest
 entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of two, so the iteration cannot
 overflow: a small one before the balancing, as LAPACK's `geev` does, and a large one after it,
 which keeps the small entries of a matrix graded over 10^±100. An eigenvector whose entries would
@@ -325,8 +328,10 @@ within 100 steps for an eigenvalue; panics when `a` is not square.
 Accuracy: the eigenvalues match NumPy's on matrices that break simple eigenvalue codes, among them
 Jordan blocks, a matrix with entries from 10⁻¹⁰ to 10¹⁰, two eigenvalues 10⁻¹² apart and the
 companion matrix of Wilkinson's polynomial, whose roots it finds closer to the exact ones than
-NumPy does. A defective matrix, one without a full set of eigenvectors, gives eigenvalues with
-error near the square root of the rounding error, in NumPy as here.
+NumPy does. A matrix that mixes entries near 1 with ones near 10⁻¹⁶⁰ or subnormal ones can still
+give an eigenvector without correct digits, about as often as in NumPy. A defective matrix, one
+without a full set of eigenvectors, gives eigenvalues with error near the square root of the
+rounding error, in NumPy as here.
 
 Differences from NumPy: the order of the eigenvalues is the algorithm's, and can differ from
 NumPy's; sort them when the order matters. An `f32` matrix is computed in `f32` throughout, its

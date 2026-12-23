@@ -1,9 +1,9 @@
-//! The rest of `AstroBaryon`'s convolution (roadmap 4.2.9.4) against `AstroPy` 8.0.3, recorded
-//! in `tests/fixtures/astrobaryon_convolution/`: the ring, trapezoid, Ricker wavelet, Airy and
-//! Moffat kernels, kernel arithmetic, `convolve_fft` and `interpolate_replace_nans`, and
-//! `AstroPy`'s errors. The kernels and the arithmetic are `AstroPy`'s to the last bit where the
-//! C library is glibc, but for `AiryDisk2DKernel`, which goes through Baryon's `j1`; the
-//! transforms of `convolve_fft` are Baryon's, so its values agree to a bound, not to the bit.
+//! The rest of `AstroBaryon`'s convolution (roadmap 4.2.9.4) against `AstroPy` 8.0.3, recorded in
+//! `tests/fixtures/astrobaryon_convolution/`: the ring, trapezoid, Ricker wavelet, Airy and Moffat
+//! kernels, kernel arithmetic, `convolve_fft` and `interpolate_replace_nans`, and `AstroPy`'s
+//! errors. The kernels and the arithmetic are `AstroPy`'s to the last bit, but for
+//! `AiryDisk2DKernel`, which goes through Baryon's `j1`; the transforms of `convolve_fft` are
+//! Baryon's, so its values agree to a bound, not to the bit.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -12,19 +12,12 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// The bounds `shapes.byn` reads. The first is how far, relative to the weight, a kernel
-/// weight may stray from `AstroPy`'s: 0 on Linux, every bit, and elsewhere 1e-14, the bound
-/// the chief designer approved for the platform's last-bit differences in its maths functions
-/// (2026-12-13). The second is `AiryDisk2DKernel`'s on every platform, relative to its largest
-/// weight: Baryon's `j1` and `SciPy`'s differ in their last bits, and the recorded weights
-/// differ by under 1e-15 of the largest.
-pub(super) fn kernel_bounds() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0\n1e-14\n"
-    } else {
-        "1e-14\n1e-14\n"
-    }
-}
+/// The bounds `shapes.byn` reads. The first is how far, relative to the weight, a kernel weight
+/// may stray from `AstroPy`'s: 0, every bit, on every platform, since Baryon's maths functions are
+/// correctly rounded (roadmap 3.31.3). The second is `AiryDisk2DKernel`'s, relative to its largest
+/// weight: Baryon's `j1` and `SciPy`'s differ in their last bits, and the recorded weights differ
+/// by under 1e-15 of the largest.
+pub(super) const KERNEL_BOUNDS: &str = "0\n1e-14\n";
 
 /// How far a value of `convolve_fft` may stray from `AstroPy`'s, relative to the largest value
 /// of its case: Baryon's transforms and `NumPy`'s pocketfft round differently, and the recorded
@@ -64,7 +57,7 @@ pub(super) fn printed(
 #[test]
 fn other_kernels_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/astrobaryon_convolution/shapes.byn");
-    let shapes = printed("astrobaryon-shapes", program, "shapes.txt", kernel_bounds())?;
+    let shapes = printed("astrobaryon-shapes", program, "shapes.txt", KERNEL_BOUNDS)?;
     assert_eq!(shapes, "done\n");
     Ok(())
 }
