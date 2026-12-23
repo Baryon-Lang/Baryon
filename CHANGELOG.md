@@ -17,6 +17,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - **[`RBFInterpolator`](docs/reference/scattered-interpolation.md)** in `interpolate`: SciPy's
   interpolation of scattered points in any number of dimensions, with its eight kernels,
   `smoothing=`, `epsilon=` and `degree=` (roadmap 3.21.8).
+- **[`xml.etree.ElementTree`](docs/reference/xml.md)**: `fromstring`, `parse`, `tostring` and
+  `iterparse` read and write XML with namespaces, with Python's names and messages. No document
+  type declarations, so a crafted file cannot expand entities (roadmap 3.28.1).
 
 ### Changed
 

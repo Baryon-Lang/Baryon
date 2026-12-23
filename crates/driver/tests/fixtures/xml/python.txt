@@ -1,0 +1,1500 @@
+! no element found: line 1, column 3
+! mismatched tag: line 1, column 5
+! junk after document element: line 1, column 4
+! duplicate attribute: line 1, column 9
+! undefined entity: line 1, column 3
+! reference to invalid character number: line 1, column 3
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! XML or text declaration not at start of entity: line 1, column 1
+! unclosed CDATA section: line 1, column 13
+! not well-formed (invalid token): line 1, column 5
+! unclosed token: line 1, column 0
+! must not undeclare prefix: line 1, column 0
+! reserved prefix (xml) must not be undeclared or bound to another namespace name: line 1, column 0
+! reserved prefix (xmlns) must not be declared or undeclared: line 1, column 0
+! prefix must not be bound to one of the reserved namespace names: line 1, column 0
+! not well-formed (invalid token): line 2, column 12
+! duplicate attribute: line 1, column 0
+<a />
+! not well-formed (invalid token): line 1, column 5
+! reference to invalid character number: line 2, column 1
+<a>&amp;😀A</a>
+<a />
+! XML declaration not well-formed: line 1, column 32
+! junk after document element: line 1, column 4
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+<a b="&lt;   &#10; " />
+<a>1</a>
+<a b="&quot;" c="'">"'</a>
+<ns0:a xmlns:ns0="u" xmlns:ns1="v" b="1"><b><c /></b><ns1:d ns1:e="é&amp;" />t~x~y</ns0:a>
+<a>x]]&gt;yz</a>
+! unbound prefix: line 1, column 33
+<ns0:ü xmlns:ns0="ñ" />
+<a>😀 �</a>
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 8
+<a>x</a>
+<a b="1" />
+<a>&lt;&gt;&amp;"'&#13;</a>
+<a><b>1</b>2<b />3</a>
+<a xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="1" />
+<a>1</a>
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 10
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 11
+! unbound prefix: line 1, column 0
+! junk after document element: line 1, column 4
+! not well-formed (invalid token): line 1, column 6
+! undefined entity: line 1, column 3
+! undefined entity: line 1, column 3
+! no element found: line 1, column 17
+! unclosed token: line 1, column 3
+<a xmlns:ns0="http://www.w3.org/2001/XMLSchema-instanc=e" ns0:nil="1" />
+! no element found: line 2, column 1
+! not well-formed (invalid token): line 1, column 1
+! unclosed token: line 1, column 4
+! XML declaration not well-formed: line 1, column 20
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 4
+! unclosed token: line 1, column 23
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 2, column 13
+! not well-formed (invalid token): line 1, column 24
+! not well-formed (invalid token): line 1, column 14
+! not well-formed (invalid token): line 1, column 22
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 23
+! mismatched tag: line 1, column 26
+! not well-formed (invalid token): line 1, column 34
+! not well-formed (invalid token): line 1, column 13
+! unclosed token: line 1, column 0
+! unclosed token: line 1, column 21
+<ns0:a xmlns:ns0="http://www.w3.org/2000/-xmlns/" />
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 0
+! no element found: line 1, column 3
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 10
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 2, column 5
+! reserved prefix (xml) must not be undeclared or bound to another namespace name: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 24
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 19
+! XML declaration not well-formed: line 1, column 35
+! not well-formed (invalid token): line 1, column 23
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 30
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 7
+! no element found: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 15
+! undefined entity: line 1, column 39
+! junk after document element: line 1, column 4
+! undefined entity: line 1, column 6
+! junk after document element: line 1, column 4
+<a />
+! not well-formed (invalid token): line 1, column 45
+! no element found: line 1, column 11
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 5
+! no element found: line 1, column 33
+! not well-formed (invalid token): line 2, column 6
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 13
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 7
+! not well-formed (invalid token): line 1, column 4
+! unclosed token: line 1, column 3
+! no element found: line 1, column 8
+! not well-formed (invalid token): line 1, column 2
+! syntax error: line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 10
+! not well-formed (invalid token): line 1, column 4
+! reserved prefix (xml) must not be undeclared or bound to another namespace name: line 1, column 0
+! mismatched tag: line 1, column 8
+! not well-formed (invalid token): line 1, column 29
+! syntax error: line 1, column 1
+! not well-formed (invalid token): line 1, column 13
+! duplicate attribute: line 1, column 9
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 1
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 7
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 10
+! not well-formed (invalid token): line 1, column 14
+! no element found: line 1, column 8
+! not well-formed (invalid token): line 1, column 12
+! not well-formed (invalid token): line 2, column 4
+! unclosed token: line 1, column 6
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 53
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 11
+! not well-formed (invalid token): line 1, column 15
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 6
+! XML declaration not well-formed: line 1, column 20
+! unclosed token: line 1, column 0
+! XML declaration not well-formed: line 1, column 6
+! not well-formed (invalid token): line 1, column 8
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 9
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 2, column 6
+! not well-formed (invalid token): line 1, column 15
+! reserved prefix (xmlns) must not be declared or undeclared: line 1, column 0
+! not well-formed (invalid token): line 1, column 14
+! XML declaration not well-formed: line 1, column 18
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 2, column 12
+! not well-formed (invalid token): line 1, column 4
+<ns0:a xmlns:ns0="http://www.w3.g/2000/xmlns/" />
+! not well-formed (invalid token): line 1, column 6
+<a xmlns:ns0="http://www.w3.org/2001/XML=Schema-instance" ns0:nil="1" />
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 1
+! no element found: line 1, column 12
+! unclosed token: line 1, column 0
+<a xmlnsa="http://www.w3.org/2000/xmlns/" />
+<ns0:a xmlns:ns0="http://www.w3.'org/2000/xmlns/" />
+! junk after document element: line 1, column 4
+! no element found: line 1, column 45
+! not well-formed (invalid token): line 1, column 3
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! XML declaration not well-formed: line 1, column 37
+<ns0:a xmlns:ns0="u" xmlns:ns1="v" b="1"><b>~<c /></b><ns1:d ns1:e="é&amp;" />t~x~y</ns0:a>
+! not well-formed (invalid token): line 1, column 8
+<a xmlns:ns0="http://www.w3.org/2001/XMLema-instance" ns0:nil="1" />
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 9
+! syntax error: line 1, column 1
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 6
+! junk after document element: line 2, column 2
+! no element found: line 1, column 26
+! XML or text declaration not at start of entity: line 1, column 1
+! junk after document element: line 1, column 10
+! not well-formed (invalid token): line 1, column 1
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 11
+! not well-formed (invalid token): line 1, column 4
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 11
+! XML declaration not well-formed: line 1, column 16
+! unclosed token: line 1, column 0
+<a xmlns:ns0="http://www.wrg/2001/XMLSchema-instance" ns0:nil="1" />
+! junk after document element: line 1, column 4
+! unbound prefix: line 1, column 31
+! unclosed token: line 1, column 0
+! unclosed CDATA section: line 1, column 50
+! not well-formed (invalid token): line 1, column 5
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 2, column 0
+<a xmlns:ns0="u" ns0:b="1" ns0:bé="2" />
+! undefined entity: line 1, column 3
+! unclosed token: line 1, column 33
+! XML declaration not well-formed: line 1, column 6
+! not well-formed (invalid token): line 1, column 8
+! syntax error: line 1, column 0
+! unbound prefix: line 1, column 0
+<xa />
+! not well-formed (invalid token): line 1, column 9
+<a>&lt;&gt;mp;"'&#13;</a>
+! mismatched tag: line 1, column 5
+! not well-formed (invalid token): line 1, column 15
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 2
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 2
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 12
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 30
+! not well-formed (invalid token): line 1, column 4
+! XML declaration not well-formed: line 1, column 15
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 14
+<a />
+! reference to invalid character number: line 2, column 1
+! no element found: line 1, column 8
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 64
+! not well-formed (invalid token): line 1, column 20
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 10
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 1, column 22
+! mismatched tag: line 1, column 16
+! not well-formed (invalid token): line 1, column 11
+<a>&amp;😀;A</a>
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 19
+<a><b>"1</b>2<b />3</a>
+! XML declaration not well-formed: line 1, column 30
+<a>~&amp;😀A</a>
+! not well-formed (invalid token): line 1, column 10
+<a>]~]&gt;</a>
+! XML declaration not well-formed: line 1, column 6
+! not well-formed (invalid token): line 1, column 4
+! XML declaration not well-formed: line 1, column 36
+! unbound prefix: line 1, column 0
+<ns0:a xmlns:ns0="u" xmlns:ns1="v" b="1"><ns0:b xms=""><ns0:c /></ns0:b><ns1:d ns1:e="é&amp;" />t~x~y</ns0:a>
+! not well-formed (invalid token): line 1, column 4
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! mismatched tag: line 1, column 9
+! not well-formed (invalid token): line 1, column 25
+! not well-formed (invalid token): line 1, column 20
+! undefined entity: line 1, column 3
+! XML declaration not well-formed: line 1, column 32
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 1, column 5
+! no element found: line 1, column 5
+! not well-formed (invalid token): line 1, column 9
+<ns0:a xmlns:ns0=" u" xmlns:ns1="v" b="1"><b><c /></b><ns1:d ns1:e="é&amp;" />t~x~y</ns0:a>
+! not well-formed (invalid token): line 1, column 3
+! reference to invalid character number: line 1, column 3
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 6
+! duplicate attribute: line 1, column 9
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+<a xmlns:ns0="http://www.w3.org/2001/XMLSchema-ainstance" ns0:nil="1" />
+<a>x;</a>
+! unclosed token: line 1, column 3
+! unbound prefix: line 1, column 33
+! not well-formed (invalid token): line 1, column 4
+! undefined entity: line 1, column 3
+! not well-formed (invalid token): line 2, column 3
+! XML declaration not well-formed: line 1, column 18
+! not well-formed (invalid token): line 1, column 8
+! no element found: line 1, column 4
+! not well-formed (invalid token): line 1, column 21
+! XML declaration not well-formed: line 1, column 20
+! not well-formed (invalid token): line 2, column 7
+! reference to invalid character number: line 2, column 1
+! not well-formed (invalid token): line 1, column 23
+! junk after document element: line 1, column 4
+! not well-formed (invalid token): line 1, column 8
+! unclosed token: line 1, column 0
+! unbound prefix: line 1, column 0
+! syntax error: line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 8
+<a b="1" />
+! not well-formed (invalid token): line 1, column 13
+! not well-formed (invalid token): line 1, column 2
+! mismatched tag: line 3, column 3
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 9
+! unclosed token: line 1, column 27
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 9
+<a>x</a>
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 2, column 9
+<a xmlns:ns0="http://éwww.w3.org/2001/XMLSchema-instance" ns0:nil="1" />
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 28
+<a />
+! not well-formed (invalid token): line 1, column 4
+! undefined entity: line 1, column 3
+! not well-formed (invalid token): line 1, column 41
+! junk after document element: line 1, column 4
+! unclosed CDATA section: line 1, column 14
+! no element found: line 1, column 0
+! XML declaration not well-formed: line 1, column 6
+! not well-formed (invalid token): line 1, column 9
+! XML or text declaration not at start of entity: line 1, column 1
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! XML declaration not well-formed: line 1, column 20
+<a xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="'1" />
+! not well-formed (invalid token): line 1, column 3
+<a xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="p:1" />
+<a>x]]&gt;?q?&gt;z</a>
+! not well-formed (invalid token): line 1, column 5
+! mismatched tag: line 1, column 7
+<a>p:😀 �</a>
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 2, column 16
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 5
+<ns0:a xmlns:ns0="u" xmlns:ns1="v" b="1"><b><c /></b><ns1:d ns1:e="é&amp;" />t~~x~y</ns0:a>
+! not well-formed (invalid token): line 1, column 3
+! unclosed token: line 1, column 0
+! no element found: line 1, column 4
+! reference to invalid character number: line 1, column 3
+! unclosed token: line 1, column 0
+! junk after document element: line 1, column 4
+! reference to invalid character number: line 2, column 1
+<a><b>1.</b>2<b />3</a>
+! XML declaration not well-formed: line 1, column 32
+! not well-formed (invalid token): line 1, column 31
+! not well-formed (invalid token): line 1, column 12
+! not well-formed (invalid token): line 1, column 10
+! mismatched tag: line 1, column 5
+! not well-formed (invalid token): line 1, column 0
+! XML or text declaration not at start of entity: line 1, column 1
+! XML declaration not well-formed: line 1, column 31
+! reference to invalid character number: line 1, column 3
+<ns0:a xmlns:ns0="http://www.w3.o/2000/xmlns/" />
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 5
+<a />
+! junk after document element: line 1, column 4
+! not well-formed (invalid token): line 1, column 10
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 28
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 2, column 4
+! no element found: line 1, column 3
+<a b="&quot;" cx="'">"'</a>
+! XML declaration not well-formed: line 1, column 17
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 4
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 28
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 4
+! unclosed token: line 1, column 45
+! not well-formed (invalid token): line 1, column 14
+<a />
+! unbound prefix: line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 14
+! undefined entity: line 1, column 8
+! undefined entity: line 1, column 7
+! junk after document element: line 1, column 49
+! unbound prefix: line 1, column 33
+! not well-formed (invalid token): line 1, column 13
+! syntax error: line 1, column 0
+! reserved prefix (xml) must not be undeclared or bound to another namespace name: line 1, column 0
+! not well-formed (invalid token): line 1, column 7
+! reference to invalid character number: line 2, column 1
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 4
+! XML or text declaration not at start of entity: line 1, column 1
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 0
+! XML declaration not well-formed: line 1, column 18
+! not well-formed (invalid token): line 1, column 5
+! unclosed CDATA section: line 1, column 18
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 5
+! no element found: line 1, column 4
+! unclosed token: line 1, column 3
+! not well-formed (invalid token): line 2, column 0
+<a>x]]&gt;yz</a>
+! not well-formed (invalid token): line 1, column 14
+<a>.&amp;😀A</a>
+! not well-formed (invalid token): line 1, column 2
+! unbound prefix: line 1, column 0
+! XML declaration not well-formed: line 1, column 20
+! not well-formed (invalid token): line 1, column 8
+! prefix must not be bound to one of the reserved namespace names: line 1, column 0
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 8
+! undefined entity: line 1, column 3
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! junk after document element: line 1, column 4
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 48
+! junk after document element: line 1, column 4
+! reference to invalid character number: line 1, column 3
+! XML declaration not well-formed: line 1, column 20
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 38
+! junk after document element: line 1, column 10
+! not well-formed (invalid token): line 1, column 7
+! junk after document element: line 1, column 4
+! syntax error: line 1, column 0
+! no element found: line 1, column 0
+! XML declaration not well-formed: line 1, column 15
+! junk after document element: line 1, column 4
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 35
+! unclosed token: line 1, column 0
+! no element found: line 1, column 0
+<a>&lt;&gt;	&amp;"'&#13;</a>
+! not well-formed (invalid token): line 1, column 8
+! junk after document element: line 1, column 4
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+<ns0:a xmlns:ns0="http://www.w3.org/2000/xmln;s/" />
+! unclosed token: line 1, column 1
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 1, column 38
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 2, column 2
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 24
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 6
+! partial character: line 1, column 5
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 11
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 2, column 12
+! unclosed token: line 1, column 6
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! unclosed token: line 1, column 1
+! syntax error: line 1, column 10
+! not well-formed (invalid token): line 1, column 5
+! XML declaration not well-formed: line 1, column 32
+! not well-formed (invalid token): line 2, column 12
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 2, column 12
+<a xmlns:ns0="http://www.w3.org/200/XMLSchema-instance" ns0:nil="1" />
+<a b="&lt;    &#10; " />
+! junk after document element: line 1, column 4
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 4
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 48
+! not well-formed (invalid token): line 1, column 2
+<ns0:a xmlns:ns0="u" xmlns:ns1="v" b="1"><b><c /></b><ns1:d ns1:e="é&amp;" />t~x~y</ns0:a>
+<a b="" c="'">"'</a>
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 2
+! duplicate attribute: line 1, column 9
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 15
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 2, column 10
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 8
+! unclosed token: line 1, column 0
+<ns0:a xmlns:ns0="u" xmlns:ns1="v" b="1">p:<b><c /></b><ns1:d ns1:e="é&amp;" />t~x~y</ns0:a>
+! not well-formed (invalid token): line 1, column 28
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 1
+<a />
+! unbound prefix: line 1, column 0
+! unclosed token: line 1, column 0
+! XML or text declaration not at start of entity: line 1, column 1
+! unclosed CDATA section: line 1, column 12
+! XML declaration not well-formed: line 1, column 14
+! not well-formed (invalid token): line 1, column 4
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! unclosed token: line 1, column 0
+<a />
+! syntax error: line 1, column 0
+! syntax error: line 2, column 0
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 3
+! unclosed token: line 1, column 0
+<a />
+<ns0:a xmlns:ns0="http://www.w3.org/2000/xs/" />
+! reference to invalid character number: line 2, column 1
+! must not undeclare prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 15
+<a>&gt;</a>
+! XML declaration not well-formed: line 1, column 6
+<a />
+! junk after document element: line 1, column 4
+! not well-formed (invalid token): line 1, column 4
+! XML declaration not well-formed: line 1, column 37
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 14
+! not well-formed (invalid token): line 1, column 11
+! XML declaration not well-formed: line 1, column 6
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 34
+<a>1</a>
+! unbound prefix: line 1, column 0
+<é />
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 19
+<a><b>1</b>2<b />3</a>
+! undefined entity: line 1, column 22
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 10
+! not well-formed (invalid token): line 1, column 3
+<a>x]]&gt;y</a>
+! not well-formed (invalid token): line 1, column 19
+! XML declaration not well-formed: line 1, column 15
+! no element found: line 1, column 6
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 2
+! unclosed CDATA section: line 1, column 13
+! not well-formed (invalid token): line 1, column 37
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 7
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 2, column 4
+<ns0:a xmlns:ns0="http://www.;w3.org/2000/xmlns/" />
+! not well-formed (invalid token): line 1, column 13
+<a />
+! unbound prefix: line 1, column 0
+! mismatched tag: line 1, column 6
+! reference to invalid character number: line 1, column 3
+! mismatched tag: line 1, column 13
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 55
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 6
+! undefined entity: line 1, column 3
+! not well-formed (invalid token): line 1, column 11
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+<a b="&quot;" c="'">"='</a>
+! XML or text declaration not at start of entity: line 1, column 1
+! syntax error: line 2, column 0
+! unclosed token: line 1, column 0
+! unclosed token: line 1, column 5
+! not well-formed (invalid token): line 1, column 2
+<a>~ 󘀊&amp;</a>
+! undefined entity: line 1, column 3
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 27
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! reference to invalid character number: line 2, column 1
+! not well-formed (invalid token): line 1, column 5
+! unclosed token: line 1, column 3
+! not well-formed (invalid token): line 2, column 2
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 3
+<a />
+! XML declaration not well-formed: line 1, column 20
+! not well-formed (invalid token): line 1, column 18
+! not well-formed (invalid token): line 2, column 12
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! reserved prefix (xml) must not be undeclared or bound to another namespace name: line 1, column 0
+! not well-formed (invalid token): line 1, column 7
+! not well-formed (invalid token): line 1, column 13
+<ns0:a xmlns:ns0="http:é//www.w3.org/2000/xmlns/" />
+! not well-formed (invalid token): line 2, column 6
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 11
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 62
+<a>x</a>
+! reference to invalid character number: line 1, column 3
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 40
+! not well-formed (invalid token): line 1, column 16
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 2, column 12
+! unclosed token: line 1, column 0
+! syntax error: line 1, column 0
+! unclosed token: line 1, column 0
+<a>&amp;؀A</a>
+! not well-formed (invalid token): line 1, column 14
+! not well-formed (invalid token): line 1, column 54
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 2, column 12
+! mismatched tag: line 1, column 10
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 1
+! mismatched tag: line 1, column 5
+! duplicate attribute: line 2, column 5
+! unclosed token: line 1, column 0
+! unclosed token: line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 2
+! XML or text declaration not at start of entity: line 1, column 1
+! not well-formed (invalid token): line 1, column 4
+<ns0:ü xmlns:ns0="&amp;ñ" />
+! not well-formed (invalid token): line 1, column 4
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 11
+! not well-formed (invalid token): line 1, column 5
+! partial character: line 1, column 5
+! not well-formed (invalid token): line 1, column 38
+! not well-formed (invalid token): line 1, column 2
+! unbound prefix: line 1, column 0
+! junk after document element: line 1, column 5
+! not well-formed (invalid token): line 1, column 1
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 2
+! XML declaration not well-formed: line 1, column 6
+! not well-formed (invalid token): line 1, column 1
+<a />
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 24
+! not well-formed (invalid token): line 1, column 8
+! reference to invalid character number: line 2, column 1
+! not well-formed (invalid token): line 1, column 20
+! not well-formed (invalid token): line 1, column 2
+! unclosed token: line 1, column 0
+! no element found: line 1, column 24
+! not well-formed (invalid token): line 1, column 22
+! undefined entity: line 1, column 3
+<a>&lt;&gt;&amp;"'3;</a>
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 2, column 4
+! unclosed token: line 1, column 0
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 2, column 12
+<a>x"</a>
+! not well-formed (invalid token): line 1, column 1
+<ns0:a xmlns:ns0="u" xmlns:ns1="v" b="1"><b><c /></b><ns1:d ns1:e="é&amp;" />t~</ns0:a>
+! unbound prefix: line 1, column 0
+! junk after document element: line 1, column 9
+! not well-formed (invalid token): line 1, column 4
+! reference to invalid character number: line 2, column 2
+! no element found: line 1, column 7
+! unclosed token: line 1, column 17
+<a b="&lt;/   &#10; " />
+! not well-formed (invalid token): line 1, column 5
+! unclosed token: line 1, column 0
+! XML declaration not well-formed: line 1, column 32
+! not well-formed (invalid token): line 1, column 4
+! no element found: line 1, column 3
+<ns0:a xmlns:ns0="http://www.org/2000/xmlns/" />
+<ns0:a xmlns:ns0="u" xmlns:ns1="v" b="1"><b><c /></b><ns1:d pe="é&amp;" />t~x~y</ns0:a>
+! unclosed token: line 1, column 0
+! syntax error: line 1, column 0
+! unclosed token: line 2, column 1
+! not well-formed (invalid token): line 1, column 4
+! unbound prefix: line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! undefined entity: line 1, column 3
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 1, column 17
+! no element found: line 5, column 8
+! not well-formed (invalid token): line 1, column 34
+! unclosed CDATA section: line 1, column 15
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 25
+! not well-formed (invalid token): line 1, column 5
+! unclosed token: line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 2, column 1
+! not well-formed (invalid token): line 2, column 0
+! not well-formed (invalid token): line 1, column 16
+! not well-formed (invalid token): line 1, column 8
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 2
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 2
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+<a />
+! reference to invalid character number: line 1, column 3
+! unclosed token: line 1, column 0
+! reference to invalid character number: line 2, column 1
+! XML declaration not well-formed: line 1, column 15
+! unclosed token: line 1, column 0
+! unbound prefix: line 1, column 0
+! unclosed token: line 1, column 17
+! syntax error: line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 2
+! XML declaration not well-formed: line 1, column 19
+! unbound prefix: line 1, column 17
+! junk after document element: line 1, column 4
+<a xmlns:ns0="http://www.w3.org/2001/XMLSchema-instan:ce" ns0:nil="1" />
+! not well-formed (invalid token): line 1, column 4
+! unclosed token: line 1, column 3
+! not well-formed (invalid token): line 1, column 10
+! no element found: line 1, column 0
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 8
+! XML or text declaration not at start of entity: line 1, column 1
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 34
+! no element found: line 1, column 4
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 20
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 26
+! not well-formed (invalid token): line 1, column 3
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 3
+<a>&gt;x]]&gt;yz</a>
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 3
+! syntax error: line 1, column 0
+! XML declaration not well-formed: line 1, column 14
+! not well-formed (invalid token): line 1, column 1
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! duplicate attribute: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 4
+! unbound prefix: line 1, column 0
+! unbound prefix: line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 1
+! reference to invalid character number: line 1, column 3
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 29
+! not well-formed (invalid token): line 1, column 10
+! not well-formed (invalid token): line 1, column 4
+! XML or text declaration not at start of entity: line 1, column 1
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 10
+! mismatched tag: line 1, column 9
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 15
+! XML or text declaration not at start of entity: line 1, column 1
+! not well-formed (invalid token): line 1, column 14
+! not well-formed (invalid token): line 1, column 1
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 9
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! XML declaration not well-formed: line 1, column 18
+! not well-formed (invalid token): line 1, column 5
+! unclosed token: line 1, column 39
+! unclosed token: line 1, column 0
+<a>x]]&gt;"yz</a>
+<a />
+<a>x&gt;yz</a>
+<a>x</a>
+<ns0:a xmlns:ns0="http:&gt;//www.w3.org/2000/xmlns/" />
+<a xmlnsa="http://www.w3.org/2000/xmlns/" />
+! mismatched tag: line 1, column 48
+! unclosed token: line 1, column 0
+! reference to invalid character number: line 1, column 3
+! not well-formed (invalid token): line 1, column 13
+! not well-formed (invalid token): line 1, column 38
+! not well-formed (invalid token): line 1, column 4
+<ns0:a xmlns:ns0="http://www.w3.org/2000/xmln-s/" />
+<a>x</a>
+! not well-formed (invalid token): line 1, column 2
+! duplicate attribute: line 1, column 10
+<a xmlns:ns0="http://www.w3.org/2001/XLSchema-instance" ns0:nil="1" />
+! undefined entity: line 2, column 1
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 1
+! no element found: line 1, column 3
+! not well-formed (invalid token): line 1, column 4
+! syntax error: line 1, column 0
+! unclosed token: line 1, column 3
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 11
+! reference to invalid character number: line 1, column 4
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 24
+<a>]&gt;</a>
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 2, column 12
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 6
+! unbound prefix: line 2, column 6
+! not well-formed (invalid token): line 1, column 11
+! not well-formed (invalid token): line 1, column 1
+! reference to invalid character number: line 1, column 3
+! unclosed token: line 1, column 0
+! reserved prefix (xmlns) must not be declared or undeclared: line 1, column 0
+! XML declaration not well-formed: line 1, column 37
+! XML declaration not well-formed: line 1, column 6
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 1, column 0
+! XML declaration not well-formed: line 1, column 6
+! not well-formed (invalid token): line 1, column 7
+! not well-formed (invalid token): line 1, column 21
+! not well-formed (invalid token): line 1, column 34
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 56
+! not well-formed (invalid token): line 2, column 2
+! unclosed token: line 1, column 6
+! no element found: line 1, column 0
+! unclosed token: line 2, column 1
+! not well-formed (invalid token): line 1, column 38
+! no element found: line 1, column 0
+! XML declaration not well-formed: line 1, column 6
+! reference to invalid character number: line 2, column 1
+! not well-formed (invalid token): line 1, column 1
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 2, column 13
+! XML declaration not well-formed: line 1, column 6
+<a b=".1" />
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 11
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 2, column 12
+! syntax error: line 1, column 0
+! syntax error: line 2, column 0
+! reference to invalid character number: line 2, column 1
+! not well-formed (invalid token): line 1, column 5
+<a>🀨�</a>
+! not well-formed (invalid token): line 1, column 3
+! undefined entity: line 1, column 4
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 2, column 3
+! not well-formed (invalid token): line 1, column 5
+! XML or text declaration not at start of entity: line 1, column 1
+! not well-formed (invalid token): line 1, column 10
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 18
+! reference to invalid character number: line 1, column 3
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 8
+! XML declaration not well-formed: line 1, column 6
+! not well-formed (invalid token): line 1, column 14
+! no element found: line 1, column 7
+! not well-formed (invalid token): line 1, column 0
+! reference to invalid character number: line 2, column 1
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 7
+! reference to invalid character number: line 1, column 3
+! not well-formed (invalid token): line 1, column 0
+! mismatched tag: line 1, column 8
+<ns0:a xmlns:ns0="http://www.w3.org/200;0/xmlns/" />
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 7
+! no element found: line 1, column 8
+! not well-formed (invalid token): line 2, column 7
+! not well-formed (invalid token): line 1, column 5
+! XML declaration not well-formed: line 1, column 6
+! unclosed token: line 1, column 0
+<a xmlns:ns0="http://w1ww.w3.org/2001/XMLSchema-instance" ns0:nil="1" />
+! not well-formed (invalid token): line 1, column 17
+! no element found: line 1, column 0
+<ns0:a xmlns:ns0="?&gt;http://www.w3.org/2000/xmlns/" />
+<a />
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 4
+<a b="t;   &#10; " />
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 12
+! not well-formed (invalid token): line 1, column 21
+! not well-formed (invalid token): line 1, column 26
+! not well-formed (invalid token): line 1, column 1
+! junk after document element: line 1, column 4
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 8
+<a xmlnsxml="q" />
+! duplicate attribute: line 1, column 8
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 2, column 3
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+<a>&amp;😀A</a>
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 2
+! XML or text declaration not at start of entity: line 1, column 1
+! not well-formed (invalid token): line 1, column 8
+! unbound prefix: line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 2, column 12
+! not well-formed (invalid token): line 1, column 9
+! undefined entity: line 1, column 11
+<a>/x]]&gt;yz</a>
+! not well-formed (invalid token): line 1, column 9
+! duplicate attribute: line 1, column 10
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 18
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 7
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 22
+<a><b>1</b>&amp;2<b />3</a>
+! not well-formed (invalid token): line 1, column 19
+<a xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="1" />
+! not well-formed (invalid token): line 1, column 21
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 1, column 17
+! syntax error: line 2, column 0
+! not well-formed (invalid token): line 1, column 11
+! not well-formed (invalid token): line 1, column 5
+! unclosed token: line 1, column 4
+! not well-formed (invalid token): line 1, column 1
+! unclosed token: line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 8
+! undefined entity: line 1, column 3
+! not well-formed (invalid token): line 1, column 54
+! reference to invalid character number: line 1, column 8
+! no element found: line 1, column 0
+! not well-formed (invalid token): line 1, column 2
+! unclosed token: line 1, column 0
+! mismatched tag: line 1, column 5
+! not well-formed (invalid token): line 1, column 21
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 5
+! unclosed CDATA section: line 1, column 15
+! no element found: line 1, column 18
+! not well-formed (invalid token): line 1, column 5
+<a>x</a>
+! not well-formed (invalid token): line 1, column 11
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 11
+! not well-formed (invalid token): line 1, column 0
+<a />
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 2, column 12
+! not well-formed (invalid token): line 2, column 13
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 2
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! unbound prefix: line 1, column 33
+! unclosed token: line 1, column 0
+! unclosed token: line 1, column 0
+! unclosed token: line 1, column 3
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 35
+<a xmlns:ns0="http://www.w3.org/2001/--&gt;XMLSchema-instance" ns0:nil="1" />
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 18
+<a xmns="http://www.w3.org/2000/xmlns/" />
+! reference to invalid character number: line 1, column 3
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 2, column 12
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 36
+! not well-formed (invalid token): line 1, column 27
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 3
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 2, column 11
+! not well-formed (invalid token): line 1, column 7
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 18
+<a>]&gt;</a>
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 26
+! unclosed token: line 1, column 3
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 38
+! syntax error: line 1, column 0
+! junk after document element: line 5, column 0
+! unclosed token: line 1, column 0
+! mismatched tag: line 1, column 5
+! not well-formed (invalid token): line 1, column 3
+! unclosed token: line 1, column 0
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 10
+! not well-formed (invalid token): line 1, column 7
+! unclosed CDATA section: line 1, column 13
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 37
+! syntax error: line 1, column 0
+! reference to invalid character number: line 1, column 3
+! unclosed token: line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 7
+! partial character: line 1, column 3
+! not well-formed (invalid token): line 1, column 4
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 14
+! XML declaration not well-formed: line 1, column 20
+! junk after document element: line 2, column 0
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 14
+! not well-formed (invalid token): line 2, column 12
+! unclosed token: line 1, column 0
+! reference to invalid character number: line 1, column 3
+! mismatched tag: line 1, column 5
+! not well-formed (invalid token): line 2, column 12
+! syntax error: line 1, column 0
+! XML declaration not well-formed: line 1, column 20
+! reserved prefix (xmlns) must not be declared or undeclared: line 1, column 0
+! not well-formed (invalid token): line 1, column 17
+! not well-formed (invalid token): line 1, column 18
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 5
+! no element found: line 1, column 4
+! not well-formed (invalid token): line 2, column 0
+<a>&lt;&amp;&gt;&amp;"'&#13;</a>
+<a>x<b>1</b>2<b />3</a>
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 7
+! not well-formed (invalid token): line 1, column 15
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 0
+! junk after document element: line 1, column 4
+! not well-formed (invalid token): line 1, column 55
+! unbound prefix: line 1, column 0
+! unbound prefix: line 1, column 0
+<a b="1" />
+! not well-formed (invalid token): line 1, column 8
+! XML or text declaration not at start of entity: line 1, column 1
+! XML declaration not well-formed: line 1, column 28
+! not well-formed (invalid token): line 1, column 0
+<a xml:p="" />
+! undefined entity: line 1, column 3
+! must not undeclare prefix: line 1, column 0
+! XML declaration not well-formed: line 1, column 6
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 25
+! not well-formed (invalid token): line 1, column 5
+! unbound prefix: line 1, column 34
+! not well-formed (invalid token): line 1, column 10
+! not well-formed (invalid token): line 1, column 14
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 5
+! duplicate attribute: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 5
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 1, column 5
+<a>x</a>
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! unclosed token: line 1, column 3
+! junk after document element: line 1, column 4
+! not well-formed (invalid token): line 2, column 12
+! syntax error: line 1, column 0
+! reference to invalid character number: line 1, column 3
+! syntax error: line 1, column 0
+! unclosed token: line 1, column 0
+! junk after document element: line 1, column 18
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 2
+! XML declaration not well-formed: line 1, column 6
+! unclosed token: line 1, column 0
+! unclosed token: line 1, column 0
+<a b="&quot;" cx="'">"'</a>
+<a />
+! not well-formed (invalid token): line 2, column 4
+! junk after document element: line 5, column 0
+! XML or text declaration not at start of entity: line 1, column 1
+! not well-formed (invalid token): line 1, column 6
+! XML or text declaration not at start of entity: line 1, column 1
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 2, column 11
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! undefined entity: line 1, column 16
+! not well-formed (invalid token): line 1, column 13
+! reference to invalid character number: line 2, column 1
+! XML declaration not well-formed: line 1, column 17
+! not well-formed (invalid token): line 1, column 18
+<ns0:a xmlns:ns0="u" xmlns:ns1="v" b="1"><b><c /></b><ns1:d ns1:e="é&amp;" />t~x~y</ns0:a>
+<a>1</a>
+! unclosed token: line 1, column 0
+! junk after document element: line 1, column 4
+! prefix must not be bound to one of the reserved namespace names: line 1, column 0
+! XML declaration not well-formed: line 1, column 6
+! not well-formed (invalid token): line 1, column 24
+! not well-formed (invalid token): line 1, column 11
+! not well-formed (invalid token): line 2, column 6
+! not well-formed (invalid token): line 1, column 1
+! mismatched tag: line 1, column 5
+! not well-formed (invalid token): line 1, column 1
+! unclosed token: line 1, column 0
+! undefined entity: line 1, column 16
+! unclosed token: line 1, column 0
+<a>1=</a>
+! unclosed token: line 1, column 0
+! reference to invalid character number: line 1, column 3
+<a xmlnxmlns="q" />
+! XML declaration not well-formed: line 1, column 37
+! junk after document element: line 1, column 4
+! reference to invalid character number: line 1, column 3
+! not well-formed (invalid token): line 1, column 5
+<a>~ D800;&amp;</a>
+! reference to invalid character number: line 2, column 2
+! unclosed token: line 1, column 5
+! XML declaration not well-formed: line 1, column 24
+! unclosed token: line 1, column 5
+! unclosed token: line 1, column 0
+! syntax error: line 1, column 0
+! unclosed token: line 1, column 38
+! not well-formed (invalid token): line 1, column 10
+! syntax error: line 1, column 0
+! duplicate attribute: line 1, column 10
+! junk after document element: line 1, column 4
+<a b="&gt;&quot;" c="'">"'</a>
+! not well-formed (invalid token): line 1, column 3
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 8
+! mismatched tag: line 2, column 2
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 2
+<a />
+! not well-formed (invalid token): line 1, column 5
+! XML declaration not well-formed: line 1, column 17
+! not well-formed (invalid token): line 1, column 11
+! not well-formed (invalid token): line 1, column 19
+! not well-formed (invalid token): line 1, column 25
+! must not undeclare prefix: line 1, column 0
+! syntax error: line 1, column 0
+! unclosed token: line 1, column 6
+<a b="&lt;   &#10; -- " />
+! undefined entity: line 1, column 3
+! unclosed token: line 1, column 4
+! not well-formed (invalid token): line 1, column 8
+! unclosed token: line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 9
+! XML declaration not well-formed: line 1, column 6
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 8
+! unclosed token: line 1, column 3
+! not well-formed (invalid token): line 1, column 28
+! not well-formed (invalid token): line 1, column 3
+! unbound prefix: line 1, column 17
+! not well-formed (invalid token): line 1, column 7
+! XML or text declaration not at start of entity: line 1, column 1
+! XML declaration not well-formed: line 1, column 6
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 5
+<a b="&quot;" c="'">"'&amp;</a>
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 3, column 2
+! not well-formed (invalid token): line 1, column 36
+! XML or text declaration not at start of entity: line 1, column 1
+! not well-formed (invalid token): line 1, column 5
+! XML declaration not well-formed: line 1, column 16
+<a b="&quot;" c="">"'</a>
+! unclosed token: line 4, column 0
+! not well-formed (invalid token): line 1, column 20
+! unclosed token: line 1, column 6
+! unclosed token: line 1, column 0
+! partial character: line 1, column 0
+! unclosed token: line 1, column 0
+! no element found: line 1, column 19
+! unclosed token: line 1, column 38
+! not well-formed (invalid token): line 1, column 8
+! unbound prefix: line 1, column 0
+! reference to invalid character number: line 2, column 1
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 7
+! unbound prefix: line 1, column 0
+! syntax error: line 1, column 0
+! mismatched tag: line 1, column 10
+<a />
+! junk after document element: line 1, column 4
+! not well-formed (invalid token): line 1, column 3
+! unclosed token: line 1, column 0
+! undefined entity: line 1, column 39
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 2
+<a>x]&gt;&lt;![CDATA[&gt;yz</a>
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 3
+! unclosed token: line 1, column 0
+<a xmlns:ns0="u " xmlns:ns1="u" ns0:b="1" ns1:b="2" />
+! not well-formed (invalid token): line 1, column 13
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 3
+<a b="&quot;" c.="'">"'</a>
+! reference to invalid character number: line 2, column 2
+! not well-formed (invalid token): line 1, column 22
+! unclosed CDATA section: line 1, column 12
+! reference to invalid character number: line 2, column 1
+<ns0:a xmlns:ns0="u" xmlns:ns1="v" b="1"><b><c /></b><ns1:d pe="é&amp;" />t~x~y</ns0:a>
+! not well-formed (invalid token): line 1, column 5
+! no element found: line 1, column 5
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 1
+<a b="1" />
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! undefined entity: line 1, column 3
+! not well-formed (invalid token): line 1, column 25
+! junk after document element: line 1, column 13
+! not well-formed (invalid token): line 2, column 0
+! not well-formed (invalid token): line 1, column 50
+! unclosed token: line 1, column 17
+! no element found: line 1, column 0
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 2, column 12
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 21
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 41
+! reference to invalid character number: line 2, column 1
+<ns0:a xmlns:ns0="http://www.w3.org/2;000/xmlns/" />
+! XML declaration not well-formed: line 1, column 18
+! unclosed token: line 1, column 25
+! XML or text declaration not at start of entity: line 1, column 1
+! not well-formed (invalid token): line 1, column 6
+! must not undeclare prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 2, column 12
+! not well-formed (invalid token): line 1, column 11
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 27
+! XML or text declaration not at start of entity: line 1, column 1
+! no element found: line 1, column 35
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 3
+! no element found: line 1, column 36
+! not well-formed (invalid token): line 1, column 6
+! syntax error: line 1, column 0
+! not well-formed (invalid token): line 1, column 7
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 11
+<a>x]]&gt;yz</a>
+! not well-formed (invalid token): line 1, column 7
+! not well-formed (invalid token): line 1, column 9
+! XML declaration not well-formed: line 1, column 20
+<a>x</a>
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 2, column 12
+! not well-formed (invalid token): line 1, column 5
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 11
+! reference to invalid character number: line 2, column 2
+! XML declaration not well-formed: line 1, column 32
+! not well-formed (invalid token): line 1, column 26
+! not well-formed (invalid token): line 1, column 71
+! unclosed token: line 1, column 8
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 1, column 1
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 7
+! reference to invalid character number: line 1, column 3
+<a>~ Ø&amp;</a>
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 4
+! undefined entity: line 1, column 3
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 1
+! XML declaration not well-formed: line 1, column 15
+! not well-formed (invalid token): line 1, column 18
+! syntax error: line 1, column 0
+<a><b>1</b>2<b />--&gt;3</a>
+! not well-formed (invalid token): line 1, column 1
+<a>#0;</a>
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 0
+! junk after document element: line 1, column 4
+! not well-formed (invalid token): line 1, column 14
+! unclosed token: line 1, column 3
+! no element found: line 1, column 4
+<a xmlns:ns0="http://www.w3.or001/XMLSchema-instance" ns0:nil="1" />
+<a b=" 1" />
+! unclosed token: line 1, column 0
+! no element found: line 1, column 7
+! XML declaration not well-formed: line 1, column 17
+! not well-formed (invalid token): line 3, column 2
+! not well-formed (invalid token): line 1, column 0
+! reference to invalid character number: line 2, column 1
+! not well-formed (invalid token): line 1, column 36
+! not well-formed (invalid token): line 1, column 9
+! unclosed token: line 1, column 0
+! XML declaration not well-formed: line 1, column 35
+! no element found: line 1, column 0
+! not well-formed (invalid token): line 1, column 7
+! no element found: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+<a>&amp;😀A</a>
+! junk after document element: line 1, column 4
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 0
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 2
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 2
+! unbound prefix: line 1, column 0
+<a xmlns:ns0="u" ns0:b="1" ns0:éb="2" />
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 14
+! not well-formed (invalid token): line 2, column 10
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 2, column 12
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 5
+! no element found: line 1, column 7
+! not well-formed (invalid token): line 1, column 8
+! not well-formed (invalid token): line 1, column 2
+! not well-formed (invalid token): line 1, column 7
+! not well-formed (invalid token): line 1, column 9
+! unclosed token: line 1, column 5
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 9
+! no element found: line 1, column 6
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 4
+! undefined entity: line 1, column 3
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 2, column 7
+! XML declaration not well-formed: line 1, column 32
+! not well-formed (invalid token): line 1, column 25
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 14
+! unclosed token: line 1, column 0
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 1, column 3
+! no element found: line 1, column 7
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 4
+! reference to invalid character number: line 1, column 3
+! XML declaration not well-formed: line 1, column 6
+! not well-formed (invalid token): line 1, column 15
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 1, column 21
+! not well-formed (invalid token): line 1, column 24
+! not well-formed (invalid token): line 1, column 5
+! unbound prefix: line 1, column 0
+! not well-formed (invalid token): line 2, column 5
+! syntax error: line 1, column 0
+! unclosed token: line 1, column 3
+! syntax error: line 1, column 0
+<a b="&quot;" c="'">"'&amp;</a>
+! not well-formed (invalid token): line 1, column 9
+! not well-formed (invalid token): line 1, column 3
+! not well-formed (invalid token): line 1, column 4
+! not well-formed (invalid token): line 1, column 6
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 11
+! not well-formed (invalid token): line 1, column 5
+! not well-formed (invalid token): line 2, column 13
+! not well-formed (invalid token): line 1, column 7
+! reference to invalid character number: line 2, column 1
+! not well-formed (invalid token): line 1, column 6
+<a xmlns:ns0="http://www.w3..org/2001/XMLSchema-instance" ns0:nil="1" />
+! junk after document element: line 5, column 0
+! not well-formed (invalid token): line 2, column 12
+! not well-formed (invalid token): line 1, column 7
+! not well-formed (invalid token): line 1, column 11
+! not well-formed (invalid token): line 1, column 1
+! not well-formed (invalid token): line 1, column 26
+! not well-formed (invalid token): line 1, column 3
+! unclosed token: line 1, column 0

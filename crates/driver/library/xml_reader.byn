@@ -1,0 +1,379 @@
+"""Internal file of Baryon's XML reader (roadmap 3.28.1): the reader itself. A program cannot
+import this file.
+
+An `XmlReader` takes a document's bytes in chunks of any size and gives its parts in order, as
+`XmlEvent`s: each start tag, each end tag, and the text between them. It keeps the bytes of one
+part at a time, so a document can be larger than memory.
+
+It reads well-formed XML 1.0 with namespaces, and raises `ValueError` with the message, line and
+column Python's `xml.etree.ElementTree` gives for anything else. Three things keep a crafted
+document from using up the machine:
+
+- No document type declaration is read, so there are no entities but XML's own five, and none can
+  stand for others.
+- Elements nest at most `MAX_DEPTH` deep.
+- Names with their namespaces written out hold at most about 100 times the bytes read.
+
+Comments and processing instructions are checked and left out, and the text on both sides of one
+is one text, as in `ElementTree`.
+
+Cost: one pass over the bytes, plus one string for each name, value and text given.
+"""
+
+from xml_names import Bindings, bind, binding_error, full_name, no_bindings, too_long, unbind
+from xml_scan import (
+    INVALID,
+    PARTIAL,
+    WHOLE,
+    Scan,
+    is_space,
+    name_end,
+    scan_markup,
+    scan_reference,
+    scan_section,
+    scan_text,
+)
+from xml_values import attribute_value, character_text, declaration_error, line_text
+
+MAX_DEPTH: Final = 1000  # the most elements open at once
+
+MORE: Final = 0  # the reader needs more bytes
+START: Final = 1  # a start tag; an empty element gives an end tag after it
+END: Final = 2  # an end tag
+TEXT: Final = 3  # the text between two tags, when there is any
+DONE: Final = 4  # the document is complete
+
+_LESS: Final = 60
+_AMPERSAND: Final = 38
+_BANG: Final = 33
+_QUESTION: Final = 63
+_SLASH: Final = 47
+_MORE_THAN: Final = 62
+_OPEN: Final = 91  # `[`
+_LETTER_D: Final = 68
+
+
+class XmlEvent(Struct):
+    """One part of a document."""
+
+    kind: int  # `MORE`, `START`, `END`, `TEXT` or `DONE`
+    name: str  # a tag's element, `{namespace}local` or `local`
+    text: str  # the text of a `TEXT`
+    names: list[str]  # a start tag's attributes, in the order written
+    values: list[str]  # their values
+
+
+def _event(kind: int) -> XmlEvent:
+    """An event of a `kind` that carries nothing."""
+    return XmlEvent(kind, "", "", [], [])
+
+
+class XmlReader(Struct):
+    """Reads one document: `feed` it bytes, `close` it after the last, and call `read` until it
+    gives `DONE`, or `MORE` before the next `feed`."""
+
+    data: Array[u8, 1]  # the bytes being read
+    later: Array[u8, 1]  # room for the bytes that follow them, fed since
+    waiting: int  # how many bytes of `later` are in use
+    at: int  # the first byte of `data` not yet read
+    wanted: int  # how many bytes from `at` make it worth scanning again
+    line: int  # the line of the first byte of `data`, from 1
+    column: int  # its column, in characters from 0
+    dropped: int  # the bytes given up before `data`
+    marked: int  # how many bytes of a byte order mark the document starts with
+    parts: list[str]  # the pieces of the text being read
+    open: list[str]  # the open elements' names as written
+    full: list[str]  # the same names with their namespaces
+    bindings: Bindings
+    closed: bool  # whether no more bytes follow
+    ignore_encoding: bool  # whether the bytes were text, whose declared encoding means nothing
+    after_return: bool  # whether the byte before `data` was `\r`, so a `\n` is no new line
+    rooted: bool  # whether the root's start tag has been read
+    in_section: bool  # whether `at` is inside a CDATA section
+    ending: bool  # whether the last start tag was an empty element's, which ends at once
+
+    def feed(self: InOut[Self], more: Array[u8, 1]):
+        """Adds `more` bytes to those to read."""
+        needed = self.waiting + len(more)
+        if needed > len(self.later):
+            grown = Array.zeros(2 * needed, u8)
+            grown[: self.waiting] = self.later[: self.waiting]
+            self.later = grown
+        self.later[self.waiting : needed] = more
+        self.waiting = needed
+
+    def close(self: InOut[Self]):
+        """Says that no more bytes follow."""
+        self.closed = True
+
+    def _take_waiting(self: InOut[Self]):
+        """Gives up the bytes already read, and puts those fed since after the rest."""
+        if self.at > 0:
+            line, column = self._place(self.at)
+            self.after_return = int(self.data[self.at - 1]) == 13
+            self.line = line
+            self.column = column
+            self.dropped += self.at
+        left = len(self.data) - self.at
+        joined = Array.zeros(left + self.waiting, u8)
+        joined[:left] = self.data[self.at :]
+        joined[left:] = self.later[: self.waiting]
+        self.data = joined
+        self.waiting = 0
+        self.at = 0
+
+    def _place(self, at: int) -> tuple[int, int]:
+        """The line and column of the byte `at` of `data`."""
+        line = self.line
+        column = self.column
+        k = 1 if self.after_return and at > 0 and int(self.data[0]) == 10 else 0
+        while k < at:
+            byte = int(self.data[k])
+            k += 1
+            if byte == 13 or byte == 10:
+                line += 1
+                column = 0
+                if byte == 13 and k < len(self.data) and int(self.data[k]) == 10:
+                    k += 1
+            elif byte & 192 != 128:
+                column += 1
+        return (line, column)
+
+    def _fail(self, message: str, at: int) -> Raises[None, ValueError]:
+        """Raises `ValueError` with `message` and the place of the byte `at`."""
+        line, column = self._place(at)
+        raise ValueError(f"{message}: line {line}, column {column}")
+
+    def _wait(self: InOut[Self]) -> XmlEvent:
+        """Asks for more bytes, and scans again only once the unfinished part has doubled, so a
+        long part that comes in small chunks is not scanned from its start for each."""
+        self.wanted = 2 * (len(self.data) - self.at)
+        return _event(MORE)
+
+    def read(self: InOut[Self]) -> Raises[XmlEvent, ValueError]:
+        """The next part of the document."""
+        if self.ending:
+            self.ending = False
+            return self._end()
+        while True:
+            left = len(self.data) - self.at
+            if self.waiting > 0 and (left + self.waiting >= self.wanted or self.closed):
+                if left < self.wanted or left == 0:
+                    self._take_waiting()
+                    left = len(self.data)
+            if left < self.wanted and not self.closed:
+                return _event(MORE)
+            self.wanted = 0
+            if left == 0:
+                if not self.closed:
+                    return _event(MORE)
+                if self.in_section:
+                    self._fail("unclosed CDATA section", self.at)
+                if len(self.open) > 0 or not self.rooted:
+                    self._fail("no element found", self.at)
+                return _event(DONE)
+            byte = int(self.data[self.at])
+            if len(self.open) == 0:
+                passed = self._outside(byte)
+                if passed:
+                    self.at += 1
+                    continue
+            found = Scan(WHOLE, 0)
+            if self.in_section:
+                found = scan_section(self.data, self.at)
+            elif byte == _LESS:
+                found = scan_markup(self.data, self.at)
+            elif byte == _AMPERSAND:
+                found = scan_reference(self.data, self.at)
+            else:
+                found = scan_text(self.data, self.at)
+                if found.result == PARTIAL and self.closed and found.at == len(self.data):
+                    found = Scan(WHOLE, found.at)
+            if found.result == INVALID:
+                self._refuse(found.at)
+            if found.result == PARTIAL:
+                if not self.closed:
+                    return self._wait()
+                if self.in_section:
+                    self._fail("unclosed CDATA section", found.at)
+                if byte != _LESS and byte != _AMPERSAND:
+                    self._fail("partial character", found.at)
+                self._fail("unclosed token", self.at)
+            if self.in_section:
+                self.parts.append(line_text(self.data[self.at : found.at - 3]))
+                self.in_section = False
+            elif byte != _LESS:
+                self._take_text(byte, found.at)
+            else:
+                second = int(self.data[self.at + 1])
+                if second == _QUESTION:
+                    self._check_instruction(found.at)
+                elif second == _BANG:
+                    self.in_section = int(self.data[self.at + 2]) == _OPEN
+                elif len(self.parts) > 0:
+                    joined = "".join(self.parts)
+                    self.parts = []
+                    if joined != "":
+                        return XmlEvent(TEXT, "", joined, [], [])
+                    continue
+                elif second == _SLASH:
+                    self._match_end()
+                    self.at = found.at
+                    return self._end()
+                else:
+                    return self._start(found.at)
+            self.at = found.at
+
+    def _refuse(self, at: int) -> Raises[None, ValueError]:
+        """Raises for the byte `at`, which cannot be where it is."""
+        if int(self.data[at]) == _LETTER_D and at == self.at + 2 and len(self.open) == 0:
+            self._fail("a document type declaration (DTD) is not read", self.at)
+        self._fail("not well-formed (invalid token)", at)
+
+    def _outside(self: InOut[Self], byte: int) -> Raises[bool, ValueError]:
+        """Whether the `byte` at `at`, outside the root, is one to pass over: a space, or a byte
+        order mark's. Raises for text, a second root, and an end tag or a CDATA section."""
+        if is_space(byte):
+            return True
+        first = self.dropped + self.at
+        if byte == [0xef, 0xbb, 0xbf][min(first, 2)] and first == self.marked and first < 3:
+            self.marked += 1
+            return True
+        if first == self.marked and 0 < first < 3:
+            self._fail("not well-formed (invalid token)", self.at)
+        follows = int(self.data[self.at + 1]) if self.at + 1 < len(self.data) else _BANG
+        if byte == _AMPERSAND:
+            self._fail("not well-formed (invalid token)", self.at)
+        if byte == _LESS and follows == _SLASH:
+            self._fail("not well-formed (invalid token)", self.at + 1)
+        opens = self.at + 2 < len(self.data) and int(self.data[self.at + 2]) == _OPEN
+        if byte != _LESS or follows == _BANG and opens:
+            self._stray(self.at)
+        if self.rooted and follows != _BANG and follows != _QUESTION:
+            self._stray(self.at)
+        return False
+
+    def _stray(self, at: int) -> Raises[None, ValueError]:
+        """Raises for text or an element outside the root, from the byte `at`."""
+        if self.rooted:
+            self._fail("junk after document element", at)
+        self._fail("syntax error", at)
+
+    def _take_text(self: InOut[Self], byte: int, end: int) -> Raises[None, ValueError]:
+        """Takes the text or reference from `at` to `end`, whose first byte is `byte`."""
+        if byte == _AMPERSAND:
+            taken, problem = character_text(self.data[self.at + 1 : end - 1])
+            if problem != "":
+                self._fail(problem, self.at)
+            self.parts.append(taken)
+        else:
+            self.parts.append(line_text(self.data[self.at : end]))
+
+    def _check_instruction(self, end: int) -> Raises[None, ValueError]:
+        """Checks a processing instruction that ends before `end`. One named `xml` is the
+        document's declaration, which stands first or nowhere."""
+        after = name_end(self.data, self.at + 2)
+        target = self.data[self.at + 2 : after].decode()
+        if target.lower() != "xml":
+            return
+        if target != "xml":
+            self._fail("not well-formed (invalid token)", after)
+        if self.dropped + self.at > self.marked:
+            self._fail("XML or text declaration not at start of entity", self.at)
+        problem, at = declaration_error(self.data[: end - 2], after, self.ignore_encoding)
+        if problem != "":
+            self._fail(problem, at)
+
+    def _start(self: InOut[Self], end: int) -> Raises[XmlEvent, ValueError]:
+        """Reads the start tag from `at` to `end`."""
+        start = self.at
+        if len(self.open) >= MAX_DEPTH:
+            self._fail(f"elements nest more than {MAX_DEPTH} deep", start)
+        at = name_end(self.data, start + 1)
+        raw = self.data[start + 1 : at].decode()
+        names: list[str] = []
+        values: list[str] = []
+        seen: dict[str, bool] = {}
+        bound = 0
+        while True:
+            while is_space(int(self.data[at])):
+                at += 1
+            byte = int(self.data[at])
+            if byte == _SLASH or byte == _MORE_THAN:
+                self.ending = byte == _SLASH
+                break
+            first = at
+            at = name_end(self.data, first)
+            name = self.data[first:at].decode()
+            while is_space(int(self.data[at])) or int(self.data[at]) == 61:
+                at += 1
+            quote = self.data[at]
+            last = at + 1
+            while self.data[last] != quote:
+                last += 1
+            if name in seen:
+                self._fail("duplicate attribute", first)
+            seen[name.copy()] = True
+            value, problem, offset = attribute_value(self.data[at + 1 : last])
+            if problem != "":
+                self._fail(problem, at + 1 + offset)
+            at = last + 1
+            if name == "xmlns" or name.startswith("xmlns:"):
+                prefix = name[6:].copy() if len(name) > 5 else ""
+                problem = binding_error(prefix, value)
+                if problem != "":
+                    self._fail(problem, start)
+                bind(self.bindings, prefix, value)
+                bound += 1
+            else:
+                names.append(name)
+                values.append(value)
+        self.bindings.counts.append(bound)
+        self._expand(names, start)
+        full = full_name(self.bindings, raw, False)
+        if full == "":
+            self._fail("unbound prefix", start)
+        if too_long(self.bindings, self.dropped + end):
+            self._fail("the names hold too much text once their namespaces are written out", start)
+        self.open.append(raw)
+        self.full.append(full.copy())
+        self.rooted = True
+        self.at = end
+        return XmlEvent(START, full, "", names, values)
+
+    def _expand(self: InOut[Self], names: InOut[list[str]], start: int) -> Raises[None, ValueError]:
+        """Gives each of the attributes `names` its namespace. Two prefixes of one namespace can
+        make two names the same, which is refused at the tag's `start`."""
+        seen: dict[str, bool] = {}
+        for k in range(len(names)):
+            if names[k].find(":") < 0:
+                continue
+            full = full_name(self.bindings, names[k], True)
+            if full == "":
+                self._fail("unbound prefix", start)
+            if full in seen:
+                self._fail("duplicate attribute", start)
+            seen[full.copy()] = True
+            names[k] = full
+
+    def _match_end(self) -> Raises[None, ValueError]:
+        """Checks that the end tag at `at` is the innermost open element's."""
+        first = self.at + 2
+        if self.data[first : name_end(self.data, first)].decode() != self.open[-1]:
+            self._fail("mismatched tag", first)
+
+    def _end(self: InOut[Self]) -> XmlEvent:
+        """Ends the innermost open element."""
+        unbind(self.bindings)
+        self.open.pop()
+        return XmlEvent(END, self.full.pop(), "", [], [])
+
+
+def xml_reader(ignore_encoding: bool) -> XmlReader:
+    """A reader at the start of a document. With `ignore_encoding` the bytes are those of a text,
+    so an encoding the document declares is passed over, as Python does."""
+    no_bytes = Array.zeros(0, u8)
+    return XmlReader(
+        no_bytes.copy(), no_bytes, 0, 0, 0, 1, 0, 0, 0, [], [], [], no_bindings(), False,
+        ignore_encoding, False, False, False, False,
+    )

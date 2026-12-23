@@ -1,0 +1,81 @@
+"""The `xml.etree.ElementTree` module (roadmap 3.28.1): XML documents read into a tree of elements
+and written back, with Python's names and Python's messages for malformed ones.
+
+It reads well-formed XML 1.0 with namespaces and does not read document type declarations, so a
+document cannot define entities. Elements nest at most 1,000 deep.
+"""
+
+from xml_tree import Element as Element
+from xml_tree import ElementsOfFile as _ElementsOfFile
+from xml_tree import elements_of_file as _elements_of_file
+from xml_tree import tree_of_bytes as _tree_of_bytes
+from xml_tree import tree_of_file as _tree_of_file
+from xml_write import text_of as _text_of
+
+
+class ElementTree(Struct):
+    """A whole document: its root element, and how to write it to a file."""
+
+    root: Element  # the outermost element; Python's `getroot()`
+
+    def write(
+        self, path: str, xml_declaration: bool = False, default_namespace: str = ""
+    ) -> Raises[None, ValueError | OSError]:
+        """Writes the document to the file at `path` in UTF-8, first an `xml_declaration` when
+        that is `True`. `default_namespace` is as in `tostring`.
+
+        Raises `ValueError` as `tostring` does, before the file is touched, and `OSError` when
+        the file cannot be written.
+        """
+        text = tostring(self.root, default_namespace)
+        with open(path, "w") as file:
+            if xml_declaration:
+                file.write("<?xml version='1.0' encoding='UTF-8'?>\n")
+            file.write(text)
+
+
+def fromstring(text: str) -> Raises[Element, ValueError]:
+    """The root element of the document `text`, as Python's `fromstring`.
+
+    Raises `ValueError` with Python's message, line and column when `text` is not well-formed, and
+    when it has a document type declaration or elements more than 1,000 deep.
+
+    Costs one pass over `text`, and one string for each name, value and text in it.
+    """
+    return _tree_of_bytes(text.encode(), True)
+
+
+def fromstring(data: Array[u8, 1]) -> Raises[Element, ValueError]:
+    """The root element of a document's bytes, which are UTF-8 or ASCII."""
+    return _tree_of_bytes(data, False)
+
+
+def parse(path: str) -> Raises[ElementTree, ValueError | OSError]:
+    """The document in the file at `path`, whose bytes are UTF-8 or ASCII, read in parts of
+    1 MiB.
+
+    Raises `ValueError` as `fromstring` does, and `OSError` when the file cannot be read.
+    """
+    return ElementTree(_tree_of_file(path))
+
+
+def iterparse(path: str, tag: str) -> Raises[_ElementsOfFile, OSError]:
+    """The elements named `tag` in the file at `path`, one after another, each with all that is in
+    it. Only one is in memory at a time, so the file can be larger than memory.
+
+    An element inside another of the same name comes as part of that one. The loop raises
+    `ValueError` as `fromstring` does and `OSError` when the file cannot be read, after the
+    elements before the fault have been given.
+    """
+    return _elements_of_file(path, tag)
+
+
+def tostring(element: Element, default_namespace: str = "") -> Raises[str, ValueError]:
+    """The XML text of `element` and all in it, as Python's
+    `tostring(element, encoding="unicode")`.
+
+    Namespaces get the prefixes `ns0`, `ns1` and so on, a few well-known ones their usual prefix,
+    and `default_namespace` none. Raises `ValueError` for a name or a character XML cannot hold,
+    and for an element without a namespace under a `default_namespace`.
+    """
+    return _text_of(element, default_namespace)

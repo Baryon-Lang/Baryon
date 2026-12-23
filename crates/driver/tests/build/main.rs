@@ -340,6 +340,7 @@ mod wider_borrows;
 mod wider_counters;
 mod with_file_exits;
 mod wrong_results;
+mod xml;
 mod zeroed_padding;
 mod zlib;
 mod zlib_fast;

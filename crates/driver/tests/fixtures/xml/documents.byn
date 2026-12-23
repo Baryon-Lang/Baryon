@@ -1,0 +1,15 @@
+import base64
+import xml.etree.ElementTree as ET
+
+
+def result(document: Array[u8, 1]) -> str:
+    try:
+        return ET.tostring(ET.fromstring(document))
+    except ValueError as error:
+        return f"! {error.message}"
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open("documents.txt") as file:
+        for line in file:
+            print(result(base64.b64decode(line.strip().encode())).replace("\n", "~"))
