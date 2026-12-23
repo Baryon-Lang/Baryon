@@ -390,6 +390,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.26).
 - Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
   checks once before it starts, as other loops do (roadmap 1.13.26).
+- Faster: a loop that indexes with an offset, `row[c + shift]`, makes its index checks once before
+  it starts too, and so can compute several elements at once: 0.07 s where a loop over 2,048
+  values took 0.20 s. An index out of range stops the program at the same element as before
+  ([Bounds checks](docs/reference/arrays.md#bounds-checks), roadmap 2.15).
 - Slower where those functions are called one at a time, for the same bits on every platform: moving
   stars between sky frames takes 1.10 to 1.18 times as long. A survey catalog's pipeline takes the
   same time, and the larger ERFA routines 0.82 to 1.04 times. On a processor without fused

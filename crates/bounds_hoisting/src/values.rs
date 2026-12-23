@@ -1,6 +1,7 @@
 //! Works out which index checks of a counted loop hold on every pass when a few comparisons
 //! hold before it starts: those whose index is the counter, a value the loop does not change,
-//! or a constant, plus a constant, and whose length the loop does not change.
+//! or a constant, plus or minus a few more such values and a constant, and whose length the loop
+//! does not change.
 
 use crate::loops::{CountedLoop, statement_writes, successors, terminator_writes, writes};
 use mir::{
@@ -16,7 +17,11 @@ const LARGEST_OFFSET: i128 = 1 << 32;
 /// How deep [`Analysis::value`] follows the assignments an index is computed through.
 const DEEPEST: u32 = 16;
 
-/// What an index adds its constant offset to.
+/// The most values the loop does not change that an index may add to its base. With
+/// `version`'s bound on each, it keeps their sum, and every part of it, inside `i64`.
+const MOST_SHIFTS: usize = 3;
+
+/// What an index adds its shifts and its constant offset to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Base {
     /// The loop's counter, which runs from its value on entry to the stop, less 1.
@@ -27,11 +32,23 @@ pub(crate) enum Base {
     Constant,
 }
 
-/// An index: its base plus a constant.
+/// A value the loop does not change, added to an index's base or taken from it: `shift` in
+/// `row[c + shift]` (roadmap 2.15).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Shift {
+    /// The local that holds it, which the loop does not write.
+    pub(crate) local: Local,
+    /// Whether it is taken away.
+    pub(crate) negative: bool,
+}
+
+/// An index: its base, plus or minus each shift, plus a constant.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Affine {
     /// The base.
     pub(crate) base: Base,
+    /// The shifts, at most [`MOST_SHIFTS`].
+    pub(crate) shifts: Vec<Shift>,
     /// The constant added to it.
     pub(crate) offset: i128,
 }
@@ -129,7 +146,7 @@ impl<'db> Analysis<'_, 'db> {
         let mut computed = Vec::new();
         let value = self.value(index, at_above, &mut computed, 0)?;
         if self.value(index, at_below, &mut computed, 0)? != value
-            || (value.base == Base::Constant && value.offset < 0)
+            || (value.base == Base::Constant && value.shifts.is_empty() && value.offset < 0)
         {
             return None;
         }
@@ -192,8 +209,9 @@ impl<'db> Analysis<'_, 'db> {
         }
     }
 
-    /// The value of `place`, read at `at`, as a base plus a constant. `computed` collects the
-    /// `CheckedBinary` locals it is computed through; `depth` counts the steps followed.
+    /// The value of `place`, read at `at`, as a base plus shifts and a constant. `computed`
+    /// collects the `CheckedBinary` locals it is computed through; `depth` counts the steps
+    /// followed.
     fn value(
         &self,
         place: &Place,
@@ -206,12 +224,14 @@ impl<'db> Analysis<'_, 'db> {
             if local == self.counted.counter {
                 return Some(Affine {
                     base: Base::Counter,
+                    shifts: Vec::new(),
                     offset: 0,
                 });
             }
             if !writes(self.body, &self.counted.blocks, local) {
                 return Some(Affine {
                     base: Base::Invariant(local),
+                    shifts: Vec::new(),
                     offset: 0,
                 });
             }
@@ -247,6 +267,7 @@ impl<'db> Analysis<'_, 'db> {
             Operand::Constant(constant) => match constant.value {
                 ConstantValue::Integer(offset) if offset.abs() <= LARGEST_OFFSET => Some(Affine {
                     base: Base::Constant,
+                    shifts: Vec::new(),
                     offset,
                 }),
                 _ => None,
@@ -290,15 +311,43 @@ impl<'db> Analysis<'_, 'db> {
     }
 }
 
-/// `left operator right`, when it is a base plus a constant.
+/// `left operator right`, when it is a base plus shifts and a constant. Only one side may hold
+/// the counter, and never the side taken away: the index must rise with the counter.
 fn combine(operator: BinaryOperator, left: Affine, right: Affine) -> Option<Affine> {
-    let (base, offset) = match (operator, left.base, right.base) {
-        (BinaryOperator::Add, base, Base::Constant)
-        | (BinaryOperator::Add, Base::Constant, base) => (base, left.offset + right.offset),
-        (BinaryOperator::Subtract, base, Base::Constant) => (base, left.offset - right.offset),
+    let negative = match operator {
+        BinaryOperator::Add => false,
+        BinaryOperator::Subtract => true,
         _ => return None,
     };
-    (offset.abs() <= LARGEST_OFFSET).then_some(Affine { base, offset })
+    let offset = if negative {
+        left.offset - right.offset
+    } else {
+        left.offset + right.offset
+    };
+    let mut shifts = left.shifts;
+    shifts.extend(right.shifts.into_iter().map(|shift| Shift {
+        negative: shift.negative != negative,
+        ..shift
+    }));
+    let mut shift = |local, negative| shifts.push(Shift { local, negative });
+    let base = match (left.base, right.base) {
+        (base, Base::Constant) => base,
+        (base, Base::Invariant(local)) if negative || base != Base::Constant => {
+            shift(local, negative);
+            base
+        }
+        (Base::Constant, base) if !negative => base,
+        (Base::Invariant(local), Base::Counter) if !negative => {
+            shift(local, false);
+            Base::Counter
+        }
+        _ => return None,
+    };
+    (offset.abs() <= LARGEST_OFFSET && shifts.len() <= MOST_SHIFTS).then_some(Affine {
+        base,
+        shifts,
+        offset,
+    })
 }
 
 /// Whether block `first` dominates block `then`: lies on every path to it from the entry. Every

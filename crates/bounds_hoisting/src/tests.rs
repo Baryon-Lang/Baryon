@@ -388,4 +388,5 @@ fn leaves_checks_it_cannot_hoist() {
     }
 }
 
+mod shifts;
 mod unit;
