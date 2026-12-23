@@ -211,7 +211,7 @@ impl<'db> Body<'db> {
                 member: Some(member),
             }) => {
                 let (module, member) = (*module, member.clone());
-                self.standard_value(node, module, &member)
+                self.standard_value(node, (module, &member), expected)
             }
             Some(definition) => {
                 let definition = definition.clone();
