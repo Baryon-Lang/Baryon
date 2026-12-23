@@ -21,8 +21,9 @@ The rules:
   ([below](#methods-and-__init__-defined-more-than-once)).
 - A number literal fits a wider number type too, and takes its nearest one: an int literal an
   integer type, then `f64`, then `complex128`; a float literal `f64`, then `complex128`. So
-  `loggamma(3)` is the real `loggamma`. Any other call that fits two overloads equally well is an
-  error naming both.
+  `loggamma(3)` is the real `loggamma`. A literal inside a tuple or list written in the call does
+  the same, so `CircularAperture((30, 40), 3.0)` takes `tuple[f64, f64]`. Any other call that fits
+  two overloads equally well is an error naming both.
 - A call no overload fits is an error that lists the overloads.
 - An overloaded name used as a value, without calling it, must go where a `Callable` is expected,
   such as `apply(special.loggamma, z)` with `f: Callable[[complex128], complex128]`; it stands for
@@ -51,7 +52,7 @@ error: `"RK54"` is not a `method` that `solve_ivp` takes
   |
 9 |     result = solve_ivp(decay, (0.0, 1.0), 1.0, method="RK54")
   |                                                       ^^^^^^ not one of the listed values
-  = note: `method` takes "RK45", "DOP853"
+  = note: `method` takes "RK45", "DOP853", "Radau", "BDF"
 ```
 
 Generic overloads may also be told apart by a required keyword: a keyword-only parameter with no
@@ -118,6 +119,10 @@ two fit equally well. Beyond that:
   error: `Time` defines `later` twice with the same parameter types
   ```
 
+- A function of the class, one without `self`, is told apart by its first parameter like any
+  other, so `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])` are two definitions
+  of `Image.make(...)`. It may share a name with a method: `image.make(...)`, through a value,
+  picks among the methods alone, and `Image.make(...)`, through the class, among them all.
 - A method defined more than once in an [embedded](generics.md#embedded-structs) struct is
   one name to the struct that embeds it, and a call through the outer struct picks among the
   embedded struct's definitions by the same rules.

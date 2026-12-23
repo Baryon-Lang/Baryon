@@ -66,6 +66,31 @@ impl<'db> Body<'db> {
         Type::new(self.db, TypeKind::List(item))
     }
 
+    /// `(a, b, c)`: a tuple, whose items each take the type the context gives in their place. A
+    /// place the context leaves unknown asks nothing of its item.
+    pub(super) fn tuple(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
+        let expected_items = match expected.map(|ty| ty.kind(self.db)) {
+            Some(TypeKind::Tuple(items)) => items.clone(),
+            _ => Vec::new(),
+        };
+        let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
+        let items = items
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| {
+                // Building a tuple moves each value into it.
+                let written = expected_items
+                    .get(index)
+                    .copied()
+                    .filter(|ty| !matches!(ty.kind(self.db), TypeKind::Unknown));
+                let ty = self.expression(item, written);
+                self.consume(item, ty);
+                self.tuple_item(item, written, ty)
+            })
+            .collect();
+        Type::new(self.db, TypeKind::Tuple(items))
+    }
+
     /// Binds the targets of a comprehension's `for` clauses and checks its conditions.
     pub(super) fn comprehensions(&mut self, node: NodeId) {
         let clauses: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
@@ -87,8 +112,8 @@ impl<'db> Body<'db> {
 
     /// The type of each element of `sequence`, an argument of `enumerate`, `zip` or `reversed`,
     /// the built-in `name`. They read a sequence by position, so what a plain loop walks in
-    /// another way is an error here: a `dict` or one of its views, a file, an iterator class and,
-    /// backward, a `str`. The check let them through, and the build stopped (roadmap 1.9.2074).
+    /// another way is an error here: a `dict` or one of its views, a file and an iterator
+    /// class. The check let them through, and the build stopped (roadmap 1.9.2074).
     pub(super) fn by_position(&mut self, name: &str, sequence: NodeId) -> Type<'db> {
         let element = self.iteration(sequence);
         if self.dict_view_receiver(sequence).is_some() {
@@ -102,9 +127,6 @@ impl<'db> Body<'db> {
             TypeKind::Dict { .. } => self.not_walked(name, sequence, "a `dict`", LIST_FIRST),
             TypeKind::Standard(types::StandardType::File) => {
                 self.not_walked(name, sequence, "a file", count)
-            }
-            TypeKind::Str if name == "reversed" => {
-                self.not_walked(name, sequence, "a `str`", "reverse the text: `text[::-1]`")
             }
             _ if self.iterator_class(ty) => {
                 self.not_walked(name, sequence, "an iterator class", count)
@@ -144,11 +166,9 @@ impl<'db> Body<'db> {
         let ty = self.expression(iterator, None);
         // A loop needs a value to walk (roadmap 1.9.152).
         if self.maybe_none(iterator, ty) {
-            self.iterating = None;
             return self.lowerer.unknown();
         }
-        let statement = self.iterating.take();
-        if let Some(element) = self.user_iteration(iterator, ty, statement) {
+        if let Some(element) = self.user_iteration(iterator, ty) {
             return element;
         }
         let unknown = self.lowerer.unknown();
@@ -205,8 +225,9 @@ impl<'db> Body<'db> {
             }
             _ if matches!(ty.kind(self.db), TypeKind::Primitive(_)) || self.no_sequence_of(ty) => {
                 let message = format!("a value of type `{}` cannot be looped over", self.show(ty));
+                let hint = self.class_hint(ty, "__iter__");
                 self.lowerer
-                    .error(iterator, &message, "not a sequence", None)
+                    .error(iterator, &message, "not a sequence", hint)
             }
             _ => unknown,
         }
@@ -217,7 +238,7 @@ impl<'db> Body<'db> {
     /// union; otherwise `found`. So `return (x, None)` builds a `tuple[f64, f64 | None]` where
     /// the function returns one, and lowering converts the item as it does a list's. A `None`
     /// with no such written type is reported ([`Body::bare_none`]).
-    pub(super) fn tuple_item(
+    fn tuple_item(
         &mut self,
         item: NodeId,
         written: Option<Type<'db>>,
@@ -251,7 +272,7 @@ impl<'db> Body<'db> {
             .error(at, &message, "only ever `None`", Some(&note))
     }
 
-    /// For `left in right`: whether `right` is a list, dict or array, and the type to look for
+    /// For `left in right`: whether `right` is a list, tuple, dict or array, and the type to look for
     /// in it, `None` when there is nothing to look for. A value that may be `None` is looked
     /// for as its value and `None` itself is in no such container, as in Python (card 111);
     /// text and other containers take `left` as it is, so a maybe-`None` value is reported
@@ -259,7 +280,7 @@ impl<'db> Body<'db> {
     pub(super) fn sought(&self, left: Type<'db>, right: Type<'db>) -> (bool, Option<Type<'db>>) {
         let collection = matches!(
             right.kind(self.db),
-            TypeKind::List(_) | TypeKind::Dict { .. } | TypeKind::Array { .. }
+            TypeKind::List(_) | TypeKind::Tuple(_) | TypeKind::Dict { .. } | TypeKind::Array { .. }
         );
         let sought = match left.kind(self.db) {
             TypeKind::Optional(value) if collection => Some(*value),

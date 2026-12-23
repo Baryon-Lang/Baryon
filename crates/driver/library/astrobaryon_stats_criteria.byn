@@ -1,0 +1,201 @@
+"""AstroBaryon's information criteria and count statistics (roadmap 4.2.9.6), from AstroPy
+8.0.3's `astropy/stats/info_theory.py` and `funcs.py`: the Akaike and Bayesian information
+criteria, which choose between models fitted to the same data, the signal-to-noise ratio of a
+star on a CCD, and the fraction of successes in bins. Internal to `astrobaryon.stats`, which
+re-exports it.
+
+Each follows AstroPy's arithmetic step by step, so the results have AstroPy's bits.
+"""
+
+from math import log, sqrt
+
+from astrobaryon_stats_histogram import histogram
+from astrobaryon_stats_intervals import binom_conf_interval
+
+
+def akaike_info_criterion(log_likelihood: f64, n_params: int, n_samples: int) -> f64:
+    """The Akaike information criterion of a model with `n_params` fitted parameters whose
+    largest log-likelihood on `n_samples` data is `log_likelihood`, as AstroPy's
+    `akaike_info_criterion`: the model with the smallest value loses the least information.
+    Fewer than 40 samples for each parameter add the small-sample correction, which is infinite
+    for `n_params + 1` samples, where AstroPy raises `ZeroDivisionError`.
+
+    ```
+    from astrobaryon.stats import akaike_info_criterion
+
+    # Three Gaussians with 9 parameters against one with 3, on 121 samples.
+    print(akaike_info_criterion(121.8, 9, 121), akaike_info_criterion(46.4, 3, 121))
+    ```
+    """
+    parameters = f64(n_params)
+    samples = f64(n_samples)
+    criterion = 2.0 * (parameters - log_likelihood)
+    if samples / parameters >= 40.0:
+        return criterion
+    return criterion + 2.0 * parameters * (parameters + 1.0) / (samples - parameters - 1.0)
+
+
+def _gaussian_log_likelihood(ssr: f64, n_samples: int) -> f64:
+    """The largest log-likelihood of a least-squares fit with Gaussian errors of one unknown
+    size, but for a constant every model shares: `ssr` is its sum of squared residuals."""
+    samples = f64(n_samples)
+    return -0.5 * samples * log(ssr / samples)
+
+
+def akaike_info_criterion_lsq(ssr: f64, n_params: int, n_samples: int) -> f64:
+    """The Akaike information criterion of a least-squares fit whose sum of squared residuals is
+    `ssr`, as AstroPy's `akaike_info_criterion_lsq`, for Gaussian errors of one unknown size."""
+    return akaike_info_criterion(_gaussian_log_likelihood(ssr, n_samples), n_params, n_samples)
+
+
+def bayesian_info_criterion(log_likelihood: f64, n_params: int, n_samples: int) -> f64:
+    """The Bayesian information criterion of a model with `n_params` fitted parameters whose
+    largest log-likelihood on `n_samples` data is `log_likelihood`, as AstroPy's
+    `bayesian_info_criterion`. The smallest value is the best model; a difference above 10 is
+    very strong evidence.
+
+    ```
+    from astrobaryon.stats import bayesian_info_criterion
+
+    print(bayesian_info_criterion(-176.4, 2, 30) - bayesian_info_criterion(-173.0, 3, 30))
+    ```
+    """
+    return f64(n_params) * log(f64(n_samples)) - 2.0 * log_likelihood
+
+
+def bayesian_info_criterion_lsq(ssr: f64, n_params: int, n_samples: int) -> f64:
+    """The Bayesian information criterion of a least-squares fit whose sum of squared residuals
+    is `ssr`, as AstroPy's `bayesian_info_criterion_lsq`, for Gaussian errors of one unknown
+    size."""
+    return bayesian_info_criterion(_gaussian_log_likelihood(ssr, n_samples), n_params, n_samples)
+
+
+def signal_to_noise_oir_ccd(
+    t: f64, source_eps: f64, sky_eps: f64, dark_eps: f64, rd: f64, npix: f64, gain: f64 = 1.0
+) -> f64:
+    """The signal-to-noise ratio of a source on a CCD after `t` seconds, as AstroPy's
+    `signal_to_noise_oir_ccd`: `source_eps` electrons a second from the source, `sky_eps` from
+    the sky and `dark_eps` of dark current in each pixel, a read noise of `rd` electrons and
+    `npix` pixels under the aperture. With `gain`, in electrons per count, the source and the
+    sky are in counts a second.
+
+    ```
+    from astrobaryon.stats import signal_to_noise_oir_ccd
+
+    print(signal_to_noise_oir_ccd(300.0, 25.0, 2.0, 0.01, 5.0, 40.0))
+    ```
+    """
+    signal = t * source_eps * gain
+    rate = source_eps * gain + npix * (sky_eps * gain + dark_eps)
+    return signal / sqrt(t * rate + npix * (rd * rd))
+
+
+def signal_to_noise_oir_ccd(
+    t: Array[f64, 1],
+    source_eps: f64,
+    sky_eps: f64,
+    dark_eps: f64,
+    rd: f64,
+    npix: f64,
+    gain: f64 = 1.0,
+) -> Array[f64, 1]:
+    """The signal-to-noise ratio after each exposure time of `t`."""
+    ratios = Array.zeros(len(t))
+    for i in range(len(t)):
+        ratios[i] = signal_to_noise_oir_ccd(
+            t[i], source_eps, sky_eps, dark_eps, rd, npix, gain
+        )
+    return ratios
+
+
+def _proportions(
+    n: Array[int, 1],
+    k: Array[int, 1],
+    edges: Array[f64, 1],
+    confidence_level: f64,
+    interval: str,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], Array[f64, 2]], ValueError]:
+    """The centre and half width of each bin between `edges` that holds a trial, the fraction
+    `k / n` of its trials that succeeded, and the distances from it to the ends of its interval.
+    """
+    filled = 0
+    for i in range(len(n)):
+        if n[i] > 0:
+            filled += 1
+    centres = Array.zeros(filled)
+    half_widths = Array.zeros(filled)
+    fractions = Array.zeros(filled)
+    trials = Array.zeros(filled, dtype=int)
+    successes = Array.zeros(filled, dtype=int)
+    at = 0
+    for i in range(len(n)):
+        if n[i] > 0:
+            centres[at] = (edges[i] + edges[i + 1]) / 2.0
+            half_widths[at] = centres[at] - edges[i]
+            trials[at] = n[i]
+            successes[at] = k[i]
+            fractions[at] = f64(k[i]) / f64(n[i])
+            at += 1
+    errors = binom_conf_interval(successes, trials, confidence_level, interval)
+    for i in range(filled):
+        errors[0, i] = abs(errors[0, i] - fractions[i])
+        errors[1, i] = abs(errors[1, i] - fractions[i])
+    return (centres, half_widths, fractions, errors)
+
+
+def _successful(
+    x: Array[f64, 1], success: Array[bool, 1]
+) -> Raises[Array[f64, 1], ValueError]:
+    """The elements of `x` that `success` marks. Raises AstroPy's `ValueError` when the two have
+    different lengths."""
+    if len(x) != len(success):
+        raise ValueError("sizes of x and success must match")
+    return x[success]
+
+
+def binned_binom_proportion(
+    x: Array[f64, 1],
+    success: Array[bool, 1],
+    bins: int = 10,
+    range: tuple[f64, f64] | None = None,
+    confidence_level: f64 = 0.68269,
+    interval: str = "wilson",
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], Array[f64, 2]], ValueError]:
+    """The fraction of trials that succeeded in bins of `x`, as AstroPy's
+    `binned_binom_proportion`: the detection efficiency of a survey against magnitude, say.
+    `success` marks the trials at `x` that did. Returns, for each bin that holds a trial, its
+    centre, half its width, the fraction, and in two rows the distances down and up to the ends
+    of the fraction's `binom_conf_interval`. `bins` is a number of equal bins across `range`, or
+    across the data. Raises AstroPy's and NumPy's `ValueError`s for `x` and `success` of
+    different lengths and for a bad range, confidence level or interval.
+
+    ```
+    from astrobaryon.stats import binned_binom_proportion
+
+
+    def main() -> Raises[None, ValueError]:
+        magnitudes = Array([20.1, 20.6, 21.2, 21.4, 21.9, 22.3, 22.5, 22.8])
+        found = Array([True, True, True, True, False, True, False, False])
+        print(binned_binom_proportion(magnitudes, found, 3))
+    ```
+    """
+    successful = _successful(x, success)
+    n, edges = histogram(x, bins, range)
+    k, _ = histogram(successful, edges)
+    return _proportions(n, k, edges, confidence_level, interval)
+
+
+def binned_binom_proportion(
+    x: Array[f64, 1],
+    success: Array[bool, 1],
+    bins: Array[f64, 1],
+    range: tuple[f64, f64] | None = None,
+    confidence_level: f64 = 0.68269,
+    interval: str = "wilson",
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], Array[f64, 2]], ValueError]:
+    """The fraction of trials that succeeded in the bins between the edges `bins`, which take
+    no account of `range`, as NumPy's `histogram` does not."""
+    successful = _successful(x, success)
+    n, edges = histogram(x, bins, range)
+    k, _ = histogram(successful, edges)
+    return _proportions(n, k, edges, confidence_level, interval)

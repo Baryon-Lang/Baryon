@@ -14,9 +14,9 @@
 use super::calls::Arguments;
 use super::exclusive::Passed;
 use super::{Body, relations};
-use crate::frames::{COLUMN_TYPES, is_column};
+use crate::frames::{COLUMN_TYPES, column_element, is_column};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Column, Mode, Type, TypeKind};
+use types::{Column, Mode, Type, TypeDb, TypeKind};
 
 impl<'db> Body<'db> {
     /// `df[["a", "b"]]`, with `index` the list: a new frame of copies of the columns named,
@@ -85,8 +85,8 @@ impl<'db> Body<'db> {
     /// The columns `df.assign(name=values, ...)` gives: those of the frame, `columns`, with a
     /// column of an existing name replaced where it stands and each new one added at the
     /// end, in the order written, as in pandas. Each value is an array of rank 1, which
-    /// moves in, or one number, `bool` or `str`, which every row of the column then holds
-    /// (roadmap 3.13.18). `None` after an error.
+    /// moves in, or one number, `bool`, `str` or quantity, which every row of the column then
+    /// holds (roadmap 3.13.18). `None` after an error.
     fn frame_assign(
         &mut self,
         node: NodeId,
@@ -121,17 +121,15 @@ impl<'db> Body<'db> {
                 mode: Mode::Owned,
                 ty: found,
             });
-            let element = match *found.kind(self.db) {
-                TypeKind::Array { element, rank: 1 } if is_column(self.db, element) => element,
-                TypeKind::OptionalArray(element) => Type::new(self.db, TypeKind::Optional(element)),
+            let element = match column_element(self.db, found) {
+                Some(element) if is_column(self.db, element) => element,
                 _ if relations::is_open(self.db, found) => {
                     complete = false;
                     continue;
                 }
-                TypeKind::TextArray => Type::new(self.db, TypeKind::Str),
                 // One value for every row, as in pandas: the column holds its type.
-                TypeKind::Primitive(_) | TypeKind::Str => found,
-                TypeKind::Array { element, rank: 1 } => {
+                None if is_value(self.db, found) => found,
+                Some(element) => {
                     let message = format!(
                         "a column of a `DataFrame` cannot hold `{}` yet",
                         self.show(element)
@@ -385,4 +383,13 @@ impl<'db> Body<'db> {
     pub(super) fn frame_of_columns(&self, columns: Vec<Column<'db>>) -> Type<'db> {
         Type::new(self.db, TypeKind::DataFrame { columns, row: None })
     }
+}
+
+/// Whether `ty` is one value that `assign` may repeat for every row of a frame: a number, a
+/// `bool`, a `str`, a float with a unit, a `Time` or a `SkyCoord`.
+fn is_value<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
+    matches!(
+        ty.kind(db),
+        TypeKind::Primitive(_) | TypeKind::Str | TypeKind::Quantity { .. } | TypeKind::Struct(_)
+    ) && is_column(db, ty)
 }

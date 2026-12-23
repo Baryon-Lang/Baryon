@@ -4,9 +4,6 @@ group of stars whose images overlap, and what each fit says of each star. Groups
 every core, a chunk of them at a time, and a star's result does not depend on how many cores
 there are.
 
-A group's model is the sum of its stars', and its derivatives are the stars' own, where
-Photutils estimates a group's by differences: fewer evaluations and more digits.
-
 Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
 copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
 is in `THIRD-PARTY-NOTICES.md`.
@@ -14,20 +11,14 @@ is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isfinite, nan, sqrt
 
-from astrobaryon_fitting import (
-    DEFAULT_ACC, DEFAULT_EPS, Limits, NonFiniteValueError, Points, derivative_values,
-    free_bounds, free_values, full_values, limits_of, scaled_cov, trf_cov_and_loose, trf_run_fd,
-    trf_run_jac, weighted,
-)
-from astrobaryon_fitting_runs import Options, trf_checked
-from optimize_least_squares import LeastSquaresResult
+from astrobaryon_fitting import Limits, NonFiniteValueError, Points, limits_of
 from photutils_psf_flags import FULLY_MASKED, NO_OVERLAP, TOO_FEW_PIXELS
 from photutils_psf_profile import PSFModel
+from photutils_psf_solve import FitPlan, Solved, group_limits, own_part, solved
 
 BOUND_TOLERANCE: Final = 0.01  # how near a bound a parameter is flagged, as in Photutils
 STARS_PER_CHUNK: Final = 64  # the stars one copy of the model is fitted to, at least
 MOST_CHUNKS: Final = 64  # the chunks a large field is split into
-LOOSE: Final = 1e-8  # the share of a parameter its pixels may leave open; rounding gives 1e-15
 
 
 class FitImage(Struct):
@@ -38,20 +29,11 @@ class FitImage(Struct):
     masked: Array[bool, 2] | None  # True where a pixel is left out, or None for no pixel
 
 
-class FitPlan(Struct):
-    """What every fit of one run shares."""
-
-    fit_shape: tuple[int, int]  # the rows and columns of the box fitted around each star
-    xy_bounds: tuple[f64 | None, f64 | None]  # how far a star may move along `x` and `y`
-    maxiters: int  # the evaluations a fit may make
-    places: tuple[int, int, int]  # where `x_0`, `y_0` and `flux` are among the parameters
-
-
 class PSFFitInfo(Struct):
     """How the fit of one star ended, the entries of Photutils' `fit_info` a table does not
     hold. The stars of a group share a fit, so its status and message."""
 
-    status: int  # why `least_squares` stopped: 1 to 4 converged, 0 ran out of steps
+    status: int  # why the fitter stopped: 1 to 4 converged, another number did not
     message: str  # the same in words, empty for a star that was not fitted
     param_cov: Array[f64, 2] | None  # the covariance of the star's free parameters, if known
 
@@ -158,7 +140,7 @@ def _fit_chunk[M: PSFModel](
     """The fits of the groups from `span[0]` up to `span[1]`, with one copy of the model."""
     chunk = _Chunk([], [], "", False)
     own = model.with_parameters(starts[0, :].copy())
-    shared = limits_of(model.fit_parameters(), False)
+    shared = limits_of(model.fit_parameters(), plan.clipping)
     try:
         for g in range(span[0], span[1]):
             own = _fit_group(own, shared, image, starts, background, members[g], plan, chunk)
@@ -190,25 +172,8 @@ def _fit_group[M: PSFModel](
         return own
     points = _points(image, background, stars, cutouts, fitted)
     group = [stars[k] for k in fitted]
-    limits = _group_limits(shared, starts, group, plan)
-    bounds = free_bounds(limits)
-    options = Options(plan.maxiters, DEFAULT_ACC, DEFAULT_EPS, False, len(points.measured))
-    trf_checked(limits, points, options)
-    start = free_values(limits)
-    one = (points.x[:1].copy(), points.y[:1].copy(), starts[group[0], :].copy())
-    deriving = own.fit_derivatives(one[0], one[1], one[2]) is not None
-    args = (own, points, limits, len(group))
-    if deriving:
-        settings = (options.maxiter, options.acc)
-        fit = trf_run_jac(_residuals[M], _jacobian[M], start, bounds, settings, args)
-    else:
-        settings_fd = (options.maxiter, options.acc, options.epsilon)
-        fit = trf_run_fd(_residuals[M], start, bounds, settings_fd, args)
-    model, used, held, _ = args
-    counts = (len(fit.fun), len(fit.x))
-    unscaled, loose = trf_cov_and_loose(fit.jac)
-    covariance = scaled_cov(unscaled, fit.fun, counts, image.error is None)
-    values = full_values(fit.x, held, False)
+    limits = group_limits(shared, starts, group, plan)
+    model, fit = solved(own, limits, points, len(group), plan)
     first = 0
     at = 0
     for k in range(len(stars)):
@@ -217,10 +182,8 @@ def _fit_group[M: PSFModel](
             chunk.fits.append(_unfitted(cutouts[k], starts.shape[1], free))
             continue
         place = (at, first, free)
-        own_part = _own_part(covariance, loose, at, free)
-        chunk.fits.append(
-            _star_fit(cutouts[k], place, fit, used.weights, held, values, own_part)
-        )
+        covariance = own_part(fit.covariance, fit.loose, at, free)
+        chunk.fits.append(_star_fit(cutouts[k], place, fit, covariance))
         first += len(cutouts[k].x)
         at += 1
     return model
@@ -312,112 +275,15 @@ def _weights(
     return weights
 
 
-def _group_limits(
-    shared: Limits, starts: Array[f64, 2], group: list[int], plan: FitPlan
-) -> Limits:
-    """The constraints of a group's model, whose parameters are each star's in turn: the
-    model's own, with `x_0` and `y_0` kept within `plan.xy_bounds` of where they start."""
-    count = starts.shape[1]
-    n = count * len(group)
-    start: Array[f64, 1] = Array.zeros(n)
-    lower: Array[f64, 1] = Array.zeros(n)
-    upper: Array[f64, 1] = Array.zeros(n)
-    free: list[int] = []
-    has_lower: list[bool] = []
-    has_upper: list[bool] = []
-    has_bounds = shared.has_bounds
-    for g in range(len(group)):
-        for p in range(count):
-            at = g * count + p
-            start[at] = starts[group[g], p]
-            lower[at] = shared.lower[p]
-            upper[at] = shared.upper[p]
-            has_lower.append(shared.has_lower[p])
-            has_upper.append(shared.has_upper[p])
-            reach: f64 | None = None
-            if p == plan.places[0]:
-                reach = plan.xy_bounds[0]
-            elif p == plan.places[1]:
-                reach = plan.xy_bounds[1]
-            if reach is not None:
-                lower[at] = start[at] - reach
-                upper[at] = start[at] + reach
-                has_lower[at] = True
-                has_upper[at] = True
-                has_bounds = True
-        for p in shared.free:
-            free.append(g * count + p)
-    return Limits(
-        start, free, lower, upper, has_lower, has_upper, shared.has_fixed,
-        shared.has_tied, has_bounds, False,
-    )
-
-
-def _residuals[M: PSFModel](
-    free: Array[f64, 1], model: M, points: Points, limits: Limits, count: int
-) -> Array[f64, 1]:
-    """The residuals of a group of `count` stars at the free parameter values `free`."""
-    values = full_values(free, limits, False)
-    each = len(values) // count
-    total = model.fit_evaluate(points.x, points.y, values[:each].copy())
-    for g in range(1, count):
-        star = values[g * each:(g + 1) * each].copy()
-        total += model.fit_evaluate(points.x, points.y, star)
-    return weighted(total, points)
-
-
-def _jacobian[M: PSFModel](
-    free: Array[f64, 1], model: M, points: Points, limits: Limits, count: int
-) -> Array[f64, 2]:
-    """The Jacobian of `_residuals`: each star's derivatives at every pixel of the group."""
-    values = derivative_values(free, limits)
-    each = len(values) // count
-    columns = len(limits.free) // count
-    out: Array[f64, 2] = Array.zeros((len(points.measured), len(limits.free)))
-    for g in range(count):
-        star = values[g * each:(g + 1) * each].copy()
-        rows = model.fit_derivatives(points.x, points.y, star)
-        if rows is None:
-            return out
-        for c in range(columns):
-            row = limits.free[c]
-            for p in range(out.shape[0]):
-                out[p, g * columns + c] = rows[row, p]
-    match points.weights:
-        case None:
-            return out
-        case weights:
-            for p in range(out.shape[0]):
-                for c in range(out.shape[1]):
-                    out[p, c] *= weights[p]
-    return out
-
-
-def _own_part(
-    covariance: Array[f64, 2] | None, loose: Array[f64, 1], star: int, free: int
-) -> Array[f64, 2] | None:
-    """The part of a group's `covariance` that is its star number `star`'s, with `free` free
-    parameters; None without one, or when the pixels leave one of the star's parameters open.
-    The covariance counts what they leave open as 0, so its errors would be 0 or arbitrary."""
-    if covariance is None:
-        return None
-    first = star * free
-    for i in range(first, first + free):
-        if loose[i] > LOOSE:
-            return None
-    return covariance[first:first + free, first:first + free].copy()
-
-
 def _star_fit(
-    cutout: _Cutout, place: tuple[int, int, int], fit: LeastSquaresResult,
-    weights: Array[f64, 1] | None,
-    limits: Limits, values: Array[f64, 1], covariance: Owned[Array[f64, 2] | None],
+    cutout: _Cutout, place: tuple[int, int, int], fit: Solved,
+    covariance: Owned[Array[f64, 2] | None],
 ) -> StarFit:
     """One star's share of its group's `fit`, with its own `covariance`. `place` is its number in
     the group, its first pixel among the group's, and the free parameters of a star."""
     star, first, free = place
-    each = len(limits.free) // free
-    each = len(values) // max(each, 1)
+    each = len(fit.limits.free) // free
+    each = len(fit.values) // max(each, 1)
     errors: Array[f64, 1] = Array.zeros(free) + nan
     if covariance is not None:
         for i in range(free):
@@ -426,24 +292,28 @@ def _star_fit(
     squares = 0.0
     central = nan
     for p in range(len(cutout.x)):
-        residual = fit.fun[first + p]
+        residual = fit.residuals[first + p]
         raw = residual
-        if weights is not None:
-            raw = residual / weights[first + p]
+        match fit.weights:
+            case None:
+                pass
+            case weights:
+                raw = residual / weights[first + p]
         absolute += abs(raw)
         squares += residual * residual
         if p == cutout.centre:
             central = -raw
     spare = len(cutout.x) - free
-    chi2 = squares / f64(spare) if weights is not None and spare > 0 else nan
+    chi2 = squares / f64(spare) if fit.weights is not None and spare > 0 else nan
     near = False
     for k in range(star * free, (star + 1) * free):
-        i = limits.free[k]
-        low = limits.has_lower[i] and abs(limits.lower[i] - values[i]) <= BOUND_TOLERANCE
-        high = limits.has_upper[i] and abs(limits.upper[i] - values[i]) <= BOUND_TOLERANCE
+        i = fit.limits.free[k]
+        value = fit.values[i]
+        low = fit.limits.has_lower[i] and abs(fit.limits.lower[i] - value) <= BOUND_TOLERANCE
+        high = fit.limits.has_upper[i] and abs(fit.limits.upper[i] - value) <= BOUND_TOLERANCE
         near = near or low or high
     return StarFit(
-        values[star * each:(star + 1) * each].copy(), errors, 0, len(cutout.x), absolute,
+        fit.values[star * each:(star + 1) * each].copy(), errors, 0, len(cutout.x), absolute,
         central, chi2, PSFFitInfo(fit.status, fit.message.copy(), covariance), True, near,
     )
 

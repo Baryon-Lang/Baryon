@@ -1,0 +1,412 @@
+"""Compares what Baryon's image library gives with what GIMP 3.2.2 gave, by the pass marks of
+docs/design/image-editing-roadmap.md. Prints one line for each case; one that misses its mark says
+by how much.
+"""
+
+from images import Image
+from images_colors import (
+    ciede2000,
+    d50,
+    d65_to_d50,
+    encoded,
+    lab_to_lch,
+    lch_to_lab,
+    linear,
+    rgb_to_cmyk,
+    rgb_to_hsl,
+    rgb_to_hsv,
+    rgb_to_xyz,
+    xyz_to_lab,
+)
+from blend import blend, blend_names
+from blur import blur, blur_names, recursive
+from edges import edge_names, edged, sharpen, sharpen_names
+from hues import cleared, hue_changed, hue_names
+from lens import lens, lens_names
+from local import soft_names, softly, spot_names, spotted
+from maps import map_names, mapped
+from images_parts import Model
+from parts import model_names, models, parted, parts_apart, recolored, rotated, whole_again
+from smooth import smooth, smooth_names
+from spread import spread, spread_names
+from tones import adjusted, bent, curves, names
+
+POINTWISE: Final = 1e-5  # the mark of an operation on one pixel, on a scale of 1
+COLORS: Final = 0.01  # that of a conversion to another colour space, in CIEDE2000
+GLOW: Final = 0.5  # that of colour temperature, whose method GIMP does not publish, in CIEDE2000
+
+
+def judged(name: str, worst: f64, mark: f64) -> None:
+    """Prints whether `worst`, the largest difference of a case, is within its `mark`."""
+    if worst <= mark:
+        print(f"{name}: within {mark}")
+    else:
+        print(f"{name}: {worst}, past {mark}")
+
+
+def light(chart: Array[f64, 3], row: int, column: int) -> tuple[f64, f64, f64]:
+    """A pixel of the chart in linear light."""
+    return (
+        linear(chart[row, column, 0]),
+        linear(chart[row, column, 1]),
+        linear(chart[row, column, 2]),
+    )
+
+
+def lab_of(chart: Array[f64, 3], row: int, column: int) -> tuple[f64, f64, f64]:
+    """A pixel of the chart in Lab under D50, the white GIMP uses."""
+    return lab_of_light(light(chart, row, column))
+
+
+def lab_of_light(color: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
+    """The linear light `color` in Lab under D50."""
+    x, y, z = rgb_to_xyz(color[0], color[1], color[2])
+    x, y, z = d65_to_d50(x, y, z)
+    return xyz_to_lab(x, y, z, d50())
+
+
+def turn(first: f64, second: f64) -> f64:
+    """The distance between two hues, each a part of a full turn."""
+    apart = abs(first - second) % 1.0
+    return min(apart, 1.0 - apart)
+
+
+def colors() -> Raises[None, OSError | ValueError]:
+    """The conversions of the chart."""
+    chart = Image.open("chart.png").to_array(u16).astype(f64) / 65535.0
+    lights: Array[f32, 3] = Array.load("light.npy")
+    labs: Array[f32, 3] = Array.load("lab.npy")
+    lchs: Array[f32, 3] = Array.load("lch.npy")
+    hsvs: Array[f32, 3] = Array.load("hsv.npy")
+    hsls: Array[f32, 3] = Array.load("hsl.npy")
+    inks: Array[f32, 3] = Array.load("cmyk.npy")
+    worst = Array.zeros(6, f64)
+    for row in range(chart.shape[0]):
+        for column in range(chart.shape[1]):
+            red, green, blue = light(chart, row, column)
+            for channel, value in enumerate([red, green, blue]):
+                worst[0] = max(worst[0], abs(value - f64(lights[row, column, channel])))
+
+            lab = lab_of(chart, row, column)
+            wanted = (
+                f64(labs[row, column, 0]), f64(labs[row, column, 1]), f64(labs[row, column, 2])
+            )
+            worst[1] = max(worst[1], ciede2000(lab, wanted))
+            wanted = lch_to_lab(
+                f64(lchs[row, column, 0]), f64(lchs[row, column, 1]), f64(lchs[row, column, 2])
+            )
+            lightness, chroma, hue = lab_to_lch(lab[0], lab[1], lab[2])
+            worst[2] = max(worst[2], ciede2000(lch_to_lab(lightness, chroma, hue), wanted))
+
+            r, g, b = chart[row, column, 0], chart[row, column, 1], chart[row, column, 2]
+            hue, saturation, value = rgb_to_hsv(r, g, b)
+            worst[3] = max(worst[3], turn(hue / 360.0, f64(hsvs[row, column, 0])))
+            worst[3] = max(worst[3], abs(saturation - f64(hsvs[row, column, 1])))
+            worst[3] = max(worst[3], abs(value - f64(hsvs[row, column, 2])))
+            hue, saturation, value = rgb_to_hsl(r, g, b)
+            worst[4] = max(worst[4], turn(hue / 360.0, f64(hsls[row, column, 0])))
+            worst[4] = max(worst[4], abs(saturation - f64(hsls[row, column, 1])))
+            worst[4] = max(worst[4], abs(value - f64(hsls[row, column, 2])))
+
+            # GIMP works out its inks from linear light. It gives black all four, and we one.
+            if max(red, max(green, blue)) == 0.0:
+                for channel in range(4):
+                    assert inks[row, column, channel] == f32(1), "GIMP's black has every ink"
+                continue
+            cyan, magenta, yellow, black = rgb_to_cmyk(red, green, blue)
+            for channel, value in enumerate([cyan, magenta, yellow, black]):
+                worst[5] = max(worst[5], abs(value - f64(inks[row, column, channel])))
+    judged("linear light", worst[0], POINTWISE)
+    judged("Lab", worst[1], COLORS)
+    judged("LCh", worst[2], COLORS)
+    judged("HSV", worst[3], POINTWISE)
+    judged("HSL", worst[4], POINTWISE)
+    judged("CMYK", worst[5], POINTWISE)
+
+
+def tones() -> Raises[None, OSError | ValueError]:
+    """The adjustments of the Colors menu, on the chart, and curves on a ramp of greys."""
+    chart = Image.open("chart.png").to_array(u16).astype(f64) / 65535.0
+    given: Array[f32, 4] = Array.load("tones.npy")
+    assert given.shape[0] == len(names()), "every case has a name"
+    for case, name in enumerate(names()):
+        worst = 0.0
+        for row in range(chart.shape[0]):
+            for column in range(chart.shape[1]):
+                pixel = (chart[row, column, 0], chart[row, column, 1], chart[row, column, 2])
+                ours = adjusted(case, pixel)
+                for channel, value in enumerate([ours[0], ours[1], ours[2]]):
+                    worst = max(worst, abs(value - f64(given[case, row, column, channel])))
+        judged(name, worst, POINTWISE)
+    greys: Array[f32, 2] = Array.load("curves.npy")
+    for case, points in enumerate(curves()):
+        worst = 0.0
+        for place, value in enumerate(bent(points)):
+            worst = max(worst, abs(value - f64(greys[case, place])))
+        judged(f"curve {case + 1}", worst, POINTWISE)
+
+
+def hues() -> Raises[None, OSError | ValueError]:
+    """The adjustments of the Colors menu that turn, balance or replace colours. The ones that
+    convert to another colour space, or follow a glowing body, are judged by eye: in CIEDE2000."""
+    chart = Image.open("chart.png").to_array(u16).astype(f64) / 65535.0
+    given: Array[f32, 4] = Array.load("hues.npy")
+    assert given.shape[0] == len(hue_names()), "every case has a name"
+    for case, name in enumerate(hue_names()):
+        worst = 0.0
+        for row in range(chart.shape[0]):
+            for column in range(chart.shape[1]):
+                pixel = (chart[row, column, 0], chart[row, column, 1], chart[row, column, 2])
+                ours = hue_changed(case, pixel)
+                wanted = (
+                    f64(given[case, row, column, 0]),
+                    f64(given[case, row, column, 1]),
+                    f64(given[case, row, column, 2]),
+                )
+                if case >= 7:
+                    worst = max(worst, ciede2000(lab_of_light(ours), lab_of_light(wanted)))
+                    continue
+                worst = max(worst, abs(ours[0] - wanted[0]))
+                worst = max(worst, abs(ours[1] - wanted[1]))
+                worst = max(worst, abs(ours[2] - wanted[2]))
+        judged(name, worst, POINTWISE if case < 7 else COLORS if case < 10 else GLOW)
+    clear: Array[f32, 4] = Array.load("clear.npy")
+    for case in range(clear.shape[0]):
+        worst = 0.0
+        for row in range(chart.shape[0]):
+            for column in range(chart.shape[1]):
+                pixel = (chart[row, column, 0], chart[row, column, 1], chart[row, column, 2])
+                red, green, blue, alpha = cleared(case, pixel)
+                for channel, value in enumerate([red, green, blue, alpha]):
+                    if channel == 3 or alpha > 0.0:
+                        worst = max(worst, abs(value - f64(clear[case, row, column, channel])))
+        judged(f"colour to alpha {case + 1}", worst, POINTWISE)
+
+
+def spreads() -> Raises[None, OSError | ValueError]:
+    """The adjustments of the Colors menu that look at the whole picture, on a dull one."""
+    dull = Image.open("dull.png").to_array(u16).astype(f64) / 65535.0
+    given: Array[f32, 4] = Array.load("spread.npy")
+    assert given.shape[0] == len(spread_names()), "every case has a name"
+    for case, name in enumerate(spread_names()):
+        ours = spread(case, dull)
+        worst = 0.0
+        for row in range(dull.shape[0]):
+            for column in range(dull.shape[1]):
+                if case == 5:
+                    first = (ours[row, column, 0], ours[row, column, 1], ours[row, column, 2])
+                    second = (
+                        f64(given[case, row, column, 0]),
+                        f64(given[case, row, column, 1]),
+                        f64(given[case, row, column, 2]),
+                    )
+                    worst = max(worst, ciede2000(lab_of_light(first), lab_of_light(second)))
+                    continue
+                for channel in range(3):
+                    wanted = f64(given[case, row, column, channel])
+                    worst = max(worst, abs(ours[row, column, channel] - wanted))
+        judged(name, worst, COLORS if case == 5 else POINTWISE)
+
+
+def layer(name: str) -> Raises[Array[f64, 3], OSError | ValueError]:
+    """The picture in the file `name`, as linear light and alpha."""
+    result = Image.open(name).to_array(u16).astype(f64) / 65535.0
+    for row in range(result.shape[0]):
+        for column in range(result.shape[1]):
+            for channel in range(3):
+                result[row, column, channel] = linear(result[row, column, channel])
+    return result
+
+
+def pixel(picture: Array[f64, 3], row: int, column: int) -> tuple[f64, f64, f64, f64]:
+    """One pixel of a picture with alpha."""
+    return (
+        picture[row, column, 0],
+        picture[row, column, 1],
+        picture[row, column, 2],
+        picture[row, column, 3],
+    )
+
+
+def blends() -> Raises[None, OSError | ValueError]:
+    """The layer modes. A result past 1 is judged by its share of itself, those that go through LCh
+    as conversions to another colour space, and where nothing is seen only the alpha counts. Dodge
+    has its `fair` channels alone compared."""
+    below, above = layer("below.png"), layer("above.png")
+    given: Array[f32, 4] = Array.load("blend.npy")
+    assert given.shape[0] == len(blend_names()), "every case has a name"
+    for case, name in enumerate(blend_names()):
+        convert = name.startswith("LCh")
+        every = name != "dodge"
+        worst, distance = 0.0, 0.0
+        for row in range(below.shape[0]):
+            for column in range(below.shape[1]):
+                lower, layered = pixel(below, row, column), pixel(above, row, column)
+                ours = blend(case, lower, layered)
+                worst = max(worst, abs(ours[3] - f64(given[case, row, column, 3])))
+                if ours[3] == 0.0:
+                    continue
+                theirs = (
+                    f64(given[case, row, column, 0]),
+                    f64(given[case, row, column, 1]),
+                    f64(given[case, row, column, 2]),
+                )
+                if convert:
+                    mine = lab_of_light((ours[0], ours[1], ours[2]))
+                    distance = max(distance, ciede2000(mine, lab_of_light(theirs)))
+                    continue
+                if every or fair(lower[0], layered[0]):
+                    worst = max(worst, share_apart(ours[0], theirs[0]))
+                if every or fair(lower[1], layered[1]):
+                    worst = max(worst, share_apart(ours[1], theirs[1]))
+                if every or fair(lower[2], layered[2]):
+                    worst = max(worst, share_apart(ours[2], theirs[2]))
+        if convert:
+            assert worst <= POINTWISE, "the alpha is as exact as in every other mode"
+            judged(name, distance, COLORS)
+        else:
+            judged(name, worst, POINTWISE)
+
+
+def fair(below: f64, above: f64) -> bool:
+    """Whether Dodge on these two channels tests the formula and not GIMP's arithmetic. It divides
+    by how far the layer is from white, which near white leaves few of the digits of a 32-bit
+    number, and GIMP converts what is over ten times as bright as white only roughly."""
+    return above <= 0.8 and linear(encoded(below) / (1.0 - encoded(above))) <= 10.0
+
+
+def share_apart(ours: f64, theirs: f64) -> f64:
+    """How far apart two values are, as a share of the first where that is past 1."""
+    return abs(ours - theirs) / max(1.0, abs(ours))
+
+
+def blurs() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """The blurs. The recursive Gaussian must also treat both ends of a row alike."""
+    soft, spot = layer("soft.png"), layer("spot.png")
+    given: Array[f32, 4] = Array.load("blur.npy")
+    assert given.shape[0] == len(blur_names()), "every case has a name"
+    for case, name in enumerate(blur_names()):
+        judged(name, seen_apart(blur(case, soft), given[case, :, :, :].astype(f64)), POINTWISE)
+    kept: Array[f32, 4] = Array.load("smooth.npy")
+    assert kept.shape[0] == len(smooth_names()), "every case has a name"
+    for case, name in enumerate(smooth_names()):
+        judged(name, seen_apart(smooth(case, soft), kept[case, :, :, :].astype(f64)), POINTWISE)
+    seen: Array[f32, 4] = Array.load("lens.npy")
+    assert seen.shape[0] == len(lens_names()), "every case has a name"
+    for case, name in enumerate(lens_names()):
+        judged(name, seen_apart(lens(case, soft), seen[case, :, :, :].astype(f64)), POINTWISE)
+    fast: Array[f32, 4] = Array.load("recursive.npy")
+    for case, name in enumerate(["even", "uneven"]):
+        apart = seen_apart(recursive(case, spot), fast[case, :, :, :].astype(f64))
+        judged(f"gaussian blur, recursive, {name}", apart, POINTWISE)
+    turned = recursive(1, soft[::-1, ::-1, :].copy())[::-1, ::-1, :].copy()
+    judged("gaussian blur, recursive, turned", seen_apart(recursive(1, soft), turned), 1e-12)
+
+
+def outlines() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """The filters that sharpen or find edges. Edge is compared in sRGB numbers. GIMP lays what
+    Sobel gives one pixel too far right and down, which is taken back here."""
+    soft, spot = layer("soft.png"), layer("spot.png")
+    given: Array[f32, 4] = Array.load("edges.npy")
+    assert given.shape[0] == len(edge_names()), "every case has a name"
+    for case, name in enumerate(edge_names()):
+        ours = edged(case, soft)
+        theirs = given[case, :, :, :].astype(f64)
+        for row in range(ours.shape[0]):
+            for column in range(ours.shape[1]):
+                for channel in range(3):
+                    if case < 5:
+                        ours[row, column, channel] = encoded(ours[row, column, channel])
+        if name.startswith("sobel"):
+            ours = ours[:-1, :-1, :].copy()
+            theirs = theirs[1:, 1:, :].copy()
+        judged(name, seen_apart(ours, theirs), POINTWISE)
+    kept: Array[f32, 4] = Array.load("sharpen.npy")
+    assert kept.shape[0] == len(sharpen_names()), "every case has a name"
+    for case, name in enumerate(sharpen_names()):
+        judged(name, seen_apart(sharpen(case, spot), kept[case, :, :, :].astype(f64)), POINTWISE)
+
+
+def surroundings() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """The adjustment that looks around each pixel, which gives the same black and white."""
+    soft, spot = layer("soft.png"), layer("spot.png")
+    given: Array[f32, 4] = Array.load("local.npy")
+    assert given.shape[0] == len(soft_names()), "every case has a name"
+    for case, name in enumerate(soft_names()):
+        judged(name, seen_apart(softly(case, soft), given[case, :, :, :].astype(f64)), POINTWISE)
+    wide: Array[f32, 4] = Array.load("wider.npy")
+    assert wide.shape[0] == len(spot_names()), "every case has a name"
+    for case, name in enumerate(spot_names()):
+        judged(name, seen_apart(spotted(case, spot), wide[case, :, :, :].astype(f64)), POINTWISE)
+
+
+def maps() -> Raises[None, OSError | ValueError]:
+    """Dilate, Erode and the filters that turn a picture into a map."""
+    soft = layer("soft.png")
+    given: Array[f32, 4] = Array.load("maps.npy")
+    assert given.shape[0] == len(map_names()), "every case has a name"
+    for case, name in enumerate(map_names()):
+        theirs = given[case, :, :, :].astype(f64)
+        judged(name, seen_apart(mapped(case, soft), theirs), POINTWISE)
+
+
+def parts() -> Raises[None, OSError | ValueError]:
+    """Decompose and Compose, and the tools that give a picture other colours."""
+    chart = Image.open("chart.png").to_array(u16).astype(f64) / 65535.0
+    given: Array[f32, 4] = Array.load("parts.npy")
+    assert given.shape[0] == len(models()), "every model has a name"
+    for case, model in enumerate(models()):
+        ours, name = parted(chart, model), model_names()[case].copy()
+        worst = parts_apart(ours, given[case, :, :, :].astype(f64), model)
+        in_lab = model == Model.LAB or model == Model.LCH
+        judged(f"parts of {name}", worst, COLORS if in_lab else POINTWISE)
+        judged(f"{name} put together", whole_again(chart, ours, model), 1e-12)
+    maps: Array[f32, 4] = Array.load("recolored.npy")
+    gradient = abs(recolored(chart, False) - maps[0, :, :, :].astype(f64)).max()
+    judged("gradient map", gradient, POINTWISE)
+    palette = abs(recolored(chart, True) - maps[1, :, :, :].astype(f64)).max()
+    judged("palette map", palette, POINTWISE)
+    rotated()
+
+
+def seen_apart(ours: Array[f64, 3], theirs: Array[f64, 3]) -> f64:
+    """The largest difference of two pictures in alpha or in colour times alpha, which is what is
+    seen of a colour."""
+    worst = 0.0
+    for row in range(ours.shape[0]):
+        for column in range(ours.shape[1]):
+            alpha = ours[row, column, 3]
+            worst = max(worst, abs(alpha - theirs[row, column, 3]))
+            for channel in range(3):
+                apart = abs(ours[row, column, channel] - theirs[row, column, channel])
+                worst = max(worst, abs(alpha) * apart)
+    return worst
+
+
+def files() -> Raises[None, OSError | ValueError]:
+    """The PNG files GIMP wrote, against the samples it reads back from them."""
+    for name in ["rgb8", "rgba8", "grey8", "indexed"]:
+        wanted: Array[u8, 3] = Array.load(name + ".npy")
+        image = Image.open(name + ".png")
+        same = (image.convert("RGBA").to_array(u8) == wanted).all()
+        print(f"{name}.png: {image.mode}, {'equal' if same else 'different'}")
+    for name in ["rgb16", "rgba16", "grey16"]:
+        deep: Array[u16, 3] = Array.load(name + ".npy")
+        image = Image.open(name + ".png")
+        same = (image.convert("RGBA;16").to_array(u16) == deep).all()
+        print(f"{name}.png: {image.mode}, {'equal' if same else 'different'}")
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Runs every case."""
+    colors()
+    tones()
+    hues()
+    spreads()
+    blends()
+    blurs()
+    outlines()
+    surroundings()
+    maps()
+    parts()
+    files()

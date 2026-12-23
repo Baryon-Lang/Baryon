@@ -1,0 +1,343 @@
+"""FITS binary tables read into a frame whose columns have units, and written from one (roadmap
+4.2.6.7, decision 0100, rule 4). A program cannot import this file.
+
+`fits.getdata` reads a table's numbers and never its units. `Table.read` and `Table.write` use the
+same code for the numbers, `<std>/frame_fits_columns.byn` and `<std>/frame_fits_put.byn`, and this
+file for the rest: which file is FITS, what its header says of each column, and the text of each
+`TUNITn` card.
+
+The table read is the first binary table of the file, as in AstroPy. AstroPy describes what FITS
+has no cards for, such as the frame of a column of positions, as YAML in `COMMENT` cards; a column
+that is part of such a thing is refused, not read without it, and
+`<std>/astrobaryon_table_fits_positions.byn` makes the positions. Times have cards of their own,
+which `<std>/astrobaryon_table_fits_times.byn` reads.
+"""
+
+from astrobaryon_table_columns import TableColumns, checked_columns, take_notes
+from astrobaryon_table_fits_positions import BEGIN, END
+from astrobaryon_table_fits_times import fits_time_kind, fits_time_values
+from astrobaryon_units_fits import fits_unit
+from astrobaryon_units_text import unit_text
+from frame_fits import (
+    card_plain,
+    card_real,
+    card_text,
+    card_value,
+    card_whole,
+    column_form,
+    column_refused,
+    fits_first_table,
+    fits_table_cards,
+    fits_table_plan_pairs,
+)
+from frame_fits_columns import fits_table_optional_f64, fits_table_read
+from frame_fits_whole import fits_table_optional_bool, fits_table_optional_str
+from frame_fits_write import fits_text
+from yaml_nodes import MAPPING, SEQUENCE, YamlNode, scalar
+from yaml_reader import read_yaml
+from math import isnan
+
+
+def table_is_fits(path: str, format: str) -> Raises[bool, OSError | ValueError]:
+    """Whether `Table` reads and writes the file `path` as FITS: `format`, what the program wrote as
+    `format=`, is `fits`, or is empty and the path ends as AstroPy's FITS files do.
+
+    Raises `ValueError` for a compressed file."""
+    name = path.lower()
+    fits = format == "fits"
+    for ending in [".fits", ".fit", ".fts"]:
+        fits = fits or (format == "" and (name.endswith(ending) or name.endswith(ending + ".gz")))
+    if not fits:
+        return False
+    if name.endswith(".gz"):
+        raise ValueError(f"{path}: `Table` does not read or write compressed files yet")
+    return True
+
+
+def _type_of(cards: list[str], number: int, path: str) -> Raises[str, OSError]:
+    """The type of the values of column `number`, in ECSV's names, with the shape of what one row
+    holds after a space when that is not one value."""
+    form = column_form(card_text(card_value(cards, f"TFORM{number}")))
+    code = form[1].copy()
+    if code == "P" or code == "Q":
+        return "arrays of varying length"
+    kinds = {
+        "L": "bool", "X": "bool", "B": "uint8", "I": "int16", "J": "int32", "K": "int64",
+        "A": "string", "E": "float32", "D": "float64", "C": "complex64", "M": "complex128",
+    }
+    if code not in kinds:
+        return "unknown type"
+    kind = kinds[code].copy()
+    zero = card_real(cards, f"TZERO{number}", 0.0, path)
+    scaled = card_real(cards, f"TSCAL{number}", 1.0, path) != 1.0
+    if "BIJK".find(code) >= 0 and (scaled or zero != 0.0):
+        offsets = {"B": -128.0, "I": 32768.0, "J": 2147483648.0, "K": 9223372036854775808.0}
+        others = {"B": "int8", "I": "uint16", "J": "uint32", "K": "uint64"}
+        whole = abs(zero) < 4.0e18 and zero == float(int(zero))
+        if not scaled and zero == offsets[code]:
+            kind = others[code].copy()
+        else:
+            kind = "int64" if whole and not scaled else "float64"
+    if column_refused(code, form[0], cards, number, path) == "" or code == "C" or code == "M":
+        return kind
+    shape = card_text(card_value(cards, f"TDIM{number}"))
+    return f"{kind} {shape}" if shape != "" else f"{kind} [{form[0]}]"
+
+
+def _described(
+    path: str, cards: list[str], header: InOut[TableColumns]
+) -> Raises[None, ValueError]:
+    """Reads into `header` what AstroPy wrote as YAML in the `COMMENT` cards of `cards`: the parts
+    of its objects, and the columns' descriptions. Its lines are cut into pieces of 70 characters,
+    with a backslash after each piece but the last."""
+    lines: list[str] = []
+    inside = False
+    goes_on = False
+    for card in cards:
+        if card[:8] != "COMMENT ":
+            continue
+        text = card[8:].rstrip()
+        if text == BEGIN:
+            inside = True
+        elif text == END:
+            break
+        elif inside:
+            piece = card[8:78].rstrip() if card[78:79] != "\\" else card[8:78].copy()
+            if goes_on:
+                lines[-1] = lines[-1] + piece
+            else:
+                lines.append(piece)
+            goes_on = card[78:79] == "\\"
+    if len(lines) == 0:
+        return
+    try:
+        root = read_yaml(lines)
+    except ValueError as error:
+        message = f"{path}: AstroPy's description of the columns cannot be read"
+        raise ValueError(f"{message}: {error.message}")
+    take_notes(header, root)
+    at = root.find("datatype")
+    if at < 0:
+        return
+    for column in root.items[at].items:
+        name = column.find("name")
+        description = column.find("description")
+        for index in range(len(header.names)):
+            if name >= 0 and description >= 0 and column.items[name].text == header.names[index]:
+                header.descriptions[index] = column.items[description].text.copy()
+
+
+def fits_columns(path: str, cards: list[str]) -> Raises[TableColumns, OSError | ValueError]:
+    """What `cards`, the header of a binary table of the file `path`, says of the table's columns.
+    A blank `TUNITn` is no unit, as in AstroPy."""
+    header = TableColumns([], [], [], [], [], [], [], [], [])
+    for number in range(1, card_whole(cards, "TFIELDS", 0, path) + 1):
+        name = card_text(card_value(cards, f"TTYPE{number}"))
+        unit = card_text(card_value(cards, f"TUNIT{number}")).strip()
+        kind = _type_of(cards, number, path)
+        times = fits_time_kind(cards, number, kind)
+        # Two numbers in each row with a time's card, but a time that `Table` does not read.
+        lost = card_value(cards, f"TCTYP{number}") != "" and kind.startswith("float64 ")
+        header.whole.append(f"'{name}', a Time" if times != "" or lost else "")
+        header.times.append(times)
+        header.names.append(name)
+        header.types.append(kind)
+        # The one unit that FITS writes by a name of its own.
+        header.units.append("deg_C" if unit == "Celsius" or unit == "deg C" else unit.copy())
+        header.marked.append(unit != "")
+        header.descriptions.append("")
+    _described(path, cards, header)
+    return header
+
+
+def fits_table_open(
+    path: str,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    scales: list[float],
+    bases: list[str],
+) -> Raises[tuple[list[int], list[float], list[str]], OSError | ValueError]:
+    """Plans the reading of the columns `names` of the first binary table of the FITS file `path`,
+    the other lists being those of `ecsv_cells` in `<std>/astrobaryon_table_ecsv.byn`. Gives the
+    plan, as `fits_table_plan_pairs` of `<std>/frame_fits.byn` does, and for each column the number
+    that converts it to its field's unit and, for one of times, their format, scale and precision,
+    or for one of positions, what the header says of them. The plan goes on past the columns `names`
+    with those that hold the parts of positions.
+
+    Raises `OSError` when the file cannot be read or is not FITS, and `ValueError`, naming the file,
+    when it has no binary table or lacks one of `names`, and when a column's type or unit does not
+    fit its field."""
+    hdu = fits_first_table(path)
+    cards, start = fits_table_cards(path, hdu)
+    header = fits_columns(path, cards)
+    positions, factors, kinds = fits_columns_checked(
+        path, header, names, datatypes, quantities, units, scales, bases
+    )
+    titles = [header.names[at].copy() for at in positions]
+    pairs = [at < len(names) and datatypes[at] == "Time" for at in range(len(positions))]
+    return (fits_table_plan_pairs(path, hdu, titles, pairs), factors, kinds)
+
+
+def fits_columns_checked(
+    path: str,
+    header: InOut[TableColumns],
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    scales: list[float],
+    bases: list[str],
+) -> Raises[tuple[list[int], list[float], list[str]], ValueError]:
+    """`checked_columns` for `header`, the columns of a FITS table, whose units a frame may lose in
+    ways that an ECSV file's cannot be: a unit that is not one, or one on a column of texts. Raises
+    `ValueError` for those too."""
+    for at in range(len(header.names)):
+        if header.names[at] not in names:
+            continue
+        index = 0
+        while names[index] != header.names[at]:
+            index += 1
+        if quantities[index] and units[index] == "":
+            # No card can say that a number has no unit, so a column without one is a plain number.
+            header.marked[at] = True
+        if quantities[index] or not header.marked[at]:
+            continue
+        why = "" if datatypes[index] not in ["string", "bool"] else "on a column with no numbers"
+        try:
+            unit_text(header.units[at])
+        except ValueError:
+            why = "which Baryon does not know"
+        if why != "":
+            message = f"{path}: the column '{names[index]}' has the unit '{header.units[at]}'"
+            message += f", {why}"
+            raise ValueError(message + "; `fits.getdata` reads the column without its unit")
+    return checked_columns(path, header, names, datatypes, quantities, units, scales, bases)
+
+
+def fits_table_units(
+    path: str, names: list[str], quantities: list[bool], units: list[str]
+) -> Raises[list[str], OSError | ValueError]:
+    """What each column's `TUNITn` card holds, as AstroPy writes it, for the columns `names`, of
+    which `quantities` says which have a unit and `units` which one, written as `str(unit)` is;
+    empty for a column without one. Raises `ValueError`, naming the file and the column, for a unit
+    that FITS has no way to write, which the file would lose, and for two columns of one name."""
+    cards: list[str] = []
+    for at in range(len(names)):
+        if names[at] in names[:at]:
+            raise ValueError(f"{path}: two columns would be named '{names[at]}'")
+        if not quantities[at]:
+            cards.append("")
+            continue
+        try:
+            text = fits_unit(units[at])
+            if len(text) > 68:
+                raise ValueError(f"the unit '{text}' is longer than a card holds")
+            cards.append("''" if text == "" else fits_text(text))
+        except ValueError as error:
+            message = f"{path}: the column '{names[at]}' cannot be written to a FITS file"
+            raise ValueError(f"{message}: {error.message}; an ECSV file holds any unit")
+    return cards
+
+
+def _notes(cards: list[str], times: list[str]) -> YamlNode:
+    """The table's notes as AstroPy's `meta` holds them: each card of `cards` that describes neither
+    the table's shape nor one column, and the lines of `COMMENT` and `HISTORY` as lists. The scale
+    of a column that `times`, those of `TableColumns`, does not say is one to read as times is a
+    note too, `TCTYP3`, and so is every reference position, `TRPOS3`, which a `Time` does not
+    hold."""
+    shape = [
+        "XTENSION", "BITPIX", "NAXIS", "NAXIS1", "NAXIS2", "PCOUNT", "GCOUNT", "TFIELDS", "THEAP",
+    ]
+    columns = [
+        "TTYPE", "TFORM", "TUNIT", "TNULL", "TSCAL", "TZERO", "TDISP", "TBCOL", "TDIM",
+        "TCUNI", "TCRPX", "TCRVL", "TCDLT",
+    ]
+    for at in range(len(times)):
+        if times[at] != "":
+            shape.append(f"TCTYP{at + 1}")
+    items: list[YamlNode] = []
+    comments: list[YamlNode] = []
+    history: list[YamlNode] = []
+    described = False
+    for card in cards:
+        key = card[:8].rstrip()
+        if key == "COMMENT" or key == "HISTORY":
+            text = card[8:].rstrip()
+            described = described or text == BEGIN
+            if key == "HISTORY":
+                history.append(scalar(text))
+            elif not described:
+                comments.append(scalar(text))
+            described = described and text != END
+        elif key == "CONTINUE":
+            # The rest of a text that did not fit in the card before, which ends with `&`.
+            if len(items) > 0 and items[-1].text.endswith("&"):
+                items[-1].text = items[-1].text[:-1] + card_text(card[8:])
+        elif card[8:10] == "= " and key not in shape and key.rstrip("0123456789") not in columns:
+            value = card[10:].lstrip()
+            items.append(scalar(key))
+            items.append(scalar(card_text(value) if value.startswith("'") else card_plain(value)))
+    if len(comments) > 0:
+        items.append(scalar("comments"))
+        items.append(YamlNode("", "", comments, SEQUENCE, False))
+    if len(history) > 0:
+        items.append(scalar("HISTORY"))
+        items.append(YamlNode("", "", history, SEQUENCE, False))
+    return YamlNode("", "", items, MAPPING, False)
+
+
+def _there(bits: Array[u8, 1], rows: int) -> int:
+    """How many of the `rows` values the validity bitmap `bits` marks as there."""
+    count = 0
+    for row in range(rows):
+        count += int((bits[row >> 3] >> u8(row & 7)) & u8(1))
+    return count
+
+
+def fits_table_info(path: str) -> Raises[tuple[TableColumns, int, list[int]], OSError | ValueError]:
+    """What the first binary table of the FITS file `path` holds, for `Table.info`: its columns,
+    with the table's notes, how many rows it has, and how many values of each column are missing, as
+    AstroPy counts them: a NaN, a whole number equal to `TNULLn`, an empty text. A column that a
+    frame cannot hold is not looked into, and counts none.
+
+    Raises what `fits_table_open` raises for a file that is not FITS or has no table. Cost: the
+    columns are read, so as much memory as they take."""
+    hdu = fits_first_table(path)
+    cards, start = fits_table_cards(path, hdu)
+    header = fits_columns(path, cards)
+    header.notes = [_notes(cards, header.times)]
+    rows = card_whole(cards, "NAXIS2", 0, path)
+    missing = [0 for _ in header.names]
+    names: list[str] = []
+    pairs: list[bool] = []
+    places: list[int] = []
+    for at in range(len(header.names)):
+        times = header.times[at] != ""
+        if times or header.types[at].find(" ") < 0 and not header.types[at].startswith("complex"):
+            names.append(header.names[at].copy())
+            pairs.append(times)
+            places.append(at)
+    plan = fits_table_plan_pairs(path, hdu, names, pairs)
+    read = fits_table_read(plan, path)
+    for index in range(len(names)):
+        kind = header.types[places[index]].copy()
+        there = rows
+        if pairs[index]:
+            first, second, dates = fits_time_values(plan, index, read)
+            there = 0
+            for row in range(rows):
+                known = dates[row] != "" if len(dates) > 0 else not isnan(first[row] + second[row])
+                there += 1 if known else 0
+        elif kind == "string":
+            texts = fits_table_optional_str(plan, index, path, read, names[index])
+            there = _there(texts[1], rows)
+        elif kind == "bool":
+            truths = fits_table_optional_bool(plan, index, path, read, names[index])
+            there = _there(truths[1], rows)
+        else:
+            numbers = fits_table_optional_f64(plan, index, path, read, names[index])
+            there = _there(numbers[1], rows)
+        missing[places[index]] = rows - there
+    return (header, rows, missing)

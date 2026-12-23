@@ -1,0 +1,116 @@
+"""Internal file of `images` (roadmap 4.6.3.3): changes the number type of an image's samples and
+keeps their scale, 0 to 255 in `u8`, 0 to 65535 in `u16` and 0 to 1 in `f32`. A program cannot
+import this file.
+
+The rules are card 265's (decision 0102). Each function makes one pass over the samples, its rows
+shared among the cores, and gives a new array.
+"""
+
+from math import floor
+
+
+def to_bytes(samples: Array[u16, 3]) -> Array[u8, 3]:
+    """16-bit `samples` in 8 bits, each to the nearest: 65535 / 255 is 257."""
+    height, width, channels = samples.shape
+    out: Array[u8, 3] = Array.zeros((height, width, channels), u8)
+    for row in prange(height):
+        for column in range(width):
+            for channel in range(channels):
+                out[row, column, channel] = u8((int(samples[row, column, channel]) + 128) // 257)
+    return out
+
+
+def to_bytes(samples: Array[f32, 3]) -> Array[u8, 3]:
+    """Float `samples` in 8 bits, as `_stepped` rounds them."""
+    height, width, channels = samples.shape
+    out: Array[u8, 3] = Array.zeros((height, width, channels), u8)
+    for row in prange(height):
+        for column in range(width):
+            for channel in range(channels):
+                out[row, column, channel] = u8(_stepped(samples[row, column, channel], 255))
+    return out
+
+
+def to_words(samples: Array[u8, 3]) -> Array[u16, 3]:
+    """8-bit `samples` in 16 bits, which is exact: `to_bytes` gives them back."""
+    height, width, channels = samples.shape
+    out: Array[u16, 3] = Array.zeros((height, width, channels), u16)
+    for row in prange(height):
+        for column in range(width):
+            for channel in range(channels):
+                out[row, column, channel] = u16(samples[row, column, channel]) * 257
+    return out
+
+
+def to_words(samples: Array[f32, 3]) -> Array[u16, 3]:
+    """Float `samples` in 16 bits, as `_stepped` rounds them."""
+    height, width, channels = samples.shape
+    out: Array[u16, 3] = Array.zeros((height, width, channels), u16)
+    for row in prange(height):
+        for column in range(width):
+            for channel in range(channels):
+                out[row, column, channel] = u16(_stepped(samples[row, column, channel], 65535))
+    return out
+
+
+def to_floats(samples: Array[u8, 3]) -> Array[f32, 3]:
+    """8-bit `samples` as floats from 0 to 1. `to_bytes` gives all 256 values back."""
+    height, width, channels = samples.shape
+    out: Array[f32, 3] = Array.zeros((height, width, channels), f32)
+    for row in prange(height):
+        for column in range(width):
+            for channel in range(channels):
+                out[row, column, channel] = f32(samples[row, column, channel]) / 255
+    return out
+
+
+def to_floats(samples: Array[u16, 3]) -> Array[f32, 3]:
+    """16-bit `samples` as floats from 0 to 1. `to_words` gives all 65,536 values back."""
+    height, width, channels = samples.shape
+    out: Array[f32, 3] = Array.zeros((height, width, channels), f32)
+    for row in prange(height):
+        for column in range(width):
+            for channel in range(channels):
+                out[row, column, channel] = f32(samples[row, column, channel]) / 65535
+    return out
+
+
+def _stepped(sample: f32, top: int) -> int:
+    """`sample` as a whole number from 0 to `top`, which stands for 1: the nearest, with 0 for a
+    sample below 0 and for NaN, and `top` for one above 1."""
+    # A comparison with NaN is false, so NaN takes the last branch.
+    if sample >= 1:
+        return top
+    if sample > 0:
+        return int(floor(f64(sample) * f64(top) + 0.5))
+    return 0
+
+
+def from_byte(sample: u8) -> f64:
+    """`sample` as an `f64`, its number unchanged, for arithmetic on any number type."""
+    return f64(sample)
+
+
+def from_word(sample: u16) -> f64:
+    """The same for a 16-bit `sample`."""
+    return f64(sample)
+
+
+def from_float(sample: f32) -> f64:
+    """The same for a float `sample`."""
+    return f64(sample)
+
+
+def nearest_byte(number: f64) -> u8:
+    """The 8-bit sample nearest to `number`, on the scale of 0 to 255."""
+    return u8(int(floor(min(max(number, 0.0), 255.0) + 0.5)))
+
+
+def nearest_word(number: f64) -> u16:
+    """The 16-bit sample nearest to `number`, on the scale of 0 to 65535."""
+    return u16(int(floor(min(max(number, 0.0), 65535.0) + 0.5)))
+
+
+def to_float(number: f64) -> f32:
+    """`number` as a float sample, neither clipped nor rounded to a step."""
+    return f32(number)

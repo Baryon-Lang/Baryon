@@ -1,0 +1,62 @@
+35 pictures agree
+empty: icon file: the first bytes are not an icon file's
+ico-none: icon file: the first bytes are not an icon file's
+ico-cut-list: icon file: it ends inside its list of pictures
+ico-far: icon file: a picture lies outside the file
+ico-in-list: icon file: a picture lies outside the file
+ico-cut: icon file: a picture lies outside the file
+ico-old-header: icon file: a picture has a header of an unknown kind
+ico-flat: icon file: the width or height of a picture is 0 or less
+ico-down: icon file: the width or height of a picture is 0 or less
+ico-runs: icon file: compression 1 is not supported
+ico-short-mask: icon file: the rows that say which pixels are clear are cut short
+ico-short-rows: BMP file: its image data is cut short
+ico-bits-3: BMP file: 3 bits a pixel are not supported
+ico-past-limit: BMP file: it is 2000 by 2000, more than the limit of 1000000 pixels
+ico-cut-png: PNG file: it ends before its IEND chunk
+xpm-no-strings: XPM file: it has no strings
+xpm-few-sizes: XPM file: its size is damaged
+xpm-word-size: XPM file: its size is damaged
+xpm-no-width: XPM file: its width, height or number of colours is 0
+xpm-8-letters: XPM file: 8 letters a pixel are not supported
+xpm-past-limit: XPM file: it is 2000 by 2000, more than the limit of 1000000 pixels
+xpm-cut: XPM file: it is cut short
+xpm-wide: XPM file: a row is not as long as the picture is wide
+xpm-empty-colour: XPM file: a colour is damaged
+xpm-no-key: XPM file: a colour is damaged
+xpm-strange-colour: XPM file: the colour 'reddish' is not known
+xpm-odd-digits: XPM file: the colour '#12345' is not known
+xpm-not-digits: XPM file: the colour '#12345x' is not known
+xpm-grey-101: XPM file: the colour 'gray101' is not known
+xpm-grey-word: XPM file: the colour 'grayish' is not known
+xpm-lost-colour: XPM file: a pixel names a colour that is missing
+xpm-escape: XPM file: a string is damaged
+xpm-open: XPM file: a string is damaged
+xpm-no-value: XPM file: the colour '' is not known
+xbm-no-pixels: XBM file: it has no pixels
+xbm-no-height: XBM file: its width or height is missing
+xbm-no-width: XBM file: its width or height is 0
+xbm-word-width: XBM file: its width or height is missing
+xbm-past-limit: XBM file: it is 2000000 by 2, more than the limit of 1000000 pixels
+xbm-few: XBM file: its image data is cut short
+xbm-cut: XBM file: its image data is cut short
+xbm-large: XBM file: a number of its image data is too large
+xbm-words: XBM file: its image data is cut short
+61 cut files and 7695 changed ones give a picture
+11 files written the same
+16 16 32 the same: True
+256 256 32 the same: True
+48 48 32 the same: True
+largest: 1
+92 colours the same: True
+93 colours the same: True
+8465 colours the same: True
+an icon file holds 1 to 65535 pictures, not 0
+1 pictures need 1 hot spots, not 2
+the hot spot 0, 2 is outside its picture
+an icon is 1 to 256 pixels wide and high, not 257 by 2
+an XPM file needs at least one pixel
+an XPM file has no pixels that are partly clear
+an XBM file needs at least one pixel
+an XBM file holds black and white only
+an XBM file holds black and white only

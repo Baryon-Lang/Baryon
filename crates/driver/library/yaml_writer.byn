@@ -1,0 +1,345 @@
+"""Writes a tree of YAML nodes as the text AstroPy puts at the top of an ECSV table (roadmap
+4.2.6.1).
+
+AstroPy writes the header with PyYAML in lines of about 130 characters. The choices PyYAML's
+emitter makes are made again here, so the bytes are the same: a collection of scalars alone stands
+on one line, `{name: ra, unit: deg}`, any other on lines of its own; a text is quoted when its
+characters or its look, such as `1` or `yes`, would give it another meaning; and a line is broken at
+the first place after column 130. A character outside ASCII is written as its escape, `"\\xB5m"`.
+Internal to the standard library: a program cannot import this file.
+
+Where one object stands in the header twice, PyYAML writes it once, marked `&id001`, and `*id001`
+after: `shared` of `<std>/yaml_nodes.byn` puts those marks in a tree.
+
+PyYAML is copyright (c) 2017-2021 Ingy döt Net and (c) 2006-2016 Kirill Simonov, under the MIT
+license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from yaml_nodes import ALIAS, MAPPING, SCALAR, SEQUENCE, YamlNode, code_point, scalar_kind
+
+WIDTH: Final = 130  # the column past which a line is broken, AstroPy's choice
+STEP: Final = 2  # how far each level is indented
+LONGEST_KEY: Final = 128  # a key with its type's name this long is written after `? `
+
+
+class _Page(Struct):
+    """The text written so far, and where on its last line the next piece goes."""
+
+    lines: list[str]
+    """The lines finished."""
+    line: str
+    """The line being written."""
+    column: int
+    """How many characters `line` has."""
+    space: bool
+    """Whether the last character is a space or the line is empty, so that no space is needed."""
+    only_marks: bool
+    """Whether the line holds nothing yet but spaces and the marks `-`, `?` and `:`, so that a
+    block may start on it."""
+
+    def pad(self: InOut[Self], count: int) -> None:
+        """Writes `count` spaces."""
+        for _ in range(count):
+            self.put(" ")
+
+    def put(self: InOut[Self], text: str) -> None:
+        """Writes `text` as it stands."""
+        self.line += text
+        self.column += len(text)
+
+    def mark(self: InOut[Self], text: str, spaced: bool) -> None:
+        """Writes the mark or tag `text`, after a space when it must be `spaced` from what stands
+        before it."""
+        if spaced and not self.space:
+            self.put(" ")
+        self.put(text)
+        self.space = False
+        self.only_marks = False
+
+    def block_mark(self: InOut[Self], text: str, spaced: bool) -> None:
+        """Writes `-`, `?` or `:` as `mark` does, where a block may still start after it."""
+        marks = self.only_marks
+        self.mark(text, spaced)
+        self.only_marks = marks
+
+    def finish_line(self: InOut[Self]) -> None:
+        """Ends the line being written."""
+        self.lines.append(self.line.copy())
+        self.line = ""
+        self.column = 0
+        self.space = True
+        self.only_marks = True
+
+    def indent(self: InOut[Self], width: int) -> None:
+        """Goes to column `width`, on a new line unless only marks stand before it on this one."""
+        inside = self.column == width and not self.space
+        if not self.only_marks or self.column > width or inside:
+            self.finish_line()
+        if self.column < width:
+            self.pad(width - self.column)
+            self.space = True
+
+
+def _escape(one: str) -> str:
+    """How the character `one` is written between double quotes."""
+    point = code_point(one)
+    if point == 34 or point == 92:
+        return "\\" + one
+    places = [0, 7, 8, 9, 10, 11, 12, 13, 27, 133, 160, 8232, 8233]
+    letters = "0abtnvfreN_LP"
+    for at in range(len(places)):
+        if places[at] == point:
+            return "\\" + letters[at]
+    if point < 0x100:
+        return f"\\x{point:02X}"
+    if point < 0x10000:
+        return f"\\u{point:04X}"
+    return f"\\U{point:08X}"
+
+
+def _has_break(text: str) -> bool:
+    """Whether `text` has one of the characters that end a line in YAML."""
+    for ending in ["\n", "\x85", "\u2028", "\u2029"]:
+        if text.find(ending) >= 0:
+            return True
+    return False
+
+
+class _Look(Struct):
+    """What the characters of a scalar allow."""
+
+    in_flow: bool
+    """Whether it may stand without quotes between brackets."""
+    in_block: bool
+    """Whether it may stand without quotes outside brackets."""
+    single: bool
+    """Whether single quotes can hold it."""
+
+
+def _look(text: list[str]) -> _Look:
+    """What the characters `text` allow, by PyYAML's rules."""
+    size = len(text)
+    if size == 0:
+        return _Look(False, True, True)
+    in_flow = True
+    in_block = True
+    single = True
+    if size >= 3 and text[0] == text[1] == text[2] and (text[0] == "-" or text[0] == "."):
+        in_flow = False
+        in_block = False
+    for at in range(size):
+        one = text[at].copy()
+        ends = at + 1 == size or " \t\r\n".find(text[at + 1]) >= 0 or text[at + 1] == "\0"
+        starts = at == 0 or " \t\r\n".find(text[at - 1]) >= 0 or text[at - 1] == "\0"
+        if one == ":" or one == "?":
+            in_flow = False
+            if ends and (at == 0 or one == ":"):
+                in_block = False
+        elif (one == "#" and starts) or (one == "-" and at == 0 and ends):
+            in_flow = False
+            in_block = False
+        elif ",[]{}".find(one) >= 0:
+            in_flow = False
+            in_block = in_block and at > 0
+        elif at == 0 and "&*!|>'\"%@`".find(one) >= 0:
+            in_flow = False
+            in_block = False
+        if one != "\n" and (one < " " or one > "~"):
+            single = False
+        if one == "\n":
+            in_flow = False
+            in_block = False
+        if one == " " and at > 0 and text[at - 1] == "\n":
+            single = False
+        if one == "\n" and at > 0 and text[at - 1] == " ":
+            single = False
+    outer = text[0] == " " or text[0] == "\n" or text[size - 1] == " " or text[size - 1] == "\n"
+    if outer or not single:
+        in_flow = False
+        in_block = False
+    return _Look(in_flow, in_block, single)
+
+
+def _put_words(
+    page: InOut[_Page], text: list[str], indent: int, split: bool, quoted: bool,
+) -> None:
+    """Writes `text` as it stands, breaking the line at a single space past the width when `split`
+    allows it. In single quotes, when `quoted`, a quote is doubled and a line break is an empty
+    line."""
+    size = len(text)
+    at = 0
+    while at < size:
+        end = at
+        if text[at] == " ":
+            while end < size and text[end] == " ":
+                end += 1
+            inside = not quoted or (at != 0 and end != size)
+            if split and end == at + 1 and page.column > WIDTH and inside:
+                page.indent(indent)
+                page.space = False
+                page.only_marks = False
+            else:
+                page.pad(end - at)
+        elif text[at] == "\n":
+            page.finish_line()
+            while end < size and text[end] == "\n":
+                page.finish_line()
+                end += 1
+            page.indent(indent)
+        else:
+            page.put(text[at])
+            if quoted and text[at] == "'":
+                page.put("'")
+            end = at + 1
+        at = end
+
+
+def _put_escaped(page: InOut[_Page], text: list[str], indent: int, split: bool) -> None:
+    """Writes `text` between double quotes, its special characters as escapes; a line broken past
+    the width ends in a backslash."""
+    page.mark("\"", True)
+    size = len(text)
+    waiting = ""  # the plain characters read and not yet written
+    count = 0  # how many characters `waiting` has
+    for at in range(size):
+        one = text[at].copy()
+        plain = " " <= one <= "~" and one != "\"" and one != "\\"
+        if not plain:
+            page.put(waiting)
+            page.put(_escape(one))
+            waiting = ""
+            count = 0
+        broken = 0 < at < size - 1 and (one == " " or count == 0)
+        # PyYAML measures one character less right after an escape.
+        if split and broken and page.column + (count if plain else -1) > WIDTH:
+            page.put(waiting)
+            page.put("\\")
+            waiting = ""
+            count = 0
+            page.indent(indent)
+            page.space = False
+            page.only_marks = False
+            following = at if plain else at + 1
+            if text[following] == " ":
+                page.put("\\")
+        if plain:
+            waiting += one
+            count += 1
+    page.put(waiting)
+    page.mark("\"", False)
+
+
+def _put_scalar(
+    page: InOut[_Page], node: YamlNode, indent: int, flow: bool, key: bool,
+) -> None:
+    """Writes the scalar `node`, inside brackets when `flow`; as a `key` it stays on one line."""
+    text = [one.copy() for one in node.text]
+    look = _look(text)
+    inner = indent + STEP
+    bare = node.plain and (look.in_flow if flow else look.in_block)
+    if bare and not (key and len(text) == 0):
+        if len(text) > 0:
+            page.mark("", True)
+            _put_words(page, text, inner, not key, False)
+    elif look.single and not (key and _has_break(node.text)):
+        page.mark("'", True)
+        _put_words(page, text, inner, not key, True)
+        page.mark("'", False)
+    else:
+        _put_escaped(page, text, inner, not key)
+
+
+def _on_one_line(node: YamlNode) -> bool:
+    """Whether a collection is written between brackets: when it holds scalars alone, or
+    nothing."""
+    for item in node.items:
+        if item.kind != SCALAR:
+            return False
+    return True
+
+
+def _is_simple_key(node: YamlNode) -> bool:
+    """Whether the key `node` can stand before its colon without a `?`."""
+    if node.kind != SCALAR:
+        return len(node.items) == 0
+    if len(node.text) == 0 or _has_break(node.text):
+        return False
+    named = len(node.tag)
+    if named == 0:
+        named = 2 + len(scalar_kind(node.text)) if node.plain else len("!!str")
+    return named + len(node.text) < LONGEST_KEY
+
+
+def _put_flow(page: InOut[_Page], node: YamlNode, indent: int) -> None:
+    """Writes the collection `node` between brackets."""
+    inner = indent + STEP
+    pairs = node.kind == MAPPING
+    page.mark("{" if pairs else "[", True)
+    page.space = True
+    for at in range(len(node.items)):
+        value = pairs and at % 2 == 1
+        if not value:
+            if at > 0:
+                page.mark(",", False)
+            if page.column > WIDTH:
+                page.indent(inner)
+            simple = pairs and _is_simple_key(node.items[at])
+            if pairs and not simple:
+                page.mark("?", True)
+            _put_node(page, node.items[at], inner, True, simple, False)
+        else:
+            simple = _is_simple_key(node.items[at - 1])
+            if not simple and page.column > WIDTH:
+                page.indent(inner)
+            page.mark(":", not simple)
+            _put_node(page, node.items[at], inner, True, False, False)
+    page.mark("}" if pairs else "]", False)
+
+
+def _put_block(page: InOut[_Page], node: YamlNode, indent: int) -> None:
+    """Writes the collection `node` on lines of its own, from column `indent`."""
+    if node.kind == SEQUENCE:
+        for item in node.items:
+            page.indent(indent)
+            page.block_mark("-", True)
+            _put_node(page, item, indent, False, False, False)
+        return
+    for at in range(0, len(node.items), 2):
+        page.indent(indent)
+        simple = _is_simple_key(node.items[at])
+        if not simple:
+            page.block_mark("?", True)
+        _put_node(page, node.items[at], indent, False, simple, True)
+        if simple:
+            page.mark(":", False)
+        else:
+            page.indent(indent)
+            page.block_mark(":", True)
+        _put_node(page, node.items[at + 1], indent, False, False, True)
+
+
+def _put_node(
+    page: InOut[_Page], node: YamlNode, indent: int, flow: bool, key: bool, in_mapping: bool,
+) -> None:
+    """Writes `node`, whose parent stands at column `indent`; `in_mapping` says that the parent is
+    a mapping written on lines of its own."""
+    if node.tag != "":
+        page.mark(node.tag, True)
+    if node.kind == ALIAS:
+        return
+    if node.kind == SCALAR:
+        _put_scalar(page, node, indent, flow, key)
+    elif flow or _on_one_line(node):
+        _put_flow(page, node, indent)
+    else:
+        level_with_parent = node.kind == SEQUENCE and in_mapping and not page.only_marks
+        _put_block(page, node, indent if level_with_parent else indent + STEP)
+
+
+def yaml_lines(root: YamlNode) -> list[str]:
+    """The lines of the document whose root is the mapping `root`, as AstroPy writes them after
+    `# ` in a header, without line ends."""
+    page = _Page([], "", 0, True, True)
+    _put_node(page, root, -STEP, False, False, False)
+    page.finish_line()
+    return page.lines.copy()

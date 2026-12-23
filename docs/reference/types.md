@@ -1,7 +1,7 @@
 # Types
 
-[What builds today](status.md#types) says which parts of this chapter the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this chapter the compiler
+builds into programs yet.
 
 Every value has a type the compiler knows before the program runs. Function signatures say their
 types; inside a function body, the compiler works them out.
@@ -79,6 +79,36 @@ a number's width or kind.
 
 A conversion that would lose a value panics rather than wraps, because a silently wrapped number in
 a simulation is a wrong answer with no error.
+
+**In loops.** The check costs little in a release build when a `for i in range(...)` loop only
+computes, converts, reads and stores numbers, as this one does:
+
+```python
+def to_bytes(x: Array[f32, 1]) -> Array[u8, 1]:
+    out = Array.zeros(len(x), u8)
+    for i in range(len(x)):
+        out[i] = u8(x[i])
+    return out
+```
+
+Such a loop converts several elements at once and checks them all after its last one: 0.21
+nanoseconds an element on one core of a 2.1 GHz Xeon, against 1.06 when each check may stop the
+loop. A value that does not fit stops the program with the same message at the same line, that of
+the first to fail where a loop converts several. [`astype`](array-ranges.md#converting-elements) is
+always one of these loops. `u8(int(x[i] + 0.5))` takes no longer than `u8(x[i] + 0.5)`. Any of the
+following makes a loop check each value at once instead:
+
+- it uses the result as an index or in an `if`, prints, or calls a function that is not a
+  mathematical one;
+- it ends early, or `range` is given a number so small that it converts fewer than eight times in
+  all, as `for c in range(3)` with one conversion does;
+- it converts more than once each time round and reads an array it also stores into.
+
+Elements that lie next to each other gain most: a loop that writes three `u8`s each time round to
+three arrays takes 0.6 nanoseconds instead of 3.1. The colors of an image, shape `(height, width,
+3)`, do as well as they can when the loop names each, `out[y, x, 0]`, `out[y, x, 1]` and
+`out[y, x, 2]`: from `f32` to `u8` a pixel takes 1.5 nanoseconds instead of 3.1. A loop
+`for c in range(3)` inside the one over the pixels takes 2.8.
 
 ### Rounding
 
@@ -212,10 +242,10 @@ on a rule the reader has to remember.
 ## Strings
 
 `str` is immutable UTF-8 text. Version 0 supports string literals, f-strings, `+` to concatenate,
-`==` and `!=`, `in`, `len`, which counts characters as Python does, and `print`. `<`, `<=`, `>` and
-`>=` order strings as Python does, character by character by code point, with a string before any
-longer string it starts: `"Z" < "a"`, `"ab" < "abc"`. Comparing, `in` and `len` each read the
-string, so they take time in proportion to its length.
+`*` to repeat, as in `"-" * 40`, `==` and `!=`, `in`, `len`, which counts characters as Python does,
+and `print`. `<`, `<=`, `>` and `>=` order strings as Python does, character by character by code
+point, with a string before any longer string it starts: `"Z" < "a"`, `"ab" < "abc"`. Comparing,
+`in` and `len` each read the string, so they take time in proportion to its length.
 
 ```python
 def is_noble(element: str) -> bool:
@@ -310,10 +340,21 @@ def report(step: i64, name: str, energy: f64) -> str:
 - **Checked when compiling:** each specification is checked against its value's type, so
   `{name:+}` on a `str` is a compile error rather than a run-time one.
 - **Not built yet:** a specification on a value other than a number, `bool` or `str`, such as
-  `{xs:>10}`; the `z` flag; the `n` and `c` type letters; `!r`, `!a` and `{value=}`, which the
-  compiler reports where they are written; `\N{name}` escapes; and a specification built from
-  other values, such as `{x:{width}}`. `!s` is allowed, since it is what an interpolation does
-  anyway.
+  `{xs:>10}`; the `z` flag; the `n` and `c` type letters; `!a`; `\N{name}` escapes; and a
+  specification built from other values, such as `{x:{width}}`.
+
+Two forms help when a program is being debugged, both as in Python:
+
+- **`{name!r}`** writes a value as Python's `repr` does, which for text adds the quotes and shows a
+  line end as `\n`: `f"no column {name!r}"` is `no column 'flux'`.
+- **`{x=}`** writes the source of the value before it: `f"{count + 1=}"` is `count + 1=4`. Spaces
+  around the `=` are kept. The value is written as `!r` writes it, or by its specification when it
+  has one: `f"{x = :.2f}"` is `x = 2.50`.
+
+`!r`, and `{x=}` with no specification, take text, numbers, `bool`, `None`, and tuples, lists,
+dicts and optionals of those. Python's `repr` of an array or a struct from the library is not what
+`print` shows, so they are compile errors for any other type; `{x=!s}` writes such a value as
+`print` does.
 
 A `str` is a pointer and a length. A literal points at the program's own copy of its text and is
 never copied ([decision 0022](../decisions/0022-str-values.md)); an f-string, `+` and `s.copy()`

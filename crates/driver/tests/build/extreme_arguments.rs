@@ -149,8 +149,7 @@ def main():
     solution = integrate.solve_ivp(rhs, (inf, 0.0), Array([1.0]))
     print(solution.status)
 ",
-        "panic: assertion failed: isfinite(t0) and isfinite(t_bound), \
-         \"`t_span` must hold finite times.\"",
+        "panic: assertion failed: `t_span` must hold finite times.",
     ),
     (
         "extreme-plot-limits",
@@ -163,7 +162,7 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.plot(Array([0.0, 1.0]), Array([-1e308, 1e308]))
     ax.savefig(\"never.png\")
 ",
-        "panic: assertion failed: isfinite(high - low), \"arange: cannot compute length\"",
+        "panic: assertion failed: arange: cannot compute length",
     ),
     (
         "extreme-spline-degree",
@@ -174,7 +173,7 @@ from interpolate import BSpline
 def main():
     print(BSpline(Array([0.0, 1.0]), Array([1.0, 2.0]), 9223372036854775807).k)
 ",
-        "panic: assertion failed: (len(t) - 2) // 2 >= k, f\"Need at least {2 * k + 2} knots for degree {k}\"",
+        "panic: assertion failed: Need at least 18446744073709551616 knots for degree 9223372036854775807",
     ),
     (
         "extreme-spline-degree-no-knots",
@@ -185,7 +184,7 @@ from interpolate import BSpline
 def main():
     print(BSpline(Array.zeros(0), Array.zeros(0), 9223372036854775807).k)
 ",
-        "panic: assertion failed: (len(t) - 2) // 2 >= k, f\"Need at least {2 * k + 2} knots for degree {k}\"",
+        "panic: assertion failed: Need at least 18446744073709551616 knots for degree 9223372036854775807",
     ),
     (
         "extreme-histogram-bins",
@@ -196,7 +195,7 @@ import stats
 def main():
     print(stats.histogram(Array([0.0, 1.0]), 9223372036854775807))
 ",
-        "panic: assertion failed: bins < 9223372036854775807, \"histogram needs fewer bins\"",
+        "panic: assertion failed: histogram needs fewer bins",
     ),
     (
         "extreme-enumerate-start",
@@ -220,8 +219,7 @@ def main():
     derivative = p.derivative(-9223372036854775807 - 1)
     print(derivative.c.shape)
 ",
-        "panic: assertion failed: nu != -9223372036854775807 - 1, \
-         \"Maximum allowed dimension exceeded\"",
+        "panic: assertion failed: Maximum allowed dimension exceeded",
     ),
     (
         "extreme-ppoly-antiderivative",
@@ -234,8 +232,7 @@ def main():
     antiderivative = p.antiderivative(9223372036854775807)
     print(antiderivative.c.shape)
 ",
-        "panic: assertion failed: nu <= 9223372036854775807 - k, \
-         \"Maximum allowed dimension exceeded\"",
+        "panic: assertion failed: Maximum allowed dimension exceeded",
     ),
     (
         "extreme-spline-antiderivative",
@@ -249,8 +246,7 @@ def main():
     antiderivative = b.antiderivative(-9223372036854775807 - 1)
     print(antiderivative.k)
 ",
-        "panic: assertion failed: nu <= k, \
-         f\"Order of derivative (n = {nu}) must be <= order of spline (k = {k})\"",
+        "panic: assertion failed: Order of derivative (n = 9223372036854775807) must be <= order of spline (k = 1)",
     ),
     (
         "extreme-interpolation-degree",
@@ -265,8 +261,7 @@ def main():
     spline = make_interp_spline(x, y, k=9223372036854775807)
     print(spline.k)
 ",
-        "panic: assertion failed: t is not None or k <= (9223372036854775807 - n) // 2, \
-         ( \"Maximum allowed dimension exceeded\" )",
+        "panic: assertion failed: Maximum allowed dimension exceeded",
     ),
     (
         "extreme-interpolation-knots",
@@ -280,7 +275,7 @@ def main():
     spline = make_interp_spline(x, x, k=9223372036854775807, t=t)
     print(spline.k)
 ",
-        "panic: assertion failed: m - n - 1 >= k, f\"Got {m} knots, need at least {n + k + 1}.\"",
+        "panic: assertion failed: Got 5 knots, need at least 9223372036854775808.",
     ),
     (
         "extreme-spline-derivative",
@@ -294,8 +289,7 @@ def main():
     derivative = b.derivative(-9223372036854775807 - 1)
     print(derivative.c)
 ",
-        "panic: assertion failed: nu != -9223372036854775807 - 1, \
-         \"Maximum allowed dimension exceeded\"",
+        "panic: assertion failed: Maximum allowed dimension exceeded",
     ),
     (
         "extreme-smoothing-derivative",
@@ -309,8 +303,7 @@ def main():
     print(spline.derivative(-1)(1.5), spline.antiderivative(-1)(1.5))
     print(spline.derivative(-9223372036854775807 - 1)(1.5))
 ",
-        "panic: assertion failed: n != -9223372036854775807 - 1, \
-         \"Maximum allowed dimension exceeded\"",
+        "panic: assertion failed: Maximum allowed dimension exceeded",
     ),
 ];
 

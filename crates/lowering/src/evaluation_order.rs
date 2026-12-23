@@ -28,7 +28,7 @@
 
 use crate::builder::Builder;
 use mir::{Local, Place};
-use syntax::{NodeId, SyntaxKind};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Callee, Type};
 
 /// A part of an expression computed before the lowering that reads it.
@@ -91,6 +91,31 @@ impl<'db> Builder<'db> {
         parts
     }
 
+    /// Computes the indices in the place `target`, `next()` in `items[next()].x`, from the
+    /// outermost value inwards, so the place can be read and then written without computing
+    /// them twice, and gives the nodes computed, for [`forget_evaluated`](Self::forget_evaluated).
+    /// A variable or a constant is read where it is.
+    pub(crate) fn compute_indices(&mut self, target: NodeId) -> Vec<NodeId> {
+        let mut indices = Vec::new();
+        let mut place = target;
+        while let Some(value) = self.tree.child(place, Role::Value) {
+            if let Some(index) = self.tree.child(place, Role::Index) {
+                let parts: Vec<NodeId> = match self.tree.kind(index) {
+                    SyntaxKind::Tuple => self.tree.children(index).collect(),
+                    _ => vec![index],
+                };
+                indices.extend(parts.into_iter().rev());
+            }
+            place = value;
+        }
+        indices.reverse();
+        indices.retain(|&index| self.runs_code(index) && !self.evaluated.contains_key(&index));
+        for &index in &indices {
+            self.evaluate_early(index);
+        }
+        indices
+    }
+
     /// Forgets the parts [`evaluate_in_order`](Self::evaluate_in_order) computed, once the
     /// expression that reads them is lowered: lowering may build the same node again on
     /// another path, as a `finally` body is built once for each way out of its `try`.
@@ -123,6 +148,9 @@ impl<'db> Builder<'db> {
             && !self.substitutes(node)
         {
             let ty = self.local_type(local);
+            if !self.is_copy(ty) && self.body.lent.contains(&local) {
+                self.unsupported(node, "lending a conditional expression here");
+            }
             let operand = self.take(Place::from(local), ty);
             let (operand, ty) = self.through_union(operand, ty, to, node);
             let rvalue = self.coerce(operand, ty, to);
@@ -211,9 +239,11 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// Whether `node` holds a call anywhere inside it.
+    /// Whether `node` holds a call anywhere inside it, one that finds an element of a struct,
+    /// `x[i]` (decision 0101), included.
     pub(crate) fn calls_within(&self, node: NodeId) -> bool {
         self.tree.kind(node) == SyntaxKind::Call
+            || self.is_class_element(node)
             || self
                 .tree
                 .children(node)
@@ -248,7 +278,7 @@ impl<'db> Builder<'db> {
         match self.tree.kind(node) {
             SyntaxKind::Lambda | SyntaxKind::Generator => false,
             SyntaxKind::Call => true,
-            _ if self.is_hidden_call(node) => true,
+            _ if self.is_hidden_call(node) || self.is_class_element(node) => true,
             _ => self.tree.children(node).any(|child| self.runs_code(child)),
         }
     }
@@ -318,7 +348,7 @@ impl<'db> Builder<'db> {
             }
         }
         let temporary = self.temporary(ty, node);
-        self.build_temporary(temporary, ty, node);
+        self.lend_temporary(temporary, ty, node);
         self.evaluated.insert(node, Evaluated::Value(temporary));
     }
 

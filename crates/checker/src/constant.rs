@@ -210,7 +210,7 @@ impl Lowerer<'_> {
 }
 
 /// `-value`, or `None` if it overflows, as `-i64::MIN` does.
-fn negate(value: Value) -> Option<Value> {
+pub(crate) fn negate(value: Value) -> Option<Value> {
     match value {
         Value::Integer(value) => value.checked_neg().map(Value::Integer),
         Value::Float(bits) => Some(float(-f64::from_bits(bits))),

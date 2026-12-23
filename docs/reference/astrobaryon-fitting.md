@@ -60,8 +60,8 @@ take past.
 
 | Name | Method | Bounds | Matches AstroPy |
 | --- | --- | --- | --- |
-| `LevMarLSQFitter` | MINPACK's Levenberg-Marquardt, `lmder`, or `lmdif` for a model without derivatives, as SciPy's `leastsq` runs it | Each try is clipped to the bounds, as AstroPy does: a fit can end on a bound without knowing it | To the last bit when AstroPy runs on Baryon's [correctly rounded functions](array-functions.md#correct-rounding), counts of calls included; the macOS test still allows 1e-8 with the model's derivatives and 5e-6 by differences (measured 1.2e-9 and 6.3e-8; the chief designer, 2026-12-20, card 215) |
-| `TRFLSQFitter` | SciPy's `least_squares` by Trust Region Reflective (roadmap 3.20.6), Photutils' default | Every step stays within the bounds | Within 1e-12 with the model's derivatives. With derivatives by differences, parameters within 1.1e-7 and `param_cov` within 4.4e-7, the largest differences measured: its singular value decompositions are Jacobi's, not LAPACK's, and a difference magnifies their last bits until the two fits stop at points the stopping tolerance `acc` apart. On macOS, within 1e-10 with the model's derivatives and 5e-6 by differences (`param_cov` measured 8.5e-7; card 215) |
+| `LevMarLSQFitter` | MINPACK's Levenberg-Marquardt, `lmder`, or `lmdif` for a model without derivatives, as SciPy's `leastsq` runs it | Each try is clipped to the bounds, as AstroPy does: a fit can end on a bound without knowing it | To the last bit when AstroPy runs on Baryon's [correctly rounded functions](array-functions.md#correct-rounding), counts of calls included |
+| `TRFLSQFitter` | SciPy's `least_squares` by Trust Region Reflective (roadmap 3.20.6), Photutils' default | Every step stays within the bounds | Within 1e-12 with the model's derivatives. With derivatives by differences, parameters within 1.1e-7 and `param_cov` within 4.4e-7, the largest differences measured: its singular value decompositions are Jacobi's, not LAPACK's, and a difference magnifies their last bits until the two fits stop at points the stopping tolerance `acc` apart. |
 | `LinearLSQFitter` | One least-squares solve by singular value decomposition, as NumPy's `lstsq`, for a model with the trait `Linear1DModel` or `Linear2DModel` ([linear models](#linear-models)) | Refused: a bound raises `ValueError` with AstroPy's message | Within 1e-11 of each parameter on every platform (the chief designer, 2026-12-20, card 214): measured against exact solutions, ours are within 1.2e-13 and AstroPy's within 5.2e-13, since the decompositions differ in their last bits |
 
 A fitter is a value: make one, call it on a model and the data, and read what the fit did in its
@@ -277,13 +277,15 @@ its methods is a direct call, as fast as a fit written for it by hand.
 
 Each step of either fitter calls the model once on every point. `LevMarLSQFitter` calls the
 derivatives once per accepted step, or the model once more per free parameter where differences
-estimate them, and factors the points-by-parameters Jacobian, about 2mn² operations for m
-points and n parameters: a fit of `Gaussian2D` to a 25 by 25 cutout factors 625 by 6 numbers
-per step and takes 5 to 10 steps. `TRFLSQFitter` also decomposes that matrix by its singular
-values each step, a few times the cost. `LinearLSQFitter` makes one singular value
-decomposition of the points-by-coefficients matrix, about 4mn² + 8n³ operations, and no
-further calls of the model. The data are copied once per fit, and a grid is flattened into
-lines of points.
+estimate them, and factors the points-by-parameters Jacobian, about 2mn² operations for m points
+and n parameters: a fit of `Gaussian2D` to a 25 by 25 cutout factors 625 by 6 numbers per step and
+takes 5 to 10 steps. `TRFLSQFitter` also decomposes that matrix by its singular values each step, a
+few times the cost. From 1,000 points on it first factors the matrix to a square one of n by n, as
+LAPACK does, which costs as much as a step of `LevMarLSQFitter`. `LinearLSQFitter` makes one
+singular value decomposition of the points-by-coefficients matrix, about 4mn² + 8n³ operations, and
+no further calls of the model. `Sersic2D` works its values out on every core from 4,000 points on:
+a fit to 60,000 pixels takes about 0.1 s on four cores. The data are copied once per fit, and a
+grid is flattened into lines of points.
 
 ## For AstroPy users
 

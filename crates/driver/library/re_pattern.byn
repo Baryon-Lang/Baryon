@@ -1,0 +1,220 @@
+"""Internal file of `re` (roadmap 3.26): `Pattern`, a pattern ready to use. A program cannot import
+this file; `re` exports the class.
+"""
+
+from argparse_text import quoted
+from re_compile import program
+from re_match import Matcher, expect, matches_at, search_from, start_again
+from re_parse import parse
+from re_program import Program
+from re_result import Match, found
+from re_source import PatternError
+from re_template import Template, template
+from re_text import Characters, characters
+
+_TO_THE_END: Final = 9223372036854775807  # an `endpos` past the end of any text
+
+
+class _Search(Struct):
+    """The matches of a pattern in a text, one after the other."""
+
+    text: Characters
+    matcher: Matcher
+    pos: int
+    at: int  # where the next match may start
+    begins: int  # where the last match starts
+    more: int  # how many more matches are wanted, or -1 for all
+
+    def next(self: InOut[Self], program: Program) -> bool:
+        """Finds the next match and says whether there is one. A match may be empty, but not where
+        an empty match or the end of the last one put it back at the same place."""
+        if self.more == 0:
+            return False
+        end = search_from(self.matcher, program, self.text.codes, self.at)
+        if end < 0:
+            return False
+        self.begins = self.matcher.slots[0]
+        self.at = end
+        self.more -= 1
+        expect(self.matcher, False, end if end == self.begins else -1)
+        start_again(self.matcher, program)
+        return True
+
+
+class Pattern(Struct):
+    """A regular expression ready to use, as `compile` gives it. Preparing a pattern takes longer
+    than most uses of it, so prepare one that is used in a loop once, before the loop."""
+
+    pattern: str
+    """The pattern as it was written."""
+    flags: int
+    """The flags it is read with, those written in the pattern too."""
+    groups: int
+    """How many groups it has."""
+    groupindex: dict[str, int]
+    """The number of each group that has a name."""
+    _names: list[str]  # each group's name, or "" for none, group 0 first
+    _program: Program
+
+    def search(self, string: str, pos: int = 0, endpos: int = _TO_THE_END) -> Match | None:
+        """The first match in `string`, or `None`. Looks only from the character `pos` up to
+        `endpos`: `^` still stands for the start of the whole text, and `$` for `endpos`."""
+        text = characters(string)
+        first, last = _bounds(len(text.codes), pos, endpos)
+        matcher = Matcher(self._program, last)
+        if search_from(matcher, self._program, text.codes, first) < 0:
+            return None
+        return found(matcher, text, self._names, first, last)
+
+    def match(self, string: str, pos: int = 0, endpos: int = _TO_THE_END) -> Match | None:
+        """The match that starts at the start of `string`, or at `pos`, or `None`."""
+        return self._match_at(string, pos, endpos, False)
+
+    def fullmatch(self, string: str, pos: int = 0, endpos: int = _TO_THE_END) -> Match | None:
+        """The match that takes the whole of `string`, or from `pos` up to `endpos`, or `None`."""
+        return self._match_at(string, pos, endpos, True)
+
+    def findall(self, string: str, pos: int = 0, endpos: int = _TO_THE_END) -> list[str]:
+        """The texts of all matches, from left to right, none over another. For a pattern with one
+        group, the texts of that group, `""` where it took no part. A pattern with two groups or
+        more stops the program: use `finditer`, which gives each match with all its groups."""
+        assert self.groups < 2, (
+            f"findall gives one text for each match, and the pattern {quoted(self.pattern)} has "
+            f"{self.groups} groups: use finditer, and read each match's groups"
+        )
+        result: list[str] = []
+        search = self._matches(string, pos, endpos, 0)
+        while search.next(self._program):
+            start = search.matcher.slots[2 * self.groups]
+            end = search.matcher.slots[2 * self.groups + 1]
+            result.append(search.text.part(start, end))
+        return result
+
+    def finditer(self, string: str, pos: int = 0, endpos: int = _TO_THE_END) -> list[Match]:
+        """All matches, from left to right, none over another."""
+        result: list[Match] = []
+        search = self._matches(string, pos, endpos, 0)
+        while search.next(self._program):
+            end = search.matcher._end
+            result.append(found(search.matcher, search.text, self._names, search.pos, end))
+        return result
+
+    def sub(self, repl: str, string: str, count: int = 0) -> str:
+        """`string` with `repl` in place of each match, or of the first `count`. In `repl`, `\\1`
+        or `\\g<1>` stands for the text of a group, `\\g<name>` for that of a named one, and
+        `\\n` and the like for the character they stand for in a string."""
+        result, _ = self.subn(repl, string, count)
+        return result
+
+    def sub(self, repl: Callable[[Match], str], string: str, count: int = 0) -> str:
+        """`string` with what `repl` gives for each match in its place, or for the first
+        `count`."""
+        result, _ = self.subn(repl, string, count)
+        return result
+
+    def subn(self, repl: str, string: str, count: int = 0) -> tuple[str, int]:
+        """What `sub` gives, and how many matches were replaced."""
+        filling = _replacement(repl, self._names)
+        search = self._matches(string, 0, _TO_THE_END, count)
+        pieces: list[str] = []
+        copied = 0
+        replaced = 0
+        while search.next(self._program):
+            pieces.append(search.text.part(copied, search.begins))
+            pieces.append(filling.filled(search.matcher, search.text))
+            copied = search.at
+            replaced += 1
+        pieces.append(search.text.part(copied, len(search.text.codes)))
+        return ("".join(pieces), replaced)
+
+    def subn(
+        self, repl: Callable[[Match], str], string: str, count: int = 0
+    ) -> tuple[str, int]:
+        """What `sub` gives, and how many matches were replaced."""
+        search = self._matches(string, 0, _TO_THE_END, count)
+        pieces: list[str] = []
+        copied = 0
+        replaced = 0
+        end = len(search.text.codes)
+        while search.next(self._program):
+            pieces.append(search.text.part(copied, search.begins))
+            pieces.append(repl(found(search.matcher, search.text, self._names, 0, end)))
+            copied = search.at
+            replaced += 1
+        pieces.append(search.text.part(copied, end))
+        return ("".join(pieces), replaced)
+
+    def split(self, string: str, maxsplit: int = 0) -> list[str]:
+        """The texts between the matches, or between the first `maxsplit`. The texts of the
+        pattern's groups come between them. A group that took no part stops the program, where
+        Python puts `None` in the list."""
+        search = self._matches(string, 0, _TO_THE_END, maxsplit)
+        result: list[str] = []
+        copied = 0
+        while search.next(self._program):
+            result.append(search.text.part(copied, search.begins))
+            for group in range(1, self.groups + 1):
+                start = search.matcher.slots[2 * group]
+                assert start >= 0, (
+                    f"split has no text for the group {group} of the pattern "
+                    f"{quoted(self.pattern)}, which took no part: write (?:...) or use finditer"
+                )
+                result.append(search.text.part(start, search.matcher.slots[2 * group + 1]))
+            copied = search.at
+        result.append(search.text.part(copied, len(search.text.codes)))
+        return result
+
+    def _match_at(self, string: str, pos: int, endpos: int, to_end: bool) -> Match | None:
+        """The match that starts at `pos`, and ends at `endpos` when `to_end`."""
+        text = characters(string)
+        first, last = _bounds(len(text.codes), pos, endpos)
+        if first > last:
+            return None
+        matcher = Matcher(self._program, last)
+        expect(matcher, to_end, -1)
+        if matches_at(matcher, self._program, text.codes, first) < 0:
+            return None
+        return found(matcher, text, self._names, first, last)
+
+    def _matches(self, string: str, pos: int, endpos: int, count: int) -> _Search:
+        """The start of a search for the first `count` matches, or for all when it is 0."""
+        text = characters(string)
+        first, last = _bounds(len(text.codes), pos, endpos)
+        matcher = Matcher(self._program, last)
+        wanted = -1 if count == 0 else max(count, 0)
+        return _Search(text, matcher, first, first, first, wanted)
+
+
+def _bounds(length: int, pos: int, endpos: int) -> tuple[int, int]:
+    """`pos` and `endpos` moved into a text of `length` characters."""
+    return (min(max(pos, 0), length), min(max(endpos, 0), length))
+
+
+def prepared(pattern: str, flags: int) -> Raises[Pattern, PatternError]:
+    """The pattern `pattern`, read with `flags`."""
+    parsed = parse(pattern, flags)
+    instructions = program(parsed.tree, parsed.flags, parsed.groups, pattern)
+    names = ["" for _ in range(parsed.groups + 1)]
+    for name in parsed.names:
+        names[parsed.names[name]] = name.copy()
+    index = parsed.names.copy()
+    return Pattern(pattern.copy(), parsed.flags, parsed.groups, index, names, instructions)
+
+
+def prepared_or_stop(pattern: str, flags: int) -> Pattern:
+    """The pattern `pattern`, read with `flags`. Stops the program when it breaks the rules."""
+    try:
+        return prepared(pattern, flags)
+    except PatternError as error:
+        assert False, f"re.PatternError: {error.message}, in the pattern {quoted(pattern)}"
+        return prepared_or_stop("", 0)
+
+
+def _replacement(repl: str, names: list[str]) -> Template:
+    """`repl` as a replacement for a pattern whose groups have `names`. Stops the program when it
+    breaks the rules."""
+    try:
+        return template(repl, names)
+    except PatternError as error:
+        assert False, f"re.PatternError: {error.message}, in the replacement {quoted(repl)}"
+        return Template([], [])

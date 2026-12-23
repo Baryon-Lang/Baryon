@@ -1,0 +1,156 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: t_jd, datatype: float64}
+# - {name: t_mjd, datatype: float64}
+# - {name: t_iso, datatype: string}
+# - {name: t_isot, datatype: string}
+# - {name: t_unix, datatype: float64}
+# - {name: t_unix_tai, datatype: float64}
+# - {name: t_gps, datatype: float64}
+# - {name: t_cxcsec, datatype: float64}
+# - {name: t_decimalyear, datatype: float64}
+# - {name: t_jyear, datatype: float64}
+# - {name: t_byear, datatype: float64}
+# - {name: t_jyear_str, datatype: string}
+# - {name: t_byear_str, datatype: string}
+# - {name: t_yday, datatype: string}
+# - {name: t_fits, datatype: string}
+# - {name: t_datetime, datatype: string}
+# meta: !!omap
+# - __serialized_columns__:
+#     t_byear:
+#       __class__: astropy.time.core.Time
+#       format: byear
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 0
+#       scale: tt
+#       value: !astropy.table.SerializedColumn {name: t_byear}
+#     t_byear_str:
+#       __class__: astropy.time.core.Time
+#       format: byear_str
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 2
+#       scale: tai
+#       value: !astropy.table.SerializedColumn {name: t_byear_str}
+#     t_cxcsec:
+#       __class__: astropy.time.core.Time
+#       format: cxcsec
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 7
+#       scale: tcb
+#       value: !astropy.table.SerializedColumn {name: t_cxcsec}
+#     t_datetime:
+#       __class__: astropy.time.core.Time
+#       format: datetime
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 5
+#       scale: tdb
+#       value: !astropy.table.SerializedColumn {name: t_datetime}
+#     t_decimalyear:
+#       __class__: astropy.time.core.Time
+#       format: decimalyear
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 8
+#       scale: tcg
+#       value: !astropy.table.SerializedColumn {name: t_decimalyear}
+#     t_fits:
+#       __class__: astropy.time.core.Time
+#       format: fits
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 4
+#       scale: tcg
+#       value: !astropy.table.SerializedColumn {name: t_fits}
+#     t_gps:
+#       __class__: astropy.time.core.Time
+#       format: gps
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 6
+#       scale: tai
+#       value: !astropy.table.SerializedColumn {name: t_gps}
+#     t_iso:
+#       __class__: astropy.time.core.Time
+#       format: iso
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 2
+#       scale: tcg
+#       value: !astropy.table.SerializedColumn {name: t_iso}
+#     t_isot:
+#       __class__: astropy.time.core.Time
+#       format: isot
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 3
+#       scale: tdb
+#       value: !astropy.table.SerializedColumn {name: t_isot}
+#     t_jd:
+#       __class__: astropy.time.core.Time
+#       format: jd
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 0
+#       scale: tai
+#       value: !astropy.table.SerializedColumn {name: t_jd}
+#     t_jyear:
+#       __class__: astropy.time.core.Time
+#       format: jyear
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 9
+#       scale: tdb
+#       value: !astropy.table.SerializedColumn {name: t_jyear}
+#     t_jyear_str:
+#       __class__: astropy.time.core.Time
+#       format: jyear_str
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 1
+#       scale: utc
+#       value: !astropy.table.SerializedColumn {name: t_jyear_str}
+#     t_mjd:
+#       __class__: astropy.time.core.Time
+#       format: mjd
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 1
+#       scale: tcb
+#       value: !astropy.table.SerializedColumn {name: t_mjd}
+#     t_unix:
+#       __class__: astropy.time.core.Time
+#       format: unix
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 4
+#       scale: utc
+#       value: !astropy.table.SerializedColumn {name: t_unix}
+#     t_unix_tai:
+#       __class__: astropy.time.core.Time
+#       format: unix_tai
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 5
+#       scale: utc
+#       value: !astropy.table.SerializedColumn {name: t_unix_tai}
+#     t_yday:
+#       __class__: astropy.time.core.Time
+#       format: yday
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 3
+#       scale: tcb
+#       value: !astropy.table.SerializedColumn {name: t_yday}
+# schema: astropy-2.0
+t_jd t_mjd t_iso t_isot t_unix t_unix_tai t_gps t_cxcsec t_decimalyear t_jyear t_byear t_jyear_str t_byear_str t_yday t_fits t_datetime
+2455300.3401002823 46821.907829436575 "2015-12-20 19:34:12.97" 1981-03-26T16:01:41.399 468123389.7251055 1668912118.4223952 451651876.72977966 377192178.16171885 1983.067627364516 1973.3380260609615 1981.4197319522987 J2001.6 B1995.71 1976:338:02:46:51.322 1997-08-09T09:02:23.1145 2000-11-25T20:53:36.571754
+2448094.794880373 44928.92665820444 "1973-09-05 14:02:32.12" 2026-11-12T11:28:00.005 1373452021.3784733 1360082837.7525272 736339616.5592213 -210274296.74183047 1983.939991237183 2023.0374104018563 2025.473373161469 J2002.5 B1986.43 2021:223:14:04:43.685 1985-01-18T20:14:46.1528 1993-11-23T07:36:20.373284
+2445633.4731488046 60166.20835118249 "2008-08-28 17:35:35.17" 2011-09-28T20:11:58.539 426664839.82182986 1384847855.3874762 839677769.5296584 312361477.24889225 2012.4881336579326 2002.7269695875161 1984.698372877443 J2001.6 B2017.31 1978:310:18:25:35.556 2027-12-07T16:24:44.5484 1984-06-26T19:24:28.788733
+2443151.7732499614 54686.34955078381 "1979-09-07 00:19:26.28" 1976-10-04T19:57:19.113 1117333323.2947512 1675469051.3655908 838265640.4626862 111828552.01740874 1987.1311249421685 1978.692098076089 2021.1188746714427 J1991.1 B1993.89 1983:242:23:05:50.284 2007-01-24T00:06:49.3483 1998-01-18T23:00:02.588624
+2445751.505437052 50774.62692162864 "2006-11-21 10:32:37.20" 2021-06-28T06:51:33.830 1297131143.6664128 1660640438.5966282 -219858927.2560525 -664150711.1877187 2011.9162692985444 2008.0888145056338 2001.6600724467196 J2004.7 B2018.48 1977:069:11:50:25.436 1995-01-16T16:25:44.8762 2006-06-07T01:50:36.712179

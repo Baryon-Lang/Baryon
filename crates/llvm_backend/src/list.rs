@@ -190,10 +190,11 @@ impl<'db> Function<'_, '_, 'db> {
         let at = self.emit(&format!(
             "getelementptr inbounds {llvm}, ptr {data}, i64 {shorter}"
         ));
-        let value = self.emit(&format!("load {llvm}, ptr {at}"));
-        let (address, _) = self.place(destination)?;
-        self.line(&format!("store {llvm} {value}, ptr {address}"));
-        self.zero_padding(&address, element)?;
+        if let Some(value) = self.load(&at, element)? {
+            let (address, _) = self.place(destination)?;
+            self.line(&format!("store {llvm} {value}, ptr {address}"));
+            self.zero_padding(&address, element)?;
+        }
         self.line(&format!("store i64 {shorter}, ptr {length_at}"));
         self.line(&format!("br label %{}", block_label(target)));
         Ok(())

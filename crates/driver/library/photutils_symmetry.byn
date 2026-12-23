@@ -22,7 +22,7 @@ from math import ceil, floor, hypot, inf, isnan, nan
 
 from interpolate_bispev import pardeu_1d
 from interpolate_bivariate import RectBivariateSpline
-from ndimage_filters import gaussian_filter
+from ndimage_gaussian import gaussian_filter
 from ndimage_interpolation import map_coordinates
 from optimize_minimize import minimize
 from optimize_lbfgsb import LbfgsbResult

@@ -209,8 +209,9 @@ impl<'db> Builder<'db> {
     ) {
         let ty = self.ty(node);
         let int = self.int_type();
-        let through = if self.is_float(ty) { ty } else { int };
-        if !self.is_float(ty) && !self.is_integer(ty) {
+        let float = self.is_float(ty) || self.is_float_parameter(ty);
+        let through = if float { ty } else { int };
+        if !float && !self.is_integer(ty) {
             return self.unsupported(node, "`round` with digits of this type");
         }
         // The two are computed in the order written, which keywords may reverse:
@@ -248,7 +249,7 @@ impl<'db> Builder<'db> {
             return self.complex_absolute(place, argument, node);
         }
         let ty = self.ty(node);
-        if self.is_float(ty) {
+        if self.is_float(ty) || self.is_float_parameter(ty) {
             let operand = self.operand_as(argument, ty);
             return self.math_call(place, MathFunction::Fabs, vec![operand], node);
         }

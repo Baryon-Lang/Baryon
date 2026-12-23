@@ -1,11 +1,16 @@
-//! A generic class given type arguments but not called, `mk = Box[f64]`: a class is not yet a
-//! value a program can hold (roadmap 1.9.897, Neon's issue #1355). The checker gave it no type
-//! and said nothing, so lowering stopped on it with an error about indexing strings.
+//! Names that stand for no value, used as one. A generic class given type arguments but not
+//! called, `mk = Box[f64]`: a class is not yet a value a program can hold (roadmap 1.9.897, Neon's
+//! issue #1355). A built-in type or function, a module or an alias, `half(i64)` (roadmap
+//! 1.9.2146). An attribute read off a class or a function, `Gate.n` (roadmap 1.9.1438). The checker
+//! gave each no type and said nothing, so lowering stopped on it with an error of its own.
 //!
 //! The one place a class is a value is where a `type[...]` is expected (decision 0096): a
 //! struct named for `kind: type[S]`, as in `argparse.parse_args(Options)`, is a value of type
 //! `type[Options]`, which holds nothing and only tells a generic function what `S` is. Inside
-//! that function, `S.fields()` calls a class function of the trait that bounds `S`.
+//! that function, `S.fields()` calls a class function of the trait that bounds `S`. A number
+//! type, `u16`, is a value there too, of type `type[u16]`, so that a library function with an
+//! overload for each type it can give picks its result by the type named (the record's
+//! amendment of 2026-12-23).
 
 use super::calls::Arguments;
 use super::{Body, relations};
@@ -13,7 +18,7 @@ use crate::outline::{Base, Kind, outline};
 use crate::traits::{self, UserTrait};
 use database::Definition;
 use syntax::{NodeId, Role};
-use types::{Callee, Declaration, Key, Nominal, Type, TypeKind};
+use types::{Callee, Declaration, Item, Key, Nominal, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// `S.function(arguments)` where `S` is a type parameter bounded by the user trait `bound`,
@@ -80,12 +85,15 @@ impl<'db> Body<'db> {
         returns
     }
 
-    /// Reports the subscript `node` when what it indexes is a class, `Box[f64]` outside a call
-    /// or an annotation, and returns the error type; `None` for any other subscript.
+    /// Reports the subscript `node` when what it indexes is a class or a built-in type, `Box[f64]`
+    /// or `list[i64]` outside a call or an annotation, and returns the error type; `None` for any
+    /// other subscript.
     pub(super) fn class_subscripted(&mut self, node: NodeId) -> Option<Type<'db>> {
         let value = self.tree.child(node, Role::Value)?;
-        let &Definition::Item(file, name) = self.lowerer.definition(value)? else {
-            return None;
+        let (file, name) = match self.lowerer.definition(value)? {
+            &Definition::Item(file, name) => (file, name),
+            Definition::Builtin(_) => return Some(self.built_in_subscripted(node)),
+            _ => return None,
         };
         let Some(Kind::Class(_)) = outline(self.db, file).get(name).map(|entry| &entry.kind) else {
             return None;
@@ -100,6 +108,22 @@ impl<'db> Body<'db> {
             self.lowerer
                 .error(node, &message, "a class, not called", Some(&hint)),
         )
+    }
+
+    /// Reports the built-in type with its arguments at `node`, such as `list[i64]`, read as a value
+    /// (roadmap 1.9.2146).
+    fn built_in_subscripted(&mut self, node: NodeId) -> Type<'db> {
+        let shown = self.tree.text(node, self.text).to_owned();
+        let message = format!("the type `{shown}` cannot be used as a value yet");
+        let hint = format!("write it where a type goes, as in `x: {shown}`");
+        self.lowerer
+            .error(node, &message, "a type, not a value", Some(&hint))
+    }
+
+    /// Whether `node` is the name of a class or of something built in, such as `f64` or `str`.
+    pub(super) fn names_type(&mut self, node: NodeId) -> bool {
+        self.names_class(node)
+            || matches!(self.lowerer.definition(node), Some(Definition::Builtin(_)))
     }
 
     /// Whether `node` is the name of a class of a program or of the standard library.
@@ -124,6 +148,97 @@ impl<'db> Body<'db> {
         };
         self.lowerer
             .error(node, &message, "a class, not called", Some(&hint))
+    }
+
+    /// Reports the alias of a type whose name is `node`, read as a value, as
+    /// [`class_not_called`](Self::class_not_called) does a class (roadmap 1.9.2146).
+    pub(super) fn alias_not_called(&mut self, node: NodeId) -> Type<'db> {
+        let shown = self.tree.text(node, self.text).to_owned();
+        let message = format!("the type `{shown}` cannot be used as a value yet");
+        let hint = format!("an alias of a struct is called to build a value: `{shown}(...)`");
+        self.lowerer
+            .error(node, &message, "an alias of a type", Some(&hint))
+    }
+
+    /// Reports the name `node` of a module, or of a type or function the language provides, read
+    /// as a value, such as `half(math)` or `half(i64)`. The check once took each for a value of
+    /// any type, and the build then stopped (roadmap 1.9.2146).
+    pub(super) fn name_without_value(
+        &mut self,
+        node: NodeId,
+        definition: &Definition,
+    ) -> Type<'db> {
+        let shown = self.tree.text(node, self.text).to_owned();
+        let (message, label, hint) = match definition {
+            Definition::Builtin(name) if Primitive::from_name(name).is_some() => (
+                format!("the type `{shown}` cannot be used as a value yet"),
+                "a type, not called",
+                format!("call it to convert a value: `{shown}(x)`"),
+            ),
+            Definition::Builtin(_) => (
+                format!("the built-in name `{shown}` cannot be used as a value yet"),
+                "built in, not called",
+                format!("call it, `{shown}(...)`, or pass a function of your own that does"),
+            ),
+            _ => (
+                format!("the module `{shown}` cannot be used as a value"),
+                "a module",
+                format!("name something in it: `{shown}.NAME`"),
+            ),
+        };
+        self.lowerer.error(node, &message, label, Some(&hint))
+    }
+
+    /// `Class.name` on a class that is not an enum: an error when `name` is one of the class's
+    /// methods or functions, which version 0 cannot pass as a value (decision 0026), one of its
+    /// fields, which only a value of the class has, or not defined there at all. So is any name
+    /// after a function, an alias or a constant.
+    pub(super) fn class_function_value(
+        &mut self,
+        node: NodeId,
+        class: Item<'db>,
+        attribute: NodeId,
+    ) -> Type<'db> {
+        let wanted = self.tree.text(attribute, self.text);
+        let Declaration::Struct {
+            fields, methods, ..
+        } = &self.db.declaration(class).declaration
+        else {
+            let kind = outline(self.db, class.file(self.db)).get(class.name(self.db));
+            if kind.is_none_or(|entry| matches!(entry.kind, Kind::Class(_) | Kind::Unsupported)) {
+                return self.lowerer.unknown();
+            }
+            let shown = self.tree.child(node, Role::Value).unwrap_or(node);
+            let shown = self.tree.text(shown, self.text);
+            let message = format!("`{shown}` has no attribute `{wanted}`");
+            return self
+                .lowerer
+                .error(node, &message, "not a value with attributes", None);
+        };
+        let is_method = methods.iter().any(|method| {
+            let file = method.file(self.db);
+            let tree = self.db.parse(file).tree();
+            tree.text(method.name(self.db), file.source(self.db).text()) == wanted
+        });
+        if is_method {
+            return self.method_value(node, wanted);
+        }
+        let file = class.file(self.db);
+        let class_name = self
+            .db
+            .parse(file)
+            .tree()
+            .text(class.name(self.db), file.source(self.db).text());
+        if fields.iter().any(|field| field.name == wanted) {
+            let message = format!("the field `{wanted}` is read off a value of `{class_name}`");
+            let hint = format!("each value has its own: build one, `{class_name}(...)`, first");
+            return self
+                .lowerer
+                .error(node, &message, "read off the class", Some(&hint));
+        }
+        let message = format!("`{class_name}` has no field or method `{wanted}`");
+        self.lowerer
+            .error(node, &message, "not defined on this class", None)
     }
 
     /// `type[C]` for the class `C`, declared at `name` in `file`, named where a `type[...]` is
@@ -163,5 +278,46 @@ impl<'db> Body<'db> {
                 ..wanted.clone()
             }),
         ))
+    }
+
+    /// `type[T]` for the built-in number type `name`, such as `u16`, named where a `type[...]`
+    /// is expected (decision 0096, amendment of 2026-12-23). `bool` and `str` get one as well,
+    /// so that passing one is the error for a type no parameter takes; `None` for any other
+    /// name or place.
+    pub(super) fn number_class_value(
+        &self,
+        name: &str,
+        expected: Option<Type<'db>>,
+    ) -> Option<Type<'db>> {
+        let expected = expected?;
+        let TypeKind::Struct(wanted) = expected.kind(self.db) else {
+            return None;
+        };
+        if !crate::fields::is_class_type(self.db, expected) {
+            return None;
+        }
+        let named = match name {
+            "str" => TypeKind::Str,
+            _ => TypeKind::Primitive(Primitive::from_name(name)?),
+        };
+        Some(Type::new(
+            self.db,
+            TypeKind::Struct(Nominal {
+                arguments: vec![Type::new(self.db, named)],
+                ..wanted.clone()
+            }),
+        ))
+    }
+
+    /// `type[T]` for an argument `node` that is only the name of a number type or of a struct,
+    /// so that a call of an overloaded function can be matched to `type[...]` parameters before
+    /// one is chosen; `None` for any other argument.
+    pub(super) fn named_class(&self, node: NodeId) -> Option<Type<'db>> {
+        let expected = self.library_class("type");
+        match self.lowerer.definition(node) {
+            Some(Definition::Builtin(name)) => self.number_class_value(name, expected),
+            Some(&Definition::Item(file, name)) => self.class_value(file, name, expected),
+            _ => None,
+        }
     }
 }

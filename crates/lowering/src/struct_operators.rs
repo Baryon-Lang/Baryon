@@ -24,9 +24,11 @@ impl<'db> Builder<'db> {
     pub(crate) fn is_struct_operator(&self, node: NodeId) -> bool {
         match self.tree.kind(node) {
             // A property read, `t.jd`, is recorded as a call the same way (decision 0083).
-            SyntaxKind::BinaryOperation | SyntaxKind::UnaryOperation | SyntaxKind::Attribute => {
-                self.is_operator_call(node)
-            }
+            // So is an item of a struct, `x[i]`, that is a new value (decision 0101).
+            SyntaxKind::BinaryOperation
+            | SyntaxKind::UnaryOperation
+            | SyntaxKind::Attribute
+            | SyntaxKind::Subscript => self.is_operator_call(node) && !self.is_class_element(node),
             SyntaxKind::Compare => self.is_struct_comparison(node),
             _ => false,
         }
@@ -52,7 +54,7 @@ impl<'db> Builder<'db> {
 
     /// The name of the operator method the checker recorded for `node`, such as `__add__`, or
     /// `None` when it recorded no method call there.
-    fn operator_method(&self, node: NodeId) -> Option<&'db str> {
+    pub(crate) fn operator_method(&self, node: NodeId) -> Option<&'db str> {
         let Callee::Method(item) = self.typed.call(node)?.callee else {
             return None;
         };
@@ -62,11 +64,12 @@ impl<'db> Builder<'db> {
     }
 
     /// The comparison link `node`, with operator `operator`, on a struct, into `place`: the
-    /// call of its method, which gives a `bool`. `a != b` whose classes define no `__ne__`
-    /// was recorded as a call of `__eq__`, and is `not` of what that gives, as in Python.
+    /// call of its method, whatever that gives. `a != b` whose classes define no `__ne__`
+    /// was recorded as a call of `__eq__`, and is `not` of what that gives, as in Python. So
+    /// is `a not in b`, recorded as a call of `b.__contains__(a)` (decision 0101).
     pub(crate) fn struct_comparison(&mut self, place: Place, operator: Operator, node: NodeId) {
-        let negated =
-            operator == Operator::NotEqual && self.operator_method(node) == Some("__eq__");
+        let negated = operator == Operator::NotIn
+            || operator == Operator::NotEqual && self.operator_method(node) == Some("__eq__");
         if !negated {
             return self.call(place, node);
         }
@@ -79,8 +82,10 @@ impl<'db> Builder<'db> {
     /// `target op= value` on a struct, the statement `statement`. An in-place method, such as
     /// `__iadd__`, changes the target where it is and gives nothing. Any other method the
     /// checker recorded is the binary one: its result replaces the target's value, which is
-    /// dropped first when it owns memory, after the result was computed from it. The checker
-    /// allows that form only on a target that is safe to compute twice.
+    /// dropped first when it owns memory, after the result was computed from it. The target is
+    /// read by the call and then written, so the indices in it, `next()` in
+    /// `items[next()] += b`, are computed once, first; each of the two checks them against the
+    /// target's length, which the value may have changed in between.
     pub(crate) fn struct_augmented(&mut self, statement: NodeId, target: NodeId) {
         let in_place = self
             .operator_method(statement)
@@ -91,6 +96,7 @@ impl<'db> Builder<'db> {
             return self.call(Place::from(result), statement);
         }
         let ty = self.ty(target);
+        let indices = self.compute_indices(target);
         let result = self.temporary(ty, statement);
         self.call(Place::from(result), statement);
         let Some(place) = self.place(target) else {
@@ -102,5 +108,6 @@ impl<'db> Builder<'db> {
         } else {
             self.assign(place, Rvalue::Use(value), statement);
         }
+        self.forget_evaluated(&indices);
     }
 }

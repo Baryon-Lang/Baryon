@@ -11,6 +11,8 @@
 //! | Two arrays of the same length | `baryon_rt_panic_length_mismatch` | The dimension and both lengths |
 //! | A non-negative exponent of integer `**` | `baryon_rt_panic_exponent` | The exponent |
 //! | A key in a `dict` | `baryon_rt_panic_key` | The key, as Python's `repr` writes it |
+//! | An `assert` with a message | `baryon_rt_panic` | The message, which the program built |
+//! | A value in a `list` | `baryon_rt_panic_item` | The value, as Python's `repr` writes it |
 //! | Everything else | `baryon_rt_panic` | A message the backend writes as a constant |
 //!
 //! Each call passes a pointer to a `Location` constant, the runtime's `#[repr(C)]` structure
@@ -23,7 +25,7 @@
 use crate::Unsupported;
 use crate::constants::Constants;
 use crate::function::Function;
-use mir::Check;
+use mir::{Check, Constant, ConstantValue, Operand};
 use source::Span;
 use std::fmt::Write as _;
 
@@ -32,6 +34,14 @@ use std::fmt::Write as _;
 pub(crate) enum Failure {
     /// A message written in full, such as "integer overflow in `+`".
     Message(String),
+    /// A message the program wrote when it ran, printed as it is: a `str`'s byte pointer and
+    /// byte count.
+    Text {
+        /// The text's bytes, a `ptr` operand.
+        bytes: String,
+        /// The number of bytes, an `i64` operand.
+        length: String,
+    },
     /// An index out of range: the index, the dimension, 0 for the outermost, and its length.
     Index {
         /// The index, an `i64` operand.
@@ -67,6 +77,28 @@ pub(crate) enum Failure {
         size: String,
         /// The number of elements the shape holds, an `i64` operand.
         elements: String,
+    },
+    /// A `list` unpacked into more or fewer names than it has elements.
+    Unpack {
+        /// The number of names.
+        expected: u32,
+        /// The list's length, an `i64` operand.
+        found: String,
+    },
+    /// A list slice with a step assigned a `list` of another length.
+    SteppedSlice {
+        /// The number of elements the slice takes, an `i64` operand.
+        expected: String,
+        /// The number of elements assigned, an `i64` operand.
+        found: String,
+    },
+    /// A value that is not in a `list`: the value as Python's `repr` writes it, a `str`'s byte
+    /// pointer and byte count.
+    Item {
+        /// The text's bytes, a `ptr` operand.
+        bytes: String,
+        /// The number of bytes, an `i64` operand.
+        length: String,
     },
     /// A key that is not in a `dict`: the key as Python's `repr` writes it, a `str`'s byte
     /// pointer and byte count.
@@ -114,6 +146,30 @@ impl<'db> Function<'_, '_, 'db> {
         label
     }
 
+    /// The failure of an `assert` whose message is `message`, or its condition as written when it
+    /// has none.
+    fn assertion_failure(
+        &mut self,
+        message: Option<&Operand<'db>>,
+    ) -> Result<Failure, Unsupported> {
+        Ok(match message {
+            None => {
+                let source = self.constants.source(self.span);
+                let condition = source.strip_prefix("assert ").unwrap_or(&source);
+                Failure::Message(format!("assertion failed: {condition}"))
+            }
+            Some(Operand::Constant(Constant {
+                value: ConstantValue::Str(text),
+                ..
+            })) => Failure::Message(text.clone()),
+            Some(message) => {
+                let (text, _) = self.value(message)?;
+                let (bytes, length) = self.text_parts(&text);
+                Failure::Text { bytes, length }
+            }
+        })
+    }
+
     /// The failure an [`Assert`](mir::TerminatorKind::Assert) reports when `check` does not
     /// hold, with the values it names loaded.
     pub(crate) fn failure(&mut self, check: &Check<'db>) -> Result<Failure, Unsupported> {
@@ -123,6 +179,17 @@ impl<'db> Function<'_, '_, 'db> {
             }
             Check::NonZeroDivisor => Failure::Message("integer division by zero".to_owned()),
             Check::NonNegativeShift => Failure::Message("negative shift count".to_owned()),
+            Check::NonNegativeLength => {
+                let call = self.constants.source(self.span);
+                Failure::Message(format!("the length `{call}` gives is negative"))
+            }
+            Check::NonNegativeBound => {
+                let bound = self.constants.source(self.span);
+                Failure::Message(format!(
+                    "the bound `{bound}` is negative, and only a literal such as `-1` counts from \
+                     the end"
+                ))
+            }
             Check::NonZeroStep { slice: true } => {
                 Failure::Message("slice step cannot be zero".to_owned())
             }
@@ -147,15 +214,16 @@ impl<'db> Function<'_, '_, 'db> {
                     exponent: self.widen(&exponent, ty)?,
                 }
             }
-            Check::Assertion => {
-                let source = self.constants.source(self.span);
-                let condition = source.strip_prefix("assert ").unwrap_or(&source);
-                Failure::Message(format!("assertion failed: {condition}"))
-            }
+            Check::Assertion { message } => self.assertion_failure(message.as_ref())?,
             Check::KeyPresent { key } => {
                 let (text, _) = self.value(key)?;
                 let (bytes, length) = self.text_parts(&text);
                 Failure::Key { bytes, length }
+            }
+            Check::ItemPresent { value } => {
+                let (text, _) = self.value(value)?;
+                let (bytes, length) = self.text_parts(&text);
+                Failure::Item { bytes, length }
             }
             Check::NotEmpty { list } => {
                 let call = self.constants.source(self.span);
@@ -168,6 +236,14 @@ impl<'db> Function<'_, '_, 'db> {
                 found,
             } => Failure::Length {
                 dimension: *dimension,
+                expected: self.value(expected)?.0,
+                found: self.value(found)?.0,
+            },
+            Check::UnpackLength { expected, found } => Failure::Unpack {
+                expected: *expected,
+                found: self.value(found)?.0,
+            },
+            Check::SteppedSliceLength { expected, found } => Failure::SteppedSlice {
                 expected: self.value(expected)?.0,
                 found: self.value(found)?.0,
             },
@@ -201,15 +277,9 @@ pub(crate) fn call(
     match failure {
         Failure::Message(message) => {
             let text = constants.bytes(message.as_bytes());
-            (
-                format!(
-                    "call void @baryon_rt_panic(ptr {text}, i64 {}, ptr {location})",
-                    message.len()
-                ),
-                "baryon_rt_panic",
-                "declare void @baryon_rt_panic(ptr, i64, ptr) cold noreturn nounwind",
-            )
+            panic_with(&text, &message.len().to_string(), location)
         }
+        Failure::Text { bytes, length } => panic_with(bytes, length, location),
         Failure::Index {
             index,
             dimension,
@@ -254,10 +324,30 @@ pub(crate) fn call(
             "baryon_rt_panic_reshape",
             "declare void @baryon_rt_panic_reshape(i64, i64, ptr) cold noreturn nounwind",
         ),
+        Failure::Unpack { expected, found } => (
+            format!(
+                "call void @baryon_rt_panic_unpack(i32 {expected}, i64 {found}, ptr {location})"
+            ),
+            "baryon_rt_panic_unpack",
+            "declare void @baryon_rt_panic_unpack(i32, i64, ptr) cold noreturn nounwind",
+        ),
+        Failure::SteppedSlice { expected, found } => (
+            format!(
+                "call void @baryon_rt_panic_stepped_slice(i64 {expected}, i64 {found}, \
+                 ptr {location})"
+            ),
+            "baryon_rt_panic_stepped_slice",
+            "declare void @baryon_rt_panic_stepped_slice(i64, i64, ptr) cold noreturn nounwind",
+        ),
         Failure::Key { bytes, length } => (
             format!("call void @baryon_rt_panic_key(ptr {bytes}, i64 {length}, ptr {location})"),
             "baryon_rt_panic_key",
             "declare void @baryon_rt_panic_key(ptr, i64, ptr) cold noreturn nounwind",
+        ),
+        Failure::Item { bytes, length } => (
+            format!("call void @baryon_rt_panic_item(ptr {bytes}, i64 {length}, ptr {location})"),
+            "baryon_rt_panic_item",
+            "declare void @baryon_rt_panic_item(ptr, i64, ptr) cold noreturn nounwind",
         ),
         Failure::Exponent { exponent } => (
             format!("call void @baryon_rt_panic_exponent(i64 {exponent}, ptr {location})"),
@@ -265,6 +355,15 @@ pub(crate) fn call(
             "declare void @baryon_rt_panic_exponent(i64, ptr) cold noreturn nounwind",
         ),
     }
+}
+
+/// The call that prints the `length` bytes at `bytes` as the panic's message, for [`call`].
+fn panic_with(bytes: &str, length: &str, location: &str) -> (String, &'static str, &'static str) {
+    (
+        format!("call void @baryon_rt_panic(ptr {bytes}, i64 {length}, ptr {location})"),
+        "baryon_rt_panic",
+        "declare void @baryon_rt_panic(ptr, i64, ptr) cold noreturn nounwind",
+    )
 }
 
 /// How an operator is written in source, for a message such as "integer overflow in `+`".

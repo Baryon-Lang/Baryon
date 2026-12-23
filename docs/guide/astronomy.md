@@ -214,7 +214,7 @@ dates, which AstroPy prints too.
   format="sec")` is an interval, and intervals add, scale and divide.
 - **`middle.tt`, `middle.tdb`** are the same instant in another scale. `middle.ut1` works too,
   reading the default table each time; `middle.to_scale("ut1", table)` takes a table the
-  program read once, and raises `IERSRangeError` past its end.
+  program read once. Both raise `IERSRangeError` past the table's end.
 - **`precision=6`** sets the digits of seconds `iso` prints, as AstroPy's `precision` does, and
   every scale made from the time keeps it.
 

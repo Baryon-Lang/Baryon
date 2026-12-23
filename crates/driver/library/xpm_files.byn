@@ -1,0 +1,266 @@
+"""Internal file of the image library (roadmap 4.8.19.5): reads and writes an XPM file of version 3,
+from Le Hors's "XPM Manual" (1996). A program cannot import this file.
+
+A file is the text of a C array of strings: one with the width, the height, how many colours there
+are and how many letters name each; one a colour; and one a row, with the letters of its pixels.
+"""
+
+from os import ErrorKind
+
+from images_limit import MOST_PIXELS, past_limit
+from images_named import color_of
+
+_LETTERS: Final = 92  # the visible letters and the space, without the three that C treats apart
+
+
+def bad_xpm(problem: str) -> OSError:
+    """The error for a file that breaks the manual's description, or uses what is not supported, as
+    `problem` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "XPM file: " + problem, "")
+
+
+def is_xpm(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as an XPM file does, with the comment that names the format."""
+    return len(data) >= 9 and (data[:9] == "/* XPM */".encode()).all()
+
+
+def read_xpm(data: Array[u8, 1], most_pixels: int = MOST_PIXELS) -> Raises[Array[u8, 3], OSError]:
+    """The picture in `data`, the bytes of a whole XPM file, as rows by columns by red, green and
+    blue, and alpha, 0 or 255, when it names a clear colour. Of a colour's values for several kinds
+    of screen the one for colours counts, or else that for the most greys.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not XPM, is damaged or cut short,
+    names a colour that is not known, or has more than `most_pixels` pixels.
+    """
+    if not is_xpm(data):
+        raise bad_xpm("the first bytes are not an XPM file's")
+    lines = _strings(data)
+    if len(lines) == 0:
+        raise bad_xpm("it has no strings")
+    sizes = _text(data, lines[0]).split()
+    if len(sizes) < 4:
+        raise bad_xpm("its size is damaged")
+    width, height = _whole(sizes[0]), _whole(sizes[1])
+    count, letters = _whole(sizes[2]), _whole(sizes[3])
+    if width == 0 or height == 0 or count == 0:
+        raise bad_xpm("its width, height or number of colours is 0")
+    if not 1 <= letters <= 7:
+        raise bad_xpm(f"{letters} letters a pixel are not supported")
+    problem = past_limit(width, height, most_pixels)
+    if problem != "":
+        raise bad_xpm(problem)
+    if len(lines) < 1 + count + height:
+        raise bad_xpm("it is cut short")
+
+    places: dict[int, int] = {}
+    colours: Array[u8, 2] = Array.zeros((count, 4), u8)
+    channels = 3
+    for i in range(count):
+        start, stop = lines[1 + i]
+        if stop - start < letters:
+            raise bad_xpm("a colour is damaged")
+        places[_name(data, start, letters)] = i
+        colour = _colour(_text(data, (start + letters, stop)))
+        colours[i, :] = colour
+        if colour[3] == 0:
+            channels = 4
+    out: Array[u8, 3] = Array.zeros((height, width, channels), u8)
+    for row in range(height):
+        start, stop = lines[1 + count + row]
+        if stop - start != width * letters:
+            raise bad_xpm("a row is not as long as the picture is wide")
+        for column in range(width):
+            place = places.get(_name(data, start + column * letters, letters))
+            if place is None:
+                raise bad_xpm("a pixel names a colour that is missing")
+            for channel in range(channels):
+                out[row, column, channel] = colours[place, channel]
+    return out
+
+
+def _strings(data: Array[u8, 1]) -> Raises[list[tuple[int, int]], OSError]:
+    """Where each string of the C text starts and ends, without its quotes. Comments between them
+    are passed over."""
+    found: list[tuple[int, int]] = []
+    at = 0
+    while at < len(data):
+        if data[at] == 47 and at + 1 < len(data) and data[at + 1] == 42:
+            at += 3
+            while at < len(data) and not (data[at - 1] == 42 and data[at] == 47):
+                at += 1
+        elif data[at] == 34:
+            start = at + 1
+            at = start
+            while at < len(data) and data[at] != 34:
+                if data[at] == 92 or data[at] == 10:
+                    raise bad_xpm("a string is damaged")
+                at += 1
+            if at == len(data):
+                raise bad_xpm("it is cut short")
+            found.append((start, at))
+        at += 1
+    return found
+
+
+def _text(data: Array[u8, 1], place: tuple[int, int]) -> Raises[str, OSError]:
+    """The string between two places, as text."""
+    start, stop = place
+    try:
+        return data[start:stop].copy().decode()
+    except ValueError as error:
+        raise bad_xpm("a string is damaged")
+
+
+def _whole(word: str) -> Raises[int, OSError]:
+    """The whole number that `word` spells, up to nine digits."""
+    value = 0
+    for digit in word.encode():
+        if not 48 <= digit <= 57 or value >= 100000000:
+            raise bad_xpm("its size is damaged")
+        value = value * 10 + int(digit) - 48
+    return value
+
+
+def _name(data: Array[u8, 1], start: int, letters: int) -> int:
+    """The letters of one pixel as a number."""
+    value = 0
+    for i in range(letters):
+        value = value << 8 | int(data[start + i])
+    return value
+
+
+def _colour(text: str) -> Raises[Array[u8, 1], OSError]:
+    """The red, green, blue and alpha that the `text` after a colour's letters gives. It is pairs of
+    a key, the kind of screen, and a value, which may be several words."""
+    best, rank = "", 0
+    words = text.split()
+    i = 0
+    while i < len(words):
+        key = _rank(words[i])
+        if key < 0:
+            raise bad_xpm("a colour is damaged")
+        i += 1
+        value = ""
+        while i < len(words) and (value == "" or _rank(words[i]) < 0):
+            value += words[i]
+            i += 1
+        if key > rank:
+            best, rank = value, key
+    lowered = best.lower()
+    if lowered == "none":
+        return Array.zeros(4, u8)
+    try:
+        if best.startswith("#"):
+            return _digits(best)
+        return color_of(_as_css(lowered))
+    except ValueError as error:
+        raise bad_xpm(f"the colour '{best}' is not known")
+
+
+def _rank(key: str) -> int:
+    """How much the kind of screen that `key` stands for is wanted: colours most, then greys, four
+    greys, and black and white. 0 is a name that a program may set, and -1 is no key."""
+    for rank, known in enumerate(["s", "m", "g4", "g", "c"]):
+        if key == known:
+            return rank
+    return -1
+
+
+def _digits(text: str) -> Raises[Array[u8, 1], ValueError]:
+    """The colour that `#` and 1 to 4 hexadecimal digits a channel give, as X11 reads them: of more
+    than 2 the first count, and a single one is doubled."""
+    each = (len(text) - 1) // 3
+    if not 1 <= each <= 4 or 3 * each != len(text) - 1:
+        raise ValueError(text.copy())
+    short = "#"
+    for channel in range(3):
+        start = 1 + channel * each
+        short += text[start] + text[start if each == 1 else start + 1]
+    return color_of(short)
+
+
+def _as_css(name: str) -> str:
+    """The X11 colour `name`, in small letters without spaces, as something that `color_of` knows.
+    CSS took X11's names but gave four of them other colours and left four out. X11 also has 101
+    greys, `gray0` to `gray100`, whose number is a share of white. Its shades with a number, such as
+    `red3`, are not known here."""
+    known = [
+        "gray #bebebe", "grey #bebebe", "green #00ff00", "maroon #b03060", "purple #a020f0",
+        "navyblue #000080", "violetred #d02090", "lightgoldenrod #eedd82", "lightslateblue #8470ff",
+    ]
+    for line in known:
+        pair = line.split()
+        if pair[0] == name:
+            return pair[1].copy()
+    if len(name) > 4 and (name.startswith("gray") or name.startswith("grey")):
+        try:
+            share = int(name[4:])
+            if 0 <= share <= 100:
+                level = (share * 255 + 50) // 100
+                return f"rgb({level},{level},{level})"
+        except ValueError as error:
+            return name.copy()
+    return name.copy()
+
+
+def write_xpm(samples: Array[u8, 3]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of an XPM file with the picture `samples`, rows by columns by channels: 1 for
+    greys, 3 for red, green and blue, and one more with alpha. `read_xpm` gives the same colours
+    back. A colour takes one string of the file, so this is for drawings and not for photographs.
+
+    # Errors
+
+    `ValueError` for a picture without pixels, or with an alpha that is neither 0 nor 255, which the
+    format has no room for.
+    """
+    height, width, channels = samples.shape
+    if height == 0 or width == 0:
+        raise ValueError("an XPM file needs at least one pixel")
+    places: dict[int, int] = {}
+    colours: list[int] = []
+    numbers: Array[int, 2] = Array.zeros((height, width), int)
+    for row in range(height):
+        for column in range(width):
+            colour = 0
+            for channel in range(3):
+                source = channel if channels >= 3 else 0
+                colour = colour << 8 | int(samples[row, column, source])
+            if channels % 2 == 0:
+                alpha = samples[row, column, channels - 1]
+                if alpha == 0:
+                    colour = -1
+                elif alpha != 255:
+                    raise ValueError("an XPM file has no pixels that are partly clear")
+            place = places.get(colour)
+            if place is None:
+                numbers[row, column] = len(colours)
+                places[colour] = len(colours)
+                colours.append(colour)
+            else:
+                numbers[row, column] = place
+    letters = 1
+    while _LETTERS**letters < len(colours):
+        letters += 1
+    text = f'/* XPM */\nstatic char *image[] = {{\n"{width} {height} {len(colours)} {letters}"'
+    for i in range(len(colours)):
+        value = "None" if colours[i] < 0 else f"#{colours[i]:06x}"
+        text += f',\n"{_spelled(i, letters)} c {value}"'
+    for row in range(height):
+        text += ',\n"'
+        for column in range(width):
+            text += _spelled(numbers[row, column], letters)
+        text += '"'
+    return (text + "\n};\n").encode()
+
+
+def _spelled(number: int, letters: int) -> str:
+    """The letters that name colour `number`, the first in the order of ASCII."""
+    known = " !#$%&'()*+,-./0123456789:;<=>@ABCDEFGHIJKLMNO"
+    known += "PQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    word = ""
+    for _ in range(letters):
+        word += known[number % _LETTERS]
+        number //= _LETTERS
+    return word

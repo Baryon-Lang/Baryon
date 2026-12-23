@@ -1,8 +1,8 @@
 # Properties
 
 A struct's computed attribute, read without parentheses, continuing
-[Structs, enums and unions](structs.md). [What builds today](status.md#types) says which parts
-the compiler builds into programs yet.
+[Structs, enums and unions](structs.md). [What works and what is coming](status.md#types) says which
+parts the compiler builds into programs yet.
 
 A method decorated `@property` is read as an attribute, without parentheses, as in Python
 ([decision 0083](../decisions/0083-read-only-properties.md)). It takes `self` and nothing else,

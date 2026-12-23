@@ -258,15 +258,7 @@ from astrobaryon_units_equivalency_kinds import (
     doppler_relativistic_hz, mass_energy, parallax, spectral, spectral_density_aa,
     spectral_density_hz, temperature, temperature_energy,
 )
-from math import fabs, inf, isnan, nan
-
-SAME_LIBM: Final = 1
-"""1 where the system's maths library is glibc's, as where the values were recorded; the test
-sets it to 0 on other systems."""
-
-SLACK: Final = 1e-14
-"""How far a value may sit from AstroPy's under another maths library: this share of its size,
-the bound the chief designer approved for the platform's last-bit differences (2026-12-13)."""
+from math import inf, isnan, nan
 
 
 class Units(Struct):
@@ -308,8 +300,7 @@ def check(
     made: list[Equivalencies], table: Units, e: int, i: int, j: int, value: f64, answer: f64,
 ) -> int:
     """1 if `value` in unit `i` converts to unit `j` through equivalency `e` to other than
-    `answer`, or raises, else 0. Under another maths library, within `SLACK` of `answer`
-    counts as `answer`."""
+    `answer`, or raises, else 0."""
     got = 0.0
     try:
         got = converted(
@@ -320,8 +311,6 @@ def check(
         print(e, i, j, error.message)
         return 1
     if got == answer or (isnan(got) and isnan(answer)):
-        return 0
-    if SAME_LIBM == 0 and fabs(got - answer) <= SLACK * fabs(answer):
         return 0
     print(e, i, j, value, got, answer)
     return 1

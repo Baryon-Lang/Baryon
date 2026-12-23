@@ -1,0 +1,96 @@
+"""ECSV tables read into the columns of a `DataFrame` (roadmap 4.2.6.2 and 4.2.6.3, decision
+0100). `<std>/astrobaryon_table_ecsv_write.byn` writes them.
+
+The compiler calls these functions for `Table.read(path)`; a program cannot import this file. An
+ECSV file is a CSV file with a header above it, lines that start with `#` and hold YAML, which
+gives each column's name, type and unit. The frame's struct says which columns the program wants
+and in which units, so `ecsv_cells` reads the header, checks each wanted column against it, finds
+the cells of those columns, and gives the number that converts each column to the unit of its
+field. The compiler then asks `<std>/frame_csv.byn` for each column by its type, as it does for
+`DataFrame.read_csv`, and `ecsv_converted` multiplies the columns with units.
+
+Cost: the whole file is held in memory while its columns are built, with 16 bytes for each cell of
+a wanted column.
+"""
+
+from astrobaryon_table_columns import checked_columns
+from astrobaryon_table_ecsv_file import ecsv_open, ecsv_row
+from astrobaryon_table_text import table_is_text, text_cells
+from astrobaryon_table_votable import table_is_votable, votable_cells
+
+
+def ecsv_cells(
+    path: str,
+    format: str,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    scales: list[float],
+    bases: list[str],
+) -> Raises[tuple[Array[u8, 1], list[int], list[float], list[str], int], OSError | ValueError]:
+    """Reads the ECSV file, VOTable or table of text `path` and finds the cells of the columns
+    `names`. The other lists say what each one's field holds: its type in ECSV's names, `float64`,
+    or `Time` or `SkyCoord`; whether it is a quantity; and, for one, its unit as AstroPy writes it,
+    the unit's scale and its irreducible units.
+
+    Gives the file's bytes, the bounds of each cell, as `csv_cells` of `<std>/frame_csv.byn` does,
+    for each column the number that converts it to its field's unit, and for each column of times
+    its format, scale and precision as one text, which `ecsv_times` of
+    `<std>/astrobaryon_table_ecsv_times.byn` reads, or for one of positions the text that
+    `ecsv_positions` of `<std>/astrobaryon_table_ecsv_positions.byn` reads. The last number is how
+    many cells are kept of each row: one for each of `names`, in their order, then the further
+    parts of the positions.
+
+    Raises `OSError` when the file cannot be read, and `ValueError`, naming the file, when it is
+    not UTF-8 or not ECSV, when it lacks one of `names`, when a column's type or unit does not fit
+    its field, and when a row has another number of fields than the table has columns.
+    """
+    if table_is_votable(path, format):
+        return votable_cells(path, names, datatypes, quantities, units, scales, bases)
+    if table_is_text(format):
+        return text_cells(path, format, names, datatypes, quantities, units, scales, bases)
+    file = ecsv_open(path, format)
+    positions, factors, kinds = checked_columns(
+        path, file.columns, names, datatypes, quantities, units, scales, bases
+    )
+    bounds: list[int] = []
+    fields: list[int] = []
+    while ecsv_row(path, file, fields):
+        for position in positions:
+            bounds.append(fields[2 * position])
+            bounds.append(fields[2 * position + 1])
+    return (file.data, bounds, factors, kinds, len(positions))
+
+
+def ecsv_widened(values: InOut[Array[f64, 1]], kinds: list[str], column: int) -> None:
+    """Makes the values of column `column`, read as `f64`s, those of the file's `f32`s when
+    `kinds`, as `ecsv_cells` gives it, says that it holds them. The text of an `f32`, `0.1`, is the
+    shortest that reads back as it, and is not the number that the file's writer held:
+    `0.10000000149011612`, which a FITS file gives and AstroPy too. Does nothing for any other
+    column."""
+    if kinds[column] == "float32":
+        for row in range(len(values)):
+            values[row] = f64(f32(values[row]))
+
+
+def ecsv_converted(values: InOut[Array[f64, 1]], factors: list[float], column: int) -> None:
+    """Multiplies the values of column `column` by the number that converts them to the unit of
+    their field, in place. Does nothing where the units are the same."""
+    factor = factors[column]
+    if factor != 1.0:
+        for row in range(len(values)):
+            values[row] = values[row] * factor
+
+
+def ecsv_converted_single(values: InOut[Array[f32, 1]], factors: list[float], column: int) -> None:
+    """`ecsv_converted` for a column of `f32`: each product is taken in `f64` and rounded once."""
+    factor = factors[column]
+    if factor != 1.0:
+        for row in range(len(values)):
+            values[row] = f32(f64(values[row]) * factor)
+
+
+def table_name(text: str) -> str:
+    """A column's name that the program gave in `columns=`, again, for the list of names."""
+    return text.copy()

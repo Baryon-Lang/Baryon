@@ -66,6 +66,28 @@ class Fittable2DModel(FittableModel, Protocol):
         ...
 
 
+class Bounded2DModel(Fittable2DModel, Protocol):
+    """A model of two inputs that is dark, or may be taken as dark, outside a rectangle, as an
+    `AstroPy` model with a `bounding_box`. `make_model_image` of Photutils draws each source in
+    its own rectangle."""
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> tuple[tuple[f64, f64], tuple[f64, f64]]:
+        """The rectangle to draw the model of the parameter `values` in, `((y_low, y_high),
+        (x_low, x_high))`."""
+        ...
+
+
+class Scaled2DModel(Bounded2DModel, Protocol):
+    """A model whose rectangle is as many times its width as is asked, as an `AstroPy` model whose
+    `bounding_box` takes a `factor`."""
+
+    def fit_bounding_box_at(
+        self, values: Array[f64, 1], factor: f64
+    ) -> tuple[tuple[f64, f64], tuple[f64, f64]]:
+        """`fit_bounding_box` of `factor` widths each way."""
+        ...
+
+
 class Linear1DModel(Fittable1DModel, Protocol):
     """A model of one input that is linear in its parameters, as `AstroPy`'s models with
     `linear = True`, which `LinearLSQFitter` fits in one solve. Its `fit_derivatives` at any

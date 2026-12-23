@@ -1,0 +1,79 @@
+"""What the programs that test the classic picture formats share (roadmap 4.8.19): each reads two
+lists that a `record_*.py` script wrote, one of files with the picture each was made from and one of
+damaged files. A line is a name, the file in hexadecimal, and in the first list the picture as
+`picture` tells it.
+"""
+
+from zlib import crc32
+
+Reader = Callable[[Array[u8, 1]], Raises[str, OSError]]
+
+
+def digit(code: u8) -> int:
+    """The value of a hexadecimal digit given as its byte."""
+    return int(code) - 48 if code < 58 else int(code) - 87
+
+
+def from_hex(text: str) -> Array[u8, 1]:
+    """The bytes `text` spells, two digits each; none for `-`."""
+    codes = text.encode()
+    data: Array[u8, 1] = Array.zeros(len(codes) // 2, u8)
+    for i in range(len(data)):
+        data[i] = u8(16 * digit(codes[2 * i]) + digit(codes[2 * i + 1]))
+    return data
+
+
+def picture(samples: Array[u8, 3]) -> str:
+    """The shape of a picture, its bits a sample and the CRC-32 of its samples."""
+    rows, columns, channels = samples.shape
+    return f"{rows} {columns} {channels} 8 {crc32(samples.tobytes())}"
+
+
+def check_pictures(path: str, read: Reader) -> Raises[None, OSError | ValueError]:
+    """Prints each file of the list at `path` whose picture differs, and how many agree."""
+    same = 0
+    with open(path) as file:
+        for line in file:
+            words = line.split()
+            wanted = " ".join(words[2:])
+            found = told(from_hex(words[1]), read)
+            if found == wanted:
+                same += 1
+            else:
+                print(f"{words[0]}: {found}, not {wanted}")
+    print(f"{same} pictures agree")
+
+
+def check_damaged(path: str, read: Reader) -> Raises[None, OSError | ValueError]:
+    """Prints what each file of the list at `path` gives."""
+    with open(path) as file:
+        for line in file:
+            words = line.split()
+            print(f"{words[0]}: {told(from_hex(words[1]), read)}")
+
+
+def check_hurt(path: str, read: Reader) -> Raises[None, OSError | ValueError]:
+    """Cuts every file of the list at `path` short at each byte, and changes each of its bytes in
+    four ways. Prints how many still give a picture; none may stop the program."""
+    cuts, changes = 0, 0
+    with open(path) as file:
+        for line in file:
+            data = from_hex(line.split()[1])
+            if len(data) > 400:
+                continue
+            for size in range(len(data)):
+                cuts += int(told(data[:size].copy(), read)[0] in "0123456789")
+            for at in range(len(data)):
+                for value in [0, 1, 127, 255]:
+                    hurt = data.copy()
+                    hurt[at] = u8(value)
+                    changes += int(told(hurt, read)[0] in "0123456789")
+    print(f"{cuts} cut files and {changes} changed ones give a picture")
+
+
+def told(data: Array[u8, 1], read: Reader) -> str:
+    """What `read` tells of the picture in `data`, or what is wrong with it."""
+    try:
+        return read(data)
+    except OSError as error:
+        return error.strerror

@@ -132,3 +132,30 @@ fn an_overlapping_view_goes_through_a_new_array() {
     );
     assert!(text.contains("drop(_15);"), "{text}");
 }
+
+/// `a[i:j] = (a if c else b)[k:l] * a_lent[_5]`: a leaf read through a lent local may be the array
+/// written, so the elements go through a new array too, and a single element read through one is
+/// read once, before the loop.
+#[test]
+fn a_lent_array_may_be_the_destination() {
+    let database = Database::default();
+    let mut body = into_view(&database, |_, other| leaf(Operand::Copy(other.clone())));
+    let ty = body.locals[1].ty;
+    let lent = body.push_local(ty, LocalKind::Temporary, span());
+    let read = |projection| Operand::Copy(Place::from(lent).project(projection));
+    let whole = Operand::Copy(lent.into());
+    let element = read(Projection::Index(vec![Local::new(5)]));
+    if let StatementKind::Assign(_, rvalue) = &mut body.blocks[0].statements[0].kind {
+        *rvalue = Rvalue::Elementwise(Box::new(Elementwise::Binary(
+            mir::BinaryOperator::Multiply,
+            Box::new(leaf(whole)),
+            Box::new(leaf(element)),
+        )));
+    }
+    let another = expanded(&database, body.clone());
+    assert!(!another.contains("new"), "{another}");
+    body.lent.insert(lent);
+    let text = expanded(&database, body);
+    assert!(text.contains(" = copy _8[_5];"), "{text}");
+    assert!(text.contains(" = new Array[f64, 1]("), "{text}");
+}

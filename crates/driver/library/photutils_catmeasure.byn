@@ -23,7 +23,8 @@ from photutils_segmimage import SegmentationImage
 
 
 class Inputs(Struct):
-    """The images a catalog measures, checked, and how the segmentation image labels them."""
+    """The images a catalog measures, checked, and how the segmentation image labels them. A
+    source taken from a catalog by its place holds the part of them around it (`catwindow`)."""
 
     data: Array[f64, 2]  # the image, background already subtracted
     convolved: Array[f64, 2] | None  # the image the centroids and shapes come from, if not `data`
@@ -35,6 +36,10 @@ class Inputs(Struct):
     labels: Array[int, 1]  # the source labels, increasing
     boxes: Array[int, 2]  # each source's box `(iymin, iymax, ixmin, ixmax)`, maxima one past
     areas: Array[int, 1]  # each source's pixel count in the segmentation image
+    top: int  # the row of the whole image that the images' first row is
+    left: int  # the column of the whole image that their first column is
+    rows: int  # the whole image's rows
+    columns: int  # the whole image's columns
 
 
 class Measured(Struct):
@@ -96,7 +101,7 @@ def checked_inputs(
         data=data.copy(), convolved=_copied(convolved_data), error=_copied(error),
         background=_copied(background), segm=segmentation_image.data,
         masked=masked, plane=plane, labels=labels, boxes=boxes,
-        areas=segmentation_image.areas,
+        areas=segmentation_image.areas, top=0, left=0, rows=rows, columns=columns,
     )
 
 
