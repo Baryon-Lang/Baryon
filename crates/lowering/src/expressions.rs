@@ -32,6 +32,9 @@ impl<'db> Builder<'db> {
             let rvalue = self.coerce(operand, ty, to);
             return self.assign(place, rvalue, node);
         }
+        if let Some(stream) = self.standard_stream(node) {
+            return self.stream(place, stream, node);
+        }
         match kind {
             _ if self.is_struct_operator(node) => self.struct_operator(place, node),
             _ if self.is_library_access(node) => self.call(place, node),
@@ -51,10 +54,6 @@ impl<'db> Builder<'db> {
             }
             SyntaxKind::Name | SyntaxKind::Attribute if self.is_argv(node) => {
                 self.argv(&place, node);
-            }
-            SyntaxKind::Name | SyntaxKind::Attribute if self.standard_stream(node).is_some() => {
-                let stream = self.standard_stream(node).unwrap_or_default();
-                self.stream(place, stream, node);
             }
             SyntaxKind::Attribute if self.is_path_part(node) => self.path_part(place, node),
             SyntaxKind::Attribute if self.is_enum_name(node) => self.enum_name(&place, node),
