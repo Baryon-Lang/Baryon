@@ -203,6 +203,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
   errors](docs/reference/photutils-aperture.md#images-that-carry-their-own-mask-and-errors)). The
   `theta` of apertures, regular polygons, elliptical curves of growth and Gaussian PSF models can
   have a unit, as `theta=30.0 * u.deg` (roadmap 4.7.31).
+- `Background2D` and `LocalBackground` take a function of your own as `bkg_estimator=`, and
+  `Background2D` one for the noise as `bkg_rms_estimator=` ([An estimator of your
+  own](docs/reference/photutils-background.md#an-estimator-of-your-own)). `make_kernel` and
+  `make_wiener_kernel` take one as `window=`, and an operator of your own as `penalty=` ([A window
+  or a penalty of your
+  own](docs/reference/photutils-psf-matching.md#a-window-or-a-penalty-of-your-own), roadmap 4.7.34).
 - `make_model_image` draws each source on its own bounding box, on one of `bbox_factor` widths, or
   on one from `model_shapes`
   ([The box of each source](docs/reference/photutils-datasets.md#the-box-of-each-source)). It and the

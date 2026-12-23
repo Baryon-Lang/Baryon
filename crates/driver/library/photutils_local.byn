@@ -288,6 +288,29 @@ class LocalBackground(Struct):
         """The background in the ring about `(x, y)`: NaN where it holds no good pixel."""
         return self(data, Array([x]), Array([y]), mask)[0]
 
+    def __call__(
+        self, data: Array[f64, 2], x: Array[f64, 1], y: Array[f64, 1],
+        mask: Array[bool, 2] | None = None, *, bkg_estimator: Callable[[Array[f64, 1]], f64],
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The estimate of each ring by `bkg_estimator`, a function of the program's own, called
+        with the ring's good pixels as they are, row after row: NaN, without a call, for a ring
+        that has none. It takes the place of the estimator the object was made with."""
+        masks = self.to_aperture(x, y).to_mask("center")
+        result = Array.fill(len(masks), nan)
+        for i in range(len(masks)):
+            found = masks[i].get_values(data, mask)
+            values = found[isfinite(found)]
+            if len(values) > 0:
+                result[i] = bkg_estimator(values)
+        return result
+
+    def __call__(
+        self, data: Array[f64, 2], x: f64, y: f64, mask: Array[bool, 2] | None = None, *,
+        bkg_estimator: Callable[[Array[f64, 1]], f64],
+    ) -> Raises[f64, ValueError]:
+        """The estimate of the ring about `(x, y)` by `bkg_estimator`."""
+        return self(data, Array([x]), Array([y]), mask, bkg_estimator=bkg_estimator)[0]
+
     def _batched(self) -> bool:
         """Whether Photutils measures with its batched `ApertureStats`, which checks the mask
         first: every estimator but a biweight one with other constants than its defaults."""

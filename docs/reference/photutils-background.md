@@ -191,6 +191,57 @@ An `axis` the data does not have raises `ValueError` with NumPy's message.
 The mean and standard deviation sum the values in NumPy's pairwise order, and the median takes
 NumPy's, so the estimates are Photutils' to the last bit.
 
+### An estimator of your own
+
+`bkg_estimator` and `bkg_rms_estimator` also take a function of your own, as in Photutils: one
+that takes the good pixels, an `Array[f64, 1]`, and gives a number. Here the background is the
+35th percentile, a level that the light of faint stars lifts less than the median, and the noise
+is the distance between two percentiles:
+
+```python
+from photutils.background import Background2D, LocalBackground
+from photutils.datasets import make_100gaussians_image
+from stats import percentile
+
+
+def low_level(values: Array[f64, 1]) -> f64:
+    """The value that 35 pixels in 100 lie below."""
+    return percentile(values, 35.0)
+
+
+def spread(values: Array[f64, 1]) -> f64:
+    """Half the range of the middle 68 pixels in 100."""
+    return (percentile(values, 84.0) - percentile(values, 16.0)) / 2.0
+
+
+def main() -> Raises[None, ValueError]:
+    image = make_100gaussians_image(noise=False)
+    for i in range(300):
+        for j in range(500):
+            image[i, j] += 0.25 * f64((37 * i + 61 * j) % 23 - 11)
+    bkg = Background2D(image, 50, bkg_estimator=low_level, bkg_rms_estimator=spread)
+    print(f"background {bkg.background_median:.5f}, noise {bkg.background_rms_median:.5f}")
+    ring = LocalBackground(8.0, 15.0)
+    print(f"in a ring {ring(image, 200.0, 100.0, bkg_estimator=low_level):.5f}")
+```
+
+It prints, as Photutils does:
+
+```text
+background 4.25004, noise 2.00000
+in a ring 4.25000
+```
+
+- `Background2D` calls the function with the pixels of each box that its mask and `sigma_clip`
+  leave, so the values hold no NaN and there is always at least one. The boxes are shared among
+  the cores. Without `bkg_rms_estimator`, the noise is the standard deviation.
+- `bkg_rms_estimator` takes a function only beside a function for `bkg_estimator`. The functions of
+  [`stats`](statistics.md) fit as they are, as in
+  `Background2D(image, 50, bkg_estimator=median, bkg_rms_estimator=spread)`.
+- `LocalBackground` takes the function when it is called, `local(data, x, y, bkg_estimator=f)`, with
+  `x` and `y` two numbers or two arrays, and in place of the estimator it was made with. The ring's
+  pixels are not clipped first, as in Photutils.
+
 ## Cost
 
 The rows of boxes, and then the rows of the maps, are shared among every core. Each box's pixels
@@ -215,7 +266,10 @@ for; Baryon makes them at once.
 | `SigmaClip(grow=...)` as the clipper | The same | None. In `Background2D` a box is clipped as one unrolled line, so growth runs along its rows and from the end of one into the next, as Photutils' does |
 | `MedianBackground()(data)`, `calc_background(data)`, `calc_background(data, axis=1)` | The same | None |
 | `calc_background(data, masked=True)`, a `MaskedArray` | Not provided | Baryon has no masked arrays; put NaN where a value is to be left out |
-| `BackgroundBase`, `BackgroundRMSBase`, subclassing them | `BackgroundEstimator`, `RMSEstimator` | Unions of the given estimators; your own estimator is not taken yet |
+| `bkg_estimator=f`, `f(data, axis)` a function of your own | `bkg_estimator=f`, `f(values)` | `f` gets one box's good pixels and gives a number, where Photutils' gets many boxes at once with NaN for the pixels left out |
+| `bkg_rms_estimator=f` alone | `bkg_estimator=median, bkg_rms_estimator=f` | A function for the noise needs one for the background beside it |
+| `LocalBackground(5, 10, bkg_estimator=f)` | `LocalBackground(5.0, 10.0)(data, x, y, bkg_estimator=f)` | A struct cannot keep a function yet, so the call takes it |
+| `BackgroundBase`, `BackgroundRMSBase`, subclassing them | `BackgroundEstimator`, `RMSEstimator` | Unions of the given estimators; for one of your own, give a function |
 | `interpolator=BkgZoomInterpolator()`, `BkgIDWInterpolator` | Not provided | Deprecated in Photutils 3.0; the spline is the only resampling |
 | `n_threads=` | Not provided | One thread |
 | A filled box whose 10th and 11th nearest boxes lie at the same distance | The box of lower index is taken | Photutils takes the one SciPy's tree leaves first, so such a fill, and the map around it, can differ by a few percent; without such a tie the maps are Photutils' to the bit |
@@ -223,7 +277,7 @@ for; Baryon makes them at once.
 | `bkg.background_mesh_masked` | Not provided | Gone from Photutils 3 too |
 | `AstropyUserWarning` for data that hold NaN or infinity | The same | Photutils' text |
 | `Background2D` maps computed when first used | Computed at once | Same values; the cost is paid when the object is made |
-| `LocalBackground(5, 10, bkg_estimator=MeanBackground())` | `LocalBackground(5.0, 10.0, MeanBackground())` | `bkg_estimator` may be given by position, which Photutils 3 warns against; no `n_threads`; any other callable as the estimator is not taken |
+| `LocalBackground(5, 10, bkg_estimator=MeanBackground())` | `LocalBackground(5.0, 10.0, MeanBackground())` | `bkg_estimator` may be given by position, which Photutils 3 warns against; no `n_threads` |
 | `local_bkg(data, [30, 50], [40, 60])` | `local(data, [30.0, 50.0], [40.0, 60.0])` | None |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
@@ -352,6 +406,10 @@ images, with NaN and infinite values, every estimator with Photutils' default cl
 random one. Every estimate has Photutils' bits; on macOS the biweight scale, which raises its
 weights to the fourth power, may still stray by 1e-14 of itself.
 
+Functions of a program's own are checked in `functions_of_your_own_match_photutils` against
+`tests/fixtures/own_functions/`: meshes, counts and maps after four clippers and two sizes of box,
+and rings, agree to the ten digits printed.
+
 Three more tests cover the rest. `estimators_along_an_axis_match_photutils` checks 240 cases that
 `record_axis.py` recorded, every estimator along either axis of images and lines, to the last bit.
 `clippers_that_grow_match_photutils` checks 80 cases from `record_grown.py`: maps, rings and
@@ -361,5 +419,4 @@ the centres Photutils marks.
 
 ## Not built yet
 
-- Estimators of your own (roadmap 4.7.34).
 - The biweight as a clipper's `cenfunc` and `stdfunc`, which AstroPy 8.1 adds.

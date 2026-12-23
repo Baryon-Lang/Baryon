@@ -164,6 +164,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils_apstable",
     "photutils_apstats",
     "photutils_background",
+    "photutils_bkgstate",
     "photutils_boxes",
     "photutils_boxgrow",
     "photutils_boxstats",

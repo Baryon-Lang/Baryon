@@ -91,6 +91,63 @@ midpoints of the array's edges sit at 1. Call a window on a shape for its image:
 `alpha` and `beta` must each be in [0, 1]. Making a window is free; its image costs one cosine
 a pixel, and has Photutils' bits.
 
+### A window or a penalty of your own
+
+`window` also takes a function of your own, as in Photutils: one that takes a shape and gives an
+image of that shape with values from 0 to 1. `penalty` also takes an operator of your own, an
+`Array[f64, 2]` with odd sides, whose transform's power is what the kernel is penalized for.
+Here a window falls in a straight line from the centre, and the operator penalizes roughness
+along the rows only, as for an image smeared along them:
+
+```python
+from math import exp, hypot
+from photutils.psf_matching import make_kernel, make_wiener_kernel
+
+
+def gaussian(size: int, sigma: f64) -> Array[f64, 2]:
+    psf: Array[f64, 2] = Array.zeros((size, size))
+    centre = f64(size - 1) / 2.0
+    for i in range(size):
+        for j in range(size):
+            r2 = (f64(i) - centre) ** 2 + (f64(j) - centre) ** 2
+            psf[i, j] = exp(-r2 / (2.0 * sigma * sigma))
+    return psf
+
+
+def cone(shape: tuple[int, int]) -> Array[f64, 2]:
+    """1 at the centre, 0 at the middles of the edges and beyond."""
+    y = f64(shape[0] - 1) / 2.0
+    x = f64(shape[1] - 1) / 2.0
+    taper: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            taper[i, j] = max(0.0, 1.0 - hypot(f64(i) / y - 1.0, f64(j) / x - 1.0))
+    return taper
+
+
+def main() -> Raises[None, ValueError]:
+    sharp = gaussian(25, 1.5)
+    broad = gaussian(25, 3.0)
+    kernel = make_kernel(sharp, broad, window=cone)
+    print(f"kernel centre {kernel[12, 12]:.6f}")
+    along = Array.fill((1, 3), -1.0)
+    along[0, 1] = 2.0
+    wiener = make_wiener_kernel(sharp, broad, 0.01, penalty=along)
+    print(f"along a row {wiener[12, 15]:.6f}, along a column {wiener[15, 12]:.6f}")
+```
+
+It prints, as Photutils does:
+
+```text
+kernel centre 0.019849
+along a row 0.012167, along a column 0.012107
+```
+
+`make_kernel`, `make_wiener_kernel` and `create_matching_kernel` raise `ValueError` with
+Photutils' messages for a window of another shape or with a value outside 0 to 1, and
+`make_wiener_kernel` for an operator with an even side, a value that is not finite, nothing but
+zeros, or a side longer than the PSFs'.
+
 ## `resize_psf`
 
 `resize_psf(psf, input_pixel_scale, output_pixel_scale, order=3)` resamples `psf` from pixels of
@@ -105,8 +162,8 @@ bits. Cost: the spline filter of the PSF and `(order + 1) ** 2` multiply-adds an
 | Photutils | Photutils-Baryon | Differences |
 | --- | --- | --- |
 | `from photutils.psf_matching import make_kernel` | The same | None |
-| `window=` any callable of a shape | One of the five windows | Baryon cannot yet pass a class with `__call__` as a function, so a custom window is not built |
-| `penalty=` a 2-D array | `"laplacian"` or `"biharmonic"` | A custom penalty operator is not built |
+| `window=` any callable of a shape | One of the five windows, or a function | A class of your own with `__call__` cannot be passed as a function yet |
+| `penalty=` a 2-D array | The same | By name, `penalty=operator` |
 | `make_kernel` of SciPy's pocketfft | Baryon's `fft2` | Kernels to about 1e-12 of their largest value, not to the bit |
 | `resize_psf` of a result a billion pixels or more a side | `ValueError` | Photutils runs out of memory |
 | A window with `alpha + beta` above 1 | The same `AstropyUserWarning` | None |
@@ -125,4 +182,6 @@ a window 1e-14 of its largest value (roadmap 3.31.3). Kernels agree to 1e-11 of 
 (1.2e-12 seen), the bound the chief designer approved (2026-12-20): Baryon's Fourier transforms are
 not SciPy's, and against an 80-bit computation both sit about a rounding step from the truth,
 Photutils' a little nearer on a typical kernel and the two alike at worst. Photutils' error
-messages are checked too, and the page's example runs and prints what the page shows.
+messages are checked too, and the page's examples run and print what the page shows. Windows and
+operators of a program's own are checked in `functions_of_your_own_match_photutils`, to the ten
+digits printed.
