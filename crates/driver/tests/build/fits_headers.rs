@@ -264,3 +264,52 @@ def main() -> Raises[None, KeyError | ValueError]:
     )
     .unwrap();
 }
+
+/// A header that is a dict's value or a tuple's item takes `in`, a new card and a comment as a
+/// variable does, and `in` tests the header a call returns, after its key is computed (roadmap
+/// 1.9.2055, issue #1972).
+#[test]
+fn headers_in_dicts_tuples_and_results_are_tested_and_changed() {
+    prints(
+        "fits-header-values",
+        r#"import fits
+
+
+class Shelf(Struct):
+    named: dict[str, fits.Header]
+    pair: tuple[fits.Header, int]
+
+
+def made(value: float) -> fits.Header:
+    header = fits.Header()
+    header["A"] = value
+    return header
+
+
+def key() -> str:
+    print("key")
+    return "A"
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    named: dict[str, fits.Header] = {}
+    named["k"] = fits.Header()
+    named["k"]["B"] = 2.5
+    named["k"]["C"] = (3, "a count")
+    named["k"].comments["B"] = "half"
+    value: f64 = named["k"]["B"]
+    print(value, "B" in named["k"], "Z" in named["k"], named["k"].comments["B"])
+    pair = (fits.Header(), 1)
+    print("A" in pair[0], "A" not in pair[0])
+    pair[0]["A"] = 1.5
+    print("A" in pair[0])
+    shelf = Shelf({}, (made(5.0), 2))
+    shelf.named["x"] = made(6.0)
+    shelf.named["x"]["N"] = "text"
+    print("N" in shelf.named["x"], "A" in shelf.pair[-2])
+    print(key() in made(1.0), "B" not in made(1.0))
+"#,
+        "2.5 True False half\nFalse True\nTrue\nTrue True\nkey\nTrue True\n",
+    )
+    .unwrap();
+}

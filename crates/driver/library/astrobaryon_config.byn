@@ -258,8 +258,8 @@ def config_float(section: ConfigSection, key: str) -> Raises[f64 | None, ValueEr
     return None
 
 
-def config_int(section: ConfigSection, key: str, default: int) -> Raises[int, ValueError]:
-    """The value of `key` in `section` as a whole number, or `default` when it is not set or
+def config_int(section: ConfigSection, key: str) -> Raises[int | None, ValueError]:
+    """The value of `key` in `section` as a whole number, or `None` when it is not set or
     set to nothing. Raises `ValueError` naming the file, line and key when it is not one."""
     for i in range(len(section.keys)):
         if section.keys[i] == key and section.values[i] != "":
@@ -267,7 +267,7 @@ def config_int(section: ConfigSection, key: str, default: int) -> Raises[int, Va
                 return int(section.values[i])
             except ValueError:
                 raise _not_a(section, i, "a whole number")
-    return default
+    return None
 
 
 def config_ints(section: ConfigSection, key: str) -> Raises[list[int], ValueError]:

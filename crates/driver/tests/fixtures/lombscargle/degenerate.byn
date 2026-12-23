@@ -1,7 +1,8 @@
 """Prints what AstroBaryon's `LombScargle` gives for inputs it once panicked on (issues #1753
-to #1759): negative `nterms`, `"fasper"` settings it cannot spread with, times too large for an
-`i64`, NaN times, no bootstrap resamplings, no times, times all at one moment and
-`samples_per_peak` 0. Each raises a catchable `ValueError` or gives AstroPy's numbers."""
+to #1759, and #1961): negative `nterms`, `"fasper"` settings it cannot spread with or whose grid
+no array can hold, times too large for an `i64`, NaN times, no bootstrap resamplings, no times,
+times all at one moment and `samples_per_peak` 0. Each raises a catchable `ValueError` or gives
+AstroPy's numbers."""
 
 from linalg import LinAlgError
 from math import nan
@@ -38,6 +39,8 @@ def main() -> Raises[None, ValueError | RuntimeError | LinAlgError]:
     fasper(0, 5)
     fasper(175, 5)
     fasper(4, 0)
+    fasper(4, 1152921504606846976)
+    fasper(4, 9223372036854775807)
     huge = LombScargle(Array([0.0, 1e20, 1e20 + 1.0, 1e20 + 2.0]), values)
     print(huge.power(Array([0.1, 0.2]), method="fast"))
     try:

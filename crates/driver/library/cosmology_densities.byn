@@ -19,6 +19,8 @@ print(Om(model, 1.0))  # 0.7741...: matter dominates by z = 1
 ```
 """
 
+from math import pow
+
 from cosmology_flrw import FLRW, TEMP_NEUTRINO, de_density_scale, efunc, inv_efunc
 from cosmology_flrw import nu_relative_density
 
@@ -55,7 +57,7 @@ def Ok(model: FLRW, z: f64) -> f64:
     one and negative in a closed one."""
     if model.shape.Ok0 == 0.0:
         return 0.0
-    return model.shape.Ok0 * (z + 1.0) ** 2.0 * _per_critical(model, z)
+    return model.shape.Ok0 * pow(z + 1.0, 2.0) * _per_critical(model, z)
 
 
 def Ode(model: FLRW, z: f64) -> f64:

@@ -79,7 +79,11 @@ def _check_cost(cost: f64) -> Raises[None, ValueError]:
 def _svd_factor(
     matrix: Array[f64, 2]
 ) -> Raises[tuple[Array[f64, 2], Array[f64, 1], Array[f64, 2]], ValueError]:
-    """Economy SVD `u, s, vt = svd(matrix, False)`, mapping `LinAlgError` to `ValueError`."""
+    """Economy SVD `u, s, vt = svd(matrix, False)`, mapping `LinAlgError` to `ValueError`. A
+    matrix that is not finite raises SciPy's `ValueError`, not one about convergence (roadmap
+    1.9.1395)."""
+    if not math.isfinite(matrix).all():
+        raise ValueError("array must not contain infs or NaNs")
     try:
         return svd(matrix, False)
     except LinAlgError as error:

@@ -31,10 +31,10 @@ fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
     let directory = package(name, &[("main.byn", program)])?;
     for entry in fs::read_dir(fixtures())? {
         let path = entry?.path();
-        if let Some(file) = path
-            .file_name()
-            .filter(|file| file.as_encoded_bytes().starts_with(b"bright."))
-        {
+        if let Some(file) = path.file_name().filter(|file| {
+            let name = file.as_encoded_bytes();
+            name.starts_with(b"bright.") || name.ends_with(b".fits")
+        }) {
             fs::copy(&path, directory.join(file))?;
         }
     }
@@ -232,6 +232,55 @@ fn a_column_may_end_past_every_line() -> io::Result<()> {
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         "Star1 10.0 -20.0\n"
+    );
+    Ok(())
+}
+
+/// A program that names a table of a FITS file by its HDU, from the first and from the last, or
+/// names none.
+const HDUS: &str = r#"
+from astrobaryon.coordinates import Catalog, Catalogs, NameResolveError
+
+
+def star(path: str, name: str, hdu: int | None):
+    catalogs = Catalogs()
+    catalogs.add(Catalog(path, names=["Name"], ra="RAdeg", dec="DEdeg", hdu=hdu))
+    try:
+        found = catalogs.lookup(name)
+        print(hdu, found.name, f"{found.ra:.3f}")
+    except NameResolveError as error:
+        print(hdu, error.message)
+    except ValueError as error:
+        print(hdu, error.message)
+    except OSError as error:
+        print(hdu, error.strerror)
+
+
+def main():
+    star("hdus.fits", "Sirius", None)
+    star("hdus.fits", "Vega", None)
+    star("hdus.fits", "Sirius", 2)
+    star("hdus.fits", "Sirius", -2)
+    star("hdus.fits", "Vega", 3)
+    star("hdus.fits", "Vega", -1)
+    star("hdus.fits", "Vega", -3)
+    star("hdus.fits", "Vega", -5)
+    star("image.fits", "Vega", None)
+"#;
+
+/// A negative `hdu` counts from the last HDU, as `fits.getdata`'s does, where every one stood for
+/// none; with none, the first table is read as `Table.read` reads it, also after an image (roadmap
+/// 1.9.1371, issue #1996).
+#[test]
+fn an_hdu_counts_from_either_end() -> io::Result<()> {
+    let (output, _) = run("catalog-hdus", HDUS)?;
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "None Sirius 101.287\nNone Unable to find coordinates for name 'Vega' in hdus.fits\n\
+         2 Sirius 101.287\n-2 Sirius 101.287\n3 Vega 279.235\n-1 Vega 279.235\n\
+         -3 hdus.fits: HDU 1 is an image, not a binary table\n\
+         -5 hdus.fits: the file has no HDU -5\nNone image.fits: No table found\n"
     );
     Ok(())
 }

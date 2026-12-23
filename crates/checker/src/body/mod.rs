@@ -136,12 +136,14 @@ mod statement_exclusive;
 mod statements;
 mod states;
 mod statistics;
+mod stored_functions;
 mod streams;
 mod struct_operators;
 mod subprocess;
 mod text;
 mod text_arrays;
 mod text_tables;
+mod unbuilt_builtins;
 mod union_methods;
 mod units;
 mod unrelated;
@@ -235,6 +237,7 @@ pub(crate) fn check<'db>(
         }
     }
     body.lent_conditionals();
+    body.stored_functions();
     body.captures_outside_cases();
     if entry.class.is_none() {
         body.overlapping_overloads(entry.name);
@@ -433,25 +436,6 @@ impl<'db> Body<'db> {
             }
             _ => None,
         }
-    }
-
-    /// Reports `found` where `expected` is needed, at `node`. `context` says where the expected
-    /// type comes from, such as "the function returns".
-    fn expect(&mut self, node: NodeId, expected: Type<'db>, found: Type<'db>, context: &str) {
-        if self.unit_expected(node, expected, found) {
-            return;
-        }
-        if relations::compatible(self.db, expected, found) || self.unchecked(node, expected, found)
-        {
-            return;
-        }
-        let message = format!(
-            "expected `{}`, found `{}`",
-            self.show(expected),
-            self.show(found)
-        );
-        let label = format!("{context} `{}`", self.show(expected));
-        self.lowerer.error(node, &message, &label, None);
     }
 
     /// The type a number literal on the other side of an operator should take: the other

@@ -81,11 +81,20 @@ def _count_below(diagonal: Array[f64, 1], off: Array[f64, 1], x: f64) -> int:
     return count
 
 
+def _pivot(value: f64) -> f64:
+    """A pivot of `_twisted` as it was computed: 0 where 1e-300 stands for it."""
+    if value == 1.0e-300:
+        return 0.0
+    return value
+
+
 def _twisted(diagonal: Array[f64, 1], off: Array[f64, 1], a: f64) -> tuple[Array[f64, 1], f64]:
     """An eigenvector of the matrix for a close to an eigenvalue, with 1 at one place and not
     scaled, and the residue γ there, by the twisted factorization `special_mathieu` describes:
     pivots from the top and from the bottom, the vector set to 1 where they meet with the
-    smallest residue and carried outward, each step dividing by a pivot that is not small."""
+    smallest residue and carried outward, each step dividing by a pivot that is not small. A
+    pivot of 0 is divided by as 1e-300, but adds nothing to a residue, so an eigenvalue of
+    exactly 0, as at m = n = c = 0, stays 0 (roadmap 1.9.1416)."""
     n = diagonal.shape[0]
     upper = Array.zeros(n, f64)
     lower = Array.zeros(n, f64)
@@ -102,9 +111,9 @@ def _twisted(diagonal: Array[f64, 1], off: Array[f64, 1], a: f64) -> tuple[Array
         if lower[i] == 0.0:
             lower[i] = 1.0e-300
     twist = 0
-    residue = upper[0] + lower[0] - (diagonal[0] - a)
+    residue = _pivot(upper[0]) + _pivot(lower[0]) - (diagonal[0] - a)
     for i in range(1, n):
-        candidate = upper[i] + lower[i] - (diagonal[i] - a)
+        candidate = _pivot(upper[i]) + _pivot(lower[i]) - (diagonal[i] - a)
         if abs(candidate) < abs(residue):
             residue = candidate
             twist = i

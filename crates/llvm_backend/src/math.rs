@@ -1,7 +1,7 @@
 //! Mathematical functions: a call of [`Builtin::Math`](mir::Builtin::Math) becomes a call of the
-//! LLVM intrinsic for the function, such as `llvm.sqrt.f64`, or, for a function LLVM 18 has no
-//! intrinsic for, such as `tan`, of the C math library's own `tan` or `tanf`, with the result
-//! stored at the destination.
+//! LLVM intrinsic for the function, such as `llvm.sqrt.f64`, or of the C math library's own
+//! function: `tan` or `tanf`, which LLVM 18 has no intrinsic for, and `pow`, whose intrinsic LLVM
+//! would rewrite. The result is stored at the destination.
 //!
 //! The intrinsics are LLVM's own names for the C library's functions: LLVM turns `llvm.sqrt` into
 //! one square-root instruction, folds them on constants, and calls `libm` for the rest, which the
@@ -75,8 +75,9 @@ impl<'db> Function<'_, '_, 'db> {
             .into_iter()
             .map(|value| format!("{llvm} {value}"))
             .collect();
+        let constant = !values.iter().any(|value| value.contains('%'));
         let result = match routine(function) {
-            Routine::Intrinsic(name) => {
+            Routine::Intrinsic(name) if !must_stay(name, suffix, constant) => {
                 let intrinsic = format!("llvm.{name}.{suffix}");
                 let parameters = vec![llvm; function.arity()].join(", ");
                 self.declare(
@@ -85,6 +86,23 @@ impl<'db> Function<'_, '_, 'db> {
                 );
                 self.emit(&format!("call {llvm} @{intrinsic}({})", values.join(", ")))
             }
+            // A call that must stay is one of the C function, since the loop vectorizer drops
+            // the attribute of an intrinsic's call (`must_stay`). `memory(none)` lets LLVM move
+            // and merge it as it does the intrinsic: no program reads C's `errno`.
+            Routine::Intrinsic(name) => {
+                let symbol = library_symbol(name, suffix);
+                let parameters = vec![llvm; function.arity()].join(", ");
+                self.declare(
+                    &symbol,
+                    &format!(
+                        "declare {llvm} @{symbol}({parameters}) nounwind willreturn memory(none)"
+                    ),
+                );
+                self.emit(&format!(
+                    "call {llvm} @{symbol}({}) nobuiltin",
+                    values.join(", ")
+                ))
+            }
             Routine::Library(name) => {
                 let symbol = library_symbol(name, suffix);
                 let parameters = vec![llvm; function.arity()].join(", ");
@@ -92,7 +110,15 @@ impl<'db> Function<'_, '_, 'db> {
                     &symbol,
                     &format!("declare {llvm} @{symbol}({parameters}) nounwind"),
                 );
-                self.emit(&format!("call {llvm} @{symbol}({})", values.join(", ")))
+                let attribute = if must_stay(name, suffix, constant) {
+                    " nobuiltin"
+                } else {
+                    ""
+                };
+                self.emit(&format!(
+                    "call {llvm} @{symbol}({}){attribute}",
+                    values.join(", ")
+                ))
             }
             Routine::LogGamma => {
                 // `lgamma_r` writes the sign of gamma through its pointer instead of into C's
@@ -391,6 +417,42 @@ fn routine(function: MathFunction) -> Routine {
         MathFunction::Hypot => Routine::Library("hypot"),
         MathFunction::TruncatedRemainder => Routine::Library("fmod"),
         MathFunction::LogGamma => Routine::LogGamma,
+    }
+}
+
+/// Whether LLVM must not replace a call of the function `name` at the float type `suffix`, whose
+/// arguments are all constants when `constant` says so.
+///
+/// `nobuiltin` keeps LLVM from replacing the call. At `-O2` it does so in three ways that change
+/// the last digit, where `-O0` calls the C library and both builds must agree (decision 0048):
+///
+/// - It rewrites `pow` with a constant exponent of 2, 0.5 or -1, or a base that is a power of 2.
+///   A `pow` of two constants it computes right, which saves a call each time the program runs.
+/// - It computes `exp2` of a constant as `pow(2, x)`.
+/// - It computes an `f32` function of a constant with the `f64` one, `sinhf(x)` as `sinh(x)`
+///   rounded (roadmap 1.9.2048). The functions with one exact or correctly rounded answer, such as
+///   `sqrt` and `floor`, are the same either way, and stay one instruction.
+///
+/// The call must be one of the C function, `pow` and not `llvm.pow.f64`. In a loop it vectorizes,
+/// LLVM replaces an intrinsic's call with one on several numbers and drops `nobuiltin`, then
+/// rewrites that: `8.0 ** a` over an array became `exp2(3 * x)` (roadmap 1.9.2067).
+fn must_stay(name: &str, suffix: &str, constant: bool) -> bool {
+    let exact = [
+        "sqrt",
+        "fabs",
+        "copysign",
+        "fma",
+        "floor",
+        "ceil",
+        "trunc",
+        "roundeven",
+        "fmod",
+    ]
+    .contains(&name);
+    match name {
+        "pow" => !constant || suffix == "f32",
+        "exp2" => true,
+        _ => suffix == "f32" && !exact,
     }
 }
 

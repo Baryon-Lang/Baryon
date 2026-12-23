@@ -277,6 +277,61 @@ fn a_part_of_a_file_is_read() {
     );
 }
 
+/// The program of `a_quote_inside_a_field_is_a_character`: each text is written to a file and
+/// read with `skiprows=`.
+const QUOTES: &str = r#"
+class Pair(Struct):
+    u: str
+    v: str
+
+
+def show(text: str, skip: int) -> Raises[None, OSError]:
+    with open("in.csv", "w") as out:
+        out.write(text)
+    try:
+        frame: DataFrame[Pair] = DataFrame.read_csv("in.csv", skiprows=skip)
+        print(frame.u, frame.v)
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError]:
+    rows = "u,v\n24\" monitor,t\n"
+    show(rows, 0)
+    show("24\" monitor,z\n" + rows, 1)
+    show("x,\"q\nr\",1\n" + rows, 1)
+    show("\"q\"\"\nr\",1\n" + rows, 1)
+    show("\"q\"x\"\nr\",1\n" + rows, 2)
+    show("\"\"\nr\n" + rows, 2)
+    show(rows + "1,\"open\n", 0)
+    show("x\"y\n" + rows + "\n1,\"open\n", 1)
+    show("\ufeff\"q\nr\"\n" + rows + "1,\"open\n", 1)
+"#;
+
+/// A quote opens a quoted field only as its first byte, in the lines `skiprows=` passes over
+/// and in the count of rows before a quote never closed, too: `24" monitor` hid the end of
+/// its line from both (roadmap 1.9.1404, Neon's issue #2050). The rows are pandas 3.1.2's.
+#[test]
+fn a_quote_inside_a_field_is_a_character() {
+    let directory = package("frame_csv_quotes", &[("main.byn", QUOTES)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable)
+        .current_dir(directory.join("package"))
+        .output()
+        .unwrap();
+    assert_eq!(stderr(&ran), "");
+    let read = "['24\" monitor'] ['t']\n".repeat(6);
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        format!(
+            "{read}in.csv: EOF inside string starting at row 2\n\
+             in.csv: EOF inside string starting at row 4\n\
+             in.csv: EOF inside string starting at row 3\n"
+        )
+    );
+}
+
 /// The program of `a_part_of_a_frame_is_written`.
 const WRITTEN: &str = r#"
 def main() -> Raises[None, OSError]:

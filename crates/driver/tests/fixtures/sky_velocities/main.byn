@@ -1,0 +1,73 @@
+"""Prints positions with a distance and a proper motion, a radial velocity or both, taken through
+two transforms, one by one and as an array, for `sky_coord.rs` (roadmap 1.9.2111)."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+
+
+def show(name: str, c: SkyCoord[Array[f64, 1]], one: list[SkyCoord[f64]]) -> None:
+    """Prints the positions `c` in Galactic and then FK5 coordinates, and by way of FK4 in
+    Supergalactic ones, then a line for each of `one`, the same positions, that differs."""
+    g = c.galactic
+    f = g.fk5
+    s = c.fk4.supergalactic
+    for i in range(12):
+        galactic = f"{g.l.degree[i]} {g.b.degree[i]}"
+        beyond = f"{f.ra.degree[i]} {f.dec.degree[i]} {s.sgl.degree[i]} {s.sgb.degree[i]}"
+        print(name, galactic, beyond)
+        h = one[i].galactic
+        k = h.fk5
+        t = one[i].fk4.supergalactic
+        alone = f"{k.ra.degree} {k.dec.degree} {t.sgl.degree} {t.sgb.degree}"
+        if f"{h.l.degree} {h.b.degree}" != galactic or alone != beyond:
+            print("alone", name, h.l.degree, h.b.degree, alone)
+
+
+def main() -> Raises[None, ValueError]:
+    k = Array.arange(0.0, 12.0, 1.0)
+    lon = 29.375 * k + 10.25
+    lat = 14.75 * k - 81.5
+    far = 3.7 * k + 1.3
+    rate = u.mas / u.yr
+    pm_lon = 41.0 * k - 200.0
+    pm_lat = 90.0 - 17.0 * k
+    speed = 7.5 * k - 40.0
+    kms = u.km / u.s
+    for frame in ["icrs", "fk5"]:
+        motion = SkyCoord(
+            lon * u.deg, lat * u.deg, frame=frame, distance=far * u.pc,
+            pm_ra_cosdec=pm_lon * rate, pm_dec=pm_lat * rate,
+        )
+        moved = [
+            SkyCoord(
+                lon[i] * u.deg, lat[i] * u.deg, frame=frame, distance=far[i] * u.pc,
+                pm_ra_cosdec=pm_lon[i] * rate, pm_dec=pm_lat[i] * rate,
+            )
+            for i in range(12)
+        ]
+        show(f"{frame} motion", motion, moved)
+        along = SkyCoord(
+            lon * u.deg, lat * u.deg, frame=frame, distance=far * u.pc,
+            radial_velocity=speed * kms,
+        )
+        alone = [
+            SkyCoord(
+                lon[i] * u.deg, lat[i] * u.deg, frame=frame, distance=far[i] * u.pc,
+                radial_velocity=speed[i] * kms,
+            )
+            for i in range(12)
+        ]
+        show(f"{frame} speed", along, alone)
+        both = SkyCoord(
+            lon * u.deg, lat * u.deg, frame=frame, distance=far * u.pc,
+            pm_ra_cosdec=pm_lon * rate, pm_dec=pm_lat * rate, radial_velocity=speed * kms,
+        )
+        whole = [
+            SkyCoord(
+                lon[i] * u.deg, lat[i] * u.deg, frame=frame, distance=far[i] * u.pc,
+                pm_ra_cosdec=pm_lon[i] * rate, pm_dec=pm_lat[i] * rate,
+                radial_velocity=speed[i] * kms,
+            )
+            for i in range(12)
+        ]
+        show(f"{frame} both", both, whole)

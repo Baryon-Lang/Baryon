@@ -152,7 +152,8 @@ class Axes(Struct):
         label: str = "",
     ) -> None:
         """Draws a bar from 0 to `height[i]` centred on each `x[i]`, `width` wide, as
-        matplotlib's `bar`; a negative height hangs below 0. Copies its arguments. Panics when
+        matplotlib's `bar`; a negative height hangs below 0. A bar whose place, height or width
+        is NaN or infinite draws nothing, as in matplotlib. Copies its arguments. Panics when
         `x` and `height` differ in length, or `color` is not a color."""
         assert len(x) == len(height), "bar needs x and height of the same length"
         self.artists.append(
@@ -288,7 +289,8 @@ class Axes(Struct):
         `ha` puts its `"left"`, `"center"` or `"right"` side at `x`, and `va` puts its
         `"baseline"`, `"bottom"`, `"center"` or `"top"` at `y`. The text is not clipped to the
         axes and leaves the range shown alone. A size below 1 is drawn at 1, as matplotlib draws
-        it. Panics on any other `ha` or `va`, or a NaN or infinite `fontsize`."""
+        it. Text at a NaN or infinite `x` or `y` draws nothing, as in matplotlib. Panics on any
+        other `ha` or `va`, or a NaN or infinite `fontsize`."""
         across = ha == "left" or ha == "center" or ha == "right"
         assert across, f"{ha!r} is not a horizontal alignment: use 'left', 'center' or 'right'"
         assert fontsize < inf, f"fontsize ({fontsize}) is not a size"

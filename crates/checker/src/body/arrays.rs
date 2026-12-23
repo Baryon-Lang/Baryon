@@ -201,8 +201,13 @@ impl<'db> Body<'db> {
             return self.untyped(arguments);
         };
         let element = *element;
+        if matches!(name, "zeros" | "ones" | "fill")
+            && let Some(refused) = self.no_keywords(&format!("Fixed.{name}"), arguments)
+        {
+            return refused;
+        }
         match (name, arguments.positional.as_slice()) {
-            ("zeros" | "ones", []) if arguments.keywords.is_empty() => fixed,
+            ("zeros" | "ones", []) => fixed,
             ("fill", [value]) => {
                 let found = self.expression(*value, Some(element));
                 self.expect(*value, element, found, "the array's elements are");
@@ -272,6 +277,11 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         let nothing = Type::new(self.db, TypeKind::None);
+        if matches!(name, "append" | "pop" | "copy")
+            && let Some(refused) = self.no_keywords(&format!("list.{name}"), arguments)
+        {
+            return refused;
+        }
         match (name, arguments.positional.as_slice()) {
             ("append", [value]) => {
                 let found = self.expression(*value, Some(item));
@@ -339,6 +349,12 @@ impl<'db> Body<'db> {
         }
         if matches!(name, "mean" | "var" | "std" | "any" | "all") {
             return Some(self.summary(node, (base, element), name, arguments));
+        }
+        let class = if is_array { "Array" } else { "Fixed" };
+        if matches!(name, "copy" | "round" | "dot" | "fill")
+            && let Some(refused) = self.no_keywords(&format!("{class}.{name}"), arguments)
+        {
+            return Some(refused);
         }
         let reduced = if matches!(name, "sum" | "prod") {
             self.summed(element)

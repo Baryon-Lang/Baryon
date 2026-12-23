@@ -170,7 +170,14 @@ def main() -> None:
 "#;
 
 /// The diagnostics of [`ARGUMENTS`].
-const ARGUMENTS_EXPECTED: &str = r#"error: expected `i64`, found `DataFrame[k: i64, v: f64]`
+const ARGUMENTS_EXPECTED: &str = r#"error: `sort=` is given twice
+ --> main.byn:9:37
+  |
+9 |     e = df.groupby("k", sort=False, sort=True).sum()
+  |                                     ^^^^ given again here
+  = note: a call takes each keyword once
+
+error: expected `i64`, found `DataFrame[k: i64, v: f64]`
  --> main.byn:4:17
   |
 4 |     kept: int = df.groupby("k", as_index=False, sort=False).sum()
@@ -201,13 +208,6 @@ error: `groupby` does not take `dropna=` yet
 8 |     d = df.groupby("k", dropna=False).sum()
   |                         ^^^^^^ not built yet
   = note: a row whose key is missing is in no group
-
-error: `groupby` takes the columns whose values make the groups
- --> main.byn:9:9
-  |
-9 |     e = df.groupby("k", sort=False, sort=True).sum()
-  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-  = note: for example `df.groupby("symbol")` or `df.groupby(["symbol", "day"])`
 
 error: `groupby` takes the columns whose values make the groups
   --> main.byn:10:9

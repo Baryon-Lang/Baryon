@@ -218,3 +218,69 @@ def main() -> Raises[None, OSError]:
     .concat();
     assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
 }
+
+/// The error for a field that is not a number quotes it as Python's `repr` does, as `NumPy`'s: a
+/// tab as `\t`, and double quotes around a single one (roadmap 1.9.2056, issue #1973).
+#[test]
+fn bad_fields_are_quoted_as_numpy_quotes_them() -> io::Result<()> {
+    let program = r#"def main() -> Raises[None, OSError]:
+    for field in ["\t", "a'b", "a\"b'", "\x01é", "a\\b"]:
+        try:
+            with open("case.txt", "w") as file:
+                file.write("1,2\n" + field + ",3\n")
+            table: Array[f64, 2] = Array.loadtxt("case.txt", delimiter=",")
+            print(table)
+        except ValueError as error:
+            print(error.message)
+"#;
+    let (output, _) = run("text_tables_quoted", program)?;
+    assert!(output.status.success(), "{output:?}");
+    let expected = [r"'\t'", r#""a'b""#, r#"'a"b\''"#, r"'\x01é'", r"'a\\b'"]
+        .map(|field| format!("could not convert string {field} to float64 at row 1, column 1.\n"))
+        .concat();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    Ok(())
+}
+
+/// `max_rows` below 0 and a line break as `delimiter` or `comments` raise with `NumPy`'s
+/// messages, and `max_rows=None` reads every row (roadmap 1.9.1360 and 1.9.1361, issues #1978 and
+/// #1979).
+#[test]
+fn arguments_numpy_refuses_raise() -> io::Result<()> {
+    let program = r##"def read(
+    comments: str, delimiter: str, max_rows: int | None
+) -> Raises[None, OSError]:
+    try:
+        table: Array[f64, 2] = Array.loadtxt(
+            "case.txt", comments=comments, delimiter=delimiter, max_rows=max_rows
+        )
+        print(table.shape)
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError]:
+    with open("case.txt", "w") as file:
+        file.write("1.0 2.0\n3.0 4.0\n")
+    read("#", "", -1)
+    read("#", "\n", -2)
+    read("#", "\n", None)
+    read("#", "\r", None)
+    read("\n", "", None)
+    read("#", "", None)
+    read("#", "", 1)
+    read("#", "", 0)
+"##;
+    let (output, _) = run("text_tables_refused", program)?;
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "argument must be nonnegative\n\
+         argument must be nonnegative\n\
+         control character 'delimiter' cannot be a newline (`\\r` or `\\n`).\n\
+         control character 'delimiter' cannot be a newline (`\\r` or `\\n`).\n\
+         control character 'comment' cannot be a newline (`\\r` or `\\n`).\n\
+         (2, 2)\n(1, 2)\n(0, 1)\n"
+    );
+    Ok(())
+}

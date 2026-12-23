@@ -22,6 +22,9 @@ The first lookup that reaches a catalog reads its file once, the mapped columns 
 builds a name index; later lookups use the index, so a program that keeps its `Catalogs`
 reads each file once. `SkyCoord.from_name` (roadmap 4.2.4.2) will build a `SkyCoord` from the
 `CatalogEntry` a lookup gives.
+
+`match_coordinates_sky` and `search_around_sky` match one set of positions to another, as
+`SkyCoord.match_to_catalog_sky` and `SkyCoord.search_around_sky` do (roadmap 4.2.4.5).
 """
 
 from coordinates_angle import Angle as Angle, Latitude as Latitude, Longitude as Longitude
@@ -46,3 +49,5 @@ from coordinates_frames_solar import PrecessedGeocentric as PrecessedGeocentric
 from coordinates_bodies import get_body as get_body, get_sun as get_sun
 from coordinates_dated_frames import AltAz as AltAz, CIRS as CIRS, GCRS as GCRS, ITRS as ITRS
 from coordinates_sky import SkyCoord as SkyCoord
+from coordinates_matching import match_coordinates_sky as match_coordinates_sky
+from coordinates_matching import search_around_sky as search_around_sky

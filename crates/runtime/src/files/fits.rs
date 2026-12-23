@@ -40,6 +40,9 @@ pub(crate) struct Hdu {
     pub(crate) bscale: f64,
     /// `BZERO`, 0 when the header has none.
     pub(crate) bzero: f64,
+    /// `BLANK`, the stored number of a missing pixel of an integer image: `None` when the header
+    /// has none, or one that is not a whole number, which `AstroPy` passes over, and for floats.
+    pub(crate) blank: Option<i64>,
     /// The size of the data in bytes, before its padding.
     pub(crate) size: u64,
 }
@@ -53,6 +56,15 @@ impl Hdu {
     )]
     fn scaled(&self) -> bool {
         self.bscale != 1.0 || self.bzero != 0.0
+    }
+
+    /// Whether the image holds unsigned 16, 32 or 64-bit integers, stored as signed ones that
+    /// `BZERO` shifts by half their range, as [`Pixel::stored`] gives them.
+    pub(crate) fn unsigned(&self) -> bool {
+        self.bscale.to_bits() == 1.0_f64.to_bits()
+            && [Pixel::U16, Pixel::U32, Pixel::U64]
+                .iter()
+                .any(|pixel| pixel.stored() == (self.bitpix, self.bzero))
     }
 
     /// What the HDU is when it is an extension other than an image, such as `a binary table`,
@@ -257,9 +269,14 @@ fn describe(cards: Vec<String>, offset: u64) -> Result<Hdu, String> {
     };
     let real = |keyword: &str, default: f64| -> Result<f64, String> {
         value(&cards, keyword).map_or(Ok(default), |text| {
-            text.replace(['D', 'd'], "E")
+            // Rust also reads the words `nan` and `inf`, which no FITS number is (roadmap
+            // 1.9.1405, Neon's issue #2048).
+            let number = text.replace(['D', 'd'], "E");
+            number
                 .parse::<f64>()
-                .map_err(|_| format!("the FITS keyword {keyword} is not a number: {text}"))
+                .ok()
+                .filter(|_| !number.contains(['n', 'N']))
+                .ok_or_else(|| format!("the FITS keyword {keyword} is not a number: {text}"))
         })
     };
     let bitpix = integer("BITPIX")?.ok_or("the FITS header has no BITPIX")?;
@@ -316,6 +333,9 @@ fn describe(cards: Vec<String>, offset: u64) -> Result<Hdu, String> {
     Ok(Hdu {
         bscale: real("BSCALE", 1.0)?,
         bzero: real("BZERO", 0.0)?,
+        blank: value(&cards, "BLANK")
+            .and_then(|text| text.parse().ok())
+            .filter(|_| bitpix > 0),
         cards,
         offset,
         bitpix,

@@ -64,8 +64,8 @@ fn the_lombscargle_page_s_example_runs() -> io::Result<()> {
 }
 
 /// Degenerate periodograms raise a catchable `ValueError` instead of panicking or reading out of
-/// bounds: negative nterms, fast-method settings outside their range, non-finite times, no
-/// bootstraps, no times, and a frequency grid that cannot be counted.
+/// bounds: negative nterms, fast-method settings outside their range, a grid past any array (issue
+/// #1961), non-finite times, no bootstraps, no times, and a frequency grid that cannot be counted.
 #[test]
 fn degenerate_periodograms_raise_instead_of_panicking() -> io::Result<()> {
     prints(
@@ -76,6 +76,8 @@ fn degenerate_periodograms_raise_instead_of_panicking() -> io::Result<()> {
          mfft must be from 1 to 16 for a grid of 16 points, not 0\n\
          mfft must be from 1 to 16 for a grid of 16 points, not 175\n\
          oversampling must be at least 1, not 0\n\
+         Maximum allowed dimension exceeded\n\
+         Maximum allowed dimension exceeded\n\
          [0.33333333 0.33333333]\n\
          the fast methods need finite times; t has nan\n\
          n_bootstraps must be at least 1, not 0\n\

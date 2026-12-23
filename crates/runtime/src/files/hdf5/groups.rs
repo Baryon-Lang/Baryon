@@ -113,11 +113,12 @@ fn entries(
     cursor.signature(*b"SNOD", "symbol table node")?;
     cursor.skip(2)?;
     let count = u64::from(cursor.u16()?);
-    let entry = 2 * u64::from(source.offsets) + 24;
+    // An entry's link name offset has the size of lengths, not of offsets (roadmap 1.9.1417).
+    let entry = u64::from(source.lengths) + u64::from(source.offsets) + 24;
     let bytes = source.bytes(address.saturating_add(8), count * entry)?;
     let mut cursor = source.cursor(&bytes);
     for _ in 0..count {
-        let offset = cursor.address()?;
+        let offset = cursor.length()?;
         let header = cursor.address()?;
         // The cache type, 2 for a soft link, whose scratch pad starts with the offset of the
         // path it names in the same heap.

@@ -428,3 +428,5 @@ fn(_1: Owned[Run]) -> None {
 "
     );
 }
+
+mod sharing;

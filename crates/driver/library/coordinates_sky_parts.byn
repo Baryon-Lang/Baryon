@@ -18,7 +18,7 @@ from coordinates_dated import DatedFrame
 from coordinates_dated_more import is_dated_more, made_frame
 from coordinates_dated_paths import EQUINOX, OBSTIME, Held, held_at_vector, held_radians
 from coordinates_dated_paths import held_vector, is_direction, position_vector
-from coordinates_frame_paths import FrameStep, carried, stepped, stepped_with_distance
+from coordinates_frame_paths import FrameStep, carried, carried_by_angles, stepped
 from coordinates_frames import ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, SUPERGALACTIC_FRAME
 from coordinates_frames import GALACTOCENTRIC_FRAME
 from coordinates_frames import CIRS_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GCRS_FRAME
@@ -64,22 +64,43 @@ def no_attribute(name: str) -> str:
     return f"'SkyCoord' object has no attribute '{name}'"
 
 
+def _any_outside(given: list[bool], family: int) -> bool:
+    """Whether `given` is true anywhere but at `family` and the place after it."""
+    for k in range(len(given)):
+        if given[k] and k // 2 != family // 2:
+            return True
+    return False
+
+
+def _unrecognized(angles: list[bool], motions: list[bool], family: int) -> str:
+    """AstroPy's message for the keywords given that the frame of `family` does not use."""
+    names = ["ra", "dec", "l", "b", "lon", "lat", "sgl", "sgb"]
+    motion_names = [
+        "pm_ra_cosdec", "pm_dec", "pm_l_cosb", "pm_b", "pm_lon_coslat", "pm_lat",
+        "pm_sgl_cossgb", "pm_sgb",
+    ]
+    wrong: list[str] = []
+    for k in range(len(angles)):
+        if angles[k] and k // 2 != family // 2:
+            wrong.append(f"'{names[k]}'")
+    for k in range(len(motions)):
+        if motions[k] and k // 2 != family // 2:
+            wrong.append(f"'{motion_names[k]}'")
+    return f"Unrecognized keyword argument(s) {', '.join(wrong)}"
+
+
 def keyword_family(
     frame: str, angles: list[bool], motions: list[bool],
 ) -> Raises[int, ValueError]:
     """Which keywords `SkyCoord(..., frame=frame)` takes its position from: the index of the
     longitude's among `ra`, `dec`, `l`, `b`, `lon`, `lat`, `sgl` and `sgb`, with the latitude's
     after it and their proper motions at the same places. `angles` and `motions` say which of
-    each were given.
+    each were given; `angles` is empty when the two angles came in order, without a name, which
+    every frame takes (roadmap 1.9.2092).
 
     Raises `ValueError` as AstroPy does for a name `frame` does not use, such as `ra` in
     `"galactic"`, which takes `l` and `b` (roadmap 1.9.465), and for a missing longitude or
     latitude and a proper motion in one coordinate only."""
-    names = ["ra", "dec", "l", "b", "lon", "lat", "sgl", "sgb"]
-    motion_names = [
-        "pm_ra_cosdec", "pm_dec", "pm_l_cosb", "pm_b", "pm_lon_coslat", "pm_lat",
-        "pm_sgl_cossgb", "pm_sgb",
-    ]
     code = frame_code(frame)
     family = 0
     if code == GALACTIC_FRAME:
@@ -88,16 +109,9 @@ def keyword_family(
         family = 4
     elif code == SUPERGALACTIC_FRAME:
         family = 6
-    wrong: list[str] = []
-    for k in range(8):
-        if angles[k] and k // 2 != family // 2:
-            wrong.append(f"'{names[k]}'")
-    for k in range(8):
-        if motions[k] and k // 2 != family // 2:
-            wrong.append(f"'{motion_names[k]}'")
-    if len(wrong) > 0:
-        raise ValueError(f"Unrecognized keyword argument(s) {', '.join(wrong)}")
-    if not (angles[family] and angles[family + 1]):
+    if _any_outside(angles, family) or _any_outside(motions, family):
+        raise ValueError(_unrecognized(angles, motions, family))
+    if len(angles) > 0 and not (angles[family] and angles[family + 1]):
         raise ValueError("SkyCoord needs both a longitude and a latitude")
     if motions[family] != motions[family + 1]:
         raise ValueError("A proper motion needs both of its components")
@@ -120,11 +134,43 @@ def keyword_parts(
     first = angles[family]
     second = angles[family + 1]
     assert first is not None and second is not None
+    pm_lon, pm_lat = _motion_parts(motions, family)
+    return (first.value, second.value, pm_lon, pm_lat)
+
+
+def longitude_given(angle: Longitude[f64] | None) -> Quantity[u.deg] | None:
+    """A longitude `SkyCoord(...)` was given by keyword in degrees, or `None` when not given."""
+    if angle is None:
+        return None
+    return angle.degree * u.deg
+
+
+def latitude_given(angle: Latitude[f64] | None) -> Quantity[u.deg] | None:
+    """A latitude, as `longitude_given` gives a longitude."""
+    if angle is None:
+        return None
+    return angle.degree * u.deg
+
+
+def ordered_motion(
+    frame: str, motions: list[Quantity[u.mas / u.yr] | None],
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The proper motion in mas/yr, NaN for none, that `SkyCoord(lon, lat, ...)` was given by
+    keyword beside two angles in order: `motions` as `keyword_parts` takes them. Raises
+    `ValueError` as `keyword_family` does."""
+    family = keyword_family(frame, [], [rate is not None for rate in motions])
+    return _motion_parts(motions, family)
+
+
+def _motion_parts(
+    motions: list[Quantity[u.mas / u.yr] | None], family: int,
+) -> tuple[f64, f64]:
+    """The two components of the proper motion at `family` of `motions`, NaN for none."""
     moving = motions[family]
     rising = motions[family + 1]
     pm_lon = nan if moving is None else moving.value
     pm_lat = nan if rising is None else rising.value
-    return (first.value, second.value, pm_lon, pm_lat)
+    return (pm_lon, pm_lat)
 
 
 class NewPlace(Struct, Copy):
@@ -152,19 +198,29 @@ def new_place(
     return NewPlace(code, parts[0], parts[1], angle_wrap(lon, "deg", 360.0), lat)
 
 
-def turned(h: Held[f64], path: list[FrameStep], has_motion: bool) -> Held[f64]:
+def has_part_velocity(has_motion: bool, has_speed: bool, whole: bool) -> bool:
+    """Whether AstroPy holds only part of a velocity, a proper motion or a radial velocity but
+    not both, for a coordinate made with those `has_motion` and `has_speed` say; `whole` says a
+    transform since gave it all of one (`Attributes.whole_velocity`)."""
+    return has_motion != has_speed and not whole
+
+
+def turned(h: Held[f64], path: list[FrameStep], part_velocity: bool) -> Held[f64]:
     """The held position `h` carried through each step of `path`, held in radians after, with
-    its distance carried as AstroPy carries it. With a distance and no proper motion AstroPy
-    works on the position vector, the one held when there is one, and keeps the vector it
-    ends with, as its frames hold the cartesian point a matrix gives; with a proper motion
-    (`has_motion`) it goes back to angles after each step, and a direction is turned as one."""
-    if not isnan(h.distance) and not has_motion:
+    its distance carried as AstroPy carries it. With a distance AstroPy works on
+    the position vector, the one held when there is one, and keeps the vector it ends with, as
+    its frames hold the cartesian point a matrix gives. With part of a velocity
+    (`has_part_velocity`) it goes back to angles after each turn, by `carried_by_angles`, and a
+    direction is turned as one."""
+    if not isnan(h.distance) and not part_velocity:
         return held_at_vector(carried(path, position_vector(h)), h)
     out = h
     lon, lat = held_radians(h)
     if not isnan(h.distance):
-        lon, lat, length = stepped_with_distance(path, lon, lat, h.distance)
-        out.distance = length
+        point, vector = carried_by_angles(path, lon, lat, h.distance)
+        if vector is not None:
+            return held_at_vector(vector, h)
+        lon, lat, out.distance = point
     else:
         for step in path:
             lon, lat = stepped(step, lon, lat)

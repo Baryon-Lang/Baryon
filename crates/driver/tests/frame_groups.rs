@@ -160,7 +160,14 @@ def grouping(trades: DataFrame[Trade], name: str, waves: Array[complex, 1]):
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `agg` takes new columns by name, a dict of reductions, or one reduction's name
+        r#"error: `n=` is given twice
+  --> main.byn:16:58
+   |
+16 |     o = trades.groupby("symbol").agg(n=("price", "sum"), n=("volume", "sum"))
+   |                                                          ^ given again here
+   = note: a call takes each keyword once
+
+error: `agg` takes new columns by name, a dict of reductions, or one reduction's name
  --> main.byn:8:9
   |
 8 |     g = trades.groupby("symbol").agg()
@@ -214,12 +221,6 @@ error: the result would have two columns named `symbol`
    |
 15 |     n = trades.groupby("symbol").agg(symbol=("price", "sum"))
    |                                             ^^^^^^^^^^^^^^^^ one name for two columns
-
-error: the result would have two columns named `n`
-  --> main.byn:16:60
-   |
-16 |     o = trades.groupby("symbol").agg(n=("price", "sum"), n=("volume", "sum"))
-   |                                                            ^^^^^^^^^^^^^^^^^ one name for two columns
 
 error: the column `z` holds `complex128`, which `groupby` cannot reduce
   --> main.byn:18:35

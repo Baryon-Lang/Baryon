@@ -330,9 +330,6 @@ impl<'db> Body<'db> {
     /// comparison with an array on either side compares element by element and gives an array
     /// of `bool`s (the `elementwise` module).
     pub(super) fn compare(&mut self, node: NodeId) -> Type<'db> {
-        if let Some(contains) = self.header_contains(node) {
-            return contains;
-        }
         if let Some(contains) = self.h5by_contains(node) {
             return contains;
         }
@@ -369,6 +366,10 @@ impl<'db> Body<'db> {
                 None => self.operands(left_node, right_node),
             };
             let sides = ((left_node, left_type), (right_node, right_type));
+            if let Some(contains) = self.header_contains((node, count), operator, sides.0, sides.1)
+            {
+                return contains;
+            }
             if self.struct_comparison((node, comparator), operator, sides.0, sides.1) {
                 (left, left_node) = (Some(right_type), right_node);
                 continue;

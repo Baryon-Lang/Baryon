@@ -1,9 +1,9 @@
 """Prints what AstroBaryon's `BoxLeastSquares` gives for inputs it once panicked on (issues
-#1760 to #1763): a period so short that folding rounds outside it, a duration of 0 by the slow
-method, times too large for an `i64`, and no times. Each raises a catchable `ValueError` or
-gives finite results."""
+#1760 to #1763, and #1963): a period so short that folding rounds outside it, a duration of 0 by
+the slow method, times too large for an `i64`, no times, and NaN and infinite times. Each raises
+a catchable `ValueError` or gives finite results."""
 
-from math import sin
+from math import inf, nan, sin
 
 from astrobaryon.timeseries import BoxLeastSquares
 
@@ -35,3 +35,10 @@ def main() -> Raises[None, ValueError]:
         print(empty.autoperiod(0.2))
     except ValueError as error:
         print(error.message)
+    for bad in [nan, inf]:
+        for method in ["fast", "slow"]:
+            broken = BoxLeastSquares(Array([0.0, bad, 2.0, 3.0]), Array([1.0, 0.5, 1.0, 1.0]))
+            try:
+                print(broken.power(Array([1.0, 2.0]), 0.2, method=method).power)
+            except ValueError as error:
+                print(error.message)

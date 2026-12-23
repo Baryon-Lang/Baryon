@@ -130,6 +130,13 @@ def _characteristic(family: int, q: f64, index: int, n: int) -> f64:
     return 0.5 * (low + high)
 
 
+def _pivot(value: f64) -> f64:
+    """A pivot of `_twisted` as it was computed: 0 where 1e-300 stands for it."""
+    if value == 1.0e-300:
+        return 0.0
+    return value
+
+
 def _twisted(family: int, q: f64, a: f64, n: int) -> tuple[Array[f64, 1], f64]:
     """An eigenvector of the matrix of `family` for a close to an eigenvalue, with 1 at one
     place and not scaled, and the residue γ there: the matrix less a times the vector is γ at
@@ -139,7 +146,8 @@ def _twisted(family: int, q: f64, a: f64, n: int) -> tuple[Array[f64, 1], f64]:
     from the bottom, and the row where they meet with the smallest residue
     γ = upper + lower − (diagonal − a), where the vector is set to 1 and carried outward, each
     step dividing by a pivot that is not small (Dhillon and Parlett's method, as in LAPACK's
-    MRRR)."""
+    MRRR). A pivot of 0 is divided by as 1e-300, but adds nothing to a residue, so an
+    eigenvalue below every `f64`, as at m = 0 and a tiny q, is 0 (roadmap 1.9.2090)."""
     upper = Array.zeros(n, f64)
     lower = Array.zeros(n, f64)
     for i in range(n):
@@ -157,9 +165,9 @@ def _twisted(family: int, q: f64, a: f64, n: int) -> tuple[Array[f64, 1], f64]:
         if lower[i] == 0.0:
             lower[i] = 1.0e-300
     twist = 0
-    residue = upper[0] + lower[0] - (_diagonal(family, q, 0) - a)
+    residue = _pivot(upper[0]) + _pivot(lower[0]) - (_diagonal(family, q, 0) - a)
     for i in range(1, n):
-        candidate = upper[i] + lower[i] - (_diagonal(family, q, i) - a)
+        candidate = _pivot(upper[i]) + _pivot(lower[i]) - (_diagonal(family, q, i) - a)
         if abs(candidate) < abs(residue):
             residue = candidate
             twist = i

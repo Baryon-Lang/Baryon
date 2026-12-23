@@ -9,7 +9,7 @@ to the bit; `vtest` calls the normal distribution's `ndtr`, whose last bit can d
 SciPy's.
 """
 
-from math import atan2, cos, exp, hypot, isnan, log, pi, sin, sqrt
+from math import atan2, cos, exp, hypot, isnan, log, pi, pow, sin, sqrt
 from special_error import ndtr
 
 
@@ -179,7 +179,7 @@ def _rayleigh(n: int, length: f64) -> f64:
     correction = 1.0
     if n < 50:
         first = (2.0 * z - z * z) / (4.0 * f64(n))
-        cubic = 24.0 * z - 132.0 * z**2.0 + 76.0 * z**3.0 - 9.0 * z**4.0
+        cubic = 24.0 * z - 132.0 * pow(z, 2.0) + 76.0 * z**3.0 - 9.0 * z**4.0
         correction = 1.0 + first - cubic / (288.0 * f64(n) * f64(n))
     return exp(-z) * correction
 

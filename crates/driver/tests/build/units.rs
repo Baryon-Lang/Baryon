@@ -141,6 +141,45 @@ fn quantities_convert_at_chosen_definitions_and_twice() {
     );
 }
 
+/// A quantity is converted once wherever the checker checks an expression again: the body of a
+/// loop over text or of one that moves a value, nested ones, a `while`, a generic function and
+/// a chosen definition in one, a comprehension, and a function passed as a
+/// value. Each value is one degree but where its line says otherwise; one conversion too many
+/// made it 1/60 (issue #2088, roadmap 1.9.2095).
+#[test]
+fn quantities_convert_once_in_every_loop() -> io::Result<()> {
+    let printed = run(
+        "units-in-loops",
+        include_str!("../fixtures/quantities/loops.byn"),
+    )?;
+    assert_eq!(
+        printed,
+        "nested 1.0 1.0 1.0\nnested 1.0 1.0 1.0\ncalls 1.0 1.0 1.0 1.0 1.0\n\
+         two degrees 2.0 2.0 True\nchanged 3.0\narray [1. 2.]\noptional 1.0 1.0\nmatch 1.0\n\
+         while 1.0 1.0\nrange 1.0 1.0 True\ngeneric 2.0 2.0\nreturned 1.0\ncallable 1.0\n\
+         comprehension [1.0] [1.0]\n"
+    );
+    Ok(())
+}
+
+/// A `prange` loop inside a loop over text converts a quantity once too (issue #2088). It runs
+/// without Valgrind, which counts the thread pool's memory as possibly lost.
+#[test]
+fn quantities_convert_once_in_a_parallel_loop() -> io::Result<()> {
+    let program = "import astrobaryon.units as u\n\n\n\
+        def degrees(size: Quantity[u.deg]) -> f64:\n    return size.value\n\n\n\
+        def main():\n    totals = Array.zeros(2)\n    for name in [\"a\"]:\n        \
+        for i in prange(2):\n            totals[i] = degrees(60.0 * u.arcmin)\n    \
+        print(totals)\n";
+    let directory = package("units-in-prange", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "[1. 1.]\n");
+    Ok(())
+}
+
 /// A quantity given where `Quantity[unit] | None` is named converts as it does where the unit
 /// alone is named: at a parameter, its default left `None`, at a struct's field and at an
 /// annotation, as `SkyCoord(distance=...)` needs.
@@ -259,5 +298,54 @@ def main():
     assert_eq!(
         printed,
         "1.5 pc\n2.0 pc after\nNone\nspeed 220.0 km / s and None\n[1.  2.5] m\n"
+    );
+}
+
+/// A quantity whose unit is the target's spelled another way, `u.N * u.m` for `u.J`, unpacks
+/// into a field or an item that may be `None`, and so does one a loop gives, an array included:
+/// the program passed the check and then did not compile (issue #2095, roadmap 1.9.2101).
+#[test]
+fn another_spelling_of_a_unit_unpacks_into_an_optional_target() {
+    let program = "\
+import units as u
+
+
+class Spring(Struct):
+    energy: Quantity[u.J] | None
+    energies: Quantity[Array[f64, 1], u.J] | None
+    count: i64
+
+
+def pair(value: f64) -> tuple[Quantity[u.N * u.m], i64]:
+    return value * u.N * u.m, 2
+
+
+def main():
+    spring = Spring(None, None, 0)
+    spring.energy, spring.count = 3.0 * u.N * u.m, 7
+    print(spring.energy, spring.count)
+    (spring.energy, spring.count), other = pair(4.0), 1
+    print(spring.energy, spring.count, other)
+    for spring.energy in [5.0 * u.N * u.m, 6.0 * u.N * u.m]:
+        print(spring.energy)
+    for count in range(2):
+        spring.energies, spring.count = Array([1.0, 2.5]) * u.N * u.m, count
+        print(spring.energies, spring.count)
+    items: list[Quantity[u.J] | None] = [None, 1.0 * u.J]
+    items[0], other = 8.0 * u.N * u.m, 2
+    print(items[0], items[1], other)
+";
+    let printed = run("quantities-respelled-unpacked", program).unwrap();
+    assert_eq!(
+        printed,
+        concat!(
+            "3.0 J 7\n",
+            "4.0 J 2 1\n",
+            "5.0 J\n",
+            "6.0 J\n",
+            "[1.  2.5] J 0\n",
+            "[1.  2.5] J 1\n",
+            "8.0 J 1.0 J 2\n",
+        )
     );
 }

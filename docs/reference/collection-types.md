@@ -45,7 +45,9 @@ to an `Array` with `Array(values)` for numeric work.
   end panics.
 - **`x in values`** compares `x` with each element in the type both convert to, as `==` does:
   `2.5 in [1, 2, 3]` is `False`, and `300 in` a `list[u8]` is `False`. A value that can never
-  equal an element, such as a `str` in a `list[int]`, is a compile error.
+  equal an element, such as a `str` in a `list[int]`, is a compile error. A list written out there,
+  `code in [1, 2, 5]` or `unit in ["deg", "rad"]`, costs only the comparisons: no list is made,
+  unless it holds text that is computed, such as an f-string.
 - **`pop`** takes the last element out and gives it; `pop` with an index, `values.pop(0)`, is
   not built yet.
 - **Assigning to a slice**, `values[i:j] = more`, replaces the elements in the range with copies
@@ -182,7 +184,7 @@ index, `len`, `min`, `abs`, a number conversion such as `float(x)`, a `for` loop
 of `in` and a format specification such as `{x:5d}` all need the value. There is no null
 pointer and no sentinel value: `None` on a value type costs a flag, not an allocation.
 
-Four things take a `T | None` as it is. `print(x)` and `str(x)` show `None` when it is missing.
+Four things take a `T | None` as it is. `print(x)` and `f"{x}"` show `None` when it is missing.
 `x == y` and `x != y` mean what they mean in Python: equal when both hold equal values, or when
 both are `None`, so `if code == 0:` needs no check and is `False` for a missing `code`. And
 `x in c` and `x not in c` look for `x` in a list, dict or array as Python does: a missing `x`

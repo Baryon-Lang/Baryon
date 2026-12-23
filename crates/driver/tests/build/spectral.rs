@@ -342,6 +342,55 @@ fn eig_matches_numpy_on_hard_cases() {
          Array must not contain infs or NaNs\n").unwrap();
 }
 
+/// `eig` of a matrix with an entry so large that the balanced block's squares are too small for
+/// the type (roadmap 1.9.1423, issue #2102): the eigenvalue 2 came out 1.5, an eigenvalue −2 came
+/// out −0.5, a pair 1 ± i came out 1 twice, and an eigenvector could be NaN. `NumPy` gives the
+/// same eigenvalues. The last matrix in `f64` has a pair whose gap to a third eigenvalue squares
+/// to 0.
+#[test]
+fn eig_of_a_matrix_with_a_huge_entry() {
+    let program = r"
+from linalg import LinAlgError, eig
+
+
+def show(a: Array[f64, 2]) -> Raises[None, LinAlgError]:
+    w, v = eig(a)
+    finite = True
+    for i in range(len(w)):
+        for j in range(len(w)):
+            finite = finite and abs(v[i, j]) <= 1.0 + 1e-12
+    print(' '.join([f'{x.real:.6g},{x.imag:.6g}' for x in w]), finite)
+
+
+def main() -> Raises[None, LinAlgError]:
+    show(Array([[2.0, 0.0], [1e162, 1.0]]))
+    show(Array([[-2.0, 0.0], [1e200, 1.0]]))
+    show(Array([[2.0, 1e-298], [1e298, 1.0]]))
+    show(Array([[2.0, 1e-310], [1e308, 1.0]]))
+    show(Array([[1.0, -1e-200], [1e200, 1.0]]))
+    show(Array([[1.0, 0.0], [1e200, 1.0]]))
+    show(Array([[3.0, 0.0, 0.0], [1e162, 2.0, 0.0], [0.0, 1e162, 1.0]]))
+    show(Array([[0.0, -1e-200, 1.0], [1e-200, 0.0, 1.0], [0.0, 0.0, 0.0]]))
+    narrow: Array[f32, 2] = Array.zeros((2, 2), f32)
+    narrow[0, 0] = 2.0
+    narrow[1, 0] = 1e25
+    narrow[1, 1] = 1.0
+    w, _ = eig(narrow)
+    print(w)
+";
+    let expected = "\
+        2,0 1,0 True\n\
+        -2,0 1,0 True\n\
+        2,0 1,0 True\n\
+        2,0 1,0 True\n\
+        1,1 1,-1 True\n\
+        1,0 1,0 True\n\
+        3,0 2,0 1,0 True\n\
+        0,1e-200 0,-1e-200 0,0 True\n\
+        [2.+0.j 1.+0.j]\n";
+    prints("linalg-eig-huge", program.trim_start(), expected).unwrap();
+}
+
 /// The program `f32_eig_matches_numpy` builds, kept apart so the test stays short.
 const F32_EIG_PROGRAM: &str = r#"
 from linalg import LinAlgError, eig, eigvals

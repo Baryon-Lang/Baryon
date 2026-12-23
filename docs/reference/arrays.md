@@ -188,6 +188,8 @@ up = Vec3(0.0, 0.0, 1.0)
 identity = Mat3((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 ```
 
+The type may also be written out: `Fixed[f64, (3,)].zeros()`.
+
 A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`.
 
 ## Shape

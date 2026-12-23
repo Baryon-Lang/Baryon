@@ -89,9 +89,10 @@ fn run_with(name: &str, files: &[&str]) -> io::Result<(String, Scratch)> {
     Ok((String::from_utf8_lossy(&ran.stdout).into_owned(), directory))
 }
 
-/// `NDData` keeps each of 5,153 unit texts as `AstroPy`'s `str(Unit(text))` writes it, or
-/// raises its message: hand-picked texts, every name in its registry and 400 random products,
-/// quotients and powers; and an uncertainty's unit ends up as `AstroPy`'s, or raises its
+/// `NDData` keeps each of 5,584 unit texts as `AstroPy`'s `str(Unit(text))` writes it, or
+/// raises its message: hand-picked texts, every name in its registry, 400 random products,
+/// quotients and powers, and 431 products that hold units whose own product is 1 or near it
+/// (roadmap 1.9.2054, issue #1971); and an uncertainty's unit ends up as `AstroPy`'s, or raises its
 /// message, in 60 random cases (card 204).
 #[test]
 fn units_and_uncertainties_match_astropy() -> io::Result<()> {
@@ -103,10 +104,12 @@ fn units_and_uncertainties_match_astropy() -> io::Result<()> {
 /// A unit whose powers no step could hold in an `i64`, written so, multiplied together, raised
 /// again or squared for a variance, raises `ValueError`, and so does a decimal power that is no
 /// simple fraction; `AstroPy` reads them. A release build used to drop the unit or keep a wrong
-/// power (issue #1779).
+/// power (issue #1779). A number whose power is past the largest `f64` raises `AstroPy`'s error,
+/// where it gave an infinite unit (issue #1962).
 #[test]
 fn powers_past_the_limit_raise() -> io::Result<()> {
     let limit = "a power's numerator and denominator can be at most 2147483647.";
+    let too_large = "int too large to convert to float";
     let printed = [
         format!("'m**9223372036854775807 m**1' did not parse as unit: {limit}"),
         format!("'m**5000000000000000000' did not parse as unit: {limit}"),
@@ -117,6 +120,12 @@ fn powers_past_the_limit_raise() -> io::Result<()> {
          denominator up to 100."
             .to_owned(),
         "m2147483647".to_owned(),
+        format!("'10**400 m' did not parse as unit: {too_large}"),
+        format!("'10**309' did not parse as unit: {too_large}"),
+        format!("'10+400 m' did not parse as unit: {too_large}"),
+        format!("'5 10**400 m' did not parse as unit: {too_large}"),
+        "1e+308 m".to_owned(),
+        "inf m".to_owned(),
         format!("'m2000000000' did not parse as unit: {limit}"),
     ];
     prints(
@@ -201,5 +210,47 @@ fn cutouts_of_impossible_sizes_are_empty_or_raise() -> io::Result<()> {
 fn an_unbuilt_wcs_leaves_its_cards() -> io::Result<()> {
     let (printed, _) = run_with("unbuilt_wcs.byn", &[])?;
     assert_eq!(printed, "RA---TPV 0.01 6.0 True\nRA---TAN 0.01 6.0 True\n");
+    Ok(())
+}
+
+/// `CCDData.read` and `write` keep an image's reference time: an `MJDREF` other than 0, or a 0
+/// beside another card about that time, stays in `meta`, and no `MJDREF` of 0 is written over it
+/// or beside `MJDREFI`, `MJDREFF` or `DATEREF`. `AstroPy` keeps a whole `MJDREF` in its `WCS` and
+/// writes it back from there; ours stays in `meta`.
+#[test]
+fn an_image_keeps_its_reference_time() -> io::Result<()> {
+    let (printed, _) = run_with("reference_time.byn", &[])?;
+    assert_eq!(
+        printed,
+        "none False\n  meta:\n  file: MJDREF = 0.0\n\
+         zero False\n  meta:\n  file: MJDREF = 0.0\n\
+         half False\n  meta: MJDREF = 51544.5\n  file: MJDREF = 51544.5\n\
+         whole False\n  meta: MJDREF = 51544.0\n  file: MJDREF = 51544.0\n\
+         integer False\n  meta: MJDREF = 51544\n  file: MJDREF = 51544\n\
+         parts False\n  meta: MJDREFI = 51544 MJDREFF = 0.5\n  \
+         file: MJDREFI = 51544 MJDREFF = 0.5\n\
+         date False\n  meta: DATEREF = '2000-01-01'\n  file: DATEREF = '2000-01-01'\n\
+         beside_date False\n  meta: MJDREF = 0.0 DATEREF = '2000-01-01'\n  \
+         file: MJDREF = 0.0 DATEREF = '2000-01-01'\n\
+         beside_parts False\n  meta: MJDREF = 0.0 MJDREFI = 51544 MJDREFF = 0.5\n  \
+         file: MJDREF = 0.0 MJDREFI = 51544 MJDREFF = 0.5\n",
+    );
+    Ok(())
+}
+
+/// `CCDData.write` and `fits.writeto` leave `BLANK` out of an image of floats, where the FITS
+/// standard forbids it, and keep it in one of whole numbers. `AstroPy` 8.0.3 keeps it in both
+/// and warns of an invalid keyword (issue #2084, roadmap 1.9.1422).
+#[test]
+fn a_missing_pixel_s_number_is_written_with_whole_numbers_only() -> io::Result<()> {
+    let (printed, _) = run_with("blank.byn", &[])?;
+    assert_eq!(
+        printed,
+        "whole.fits True [nan  2.]\n\
+         single.fits False [-3.2768e+04  2.0000e+00]\n\
+         double.fits False [-3.2768e+04  2.0000e+00]\n\
+         True\n\
+         ccd.fits False [nan  2.]\n",
+    );
     Ok(())
 }

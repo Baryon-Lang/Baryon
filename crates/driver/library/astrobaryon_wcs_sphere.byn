@@ -43,6 +43,10 @@ def pole(
     if isnan(phi_p):
         phi_p = default_lonpole(delta0, theta0)
     if theta0 == 90.0:
+        # The reference point is the native pole. A latitude past 90, to within wcslib's 1e-10,
+        # is no place on the sky, and neither is NaN, which compares false (issue #2016).
+        if not (abs(delta0) <= 90.0 + 1e-10):
+            raise ValueError("Ill-conditioned coordinate transformation parameters")
         return Pole(alpha=alpha0, delta=delta0, phi=phi_p)
     across = sind(phi_p) * cosd(theta0)
     reach = sqrt(1.0 - across * across)

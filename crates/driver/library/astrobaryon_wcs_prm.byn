@@ -135,7 +135,11 @@ def _check_linear(ctype: str, axis: int) -> Raises[None, ValueError]:
     code = ctype[5:8]
     if code in ["LSR", "HEL", "OBS"] and ctype[:4] in ["FREQ", "VELO"]:
         return
-    if code == "LOG" or code == "TAB" or code[1:2] == "2":
+    spectral = [
+        "FREQ", "AFRQ", "ENER", "WAVN", "VRAD", "WAVE", "VOPT", "ZOPT", "AWAV", "VELO", "BETA",
+    ]
+    grism = code in ["GRA", "GRI"] and ctype[:4] in spectral
+    if grism or code == "LOG" or code == "TAB" or code[1:2] == "2":
         raise ValueError(f"the axis type {ctype} is not built yet")
     if projection_code(code) != 0:
         raise ValueError(f"Unrecognized celestial type ({ctype} in CTYPE{axis}).")
@@ -148,6 +152,40 @@ def projection_of(ctype: str) -> str:
     if len(ctype) < 8 or ctype[4] != "-":
         return ""
     return ctype[5:8]
+
+
+def takes_frame(prm: Wcsprm) -> bool:
+    """Whether an axis of `prm` is a right ascension or an ecliptic or helioecliptic longitude,
+    with a projection or without, whose positions need a reference frame and an equinox. AstroPy
+    drops `RADESYS` and `EQUINOX` for any other axes, galactic and solar ones among them."""
+    for ctype in prm.ctype:
+        if ctype == "RA" or ctype == "ELON" or ctype == "HLON":
+            return True
+        if ctype.startswith("RA--") or ctype.startswith("ELON-") or ctype.startswith("HLON-"):
+            return True
+    return False
+
+
+def reference_frame(prm: Wcsprm) -> tuple[str, f64]:
+    """`RADESYS` and `EQUINOX` as `prm`'s axes use them: the given ones, or paper II's
+    defaults; NaN for no equinox, as for ICRS, which has none."""
+    system = prm.radesys.copy()
+    equinox = prm.equinox
+    if system == "":
+        if equinox != equinox:
+            system = "ICRS"
+        elif equinox < 1984.0:
+            system = "FK4"
+        else:
+            system = "FK5"
+    if equinox != equinox:
+        if system == "FK4" or system == "FK4-NO-E":
+            equinox = 1950.0
+        elif system == "FK5":
+            equinox = 2000.0
+    if system == "ICRS":
+        equinox = nan
+    return (system.copy(), equinox)
 
 
 def _partner(ctype: str) -> str:
@@ -178,6 +216,20 @@ def has_scamp(prm: Wcsprm) -> bool:
     return False
 
 
+def _check_parameters(prm: Wcsprm) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a `PVi_m` no projection takes, as wcslib does: `m` of 40 or more
+    of a TAN axis, whose polynomial has 40 coefficients, and `m` of 5 or more of the longitude of
+    any other projection. wcslib ignores one of a latitude or a linear axis."""
+    for axis, number, _ in prm.pv:
+        name = projection_of(prm.ctype[axis - 1])
+        if name == "TAN":
+            if number >= 40:
+                raise ValueError(f"Invalid parameter number ({number}) for TPV on axis {axis}.")
+        elif number >= 5 and _axis_kind(prm.ctype[axis - 1]) == 1:
+            message = "Unrecognized coordinate transformation parameter."
+            raise ValueError(f"PV{axis}_{number}: {message}")
+
+
 def is_celestial(prm: Wcsprm) -> bool:
     """Whether `prm`'s axes are a longitude and a latitude that can be set up, whether or not
     its matrix has an inverse, as AstroPy finds it (roadmap 1.9.1295, Neon's issue #1833). A row
@@ -201,6 +253,7 @@ def setup(prm: Wcsprm) -> Raises[Setup, ValueError]:
     Those two still have celestial axes, as `is_celestial` says."""
     if prm.naxis != 2:
         raise ValueError("only two-axis world coordinate systems are built yet")
+    _check_parameters(prm)
     if has_scamp(prm):
         raise ValueError("the TPV distortion of a TAN projection, PVi_5 and up, is not built yet")
     ready = _set_up(prm, linear_matrix(prm))

@@ -34,6 +34,8 @@ _HIGH: Final = 1.6069380442589903e60  # 2²⁰⁰: a scaled fraction is kept bel
 _LOW: Final = 6.223015277861142e-61  # 2⁻²⁰⁰: and above this
 _POLYNOMIAL: Final = 500.0  # the highest degree the polynomial is summed to
 _SMALL_X: Final = 1.0e-5  # below this, b from 1, `_small_x` replaces quadrature (1.9.406)
+_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
+_NEAR_ZERO: Final = 1.0e-30  # a b this near 0 changes no digit of a polynomial that cancels
 _LOG_LARGEST: Final = 709.782712893384  # log of the largest `f64`
 
 
@@ -212,12 +214,14 @@ def _polynomial(m: int, b: f64, x: f64, scale: f64, given: bool) -> tuple[f64, f
     """`scale` times U(−m, b, x) = (−1)ᵐ Σₛ C(m, s) (b + s)ₘ₋ₛ (−x)ˢ (DLMF 13.2.7) for x above 0,
     how much its terms cancel, and a count of powers of 2⁴⁰⁰ the sum is under. The terms are
     built from s = m down: t_m = (−x)ᵐ and t_{s−1} = t_s s (b + s − 1) / ((m − s + 1)(−x)).
-    Unless `given`, xᵐ is formed by m products, `scale` is 1 and the count is 0; if `given`, the
+    Unless `given`, xᵐ is formed by m products, `scale` is 1 and the count is 0, and all is NaN
+    where xᵐ is subnormal and has lost digits; if `given`, the
     terms start from |t_m| = `scale`, which the caller has formed as xᵐ times its factor under
     its own power of 2, and the running term and sum are scaled down by 2⁴⁰⁰ whenever either
     passes 2²⁰⁰: the sum can be past the largest `f64` times xᵐ, and summed as plain `f64`s it
     was ∞ or NaN where U is an ordinary number, as `hyperu(150.0, 551.0, 50.0)`, 9.4e87
-    (roadmap 1.9.398)."""
+    (roadmap 1.9.398). b is added to s − 1, not to s, so that a b next to 0 keeps its digits in
+    the last term (roadmap 1.9.2058)."""
     term = 1.0
     count = 0
     if given:
@@ -227,11 +231,13 @@ def _polynomial(m: int, b: f64, x: f64, scale: f64, given: bool) -> tuple[f64, f
     else:
         for s in range(m):
             term *= -x
+        if fabs(term) < _NORMAL:
+            return nan, nan, 0
     total = term
     size = fabs(term)
     for k in range(m):
         s = m - k
-        term = term * s * (b + s - 1.0) / ((m - s + 1.0) * (-x))
+        term = term * s * (b + (s - 1.0)) / ((m - s + 1.0) * (-x))
         total += term
         size += fabs(term)
         if given and (fabs(term) > _HIGH or fabs(total) > _HIGH):
@@ -324,6 +330,46 @@ def _down(a: f64, b: f64, x: f64) -> f64:
     return here
 
 
+def _whole_a(a: f64, b: f64, x: f64) -> f64:
+    """U for a whole a = −m below 0, as the polynomial, or NaN where its sum loses digits and
+    needs another form (roadmap 1.9.2058). It comes before the expansion for large x, which forms
+    a − b + 1 and so rounds away a b next to 0: `hyperu(-1.0, 1e-100, 1e-300)` is −1e-100.
+
+    Next to x = 0 the value there, (−1)ᵐ (b)ₘ, is all of it, with b − m x for the factor b where
+    b is near 0, while xᵐ can underflow. The product keeps a b next to a negative whole number,
+    where 1 − b rounds: `hyperu(-23.0, -3.000000000000091, 1e-169)` was 0.5% off.
+
+    For a whole b at most 0, M(a, b, x) has a pole, so a sum that cancels is taken as
+    x^(1−b) U(a − b + 1, 2 − b, x) (DLMF 13.2.40), whose second parameter is at
+    least 2: the sum lost every digit by degree 35, as at `hyperu(-35.0, -1.0, 50.0)`, 7.15e44."""
+    if x * (1.0 - a) * (1.0 + fabs(b)) < 1.0e-20:
+        value = b + a * x if fabs(b) < 0.5 else b
+        for k in range(1, int(-a)):
+            value *= b + k
+        if value != 0.0 or fabs(b) < 0.5:
+            return -value if is_odd(a) else value
+    value, ratio, _ = _polynomial(int(-a), b, x, 1.0, False)
+    if ratio <= 4.0:
+        return value
+    if b <= 1.0 + a and -a * log(max(x, 1.0 + a - b)) > 710.0:
+        # Every term is above 0, and the first, xᵐ, or the last, (−b − m + 1)ᵐ or more, is past
+        # the largest `f64`.
+        return inf
+    whole = floor(b + 0.5) + 0.0 if fabs(b) < 1.0e10 else b
+    if whole <= 0.0 and a - whole + 1.0 <= 0.0 and fabs(b - whole) < _NEAR_ZERO:
+        power = pow(x, 1.0 - whole)
+        value = power * hyperu(a - whole + 1.0, 2.0 - whole, x)
+        if not isinf(value) and not isnan(value):
+            return value
+        # That U alone can pass the largest `f64`: (2 − b)ₙ M(−n, 2 − b, x) in halves (1.9.2106).
+        n = whole - a - 1.0
+        half = floor(0.5 * n) + 0.0
+        value = poch(2.0 - whole, half) * power * hyp1f1(-n, 2.0 - whole, x)
+        value *= poch(2.0 - whole + half, n - half)
+        return -value if is_odd(n) else value
+    return nan
+
+
 def _edge(a: f64, b: f64, x: f64) -> f64:
     """U at x = 0 or x = ∞. At 0, a whole a = −m gives the polynomial's constant (−1)ᵐ (b)ₘ;
     otherwise U is Γ(1 − b)/Γ(a − b + 1) for b below 1 (DLMF 13.2.22) and ∞ from b = 1 up. At ∞,
@@ -362,6 +408,10 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         return 1.0
     if x == 0.0 or isinf(x):
         return _edge(a, b, x)
+    if a < 0.0 and is_integer(a) and -a < _POLYNOMIAL:
+        value = _whole_a(a, b, x)
+        if not isnan(value):
+            return value
     mirror = a - b + 1.0
     # Whole only if exact: a − b + 1 rounded a tiny a away, and the polynomial of a = 0 gave 1
     # where `hyperu(1.85e-15, 137.0, 17.42)` is 3.5e54 (roadmap 1.9.416).
@@ -388,9 +438,6 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         if gammaln(b - 1.0) - gammaln(a) + (1.0 - b) * log(x) > _LOG_LARGEST:
             return gammasgn(a) * inf
     if a <= 0.0 and is_integer(a) and -a < _POLYNOMIAL:
-        value, ratio, _ = _polynomial(int(-a), b, x, 1.0, False)
-        if ratio <= 4.0 or (b <= 0.0 and is_integer(b)):
-            return value
         value = poch(b, -a) * hyp1f1(a, b, x)
         if is_odd(a):
             return -value

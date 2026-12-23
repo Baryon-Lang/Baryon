@@ -179,13 +179,12 @@ impl<'db> Function<'_, '_, 'db> {
             .map(|reduction| (reduction.llvm, reduction.identity))
             .collect();
         let headers: Vec<String> = accumulated.into_iter().map(|array| array.header).collect();
-        self.helpers.push(chunk_function(
-            &chunk_symbol,
-            &body_symbol,
-            &passed,
-            &reductions,
-            &headers,
-        ));
+        let chunk = chunk_function(&chunk_symbol, &body_symbol, &passed, &reductions, &headers);
+        // A `prange` inside a loop that hoisting copied is reached twice; its two chunk functions
+        // are the same text, and a module holds one of them (roadmap 1.9.1398).
+        if !self.helpers.contains(&chunk) {
+            self.helpers.push(chunk);
+        }
         Ok(())
     }
 

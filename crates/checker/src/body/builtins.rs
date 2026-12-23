@@ -40,8 +40,10 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.unit_builtin(name, &all, &types) {
             return ty;
         }
-        if let Some(wrong) = self.wrong_builtin_kind(name, &all, &types) {
-            return wrong;
+        let wrong = self.wrong_builtin_kind(name, &all, &types);
+        if let Some(refused) = wrong.or_else(|| self.unbuilt_builtin(node, name, arguments, &types))
+        {
+            return refused;
         }
         let primitive = |db, kind| Type::new(db, TypeKind::Primitive(kind));
         if let Some(target) = Primitive::from_name(name) {
@@ -203,6 +205,9 @@ impl<'db> Body<'db> {
         );
         match *name {
             "range" | "prange" => {
+                if *name == "range" && self.no_keywords("range", &arguments).is_some() {
+                    return Some(int);
+                }
                 let mut element: Option<Type<'db>> = None;
                 for &argument in &arguments.positional {
                     let found = self.expression(argument, Some(element.unwrap_or(int)));
@@ -225,11 +230,8 @@ impl<'db> Body<'db> {
                 }
                 if *name == "prange" {
                     self.prange_keywords(&arguments);
-                } else {
-                    for &(_, value) in &arguments.keywords {
-                        self.expression(value, None);
-                    }
                 }
+                self.range_count(iterator, name, arguments.positional.len());
                 Some(element.unwrap_or(int))
             }
             "simd" => {
@@ -266,7 +268,7 @@ impl<'db> Body<'db> {
             }
             "enumerate" => {
                 let element = match arguments.positional.first() {
-                    Some(&sequence) => self.iteration(sequence),
+                    Some(&sequence) => self.by_position(name, sequence),
                     None => self.lowerer.unknown(),
                 };
                 self.enumerate_start(iterator, &arguments, int);
@@ -274,10 +276,13 @@ impl<'db> Body<'db> {
             }
             "reversed" => Some(self.reversed(iterator, &arguments)),
             "zip" => {
+                if let Some(refused) = self.zip_refused(iterator, &arguments) {
+                    return Some(refused);
+                }
                 let elements = arguments
                     .positional
                     .iter()
-                    .map(|&sequence| self.iteration(sequence))
+                    .map(|&sequence| self.by_position(name, sequence))
                     .collect();
                 Some(Type::new(self.db, TypeKind::Tuple(elements)))
             }
@@ -352,7 +357,7 @@ impl<'db> Body<'db> {
                 None,
             );
         };
-        let element = self.iteration(*sequence);
+        let element = self.by_position("reversed", *sequence);
         if !arguments.keywords.is_empty() {
             return self.lowerer.error(
                 iterator,
@@ -426,19 +431,20 @@ impl<'db> Body<'db> {
                     return;
                 };
                 let method = self.tree.text(attribute, self.text);
-                // `Array[f64, 1].zeros(n)` names the class through a subscript.
+                // `Array[f64, 1].zeros(n)` and `Fixed[f64, (3,)].zeros()` name the class through a
+                // subscript.
                 let class = (self.tree.kind(value) == SyntaxKind::Subscript)
                     .then(|| self.tree.child(value, Role::Value))
                     .flatten()
                     .filter(|&class| {
                         matches!(
                             self.lowerer.definition(class),
-                            Some(Definition::Builtin("Array"))
+                            Some(Definition::Builtin("Array" | "Fixed"))
                         )
                     });
                 let owner = match self.lowerer.definition(class.unwrap_or(value)) {
                     Some(Definition::Builtin("Array")) => "Array",
-                    Some(Definition::Item(..)) => "Fixed",
+                    Some(Definition::Builtin("Fixed") | Definition::Item(..)) => "Fixed",
                     _ => {
                         receiver = Some(value);
                         // A method of a quantity's array is the array's (decision 0078).

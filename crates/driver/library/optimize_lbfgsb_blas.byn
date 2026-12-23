@@ -322,7 +322,7 @@ def search_line(
     strong Wolfe convergence, `(6, 601..604)` on line-search warnings, or `(7, 703..710)` on
     invalid inputs. A step that comes out NaN, as an infinite trial value makes it, gives
     `(9, 902)`, where SciPy clamps it to `stpmin` and so goes back to the start (roadmap
-    1.9.1108)."""
+    1.9.1108); one from an infinite slope alone halves the bracket."""
     stpmin, stpmax = limits
     step = stp[0]
     if start:
@@ -413,7 +413,12 @@ def search_line(
         state.stmax = step + EXTRAPE_UPPER * (step - state.stx)
 
     if step != step:
-        return (9, 902)
+        if not (state.bracketed and f - f == 0.0 and math.isinf(g)):
+            return (9, 902)
+        # A slope past `f64` at a finite value, as at the end of a square root's domain, leaves
+        # no step to fit but does say which side the minimum is on: halve the bracket (roadmap
+        # 1.9.1383).
+        step = state.stx + 0.5 * (state.sty - state.stx)
     step = smaller(stpmax, larger(stpmin, step))
     if state.bracketed and (
         step <= state.stmin

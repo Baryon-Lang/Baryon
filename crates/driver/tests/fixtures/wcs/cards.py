@@ -1,5 +1,6 @@
 """Record what AstroPy 8.0.3 reads from the cards of older and unusual headers, for the tests of
-`astrobaryon.wcs` (roadmap 1.9.2017 to 1.9.2026).
+`astrobaryon.wcs` (roadmap 1.9.2017 to 1.9.2026, 1.9.1362 and
+1.9.1364).
 
 Usage: python3 -I cards.py
 
@@ -8,7 +9,7 @@ of `CASES`, whose cards replace or join those of a plain TAN system and whose na
 `OBJECT`, and `cards.txt`, which `cards.byn` must print: for each case its name, the world
 coordinates of the 0-based pixels (0.25, 0.5), (4.5, 3.25) and (9, 7) to nine decimals, and
 `LONPOLE`, `LATPOLE`, `RADESYS` and `EQUINOX` as `to_header` writes them, `-` for a card it does
-not write.
+not write; and the `radesys` and `equinox` the system itself holds.
 """
 
 import warnings
@@ -27,6 +28,8 @@ OLD_PC = {"PC001001": 0.8, "PC001002": -0.6, "PC002001": 0.6, "PC002002": 0.8}
 OLD_CD = {"CD001001": -0.1, "CD001002": 0.02, "CD002001": 0.03, "CD002002": 0.1}
 SIP = {"CTYPE1": "RA---TAN-SIP", "CTYPE2": "DEC--TAN-SIP", "A_ORDER": 2, "A_2_0": 1.0e-3,
        "B_ORDER": 2, "B_0_2": -2.0e-3}
+FRAMED = [("GLON-TAN", "GLAT-TAN"), ("SLON-TAN", "SLAT-TAN"), ("ELON-TAN", "ELAT-TAN"),
+          ("HLON-TAN", "HLAT-TAN"), ("HPLN-TAN", "HPLT-TAN"), ("HGLN-CAR", "HGLT-CAR")]
 CASES = {
     "plain": {},
     "CROTA2": {"CROTA2": 30.0},
@@ -56,6 +59,16 @@ CASES = {
     "a frame in the type": {"CTYPE1": "FREQ-LSR", "CTYPE2": "OFFSET-X"},
     "a suffix on one axis": {"CTYPE2": "DEC--TAN-SIP"},
     "SIP before SCAMP": {**SIP, "PV1_1": 1.01, "PV1_5": 0.01, "PV2_1": 0.99, "PV2_7": 0.02},
+    "RADECSYS after a blank RADESYS": {"RADESYS": "", "RADECSYS": "FK4"},
+    "a blank RADESYS after RADECSYS": {"RADECSYS": "FK4", "RADESYS": ""},
+    "RADECSYS after RADESYS": {"RADESYS": "FK5", "RADECSYS": "FK4"},
+    "a blank RADESYS and EPOCH": {"RADESYS": "", "EPOCH": 1975.0},
+    "a frame of linear axes": {"CTYPE1": "X", "CTYPE2": "Y", "RADESYS": "FK5"},
+    "a frame of bare axes": {"CTYPE1": "RA", "CTYPE2": "DEC", "RADESYS": "FK5"},
+    "PV2_40 of a latitude": {"CTYPE1": "RA---SIN", "CTYPE2": "DEC--SIN", "PV2_40": 0.001},
+    "PV1_40 of a linear axis": {"CTYPE1": "X", "CTYPE2": "Y", "PV1_40": 0.001},
+    **{f"a frame of {first}": {"CTYPE1": first, "CTYPE2": second, "RADESYS": "FK5"}
+       for first, second in FRAMED},
 }
 
 
@@ -81,6 +94,7 @@ def main():
         pole = [f"{written[key]:.9f}" if key in written else "-" for key in ("LONPOLE", "LATPOLE")]
         frame = [str(written.get(key, "-")) for key in ("RADESYS", "EQUINOX")]
         lines.append(" ".join(pole + frame))
+        lines.append(f"{w.wcs.radesys or '-'} {w.wcs.equinox}")
     fits.HDUList(hdus).writeto(HERE / "cards.fits", overwrite=True)
     (HERE / "cards.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 

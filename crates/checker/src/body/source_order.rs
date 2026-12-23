@@ -21,10 +21,17 @@ impl<'db> Body<'db> {
     /// recorded for the stages after the checker (`types::TypedBody`). An argument checked
     /// early, with [`check_early`](Self::check_early), is not checked again: its type is the
     /// one found then.
+    ///
+    /// An expression may be checked more than once: a loop's body again as a later pass, a
+    /// call's arguments once for each way to read it. Each check starts without the unit step
+    /// of the one before. [`converts`](Self::converts) multiplies the step it finds, as for
+    /// `a.to(u.km)` where metres are named, so a step left there converted the value twice, and
+    /// `x: Quantity[u.deg] = 60.0 * u.arcmin` in a loop over text was 1/60 (roadmap 1.9.2095).
     pub(super) fn expression(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
         if let Some(&ty) = self.checked_early.get(&node) {
             return ty;
         }
+        self.typed.units.remove(&types::Key(node));
         let ty = self.untracked_expression(node, expected);
         self.typed.expressions.insert(types::Key(node), ty);
         ty

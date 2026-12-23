@@ -207,6 +207,71 @@ def main():
     );
 }
 
+/// A quantity unpacked into a field or an element in another unit is an error, nested targets,
+/// a value from a call and a loop's target included: the target kept its old value, and a
+/// dictionary took the number as it was (issue #2093, roadmap 1.9.2100). In the target's own
+/// unit, under another spelling too, it is stored.
+#[test]
+fn unpacking_does_not_convert_a_unit() {
+    let program = |unit: &str, line: &str| {
+        format!(
+            r#"import units as u
+
+
+class Star(Struct):
+    distance: Quantity[u.km]
+    maybe: Quantity[u.km] | None
+    count: i64
+
+
+def pair(m: Quantity[u.{unit}]) -> tuple[Quantity[u.{unit}], i64]:
+    return m, 7
+
+
+def main():
+    k = 2.0 * u.km
+    m = 3.0 * u.{unit}
+    star = Star(k, None, 0)
+    distances = [k, k]
+    sizes = Array([2.0, 2.0]) * u.km
+    named = {{"a": k}}
+    {line}
+        print(star.count, len(distances), sizes.value, len(named))
+"#
+        )
+    };
+    let targets = [
+        ("star.distance", "star.distance, star.count = m, 7"),
+        ("star.distance", "star.distance, count = pair(m)"),
+        ("star.maybe", "(star.maybe, count), other = (m, 7), 8"),
+        ("distances[0]", "distances[0], count = m, 7"),
+        ("sizes[0]", "sizes[0], count = m, 7"),
+        ("named[\"a\"]", "named[\"a\"], count = m, 7"),
+        ("star.distance", "for star.distance in [m]:"),
+    ];
+    for (target, statement) in targets {
+        let line = if statement.ends_with(':') {
+            statement.to_owned()
+        } else {
+            format!("{statement}\n    if True:")
+        };
+        assert_eq!(check(&program("km", &line)), "", "{statement}");
+        let column = statement.find(target).unwrap_or_default() + 5;
+        let shown = statement.to_owned();
+        let place = format!("{:column$}{}", "", "^".repeat(target.len()));
+        assert_eq!(
+            check(&program("m", &line)),
+            format!(
+                "error: this target is in `km`, so it cannot take a value in `m`\n  \
+                 --> main.byn:21:{column}\n   |\n21 |     {shown}\n   |{place} given a value in \
+                 `m`\n   = note: unpacking and a loop's target do not convert a unit: convert the \
+                 value first with `.to(...)`, or give it a name and assign that to this target on \
+                 its own line, which converts it to `km`"
+            ),
+        );
+    }
+}
+
 /// An augmented assignment changes a quantity's `value` as a plain one would, so it is refused
 /// too, for one number and for an array (roadmap 1.9.1008, Neon's issue #1379).
 #[test]

@@ -20,13 +20,13 @@
 use std::fmt::{Display, LowerExp};
 use std::str::FromStr;
 
-use crate::shortest::shortest;
+use crate::shortest::{Binary, shortest};
 
 /// The most digits a float shows after the point; `NumPy`'s default `precision`.
 const PRECISION: usize = 8;
 
 /// A float width an array can hold: `f32` or `f64`.
-pub(crate) trait Float: Copy + Display + LowerExp + PartialOrd + FromStr {
+pub(crate) trait Float: Copy + Display + LowerExp + PartialOrd + FromStr + Binary {
     /// The magnitude from which a positional array switches to scientific notation: 10 to the
     /// power of the type's decimal precision, at most 8.
     const SCIENTIFIC_FROM: f64;

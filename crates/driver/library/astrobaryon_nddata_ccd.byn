@@ -130,12 +130,18 @@ def _primary_cards(
     """The primary HDU's own cards, as AstroPy's `to_hdu` makes them: `meta`'s, then `BUNIT`
     set to `unit` unless it is a plain number, then the world coordinate system's cards from
     `to_header(relax=True)`, each replacing a card of its keyword or added after the last one
-    that is not commentary, as AstroPy's `extend(update=True)` adds them."""
+    that is not commentary, as AstroPy's `extend(update=True)` adds them. Its `MJDREF`, always 0,
+    is left out when `meta` gives the reference time (issue #2030)."""
     header = fits.Header(meta.cards)
     if unit != "":
         header["BUNIT"] = unit
+    timed = False
+    for keyword in ["MJDREF", "MJDREFI", "MJDREFF", "DATEREF"]:
+        timed = timed or keyword in header
     if wcs is not None:
         for card in wcs.to_header(relax=True).cards:
+            if timed and card.keyword == "MJDREF":
+                continue
             if card.keyword in header:
                 place = header.index(card.keyword)
                 _drop(header, card.keyword)
@@ -305,12 +311,16 @@ def _without_wcs(header: fits.Header, wcs: WCS | None) -> Raises[fits.Header, Va
     """`header` without the cards of `wcs`, as AstroPy's reader takes them out: each keyword
     of `wcs.to_header(relax=True)` but `JD-OBS`, `MJD-OBS` and `DATE-OBS`, then the `CDi_j`
     cards when that writes `PCi_j` ones, and the SIP coefficients below each polynomial's order
-    in both indices."""
+    in both indices. An `MJDREF` other than 0, or beside another card about the reference time,
+    stays, since a `WCS` does not hold it (issues #2030 and #2081)."""
     out = fits.Header(header.cards)
     if wcs is None:
         return out
     written = wcs.to_header(relax=True)
+    dated = _has_reference(header)
     for keyword in written.keys():
+        if dated and keyword == "MJDREF":
+            continue
         if keyword != "JD-OBS" and keyword != "MJD-OBS" and keyword != "DATE-OBS":
             _drop(out, keyword)
     pc = False
@@ -326,6 +336,21 @@ def _without_wcs(header: fits.Header, wcs: WCS | None) -> Raises[fits.Header, Va
             for second in range(order):
                 _drop(out, f"{name}_{first}_{second}")
     return out
+
+
+def _has_reference(header: fits.Header) -> bool:
+    """Whether `header` has an `MJDREF` card, the reference time in days, that says something: one
+    that is not 0, or a 0 beside another card about that time (issue #2081)."""
+    if "MJDREF" not in header:
+        return False
+    for keyword in ["MJDREFI", "MJDREFF", "DATEREF"]:
+        if keyword in header:
+            return True
+    try:
+        days: float = header["MJDREF"]
+        return days != 0.0
+    except KeyError:
+        return True
 
 
 def _order(header: fits.Header, name: str) -> int:

@@ -166,6 +166,7 @@ mod elementwise;
 mod embed;
 mod forms;
 mod frames;
+mod growth;
 mod holding;
 mod initializers;
 mod literals;

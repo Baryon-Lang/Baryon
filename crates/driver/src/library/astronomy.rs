@@ -94,6 +94,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_units_equivalency_kinds",
     "astrobaryon_units_equivalency_names",
     "astrobaryon_units_names",
+    "astrobaryon_units_parts",
     "astrobaryon_units_physical",
     "astrobaryon_units_text",
     "astrobaryon_viz_apply",
@@ -216,6 +217,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils_starfinder",
     "photutils_starkernel",
     "photutils_symmetry",
+    "photutils_to_sky",
     "photutils_watershed",
     "photutils_windows",
 };

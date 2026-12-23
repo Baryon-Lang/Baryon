@@ -82,13 +82,16 @@ def circular_peaks(
     data: Array[f64, 2], radius: f64,
 ) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
     """The pixels of `data` that equal the maximum of the circle of `radius` about them, past
-    the image counted as 0, as Photutils' `_fast_circular_peaks`. `data` holds no NaN."""
-    footprint = circle(radius)
-    if radius < _MIN_FAST_RADIUS:
+    the image counted as 0, as Photutils' `_fast_circular_peaks`. `data` holds no NaN. A circle
+    that holds the whole image about each pixel gives what any larger one does, so a radius past
+    that, infinity too, is cut to it, where Photutils runs out of memory (roadmap 1.9.1388)."""
+    reach = min(radius, f64(data.shape[0] + data.shape[1] + 1))
+    footprint = circle(reach)
+    if reach < _MIN_FAST_RADIUS:
         return data == maximum_filter(data, footprint, "constant", 0.0)
     side = footprint.shape[0]
     around = extreme_box(data, (side, side), "constant", 0.0, (0, 0), False)
-    half_side = int(radius / sqrt(2.0))
+    half_side = int(reach / sqrt(2.0))
     inside = 2 * half_side + 1
     within = extreme_box(data, (inside, inside), "constant", 0.0, (0, 0), False)
     peaks = data == around
