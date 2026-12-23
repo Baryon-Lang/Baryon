@@ -1,5 +1,5 @@
-"""The cases of GIMP's Colors menu, for `inside_gimp.py`: the operation, its settings by the names in
-GIMP's public API, and the pixel format its result is kept in, sRGB numbers or linear light.
+"""The cases of GIMP's Colors menu, for `inside_gimp.py`: the operation, its settings by the names
+in GIMP's public API, and the pixel format its result is kept in, sRGB numbers or linear light.
 `tones.byn` works out the same cases in the same order.
 """
 
