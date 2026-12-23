@@ -26,11 +26,19 @@ impl<'db> Body<'db> {
     /// sequence inside a built-in has no such place, and lowering finds the method from its type;
     /// its elements are borrowed for the pass, as those of a list there are.
     pub(super) fn class_iteration(&mut self, (iterator, ty): Operand<'db>) -> Option<Type<'db>> {
-        if !self.defines_operators(ty) {
+        if self.is_path(ty) {
             return None;
         }
         let length = self.operator_methods(ty, "__len__").into_iter().next()?;
         let item = self.integer_item(ty)?;
+        if self.trait_of(ty).is_some() {
+            return Some(self.lowerer.error(
+                iterator,
+                "a loop over a type parameter through its trait is not built yet",
+                "not built yet",
+                Some("loop over the indices: `for i in range(len(x)):`"),
+            ));
+        }
         let int = self.int_type();
         if self.operator_value(&length.1) != int || length.1.parameters.len() != 1 {
             return Some(self.lowerer.error(

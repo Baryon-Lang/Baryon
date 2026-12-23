@@ -365,7 +365,8 @@ message of a panic.
 ### `enumerate`, `zip` and `reversed`
 
 These three walk sequences in a `for` loop or a comprehension, as in Python. The sequences are
-those a `for` loop takes: arrays, lists, strings, tuples of one type and `range`. A `dict`, its
+those a `for` loop takes: arrays, lists, strings, tuples of one type, `range` and a class with
+[a length and an index](class-indexing.md#loops). A `dict`, its
 `keys()`, `values()` and `items()`, a file and an iterator class are not built inside them yet,
 and are errors: loop over one alone and count with `i += 1`, or put a `dict`'s keys in a list
 first, `[key.copy() for key in d]`.

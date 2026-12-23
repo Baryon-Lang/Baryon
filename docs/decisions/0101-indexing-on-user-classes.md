@@ -148,6 +148,11 @@ same under all three options:
 | `df[i]` and a DataFrame's attributes | No: the row's type comes from the frame's columns |
 | A path's `name` and the like | Not by indexing: they are `@property` methods (decision 0083) |
 
+Building it (roadmap 3.34.4) moved `key in header` only. No union holds a number
+([decision 0032](0032-sum-types-are-unions-of-structs.md)), so the header's writes would be one
+method for each type of key and value, with and without a comment: 16. An HDF5 group takes its type
+from the context, `name in f["runs"]`, so its hook stays for the reason a read's does.
+
 Of the five exceptions, `os.environ`'s can go on that condition, the header's is already a general
 rule, the path's belongs to `@property`, and the frame's two stay.
 

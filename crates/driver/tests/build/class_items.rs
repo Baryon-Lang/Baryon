@@ -69,6 +69,18 @@ fn a_class_is_walked_in_comprehensions_and_iterators() {
     .unwrap();
 }
 
+/// `x[i]`, its stores, `len(x)` and `in` on a type parameter call the methods its trait lists, in
+/// a class and in a generic one.
+#[test]
+fn a_type_parameter_is_indexed_through_its_trait() {
+    prints(
+        "class-items-traits",
+        include_str!("../fixtures/class_items/traits.byn"),
+        include_str!("../fixtures/class_items/traits.expected"),
+    )
+    .unwrap();
+}
+
 /// `-> Borrow[T]` hands out the element where it is: reading copies nothing, and a change
 /// through `x[i]` changes the class.
 #[test]

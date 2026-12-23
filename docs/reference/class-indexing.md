@@ -153,17 +153,49 @@ A class with `__len__` and a `__getitem__` that takes an `int` is looped over: `
 until `IndexError` instead. A class that defines [`__iter__` or `__next__`](syntax.md#iterators)
 is looped over by those. The loop's body cannot change `x`.
 
+A comprehension goes over such a class too, and so do `enumerate`, `zip` and `reversed`:
+
+```python
+bright = [flux for flux in curve if flux > 0.8]
+for night, flux in enumerate(curve):
+    print(night, flux)
+```
+
+In a `for` statement or a comprehension, the variable owns each new value and may keep it. Inside
+`enumerate`, `zip` and `reversed` it borrows the value for one pass, as it borrows a list's element
+there, so keeping one that is not a copy type takes a `.copy()`.
+
+## Through a trait
+
+A trait may list these methods. A function with a type parameter bound by it uses `x[i]`,
+`x[i] = v`, `del x[i]`, `len(x)` and `v in x`, and each instance calls the methods of its own class:
+
+```python
+class Series(Protocol):
+    def __len__(self) -> int: ...
+
+    def __getitem__(self, i: int) -> float: ...
+
+
+def mean[S: Series](series: S) -> float:
+    total = 0.0
+    for i in range(len(series)):
+        total += series[i]
+    return total / float(len(series))
+```
+
+A class has the trait by naming it: `class LightCurve(Struct, Series)`.
+
 ## What is not built yet
 
 Each of these is a compile error that names it:
 
 - `None` or `...` in a class's index.
-- A comprehension over a class, and `enumerate`, `zip` and `reversed` of one: loop over
-  `range(len(x))`.
 - `x[i] += v` where the item or `v` is a struct with [operators](operators.md), and on an element
   handed out by `Borrow` unless it is a copy type: write `x[i] = x[i] + v`.
 - Storing an item in an unpacking or as a loop's target, `x[0], y = 1, 2`.
-- `x[i]`, `len(x)` and `in` on a type parameter whose trait lists the methods.
+- A loop over a type parameter through its trait: loop over `range(len(x))`. Nor `x[i]` through a
+  trait whose `__getitem__` returns `Borrow[T]`.
 - Calling a `Borrow` method by name, `x.__getitem__(0)`: write `x[0]`.
 - Handing out an element that another class hands out, `return self.rows[i]` where `rows` is a
   class: name its field, `return self.rows.items[i]`.
