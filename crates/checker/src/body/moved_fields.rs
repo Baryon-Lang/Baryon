@@ -44,7 +44,7 @@ impl Body<'_> {
 
     /// Whether the field access `node` reads a field of its value directly, or through the
     /// embedded structs it was found through, where that value's class has `__del__`.
-    fn field_of_own_destructor(&self, node: NodeId) -> bool {
+    pub(super) fn field_of_own_destructor(&self, node: NodeId) -> bool {
         let Some(value) = self.tree.child(node, Role::Value) else {
             return false;
         };

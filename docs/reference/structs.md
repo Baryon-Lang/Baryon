@@ -345,6 +345,11 @@ member of its own enum: `Boundary.PERIODIC == 1` is a compile error, where Pytho
 (roadmap 1.9.424). A value that is one of several
 kinds, each with its own data, is a [union of structs](#unions-of-structs) instead.
 
+Give each member its own value. Two members with one value, `RED = 1` and `CRIMSON = 1`, are a
+compile error for now; Python makes `CRIMSON` a second name of `RED`. Values compare as in Python,
+so `1`, `1.0` and `True` are one value. A tuple or another value that is not a number, a `bool` or a
+`str` is not compared (roadmap 1.9.2153).
+
 A `match` must handle every value of its subject. Over an enum, that means a `case` for each
 member or a final `case _:`; the compiler names a member that is missing, so adding a member to an
 enum points at every `match` that needs a new case. The same holds for `bool` (`True` and `False`),

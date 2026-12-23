@@ -315,6 +315,9 @@ an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a 
 On an x86-64 processor without AVX2 and fused multiply-add, those from before 2013, the loop takes
 as long as the calls.
 
+A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
+only for the elements that pass, one at a time.
+
 LLVM, the compiler behind Baryon, runs a loop that way when each iteration does not need the one
 before it. One that ends early, with `break` or a `raise`, is run one iteration at a time. When only
 the mathematics matters, move it to a loop of its own that writes to an array, and read the array

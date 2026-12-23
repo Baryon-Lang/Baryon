@@ -156,9 +156,11 @@ impl<'db> Body<'db> {
     /// The types of `left in right`. A side written out in literals takes the types of the
     /// other, as beside `==`: `0.1 in ys` looks for an `f32` in a `list[f32]` (roadmap 1.9.434),
     /// `x in [0.1, 0.2]` looks through `f32`s for an `x` of `f32` (1.9.2144), and `pixel in
-    /// [(255, 0, 0), (0, 0, 0)]` through tuples of `u8`. A whole number that the other side's
-    /// integer type cannot hold keeps its default type and is simply not found, so `300 in xs`
-    /// is `False` for a `list[u8]` (1.9.435).
+    /// [(255, 0, 0), (0, 0, 0)]` through tuples of `u8`. A list or a tuple of whole numbers alone
+    /// keeps the default type beside an `f32`, which would round `16777217` to a number that is
+    /// not in it (1.9.2147, issue #2301). A whole number that the other side's integer type
+    /// cannot hold keeps its default type and is simply not found, so `300 in xs` is `False` for
+    /// a `list[u8]` (1.9.435).
     pub(super) fn membership_operands(
         &mut self,
         left: NodeId,
@@ -227,6 +229,9 @@ impl<'db> Body<'db> {
         by_value: bool,
     ) -> Option<Type<'db>> {
         let value = self.value_type(other);
+        if by_value && self.is_fraction(value) && self.is_whole_sequence(node) {
+            return None;
+        }
         match (self.tree.kind(node), value.kind(self.db)) {
             (SyntaxKind::Tuple, TypeKind::Tuple(types)) => {
                 let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
@@ -267,6 +272,39 @@ impl<'db> Body<'db> {
                 self.takes(node, number, by_value).then_some(number)
             }
             _ => None,
+        }
+    }
+
+    /// Whether `node` is a tuple or a list written in whole numbers alone, `[3, -3]` or
+    /// `[(3, 4)]`. `3.0` is not a whole number, and an empty one has none.
+    fn is_whole_sequence(&self, node: NodeId) -> bool {
+        let mut items = self.tree.children_with(node, Role::Item).peekable();
+        matches!(self.tree.kind(node), SyntaxKind::Tuple | SyntaxKind::List)
+            && items.peek().is_some()
+            && items.all(|item| self.is_whole_literal(item) || self.is_whole_sequence(item))
+    }
+
+    /// Whether the number literal `node` is written as a whole number, possibly signed: `3` or
+    /// `-3`, but not `3.0`.
+    fn is_whole_literal(&self, node: NodeId) -> bool {
+        match self.tree.kind(node) {
+            SyntaxKind::Integer => true,
+            SyntaxKind::UnaryOperation => self
+                .tree
+                .child(node, Role::Value)
+                .is_some_and(|value| self.is_whole_literal(value)),
+            _ => false,
+        }
+    }
+
+    /// Whether `ty` is a `Float` or `Complex` type, one of them or `None`, or a tuple or a list
+    /// that holds one: a type that rounds large whole numbers.
+    fn is_fraction(&self, ty: Type<'db>) -> bool {
+        match self.value_type(ty).kind(self.db) {
+            TypeKind::Primitive(Primitive::Float(_) | Primitive::Complex(_)) => true,
+            TypeKind::Tuple(items) => items.iter().any(|&item| self.is_fraction(item)),
+            TypeKind::List(item) => self.is_fraction(*item),
+            _ => false,
         }
     }
 
