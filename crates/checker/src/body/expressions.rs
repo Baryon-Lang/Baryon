@@ -306,20 +306,16 @@ impl<'db> Body<'db> {
         expected: Option<Type<'db>>,
         base: Type<'db>,
     ) -> Type<'db> {
-        if let Some(value) = self.tree.child(node, Role::Value)
-            && self.maybe_none(value, base)
-        {
-            return self.lowerer.unknown();
-        }
-        if let Some(value) = self.tree.child(node, Role::Value)
-            && self.is_header(base)
-        {
-            return self.header_item(node, value, base, expected);
-        }
-        if let Some(value) = self.tree.child(node, Role::Value)
-            && let Some(ty) = self.class_item(node, value, base)
-        {
-            return ty;
+        if let Some(value) = self.tree.child(node, Role::Value) {
+            if self.maybe_none(value, base) {
+                return self.lowerer.unknown();
+            }
+            if self.is_header(base) {
+                return self.header_item(node, value, base, expected);
+            }
+            if let Some(ty) = self.class_item(node, value, base) {
+                return ty;
+            }
         }
         if let Some(ty) = self.frame_or_state_item(node, base) {
             return ty;
