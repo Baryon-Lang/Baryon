@@ -287,8 +287,9 @@ Each container holds its own copy of the image and the mask; the uncertainty, th
 coordinate system and the cards are moved in. A unit's text is read once, when the container
 is made, searching a table of about 36,000 characters for each name. `write` builds the whole
 file in memory, the size of its images, and writes it in one call: a 2048 by 2048 image with an
-uncertainty and a mask, 71 MB, takes 0.11 s, where AstroPy takes 0.03 s. Arithmetic makes one new array
-each for the pixels, the uncertainty and the mask, and works the uncertainty out on every core.
+uncertainty and a mask, 71 MB, takes 0.11 s, where AstroPy takes 0.03 s. Arithmetic makes one new
+array each for the pixels, the uncertainty and the mask, and works the uncertainty out on every
+core.
 
 ## For AstroPy users
 
