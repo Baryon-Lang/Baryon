@@ -60,9 +60,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
-- Fixed: two functions of a class, which take no `self`, may share a name when only their first
-  parameter's type differs, as `Image.make` for an `Array[u8, 3]` and for an `Array[u16, 3]`
-  ([#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), roadmap 1.9.2121).
+- Two functions of a class without `self` may share a name when only their first parameter differs,
+  `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])`; they were refused as defined twice
+  ([Methods defined more than once](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
+  [#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), found by Claude, roadmap 1.9.2121).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
