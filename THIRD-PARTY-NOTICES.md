@@ -521,7 +521,8 @@ The outlines, advances, kerning and character codes of DejaVu Sans, the font mat
 text in, for 138 characters: printable ASCII, the Greek letters, `×`, `−`, `°`, `±`, `µ`, `·`,
 `ʰ`, `ᵐ` and `ˢ`.
 `byplot` draws text in PNG files and embeds the font in PDF files from them (decision
-[0046](docs/decisions/0046-plotting.md)).
+[0046](docs/decisions/0046-plotting.md)). `images.fonts` draws text on pictures with them when a
+program names no font.
 
 | File | Holds |
 | --- | --- |
@@ -666,6 +667,14 @@ wrote the tables is `crates/driver/tests/fixtures/regular_expressions/letters.py
 | --- | --- |
 | [`crates/runtime/src/print/printable.rs`](crates/runtime/src/print/printable.rs) | `NOT_PRINTABLE`, 713 ranges of code points |
 | [`crates/driver/library/re_letters.byn`](crates/driver/library/re_letters.byn) | 749 ranges of letters and digits, 64 of decimal digits, and 182 runs and 24 families of lower case |
+
+How characters behave where a line of text may break, from version 18.0.0, as the Unicode
+Consortium's ICU carries it (roadmap 4.8.15.7). `font_breaks.py` in the second folder writes both.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/images_fonts_breakclasses.byn`](crates/driver/library/images_fonts_breakclasses.byn) | 1,117 ranges of code points with their class |
+| [`crates/driver/tests/fixtures/images/font_breaks.txt`](crates/driver/tests/fixtures/images/font_breaks.txt) | 200 examples of `LineBreakTest.txt` |
 
 The Unicode Character Database is licensed under the Unicode License v3:
 
