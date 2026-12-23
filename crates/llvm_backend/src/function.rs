@@ -335,6 +335,10 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             TerminatorKind::Raise(error) => self.raise(error)?,
             TerminatorKind::Unreachable => self.line("unreachable"),
             TerminatorKind::ParallelFor {
+                device: Some(_), ..
+            } => return Err(Unsupported::new("a loop that runs on a GPU")),
+            TerminatorKind::ParallelFor {
+                device: None,
                 body,
                 count,
                 arguments,

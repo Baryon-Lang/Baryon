@@ -170,6 +170,17 @@ pub enum TerminatorKind<'db> {
         accumulations: Vec<Place>,
         /// Where control goes when every iteration has finished.
         target: BlockId,
+        /// For a loop that runs on a GPU (decisions 0093 and 0099), where control goes when the
+        /// device fails, with a `Raises[None, DeviceError]`; `None` for one that runs on the
+        /// host's threads.
+        ///
+        /// The outlined body of such a loop is compiled for the device alone, and is the only
+        /// code that indexes a `DeviceArray`. Its arguments are copied to the device, an array's
+        /// header by value, and nothing but device arrays and reductions is written. A check
+        /// that fails in it panics once the loop has ended. Each reduction combines blocks of
+        /// 256 iterations, whatever the device, so it may differ from a host loop's in the last
+        /// bits.
+        device: Option<ErrorEdge>,
     },
 }
 
