@@ -21,6 +21,9 @@ The chief designer decided on 2026-12-23:
 3. **Previews are outside the promise.** The image library and the `gpu` module, with the `prange`
    loops that run on a graphics card, may change in any release. The first paragraphs of a
    preview's reference page say that it is one.
+4. **A union that a library defines, such as `Model1D`, may gain members in a 1.x release.** So a
+   `match` on one should end with `case _:`, which handles a member added later. Without it, a
+   program that names every member stops building when one is added.
 
 The [language reference](../reference/README.md#what-100-promises) states the same for readers.
 

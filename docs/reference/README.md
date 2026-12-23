@@ -18,6 +18,9 @@ A program that builds with Baryon 1.0.0 keeps building with every 1.x release. T
 a fix for a memory-safety bug, which may have to refuse a program that builds today; the release
 notes then say what to change.
 
+A union that a library defines, such as [`Model1D`](astrobaryon-modeling.md), may gain members in a
+1.x release, so end a `match` on one with `case _:`. A union of your own never changes by itself.
+
 Two parts are previews and may change in any release: the image library, and the
 [`gpu` module](gpu.md) with the loops that run on a graphics card. Each preview says so at the top
 of its page. The promise and its limits are
