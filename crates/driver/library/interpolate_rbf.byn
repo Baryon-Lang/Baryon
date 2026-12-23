@@ -1,0 +1,245 @@
+"""`RBFInterpolator` for `interpolate` (roadmap 3.21.8): SciPy's interpolation of scattered points
+with radial basis functions.
+
+A radial basis function, RBF, depends on the distance to one point, its center. The interpolant is
+a sum of one RBF centered at each data point, weighted, plus a polynomial of low degree:
+`f(x) = sum(a[i] * kernel(epsilon * |x - y[i]|)) + p(x)`. The weights `a` and the polynomial's
+coefficients solve one linear system, which makes `f` pass through the data, or near it with
+`smoothing`.
+
+The system is the one SciPy 1.18's `_rbfinterp.py` builds, the polynomial's domain shifted and
+scaled to lie between -1 and 1. SciPy solves it with LAPACK's `dsysv` and this file with
+`linalg.solve`, so results agree to the accuracy the system allows, not to the bit. Bad input
+panics with SciPy's message (decision 0069 point 5), and a singular system raises `LinAlgError`.
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports `RBFInterpolator`
+(decision 0062); a program cannot import it.
+"""
+
+from linalg import LinAlgError, solve
+from math import exp, log, sqrt
+
+_LINEAR: Final = 0
+_THIN_PLATE_SPLINE: Final = 1
+_CUBIC: Final = 2
+_QUINTIC: Final = 3
+_MULTIQUADRIC: Final = 4
+_INVERSE_MULTIQUADRIC: Final = 5
+_INVERSE_QUADRATIC: Final = 6
+_GAUSSIAN: Final = 7
+
+
+class RBFInterpolator(Struct):
+    """An interpolant through the values `d` at the scattered points `y`, one point to a row,
+    SciPy's `RBFInterpolator(y, d, smoothing=0.0, kernel="thin_plate_spline", epsilon=None,
+    degree=None)`, called on an array of points as `rbf(x)`. Holds a copy of `y` and one weight
+    for each point."""
+
+    # The data points, one to a row, each coordinate times `epsilon`.
+    centers: Array[f64, 2]
+    # The kernel, as one of the constants above.
+    kernel: int
+    # The factor on every distance.
+    epsilon: f64
+    # The powers of the coordinates in each term of the polynomial, one term to a row.
+    powers: Array[i64, 2]
+    # What the polynomial's coordinates are shifted and then divided by.
+    shift: Array[f64, 1]
+    scale: Array[f64, 1]
+    # The weight of each point, then the coefficient of each term.
+    coefficients: Array[f64, 1]
+
+    def __init__(
+        self,
+        y: Array[f64, 2],
+        d: Array[f64, 1],
+        smoothing: f64 = 0.0,
+        kernel: str = "thin_plate_spline",
+        epsilon: f64 | None = None,
+        degree: int | None = None,
+    ) -> Raises[None, LinAlgError]:
+        """Builds the system of `len(y)` points and solves it.
+
+        `smoothing` trades closeness to the data for smoothness: 0 passes through every point, and
+        a large value approaches the least-squares polynomial of `degree`. `kernel` is
+        `"linear"`, `"thin_plate_spline"`, `"cubic"`, `"quintic"`, `"multiquadric"`,
+        `"inverse_multiquadric"`, `"inverse_quadratic"` or `"gaussian"`; the last four need an
+        `epsilon`. `degree` is the polynomial's, -1 for none, and unless given the lowest the
+        kernel needs.
+
+        Raises `LinAlgError` when the system is singular, as when two points are the same, or all
+        lie on one line and `degree` is 1. Panics with SciPy's message when `d` and `y` differ in
+        length, for an unknown `kernel`, a missing `epsilon`, a `degree` below -1 and too few
+        points for the `degree`. Costs `(n + m)^2` numbers of memory and `2 (n + m)^3 / 3`
+        multiply-adds for `n` points and `m` terms: a second or so for 3,000 points.
+        """
+        count, dimensions = y.shape
+        assert len(d) == count, f"Expected the first axis of `d` to have length {count}."
+        self.kernel = _kernel_named(kernel)
+        if epsilon is None:
+            assert self.kernel <= _QUINTIC, (
+                "`epsilon` must be specified if `kernel` is not one of "
+                "{'linear', 'thin_plate_spline', 'cubic', 'quintic'}."
+            )
+            self.epsilon = 1.0
+        else:
+            self.epsilon = epsilon
+        chosen = max(_least_degree(self.kernel), 0)
+        if degree is not None:
+            assert degree >= -1, "`degree` must be at least -1."
+            chosen = degree
+        self.powers = _monomial_powers(dimensions, chosen)
+        terms = self.powers.shape[0]
+        assert terms <= count, (
+            f"At least {terms} data points are required when `degree` is {chosen} "
+            f"and the number of dimensions is {dimensions}."
+        )
+        self.shift = Array.zeros(dimensions)
+        self.scale = Array.ones(dimensions)
+        if count > 0:
+            for k in range(dimensions):
+                low = y[:, k].min()
+                high = y[:, k].max()
+                self.shift[k] = (high + low) / 2.0
+                if high != low:
+                    self.scale[k] = (high - low) / 2.0
+        self.centers = y * self.epsilon
+        size = count + terms
+        system: Array[f64, 2] = Array.zeros((size, size))
+        right: Array[f64, 1] = Array.zeros(size)
+        for i in range(count):
+            for j in range(i + 1):
+                value = _kernel_at(self.kernel, _squared_distance(self.centers, i, j))
+                system[i, j] = value
+                system[j, i] = value
+            system[i, i] += smoothing
+            for term in range(terms):
+                value = 1.0
+                for k in range(dimensions):
+                    hat = (y[i, k] - self.shift[k]) / self.scale[k]
+                    value *= _power(hat, self.powers[term, k])
+                system[i, count + term] = value
+                system[count + term, i] = value
+            right[i] = d[i]
+        self.coefficients = right if size == 0 else solve(system, right)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 1]:
+        """The interpolant at each row of `x`, as SciPy's `__call__`.
+
+        Panics with SciPy's message when the points of `x` have another number of coordinates than
+        the data's. Each value costs one kernel for each data point; the points are shared among
+        the cores.
+        """
+        count, dimensions = self.centers.shape
+        assert x.shape[1] == dimensions, (
+            f"Expected the second axis of `x` to have length {dimensions}."
+        )
+        terms = self.powers.shape[0]
+        values: Array[f64, 1] = Array.zeros(x.shape[0])
+        for i in prange(x.shape[0]):
+            total = 0.0
+            for j in range(count):
+                squared = 0.0
+                for k in range(dimensions):
+                    apart = x[i, k] * self.epsilon - self.centers[j, k]
+                    squared += apart * apart
+                total += self.coefficients[j] * _kernel_at(self.kernel, squared)
+            for term in range(terms):
+                value = self.coefficients[count + term]
+                for k in range(dimensions):
+                    hat = (x[i, k] - self.shift[k]) / self.scale[k]
+                    value *= _power(hat, self.powers[term, k])
+                total += value
+            values[i] = total
+        return values
+
+
+def _kernel_named(name: str) -> int:
+    """The kernel `name`, in capitals or not, as in SciPy. Panics for any other name."""
+    names = [
+        "linear", "thin_plate_spline", "cubic", "quintic", "multiquadric",
+        "inverse_multiquadric", "inverse_quadratic", "gaussian",
+    ]
+    wanted = name.lower()
+    for k in range(len(names)):
+        if names[k] == wanted:
+            return k
+    assert False, (
+        "`kernel` must be one of {'linear', 'thin_plate_spline', 'cubic', 'quintic', "
+        "'multiquadric', 'inverse_multiquadric', 'inverse_quadratic', 'gaussian'}."
+    )
+    return -1
+
+
+def _least_degree(kernel: int) -> int:
+    """The lowest degree of polynomial with which `kernel`'s system always has one solution, or
+    -1 when it needs none."""
+    if kernel == _QUINTIC:
+        return 2
+    if kernel == _THIN_PLATE_SPLINE or kernel == _CUBIC:
+        return 1
+    return 0 if kernel == _LINEAR or kernel == _MULTIQUADRIC else -1
+
+
+def _kernel_at(kernel: int, squared: f64) -> f64:
+    """The value of `kernel` at the distance whose square is `squared`."""
+    if kernel == _THIN_PLATE_SPLINE:
+        # r^2 log(r), from the logarithm of r^2, which saves the square root.
+        return 0.0 if squared == 0.0 else 0.5 * squared * log(squared)
+    if kernel == _LINEAR:
+        return -sqrt(squared)
+    if kernel == _CUBIC:
+        return squared * sqrt(squared)
+    if kernel == _QUINTIC:
+        return -(squared * squared * sqrt(squared))
+    if kernel == _MULTIQUADRIC:
+        return -sqrt(squared + 1.0)
+    if kernel == _INVERSE_MULTIQUADRIC:
+        return 1.0 / sqrt(squared + 1.0)
+    if kernel == _INVERSE_QUADRATIC:
+        return 1.0 / (squared + 1.0)
+    return exp(-squared)
+
+
+def _squared_distance(points: Array[f64, 2], i: int, j: int) -> f64:
+    """The square of the distance between rows `i` and `j` of `points`."""
+    total = 0.0
+    for k in range(points.shape[1]):
+        apart = points[i, k] - points[j, k]
+        total += apart * apart
+    return total
+
+
+def _power(x: f64, power: int) -> f64:
+    """`x` times itself `power` times; 1 for a `power` of 0."""
+    value = 1.0
+    for _ in range(power):
+        value *= x
+    return value
+
+
+def _monomial_powers(dimensions: int, degree: int) -> Array[i64, 2]:
+    """The powers of each term of a polynomial in `dimensions` coordinates up to `degree`, one term
+    to a row, in SciPy's order: `1, x, y, x^2, x y, y^2` in two dimensions."""
+    rows: list[list[int]] = []
+    for total in range(degree + 1):
+        # The coordinates multiplied in a term, never falling: `[0, 1, 1]` is x y^2.
+        factors = [0 for _ in range(total)]
+        while True:
+            row = [0 for _ in range(dimensions)]
+            for factor in factors:
+                row[factor] += 1
+            rows.append(row)
+            at = total - 1
+            while at >= 0 and factors[at] == dimensions - 1:
+                at -= 1
+            if at < 0:
+                break
+            following = factors[at] + 1
+            for k in range(at, total):
+                factors[k] = following
+    powers: Array[i64, 2] = Array.zeros((len(rows), dimensions), i64)
+    for i in range(len(rows)):
+        for k in range(dimensions):
+            powers[i, k] = rows[i][k]
+    return powers

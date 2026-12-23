@@ -238,6 +238,7 @@ mod process;
 mod programs;
 mod quad;
 mod quad_weight;
+mod rbf;
 mod rect_bivariate_spline;
 mod reductions;
 mod reference_edges;

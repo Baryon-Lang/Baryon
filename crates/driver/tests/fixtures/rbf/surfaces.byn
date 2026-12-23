@@ -1,0 +1,37 @@
+from interpolate import RBFInterpolator
+from linalg import LinAlgError
+from math import sin
+
+
+def points(count: int, dimensions: int, seed: int) -> Array[f64, 2]:
+    out: Array[f64, 2] = Array.zeros((count, dimensions))
+    state = seed
+    for i in range(count):
+        for k in range(dimensions):
+            state = (state * 1103515245 + 12345) % 2147483648
+            out[i, k] = float(state) / 2147483648.0 * 10.0 - 3.0
+    return out
+
+
+def main() -> Raises[None, LinAlgError]:
+    kernels = [
+        "linear", "thin_plate_spline", "cubic", "quintic", "multiquadric",
+        "inverse_multiquadric", "inverse_quadratic", "gaussian",
+    ]
+    for dimensions in [2, 3]:
+        y = points(40, dimensions, 17)
+        x = points(6, dimensions, 5)
+        d: Array[f64, 1] = Array.zeros(40)
+        for i in range(40):
+            d[i] = sin(y[i, 0]) + y[i, dimensions - 1] * 0.3
+        for kernel in kernels:
+            for degree in [-1, 0, 1, 2, 3]:
+                for smoothing in [0.0, 0.5]:
+                    rbf = RBFInterpolator(
+                        y, d, smoothing=smoothing, kernel=kernel, epsilon=1.3, degree=degree
+                    )
+                    for v in rbf(x):
+                        print(v)
+        rbf = RBFInterpolator(y, d)
+        for v in rbf(x):
+            print(v)

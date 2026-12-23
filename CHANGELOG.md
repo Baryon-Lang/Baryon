@@ -14,6 +14,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 - **[`hashlib`](docs/reference/hashlib.md)**: `sha1`, `sha256` and `sha512`, with Python's names and
   digests, on byte arrays (roadmap 1.13.22).
+- **[`RBFInterpolator`](docs/reference/scattered-interpolation.md)** in `interpolate`: SciPy's
+  interpolation of scattered points in any number of dimensions, with its eight kernels,
+  `smoothing=`, `epsilon=` and `degree=` (roadmap 3.21.8).
 
 ### Changed
 

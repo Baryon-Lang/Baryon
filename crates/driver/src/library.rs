@@ -226,6 +226,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "interpolate_make",
     "interpolate_periodic",
     "interpolate_ppoly",
+    "interpolate_rbf",
     "interpolate_regrid",
     "interpolate_smoothing",
     "interpolate_spalde",
