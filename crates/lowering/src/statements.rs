@@ -3,9 +3,7 @@
 
 use crate::builder::{Builder, Loop};
 use crate::operators::arithmetic;
-use mir::{
-    Check, Constant, ConstantValue, Local, Operand, Place, Rvalue, StatementKind, TerminatorKind,
-};
+use mir::{Constant, ConstantValue, Local, Operand, Place, Rvalue, StatementKind, TerminatorKind};
 use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
@@ -115,19 +113,7 @@ impl<'db> Builder<'db> {
                 };
                 self.terminate(TerminatorKind::Goto(target), statement);
             }
-            SyntaxKind::Assert => {
-                let Some(condition) = child(Role::Condition) else {
-                    return;
-                };
-                // The message is not computed: the panic names the failed assertion, and the
-                // message joins it once lowering handles strings at run time.
-                let condition = self.condition(condition);
-                self.then(statement, |target| TerminatorKind::Assert {
-                    condition,
-                    check: Check::Assertion,
-                    target,
-                });
-            }
+            SyntaxKind::Assert => self.assertion(statement),
             SyntaxKind::Match => self.match_statement(statement),
             SyntaxKind::With => self.with_statement(statement),
             SyntaxKind::Try => self.try_statement(statement),
@@ -342,6 +328,9 @@ impl<'db> Builder<'db> {
         let syntax = self.tree.node(statement).operator();
         if matches!(ty.kind(self.db), TypeKind::Str) && syntax == Operator::Add {
             return self.append_text(target, value, statement);
+        }
+        if self.is_joining(syntax, ty) {
+            return self.joining_in_place(syntax, (target, value), ty, statement);
         }
         if !array && !number_parameter && !matches!(ty.kind(self.db), TypeKind::Primitive(_)) {
             return self.unsupported(statement, "in-place operators on values other than numbers");

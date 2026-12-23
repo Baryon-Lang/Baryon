@@ -64,7 +64,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The comparison link `node`, with operator `operator`, on a struct, into `place`: the
-    /// call of its method, which gives a `bool`. `a != b` whose classes define no `__ne__`
+    /// call of its method, whatever that gives. `a != b` whose classes define no `__ne__`
     /// was recorded as a call of `__eq__`, and is `not` of what that gives, as in Python. So
     /// is `a not in b`, recorded as a call of `b.__contains__(a)` (decision 0101).
     pub(crate) fn struct_comparison(&mut self, place: Place, operator: Operator, node: NodeId) {

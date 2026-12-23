@@ -216,8 +216,8 @@ too, and each has its page in the reference:
 | `DataFrame.read_csv(path)`, `df.to_csv(path)` | [CSV files](../reference/csv-files.md) |
 | `DataFrame.read_parquet(path)`, `df.to_parquet(path)` | [Parquet files](../reference/parquet-files.md) |
 
-[What builds today](../reference/status.md) lists what is not built yet, such as the keyword
-arguments of `read_csv`.
+[What works and what is coming](../reference/status.md) lists what is not built yet, such as the
+keyword arguments of `read_csv`.
 
 ## How fast is it
 

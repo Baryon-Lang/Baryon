@@ -1,7 +1,7 @@
 # Syntax
 
-[What builds today](status.md#syntax) says which parts of this chapter the compiler builds into
-programs yet.
+[What works and what is coming](status.md#syntax) says which parts of this chapter the compiler
+builds into programs yet.
 
 Every program is valid Python 3.12 syntax ([decision 0004](../decisions/0004-python-syntax.md)).
 The grammar is Python's own, published as the
@@ -88,7 +88,7 @@ the spelling to use instead.
 | `try` with `except` | yes | Each `except` names the error types it handles. No bare `except:`, no `else`, no `finally` |
 | `with` | yes | `with unsafe:`, `with open(...) as f:` and the other files, and any class with `__enter__` and `__exit__`; see [`with` and context managers](#with-and-context-managers). The name after `as` is one name |
 | `match` | yes | Literal, enum, tuple, [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |
-| `assert cond, message` | yes | Checked in every build; a false condition panics |
+| `assert cond, message` | yes | Checked in every build; a false condition panics with the [value of the message](errors.md#the-message-of-an-assert) |
 | `del d[k]` | yes | Removes one dict entry; see [Dictionaries](collection-types.md#dictionaries). On a class, calls its [`__delitem__`](class-indexing.md). `del x` is an error: a value is destroyed when its owner goes out of scope |
 | `global`, `nonlocal` | no | There are no module-level variables |
 | `lambda` | no | Pass a named function instead |
@@ -242,7 +242,7 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
 | Comparisons, chained: `0 <= i < n` | yes | As in Python, each operand is evaluated once |
 | `and`, `or`, `not` | yes | Operands are `bool` |
 | `is None`, `is not None` | yes | `is` and `is not` compare only with `None` |
-| `in`, `not in` | yes | On lists, strings, tuples and dicts; `None in t` on a tuple whose items may be `None` |
+| `in`, `not in` | yes | On lists, strings, tuples and dicts; [on a tuple](collection-types.md#comparing-tuples-and-lists), an item of any type |
 | Conditional `a if c else b` | yes | |
 | Calls with positional and keyword arguments | yes | Each keyword at most once; `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](function-types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
 | Attributes `a.b`, subscripts `a[i, j]`, slices `a[1:n, ::2]` | yes | See [Arrays](arrays.md); on a class, [Indexing on classes](class-indexing.md) |

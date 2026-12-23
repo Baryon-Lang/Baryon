@@ -79,13 +79,12 @@ fn sexagesimal_fields_past_any_int_panic_with_a_message() {
         (
             "d2tf-ndp",
             "d2tf(19, 0.5)",
-            "panic: assertion failed: -18 <= ndp and ndp <= 18, \"ndp must be between -18 and 18\"",
+            "panic: assertion failed: ndp must be between -18 and 18",
         ),
         (
             "a2af-huge",
             "a2af(0, 1.0e20)",
-            "panic: assertion failed: fabs(days) < 3.8e17, \
-             \"days must be finite and below 3.8e17 in size\"",
+            "panic: assertion failed: days must be finite and below 3.8e17 in size",
         ),
     ] {
         let program = format!("from erfa import a2af, d2tf\n\n\ndef main():\n    print({call})\n");

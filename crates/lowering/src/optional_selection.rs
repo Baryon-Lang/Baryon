@@ -149,6 +149,6 @@ impl Builder<'_> {
             base.project(Projection::Field(VALIDITY)),
         ];
         let read = vec![by, Place::from(item), filler];
-        self.frame_update(function, element, (changed, read), target);
+        self.frame_update(function, vec![element], (changed, read), target);
     }
 }

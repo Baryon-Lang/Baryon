@@ -132,6 +132,25 @@ image, `<` with `>`, `<=` with `>=`, and `==` and `!=` with themselves. So `300 
 `a != b` calls `__ne__` when either class defines one, and is `not (a == b)` when neither does,
 as in Python 3. Nothing else is derived: a class that defines `__lt__` alone does not get `>=`.
 
+A comparison method may give anything, not only a `bool`. A class that holds many values gives one
+`bool` for each, as an array does, and the result chooses among them:
+
+```python
+class Fluxes(Struct):
+    values: Array[f64, 1]
+
+    def __gt__(self, other: f64) -> Array[bool, 1]:
+        return self.values > other
+
+
+def main():
+    fluxes = Fluxes(Array([1.5, 4.0, 2.5]))
+    bright = fluxes > 2.0
+    print(bright, bright.sum())  # [False  True  True] 2
+```
+
+Such a class defines its own `__ne__` if it wants `!=`: `not (a == b)` needs a `bool`.
+
 A struct that defines no `__eq__` cannot be compared with `==`. Python would ask whether the two
 are the same object, which a Baryon value, having no identity, cannot answer.
 
@@ -158,7 +177,6 @@ Each of these is reported where it is written (roadmap 3.34.1):
 - A chain of comparisons with a struct in it, `a < b < c`: write `a < b and b < c`.
 - A chain with `in`, `not in`, `is` or `is not` whose operand shared by two links is computed,
   `0 < f(s) in xs`: compute it into a variable first. A variable, a field or a constant is fine.
-- A comparison method that returns anything but a `bool`.
 - `abs(x)` through `__abs__`.
 - An operator method whose operand is `Owned` or `InOut`, or that has type parameters of its
   own. A method of a generic struct, using the struct's type parameters, is built.

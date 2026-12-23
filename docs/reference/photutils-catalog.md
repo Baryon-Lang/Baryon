@@ -364,7 +364,7 @@ up to 16 passes over a Gaussian window per source.
 | `catalog.sky_centroid`, `sky_bbox_*` and the other sky positions | A list of `SkyCoord`s, or None without `wcs` | Within 1e-11 degrees |
 | `catalog.sky_centroid_err` and the other sky errors | Arrays of arcseconds, or None without `wcs` | Plain numbers, no `Quantity` units; within 1e-8 of themselves |
 | `catalog.sky_orientation` | Degrees, or None without `wcs` | Within 1e-6 degrees |
-| `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`, as a table column cannot hold a `SkyCoord` until the tables of roadmap 4.2.6; None is NaN |
+| `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`, which is None without `wcs`; `w.pixel_to_world` of the centroid columns gives one `SkyCoord` of many, which [a frame can hold](astrobaryon-table.md#columns-of-positions); None is NaN |
 | `catalog.data_cutout_masked` and the other masked cutouts | `data_cutout` with `cutout_mask` | Baryon has no masked arrays; the mask is the same |
 | `catalog.data_cutout` and the other cutouts | The same | Always a list, even for one source; copies, not views |
 | `catalog.make_cutouts(shape)` | The same | Always a list |

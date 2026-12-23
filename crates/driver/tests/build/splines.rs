@@ -193,49 +193,49 @@ fn hermite_interpolators_give_scipys_bits() {
 const BAD_INPUT: [(&str, &str); 13] = [
     (
         "print(CubicSpline(Array([0.0, 1.0]), Array([1.0, 2.0]), bc_type=\"cubic\")(0.5))",
-        "panic: assertion failed: known or periodic, f\"bc_type={bc_type} is not allowed.\"\n  \
+        "panic: assertion failed: bc_type=cubic is not allowed.\n  \
          --> <std>/interpolate_cubic.byn:57:9\n",
     ),
     (
         "print(CubicSpline(Array([0.0, 1.0, 2.0]), Array([1.0, 2.0, 3.0]), bc_type=\"periodic\")(0.5))",
-        "panic: assertion failed: same or not periodic, ( \"The first and last `y` point along axis 0 \
-         must be identical (within machine \" \"precision) when bc_type='periodic'.\" )\n  \
+        "panic: assertion failed: The first and last `y` point along axis 0 \
+         must be identical (within machine precision) when bc_type='periodic'.\n  \
          --> <std>/interpolate_cubic.byn:60:9\n",
     ),
     (
         "print(CubicSpline(Array([0.0, 2.0, 1.0]), Array([1.0, 2.0, 3.0]))(0.5))",
-        "panic: assertion failed: x[i + 1] - x[i] > 0.0, \"`x` must be strictly increasing sequence.\"\n  \
+        "panic: assertion failed: `x` must be strictly increasing sequence.\n  \
          --> <std>/interpolate_cubic.byn:87:9\n",
     ),
     (
         "print(CubicSpline(Array([0.0]), Array([1.0]))(0.5))",
-        "panic: assertion failed: n >= 2, \"`x` must contain at least 2 elements.\"\n  \
+        "panic: assertion failed: `x` must contain at least 2 elements.\n  \
          --> <std>/interpolate_cubic.byn:80:5\n",
     ),
     (
         "print(CubicSpline(Array([0.0, 1.0]), Array([1.0, 2.0, 3.0]))(0.5))",
-        "panic: assertion failed: len(y) == n, \"The length of `y` along `axis`=0 doesn't match the \
-         length of `x`\"\n  \
+        "panic: assertion failed: The length of `y` along `axis`=0 doesn't match the \
+         length of `x`\n  \
          --> <std>/interpolate_cubic.byn:81:5\n",
     ),
     (
         "print(CubicSpline(Array([0.0, 1.0]), Array([1.0, nan]))(0.5))",
-        "panic: assertion failed: isfinite(y[i]), \"`y` must contain only finite values.\"\n  \
+        "panic: assertion failed: `y` must contain only finite values.\n  \
          --> <std>/interpolate_cubic.byn:85:9\n",
     ),
     (
         "print(PPoly(Array.zeros((4, 3)), Array([0.0, 1.0, 2.0]))(0.5))",
-        "panic: assertion failed: c.shape[1] == len(x) - 1, \"number of coefficients != len(x)-1\"\n  \
+        "panic: assertion failed: number of coefficients != len(x)-1\n  \
          --> <std>/interpolate_ppoly.byn:46:9\n",
     ),
     (
         "print(CubicSpline(Array([0.0, 1.0]), Array([1.0, 2.0]))(0.5, -1))",
-        "panic: assertion failed: nu >= 0, \"Order of derivative cannot be negative\"\n  \
+        "panic: assertion failed: Order of derivative cannot be negative\n  \
          --> <std>/interpolate_ppoly.byn:62:9\n",
     ),
     (
         "print(Akima1DInterpolator(Array([0.0, 1.0]), Array([1.0, 2.0]), method=\"cubic\")(0.5))",
-        "panic: assertion failed: known, f\"`method`={method} is unsupported.\"\n  \
+        "panic: assertion failed: `method`=cubic is unsupported.\n  \
          --> <std>/interpolate_hermite.byn:82:9\n",
     ),
     // Finite points whose slopes overflow, which gave NaN (roadmap 1.9.1393, issue #2036).
@@ -259,8 +259,8 @@ const BAD_INPUT: [(&str, &str); 13] = [
 ];
 
 /// The panic of an interpolator one of whose slopes is not finite, with `SciPy`'s message.
-const NOT_FINITE: &str = "panic: assertion failed: isfinite(slopes).all(), \"`dydx` must contain \
-     only finite values.\"\n  --> <std>/interpolate_cubic.byn:282:5\n";
+const NOT_FINITE: &str = "panic: assertion failed: `dydx` must contain \
+     only finite values.\n  --> <std>/interpolate_cubic.byn:282:5\n";
 
 /// Each line of [`BAD_INPUT`] stops its program with status 101 and its report.
 #[test]

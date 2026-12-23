@@ -83,7 +83,7 @@ fn bad_colours_and_ticks_panic() -> io::Result<()> {
         ("ax.imshow(x, alpha=1.5)", "alpha must be between 0 and 1"),
         (
             "ax.imshow(x)\n    ax.colorbar(ticks=Array([0.0, 1.0]), ticklabels=[\"a\"])",
-            "matched",
+            "colorbar has 2 ticks but 1 ticklabels",
         ),
     ];
     for (index, (call, message)) in cases.iter().enumerate() {

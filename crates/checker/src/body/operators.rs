@@ -8,14 +8,14 @@ use types::{Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// `left op right`.
-    pub(super) fn binary(&mut self, node: NodeId) -> Type<'db> {
+    pub(super) fn binary(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
         let (Some(left), Some(right)) = (
             self.tree.child(node, Role::Left),
             self.tree.child(node, Role::Right),
         ) else {
             return self.lowerer.unknown();
         };
-        let (left_type, right_type) = self.operands(left, right);
+        let (left_type, right_type) = self.operands((left, right), expected);
         if self.maybe_none(left, left_type) | self.maybe_none(right, right_type) {
             return self.lowerer.unknown();
         }
@@ -44,15 +44,23 @@ impl<'db> Body<'db> {
         self.combine(node, operator, left_type, right_type)
     }
 
-    /// The types of two operands. A number literal takes the other side's type.
-    pub(super) fn operands(&mut self, left: NodeId, right: NodeId) -> (Type<'db>, Type<'db>) {
+    /// The types of two operands. A number literal takes the other side's type, and a list written
+    /// out the type of the list beside it, or the one `expected` of a result that is a list.
+    pub(super) fn operands(
+        &mut self,
+        (left, right): (NodeId, NodeId),
+        expected: Option<Type<'db>>,
+    ) -> (Type<'db>, Type<'db>) {
         if self.is_number_literal(left) && !self.is_number_literal(right) {
-            let right = self.expression(right, None);
+            let context = self.display_context(right, expected);
+            let right = self.expression(right, context);
             let left = self.expression(left, self.number_context(right));
             (left, right)
         } else {
-            let left = self.expression(left, None);
-            let right = self.expression(right, self.number_context(left));
+            let context = self.display_context(left, expected);
+            let left = self.expression(left, context);
+            let context = self.display_context(right, Some(left));
+            let right = self.expression(right, context.or_else(|| self.number_context(left)));
             (left, right)
         }
     }
@@ -66,6 +74,9 @@ impl<'db> Body<'db> {
         right: Type<'db>,
     ) -> Type<'db> {
         if let Some(result) = self.generic_arithmetic(node, operator, left, right) {
+            return result;
+        }
+        if let Some(result) = self.joined_or_repeated(operator, left, right) {
             return result;
         }
         let unknown = self.lowerer.unknown();
@@ -130,12 +141,6 @@ impl<'db> Body<'db> {
                     Some(result) => Type::new(self.db, TypeKind::Primitive(result)),
                     None => self.mixing_error(node, symbol, *a, *b),
                 }
-            }
-            (TypeKind::Str, TypeKind::Str) if operator == Operator::Add => left,
-            (TypeKind::List(_), TypeKind::List(_))
-                if operator == Operator::Add && left == right =>
-            {
-                left
             }
             _ if self.uncombinable(node, operator, left, right) => unknown,
             _ if let Some(result) = self.array_arithmetic(node, operator, left, right) => result,
@@ -363,16 +368,22 @@ impl<'db> Body<'db> {
             }
             let (left_type, right_type) = match left {
                 Some(left_type) => {
-                    let right = self.expression(right_node, self.number_context(left_type));
+                    let context = self.compared_context(right_node, left_type);
+                    let right = self.expression(right_node, context);
                     (left_type, right)
                 }
                 None if matches!(operator, Operator::In | Operator::NotIn) => {
                     self.membership_operands(left_node, right_node)
                 }
-                None => self.operands(left_node, right_node),
+                None => self.compared_operands(left_node, right_node),
             };
             let sides = ((left_node, left_type), (right_node, right_type));
-            if self.struct_comparison((node, comparator), operator, sides.0, sides.1) {
+            if let Some(given) =
+                self.struct_comparison((node, comparator), operator, sides.0, sides.1)
+            {
+                if count == 1 {
+                    return given;
+                }
                 (left, left_node) = (Some(right_type), right_node);
                 continue;
             }

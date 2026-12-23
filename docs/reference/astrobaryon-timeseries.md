@@ -3,16 +3,16 @@
 `astrobaryon.timeseries` holds AstroPy's time series operations with AstroPy's names
 (roadmap 4.2.15.2): `fold` folds times on a period, as `TimeSeries.fold` does;
 `aggregate_downsample` bins a column in time, as AstroPy's function of that name does; and
-`light_curve_times` reads the times of a Kepler or TESS light curve, as AstroPy's
-`TimeSeries.read(..., format="tess.fits")` makes them. Every value has AstroPy 8.0.3's bits
-([accuracy](#accuracy)).
+[`TimeSeries.read`](#timeseriesread) reads a light curve of the TESS or Kepler telescope (roadmap
+4.2.6.10). Every value has AstroPy 8.0.3's bits ([accuracy](#accuracy)).
 
 A time series is a set of measurements, each taken at a time: the brightness of a star every two
-minutes, say. AstroPy keeps the times and the measurements together in a `TimeSeries` table.
-Which container holds them in Baryon is a later choice of the chief designer (card 221), so
-these functions take the times as a [`Time`](astrobaryon-time.md) holding many times and each
-column as an array, and give arrays back. A program keeps its columns where it likes, such as a
-`DataFrame` read with [`fits.getdata`](fits-tables.md).
+minutes, say. AstroPy keeps the times and the measurements together in a `TimeSeries` table. In
+Baryon that table is a [`DataFrame`](dataframes.md) whose struct has a
+[column of times](astrobaryon-table.md#columns-of-times), `time: Time`
+([decision 0100](../decisions/0100-frames-with-units-times-and-positions.md)), so filtering, sorting
+and grouping are the frame's. The functions take the times as a [`Time`](astrobaryon-time.md)
+holding many times, such as `curve.time`, and each column as an array, and give arrays back.
 
 ```python
 from astrobaryon import units as u
@@ -40,6 +40,63 @@ prints what AstroPy prints for the same series:
 ['2020-05-31 00:00:00.000' '2020-05-31 12:00:00.000'
  '2020-06-01 00:00:00.000']
 ```
+
+## `TimeSeries.read`
+
+`TimeSeries.read(path, format=, columns=)` reads a light curve, the brightness of one star over
+time, as the archives of the TESS and Kepler telescopes give it:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon.timeseries import TimeSeries, fold
+
+
+class Light(Struct):
+    time: Time
+    flux: Quantity[f32, u.electron / u.s]
+    quality: i32
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    curve: DataFrame[Light] = TimeSeries.read(
+        "tess.fits", format="tess.fits", columns={"flux": "sap_flux"}
+    )
+    print(curve)
+    good = curve[curve.quality == 0]
+    print(fold(good.time, period=0.05 * u.day))
+```
+
+```text
+                     time          flux  quality
+                           electron / s
+0 2018-07-25T18:00:00.000   1000.628662        0
+1 2018-07-25T18:58:45.120           NaN        0
+2 2018-07-25T19:28:07.680   1000.524475      128
+3 2018-07-25T20:26:52.800   1001.807983        0
+[   0.         -794.88        172.80000001] s
+```
+
+It does what AstroPy's reader of these files does, and gives the frame its context names, as
+[`Table.read`](astrobaryon-table.md#tableread) does:
+
+- **`format=`** is `"tess.fits"` or `"kepler.fits"`, and must be written, since no file's name says that
+  it is a light curve. As in AstroPy, either reads the files of both telescopes.
+- **`time`** is the file's `TIME` column, days counted from `BJDREFI + BJDREFF`, as times in TDB and the
+  format `isot`. Some Kepler files name it `T`.
+- **A row without a time is dropped**, from every column. AstroPy warns of it, and Baryon does not.
+- **Columns have the file's names in small letters**, `PDCSAP_FLUX` as `pdcsap_flux`, and `columns=` ties
+  a field to one by that name.
+- **The units** `e-/s` and `pixels` are read as `electron / s` and `pix`. A column is converted to its
+  field's unit, and one whose unit the field would lose is an error.
+- **A missing flux** is NaN, as in a [FITS table](astrobaryon-table.md#fits-files).
+
+It raises `OSError` when the file cannot be read, and `ValueError`, naming the file, when it is not
+such a light curve: another telescope, a table of pixels, an `EXTVER` above 1, times not in TDB or an
+infinite time, and for each reason `Table.read` gives for a column that does not fit its field. A
+missing whole number is an error in a field that cannot be `None`, even in a row without a time.
+
+A light curve kept in an ECSV file, by `Table.write(curve, "curve.ecsv")`, is read by `Table.read`.
 
 ## Functions
 
@@ -75,27 +132,32 @@ flux = lc.PDCSAP_FLUX[curve.timed]
 
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
-| `ts = TimeSeries(time=t, data={"flux": f})`, `ts.fold(...)` | `fold(t, ...)` | The container waits for card 221; the functions take the times and each column |
+| `ts = TimeSeries(time=t, data={"flux": f})`, `ts.fold(...)` | `DataFrame({"time": t, "flux": f})` with the frame's type named, `fold(ts.time, ...)` | A frame with a column of times is the time series; the functions take the times and each column |
 | `ts.fold(...).time`, a `TimeDelta` | A `Quantity` in seconds, `TimeDelta(x, format="sec").sec` of AstroPy's | A program cannot yet make a `TimeDelta` of many intervals itself |
 | `period`, `epoch_phase` and `wrap_phase` in any unit of time | In days; convert another unit with `.to(u.day)` | An overloaded function takes a quantity in the unit it names; a period in hours can differ from AstroPy's in the last bit |
 | `normalize_phase=True` with dimensionless `epoch_phase` and `wrap_phase` | The same, as plain numbers; `normalize_phase=False` with plain numbers raises `ValueError` | The phase form and the time form are two overloads |
 | `aggregate_downsample(ts, aggregate_func=np.nanmedian)` | `aggregate_downsample(t, flux, aggregate_func="nanmedian")` | A function chosen by name works without passing a `Callable`; the twelve reductions are named, `"sum"` for `np.add` |
-| `BinnedTimeSeries` | `Downsampled`, one column | The container waits for card 221 |
+| `BinnedTimeSeries` | `Downsampled`, one column | Each column is binned by its own call |
 | `time_bin_size` in any unit of time, or a `TimeDelta` | In seconds | As for `fold` |
 | `TypeError` for no size and no count | `ValueError`, AstroPy's message | Baryon has no `TypeError` |
 | A NaN or infinite `time_bin_size` with a count of bins, or NaN among the sizes, gives bins that start at no time, all empty | Raises `ValueError` | A Baryon `Time` holds no NaN |
 | A size of 0 or NaN without a count raises `OverflowError` or `ValueError` from Python's `int`; a negative size or count, NumPy's `ValueError`, or `OverflowError` for a size just below 0 | `ValueError` with the same messages | Baryon has no `OverflowError` |
 | More bins than memory holds raises `MemoryError` | More than 4,294,967,296 bins raises `ValueError`; fewer that still do not fit stop the program out of memory | Baryon has no `MemoryError` |
-| `TimeSeries.read(path, format="tess.fits")` | `light_curve_times(path)` and `fits.getdata(path, 1)` | The times here, the columns in a frame the program declares |
+| `ts = TimeSeries.read(path, format="tess.fits")` | `ts: DataFrame[Light] = TimeSeries.read(path, format="tess.fits")` | The program lists the columns it wants; other formats are [`Table.read`](astrobaryon-table.md#tableread)'s |
 | An infinite `TIME` in a light curve gives a time that is NaN, with NumPy's warnings | Raises `ValueError` naming the row | A Baryon `Time` holds no NaN |
-| `NotImplementedError` for another telescope, `EXTVER` above 1 or times not in TDB | `RuntimeError`, AstroPy's message | Baryon has no `NotImplementedError` |
-| The table found by its name, `LIGHTCURVE`, and a `T` column renamed `TIME` | HDU 1 and its `TIME` column | Every TESS and Kepler light curve has its table in HDU 1 |
+| `NotImplementedError` for another telescope, `EXTVER` above 1 or times not in TDB | `ValueError` from `TimeSeries.read`, `RuntimeError` from `light_curve_times`, AstroPy's message | Baryon has no `NotImplementedError` |
+| The table found by its name, `LIGHTCURVE`, and a `T` column renamed `TIME` | HDU 1, which must have that name in a TESS file; `light_curve_times` reads its `TIME` column only | Every TESS and Kepler light curve has its table in HDU 1 |
 | Times in the `isot` format | The `jd` format | The same times; ask `t.isot` for the text |
 
 ## Accuracy
 
-Every value is AstroPy 8.0.3's to the last bit in the recorded cases. A difference between two time
-scales passes through `sin` and `cos`, so AstroPy was recorded on Baryon's [correctly rounded
+`TimeSeries.read` gives AstroPy 8.0.3's dates and fluxes to the last bit for one real file of each
+telescope, 19,261 and 14,280 rows, and for the
+[recorded light curves](../../crates/driver/tests/fixtures/light_curves/README.md).
+
+For the functions, every value is AstroPy 8.0.3's to the last bit in the recorded cases. A
+difference between two time scales passes through `sin` and `cos`, so AstroPy was recorded on
+Baryon's [correctly rounded
 functions](array-functions.md#correct-rounding)
 ([fixtures](../../crates/driver/tests/fixtures/astrobaryon_timeseries/README.md)). AstroPy compares
 a bin's edges in `long double` seconds, which hold a difference's two parts exactly; Baryon holds
@@ -108,3 +170,7 @@ each bin's total at its first value and adds the rest pairwise, and so does Bary
 and per bin edge, a binary search per kept row and two per gap between bins, and one pass over
 each bin's values; it reads a column once. Times out of order cost a pass over every time per gap
 instead. `light_curve_times` reads the two headers and the `TIME` column only.
+
+`TimeSeries.read` reads the columns that the struct names, then copies the rows with a time. Built
+with `--release` on a four-core Linux x86-64 container, five columns of a TESS file of 20,076 rows take
+0.020 to 0.026 seconds; AstroPy 8.0.3 takes 0.09 for the file's twenty.

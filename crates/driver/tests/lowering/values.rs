@@ -310,39 +310,72 @@ fn(_1: i64) -> None {
     );
 }
 
-/// `==` on a tuple or a list, or on an optional of one, is not built yet, and the error names
-/// the comparison and the type at the comparison; `<` on a tuple is an error at the check
-/// (roadmap 1.9.428). Before, a tuple of numbers passed lowering and stopped in the backend at
-/// the function (roadmap 1.9.224). A struct is compared by its `__eq__` (decision 0081), and
-/// one without it is the checker's error.
+/// `==` on a dict, or on a tuple or a list that holds a struct or a dict, is not built yet, and
+/// the error names the comparison and the item's type at the comparison (roadmap 1.9.224).
 #[test]
-fn comparisons_of_containers_are_errors_that_name_the_type() {
+fn comparisons_of_items_not_built_are_errors_that_name_the_type() {
     let program = "\
-        def compare(a: tuple[int, int], b: list[int], o: tuple[int, int] | None):\n\
-        \x20   print(a == a, b == b, o == a)\n";
+        def compare(a: tuple[int, dict[int, int]], b: list[dict[int, int]]):\n\
+        \x20   print(a == a, b != b)\n";
     assert_eq!(
         lower(program, "compare"),
         "\
-error: lowering does not handle `==` on values of type `tuple[i64, i64]` yet
+error: lowering does not handle `==` on values of type `dict[i64, i64]` yet
  --> main.byn:2:12
   |
-2 |     print(a == a, b == b, o == a)
+2 |     print(a == a, b != b)
   |            ^^^^^ not lowered yet
   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues
 
-error: lowering does not handle `==` on values of type `list[i64]` yet
+error: lowering does not handle `!=` on values of type `dict[i64, i64]` yet
  --> main.byn:2:20
   |
-2 |     print(a == a, b == b, o == a)
+2 |     print(a == a, b != b)
   |                    ^^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues
-
-error: lowering does not handle `==` on values of type `tuple[i64, i64] | None` yet
- --> main.byn:2:28
-  |
-2 |     print(a == a, b == b, o == a)
-  |                            ^^^^^ not lowered yet
   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
+    );
+}
+
+/// `==` on two tuples reads the items where they are and stops at the first pair that is not
+/// equal (roadmap 1.7.47).
+#[test]
+fn a_tuple_comparison_stops_at_the_first_unequal_pair() {
+    let program = "\
+        def same(a: tuple[int, int], b: tuple[int, int]) -> bool:\n\
+        \x20   return a == b\n";
+    assert_eq!(
+        lower(program, "same"),
+        "\
+fn(_1: tuple[i64, i64], _2: tuple[i64, i64]) -> bool {
+    let _0: bool; // return
+    let _1: tuple[i64, i64]; // parameter a
+    let _2: tuple[i64, i64]; // parameter b
+    let _3: bool;
+
+    bb0: {
+        _3 = Equal(copy _1.0, copy _2.0);
+        goto -> bb2;
+    }
+
+    bb1: {
+        _0 = copy _3;
+        return;
+    }
+
+    bb2: {
+        branch copy _3 -> [true: bb3, false: bb1];
+    }
+
+    bb3: {
+        _3 = Equal(copy _1.1, copy _2.1);
+        goto -> bb4;
+    }
+
+    bb4: {
+        goto -> bb1;
+    }
+}
+"
     );
 }
 
