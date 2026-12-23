@@ -18,7 +18,14 @@ use mir::{
     Place, Projection, Rvalue, Statement, StatementKind, Terminator, TerminatorKind, UnaryOperator,
 };
 use source::Span;
+use std::collections::BTreeSet;
 use types::{Float, Integer, Primitive, Type, TypeKind};
+
+/// Whether `place` may hold elements of the array `destination` is in: it starts at the same
+/// local, or at one of the `lent` ones ([`Body::lent`]), each a second handle on any array.
+fn shares(lent: &BTreeSet<Local>, place: &Place, destination: &Place) -> bool {
+    place.local == destination.local || lent.contains(&place.local)
+}
 
 /// Writes the blocks of one expansion, one block at a time.
 pub(crate) struct Expander<'a, 'b, 'db> {
@@ -92,9 +99,9 @@ impl<'a, 'b, 'db> Expander<'a, 'b, 'db> {
         });
         let lengths = self.broadcast(tree, into, &mut broadcast);
         let staged = in_place
-            && leaves
-                .iter()
-                .any(|leaf| leaf.place.local == destination.local && leaf.place != *destination);
+            && leaves.iter().any(|leaf| {
+                shares(&self.body.lent, &leaf.place, destination) && leaf.place != *destination
+            });
         let target = if in_place && !staged {
             destination.clone()
         } else {

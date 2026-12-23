@@ -137,6 +137,30 @@ impl<'db> Function<'_, '_, 'db> {
         label
     }
 
+    /// The failure of an `assert` whose message is `message`, or its condition as written when it
+    /// has none.
+    fn assertion_failure(
+        &mut self,
+        message: Option<&Operand<'db>>,
+    ) -> Result<Failure, Unsupported> {
+        Ok(match message {
+            None => {
+                let source = self.constants.source(self.span);
+                let condition = source.strip_prefix("assert ").unwrap_or(&source);
+                Failure::Message(format!("assertion failed: {condition}"))
+            }
+            Some(Operand::Constant(Constant {
+                value: ConstantValue::Str(text),
+                ..
+            })) => Failure::Message(text.clone()),
+            Some(message) => {
+                let (text, _) = self.value(message)?;
+                let (bytes, length) = self.text_parts(&text);
+                Failure::Text { bytes, length }
+            }
+        })
+    }
+
     /// The failure an [`Assert`](mir::TerminatorKind::Assert) reports when `check` does not
     /// hold, with the values it names loaded.
     pub(crate) fn failure(&mut self, check: &Check<'db>) -> Result<Failure, Unsupported> {
@@ -181,25 +205,7 @@ impl<'db> Function<'_, '_, 'db> {
                     exponent: self.widen(&exponent, ty)?,
                 }
             }
-            Check::Assertion { message: None } => {
-                let source = self.constants.source(self.span);
-                let condition = source.strip_prefix("assert ").unwrap_or(&source);
-                Failure::Message(format!("assertion failed: {condition}"))
-            }
-            Check::Assertion {
-                message:
-                    Some(Operand::Constant(Constant {
-                        value: ConstantValue::Str(text),
-                        ..
-                    })),
-            } => Failure::Message(text.clone()),
-            Check::Assertion {
-                message: Some(message),
-            } => {
-                let (text, _) = self.value(message)?;
-                let (bytes, length) = self.text_parts(&text);
-                Failure::Text { bytes, length }
-            }
+            Check::Assertion { message } => self.assertion_failure(message.as_ref())?,
             Check::KeyPresent { key } => {
                 let (text, _) = self.value(key)?;
                 let (bytes, length) = self.text_parts(&text);

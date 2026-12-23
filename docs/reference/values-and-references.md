@@ -105,25 +105,38 @@ A value of any other type (an `Array`, a `list`, a `str`, a struct without `Copy
 A conditional expression passes its move on to each branch: `b = x if ok else y` moves `x` or
 `y`, so both count as moved after it, as on the two branches of an `if`.
 
-A conditional expression that is only lent, to a read-only parameter, a method, an operator or
-`print`, cannot yet have a branch that names a variable's value when that value moves, nor one that
-reads a part of a new value which still owns it: an element of a call's result, `names()[0]` or
-`sys.argv[1]`, or a field of one whose class has `__del__`. The compiler cannot yet lend whichever
-branch runs in place, so it reports the branch:
+A conditional expression that is only lent, to a read-only parameter, a method, an operator, a loop
+or `print`, moves nothing: it lends whichever branch runs, in place. A branch may name a variable,
+a part of one, or a part of a new value, which is dropped when the statement ends:
 
-```text
-error: a conditional expression cannot lend `name` yet
-  --> main.byn:10:40
-   |
-10 |     return size(name[0:1] if long else name)
-   |                                        ^^^^ freed with the conditional's value
-   = note: lend a copy, `name.copy()`, or choose with an `if` statement and pass `name` itself
+```python
+def longest(first: str, second: str) -> int:
+    print(first if len(first) > len(second) else second)
+    print(first, second)            # both are still there
+    return len(first if len(first) > len(second) else second)
+
+
+def main():
+    print(sys.argv[1] if len(sys.argv) > 1 else "none")
 ```
 
-Either fix works: `size(name[0:1] if long else name.copy())`, or an `if` statement that calls
-`size(name[0:1])` on one branch and `size(name)` on the other. A branch that builds a new value,
-such as `name[0:1]`, `name + "s"`, `names().pop()` or a literal, is fine, and so is a conditional of
-a copy type.
+Nothing is copied but the value's header (a pointer and its lengths) or a struct's fields, however
+large the list or array is. A slice of an array, `a[1:n]`, on a branch is copied, element by
+element.
+
+Since either branch may be lent, a call or a loop's body that changes one of them is refused as if
+it were named alone: `push(xs, (xs if ok else ys)[0])` with `xs` passed as `InOut` is an error. And
+a lent value is only read. Storing into a part of it, using a file or an iterator through it, or
+moving a part out of it is an error:
+
+```text
+error: a conditional expression cannot lend `cat` here yet
+  --> main.byn:10:6
+   |
+10 |     (cat if first else dog).name = "Tom"
+   |      ^^^ changed or moved through the conditional
+   = note: choose with an `if` statement and use `cat` itself
+```
 
 After a move, the old owner holds nothing. Using it is an error until a new value is assigned:
 
@@ -322,7 +335,8 @@ function, planned with the array views work (roadmap 1.14).
 For every call, including method calls and operators that change their left side, the compiler:
 
 1. Lists the call's arguments that are places, each with its mode. A conditional argument, `a if c
-   else b`, may be either branch, so each branch counts as a place of its own. An argument that is
+   else b`, may be either branch, so each branch counts as a place of its own, and so does the
+   same part of each for `(a if c else b).name`. An argument that is
    not a place, such as `x + 1`, is a temporary and cannot conflict; a variable moved into a list,
    tuple or dict display, `eat([xs])`, is a place passed in the display's mode (roadmap 1.9.413). A
    temporary passed as `InOut`, or the receiver of a method that changes it, is changed and then

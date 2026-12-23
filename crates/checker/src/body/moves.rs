@@ -116,6 +116,7 @@ impl<'db> Body<'db> {
                 if let Some(root) = self.place_root(node) {
                     self.move_variable(root, node);
                 }
+                self.reached_through(node);
             }
             // `a if c else b` keeps whichever branch runs, so each branch is moved: a borrowed
             // element or a variable in either one is the same error as moving it directly.

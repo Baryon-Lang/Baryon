@@ -52,24 +52,8 @@ impl<'db> Body<'db> {
         {
             return refused;
         }
-        let primitive = |db, kind| Type::new(db, TypeKind::Primitive(kind));
         if let Some(target) = Primitive::from_name(name) {
-            if let Some(ty) = self.complex_conversion(node, name, target, &all, &types) {
-                return ty;
-            }
-            if types.len() != 1 {
-                let message = format!("`{name}(...)` converts one value, found {}", types.len());
-                return self
-                    .lowerer
-                    .error(node, &message, "wrong number of arguments", None);
-            }
-            if matches!(types[0].kind(self.db), TypeKind::Str) {
-                return self.number_from_text(node, name, target);
-            }
-            if let Some(ty) = self.conversion_of_parameter(all[0], name, types[0]) {
-                return ty;
-            }
-            return primitive(self.db, target);
+            return self.number_conversion(node, (name, target), &all, &types);
         }
         if let Some(ty) = self.complex_builtin(name, &all, &types) {
             return ty;
@@ -82,7 +66,10 @@ impl<'db> Body<'db> {
         if name == "sorted" {
             return self.sorted(node, arguments, &types);
         }
-        let int = primitive(self.db, Primitive::Integer(Integer::I64));
+        let int = Type::new(
+            self.db,
+            TypeKind::Primitive(Primitive::Integer(Integer::I64)),
+        );
         match (name, types.as_slice()) {
             ("str", [value]) => self.text_of(all[0], *value),
             ("print", _) => {
@@ -120,6 +107,32 @@ impl<'db> Body<'db> {
             }
             _ => self.lowerer.unknown(),
         }
+    }
+
+    /// The type of `name(value)` at the call `node`, where `name` is that of the number type
+    /// `target`: a conversion of one number, `bool` or text. `all` are the call's arguments, of
+    /// types `types`.
+    fn number_conversion(
+        &mut self,
+        node: NodeId,
+        (name, target): (&str, Primitive),
+        all: &[NodeId],
+        types: &[Type<'db>],
+    ) -> Type<'db> {
+        if let Some(ty) = self.complex_conversion(node, name, target, all, types) {
+            return ty;
+        }
+        if types.len() != 1 {
+            let message = format!("`{name}(...)` converts one value, found {}", types.len());
+            return self
+                .lowerer
+                .error(node, &message, "wrong number of arguments", None);
+        }
+        if matches!(types[0].kind(self.db), TypeKind::Str) {
+            return self.number_from_text(node, name, target);
+        }
+        self.conversion_of_parameter(all[0], name, types[0])
+            .unwrap_or_else(|| Type::new(self.db, TypeKind::Primitive(target)))
     }
 
     /// Reports each positional argument of the built-in `name`, of types `types`, that may be

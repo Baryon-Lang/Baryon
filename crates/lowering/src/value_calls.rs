@@ -192,7 +192,7 @@ impl<'db> Builder<'db> {
             {
                 let temporary = self.temporary(to, argument);
                 let place = Place::from(temporary);
-                self.decided(place.clone(), to, decided.clone(), (value, other), argument);
+                self.decided(&place, to, decided.clone(), (value, other), argument);
                 self.drop_later(temporary);
                 self.take(place, to)
             } else {

@@ -222,7 +222,12 @@ impl<'db> Body<'db> {
             .or_else(|| self.rows_receiver(node))
             .or_else(|| self.grouping_receiver(node))
             .unwrap_or(node);
-        if self.place_root(base).is_some() {
+        if self.tree.kind(base) == SyntaxKind::Conditional {
+            // The loop goes over whichever branch runs, so it borrows either.
+            for branch in self.branches(base) {
+                self.wrapped_places(branch, found);
+            }
+        } else if self.place_root(base).is_some() || self.lending_conditional(base).is_some() {
             found.push(base);
         } else if ["enumerate", "zip", "reversed"]
             .iter()
@@ -474,6 +479,7 @@ impl<'db> Body<'db> {
     /// built there and is no read-only parameter.
     pub(super) fn change_unlent(&mut self, node: NodeId) -> bool {
         self.claimed.push((node, true));
+        self.reached_through(node);
         // Changing a conditional is reported by lowering as not built yet (roadmap 1.9.24),
         // which says more than the lending error of the `conditionals` module would.
         if self.tree.kind(node) == SyntaxKind::Conditional {
