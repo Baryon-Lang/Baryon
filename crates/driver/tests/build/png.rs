@@ -110,7 +110,8 @@ fn pictures_match_a_second_decoder_and_damage_is_named() -> io::Result<()> {
 }
 
 /// Every image written again, at three compression levels, holds what it held: size, palette,
-/// transparent colours, other chunks and samples.
+/// transparent colours, other chunks and samples. So does one whose compressed data is cut into
+/// chunks of 7 bytes, as data past the 2 GiB a chunk may hold is.
 #[test]
 fn written_images_read_back_the_same() -> io::Result<()> {
     let mut files = vec![("main.byn", ENCODE)];
