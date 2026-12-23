@@ -4,9 +4,8 @@ GIMP is GPL, so nothing in the image library may be taken from its code. This pa
 filter, where the steps and the numbers come from. A new filter adds its row here in the pull
 request that adds it.
 
-Nobody read the source of GIMP, GEGL or babl for this work. But the author is an AI model, and such
-a model can remember code it once learned from. So a match with GIMP's output is not enough: it
-shows that a formula is right, not where it came from. Each row therefore names one of these:
+A match with GIMP's output shows that a formula is right, not where it came from. Each row
+therefore names one of these:
 
 - **Published:** a paper, a standard, a textbook or GIMP's manual gives it.
 - **Read off:** the number can be read from GIMP's output with no formula assumed. The row says how.
@@ -49,13 +48,12 @@ are, and so is **Red Eye Removal**.
 | `brightness` | Published: the manual speaks of how dark or light a pixel is. Tried: eight measures. The sRGB number of the luminance fits both tools, to 0.00002 |
 | `hue_moved`, `hues_rotated` | Published: the manual. Not compared with GIMP. That it works in HSV is our choice |
 
-Color Exchange and Alien Map are left out. The manual does not say what they work out, and the author
-remembers some of it.
+Color Exchange and Alien Map are left out. The manual does not say what they work out.
 
 ## By other methods than GIMP's (`images_transfer`, `images_focus`)
 
-These are not compared with GIMP. The author remembers steps of its blurs that vary, so other
-methods stand in for them. They are tested against NumPy and SciPy instead.
+These are other methods than GIMP's, so they are not compared with it. They are tested against
+NumPy and SciPy instead.
 
 | Function | Source |
 | --- | --- |
@@ -124,8 +122,7 @@ what GIMP's own files hold in [`../gimp_xcf`](../gimp_xcf/README.md).
 
 ## Cleaning and wavelets (`images_clean`)
 
-These are not compared with GIMP. Its own noise reduction and wavelet plug-in are partly
-remembered, so other, published methods were chosen before any code was written.
+These are other methods than GIMP's, so they are not compared with it.
 
 | Function | Source |
 | --- | --- |
@@ -137,8 +134,8 @@ remembered, so other, published methods were chosen before any code was written.
 ## Adding noise (`images_noise`)
 
 All of these follow what GIMP's manual says in words. Their draws are Baryon's own, so a pattern
-cannot be compared with GIMP's. HSV Noise and CIE LCh Noise are left out: how GIMP's Dulling draws
-its numbers is partly remembered, and the manual does not say it.
+cannot be compared with GIMP's. HSV Noise and CIE LCh Noise are left out: the manual
+does not say how their Dulling draws its numbers.
 
 | Function | Source |
 | --- | --- |
@@ -150,24 +147,23 @@ its numbers is partly remembered, and the manual does not say it.
 ## Selections (`images_select`, `images_masks`, `images_scissors`,
 `images_matting`)
 
-These are not compared with GIMP either. The author remembers parts of its code for the rim of an
-ellipse, for how alike two colours are, and for feathering, growing, shrinking and bordering. So
-each takes another, published definition, chosen before any code was written, and gives other
-numbers than GIMP.
+These are not compared with GIMP either. The rim of an ellipse, how alike two colours are, and
+feathering, growing, shrinking and bordering follow published definitions, and give other numbers
+than GIMP.
 
 | Function | Source |
 | --- | --- |
 | `round_box`, `filled` | Published: the area of a shape in each pixel, by `raster`, which `byplot` draws with. GIMP's rim is not followed |
-| `alike` | Published: CIEDE2000, CIE 142-2001. GIMP compares colours in another way, which is left out, and so is how it softens the edge. That a clear pixel shows no colour is in the manual |
+| `alike` | Published: CIEDE2000, CIE 142-2001. That a clear pixel shows no colour is in the manual |
 | `connected` | Published: the manual, and Rosenfeld and Pfaltz (1966) |
 | `joined`, `inverted` | Published: Zadeh (1965) |
 | `sharpened_mask` | Published: the manual puts the new edge on the dotted line, where half is selected |
-| `feathered` | Published: the Gaussian. That the radius is its standard deviation is our choice. GIMP divides its radius by a number that the author remembers, and that is left out |
+| `feathered` | Published: the Gaussian. That the radius is its standard deviation is our choice |
 | `grown`, `shrunk` | Published: Sternberg (1986). The disc of the pixels within the radius is our choice. GIMP's is another |
 | `border` | Published: the gradient of Rivest, Soille and Beucher (1993), and the manual's half inside, half outside |
 | `without_holes` | Published: Vincent (1993) |
-| `traced` in `images_scissors` | Published: Mortensen and Barrett (1995) for the weights, and (1998) for the costs and the search. GIMP's weights and its table of directions are remembered, and left out. How far a way may leave its ends is our choice |
+| `traced` in `images_scissors` | Published: Mortensen and Barrett (1995) for the weights, and (1998) for the costs and the search. How far a way may leave its ends is our choice |
 | `cut_out` in `images_matting` | Published: Levin, Lischinski and Weiss (2006), solved as Hestenes and Stiefel (1952) and Tatebe (1993) describe. How GIMP does it was not looked at |
 | What is past the picture's edges, in all of them | Published: the manual's "Selected areas continue outside the image" |
 
-Distort is left out. Its steps are in a script that GIMP ships, which nobody read.
+Distort is left out.

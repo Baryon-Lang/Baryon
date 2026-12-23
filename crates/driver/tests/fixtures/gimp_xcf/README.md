@@ -2,7 +2,7 @@
 
 XCF files from GIMP 3.2.2 and 2.8.22 and what GIMP 3.2.2 shows for each, which
 [`../../build/gimp_xcf.rs`](../../build/gimp_xcf.rs) compares with `images_xcf` and `xcf_read` of the
-image library (roadmap 4.8.18.1 and 4.8.18.2). GIMP is run as a finished program and its source is never read, as
+image library (roadmap 4.8.18.1, 4.8.18.2 and 4.8.18.4). GIMP is run as a finished program, as
 [`../gimp/README.md`](../gimp/README.md) says. The format is read from
 [the specification GIMP publishes](https://developer.gimp.org/core/standards/xcf/).
 

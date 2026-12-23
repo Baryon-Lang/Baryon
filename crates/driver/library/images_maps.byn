@@ -10,7 +10,7 @@ Computing 8, 2012), for the straight-line distance; Rosenfeld and Pfaltz, "Seque
 digital picture processing" (Journal of the ACM 13, 1966), for the other two; GIMP 3.2's manual,
 <https://docs.gimp.org/3.2/en/>, for what each filter does. What they leave open was settled by
 measuring what GIMP 3.2.2 gives for small pictures, which `crates/driver/tests/fixtures/gimp` holds.
-`sources.md` there says for each function where it comes from. GIMP's source was not read.
+`sources.md` there says for each function where it comes from.
 """
 
 from math import sqrt

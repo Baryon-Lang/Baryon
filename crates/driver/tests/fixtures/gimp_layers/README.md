@@ -2,7 +2,7 @@
 
 What GIMP 3.2.2 makes of small stacks of layers, which
 [`../../build/gimp_layers.rs`](../../build/gimp_layers.rs) compares with `images_layered` of the
-image library (roadmap 4.8.12.2 and 4.8.12.5). GIMP is run as a finished program and its source is never read, as
+image library (roadmap 4.8.12.2 and 4.8.12.5). GIMP is run as a finished program, as
 [`../gimp/README.md`](../gimp/README.md) says.
 
 | File | What it is |

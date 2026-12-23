@@ -9,7 +9,7 @@ last written, so that the only large array between is one of the light.
 
 Sources: Young and van Vliet, "Recursive implementation of the Gaussian filter" (Signal Processing
 44, 1995), for the fast Gaussian. How far the exact one reaches was measured in GIMP 3.2.2.
-`crates/driver/tests/fixtures/gimp/sources.md` says so in full. GIMP's source was not read.
+`crates/driver/tests/fixtures/gimp/sources.md` says so in full.
 """
 
 from math import ceil, exp, sqrt

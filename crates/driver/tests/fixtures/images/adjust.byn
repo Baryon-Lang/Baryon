@@ -11,6 +11,7 @@ from images.filters import (
     Model,
     channel_mixer,
     color_balance,
+    color_enhance,
     color_temperature,
     color_to_alpha,
     colorize,
@@ -23,6 +24,7 @@ from images.filters import (
     hue_chroma,
     hue_saturation,
     invert,
+    median_blur,
     mono_mixer,
     palette_map,
     posterize,
@@ -32,13 +34,40 @@ from images.filters import (
     threshold,
     value_invert,
 )
+from images.layers import Blend, with_layer
+from math import inf, isfinite, nan
 
 
 def main() -> Raises[None, ValueError]:
     single()
     alike()
     taken_apart()
+    broken_pixels()
     refused()
+
+
+def broken_pixels() -> Raises[None, ValueError]:
+    """A pixel that is no number or endless, as in raw frames of a telescope, stops no filter, and
+    the pixels beside it come out as numbers."""
+    samples: Array[f32, 3] = Array.fill((2, 3, 3), f32(0.4))
+    samples[0, 0, 0] = f32(nan)
+    samples[0, 1, 1] = f32(inf)
+    samples[0, 2, 2] = f32(1e30)
+    image = Image.fromarray(samples)
+    made = [
+        color_enhance(image), hue_chroma(image, 20.0, 5.0), posterize(image, 4),
+        compose(decompose(image, Model.LCH), Model.LCH),
+        with_layer(image.convert("RGB"), image, Blend.LCH_COLOR),
+    ]
+    for one in made:
+        print(isfinite(one.to_array(f32)[1, 2, 1]), end=" ")
+    medians = 0
+    for radius in [1000, 1001]:
+        try:
+            median_blur(image.convert("RGB"), radius)
+            medians += 1
+        except ValueError as error:
+            print(medians, error.message)
 
 
 def names() -> list[str]:

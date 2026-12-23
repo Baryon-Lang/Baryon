@@ -6,7 +6,7 @@ sources.
 """
 
 from images import Image
-from images_checks import check_finite, check_radius
+from images_checks import check_count, check_finite, check_radius
 from images_edges import sharpened
 from images_gauss import blurred_bytes, blurred_floats, blurred_words
 from images_light import image_of, light_of
@@ -55,7 +55,7 @@ def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
     """The picture with each sample replaced by the middle one, in order, of those in the circle of
     `radius` pixels around it. Specks vanish and edges stay sharp. The edge pixels repeat outwards.
 
-    For 8-bit and 16-bit pictures the time grows with the radius. For float ones it grows a little
+    For 8-bit and 16-bit pictures the time grows with the radius, and the memory with its square. For float ones it grows a little
     faster than its square, and is much longer.
 
     ```python
@@ -65,9 +65,9 @@ def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
 
     # Errors
 
-    `ValueError` when `radius` is not from 0 to 1000000.
+    `ValueError` when `radius` is not from 0 to 1000.
     """
-    check_radius(float(radius))
+    check_count("radius", radius, 0, 1000)
     depth = depth_in(image.mode)
     if depth == 8:
         return Image.fromarray(median_bytes(image.to_array(u8), radius))
