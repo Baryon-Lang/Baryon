@@ -378,6 +378,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "stats_select",
     "subprocess",
     "text_lines",
+    "text_repeats",
     "ticker",
     "transforms",
     "warnings",

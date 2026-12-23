@@ -63,13 +63,22 @@ where each NaN came from.
 ## Lists
 
 `list[T]` is a growable sequence of values of one type `T`, stored contiguously on the heap: Rust's
-`Vec`, C++'s `std::vector`. It supports `append`, `pop`, `copy`, `sort`, `reverse`, `count`, `len`,
-indexing, slicing, `in`, [comparisons](#comparing-tuples-and-lists), iteration and list
-comprehensions. A list is for building up data of unknown length; convert it to an `Array` with
+`Vec`, C++'s `std::vector`. It supports `append`, `extend`, `pop`, `copy`, `sort`, `reverse`,
+`count`, `len`, indexing, slicing, `+` and `*`, `in`, [comparisons](#comparing-tuples-and-lists),
+iteration and list comprehensions. A list is for building up data of unknown length; convert it to an `Array` with
 `Array(values)` for numeric work.
 
 - **`copy`** makes a new list holding a copy of each element, which is how to keep a list and
   also pass it on, since a list moves ([values and references](values-and-references.md#moves)).
+- **`+`** joins two lists of one type into a new one, and **`*`** repeats a list, so `[0.0] * n` is
+  a list of `n` zeros. A count of 0 or below gives an empty list. As `+` on text does, both leave
+  their lists as they were and copy the elements, which numbers, `bool`s, enums, `str`s and other
+  types that copy allow. Elements of any other type, such as lists, cannot be copied this way yet. They can
+  be added from a list that no variable holds, which gives them up: `rows += [[1, 2]]`.
+- **`values += more`** and **`values.extend(more)`** add the elements of the list `more` to the
+  end of `values`, where it is, and `values *= n` repeats it. Only a list can be added: for a
+  range, write `[i for i in range(n)]`. A list written out takes the type of the one it joins, so
+  `[1.5] + [2]` is `[1.5, 2.0]`.
 - **A slice**, `values[1:n]`, is a new list too, as in Python, unlike an array slice, which is a
   view. Its bounds follow the rules of [array slicing](arrays.md#slicing), so a bound past the
   end panics.

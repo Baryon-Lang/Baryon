@@ -21,6 +21,7 @@ impl Builder<'_> {
     ) {
         match (method, arguments) {
             ("append", &[value]) => self.list_append(place, list, value, node),
+            ("extend", &[other]) => self.list_extend(place, list, other, node),
             ("pop", []) => self.list_pop(place, list, node),
             ("copy", []) => self.list_copy(&place, list, node),
             ("sort", [] | [_]) => self.list_sort(place, list, arguments.first().copied(), node),
@@ -80,32 +81,9 @@ impl Builder<'_> {
             return;
         };
         let nothing = Type::new(self.db, TypeKind::None);
-        let length = self.length(&source, ty, 0, node);
         let turned = Place::from(self.temporary(ty, node));
         self.assign(turned.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
-        self.loop_nest(&[length], &mut Vec::new(), node, &mut |builder, _| {
-            let taken = Place::from(builder.temporary(element, node));
-            builder.then(node, |next| TerminatorKind::Call {
-                callee: Callee::Builtin(Builtin::Pop),
-                arguments: vec![Argument::InOut(source.clone())],
-                destination: taken.clone(),
-                target: next,
-                error: None,
-            });
-            let value = if builder.is_copy(element) {
-                Operand::Copy(taken)
-            } else {
-                Operand::Move(taken)
-            };
-            let done = Place::from(builder.temporary(nothing, node));
-            builder.then(node, |next| TerminatorKind::Call {
-                callee: Callee::Builtin(Builtin::Append),
-                arguments: vec![Argument::InOut(turned.clone()), Argument::Owned(value)],
-                destination: done,
-                target: next,
-                error: None,
-            });
-        });
+        self.move_elements(&source, &turned, element, node);
         self.replace(source, Operand::Move(turned), node);
         let result = Constant {
             ty: nothing,

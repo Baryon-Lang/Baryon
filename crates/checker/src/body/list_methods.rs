@@ -9,8 +9,8 @@ use types::{Integer, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// Types the call of the list method `name` on `base`, a `list` of `item`s, with
-    /// `arguments`: `append`, `pop`, `copy`, `sort`, `reverse` and `count`. `pop` with an index
-    /// is not built yet (roadmap 1.9.427).
+    /// `arguments`: `append`, `extend`, `pop`, `copy`, `sort`, `reverse` and `count`. `pop`
+    /// with an index is not built yet (roadmap 1.9.427).
     pub(super) fn list_method(
         &mut self,
         node: NodeId,
@@ -20,8 +20,10 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         let nothing = Type::new(self.db, TypeKind::None);
-        if matches!(name, "append" | "pop" | "copy" | "reverse" | "count")
-            && let Some(refused) = self.no_keywords(&format!("list.{name}"), arguments)
+        if matches!(
+            name,
+            "append" | "extend" | "pop" | "copy" | "reverse" | "count"
+        ) && let Some(refused) = self.no_keywords(&format!("list.{name}"), arguments)
         {
             return refused;
         }
@@ -32,6 +34,7 @@ impl<'db> Body<'db> {
                 self.expect(*value, item, found, "the list holds");
                 nothing
             }
+            ("extend", &[other]) => self.list_extend(other, base),
             ("pop", []) => item,
             ("pop", [_]) => {
                 self.untyped(arguments);
@@ -55,7 +58,7 @@ impl<'db> Body<'db> {
                     TypeKind::Primitive(Primitive::Integer(Integer::I64)),
                 )
             }
-            ("sort" | "reverse" | "count", _) => {
+            ("sort" | "reverse" | "count" | "extend", _) => {
                 self.untyped(arguments);
                 let (message, hint) = match name {
                     "sort" => (
@@ -63,6 +66,7 @@ impl<'db> Body<'db> {
                         "write `xs.sort()` or `xs.sort(reverse=True)`",
                     ),
                     "reverse" => ("`list.reverse` takes no arguments", "write `xs.reverse()`"),
+                    "extend" => ("`list.extend` takes one list", "write `xs.extend(ys)`"),
                     _ => ("`list.count` takes one value", "write `xs.count(value)`"),
                 };
                 self.lowerer
@@ -75,7 +79,7 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not defined",
-                    Some("a list has `append`, `pop`, `copy`, `sort`, `reverse` and `count`, and works with `len`, indexing, slicing, `in` and loops"),
+                    Some("a list has `append`, `extend`, `pop`, `copy`, `sort`, `reverse` and `count`, and works with `len`, indexing, slicing, `in` and loops"),
                 )
             }
         }

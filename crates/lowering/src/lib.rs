@@ -359,6 +359,7 @@ mod initializers;
 mod integer_checks;
 mod item_comparisons;
 mod iterators;
+mod joining;
 mod kept_axes;
 mod lanes;
 mod list_contains;
