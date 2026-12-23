@@ -121,6 +121,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "cosmology_model",
     "cosmology_realizations",
     "cosmology_solve",
+    "css_colors",
     "dds_bc6",
     "dds_bc7",
     "dds_blocks",

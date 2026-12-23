@@ -11,7 +11,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 
 | Internal files | What they do |
 | --- | --- |
-| `colors`, `cm` | Read color names; hold the colormaps |
+| `colors`, `css_colors`, `cm` | Read color names; hold the CSS names; hold the colormaps |
 | `artist`, `contour`, `transforms` | Hold what an axes draws; find contour lines and bands; find the ranges an axes shows |
 | `figure`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out and draw them; draw an axis's ticks and labels, a legend, an image and a colorbar |
 | `backend_bases` | Lists the calls every renderer takes |
@@ -101,7 +101,7 @@ moved script is never drawn wrong in silence.
 | `ax.set_xlim(left, right)`, `ax.set_ylim(bottom, top)` | Fixes the range shown; a first value larger than the second turns the axis around | `Axes.set_xlim`, `Axes.set_ylim` |
 | `ax.set_xticks(ticks, labels=[])`, `ax.set_yticks(ticks, labels=[])` | Puts an axis's ticks at the given values, none for an empty array, named by `labels` or by their numbers; the range widens to hold them | `Axes.set_xticks`, `Axes.set_yticks` |
 | `ax.set_xscale(value)`, `ax.set_yscale(value)` | Lays an axis out evenly, `"linear"`, or by the logarithm of the value, `"log"` | `Axes.set_xscale`, `Axes.set_yscale` |
-| `ax.savefig(fname)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](plot-files.md#png-files) or [`.pdf`](plot-files.md#pdf-files) | `Figure.savefig` |
+| `ax.savefig(fname, dpi=100.0)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](plot-files.md#png-files) or [`.pdf`](plot-files.md#pdf-files), and `dpi` a PNG's dots an inch | `Figure.savefig` |
 
 `x` and `y` are `Array[f64, 1]`s of the same length; `plot` copies them, so they can change
 afterwards. Lists and integer arrays come with generic functions over the element type: until
@@ -365,10 +365,30 @@ same legend, since it is laid out when the plot is saved.
 
 | Name | Color |
 | --- | --- |
-| `"#rrggbb"` | That color, in hexadecimal |
-| `"C0"` to `"C9"` | The colors of the cycle, in order |
-| `"tab:blue"`, `"tab:orange"`, `"tab:green"`, `"tab:red"`, `"tab:purple"`, `"tab:brown"`, `"tab:pink"`, `"tab:gray"`, `"tab:olive"`, `"tab:cyan"` | The same colors by name |
+| `"red"`, `"darkgreen"`, `"cornflowerblue"` | The 148 color names of CSS, in capitals or not |
 | `"b"`, `"g"`, `"r"`, `"c"`, `"m"`, `"y"`, `"k"`, `"w"` | Blue, green, red, cyan, magenta, yellow, black and white, as matplotlib defines the letters |
+| `"C0"` to `"C9"` | The colors of the cycle, in order; `"C10"` is `"C0"` again |
+| `"tab:blue"`, `"tab:orange"`, `"tab:green"`, `"tab:red"`, `"tab:purple"`, `"tab:brown"`, `"tab:pink"`, `"tab:gray"`, `"tab:olive"`, `"tab:cyan"` | The same colors by name |
+| `"#rrggbb"`, `"#rgb"` | That color, in hexadecimal; `"#rgb"` doubles each digit |
+| `"0"` to `"1"`, such as `"0.75"` | A gray, from black to white |
+
+`"g"` is the CSS `"green"`, `#008000`, but `"c"`, `"m"` and `"y"` are darker than `"cyan"`,
+`"magenta"` and `"yellow"`, as in matplotlib. Its `"xkcd:"` names, a color with an alpha such as
+`"#rrggbbaa"`, `"none"` and tuples of numbers are not offered, and an unknown name panics at the
+call that gives it.
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    t = Array([0.0, 1.0, 2.0, 3.0])
+    ax = plt.axes()
+    ax.plot(t, t, color="red", label="linear")
+    ax.plot(t, t * t, color="0.6", linestyle="--", label="quadratic")
+    ax.legend()
+    ax.savefig("powers.png", dpi=200)
+```
 
 Left out, or `""`, each line takes the next color of the cycle, as matplotlib's `color=None`
 does. Lines have one cycle, and `scatter`, `bar` and `hist` share another, as in matplotlib: a

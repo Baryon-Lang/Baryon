@@ -31,6 +31,7 @@ backends to come.
 | `write_pdf(width, height, operators, images, smooth, opacities, font)`, `code(place)`, `text_string(letter, value)`, `number(value)` | A one-page PDF file of drawing operators, images and the font; a character's code in the font; a character inside a PDF string; a number as PDF writes it | `backend_pdf.PdfFile` |
 | `curves(glyph)` | A glyph's outline as lines and quadratic curves, for the PNG and PDF renderers | `ft2font`'s outline decomposition |
 | `to_rgb(c)` | A color's red, green and blue, each from 0 to 1 | `colors.to_rgb` |
+| `css_color(name)` | The `rrggbb` of a CSS color name, or `""`; `images` reads its names here too | `colors.CSS4_COLORS` |
 | `draw_legend(artists, loc, view, renderer)` | Draws a legend of the labelled artists at `loc`, `"best"` included | `legend.Legend` |
 | `location_code(loc)` | matplotlib's number for a legend place: 0 for `"best"`, 1 to 10, or -1 | `Legend.codes` |
 | `Image(data, cmap, vmin, vmax, extent, upper, alpha)`, `Colorbar(label, ticks, ticklabels)` | An image, and a colorbar, as an axes keeps it | `image.AxesImage`, `colorbar.Colorbar` |

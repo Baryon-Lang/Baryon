@@ -87,15 +87,15 @@ class Axes(Struct):
     ) -> None:
         """Draws the points `(x[i], y[i])` joined by straight lines, as matplotlib's `plot`.
 
-        `color` is a name `colors.to_hex` knows: `"#rrggbb"`, `"C0"` to `"C9"`, one of the
-        letters `"bgrcmykw"`, or a `tab10` name such as `"tab:orange"`; left out, or `""`, each
-        line takes the next color of the cycle. `linestyle` is `"-"`, `"--"`, `":"` or
-        `"-."`, or their names `"solid"`, `"dashed"`, `"dotted"` and `"dashdot"`, with dashes
-        that grow with `linewidth` as matplotlib's do, or `""` or `"None"` for no line.
-        `marker` puts a marker `markersize` points across at each point: `"o"`, `"."`, `"s"`,
-        `"^"`, `"v"`, `"D"`, `"+"`, `"x"`, `"_"` or `"|"`. A point with a NaN or infinite
-        coordinate breaks the line there, and a size or width that is negative, NaN or infinite
-        draws nothing. Copies `x` and `y`, so they can change afterwards.
+        `color` is a name `colors.to_hex` knows, such as `"red"`, `"r"`, `"C0"`, `"tab:orange"`,
+        `"#1f77b4"` or `"0.75"`, a gray; left out, or `""`, each line takes the next color of the
+        cycle. `linestyle` is `"-"`, `"--"`, `":"` or `"-."`, or their names `"solid"`,
+        `"dashed"`, `"dotted"` and `"dashdot"`, with dashes that grow with `linewidth` as
+        matplotlib's do, or `""` or `"None"` for no line. `marker` puts a marker `markersize`
+        points across at each point: `"o"`, `"."`, `"s"`, `"^"`, `"v"`, `"D"`, `"+"`, `"x"`,
+        `"_"` or `"|"`. A point with a NaN or infinite coordinate breaks the line there, and a
+        size or width that is negative, NaN or infinite draws nothing. Copies `x` and `y`, so they
+        can change afterwards.
 
         Panics when `x` and `y` differ in length, or `color` or `linestyle` is not one of
         those, and `savefig` panics on a `marker` that is not, where matplotlib raises
@@ -446,9 +446,13 @@ class Axes(Struct):
         default puts them."""
         self.grid_on = visible
 
-    def savefig(self: Self, fname: str) -> Raises[None, OSError | ValueError]:
+    def savefig(
+        self: Self, fname: str, dpi: f64 = 100.0
+    ) -> Raises[None, OSError | ValueError]:
         """Writes a figure holding these axes to the file `fname`, as matplotlib's
-        `Figure.savefig`; the extension picks the format.
+        `Figure.savefig`; the extension picks the format. `dpi` is a PNG file's dots an inch: 100
+        makes 640 by 480 pixels and 300 makes 1920 by 1440, and an SVG or PDF file is the same at
+        any. Panics when `dpi` is not positive.
 
         The SVG's text is left as text, as matplotlib's `svg.fonttype = "none"` leaves it, so
         the viewer draws it in DejaVu Sans or the nearest font it has. The file holds every
@@ -459,7 +463,8 @@ class Axes(Struct):
         `ValueError` when the extension is not `.svg`, `.png` or `.pdf`, with matplotlib's
         message; `OSError` when the file cannot be written.
         """
-        save_axes(self, fname)
+        save_axes(self, fname, dpi)
+
 
 def axes() -> Axes:
     """New, empty axes in the default figure, as matplotlib's `pyplot.axes()`.
