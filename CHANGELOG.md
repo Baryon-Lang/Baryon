@@ -421,12 +421,17 @@ Changes merged since 0.4.2. They become the notes of the next release.
   long as in 0.4.2, and one of sines about half. Taking a time series from UTC to TDB and folding it
   takes 0.76 times as long on one core and 0.79 times on four
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.26).
+- A mathematical function behind a test in a loop, `if r < cutoff: total += math.exp(-r)`, runs only
+  for the elements that pass, as in 0.4.2: 0.7 nanoseconds an element when 2% pass, where the
+  changes above made it up to 5.4 for every element, needed or not (issue #2358, roadmap 1.9.2156).
 - Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
   checks once before it starts, as other loops do (roadmap 1.13.26).
 - Slower where those functions are called one at a time, for the same bits on every platform: moving
   stars between sky frames takes 1.10 to 1.18 times as long. A survey catalog's pipeline takes the
   same time, and the larger ERFA routines 0.82 to 1.04 times. On a processor without fused
   multiply-add, made before about 2013, the time series takes 1.71 times as long (roadmap 1.13.25).
+  In a loop that calls them behind a test nearly every element passes, `exp` takes up to 1.4 times
+  as long as in 0.4.2, and a sine with a cosine up to 1.8 times (roadmap 1.9.2156).
 
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 
