@@ -79,15 +79,16 @@ to optimize and link the programs it builds.
 1. Open a terminal. Type every command below into this one window: steps 3 and 4 use names that
    step 3 sets.
 
-2. Install `clang` with your distribution's package manager:
+2. Install `clang` and `curl` with your distribution's package manager:
 
    | Distribution | Command |
    | --- | --- |
-   | Ubuntu 24.04 or newer, Debian 12 or newer | `sudo apt install clang` |
-   | Ubuntu 22.04, whose `clang` is version 14 | `sudo apt install clang-15` |
-   | Fedora | `sudo dnf install clang` |
+   | Ubuntu 24.04 or newer, Debian 13 or newer | `sudo apt install clang curl` |
+   | Ubuntu 22.04 and Debian 12, whose `clang` is version 14 | `sudo apt install clang-15 curl` |
+   | Fedora | `sudo dnf install clang curl` |
 
-   Then check the version, with `clang-15 --version` on Ubuntu 22.04:
+   The same command installs `curl`, which step 3 downloads with and a new system may not have.
+   Then check the version, with `clang-15 --version` on Ubuntu 22.04 and Debian 12:
 
    ```sh
    clang --version
@@ -249,7 +250,7 @@ To remove Baryon, run that command and delete the `export PATH=...baryon...` lin
 | `shasum` or `sha256sum` prints `FAILED`, or finds no checksum in the file | The download is damaged, or `version` is not a published release. Check the number against the [releases page](https://github.com/Baryon-Lang/Baryon/releases) and run step 3 again |
 | macOS says it cannot verify `baryon`, or that it is from an unidentified developer | The archive was downloaded with a browser, which marks it as quarantined. Clear the mark with `xattr -dr com.apple.quarantine ~/.local/baryon` |
 | `` `clang` was not found; `baryon build` uses it to compile and link `` | `clang` is not installed. Do step 2 of your section |
-| `` `clang` is version 14, and `baryon build` needs clang 15 or newer `` | The installed `clang` is too old. On Ubuntu 22.04, run `sudo apt install clang-15`; on macOS, update the Command Line Tools in **System Settings > General > Software Update** |
+| `` `clang` is version 14, and `baryon build` needs clang 15 or newer `` | The installed `clang` is too old. On Ubuntu 22.04 and Debian 12, run `sudo apt install clang-15`; on macOS, update the Command Line Tools in **System Settings > General > Software Update** |
 | ``the runtime library `...libruntime.a` is missing`` | `baryon` was moved or copied away from `libruntime.a`. Put them in one folder again; from a download, repeat steps 3 and 4 |
 | ``error: the package has no `main` function to run`` | The folder you named has no `main.byn` with a `main` function. Run `ls` to see which folder you are in, and name the folder that holds `main.byn` |
 | `baryon: main.byn: Not a directory` | `baryon run` takes the program's folder, not a file. Write `baryon run .` inside the folder |
