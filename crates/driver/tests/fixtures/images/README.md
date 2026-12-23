@@ -33,6 +33,9 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `scissors.byn` | The program that compares the ways `images_scissors.byn` finds with `scissors_costs.npy`, and follows a circle in noise |
 | `scissors_in.npy`, `scissors_costs.npy` | A small noisy picture, and what the cheapest way from one pixel to each other costs after three blurs |
 | `scissors.py` | The script that writes those two with NumPy and SciPy |
+| `relight.byn` | The program that compares the functions of `images_relight.byn` with the `relight_*.npy` files, and checks what must hold for any picture |
+| `relight_in.npy`, `relight_sample.npy`, `relight_base.npy`, `relight_out.npy`, `relight_colors.npy` | A picture with a dark corner and one of other colours, the first one's brightness after the guided filter with two radii, and the first after Shadows-Highlights and with the colours of the second |
+| `relight.py` | The script that writes those five with NumPy and SciPy |
 | `matting.byn` | The program that compares `images_matting.byn` with `matting_shares.npy` |
 | `matting_in.npy`, `matting_shares.npy` | A soft disc before another pattern, and what is known of its shares, the true ones and those that SciPy finds |
 | `matting.py` | The script that writes those two with NumPy and SciPy |
@@ -52,4 +55,5 @@ python3 noise.py
 python3 select.py
 python3 scissors.py
 python3 matting.py
+python3 relight.py
 ```

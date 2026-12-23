@@ -232,6 +232,39 @@ fn cleaning_filters_follow_their_papers() -> io::Result<()> {
     Ok(())
 }
 
+/// Shadows-Highlights and the colours of one picture given to another: they give what `relight.py`
+/// worked out with `SciPy`, and a brighter flat area stays brighter at the largest settings.
+#[test]
+fn relighting_and_recolouring_follow_their_papers() -> io::Result<()> {
+    let found = printed_beside(
+        "images-relight",
+        include_str!("../fixtures/images/relight.byn"),
+        &[
+            (
+                "images_relight.byn",
+                include_str!("../../library/images_relight.byn"),
+            ),
+            (
+                "images_tones.byn",
+                include_str!("../../library/images_tones.byn"),
+            ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+        ],
+        &[
+            "relight_in.npy",
+            "relight_sample.npy",
+            "relight_base.npy",
+            "relight_out.npy",
+            "relight_colors.npy",
+        ],
+    )?;
+    assert_eq!(found, RELIGHT);
+    Ok(())
+}
+
 /// The filters that add noise give what `noise.py` worked out with `NumPy` from the same draws,
 /// and are as strong as GIMP's manual says.
 #[test]
@@ -284,6 +317,21 @@ beside a clear row: [9.  9.  9.  0.5]
 noise: 0.0201, then 0.0012
 edge: 0.60, then 0.45
 a NaN in green: 1 nan 1
+";
+
+/// What `relight.byn` prints.
+const RELIGHT: &str = "\
+relit: equal
+no change: equal
+colours given: equal
+its own colours: equal
+guided: equal
+guided, wide: equal
+noise: 0.0100, then 0.0012
+edge: 0.580, then 0.495
+brighter stays brighter: True
+brighter stays brighter: True
+one colour: equal
 ";
 
 /// `gaussian_blur` gives what the paper's filter gives when it runs far past the edges, and what

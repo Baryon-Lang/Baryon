@@ -248,6 +248,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_paste",
     "images_ranks",
     "images_recolor",
+    "images_relight",
     "images_resample",
     "images_scissors",
     "images_select",
