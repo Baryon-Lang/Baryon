@@ -270,6 +270,15 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **A cutout off its image raises `NoOverlapError`, and one partly off it in `"strict"` mode
+  `PartialOverlapError`,** AstroPy's names, where `Cutout2D`, `overlap_slices`, `extract_array`,
+  `add_array` and Photutils' `CutoutImage` raised `ValueError`. A function that uses one of them
+  catches both or lists them in `Raises`; the compiler names each place
+  ([Cutout2D](docs/reference/astrobaryon-nddata.md#cutout2d), roadmap 4.2.19.6).
+- **A tuple of quantities written out converts item by item,** as a quantity alone does, so
+  `Cutout2D(image, position, (1.0 * u.arcmin, 30.0 * u.arcsec), wcs=w)` works
+  ([Where a unit is converted](docs/reference/units.md#where-a-unit-is-converted-for-you), roadmap
+  4.2.19.6).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is

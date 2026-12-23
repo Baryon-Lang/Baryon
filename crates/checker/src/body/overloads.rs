@@ -36,6 +36,8 @@ pub(super) struct Given<'db> {
     /// The items of a tuple or list written out that holds a number literal; empty for any other
     /// argument.
     pub(super) parts: Vec<Given<'db>>,
+    /// Whether it is a tuple written out in the call, whose quantities convert one by one.
+    pub(super) tuple: bool,
 }
 
 /// The kind of number literal an argument is.
@@ -386,6 +388,7 @@ impl<'db> Body<'db> {
             literal: self.literal_kind(node),
             value: crate::literals::written(self.tree, self.text, node),
             parts: self.display_parts(node, ty),
+            tuple: self.tree.kind(node) == SyntaxKind::Tuple,
         }
     }
 

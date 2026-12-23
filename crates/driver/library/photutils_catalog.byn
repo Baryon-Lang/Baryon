@@ -204,7 +204,7 @@ class SourceCatalog(Struct):
         about each source's centroid; None where the centroid is not finite or the whole
         source is masked. `mode` is `"partial"`, which keeps `shape` and puts `fill_value`
         off the image, or `"trim"`. Raises Photutils' `ValueError` for an `array` of another
-        shape or another `mode`."""
+        shape, another `mode` or a centroid so far off the image that its cutout misses it."""
         shapes = ellipses(self.measured, self.inputs.boxes)
         if array is None:
             held = placed(ellipses(self.measured, self.inputs.boxes), self.inputs)

@@ -12,11 +12,12 @@ of Photutils and what Baryon has for it.
 ```python
 from math import exp
 
+from astrobaryon.nddata import NoOverlapError, PartialOverlapError
 from photutils.morphology import data_properties, gini
 from photutils.utils import CutoutImage, calc_total_error, circular_footprint
 
 
-def main() -> Raises[None, ValueError]:
+def main() -> Raises[None, ValueError | NoOverlapError | PartialOverlapError]:
     image: Array[f64, 2] = Array.zeros((21, 21))
     for i in range(21):
         for j in range(21):
@@ -121,7 +122,10 @@ within `radius` of the centre and 0 elsewhere, a footprint for `find_peaks` or a
 first pixel on each axis is `ceil(position - shape / 2)`, as AstroPy's `overlap_slices` rounds
 it, so an odd side is centred on the pixel nearest the position. Where the cutout leaves the
 image, `"trim"` mode cuts it to the image, `"partial"` mode keeps its shape and puts
-`fill_value` outside, and `"strict"` mode raises `ValueError`.
+`fill_value` outside, and `"strict"` mode raises AstroPy's `PartialOverlapError`. In
+every mode a cutout wholly off the image raises `NoOverlapError`. Both come from
+[`astrobaryon.nddata`](astrobaryon-nddata.md#cutout2d), and `except ValueError` does not catch
+them.
 
 | Property | Gives |
 | --- | --- |
@@ -243,7 +247,7 @@ at the corner of a 5 degree field.
 | `gini(np.ma.masked_array(data, mask=m))`, `data_properties` of one | `gini(data, mask=m)` | A mask is its own argument |
 | `calc_total_error` with `Quantity` inputs | Plain numbers | No units |
 | `circular_footprint(3.0, dtype=bool)` | `circular_footprint(3)` | A whole number, and an image of whole numbers |
-| `CutoutImage(...)` with no overlap, or a partial one in `"strict"` mode | `ValueError` with AstroPy's message | AstroPy raises `NoOverlapError` and `PartialOverlapError`, both kinds of `ValueError` |
+| `except ValueError` around `CutoutImage(...)` | `except (ValueError, NoOverlapError, PartialOverlapError)` | The overlap errors are not kinds of `ValueError` |
 | `CutoutImage(..., copy=True)` | Always a copy | No view of the image |
 | `np.asarray(cutout)` | `cutout.data` | The array itself |
 | `idw(position)` of one position or a 1-D one | `idw(Array([[x, y]]))` | Positions always one per row, and the result always an array |

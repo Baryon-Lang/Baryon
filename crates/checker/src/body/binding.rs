@@ -28,7 +28,7 @@ impl<'db> Body<'db> {
             return;
         }
         let expected = match targets.as_slice() {
-            [target] => self.declared(*target),
+            [target] => self.declared(*target).map(|ty| self.without_units(ty)),
             _ => None,
         };
         let ty = self.expression(value, expected);

@@ -161,8 +161,13 @@ impl<'db> Body<'db> {
         let mut ranks = match self.display_ranks(parameter, argument) {
             Some(ranks) => ranks,
             // A quantity in another unit of the parameter's kind fits, converted as a plain
-            // call converts it (decision 0078 point 4, roadmap 1.9.452).
-            None if self.converts_to(parameter, argument.ty) => vec![2],
+            // call converts it (decision 0078 point 4, roadmap 1.9.452), and so does each
+            // quantity of a tuple written out in the call.
+            None if self.converts_to(parameter, argument.ty)
+                || self.tuple_converts(parameter, argument) =>
+            {
+                vec![2; argument.leaves()]
+            }
             None => return None,
         };
         // An argument of exactly the parameter's type comes before one the parameter only
@@ -202,6 +207,22 @@ impl<'db> Body<'db> {
         match (self.quantity_parts(parameter), self.quantity_parts(found)) {
             (Some((value, target)), Some((found_value, unit))) => {
                 value == found_value && unit != target && unit.conversion_factor(&target).is_ok()
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `argument` is a tuple written out in the call that a place of the tuple type
+    /// `parameter` takes by converting some of its quantities ([`Self::converts_to`]). A tuple
+    /// held in a variable keeps its units, since its items have no place of their own in the call.
+    fn tuple_converts(&self, parameter: Type<'db>, argument: &Given<'db>) -> bool {
+        match (parameter.kind(self.db), argument.ty.kind(self.db)) {
+            (TypeKind::Tuple(places), TypeKind::Tuple(items)) if argument.tuple => {
+                places.len() == items.len()
+                    && places
+                        .iter()
+                        .zip(items)
+                        .all(|(place, item)| place == item || self.converts_to(*place, *item))
             }
             _ => false,
         }
