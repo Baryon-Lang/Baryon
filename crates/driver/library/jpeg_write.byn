@@ -84,13 +84,16 @@ def _numbers(
     lightness: `down` rows of `across` blocks of 64, in the file's order. A sample is the mean of
     `half` by `half` pixels. Past the edges the last pixels repeat."""
     order = zigzag()
-    shares = Array.zeros(64, f32)  # what turns a sum of `half` by `half` waves into a coefficient
-    for place in range(64):
-        shares[place] = f32(1.0 / float(steps[place] * half * half))
+    # What turns a sum of `half` by `half` waves into a coefficient, by columns, as `waves` is.
+    shares = Array.zeros(64, f32)
+    for at in range(64):
+        shares[8 * (at % 8) + at // 8] = f32(1.0 / float(steps[at] * half * half))
+        order[at] = 8 * (order[at] % 8) + order[at] // 8
     result: Array[i16, 3] = Array.zeros((down, across, 64), i16)
     for row in prange(down):
         strip = _strip(picture, channel, half, 8 * row, 8 * across)
         samples, waves = Array.zeros(64, f32), Array.zeros(64, f32)
+        levels: Array[i32, 1] = Array.zeros(64, i32)
         for column in range(across):
             for i in range(8):
                 for j in range(8):
@@ -100,11 +103,11 @@ def _numbers(
                 for j in range(8):
                     samples[8 * i + j] = waves[8 * j + i]
             _turn(samples, waves)
+            for at in range(64):
+                value = waves[at] * shares[at]
+                levels[at] = i32(value + (f32(0.5) if value >= f32(0) else f32(-0.5)))
             for place in range(64):
-                at = order[place]
-                value = waves[8 * (at % 8) + at // 8] * shares[at]
-                near = value + f32(0.5) if value >= f32(0) else value - f32(0.5)
-                result[row, column, place] = i16(i32(near))
+                result[row, column, place] = i16(levels[order[place]])
     return result
 
 

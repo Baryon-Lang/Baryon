@@ -1,0 +1,87 @@
+"""Checks directions moved into `AltAz` in blocks against the one-position transform: 3000
+directions, the poles, longitude 0, a direction near the Sun's and one that is NaN among them, held
+in degrees and in radians, in 23 frames whose runs of rows are 1 to 300 long, with refraction and
+without. Each row must hold the bits `from_icrs` gives it. Prints `done`, or how many differ."""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from coordinates_altaz_blocks import altaz_in_blocks, in_blocks
+from coordinates_dated import DatedFrame, altaz_frame, gcrs_frame
+from coordinates_dated_many import held_at, held_many
+from coordinates_dated_paths import from_icrs
+from coordinates_earth import EarthLocation
+from coordinates_lengths import LENGTH_PC
+from math import isnan, nan
+
+
+def same(a: f64, b: f64) -> bool:
+    """Whether `a` and `b` are the same value, NaN counting as equal to NaN."""
+    return a == b or (isnan(a) and isnan(b))
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    """Moves the directions both ways and counts the differences."""
+    table = IERS_A.open()
+    frames: list[DatedFrame] = []
+    for g in range(23):
+        when = Time(2460000.5 + f64(g) * 31.7, format="jd")
+        site = EarthLocation.from_geodetic(
+            f64(g * 47 % 360) * u.deg, (90.0 - 8.0 * f64(g)) * u.deg, 2400.0 * u.m
+        )
+        pressure = 1013.25 if g % 2 == 0 else 0.0
+        frames.append(
+            altaz_frame(when, site, table, pressure * u.hPa, 10.0 * u.deg_C, None, None)
+        )
+    n = 3000
+    lon = Array.zeros(n)
+    lat = Array.zeros(n)
+    group: Array[i64, 1] = Array.zeros(n, i64)
+    row = 0
+    run = 0
+    while row < n:
+        for _ in range(1 + run * 53 % 300):
+            if row < n:
+                group[row] = run * 5 % 23
+                row += 1
+        run += 1
+    for i in range(n):
+        lon[i] = (i * 137.50776405003785) % 360.0
+        lat[i] = ((i * 0.6180339887498949) % 1.0) * 180.0 - 90.0
+    lat[100] = 90.0
+    lat[101] = -90.0
+    lon[102] = 0.0
+    lat[102] = 0.0
+    lon[103] = 338.0
+    lat[103] = -9.2
+    lon[104] = nan
+    wrong = 0
+    none = Array.fill((n,), nan)
+    for unit_code in [0, 2]:
+        if unit_code == 2:
+            lon = lon * 0.017453292519943295
+            lat = lat * 0.017453292519943295
+        start = held_many(lon, lat, unit_code, none, LENGTH_PC)
+        assert in_blocks(start, group, frames)
+        many = altaz_in_blocks(start, group, frames)
+        for i in range(n):
+            one = from_icrs(held_at(start, i), frames[int(group[i])])
+            found = held_at(many, i)
+            if not (same(one.lon, found.lon) and same(one.lat, found.lat)
+                    and isnan(found.distance) and one.unit_code == found.unit_code
+                    and not found.is_vector):
+                wrong += 1
+    # Positions with a distance, another frame and rows with a frame each do not go in blocks.
+    placed = none.copy()
+    placed[7] = 10.0
+    assert not in_blocks(held_many(lon, lat, 2, placed, LENGTH_PC), group, frames)
+    start = held_many(lon, lat, 2, none, LENGTH_PC)
+    frames.append(gcrs_frame(Time("2025-03-01 03:00:00")))
+    assert not in_blocks(start, group, frames)
+    for i in range(n):
+        group[i] = i % 23
+    assert not in_blocks(start, group, frames[:23])
+    if wrong == 0:
+        print("done")
+    else:
+        print("wrong", wrong)

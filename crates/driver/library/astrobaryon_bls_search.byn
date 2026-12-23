@@ -23,7 +23,9 @@ arithmetic in an order the processor runs faster, without changing a bit of any 
   latest time of the block prove, so they need no first division and the rest runs as a vector
   loop (`_places`).
 - It bins `_TOGETHER` periods at once, each into bins of its own, so an addition for one period
-  fills the wait for another's. Each bin still gets its points in the order C adds them.
+  fills the wait for another's. Each bin still gets its points in the order C adds them. The
+  bins are whole numbers before that loop starts, because turning a number whole checks its
+  range, and those checks leave the processor room for fewer additions at a time.
 - It finds the best box of a duration as the largest objective of a vector loop (`_highest`),
   and looks for the box that has it only when it beats the best so far.
 
@@ -37,8 +39,8 @@ from math import inf, nan, sqrt
 DBL_EPSILON: Final = 2.220446049250313e-16  # C's `DBL_EPSILON`, the gap above 1
 TWO_52: Final = 4503599627370496.0  # 2**52, where doubles' spacing reaches 1
 
-# The most bins a period can have: 2**49, so that `_TOGETHER` of them are whole numbers an
-# `f64` holds exactly.
+# The most bins a period can have: 2**49, so that the sums of `_TOGETHER` periods have a size in
+# bytes that fits an `i64`.
 _MOST_BINS: Final = 562949953421312
 _TOGETHER: Final = 8  # the periods binned at once
 _BLOCK: Final = 128  # the points binned at once: a quarter day of a 2-minute light curve
@@ -114,28 +116,25 @@ def _places(
     last: f64,
     period: f64,
     width: f64,
-    lane: f64,
     out: InOut[Array[f64, 1]],
 ):
-    """Sets `out` to where each time of `since` belongs among `_fold`'s sums: `_TOGETHER` times
-    its bin plus `lane`. The bin, counted from 0 and `width` wide, is the one the time falls in
-    when folded at `period`: C's `(int)(fold / width)`, to the bit. `first` and `last` are the
-    smallest and the largest of `since`: a division never puts a larger number below a smaller
-    one, so where those two are in one cycle of the period, all are.
+    """Sets `out` to where each time of `since` falls when folded at `period`, in bins of
+    `width`: C's `fold / width`, to the bit, whose whole part is the time's bin. `first` and
+    `last` are the smallest and the largest of `since`: a division never puts a larger number
+    below a smaller one, so where those two are in one cycle of the period, all are.
 
     Rounding can leave a folded time a hair outside one period when `since / period` is huge,
     where AstroPy's C writes outside its bins; both loops keep it inside."""
-    lanes = f64(_TOGETHER)
     cycle = _cycle(first, period)
     if _cycle(last, period) == cycle:
         begin = period * cycle
         for n in simd(range(len(since))):
             fold = min(max(since[n] - begin, 0.0), period)
-            out[n] = _floored(fold / width) * lanes + lane
+            out[n] = fold / width
     else:
         for n in simd(range(len(since))):
             fold = min(max(since[n] - period * _cycle(since[n], period), 0.0), period)
-            out[n] = _floored(fold / width) * lanes + lane
+            out[n] = fold / width
 
 
 def _highest(
@@ -178,39 +177,45 @@ def _objective(y_in: f64, ivar_in: f64, total: _Sums, use_likelihood: bool) -> f
 def _fold(
     since: Array[f64, 1],
     points: Array[_Sums, 1],
+    first: Array[f64, 1],
+    last: Array[f64, 1],
     period: Array[f64, 1],
     width: f64,
     folded: InOut[Array[_Sums, 1]],
 ):
     """Adds each of `points`, at the times `since`, to its bin when folded at each `period`, at
-    most `_TOGETHER` of them. Bin `b` of period `lane` is `folded[b * _TOGETHER + lane]`."""
+    most `_TOGETHER` of them. Bin `b` of period `lane` is `folded[b * _TOGETHER + lane]`.
+    `first` and `last` hold the smallest and the largest of `since` in each block of `_BLOCK`."""
     lanes = len(period)
-    place = Array.zeros((_TOGETHER, _BLOCK))
+    quotient = Array.zeros(_BLOCK)
+    place = Array.zeros((_TOGETHER, _BLOCK), dtype=int)
     for begin in range(0, len(since), _BLOCK):
         end = min(begin + _BLOCK, len(since))
-        first = since[begin:end].min()
-        last = since[begin:end].max()
+        block = begin // _BLOCK
         for lane in range(lanes):
             _places(
                 since[begin:end],
-                first,
-                last,
+                first[block],
+                last[block],
                 period[lane],
                 width,
-                f64(lane),
-                place[lane, 0:end - begin],
+                quotient[0:end - begin],
             )
+            # The turn to whole numbers, which checks each one, stays out of the loop below: there
+            # it held up the additions and took more time than they did.
+            for n in range(end - begin):
+                place[lane, n] = int(quotient[n]) * _TOGETHER + lane
         if lanes == _TOGETHER:
             for n in range(end - begin):
                 point = points[begin + n]
                 for lane in range(_TOGETHER):  # a fixed count, which the compiler unrolls
-                    at = int(place[lane, n])
+                    at = place[lane, n]
                     folded[at] = _Sums(folded[at].y + point.y, folded[at].ivar + point.ivar)
         else:
             for n in range(end - begin):
                 point = points[begin + n]
                 for lane in range(lanes):
-                    at = int(place[lane, n])
+                    at = place[lane, n]
                     folded[at] = _Sums(folded[at].y + point.y, folded[at].ivar + point.ivar)
 
 
@@ -277,6 +282,13 @@ def bls_fast(
     for i in range(len(t)):
         points[i] = _Sums(weighted[i], ivar[i])
         since[i] = t[i] - min_t
+    blocks = (len(t) + _BLOCK - 1) // _BLOCK
+    first = Array.zeros(blocks)
+    last = Array.zeros(blocks)
+    for block in range(blocks):
+        end = min((block + 1) * _BLOCK, len(t))
+        first[block] = since[block * _BLOCK:end].min()
+        last[block] = since[block * _BLOCK:end].max()
     for this in period:
         if not (this / bin_duration + f64(oversample) < f64(_MOST_BINS)):
             raise ValueError(f"a period of {this} has more bins than an array holds")
@@ -290,7 +302,7 @@ def bls_fast(
     found = _search(len(period))
     for group in range(0, len(period), _TOGETHER):
         lanes = min(_TOGETHER, len(period) - group)
-        _fold(since, points, period[group:group + lanes], bin_duration, folded)
+        _fold(since, points, first, last, period[group:group + lanes], bin_duration, folded)
         for lane in range(lanes):
             this = period[group + lane]
             n_bins = _ceiling(this / bin_duration) + oversample
@@ -318,13 +330,13 @@ def bls_fast(
                     use_likelihood,
                 )
                 if highest > found.power[group + lane]:
-                    first = _keep(
+                    start = _keep(
                         found, group + lane, highest, mean_y, mean_ivar, dur, total, use_likelihood
                     )
                     width = f64(dur) * bin_duration
                     found.duration[group + lane] = width
-                    start = f64(first) * bin_duration + 0.5 * width + min_t
-                    found.transit_time[group + lane] = start % this
+                    begin = f64(start) * bin_duration + 0.5 * width + min_t
+                    found.transit_time[group + lane] = begin % this
     return found
 
 

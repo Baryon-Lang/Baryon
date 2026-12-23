@@ -521,7 +521,8 @@ The outlines, advances, kerning and character codes of DejaVu Sans, the font mat
 text in, for 138 characters: printable ASCII, the Greek letters, `×`, `−`, `°`, `±`, `µ`, `·`,
 `ʰ`, `ᵐ` and `ˢ`.
 `byplot` draws text in PNG files and embeds the font in PDF files from them (decision
-[0046](docs/decisions/0046-plotting.md)).
+[0046](docs/decisions/0046-plotting.md)). `images.fonts` draws text on pictures with them when a
+program names no font.
 
 | File | Holds |
 | --- | --- |
@@ -667,6 +668,14 @@ wrote the tables is `crates/driver/tests/fixtures/regular_expressions/letters.py
 | [`crates/runtime/src/print/printable.rs`](crates/runtime/src/print/printable.rs) | `NOT_PRINTABLE`, 713 ranges of code points |
 | [`crates/driver/library/re_letters.byn`](crates/driver/library/re_letters.byn) | 749 ranges of letters and digits, 64 of decimal digits, and 182 runs and 24 families of lower case |
 
+How characters behave where a line of text may break, from version 18.0.0, as the Unicode
+Consortium's ICU carries it (roadmap 4.8.15.7). `font_breaks.py` in the second folder writes both.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/images_fonts_breakclasses.byn`](crates/driver/library/images_fonts_breakclasses.byn) | 1,117 ranges of code points with their class |
+| [`crates/driver/tests/fixtures/images/font_breaks.txt`](crates/driver/tests/fixtures/images/font_breaks.txt) | 200 examples of `LineBreakTest.txt` |
+
 The Unicode Character Database is licensed under the Unicode License v3:
 
 ```text
@@ -746,6 +755,11 @@ AstroPy is under the BSD 3-clause license quoted in [AstroPy's time](#astropys-t
 | [`crates/driver/library/coordinates_frame_paths.byn`](crates/driver/library/coordinates_frame_paths.byn) | The transform graph's paths between the fixed frames and the attributes `CompositeTransform` gives the frames between |
 | [`crates/driver/library/coordinates_dated_more.byn`](crates/driver/library/coordinates_dated_more.byn) | HCRS, the heliocentric and geocentric ecliptics, `PrecessedGeocentric` and Galactocentric: `icrs_to_hcrs`, `icrs_to_helioecliptic`, `gcrs_to_hcrs`, `gcrs_to_geoecliptic`, `gcrs_precession_mat`, `icrs_to_galactocentric` and the merged affine loopback, with their inverses |
 | [`crates/driver/library/coordinates_galactocentric.byn`](crates/driver/library/coordinates_galactocentric.byn) | Galactocentric's default attributes (the `"v4.0"` parameter set and `_ROLL0`) and `get_matrix_vectors` |
+| [`crates/driver/library/coordinates_sphere.byn`](crates/driver/library/coordinates_sphere.byn) | `angular_separation`, `position_angle` and `offset_by` of `astropy/coordinates/angles/utils.py` |
+| [`crates/driver/library/coordinates_points.byn`](crates/driver/library/coordinates_points.byn) | `cartesian_to_spherical` and `spherical_to_cartesian` of `astropy/coordinates/funcs.py`, `rotation_matrix` and `is_rotation_or_reflection` of `matrix_utilities.py`, and the grids of points of `angles/utils.py` |
+| [`crates/driver/library/coordinates_constellations.byn`](crates/driver/library/coordinates_constellations.byn) | `get_constellation` of `astropy/coordinates/funcs.py`, and the data it reads: `constellation_data_roman87.dat`, N. G. Roman's table of the constellations' boundaries (Publications of the Astronomical Society of the Pacific 99, 695, 1987; CDS catalogue VI/42), and `constellation_names.dat` |
+| [`crates/driver/library/coordinates_space_match.byn`](crates/driver/library/coordinates_space_match.byn) | `match_coordinates_3d` and `search_around_3d` of `astropy/coordinates/matching.py` |
+| [`crates/driver/library/coordinates_offset.byn`](crates/driver/library/coordinates_offset.byn), [`crates/driver/library/coordinates_sky_offset.byn`](crates/driver/library/coordinates_sky_offset.byn) | `SkyOffsetFrame` of `astropy/coordinates/builtin_frames/skyoffset.py`, and the offset methods of `SkyCoord` in `astropy/coordinates/sky_coordinate.py` |
 | [`crates/driver/library/coordinates_angle_text.byn`](crates/driver/library/coordinates_angle_text.byn) | The angle text grammar of `astropy/coordinates/angles/formats.py`: `_AngleParser`'s tokens, rules and messages, and the range checks of hours, minutes and seconds |
 | [`crates/driver/tests/fixtures/sky_engine/`](crates/driver/tests/fixtures/sky_engine/) | The programs that check the engine against AstroPy's values in `tests/fixtures/astropy/` |
 

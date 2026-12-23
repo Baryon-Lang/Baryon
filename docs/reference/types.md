@@ -242,7 +242,7 @@ on a rule the reader has to remember.
 ## Strings
 
 `str` is immutable UTF-8 text. Version 0 supports string literals, f-strings, `+` to concatenate,
-`*` to repeat, as in `"-" * 40`, `==` and `!=`, `in`, `len`, which counts characters as Python does,
+`*` to repeat, as in `"-" * 40`, which stops the program when memory cannot hold the result, `==` and `!=`, `in`, `len`, which counts characters as Python does,
 and `print`. `<`, `<=`, `>` and `>=` order strings as Python does, character by character by code
 point, with a string before any longer string it starts: `"Z" < "a"`, `"ab" < "abc"`. Comparing,
 `in` and `len` each read the string, so they take time in proportion to its length.

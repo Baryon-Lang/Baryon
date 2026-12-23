@@ -1,0 +1,68 @@
+"""`images.retouch` (roadmap 4.8.17): parts of a picture copied elsewhere, straight and along a
+plane, against numbers worked out apart, and what is refused."""
+
+from math import nan
+
+from images import Image
+from images.retouch import clone
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    print("clone")
+    steps: Array[u8, 2] = Array.zeros((4, 8), u8)
+    for row in range(4):
+        for column in range(8):
+            steps[row, column] = u8(10 * row + column)
+    photo = Image.fromarray(steps)
+    right = Selection.rectangle((8, 4), (4.0, 0.0, 8.0, 4.0))
+    print(clone(photo, right, (1.5, 1.5), (5.5, 0.5)).to_array(u8)[:, :, 0])
+    other: Array[u8, 2] = Array.zeros((1, 2), u8)
+    other[0, 0] = 200
+    other[0, 1] = 250
+    print(clone(photo, right, (0.0, 0.0), (5.0, 2.0), picture=Image.fromarray(other)).to_array(u8)[
+        2, :, 0
+    ])
+
+    print("plane")
+    smooth: Array[f32, 3] = Array.zeros((60, 80, 4), f32)
+    for row in range(60):
+        for column in range(80):
+            smooth[row, column, 0] = f32(float(column) / 80.0)
+            smooth[row, column, 1] = f32(float(row) / 60.0)
+            smooth[row, column, 3] = 1.0
+    clear: Array[f32, 3] = Array.zeros((60, 80, 4), f32)
+    ground, colors = Image.fromarray(clear), Image.fromarray(smooth)
+    whole = Selection.rectangle((80, 60), (0.0, 0.0, 80.0, 60.0))
+    for corners in [
+        [(5.0, 5.0), (75.0, 20.0), (72.0, 42.0), (3.0, 55.0)],
+        [(3.0, 55.0), (72.0, 42.0), (75.0, 20.0), (5.0, 5.0)],
+        [(10.0, 10.0), (30.0, 10.0), (30.0, 20.0), (10.0, 20.0)],
+    ]:
+        made = clone(ground, whole, (25.0, 30.0), (50.0, 32.0), colors, corners).to_array(f32)
+        for x, y in [(50, 32), (60, 20), (70, 50), (40, 10)]:
+            across, down = 80.0 * f64(made[y, x, 0]), 60.0 * f64(made[y, x, 1])
+            print(f"({across:.3f}, {down:.3f})", end=" ")
+        print()
+
+    print("what is refused")
+    refuse([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)], 0.0)
+    refuse([(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)], 0.0)
+    refuse([(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (0.0, 1.0)], 0.0)
+    refuse([(0.0, 0.0), (nan, 0.0), (2.0, 2.0), (0.0, 1.0)], 0.0)
+    refuse([(0.0, 0.0), (8.0, 1.5), (8.0, 2.5), (0.0, 4.0)], 100.0)
+    refuse([], nan)
+    try:
+        print(clone(photo, whole, (0.0, 0.0), (0.0, 0.0)).size)
+    except ValueError as error:
+        print(error.message)
+
+
+def refuse(corners: list[tuple[f64, f64]], x: f64) -> None:
+    """Print why nothing is copied from `x` along the plane with `corners`."""
+    try:
+        blank: Array[u8, 2] = Array.zeros((4, 8), u8)
+        whole = Selection.rectangle((8, 4), (0.0, 0.0, 8.0, 4.0))
+        print(clone(Image.fromarray(blank), whole, (x, 1.0), (1.0, 1.0), plane=corners).size)
+    except ValueError as error:
+        print(error.message)

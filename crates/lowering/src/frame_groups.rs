@@ -9,9 +9,12 @@
 //! so a column of another number type is converted here first, and the result converted
 //! back where pandas keeps the column's type. Cost for `n` rows: `n log n` comparisons for
 //! each key column, and one pass for each new column. One key that is sorted as whole
-//! numbers takes two shorter ways, with the same results (roadmap 3.13.21): the library's
+//! numbers takes shorter ways, with the same results (roadmap 3.13.21): the library's
 //! `run_starts` finds where each group starts without reading every row, and its
-//! `keyed_sums` sums floats in one pass over the rows as they are stored. A key of `str`
+//! `keyed_sums` sums floats in one pass over the rows as they are stored, on every core. When
+//! no reduction is a `median` or `nunique`, the rows are not sorted either
+//! (roadmap 3.13.28 and 3.13.31).
+//! A key of `str`
 //! is grouped by the
 //! integers the library's `text_codes` gives for its text, and copied with `text_taken`; a
 //! column of `str` reduced by `agg` is read as those integers too. A row whose key is `None`
@@ -22,7 +25,7 @@ use crate::builder::Builder;
 use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{BinaryOperator, Constant, Local, Operand, Place, Projection, Rvalue};
-use syntax::{NodeId, Role, SyntaxKind};
+use syntax::NodeId;
 use types::{Column, Float, Integer, Primitive, Type, TypeKind};
 
 /// The reductions of `agg`, each at the number the library's `group_floats` and
@@ -50,6 +53,9 @@ pub(crate) struct Groups {
     /// (roadmap 3.13.21). `None` for several keys, a key of floats, or groups made from
     /// other groups.
     pub(crate) key: Option<Place>,
+    /// Whether `order` holds only the first row of each group, which is all that the library's
+    /// `frame_sums.byn` needs of it (roadmap 3.13.28).
+    pub(crate) firsts: bool,
 }
 
 impl<'db> Builder<'db> {
@@ -74,7 +80,11 @@ impl<'db> Builder<'db> {
             keys.push((source.clone().project(Projection::Field(position)), column));
         }
         let count = self.counted_rows(frame, &source, node);
-        let Some(groups) = self.groups(count, &keys, node) else {
+        let Some(reductions) = self.group_reductions(node, &result[keys.len()..]) else {
+            return self.unsupported(node, "this reduction of a grouping");
+        };
+        let unsorted = self.needs_no_sort(columns, &reductions);
+        let Some(groups) = self.groups(count, &keys, unsorted, node) else {
             return;
         };
         let positions = self.positions_type();
@@ -96,9 +106,6 @@ impl<'db> Builder<'db> {
             };
             made.push(taken);
         }
-        let Some(reductions) = self.group_reductions(node, &result[keys.len()..]) else {
-            return self.unsupported(node, "this reduction of a grouping");
-        };
         for ((argument, read, how), new) in reductions.into_iter().zip(&result[keys.len()..]) {
             let found = (0_u32..)
                 .zip(columns)
@@ -136,15 +143,23 @@ impl<'db> Builder<'db> {
 
     /// The `count` rows of a frame sorted into groups by `keys`, each a key column's place
     /// and its column: rows with a missing key left out, the rest sorted by the keys, the
-    /// last key first, and the start of each group found.
+    /// last key first, and the start of each group found. When `unsorted` says that no
+    /// reduction needs the rows in order, one key of whole numbers is not sorted: the library's
+    /// `group_firsts` finds the first row of each group.
     pub(crate) fn groups(
         &mut self,
         count: Local,
         keys: &[(Place, &Column<'db>)],
+        unsorted: bool,
         node: NodeId,
     ) -> Option<Groups> {
         let positions = self.positions_type();
         let boolean = self.boolean_type();
+        if let (true, [key]) = (unsorted, keys)
+            && let Some(key) = self.whole_key(key, node)
+        {
+            return self.first_groups(count, key, node);
+        }
         let start = vec![Place::from(count)];
         let mut order = self.frame_call("row_positions", Vec::new(), start, positions, node)?;
         self.drop_later(order);
@@ -178,11 +193,7 @@ impl<'db> Builder<'db> {
                 _ => (key.clone(), column.element),
             });
         }
-        let rising = Operand::Constant(Constant {
-            ty: boolean,
-            value: mir::ConstantValue::Bool(true),
-        });
-        let rising = self.held(boolean, rising, node);
+        let rising = self.held_flag(true, node);
         for key in &sorted {
             if matches!(
                 key.1.kind(self.db),
@@ -228,6 +239,7 @@ impl<'db> Builder<'db> {
             count,
             gaps: false,
             key,
+            firsts: false,
         })
     }
 
@@ -260,20 +272,27 @@ impl<'db> Builder<'db> {
             .key
             .clone()
             .filter(|_| !whole && matches!(how, 0 | 6));
-        let function = if keyed.is_some() {
-            "keyed_sums"
+        let code = Operand::Constant(Constant::integer(int, how));
+        let code = self.held(int, code, node);
+        let (order, starts) = (Place::from(groups.order), Place::from(groups.starts));
+        let taken = groups.key.clone().filter(|_| groups.firsts);
+        let (function, arguments) = if let Some(key) = keyed {
+            let firsts = Place::from(self.held_flag(groups.firsts, node));
+            let read = vec![values, key, order, starts, firsts, Place::from(code)];
+            ("keyed_sums", read)
+        } else if let Some(key) = taken {
+            let function = match how {
+                _ if whole => "keyed_integers",
+                7 | 8 => "keyed_spreads",
+                _ => "keyed_floats",
+            };
+            (
+                function,
+                vec![values, key, order, starts, Place::from(code)],
+            )
         } else {
-            function
+            (function, vec![values, order, starts, Place::from(code)])
         };
-        let how = Operand::Constant(Constant::integer(int, how));
-        let how = self.held(int, how, node);
-        let mut arguments = vec![values];
-        arguments.extend(keyed);
-        arguments.extend([
-            Place::from(groups.order),
-            Place::from(groups.starts),
-            Place::from(how),
-        ]);
         let array = self.array_of(through);
         let reduced = self.frame_call(function, Vec::new(), arguments, array, node)?;
         if through == new.element {
@@ -357,6 +376,9 @@ impl<'db> Builder<'db> {
     ) -> Option<Place> {
         let int = self.int_type();
         let positions = self.positions_type();
+        if how == 5 && groups.firsts {
+            return self.group_sizes(groups, node);
+        }
         let compared = match how {
             1 | 2 => self.text_codes(values.clone(), node)?,
             5 => {
@@ -437,43 +459,6 @@ impl<'db> Builder<'db> {
             builder.assign(to_place, value, node);
         });
         new
-    }
-
-    /// The arguments written in the call `call`, in order, keywords included.
-    pub(crate) fn written(&self, call: NodeId) -> Vec<NodeId> {
-        self.tree
-            .child(call, Role::Arguments)
-            .into_iter()
-            .flat_map(|list| self.tree.children_with(list, Role::Item))
-            .collect()
-    }
-
-    /// The value of the argument `argument`: what follows `name=` for a keyword, and the
-    /// argument itself otherwise.
-    pub(crate) fn keyword_value(&self, argument: NodeId) -> NodeId {
-        (self.tree.kind(argument) == SyntaxKind::Keyword)
-            .then(|| self.tree.child(argument, Role::Value))
-            .flatten()
-            .unwrap_or(argument)
-    }
-
-    /// The text the string literal `node` writes, without its quotes.
-    pub(crate) fn written_text(&self, node: NodeId) -> &'db str {
-        let text = self.text_of(node);
-        text.get(1..text.len().saturating_sub(1)).unwrap_or(text)
-    }
-
-    /// The column of `columns` that the string literal `node` names, with its position in
-    /// the tuple that stores the frame.
-    pub(crate) fn named_column(
-        &self,
-        columns: &'db [Column<'db>],
-        node: NodeId,
-    ) -> Option<(u32, &'db Column<'db>)> {
-        let name = self.written_text(node);
-        (0_u32..)
-            .zip(columns)
-            .find(|(_, column)| column.name == name)
     }
 
     /// The type of an array of rank 1 of `element`.

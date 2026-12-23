@@ -71,7 +71,8 @@ building up data of unknown length; convert it to an `Array` with `Array(values)
 - **`copy`** makes a new list holding a copy of each element, which is how to keep a list and
   also pass it on, since a list moves ([values and references](values-and-references.md#moves)).
 - **`+`** joins two lists of one type into a new one, and **`*`** repeats a list, so `[0.0] * n` is
-  a list of `n` zeros. A count of 0 or below gives an empty list. As `+` on text does, both leave
+  a list of `n` zeros. A count of 0 or below gives an empty list, and one that gives more than
+  memory holds stops the program, where Python raises `MemoryError`. As `+` on text does, both leave
   their lists as they were and copy the elements: numbers, `bool`s, enums, `str`s and other types
   that copy.
 - **Structs, arrays, lists and other elements that own memory are copied only where you say so.** A
