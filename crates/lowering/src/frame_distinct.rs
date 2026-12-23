@@ -110,9 +110,10 @@ impl<'db> Builder<'db> {
     /// counted, as in pandas. An array is one column compared the
     /// way `drop_duplicates` compares a frame's: its elements are numbered as keys,
     /// `first_rows` finds where each number first stands, and `taken` or `counted_values`
-    /// gives the result. Cost for `n` elements: `n log n` comparisons and four arrays of `n`
-    /// integers, dropped when the statement ends. A text array is compared by the integers
-    /// `text_codes` gives for its text, one more sort, and copied with `text_taken`.
+    /// gives the result; for whole numbers `first_integers` finds it at once. Cost for `n`
+    /// elements: a sort and four arrays of `n` integers, dropped when the statement ends, or
+    /// two passes for whole numbers in a range of about `4n`. A text array is compared by the
+    /// integers `text_codes` gives for its text, one more sort, and copied with `text_taken`.
     pub(crate) fn array_compared(
         &mut self,
         place: Place,
@@ -146,13 +147,19 @@ impl<'db> Builder<'db> {
         } else {
             return self.unsupported(node, "the distinct elements of this value");
         };
-        let Some(ids) = self.key_ids(&[(key.clone(), compared)], node) else {
-            return;
-        };
         let positions = self.positions_type();
-        let arguments = vec![Place::from(ids)];
-        let Some(rows) = self.frame_call("first_rows", Vec::new(), arguments, positions, node)
-        else {
+        // Whole numbers that are close together need no sort.
+        let rows = if self.sorted_as(compared) == int {
+            let whole = self.converted(key.clone(), compared, int, node);
+            self.frame_call("first_integers", Vec::new(), vec![whole], positions, node)
+        } else {
+            self.key_ids(&[(key.clone(), compared)], node)
+                .and_then(|ids| {
+                    let arguments = vec![Place::from(ids)];
+                    self.frame_call("first_rows", Vec::new(), arguments, positions, node)
+                })
+        };
+        let Some(rows) = rows else {
             return;
         };
         self.drop_later(rows);

@@ -169,9 +169,10 @@ This prints `[2 0 1] [171.  189.5 410. ]`.
   real part.
 - `a` is read, not changed. Arrays of higher rank and NumPy's `axis=` and `kind=` are not
   built.
-- **Cost:** about `n` steps for `f64` elements spread evenly between the smallest and the
-  largest and for `i64` elements in a range not much wider than `n`, and about `n log n`
-  comparisons otherwise. Four arrays of `n` numbers while it runs.
+- **Cost:** about `n` steps for floats, on every core from 65,536 elements up, and for integers
+  in a range not much wider than `n`, on one. Integers further apart are sorted as floats when
+  each is below 2⁵³ in size. Larger ones, and floats crowded together with a few far away, take
+  about `n log n` comparisons. Up to six arrays of `n` numbers while it runs.
 
 ### Distinct elements
 
@@ -196,7 +197,9 @@ This prints `[3 1 2] 3`.
 - **Complex elements are a compile error** for now, since the elements are compared by
   sorting them.
 - `a` is read, not changed. Arrays of higher rank and pandas's `dropna=` are not built.
-- **Cost:** about `n log n` comparisons, and four arrays of `n` integers while it runs.
+- **Cost:** two passes for integers in a range not much wider than `n`, and a table of the
+  range. Otherwise that of a sort, as [`argsort`](#sorting-positions) has, and four arrays of
+  `n` integers while it runs.
 
 ### The order `sum` adds in
 

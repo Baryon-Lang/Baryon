@@ -224,6 +224,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   options and flags, as Typer maps them, with the help screen and errors Python's `argparse`
   prints, word for word ([Command-line tools](docs/reference/command-line-tools.md), decision
   0096). Such a struct gets the class functions `fields()`, `from_texts()` and `docstring()`.
+- Faster: `argsort` and `sort_values` of many floats run on every core, 4 million `f64` in 0.13
+  seconds where they took 0.22 and `f32` in 0.15 where they took 0.56, and short integers are
+  counted as `i64` are. `unique` and `nunique` of whole numbers close together, and a `merge` by
+  one such column, need no sort: 4 million in 7 ms, from 111. The results are the same
+  ([Array methods](docs/reference/array-methods.md#sorting-positions), roadmap 3.13.26).
 - Faster builds of functions with many ways out, a `raise` or a call that can fail: the code that
   frees what a function owns is written once and shared, not repeated at each exit. `clang` takes
   a third less time over a program that reads a FITS file (roadmap 2.12).

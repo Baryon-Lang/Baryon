@@ -1,6 +1,7 @@
 //! The sorts behind `sort_values`, `groupby` and `merge` on frames long enough to take their
 //! fast paths (roadmap 3.13.12): the bucket sort of a column of `f64` and the counting sort of
-//! a column of `i64`, which the short frames of the other tests never reach.
+//! a column of `i64`, which the short frames of the other tests never reach. Arrays longer than
+//! the 65,536 elements sorted at a time take the path that runs on every core (roadmap 3.13.26).
 
 use super::{baryon_build, package, stderr};
 use std::process::Command;
@@ -128,4 +129,108 @@ fn long_frames_sort_group_and_join_as_pandas_does() {
     let run = Command::new(&executable).output().unwrap();
     assert!(run.status.success(), "{}", stderr(&run));
     assert_eq!(String::from_utf8_lossy(&run.stdout), EXPECTED);
+}
+
+/// A program that puts arrays of 5, 5,000, 65,536 and 150,001 elements in order and checks each
+/// order itself: every position once, the values rising, equal ones in the order they stand,
+/// and NaN last. The kinds are numbers in no order, a few values repeated, one value alone, a
+/// third of them NaN, all NaN, and infinities beside very large and very small numbers. Each is
+/// also sorted as `f32`, as whole numbers of 16 bits, as ones too far apart to count, some past
+/// 2**53, and as truth values. The distinct elements are checked against a `dict`.
+const ARRAYS: &str = r#"
+from math import inf, nan
+from random import Philox
+
+
+def in_order[T: Number](values: Array[T, 1], order: Array[i64, 1]) -> bool:
+    """Whether `order` is the stable order of `values`, NaN last."""
+    seen = Array.fill((len(values),), False)
+    for at in range(len(order)):
+        if seen[order[at]]:
+            return False
+        seen[order[at]] = True
+        if at == 0:
+            continue
+        before = values[order[at - 1]]
+        value = values[order[at]]
+        tied = before == value or (before != before and value != value)
+        if tied:
+            if order[at - 1] > order[at]:
+                return False
+        elif before != before or before > value:
+            return False
+    return len(order) == len(values)
+
+
+def distinct(values: Array[i64, 1]) -> bool:
+    """Whether `unique` gives the first of each value of `values`, and `nunique` counts them."""
+    seen: dict[int, bool] = {}
+    firsts: list[int] = []
+    for value in values:
+        if value not in seen:
+            seen[value] = True
+            firsts.append(value)
+    found = values.unique()
+    if len(found) != len(firsts) or values.nunique() != len(firsts):
+        return False
+    for at in range(len(firsts)):
+        if found[at] != firsts[at]:
+            return False
+    return True
+
+
+def main():
+    draws = Philox(26)
+    for kind in range(6):
+        for count in [5, 5000, 65536, 150001]:
+            values = Array.zeros(count)
+            for at in range(count):
+                draw = draws.uniform() * 200.0 - 100.0
+                if kind == 1:
+                    draw = f64(int(draw / 30.0))
+                elif kind == 2:
+                    draw = -0.0 if at % 2 == 0 else 0.0
+                elif kind == 3 and at % 3 == 0 or kind == 4:
+                    draw = nan
+                elif kind == 5:
+                    draw = draw ** 151
+                    if at % 1000 == 3:
+                        draw = inf if at % 2 == 0 else -inf
+                values[at] = draw
+            floats = in_order(values, values.argsort())
+            single = values.astype(f32)
+            short = in_order(single, single.argsort())
+            whole = Array.zeros(count, i64)
+            for at in range(count):
+                value = values[at]
+                whole[at] = int(value) if abs(value) <= 100.0 else at % 7
+            small = whole.astype(i16)
+            far = whole * 1000003 + 17
+            huge = whole * 90000000000000001
+            integers = (
+                in_order(whole, whole.argsort())
+                and in_order(small, small.argsort())
+                and in_order(far, far.argsort())
+                and in_order(huge, huge.argsort())
+            )
+            flags = in_order((whole > 0).astype(i64), (whole > 0).argsort())
+            firsts = distinct(whole) and distinct(far) and distinct(huge)
+            print(kind, count, floats, short, integers, flags, firsts)
+"#;
+
+/// Arrays of every length and kind are put in the one stable order, and give their distinct
+/// elements in the order they first appear.
+#[test]
+fn long_arrays_are_ordered_and_counted() {
+    let directory = package("array-order", &[("main.byn", ARRAYS)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output().unwrap();
+    assert!(run.status.success(), "{}", stderr(&run));
+    let printed = String::from_utf8_lossy(&run.stdout);
+    let expected: Vec<String> = (0..6)
+        .flat_map(|kind| [5, 5000, 65536, 150_001].map(|count| (kind, count)))
+        .map(|(kind, count)| format!("{kind} {count} True True True True True"))
+        .collect();
+    assert_eq!(printed.lines().collect::<Vec<_>>(), expected);
 }

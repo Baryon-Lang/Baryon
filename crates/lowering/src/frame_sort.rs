@@ -22,7 +22,7 @@ use crate::builder::Builder;
 use crate::optional_arrays::VALUES;
 use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Primitive, Type, TypeKind};
+use types::{Float, Integer, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The call `node` of `sort_values` on the frame `frame`, into `place`. The checker has
@@ -179,8 +179,9 @@ impl<'db> Builder<'db> {
 
     /// `a.argsort()` on the rank-1 array `array`, into `place`: the positions of its elements
     /// in rising order, with equal elements in the order they stand in and NaN last. It is
-    /// the sort `sort_values` uses, on one column that is the array. Cost: `n log n`
-    /// comparisons and two arrays of `n` positions. A text array is put in the order of
+    /// the sort `sort_values` uses, on one column that is the array. Cost: about `n`
+    /// steps, on every core for a long array of floats, or `n log n` comparisons
+    /// (`<std>/frame_order.byn`), and up to six arrays of `n` numbers. A text array is put in the order of
     /// Python's `<` on `str`, at the cost of one more sort, by `text_codes`. An array with
     /// missing values has the positions of its `None`s last, after any NaN, in the order
     /// they stand in, as a column of `sort_values` has: three more arrays of positions.
@@ -254,6 +255,24 @@ impl<'db> Builder<'db> {
             sorted = joined;
         }
         self.assign(place, Rvalue::Use(Operand::Move(Place::from(sorted))), node);
+    }
+
+    /// The type a column of `element`s is sorted as: `i64` for a shorter integer and `f64` for
+    /// `f32`, which hold the same values in the same order and have the faster sorts of
+    /// `<std>/frame_order.byn`, and any other type as itself.
+    pub(crate) fn sorted_as(&self, element: Type<'db>) -> Type<'db> {
+        match element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Float(Float::F32)) => self.float_type(),
+            TypeKind::Primitive(Primitive::Integer(
+                Integer::I8
+                | Integer::I16
+                | Integer::I32
+                | Integer::U8
+                | Integer::U16
+                | Integer::U32,
+            )) => self.int_type(),
+            _ => element,
+        }
     }
 
     /// The items of the list `node`, or `node` itself when it is not a list written out:
