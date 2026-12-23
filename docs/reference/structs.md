@@ -415,6 +415,10 @@ Boundary = Periodic | Dirichlet | Neumann | Robin
   `Dirichlet | Periodic` is the same type as `Periodic | Dirichlet`, and `Hit | None` with
   `Hit = Wall | Side` is `Wall | Side | None`.
 - A kind with no data is a struct with no fields, made with `Periodic()`.
+- A wide union costs a program only the members it uses. An arm of a `match`, or of a method called
+  on the union, for a struct that no compiled code makes is left out of the program, with
+  whatever only that arm calls. Every function of the program itself is compiled, called or not,
+  so a struct that any of them makes counts.
 
 A member's value is accepted wherever its union is expected:
 

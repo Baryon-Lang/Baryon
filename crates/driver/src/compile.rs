@@ -15,12 +15,14 @@ pub(crate) mod functions;
 mod growing;
 mod instances;
 mod kernels;
+mod members;
 mod queries;
 
 use crate::{Database, Profile, Session};
 use diagnostics::{Diagnostic, Severity};
 use functions::{Function, Test, is_generic};
 use instances::{Instance, Instances};
+use members::{Made, Reach};
 use types::{Declaration, Item, Nominal, TypeDb, TypeKind};
 
 /// How a compiled program is split into LLVM modules.
@@ -387,10 +389,11 @@ impl Session {
 }
 
 /// Adds to `module` each instance a program needs: `roots`, then each instance of a generic
-/// function, and each default's function, that a defined body calls. Each instance's body and
-/// text are the database's queries ([`queries::written`]), so a database kept between builds
-/// writes again only what an edit reached. Returns one error per function lowering or the
-/// backend cannot handle yet.
+/// function, and each default's function, that a defined body calls. A call in the arm of a union's
+/// `match` for a struct that no defined body makes does not count ([`members`]), so bodies are
+/// written once every one is found. Each instance's body and text are the database's queries
+/// ([`queries::written`]), so a database kept between builds writes again only what an edit
+/// reached. Returns one error per function lowering or the backend cannot handle yet.
 fn define<'db>(
     db: &'db dyn TypeDb,
     module: &mut llvm_backend::Module<'_, 'db>,
@@ -407,25 +410,48 @@ fn define<'db>(
         Some(Instance { item, arguments })
     };
     let mut instances = Instances::new(roots);
+    let mut made = Made::new(db, &declared);
     // Each function's lowering errors once, however many instances of it there are.
     let mut reported = std::collections::HashSet::new();
-    while let Some(instance) = instances.next() {
-        let wanted = queries::Wanted::new(db, instance.item, instance.arguments);
-        match queries::ready_body(db, settings, wanted) {
-            queries::Ready::Body(body) => {
-                instances.follow(db, body, &mut errors);
-                instances.follow_drops(db, body, &declared, &destructor);
-                instances.follow_copies(db, body, &declared, &copier);
-                match queries::written(db, settings, wanted) {
-                    Some(Ok(written)) => module.absorb(written),
-                    Some(Err(error)) => errors.push(error.clone()),
-                    None => {}
+    let mut bodies: Vec<(queries::Wanted<'db>, &'db mir::Body<'db>, Reach<'db>)> = Vec::new();
+    loop {
+        while let Some(instance) = instances.next() {
+            let wanted = queries::Wanted::new(db, instance.item, instance.arguments);
+            match queries::ready_body(db, settings, wanted) {
+                queries::Ready::Body(body) => {
+                    let reach = made.reach(body);
+                    made.add(body, &reach);
+                    instances.follow(db, body, &reach.blocks, &mut errors);
+                    instances.follow_drops(db, body, &declared, &destructor);
+                    instances.follow_copies(db, body, &declared, &copier);
+                    bodies.push((wanted, body, reach));
                 }
+                queries::Ready::Errors(problems) if reported.insert(*wanted.item(db)) => {
+                    errors.extend(problems.iter().cloned());
+                }
+                queries::Ready::Errors(_) => {}
             }
-            queries::Ready::Errors(problems) if reported.insert(*wanted.item(db)) => {
-                errors.extend(problems.iter().cloned());
-            }
-            queries::Ready::Errors(_) => {}
+        }
+        // A struct made since a body was read may open an arm that was closed.
+        let count = made.count();
+        for (_, body, reach) in bodies
+            .iter_mut()
+            .filter(|(_, _, reach)| !reach.unmade.is_empty())
+        {
+            *reach = made.reach(body);
+            made.add(body, reach);
+            instances.follow(db, body, &reach.blocks, &mut errors);
+        }
+        if made.count() == count && instances.is_done() {
+            break;
+        }
+    }
+    for (wanted, _, reach) in bodies {
+        let unmade = queries::Unmade::new(db, reach.unmade);
+        match queries::written(db, settings, wanted, unmade) {
+            Some(Ok(written)) => module.absorb(written),
+            Some(Err(error)) => errors.push(error.clone()),
+            None => {}
         }
     }
     errors
@@ -455,7 +481,7 @@ fn prepare<'db>(
                 let db: &dyn TypeDb = &handle;
                 for (item, arguments) in items {
                     let wanted = queries::Wanted::new(db, item, arguments);
-                    queries::written(db, settings, wanted);
+                    queries::written(db, settings, wanted, queries::Unmade::new(db, Vec::new()));
                 }
             });
         }

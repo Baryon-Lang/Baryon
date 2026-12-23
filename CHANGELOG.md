@@ -118,6 +118,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **Programs that use a wide union compile faster.** An arm of a `match`, or of a method called on
+  a union, for a struct that the program never makes is left out, with whatever only that arm
+  calls. A program that adds two AstroBaryon models compiled every model there is and now
+  compiles those two: 0.21 s instead of 0.40 s, and 0.69 s instead of 2.3 s with `--release`
+  ([Unions of structs](docs/reference/structs.md#unions-of-structs), roadmap 4.2.19.3).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is
