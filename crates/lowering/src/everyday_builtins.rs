@@ -1,5 +1,6 @@
 //! Python's everyday built-in functions (roadmap 1.7.69 and 1.7.71). `any` and `all`
-//! are the `generators` module's. `chr(code)` and `ord(character)` are
+//! are the `generators` module's, and `divmod` and `pow` the `number_builtins` module's.
+//! `chr(code)` and `ord(character)` are
 //! [`TextMethod::FromCode`] and [`TextMethod::CodeOf`] calls, which panic for a number that is
 //! no character and for text that is not one character.
 
@@ -20,6 +21,14 @@ impl Builder<'_> {
         let (method, argument) = match (name, arguments) {
             ("any" | "all", &[values]) => {
                 self.truth_of_values(place.clone(), name == "all", values, node);
+                return true;
+            }
+            ("divmod", &[left, right]) => {
+                self.quotient_and_remainder(place.clone(), (left, right), node);
+                return true;
+            }
+            ("pow", &[base, exponent]) => {
+                self.power_call(place.clone(), (base, exponent), node);
                 return true;
             }
             ("chr", &[code]) => {

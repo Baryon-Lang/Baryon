@@ -1,7 +1,7 @@
 //! Python's everyday built-in functions that need no rule beyond a signature (roadmap 1.7.71):
 //! `chr(i)`, the character of a code point, and `ord(c)`, the code point of a character. Each is
 //! checked as a call of a function with that signature, and recorded as the built-in of its
-//! name.
+//! name. `divmod` and `pow` are the `number_builtins` module's.
 
 use super::Body;
 use super::calls::Arguments;
@@ -25,7 +25,7 @@ impl<'db> Body<'db> {
         let (parameter, ty, mode, returns) = match name {
             "chr" => ("i", int, Mode::Owned, text),
             "ord" => ("c", text, Mode::Borrow, int),
-            _ => return None,
+            _ => return self.number_builtin(node, name, arguments),
         };
         let signature = Signature {
             type_parameters: Vec::new(),
