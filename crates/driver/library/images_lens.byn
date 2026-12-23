@@ -1,0 +1,144 @@
+"""Internal file of the image library (roadmap 4.8.7.3): the blurs of GIMP's Filters menu that copy
+what a camera does: Lens Blur, and Zoom and Circular Motion Blur. A program cannot import this file.
+
+Each function takes a picture as rows by columns by red, green, blue and alpha, from 0 to 1 and in
+linear light, with the colours not multiplied by the alpha, and gives a new one of the same size. A
+pixel counts by its alpha. GIMP makes the layer larger for the two motions; the result here is the
+part inside.
+
+Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each filter does. What it
+leaves open was settled by measuring what GIMP 3.2.2 gives for small pictures, which
+`crates/driver/tests/fixtures/gimp` holds. GIMP's source was not read.
+"""
+
+from math import ceil, cos, floor, hypot, radians, sin, sqrt
+
+from images_blur import unweighed, weighed
+from images_tones import luminance
+
+_FEWEST: Final = 3  # the samples a motion takes at least
+_MOST: Final = 100  # the samples from which on a motion adds fewer and fewer
+
+
+def lens_blurred(
+    picture: Array[f64, 3], radius: f64, boost: f64, low: f64, high: f64
+) -> Array[f64, 3]:
+    """Lens Blur: the mean over a disc of `radius` pixels, as a lens out of focus spreads a point.
+    The part of the disc outside the picture is left out.
+
+    With `boost`, GIMP's Highlight factor, 0 to 1, bright pixels count for more, so that lights
+    become bright discs: up to 1024 times as much at 1. A pixel whose luminance is `low` or less
+    counts once, one at `high` or more in full. The cost grows with the square of the radius."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    source = weighed(picture)
+    counts = Array.ones((rows, columns), f64)
+    if boost > 0.0:
+        for row in range(rows):
+            for column in range(columns):
+                light = luminance(
+                    picture[row, column, 0], picture[row, column, 1], picture[row, column, 2]
+                )
+                counts[row, column] = 1024.0 ** (boost * _part(light, low, high))
+    result = Array.zeros((rows, columns, 4), f64)
+    reach = int(radius + 0.5)
+    for row in prange(rows):
+        for column in range(columns):
+            total = 0.0
+            for y in range(max(0, row - reach), min(rows, row + reach + 1)):
+                # Half a pixel more than the radius makes the disc rounder.
+                half = int(sqrt((radius + 0.5) ** 2 - (y - row) ** 2))
+                for x in range(max(0, column - half), min(columns, column + half + 1)):
+                    count = counts[y, x]
+                    total += count
+                    for channel in range(4):
+                        result[row, column, channel] += count * source[y, x, channel]
+            for channel in range(4):
+                result[row, column, channel] /= total
+    return unweighed(result)
+
+
+def zoom_blurred(picture: Array[f64, 3], center: tuple[f64, f64], factor: f64) -> Array[f64, 3]:
+    """Zoom Motion Blur: the mean along the line from each pixel towards `center`, over `factor` of
+    the way; a negative factor goes away from it. The centre is a share of the width and of the
+    height. Outside the picture it is clear, so with a negative factor the edges fade."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    source = weighed(picture)
+    result = Array.zeros((rows, columns, 4), f64)
+    for row in prange(rows):
+        for column in range(columns):
+            down = (center[1] * rows - row) * factor
+            across = (center[0] * columns - column) * factor
+            count = sample_count(hypot(across, down) + 1.0)
+            for step in range(count):
+                share = step / count
+                sample = _sample(source, row + share * down, column + share * across)
+                result[row, column, 0] += sample[0] / count
+                result[row, column, 1] += sample[1] / count
+                result[row, column, 2] += sample[2] / count
+                result[row, column, 3] += sample[3] / count
+    return unweighed(result)
+
+
+def circle_blurred(picture: Array[f64, 3], center: tuple[f64, f64], angle: f64) -> Array[f64, 3]:
+    """Circular Motion Blur: the mean along an arc of `angle` degrees round `center` with each
+    pixel in its middle. The centre is a share of the width and of the height. The part of the arc
+    outside the picture is left out, and a pixel with no part inside stays as it is."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    source = weighed(picture)
+    result = Array.zeros((rows, columns, 4), f64)
+    arc = radians(angle)
+    middle, center_x = center[1] * rows, center[0] * columns
+    for row in prange(rows):
+        for column in range(columns):
+            down, across = row - middle, column - center_x
+            count = sample_count(1.41 * hypot(across, down) * abs(arc))
+            inside = 0
+            for step in range(count):
+                turn = arc * (0.5 - step / count)
+                y = middle + across * sin(turn) + down * cos(turn)
+                x = center_x + across * cos(turn) - down * sin(turn)
+                if 0.0 <= y < rows and 0.0 <= x < columns:
+                    sample = _sample(source, y, x)
+                    result[row, column, 0] += sample[0]
+                    result[row, column, 1] += sample[1]
+                    result[row, column, 2] += sample[2]
+                    result[row, column, 3] += sample[3]
+                    inside += 1
+            for channel in range(4):
+                if inside > 0:
+                    result[row, column, channel] /= inside
+                else:
+                    result[row, column, channel] = source[row, column, channel]
+    return unweighed(result)
+
+
+def _part(value: f64, low: f64, high: f64) -> f64:
+    """How far `value` is from `low` to `high`, 0 to 1; a step where the two are equal."""
+    if value <= low:
+        return 0.0
+    return 1.0 if value >= high else (value - low) / (high - low)
+
+
+def sample_count(wanted: f64) -> int:
+    """How many samples a motion takes that would need `wanted`, rounded up. Past 100 their number
+    grows with the square root alone, as in GIMP, so a very long blur stays fast but can show
+    lines."""
+    count = max(_FEWEST, int(ceil(wanted)))
+    if count <= _MOST:
+        return count
+    return int(_MOST + sqrt(float(count - _MOST)))
+
+
+def _sample(source: Array[f64, 3], y: f64, x: f64) -> tuple[f64, f64, f64, f64]:
+    """The bilinear mean of the four pixels round a place. Those outside the picture are clear."""
+    top, left = int(floor(y)), int(floor(x))
+    red, green, blue, alpha = 0.0, 0.0, 0.0, 0.0
+    for corner in range(4):
+        i, j = top + corner // 2, left + corner % 2
+        if 0 <= i < source.shape[0] and 0 <= j < source.shape[1]:
+            share = (1.0 - abs(y - i)) * (1.0 - abs(x - j))
+            red += share * source[i, j, 0]
+            green += share * source[i, j, 1]
+            blue += share * source[i, j, 2]
+            alpha += share * source[i, j, 3]
+    return (red, green, blue, alpha)

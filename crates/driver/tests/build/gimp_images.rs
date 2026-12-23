@@ -148,6 +148,13 @@ selective gaussian blur: within 1e-05
 selective gaussian blur, narrow: within 1e-05
 mean curvature, once: within 1e-05
 mean curvature, repeated: within 1e-05
+lens blur: within 1e-05
+lens blur, wide: within 1e-05
+lens blur, highlights: within 1e-05
+zoom blur: within 1e-05
+zoom blur, off centre: within 1e-05
+circular blur: within 1e-05
+circular blur, off centre: within 1e-05
 gaussian blur, recursive, even: within 1e-05
 gaussian blur, recursive, uneven: within 1e-05
 gaussian blur, recursive, turned: within 1e-12
@@ -173,6 +180,11 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
             ("blend.byn", include_str!("../fixtures/gimp/blend.byn")),
             ("blur.byn", include_str!("../fixtures/gimp/blur.byn")),
             ("smooth.byn", include_str!("../fixtures/gimp/smooth.byn")),
+            ("lens.byn", include_str!("../fixtures/gimp/lens.byn")),
+            (
+                "images_lens.byn",
+                include_str!("../../library/images_lens.byn"),
+            ),
             (
                 "images_smooth.byn",
                 include_str!("../../library/images_smooth.byn"),

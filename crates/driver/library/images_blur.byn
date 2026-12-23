@@ -48,7 +48,7 @@ def gaussian_blurred(
     by a quarter at a deviation of 1 and a tenth at 4. With `exact` the cost grows with the
     deviation, 12 products a pixel for each pixel of it. The Gaussian is cut at the pixel
     nearest to 3 deviations."""
-    result = _weighed(picture)
+    result = weighed(picture)
     for channel in range(4):
         plane = result[:, :, channel].copy()
         for axis, deviation in enumerate([down, across]):
@@ -61,7 +61,7 @@ def gaussian_blurred(
                 reach = int(3.0 * deviation + 0.5)
                 plane = gaussian_filter1d(plane, deviation, axis, mode="nearest", radius=reach)
         result[:, :, channel] = plane
-    return _unweighed(result)
+    return unweighed(result)
 
 
 def box_blurred(
@@ -69,18 +69,18 @@ def box_blurred(
 ) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
     """Box Blur: the mean of the square that reaches `radius` pixels to each side. The edge pixels
     repeat outwards. The cost does not depend on the radius."""
-    result = _weighed(picture)
+    result = weighed(picture)
     for channel in range(4):
         plane = result[:, :, channel].copy()
         result[:, :, channel] = uniform_filter(plane, 2 * radius + 1, mode="nearest")
-    return _unweighed(result)
+    return unweighed(result)
 
 
 def motion_blurred(picture: Array[f64, 3], length: f64, angle: f64) -> Array[f64, 3]:
     """Linear Motion Blur: the mean along a line of `length` pixels through each one, `angle`
     degrees from the horizontal, clockwise as seen on the screen. Past the edges it is clear, so
     the edges fade. The cost grows with the length: one bilinear sample for each pixel of it."""
-    source = _weighed(picture)
+    source = weighed(picture)
     result = Array.zeros((picture.shape[0], picture.shape[1], 4), f64)
     count = int(ceil(length)) + 1
     along, aside = cos(radians(angle)), sin(radians(angle))
@@ -96,7 +96,7 @@ def motion_blurred(picture: Array[f64, 3], length: f64, angle: f64) -> Array[f64
                         share = (1.0 - abs(y - i)) * (1.0 - abs(x - j)) / count
                         for channel in range(4):
                             result[row, column, channel] += share * source[i, j, channel]
-    return _unweighed(result)
+    return unweighed(result)
 
 
 def convolved(
@@ -164,7 +164,7 @@ def pixelized(
     tile starts at `offset`. A `block` in each tile takes up `ratio` of its width and height, 0 to
     1, with `background` around it. A tile cut by the edge has the mean of what is inside."""
     rows, columns = picture.shape[0], picture.shape[1]
-    source = _weighed(picture)
+    source = weighed(picture)
     result = Array.zeros((rows, columns, 4), f64)
     wide, high = int(ceil(size[0] * ratio[0])), int(ceil(size[1] * ratio[1]))
     left, top = (size[0] - wide) // 2, (size[1] - high) // 2
@@ -184,7 +184,7 @@ def pixelized(
     return result
 
 
-def _weighed(picture: Array[f64, 3]) -> Array[f64, 3]:
+def weighed(picture: Array[f64, 3]) -> Array[f64, 3]:
     """`picture` with its colours multiplied by their alpha."""
     result = picture.copy()
     for channel in range(3):
@@ -192,8 +192,8 @@ def _weighed(picture: Array[f64, 3]) -> Array[f64, 3]:
     return result
 
 
-def _unweighed(picture: Array[f64, 3]) -> Array[f64, 3]:
-    """The inverse of `_weighed`. A clear pixel becomes black."""
+def unweighed(picture: Array[f64, 3]) -> Array[f64, 3]:
+    """The inverse of `weighed`. A clear pixel becomes black."""
     result = picture.copy()
     for row in prange(picture.shape[0]):
         for column in range(picture.shape[1]):

@@ -1,0 +1,46 @@
+"""The cases of the blurs of a camera, worked out in Baryon in the order of `LENSES` in `blur.py`:
+`marks.byn` compares them with what GIMP gave.
+"""
+
+from math import hypot, radians
+
+from images_lens import circle_blurred, lens_blurred, sample_count, zoom_blurred
+
+
+def lens_names() -> list[str]:
+    """What each case is called in the output."""
+    return [
+        "lens blur", "lens blur, wide", "lens blur, highlights", "zoom blur",
+        "zoom blur, off centre", "circular blur", "circular blur, off centre",
+    ]
+
+
+def lens(case: int, soft: Array[f64, 3]) -> Array[f64, 3]:
+    """The case numbered `case` on the picture `soft`."""
+    if case == 0:
+        return lens_blurred(soft, 1.5, 0.0, 0.0, 1.0)
+    if case == 1:
+        return lens_blurred(soft, 4.6, 0.0, 0.0, 1.0)
+    if case == 2:
+        return lens_blurred(soft, 3.0, 0.6, 0.2, 0.7)
+    if case == 3:
+        return zoom_blurred(soft, (0.5, 0.5), 1.0)
+    if case == 4:
+        return zoom_blurred(soft, (0.3, 0.8), 0.6)
+    center, angle = circle(case)
+    return circle_blurred(soft, center, angle)
+
+
+def circle(case: int) -> tuple[tuple[f64, f64], f64]:
+    """The centre and the angle of a case of circular blur."""
+    return ((0.5, 0.5), 30.0) if case == 5 else ((0.1, 0.7), 90.0)
+
+
+def is_fair(case: int, row: int, column: int, soft: Array[f64, 3]) -> bool:
+    """Whether a pixel tests the formula and not GIMP's rounding. With an even number of samples,
+    one of a circular blur falls exactly on the pixel, and GIMP then takes the next one at times."""
+    if case < 5:
+        return True
+    center, angle = circle(case)
+    across, down = column - center[0] * soft.shape[1], row - center[1] * soft.shape[0]
+    return sample_count(1.41 * hypot(across, down) * radians(angle)) % 2 == 1
