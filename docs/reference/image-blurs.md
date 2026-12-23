@@ -141,7 +141,7 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 
 | Function | Seconds |
 | --- | --- |
-| `gaussian_blur`, `convolve` with 3 by 3 weights | 1.0, 1.2 |
+| `gaussian_blur`, `convolve` with 3 by 3 weights | 0.4, 1.2 |
 | `median_blur`, `tileable_blur`, `pixelize` | 1.7, 1.8, 1.9 |
 | `box_blur` | 1.4 |
 | `focus_blur`, `selective_blur`, `variable_blur` | 2.7, 2.7, 3.3 |
@@ -158,13 +158,15 @@ Seconds of a Gaussian blur on one core, for standard deviations of 1, 5 and 50 p
 
 | | 1 | 5 | 50 |
 | --- | --- | --- | --- |
-| `gaussian_blur` | 2.9 | 2.9 | 2.8 |
-| `gaussian_blur`, `exact=True` | 2.5 | 4.7 | 29 |
-| Pillow 13's `GaussianBlur`, which blurs the numbers by repeated box blurs | 0.9 | 1.2 | 1.5 |
-| SciPy 1.18's `gaussian_filter`, on the numbers | 1.6 | 3.2 | 26 |
+| `gaussian_blur` | 0.90 | 0.90 | 0.92 |
+| `gaussian_blur`, `exact=True` | 1.2 | 1.9 | 12 |
+| Pillow 13's `GaussianBlur`, which blurs the numbers by repeated box blurs | 0.59 | 0.58 | 0.58 |
+| SciPy 1.18's `gaussian_filter`, on the numbers | 0.5 | 1.5 | 13 |
 
-On one core Pillow's blur is two to three times as fast. `gaussian_blur` shares its work among all
-cores, and on 4 it takes 1.0 second.
+On one core Pillow's blur takes two thirds of the time. The filter itself is a seventh of
+`gaussian_blur`'s; turning samples into light and back is a third, which Pillow leaves out, and most
+of the rest is moving the light, held in 32-bit floats, to and from memory. `gaussian_blur` shares
+its work among all cores, and on 4 it takes 0.4 seconds.
 
 `median_blur` takes 1.7 seconds at its usual radius of 3 on 4 cores, and 4.3 on one, where SciPy's
 `median_filter` takes 26 with the same circle and Pillow's `MedianFilter(7)`, a square, 22. A 16-bit
