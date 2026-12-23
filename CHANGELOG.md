@@ -23,10 +23,6 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
-- Changed: `d[n.tag] = (n, other.tag)`, where `tag` is a property, `n` was checked for `None` and
-  both sides read a property or a struct's operator, is a compile error: the value now runs
-  first, and moves `n` before the key reads it. Read the key first, `key = n.tag`
-  (roadmap 1.9.2102).
 - Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
   seconds instead of 6.5. The pass that moves bounds checks out of loops asks which blocks come
   before others only where it needs to know (roadmap 2.11).
@@ -38,6 +34,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Faster builds of functions with many ways out, a `raise` or a call that can fail: the code that
   frees what a function owns is written once and shared, not repeated at each exit. `clang` takes
   a third less time over a program that reads a FITS file (roadmap 2.12).
+- Changed: `d[n.tag] = (n, other.tag)`, where `tag` is a property, `n` was checked for `None` and
+  both sides read a property or a struct's operator, is a compile error: the value now runs
+  first, and moves `n` before the key reads it. Read the key first, `key = n.tag`
+  (roadmap 1.9.2102).
 - Faster builds: `baryon build`, `run`, `test` and `check` read only the standard-library files a
   program uses, where they checked all 160,000 lines each time. That took 0.6 seconds of every
   build (roadmap 2.12).
