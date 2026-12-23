@@ -1,0 +1,384 @@
+"""Photutils-Baryon's `GriddedPSFModel` (roadmap 4.7.11): a star's image that changes across
+the detector, from a grid of images made at known places, such as STScI's for Hubble and Webb.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from byplot import Axes
+from math import isfinite
+
+from astrobaryon_models_fittable import copied, holding
+from astrobaryon_models_parameter import Parameter
+from photutils_psf_plots import plot_grid
+from photutils_psf_profile import BoundingRectangle, PSFModel, at_point, on_grid
+from photutils_psf_spline import SplineStack, cubic_basis, spline_stack
+
+
+class GriddedPSFModel(Struct, PSFModel):
+    """A model whose shape depends on where the star is, as Photutils' `GriddedPSFModel`:
+    `data[k]` is the star's image at `grid_xypos[k]`, `(x, y)` on the detector, and the model at
+    `(x_0, y_0)` mixes the four images around it by how near they are, each through a bicubic
+    spline. Outside the grid the nearest edge's images are used. The images must be taken on
+    every crossing of a set of `x` and a set of `y`, or there must be one alone.
+
+    `stdpsf_reader` and `webbpsf_reader` read one from a file. Photutils takes the images and
+    their places in an `NDData`; Baryon's `NDData` holds one image, so they are arguments here.
+
+    ```
+    from photutils.psf import CircularGaussianPRF, GriddedPSFModel
+
+
+    def main() -> Raises[None, ValueError]:
+        places = Array([[0.0, 0.0], [100.0, 0.0], [0.0, 100.0], [100.0, 100.0]])
+        images: Array[f64, 3] = Array.zeros((4, 25, 25))
+        for k in range(4):
+            shape = CircularGaussianPRF(flux=1.0, x_0=12.0, y_0=12.0, fwhm=3.0 + 0.1 * f64(k))
+            for i in range(25):
+                for j in range(25):
+                    images[k, i, j] = shape(f64(j), f64(i))
+        star = GriddedPSFModel(images, places, oversampling=1, flux=100.0, x_0=40.0, y_0=60.0)
+        print(star(40.0, 60.0), star.grid_shape)
+    ```
+    """
+
+    flux: Parameter  # what the images are multiplied by
+    x_0: Parameter  # the star's x on the detector
+    y_0: Parameter  # the star's y on the detector
+    fill_value: f64 | None  # the value outside the images, or None for their edge's
+    meta: dict[str, str]  # what a file says of the images: `instrument`, `detector`, `filter`
+    _factors: tuple[int, int]  # the images' pixels per detector pixel, along `y` and `x`
+    _grid: _Grid  # the images' places
+    _splines: SplineStack  # the splines through the images, in the order of the places
+
+    def __init__(
+        self, data: Array[f64, 3], grid_xypos: Array[f64, 2], *,
+        oversampling: int, flux: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0,
+        fill_value: f64 | None = 0.0, meta: dict[str, str] = {},
+    ) -> Raises[None, ValueError]:
+        """The model of the images `data` at the places `grid_xypos`, one row `(x, y)` each,
+        with the same `oversampling` along both axes. Raises `ValueError` with Photutils'
+        messages for images that are not finite or less than 4 pixels a side, places that do
+        not make a full grid or are given twice, or an oversampling below 1. Costs one spline
+        fit per image, where Photutils fits each when a star first needs it."""
+        factors = (oversampling, oversampling)
+        grid, order = _checked_grid(data, grid_xypos, factors)
+        self._factors = factors
+        self._grid = grid
+        self._splines = _splines_of(data, order)
+        self.flux = Parameter("flux", flux)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.fill_value = fill_value
+        self.meta = meta.copy()
+
+    def __init__(
+        self, data: Array[f64, 3], grid_xypos: Array[f64, 2], *,
+        oversampling: tuple[int, int], flux: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0,
+        fill_value: f64 | None = 0.0, meta: dict[str, str] = {},
+    ) -> Raises[None, ValueError]:
+        """The model with an oversampling along each axis, `(y, x)`."""
+        grid, order = _checked_grid(data, grid_xypos, oversampling)
+        self._factors = oversampling
+        self._grid = grid
+        self._splines = _splines_of(data, order)
+        self.flux = Parameter("flux", flux)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.fill_value = fill_value
+        self.meta = meta.copy()
+
+    def __init__(self, other: GriddedPSFModel, values: Array[f64, 1]):
+        """A copy of `other` holding `values`, with the same constraints."""
+        self._factors = other._factors
+        self._grid = _Grid(
+            other._grid.places.copy(), other._grid.x.copy(), other._grid.y.copy(),
+        )
+        self._splines = other._splines.copied()
+        self.flux = holding(other.flux, values[0])
+        self.x_0 = holding(other.x_0, values[1])
+        self.y_0 = holding(other.y_0, values[2])
+        self.fill_value = other.fill_value
+        self.meta = other.meta.copy()
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in Photutils' order."""
+        return ["flux", "x_0", "y_0"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.flux.value, self.x_0.value, self.y_0.value])
+
+    @property
+    def data(self) -> Array[f64, 3]:
+        """The images, in the order of `grid_xypos`, read back from their splines, to about
+        1e-16 of the largest pixel."""
+        rows, columns = self.psf_shape
+        out: Array[f64, 3] = Array.zeros((self._grid.places.shape[0], rows, columns))
+        for k in range(out.shape[0]):
+            out[k, :, :] = self._splines.image(k)
+        return out
+
+    @property
+    def grid_xypos(self) -> Array[f64, 2]:
+        """The images' places, one row `(x, y)` each, by `y` and then `x`."""
+        return self._grid.places.copy()
+
+    @property
+    def grid_shape(self) -> tuple[int, int]:
+        """How many places there are along `y` and along `x`."""
+        return (len(self._grid.y), len(self._grid.x))
+
+    @property
+    def psf_shape(self) -> tuple[int, int]:
+        """The rows and columns of each image, the last two of Photutils' `data.shape`."""
+        return (self._splines.rows, self._splines.columns)
+
+    @property
+    def oversampling(self) -> tuple[int, int]:
+        """How many of the images' pixels make one of the detector's, along `y` and `x`."""
+        return self._factors
+
+    @property
+    def origin(self) -> tuple[f64, f64]:
+        """The middle of the images, `(x, y)` in their own pixels, which lies at the star."""
+        return (f64(self._splines.columns - 1) / 2.0, f64(self._splines.rows - 1) / 2.0)
+
+    @property
+    def bounding_box(self) -> BoundingRectangle:
+        """The rectangle the images cover, `((y_low, y_high), (x_low, x_high))`."""
+        return self.fit_bounding_box(self.parameters)
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The model at `(x, y)`."""
+        return at_point(self, x, y)
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at each point `(x[k], y[k])`."""
+        return self.fit_evaluate(x, y, self.parameters)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The model at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        return on_grid(self, x, y)
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64,
+    ) -> Array[f64, 1]:
+        """The model of the parameters given, not the model's own, at each point, as
+        Photutils' `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        x_origin, y_origin = self.origin
+        near = self._near(x_0, y_0)
+        fill = self.fill_value
+        for k in range(x.shape[0]):
+            xi = f64(self._factors[1]) * (x[k] - x_0) + x_origin
+            yi = f64(self._factors[0]) * (y[k] - y_0) + y_origin
+            if fill is not None and not self._splines.contains(xi, yi):
+                out[k] = fill
+                continue
+            across = cubic_basis(xi, self._splines.columns)
+            up = cubic_basis(yi, self._splines.rows)
+            total = 0.0
+            for corner in near:
+                if corner.weight != 0.0:
+                    found = self._splines.surface(corner.image, across, up)
+                    total += corner.weight * found.value
+            out[k] = flux * total
+        return out
+
+    def fit_deriv(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the model of the parameters given with respect to `flux`, `x_0`
+        and `y_0`, one row each, one column per point, as Photutils' `fit_deriv`. Moving the
+        star changes its shape too, and the derivatives count that."""
+        out: Array[f64, 2] = Array.zeros((3, x.shape[0]))
+        x_origin, y_origin = self.origin
+        near = self._near(x_0, y_0)
+        for k in range(x.shape[0]):
+            xi = f64(self._factors[1]) * (x[k] - x_0) + x_origin
+            yi = f64(self._factors[0]) * (y[k] - y_0) + y_origin
+            if self.fill_value is not None and not self._splines.contains(xi, yi):
+                continue
+            across = cubic_basis(xi, self._splines.columns)
+            up = cubic_basis(yi, self._splines.rows)
+            for corner in near:
+                found = self._splines.surface(corner.image, across, up)
+                by_x = f64(self._factors[1]) * found.by_x
+                by_y = f64(self._factors[0]) * found.by_y
+                out[0, k] += corner.weight * found.value
+                out[1, k] += flux * (corner.by_x * found.value - corner.weight * by_x)
+                out[2, k] += flux * (corner.by_y * found.value - corner.weight * by_y)
+        return out
+
+    def with_parameters(self, values: Array[f64, 1]) -> GriddedPSFModel:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it. Costs a copy of every image."""
+        return GriddedPSFModel(self, values)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.flux), copied(self.x_0), copied(self.y_0)]
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, y, values[0], values[1], values[2])
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        half_x = f64(self._splines.columns) / 2.0 / f64(self._factors[1])
+        half_y = f64(self._splines.rows) / 2.0 / f64(self._factors[0])
+        x = values[1]
+        y = values[2]
+        return ((y - half_y, y + half_y), (x - half_x, x + half_x))
+
+    def plot_grid(
+        self, ax: InOut[Axes], *, vmax_scale: f64 | None = None, peak_norm: bool = False,
+        deltas: bool = False, cmap: str = "viridis", dividers: bool = True,
+        divider_color: str = "#a9a9a9", divider_ls: str = "-",
+    ) -> Raises[None, ValueError]:
+        """Draws the images side by side on `ax`, each at its place in the grid, as Photutils'
+        `plot_grid`: on a logarithmic scale of four decades below the brightest pixel times
+        `vmax_scale`, 1 if left out, or with `deltas` their differences from the mean image,
+        between plus and minus the largest times `vmax_scale`, 0.03 if left out. `peak_norm`
+        divides by the peak, `dividers` draws lines between the images. Raises Photutils'
+        `ValueError` for `deltas` of images that are all blank."""
+        plot_grid(
+            self.data, self._grid.x, self._grid.y, self.meta, ax, vmax_scale, peak_norm, deltas,
+            cmap, dividers, divider_color, divider_ls,
+        )
+
+    def _near(self, x: f64, y: f64) -> list[_Corner]:
+        """The images around `(x, y)` with their weights, linear along each axis."""
+        if self._grid.places.shape[0] == 1:
+            return [_Corner(0, 1.0, 0.0, 0.0)]
+        columns = len(self._grid.x)
+        across = _between(self._grid.x, x)
+        up = _between(self._grid.y, y)
+        corners: list[_Corner] = []
+        for i in range(2):
+            for j in range(2):
+                x_share = across.high if j == 1 else across.low
+                y_share = up.high if i == 1 else up.low
+                x_rate = across.rate if j == 1 else -across.rate
+                y_rate = up.rate if i == 1 else -up.rate
+                corners.append(_Corner(
+                    (up.first + i) * columns + across.first + j, x_share * y_share,
+                    x_rate * y_share, x_share * y_rate,
+                ))
+        return corners
+
+
+class _Grid(Struct):
+    """The places of a grid of images."""
+
+    places: Array[f64, 2]  # each image's `(x, y)`, by `y` and then `x`
+    x: Array[f64, 1]  # the places' different `x`, in order
+    y: Array[f64, 1]  # the places' different `y`, in order
+
+
+class _Corner(Struct, Copy):
+    """One of the images a star's shape is mixed from."""
+
+    image: int  # its place in the stack
+    weight: f64  # its share
+    by_x: f64  # the derivative of the share by the star's x
+    by_y: f64  # the derivative of the share by the star's y
+
+
+class _Between(Struct, Copy):
+    """Where a coordinate lies between two grid values."""
+
+    first: int  # the lower one's index
+    low: f64  # the lower one's share
+    high: f64  # the upper one's share
+    rate: f64  # the derivative of `high`, 0 outside the grid
+
+
+def _between(grid: Array[f64, 1], value: f64) -> _Between:
+    """The grid values around `value`, or the first or last two for one outside the grid,
+    which counts as at the edge."""
+    first = 0
+    while first < len(grid) - 2 and value >= grid[first + 1]:
+        first += 1
+    low = grid[first]
+    high = grid[first + 1]
+    inside = value >= low and value <= high
+    at = low if value < low else (high if value > high else value)
+    step = high - low
+    return _Between(first, (high - at) / step, (at - low) / step, 1.0 / step if inside else 0.0)
+
+
+def _checked_grid(
+    data: Array[f64, 3], places: Array[f64, 2], oversampling: tuple[int, int],
+) -> Raises[tuple[_Grid, list[int]], ValueError]:
+    """The grid of `places` and each one's index in `data`, once everything is found good."""
+    count, rows, columns = data.shape
+    for image in range(count):
+        for i in range(rows):
+            for j in range(columns):
+                if not isfinite(data[image, i, j]):
+                    raise ValueError("All elements of input data must be finite")
+    if count == 2 or count == 3:
+        raise ValueError("The number of ePSFs must not be 2 or 3")
+    if rows < 4 or columns < 4:
+        raise ValueError("The length of the PSF x- and y-axes must both be at least 4")
+    if places.shape[0] != count or places.shape[1] != 2:
+        raise ValueError("The length of grid_xypos must match the number of input ePSFs")
+    if oversampling[0] <= 0 or oversampling[1] <= 0:
+        raise ValueError("oversampling must be > 0")
+    x_grid = _sorted_unique(places[:, 0].copy())
+    y_grid = _sorted_unique(places[:, 1].copy())
+    # Where each image goes: its row of the grid, then its column. -1 marks an empty crossing.
+    order = [-1 for _ in range(len(x_grid) * len(y_grid))]
+    for k in range(count):
+        slot = _index(y_grid, places[k, 1]) * len(x_grid) + _index(x_grid, places[k, 0])
+        if order[slot] >= 0:
+            raise ValueError("grid_xypos must not contain duplicate positions")
+        order[slot] = k
+    full = len(order) == count and len(x_grid) >= 2 and len(y_grid) >= 2
+    if count != 1 and not full:
+        raise ValueError(
+            "grid_xypos must form a rectangular grid, i.e., there must be at least two unique x "
+            + "and y positions and every combination of them must be present"
+        )
+    ordered: Array[f64, 2] = Array.zeros((count, 2))
+    for k in range(count):
+        ordered[k, 0] = places[order[k], 0]
+        ordered[k, 1] = places[order[k], 1]
+    return (_Grid(ordered, x_grid, y_grid), order)
+
+
+def _sorted_unique(values: Array[f64, 1]) -> Array[f64, 1]:
+    """The different `values`, smallest first."""
+    found = values.unique()
+    return found[found.argsort()]
+
+
+def _index(grid: Array[f64, 1], value: f64) -> int:
+    """The index of `value`, which is in `grid`."""
+    for k in range(len(grid)):
+        if grid[k] == value:
+            return k
+    return 0
+
+
+def _splines_of(data: Array[f64, 3], order: list[int]) -> SplineStack:
+    """The splines through the images of `data`, taken in `order`."""
+    sorted_images: Array[f64, 3] = Array.zeros((data.shape[0], data.shape[1], data.shape[2]))
+    for k in range(data.shape[0]):
+        sorted_images[k, :, :] = data[order[k], :, :]
+    return spline_stack(sorted_images)

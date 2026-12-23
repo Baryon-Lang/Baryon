@@ -1,7 +1,8 @@
 """The frequencies of `xy06`'s series for the CIP's X and Y (roadmap 3.31.2), `eraXy06`'s
 `mfals` and `mfapl` as ERFA 2.0.1 holds them, for `erfa_xy06`: each frequency is a sum of whole
 multiples of the fundamental arguments. The tables are list displays of ERFA's C literals, which
-the compiler keeps as constant data; as `Fixed` literals they would take minutes to compile.
+the compiler keeps as constant data and reads in place (roadmap 2.10); as `Fixed` literals they
+would take minutes to compile.
 
 ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
 IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
@@ -10,14 +11,17 @@ IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is i
 The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 """
 
+from erfa_xy06_terms import xy06_terms
 
 LUNI_SOLAR: Final = 653  # the luni-solar frequencies
 PLANETARY: Final = 656  # the planetary frequencies
 
 
-def luni_solar() -> Array[int, 1]:
-    """The 653 luni-solar frequencies, five multiples a row, of l, l′, F, D and Ω: row `i`,
-    column `j` is element `5 * i + j`."""
+def luni_solar(
+    last: int, arguments: Array[f64, 1], powers: Array[f64, 1]
+) -> tuple[f64, f64, int]:
+    """`xy06_terms`'s sums over the 653 luni-solar frequencies, five multiples a row, of l, l′, F,
+    D and Ω: row `i`, column `j` is element `5 * i + j`."""
     values: list[int] = [
         0, 0, 0, 0, 1, 0, 0, 2, -2, 2, 0, 0, 2, 0, 2, 0, 0, 0, 0, 2, 0, 1, 0, 0, 0, 0, 1, 2, -2, 2,
         1, 0, 0, 0, 0, 0, 0, 2, 0, 1, 1, 0, 2, 0, 2, 0, 1, -2, 2, -2, 0, 0, 2, -2, 1, 1, 0, -2, 0,
@@ -136,13 +140,15 @@ def luni_solar() -> Array[int, 1]:
         -1, -2, 1, 0, 2, 1, 0, 1, 0, 0, 3, 0, 1, 0, 0, -4, 2, 1, 0, -2, 4, -2, 1, -2, 0, -1, 0, 0,
         1, -4, 2, -1, 1, 0, -2, 0, -3, 0, 0, 4, -4, 4,
     ]
-    return Array(values)
+    return xy06_terms(values, 5, LUNI_SOLAR, 0, last, arguments, powers)
 
 
-def planetary() -> Array[int, 1]:
-    """The 656 planetary frequencies, fourteen multiples a row, of l, l′, F, D, Ω, the mean
-    longitudes of Mercury to Neptune and the general precession p_A: row `i`, column `j` is
-    element `14 * i + j`."""
+def planetary(
+    last: int, arguments: Array[f64, 1], powers: Array[f64, 1]
+) -> tuple[f64, f64, int]:
+    """`xy06_terms`'s sums over the 656 planetary frequencies, fourteen multiples a row, of l, l′,
+    F, D, Ω, the mean longitudes of Mercury to Neptune and the general precession p_A: row `i`,
+    column `j` is element `14 * i + j`."""
     values: list[int] = [
         0, 0, 1, -1, 1, 0, 0, -1, 0, -2, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, -5, 0, 0, -1, 0,
         0, 0, 0, 0, 0, 3, -5, 0, 0, 0, 0, 0, -2, 0, 0, 1, -1, 1, 0, -8, 12, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -457,4 +463,4 @@ def planetary() -> Array[int, 1]:
         0, 0, 0, 0, 0, 0, 1, -2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0,
     ]
-    return Array(values)
+    return xy06_terms(values, 14, PLANETARY, LUNI_SOLAR, last, arguments, powers)

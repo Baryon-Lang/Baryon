@@ -1,0 +1,91 @@
+# Photutils-Baryon against Photutils
+
+The Photutils-Baryon benchmark (roadmap 4.7.15): the steps of measuring a crowded field, timed
+in Baryon and in Photutils 3.1.1 on the same image, with both answers checked against each other.
+Performance work on Photutils-Baryon starts from these numbers and is measured against them.
+
+## Run it
+
+You need Linux, a built `baryon` and Python 3 with Photutils 3.1.1.
+
+```sh
+cargo build --release --package driver --package runtime
+python3 bench/photutils/run.py --baryon target/release/baryon
+```
+
+| Option | Effect | Default |
+| --- | --- | --- |
+| `--runs <n>` | Runs of each case on each side; the fastest counts | 3 |
+| `--only <a,b,...>` | Run only the named cases | every case |
+| `--side <n>` | The field's rows and columns | 4096 |
+| `--stars <n>` | How many stars the fits measure; the field holds 20 times as many | 1000 |
+| `--baryon <path>` | The compiler to build `main.byn` with | `baryon` on the `PATH` |
+
+The run takes about two minutes. It writes a 130 MB image in a temporary directory.
+
+## How it is timed
+
+- **The field** is drawn once, by Photutils and NumPy: round Gaussian stars 2.7 pixels wide on a
+  sky of 10 counts with a noise of 2. Both sides read the same file.
+- **Baryon**: `main.byn`, built with `baryon build --release`, runs one case in one process and
+  times the work alone with `time.perf_counter`, after the image is read. It runs once on every
+  core and once on one, held there by `taskset`.
+- **Photutils**: `photutils_cases.py` runs the same case the same way, in a fresh Python process
+  for each run, as Photutils comes.
+- **The answers** must agree to one part in 10⁹, with two exceptions. The grouped fits agree to
+  one part in 10⁶, since Photutils estimates the derivatives that Baryon works out. The
+  background agrees to one part in 10⁴: a rejected box is filled from the ten nearest, and boxes
+  at equal distances tie for the last place, where each side takes its own
+  ([Backgrounds](../../docs/reference/photutils-background.md)).
+
+| Case | What is timed |
+| --- | --- |
+| `background` | `Background2D` in boxes of 64 pixels, then the background and its noise at every pixel |
+| `star_finder` | `DAOStarFinder` over the whole image |
+| `detect` | `detect_sources`, 5 times the noise, at least 10 pixels |
+| `deblend` | `deblend_sources` of what `detect` found |
+| `catalog` | `SourceCatalog` of the deblended sources: Kron fluxes, centroids and widths |
+| `catalog_all` | The same with thirteen measurements read: those three, orientations, eccentricities, perimeters, Gini coefficients, extremes, sums, half-light radii, and quadratic and windowed centroids |
+| `apertures` | 100,000 circles of 4 pixels, exact overlap |
+| `psf_alone` | `PSFPhotometry` of 1,000 stars, each fitted by itself |
+| `psf_groups` | The same, with stars within 10 pixels of each other fitted together |
+
+## Results
+
+Linux x86-64, a shared cloud machine with 4 cores (Intel Xeon, 2.3 GHz) and 15 GB of memory,
+2026-12-22: Photutils 3.1.1, AstroPy 8.0.3, NumPy 2.5.5, SciPy 1.18.1, Python 3.13.18. Seconds,
+fastest of 3; `faster` is Photutils' time over Baryon's on 4 cores.
+
+```text
+case          Photutils    Baryon    1 core   faster  checksum
+background        2.163     0.909     1.798      2.4  agree
+star_finder       2.328     0.627     1.101      3.7  agree
+detect            0.199     0.174     0.197      1.1  agree
+deblend           0.158     0.118     0.228      1.3  agree
+catalog           0.429     0.339     0.780      1.3  agree
+catalog_all       0.839     0.395     1.013      2.1  agree
+apertures         0.317     0.325     0.321      1.0  agree
+psf_alone         1.963     0.149     0.185     13.1  agree
+psf_groups        1.954     0.160     0.188     12.2  agree
+```
+
+The machine is shared, so a case can move by 20% from run to run, and Photutils' fits by half.
+`catalog` and `catalog_all` were timed with the faster `SourceCatalog` of roadmap 4.7.21. On 2 and
+3 cores Baryon takes 0.523 and 0.356 s for `catalog`, 0.564 and 0.454 s for `catalog_all`;
+Photutils runs on one core.
+
+What they say:
+
+- **Fitting stars is where Baryon is far ahead**, 12 to 13 times: Photutils runs
+  AstroPy's fitter, written in Python, once for each star, and Baryon a compiled one.
+- **Finding stars and measuring the background are 2 to 4 times faster** on 4 cores, and ahead on
+  one core too.
+- **Detecting, deblending and apertures are level.** Photutils does these in
+  compiled code too. On one core `deblend` is 1.4 times slower.
+- **`catalog` is slower on one core and faster on four**, for about 18,000 sources. Photutils
+  measures a source's property when it is first read; Baryon measures them all when the catalog is
+  made, on every core. So on one core Baryon takes 1.8 times as long for three properties and 1.2
+  times for thirteen, and on four cores it is 1.3 and 2.1 times faster.
+
+A new case is a function in `main.byn`, its twin in `photutils_cases.py`, and a line in `run.py`'s
+`CASES`, with its checksum printed the same way on both sides.
