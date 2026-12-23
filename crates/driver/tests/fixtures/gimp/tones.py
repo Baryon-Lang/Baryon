@@ -35,7 +35,11 @@ TONES = [
     ("gegl:channel-mixer", MIX, LIGHT),
     ("gegl:channel-mixer", MIX | {"preserve-luminosity": True}, LIGHT),
     ("gegl:mono-mixer", {"red": 0.5, "green": 0.3, "blue": 0.4}, LIGHT),
-    ("gegl:mono-mixer", {"red": 0.5, "green": -0.7, "blue": 0.1, "preserve-luminosity": True}, LIGHT),
+    (
+        "gegl:mono-mixer",
+        {"red": 0.5, "green": -0.7, "blue": 0.1, "preserve-luminosity": True},
+        LIGHT,
+    ),
     ("gegl:rgb-clip", {"low-limit": 0.2, "high-limit": 0.7}, SRGB),
 ]
 
