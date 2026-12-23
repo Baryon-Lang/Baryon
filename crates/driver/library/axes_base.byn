@@ -1,0 +1,207 @@
+"""The `axes_base` library file: what every axes holds and how its titles, ranges, scales and
+ticks are set, as matplotlib's `_AxesBase` in `axes/_base.py` (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a
+program cannot, so a program's own `axes_base.byn` is never hidden by it.
+
+`byplot`'s `Axes` embeds an `AxesBase`, so `ax.set_xlabel("time")` and `ax.xlabel` reach it, and
+adds the methods that draw data.
+"""
+
+from artist import Artist, Kind, Text, Ticks, check_alpha, dashes, drawn_size
+from axis import make_ticks
+from colors import to_hex
+from figure import is_log
+from math import inf, isfinite
+from patches import Patch, add_patch_artists
+from transforms import fixed_limits
+
+
+class AxesBase(Struct):
+    """What an axes holds beside its images and legend: the things drawn, the text, and the
+    titles, ranges, scales and ticks. Make an empty one with `axes_base()`."""
+
+    artists: list[Artist]  # every line, set of markers and set of bars, in the order drawn
+    texts: list[Text]  # every piece of text, in the order written
+    title: str  # above the axes; "" for none
+    title_size: f64  # its font size, in points
+    xlabel: str  # under the x axis; "" for none
+    ylabel: str  # left of the y axis; "" for none
+    xlim: tuple[f64, f64] | None  # the x range shown when fixed, `None` to follow the data
+    ylim: tuple[f64, f64] | None  # the y range shown when fixed, `None` to follow the data
+    line_colors: int  # how many colors of the cycle `plot` has taken
+    patch_colors: int  # how many `scatter`, `bar` and `hist` have taken, from their own cycle
+    categories: list[str]  # the names given as x, each at its place in the list
+    grid_on: bool  # whether grid lines are drawn at the ticks
+    xlog: bool  # whether the x axis is logarithmic, as `set_xscale("log")` makes it
+    ylog: bool  # whether the y axis is logarithmic
+    xticks: Ticks | None  # the x axis's ticks when `set_xticks` fixes them
+    yticks: Ticks | None  # the y axis's ticks when `set_yticks` fixes them
+
+    def add_patch(self: InOut[Self], p: Patch) -> None:
+        """Draws the patch `p`, a `Circle`, `Ellipse`, `Rectangle` or `Polygon`, in data
+        coordinates, as matplotlib's `add_patch`: with the bars and filled areas, under the
+        lines, and inside the data range the axes follow."""
+        add_patch_artists(self.artists, p)
+
+    def text(
+        self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k",
+    ) -> None:
+        """Writes `s` at the data point `(x, y)`, `fontsize` points tall, as matplotlib's `text`:
+        `ha` puts its `"left"`, `"center"` or `"right"` side at `x`, and `va` puts its
+        `"baseline"`, `"bottom"`, `"center"` or `"top"` at `y`. The text is not clipped to the
+        axes and leaves the range shown alone. It is black unless `color` says otherwise. A size
+        below 1 is drawn at 1, as matplotlib draws it. Text at a NaN or infinite `x` or `y`
+        draws nothing, as in matplotlib. Panics on any other `ha` or `va`, or a NaN or infinite
+        `fontsize`."""
+        across = ha == "left" or ha == "center" or ha == "right"
+        assert across, f"{ha!r} is not a horizontal alignment: use 'left', 'center' or 'right'"
+        assert fontsize < inf, f"fontsize ({fontsize}) is not a size"
+        up = va == "baseline" or va == "bottom" or va == "center" or va == "top"
+        assert up, f"{va!r} is not a vertical alignment: 'baseline', 'bottom', 'center' or 'top'"
+        size = max(fontsize, 1.0)
+        self.texts.append(Text(x, y, s.copy(), size, ha.copy(), va.copy(), to_hex(color)))
+
+    def axhline(
+        self: InOut[Self], y: f64 = 0.0, xmin: f64 = 0.0, xmax: f64 = 1.0, color: str = "C0",
+        linewidth: f64 = 1.5, linestyle: str = "-", label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """Draws a line across the axes at `y`, from `xmin` to `xmax`, which are 0 at the left
+        edge and 1 at the right whatever range is shown, as matplotlib's `axhline`. The y range
+        shown holds `y`; the x range is left alone. The other arguments are `Axes.plot`'s, but
+        the color does not come from the cycle: it is `"C0"`, blue, unless given. Panics as
+        `plot` does."""
+        ends = Array([xmin, xmax])
+        level = Array([y, y])
+        self.artists.append(
+            _straight(Kind.ACROSS, ends, level, color, linewidth, linestyle, label, alpha)
+        )
+
+    def axvline(
+        self: InOut[Self], x: f64 = 0.0, ymin: f64 = 0.0, ymax: f64 = 1.0, color: str = "C0",
+        linewidth: f64 = 1.5, linestyle: str = "-", label: str = "", alpha: f64 = 1.0,
+    ) -> None:
+        """Draws a line up the axes at `x`, from `ymin` to `ymax`, 0 at the bottom edge and 1 at
+        the top, as `axhline` draws one across."""
+        ends = Array([ymin, ymax])
+        place = Array([x, x])
+        self.artists.append(
+            _straight(Kind.UPRIGHT, place, ends, color, linewidth, linestyle, label, alpha)
+        )
+
+    def set_title(self: InOut[Self], label: str, fontsize: f64 = 12.0) -> None:
+        """Sets the title, centred above the axes, `fontsize` points tall."""
+        self.title = label.copy()
+        self.title_size = fontsize
+
+    def set_xlabel(self: InOut[Self], xlabel: str) -> None:
+        """Sets the label centred under the x axis."""
+        self.xlabel = xlabel.copy()
+
+    def set_ylabel(self: InOut[Self], ylabel: str) -> None:
+        """Sets the label centred left of the y axis, turned to read upwards."""
+        self.ylabel = ylabel.copy()
+
+    def set_xlim(self: InOut[Self], left: f64, right: f64) -> None:
+        """Shows x from `left` to `right`; `left` larger than `right` turns the axis around.
+        Limits too close to tell apart are widened by 5% each way, as matplotlib widens them,
+        so `set_xlim(1.0, 1.0)` shows 0.95 to 1.05.
+
+        Panics when a limit is NaN or infinite, where matplotlib raises `ValueError`."""
+        assert isfinite(left) and isfinite(right), "Axis limits cannot be NaN or Inf"
+        self.xlim = fixed_limits(left, right)
+
+    def set_ylim(self: InOut[Self], bottom: f64, top: f64) -> None:
+        """Shows y from `bottom` to `top`; `bottom` larger than `top` turns the axis around.
+        Widens limits and panics as `set_xlim` does."""
+        assert isfinite(bottom) and isfinite(top), "Axis limits cannot be NaN or Inf"
+        self.ylim = fixed_limits(bottom, top)
+
+    def set_xscale(self: InOut[Self], value: str) -> None:
+        """Lays the x axis out evenly, `"linear"`, or by the logarithm of x, `"log"`, as
+        matplotlib's `set_xscale`. A log axis is ticked at powers of ten labelled `10³`, with
+        minor ticks between, and leaves out points at or below 0. Panics on any other scale,
+        where matplotlib raises `ValueError`."""
+        self.xlog = is_log(value)
+
+    def set_yscale(self: InOut[Self], value: str) -> None:
+        """Lays the y axis out evenly or by the logarithm of y, as `set_xscale` does x."""
+        self.ylog = is_log(value)
+
+    def set_xticks(self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = []) -> None:
+        """Puts the x axis's ticks at `ticks`, none when it is empty, as matplotlib's
+        `set_xticks`: named by `labels`, or by their numbers when it is empty. The range shown
+        widens to hold them. Panics when `labels` is not one per tick or a tick is not finite."""
+        self.xticks = make_ticks(ticks, labels)
+
+    def set_yticks(self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = []) -> None:
+        """Puts the y axis's ticks at `ticks`, as `set_xticks` does the x axis's."""
+        self.yticks = make_ticks(ticks, labels)
+
+    def axis(self: InOut[Self], limits: tuple[f64, f64, f64, f64]) -> None:
+        """Shows x from `limits[0]` to `limits[1]` and y from `limits[2]` to `limits[3]`, as
+        matplotlib's `axis((xmin, xmax, ymin, ymax))`: `set_xlim` and `set_ylim` in one call."""
+        self.set_xlim(limits[0], limits[1])
+        self.set_ylim(limits[2], limits[3])
+
+    def grid(self: InOut[Self], visible: bool = True) -> None:
+        """Draws light gray grid lines across the axes at every tick, or stops drawing them, as
+        matplotlib's `grid`. They lie above bars and markers and below lines, as matplotlib's
+        default puts them."""
+        self.grid_on = visible
+
+    def _places(self: InOut[Self], names: list[str]) -> Array[f64, 1]:
+        """Where each of `names` falls on the x axis, as matplotlib places text given as x: the
+        first name ever given at 0, each new one at the next whole number, and a name given
+        before where it was. The x axis is then ticked at every name. Costs one look through the
+        names known for each one given."""
+        places = Array.zeros(len(names))
+        for i in range(len(names)):
+            place = 0
+            while place < len(self.categories) and self.categories[place] != names[i]:
+                place += 1
+            if place == len(self.categories):
+                self.categories.append(names[i].copy())
+            places[i] = f64(place)
+        every = Array.zeros(len(self.categories))
+        for i in range(len(every)):
+            every[i] = f64(i)
+        self.xticks = make_ticks(every, self.categories)
+        return places
+
+    def _color(self: InOut[Self], color: str, line: bool) -> str:
+        """The SVG color of `color`, or when it is `""` the next color of the cycle: the lines'
+        cycle or the one `scatter`, `bar` and `hist` share. matplotlib keeps the two apart, so a
+        plot's first line and its first bars are both blue."""
+        if color != "":
+            return to_hex(color)
+        if line:
+            self.line_colors += 1
+            return to_hex(f"C{(self.line_colors - 1) % 10}")
+        self.patch_colors += 1
+        return to_hex(f"C{(self.patch_colors - 1) % 10}")
+
+
+def axes_base() -> AxesBase:
+    """An axes with nothing drawn, no titles, and ranges that follow the data."""
+    return AxesBase(
+        [], [], "", 12.0, "", "", None, None, 0, 0, [], False, False, False, None, None,
+    )
+
+
+def _straight(
+    kind: Kind, x: Owned[Array[f64, 1]], y: Owned[Array[f64, 1]], color: str, linewidth: f64,
+    linestyle: str, label: str, alpha: f64,
+) -> Artist:
+    """The artist of `axhline`, `kind` `Kind.ACROSS`, or `axvline`, `Kind.UPRIGHT`, between the
+    two points `x` and `y`."""
+    check_alpha(alpha)
+    width = 0.0 if linestyle == "" or linestyle == "None" else drawn_size(linewidth)
+    pattern: list[f64] = []
+    if width > 0.0:
+        pattern = dashes(linestyle, width)
+    hue = to_hex(color)
+    return Artist(
+        kind, x, y, Array.zeros(0), hue, width, pattern, "", 0.0, label.copy(), alpha
+    )
