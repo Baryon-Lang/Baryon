@@ -163,8 +163,9 @@ pub const BUILTINS: [&str; 67] = [
 /// `bytest` roadmap 1.7.25's test helpers, with `pytest`'s names and no "py" in its own (the
 /// chief designer, 2026-12-09).
 /// `hashlib` is roadmap 1.13.22's SHA-1, SHA-256 and SHA-512, with Python's names, and
-/// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer.
-pub const STANDARD_MODULES: [&str; 65] = [
+/// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer. `astrobaryon.table` is roadmap
+/// 4.2.6's `Table`, which reads and writes frames whose columns have units (decision 0100).
+pub const STANDARD_MODULES: [&str; 66] = [
     "math",
     "random",
     "sys",
@@ -204,6 +205,7 @@ pub const STANDARD_MODULES: [&str; 65] = [
     "astrobaryon.units",
     "astrobaryon.constants",
     "astrobaryon.stats",
+    "astrobaryon.table",
     "astrobaryon.convolution",
     "astrobaryon.modeling",
     "astrobaryon.modeling.models",
