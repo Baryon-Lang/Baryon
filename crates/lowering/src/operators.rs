@@ -32,9 +32,8 @@ impl<'db> Builder<'db> {
         // and `/` converts integers to `f64`. Under `Float` the instance is a float, so the
         // three are its float operations too.
         // Under `Float`, `**` is the instance's power, as on a float.
-        if syntax == Operator::Power && self.is_float_parameter(ty) {
-            let base = self.operand_as(left, ty);
-            return self.float_power(place, (base, right), ty, node);
+        if syntax == Operator::Power && self.has_power(ty) {
+            return self.power(place, (left, right), ty, node);
         }
         let generic = matches!(ty.kind(self.db), TypeKind::Parameter { .. })
             && self.is_generic_operator(syntax, ty);
@@ -44,14 +43,6 @@ impl<'db> Builder<'db> {
         }
         if !generic && !matches!(ty.kind(self.db), TypeKind::Primitive(_)) {
             return self.unsupported(node, "operators on values other than numbers");
-        }
-        if syntax == Operator::Power && (self.is_float(ty) || self.is_complex(ty)) {
-            let base = self.operand_as(left, ty);
-            return self.float_power(place, (base, right), ty, node);
-        }
-        if syntax == Operator::Power && self.is_integer(ty) {
-            let operands = (self.operand_as(left, ty), self.operand_as(right, ty));
-            return self.integer_power(place, operands, ty, node);
         }
         let Some(operator) = arithmetic(syntax) else {
             return self.unsupported(node, &format!("`{}`", syntax.symbol()));
