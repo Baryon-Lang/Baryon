@@ -308,6 +308,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   names, one sky or a map, five ways to centre a star, widths, matching images of different
   sharpness, grouping stars, and speed, each program beside its Photutils version. A curve of growth
   can be read at one size, `growth.calc_radius_at_ee(0.5)` (roadmap 4.7.33).
+- Faster: a loop that converts floats to an integer type, or integers to a narrower one, `astype`
+  included, converts several elements at once in a release build and checks them after its last one:
+  `f32` to `u8`, `u16` and `i32` takes 0.15 to 0.25 times as long, `f64` to them 0.35 to 0.55 times,
+  and three `f32`s to three arrays of `u8` each time round 0.2 times. A value that does not fit stops
+  the program with the same message at the same line ([Conversions](docs/reference/types.md#conversions), roadmap 2.14).
 
 ### Fixed
 

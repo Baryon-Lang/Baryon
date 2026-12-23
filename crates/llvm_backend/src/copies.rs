@@ -194,7 +194,7 @@ impl<'db> Function<'_, '_, 'db> {
     ) -> Result<(), Unsupported> {
         let container = self.types.value(ty)?;
         let mut position = 0;
-        while let Ok(field) = self.field(ty, position) {
+        while let Ok(field) = self.types.field(ty, position) {
             if self.has_parts(field) {
                 let at = self.emit(&format!(
                     "getelementptr inbounds {container}, ptr {address}, i32 0, i32 {position}"
@@ -234,7 +234,7 @@ impl<'db> Function<'_, '_, 'db> {
             || match ty.kind(self.types.db) {
                 TypeKind::Struct(nominal) if (self.types.copier)(nominal).is_some() => true,
                 TypeKind::Tuple(_) | TypeKind::Struct(_) => (0..)
-                    .map_while(|position| self.field(ty, position).ok())
+                    .map_while(|position| self.types.field(ty, position).ok())
                     .any(|field| self.has_parts(field)),
                 TypeKind::Optional(value) => self.has_parts(*value),
                 TypeKind::Union(members) => members.iter().any(|&member| self.has_parts(member)),

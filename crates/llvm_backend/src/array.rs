@@ -317,7 +317,7 @@ impl<'db> Function<'_, '_, 'db> {
         self.destroy(address, ty)?;
         let container = self.types.value(ty)?;
         let mut position = 0;
-        while let Ok(field) = self.field(ty, position) {
+        while let Ok(field) = self.types.field(ty, position) {
             if self.owns_memory(field) {
                 let at = self.emit(&format!(
                     "getelementptr inbounds {container}, ptr {address}, i32 0, i32 {position}"
@@ -359,7 +359,7 @@ impl<'db> Function<'_, '_, 'db> {
             TypeKind::Tuple(_) | TypeKind::Struct(_) => {
                 open.push(ty);
                 let owns = (0..)
-                    .map_while(|position| self.field(ty, position).ok())
+                    .map_while(|position| self.types.field(ty, position).ok())
                     .any(|field| self.owns_memory_within(field, open));
                 open.pop();
                 owns
