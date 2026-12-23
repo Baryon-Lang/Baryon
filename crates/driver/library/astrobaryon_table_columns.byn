@@ -1,0 +1,209 @@
+"""What a table's file says about its columns, and whether a frame's fields fit them (roadmap 4.2.6,
+decision 0100). A program cannot import this file.
+
+`<std>/astrobaryon_table_ecsv_file.byn` fills in a `TableColumns` from the header of an ECSV file and
+`<std>/astrobaryon_table_fits.byn` from that of a FITS table, so the two are checked by one set of
+rules here: a field's type reads the column's, its unit converts from the column's, and nothing the
+header says of a column, a unit, a time's scale, a position's frame, is lost without an error.
+"""
+
+from astrobaryon_units_text import unit_factor
+from yaml_nodes import MAPPING, SCALAR, SEQUENCE, YamlNode
+
+
+class TableColumns(Struct):
+    """What a table's file says about its columns, before any row is read."""
+
+    names: list[str]
+    """Each column's name, in the file's order."""
+    types: list[str]
+    """Each column's type in ECSV's names, such as `float64`; a column with more than one value in
+    a row has something after a space, `string float64[3]`."""
+    units: list[str]
+    """Each column's unit as written; empty for a column without one."""
+    marked: list[bool]
+    """Whether the header gives each column a unit, which `''`, a plain number's unit, does."""
+    whole: list[str]
+    """For each column, what it is a part of and cannot be read without: `'when', a Time`, whose
+    scale the header holds elsewhere. Empty for a column that says all there is by itself."""
+    times: list[str]
+    """For each column that holds a `Time` by itself, its format, scale and precision, as
+    `iso tdb 3`; empty for any other."""
+    descriptions: list[str]
+    """What the header says about each column; empty where it says nothing."""
+    notes: list[YamlNode]
+    """The table's notes, AstroPy's `meta`: mappings, each of one name or more."""
+
+
+def _stored_columns(node: YamlNode, names: InOut[list[str]]) -> None:
+    """Adds to `names` each column that `node`, how one of AstroPy's objects is stored, refers to."""
+    for item in node.items:
+        if item.tag == "!astropy.table.SerializedColumn":
+            at = item.find("name")
+            if at >= 0:
+                names.append(item.items[at].text.copy())
+        _stored_columns(item, names)
+
+
+def time_cells(format: str) -> str:
+    """The type of the cells that hold times in AstroPy's format `format`, `string` or `float64`.
+    Empty for a format `Time` does not have."""
+    texts = ["iso", "isot", "jyear_str", "byear_str", "yday", "fits", "datetime"]
+    numbers = [
+        "jd", "mjd", "unix", "unix_tai", "gps", "cxcsec", "decimalyear", "jyear", "byear",
+    ]
+    if format in texts:
+        return "string"
+    return "float64" if format in numbers else ""
+
+
+def _time_kind(stored: YamlNode) -> str:
+    """The format, scale and precision of a column of times whose values the file holds in that one
+    column and which the header describes as `stored`, as one text, `iso tdb 3`. Empty when the
+    header says more of the times than a `Time` keeps, the place on Earth they were taken at, or
+    lacks one of the three."""
+    if stored.find("value") < 0 or stored.find("location") >= 0:
+        return ""
+    parts: list[str] = []
+    for key in ["format", "scale", "precision"]:
+        at = stored.find(key)
+        if at < 0 or stored.items[at].kind != SCALAR or stored.items[at].text.find(" ") >= 0:
+            return ""
+        parts.append(stored.items[at].text.copy())
+    return " ".join(parts)
+
+
+def _mark_parts(header: InOut[TableColumns], objects: YamlNode) -> None:
+    """Fills in `header.whole` from `objects`, the header's `__serialized_columns__`: how AstroPy
+    stored each column that is more than numbers or text. A quantity or an angle in one column is
+    whole by itself, with its unit. A `Time` has a scale, a `SkyCoord` a frame of reference and a
+    masked column may have its mask in a second column, which one column read alone would lose."""
+    for at in range(0, len(objects.items), 2):
+        name = objects.items[at].text.copy()
+        stored = objects.items[at + 1].copied()
+        columns: list[str] = []
+        _stored_columns(stored, columns)
+        found = stored.find("__class__")
+        kind = "" if found < 0 else stored.items[found].text.split(".")[-1].copy()
+        if len(columns) <= 1 and kind in ["Quantity", "Angle", "Longitude", "Latitude", "Distance"]:
+            continue
+        for index in range(len(header.names)):
+            if header.names[index] in columns or header.names[index] == name:
+                header.whole[index] = f"'{name}', a {kind}" if kind != "" else f"'{name}'"
+                if kind == "Time" and len(columns) > 1:
+                    header.whole[index] += f" held in {len(columns)} columns"
+                elif kind == "Time":
+                    header.times[index] = _time_kind(stored)
+                    if stored.find("location") >= 0:
+                        header.whole[index] += " with a place on Earth"
+                    elif time_cells(header.times[index].split(" ")[0]) != header.types[index]:
+                        # A format that `Time` does not have, or its numbers written as text.
+                        header.times[index] = ""
+                        at = stored.find("format")
+                        if at >= 0:
+                            header.whole[index] += f" in the format {stored.items[at].text}"
+
+
+def take_notes(header: InOut[TableColumns], root: YamlNode) -> None:
+    """Adds the notes of `root`, the header AstroPy wrote as YAML, to `header.notes`, and marks the
+    columns that they say are parts of something. AstroPy writes the notes as an ordered mapping:
+    a sequence of one-key mappings."""
+    at = root.find("meta")
+    if at < 0:
+        return
+    notes = root.items[at].copied()
+    if notes.kind == MAPPING:
+        notes = YamlNode("", "", [notes.copied()], SEQUENCE, False)
+    for note in notes.items:
+        if note.kind == MAPPING:
+            header.notes.append(note.copied())
+        found = note.find("__serialized_columns__")
+        if found >= 0 and note.items[found].kind == MAPPING:
+            _mark_parts(header, note.items[found])
+
+
+def _reads(datatype: str, found: str) -> bool:
+    """Whether a field of the type `datatype`, in ECSV's names, may read a column of the type
+    `found`: a text from texts, a `bool` from `bool`s, a whole number from whole numbers, and a
+    float from any real number. Each cell is then checked against the field's own range."""
+    whole = found.startswith("int") or found.startswith("uint")
+    if found.find(" ") >= 0:
+        return False
+    if datatype == "string" or datatype == "bool":
+        return found == datatype
+    return whole or (datatype.startswith("float") and found.startswith("float"))
+
+
+def _factor(
+    where: str, header: TableColumns, at: int, unit: str, scale: float, bases: str
+) -> Raises[float, ValueError]:
+    """The number that converts column `at` of the file to the unit written `unit`, `scale` times
+    the irreducible units `bases`. `where` names the column for an error."""
+    if not header.marked[at]:
+        message = f"{where} has no unit, and its field is a quantity in '{unit}'"
+        raise ValueError(message + "; declare the field as a plain number to read it")
+    found = header.units[at].copy()
+    try:
+        factor = unit_factor(found, scale, bases)
+    except ValueError as error:
+        if found == unit:
+            return 1.0  # a unit the program defined itself, by the name it gave it
+        raise ValueError(f"{where} has a unit that cannot be read: {error.message}")
+    if factor is None:
+        raise ValueError(f"{where} is in '{found}', which does not convert to '{unit}'")
+    # A rounding step between two ways to work out one scale must not change the values.
+    return 1.0 if abs(factor - 1.0) < 1e-14 else factor
+
+
+def checked_columns(
+    path: str,
+    header: TableColumns,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    scales: list[float],
+    bases: list[str],
+) -> Raises[tuple[list[int], list[float]], ValueError]:
+    """Which column of the file each wanted one is, and the number that converts it."""
+    positions: list[int] = []
+    factors: list[float] = []
+    for index in range(len(names)):
+        at = -1
+        for place in range(len(header.names)):
+            if header.names[place] == names[index]:
+                if at >= 0:
+                    raise ValueError(f"{path}: the table has two columns '{names[index]}'")
+                at = place
+        if at < 0:
+            there = ", ".join(header.names)
+            message = f"{path}: the table has no column '{names[index]}'"
+            raise ValueError(message + f"; it has {there}")
+        where = f"{path}: the column '{names[index]}'"
+        if datatypes[index] == "Time":
+            if header.whole[at] == "":
+                message = f"{where} holds {header.types[at]}, not times"
+                raise ValueError(message + "; read it as that type and make a `Time` of it")
+            if header.times[at] != "":
+                positions.append(at)
+                factors.append(1.0)
+                continue
+        elif header.times[at] != "":
+            raise ValueError(f"{where} holds times; declare the field as a `Time`")
+        if header.whole[at] != "":
+            message = f"{where} is stored as part of {header.whole[at]}"
+            raise ValueError(message + ", which `Table` does not read yet")
+        if not _reads(datatypes[index], header.types[at]):
+            message = f"{where} holds {header.types[at]}"
+            raise ValueError(message + f", which a field of {datatypes[index]} does not read")
+        if quantities[index]:
+            factors.append(
+                _factor(where, header, at, units[index], scales[index], bases[index])
+            )
+        elif header.marked[at] and header.units[at] != "":
+            message = f"{where} has the unit '{header.units[at]}', which its field would lose"
+            raise ValueError(message + "; declare the field as a `Quantity`")
+        else:
+            factors.append(1.0)
+        positions.append(at)
+    return (positions, factors)

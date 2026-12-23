@@ -92,7 +92,7 @@ of its page. The promise and its limits are
 | [FITS headers](fits-headers.md) | `fits.Header`: `fits.Header()`, `append`, `insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, commentary cards, `tostring` and `totextfile`; long strings on `CONTINUE` cards, HIERARCH keywords, cards that bend the standard, the errors and the differences from AstroPy |
 | [FITS compressed images and checksums](fits-compressed.md) | Tile-compressed images read by `fits.getdata` and written by `fits.CompImageHDU` (`RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`, `NOCOMPRESS`, quantized floats), and the `CHECKSUM` and `DATASUM` cards, as AstroPy writes and checks them |
 | [FITS binary tables](fits-tables.md) | `fits.getdata(path, ext)` into a `DataFrame`: which type codes each field reads, `TSCAL` and `TZERO`, missing values, the errors, the cost, and the differences from AstroPy |
-| [Tables with units](astrobaryon-table.md) | `astrobaryon.table`: columns with units and of times in a `DataFrame`, `Table.read` and `Table.write` of ECSV files, `Table.info` for a file whose columns are not known, how a unit is converted, missing values, the errors, the cost, and what differs from AstroPy |
+| [Tables with units](astrobaryon-table.md) | `astrobaryon.table`: columns with units and of times in a `DataFrame`, `Table.read` and `Table.write` of ECSV and FITS files, `Table.info` for a file whose columns are not known, how a unit is converted, missing values, the errors, the cost, and what differs from AstroPy |
 | [Parquet files](parquet-files.md) | `DataFrame.read_parquet(path)` and `df.to_parquet(path)`: which of the file's types each field reads, the codecs and encodings, the errors, the cost, and the differences from pandas |
 
 ### Mathematics

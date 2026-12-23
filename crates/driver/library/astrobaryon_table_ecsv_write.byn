@@ -16,7 +16,8 @@ Cost: one text for each cell, all held until the file is written.
 from os import ErrorKind
 from pathlib import Path
 
-from astrobaryon_table_ecsv_file import ecsv_format, time_cells
+from astrobaryon_table_columns import time_cells
+from astrobaryon_table_ecsv_file import ecsv_format
 from astrobaryon_units_text import unit_factor
 from frame_csv import csv_there
 from yaml_nodes import MAPPING, SEQUENCE, YamlNode, collection, literal, scalar

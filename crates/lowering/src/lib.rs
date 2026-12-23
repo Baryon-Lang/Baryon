@@ -407,6 +407,7 @@ mod streams;
 mod struct_operators;
 mod subprocess;
 mod table_files;
+mod table_fits;
 #[cfg(test)]
 mod tests;
 mod text;
