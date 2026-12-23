@@ -222,6 +222,24 @@ def reversed_temp():
         show(x)
 
 
+# site: reversed_str once
+# A text turned round for a loop, of a variable and of a temporary, left part way.
+def reversed_str_last(text: str) -> str:
+    for c in reversed(text):
+        return c.copy()
+    return ""
+
+
+def reversed_str():
+    text = f"abc{size(NEW1)}"
+    for i, c in enumerate(reversed(text)):
+        if i == 2:
+            break
+        print(c)
+    print([c.copy() for c in reversed(f"{text}!")])
+    print(reversed_str_last(text), reversed_str_last(f"{text}?"))
+
+
 # site: while_break
 # A `break` out of `while True` with two values alive.
 def while_break():

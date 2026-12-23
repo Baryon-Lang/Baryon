@@ -77,6 +77,20 @@ pub(crate) enum Failure {
         /// The number of elements the shape holds, an `i64` operand.
         elements: String,
     },
+    /// A `list` unpacked into more or fewer names than it has elements.
+    Unpack {
+        /// The number of names.
+        expected: u32,
+        /// The list's length, an `i64` operand.
+        found: String,
+    },
+    /// A list slice with a step assigned a `list` of another length.
+    SteppedSlice {
+        /// The number of elements the slice takes, an `i64` operand.
+        expected: String,
+        /// The number of elements assigned, an `i64` operand.
+        found: String,
+    },
     /// A key that is not in a `dict`: the key as Python's `repr` writes it, a `str`'s byte
     /// pointer and byte count.
     Key {
@@ -123,6 +137,30 @@ impl<'db> Function<'_, '_, 'db> {
         label
     }
 
+    /// The failure of an `assert` whose message is `message`, or its condition as written when it
+    /// has none.
+    fn assertion_failure(
+        &mut self,
+        message: Option<&Operand<'db>>,
+    ) -> Result<Failure, Unsupported> {
+        Ok(match message {
+            None => {
+                let source = self.constants.source(self.span);
+                let condition = source.strip_prefix("assert ").unwrap_or(&source);
+                Failure::Message(format!("assertion failed: {condition}"))
+            }
+            Some(Operand::Constant(Constant {
+                value: ConstantValue::Str(text),
+                ..
+            })) => Failure::Message(text.clone()),
+            Some(message) => {
+                let (text, _) = self.value(message)?;
+                let (bytes, length) = self.text_parts(&text);
+                Failure::Text { bytes, length }
+            }
+        })
+    }
+
     /// The failure an [`Assert`](mir::TerminatorKind::Assert) reports when `check` does not
     /// hold, with the values it names loaded.
     pub(crate) fn failure(&mut self, check: &Check<'db>) -> Result<Failure, Unsupported> {
@@ -167,25 +205,7 @@ impl<'db> Function<'_, '_, 'db> {
                     exponent: self.widen(&exponent, ty)?,
                 }
             }
-            Check::Assertion { message: None } => {
-                let source = self.constants.source(self.span);
-                let condition = source.strip_prefix("assert ").unwrap_or(&source);
-                Failure::Message(format!("assertion failed: {condition}"))
-            }
-            Check::Assertion {
-                message:
-                    Some(Operand::Constant(Constant {
-                        value: ConstantValue::Str(text),
-                        ..
-                    })),
-            } => Failure::Message(text.clone()),
-            Check::Assertion {
-                message: Some(message),
-            } => {
-                let (text, _) = self.value(message)?;
-                let (bytes, length) = self.text_parts(&text);
-                Failure::Text { bytes, length }
-            }
+            Check::Assertion { message } => self.assertion_failure(message.as_ref())?,
             Check::KeyPresent { key } => {
                 let (text, _) = self.value(key)?;
                 let (bytes, length) = self.text_parts(&text);
@@ -202,6 +222,14 @@ impl<'db> Function<'_, '_, 'db> {
                 found,
             } => Failure::Length {
                 dimension: *dimension,
+                expected: self.value(expected)?.0,
+                found: self.value(found)?.0,
+            },
+            Check::UnpackLength { expected, found } => Failure::Unpack {
+                expected: *expected,
+                found: self.value(found)?.0,
+            },
+            Check::SteppedSliceLength { expected, found } => Failure::SteppedSlice {
                 expected: self.value(expected)?.0,
                 found: self.value(found)?.0,
             },
@@ -281,6 +309,21 @@ pub(crate) fn call(
             ),
             "baryon_rt_panic_reshape",
             "declare void @baryon_rt_panic_reshape(i64, i64, ptr) cold noreturn nounwind",
+        ),
+        Failure::Unpack { expected, found } => (
+            format!(
+                "call void @baryon_rt_panic_unpack(i32 {expected}, i64 {found}, ptr {location})"
+            ),
+            "baryon_rt_panic_unpack",
+            "declare void @baryon_rt_panic_unpack(i32, i64, ptr) cold noreturn nounwind",
+        ),
+        Failure::SteppedSlice { expected, found } => (
+            format!(
+                "call void @baryon_rt_panic_stepped_slice(i64 {expected}, i64 {found}, \
+                 ptr {location})"
+            ),
+            "baryon_rt_panic_stepped_slice",
+            "declare void @baryon_rt_panic_stepped_slice(i64, i64, ptr) cold noreturn nounwind",
         ),
         Failure::Key { bytes, length } => (
             format!("call void @baryon_rt_panic_key(ptr {bytes}, i64 {length}, ptr {location})"),

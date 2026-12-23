@@ -169,7 +169,7 @@ def main():
   |
 5 |         return self
   |                ^^^^ moved here
-  = note: a copy of `V` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner, or assign it a new value in place
+  = note: move a copy instead: `self.copy()`, or assign it a new value in place
 
 error: an in-place operator method returns nothing: `__isub__`
   --> main.byn:11:5
@@ -222,22 +222,16 @@ error: `a` is changed by this call and also passed to it
     );
 }
 
-/// A chain with a struct in it, `!=` from an `__eq__` that gives something other than a `bool`,
-/// an `Owned` operand and a wrong parameter count each get one error.
+/// `!=` from an `__eq__` that gives something other than a `bool` and a wrong parameter count
+/// each get one error.
 #[test]
-fn forms_not_built_yet_say_so() {
+fn a_method_an_operator_cannot_use_is_reported() {
     let program = r"
 class V(Struct):
     xs: list[f64]
 
-    def __lt__(self, other: V) -> bool:
-        return self.xs[0] < other.xs[0]
-
     def __eq__(self, other: V) -> f64:
         return 1.0
-
-    def __mul__(self, other: Owned[V]) -> V:
-        return other
 
     def __neg__(self, extra: f64) -> V:
         return V([extra])
@@ -246,38 +240,254 @@ class V(Struct):
 def main():
     a = V([1.0])
     b = V([2.0])
-    print(a < b < a)
     print(a != b)
-    c = a * V([3.0])
     d = -a
 ";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
-        r"error: a chain of comparisons with a struct in it is not built yet
-  --> main.byn:20:11
+        r"error: `!=` needs a `__ne__` here: `__eq__` gives `f64`, which has no opposite
+  --> main.byn:14:12
    |
-20 |     print(a < b < a)
-   |           ^^^^^^^^^ not built yet
-   = note: compare one pair at a time and join them with `and`
-
-error: `!=` needs a `__ne__` here: `__eq__` gives `f64`, which has no opposite
-  --> main.byn:21:12
-   |
-21 |     print(a != b)
+14 |     print(a != b)
    |            ^^^^^ no `__ne__`
    = note: with no `__ne__`, `a != b` is `not (a == b)`, and `not` takes a `bool`
 
-error: this form of `__mul__` is not built yet
-  --> main.byn:22:9
-   |
-22 |     c = a * V([3.0])
-   |         ^^^^^^^^^^^^ not built yet
-   = note: an operator method reads `self` and its other operand, the default for a parameter; it has no type parameters of its own
-
 error: `__neg__` takes `self` and nothing else
+  --> main.byn:15:9
+   |
+15 |     d = -a
+   |         ^^ wrong parameters"
+    );
+}
+
+/// Each link of a chain gives a `bool`, and reads its operands: the next link reads one of them
+/// again (roadmap 3.34.1).
+#[test]
+fn a_chain_needs_a_bool_from_methods_that_read() {
+    let program = r"
+class V(Struct):
+    xs: list[f64]
+
+    def __lt__(self, other: V) -> f64:
+        return 1.0
+
+    def __gt__(self, other: Owned[V]) -> bool:
+        return True
+
+
+def main():
+    a = V([1.0])
+    b = V([2.0])
+    c = V([3.0])
+    print(a < b == None)
+    print(a > b > c)
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: a chain of comparisons needs a `bool` from each, but `__lt__` gives `f64`
+  --> main.byn:15:12
+   |
+15 |     print(a < b == None)
+   |            ^^^^ not a `bool`
+   = note: `a < b < c` is `a < b and b < c`, and `and` takes `bool`s; compare one pair at a time and combine the results
+
+error: `==` cannot compare `V` and `None`
+  --> main.byn:15:16
+   |
+15 |     print(a < b == None)
+   |                ^^^^^^^^ no such operation
+   = note: `V` defines no `__eq__` that takes `None`
+
+error: a chain of comparisons reads its operands, but `__gt__` takes one over
+  --> main.byn:16:12
+   |
+16 |     print(a > b > c)
+   |            ^^^^ `Owned` or `InOut`
+   = note: `a < b < c` reads `b` twice; compare one pair at a time and join them with `and`
+
+error: a chain of comparisons reads its operands, but `__gt__` takes one over
+  --> main.byn:16:16
+   |
+16 |     print(a > b > c)
+   |                ^^^^ `Owned` or `InOut`
+   = note: `a < b < c` reads `b` twice; compare one pair at a time and join them with `and`"
+    );
+}
+
+/// An `Owned` operand moves and an `InOut` one changes, by the rules of a call's arguments
+/// (decision 0081, point 5): each breach of them is reported once.
+#[test]
+fn an_operator_takes_operands_by_the_rules_of_a_call() {
+    let program = r"
+class V(Struct):
+    xs: list[f64]
+
+    def __add__(self, other: Owned[V]) -> V:
+        return other
+
+    def __sub__(self, other: InOut[V]) -> f64:
+        return self.xs[0]
+
+    def __iadd__(self: InOut[Self], other: Owned[V]):
+        self.xs = other.xs
+
+
+def second(a: V, b: f64) -> f64:
+    return b
+
+
+def main():
+    a = V([1.0])
+    b = V([2.0])
+    c = a + b
+    print(b.xs)
+    d = a + a
+    e = V([1.0])
+    print(second(e, c - e))
+    vs = [V([1.0])]
+    f = c + vs[0]
+
+
+def frozen(v: V):
+    v += V([1.0])
+    print(V([1.0]) - v)
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `b` was moved
+  --> main.byn:22:11
+   |
+22 |     print(b.xs)
+   |           ^ read after the move
+  ::: main.byn:21:13
+   |
+21 |     c = a + b
+   |             - `b` moved here
+   = note: to keep both, move a copy: `b.copy()`
+
+error: `a` is moved by this call and also passed to it
   --> main.byn:23:9
    |
-23 |     d = -a
-   |         ^^ wrong parameters"
+23 |     d = a + a
+   |         ^ `a` again
+  ::: main.byn:23:13
+   |
+23 |     d = a + a
+   |             - `a` is passed as `Owned`
+   = note: a value this call moves cannot also be read through another argument; pass a copy: `a.copy()`
+
+error: `e` is changed by a call in this statement and is also used in it
+  --> main.byn:25:18
+   |
+25 |     print(second(e, c - e))
+   |                  ^ `e` is used here
+  ::: main.byn:25:21
+   |
+25 |     print(second(e, c - e))
+   |                     ----- this call changes `e`
+   = note: the rest of the statement may see `e` before or after the call; compute one of them in a statement of its own: `value = c - e`
+
+error: a value cannot be moved out of an element
+  --> main.byn:27:13
+   |
+27 |     f = c + vs[0]
+   |             ^^^^^ moved out of an element
+   = note: move a copy instead: `vs[0].copy()`
+
+error: `v` is a read-only parameter, so it cannot be changed
+  --> main.byn:31:5
+   |
+31 |     v += V([1.0])
+   |     ^ changed here
+   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = v.copy()`
+
+error: `v` is a read-only parameter, so it cannot be changed
+  --> main.byn:32:22
+   |
+32 |     print(V([1.0]) - v)
+   |                      ^ changed here
+   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = v.copy()`"
+    );
+}
+
+/// A value of a type parameter answers the operators its bound lists and no others (decision 0081,
+/// point 7).
+#[test]
+fn a_type_parameter_has_the_operators_its_trait_lists() {
+    let program = r"
+class Ring(Protocol):
+    def __add__(self, other: Self) -> Self: ...
+
+
+def f[T: Ring](a: T, b: T) -> T:
+    c = a - b
+    d = a + 1.0
+    e = a < b
+    g = -a
+    h = abs(a)
+    return a + b
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `-` cannot combine `T` and `T`
+ --> main.byn:6:9
+  |
+6 |     c = a - b
+  |         ^^^^^ no such operation
+  = note: `Ring`, the bound of `T`, lists no `__sub__` that takes `T`, and `Ring`, the bound of `T`, lists no `__rsub__` that takes `T`
+
+error: `+` cannot combine `T` and `f64`
+ --> main.byn:7:9
+  |
+7 |     d = a + 1.0
+  |         ^^^^^^^ no such operation
+  = note: `Ring`, the bound of `T`, lists no `__add__` that takes `f64`
+
+error: `<` cannot compare `T` and `T`
+ --> main.byn:8:10
+  |
+8 |     e = a < b
+  |          ^^^^ no such operation
+  = note: `Ring`, the bound of `T`, lists no `__lt__` that takes `T`, and `Ring`, the bound of `T`, lists no `__gt__` that takes `T`
+
+error: `-` does not apply to `T`
+ --> main.byn:9:9
+  |
+9 |     g = -a
+  |         ^^ no such operation
+  = note: `Ring`, the bound of `T`, lists no `__neg__`
+
+error: a value of type `T` has no absolute value
+  --> main.byn:10:13
+   |
+10 |     h = abs(a)
+   |             ^ no `__abs__`
+   = note: `Ring`, the bound of `T`, lists no `__abs__`"
+    );
+}
+
+/// `__iadd__` that only reads `self` cannot change the target.
+#[test]
+fn an_in_place_method_takes_its_target_as_in_out() {
+    let program = r"
+class V(Struct):
+    xs: list[f64]
+
+    def __iadd__(self, other: V):
+        print(other.xs)
+
+
+def main():
+    a = V([1.0])
+    a += V([2.0])
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `__iadd__` cannot change its target, which it only reads
+  --> main.byn:10:5
+   |
+10 |     a += V([2.0])
+   |     ^^^^^^^^^^^^^ changes nothing
+   = note: an in-place operator method takes `self: InOut[Self]` and changes it"
     );
 }
