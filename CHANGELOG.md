@@ -486,6 +486,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   takes 0.84 s, where it took 1.36 (AstroPy 0.73), and on four 0.33 s, where it took 0.59 (0.80). A
   line of a million values takes 0.45 s on one core, where it took 2.5
   ([Convolution by transforms](docs/reference/astrobaryon-convolution.md#cost), roadmap 2.24).
+- **Programs that use a wide union compile faster.** An arm of a `match`, or of a method called on
+  a union, for a struct that the program never makes is left out, with whatever only that arm
+  calls. A program that adds two AstroBaryon models compiled every model there is and now
+  compiles those two: 0.21 s instead of 0.40 s, and 0.69 s instead of 2.3 s with `--release`
+  ([Unions of structs](docs/reference/structs.md#unions-of-structs), roadmap 4.2.19.3).
 
 ### Fixed
 
