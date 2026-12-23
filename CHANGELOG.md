@@ -302,6 +302,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Fixed
 
+- Two functions of a class without `self` may share a name when only their first parameter differs,
+  `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])`; they were refused as defined twice
+  ([Methods defined more than once](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
+  [#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), found by Claude, roadmap 1.9.2121).
 - Fixed: `None in t` on a tuple is `True` when an item is `None`, where it was always `False` and
   `not in` always `True`. `None in xs` on a list of a union with `None`, `list[Cat | Dog | None]`,
   gave `False` too and is a compile error until it is built, as on a `list[T | None]`

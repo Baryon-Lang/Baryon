@@ -5,7 +5,6 @@
 //! module), or, where they leave one open, from the class's `@default_types` (decision 0091).
 
 use super::calls::Arguments;
-use super::default_calls::Settled;
 use super::flow::State;
 use super::members::Member;
 use super::{Body, relations};
@@ -68,8 +67,22 @@ impl<'db> Body<'db> {
         let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
             return self.untyped(arguments);
         };
-        let mut settled =
-            self.settled_arguments((file, name), &class_parameters, signature, arguments);
+        // Several definitions: the one whose parameters the arguments fit, where one naming a type
+        // parameter fits what its bound takes (roadmap 1.9.2121).
+        let overloads = self.operator_methods(ty, &callee);
+        let (item, signature) = if overloads.len() > 1 {
+            match self.choose_method(node, &callee, &overloads, 0, arguments) {
+                Ok(chosen) => chosen,
+                Err(error) => {
+                    self.untyped(arguments);
+                    return error;
+                }
+            }
+        } else {
+            (item, signature.clone())
+        };
+        let signature = &signature;
+        let settled = self.settled_arguments((file, name), &class_parameters, signature, arguments);
         if let Some(defaults) = settled.complete() {
             let nominal = Nominal {
                 file,
@@ -79,10 +92,6 @@ impl<'db> Body<'db> {
             let ty = Type::new(self.db, TypeKind::Struct(nominal.clone()));
             self.typed.expressions.insert(Key(value), ty);
             return self.struct_function(node, (&nominal, ty), attribute, arguments);
-        }
-        if self.operator_methods(ty, &callee).len() > 1 {
-            // Another overload may fix what this one leaves open, so nothing is settled yet.
-            settled = Settled::open(parameters.len());
         }
         let signature =
             settled.signature(self.db, (file, parameters), &class_parameters, signature);
