@@ -1,0 +1,143 @@
+"""The public form of the filters and layers (roadmap 4.8.5.6): settings that change nothing keep
+every sample, single pixels come out as their formulas say, the mode and the alpha stay, and wrong
+settings raise. The maths behind them is compared with GIMP in `../gimp`.
+"""
+
+from images import Image
+from images.filters import (
+    brightness_contrast,
+    gaussian_blur,
+    hue_saturation,
+    levels,
+    median_blur,
+    unsharp_mask,
+)
+from images.layers import Blend, with_layer
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    kept()
+    single()
+    looked_around()
+    layered()
+    refused()
+
+
+def ramp() -> Raises[Image, ValueError]:
+    """A picture 16 by 16 with every number of 8 bits in each of its four channels."""
+    pixels: Array[u8, 3] = Array.zeros((16, 16, 4), u8)
+    for place in range(256):
+        for channel in range(4):
+            pixels[place // 16, place % 16, channel] = u8((place * (2 * channel + 1)) % 256)
+    return Image.fromarray(pixels)
+
+
+def flat(mode: str, red: int, green: int, blue: int) -> Raises[Image, ValueError]:
+    """One colour, 5 by 5, in `mode`."""
+    pixels: Array[u8, 3] = Array.zeros((5, 5, 3), u8)
+    pixels[:, :, 0] = u8(red)
+    pixels[:, :, 1] = u8(green)
+    pixels[:, :, 2] = u8(blue)
+    return Image.fromarray(pixels).convert(mode)
+
+
+def told(name: str, image: Image) -> Raises[None, ValueError]:
+    """Prints the mode of `image` and its middle pixel in 8 bits."""
+    pixels = image.to_array(u8)
+    print(name, image.mode, pixels[image.height // 2, image.width // 2, :])
+
+
+def kept() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Settings that change nothing keep every sample, in 8 bits and in 16."""
+    for mode in ["RGBA", "RGBA;16", "LA", "RGB"]:
+        whole = ramp().convert(mode)
+        before = whole.to_array(u16)
+        wrong = 0
+        for case in range(6):
+            made = levels(whole)
+            if case == 1:
+                made = brightness_contrast(whole)
+            elif case == 2:
+                made = hue_saturation(whole)
+            elif case == 3:
+                made = median_blur(whole, 0)
+            elif case == 4:
+                made = unsharp_mask(whole, 2.0, 0.0)
+            elif case == 5:
+                made = with_layer(whole, whole, Blend.NORMAL, 0.0)
+            wrong += int((made.to_array(u16) != before).sum())
+        print(mode, wrong, "samples changed")
+
+
+def single() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """The adjustments of one pixel at a time."""
+    color = flat("RGB", 51, 128, 204)
+    told("levels", levels(color, 0.2, 0.8))
+    told("levels, gamma 2", levels(color, gamma=2.0))
+    told("levels, turned round", levels(color, 1.0, 0.0))
+    told("brightness", brightness_contrast(color, 0.5))
+    told("contrast", brightness_contrast(color, contrast=-1.0))
+    told("hue", hue_saturation(color, 120.0))
+    told("no saturation", hue_saturation(color, saturation=-1.0))
+    told("16 bits", levels(color.convert("RGB;16"), 0.2, 0.8))
+    told("float", levels(color.convert("RGB;F"), 0.2, 0.8))
+    told("grey", hue_saturation(color.convert("L"), 90.0, 0.5))
+
+
+def looked_around() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """The filters that look at the pixels around."""
+    pixels: Array[u8, 3] = Array.zeros((41, 41, 3), u8)
+    pixels[20, 20, 1] = u8(255)
+    speck = Image.fromarray(pixels)
+    told("speck", speck)
+    told("median", median_blur(speck, 1))
+    # An exact Gaussian leaves 1 / (2 pi 1.5 ** 2) of the light, the 8-bit number 75. The fast
+    # filter leaves a little more.
+    told("gaussian", gaussian_blur(speck, 1.5))
+    told("flat", gaussian_blur(flat("RGB", 51, 128, 204), 3.0))
+    told("flat, sharper", unsharp_mask(flat("RGB", 51, 128, 204), 1.0, 2.0))
+    told("sharper", unsharp_mask(gaussian_blur(speck, 1.5), 1.5, 1.0))
+
+
+def layered() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Two colours laid on each other."""
+    dark, light = flat("RGB", 0, 0, 0), flat("RGB", 255, 255, 255)
+    first, second = flat("RGB", 51, 128, 204), flat("RGB", 255, 128, 0)
+    told("half white", with_layer(dark, light, opacity=0.5))
+    told("multiply", with_layer(first, second, Blend.MULTIPLY))
+    told("screen", with_layer(first, second, Blend.SCREEN))
+    told("in the picture's mode", with_layer(first.convert("L;F"), second))
+    clear: Array[u8, 3] = Array.zeros((5, 5, 4), u8)
+    empty = Image.fromarray(clear)
+    told("on nothing", with_layer(empty, second))
+    told("on nothing, multiply", with_layer(empty, second, Blend.MULTIPLY))
+    told("nothing on it", with_layer(first, empty))
+
+
+def refused() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Each wrong setting raises an error that names it."""
+    color = flat("RGB", 51, 128, 204)
+    for case in range(10):
+        try:
+            if case == 0:
+                told("levels", levels(color, 0.5, 0.5))
+            elif case == 1:
+                told("levels", levels(color, gamma=0.0))
+            elif case == 2:
+                told("levels", levels(color, low_output=1.0 / 0.0))
+            elif case == 3:
+                told("contrast", brightness_contrast(color, contrast=1.5))
+            elif case == 4:
+                told("saturation", hue_saturation(color, saturation=0.0 / 0.0))
+            elif case == 5:
+                told("blur", gaussian_blur(color, -1.0))
+            elif case == 6:
+                told("median", median_blur(color, -1))
+            elif case == 7:
+                told("sharper", unsharp_mask(color, threshold=-0.1))
+            elif case == 8:
+                told("layer", with_layer(color, color, opacity=1.1))
+            else:
+                told("layer", with_layer(color, ramp()))
+        except ValueError as error:
+            print(error.message)
