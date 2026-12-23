@@ -3,9 +3,8 @@
 # root, on any Debian or Ubuntu machine with amd64 processors. It takes about 1 GB and a minute, and
 # changes nothing outside $1 but two mounts in it, which `umount $1/root/proc $1/root/dev` undoes.
 #
-# The packages are only unpacked, never installed, so none of their own scripts run. Nobody who
-# works on the image library may read the plug-ins and scripts among them: GIMP is GPL (see
-# README.md).
+# The packages are only unpacked, never installed, so none of their own scripts run. Do not read
+# the plug-ins and scripts among them: GIMP is GPL (see README.md).
 set -eu
 base=$1
 mkdir -p "$base/etc/apt/preferences.d" "$base/etc/apt/apt.conf.d" "$base/var/lib/dpkg" \

@@ -1,6 +1,6 @@
-//! The filters a program calls from `images.filters`, a family at a time (roadmap 4.8.10). The maths
-//! behind them is compared with GIMP in `gimp_images.rs`; these check that each filter hands its
-//! settings on, treats every mode alike and refuses wrong settings.
+//! The filters a program calls from `images.filters`, a family at a time (roadmap 4.8.10). The
+//! maths behind them is compared with GIMP in `gimp_images.rs`; these check that each filter hands
+//! its settings on, treats every mode alike and refuses wrong settings.
 
 use super::images::{page_holds, printed};
 use std::io;
@@ -29,8 +29,8 @@ on its side: equal to 1e-6
 16 bits against floats: at most 1 step True
 ";
 
-/// `median_blur` counts the samples of 8-bit and 16-bit pictures and sorts those of float ones: both
-/// give the same, with every alpha, and where the circle is larger than the picture.
+/// `median_blur` counts the samples of 8-bit and 16-bit pictures and sorts those of float ones:
+/// both give the same, with every alpha, and where the circle is larger than the picture.
 #[test]
 fn counting_and_sorting_find_the_same_medians() -> io::Result<()> {
     let found = printed(
@@ -98,7 +98,7 @@ a setting must be finite
 contrast is -1 to 1, not 1.5
 saturation is -1 to 1, not nan
 radius must be >= 0
-radius must be >= 0
+radius is 0 to 1000, not -1
 threshold must be >= 0
 opacity is 0 to 1, not 1.1
 images do not match
@@ -148,6 +148,7 @@ color_to_alpha RGBA [  0  96 191 204] LA [  0 141]
 [132, 60, 188] I;16 RGB;16 [ 51 128 204]
 [114, 178, 83] I;16 RGB;16 [ 51 128 204]
 [117, 174, 86] I;16 RGB;16 [ 51 128 204]
+True True True True True 1 radius is 0 to 1000, not 1001
 a curve needs a point
 the points of a curve must go from dark to light
 black must be below 2 ** -stops
@@ -196,8 +197,8 @@ radius must be >= 0
 low must be <= high
 ";
 
-/// The blurs and the filters that work on an area give the same at every depth, leave a flat picture
-/// flat up to its edges, and refuse wrong settings.
+/// The blurs and the filters that work on an area give the same at every depth, leave a flat
+/// picture flat up to its edges, and refuse wrong settings.
 #[test]
 fn area_filters_agree_at_every_depth() -> io::Result<()> {
     let found = printed(
