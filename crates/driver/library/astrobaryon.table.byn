@@ -19,8 +19,8 @@ def main() -> Raises[None, OSError | ValueError]:
     Table.write(near, "near.ecsv", overwrite=True)
 ```
 
-- `Table.read(path, format=, columns=)` gives the frame its context names. The file's unit is
-  converted to the field's.
+- `Table.read(path, format=, columns=, readme=)` gives the frame its context names. The file's unit
+  is converted to the field's. `readme=` is the file that describes a table of the CDS.
 - `Table.write(frame, path, format=, overwrite=, columns=)` writes a frame, units included.
 - `Table.info(path)` says what is in a file whose columns are not known. `print(info)` lists them,
   `info.meta` holds the file's notes, and `info.struct("Star")` writes the struct above.
@@ -46,9 +46,11 @@ class Table(Struct):
     """The name `Table.read`, `Table.write` and `Table.info` are called on. A table itself is a
     `DataFrame`."""
 
-    def info(path: str, format: str = "") -> Raises[TableInfo, OSError | ValueError]:
+    def info(
+        path: str, format: str = "", readme: str = ""
+    ) -> Raises[TableInfo, OSError | ValueError]:
         """What is in the file `path`: its columns with their types, units and descriptions, how
-        many rows and empty cells it has, and its notes. `format` is as for `Table.read`. Raises
-        `OSError` when the file cannot be read, and `ValueError`, naming it, when it is not a
-        table."""
-        return table_info(path, format)
+        many rows and empty cells it has, and its notes. `format` and `readme` are as for
+        `Table.read`. Raises `OSError` when the file cannot be read, and `ValueError`, naming it, when it is
+        not a table."""
+        return table_info(path, format, readme)
