@@ -48,6 +48,25 @@ def one_channel[T: Number](plane: Array[T, 2]) -> Array[T, 3]:
     return out
 
 
+def picked[T: Number](samples: Array[T, 3], channel: int) -> Array[T, 3]:
+    """A copy of one `channel` of `samples`, counted from 0, as the samples of a grey image."""
+    height, width, _ = samples.shape
+    out: Array[T, 3] = Array.zeros((height, width, 1), T)
+    out[:, :, 0] = samples[:, :, channel]
+    return out
+
+
+def with_alpha[T: Number](samples: Array[T, 3], alpha: Array[T, 3]) -> Array[T, 3]:
+    """A copy of `samples` with the one channel of `alpha`, of the same size, as their alpha, in
+    place of the one they have or after their colours."""
+    height, width, held = samples.shape
+    colors = 1 if held < 3 else 3
+    out: Array[T, 3] = Array.zeros((height, width, colors + 1), T)
+    out[:, :, :colors] = samples[:, :, :colors]
+    out[:, :, colors] = alpha[:, :, 0]
+    return out
+
+
 def regrouped(samples: Array[u8, 3], channels: int) -> Array[u8, 3]:
     """8-bit `samples` with `channels` channels in place of their own: colour weighed into grey
     or grey repeated as colour, and alpha kept, dropped, or added as opaque."""

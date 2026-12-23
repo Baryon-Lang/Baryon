@@ -1,0 +1,301 @@
+"""Internal file of the image library (roadmap 4.6.4.1 and 4.6.4.2): the coded data of a JPEG scan,
+as ITU-T T.81 describes it: the bit reader, the Huffman codes, and the coefficients of one block in
+each of the five ways a scan can hold them. A program cannot import this file.
+
+Damaged data cannot make these functions read or write outside their arrays. They set `fault`, and
+`jpeg_read` looks at it after every group of blocks.
+"""
+
+_AHEAD: Final = 10  # the bits that `Codes.quick` is read by
+
+BAD_CODE: Final = 1  # the fault of bits that start no Huffman code
+BAD_NUMBER: Final = 2  # the fault of a coefficient that is too large or past the end of its block
+
+
+class Bits(Struct):
+    """Where a decoder stands in the data of a scan. JPEG reads each byte from its highest bit."""
+
+    position: int  # the next byte to load into `buffer`
+    buffer: int  # bits loaded, the next ones to use at bit `count - 1` and below
+    count: int  # how many bits of `buffer` are not used yet, at most 63
+    run: int  # how many blocks from here on have nothing more in this scan
+    fault: int  # 0, or the first thing found wrong: `BAD_CODE` or `BAD_NUMBER`
+
+
+class Codes(Struct):
+    """A Huffman code of a JPEG file, ready to decode."""
+
+    quick: Array[u16, 1]  # by the next 10 bits: the code's length times 256 plus its symbol, or 0
+    symbols: Array[u8, 1]  # every symbol, from the shortest code to the longest
+    ends: Array[int, 1]  # for each length, one more than its last code, or 0
+    shifts: Array[int, 1]  # for each length, what to add to a code to find its place in `symbols`
+
+
+def codes_of(table: Array[u8, 1]) -> Codes:
+    """The code that `table` describes, as a DHT segment holds it (T.81, annex C): how many codes
+    there are of each length from 1 to 16, then the symbols. A table with more codes than fit gives
+    empty `symbols`."""
+    quick = Array.zeros(1 << _AHEAD, u16)
+    symbols = table[16:].copy()
+    ends, shifts = Array.zeros(17, int), Array.zeros(17, int)
+    code, place = 0, 0
+    for length in range(1, 17):
+        count = int(table[length - 1])
+        shifts[length] = place - code
+        if code + count > 1 << length:
+            return Codes(quick, Array.zeros(0, u8), ends, shifts)
+        for _ in range(count):
+            if length <= _AHEAD:
+                first = code << (_AHEAD - length)
+                for entry in range(first, first + (1 << (_AHEAD - length))):
+                    quick[entry] = u16(256 * length + int(symbols[place]))
+            code += 1
+            place += 1
+        if count > 0:
+            ends[length] = code
+        code = code << 1
+    return Codes(quick, symbols, ends, shifts)
+
+
+def zigzag() -> Array[int, 1]:
+    """For each place in the file's order of a block's coefficients, its row times 8 plus its column
+    (T.81, figure 5). 16 more places, all the last one, follow, so that a damaged run stays
+    inside."""
+    order = Array.zeros(80, int)
+    row, column = 0, 0
+    for place in range(80):
+        order[place] = 8 * row + column
+        if row == 7 and column == 7:
+            continue
+        if (row + column) % 2 == 0:  # on the way up and to the right
+            if column == 7:
+                row += 1
+            elif row == 0:
+                column += 1
+            else:
+                row, column = row - 1, column + 1
+        elif row == 7:
+            column += 1
+        elif column == 0:
+            row += 1
+        else:
+            row, column = row + 1, column - 1
+    return order
+
+
+def _fill(bits: InOut[Bits], data: Array[u8, 1]):
+    """Loads four bytes if fewer than 32 bits are left. Past the end of `data` come zeros, and
+    `position` goes on, which is how `jpeg_read` sees that the data ended too soon."""
+    if bits.count < 32:
+        at = bits.position
+        word = 0
+        if at + 4 <= len(data):
+            word = (int(data[at]) << 24) | (int(data[at + 1]) << 16)
+            word = word | (int(data[at + 2]) << 8) | int(data[at + 3])
+        bits.buffer = ((bits.buffer & ((1 << bits.count) - 1)) << 32) | word
+        bits.position = at + 4
+        bits.count += 32
+
+
+def _take(bits: InOut[Bits], size: int) -> int:
+    """The next `size` bits, at most 16, as a number. They must be loaded."""
+    bits.count -= size
+    return (bits.buffer >> bits.count) & ((1 << size) - 1)
+
+
+def _signed(bits: InOut[Bits], size: int) -> int:
+    """The next `size` bits as a coefficient: numbers whose first bit is 0 are negative (T.81,
+    figure F.12)."""
+    value = _take(bits, size)
+    if size > 0 and value < 1 << (size - 1):
+        return value - (1 << size) + 1
+    return value
+
+
+def _symbol(bits: InOut[Bits], data: Array[u8, 1], codes: Codes) -> int:
+    """The next symbol of the code, with at least 16 bits loaded after it."""
+    _fill(bits, data)
+    ahead = (bits.buffer >> (bits.count - 16)) & 0xFFFF
+    entry = int(codes.quick[ahead >> (16 - _AHEAD)])
+    if entry != 0:
+        bits.count -= entry >> 8
+        return entry & 255
+    for length in range(_AHEAD + 1, 17):
+        code = ahead >> (16 - length)
+        if code < codes.ends[length]:
+            bits.count -= length
+            return int(codes.symbols[code + codes.shifts[length]])
+    bits.fault = BAD_CODE
+    return 0
+
+
+def _difference(bits: InOut[Bits], data: Array[u8, 1], codes: Codes) -> int:
+    """How much the first coefficient of a block differs from that of the block before it."""
+    size = _symbol(bits, data, codes)
+    if size > 11:
+        bits.fault = BAD_NUMBER
+        return 0
+    return _signed(bits, size)
+
+
+def whole_block(
+    bits: InOut[Bits],
+    data: Array[u8, 1],
+    first: Codes,
+    others: Codes,
+    order: Array[int, 1],
+    numbers: InOut[Array[i16, 2]],
+    block: int,
+    before: int,
+) -> int:
+    """Reads all 64 coefficients of `block` into its row of `numbers` (T.81, F.2.2). `before` is the
+    first coefficient of the component's block before it, and the result is this one's."""
+    value = before + _difference(bits, data, first)
+    if value < -32768 or value > 32767:
+        bits.fault = BAD_NUMBER
+        return 0
+    numbers[block, 0] = i16(value)
+    place = 1
+    while place < 64:
+        symbol = _symbol(bits, data, others)
+        size = symbol & 15
+        if size == 0:
+            if symbol != 0xF0:
+                break
+            place += 16
+            continue
+        place += symbol >> 4
+        numbers[block, order[place]] = i16(_signed(bits, size))
+        if place > 63:
+            bits.fault = BAD_NUMBER
+        place += 1
+    return value
+
+
+def first_of_dc(
+    bits: InOut[Bits],
+    data: Array[u8, 1],
+    first: Codes,
+    numbers: InOut[Array[i16, 2]],
+    block: int,
+    before: int,
+    low: int,
+) -> int:
+    """Reads the first coefficient of `block` without its `low` lowest bits (T.81, G.1.2.1)."""
+    value = before + _difference(bits, data, first)
+    if abs(value) << low > 32767:
+        bits.fault = BAD_NUMBER
+        return 0
+    numbers[block, 0] = i16(value * (1 << low))
+    return value
+
+
+def more_of_dc(
+    bits: InOut[Bits], data: Array[u8, 1], numbers: InOut[Array[i16, 2]], block: int, low: int
+):
+    """Reads bit `low` of the first coefficient of `block`."""
+    _fill(bits, data)
+    if _take(bits, 1) == 1:
+        numbers[block, 0] = i16(int(numbers[block, 0]) | (1 << low))
+
+
+def first_of_ac(
+    bits: InOut[Bits],
+    data: Array[u8, 1],
+    others: Codes,
+    order: Array[int, 1],
+    numbers: InOut[Array[i16, 2]],
+    block: int,
+    band: tuple[int, int],
+    low: int,
+):
+    """Reads the coefficients of `block` from the first to the last place of `band`, without their
+    `low` lowest bits (T.81, G.1.2.2)."""
+    if bits.run > 0:
+        bits.run -= 1
+        return
+    place = band[0]
+    while place <= band[1]:
+        symbol = _symbol(bits, data, others)
+        zeros, size = symbol >> 4, symbol & 15
+        if size == 0:
+            if zeros < 15:
+                more = _take(bits, zeros)
+                bits.run = (1 << zeros) + more - 1
+                return
+            place += 16
+            continue
+        place += zeros
+        value = _signed(bits, size)
+        if place > band[1] or abs(value) << low > 32767:
+            bits.fault = BAD_NUMBER
+            return
+        numbers[block, order[place]] = i16(value * (1 << low))
+        place += 1
+
+
+def more_of_ac(
+    bits: InOut[Bits],
+    data: Array[u8, 1],
+    others: Codes,
+    order: Array[int, 1],
+    numbers: InOut[Array[i16, 2]],
+    block: int,
+    band: tuple[int, int],
+    low: int,
+):
+    """Reads bit `low` of the coefficients of `block` in `band` (T.81, G.1.2.3): one bit for each
+    that is not 0 yet, and between them the ones that become 1 or -1 at that bit."""
+    place = band[0]
+    if bits.run == 0:
+        while place <= band[1]:
+            symbol = _symbol(bits, data, others)
+            zeros, fresh = symbol >> 4, 0
+            if symbol & 15 == 0:
+                if zeros < 15:
+                    more = _take(bits, zeros)
+                    bits.run = (1 << zeros) + more
+                    break
+            elif symbol & 15 == 1:
+                fresh = (1 << low) if _take(bits, 1) == 1 else -(1 << low)
+            else:
+                bits.fault = BAD_NUMBER
+                return
+            while place <= band[1]:
+                at = order[place]
+                if numbers[block, at] != 0:
+                    _sharpen(bits, data, numbers, block, at, low)
+                elif zeros == 0:
+                    break
+                else:
+                    zeros -= 1
+                place += 1
+            if fresh != 0:
+                if place > band[1]:
+                    bits.fault = BAD_NUMBER
+                    return
+                numbers[block, order[place]] = i16(fresh)
+            place += 1
+    if bits.run > 0:
+        while place <= band[1]:
+            at = order[place]
+            if numbers[block, at] != 0:
+                _sharpen(bits, data, numbers, block, at, low)
+            place += 1
+        bits.run -= 1
+
+
+def _sharpen(
+    bits: InOut[Bits],
+    data: Array[u8, 1],
+    numbers: InOut[Array[i16, 2]],
+    block: int,
+    at: int,
+    low: int,
+):
+    """Reads bit `low` of a coefficient that is not 0, and moves it away from 0 if it is set."""
+    _fill(bits, data)
+    if _take(bits, 1) == 1:
+        value = int(numbers[block, at])
+        value += (1 << low) if value > 0 else -(1 << low)
+        numbers[block, at] = i16(max(-32767, min(32767, value)))

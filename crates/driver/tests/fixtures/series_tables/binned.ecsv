@@ -1,0 +1,29 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: time_bin_start, datatype: string}
+# - {name: time_bin_size, unit: h, datatype: float64}
+# - {name: flux, unit: mJy, datatype: float64}
+# meta: !!omap
+# - __serialized_columns__:
+#     flux:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: mJy}
+#       value: !astropy.table.SerializedColumn {name: flux}
+#     time_bin_size:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: h}
+#       value: !astropy.table.SerializedColumn {name: time_bin_size}
+#     time_bin_start:
+#       __class__: astropy.time.core.Time
+#       format: isot
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 3
+#       scale: utc
+#       value: !astropy.table.SerializedColumn {name: time_bin_start}
+# schema: astropy-2.0
+time_bin_start time_bin_size flux
+2025-01-01T00:00:00.000 2.0 16.0
+2025-01-01T02:00:00.000 2.0 53.5
+2025-01-01T04:00:00.000 2.0 110.66666666666667

@@ -67,7 +67,7 @@ True
 L;F [  0 128 255   0 255   0] [    0 32768 65535     0 65535     0]
 [-0.5  0.5  1.7  nan  inf -inf]
 fine.PNG (3, 2)
-ValueError: unknown file extension: .jpg
+ValueError: unknown file extension: .webp
 ValueError: unknown file extension: 
 ValueError: compress_level is 0 to 9, not 10
 OSError: ErrorKind.FILE_NOT_FOUND No such file or directory missing/picture.png
@@ -105,6 +105,106 @@ fn pictures_of_several_pieces_come_back_the_same() -> io::Result<()> {
         .flat_map(|height| [0, 1, 6].map(|level| format!("{height} {level} True\n")))
         .collect();
     assert_eq!(found, expected);
+    Ok(())
+}
+
+/// Photographs are turned as Pillow turns them, TIFF gives every mode back, JPEG comes near, and a
+/// picture over the limit, a missing page and a mode the format cannot hold are errors.
+#[test]
+fn jpeg_and_tiff_files_open_and_save() -> io::Result<()> {
+    let found = printed(
+        "images-files",
+        include_str!("../fixtures/images/files.byn"),
+        &[
+            ("turns.txt", include_str!("../fixtures/images/turns.txt")),
+            ("pages.txt", include_str!("../fixtures/images/pages.txt")),
+        ],
+    )?;
+    assert_eq!(found, FILES);
+    Ok(())
+}
+
+/// What `files.byn` prints.
+const FILES: &str = "\
+19 files turned as Pillow turns them
+the same as TIFF: L LA RGB RGBA I;16 LA;16 RGB;16 RGBA;16 L;F LA;F RGB;F RGBA;F
+L at 75: True, smaller True
+L at 95: True, smaller True
+RGB at 75: True, smaller True
+RGB at 95: True, smaller True
+pages: (3, 2) (5, 4)
+it has 2 pages, counted from 0, and page 2 was asked for
+it has 2 pages, counted from 0, and page -1 was asked for
+(30, 20) PNG file: it is 30 by 20, more than the limit of 599 pixels
+(30, 20) JPEG file: it is 30 by 20, more than the limit of 599 pixels
+(30, 20) TIFF file: it is 30 by 20, more than the limit of 599 pixels
+it has 1 page, counted from 0, and page 1 was asked for
+OSError cannot write mode RGBA as JPEG
+OSError cannot write mode I;16 as JPEG
+OSError cannot write mode L;F as PNG
+ValueError ValueError(message='quality is 1 to 100, not 0')
+ValueError ValueError(message='unknown file extension: .webp')
+ValueError ValueError(message='cannot write empty image')
+";
+
+/// The 424 files of the older formats that `classic.rs` tries on their readers open by
+/// `Image.open`, every mode is saved in every format that has room for it and comes back, and the
+/// rest is refused.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn classic_formats_open_and_save() -> io::Result<()> {
+    let found = printed(
+        "images-classic",
+        include_str!("../fixtures/images/classic.byn"),
+        &[
+            ("bmp.txt", include_str!("../fixtures/classic/bmp.txt")),
+            ("pnm.txt", include_str!("../fixtures/classic/pnm.txt")),
+            ("tga.txt", include_str!("../fixtures/classic/tga.txt")),
+            ("qoi.txt", include_str!("../fixtures/classic/qoi.txt")),
+            ("icons.txt", include_str!("../fixtures/classic/icons.txt")),
+            ("raster.txt", include_str!("../fixtures/classic/raster.txt")),
+            ("hdr.txt", include_str!("../fixtures/classic/hdr.txt")),
+        ],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/classic_printed.txt")
+    );
+    Ok(())
+}
+
+/// A channel of a picture in any mode is its samples, an alpha put in leaves the colours as they
+/// are, and what does not fit is refused with Pillow's words.
+#[test]
+fn channels_come_out_and_an_alpha_goes_in() -> io::Result<()> {
+    let found = printed(
+        "images-channels",
+        include_str!("../fixtures/images/channels.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        "\
+L LA True
+LA LA True
+RGB RGBA True
+RGBA RGBA True
+I;16 LA;16 True
+LA;16 LA;16 True
+RGB;16 RGBA;16 True
+RGBA;16 RGBA;16 True
+L;F LA;F True
+LA;F LA;F True
+RGB;F RGBA;F True
+RGBA;F RGBA;F True
+The image has no channel \"A\"
+illegal image mode
+images do not match
+"
+    );
     Ok(())
 }
 
@@ -166,7 +266,7 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
     page_holds(
         "images",
         include_str!("../../../../docs/reference/images.md"),
-        6,
+        9,
     )
 }
 
