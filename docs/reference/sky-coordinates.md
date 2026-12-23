@@ -150,6 +150,9 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
   secant of the zenith angle, the airmass of a flat atmosphere: 1 at the zenith, growing
   toward the horizon, negative below it. `icrs`, `galactic` and `transform_to` take it back.
 - `separation` and `position_angle` bring the other position into the same `AltAz` frame.
+- **[Hour angles and pointing directions](sky-pointing.md)** has `HADec`, the hour angle and
+  declination an equatorial mount points by, and makes a position from the azimuth and altitude an
+  instrument reads, `SkyCoord(az=..., alt=..., frame=frame)`.
 
 ## The sky from the Earth's centre: GCRS and CIRS
 
@@ -287,7 +290,7 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `c.apply_space_motion(new_obstime=t)` | `c.apply_space_motion(t)` | ICRS positions; `dt=` is not taken; a moved position moved again can differ from AstroPy's in its last bits |
 | `AltAz(obstime=t, location=site, pressure=..., temperature=..., relative_humidity=..., obswl=...)` | The same, and `table=` | The Earth orientation table is read when the frame is made, or passed once; `obstime` and `location` are required |
 | `c.transform_to(frame)`, `c.altaz.az`, `c.alt`, `c.secz` | `c.transform_to(frame)`, `c.az`, `c.alt`, `c.secz` | None, to the last bit |
-| `SkyCoord(az=..., alt=..., frame=frame)` | Not built | Make the position in ICRS and transform it |
+| `SkyCoord(az=..., alt=..., frame=frame)`, `HADec`, `c.ha` | The same | [Hour angles and pointing directions](sky-pointing.md) |
 | `GCRS(obstime=t)`, `CIRS(obstime=t)` | The same, and `table=` for `CIRS` | `obstime` is required; `GCRS`'s `obsgeoloc` and `obsgeovel` and `CIRS`'s `location` are not taken, though a `CIRS` frame takes the place of an `AltAz` frame the coordinate came through |
 | `c.transform_to(GCRS(obstime=t)).ra`, `c.transform_to(CIRS(obstime=t)).dec` | The same | None, to the last bit |
 | `ITRS(obstime=t)`, `c.x`, `c.y`, `c.z` | The same, and `table=` | `obstime` is required and `location` is not taken; `x`, `y` and `z` are parsecs and stop the program for a direction, whose components `unit_vector` gives as plain numbers; `earth_location` is not built |
@@ -471,7 +474,7 @@ to about 0.1 s for a stated loss of accuracy: see
 - A frame of many times broadcast against positions of another count; `obstime` taken from
   the positions when a frame is given none; `SkyCoord.from_name` and `get_body` for many positions; velocities of many positions carried
   through a transform.
-- A position made directly in a dated frame.
+- A position made directly in `GCRS`, `CIRS` or `ITRS`.
 - `get_body`, `get_body_barycentric` and `get_body_barycentric_posvel` for an array of times.
 - `GCRS(obsgeoloc=..., obsgeovel=...)`, `CIRS(location=...)`, `ITRS(location=...)`,
   `earth_location`, and a dated frame's `obstime` taken from the coordinate's when the frame is
@@ -485,6 +488,7 @@ to about 0.1 s for a stated loss of accuracy: see
   written in two scales are two frames, where AstroPy finds them the same.
 - Velocities carried through a transform, and `apply_space_motion` outside ICRS or with `dt=`.
 - A distance kept in the unit it was given, beyond the au or km of a body from
-  `get_body` or `get_sun`, and a frame passed as an object to `SkyCoord(...)`.
+  `get_body` or `get_sun`, and a frame passed as an object to `SkyCoord(...)`, but for `AltAz`,
+  `HADec` and an offset frame.
 - `SkyCoord.from_name(name, parse=True)`, names that are coordinates.
 - AstroPy's other frames: Galactic LSR, TEME and the rest.
