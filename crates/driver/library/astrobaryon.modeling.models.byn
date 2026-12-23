@@ -9,8 +9,8 @@
 A model holds its parameters as `Parameter` fields, `model.amplitude.value`, and is called on
 points, a line of points or a grid to give its values there, as in `AstroPy`. `evaluate` and
 `fit_deriv` take the parameters as arguments, for a fitter. Each value and derivative is
-`AstroPy` 8.0's to the last bit where the C library is glibc, but for `AiryDisk2D` and the
-Sersic profiles, which go through Baryon's own `j1` and `gammaincinv`.
+`AstroPy` 8.0's to the last bit when `AstroPy` runs on correctly rounded functions, as Baryon does,
+but for `AiryDisk2D` and the Sersic profiles, which go through Baryon's own `j1` and `gammaincinv`.
 
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.

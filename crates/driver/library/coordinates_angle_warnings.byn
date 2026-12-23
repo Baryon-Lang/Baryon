@@ -1,0 +1,40 @@
+"""The warnings of an angle text that writes 24 hours, or 60 minutes or seconds (roadmap
+1.7.26), with AstroPy's messages, from `astropy/coordinates/angles/errors.py`.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+
+class IllegalHourWarning(Warning):
+    """An angle text whose hours are 24, AstroPy's `IllegalHourWarning`."""
+
+
+class IllegalMinuteWarning(Warning):
+    """An angle text whose minutes are 60, AstroPy's `IllegalMinuteWarning`."""
+
+
+class IllegalSecondWarning(Warning):
+    """An angle text whose seconds are 60, AstroPy's `IllegalSecondWarning`."""
+
+
+def warn_full(shown: str, at: int) -> None:
+    """Warns that number `at` of an angle, 0 for its hours, 1 for its minutes and 2 for its
+    seconds, written as `shown`, fills the next one up."""
+    if at == 0:
+        warnings.warn(
+            f"'hour' was found  to be '{shown}', which is not in range (-24, 24). "
+            + "Treating as 24 hr", IllegalHourWarning,
+        )
+    elif at == 1:
+        warnings.warn(
+            f"'minute' was found  to be '{shown}', which is not in range [0,60). "
+            + "Treating as 0 min, +1 hr/deg", IllegalMinuteWarning,
+        )
+    else:
+        warnings.warn(
+            f"'second' was found  to be '{shown}', which is not in range [0,60). "
+            + "Treating as 0 sec, +1 min", IllegalSecondWarning,
+        )

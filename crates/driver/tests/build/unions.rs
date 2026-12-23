@@ -2,6 +2,7 @@
 //! with class patterns picking the member, `print` of a union, and a union whose member owns
 //! memory dropped.
 
+use super::wider_counters::prints_cleanly;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -426,4 +427,15 @@ def main():
         run("unions-generic-first", program).unwrap(),
         (printed.to_owned(), String::new())
     );
+}
+
+/// Class patterns on generic structs, plain and on unions, by the class's name and through an
+/// alias of one instantiation, in generic functions, and nested in another (roadmap 1.7.30).
+#[test]
+fn class_patterns_on_generic_structs_build_and_run() -> io::Result<()> {
+    prints_cleanly(
+        "generic-class-patterns",
+        include_str!("../fixtures/class_patterns/generic.byn"),
+        include_str!("../fixtures/class_patterns/generic.txt"),
+    )
 }

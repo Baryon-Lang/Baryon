@@ -1,0 +1,80 @@
+//! The functions compiled code calls for `math.exp`, `math.sin` and `math.cos` in a loop it
+//! computes eight iterations of at once (the `rounded::lanes` module, roadmap 1.13.26).
+//!
+//! Which functions a loop called never shows in its results: these give the same bits as the
+//! functions of one number, for every argument and on every processor.
+
+use crate::rounded::lanes::{self, LANES, Two};
+
+/// Exports the function `$name` of the `lanes` module as `$export`, which the documentation given
+/// describes.
+macro_rules! exported_lanes {
+    ($(#[$documentation:meta])* $name:ident, $export:ident) => {
+        $(#[$documentation])*
+        #[allow(unsafe_code, reason = "exported to compiled code")]
+        #[allow(
+            improper_ctypes_definitions,
+            reason = "both C calling conventions pass two floats in a vector register"
+        )]
+        #[unsafe(no_mangle)]
+        pub extern "C" fn $export(
+            results: &mut [f64; LANES],
+            first: Two,
+            second: Two,
+            third: Two,
+            fourth: Two,
+        ) {
+            lanes::$name(results, first, second, third, fourth);
+        }
+    };
+}
+
+exported_lanes! {
+    /// [`baryon_rt_exp_f64`](crate::baryon_rt_exp_f64) of eight numbers, two in each register,
+    /// written to `results` in order: the same bits, in about a third of the time on a processor
+    /// with AVX2 and fused multiply-add. A loop the compiler vectorizes calls it (roadmap
+    /// 1.13.26).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// // Compiled code has the numbers in registers; here an array is read as one.
+    /// let pair = |x: f64| unsafe { std::mem::transmute::<[f64; 2], _>([x, x + 0.5]) };
+    /// let mut results = [0.0; 8];
+    /// runtime::baryon_rt_exp_f64x8(&mut results, pair(0.0), pair(1.0), pair(2.0), pair(3.0));
+    /// assert_eq!(results[5], runtime::baryon_rt_exp_f64(2.5));
+    /// ```
+    exp, baryon_rt_exp_f64x8
+}
+
+exported_lanes! {
+    /// [`baryon_rt_sin_f64`](crate::baryon_rt_sin_f64) of eight numbers, as
+    /// [`baryon_rt_exp_f64x8`].
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// // Compiled code has the numbers in registers; here an array is read as one.
+    /// let pair = |x: f64| unsafe { std::mem::transmute::<[f64; 2], _>([x, x + 0.5]) };
+    /// let mut results = [0.0; 8];
+    /// runtime::baryon_rt_sin_f64x8(&mut results, pair(0.0), pair(1.0), pair(2.0), pair(3.0));
+    /// assert_eq!(results[5], runtime::baryon_rt_sin_f64(2.5));
+    /// ```
+    sin, baryon_rt_sin_f64x8
+}
+
+exported_lanes! {
+    /// [`baryon_rt_cos_f64`](crate::baryon_rt_cos_f64) of eight numbers, as
+    /// [`baryon_rt_exp_f64x8`].
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// // Compiled code has the numbers in registers; here an array is read as one.
+    /// let pair = |x: f64| unsafe { std::mem::transmute::<[f64; 2], _>([x, x + 0.5]) };
+    /// let mut results = [0.0; 8];
+    /// runtime::baryon_rt_cos_f64x8(&mut results, pair(0.0), pair(1.0), pair(2.0), pair(3.0));
+    /// assert_eq!(results[5], runtime::baryon_rt_cos_f64(2.5));
+    /// ```
+    cos, baryon_rt_cos_f64x8
+}

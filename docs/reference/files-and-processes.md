@@ -29,7 +29,9 @@ def main():
 
 `baryon build . heat` followed by `./heat 64 1000` prints `argument: 64` and `argument: 1000`.
 Turning the text into numbers is `int(text)` and `float(text)`, which raise `ValueError` on text
-that is not a number ([Types](types.md#indexing-slicing-and-methods)).
+that is not a number ([Types](types.md#indexing-slicing-and-methods)). A tool with options and
+a help screen declares them as a struct and reads them with `argparse.parse_args`
+([Command-line tools](command-line-tools.md)).
 
 Each read of `sys.argv` gives a new list, a copy of a few strings, so a program that changes its
 list, such as `args = sys.argv` and then `args.pop()`, changes only its own copy. An argument

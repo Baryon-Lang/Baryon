@@ -25,6 +25,7 @@ from coordinates_catalog import Catalogs, NameResolveError
 from coordinates_dated import DatedFrame, seen_from
 from coordinates_dated_many import held_at
 from coordinates_dated_more import is_dated_more
+from coordinates_dated_interpolator import ErfaAstromInterpolator
 from coordinates_dated_frames import CIRS, GCRS, ITRS, AltAz
 from coordinates_dated_rows import Rows
 from coordinates_dated_paths import Attributes, Held, attributes_made, held_degrees
@@ -56,11 +57,21 @@ from coordinates_sky_many import many_lengths, many_made, many_parsecs, many_rat
 from coordinates_sky_many import many_times, moved_many, secz_many, times_copy
 from coordinates_sky_many import latitudes_given, longitudes_given, times_filled
 from coordinates_galactocentric import centre_made
+from coordinates_sky_interpolated import many_interpolated_to, many_start, rows_interpolated_to
+from coordinates_sky_interpolated import sky_interpolated_to, sky_start
 from coordinates_sky_paths import time_at
 from coordinates_sky_steps import many_dated_to, many_rows_to, many_to, sky_dated_to
 from coordinates_sky_steps import many_more_to, sky_more_to, sky_space_moved, sky_to
 from coordinates_sky_steps import many_centre_to, sky_at, sky_centre_to, sky_each
 from math import isnan, nan, sin
+
+
+# The frames `transform_to` takes that need no Earth orientation, for its form with `erfa_astrom`.
+UndatedFrame = (
+    ICRS | FK5 | Galactic | BarycentricMeanEcliptic | Supergalactic | BarycentricTrueEcliptic
+    | FK4 | FK4NoETerms | HCRS | HeliocentricMeanEcliptic | HeliocentricTrueEcliptic
+    | GeocentricMeanEcliptic | GeocentricTrueEcliptic | PrecessedGeocentric | Galactocentric
+)
 
 
 @default_types(f64)
@@ -657,6 +668,79 @@ class SkyCoord[V](Struct, Copy):
         `transform_to(AltAz(obstime=t, location=site))`, with the air of the `AltAz` frame the
         coordinate came through where `frame` was given none, as in AstroPy."""
         return self._dated_to(merged(frame.frame, self.attributes.carried))
+
+    def transform_to(
+        self: SkyCoord[f64], frame: GCRS, *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[f64], ValueError]:
+        """The coordinate in `frame`, at `frame`'s time, by interpolated frames."""
+        there = seen_from(frame.frame, self.attributes.observer)
+        return sky_interpolated_to(self, there, erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: CIRS, *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[f64], ValueError]:
+        """The coordinate in `frame`, at `frame`'s time, by interpolated frames."""
+        there = merged(frame.frame, self.attributes.carried)
+        return sky_interpolated_to(self, there, erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: ITRS, *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[f64], ValueError]:
+        """The coordinate in `frame`, at `frame`'s time, by interpolated frames."""
+        there = merged(frame.frame, self.attributes.carried)
+        return sky_interpolated_to(self, there, erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: AltAz, *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[f64], ValueError]:
+        """The coordinate in `frame`, at `frame`'s time, by interpolated frames."""
+        there = merged(frame.frame, self.attributes.carried)
+        return sky_interpolated_to(self, there, erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: UndatedFrame, *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[f64], ValueError]:
+        """The coordinate in `frame`, a frame without the interpolator's values of its own, out
+        of a `GCRS`, `CIRS`, `ITRS` or `AltAz` frame interpolated by `erfa_astrom`. From any
+        other frame the result is exact, as AstroPy's is. Raises `ValueError` for a path
+        that cannot be interpolated yet (`check_path`)."""
+        match frame:
+            case ICRS() as icrs:
+                return sky_start(self, ICRS_FRAME, erfa_astrom).transform_to(icrs)
+            case FK5() as fk5:
+                return sky_start(self, FK5_FRAME, erfa_astrom).transform_to(fk5)
+            case Galactic() as galactic:
+                return sky_start(self, GALACTIC_FRAME, erfa_astrom).transform_to(galactic)
+            case BarycentricMeanEcliptic() as mean:
+                return sky_start(self, ECLIPTIC_FRAME, erfa_astrom).transform_to(mean)
+            case Supergalactic() as local:
+                return sky_start(self, SUPERGALACTIC_FRAME, erfa_astrom).transform_to(local)
+            case BarycentricTrueEcliptic() as true:
+                return sky_start(self, TRUE_ECLIPTIC_FRAME, erfa_astrom).transform_to(true)
+            case FK4() as fk4:
+                return sky_start(self, FK4_FRAME, erfa_astrom).transform_to(fk4)
+            case FK4NoETerms() as fk4_no_eterms:
+                return sky_start(self, FK4_NO_E_FRAME, erfa_astrom).transform_to(fk4_no_eterms)
+            case HCRS() as hcrs:
+                return sky_start(self, HCRS_FRAME, erfa_astrom).transform_to(hcrs)
+            case HeliocentricMeanEcliptic() as sun_mean:
+                return sky_start(self, HELIO_MEAN_FRAME, erfa_astrom).transform_to(sun_mean)
+            case HeliocentricTrueEcliptic() as sun_true:
+                return sky_start(self, HELIO_TRUE_FRAME, erfa_astrom).transform_to(sun_true)
+            case GeocentricMeanEcliptic() as earth_mean:
+                return sky_start(self, GEO_MEAN_FRAME, erfa_astrom).transform_to(earth_mean)
+            case GeocentricTrueEcliptic() as earth_true:
+                return sky_start(self, GEO_TRUE_FRAME, erfa_astrom).transform_to(earth_true)
+            case PrecessedGeocentric() as precessed:
+                return sky_start(self, PRECESSED_FRAME, erfa_astrom).transform_to(precessed)
+            case Galactocentric() as centre:
+                return sky_start(self, GALACTOCENTRIC_FRAME, erfa_astrom).transform_to(centre)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: str, *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[f64], ValueError]:
+        """The same with the frame's name, as `transform_to` takes it."""
+        return sky_start(self, frame_code(frame), erfa_astrom).transform_to(frame)
 
     @property
     def icrs(self: SkyCoord[f64]) -> SkyCoord[f64]:
@@ -1358,6 +1442,108 @@ class SkyCoord[V](Struct, Copy):
         """Each position as azimuth and altitude in `frame` at its own time of `frame`'s."""
         there = merged(frame.frame, self.attributes.carried)
         return many_rows_to(self, there, frame.obstime, frame.rows)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: GCRS, *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions in `frame`, at `frame`'s time, by interpolated frames."""
+        there = seen_from(frame.frame, self.attributes.observer)
+        return many_interpolated_to(self, there, erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: CIRS, *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions in `frame`, at `frame`'s time, by interpolated frames."""
+        there = merged(frame.frame, self.attributes.carried)
+        return many_interpolated_to(self, there, erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: ITRS, *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions in `frame`, at `frame`'s time, by interpolated frames."""
+        there = merged(frame.frame, self.attributes.carried)
+        return many_interpolated_to(self, there, erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: AltAz, *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions in `frame`, at `frame`'s time, by interpolated frames."""
+        there = merged(frame.frame, self.attributes.carried)
+        return many_interpolated_to(self, there, erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: GCRS[Array[f64, 1]], *,
+        erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """Each position in `frame`, at its own time of `frame`'s, by interpolated frames."""
+        there = seen_from(frame.frame, self.attributes.observer)
+        return rows_interpolated_to(self, there, frame.obstime, frame.rows, erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: CIRS[Array[f64, 1]], *,
+        erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """Each position in `frame`, at its own time of `frame`'s, by interpolated frames."""
+        there = merged(frame.frame, self.attributes.carried)
+        return rows_interpolated_to(self, there, frame.obstime, frame.rows, erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: ITRS[Array[f64, 1]], *,
+        erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """Each position in `frame`, at its own time of `frame`'s, by interpolated frames."""
+        there = merged(frame.frame, self.attributes.carried)
+        return rows_interpolated_to(self, there, frame.obstime, frame.rows, erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: AltAz[Array[f64, 1]], *,
+        erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """Each position in `frame`, at its own time of `frame`'s, by interpolated frames."""
+        there = merged(frame.frame, self.attributes.carried)
+        return rows_interpolated_to(self, there, frame.obstime, frame.rows, erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: UndatedFrame, *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions in `frame`, as one position goes."""
+        match frame:
+            case ICRS() as icrs:
+                return many_start(self, ICRS_FRAME, erfa_astrom).transform_to(icrs)
+            case FK5() as fk5:
+                return many_start(self, FK5_FRAME, erfa_astrom).transform_to(fk5)
+            case Galactic() as galactic:
+                return many_start(self, GALACTIC_FRAME, erfa_astrom).transform_to(galactic)
+            case BarycentricMeanEcliptic() as mean:
+                return many_start(self, ECLIPTIC_FRAME, erfa_astrom).transform_to(mean)
+            case Supergalactic() as local:
+                return many_start(self, SUPERGALACTIC_FRAME, erfa_astrom).transform_to(local)
+            case BarycentricTrueEcliptic() as true:
+                return many_start(self, TRUE_ECLIPTIC_FRAME, erfa_astrom).transform_to(true)
+            case FK4() as fk4:
+                return many_start(self, FK4_FRAME, erfa_astrom).transform_to(fk4)
+            case FK4NoETerms() as fk4_no_eterms:
+                return many_start(self, FK4_NO_E_FRAME, erfa_astrom).transform_to(fk4_no_eterms)
+            case HCRS() as hcrs:
+                return many_start(self, HCRS_FRAME, erfa_astrom).transform_to(hcrs)
+            case HeliocentricMeanEcliptic() as sun_mean:
+                return many_start(self, HELIO_MEAN_FRAME, erfa_astrom).transform_to(sun_mean)
+            case HeliocentricTrueEcliptic() as sun_true:
+                return many_start(self, HELIO_TRUE_FRAME, erfa_astrom).transform_to(sun_true)
+            case GeocentricMeanEcliptic() as earth_mean:
+                return many_start(self, GEO_MEAN_FRAME, erfa_astrom).transform_to(earth_mean)
+            case GeocentricTrueEcliptic() as earth_true:
+                return many_start(self, GEO_TRUE_FRAME, erfa_astrom).transform_to(earth_true)
+            case PrecessedGeocentric() as precessed:
+                return many_start(self, PRECESSED_FRAME, erfa_astrom).transform_to(precessed)
+            case Galactocentric() as centre:
+                return many_start(self, GALACTOCENTRIC_FRAME, erfa_astrom).transform_to(centre)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: str, *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The same with the frame's name, as `transform_to` takes it."""
+        return many_start(self, frame_code(frame), erfa_astrom).transform_to(frame)
 
     @property
     def icrs(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:

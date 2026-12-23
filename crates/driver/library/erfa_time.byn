@@ -26,8 +26,11 @@ from math import cos, fabs, fmod, sin
 
 from erfa_calendar import cal2jd_status, dat_status, jd2cal_status
 from erfa_common import D2PI, DAYSEC, DD2R, DJ00, DJM, DJM0, DJM77, ELB, ELG, TDB0, TTMTAI
-from erfa_common import ErfaError, failure
+from erfa_common import ErfaError, failure, notice
 from erfa_fairhead import fairhead_number
+
+_BATCH: Final = 64  # the terms of `dtdb`'s series whose sines are computed in one loop
+_Terms = Fixed[f64, (64,)]  # one number for each of those terms
 
 _TT_MINUS_TAI: Final = 32.184 / 86400.0  # TT − TAI, in days
 _T77_DAYS: Final = 2400000.5 + 43144.0  # 1977 January 1, as a Julian date's whole part
@@ -167,7 +170,7 @@ def utctai_status(utc1: f64, utc2: f64) -> tuple[int, f64, f64]:
 def utctai(utc1: f64, utc2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     """TAI from UTC, as `eraUtctai`, with ERFA's convention for a leap-second day (see the
     module's documentation). Before 1960, where UTC did not exist, TAI − UTC is taken as 0,
-    and `pyerfa` warns "dubious year"; so it does after 2028.
+    with an `ErfaWarning`, "dubious year"; a date after 2028 warns too.
 
     # Errors
 
@@ -182,6 +185,8 @@ def utctai(utc1: f64, utc2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     status, tai1, tai2 = utctai_status(utc1, utc2)
     if status < 0:
         raise failure("utctai", "unacceptable date")
+    if status > 0:
+        notice("utctai", "dubious year (Note 3)")
     return (tai1, tai2)
 
 
@@ -206,7 +211,7 @@ def taiutc_status(tai1: f64, tai2: f64) -> tuple[int, f64, f64]:
 
 def taiutc(tai1: f64, tai2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     """UTC from TAI, as `eraTaiutc`: the inverse of `utctai`, found by three rounds of
-    correcting a guess with `utctai`.
+    correcting a guess with `utctai`. It warns of a "dubious" year as `utctai` does.
 
     # Errors
 
@@ -215,6 +220,8 @@ def taiutc(tai1: f64, tai2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     status, utc1, utc2 = taiutc_status(tai1, tai2)
     if status < 0:
         raise failure("taiutc", "unacceptable date")
+    if status > 0:
+        notice("taiutc", "dubious year (Note 4)")
     return (utc1, utc2)
 
 
@@ -238,7 +245,7 @@ def utcut1_status(utc1: f64, utc2: f64, dut1: f64) -> tuple[int, f64, f64]:
 
 def utcut1(utc1: f64, utc2: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError]:
     """UT1 from UTC, as `eraUtcut1`, given `dut1` = UT1 − UTC in seconds, which the IERS
-    publishes and roadmap 4.2.2.1 reads.
+    publishes and roadmap 4.2.2.1 reads. It warns of a "dubious" year as `utctai` does.
 
     # Errors
 
@@ -247,6 +254,8 @@ def utcut1(utc1: f64, utc2: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError
     status, ut11, ut12 = utcut1_status(utc1, utc2, dut1)
     if status < 0:
         raise failure("utcut1", "unacceptable date")
+    if status > 0:
+        notice("utcut1", "dubious year (Note 3)")
     return (ut11, ut12)
 
 
@@ -294,7 +303,7 @@ def ut1utc_status(ut11: f64, ut12: f64, dut1: f64) -> tuple[int, f64, f64]:
 def ut1utc(ut11: f64, ut12: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError]:
     """UTC from UT1, as `eraUt1utc`, given `dut1` = UT1 − UTC in seconds: the inverse of
     `utcut1`, with UT1 − UTC ramped across a leap-second day to match ERFA's convention for
-    the Julian date of such a day.
+    the Julian date of such a day. It warns of a "dubious" year as `utctai` does.
 
     # Errors
 
@@ -303,6 +312,8 @@ def ut1utc(ut11: f64, ut12: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError
     status, utc1, utc2 = ut1utc_status(ut11, ut12, dut1)
     if status < 0:
         raise failure("ut1utc", "unacceptable date")
+    if status > 0:
+        notice("ut1utc", "dubious year (Note 5)")
     return (utc1, utc2)
 
 
@@ -384,20 +395,45 @@ def _series(t: f64, first: int, last: int) -> f64:
     """The sum of the table's terms `first` down to `last`, each amplitude × sin(frequency × t
     + phase), from the smallest term up, in ERFA's order."""
     total = 0.0
-    j = first
-    while j >= last:
-        total += fairhead_number(3 * j) * sin(
-            fairhead_number(3 * j + 1) * t + fairhead_number(3 * j + 2)
-        )
-        j -= 1
+    amplitudes = _Terms.zeros()
+    angles = _Terms.zeros()
+    start = first
+    while start >= last:
+        count = min(start - last + 1, _BATCH)
+        for k in range(count):
+            j = 3 * (start - k)
+            amplitudes[k] = fairhead_number(j)
+            angles[k] = fairhead_number(j + 1) * t + fairhead_number(j + 2)
+        total = _add_sines(total, amplitudes, angles, count)
+        start -= _BATCH
     return total
 
 
 def _series_of(table: Array[f64, 1], t: f64, first: int, last: int) -> f64:
     """`_series` from `table`, a copy of the same table."""
     total = 0.0
-    j = first
-    while j >= last:
-        total += table[3 * j] * sin(table[3 * j + 1] * t + table[3 * j + 2])
-        j -= 1
+    amplitudes = _Terms.zeros()
+    angles = _Terms.zeros()
+    start = first
+    while start >= last:
+        count = min(start - last + 1, _BATCH)
+        for k in range(count):
+            j = 3 * (start - k)
+            amplitudes[k] = table[j]
+            angles[k] = table[j + 1] * t + table[j + 2]
+        total = _add_sines(total, amplitudes, angles, count)
+        start -= _BATCH
+    return total
+
+
+def _add_sines(start: f64, amplitudes: _Terms, angles: _Terms, count: int) -> f64:
+    """`start` plus amplitude × sin(angle) of the first `count` terms, added one by one in order.
+    The sines are a loop of their own, which the compiler runs eight at a time (roadmap
+    1.13.26)."""
+    sines = _Terms.zeros()
+    for k in range(count):
+        sines[k] = sin(angles[k])
+    total = start
+    for k in range(count):
+        total += amplitudes[k] * sines[k]
     return total

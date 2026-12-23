@@ -3,6 +3,7 @@
 //! or gives their value, where it used to panic, loop past its inputs or give another value.
 
 use super::examples::prints;
+use super::library_warnings::prints_and_warns;
 use std::io;
 
 /// `TRFLSQFitter` with no free parameter, equal bounds, no evaluations or a start outside its
@@ -12,7 +13,14 @@ use std::io;
 /// no data is a `ValueError` with its message, as the fitters raise no `IndexError`.
 #[test]
 fn fitter_edges_raise_astropy_s_errors() -> io::Result<()> {
-    prints("astrobaryon-fitting-edges", FIT, FIT_PRINTED)
+    prints_and_warns(
+        "astrobaryon-fitting-edges",
+        FIT,
+        FIT_PRINTED,
+        "AstropyUserWarning: The fit may be poorly conditioned\n\n\
+         AstropyUserWarning: The fit may be unsuccessful; check fit_info['message'] for \
+         more information.\n",
+    )
 }
 
 /// `Ring2DKernel` refuses a negative radius or width with `AstroPy`'s message, and the inverse

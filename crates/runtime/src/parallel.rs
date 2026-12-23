@@ -19,6 +19,7 @@
 //! `parallel/pthread.rs` instead, so that the nightly race check's Helgrind can follow each
 //! hand-off (roadmap 1.18.5).
 
+use crate::warnings::LoopWarnings;
 #[cfg(feature = "race-check")]
 use pthread::{Condvar, Mutex, MutexGuard};
 use std::cell::Cell;
@@ -120,6 +121,9 @@ struct Job {
     finished: Mutex<i64>,
     /// Signalled when `finished` reaches `chunks`.
     all_finished: Condvar,
+    /// The warnings its chunks hold for the loop's thread; `None` for a loop started inside a
+    /// chunk, whose warnings that chunk holds.
+    warnings: Option<LoopWarnings>,
 }
 
 impl Job {
@@ -131,6 +135,7 @@ impl Job {
             next: AtomicI64::new(0),
             finished: Mutex::new(0),
             all_finished: Condvar::new(),
+            warnings: LoopWarnings::new(),
         }
     }
 
@@ -143,6 +148,11 @@ impl Job {
     #[allow(unsafe_code, reason = "calls the compiled loop body")]
     unsafe fn work(&self) {
         let mut ran = 0;
+        // Read once, so a chunk touches nothing beside the counter that other threads change.
+        let warnings = self.warnings.as_ref();
+        if let Some(warnings) = warnings {
+            warnings.enter();
+        }
         loop {
             // `Relaxed` is enough: the counter only hands out distinct indices. Writes the
             // body makes are published by the `finished` mutex below.
@@ -151,10 +161,16 @@ impl Job {
                 break;
             }
             let Chunk { start, end, .. } = chunk(self.task.iterations, index);
+            if let Some(warnings) = warnings {
+                warnings.chunk(index);
+            }
             // SAFETY: `index` is a chunk of this task that no other thread took, and the caller
             // guarantees the body may run it here.
             unsafe { (self.task.body)(self.task.context, index, start, end) };
             ran += 1;
+        }
+        if let Some(warnings) = warnings {
+            warnings.leave();
         }
         if ran > 0 {
             let mut finished = lock(&self.finished);
@@ -342,6 +358,9 @@ pub(crate) unsafe fn parallel_for(task: Task) {
         None => unsafe { job.work() },
     }
     IN_LOOP.set(outer);
+    if let Some(warnings) = &job.warnings {
+        warnings.replay();
+    }
 }
 
 /// Locks `mutex`, ignoring poisoning: a thread can only panic while holding one of the pool's

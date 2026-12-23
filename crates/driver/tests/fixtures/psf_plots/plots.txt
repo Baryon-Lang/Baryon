@@ -8,3 +8,8 @@ deltas
 chips
 0; 511; 1023; 1535; 2047; 0; 511; 1023; 1535; 2047; 0; 511; 1023; 1535; 2047; 0; 511; 1023; 1535; 2047; 0; 511; 1023; 1535; 2047; 0; 511; 1023; 1535; 2047; ePSF location in detector X pixels; ePSF location in detector Y pixels; JWST/NIRCam NRCSW F150W ePSFs; #ffa500: A1; A3; B4; B2; A2; A4; B3; B1; #000000: 10−4; 10−3; 10−2; 10−1; 100; Scale relative to ePSF peak pixel; 
 deltas cannot be computed because all ePSFs in the grid are blank (all pixels are zero)
+2 2 (8.0, 6.8)
+Iteration 1 (build) | Iteration 2 (build) | change / peak 
+1 Iteration 2 (build)
+iterations must be between 1 and 2
+iterations must be between 1 and 2

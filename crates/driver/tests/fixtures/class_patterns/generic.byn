@@ -1,0 +1,96 @@
+"""Class patterns on generic structs (roadmap 1.7.30)."""
+
+
+class Pair[T](Struct):
+    a: T
+    b: T
+
+
+class Box[T](Struct):
+    value: T | None
+    n: int
+
+
+class Leaf(Struct):
+    name: str
+
+
+PS = Pair[str]
+PI = Pair[int]
+Either = Pair[int] | Pair[str]
+
+
+def plain(p: Pair[int]) -> str:
+    match p:
+        case Pair(0, b):
+            return f"zero {b}"
+        case Pair(a=1, b=2):
+            return "one two"
+        case Pair(a, b):
+            return f"{a} {b}"
+
+
+def texts(p: Pair[str]) -> str:
+    match p:
+        case PS(a, b):
+            return a + "-" + b
+
+
+def either(p: Either) -> str:
+    match p:
+        case PI(a=x, b=3):
+            return f"three {x + 1}"
+        case PI() as w:
+            return f"ints {w.a + w.b}"
+        case PS(a=text):
+            return "text " + text
+
+
+def one(p: Pair[float] | Leaf | None) -> str:
+    match p:
+        case None:
+            return "none"
+        case Pair(a, b):
+            return f"floats {a + b}"
+        case Leaf(name):
+            return name.copy()
+
+
+def held(box: Box[Pair[str]]) -> str:
+    match box:
+        case Box(None, n):
+            return f"empty {n}"
+        case Box(PS(a, b), n):
+            return f"{a} {b} {n}"
+
+
+def first[T](p: Pair[T]) -> bool:
+    match p:
+        case Pair(a, _):
+            return a is None
+
+
+def unboxed[T](b: Box[T]) -> int:
+    match b:
+        case Box(None, _):
+            return -1
+        case Box(_, n):
+            return n
+
+
+def maybe(p: Pair[int] | None) -> int:
+    match p:
+        case Pair(a=x):
+            return x
+        case None:
+            return 0
+
+
+def main():
+    print(plain(Pair(0, 7)), plain(Pair(1, 2)), plain(Pair(5, 6)))
+    print(texts(Pair("left " + "side", "right")))
+    print(either(Pair(4, 3)), either(Pair(4, 5)), either(Pair("s" + "t", "t")))
+    print(one(None), one(Pair(1.5, 2.0)), one(Leaf("leaf")))
+    print(held(Box[Pair[str]](None, 1)), held(Box(Pair("in", "box"), 2)))
+    print(first(Pair(1, 2)), unboxed(Box("text", 4)), unboxed(Box[str](None, 4)))
+    print(maybe(Pair(8, 9)), maybe(None))

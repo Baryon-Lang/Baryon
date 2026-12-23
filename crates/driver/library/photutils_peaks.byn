@@ -19,10 +19,13 @@ Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-claus
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import inf, isnan, nan, sqrt
 
 from ndimage_measure import label
 from ndimage_rank import extreme_box, maximum_filter
+from photutils_exceptions import NoDetectionsWarning
 
 # The radius below which Photutils filters with the circle itself rather than with boxes.
 _MIN_FAST_RADIUS: Final = 4.0
@@ -318,7 +321,8 @@ def find(
     footprint: Array[bool, 2] | None, mask: Array[bool, 2] | None, search: Search,
 ) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
     """`find_peaks` with `thresholds` per pixel, or `threshold` for every pixel without them;
-    `footprint` is the neighbourhood in place of the box, and `mask` the pixels left out."""
+    `footprint` is the neighbourhood in place of the box, and `mask` the pixels left out. None,
+    with a `NoDetectionsWarning`, when there are none."""
     rows = data.shape[0]
     columns = data.shape[1]
     if rows * columns == 0:
@@ -336,6 +340,9 @@ def find(
             raise ValueError("n_peaks must be > 0")
         most = n_peaks
     if _constant(data):
+        warnings.warn(
+            "Input data is constant. No local peaks can be found.", NoDetectionsWarning,
+        )
         return None
     if thresholds is not None:
         if thresholds.shape[0] != rows or thresholds.shape[1] != columns:
@@ -399,6 +406,7 @@ def _found(
         if keep[i]:
             kept.append(i)
     if len(kept) == 0:
+        warnings.warn("No local peaks were found.", NoDetectionsWarning)
         return None
     order: Array[int, 1] = Array.zeros(len(kept), dtype=int)
     for i in range(len(kept)):

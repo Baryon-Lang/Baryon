@@ -165,11 +165,11 @@ a 2048 by 2048 image the percentile limits take 0.06 s, as AstroPy's do, and `Hi
 `crates/driver/tests/build/astrobaryon_visualization.rs` checks the module against 760 random cases
 that `tests/fixtures/visualization/record.py` recorded with AstroPy 8.0.3: 300 stretches and
 inverses with and without clipping and with `invalid`, 80 chains of two or three stretches, 120
-intervals, 120 zscale limits of sky-like rows of up to 2500 values with stars, gradients and NaN and
-every parameter varied, 80 `ImageNormalize`s and 60 `simple_norm`s on small images. Every value has
-AstroPy's bits on Linux, but zscale's limits, within 1e-14 relative (2e-15 seen), the bound the
-chief designer approved (2026-12-20): NumPy fits zscale's line by LAPACK's singular value
-decomposition, AstroBaryon by centred sums. The recorder turns off NumPy's AVX-512 logarithms and
-powers, which round differently from the C library's; on other systems, whose C library rounds its
-own way, every value is checked within 1e-14 relative. The errors and the page's example are checked
-too.
+intervals, 120 zscale limits of sky-like rows of up to 2500 values with stars, gradients and NaN
+and every parameter varied, 80 `ImageNormalize`s and 60 `simple_norm`s on small images. Every value
+has AstroPy's bits, but zscale's limits, within 1e-14 relative (2e-15 seen), the bound the chief
+designer approved (2026-12-20): NumPy fits zscale's line by LAPACK's singular value decomposition,
+AstroBaryon by centred sums. The recorder runs NumPy on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding); on macOS every value is still checked within 1e-14
+relative (roadmap 3.31.3), as `asinh` is the platform's. The errors and the page's example are
+checked too.

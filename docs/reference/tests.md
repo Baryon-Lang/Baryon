@@ -49,6 +49,48 @@ def test_advance() -> Raises[None, Unstable]:
 - Tests can sit in any module of the package, next to the code they check. A package that only
   has tests needs no `main`.
 
+## Checking a warning
+
+`bytest.warns(Category)` is a `with` block that fails the test unless code inside it issues a
+warning of `Category`, as pytest's `pytest.warns` does. `match=` also asks that the message
+start with the text given.
+
+```python
+import bytest
+import warnings
+
+
+class ErfaWarning(Warning):
+    """A dubious ERFA result."""
+
+
+def to_jd(year: int) -> float:
+    if year > 2028:
+        warnings.warn(f"dubious year {year}", ErfaWarning)
+    return 2451545.0
+
+
+@test
+def test_far_future():
+    with bytest.warns(ErfaWarning, match="dubious"):
+        jd = to_jd(2100)
+```
+
+The block shows every warning to itself and keeps them, as `catch_warnings(record=True)` does,
+so they do not print; `as record` names the block's value, whose `records()` gives them. A block
+that sees no matching warning fails its test with pytest's text: `DID NOT WARN. No warnings of
+type ErfaWarning matching 'dubious' were emitted.`
+
+- **The category is checked when compiling.** It is one class with the base `Warning`, and a
+  misspelt name is an error rather than a test that never passes. `bytest.warns(Warning)` passes
+  for any warning.
+- **`match=` is the start of the message**, written out as a string or an f-string, where
+  pytest searches the message with a regular expression. The `warnings` filters match messages
+  the same way ([Warnings](warnings.md)).
+- `bytest` is the module for pytest's helpers, named without "py" as Baryon's adaptations of
+  Python libraries are ([decision 0082](../decisions/0082-warnings.md)). `warns` is the only one
+  so far.
+
 ## Running tests
 
 ```text
