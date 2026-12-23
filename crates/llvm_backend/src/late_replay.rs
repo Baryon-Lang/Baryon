@@ -11,22 +11,21 @@
 //!
 //! - **Locals.** One that a pass reads before writing, such as the counter or a running sum, is
 //!   saved before the loop and set back before the copy.
-//! - **Elements.** Those the loop stored are not set back, so a loop that reads elements of a type
-//!   it also stores, as one that blends into the array it reads, is refused. Arrays that hold
-//!   different types share no element.
+//! - **Elements.** Those the loop stored are not set back, so a loop that reads an array it also
+//!   stores into, as one that brightens an image in place, is refused. Two names never share
+//!   elements where one of them is stored into: a view has no name, and a call cannot lend an
+//!   array it changes through another argument ("Values and references").
 //!
 //! The copy costs nothing until a value is lost: LLVM keeps it apart from the loop that runs.
 
 use crate::eight_lanes::successors;
-use crate::late_checks::{Replay, memory_types, operands};
-use crate::ty::Types;
+use crate::late_checks::{Replay, operands};
 use mir::{
     Argument, BlockId, Body, Local, LocalKind, Operand, Place, Projection, Rvalue, Statement,
     StatementKind, Terminator, TerminatorKind,
 };
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
-use types::Type;
 
 /// A counted loop with no loop inside it.
 pub(crate) struct Loop {
@@ -39,7 +38,6 @@ pub(crate) struct Loop {
 /// Adds to `written`, a copy of `body` or one to be made, the loop that runs `held` again, where
 /// it can: `before` holds the blocks that jump to the loop's header.
 pub(crate) fn add_replay<'db>(
-    types: Types<'_, 'db>,
     body: &Body<'db>,
     held: &Loop,
     before: &[usize],
@@ -56,7 +54,7 @@ pub(crate) fn add_replay<'db>(
             TerminatorKind::Goto(_) | TerminatorKind::Branch { .. }
         )
     };
-    if !(outside.iter().all(jumps) && elements_stay(types, body, held)) {
+    if !(outside.iter().all(jumps) && elements_stay(body, held)) {
         return None;
     }
     let carried = carried(body, held);
@@ -129,39 +127,38 @@ fn redirect(terminator: &mut TerminatorKind<'_>, to: impl Fn(BlockId) -> BlockId
     }
 }
 
-/// Whether the loop stores no element of a type it reads, so a second run reads what the first
-/// did.
-fn elements_stay<'db>(types: Types<'_, 'db>, body: &Body<'db>, held: &Loop) -> bool {
-    let mut stored: Vec<Type<'db>> = Vec::new();
-    let mut read: Vec<Type<'db>> = Vec::new();
-    // The types of what `place` is part of in memory, from the element on.
-    let add = |place: &Place, into: &mut Vec<Type<'db>>| {
-        if place.projections.is_empty() {
-            return true;
-        }
-        let Some(path) = memory_types(types, body, place) else {
-            return false;
-        };
-        let first = place
-            .projections
-            .iter()
-            .position(|step| matches!(step, Projection::Index(_)));
-        into.extend(path.into_iter().skip(first.unwrap_or(0) + 1));
-        true
-    };
+/// Whether the loop reads from no array or struct field it stores into, so a second run reads what
+/// the first did.
+fn elements_stay(body: &Body<'_>, held: &Loop) -> bool {
+    let mut stored: Vec<&Place> = Vec::new();
+    let mut read: Vec<&Place> = Vec::new();
     for &index in &held.order {
         for statement in &body.blocks[index].statements {
-            let StatementKind::Assign(place, rvalue) = &statement.kind else {
-                return false;
-            };
-            if !(add(place, &mut stored)
-                && operands(rvalue).iter().all(|place| add(place, &mut read)))
-            {
-                return false;
+            if let StatementKind::Assign(place, rvalue) = &statement.kind {
+                stored.push(place);
+                read.extend(operands(rvalue));
             }
         }
     }
-    !stored.iter().any(|ty| read.contains(ty))
+    let parts = |places: Vec<&Place>| -> Vec<(Local, Vec<Projection>)> {
+        places
+            .into_iter()
+            .filter(|place| !place.projections.is_empty())
+            .map(|place| {
+                let fields = place
+                    .projections
+                    .iter()
+                    .take_while(|step| matches!(step, Projection::Field(_)));
+                (place.local, fields.cloned().collect())
+            })
+            .collect()
+    };
+    let read = parts(read);
+    parts(stored).iter().all(|(local, fields)| {
+        read.iter().all(|(other, others)| {
+            local != other || !(fields.starts_with(others) || others.starts_with(fields))
+        })
+    })
 }
 
 /// The locals a pass of the loop may read before it writes them, and that the loop writes.
