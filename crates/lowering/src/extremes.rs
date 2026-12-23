@@ -42,11 +42,11 @@ impl<'db> Builder<'db> {
     /// `a.min()` (`smallest`) or `a.max()` on an `Array` or `Fixed` array of numbers, and
     /// `min(a)` or `max(a)` of one too or of a list of numbers (roadmap 1.13.13), into `place`:
     /// the smallest or largest element, scanning in row-major order. An empty array or list
-    /// panics, through a [`Check::NotEmpty`], since it has no smallest element. A float NaN
-    /// anywhere gives NaN, as `numpy.min` does: a NaN element replaces the best so far, and
-    /// nothing compares smaller or larger than a NaN to replace it. A list follows the same
-    /// rule rather than Python's, whose answer depends on where the NaN is (chief designer,
-    /// 2026-11-10).
+    /// panics, through a [`NotEmpty`](mir::Check::NotEmpty) check, since it has no smallest
+    /// element. A float NaN anywhere gives NaN, as `numpy.min` does: a NaN element replaces the
+    /// best so far, and nothing compares smaller or larger than a NaN to replace it. A list
+    /// follows the same rule rather than Python's, whose answer depends on where the NaN is
+    /// (chief designer, 2026-11-10).
     ///
     /// Cost: one pass, and for floats and 64-bit integers a second one over each stretch that
     /// changes the result (the module documentation).
