@@ -117,6 +117,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.7.53).
 - Lists have `insert`, `clear` and `pop` with an index, `xs.pop(0)`, which was a compile
   error ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.54).
+- **Plots take matplotlib's color names**: `color="red"` and the other 147 names of CSS, `"#abc"`, grays
+  such as `"0.75"`, and `"C10"` on, where only letters, `tab:` names and `"#rrggbb"` were known.
+  `ax.savefig("plot.png", dpi=300)`, and `fig.savefig`, set a PNG's dots an inch
+  ([Colors](docs/reference/plotting.md#colors-and-line-styles),
+  [PNG files](docs/reference/plot-files.md#png-files), roadmap 3.15.10).
 - Lists have `remove` and `index`, with `index`'s start and stop. A value that is not there stops
   the program and is named, `'flux' is not in the list`
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.58).

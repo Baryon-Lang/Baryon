@@ -279,6 +279,7 @@ mod photutils_psf_matching;
 mod photutils_small;
 mod photutils_utils;
 mod plotting;
+mod plotting_colors;
 mod plotting_contour;
 mod plotting_edges;
 mod plotting_figures;
