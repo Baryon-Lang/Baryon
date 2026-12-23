@@ -1,0 +1,255 @@
+"""Internal file of the image library (roadmap 4.6.4.3): writes a picture as a baseline JPEG file
+(ITU-T T.81), in JFIF's colours (ITU-T T.871). A program cannot import this file.
+
+The colours are averaged and the cosine transform is done in floating point, and each number is
+rounded once, when it is quantized. Finding the coefficients takes all cores, and coding them one.
+"""
+
+from jpeg_codes import zigzag
+from jpeg_tables import color_symbols, first_symbols, light_symbols, steps_of
+
+_LONGEST: Final = 65535  # the most pixels a side can have
+_C1: Final = 0.49039264020161522  # half the cosine of 1/16 of a half turn, and so on
+_C2: Final = 0.46193976625564337
+_C3: Final = 0.41573480615127262
+_C4: Final = 0.35355339059327379
+_C5: Final = 0.27778511650980114
+_C6: Final = 0.19134171618254489
+_C7: Final = 0.097545161008064124
+
+
+class _Output(Struct):
+    """The bytes written so far, and the bits that do not fill a byte yet."""
+
+    data: Array[u8, 1]  # the first `size` bytes are the file; the rest is room for more
+    size: int
+    buffer: int  # the bits that wait, in its lowest `count` bits
+    count: int  # how many of them there are, at most 7 between two calls
+
+
+def write_jpeg(
+    picture: Array[u8, 3], quality: int, halved: bool
+) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of a JPEG file of `picture`, rows by columns by 1 channel, grey, or 3, red, green
+    and blue. `quality` is from 1, small and rough, to 100, large and nearly exact. With `halved`
+    there is one colour sample for every 2 by 2 pixels, which few eyes notice and which makes the
+    file smaller.
+
+    # Errors
+
+    `ValueError` for a quality outside 1 to 100, and for a picture that JPEG cannot hold: an empty
+    one, or one with a side over 65,535 pixels.
+    """
+    rows, columns, channels = picture.shape[0], picture.shape[1], picture.shape[2]
+    if not 1 <= quality <= 100:
+        raise ValueError(f"quality is 1 to 100, not {quality}")
+    if rows == 0 or columns == 0 or rows > _LONGEST or columns > _LONGEST:
+        raise ValueError(f"a JPEG file cannot hold a picture of {columns} by {rows} pixels")
+    output = _Output(Array.zeros(4096 + rows * columns // 4, u8), 0, 0, 0)
+    _put_header(output, rows, columns, channels, quality, halved and channels == 3)
+    half = 2 if halved and channels == 3 else 1
+    down = (rows + 8 * half - 1) // (8 * half)  # how many rows of groups of blocks there are
+    across = (columns + 8 * half - 1) // (8 * half)
+    light = _numbers(picture, 0, 1, down * half, across * half, steps_of(quality, True))
+    firsts, others = _codes(first_symbols(True)), _codes(light_symbols())
+    if channels == 1:
+        before = 0
+        for block in range(down * across):
+            before = _put_block(output, light, block, before, firsts, others)
+        return _ended(output)
+    steps = steps_of(quality, False)
+    blue = _numbers(picture, 1, half, down, across, steps)
+    red = _numbers(picture, 2, half, down, across, steps)
+    color_firsts, color_others = _codes(first_symbols(False)), _codes(color_symbols())
+    last_light, last_blue, last_red = 0, 0, 0
+    for group in range(down * across):
+        row, column = group // across * half, group % across * half
+        for place in range(half * half):
+            block = (row + place // half) * across * half + column + place % half
+            last_light = _put_block(output, light, block, last_light, firsts, others)
+        last_blue = _put_block(output, blue, group, last_blue, color_firsts, color_others)
+        last_red = _put_block(output, red, group, last_red, color_firsts, color_others)
+    return _ended(output)
+
+
+def _numbers(
+    picture: Array[u8, 3], channel: int, half: int, down: int, across: int, steps: Array[int, 1]
+) -> Array[i16, 2]:
+    """The quantized coefficients of a channel, 0 for lightness, 1 for blue and 2 for red less
+    lightness, in `down` rows of `across` blocks. Each row of the result is a block, in the file's
+    order. A sample is the mean of `half` by `half` pixels. Past the edges the last ones repeat."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    weights = [0.299, 0.587, 0.114]
+    if channel == 1:
+        weights = [-0.299 / 1.772, -0.587 / 1.772, 0.5]
+    elif channel == 2:
+        weights = [0.5, -0.587 / 1.402, -0.114 / 1.402]
+    level = -128.0 if channel == 0 else 0.0
+    order = zigzag()
+    result: Array[i16, 2] = Array.zeros((down * across, 64), i16)
+    for block in prange(down * across):
+        top, left = block // across * 8 * half, block % across * 8 * half
+        samples = Array.zeros(64, f64)
+        for place in range(64 * half * half):
+            i, j = place // (8 * half), place % (8 * half)
+            row, column = min(top + i, rows - 1), min(left + j, columns - 1)
+            value = float(picture[row, column, 0])
+            if picture.shape[2] == 3:
+                value = weights[0] * value + weights[1] * float(picture[row, column, 1])
+                value += weights[2] * float(picture[row, column, 2])
+            samples[8 * (i // half) + j // half] += value
+        share = 1.0 / float(half * half)
+        for i in range(8):
+            _turn(samples, 8 * i, 1)
+        for j in range(8):
+            _turn(samples, j, 8)
+        samples[0] += 8.0 * level * float(half * half)
+        for place in range(64):
+            at = order[place]
+            number = samples[at] * share / float(steps[at])
+            result[block, place] = i16(int(number + 0.5) if number >= 0.0 else -int(0.5 - number))
+    return result
+
+
+def _turn(samples: InOut[Array[f64, 1]], first: int, apart: int):
+    """The cosine transform (T.81, A.3.3) of the eight samples from `first` on, each `apart` from
+    the next, in their place."""
+    a, b = samples[first], samples[first + apart]
+    c, d = samples[first + 2 * apart], samples[first + 3 * apart]
+    e, f = samples[first + 4 * apart], samples[first + 5 * apart]
+    g, h = samples[first + 6 * apart], samples[first + 7 * apart]
+    outer, inner, second, third = a + h, d + e, b + g, c + f
+    samples[first] = _C4 * (outer + inner + second + third)
+    samples[first + 4 * apart] = _C4 * (outer + inner - second - third)
+    samples[first + 2 * apart] = _C2 * (outer - inner) + _C6 * (second - third)
+    samples[first + 6 * apart] = _C6 * (outer - inner) - _C2 * (second - third)
+    outer, inner, second, third = a - h, d - e, b - g, c - f
+    samples[first + apart] = _C1 * outer + _C3 * second + _C5 * third + _C7 * inner
+    samples[first + 3 * apart] = _C3 * outer - _C7 * second - _C1 * third - _C5 * inner
+    samples[first + 5 * apart] = _C5 * outer - _C1 * second + _C7 * third + _C3 * inner
+    samples[first + 7 * apart] = _C7 * outer - _C5 * second + _C3 * third - _C1 * inner
+
+
+def _codes(table: list[int]) -> Array[int, 1]:
+    """For each of 256 symbols, its code times 32 plus the code's length (T.81, annex C). `table` is
+    how many codes there are of each length, then the symbols."""
+    result = Array.zeros(256, int)
+    code, place = 0, 16
+    for length in range(1, 17):
+        for _ in range(table[length - 1]):
+            result[table[place]] = 32 * code + length
+            code, place = code + 1, place + 1
+        code = 2 * code
+    return result
+
+
+def _put_header(
+    output: InOut[_Output], rows: int, columns: int, channels: int, quality: int, halved: bool
+):
+    """Writes everything before the coded data: JFIF's marker, the steps, the size, the codes and
+    the scan's header."""
+    _put_bytes(output, [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 74, 70, 73, 70, 0])
+    _put_bytes(output, [1, 1, 0, 0, 1, 0, 1, 0, 0])
+    order = zigzag()
+    kinds = 1 if channels == 1 else 2  # lightness has its own steps and codes
+    for kind in range(kinds):
+        _put_bytes(output, [0xFF, 0xDB, 0, 67, kind])
+        steps = steps_of(quality, kind == 0)
+        _put_bytes(output, [steps[order[place]] for place in range(64)])
+    _put_bytes(output, [0xFF, 0xC0, 0, 8 + 3 * channels, 8])
+    _put_bytes(output, [rows >> 8, rows & 255, columns >> 8, columns & 255, channels])
+    for channel in range(channels):
+        factors = 0x22 if halved and channel == 0 else 0x11
+        _put_bytes(output, [channel + 1, factors, min(channel, 1)])
+    for kind in range(kinds):
+        firsts = first_symbols(kind == 0)
+        _put_bytes(output, [0xFF, 0xC4, 0, 3 + len(firsts), kind])
+        _put_bytes(output, firsts)
+        others = light_symbols() if kind == 0 else color_symbols()
+        _put_bytes(output, [0xFF, 0xC4, 0, 3 + len(others), 16 + kind])
+        _put_bytes(output, others)
+    _put_bytes(output, [0xFF, 0xDA, 0, 6 + 2 * channels, channels])
+    for channel in range(channels):
+        _put_bytes(output, [channel + 1, 17 * min(channel, 1)])
+    _put_bytes(output, [0, 63, 0])
+
+
+def _put_bytes(output: InOut[_Output], numbers: list[int]):
+    """Writes each of `numbers` as a byte."""
+    _reserve(output, len(numbers))
+    for number in numbers:
+        output.data[output.size] = u8(number)
+        output.size += 1
+
+
+def _reserve(output: InOut[_Output], more: int):
+    """Makes room for `more` bytes, and for as many again as there are when there is no room."""
+    if output.size + more > len(output.data):
+        grown: Array[u8, 1] = Array.zeros(2 * len(output.data) + more, u8)
+        grown[: output.size] = output.data[: output.size]
+        output.data = grown
+
+
+def _put_block(
+    output: InOut[_Output],
+    numbers: Array[i16, 2],
+    block: int,
+    before: int,
+    firsts: Array[int, 1],
+    others: Array[int, 1],
+) -> int:
+    """Writes the coefficients of `block` (T.81, F.1.2) and gives its first one. `before` is that of
+    the channel's block before it."""
+    _reserve(output, 512)  # 64 numbers of at most 26 bits, and a zero after each byte of 255
+    first = int(numbers[block, 0])
+    _put_number(output, firsts, 0, first - before)
+    zeros = 0
+    for place in range(1, 64):
+        number = int(numbers[block, place])
+        if number == 0:
+            zeros += 1
+            continue
+        while zeros > 15:
+            _put_bits(output, others[0xF0] >> 5, others[0xF0] & 31)
+            zeros -= 16
+        _put_number(output, others, 16 * zeros, number)
+        zeros = 0
+    if zeros > 0:
+        _put_bits(output, others[0] >> 5, others[0] & 31)
+    return first
+
+
+def _put_number(output: InOut[_Output], codes: Array[int, 1], symbol: int, number: int):
+    """Writes the code of `symbol` plus the number of bits in `number`, then those bits. A negative
+    number is written as one less, so that its first bit is 0."""
+    size, left = 0, abs(number)
+    while left > 0:
+        size += 1
+        left = left >> 1
+    code = codes[symbol + size]
+    bits = number if number >= 0 else number + (1 << size) - 1
+    _put_bits(output, ((code >> 5) << size) | bits, (code & 31) + size)
+
+
+def _put_bits(output: InOut[_Output], bits: int, count: int):
+    """Writes the lowest `count` bits of `bits`, the highest first, and a zero after each byte of
+    255, so that none is taken for a marker."""
+    buffer, waiting = (output.buffer << count) | bits, output.count + count
+    while waiting >= 8:
+        waiting -= 8
+        byte = (buffer >> waiting) & 255
+        output.data[output.size] = u8(byte)
+        output.size += 1
+        if byte == 255:
+            output.data[output.size] = u8(0)
+            output.size += 1
+    output.buffer, output.count = buffer & ((1 << waiting) - 1), waiting
+
+
+def _ended(output: InOut[_Output]) -> Array[u8, 1]:
+    """The file, with ones up to its last whole byte and the end marker."""
+    if output.count > 0:
+        missing = 8 - output.count
+        _put_bits(output, (1 << missing) - 1, missing)
+    _put_bytes(output, [0xFF, 0xD9])
+    return output.data[: output.size].copy()

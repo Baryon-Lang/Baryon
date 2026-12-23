@@ -1,4 +1,5 @@
-"""Writes `images.txt` and `damaged.txt`, the JPEG files `decode.byn` reads.
+"""Writes `images.txt` and `damaged.txt`, the JPEG files `decode.byn` reads, and `written.txt`, the
+pictures `encode.byn` writes.
 
 Run from this folder with NumPy and Pillow: `python3 record.py`.
 """
@@ -144,3 +145,17 @@ with open("images.txt", "w") as out:
 with open("damaged.txt", "w") as out:
     for name, data in damaged():
         print(name, data.hex() or "-", file=out)
+with open("written.txt", "w") as out:
+    for sides in ((35, 43), (64, 48), (1, 1)):
+        pixels = picture(*sides)
+        for channels in (3, 1):
+            shown = pixels if channels == 3 else pixels[:, :, 0]
+            print("picture", *sides, channels, shown.tobytes().hex(), file=out)
+            for quality in (1, 30, 75, 95, 100):
+                for halved in (0, 1) if channels == 3 else (0,):
+                    options = {"quality": quality}
+                    if channels == 3:
+                        options["subsampling"] = 2 * halved
+                    data, read = by_pillow(Image.fromarray(shown), **options)
+                    error = ((read.reshape(shown.shape).astype(float) - shown) ** 2).mean()
+                    print("file", quality, halved, len(data), f"{error:.4f}", file=out)

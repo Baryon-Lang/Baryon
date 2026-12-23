@@ -263,6 +263,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "jpeg_codes",
     "jpeg_pixels",
     "jpeg_read",
+    "jpeg_tables",
+    "jpeg_write",
     "legend",
     "linalg",
     "linalg_common",
