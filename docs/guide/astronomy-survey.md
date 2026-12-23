@@ -1,14 +1,15 @@
 # From a raw frame to a catalog
 
 This page measures one image from start to finish, as you would with Photutils: take away the sky,
-find the sources, split those that touch, measure each one, fit the stars, and check the answer. It
-is written for an astronomer who knows Photutils and is new to Baryon. You need no Baryon beyond the
-[beginner's guide](README.md); what differs from Python is pointed out where it first matters.
+find the sources, split those that touch, measure each one, fit the stars, check the answer, and
+look at one galaxy. It is written for an astronomer who knows Photutils and is new to Baryon. You
+need no Baryon beyond the [beginner's guide](README.md); what differs from Python is pointed out
+where it first matters.
 
 The [photometry page](astronomy-photometry.md) shows each of these tools by itself. Here each step
 works on what the step before found, on an image with the usual troubles: a sky that slopes, noise,
 galaxies among the stars, stars that touch, and pixels that do not work. The Python program at the
-[end of the page](#6-the-same-survey-in-python) prints the same lines from the same frame, run with
+[end of the page](#7-the-same-survey-in-python) prints the same lines from the same frame, run with
 AstroPy 8.0.3 and Photutils 3.1.1, and every Baryon program is built and run in CI as shown.
 
 ## 1. A frame to measure
@@ -489,17 +490,172 @@ typical error: fit 2.5%, circle 3.6%
 `read_csv` checks the file against it. A missing column is an error when the file is read, not a
 surprise later on.
 
-## 6. The same survey in Python
+## 6. Look at one galaxy
+
+A catalog gives a galaxy two numbers for its shape. Two tools say more. *Isophotes* are ellipses of
+equal brightness, fitted one inside the other, and show how the shape changes from the middle
+outward. A Sérsic profile is one formula for the whole galaxy, whose index says how steeply the
+light falls: 1 for a disc, about 4 for an elliptical galaxy.
+
+The galaxy is source 40, a flat one near column 291 and row 276. It was drawn with a half-light
+radius of 5.0 pixels, index 1, ellipticity 0.57 and an angle of 32 degrees.
+
+File `survey/galaxy.byn`:
+
+```python
+"""Look at one galaxy of a prepared image: its ellipses, and the Sersic profile that fits it."""
+
+from math import pi
+
+from astrobaryon.modeling.fitting import NonFiniteValueError, TRFLSQFitter
+from astrobaryon.modeling.models import Sersic2D
+from photutils.isophote import Ellipse, EllipseGeometry
+from photutils.segmentation import SourceCatalog
+from prepare import Prepared
+
+HALF: Final = 40  # the cutout reaches this many pixels each way
+
+
+def measure_galaxy(
+    image: Prepared, sources: SourceCatalog, label: int,
+) -> Raises[None, IndexError | NonFiniteValueError | ValueError]:
+    """Prints the shape of the source `label`, which lies at least `HALF` pixels from the edges."""
+    source = sources.select_label(label)
+    x = source.x_centroid[0]
+    y = source.y_centroid[0]
+    left = int(x) - HALF
+    bottom = int(y) - HALF
+    data = image.data[bottom:bottom + 2 * HALF, left:left + 2 * HALF].copy()
+    error = image.error[bottom:bottom + 2 * HALF, left:left + 2 * HALF].copy()
+    angle = source.orientation[0] * pi / 180.0
+
+    start = EllipseGeometry(x - f64(left), y - f64(bottom), 6.0, source.ellipticity[0], angle)
+    rings = Ellipse(data, geometry=start).fit_image(minsma=3.0, maxsma=20.0, step=0.4)
+    table = rings.to_table()
+    for ring in table.itertuples():
+        print(f"{ring.sma:5.1f} px: brightness {ring.intens:6.1f} +/- {ring.intens_err:3.1f}, "
+              f"ellipticity {ring.ellipticity:.2f}, angle {ring.pa:4.0f}")
+
+    rows: Array[f64, 2] = Array.zeros((2 * HALF, 2 * HALF))
+    columns: Array[f64, 2] = Array.zeros((2 * HALF, 2 * HALF))
+    for i in range(2 * HALF):
+        for j in range(2 * HALF):
+            rows[i, j] = f64(i)
+            columns[i, j] = f64(j)
+    guess = Sersic2D(
+        amplitude=50.0, r_eff=source.flux_radius(0.5)[0], n=1.5, x_0=start.x0, y_0=start.y0,
+        ellip=source.ellipticity[0], theta=angle,
+    )
+    fit = TRFLSQFitter()(guess, columns, rows, data, weights=1.0 / error)
+    print(f"fit: half-light radius {fit.r_eff.value:.2f} px, index {fit.n.value:.2f}, "
+          f"ellipticity {fit.ellip.value:.2f}, angle {fit.theta.value * 180.0 / pi:.0f}")
+```
+
+File `survey/main.byn`:
+
+```python
+"""Measure every source of a frame."""
+
+from astrobaryon.convolution import KernelSizeError
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from check import compare
+from galaxy import measure_galaxy
+from prepare import prepare
+from sources import measure_sources, print_bright
+from stars import measure_stars, print_grouped
+
+
+def main() -> Raises[
+    None, IndexError | KernelSizeError | KeyError | NonFiniteValueError | OSError | RuntimeError
+    | ValueError
+]:
+    image = prepare("frame.fits")
+    print("bad pixels:", image.mask.sum())
+    sources = measure_sources(image)
+    if sources is None:
+        print("nothing found")
+        return
+    print_bright(sources)
+    sources.to_table().to_csv("sources.csv")
+    stars = measure_stars(image)
+    if stars is None:
+        print("no stars")
+        return
+    print_grouped(stars)
+    compare(stars)
+    measure_galaxy(image, sources, 40)
+```
+
+```text
+$ baryon run survey
+sky 230.2, noise 16.14
+bad pixels: 430
+66 groups of pixels hold 71 sources
+label      x      y  Kron flux    error  half-light  ellipticity
+   28  194.6  159.0      13887      200        1.63         0.07
+   43  131.0  292.5      23047      193        1.35         0.40
+   47  359.6  313.2      10186      424        4.46         0.21
+   52   98.5  350.0      13623      518        5.68         0.20
+   54  341.0  351.7      13207      409        4.36         0.47
+   60  176.0  390.1      37264      255        1.54         0.00
+   62   47.4  115.2      12343      190        1.61         0.03
+   64  322.6  159.6      13839      213        1.78         0.19
+   66  255.9  177.4      12266      197        1.61         0.03
+   68  355.8  236.8      12287      200        1.61         0.04
+   70   50.8  273.2      11880      192        1.59         0.07
+     x      y        fit    error     circle  neighbours  flags
+  47.4  115.2      12063      141      12072           1      0
+  53.4  118.1       5063      108       5168           1      0
+ 322.6  159.8      12014      143      12242           1      0
+ 328.6  162.9       4902      110       4856           1      0
+ 255.8  177.3      11768      142      11797           1      0
+ 261.8  180.3       4811      109       5130           1      0
+ 355.7  236.8      12033      143      11879           1      0
+ 361.7  239.8       5055      111       5047           1      0
+  50.6  273.2      11864      141      11534           1      0
+  56.7  276.2       4997      108       5008           1      0
+ 132.2  292.5      39061      282      28455           0      1
+ 176.0  390.1      37469      221      37009           0      0
+48 of 55 are drawn stars, 42 within 2 sigma
+typical error: fit 2.5%, circle 3.6%
+  3.1 px: brightness  105.4 +/- 2.7, ellipticity 0.59, angle   30
+  4.3 px: brightness   76.2 +/- 1.7, ellipticity 0.61, angle   33
+  6.0 px: brightness   44.1 +/- 2.8, ellipticity 0.62, angle   36
+  8.4 px: brightness   15.0 +/- 1.2, ellipticity 0.52, angle   35
+ 11.8 px: brightness    4.9 +/- 1.6, ellipticity 0.52, angle   35
+ 16.5 px: brightness    0.7 +/- 1.4, ellipticity 0.52, angle   35
+fit: half-light radius 4.89 px, index 0.91, ellipticity 0.60, angle 33
+```
+
+The profile finds the half-light radius and the ellipticity to within 5%, and the angle to a degree.
+The ellipses agree with it from 3 to 6 pixels. From 8 pixels outward their shape no longer changes:
+the light there is as faint as the noise of one pixel, so each ellipse keeps the shape of the last
+one that could be fitted.
+
+- **The catalog gives the first guess**: the centre, the ellipticity and the angle. An ellipse fit
+  needs a start that is roughly right, and a semimajor axis where the galaxy is well above the
+  noise. Started at 20 pixels, it would find nothing.
+- **`sources.select_label(40)`** is a catalog of one source, so its values are arrays of one number:
+  `source.x_centroid[0]`.
+- **`data[...].copy()`** cuts the galaxy out. A slice is a view of the image, and the fits need an
+  image of their own.
+- **`rows` and `columns`** hold the place of every pixel, which NumPy's `np.indices` gives in
+  Python.
+
+## 7. The same survey in Python
 
 ```python
 import numpy as np
 from astropy.convolution import convolve
+from astropy.modeling.fitting import TRFLSQFitter
+from astropy.modeling.models import Sersic2D
 from astropy.nddata import CCDData
 from astropy.stats import SigmaClip
 from astropy.table import Table
 from photutils.aperture import AperturePhotometry, ApertureStats, CircularAnnulus, CircularAperture
 from photutils.background import Background2D, MedianBackground
 from photutils.detection import DAOStarFinder
+from photutils.isophote import Ellipse, EllipseGeometry
 from photutils.psf import CircularGaussianPRF, PSFPhotometry, SourceGrouper
 from photutils.segmentation import (
     SourceCatalog, deblend_sources, detect_sources, make_2dgaussian_kernel,
@@ -558,6 +714,24 @@ for row, light in zip(stars, circle_flux):
 print(f"{len(fit_off)} of {len(stars)} are drawn stars, {within} within 2 sigma")
 print(f"typical error: fit {100.0 * np.median(fit_off):.1f}%, "
       f"circle {100.0 * np.median(circle_off):.1f}%")
+
+source = sources.select_label(40)
+half = 40  # the cutout reaches this many pixels each way
+left, bottom = int(source.x_centroid) - half, int(source.y_centroid) - half
+part = (slice(bottom, bottom + 2 * half), slice(left, left + 2 * half))
+x, y, flat = source.x_centroid - left, source.y_centroid - bottom, source.ellipticity.value
+angle = source.orientation.value * np.pi / 180.0
+start = EllipseGeometry(x, y, 6.0, flat, angle)
+rings = Ellipse(data[part], geometry=start).fit_image(minsma=3.0, maxsma=20.0, step=0.4)
+for ring in rings.to_table():
+    print(f"{ring['sma']:5.1f} px: brightness {ring['intens']:6.1f} +/- {ring['intens_err']:3.1f}, "
+          f"ellipticity {ring['ellipticity']:.2f}, angle {ring['pa'].value:4.0f}")
+rows, columns = np.indices((2 * half, 2 * half)).astype(float)
+guess = Sersic2D(amplitude=50.0, r_eff=source.flux_radius(0.5).value, n=1.5, x_0=x, y_0=y,
+                 ellip=flat, theta=angle)
+fit = TRFLSQFitter()(guess, columns, rows, data[part], weights=1.0 / error[part])
+print(f"fit: half-light radius {fit.r_eff.value:.2f} px, index {fit.n.value:.2f}, "
+      f"ellipticity {fit.ellip.value:.2f}, angle {fit.theta.value * 180.0 / np.pi:.0f}")
 ```
 
 The steps, names and arguments are the same. What a program moved from Photutils has to change:
@@ -571,7 +745,7 @@ The steps, names and arguments are the same. What a program moved from Photutils
 | `row["flux_fit"]` for each row of the results | The same column by name, `fitted["flux_fit"]`, then an index |
 | `Table.read("truth.csv")` | `DataFrame.read_csv("truth.csv")`, with a type for the rows |
 
-## 7. Run it on a large image
+## 8. Run it on a large image
 
 `baryon run` compiles quickly and leaves much of the speed behind. For real work build the program
 once and run it as often as you like:
@@ -581,8 +755,8 @@ baryon build --release survey measure
 ./measure
 ```
 
-The build takes about 40 seconds, against 4 for `baryon run` from start to finish. After that this
-survey takes 0.04 s. The Python program takes 1.2 s, of which 0.85 s is its imports.
+The build takes about a minute, against 6 seconds for `baryon run` from start to finish. After that
+this survey takes 0.08 s. The Python program takes 1.6 s, of which 0.9 s is its imports.
 
 On a field of 2048 by 2048 pixels with 2,796 stars and 1,048 galaxies, the [survey
 benchmark](../../bench/photutils/survey/README.md) takes the same steps in 0.95 s on four cores and

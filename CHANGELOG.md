@@ -21,8 +21,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
   All 485 isophotes have Photutils' bits, and take 0.8 s on one core instead of 77
   ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.41).
 - [From a raw frame to a catalog](docs/guide/astronomy-survey.md), a guide page for astronomers who
-  know Photutils: one image from its sky to its fitted stars, checked against the stars that were
-  drawn, with the Photutils program that prints the same lines (roadmap 4.7.40).
+  know Photutils: one image from its sky to its fitted stars and the shape of a galaxy, checked
+  against what was drawn, with the Photutils program that prints the same lines (roadmap 4.7.40).
 - `stats.median` and `stats.quantile` of large arrays in no order are faster, with the same results:
   16 ms instead of 41 for four million values. `SourceCatalog` with local backgrounds takes 0.45 s
   on one core instead of 0.50 for 2,000 sources
