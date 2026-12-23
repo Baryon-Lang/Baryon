@@ -88,7 +88,7 @@ the spelling to use instead.
 | `try` with `except` | yes | Each `except` names the error types it handles. No bare `except:`, no `else`, no `finally` |
 | `with` | yes | `with unsafe:`, `with open(...) as f:` and the other files, and any class with `__enter__` and `__exit__`; see [`with` and context managers](#with-and-context-managers). The name after `as` is one name |
 | `match` | yes | Literal, enum, tuple, [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |
-| `assert cond, message` | yes | Checked in every build; a false condition panics |
+| `assert cond, message` | yes | Checked in every build; a false condition panics with the [value of the message](errors.md#the-message-of-an-assert) |
 | `del d[k]` | yes | Removes one dict entry; see [Dictionaries](collection-types.md#dictionaries). On a class, calls its [`__delitem__`](class-indexing.md). `del x` is an error: a value is destroyed when its owner goes out of scope |
 | `global`, `nonlocal` | no | There are no module-level variables |
 | `lambda` | no | Pass a named function instead |

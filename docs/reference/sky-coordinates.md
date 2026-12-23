@@ -80,8 +80,8 @@ name here, all of which it can be made in but Galactocentric.
 
 - **`ra` and `dec`**, **`l` and `b`**, **`lon` and `lat`** are the position's longitude, a
   `Longitude`, and latitude, a `Latitude` ([Angles](angles-and-locations.md#angles)). Only the
-  pair of the coordinate's own frame exists; another one panics, where
-  AstroPy raises `'SkyCoord' object has no attribute 'ra'`.
+  pair of the coordinate's own frame exists; another one panics with
+  AstroPy's message, `'SkyCoord' object has no attribute 'ra'`.
 - **`distance`** is the distance in parsecs, NaN parsecs for a position without one;
   **`has_distance`** says which.
 - **`pm_ra_cosdec`**, **`pm_dec`**, **`pm_l_cosb`**, **`pm_b`** in mas/yr and

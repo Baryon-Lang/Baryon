@@ -51,8 +51,8 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     let report = panic_report(&ran);
     assert!(
         report.starts_with(
-            "panic: assertion failed: not direction, \"a direction has no x, y or z in parsecs: \
-             read its unit_vector\"\n  --> <std>/coordinates_sky_parts.byn:"
+            "panic: assertion failed: a direction has no x, y or z in parsecs: \
+             read its unit_vector\n  --> <std>/coordinates_sky_parts.byn:"
         ),
         "{report}"
     );

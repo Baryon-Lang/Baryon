@@ -54,8 +54,8 @@ def main() -> Raises[None, ValueError]:
     let report = panic_report(&ran);
     assert!(
         report.starts_with(
-            "panic: assertion failed: has_distance, \"a direction cannot move to or from the \
-             Sun's centre: give it a distance\""
+            "panic: assertion failed: a direction cannot move to or from the \
+             Sun's centre: give it a distance"
         ),
         "{report}"
     );

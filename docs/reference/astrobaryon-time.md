@@ -99,8 +99,8 @@ reads it, to the last bit. There are two ways (card 168):
   `earth_orientation_table()`, at each use: the release's table, or the file the
   [settings file](astrobaryon-settings.md) names. That costs a few milliseconds a time. A date
   past the table's end stops the program, unless the settings set `iers_degraded_accuracy` to
-  `"ignore"` or `"warn"`. The panic points into the library and does not say why; `to_scale`
-  raises an error that gives the table's dates.
+  `"ignore"` or `"warn"`. The panic gives the table's dates; `to_scale` raises an error that
+  does.
 - `t.to_scale("ut1", table)` takes a table the program read once, `IERS_A.open()` or
   `IERS_A.read(path)`, and raises `IERSRangeError` past its end. Use it in a loop, or where
   the program should handle the error.
@@ -273,7 +273,7 @@ These also differ from AstroPy, each on purpose:
 - **Errors that cannot raise yet panic.** A change of scale ERFA refuses, a `TimeDelta` moved
   to a scale it cannot change to, such as TT to TDB, and a comparison of two intervals whose
   scales cannot meet stop the program, as does `t.ut1` past the end of the default Earth
-  orientation table. The panic [does not show AstroPy's message](errors.md#panics).
+  orientation table. The panic shows AstroPy's message, or the table's dates.
   `t.to_scale` and `t.to_datetime()` raise instead, with the message.
 - **The adding of intervals whose scales cannot meet raises `ValueError`**, with AstroPy's
   message, where AstroPy raises `TypeError`, which Baryon does not have yet.
