@@ -1,9 +1,10 @@
 """What `CCDData` arithmetic does where `AstroPy` raises other errors or stops (roadmap 4.2.15.5):
-its messages, a smaller image's mask and uncertainty, a correlation with an exact image, and
-`handle_meta`."""
+its messages, a smaller image's mask and uncertainty, a correlation with an exact image,
+`handle_meta`, and an exact image beside pixels that are NaN, infinite or huge."""
 
 from astrobaryon.nddata import CCDData, InverseVariance, StdDevUncertainty, Uncertainty
 from astrobaryon.nddata import VarianceUncertainty
+from math import inf, nan
 import fits
 
 
@@ -28,6 +29,26 @@ def described(ccd: CCDData):
     """Prints the pixels, mask and uncertainty of `ccd`."""
     print(ccd.data)
     held(ccd.mask, ccd.uncertainty)
+
+
+def carried(uncertainty: Uncertainty | None):
+    """Prints the four pixels of `uncertainty`."""
+    if uncertainty is not None:
+        row = uncertainty.array.copy()
+        print(row[0, 0], row[0, 1], row[0, 2], row[0, 3])
+
+
+def beside_exact(uncertainty: Owned[Uncertainty]) -> Raises[None, ValueError]:
+    """Prints the uncertainties of products and quotients of an image with `uncertainty` and an
+    exact one, where the first's pixels are NaN, infinite, huge and ordinary."""
+    pixels: Array[f64, 2] = Array([[nan, inf, 1e200, 3.0]])
+    measured = CCDData(pixels, uncertainty, unit="adu")
+    exact = CCDData(Array([[2.5, 2.5, 2.5, 2.5]]), unit="")
+    carried(measured.multiply(exact).uncertainty)
+    carried(measured.multiply(2.5).uncertainty)
+    carried(measured.divide(exact).uncertainty)
+    carried(exact.multiply(measured).uncertainty)
+    carried(exact.divide(measured).uncertainty)
 
 
 def main() -> Raises[None, ValueError]:
@@ -64,3 +85,8 @@ def main() -> Raises[None, ValueError]:
     kept = std.add(named, handle_meta="first_found").meta
     dropped = named.add(std).meta
     print("FILTER" in kept, "FILTER" in dropped)
+    # An exact image's term is left out, so a pixel that is not finite does not reach it.
+    spread: Array[f64, 2] = Array([[0.3, 0.3, 0.3, 0.3]])
+    beside_exact(StdDevUncertainty(spread))
+    beside_exact(VarianceUncertainty(spread))
+    beside_exact(InverseVariance(spread))

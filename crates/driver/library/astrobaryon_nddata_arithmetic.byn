@@ -10,7 +10,9 @@ variances and `rho` the correlation of their errors, the result's variance is
 
 A standard deviation is squared before and its root taken after, and an inverse variance turned
 over, each step in the order AstroPy takes it, so that the results have its bits. An image
-without an uncertainty counts as exact. A program cannot import this file.
+without an uncertainty counts as exact, and its term of a product or quotient is left out, not
+multiplied by 0, which a pixel that is NaN or infinite would turn into NaN. A program cannot
+import this file.
 
 Cost: one new array each for the pixels, the uncertainty and the mask, and no copies. The
 uncertainty is worked out on every core.
@@ -98,10 +100,17 @@ def _summed(first: float, second: float, correlation: float) -> float:
 
 
 def _multiplied(
-    pixel: float, first: float, other: float, second: float, correlation: float
+    pixel: float, first: float, other: float, second: float, correlation: float,
+    uncertain: tuple[bool, bool],
 ) -> float:
     """The variance of the product of `pixel`, of variance `first`, and `other`, of variance
-    `second`; a quotient's before its division has the opposite `correlation`."""
+    `second`; a quotient's before its division has the opposite `correlation`. `uncertain` says
+    which of the two has an uncertainty: an exact one's term is left out, and with it the
+    correlation's."""
+    if not uncertain[1]:
+        return abs(other * other * first)
+    if not uncertain[0]:
+        return abs(pixel * pixel * second)
     out = abs(other * other * first) + abs(pixel * pixel * second)
     if correlation != 0.0:
         out = out + 2.0 * correlation * sqrt(first * second) * pixel * other
@@ -136,29 +145,32 @@ def result_uncertainty(
     pixels, of the kind they have and without a unit yet, and None when neither has one. Raises
     `ValueError` for uncertainties of two kinds."""
     kind = _kind(first, second)
+    uncertain = (first is not None, second is not None)
     if first is None:
         if second is None:
             return None
         array = _carried(
-            operation, data, _exact(kind), other, second.array, correlation, kind, shape
+            operation, data, _exact(kind), other, second.array, correlation, kind, uncertain, shape
         )
     elif second is None:
         array = _carried(
-            operation, data, first.array, other, _exact(kind), correlation, kind, shape
+            operation, data, first.array, other, _exact(kind), correlation, kind, uncertain, shape
         )
     else:
         array = _carried(
-            operation, data, first.array, other, second.array, correlation, kind, shape
+            operation, data, first.array, other, second.array, correlation, kind, uncertain, shape
         )
     return Uncertainty(array, None, kind)
 
 
 def _carried(
     operation: str, data: Array[f64, 2], first: Array[f64, 2], other: Array[f64, 2],
-    second: Array[f64, 2], correlation: float, name: str, shape: tuple[int, int],
+    second: Array[f64, 2], correlation: float, name: str, uncertain: tuple[bool, bool],
+    shape: tuple[int, int],
 ) -> Array[f64, 2]:
     """`result_uncertainty`'s array, from the uncertainties `first` and `second` of the kind
-    `name`. Runs on every core."""
+    `name`; `uncertain` says which of them an image has, the other being `_exact`'s. Runs on
+    every core."""
     kind = _STD if name == "std" else (_IVAR if name == "ivar" else _VAR)
     summed = operation == "add" or operation == "subtract"
     divided = operation == "divide"
@@ -178,7 +190,7 @@ def _carried(
             else:
                 pixel = data[i * data_row, j * data_column]
                 by = other[i * other_row, j * other_column]
-                variance = _multiplied(pixel, one, by, two, signed)
+                variance = _multiplied(pixel, one, by, two, signed, uncertain)
                 if divided:
                     variance = variance / by ** 4.0
             out[i, j] = _from_variance(variance, kind)

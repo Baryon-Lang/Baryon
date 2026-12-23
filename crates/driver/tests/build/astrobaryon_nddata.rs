@@ -175,6 +175,8 @@ fn ccd_arithmetic_matches_astropy() -> io::Result<()> {
 
 /// `CCDData` arithmetic's messages, and what it gives where `AstroPy` stops: a smaller image's
 /// mask and uncertainty are repeated, and a correlation with an exact image changes nothing.
+/// The last fifteen lines are `AstroPy`'s uncertainties of an image with NaN, infinite and huge
+/// pixels times and over an exact one.
 #[test]
 fn ccd_arithmetic_at_its_edges() -> io::Result<()> {
     let (printed, _) = run_with("arithmetic_edges.byn", &[])?;
@@ -205,6 +207,21 @@ ivar 1 / adu2
 [[4. 4.]
  [4. 4.]]
 True False
+0.75 0.75 0.75 0.75
+0.75 0.75 0.75 0.75
+0.12 0.12 0.12 0.12
+0.75 0.75 0.75 0.75
+nan 0.0 0.0 0.08333333333333333
+1.875 1.875 1.875 1.875
+1.875 1.875 1.875 1.875
+0.048 0.048 0.048 0.048
+1.875 1.875 1.875 1.875
+nan 0.0 0.0 0.023148148148148147
+0.047999999999999994 0.047999999999999994 0.047999999999999994 0.047999999999999994
+0.047999999999999994 0.047999999999999994 0.047999999999999994 0.047999999999999994
+1.8749999999999996 1.8749999999999996 1.8749999999999996 1.8749999999999996
+0.047999999999999994 0.047999999999999994 0.047999999999999994 0.047999999999999994
+nan inf inf 3.8879999999999995
 ";
     assert_eq!(printed, shown);
     Ok(())

@@ -240,10 +240,11 @@ With `A` and `B` the pixels, `sA` and `sB` their standard deviations and `rho` t
 | `A * B` | `(B * sA)**2 + (A * sB)**2 + 2 * rho * sA * sB * A * B` |
 | `A / B` | `((B * sA)**2 + (A * sB)**2 - 2 * rho * sA * sB * A * B) / B**4` |
 
-An image without an uncertainty counts as exact. First order means that the errors are small next
-to the pixels: where `B` is a few `sB` from 0, a quotient's uncertainty is not to be trusted. Two
-images made from the same frame have errors that are not independent, and the formulas do not
-know it: `ccd.subtract(ccd)` is 0 with the uncertainty of a difference of two separate exposures
+An image without an uncertainty counts as exact: its terms are left out, so a NaN pixel of `A` still
+has the uncertainty `B * sA` in `A * B` when `B` is exact. First order means that the errors are
+small next to the pixels: where `B` is a few `sB` from 0, a quotient's uncertainty is not to be
+trusted. Two images made from the same frame have errors that are not independent, and the
+formulas do not know it: `ccd.subtract(ccd)` is 0 with the uncertainty of a difference of two separate exposures
 unless `uncertainty_correlation=1.0` says otherwise.
 
 `propagate_uncertainties=False` keeps the first uncertainty found as it is, and `None` leaves it
