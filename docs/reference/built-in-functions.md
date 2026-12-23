@@ -75,3 +75,39 @@ def main():
   may not call a function: compute it on the line before.
 - **Anywhere else** a generator is a compile error, so it cannot be stored in a variable or given to
   another function. Write a list comprehension there.
+
+## `divmod`
+
+`divmod(a, b)` is the whole quotient and what is left over, the tuple `(a // b, a % b)`:
+
+```python
+def main():
+    hours, minutes = divmod(135, 60)
+    print(hours, minutes)      # 2 15
+    print(divmod(-7, 2))       # (-4, 1)
+    print(divmod(1.0, 0.1))    # (9.0, 0.09999999999999995)
+```
+
+`a` and `b` mix as [`//` and `%`](types.md#number-mixing) mix them, and the call
+costs one division. Dividing an integer by zero panics; a float divided by zero gives an infinity
+or NaN, where Python raises. For arrays write `a // b` and `a % b`.
+
+## `pow`
+
+`pow(a, b)` is `a ** b`. With a third number, `pow(a, b, m)` is `a ** b % m` of whole numbers, exact
+even where `a ** b` is far too large for an `int`:
+
+```python
+def main():
+    print(pow(2, 10))            # 1024
+    print(pow(3, 200, 1000007))  # 959082
+    print(pow(3, -1, 7))         # 5, since 3 * 5 leaves 1 when divided by 7
+```
+
+- **The cost** of `pow(a, b, m)` is about two products for each binary digit of `b`.
+- **A negative `b`** with an `m` gives the power of the inverse of `a`, as in Python. The call
+  panics when there is no inverse, and when `m` is 0, where Python raises `ValueError`.
+- **Python's names**, `base`, `exp` and `mod`, work as keywords.
+- **Without an `m`** the result has the type `a ** b` has, so an integer raised to a negative
+  integer panics. Write `pow(2.0, -1)`. For arrays write `a ** b`.
+- `math.pow(a, b)` always gives a float ([Math functions](array-functions.md#math-functions)).

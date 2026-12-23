@@ -252,6 +252,7 @@ mod none_checks;
 mod none_narrowing;
 mod none_values;
 mod npy;
+mod number_built_ins;
 mod number_constants;
 mod numpy_methods;
 mod one_pass;
