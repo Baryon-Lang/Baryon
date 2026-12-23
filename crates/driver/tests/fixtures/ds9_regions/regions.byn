@@ -1,0 +1,130 @@
+"""Prints what `regions` reads in `survey.reg` as `record.py` prints what AstroPy's `regions`
+reads, what it leaves out, and the file it writes."""
+
+import sys
+import warnings
+from math import cos, radians, sin
+
+from photutils.aperture import CircularAnnulus, CircularAperture, EllipticalAnnulus
+from photutils.aperture import EllipticalAperture, PolygonAperture, RectangularAnnulus
+from photutils.aperture import RectangularAperture, SkyCircularAnnulus, SkyCircularAperture
+from photutils.aperture import SkyEllipticalAnnulus, SkyEllipticalAperture, SkyPolygonAperture
+from photutils.aperture import SkyRectangularAnnulus, SkyRectangularAperture
+from astrobaryon.coordinates import SkyCoord
+from regions import Region, Regions
+
+
+def numbers(values: list[f64]) -> str:
+    """`values` to ten digits, none as minus zero."""
+    return " ".join([f"{value + 0.0:.9e}" for value in values])
+
+
+def show(name: str, at: Array[f64, 2], sizes: list[f64]) -> None:
+    """Prints an aperture in pixels."""
+    print(name, numbers([at[0, 0], at[0, 1]]), numbers(sizes))
+
+
+def show_sky(name: str, at: list[SkyCoord], sizes: list[f64]) -> Raises[None, ValueError]:
+    """Prints an aperture on the sky, its sizes in arcseconds."""
+    print(name, at[0].frame_name, numbers(degrees(at)), numbers(sizes))
+
+
+def degrees(at: list[SkyCoord]) -> Raises[list[f64], ValueError]:
+    """The longitude and latitude of each of `at`, in its own frame."""
+    values: list[f64] = []
+    for place in at:
+        if place.frame_name == "galactic":
+            values.append(place.l.degree)
+            values.append(place.b.degree)
+        elif place.frame_name == "barycentricmeanecliptic":
+            values.append(place.lon.degree)
+            values.append(place.lat.degree)
+        else:
+            values.append(place.ra.degree)
+            values.append(place.dec.degree)
+    return values
+
+
+def turned(theta: f64) -> None:
+    """Prints an angle in degrees as its sine and cosine."""
+    print("  turned", numbers([sin(radians(theta)), cos(radians(theta))]))
+
+
+def describe(region: Region) -> Raises[None, ValueError]:
+    """Prints the aperture of `region` and what is written about it."""
+    turn = 180.0 / 3.141592653589793
+    match region.aperture:
+        case CircularAperture() as circle:
+            show("CircularAperture", circle.positions, [circle.r])
+        case CircularAnnulus() as ring:
+            show("CircularAnnulus", ring.positions, [ring.r_in, ring.r_out])
+        case EllipticalAperture() as ellipse:
+            show("EllipticalAperture", ellipse.positions, [ellipse.a, ellipse.b])
+            turned(ellipse.theta * turn)
+        case EllipticalAnnulus() as oval:
+            show("EllipticalAnnulus", oval.positions, [
+                oval.a_in, oval.b_in, oval.a_out, oval.b_out,
+            ])
+            turned(oval.theta * turn)
+        case RectangularAperture() as box:
+            show("RectangularAperture", box.positions, [box.w, box.h])
+            turned(box.theta * turn)
+        case RectangularAnnulus() as frame:
+            show("RectangularAnnulus", frame.positions, [
+                frame.w_in, frame.h_in, frame.w_out, frame.h_out,
+            ])
+            turned(frame.theta * turn)
+        case PolygonAperture() as polygon:
+            corners = polygon.vertices
+            print("PolygonAperture", numbers([
+                corners[0, k // 2, k % 2] for k in range(2 * corners.shape[1])
+            ]))
+        case SkyCircularAperture() as sky_circle:
+            show_sky("SkyCircularAperture", sky_circle.positions, [sky_circle.r.value])
+        case SkyCircularAnnulus() as sky_ring:
+            show_sky("SkyCircularAnnulus", sky_ring.positions, [
+                sky_ring.r_in.value, sky_ring.r_out.value,
+            ])
+        case SkyEllipticalAperture() as sky_ellipse:
+            show_sky("SkyEllipticalAperture", sky_ellipse.positions, [
+                sky_ellipse.a.value, sky_ellipse.b.value,
+            ])
+            turned(sky_ellipse.theta.value)
+        case SkyEllipticalAnnulus() as sky_oval:
+            show_sky("SkyEllipticalAnnulus", sky_oval.positions, [
+                sky_oval.a_in.value, sky_oval.b_in.value,
+                sky_oval.a_out.value, sky_oval.b_out.value,
+            ])
+            turned(sky_oval.theta.value)
+        case SkyRectangularAperture() as sky_box:
+            show_sky("SkyRectangularAperture", sky_box.positions, [
+                sky_box.w.value, sky_box.h.value,
+            ])
+            turned(sky_box.theta.value)
+        case SkyRectangularAnnulus() as sky_frame:
+            show_sky("SkyRectangularAnnulus", sky_frame.positions, [
+                sky_frame.w_in.value, sky_frame.h_in.value,
+                sky_frame.w_out.value, sky_frame.h_out.value,
+            ])
+            turned(sky_frame.theta.value)
+        case SkyPolygonAperture() as sky_polygon:
+            places = sky_polygon.vertices()
+            print("SkyPolygonAperture", places[0][0].frame_name, numbers(degrees(places[0])))
+    print("  include", 1 if region.include else 0, "text", region.text)
+    print("  tags", region.tags)
+    keys = sorted([key.copy() for key in region.settings])
+    print("  settings", ", ".join([f"{key}={region.settings[key]}" for key in keys]))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Reads the file, or with an argument the file it wrote, and prints every region."""
+    warnings.simplefilter("ignore")
+    regions = Regions.read("survey.reg")
+    if len(sys.argv) > 1:
+        for one in regions.skipped:
+            print(f"{one.reason}: {one.line}")
+        regions.write("written.reg", precision=12, overwrite=True)
+        regions = Regions.read("written.reg")
+        print(len(regions), len(regions.skipped))
+    for region in regions:
+        describe(region)
