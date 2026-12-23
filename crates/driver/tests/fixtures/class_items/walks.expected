@@ -28,9 +28,16 @@ word number 1 of 2
 69
 [(0, 'a sound item, number 0'), (1, 'a sound item, number 1'), (2, 'a sound item, number 2')]
 {'a sound item, number 2': 1, 'a sound item, number 1': 1, 'a sound item, number 0': 1}
+a sound item, number 0 | a sound item, number 0
+a sound item, number 1 | a sound item, number 1
+a sound item, number 2 | a sound item, number 2
 ValueError(message='item 2 is gone')
 ValueError(message='item 2 is gone')
+ValueError(message='item 2 is gone')
+a sound item, number 0 | a sound item, number 0
+a sound item, number 1 | a sound item, number 1
 ValueError(message='item 2 is gone')
 ValueError(message='item 0 is gone')
 ValueError(message='item 0 is gone')
 ValueError(message='item 2 is gone')
+ValueError(message='item 0 is gone')

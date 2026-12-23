@@ -37,6 +37,9 @@ pub(crate) struct ClassWalk<'db> {
     pub(crate) element: Type<'db>,
     /// The local holding what `__len__` gave.
     pub(crate) length: Local,
+    /// The local that holds each new value for its pass inside `enumerate`, `zip` or `reversed`.
+    /// `None` in a plain loop, whose variable owns the value, and for an element in place.
+    kept: Option<Local>,
     /// The node the calls are made for: an error raised there is raised by the loop.
     node: NodeId,
 }
@@ -95,8 +98,25 @@ impl<'db> Builder<'db> {
             handed,
             element,
             length: limit,
+            kept: None,
             node,
         })
+    }
+
+    /// `walk` for `enumerate`, `zip` and `reversed`, whose loop variable borrows each new value:
+    /// it gets a local that holds one, dropped when the loop's statement ends or an error leaves
+    /// it. The local is marked before the loop, so any call of a pass that raises, another
+    /// sequence's too, drops the value of the pass before.
+    pub(crate) fn kept_walk(&mut self, walk: ClassWalk<'db>) -> ClassWalk<'db> {
+        if walk.handed.is_some() {
+            return walk;
+        }
+        let kept = self.temporary(walk.element, walk.node);
+        self.drop_later(kept);
+        ClassWalk {
+            kept: Some(kept),
+            ..walk
+        }
     }
 
     /// What `__getitem__` gives for the index `at`: the element, which the caller moves or
@@ -133,21 +153,17 @@ impl<'db> Builder<'db> {
         Some(self.handed_place(walk.holder.clone(), handed, position, walk.node))
     }
 
-    /// The place of the element `at` of `walk`, for `enumerate`, `zip` and `reversed`, whose
-    /// loop variable borrows it. A new value is dropped before the next pass asks for another,
-    /// and the last when the loop's statement ends, or where that call raises.
+    /// The place of the element `at` of `walk`, which [`Self::kept_walk`] gave. A new value is
+    /// dropped before the next pass asks for another.
     pub(crate) fn walked_element(&mut self, walk: &ClassWalk<'db>, at: Local) -> Place {
-        if walk.handed.is_some() {
+        let Some(kept) = walk.kept else {
             let position = self.class_item_at(walk, at);
             return self
                 .handed_at(walk, position)
                 .unwrap_or_else(|| Place::from(position));
-        }
-        let kept = self.temporary(walk.element, walk.node);
+        };
         if self.needs_drop(walk.element) {
             self.push(StatementKind::Drop(Place::from(kept)), walk.node);
-            // Marked before the call, so the call's error drops the value of the pass before.
-            self.drop_later(kept);
         }
         let value = self.class_item_at(walk, at);
         let value = Operand::Move(Place::from(value));

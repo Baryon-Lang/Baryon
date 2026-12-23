@@ -212,7 +212,7 @@ impl<'db> Builder<'db> {
             }
             _ if matches!(self.ty(node).kind(self.db), TypeKind::Struct(_)) => {
                 match self.class_walk(node, node) {
-                    Some(walk) => Some(Walk::Class(walk, reversed)),
+                    Some(walk) => Some(Walk::Class(self.kept_walk(walk), reversed)),
                     None => self.elements_walk(node, reversed),
                 }
             }

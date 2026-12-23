@@ -8,8 +8,8 @@
 //! does, and a write from the value. Each is a call of a function of the library's
 //! `<std>/fits_header_access.byn`, which reads and writes the cards' text: the checker records
 //! the call on the subscript, the attribute or the target, and lowering lowers it as any call is
-//! lowered. An `int` key is an index and calls the function whose name ends `_at`. A read raises `KeyError` for a missing card or one of another type, and an index
-//! `IndexError` past either end.
+//! lowered. An `int` key is an index and calls the function whose name ends `_at`. A read raises
+//! `KeyError` for a missing card or one of another type, and an index `IndexError` past either end.
 //!
 //! The header of a write and of `header.comments` is a place whose type is known before the
 //! statement is checked: a variable, a field, as in `ccd.meta["EXPTIME"] = 30.0`, an element of a

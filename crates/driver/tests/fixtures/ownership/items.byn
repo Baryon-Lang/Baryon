@@ -270,7 +270,7 @@ def item_slice():
 
 # site: item_walks
 # A class in a comprehension, and in `enumerate`, `zip` and `reversed`: new values are moved into
-# the list or borrowed and dropped each pass, when a later item raises too.
+# the list or borrowed and dropped each pass, when a later item raises too, of any sequence.
 class Numbered(Struct):
     inner: ITEM
     bad: int
@@ -294,6 +294,39 @@ class Lender(Struct):
         return len(self.items)
 
 
+class Sale(Struct):
+    shop: str
+    units: int
+
+
+def item_walks_zipped(bad: int) -> Raises[None, Oops]:
+    a = Numbered(NEW1, bad)
+    for v, w, (i, u) in zip(a, reversed(a), enumerate(Numbered(NEW2, 3))):
+        show(v)
+        show(w)
+        show(u)
+
+
+def item_walks_rows(bad: int) -> Raises[None, Oops]:
+    sales: DataFrame[Sale] = DataFrame({
+        "shop": Array(["the shop in the north", "the shop in the south", "the shop in the east"]),
+        "units": Array([1, 2, 3]),
+    })
+    for v, row in zip(Numbered(NEW1, bad), sales.itertuples()):
+        show(v)
+        print(row.shop)
+
+
+def item_walks_groups(bad: int) -> Raises[None, Oops]:
+    sales: DataFrame[Sale] = DataFrame({
+        "shop": Array(["the shop in the north", "the shop in the south", "the shop in the east"]),
+        "units": Array([1, 2, 3]),
+    })
+    for v, (shop, part) in zip(Numbered(NEW1, bad), sales.groupby("shop")):
+        show(v)
+        print(shop, len(part))
+
+
 def item_walks_all(bad: int) -> Raises[list[ITEM], Oops]:
     a = Numbered(NEW1, bad)
     lent = Lender([make(1), make(2), make(4)])
@@ -315,5 +348,17 @@ def item_walks():
         try:
             for v in item_walks_all(bad):
                 show(v)
+        except Oops as error:
+            print(error.what)
+        try:
+            item_walks_zipped(bad)
+        except Oops as error:
+            print(error.what)
+        try:
+            item_walks_rows(bad)
+        except Oops as error:
+            print(error.what)
+        try:
+            item_walks_groups(bad)
         except Oops as error:
             print(error.what)
