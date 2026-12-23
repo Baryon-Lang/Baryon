@@ -1,6 +1,6 @@
-"""The plots of `photutils.psf` (roadmap 4.7.15): the groups of a `SourceGrouper` and the images
-of a `GriddedPSFModel`, as Photutils 3.1.1's `SourceGroups.plot` and `plot_grid` draw them with
-matplotlib.
+"""The plots of `photutils.psf` (roadmap 4.7.15): the groups of a `SourceGrouper`, the images of a
+`GriddedPSFModel` and the passes of an `EPSFBuilder`, as Photutils 3.1.1's `SourceGroups.plot`,
+`plot_grid` and `EPSFBuildResults.plot_iterations` draw them with matplotlib.
 
 A logarithmic image is drawn from 0 to 1 of its normalization, and its colorbar is ticked where
 the powers of ten fall, so it reads as matplotlib's colorbar with a logarithmic axis does.
@@ -10,7 +10,8 @@ is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from byplot import Axes
+import byplot as plt
+from byplot import Axes, Figure
 from cm import get_cmap, listed
 from math import floor, log10
 
@@ -21,6 +22,8 @@ from ticker import LogFormatterSciNotation
 
 LOG_RANGE: Final = 1.0e4  # the brightest pixel of a grid over the faintest one told apart
 DELTA_SCALE: Final = 0.03  # the share of the largest difference the colors reach by default
+ROW_HEIGHT: Final = 3.4  # a pass's row of images, in inches
+PLOT_WIDTH: Final = 8.0  # the figure of the passes, in inches
 
 
 def plot_groups(
@@ -219,3 +222,53 @@ def _name_chips(
         x = 0.25 * columns * float(k % 4) - 0.45
         y = 0.5 * rows * float(k // 4 + 1) - 0.55
         ax.text(x, y, names[k], fontsize=12.0, va="top", color=orange)
+
+
+def passes_shown(
+    iterations: list[int] | None, total: int
+) -> Raises[list[int], ValueError]:
+    """The passes to draw, all `total` for None. Raises Photutils' `ValueError` for no passes and
+    for one that was not made."""
+    if total == 0:
+        raise ValueError("There is no per-iteration history to plot")
+    if iterations is None:
+        return [k + 1 for k in range(total)]
+    if len(iterations) == 0:
+        raise ValueError("iterations must be an integer or a nonempty 1D array of integers")
+    for iteration in iterations:
+        if iteration < 1 or iteration > total:
+            raise ValueError(f"iterations must be between 1 and {total}")
+    return iterations.copy()
+
+
+def iterations_figure(rows: int, figsize: tuple[f64, f64] | None) -> Figure:
+    """The empty figure of `rows` rows of two images, 8 by 3.4 inches a row unless `figsize`
+    says otherwise."""
+    if figsize is not None:
+        return plt.subplots(rows, 2, figsize=figsize)
+    return plt.subplots(rows, 2, figsize=(PLOT_WIDTH, ROW_HEIGHT * float(rows)))
+
+
+def draw_pass(
+    fig: InOut[Figure], row: int, image: Array[f64, 2], previous: Array[f64, 2],
+    final: Array[f64, 2], title: str, cmap: str, diff_cmap: str,
+) -> Raises[None, ValueError]:
+    """Draws a pass in one `row` of `fig`: its `image`, on the logarithmic scale of the `final`
+    one, and its change from the `previous` one as a share of the final peak."""
+    norm = simple_norm(final, "log", percent=99.0)
+    left = 2 * row
+    fig.axes[left].imshow(norm(image), cmap, 0.0, 1.0, "lower")
+    # The limits are percentiles, often below 0, so the ticks are even steps of color instead.
+    ticks = Array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+    names = [f"{value:.2g}" for value in norm.inverse(ticks)]
+    fig.axes[left].colorbar("", ticks, names)
+    fig.axes[left].set_title(title, fontsize=10.0)
+    change = (image - previous) / final.max()
+    limit = abs(change).max()
+    if limit == 0.0:
+        limit = 1.0
+    fig.axes[left + 1].imshow(change, diff_cmap, -limit, limit, "lower")
+    fig.axes[left + 1].colorbar()
+    # Its rows are the left image's, whose colorbar needs the room.
+    fig.axes[left + 1].set_yticks(Array.zeros(0))
+    fig.axes[left + 1].set_title(f"change / peak (max {limit:.2g})", fontsize=9.0)

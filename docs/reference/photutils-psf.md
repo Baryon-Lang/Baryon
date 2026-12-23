@@ -7,7 +7,8 @@ gives the star's place and brightness, in crowded fields too, where an aperture 
 the neighbours. This page describes the models, how a pixel's value differs from a point's, the
 readers for Hubble and Webb models, what everything costs, and what differs from Photutils. The
 photometry that fits whole images of stars is on
-[its own page](photutils-psf-photometry.md).
+[its own page](photutils-psf-photometry.md), and so has
+[building a model from the stars of an image](photutils-epsf.md).
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and what
 Baryon has for it.
 

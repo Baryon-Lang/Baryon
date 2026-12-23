@@ -1,0 +1,34 @@
+"""Prints what `make_epsf_from_psf` gives for the cases that `record_from_psf.py` prints."""
+
+from photutils.psf import make_epsf_from_psf
+
+
+def grid(rows: int, columns: int) -> Array[f64, 2]:
+    """An uneven image whose every pixel is different."""
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = f64((7 * i * i + 3 * j + i * j) % 23) / 8.0 + f64(i) / 4.0
+    return out
+
+
+def show(name: str, values: Array[f64, 2]):
+    """Prints the name, the shape and every value."""
+    print(name, values.shape[0], values.shape[1])
+    for i in range(values.shape[0]):
+        print(" ".join([f"{values[i, j]:.12g}" for j in range(values.shape[1])]))
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints every case."""
+    show("one", make_epsf_from_psf(grid(5, 7), oversampling=1))
+    show("even", make_epsf_from_psf(grid(9, 11), oversampling=4))
+    show("odd", make_epsf_from_psf(grid(9, 8), oversampling=3))
+    show("axes", make_epsf_from_psf(grid(9, 10), oversampling=4, oversampling_yx=(2, 3)))
+    show("between", make_epsf_from_psf(grid(10, 10), oversampling=4, midpoints=True))
+    many: Array[f64, 3] = Array.zeros((2, 9, 9))
+    for k in range(2):
+        many[k, :, :] = grid(9, 9) * f64(k + 1)
+    cube = make_epsf_from_psf(many, oversampling=2)
+    show("first", cube[0, :, :].copy())
+    show("second", cube[1, :, :].copy())

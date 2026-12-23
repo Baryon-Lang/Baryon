@@ -1,0 +1,223 @@
+"""What `EPSFBuilder` does to the image of its model between two fits (roadmap 4.7.12), as
+Photutils' `epsf_builder.py`: measures its width, smooths it with a polynomial, takes out the
+ripples that the pixels of the stars alone cannot tell from the star, smooths its faint wings,
+and scales it.
+
+Internal to the standard library: `photutils.psf` uses it. Photutils is copyright (c) 2011-2026,
+Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, isfinite, pi, sqrt
+
+from fft import fft, ifft
+from linalg import LinAlgError, solve
+from ndimage import convolve
+
+ALIAS_PASS: Final = 0.8  # the highest frequency kept whole, in cycles per detector pixel
+ALIAS_PASS_NYQUIST: Final = 0.7  # and the most of the image's own highest
+DEPOSIT_HALF_WIDTH: Final = 0.375  # how far a pixel reaches in the model, in detector pixels
+REFINE_PASS: Final = 1.1  # the highest frequency kept whole in the refining passes
+REFINE_MIN_OVERSAMPLING: Final = 4  # the oversampling from which they differ
+WING_START: Final = 3.5  # where the wings begin, in widths of the star
+WING_LARGE_START: Final = 5.0  # where they are smoothed further
+WING_SMALL_BOX: Final = 1.25  # the width of the nearer wings' smoothing, in widths of the star
+WING_LARGE_BOX: Final = 1.75  # and of the farther ones'
+
+
+def odd_size(value: f64) -> int:
+    """`value` rounded, and one more where that is even, at least 1."""
+    size = round(value)
+    if size % 2 == 0:
+        size += 1
+    return max(size, 1)
+
+
+def polynomial_kernel(size: int, degree: int) -> Raises[Array[f64, 2], ValueError]:
+    """The weights that give the value at the middle of a square of `size` pixels of the
+    polynomial of `degree` that fits it best: a Savitzky-Golay smoothing in two dimensions."""
+    half = size // 2
+    terms = (degree + 1) * (degree + 2) // 2
+    design: Array[f64, 2] = Array.zeros((size * size, terms))
+    for k in range(size * size):
+        term = 0
+        for i in range(degree + 1):
+            for j in range(degree + 1 - i):
+                design[k, term] = f64(k % size - half) ** i * f64(k // size - half) ** j
+                term += 1
+    normal: Array[f64, 2] = Array.zeros((terms, terms))
+    for a in range(terms):
+        for b in range(terms):
+            total = 0.0
+            for k in range(size * size):
+                total += design[k, a] * design[k, b]
+            normal[a, b] = total
+    try:
+        share = solve(normal, design[half * size + half, :].copy())
+    except LinAlgError as error:
+        raise ValueError(error.message.copy())
+    out: Array[f64, 2] = Array.zeros((size, size))
+    for k in range(size * size):
+        total = 0.0
+        for a in range(terms):
+            total += design[k, a] * share[a]
+        out[k // size, k % size] = total
+    return out
+
+
+def measured_fwhm(data: Array[f64, 2]) -> tuple[f64, f64] | None:
+    """The width of the star of `data` at half its peak, along `y` and `x` in its own pixels,
+    from the mean of the three rows and of the three columns about its brightest pixel; None
+    where a profile does not fall to half before the image ends."""
+    rows, columns = data.shape
+    top = 0
+    side = 0
+    for i in range(rows):
+        for j in range(columns):
+            if data[i, j] > data[top, side]:
+                top = i
+                side = j
+    if data[top, side] <= 0.0:
+        return None
+    along: Array[f64, 1] = Array.zeros(columns)
+    low = max(top - 1, 0)
+    high = min(top + 2, rows)
+    for i in range(low, high):
+        for j in range(columns):
+            along[j] += data[i, j]
+    up: Array[f64, 1] = Array.zeros(rows)
+    left = max(side - 1, 0)
+    right = min(side + 2, columns)
+    for i in range(rows):
+        for j in range(left, right):
+            up[i] += data[i, j]
+    fwhm_x = _profile_fwhm(along / f64(high - low))
+    fwhm_y = _profile_fwhm(up / f64(right - left))
+    if fwhm_x is None or fwhm_y is None:
+        return None
+    return (fwhm_y, fwhm_x)
+
+
+def _profile_fwhm(profile: Array[f64, 1]) -> f64 | None:
+    """The width of a profile at half its peak, straight lines between its pixels."""
+    peak = 0
+    for i in range(len(profile)):
+        if profile[i] > profile[peak]:
+            peak = i
+    if profile[peak] <= 0.0:
+        return None
+    half = 0.5 * profile[peak]
+    edges = [0.0, 0.0]
+    for side in range(2):
+        step = 2 * side - 1
+        i = peak
+        while i + step >= 0 and i + step < len(profile) and profile[i + step] > half:
+            i += step
+        j = i + step
+        if j < 0 or j >= len(profile):
+            return None
+        edges[side] = f64(i) + f64(step) * (profile[i] - half) / (profile[i] - profile[j])
+    return abs(edges[1] - edges[0])
+
+
+def alias_band(factor: int, given: f64 | None, refine: bool) -> tuple[f64, f64]:
+    """The frequencies, in cycles per detector pixel, kept whole up to the first and gone from
+    the second, for a model of `factor` pixels to the detector's."""
+    if refine and factor >= REFINE_MIN_OVERSAMPLING:
+        return (REFINE_PASS, 1.0 / (2.0 * DEPOSIT_HALF_WIDTH))
+    if given is not None:
+        return (given, 1.0)
+    return (min(ALIAS_PASS, ALIAS_PASS_NYQUIST * f64(factor) / 2.0), 1.0)
+
+
+def without_aliases(
+    data: Array[f64, 2], factors: tuple[int, int], bands: list[tuple[f64, f64]],
+) -> Array[f64, 2]:
+    """`data` with the frequencies above each axis' band taken out, by its Fourier transform.
+    An axis with one pixel to the detector's is left alone."""
+    out = data.copy()
+    rows, columns = data.shape
+    if factors[0] >= 2:
+        gain = _gain(rows, factors[0], bands[0])
+        for j in range(columns):
+            out[:, j] = _filtered(out[:, j].copy(), gain)
+    if factors[1] >= 2:
+        gain_x = _gain(columns, factors[1], bands[1])
+        for i in range(rows):
+            out[i, :] = _filtered(out[i, :].copy(), gain_x)
+    return out
+
+
+def _gain(count: int, factor: int, band: tuple[f64, f64]) -> Array[f64, 1]:
+    """What each frequency of a line of `count` pixels is multiplied by: 1 up to the band's
+    first, 0 from its second, and half a cosine between."""
+    out: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        turns = min(k, count - k)
+        frequency = f64(turns) / f64(count) * f64(factor)
+        share = min(max((frequency - band[0]) / (band[1] - band[0]), 0.0), 1.0)
+        out[k] = 0.5 * (1.0 + cos(pi * share))
+    return out
+
+
+def _filtered(line: Array[f64, 1], gain: Array[f64, 1]) -> Array[f64, 1]:
+    """`line` with each of its frequencies multiplied by `gain`."""
+    spectrum = fft(line.astype(complex128))
+    for k in range(len(gain)):
+        spectrum[k] = spectrum[k] * gain[k]
+    back = ifft(spectrum)
+    out: Array[f64, 1] = Array.zeros(len(gain))
+    for k in range(len(gain)):
+        out[k] = back[k].real
+    return out
+
+
+def smoothed_wings(
+    data: Array[f64, 2], factors: tuple[int, int]
+) -> Raises[Array[f64, 2] | None, RuntimeError | ValueError]:
+    """`data` with its wings, from 3.5 widths of the star outward, replaced by the parabola
+    fitted around each pixel, over a wider square from 5; None when nothing is that far out or
+    the star's width is not known."""
+    fwhm = measured_fwhm(data)
+    if fwhm is None:
+        return None
+    width = min(fwhm[0] / f64(factors[0]), fwhm[1] / f64(factors[1]))
+    rows, columns = data.shape
+    near: Array[f64, 2] = Array.zeros((rows, columns))
+    far: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        y = (f64(i) - f64(rows - 1) / 2.0) / f64(factors[0])
+        for j in range(columns):
+            x = (f64(j) - f64(columns - 1) / 2.0) / f64(factors[1])
+            radius = sqrt(x * x + y * y) / width
+            near[i, j] = min(max(radius - WING_START, 0.0), 1.0)
+            far[i, j] = min(max(radius - WING_LARGE_START, 0.0), 1.0)
+    if near.max() <= 0.0:
+        return None
+    scale = width * f64(min(factors[0], factors[1]))
+    wings = _parabolas(data, WING_SMALL_BOX * scale)
+    if far.max() > 0.0:
+        wings = (1.0 - far) * wings + far * _parabolas(data, WING_LARGE_BOX * scale)
+    return (1.0 - near) * data + near * wings
+
+
+def _parabolas(
+    data: Array[f64, 2], width: f64
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The parabola fitted to the square of `width` around each pixel, at that pixel."""
+    return convolve(data, polynomial_kernel(max(odd_size(width), 5), 2), mode="nearest")
+
+
+def normalized(
+    data: Array[f64, 2], factors: tuple[int, int]
+) -> Raises[Array[f64, 2], ValueError]:
+    """`data` scaled to sum to the product of `factors`, so that a model of flux 1 sums to 1 over
+    the detector's pixels."""
+    total = data.sum()
+    if not isfinite(total) or total <= 0.0:
+        raise ValueError(
+            f"Cannot normalize ePSF: the data sum ({total}) is not finite and positive. This "
+            + "usually indicates a problem in the recentering or smoothing steps, e.g., a "
+            + "recentering function that returned nonfinite centroids."
+        )
+    return data * (f64(factors[0] * factors[1]) / total)

@@ -1,0 +1,94 @@
+"""Photutils-Baryon's `make_epsf_from_psf` (roadmap 4.7.12): the image of a star as a detector's
+pixels see it, from its image as the telescope makes it.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite
+
+from interpolate import make_interp_spline
+
+
+def make_epsf_from_psf(
+    data: Array[f64, 2], *, oversampling: int, oversampling_yx: tuple[int, int] | None = None,
+    midpoints: bool = False,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The effective PSF of the instrument's PSF `data`, sampled `oversampling` times to the
+    detector's pixel, or `oversampling_yx` times along `y` and `x`: each value becomes the mean
+    over a detector pixel centred on it, as Photutils' `make_epsf_from_psf`, by integrating the
+    cubic spline through each column and then each row. Beyond the image's edge nothing is
+    added, so the values next to it are too small. With `midpoints` the values are at the middles
+    between the samples, one fewer along each axis, which makes an even size odd.
+
+    ```
+    from photutils.psf import CircularGaussianPSF, ImagePSF, make_epsf_from_psf
+
+
+    def main() -> Raises[None, ValueError]:
+        shape = CircularGaussianPSF(flux=1.0, x_0=0.0, y_0=0.0, fwhm=2.0)
+        psf: Array[f64, 2] = Array.zeros((41, 41))
+        for i in range(41):
+            for j in range(41):
+                psf[i, j] = shape(f64(j - 20) / 4.0, f64(i - 20) / 4.0)
+        star = ImagePSF(make_epsf_from_psf(psf, oversampling=4), oversampling=4)
+        print(round(star(0.0, 0.0), 4))
+    ```
+
+    Raises `ValueError` with Photutils' messages for an image under 4 pixels a side, a value that
+    is not finite, or an oversampling below 1. Costs one spline for each row and column."""
+    rows, columns = data.shape
+    if rows < 4 or columns < 4:
+        raise ValueError("The x and y dimensions of data must both be at least 4")
+    for i in range(rows):
+        for j in range(columns):
+            if not isfinite(data[i, j]):
+                raise ValueError("All elements of data must be finite")
+    factors = (oversampling, oversampling)
+    if oversampling_yx is not None:
+        factors = oversampling_yx
+    if factors[0] <= 0 or factors[1] <= 0:
+        raise ValueError("oversampling must be > 0")
+    trim = 1 if midpoints else 0
+    up: Array[f64, 2] = Array.zeros((rows - trim, columns))
+    for j in range(columns):
+        up[:, j] = _pixel_means(data[:, j].copy(), factors[0], midpoints)
+    out: Array[f64, 2] = Array.zeros((rows - trim, columns - trim))
+    for i in range(rows - trim):
+        out[i, :] = _pixel_means(up[i, :].copy(), factors[1], midpoints)
+    return out
+
+
+def make_epsf_from_psf(
+    data: Array[f64, 3], *, oversampling: int, oversampling_yx: tuple[int, int] | None = None,
+    midpoints: bool = False,
+) -> Raises[Array[f64, 3], ValueError]:
+    """`make_epsf_from_psf` of each image of the stack `data`, such as the grid of a
+    `GriddedPSFModel`, along its first axis."""
+    trim = 1 if midpoints else 0
+    count, rows, columns = data.shape
+    out: Array[f64, 3] = Array.zeros((count, max(rows - trim, 0), max(columns - trim, 0)))
+    for k in range(count):
+        out[k, :, :] = make_epsf_from_psf(
+            data[k, :, :].copy(), oversampling=oversampling, oversampling_yx=oversampling_yx,
+            midpoints=midpoints,
+        )
+    return out
+
+
+def _pixel_means(line: Array[f64, 1], factor: int, midpoints: bool) -> Array[f64, 1]:
+    """The mean of the cubic spline through `line` over `factor` of its samples about each of
+    them, or about each middle between two, counting what lies past the ends as 0."""
+    last = f64(len(line) - 1)
+    places = Array([f64(k) for k in range(len(line))])
+    total = make_interp_spline(places, line).antiderivative()
+    shift = 0.5 if midpoints else 0.0
+    half = f64(factor) / 2.0
+    out: Array[f64, 1] = Array.zeros(len(line) - (1 if midpoints else 0))
+    for k in range(len(out)):
+        middle = f64(k) + shift
+        low = min(max(middle - half, 0.0), last)
+        high = min(max(middle + half, 0.0), last)
+        out[k] = (total(high) - total(low)) / f64(factor)
+    return out

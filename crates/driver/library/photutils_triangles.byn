@@ -1,0 +1,188 @@
+"""The triangles between scattered pixels (roadmap 4.7.12): the Delaunay triangulation, in which no
+pixel lies inside the circle through the corners of any triangle, so that triangles are as far
+from thin as they can be.
+
+Pixels are whole numbers, so every test here is made in whole-number arithmetic and is exact.
+On a grid many triangulations tie, since four neighbours lie on one circle. Of the triangles that
+tie, those that meet at the earliest pixel are taken, so one set of pixels has one triangulation.
+SciPy's comes from Qhull, whose pick depends on the order the pixels are given in.
+
+Internal to the standard library: `photutils_missing` interpolates over the triangles.
+"""
+
+
+class Triangles(Struct):
+    """A triangulation. Triangle `t` has the corners `corners[3 * t]` to `corners[3 * t + 2]`,
+    indexes into the pixels, turning from `x` towards `y`; across the side that corner `k` faces
+    lies the triangle `across[3 * t + k]`, or -1 outside."""
+
+    corners: list[int]  # three pixels for each triangle
+    across: list[int]  # three triangles for each triangle
+
+
+def triangulated(x: list[int], y: list[int]) -> Triangles | None:
+    """The Delaunay triangulation of the pixels at `(x[k], y[k])`, which are in the order of an
+    image, row after row, each once, or None when all lie on one line. Costs about the pixels
+    times the pixels of a row; coordinates may be up to some 20,000 in size."""
+    n = len(x)
+    first = 2  # the first pixel off the line of those before it
+    while first < n and turn(x, y, 0, 1, first) == 0:
+        first += 1
+    if first >= n:
+        return None
+    mesh = Triangles([], [])
+    # The outline, turning from `x` towards `y`: the pixel after each and before it, and the
+    # triangle inside the side from each to the next.
+    after = [-1 for _ in range(n)]
+    before = [-1 for _ in range(n)]
+    inside = [-1 for _ in range(n)]
+    _start(mesh, first, turn(x, y, 0, 1, first) > 0, after, before, inside)
+    for p in range(first + 1, n):
+        _add(mesh, x, y, p, after, before, inside)
+    _improve(mesh, x, y)
+    return mesh
+
+
+def turn(x: list[int], y: list[int], a: int, b: int, c: int) -> int:
+    """Twice the area of the triangle of three pixels, above 0 when it turns from `x` towards
+    `y` and 0 for three on a line."""
+    return (x[b] - x[a]) * (y[c] - y[a]) - (y[b] - y[a]) * (x[c] - x[a])
+
+
+def _start(
+    mesh: InOut[Triangles], first: int, left: bool, after: InOut[list[int]],
+    before: InOut[list[int]], inside: InOut[list[int]],
+):
+    """The triangles between the pixels before `first`, all on one line, and `first`, which is to
+    the left of that line or to its right."""
+    for k in range(first - 1):
+        a = k if left else k + 1
+        b = k + 1 if left else k
+        for corner in (first, a, b):
+            mesh.corners.append(corner)
+        last = k - 1
+        following = k + 1 if k + 2 < first else -1
+        mesh.across.append(-1)
+        mesh.across.append(following if left else last)
+        mesh.across.append(last if left else following)
+        _link(after, before, a, b)
+        inside[a] = k
+    low = 0 if left else first - 1
+    high = first - 1 if left else 0
+    _link(after, before, high, first)
+    _link(after, before, first, low)
+    inside[high] = first - 2 if left else 0
+    inside[first] = 0 if left else first - 2
+
+
+def _link(after: InOut[list[int]], before: InOut[list[int]], a: int, b: int):
+    """Puts `b` after `a` on the outline."""
+    after[a] = b
+    before[b] = a
+
+
+def _add(
+    mesh: InOut[Triangles], x: list[int], y: list[int], p: int, after: InOut[list[int]],
+    before: InOut[list[int]], inside: InOut[list[int]],
+):
+    """Joins pixel `p`, outside the outline, to every side it can see."""
+    # The pixel before `p` in the order is on the outline, at an end of a side `p` sees.
+    start = p - 1
+    while turn(x, y, before[start], start, p) < 0:
+        start = before[start]
+    stop = p - 1
+    while turn(x, y, stop, after[stop], p) < 0:
+        stop = after[stop]
+    previous = -1
+    lowest = -1
+    a = start
+    while a != stop:
+        b = after[a]
+        t = len(mesh.corners) // 3
+        for corner in (p, b, a):
+            mesh.corners.append(corner)
+        mesh.across.append(inside[a])
+        mesh.across.append(previous)
+        mesh.across.append(-1)
+        _face(mesh, inside[a], a, b, t)
+        if previous >= 0:
+            mesh.across[3 * previous + 2] = t
+        else:
+            lowest = t
+        previous = t
+        a = b
+    _link(after, before, start, p)
+    _link(after, before, p, stop)
+    inside[start] = lowest
+    inside[p] = previous
+
+
+def _face(mesh: InOut[Triangles], t: int, a: int, b: int, neighbour: int):
+    """Makes `neighbour` the triangle across the side of `t` between `a` and `b`."""
+    for k in range(3):
+        corner = mesh.corners[3 * t + k]
+        if corner != a and corner != b:
+            mesh.across[3 * t + k] = neighbour
+
+
+def _improve(mesh: InOut[Triangles], x: list[int], y: list[int]):
+    """Turns the shared side of every two triangles whose other diagonal is better, until none
+    is."""
+    waiting = [side for side in range(len(mesh.corners))]
+    while len(waiting) > 0:
+        side = waiting.pop()
+        t = side // 3
+        u = mesh.across[side]
+        if u < 0:
+            continue
+        i = side % 3
+        p = mesh.corners[side]
+        a = mesh.corners[3 * t + (i + 1) % 3]
+        b = mesh.corners[3 * t + (i + 2) % 3]
+        j = 0
+        while mesh.across[3 * u + j] != t:
+            j += 1
+        q = mesh.corners[3 * u + j]
+        within = _in_circle(x, y, p, a, b, q)
+        if within < 0 or (within == 0 and min(p, q) > min(a, b)):
+            continue
+        beyond_a = mesh.across[3 * t + (i + 1) % 3]  # across `b` to `p`
+        beyond_b = mesh.across[3 * t + (i + 2) % 3]  # across `p` to `a`
+        past_b = mesh.across[3 * u + (j + 1) % 3]  # across `a` to `q`
+        past_a = mesh.across[3 * u + (j + 2) % 3]  # across `q` to `b`
+        _set(mesh, t, (p, a, q), (past_b, u, beyond_b))
+        _set(mesh, u, (p, q, b), (past_a, beyond_a, t))
+        if past_b >= 0:
+            _face(mesh, past_b, a, q, t)
+        if beyond_a >= 0:
+            _face(mesh, beyond_a, b, p, u)
+        waiting.append(3 * t)
+        waiting.append(3 * t + 2)
+        waiting.append(3 * u)
+        waiting.append(3 * u + 1)
+
+
+def _set(
+    mesh: InOut[Triangles], t: int, corners: tuple[int, int, int], across: tuple[int, int, int]
+):
+    """Writes the corners and neighbours of triangle `t`."""
+    mesh.corners[3 * t] = corners[0]
+    mesh.corners[3 * t + 1] = corners[1]
+    mesh.corners[3 * t + 2] = corners[2]
+    mesh.across[3 * t] = across[0]
+    mesh.across[3 * t + 1] = across[1]
+    mesh.across[3 * t + 2] = across[2]
+
+
+def _in_circle(x: list[int], y: list[int], a: int, b: int, c: int, d: int) -> int:
+    """Above 0 when `d` is inside the circle through `a`, `b` and `c`, 0 on it."""
+    ax = x[a] - x[d]
+    ay = y[a] - y[d]
+    bx = x[b] - x[d]
+    by = y[b] - y[d]
+    cx = x[c] - x[d]
+    cy = y[c] - y[d]
+    a2 = ax * ax + ay * ay
+    b2 = bx * bx + by * by
+    c2 = cx * cx + cy * cy
+    return ax * (by * c2 - b2 * cy) - ay * (bx * c2 - b2 * cx) + a2 * (bx * cy - by * cx)

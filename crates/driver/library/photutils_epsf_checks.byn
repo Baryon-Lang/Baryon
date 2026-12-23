@@ -1,0 +1,146 @@
+"""The checks `EPSFBuilder` makes of its settings and of the stars (roadmap 4.7.12), with
+Photutils' messages.
+
+Internal to the standard library: `photutils.psf` uses it. Photutils is copyright (c) 2011-2026,
+Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite
+
+from photutils_epsf_stars import EPSFStar, EPSFStars
+
+
+def checked_oversampling(
+    both: int, each: tuple[int, int] | None
+) -> Raises[tuple[int, int], ValueError]:
+    """The oversampling along `y` and `x`: `each`, or `both` along the two."""
+    chosen = (both, both) if each is None else each
+    if chosen[0] <= 0 or chosen[1] <= 0:
+        raise ValueError(
+            "EPSFBuilder initialization: Invalid oversampling parameter - oversampling must be > 0"
+        )
+    return chosen
+
+
+def checked_box(name: str, box: tuple[int, int]) -> Raises[tuple[int, int], ValueError]:
+    """`box`, whose sides must be odd and at least 3."""
+    if box[0] % 2 != 1 or box[1] % 2 != 1:
+        raise ValueError(f"{name} must have an odd value for both axes")
+    if box[0] < 3 or box[1] < 3:
+        raise ValueError(f"{name} must be >= 3")
+    return box
+
+
+def checked_shape(shape: tuple[int, int] | None) -> Raises[tuple[int, int] | None, ValueError]:
+    """`shape` with each even side made the odd one above."""
+    if shape is None:
+        return None
+    if shape[0] <= 0 or shape[1] <= 0:
+        raise ValueError("shape must be > 0")
+    return (shape[0] + 1 - shape[0] % 2, shape[1] + 1 - shape[1] % 2)
+
+
+def checked_name(
+    name: str | None, allowed: list[str], message: str
+) -> Raises[str | None, ValueError]:
+    """`name`, None or one of `allowed`; otherwise `ValueError` with `message`."""
+    if name is None:
+        return None
+    if name not in allowed:
+        raise ValueError(message.copy())
+    return name.copy()
+
+
+def checked_counts(
+    recentering_maxiters: int, fitter_maxiters: int, maxiters: int, refinement_iters: int
+) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a number of iterations that is too small."""
+    if recentering_maxiters <= 0:
+        raise ValueError("recentering_maxiters must be a strictly-positive integer")
+    if fitter_maxiters <= 0:
+        raise ValueError("fitter_maxiters must be a positive integer")
+    if maxiters <= 0:
+        raise ValueError("maxiters must be a positive number")
+    if refinement_iters < 0:
+        raise ValueError("refinement_iters must be a nonnegative integer")
+
+
+def checked_limits(
+    passband: f64 | None, center_accuracy: f64, converged_fraction: f64
+) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a frequency, accuracy or share out of its range."""
+    if passband is not None and not (0.0 < passband and passband < 1.0):
+        raise ValueError(
+            "alias_passband must be 'auto', a number between 0 and 1 (exclusive), or None"
+        )
+    if not center_accuracy > 0.0:
+        raise ValueError(
+            f"center_accuracy must be positive, got {center_accuracy}. Typical values are 1e-3 "
+            + "to 1e-4."
+        )
+    if not (0.0 < converged_fraction and converged_fraction <= 1.0):
+        raise ValueError(
+            f"converged_fraction must be in the range (0, 1], got {converged_fraction}"
+        )
+
+
+def check_stars(stars: EPSFStars) -> Raises[None, ValueError]:
+    """Raises `ValueError` for no stars, or for any that is under 3 pixels a side or has no
+    finite pixel, naming the first five."""
+    if len(stars.all_stars) == 0:
+        raise ValueError("ePSF building: EPSFStars object must contain at least one star")
+    wrong: list[str] = []
+    for k in range(len(stars.all_stars)):
+        fault = _fault(stars.all_stars[k])
+        if len(fault) > 0:
+            wrong.append(f"Star {k}: {fault}")
+    if len(wrong) == 0:
+        return
+    count = len(stars.all_stars)
+    message = f"ePSF building: Found {len(wrong)} invalid stars out of {count} total:"
+    for k in range(min(len(wrong), 5)):
+        message += "\n" + wrong[k]
+    if len(wrong) > 5:
+        message += f"\n... and {len(wrong) - 5} more"
+    raise ValueError(message)
+
+
+def _fault(star: EPSFStar) -> str:
+    """What is wrong with `star`, empty for nothing."""
+    rows, columns = star.shape
+    finite = 0
+    for i in range(rows):
+        for j in range(columns):
+            finite += 1 if isfinite(star.data[i, j]) else 0
+    if finite == 0:
+        return "no finite data values"
+    if min(rows, columns) < 3:
+        return f"too small (({rows}, {columns}))"
+    return ""
+
+
+def model_shape(
+    stars: EPSFStars, factors: tuple[int, int], shape: tuple[int, int] | None
+) -> Raises[tuple[int, int], ValueError]:
+    """The rows and columns of the model: `shape`, which must hold the largest cutout, or the
+    odd size that just does."""
+    rows = 0
+    columns = 0
+    for star in stars.all_stars:
+        rows = max(rows, star.shape[0])
+        columns = max(columns, star.shape[1])
+    rows = rows * factors[0]
+    columns = columns * factors[1]
+    rows += 1 - rows % 2
+    columns += 1 - columns % 2
+    if shape is None:
+        return (rows, columns)
+    if shape[0] < rows or shape[1] < columns:
+        raise ValueError(
+            f"Requested ePSF shape [{shape[0]} {shape[1]}] is incompatible with star dimensions "
+            + f"and oversampling.\n\n  Oversampling factors: [{factors[0]} {factors[1]}]\n  "
+            + f"Minimum required ePSF shape: ({rows}, {columns})\nSolution: Use shape >= ({rows}, "
+            + f"{columns}) or reduce oversampling factors."
+        )
+    return shape

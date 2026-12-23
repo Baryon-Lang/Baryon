@@ -1,0 +1,230 @@
+"""Checks Photutils-Baryon's `EPSFBuilder` and `extract_stars` against what Photutils 3.1.1
+recorded in `models.txt` (see `record.py`, whose images this makes by the same rule): how the build
+ended, the model, and the stars' places and fluxes. Prints how many cases agree, and each that
+differs."""
+
+from math import ceil, sqrt
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from astrobaryon.nddata import CCDData, StdDevUncertainty
+from astrobaryon.wcs import WCS
+from photutils.psf import (
+    CircularGaussianPRF, EPSFBuildResults, EPSFBuilder, EPSFStars, ImagePSF, PSFInitParams,
+    extract_stars,
+)
+
+LINES: Final = 5  # the lines of one case
+
+
+class Case(Struct):
+    """One recorded case."""
+
+    name: str  # what it tries
+    ending: str  # the passes, whether it converged, the stars given up, the box, those left out
+    numbers: Array[f64, 1]  # the asymmetry, the last shift and share, the kernel's middle weight
+    model: Array[f64, 1]  # every third pixel of every third row of the model
+    stars: Array[f64, 1]  # each star's place and flux
+
+
+class Tally(Struct):
+    """How the cases go."""
+
+    cases: list[Case]  # the recorded cases
+    done: int  # how many have been compared
+    good: int  # how many agree
+
+
+def floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The numbers of one line."""
+    return Array([float(word) for word in line.split()])
+
+
+def recorded() -> Raises[list[Case], OSError | ValueError]:
+    """The cases of `models.txt`."""
+    with open("models.txt") as file:
+        lines = file.read().split("\n")
+    cases: list[Case] = []
+    for at in range(0, len(lines) - LINES + 1, LINES):
+        cases.append(
+            Case(
+                lines[at].copy(), lines[at + 1].copy(), floats(lines[at + 2]),
+                floats(lines[at + 3]), floats(lines[at + 4]),
+            )
+        )
+    return cases
+
+
+def rounded(value: f64) -> f64:
+    """`value` to the nearest whole number."""
+    return f64(round(value))
+
+
+def places(count: int, seed: int) -> Array[f64, 2]:
+    """The places of `count` stars, 25 pixels apart, each off a whole pixel by its own amount."""
+    side = int(ceil(sqrt(f64(count))))
+    out: Array[f64, 2] = Array.zeros((count, 2))
+    for k in range(count):
+        out[k, 0] = f64(20 + 25 * (k % side)) + f64((k * 379 + seed * 53) % 997) / 997.0 - 0.5
+        out[k, 1] = f64(20 + 25 * (k // side)) + f64((k * 617 + seed * 71) % 991) / 991.0 - 0.5
+    return out
+
+
+def field(at: Array[f64, 2], side: int, noise: f64, width: f64) -> Array[f64, 2]:
+    """An image of `side` pixels a side of stars `width` pixels wide at `at`, with values up to
+    `noise` either way that look like noise."""
+    image: Array[f64, 2] = Array.zeros((side, side))
+    for i in range(side):
+        for j in range(side):
+            step = (i * 7919 + j * 104729 + i * j * 31) % 1009
+            image[i, j] = noise * (f64(step) / 1009.0 - 0.5)
+    for k in range(at.shape[0]):
+        star = CircularGaussianPRF(
+            flux=f64(4000 + 40 * k), x_0=at[k, 0], y_0=at[k, 1], fwhm=width
+        )
+        for i in range(max(int(at[k, 1]) - 30, 0), min(int(at[k, 1]) + 32, side)):
+            for j in range(max(int(at[k, 0]) - 30, 0), min(int(at[k, 0]) + 32, side)):
+                image[i, j] = image[i, j] + star(f64(j), f64(i))
+    return image
+
+
+def cut(image: Array[f64, 2], at: Array[f64, 2], size: int) -> Raises[EPSFStars, ValueError]:
+    """The stars at the whole pixels nearest `at`."""
+    x = Array([rounded(at[k, 0]) for k in range(at.shape[0])])
+    y = Array([rounded(at[k, 1]) for k in range(at.shape[0])])
+    return extract_stars(image, PSFInitParams(x, y), size=(size, size))
+
+
+def frame(turn: f64) -> WCS:
+    """A world coordinate system turned by about `turn` radians."""
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    wcs.wcs.crpix = Array([70.5, 70.5])
+    wcs.wcs.crval = Array([0.001, 12.2])
+    wcs.wcs.cd = Array([[-1e-4, turn * 1e-4], [turn * 1e-4, 1e-4]])
+    return wcs
+
+
+def linked() -> Raises[EPSFStars, ValueError]:
+    """Two images of the same sky, turned from each other, with errors and a masked pixel; the
+    last star is off the edge of both."""
+    at = places(25, 3)
+    at[24, 0] = 1.0
+    at[24, 1] = 100.0
+    first = frame(0.0)
+    sky: list[SkyCoord] = []
+    for k in range(25):
+        lon, lat = first.pixel_to_world_values(at[k, 0], at[k, 1])
+        sky.append(SkyCoord(ra=lon * u.deg, dec=lat * u.deg))
+    images: list[CCDData] = []
+    for k in range(2):
+        wcs = frame(0.02 * f64(k))
+        x, y = wcs.world_to_pixel(sky)
+        seen: Array[f64, 2] = Array.zeros((25, 2))
+        seen[:, 0] = x
+        seen[:, 1] = y
+        mask: Array[bool, 2] = Array.zeros((140, 140), bool)
+        mask[45, 46] = True
+        error: Array[f64, 2] = Array.fill((140, 140), 1.5 + f64(k))
+        images.append(
+            CCDData(
+                field(seen, 140, 2.0, 2.7), unit="adu", uncertainty=StdDevUncertainty(error),
+                mask=mask, wcs=wcs,
+            )
+        )
+    return extract_stars(images, sky, size=(13, 13))
+
+
+def farthest(found: Array[f64, 1], expected: Array[f64, 1]) -> f64:
+    """The largest difference of two rows, 1e9 for rows of other lengths."""
+    if len(found) != len(expected):
+        return 1e9
+    worst = 0.0
+    for k in range(len(found)):
+        worst = max(worst, abs(found[k] - expected[k]))
+    return worst
+
+
+def compare(tally: InOut[Tally], result: EPSFBuildResults):
+    """Compares `result` with the next recorded case."""
+    k = tally.done
+    tally.done += 1
+    ending = f"{result.iterations} {result.converged} {result.n_excluded_stars}"
+    box = result.fit_shape
+    ending += " None" if box is None else f" {box[0]}x{box[1]}"
+    for place in result.fitted_stars.not_extracted:
+        ending += f" {place}"
+    data = result.epsf.data
+    model: list[f64] = []
+    for i in range(0, data.shape[0], 3):
+        for j in range(0, data.shape[1], 3):
+            model.append(data[i, j])
+    centres = result.fitted_stars.center_flat
+    fluxes = result.fitted_stars.flux
+    stars: list[f64] = []
+    scaled: list[f64] = []
+    for s in range(len(fluxes)):
+        for value in [centres[s, 0], centres[s, 1], fluxes[s] / 1000.0]:
+            stars.append(value)
+    for s in range(len(tally.cases[k].stars)):
+        value = tally.cases[k].stars[s]
+        scaled.append(value / 1000.0 if s % 3 == 2 else value)
+    middle = middle_of(result.smoothing_kernel)
+    asymmetry = result.center_asymmetry
+    x, y = (0.0, 0.0) if asymmetry is None else asymmetry
+    numbers = Array(
+        [x, y, result.final_center_accuracy, result.final_converged_fraction, middle]
+    )
+    off = [
+        farthest(numbers, tally.cases[k].numbers),
+        farthest(Array(model), tally.cases[k].model) / data.max(),
+        farthest(Array(stars), Array(scaled)),
+    ]
+    if ending == tally.cases[k].ending and off[0] < 1e-7 and off[1] < 1e-8 and off[2] < 1e-7:
+        tally.good += 1
+        return
+    print(tally.cases[k].name, "gave", ending, "for", tally.cases[k].ending, "and is off by", off)
+
+
+def middle_of(kernel: Array[f64, 2] | None) -> f64:
+    """The middle weight of `kernel`, 0 without one."""
+    if kernel is None:
+        return 0.0
+    return kernel[kernel.shape[0] // 2, kernel.shape[1] // 2]
+
+
+def main() -> Raises[None, OSError | ValueError | RuntimeError | NonFiniteValueError]:
+    """Builds every case, in the order of `record.py`."""
+    tally = Tally(recorded(), 0, 0)
+    at = places(25, 1)
+    image = field(at, 140, 2.0, 2.7)
+    stars = cut(image, at, 15)
+    first = EPSFBuilder()(stars)
+    compare(tally, first)
+    few = places(8, 2)
+    compare(tally, EPSFBuilder()(cut(field(few, 90, 2.0, 2.7), few, 11)))
+    by_axis = EPSFBuilder(oversampling_yx=(2, 3), smoothing_kernel="quadratic")
+    compare(tally, by_axis(stars))
+    flat: Array[f64, 2] = Array.fill((3, 3), 1.0 / 9.0)
+    own = EPSFBuilder(
+        oversampling=2, kernel=flat, passband=0.6, fit_box=(5, 7), sigma_clip=None,
+        recentering_func="centroid_com", maxiters=4, wing_smoothing=False,
+    )
+    compare(tally, own(stars))
+    plain = EPSFBuilder(
+        oversampling=3, smoothing_kernel=None, alias_passband=None, fit_shape=None,
+        recentering_func="centroid_quadratic", shape=(50, 47), maxiters=3,
+    )
+    compare(tally, plain(stars))
+    compare(tally, EPSFBuilder(oversampling=1, maxiters=5)(stars))
+    more = EPSFBuilder(maxiters=3, refinement_iters=2)
+    compare(tally, more(stars, epsf=ImagePSF(first.epsf.data, oversampling=4)))
+    wide = cut(field(at, 140, 2.0, 1.6), at, 21)
+    compare(tally, EPSFBuilder(maxiters=3, refinement_iters=1)(wide))
+    astray = at.copy()
+    astray[3, 0] = astray[3, 0] + 6.0
+    astray[11, 1] = astray[11, 1] + 6.0
+    compare(tally, EPSFBuilder(oversampling=2, maxiters=8)(cut(image, astray, 13)))
+    compare(tally, EPSFBuilder(oversampling=2, maxiters=6)(linked()))
+    print(tally.good, "of", tally.done)

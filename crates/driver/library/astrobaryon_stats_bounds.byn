@@ -66,7 +66,7 @@ def _kth_smallest(a: InOut[Array[f64, 1]], n: int, k: int) -> f64:
     return a[k]
 
 
-def _wirth_median(a: InOut[Array[f64, 1]], n: int) -> f64:
+def wirth_median(a: InOut[Array[f64, 1]], n: int) -> f64:
     """The median of the first `n` elements of `a`, as `AstroPy`'s `wirth_median`: the middle
     element, or half the sum of the two middle ones, each found by `_kth_smallest`."""
     if n % 2 == 0:
@@ -91,7 +91,7 @@ def buffer_bounds(
     while True:
         middle = 0.0
         if clipping.use_median or clipping.use_mad_std:
-            middle = _wirth_median(buffer, count)
+            middle = wirth_median(buffer, count)
         mean = 0.0
         if not clipping.use_median or not clipping.use_mad_std:
             for i in range(count):
@@ -104,7 +104,7 @@ def buffer_bounds(
         if clipping.use_mad_std:
             for i in range(count):
                 deviations[i] = abs(buffer[i] - middle)
-            spread = _wirth_median(deviations, count) * MAD_TO_STD
+            spread = wirth_median(deviations, count) * MAD_TO_STD
         else:
             for i in range(count):
                 spread += (buffer[i] - mean) * (buffer[i] - mean)

@@ -1,0 +1,127 @@
+"""Prints the message of each error Photutils-Baryon's `EPSFStar`, `EPSFBuilder`, `extract_stars`
+and `make_epsf_from_psf` raise."""
+
+from math import inf, nan
+
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from astrobaryon.nddata import CCDData
+from photutils.psf import (
+    EPSFBuilder, EPSFStar, EPSFStars, ImagePSF, PSFInitParams, extract_stars, make_epsf_from_psf,
+)
+
+
+def ones(rows: int, columns: int) -> Array[f64, 2]:
+    """An image of ones, the middle one a 9."""
+    out: Array[f64, 2] = Array.ones((rows, columns))
+    if rows == 11:
+        out[5, 5] = 9.0
+    return out
+
+
+def no_star(
+    rows: int = 11, weights: Array[f64, 2] | None = None, centre: tuple[f64, f64] | None = None,
+    flux: f64 | None = None,
+):
+    """Prints why an `EPSFStar` cannot be made."""
+    try:
+        EPSFStar(ones(rows, 11), weights=weights, cutout_center=centre, flux=flux)
+    except ValueError as error:
+        print(error.message)
+
+
+def no_builder(
+    oversampling: int = 4, shape: tuple[int, int] | None = None, kernel: str = "auto",
+    alias: str = "auto", passband: f64 | None = None, box: tuple[int, int] = (5, 5),
+    recentering: int = 20, accuracy: f64 = 1e-3, share: f64 = 0.95, fit: str = "auto",
+    fit_box: tuple[int, int] | None = None, evaluations: int = 100, passes: int = 10,
+    more: int = 5, centroid: str = "centroid_com",
+):
+    """Prints why an `EPSFBuilder` cannot be made."""
+    try:
+        EPSFBuilder(
+            oversampling=oversampling, shape=shape, smoothing_kernel=kernel, alias_passband=alias,
+            passband=passband, recentering_func=centroid, recentering_boxsize=box,
+            recentering_maxiters=recentering, center_accuracy=accuracy, converged_fraction=share,
+            fit_shape=fit, fit_box=fit_box, fitter_maxiters=evaluations, maxiters=passes,
+            refinement_iters=more,
+        )
+    except ValueError as error:
+        print(error.message)
+
+
+def no_model(
+    stars: Owned[list[EPSFStar]], oversampling: int = 4, shape: tuple[int, int] | None = None,
+    epsf: ImagePSF | None = None, until: str | None = None,
+) -> Raises[None, RuntimeError | NonFiniteValueError]:
+    """Prints why nothing can be built from `stars`, up to the text `until`, which leaves out a
+    sum whose last digits depend on the machine."""
+    try:
+        EPSFBuilder(oversampling=oversampling, shape=shape)(EPSFStars(stars), epsf=epsf)
+    except ValueError as error:
+        message = error.message.copy()
+        if until is not None:
+            message = message.split(until)[0].copy()
+        print(message)
+
+
+def no_cutouts(size: int):
+    """Prints why stars cannot be cut out in boxes of `size`."""
+    try:
+        catalog = PSFInitParams(Array([5.0]), Array([5.0]))
+        extract_stars(ones(11, 11), catalog, size=(size, size))
+    except ValueError as error:
+        print(error.message)
+
+
+def no_average(data: Array[f64, 2], oversampling: int):
+    """Prints why `make_epsf_from_psf` cannot average `data`."""
+    try:
+        make_epsf_from_psf(data, oversampling=oversampling)
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+    """Each error in turn."""
+    no_star(rows=0)
+    no_star(weights=ones(3, 3))
+    no_star(centre=(nan, 1.0))
+    no_star(flux=inf)
+    no_star(weights=ones(11, 11) * 0.0)
+    no_builder(oversampling=0)
+    no_builder(shape=(0, 5))
+    no_builder(kernel="cubic")
+    no_builder(alias="none")
+    no_builder(passband=1.5)
+    no_builder(box=(4, 5))
+    no_builder(box=(1, 1))
+    no_builder(recentering=0)
+    no_builder(accuracy=0.0)
+    no_builder(share=1.5)
+    no_builder(fit="all")
+    no_builder(fit_box=(2, 5))
+    no_builder(fit_box=(1, 1))
+    no_builder(evaluations=0)
+    no_builder(passes=0)
+    no_builder(more=-1)
+    no_builder(centroid="centroid_1dg")
+    empty = ones(5, 5) * nan
+    no_model([])
+    no_model([EPSFStar(ones(2, 5)), EPSFStar(empty, flux=1.0), EPSFStar(ones(11, 11))])
+    no_model([EPSFStar(ones(11, 11))], shape=(21, 45))
+    no_model([EPSFStar(ones(11, 11))], epsf=ImagePSF(ones(45, 45), oversampling=2))
+    no_model([EPSFStar(ones(11, 11) * -1.0, flux=1.0)], oversampling=1, until=" (")
+    no_cutouts(4)
+    no_cutouts(1)
+    catalog = PSFInitParams(Array([5.0]), Array([5.0]))
+    try:
+        extract_stars([CCDData(ones(11, 11), unit="adu")], [catalog.copied(), catalog.copied()])
+    except ValueError as error:
+        print(error.message)
+    no_average(ones(3, 9), 2)
+    no_average(empty, 2)
+    no_average(ones(9, 9), 0)
+    try:
+        EPSFStars([EPSFStar(ones(11, 11))], linked=[[0, 1]])
+    except ValueError as error:
+        print(error.message)

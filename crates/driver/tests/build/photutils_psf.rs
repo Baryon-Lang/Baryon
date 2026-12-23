@@ -94,9 +94,9 @@ fn bad_psf_images_raise_their_errors() -> io::Result<()> {
     )
 }
 
-/// The plots of star groups, of a grid of images and of a file of `NIRCam`'s eight detectors hold
-/// the titles, tick labels, names and colors Photutils' hold; the drawing of images and lines
-/// itself is tested with `byplot`.
+/// The plots of star groups, of a grid of images, of a file of `NIRCam`'s eight detectors and of an
+/// ePSF's passes hold the titles, tick labels, names and colors Photutils' hold; the drawing of
+/// images and lines itself is tested with `byplot`.
 #[test]
 fn psf_plots_say_what_photutils_says() -> io::Result<()> {
     prints_beside(
