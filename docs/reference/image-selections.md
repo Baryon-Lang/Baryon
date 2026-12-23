@@ -13,7 +13,7 @@ draft; [roadmap](../../ROADMAP.md) 4.8.13 lists what follows.
 | [`Selection.region(image, place, threshold=10.0, diagonal=False, transparent=False)`](#by-colour) | The magic wand: those that hang together with one pixel |
 | [`Selection.scissors(image, points, scale=1.0)`](#along-edges) | What an outline that follows the edges goes round |
 | [`Selection.foreground(image, inside, outside)`](#cutting-out-a-soft-thing) | A thing with soft edges or hair, from marks of what is surely in it and what is not |
-| [`Selection.from_array(mask)`, `Selection.from_image(image)`](#as-numbers-and-as-a-picture) | One of your own, or one that was painted or saved |
+| [`Selection.from_array(mask)`, `Selection.from_image(image)`](#as-numbers-and-as-a-picture) | One of your own, or one that was painted or [saved](#keeping-selections) |
 | [`a \| b`, `a & b`, `a - b`, `~a`](#joining) | Add, intersect, subtract, invert |
 | [`feather(radius)`, `sharpen()`](#changing) | A soft or a hard edge |
 | [`grow(radius)`, `shrink(radius)`, `border(radius)`, `remove_holes()`](#changing) | Larger, smaller, just the edge, no gaps |
@@ -264,8 +264,54 @@ It prints:
 ```
 
 `to_image()` gives a grey picture, white where selected, and `from_image` reads one. So a selection
-can be saved with `selection.to_image().convert("I;16").save("mask.png")`, or painted by hand, which
-GIMP calls the Quick Mask.
+can also be painted by hand, which GIMP calls the Quick Mask.
+
+## Keeping selections
+
+GIMP keeps selections for later as channels of its own file format. Here each is a grey picture
+saved beside the photograph, which any image program can open. This program saves two, opens and
+joins them again, and saves a picture to look at, with red over what is not selected:
+
+```python
+from images import Image
+from images.layers import with_layer
+from images.selections import Selection
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photo = Image.fromarray(Array.fill((60, 100, 3), u8(200)))
+    sky = Selection.rectangle(photo.size, (0, 0, 100, 30)).feather(4.0, continues=True)
+    moon = Selection.ellipse(photo.size, (40, 10, 60, 30))
+    sky.to_image().convert("I;16").save("photo-sky.png")
+    moon.to_image().convert("I;16").save("photo-moon.png")
+
+    # Another day: open both again and join them.
+    old_sky = Selection.from_image(Image.open("photo-sky.png"))
+    old_moon = Selection.from_image(Image.open("photo-moon.png"))
+    print("kept", abs(old_sky.to_array() - sky.to_array()).max() < 0.00001)
+    only_sky = old_sky - old_moon
+
+    # Red over what is not selected, to look at.
+    red: Array[u8, 3] = Array.zeros((60, 100, 3), u8)
+    red[:, :, 0] = u8(255)
+    shown = with_layer(photo, Image.fromarray(red), opacity=0.5, selection=~only_sky)
+    shown.save("look.png")
+    pixels = shown.to_array(u8)
+    print("sky ", pixels[5, 10, :])
+    print("moon", pixels[20, 50, :])
+```
+
+It prints:
+
+```text
+kept True
+sky  [200 200 200]
+moon [230 146 146]
+```
+
+`convert("I;16")` keeps 65536 steps between unselected and selected. Without it the file has 256,
+enough for most soft edges. Several selections in one file wait for GIMP's own format, `.xcf`
+([roadmap](../../ROADMAP.md) 4.8.18).
 
 ## Differences from GIMP
 
@@ -280,8 +326,7 @@ from GIMP's:
 - Selecting by colour gives hard edges, where GIMP can smooth them.
 - The shape of round corners differs a little in `grow`, `shrink` and `border`.
 
-Not built yet: Distort, and choosing by one channel or by
-hue.
+Not built yet: Distort, and choosing by one channel or by hue.
 
 ## Errors
 
