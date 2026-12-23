@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Added
+
+- `T | None` in a generic function or class where `T` is itself an optional, as `first(xs)` with
+  `xs: list[int | None]`, builds, and holds one `None` as in Python (roadmap 1.7.20).
+
 ### Changed
 
 - Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3

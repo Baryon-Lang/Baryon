@@ -220,11 +220,8 @@ impl<'db> Builder<'db> {
                 key: map(*key),
                 value: map(*value),
             },
-            // `T | None` with `T` the type `None` is `None`: a union's repeats do not matter.
-            TypeKind::Optional(value) => match map(*value) {
-                none if matches!(none.kind(self.db), TypeKind::None) => return none,
-                value => TypeKind::Optional(value),
-            },
+            // `T | None` with a `T` that admits `None` is `T`: a union's repeats do not matter.
+            TypeKind::Optional(value) => return types::optional(self.db, map(*value)),
             TypeKind::Array { element, rank } => TypeKind::Array {
                 element: map(*element),
                 rank: *rank,

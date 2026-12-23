@@ -208,6 +208,8 @@ pub(crate) fn ready<'db>(
                     .with_note("this is a compiler bug; please report it"),
             ]);
         }
+        let given = (parameters.as_slice(), instance.arguments.as_slice());
+        monomorphize::flatten_optionals(db, &mut body, given, declared);
         body = monomorphize::instantiate(db, &body, &parameters, &instance.arguments);
         monomorphize::read_states(db, &mut body, declared);
         monomorphize::forward_callables(db, &mut body, &|item| callable_positions(db, item));

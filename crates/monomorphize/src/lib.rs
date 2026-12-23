@@ -91,6 +91,7 @@
 mod callables;
 mod copies;
 mod defaults;
+mod optionals;
 mod overflow;
 mod spread;
 mod states;
@@ -105,6 +106,7 @@ use mir::{
     Body, Callee, Elementwise, LocalKind, Operand, Projection, Rvalue, StatementKind,
     TerminatorKind,
 };
+pub use optionals::flatten_optionals;
 use overflow::checked_arithmetic;
 pub use states::read_states;
 use substitution::Substitution;
