@@ -67,6 +67,10 @@ an `Array[f64 | None, 1]`, and a field `name: str | None` is text with gaps.
 [Missing values](missing-values.md#in-a-dataframe) says
 what such a frame does today, and how `dropna` and `fillna` give a frame with no gaps.
 
+A column of floats may have a [unit](units.md): a field `distance: Quantity[u.pc]` is a column
+read as a `Quantity[Array[f64, 1], u.pc]`. [Tables with units](astrobaryon-table.md) says what each
+operation does to the unit, and reads and writes such frames.
+
 Two frame types are the same when their columns have the same names and types in the same
 order. The struct only names them: a frame built from the columns `price: f64` and
 `volume: i64` can be passed where a `DataFrame[Trade]` is expected, whether or not it was
@@ -121,6 +125,8 @@ the names of the schema's fields. The context names the type here too:
 `trades.to_csv("trades.csv")` writes a frame as such a file, with no index column.
 `DataFrame.read_parquet(path)` reads a frame from a [Parquet file](parquet-files.md) the same
 way, each field from the file's column of its name, and `trades.to_parquet(path)` writes one.
+`Table.read(path)` and `Table.write(frame, path)` of
+[`astrobaryon.table`](astrobaryon-table.md) keep the units of the columns that have them.
 `fits.getdata(path, ext)` reads a frame from a [FITS binary table](fits-tables.md), astronomy's
 catalogue format, where the context names a frame: `stars: DataFrame[Star] = fits.getdata(path)`.
 

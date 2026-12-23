@@ -147,12 +147,13 @@ impl Builder<'_> {
 }
 
 impl Builder<'_> {
-    /// Whether the argument `value` of `assign` is one value for every row, a number, a
-    /// `bool` or a `str`, and not a column.
+    /// Whether the argument `value` of `assign` is one value for every row, a number, with
+    /// a unit or not, a `bool` or a `str`, and not a column.
     fn is_scalar(&self, value: NodeId) -> bool {
-        self.typed
-            .expression(value)
-            .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Primitive(_) | TypeKind::Str))
+        self.typed.expression(value).is_some_and(|ty| {
+            let ty = erase(self.db, ty);
+            matches!(ty.kind(self.db), TypeKind::Primitive(_) | TypeKind::Str)
+        })
     }
 }
 
