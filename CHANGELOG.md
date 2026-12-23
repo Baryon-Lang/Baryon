@@ -159,6 +159,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   π ([#2377](https://github.com/Baryon-Lang/Baryon/issues/2377), found by Neon, roadmap 1.9.1439).
 - `baryon check` refuses `str(value)` of a type parameter's value and says to write `f"{value}"`,
   which builds; only the build stopped (roadmap 1.7.32).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG files
+  with Pillow's names, 16-bit colour included, and gives their pixels as arrays:
+  `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
+  `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
+  program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
+  still change (roadmap 4.6.3, 4.6.5).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
