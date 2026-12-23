@@ -88,6 +88,7 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.coordinates`: `SkyOffsetFrame`, `spherical_offsets_to`, `directional_offset_by` | The same | [Offsets from a target](sky-offsets.md#for-astropy-users) |
 | `astropy.coordinates`: `HADec`, `SkyCoord(az=..., alt=..., frame=AltAz(...))` | The same | [Hour angles and pointing directions](sky-pointing.md#for-astropy-users) |
 | `astropy.coordinates`: `TETE`, `TEME`, `earth_location`, `SkyCoord(x=..., y=..., z=..., frame=TEME(...))` | The same | [Apparent places and satellites](sky-of-date.md#for-astropy-users) |
+| `astropy.coordinates`: `Distance`, `concatenate` | The same | [Distances](angles-and-locations.md#distances), [Joining positions](sky-coordinate-arrays.md#joining-positions) |
 | `astropy.coordinates.erfa_astrom` | `astrobaryon.coordinates.erfa_astrom`, given to `transform_to` and not set for a block | [Faster transforms at many times](sky-interpolation.md#for-astropy-users) |
 | `astropy.coordinates`: `solar_system_ephemeris` | The settings file, and `get_body`'s `ephemeris=` | [JPL ephemeris files](jpl-ephemeris.md#for-astropy-users) |
 | `astropy.coordinates`: names | `astrobaryon.coordinates` | [Star catalogs](catalogs.md#for-astropy-users) |
