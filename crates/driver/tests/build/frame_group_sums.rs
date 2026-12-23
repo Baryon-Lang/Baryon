@@ -240,7 +240,7 @@ def check(rows: i64, kind: i64):
     near = df.groupby("key").agg(s=("value", "sum"), m=("value", "mean"))
     far = df.groupby("far").agg(s=("value", "sum"), m=("value", "mean"))
     name = df.groupby("name", sort=False).agg(s=("value", "sum"), m=("value", "mean"))
-    mixed = df.groupby("key").agg(s=("value", "sum"), m=("value", "mean"), n=("value", "size"))
+    mixed = df.groupby("key").agg(s=("value", "sum"), m=("value", "mean"), n=("value", "median"))
     assert len(near) == 97 and len(far) == 97 and len(name) == 97 and len(mixed) == 97
     for group in range(97):
         total, mean = expected(df, near.key[group])
@@ -276,7 +276,7 @@ def overflowing(rows: i64):
         df.key[at * (rows // 5) + 1] = 2
         df.value[at * (rows // 5) + 1] = abs(huge[at])
     sums = df.groupby("key").agg(s=("value", "sum"), m=("value", "mean"))
-    mixed = df.groupby("key").agg(s=("value", "sum"), m=("value", "mean"), n=("value", "size"))
+    mixed = df.groupby("key").agg(s=("value", "sum"), m=("value", "mean"), n=("value", "median"))
     assert sums.s[1] == 3.0 and sums.m[1] == 0.6 and sums.s[2] == inf
     assert mixed.s[1] == 3.0 and mixed.m[1] == 0.6 and mixed.s[2] == inf
 
