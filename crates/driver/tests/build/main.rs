@@ -168,6 +168,7 @@ mod list_choosers;
 mod list_literals;
 mod list_slices;
 mod lists_and_loops;
+mod long_extremes;
 mod lz4;
 mod lzma;
 mod lzma_compress;

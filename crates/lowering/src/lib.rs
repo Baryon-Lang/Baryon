@@ -314,6 +314,7 @@ mod errors;
 mod escapes;
 mod evaluation_order;
 mod expressions;
+mod extremes;
 mod facts;
 mod files;
 mod fits;
