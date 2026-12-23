@@ -152,3 +152,42 @@ fn zero_padding_fills_the_width_at_once() {
     assert_eq!(signed(1, &spec("05,d")), "0,001");
     assert_eq!(signed(255, &spec("#012_x")), "0x0_0000_00ff");
 }
+
+/// A specification whose width and precision the program computed means what its text with those
+/// numbers in it means, and one that is no specification as text is refused.
+#[test]
+fn computed_numbers_mean_what_their_text_means() {
+    use super::parsing::{Class, filled, parse};
+    let numbers = [i64::MIN, -70_000, -5, 0, 1, 9, 70_000, i64::MAX];
+    for (before, after) in [
+        ("", ""),
+        ("0", "f"),
+        ("*>", ",.2f"),
+        ("+", "e"),
+        ("<", "g"),
+        ("#", ""),
+    ] {
+        for number in numbers {
+            let text = format!("{before}{number}{after}");
+            let mut spec = spec(&format!("{before}7{after}"));
+            spec.width = number;
+            let result = filled(&mut spec, (true, false), Class::Float);
+            match parse(&text, Class::Float) {
+                Ok(read) => {
+                    assert!(result.is_ok(), "{text}");
+                    assert_eq!(float(1.5, false, &spec), float(1.5, false, &read), "{text}");
+                }
+                Err(_) => assert!(result.is_err(), "{text}"),
+            }
+        }
+    }
+    for number in numbers {
+        let mut spec = spec(".7f");
+        spec.precision = number;
+        let result = filled(&mut spec, (false, true), Class::Float);
+        assert_eq!(
+            result.is_ok(),
+            parse(&format!(".{number}f"), Class::Float).is_ok()
+        );
+    }
+}

@@ -333,9 +333,10 @@ def report(step: i64, name: str, energy: f64) -> str:
   `{name:+}` on a `str` is a compile error rather than a run-time one.
 - **Made from other values:** `f"{x:{width}.{digits}f}"` takes the width and the digits from
   variables, and `f"{name:{fill}^{width}}"` any part of the specification. When the values are
-  whole numbers, the compiler checks the specification as it does one written out. A specification
-  whose text only the running program knows panics when it does not fit the value, with the
-  message the compiler gives; Python raises `ValueError`.
+  whole numbers, the compiler checks the specification as it does one written out, and a width or
+  precision from a variable costs no more time than one written out. A specification whose text
+  only the running program knows panics when it does not fit the value, with the message the
+  compiler gives; Python raises `ValueError`.
 - **`{x=}`** writes the expression as you typed it, `=`, and the value as `repr` writes it, which
   is quick for looking at a variable: `f"{name=} {2 * n = }"` is `name='argon' 2 * n = 14`. With a
   specification, `{energy=:.2f}`, the value is written as that says.

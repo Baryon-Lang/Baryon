@@ -117,6 +117,48 @@ pub(super) fn parts(text: &str) -> Result<FormatSpec, String> {
     }
 }
 
+/// Checks the numbers of `spec` that the program computed, the width, the precision or both as
+/// `computed` says, for a value of `class`, and leaves in `spec` what the text with those numbers
+/// in it means. The compiler passes only a specification whose text holds no `-` of its own.
+///
+/// # Errors
+///
+/// The message of the panic when the text would not be a specification `class` takes.
+#[inline]
+pub(crate) fn filled(
+    spec: &mut FormatSpec,
+    computed: (bool, bool),
+    class: Class,
+) -> Result<(), String> {
+    let fits = |number: i64| (0..=i64::from(u32::MAX)).contains(&number);
+    if computed.1 && !fits(spec.precision) {
+        return Err(format!(
+            "{} is not a precision in a format specification",
+            spec.precision
+        ));
+    }
+    if !computed.0 || spec.width > 0 && fits(spec.width) {
+        return Ok(());
+    }
+    if spec.width == 0 {
+        // The text's `0` is the flag that pads with zeros, with no width to pad to. The flag
+        // still matters: any specification but the empty one writes a `bool` as 1 or 0.
+        spec.zero = 1;
+        spec.width = -1;
+        return Ok(());
+    }
+    // The text's `-` is a sign, which is the default for a number, and the digits the width.
+    let signed = spec.sign == b'-' && spec.alternate == 0 && spec.zero == 0;
+    if spec.width < 0 && signed && class != Class::Text && spec.width >= -i64::from(u32::MAX) {
+        spec.width = -spec.width;
+        return Ok(());
+    }
+    Err(format!(
+        "{} is not a width in a format specification",
+        spec.width
+    ))
+}
+
 /// The alignment `character` stands for, as the byte a [`FormatSpec`] holds.
 fn alignment(character: char) -> Option<u8> {
     match character {

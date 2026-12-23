@@ -115,9 +115,10 @@ impl Function<'_, '_, '_> {
         )))
     }
 
-    /// The address of the parts of the specification the `str` at `spec` holds, for the value at
-    /// `place`: the runtime reads and checks the text for the value's kind, and panics here when
-    /// it does not fit.
+    /// The address of the parts of the specification at `spec`, for the value at `place`. A `str`
+    /// holds the specification's text: the runtime reads and checks it for the value's kind, and
+    /// panics here when it does not fit. A tuple holds the parts themselves, laid out as the
+    /// runtime's `FilledSpec`: the runtime checks the numbers among them that the program computed.
     fn made_spec(&mut self, place: &Place, spec: &Place) -> Result<String, Unsupported> {
         let (_, ty) = self.place(place)?;
         let number = match ty.kind(self.types.db) {
@@ -133,7 +134,18 @@ impl Function<'_, '_, '_> {
             None if matches!(ty.kind(self.types.db), TypeKind::Str) => 4,
             None => return Err(self.specified(ty)),
         };
+        let location = self.constants.location(self.span);
         let (address, text) = self.place(spec)?;
+        if matches!(text.kind(self.types.db), TypeKind::Tuple(_)) {
+            self.declare(
+                "baryon_rt_format_filled",
+                "declare void @baryon_rt_format_filled(ptr, i8, ptr)",
+            );
+            self.line(&format!(
+                "call void @baryon_rt_format_filled(ptr {address}, i8 {class}, ptr {location})"
+            ));
+            return Ok(address);
+        }
         let text = self.load(&address, text)?.unwrap_or_default();
         let (bytes, length) = self.text_parts(&text);
         let parts = self.slot(FORMAT_SPEC);
@@ -141,7 +153,6 @@ impl Function<'_, '_, '_> {
             "baryon_rt_format_spec",
             "declare void @baryon_rt_format_spec(ptr, i64, i8, ptr, ptr)",
         );
-        let location = self.constants.location(self.span);
         self.line(&format!(
             "call void @baryon_rt_format_spec(ptr {bytes}, i64 {length}, i8 {class}, \
              ptr {parts}, ptr {location})"

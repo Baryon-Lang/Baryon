@@ -7,8 +7,9 @@
 //!   value as `repr` writes it, unless a conversion or a specification follows (roadmap 1.7.76).
 //! - `!r` writes the value as `repr` does, and `!s` as `print` does.
 //! - `:` and a format specification. One written out is parsed when compiling. One that holds
-//!   values of its own, `{x:{width}}`, is built as text when the program runs, and the runtime
-//!   reads it (roadmap 1.7.75).
+//!   values of its own, `{x:{align}{width}}`, is built as text when the program runs, and the
+//!   runtime reads it (roadmap 1.7.75). Where the values are the width and the precision,
+//!   `{x:{width}.{digits}f}`, the `filled_specs` module needs no text.
 
 use crate::builder::Builder;
 use crate::escapes::{self, string};
@@ -27,7 +28,7 @@ enum Form {
     Made(NodeId),
 }
 
-impl Builder<'_> {
+impl<'db> Builder<'db> {
     /// Writes the f-string `node` into `place`: its literal text and each interpolated value with
     /// its specification, which the checker has checked against the value's type.
     pub(crate) fn formatted(&mut self, place: Place, node: NodeId) {
@@ -105,7 +106,8 @@ impl Builder<'_> {
         let mut converted = Vec::new();
         self.value_pieces(value, &written, raw, &mut converted)?;
         let text = Place::from(self.new_text(converted, item));
-        let piece = self.piece(text, &form, raw)?;
+        let str_type = Type::new(self.db, TypeKind::Str);
+        let piece = self.piece(text, str_type, &form, raw)?;
         pieces.push(piece);
         Some(())
     }
@@ -184,7 +186,7 @@ impl Builder<'_> {
                 pieces.push(Piece::Value(shown, FormatSpec::default()));
             }
             _ => {
-                let piece = self.piece(shown, form, raw)?;
+                let piece = self.piece(shown, ty, form, raw)?;
                 pieces.push(piece);
             }
         }
@@ -192,13 +194,16 @@ impl Builder<'_> {
         Some(())
     }
 
-    /// The piece that writes the value at `place` in `form`, building the text of a specification
+    /// The piece that writes the value of type `ty` at `place` in `form`, building the text of a specification
     /// that holds values, after the value as Python does. `None` after a report.
-    fn piece(&mut self, place: Place, form: &Form, raw: bool) -> Option<Piece> {
+    fn piece(&mut self, place: Place, ty: Type<'db>, form: &Form, raw: bool) -> Option<Piece> {
         Some(match form {
             Form::Shown(spec) => Piece::Value(place, spec.clone()),
             Form::Repr => Piece::Repr(place),
             Form::Made(format) => {
+                if let Some(spec) = self.filled_spec(*format, ty) {
+                    return Some(Piece::Formatted(place, Place::from(spec)));
+                }
                 let written = self.pieces(*format, raw)?;
                 let spec = self.new_text(written, *format);
                 Piece::Formatted(place, Place::from(spec))

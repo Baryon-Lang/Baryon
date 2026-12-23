@@ -57,7 +57,7 @@
 //! | [`baryon_rt_file_standard`], [`baryon_rt_file_print`], [`baryon_rt_input`] | Make the `File` that `sys.stdin`, `sys.stdout` or `sys.stderr` gives, write a `print(..., file=f)` to its file, and read a line for `input`, raising `EOFError` at the end of the input (decision 0036) |
 //! | [`baryon_rt_subprocess_run`] | Run another program from an argument list, with no shell, wait for it and write a [`CompletedProcess`]: its exit status and, when asked, its output, for `subprocess.run` (decision 0036) |
 //! | [`baryon_rt_monotonic_clock`], [`baryon_rt_wall_clock`] | Read a clock that never goes back and the system's date, as `f64` seconds, for `time.perf_counter`, `time.monotonic` and `time.time` (roadmap 1.13.19) |
-//! | [`baryon_rt_format_spec`] | Read a format specification the program made as it ran, `f"{x:{width}}"` |
+//! | [`baryon_rt_format_spec`], [`baryon_rt_format_filled`] | Read a format specification the program made as it ran, `f"{x:{spec}}"`, and check one whose width or precision alone is a value, `f"{x:{width}.2f}"` |
 //! | [`baryon_rt_flush`] | Write out a line `print(..., end="")` left unended, before the C `main` returns |
 //! | [`baryon_rt_warn`], [`baryon_rt_warn_counted`], [`baryon_rt_warnings_filter`], [`baryon_rt_warnings_reset`], [`baryon_rt_warnings_save`], [`baryon_rt_warnings_restore`], [`baryon_rt_warnings_record`], [`baryon_rt_warnings_recorded`], [`baryon_rt_warnings_record_text`], [`baryon_rt_warnings_record_line`], [`baryon_rt_warnings_close`], [`baryon_rt_warnings_fail`] | Issue a warning, shown on standard error, recorded, ignored or turned into a panic as the thread's filters decide, change those filters, and read what a `catch_warnings(record=True)` block recorded, and fail a `bytest.warns` block, for the `warnings` and `bytest` modules (decision 0082) |
 //!
@@ -127,9 +127,9 @@ pub use abi::{
     ArrayHeader, CompletedProcess, DeviceBuffer, DeviceError, DeviceKernel, DeviceMemory,
     ELEMENT_BOOL, ELEMENT_COMPLEX64, ELEMENT_COMPLEX128, ELEMENT_F32, ELEMENT_F64, ELEMENT_I8,
     ELEMENT_I16, ELEMENT_I32, ELEMENT_I64, ELEMENT_U8, ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
-    ElementLayout, FailedDeviceCheck, Gemm, OsError, OwnedList, OwnedText, RaisedDeviceError,
-    RaisedEndOfInput, RaisedError, RaisedValueError, SineAndCosine, TextBuilder, TextValue,
-    ValueError, baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish,
+    ElementLayout, FailedDeviceCheck, FilledSpec, Gemm, OsError, OwnedList, OwnedText,
+    RaisedDeviceError, RaisedEndOfInput, RaisedError, RaisedValueError, SineAndCosine, TextBuilder,
+    TextValue, ValueError, baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish,
     baryon_rt_accumulator_new, baryon_rt_accumulator_slot, baryon_rt_accumulator_table,
     baryon_rt_acos_f32, baryon_rt_acos_f64, baryon_rt_allocate, baryon_rt_allocate_array,
     baryon_rt_argument, baryon_rt_argument_count, baryon_rt_array_decode,
@@ -146,12 +146,13 @@ pub use abi::{
     baryon_rt_file_open, baryon_rt_file_print, baryon_rt_file_read, baryon_rt_file_read_line,
     baryon_rt_file_read_lines, baryon_rt_file_standard, baryon_rt_file_write, baryon_rt_fits_cards,
     baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write, baryon_rt_flush,
-    baryon_rt_format_spec, baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy,
-    baryon_rt_gpu_device, baryon_rt_gpu_free, baryon_rt_gpu_read, baryon_rt_gpu_run,
-    baryon_rt_gpu_write, baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create,
-    baryon_rt_hdf5_drop, baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_hypot_f32,
-    baryon_rt_hypot_f64, baryon_rt_input, baryon_rt_log_f32, baryon_rt_log_f64, baryon_rt_log2_f32,
-    baryon_rt_log2_f64, baryon_rt_log10_f32, baryon_rt_log10_f64, baryon_rt_matrix_product_f32,
+    baryon_rt_format_filled, baryon_rt_format_spec, baryon_rt_gpu_allocate,
+    baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy, baryon_rt_gpu_device, baryon_rt_gpu_free,
+    baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write, baryon_rt_hdf5_change,
+    baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop, baryon_rt_hdf5_open,
+    baryon_rt_hdf5_read, baryon_rt_hypot_f32, baryon_rt_hypot_f64, baryon_rt_input,
+    baryon_rt_log_f32, baryon_rt_log_f64, baryon_rt_log2_f32, baryon_rt_log2_f64,
+    baryon_rt_log10_f32, baryon_rt_log10_f64, baryon_rt_matrix_product_f32,
     baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_netcdf_chunks,
     baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
     baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64, baryon_rt_pairwise_leaf_end,

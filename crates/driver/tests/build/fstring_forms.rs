@@ -230,3 +230,98 @@ fn made_specifications_follow_the_compilers_rules() {
         );
     }
 }
+
+/// The program of [`computed_widths_and_precisions_write_what_python_writes`].
+const NUMBERS: &str = r#"
+def main():
+    x = -1234.5678
+    y = 42
+    n = -7
+    t = "neon"
+    b = True
+    for w in [0, 5, 12]:
+        for p in [0, 3]:
+            print(f"[{x:{w}.{p}f}] [{x:<{w}.{p}e}] [{x:>+{w}.{p}g}] [{x:*^{w}.{p}}]")
+            print(f"[{x:0{w}.{p}f}] [{x:={w},.{p}f}] [{x:.{p}%}] [{x: {w}.{p}f}]")
+            print(f"[{t:{w}.{p}}] [{t:^{w}.{p}s}]")
+        print(f"[{y:{w}}] [{n:0{w}d}] [{n:<{w}}] [{n:#0{w}x}] [{y:+{w},}] [{b:{w}}]")
+        print(f"[{b:<{w}d}] [{t:>{w}}] [{t:{w}s}] [{t:0{w}}]")
+    for w in [-1, -5, -12]:
+        print(f"[{y:{w}}] [{x:{w}.2f}] [{x:<{w}.1f}] [{n:{w}d}] [{b:{w}}]")
+"#;
+
+/// A width and a precision that are integers, which no text is made for: a width of 0, which is
+/// the flag for zeros, a negative one, whose `-` is a sign, and every kind of value, against what
+/// CPython prints for the same program.
+#[test]
+fn computed_widths_and_precisions_write_what_python_writes() {
+    prints(
+        "fstring-numbers",
+        NUMBERS,
+        "\
+[-1235] [-1e+03] [-1e+03] [-1e+03]
+[-1235] [-1,235] [-123457%] [-1235]
+[] []
+[-1234.568] [-1.235e+03] [-1.23e+03] [-1.23e+03]
+[-1234.568] [-1,234.568] [-123456.780%] [-1234.568]
+[neo] [neo]
+[42] [-7] [-7] [-0x7] [+42] [1]
+[1] [neon] [neon] [neon]
+[-1235] [-1e+03] [-1e+03] [-1e+03]
+[-1235] [-1,235] [-123457%] [-1235]
+[     ] [     ]
+[-1234.568] [-1.235e+03] [-1.23e+03] [-1.23e+03]
+[-1234.568] [-1,234.568] [-123456.780%] [-1234.568]
+[neo  ] [ neo ]
+[   42] [-0007] [-7   ] [-0x07] [  +42] [    1]
+[1    ] [ neon] [neon ] [neon0]
+[       -1235] [-1e+03      ] [      -1e+03] [***-1e+03***]
+[-00000001235] [-      1,235] [-123457%] [       -1235]
+[            ] [            ]
+[   -1234.568] [-1.235e+03  ] [   -1.23e+03] [*-1.23e+03**]
+[-0001234.568] [-  1,234.568] [-123456.780%] [   -1234.568]
+[neo         ] [    neo     ]
+[          42] [-00000000007] [-7          ] [-0x000000007] [         +42] [           1]
+[1           ] [        neon] [neon        ] [neon00000000]
+[42] [-1234.57] [-1234.6] [-7] [1]
+[   42] [-1234.57] [-1234.6] [   -7] [    1]
+[          42] [    -1234.57] [-1234.6     ] [          -7] [           1]
+",
+    )
+    .unwrap();
+}
+
+/// A computed width or precision that no specification can hold panics at the interpolation, where
+/// Python raises `ValueError`.
+#[test]
+fn a_computed_number_that_is_no_width_or_precision_panics() {
+    let program = "import sys\n\n\ndef main() -> Raises[None, ValueError]:\n    \
+                   n = int(sys.argv[2])\n    x = 1.5\n    t = \"neon\"\n    \
+                   if sys.argv[1] == \"precision\":\n        print(f\"{x:.{n}f}\")\n    \
+                   elif sys.argv[1] == \"text\":\n        print(f\"{t:{n}}\")\n    \
+                   elif sys.argv[1] == \"signed\":\n        print(f\"{x:+{n}}\")\n    \
+                   else:\n        print(f\"{x:{n}}\")\n";
+    let directory = package("fstring-bad-numbers", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    for (form, number, part) in [
+        ("precision", "-1", "precision"),
+        ("precision", "4294967296", "precision"),
+        ("text", "-5", "width"),
+        ("signed", "-5", "width"),
+        ("width", "4294967296", "width"),
+        ("width", "-9223372036854775808", "width"),
+    ] {
+        let ran = program_command(&executable)
+            .args([form, number])
+            .output()
+            .unwrap();
+        let report = panic_report(&ran);
+        assert!(
+            report.starts_with(&format!(
+                "panic: {number} is not a {part} in a format specification\n  --> main.byn:"
+            )),
+            "{form} {number}: {report}"
+        );
+    }
+}
