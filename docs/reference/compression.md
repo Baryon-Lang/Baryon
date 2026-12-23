@@ -1,7 +1,7 @@
 # Compression
 
-[What builds today](status.md#compression) says which parts of this chapter the compiler builds
-into programs yet.
+[What works and what is coming](status.md#compression) says which parts of this chapter the compiler
+builds into programs yet.
 
 Compressed data is everywhere scientific data is kept: `.gz` catalogues and logs, the deflate
 chunks of HDF5 files, the pages of Parquet files and the image data of PNG files. Baryon reads and

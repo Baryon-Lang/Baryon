@@ -2,8 +2,8 @@
 
 `astrobaryon.time` is AstroPy's `Time` and `TimeDelta` for one time at a time, with AstroPy's
 names, scales, formats and error messages, and AstroPy's results to the last bit (roadmaps
-4.2.2.2 and 4.2.2.3). [What builds today](status.md#fundamental-astronomy) lists what is in
-and what is not.
+4.2.2.2 and 4.2.2.3). [What works and what is coming](status.md#fundamental-astronomy) lists what is
+in and what is not.
 
 ```python
 from astrobaryon.time import Time, TimeDelta
@@ -99,8 +99,8 @@ reads it, to the last bit. There are two ways (card 168):
   `earth_orientation_table()`, at each use: the release's table, or the file the
   [settings file](astrobaryon-settings.md) names. That costs a few milliseconds a time. A date
   past the table's end stops the program, unless the settings set `iers_degraded_accuracy` to
-  `"ignore"` or `"warn"`. The panic points into the library and does not say why; `to_scale`
-  raises an error that gives the table's dates.
+  `"ignore"` or `"warn"`. The panic gives the table's dates; `to_scale` raises an error that
+  does.
 - `t.to_scale("ut1", table)` takes a table the program read once, `IERS_A.open()` or
   `IERS_A.read(path)`, and raises `IERSRangeError` past its end. Use it in a loop, or where
   the program should handle the error.
@@ -166,7 +166,7 @@ def main() -> Raises[None, ValueError]:
     print(nights.tdb.jd2[1])   # 0.0008065380810412748, as AstroPy
     print(nights.isot[1])      # 2025-06-01T12:00:00.500
     dates = Time(Array([2460000.5, 2460001.25]), format="jd")
-    print(dates.at(1).iso)     # 2023-02-25 18:00:00.000
+    print(dates[1].iso)        # 2023-02-25 18:00:00.000
     print(dates.yday[1])       # 2023:056:18:00:00.000
     print(dates.unix[0])       # 1677283200.0
 ```
@@ -184,8 +184,15 @@ def main() -> Raises[None, ValueError]:
   and every text format, `iso`, `yday`, `fits`, `jyear_str`, `datetime` and the rest, an
   `Array[str, 1]`, each element as the single time writes it. `t.datetime` panics for a time
   in a leap second, and `t.to_datetime(leap_second_strict)` raises for the first. `scale`,
-  `format` and `precision` are shared by every time. `t.at(i)` is the time at `i`, one `Time`,
-  as AstroPy's `t[i]`; a negative `i` counts from the end.
+  `format` and `precision` are shared by every time.
+- **Choosing among them**: `t[i]` is the time at `i`, one `Time`, and `t[-1]` the last. `t[1:3]`,
+  `t[mask]` with one `bool` for each time and `t[order]` with an array of positions are the chosen
+  times, copied, in the same scale, format and precision. `len(t)` counts them and `for time in t`
+  visits each. A bound or a position outside the times, or a mask of another length, panics, as
+  for an [array](arrays.md); AstroPy cuts a range short. `t.at(i)` is `t[i]`'s older name.
+- **Comparing**: `t > start`, `t <= other` and the other four give one `bool` for each time, with
+  one time on the other side or as many. The other side is moved to this one's scale first, as for
+  one time. So `t[t > start]` is the times after `start`.
 - **Changing scale**: `t.tt`, `t.tdb`, `t.ut1` and the rest, and `t.to_scale(scale, table)`,
   run the one-time change on every element in parallel, with the path and ERFA's `dtdb` table
   found once for them all, so each element holds the bits a single time gets, at any thread
@@ -202,11 +209,12 @@ A time of many changes each run of equal neighbouring times once and copies the 
 the run, so a million rows taken at 2,000 exposures change scale in 0.04 s on one core.
 
 Intervals hold many too, `TimeDelta[Array[f64, 1]]`, as the light travel time gives them:
-`jd1`, `jd2`, `jd` and `sec` are arrays, `scale` is shared, and `d.at(i)` is one interval.
+`jd1`, `jd2`, `jd` and `sec` are arrays, `scale` is shared, and `d[i]`, `d[1:3]`, `d[mask]`,
+`d[order]`, `len(d)` and a loop choose among them as among times.
 `t + d` adds an interval of many to one time or to as many times, element by element, with
 one interval's rules, and gives a time of many; times and intervals of different lengths stop
-the program. Other arithmetic and comparisons of many times, intervals of many made directly,
-and `len(t)` and `t.shape` are not built yet.
+the program. Other arithmetic of many times, comparisons of many intervals, intervals of many made
+directly, and `t.shape` are not built yet.
 
 ## Light travel time
 
@@ -260,7 +268,9 @@ and 76 s for its code with one time per row.
 | `t.datetime`, `Time(datetime_object)` | Text: `t.datetime` is `str(t.datetime)`, and `Time(text, format="datetime")` reads it, as the list below says |
 | `(t2 - t1).sec`, `TimeDelta(30, format="sec")` | The same, with `30.0`: the value is an `f64` |
 | `Time(["2025-01-01 00:00:00", "2025-01-02 00:00:00"])`, `Time(array, format="jd")` | The same ([Many times at once](#many-times-at-once)) |
-| `t[i]`, `len(t)`, `t1 - t2` for many | `t.at(i)`; the rest not built |
+| `t[i]`, `t[1:3]`, `t[mask]`, `t[order]`, `len(t)` | The same |
+| `t > start`, `t1 == t2` for many | The same |
+| `t1 - t2` for many | Not built |
 | `t.ut1`, `Time(..., scale="ut1")` | The same, from the default table at each use ([UT1](#ut1)) |
 | `iers.earth_orientation_table.set(table)` | `t.to_scale("ut1", table)`, or `iers_file` in the settings file |
 | `Time(..., location=...)` | Not yet: TDB is taken at the geocentre until `EarthLocation` exists (roadmap 4.2.4.1) |
@@ -273,7 +283,7 @@ These also differ from AstroPy, each on purpose:
 - **Errors that cannot raise yet panic.** A change of scale ERFA refuses, a `TimeDelta` moved
   to a scale it cannot change to, such as TT to TDB, and a comparison of two intervals whose
   scales cannot meet stop the program, as does `t.ut1` past the end of the default Earth
-  orientation table. The panic [does not show AstroPy's message](errors.md#panics).
+  orientation table. The panic shows AstroPy's message, or the table's dates.
   `t.to_scale` and `t.to_datetime()` raise instead, with the message.
 - **The adding of intervals whose scales cannot meet raises `ValueError`**, with AstroPy's
   message, where AstroPy raises `TypeError`, which Baryon does not have yet.

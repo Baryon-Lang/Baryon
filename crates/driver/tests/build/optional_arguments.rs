@@ -128,7 +128,7 @@ def main():
     );
     assert_eq!(
         panic_report(&ran),
-        "panic: assertion failed: particle is not None, 'needs a particle'\n  \
+        "panic: assertion failed: needs a particle\n  \
          --> main.byn:8:5\n"
     );
 }

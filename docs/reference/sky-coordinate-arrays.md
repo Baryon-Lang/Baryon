@@ -32,11 +32,15 @@ def main() -> Raises[None, ValueError]:
 - **Reading them**: `ra`, `dec`, `l`, `b`, `lon`, `lat`, `az` and `alt` are a `Longitude` or
   `Latitude` holding an array ([Angles](angles-and-locations.md#many-angles)), `distance` is a
   `Quantity` of parsecs, NaN where a position has none, and `frame_name` is the frame.
-- **Taking one out**: `stars.at(2)` is the position at an index, as AstroPy's `stars[2]`, with its
-  own distance, motion, time and frame; a negative index counts from the end. `stars.each()` is
-  the list of them all, as AstroPy's `list(stars)`, at about 1.3 microseconds a position, and is
-  the faster way to read many, above all in a frame of many times, whose frames `at` makes again
-  at each call.
+- **Choosing among them**: `stars[2]` is the position at an index, with its own distance, motion,
+  time and frame, and `stars[-1]` the last. `stars[1:3]`, `stars[mask]` with one `bool` for each
+  position and `stars[order]` with an array of positions, such as a match's indices, are the chosen
+  positions, copied, each with all it had. `len(stars)` counts them. A bound or a position outside
+  them, or a mask of another length, panics, as for an [array](arrays.md); AstroPy cuts a range
+  short. `stars.at(2)` is `stars[2]`'s older name.
+- **Going through them**: `for star in stars` visits each. `stars.each()` is the list of them all,
+  as AstroPy's `list(stars)`, at about 1.3 microseconds a position, and is faster in a frame of many
+  times, where the loop makes a frame for each position and `each` one for each distinct time.
 - **Moving them and their airmass**: `apply_space_motion(new_obstime)` moves every position to
   one new time, each from its own `obstime` or all from one, as one position moves; the
   result's `obstime` is `new_obstime` for every element. A start time shared by every element
@@ -74,6 +78,34 @@ yet`.
 For 1,000,000 positions at 2,000 distinct times on 4 cores, making
 `AltAz(obstime=times, location=site, table=table, pressure=1013.0 * u.hPa)` takes 0.04 s and
 the transform 0.24 s, against about 59 s for AstroPy given the same arrays.
+
+## Comparing many positions
+
+`separation` and `position_angle` take many positions on either side, or on both, and give an
+`Angle` that holds an array:
+
+```python
+center = SkyCoord(ra=83.82 * u.deg, dec=-5.39 * u.deg)
+apart = stars.separation(center)               # each star's angle from the center, in degrees
+near = stars[apart.degree < 1.0]               # a cone search
+toward = center.position_angle(stars)          # the direction from the center to each star
+pairs = stars.separation(seen_again)           # star i of one set and star i of the other
+```
+
+- **The second side goes into the first's frame**, as for two positions. In a frame of many times
+  the other position goes into each time's frame: from `night` above, `night.separation(center)`
+  compares each star with the center where it stood at that star's time.
+- **Two sets pair by position**, the first with the first. Another count raises `ValueError`, "2
+  positions cannot be compared with 3, pair by pair". AstroPy also repeats an array of one position;
+  give that one as a single `SkyCoord`.
+- **Every angle has the bits that the two positions alone give**, AstroPy's: 240 pairs in ICRS, FK5,
+  FK4, the galactic, supergalactic, heliocentric, geocentric and Galactocentric frames, `GCRS` and
+  `AltAz` match AstroPy 8.0.3's to the last bit, the same point and opposite points among them.
+- An `Angle` is not compared with a quantity yet: compare its `degree`, `hour` or `radian`.
+
+One center against 1,000,000 positions takes 0.03 s on 4 cores with `baryon build --release`, where
+AstroPy takes 0.10 s on the same machine. To find the neighbors of many positions,
+[`search_around_sky`](sky-matching.md) builds a tree instead of comparing every pair.
 
 How much memory and time many positions take is under
 [Cost](sky-coordinates.md#cost) on the page for one position, and what many positions cannot do

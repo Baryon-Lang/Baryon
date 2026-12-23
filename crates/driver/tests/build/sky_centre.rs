@@ -61,8 +61,8 @@ def main() -> Raises[None, ValueError]:
         "sky-centre-direction",
         program,
         "True\n",
-        "panic: assertion failed: known, \"a direction cannot move to or from the Galactic \
-         centre: give it a distance\"",
+        "panic: assertion failed: a direction cannot move to or from the Galactic \
+         centre: give it a distance",
     )
 }
 
@@ -84,8 +84,8 @@ def main() -> Raises[None, ValueError]:
         "sky-centre-made",
         program,
         "made\n",
-        "panic: assertion failed: not made_in_centre, \"a position cannot be made in \
-         Galactocentric yet: transform one\"",
+        "panic: assertion failed: a position cannot be made in \
+         Galactocentric yet: transform one",
     )
 }
 

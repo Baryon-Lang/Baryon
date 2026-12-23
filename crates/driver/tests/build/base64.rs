@@ -137,7 +137,7 @@ fn altchars_of_the_wrong_length_panic() {
     assert_eq!(run.status.code(), Some(101));
     assert_eq!(
         panic_report(&run),
-        "panic: assertion failed: len(altchars) == 2, \"altchars must be two bytes\"\n  --> \
+        "panic: assertion failed: altchars must be two bytes\n  --> \
          <std>/base64.byn:196:9\n"
     );
 }
@@ -258,7 +258,7 @@ fn map01_of_the_wrong_length_panics() {
     assert_eq!(run.status.code(), Some(101));
     assert_eq!(
         panic_report(&run),
-        "panic: assertion failed: len(map01) == 1, \"map01 must be one byte\"\n  --> \
+        "panic: assertion failed: map01 must be one byte\n  --> \
          <std>/base64_base32.byn:79:9\n"
     );
 }

@@ -58,6 +58,9 @@ impl<'db> Builder<'db> {
     ) {
         match name {
             "sum" => self.sum(place, (values, rest.first().copied()), node),
+            _ if rest.is_empty() && self.is_sequence(self.ty(values)) => {
+                self.sequence_extreme(place, name == "min", values, node);
+            }
             _ if rest.is_empty() => self.array_extreme(place, name == "min", values, node),
             _ => self.min_max(place, name == "min", values, rest, node),
         }
@@ -311,44 +314,75 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let ty = self.ty(node);
+        let arguments = [&[first], rest].concat();
+        self.extreme_of(
+            place,
+            smallest,
+            (arguments.len(), ty),
+            node,
+            &mut |builder, at| builder.operand_as(arguments[at], ty),
+        );
+    }
+
+    /// `min(sequence)` when `smallest`, else `max(sequence)`, of a list or of a tuple of
+    /// numbers, into `place`. A tuple's items are compared as the arguments of `min(a, b)` are,
+    /// one comparison an item; a list is scanned as `a.min()` scans an array.
+    fn sequence_extreme(&mut self, place: Place, smallest: bool, sequence: NodeId, node: NodeId) {
+        let TypeKind::Tuple(items) = self.ty(sequence).kind(self.db) else {
+            return self.array_extreme(place, smallest, sequence, node);
+        };
+        let ty = self.ty(node);
+        let tuple = self.borrow(sequence);
+        let fields: Vec<(u32, Type<'db>)> = (0..).zip(items.iter().copied()).collect();
+        self.extreme_of(
+            place,
+            smallest,
+            (fields.len(), ty),
+            node,
+            &mut |builder, at| {
+                let (position, item) = fields[at];
+                let item_place = tuple.clone().project(Projection::Field(position));
+                builder.convert(Operand::Copy(item_place), item, ty, node)
+            },
+        );
+    }
+
+    /// The smallest, when `smallest`, or else the largest of `count` values of the type `ty`,
+    /// at least one, into `place`. `value` gives the one at a position, and is called once for
+    /// each, in order.
+    fn extreme_of(
+        &mut self,
+        place: Place,
+        smallest: bool,
+        (count, ty): (usize, Type<'db>),
+        node: NodeId,
+        value: &mut dyn FnMut(&mut Self, usize) -> Operand<'db>,
+    ) {
         let best = self.temporary(ty, node);
-        let operand = self.operand_as(first, ty);
+        let operand = value(self, 0);
         self.assign(Place::from(best), Rvalue::Use(operand), node);
         let test = if smallest {
             BinaryOperator::Less
         } else {
             BinaryOperator::Greater
         };
-        for &argument in rest {
-            let candidate = self.temporary(ty, argument);
-            let operand = self.operand_as(argument, ty);
-            self.assign(Place::from(candidate), Rvalue::Use(operand), argument);
-            let better = self.temporary(self.boolean_type(), argument);
-            self.assign(
-                Place::from(better),
-                Rvalue::Binary(
-                    test,
-                    Operand::Copy(Place::from(candidate)),
-                    Operand::Copy(Place::from(best)),
-                ),
-                argument,
+        for at in 1..count {
+            let candidate = self.temporary(ty, node);
+            let operand = value(self, at);
+            self.assign(Place::from(candidate), Rvalue::Use(operand), node);
+            let better = self.temporary(self.boolean_type(), node);
+            let compared = Rvalue::Binary(
+                test,
+                Operand::Copy(Place::from(candidate)),
+                Operand::Copy(Place::from(best)),
             );
+            self.assign(Place::from(better), compared, node);
             let (replace, join) = (self.new_block(), self.new_block());
-            self.terminate(
-                TerminatorKind::Branch {
-                    condition: Operand::Copy(Place::from(better)),
-                    then: replace,
-                    otherwise: join,
-                },
-                argument,
-            );
+            self.branch(Operand::Copy(Place::from(better)), (replace, join), node);
             self.start(replace);
-            self.assign(
-                Place::from(best),
-                Rvalue::Use(Operand::Copy(Place::from(candidate))),
-                argument,
-            );
-            self.terminate(TerminatorKind::Goto(join), argument);
+            let candidate = Rvalue::Use(Operand::Copy(Place::from(candidate)));
+            self.assign(Place::from(best), candidate, node);
+            self.terminate(TerminatorKind::Goto(join), node);
             self.start(join);
         }
         self.assign(place, Rvalue::Use(Operand::Copy(Place::from(best))), node);

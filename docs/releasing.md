@@ -28,11 +28,15 @@ Only the chief designer approves a release and creates its tag. Version tags are
    --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd v<last version>`. Both name on standard error
    any issue whose release label still needs to become `release: <version>`. Naming each fix once
    keeps the notes, known issues included, under GitHub's limit of 125,000 characters for a
-   release's text, which 0.4.1's full notes went over. It sets the workspace version in `Cargo.toml`
-   and `Cargo.lock` and the VS Code extension's version in `editors/vscode/package.json` to the new
-   version, and checks [What builds today](reference/status.md), the README, the guides and the VS
-   Code setup guide against `main`. It refreshes the Earth orientation table the release carries
-   (roadmap 4.2.2.1): download <https://maia.usno.navy.mil/ser7/finals2000A.all> and run `python3 -I
+   release's text, which 0.4.1's full notes went over. The notes end with "Coming in future
+   releases", a short list of what is being built for the next ones, so a reader leaves with what is
+   on its way rather than with what fails (the chief designer, 2026-12-23). It names only work that
+   has a pull request or a row in progress. The release pull request also sets the workspace version
+   in `Cargo.toml` and `Cargo.lock` and the VS Code extension's version in
+   `editors/vscode/package.json` to the new version, and checks [What works and what is
+   coming](reference/status.md), the README, the guides and the VS Code setup guide against `main`.
+   It refreshes the Earth orientation table the release carries (roadmap 4.2.2.1): download
+   <https://maia.usno.navy.mil/ser7/finals2000A.all> and run `python3 -I
    crates/driver/tests/fixtures/iers/make_finals.py finals2000A.all <today's date>`, which rewrites
    `crates/driver/library/iers_finals.byn`, so a release's table predicts about a year past its tag
    ([Earth orientation data](reference/earth-orientation.md)). It also refreshes each dataset in

@@ -267,7 +267,9 @@ def main():
     let (ran, _directory) = run("plotting-cmap", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert!(
-        panic_report(&ran).starts_with("panic: assertion failed: known, ("),
+        panic_report(&ran).starts_with(
+            "panic: assertion failed: 'jet' is not a colormap: use 'viridis', 'plasma'"
+        ),
         "{}",
         panic_report(&ran)
     );
@@ -282,10 +284,8 @@ def main():
     let (ran, _directory) = run("plotting-colorbar", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert!(
-        panic_report(&ran).starts_with(
-            "panic: assertion failed: len(self.images) > 0, \
-             \"colorbar needs an image: call imshow first\""
-        ),
+        panic_report(&ran)
+            .starts_with("panic: assertion failed: colorbar needs an image: call imshow first"),
         "{}",
         panic_report(&ran)
     );

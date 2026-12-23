@@ -11,7 +11,8 @@
 //! `start + counter`.
 //!
 //! The sequences are what a plain `for` loops over (the `collections` module): rank-1 arrays,
-//! lists, tuples whose items have one type and `str`s, plus `range` with a constant step. Each
+//! lists, tuples whose items have one type, `str`s and structs with a length and an index, plus
+//! `range` with a constant step. Each
 //! is computed once, before the loop, in the order written, and borrowed for the loop. An
 //! element that is not copied, such as a `str` in a list, is borrowed in place as in a plain
 //! loop, so the same rule holds: its variable may be used only inside the loops that bind it.
@@ -19,6 +20,7 @@
 //! The walk of `range` is built in the `range_walks` module.
 
 use crate::builder::Builder;
+use crate::class_loops::ClassWalk;
 use crate::collections::Elements;
 use crate::frame_group_loops::GroupWalk;
 use crate::frame_rows::Rows;
@@ -43,6 +45,9 @@ pub(crate) enum Walk<'db> {
         /// Whether the walk runs from the last element to the first.
         reversed: bool,
     },
+    /// The elements of a struct with a length and an index (the `class_loops` module), walked
+    /// from the last to the first when the flag is set.
+    Class(ClassWalk<'db>, bool),
     /// The numbers of `range(first, …, step)`, `length` of them, of type `ty`.
     Range {
         /// The first number.
@@ -205,6 +210,12 @@ impl<'db> Builder<'db> {
                 );
                 None
             }
+            _ if matches!(self.ty(node).kind(self.db), TypeKind::Struct(_)) => {
+                match self.class_walk(node, node) {
+                    Some(walk) => Some(Walk::Class(self.kept_walk(walk), reversed)),
+                    None => self.elements_walk(node, reversed),
+                }
+            }
             _ => self.elements_walk(node, reversed),
         }
     }
@@ -268,6 +279,7 @@ impl<'db> Builder<'db> {
     fn walk_type(&self, walk: &Walk<'db>) -> Type<'db> {
         match walk {
             Walk::Elements { element, .. } => *element,
+            Walk::Class(walk, _) => walk.element,
             Walk::Range { ty, .. } => *ty,
             Walk::Count { .. } => self.int_type(),
             Walk::Rows(rows, _) => rows.row,
@@ -283,6 +295,7 @@ impl<'db> Builder<'db> {
     fn walk_lengths(walk: &Walk<'db>, lengths: &mut Vec<Local>) {
         match walk {
             Walk::Elements { length, .. } | Walk::Range { length, .. } => lengths.push(*length),
+            Walk::Class(walk, _) => lengths.push(walk.length),
             Walk::Count { .. } => {}
             Walk::Rows(rows, _) => lengths.push(rows.length),
             Walk::Groups(groups) => lengths.push(groups.length),
@@ -388,6 +401,10 @@ impl<'db> Builder<'db> {
                         Place::from(character)
                     }
                 }
+            }
+            Walk::Class(walk, reversed) => {
+                let at = self.position(counter, (walk.length, *reversed), target);
+                self.walked_element(walk, at)
             }
             Walk::Range {
                 first,

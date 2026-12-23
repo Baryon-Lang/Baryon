@@ -325,6 +325,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_timeseries_steps.byn`](crates/driver/library/astrobaryon_timeseries_steps.byn) | The fold of `TimeSeries.fold` in `astropy/timeseries/sampled.py` and the dates of the Kepler and TESS reader in `astropy/timeseries/io/kepler.py` |
 | [`crates/driver/library/astrobaryon_timeseries_bins.byn`](crates/driver/library/astrobaryon_timeseries_bins.byn) | The binning of `aggregate_downsample` and `nanmean_reduceat` in `astropy/timeseries/downsample.py` |
 | [`crates/driver/library/astrobaryon_timeseries_functions.byn`](crates/driver/library/astrobaryon_timeseries_functions.byn) | `TimeSeries.fold` in `astropy/timeseries/sampled.py`, the bins of `aggregate_downsample` and `BinnedTimeSeries` in `downsample.py` and `binned.py`, and the times of the Kepler and TESS reader in `io/kepler.py` |
+| [`crates/driver/library/astrobaryon_light_curves.byn`](crates/driver/library/astrobaryon_light_curves.byn) | The Kepler and TESS reader of `astropy/timeseries/io/kepler.py`: its names, units and rows |
 | [`crates/driver/library/astrobaryon_time_arithmetic.byn`](crates/driver/library/astrobaryon_time_arithmetic.byn) | `two_sum`, `two_product` and `day_frac` of `astropy/time/utils.py` |
 | [`crates/driver/library/astrobaryon_time_deltas.byn`](crates/driver/library/astrobaryon_time_deltas.byn) | The `TimeDelta` formats, the scale offsets and `Time.__add__` and `__sub__` of `astropy/time/core.py` and `formats.py` |
 | [`crates/driver/library/astrobaryon_time_formats.byn`](crates/driver/library/astrobaryon_time_formats.byn) | The JD, MJD, ISO and ISOT formats of `astropy/time/formats.py`, with the fast parser of `astropy/time/src/parse_times.c` |
@@ -333,7 +334,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/astrobaryon_time/`](crates/driver/tests/fixtures/astrobaryon_time/) | The programs that check `Time`, `TimeDelta` and the engine against AstroPy, with its values |
 | [`crates/driver/tests/fixtures/astrobaryon_timeseries/`](crates/driver/tests/fixtures/astrobaryon_timeseries/) | The scripts and programs that check the time series steps against AstroPy, with its values |
 | [`crates/driver/library/astrobaryon.units.byn`](crates/driver/library/astrobaryon.units.byn) | Every unit `astropy.units` names, with AstroPy's names, aliases and decomposed scales, generated from AstroPy |
-| [`crates/driver/library/astrobaryon_units_names.byn`](crates/driver/library/astrobaryon_units_names.byn) | Every name AstroPy's unit registry reads in a unit's text, grouped under the name AstroPy writes the unit by, generated from AstroPy |
+| [`crates/driver/library/astrobaryon_units_names.byn`](crates/driver/library/astrobaryon_units_names.byn) | Every name AstroPy's unit registry reads in a unit's text, grouped under the name AstroPy writes the unit by, and the names and sizes of the units FITS has, generated from AstroPy |
+| [`crates/driver/library/astrobaryon_units_fits.byn`](crates/driver/library/astrobaryon_units_fits.byn) | How `unit.to_string("fits")` writes a unit, in `astropy/units/format/fits.py` and `astropy/units/format/utils.py` |
 | [`crates/driver/library/astrobaryon_units_text.byn`](crates/driver/library/astrobaryon_units_text.byn) | How AstroPy's `Unit(text)` reads a unit's text and how its `str(unit)` writes it back, in `astropy/units/format/generic.py` and `astropy/units/core.py` |
 | [`crates/driver/library/astrobaryon_nddata_arithmetic.byn`](crates/driver/library/astrobaryon_nddata_arithmetic.byn) | How `CCDData`'s arithmetic carries uncertainties, units and masks, in `astropy/nddata/nduncertainty.py` and `astropy/nddata/mixins/ndarithmetic.py` |
 | [`crates/driver/library/astrobaryon_nddata_ccd.byn`](crates/driver/library/astrobaryon_nddata_ccd.byn) | What `CCDData.write` and `CCDData.read` write and read, in `astropy/nddata/ccddata.py` |
@@ -352,6 +354,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_stats_kuiper.byn`](crates/driver/library/astrobaryon_stats_kuiper.byn) | `kuiper`, `kuiper_two` and `kuiper_false_positive_probability` of `astropy/stats/funcs.py` |
 | [`crates/driver/library/astrobaryon_stats_resample.byn`](crates/driver/library/astrobaryon_stats_resample.byn) | `bootstrap` of `astropy/stats/funcs.py`, and `jackknife_resampling` and `jackknife_stats` of `astropy/stats/jackknife.py` |
 | [`crates/driver/library/astrobaryon_stats_intervals.byn`](crates/driver/library/astrobaryon_stats_intervals.byn) | `binom_conf_interval` and `poisson_conf_interval` of `astropy/stats/funcs.py` |
+| [`crates/driver/library/astrobaryon_stats_criteria.byn`](crates/driver/library/astrobaryon_stats_criteria.byn) | The information criteria of `astropy/stats/info_theory.py`, and `binned_binom_proportion` and `signal_to_noise_oir_ccd` of `astropy/stats/funcs.py` |
+| [`crates/driver/library/astrobaryon_stats_clipped.byn`](crates/driver/library/astrobaryon_stats_clipped.byn) | `SigmaClippedStats` of `astropy/stats/sigma_clipping.py` |
+| [`crates/driver/library/astrobaryon_stats_covariance.byn`](crates/driver/library/astrobaryon_stats_covariance.byn) | `biweight_midcovariance` and `biweight_midcorrelation` of `astropy/stats/biweight.py` |
+| [`crates/driver/library/astrobaryon_stats_exposure.byn`](crates/driver/library/astrobaryon_stats_exposure.byn) | `fold_intervals`, `cdf_from_intervals`, `histogram_intervals` and `interval_overlap_length` of `astropy/stats/funcs.py` |
+| [`crates/driver/library/astrobaryon_stats_ripley.byn`](crates/driver/library/astrobaryon_stats_ripley.byn) | `RipleysKEstimator` of `astropy/stats/spatial.py` |
 | [`crates/driver/library/astrobaryon_stats_bayesian_counts.byn`](crates/driver/library/astrobaryon_stats_bayesian_counts.byn) | The Kraft, Burrows and Nousek interval, `_scipy_kraft_burrows_nousek` of `astropy/stats/funcs.py`, through the library's `brentq` and QUADPACK ports |
 | [`crates/driver/library/astrobaryon.convolution.byn`](crates/driver/library/astrobaryon.convolution.byn) | `convolve` of `astropy/convolution/convolve.py`: its arguments, checks and masks |
 | [`crates/driver/library/astrobaryon_convolution_core.byn`](crates/driver/library/astrobaryon_convolution_core.byn) | The padding and normalization of `convolve.py`, with `convolve1d` and `convolve2d` of `astropy/convolution/src/convolve.c` translated |
@@ -608,9 +615,14 @@ derived from the Unicode Character Database, version 15.1.0, through Python 3.13
 b"])` prints what Python prints. The script that wrote the table
 is in the file's documentation.
 
+Which characters are letters and digits, and which lower case each letter has, through Python 3.13's
+`str.isalnum`, `str.isdecimal` and `re`, for the patterns of `re` (roadmap 3.26). The script that
+wrote the tables is `crates/driver/tests/fixtures/regular_expressions/letters.py`.
+
 | File | Holds |
 | --- | --- |
 | [`crates/runtime/src/print/printable.rs`](crates/runtime/src/print/printable.rs) | `NOT_PRINTABLE`, 713 ranges of code points |
+| [`crates/driver/library/re_letters.byn`](crates/driver/library/re_letters.byn) | 749 ranges of letters and digits, 64 of decimal digits, and 182 runs and 24 families of lower case |
 
 The Unicode Character Database is licensed under the Unicode License v3:
 
@@ -840,6 +852,46 @@ DAMAGE.
 | [`crates/driver/library/astrobaryon_viz_zscale.byn`](crates/driver/library/astrobaryon_viz_zscale.byn) | `ZScaleInterval` of `interval.py`, from `stsci.numdisplay`'s `zscale.py` |
 | [`crates/driver/library/astrobaryon_viz_normalize.byn`](crates/driver/library/astrobaryon_viz_normalize.byn) | `ImageNormalize`, `SimpleNorm`, `simple_norm`, `imshow_norm` and `imshow_simple_norm` of `astropy/visualization/mpl_normalize.py` |
 | [`crates/driver/tests/fixtures/visualization/`](crates/driver/tests/fixtures/visualization/) | The script that records AstroPy's stretches, intervals and normalizations, and the programs that check them, with its values |
+
+## PyYAML
+
+The YAML header of an ECSV table (roadmap 4.2.6.1) is read and written by the rules of PyYAML 6.0.5,
+which AstroPy uses for it, ported to Baryon: how `yaml/scanner.py` finds the ends of a scalar, what
+`yaml/resolver.py` takes a scalar without quotes for, and how `yaml/emitter.py` chooses quotes and
+breaks lines.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/yaml_nodes.byn`](crates/driver/library/yaml_nodes.byn) | The types of scalars without quotes |
+| [`crates/driver/library/yaml_scanner.byn`](crates/driver/library/yaml_scanner.byn) | Scalars, tags, anchors and aliases read |
+| [`crates/driver/library/yaml_reader.byn`](crates/driver/library/yaml_reader.byn) | Mappings and sequences read |
+| [`crates/driver/library/yaml_writer.byn`](crates/driver/library/yaml_writer.byn) | A document written |
+| [`crates/driver/tests/fixtures/ecsv_headers/`](crates/driver/tests/fixtures/ecsv_headers/) | The script that records what PyYAML writes and reads, and its values |
+
+PyYAML is under the MIT license:
+
+```text
+Copyright (c) 2017-2021 Ingy döt Net
+Copyright (c) 2006-2016 Kirill Simonov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Photutils
 

@@ -1,0 +1,74 @@
+class Indexed(Protocol):
+    def __getitem__(self, i: int) -> str: ...
+
+    def __len__(self) -> int: ...
+
+    def __contains__(self, v: str) -> bool: ...
+
+    def __setitem__(self: InOut[Self], i: int, v: Owned[str]): ...
+
+    def __delitem__(self: InOut[Self], i: int): ...
+
+
+class Track(Struct, Indexed):
+    xs: list[str]
+
+    def __getitem__(self, i: int) -> str:
+        return self.xs[i].copy()
+
+    def __len__(self) -> int:
+        return len(self.xs)
+
+    def __contains__(self, v: str) -> bool:
+        return v in self.xs
+
+    def __setitem__(self: InOut[Self], i: int, v: Owned[str]):
+        self.xs[i] = v
+
+    def __delitem__(self: InOut[Self], i: int):
+        self.xs.pop()
+
+
+class Echo[K](Struct, Indexed):
+    n: int
+    k: K
+
+    def __getitem__(self, i: int) -> str:
+        return f"echo {i}"
+
+    def __len__(self) -> int:
+        return self.n
+
+    def __contains__(self, v: str) -> bool:
+        return v.startswith("echo")
+
+    def __setitem__(self: InOut[Self], i: int, v: Owned[str]):
+        self.n = len(v)
+
+    def __delitem__(self: InOut[Self], i: int):
+        self.n -= 1
+
+
+def change[T: Indexed](x: InOut[T]):
+    x[0] = f"new text for {len(x)}"
+    x[1] += " and more"
+    del x[0]
+
+
+def total[T: Indexed](x: T) -> str:
+    s = ""
+    for i in range(len(x)):
+        s += x[i] + ";"
+    if "echo" not in x or x[0] in x:
+        s += "!"
+    return s
+
+
+def main():
+    a = Track([f"first {1}", f"second {2}"])
+    b = Echo(3, 1.5)
+    print(total(a), total(b))
+    change(a)
+    change(b)
+    print(a, b)
+    print(total(a), total(b))

@@ -1,7 +1,7 @@
 # Earth orientation data: `astrobaryon.utils.iers`
 
-[What builds today](status.md#astronomy) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#astronomy) says which parts of this page the compiler
+builds into programs yet.
 
 The Earth does not spin at a steady rate, and its axis wanders. Two corrections measure how far
 it has strayed, and any calculation that turns a time into the Earth's angle, or a sky position

@@ -1,0 +1,206 @@
+"""Internal file of `re` (roadmap 3.26): the groups of a pattern while it is read, and the escapes
+such as `\\d` and `\\x41`. A program cannot import this file.
+
+The messages, and the places they name, are Python 3.13's.
+"""
+
+from argparse_text import quoted
+from re_letters import is_decimal, is_word
+from re_source import PatternError, Source, character_code
+from re_tree import (
+    BOUNDARY, CHARACTER, DIGIT, NO_BOUNDARY, POSITION, REFERENCE, SET, SPACE, TEXT_END, TEXT_START,
+    WORD, Node, leaf,
+)
+
+DIGITS: Final = "0123456789"
+OCTAL_DIGITS: Final = "01234567"
+_HEXADECIMAL_DIGITS: Final = "0123456789abcdefABCDEF"
+_LAST_CHARACTER: Final = 0x10ffff
+
+
+class Groups(Struct):
+    """The groups read so far."""
+
+    names: dict[str, int]  # the number of each named group
+    widths: list[tuple[int, int]]  # each group's fewest and most characters, group 0 first
+    closed: list[bool]  # whether each group is complete
+    look_behind: int  # inside a look-behind, how many groups there were before it; else -1
+    conditions: list[tuple[int, int]]  # the groups `(?(1)...)` names, and where
+
+    def open(self: InOut[Self], name: str) -> str:
+        """Starts the next group, called `name` unless that is `""`. Gives the message of an
+        error, or `""`."""
+        number = len(self.widths)
+        if name != "":
+            if name in self.names:
+                earlier = self.names[name]
+                return (
+                    f"redefinition of group name {quoted(name)} as group {number}; "
+                    f"was group {earlier}"
+                )
+            self.names[name.copy()] = number
+        self.widths.append((0, 0))
+        self.closed.append(False)
+        return ""
+
+    def is_closed(self, number: int) -> bool:
+        """Whether there is a group `number` and it is complete."""
+        return number < len(self.closed) and self.closed[number]
+
+    def check_look_behind(self, number: int, source: Source) -> Raises[None, PatternError]:
+        """Raises where a look-behind may not refer to the group `number`: its text would be
+        matched before the group is."""
+        if self.look_behind < 0:
+            return
+        if not self.is_closed(number):
+            raise source.error("cannot refer to an open group")
+        if number >= self.look_behind:
+            raise source.error("cannot refer to group defined in the same lookbehind subpattern")
+
+
+def check_name(source: Source, name: str, back: int) -> Raises[None, PatternError]:
+    """Raises when `name` is no name for a group: letters, digits and `_`, not starting with a
+    digit. `back` is how far `source` is past the end of the name."""
+    first = True
+    for character in name:
+        code = character_code(character)
+        if not is_word(code) or first and is_decimal(code):
+            message = "bad character in group name " + quoted(name)
+            raise source.error(message, len(name) + back)
+        first = False
+
+
+def named_group(
+    source: Source, groups: Groups, name: str
+) -> Raises[int, PatternError]:
+    """The number of the group called `name`, which `source` has just passed."""
+    check_name(source, name, 1)
+    if name not in groups.names:
+        raise source.error("unknown group name " + quoted(name), len(name) + 1)
+    return groups.names[name]
+
+
+def is_number(text: str) -> bool:
+    """Whether `text` is one or more of the digits 0 to 9."""
+    for character in text:
+        if character not in DIGITS:
+            return False
+    return text != ""
+
+
+def number(digits: str, base: int = 10) -> int:
+    """The whole number that `digits` write in `base`, 8, 10 or 16, or a very large one when it
+    has more than 15 digits."""
+    result = 0
+    for digit in digits.lower():
+        result = min(result * base + "0123456789abcdef".find(digit), 1 << 58)
+    return result
+
+
+def _is_letter(character: str) -> bool:
+    """Whether `character` is a letter from A to Z, large or small."""
+    return "a" <= character <= "z" or "A" <= character <= "Z"
+
+
+def category(token: str) -> int:
+    """The entry of `Node.classes` that `token` stands for, such as `\\d`, or -1."""
+    place = -1 if len(token) != 2 else "dDsSwW".find(token[1])
+    return [DIGIT, DIGIT + 1, SPACE, SPACE + 1, WORD, WORD + 1][place] if place >= 0 else -1
+
+
+def _control(token: str) -> int:
+    """The character that an escape such as `\\n` stands for, or -1."""
+    place = "abfnrtv\\".find(token[1])
+    return [7, 8, 12, 10, 13, 9, 11, 92][place] if place >= 0 else -1
+
+
+def _coded(source: InOut[Source], token: str) -> Raises[int, PatternError]:
+    """The character of `\\x41`, `\\u0041` or `\\U00000041`, whose first two characters are
+    `token`, or -1 when it is none of them."""
+    place = "xuU".find(token[1])
+    if place < 0:
+        return -1
+    digits = [2, 4, 8][place]
+    text = token + source.get_while(digits, _HEXADECIMAL_DIGITS)
+    if len(text) != digits + 2:
+        raise source.error("incomplete escape " + text, len(text))
+    code = number(text[2:], 16)
+    if code > _LAST_CHARACTER:
+        raise source.error("bad escape " + text, len(text))
+    return code
+
+
+def _octal(source: Source, text: str) -> Raises[int, PatternError]:
+    """The character of the octal escape `text`, such as `\\101`."""
+    code = number(text[1:], 8)
+    if code > 0xff:
+        message = f"octal escape value {text} outside of range 0-0o377"
+        raise source.error(message, len(text))
+    return code
+
+
+def _itself(source: Source, token: str) -> Raises[int, PatternError]:
+    """The character after the backslash of `token`, which stands for itself unless it is a
+    letter or a digit."""
+    if _is_letter(token[1]) or token[1] in DIGITS:
+        raise source.error("bad escape " + token, len(token))
+    return character_code(token[1])
+
+
+def set_escape(source: InOut[Source], token: str) -> Raises[int, PatternError]:
+    """What the escape `token` means inside `[...]`: the code of a character, or `-1 - c` for the
+    entry `c` of `Node.classes`."""
+    code = _control(token)
+    if code >= 0:
+        return code
+    found = category(token)
+    if found >= 0:
+        return -1 - found
+    code = _coded(source, token)
+    if code >= 0:
+        return code
+    if token[1] in OCTAL_DIGITS:
+        text = token + source.get_while(2, OCTAL_DIGITS)
+        return _octal(source, text)
+    return _itself(source, token)
+
+
+def escape(
+    source: InOut[Source], groups: Groups, token: str
+) -> Raises[Node, PatternError]:
+    """What the escape `token` means outside `[...]`."""
+    found = category(token)
+    if found >= 0:
+        return Node(SET, 0, 0, 0, False, [], [], [found])
+    place = "AZbB".find(token[1])
+    if place >= 0:
+        return leaf(POSITION, [TEXT_START, TEXT_END, BOUNDARY, NO_BOUNDARY][place])
+    code = _control(token)
+    if code < 0:
+        code = _coded(source, token)
+    if code < 0 and token[1] == "0":
+        code = number((token + source.get_while(2, OCTAL_DIGITS))[1:], 8)
+    if code < 0 and token[1] in DIGITS:
+        return _octal_or_reference(source, groups, token)
+    if code < 0:
+        code = _itself(source, token)
+    return leaf(CHARACTER, code)
+
+
+def _octal_or_reference(
+    source: InOut[Source], groups: Groups, token: str
+) -> Raises[Node, PatternError]:
+    """The meaning of a backslash and digits: a character for three octal digits, else the text
+    of a group again."""
+    text = token + source.get_while(1, DIGITS)
+    if len(text) == 3 and text[1] in OCTAL_DIGITS and text[2] in OCTAL_DIGITS:
+        last = source.get_while(1, OCTAL_DIGITS)
+        if last != "":
+            return leaf(CHARACTER, _octal(source, text + last))
+    group = number(text[1:])
+    if group >= len(groups.widths):
+        raise source.error(f"invalid group reference {group}", len(text) - 1)
+    if not groups.is_closed(group):
+        raise source.error("cannot refer to an open group", len(text))
+    groups.check_look_behind(group, source)
+    return leaf(REFERENCE, group)

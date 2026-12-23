@@ -50,7 +50,7 @@ impl<'db> Builder<'db> {
     /// The number of rows of the column at `column`, stored as `stored`: the elements of a
     /// text column, which is stored as a tuple of its two buffers, the length of the values
     /// of a column that may hold `None`, which is stored as a tuple of its values and its
-    /// validity bitmap, or the length of an array.
+    /// validity bitmap, what the library counts in a column of times, or the length of an array.
     pub(crate) fn column_length(
         &mut self,
         column: Place,
@@ -70,6 +70,13 @@ impl<'db> Builder<'db> {
                 return self.column_length(values, parts.first().copied(), node);
             }
             return self.text_array_length(&column, node);
+        }
+        if let Some(stored) = stored.filter(|&stored| self.is_object(stored)) {
+            let int = self.int_type();
+            return match self.object_call(("length", stored), vec![column], int, node) {
+                Some(length) => Operand::Copy(Place::from(length)),
+                None => Operand::Constant(Constant::integer(int, 0)),
+            };
         }
         let length = self.temporary(self.int_type(), node);
         self.assign(Place::from(length), Rvalue::Length(column, 0), node);
