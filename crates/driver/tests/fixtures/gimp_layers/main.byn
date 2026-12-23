@@ -4,7 +4,7 @@ GIMP 3.2.2 made of the same ones. Prints one line for each case.
 
 from images import Image
 from images_blend import Blend, Composite
-from images_colors import linear
+from images_colors import encoded, linear
 from images_layered import Layer, group, layered, pass_through, picture_layer
 
 MARK: Final = 1e-5  # the largest difference allowed, in light from 0 to 1
@@ -77,9 +77,13 @@ class Checks(Struct):
     next: int
 
     def judge(self: InOut[Self], name: str, layers: Owned[list[Layer]]) -> Raises[None, ValueError]:
-        """Prints whether the picture of `layers` is within the mark of the next of GIMP's. Colours
-        count times their alpha, which is what is seen of them."""
-        ours = layered(layers, 20, 20, "RGBA;F").to_array(f32)
+        """`compare` for the picture of `layers`."""
+        self.compare(name, layered(layers, 20, 20, "RGBA;F"))
+
+    def compare(self: InOut[Self], name: str, picture: Image) -> None:
+        """Prints whether `picture` is within the mark of the next of GIMP's. Colours count times
+        their alpha, which is what is seen of them."""
+        ours = picture.to_array(f32)
         worst = 0.0
         for row in range(20):
             for column in range(20):
@@ -133,6 +137,27 @@ def nested(checks: InOut[Checks], use: Pictures) -> Raises[None, ValueError]:
     checks.judge("above an empty one", [pass_through([]), use.upper(0.7, Blend.MULTIPLY)])
 
 
+def changes(use: Pictures) -> Raises[None, OSError | ValueError]:
+    """What GIMP's layer menu does with no function of its own here: a change under a locked alpha,
+    a layer merged down, and an image flattened."""
+    checks = Checks(Array.load("changes.npy"), 0)
+    paint: Array[f32, 3] = Array.zeros((20, 20, 3), f32)
+    for channel, value in enumerate([0.2, 0.5, 0.8]):
+        paint[:, :, channel] = f32(encoded(value))
+    for mode in [Blend.NORMAL, Blend.MULTIPLY]:
+        fill = faded(picture_layer(Image.fromarray(paint), mode), 0.6)
+        after = layered([use.low(), composed(fill, Composite.UNION)], 20, 20, "RGBA;F")
+        after.putalpha(use.below.getchannel("A"))
+        checks.compare(f"alpha locked, {mode}", after)
+    upper = faded(picture_layer(use.third, Blend.SCREEN), 0.6)
+    checks.judge("merged down", [use.upper(0.7, Blend.MULTIPLY), upper])
+    paper: Array[u8, 2] = Array.fill((20, 20), u8(255))
+    white = picture_layer(Image.fromarray(paper))
+    seen = group([use.low(), use.upper(0.7, Blend.MULTIPLY)])
+    checks.judge("flattened", [white, seen])
+    assert checks.next == checks.given.shape[0], "every change is compared"
+
+
 def refused(name: str, layers: Owned[list[Layer]], width: int) -> None:
     """Prints why `layered` does not take `layers`."""
     try:
@@ -168,6 +193,7 @@ def main() -> Raises[None, OSError | ValueError]:
         )
     groups(checks, use)
     nested(checks, use)
+    changes(use)
     assert checks.next == checks.given.shape[0], "every case is compared"
 
     refused("opacity", [use.upper(1.5)], 20)

@@ -56,8 +56,9 @@ def main():
     command += ["--batch-interpreter=python-fu-eval"]
     command += ["-b", "exec(open('/work/inside_gimp.py').read())", "--quit"]
     subprocess.run(command, env=environment, check=True, timeout=300)
-    data = np.fromfile(os.path.join(work, "layers.raw"), "<f4")
-    np.save(os.path.join(HERE, "layers.npy"), data.reshape(-1, 20, 20, 4))
+    for name in ["layers", "changes"]:
+        data = np.fromfile(os.path.join(work, name + ".raw"), "<f4")
+        np.save(os.path.join(HERE, name + ".npy"), data.reshape(-1, 20, 20, 4))
 
 
 if __name__ == "__main__":

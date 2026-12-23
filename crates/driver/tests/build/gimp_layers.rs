@@ -17,8 +17,8 @@ size: a picture is at least 1 by 1
 nothing: 0
 ";
 
-/// How many stacks GIMP was given.
-const CASES: usize = 37;
+/// How many pictures GIMP made: 37 stacks and 4 changes to a layer.
+const CASES: usize = 41;
 
 /// Groups, masks, offsets, opacities and compositing make the picture GIMP makes of them.
 #[test]
@@ -69,6 +69,7 @@ fn stacks_of_layers_match_gimp() -> io::Result<()> {
         "small.png",
         "mask.npy",
         "layers.npy",
+        "changes.npy",
     ] {
         fs::copy(fixtures.join(name), directory.join(name))?;
     }

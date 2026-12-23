@@ -11,11 +11,12 @@ image library (roadmap 4.8.12.2). GIMP is run as a finished program and its sour
 | `small.png` | A layer of 11 by 9 that lies 4 to the right and 3 over the upper edge |
 | `mask.npy` | A mask: four clear rows, four full ones, then shares at random |
 | `layers.npy` | What each stack of `cases.py` makes, as red, green, blue and alpha in linear light |
+| `changes.npy` | The lowest layer filled under a locked alpha, with two modes; a layer merged down; two layers flattened on white |
 | `cases.py` | The 37 stacks: opacity, masks, offsets, every kind of compositing, groups in groups, and a lowest layer that is not Normal |
 | `main.byn` | The program that puts the same stacks together and compares |
 | `record.py`, `inside_gimp.py` | The scripts that write the files, the second run by GIMP |
 
-Each stack is within 1e-5, on a scale of 1, in alpha and in colour times alpha.
+Each picture is within 1e-5, on a scale of 1, in alpha and in colour times alpha.
 
 ## Where the rules come from
 
@@ -27,6 +28,8 @@ Each stack is within 1e-5, on a scale of 1, in alpha and in colour times alpha.
 | A group that passes through is laid on what is below it | Published: W3C, groups that are not isolated; GIMP's manual, "Layer Groups" |
 | Its opacity and mask mix the pictures before and after it | Published: follows from ISO 32000-1, section 11.4.8 |
 | The lowest layer that shows covers, whatever its mode | Read off GIMP's output |
+| Locking a layer's alpha is the change as it would be, with the old alpha put back | GIMP's manual says the alpha stays; what the colour does was read off GIMP's output |
+| Merging down gives the picture of the two layers alone | Read off GIMP's output |
 
 ## Where GIMP differs
 
