@@ -84,8 +84,8 @@ def stress(
 
     # Errors
 
-    `ValueError` when `radius` is below 0 or not finite, or `samples` or `rounds` is not from 1 to
-    1000.
+    `ValueError` when `radius` is below 0, between 0 and 1 or not finite, or `samples` or `rounds`
+    is not from 1 to 1000.
     """
     _check_spray(radius, samples, rounds)
     numbers = opened(image, False, 3)
@@ -156,7 +156,7 @@ def dither(
     """The picture in few colours that looks as if it had many: each of red, green and blue has only
     so many `levels`, evenly spaced from black to white, and a mixture of pixels stands for what is
     between. Seen from afar the light is the same. A grey picture takes the first of `levels`. An
-    alpha stays as it is.
+    alpha stays as it is, and NaN counts as black.
 
     `dots` says which pixels get the lighter level. `seed` gives other blue noise and other grain.
 
@@ -186,10 +186,14 @@ def dither(
 def _check_spray(radius: f64, samples: int, rounds: int) -> Raises[None, ValueError]:
     """`ValueError` unless pixels around another can be drawn with these settings."""
     check_radius(radius)
+    if radius > 0.0 and radius < 1.0:
+        raise ValueError(f"radius is 0 or at least 1, not {radius}")
     check_count("samples", samples, 1, 1000)
     check_count("rounds", rounds, 1, 1000)
 
 
 def _reach(image: Image, radius: f64) -> f64:
-    """`radius`, or for 0 the diagonal of `image`, as the authors of `stress` advise."""
-    return radius if radius > 0.0 else hypot(float(image.width), float(image.height))
+    """`radius`, or for 0 the diagonal of `image`, as the authors of `stress` advise. A longer one
+    would only draw places outside."""
+    diagonal = hypot(float(image.width), float(image.height))
+    return min(radius, diagonal) if radius > 0.0 else diagonal

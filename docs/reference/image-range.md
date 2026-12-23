@@ -167,6 +167,7 @@ def main() -> Raises[None, ValueError]:
 | --- | --- |
 | A setting outside the range that its table or function names, or not a number | `ValueError`, which names the setting |
 | No scale of `retinex` | `ValueError` |
+| A `radius` of `stress` or `color_to_grey` between 0 and 1, which reaches no other pixel | `ValueError` |
 
 ## Cost
 

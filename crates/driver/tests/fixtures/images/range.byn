@@ -105,12 +105,21 @@ def judged() -> Raises[None, ValueError]:
         seen = dither(Image.fromarray(flat), (2, 2, 2), dots).to_array(f32)
         print("dither", seen.min(), seen.max(), f"{abs(f64(seen.mean()) - wanted):.3f}")
 
+    # NaN counts as black, and leaves the pixels around it alone.
+    flat[:, :] = f32(1.0)
+    flat[30, 30] = f32(nan)
+    for dots in [Dots.FLOYD_STEINBERG, Dots.BLUE_NOISE]:
+        seen = dither(Image.fromarray(flat), (2, 2, 2), dots).to_array(f32)
+        print("nan", seen[30, 30, 0], seen.sum())
+    far = stress(plant, radius=100000.0).to_array(f32)
+    print("a long radius", (far - stress(plant).to_array(f32)).max())
+
 
 def refused() -> None:
     """Prints the error of each wrong setting."""
     photo: Array[u8, 2] = Array.zeros((4, 4), u8)
     image = Image.fromarray(photo)
-    for case in range(10):
+    for case in range(12):
         try:
             if case == 0:
                 tone_map(image, brightness=9.0)
@@ -130,8 +139,12 @@ def refused() -> None:
                 retinex(image, [0.0])
             elif case == 8:
                 retinex(image, cut=0.5)
-            else:
+            elif case == 9:
                 dither(image, (2, 1, 2))
+            elif case == 10:
+                stress(image, radius=0.3)
+            else:
+                color_to_grey(image, radius=0.99)
             print(case, "is no error")
         except ValueError as error:
             print(case, error)

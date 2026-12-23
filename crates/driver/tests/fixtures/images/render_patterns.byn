@@ -64,6 +64,14 @@ def main() -> Raises[None, ValueError]:
         except ValueError as error:
             print(error.message)
     try:
+        print(checkerboard((9, 9), (4.0, 4.0), offset=(1e25, 0.0)).size)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(grid((9, 9), (4.0, 4.0), offset=(0.0, -1e25)).size)
+    except ValueError as error:
+        print(error.message)
+    try:
         print(grid((9, 9), (4.0, 4.0), 4.5).size)
     except ValueError as error:
         print(error.message)

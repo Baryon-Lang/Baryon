@@ -164,7 +164,7 @@ def checkerboard(
     # Errors
 
     `ValueError` when a side of `size` is below 1, one of `tile` is below 1 pixel, a number is not
-    finite, or a colour cannot be read.
+    finite, an `offset` is past 1e9 pixels, or a colour cannot be read.
     """
     _check_size(size)
     _check_steps(tile, offset)
@@ -192,7 +192,8 @@ def grid(
     # Errors
 
     `ValueError` when a side of `size` is below 1, one of `step` is below 1 pixel, `width` is not
-    from 0 to the smaller `step`, a number is not finite, or a colour cannot be read.
+    from 0 to the smaller `step`, a number is not finite, an `offset` is past 1e9 pixels, or a
+    colour cannot be read.
     """
     _check_size(size)
     _check_steps(step, offset)
@@ -346,6 +347,8 @@ def _check_steps(
     """`ValueError` unless a pattern can repeat every `step` pixels from `offset` on."""
     if not isfinite(step[0] + step[1] + offset[0] + offset[1]):
         raise ValueError("a pattern must be finite")
+    if max(abs(offset[0]), abs(offset[1])) > 1e9:
+        raise ValueError("a pattern begins at most 1e9 pixels aside")
     if step[0] < 1.0 or step[1] < 1.0:
         raise ValueError(f"a pattern repeats after 1 pixel or more, not {min(step[0], step[1])}")
 

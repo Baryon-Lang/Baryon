@@ -35,6 +35,11 @@ def main() -> Raises[None, ValueError]:
     print(abs(swapped - still.to_array(f32)).max() < 1e-6)
     print("fine octaves are left out", apart(noise(size, 4.0, 2), noise(size, 4.0, 90)))
 
+    wide = noise((8, 8), 1e30, octaves=64).to_array(f32)
+    print("cells far larger than the picture", (wide - wide[0, 0, 0]).max())
+    whole = noise((64, 64), 100000.0, octaves=20, tileable=True)
+    print("one cell to a tile", apart(whole, noise((64, 64), 64.0, octaves=20, tileable=True)))
+
     print("what is refused")
     refused((0, 9), 9.0, 1, 0.5, 0.0, 1, 2.0)
     refused(size, 1.9, 1, 0.5, 0.0, 1, 2.0)

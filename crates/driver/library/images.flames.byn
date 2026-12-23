@@ -91,8 +91,9 @@ def flame(
     # Errors
 
     `ValueError` when a side of `size` is below 1, there is no map, a `weight` is below 0 or all
-    are 0, a `shade` is not from 0 to 1, `width`, `quality` or `gamma` is not above 0, a number is
-    not finite, `symmetry` is 0 or beyond 100 either way, or `stops` are not those of a gradient.
+    are 0, a `shade` is not from 0 to 1, `width`, `quality` or `gamma` is not above 0, `quality`
+    is above 1e6, a number is not finite, `symmetry` is 0 or beyond 100 either way, or `stops` are
+    not those of a gradient.
     """
     if size[0] < 1 or size[1] < 1:
         raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
@@ -101,6 +102,8 @@ def flame(
     for name, value in [("width", width), ("quality", quality), ("gamma", gamma)]:
         if not (value > 0.0 and isfinite(value)):
             raise ValueError(f"{name} is above 0, not {value}")
+    if quality > 1e6:
+        raise ValueError(f"quality is at most 1e6, not {quality}")
     if symmetry == 0 or abs(symmetry) > 100:
         raise ValueError(f"symmetry is -100 to 100 and not 0, not {symmetry}")
     ramp: Array[f32, 2] = Array.zeros((1, _COLORS), f32)

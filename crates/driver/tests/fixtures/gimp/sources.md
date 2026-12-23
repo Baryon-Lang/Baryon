@@ -69,7 +69,7 @@ These are not compared with GIMP. They follow published papers.
 | Function | Source |
 | --- | --- |
 | `adapted` | Published: Reinhard and Devlin (2005), "Dynamic range reduction inspired by photoreceptor physiology". Of the two means of the luminance it names, the logarithmic one gives the contrast and the plain one the light the eye is used to. Equal to the formulas in NumPy |
-| `without_shade` | Published: Petro, Sbert and Morel (2014), "Multiscale Retinex", algorithm MSRCP. That 1 is added before the logarithm is our own |
+| `without_shade` | Published: Petro, Sbert and Morel (2014), "Multiscale Retinex", algorithm MSRCP. That 1 is added before the logarithm is our own. The blurs are the recursive filter of `images_gauss`: with a true Gaussian and scales of 2 and 5 pixels the numbers differ by up to 0.06 |
 | `stressed`, `greyed` | Published: Kolås, Farup and Rizzi (2011), "Spatio-temporal Retinex-inspired envelope with stochastic sampling". One table of random places for all pixels is our own. Equal to the equations in NumPy with the same places |
 | `diffused` | Published: Floyd and Steinberg (1976), and Ulichney (1987) for every second row the other way. Equal to a plain loop in Python |
 | `bayer_matrix` | Published: Bayer (1973). Equal to the matrix built by its rule of doubling |
