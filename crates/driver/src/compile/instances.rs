@@ -208,6 +208,8 @@ pub(crate) fn ready<'db>(
                     .with_note("this is a compiler bug; please report it"),
             ]);
         }
+        let given = (parameters.as_slice(), instance.arguments.as_slice());
+        monomorphize::flatten_optionals(db, &mut body, given, declared);
         body = monomorphize::instantiate(db, &body, &parameters, &instance.arguments);
         monomorphize::read_states(db, &mut body, declared);
         monomorphize::forward_callables(db, &mut body, &|item| callable_positions(db, item));
@@ -230,7 +232,9 @@ pub(crate) fn ready<'db>(
 }
 
 /// The type parameters of the class that declares the method `item`, as types, in order: `T`
-/// for a method of `class Pair[T: Number](Struct)`. Empty for a top-level function and for a
+/// for a method of `class Pair[T: Number](Struct)`. The function a field's default is computed
+/// by (decision 0097) counts as the class's too, so a generic struct's is never compiled on its
+/// own, with its type parameters unknown. Empty for a top-level function and for a
 /// method of a class that has none, such as a trait (decision 0031), whose `Self` is not a
 /// written type parameter.
 pub(crate) fn class_parameters<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Vec<types::Type<'db>> {
@@ -241,8 +245,10 @@ pub(crate) fn class_parameters<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Vec
         .children_with(tree.root(), Role::Body)
         .filter(|&statement| tree.kind(statement) == SyntaxKind::ClassDefinition)
         .find(|&class| {
-            tree.children_with(class, Role::Body)
-                .any(|method| tree.child(method, Role::Name) == Some(name))
+            tree.children_with(class, Role::Body).any(|member| {
+                tree.child(member, Role::Name) == Some(name)
+                    || tree.child(member, Role::Target) == Some(name)
+            })
         })
     else {
         return Vec::new();

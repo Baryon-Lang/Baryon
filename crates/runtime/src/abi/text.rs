@@ -69,7 +69,13 @@ unsafe fn push(
     let spec = unsafe { spec.as_ref() }.unwrap_or(&FormatSpec::DEFAULT);
     let text = write(spec);
     // SAFETY: the caller guarantees the builder is live, and nothing else refers to it.
-    unsafe { &mut *builder }.text.push_str(&text);
+    let built = &mut unsafe { &mut *builder }.text;
+    // An f-string of one value, such as a CSV cell, takes the text as it is, with no copy.
+    if built.is_empty() {
+        *built = text;
+    } else {
+        built.push_str(&text);
+    }
 }
 
 /// Starts a `str`: an empty builder, which [`baryon_rt_text_finish`] ends.

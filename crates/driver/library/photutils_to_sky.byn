@@ -1,0 +1,125 @@
+"""How Photutils-Baryon's pixel apertures become sky apertures (roadmap 4.7.6): `to_sky` of each
+shape, and the sky positions of pixels, as Photutils 3.1.1 has them. Internal to
+`photutils.aperture`.
+
+An aperture's size is carried to the sky through the system's Jacobian at its first position
+(see `photutils_skywcs`).
+"""
+
+from astrobaryon.units import arcsec as _arcsec, deg as _deg
+from coordinates_sky import SkyCoord
+
+from astrobaryon_wcs_wcs import WCS
+from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
+from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
+from photutils_skyapertures import SkyRectangularAnnulus, SkyRectangularAperture
+from photutils_skywcs import mean_scale, pixel_shape_to_sky, pixel_to_sky_jacobian, principal_axes
+
+def circle_to_sky(
+    positions: Array[f64, 2], r: f64, wcs: WCS,
+) -> Raises[SkyCircularAperture, ValueError]:
+    """`CircularAperture.to_sky`: the centres through `wcs`, the radius scaled by the mean
+    pixel scale at the first centre."""
+    scale = mean_scale(pixel_to_sky_jacobian(wcs, positions[0, 0], positions[0, 1]))
+    return SkyCircularAperture(sky_positions(positions, wcs), r * scale * _arcsec)
+
+
+def circle_to_sky_ellipse(
+    positions: Array[f64, 2], r: f64, wcs: WCS,
+) -> Raises[SkyEllipticalAperture, ValueError]:
+    """`CircularAperture.to_sky(wcs, as_ellipse=True)`: the circle's image under the system's
+    Jacobian at the first centre."""
+    axes = principal_axes(pixel_to_sky_jacobian(wcs, positions[0, 0], positions[0, 1]), True)
+    return SkyEllipticalAperture(
+        sky_positions(positions, wcs), r * axes.width * _arcsec, r * axes.height * _arcsec,
+        theta=axes.angle * _deg,
+    )
+
+
+def annulus_to_sky_ellipse(
+    positions: Array[f64, 2], r_in: f64, r_out: f64, wcs: WCS,
+) -> Raises[SkyEllipticalAnnulus, ValueError]:
+    """`CircularAnnulus.to_sky(wcs, as_ellipse=True)`: both circles' images under the system's
+    Jacobian at the first centre."""
+    axes = principal_axes(pixel_to_sky_jacobian(wcs, positions[0, 0], positions[0, 1]), True)
+    return SkyEllipticalAnnulus(
+        sky_positions(positions, wcs), r_in * axes.width * _arcsec, r_out * axes.width * _arcsec,
+        r_out * axes.height * _arcsec, r_in * axes.height * _arcsec, theta=axes.angle * _deg,
+    )
+
+
+def annulus_to_sky(
+    positions: Array[f64, 2], r_in: f64, r_out: f64, wcs: WCS,
+) -> Raises[SkyCircularAnnulus, ValueError]:
+    """`CircularAnnulus.to_sky`: both radii scaled as `circle_to_sky` scales one."""
+    scale = mean_scale(pixel_to_sky_jacobian(wcs, positions[0, 0], positions[0, 1]))
+    return SkyCircularAnnulus(
+        sky_positions(positions, wcs), r_in * scale * _arcsec, r_out * scale * _arcsec,
+    )
+
+
+def ellipse_to_sky(
+    positions: Array[f64, 2], a: f64, b: f64, theta: f64, wcs: WCS,
+) -> Raises[SkyEllipticalAperture, ValueError]:
+    """`EllipticalAperture.to_sky`: the full axes `2a` and `2b` turned `theta` radians,
+    carried to the sky at the first centre."""
+    shape = pixel_shape_to_sky(wcs, positions[0, 0], positions[0, 1], 2.0 * a, 2.0 * b, theta)
+    return SkyEllipticalAperture(
+        sky_positions(positions, wcs), (shape.width / 2.0) * _arcsec,
+        (shape.height / 2.0) * _arcsec, shape.angle * _deg,
+    )
+
+
+def elliptical_annulus_to_sky(
+    positions: Array[f64, 2], a_in: f64, a_out: f64, b_in: f64, b_out: f64, theta: f64,
+    wcs: WCS,
+) -> Raises[SkyEllipticalAnnulus, ValueError]:
+    """`EllipticalAnnulus.to_sky`: the outer ellipse carried, the inner axes kept in their
+    ratios to the outer ones."""
+    shape = pixel_shape_to_sky(
+        wcs, positions[0, 0], positions[0, 1], 2.0 * a_out, 2.0 * b_out, theta,
+    )
+    sky_a_out = shape.width / 2.0
+    sky_b_out = shape.height / 2.0
+    return SkyEllipticalAnnulus(
+        sky_positions(positions, wcs), sky_a_out * (a_in / a_out) * _arcsec,
+        sky_a_out * _arcsec, sky_b_out * _arcsec, sky_b_out * (b_in / b_out) * _arcsec,
+        shape.angle * _deg,
+    )
+
+
+def rectangle_to_sky(
+    positions: Array[f64, 2], w: f64, h: f64, theta: f64, wcs: WCS,
+) -> Raises[SkyRectangularAperture, ValueError]:
+    """`RectangularAperture.to_sky`: the full sides turned `theta` radians, carried to the
+    sky at the first centre."""
+    shape = pixel_shape_to_sky(wcs, positions[0, 0], positions[0, 1], w, h, theta)
+    return SkyRectangularAperture(
+        sky_positions(positions, wcs), shape.width * _arcsec, shape.height * _arcsec,
+        shape.angle * _deg,
+    )
+
+
+def rectangular_annulus_to_sky(
+    positions: Array[f64, 2], w_in: f64, w_out: f64, h_in: f64, h_out: f64, theta: f64,
+    wcs: WCS,
+) -> Raises[SkyRectangularAnnulus, ValueError]:
+    """`RectangularAnnulus.to_sky`: the outer rectangle carried, the inner sides kept in
+    their ratios to the outer ones."""
+    shape = pixel_shape_to_sky(wcs, positions[0, 0], positions[0, 1], w_out, h_out, theta)
+    return SkyRectangularAnnulus(
+        sky_positions(positions, wcs), shape.width * (w_in / w_out) * _arcsec,
+        shape.width * _arcsec, shape.height * _arcsec, shape.height * (h_in / h_out) * _arcsec,
+        shape.angle * _deg,
+    )
+
+
+def sky_positions(positions: Array[f64, 2], wcs: WCS) -> Raises[list[SkyCoord], ValueError]:
+    """The positions on the sky of the 0-based pixel centres `positions`."""
+    count = positions.shape[0]
+    x: Array[f64, 1] = Array.zeros((count,))
+    y: Array[f64, 1] = Array.zeros((count,))
+    for k in range(count):
+        x[k] = positions[k, 0]
+        y[k] = positions[k, 1]
+    return wcs.pixel_to_world(x, y)

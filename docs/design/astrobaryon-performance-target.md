@@ -5,34 +5,42 @@ The chief designer set the target on 2026-12-09: AstroBaryon at least 5 times fa
 on several cores, as the primary goal; 3 times faster on one core as a secondary baseline; and
 more accurate than AstroPy, and asked to be told if that is not feasible.
 
-This document is the answer: three end-to-end pipelines that stand for that use, where AstroPy
-spends its time in each, what Baryon measures today, a verdict on each target with the
-arithmetic, the work that closes the gap as roadmap rows ordered by what each adds to the
-several-core figure, and what "more accurate" can mean. Rows are in
+This document is the answer: three end-to-end pipelines that stand for that use, what AstroPy
+and Baryon measure for each, stage by stage, a verdict on each target, the work that closes the
+gap ordered by what each adds on 4 cores, and what "more accurate" can mean. Rows are in
 [`ROADMAP.md`](../../ROADMAP.md), which stays the source of truth; this file cites them and
 never copies their status.
 
 ## Verdict
 
-- **5 times on several cores: feasible**, on 4 cores, for the catalog, cross-match and time
-  series pipelines (6.2, 8.7 and 6.7 times, mostly estimates from measured parts). One common
-  case falls just short on 4 cores: a list of photons or events with a different time on every
-  row, put on the barycentric time scale, reaches about 4.7 times on 4 cores and 5 times from 5
-  cores up. On 8 cores every pipeline passes.
-- **3 times on one core: not reachable for every pipeline** while AstroBaryon matches AstroPy
-  bit for bit. Where AstroPy's time goes into ERFA's C code, one Baryon core does the same
-  arithmetic at the same speed. The figures are 2.5 times for the catalog pipeline (3.5 times
-  counting AstroPy's import), 2.7 times for cross-match (3.6 times with one optional function),
-  1.6 times for the time series and 1.2 times for an event list. Only the catalog and cross-match
-  pipelines come near 3 times. The rest reach it only through choices that change the answers
-  (an ephemeris file in place of ERFA's built-in series, interpolation across rows); those are
-  questions 3 and 4 below.
-- **Nothing is faster yet where ERFA's large series run.** Until the compiler keeps large
-  constant tables as constant data (rows 2.8 and 2.9, built and held for the 0.4.0 tag) and ERFA's
-  tables go back to literals, Baryon is 5 to 6 times *slower* than C on `epv00`, `pnm06a` and
-  `apco13`. That row comes first.
+Measured on 2026-12-14 (row 4.2.14.2), and pipeline B again on 2026-12-22 once writing numbers
+as text was faster (row 1.13.23), every figure from a release build on one 4-core machine,
+against the expert AstroPy code, AstroPy's import left out:
 
-The rest of this document shows where these numbers come from.
+| Pipeline | AstroPy | Baryon, 1 core | Baryon, 4 cores |
+| --- | --- | --- | --- |
+| A, survey catalog | 2.78 s | 1.05 s, **2.6 times** | 0.63 s, **4.4 times** |
+| B, cross-match and cosmology | 14.62 s | 6.19 s, **2.4 times** | 2.91 s, **5.0 times** |
+| C, time series | 0.74 s | 1.07 s, **0.7 times** | 0.47 s, **1.6 times** |
+
+- **5 times on 4 cores: met by B, by no margin, and not yet by A and C.** B's 5.0 rests on
+  AstroPy's own total, which moved between 13.8 and 15.1 s from run to run. The estimates of
+  2026-12-09 said 6.2, 8.7 and 6.7 times. The stages that scale reached them (ICRS to Galactic
+  16 times, the distances 12 times); the stages that do not, which the estimates took to be
+  small, hold the totals down: the k-d tree build (0.55 s, one core), reading the files and
+  building `SkyCoord` (slower than AstroPy by 0.01 to 0.06 s each), and in C the per-exposure
+  frame values.
+- **3 times on one core: not met**, as forecast: A 2.6, B 2.4, and C 0.7 times, where C's
+  per-exposure ERFA series cost Baryon about 170 µs against AstroPy's broadcast C code.
+- **Against the obvious per-row AstroPy code**, which pipeline C's Baryon program is, Baryon is
+  122 times faster on one core and 280 times on 4 (AstroPy 131 s).
+- **Every number agrees with AstroPy**: pipeline A bit for bit, pipeline B except the
+  cosmology integral's last bits (1,529 of 997,794 distances and 9,554 distance moduli, at most
+  6.5 × 10⁻¹⁶ apart relative to the value), and
+  pipeline C bit for bit when AstroPy's `Time` carries no site (below).
+
+The work that closes the gap, in the order it adds on 4 cores, is under
+[The work](#the-work-in-order-of-what-it-adds-on-several-cores).
 
 ## The pipelines
 
@@ -46,150 +54,146 @@ documentation and the Learn Astropy tutorials write it:
 | **C, time series** | 2,000 exposures of 500 sources (1,000,000 rows) at one site: UTC to TDB, barycentric light travel time to each source (BJD_TDB), `AltAz` and airmass | Transit and variable-star photometry; AstroPy's light travel time and `AltAz` examples; BJD_TDB as Eastman et al. (2010) define it |
 | **C-events, event list** | 1,000,000 events, each with its own time, at one site: UTC to TDB and the barycentric light travel time | X-ray and gamma-ray event lists, pulsar timing |
 
-**Machine**: one Linux x86-64 cloud container, 4 cores (Intel Xeon, 2.1 GHz), 15 GB memory,
+**Machine**: one Linux x86-64 cloud container, 4 cores (Intel Xeon, 2.3 GHz), 15 GB memory,
 shared, so a figure moves 10 to 20% between runs. Python 3.13.18, AstroPy 8.0.3, NumPy 2.5.5,
-pyerfa 2.0.1.5, SciPy 1.18.1; Baryon `main` plus the held AstroBaryon pull requests, built with
-`--release`; ERFA 2.0.1 C built with `clang -O2`. AstroPy runs on one core, as it does.
+pyerfa 2.0.1.5, SciPy 1.18.1; Baryon built with `--release`. AstroPy runs on one core, as it
+does, pinned with `taskset -c 0`; Baryon runs pinned to core 0, then to cores 0 to 3. A stage's
+fastest of three runs counts.
 
 **Two AstroPy baselines**. For pipeline C an astronomer can write the obvious code, one time per
 row, or the expert code, one time per exposure broadcast against the sources. The expert code is
 214 times faster (0.80 s against 171 s). This document measures against the **expert** code, so
 that no gain comes from a poor AstroPy program; question 2 asks the chief designer to confirm that.
 
-The scripts are in the project files under `astrobaryon-performance/`: `pipelines.py` (AstroPy,
-stage by stage), `extras.py` (warm repeats, the C share of each stage, the expert idiom),
-`interp.py`, `erfa_c.c` and `apco.c` (ERFA in C), and the Baryon programs under `baryon/`.
+The benchmark is [`bench/astrobaryon/pipelines/`](../../bench/astrobaryon/pipelines/README.md):
+`pipelines.py` writes the inputs and runs AstroPy stage by stage, each pipeline's `main.byn`
+runs Baryon, and `run.py` runs both and prints the tables below. The earlier probes of
+2026-12-09 (`extras.py`, `interp.py`, ERFA in C) stay in the project files under
+`astrobaryon-performance/`.
 
 ## Measurements
 
-Seconds for 1,000,000 rows. AstroPy figures are measured; a Baryon figure is **measured** when it
-says so, otherwise an **estimate** with its basis. "C" means ERFA 2.0.1 compiled with clang, the
-speed a Baryon port reaches once its tables are constant data, the basis being that `era00`,
-which has no table, already runs level with pyerfa (0.92) in the AstroBaryon benchmark of row
-4.2.14.1 (held with the prototype's pull requests), and both are compiled by LLVM.
+Seconds for 1,000,000 rows, measured with `run.py --runs 3`, and pipeline B with
+`--runs 5`. Pipeline B matches the 1,000,000 sources against 2,000,000 and keeps 997,794 pairs
+within 1 arcsecond.
 
 ### A, survey catalog
 
-| Stage | AstroPy | Of which C | Baryon, 1 core | Baryon, 4 cores |
-| --- | --- | --- | --- | --- |
-| FITS read | 0.050 | — | 0.050, estimate: the benchmark's one-copy read at the same speed | 0.020, estimate |
-| Build `SkyCoord` | 0.074 | — | 0.005, estimate: no objects, the arrays are used as they are | 0.002 |
-| ICRS to Galactic | 0.247 (1.55 on the first call) | 0.103 | **0.055 measured**, one fused pass | **0.021 measured** |
-| Proper motion to J2000 | 0.480 | 0.373 (`pmsafe`) | 0.373, estimate: C | 0.095, estimate: measured scaling |
-| Units | 0.022 | — | 0.003, estimate | 0.001 |
-| FITS write | 0.732 | — | 0.150, estimate: NumPy's swap-and-write floor measured 0.108 | 0.120 |
-| **Total** | **1.605** | | **0.636, 2.5 times** | **0.259, 6.2 times** |
+| Stage | AstroPy | Baryon, 1 core | Baryon, 4 cores |
+| --- | --- | --- | --- |
+| FITS read | 0.049 | 0.061 | 0.062 |
+| Build `SkyCoord` with motions | 0.070 | 0.110 | 0.104 |
+| ICRS to Galactic | 1.265 | 0.215 | 0.080 |
+| Proper motion to J2000 | 0.682 | 0.435 | 0.170 |
+| Units: flux to AB magnitude, parallax to distance | 0.021 | 0.008 | 0.008 |
+| FITS write | 0.690 | 0.223 | 0.204 |
+| **Total** | **2.777** | **1.052**, 2.6 times | **0.627**, 4.4 times |
 
-AstroPy's import takes 0.62 to 0.71 s warm and 2.1 s cold, and the first frame transform pays
-1.3 s to build its graph; a Baryon program starts in 0.0014 s. Counting the warm import, the
-one-core figure is 3.5 times; for a script run once per file, cold, it is 7.9 times.
+AstroPy's ICRS to Galactic includes 1.0 s of building its transform graph on the first call;
+its import takes another 0.55 s. A Baryon program starts in about a millisecond. Counting the
+import, A is 3.1 times on one core and 5.3 times on 4.
 
 ### B, cross-match and cosmology
 
 | Stage | AstroPy | Baryon, 1 core | Baryon, 4 cores |
 | --- | --- | --- | --- |
-| FITS read, both | 0.085 | 0.085, estimate | 0.040, estimate |
-| Build `SkyCoord`, both | 0.094 | 0.010, estimate | 0.003 |
-| `match_to_catalog_sky` | 3.281 | 2.750, estimate: SciPy's tree build 1.08 plus a query bounded at 1 arcsecond, 1.67, both measured | 0.930, estimate: SciPy's query with 4 workers measured 3.9 times faster; build 2 times |
-| Cut and join | 0.133 | 0.050, estimate | 0.020 |
-| `Planck18` luminosity distance | 5.843 | **1.774 measured** (cosmology core, PR #1001), same checksum to 10 digits | **0.452 measured** |
-| Distance modulus | 7.096 | 1.774, estimate: the same integral again | 0.452 |
-| FITS write | 1.033 | 0.150, estimate | 0.120 |
-| **Total** | **17.565** | **6.593, 2.7 times** | **2.017, 8.7 times** |
+| FITS read, both | 0.085 | 0.147 | 0.142 |
+| Build `SkyCoord`, both | 0.102 | 0.149 | 0.141 |
+| `match_to_catalog_sky` | 2.996 | 2.328 | 1.280 |
+| Cut at 1 arcsecond and join | 0.122 | 0.041 | 0.051 |
+| `Planck18` luminosity distance | 4.839 | 1.502 | 0.391 |
+| Distance modulus | 4.885 | 1.514 | 0.396 |
+| FITS write | 0.761 | 0.194 | 0.184 |
+| CSV write, first 100,000 rows | 0.828 | 0.312 | 0.321 |
+| **Total** | **14.619** | **6.187**, 2.4 times | **2.908**, 5.0 times |
 
-AstroPy computes the distance integral again for the distance modulus. A Baryon function that
-returns both from one integral, with the same bits as calling each, makes the totals 4.83 s on one
-core (3.6 times) and 1.57 s on 4 (11 times); question 5.
+The match is the k-d tree build, 0.55 s on one core in either run, then a query that splits
+across the cores. `Planck18.distances`, one integral for both values, would take the two
+distance stages to 0.74 s on 4 cores (row 4.2.8.2); the benchmark calls AstroPy's two
+functions, as an AstroPy user's code does.
 
-Measured for row 4.2.8.2 on the same 4-core machine, a million `Planck18` redshifts from 0.01 to
-3, release build: AstroPy's two calls take 12.99 s together. Baryon's two array functions take
-5.34 s on one core and 1.39 s on 4; its `distances_array`, one integral per redshift for both
-values, takes 2.69 s on one core (4.8 times) and 0.74 s on 4 (17.6 times). Every value has the
-bits of the scalar functions, and the checksums agree with AstroPy's to 10 digits.
+### C, time series
 
-### C, time series, and C-events
+2,000 exposures of 500 sources at one site, one row per source and exposure. Baryon's program
+is the obvious code, one time per row; AstroPy's is the expert code, one time per exposure
+broadcast against the sources.
 
-AstroPy (measured): the per-row code takes 171 s (TDB 9.1, light travel time 100.4, `AltAz`
-61.4); the expert code takes **0.80 s** in all. In AstroPy's per-row light travel time, 83% is
-ERFA's C (`epv00` and `c2i06a`); in its per-row `AltAz`, 98% is (`pnm06a` and `epv00`).
-
-Baryon (measured): `apco13` once per exposure, then `atciqz` and `atioq` per row, gives the
-`AltAz` stage in 1.156 s on one core and **0.274 s on 4 cores (4.2 times)**; the rows alone cost
-0.23 µs each. The per-exposure part is slow today because `apco13` takes 461 µs against C's 81
-µs. At C speed:
-
-| | AstroPy expert | Baryon, 1 core | Baryon, 4 cores |
+| Stage | AstroPy expert | Baryon, 1 core | Baryon, 4 cores |
 | --- | --- | --- | --- |
-| C, time series | 0.80 | 0.50, estimate: 2,000 × (81 + 7 + 43) µs plus 1,000,000 × 0.24 µs; 1.6 times | 0.12, estimate: measured 4.2 times scaling; 6.7 times |
-| C-events, unique times | 109.5 | 90, estimate: `dtdb` 7.2 + `epv00` 40 + `c2i06a` 43 µs per row in C; 1.2 times | 23, estimate: 4.7 times |
+| Build `Time` | 0.000 | 0.036 | 0.016 |
+| UTC to TDB | 0.013 | 0.036 | 0.024 |
+| Build `SkyCoord` | 0.000 | 0.042 | 0.043 |
+| Barycentric light travel time | 0.358 | 0.334 | 0.121 |
+| BJD_TDB, TDB plus the light travel time | 0.028 | 0.040 | 0.013 |
+| `AltAz` | 0.321 | 0.579 | 0.249 |
+| Airmass | 0.015 | 0.007 | 0.004 |
+| **Total** | **0.736** | **1.074**, 0.7 times | **0.469**, 1.6 times |
 
-With unique times there is nothing to share between rows. AstroPy offers an interpolator for the
-`AltAz` part (`ErfaAstromInterpolator`): it measured 13.25 s down to 0.25 s for 200,000 rows,
-with a largest difference of 0.03 microarcseconds. It has none for the light travel time.
+AstroPy's per-row code takes 131 s (UTC to TDB 6.0, light travel time 75.6, `AltAz` 49.1).
 
-### What the measurements say about the proposed optimizations
+AstroPy's broadcast holds 2,000 values per stage where Baryon holds a million, so building the
+arrays costs Baryon what it saves AstroPy. Baryon's `AltAz` rows cost 0.23 µs each, so about
+0.35 s of its 0.58 goes to the 2,000 frames, 170 µs each: ERFA's `pnm06a` and `epv00` series,
+and the frame structure copied for every row of the exposure.
 
-| Proposal | Measured effect | Kept? |
+**Site and TDB**. AstroPy's `Time` can carry a site, and then its TDB includes the site's
+term, up to about 2 µs. AstroBaryon's `Time` holds no site yet, so its TDB is the geocentre's:
+with the site set on AstroPy's side, 3% of the BJD values and 0.05% of the `AltAz` values differ
+in the last bit. With no site on either side, both agree bit for bit.
+
+**C-events**, a million rows each with its own time, is not in the benchmark: it is pipeline C
+with one source per exposure. Its estimate of 2026-12-09, 1.2 times on one core and 4.7 on 4,
+was made before ERFA's tables became constant data. Reading a JPL file (row 4.2.4.7, built)
+takes the Earth's position from 23 µs to 1.2 µs a time.
+
+### What the measurements say about the optimizations
+
+| Optimization | Measured effect |
+| --- | --- |
+| Arrays under `prange` | 2.3 to 3.9 times on 4 cores per stage that splits: Galactic 2.7, proper motion 2.6, distances 3.9, light travel time 2.8, `AltAz` 2.3 |
+| ERFA's tables as constant data (row 3.31.4, built) | `epv00` 188 to 23 µs, `nut00a` 174 to 44 µs; the frames 6 times faster |
+| The nutation series in 8 and 32-bit whole numbers (row 4.2.4.13) | `nut00a` 44 to 26 µs, pyerfa's 25; its tables 150 to 40 KB |
+| Each long series over every time before the next (row 4.2.4.13) | `AltAz` at a time per row 76 to 64 µs a row on one core, AstroPy's 56: the processor learns the branches of one series' sines and forgets them when three take turns |
+| The pole worked out once for a `CIRS` or `ITRS` frame (row 4.2.4.13) | With the line above, 103 to 66 µs a row on one core |
+| A fused pass for fixed frames | ICRS to Galactic 0.215 s against AstroPy's 0.25 s warm, 16 times on 4 cores against its first call |
+| Per-time values once per distinct time (row 4.2.17) | C written per row: 131 s in AstroPy, 1.07 s in Baryon |
+| Writing FITS (row 4.2.5.2) | 3.1 times AstroPy's speed on one core; the write does not split |
+| Shortest digits of a float in one pass, CSV cells written straight to the file (row 1.13.23) | B's CSV 1.40 to 0.31 s on one core, 2.7 times AstroPy's speed; a million rows of six numbers 5.4 to 1.3 s. The write does not split |
+
+Found and fixed while building the benchmark, in the same pull request: the IERS table read
+joined strings in a loop (0.13 s to 0.010 s); `match_to_catalog_sky` now queries the tree in
+grid order with a nearest-neighbour search written for one point in three dimensions (one-core
+query 3.05 s to 1.16 s, same results); converting a `Time` array between scales converts each
+run of equal times once; and moving positions to a new epoch converts the start times to TDB
+once when they are all equal (7.2 s to 0.44 s).
+
+## Why the estimates missed
+
+The estimates of 2026-12-09 took each stage that splits across cores as 3.8 to 4.2 times
+faster on 4 cores, and the stages that do not split as small. Both were off:
+
+- Whole stages split 2.3 to 3.9 times, not 3.8 to 4.2: a stage also allocates its result,
+  converts units and checks for failures, on one core.
+- The stages that do not split are not small once the rest has split. On 4 cores they are
+  60% of A (reading, building `SkyCoord`, writing), just under half of B, and in C
+  the building of a million-element `Time` and `SkyCoord` that AstroPy's broadcast avoids.
+
+## The work that is left, in order of what it adds on 4 cores
+
+| Work | Row | Moves |
 | --- | --- | --- |
-| Run arrays of times and coordinates under `prange` | 3.8 to 4.2 times on 4 cores, for every ERFA series and the cosmology integral | Yes: it is the several-core target |
-| Fuse transform chains into one pass per element | ICRS to Galactic 0.055 s against 0.103 s for the same ERFA calls as separate NumPy passes, and 0.247 s for AstroPy | Yes, but the stage is small in every pipeline |
-| Compute shared per-epoch values once | The per-row code goes from 171 s to 0.5 s; the expert AstroPy code already does it | Yes, so that the obvious code is fast; no gain against the expert baseline |
-| Skip zero-filling arrays that are overwritten | `Array.zeros` costs 0.36 ms a megabyte: 3 ms per million-row column, under 1% of any pipeline | **No**: too small |
-| One-copy FITS reads (`Array.frombuffer` stride and byte order) | Reads are 3% of pipeline A and 0.5% of B | Already approved; adds nothing to the target |
-| ERFA's tables as constant data | `epv00`, `pnm06a`, `apco13` 5 to 6 times slower than C today | Yes, first |
+| Building the k-d tree on several cores | none yet | B's match: 0.55 s of the tree build, one core today; B then passes 5 times with room to spare |
+| Writing FITS and building `SkyCoord` on several cores | none yet | A: 0.37 s that do not split; 0.07 s less takes A past 5 times |
+| Broadcast forms for pipeline C (one `Time` per exposure against the sources) and frame values shared by the light travel time and `AltAz` | none yet | C: removes the million-element builds and half the 2,000 frames; 4 cores still about 3 times the expert code, the frames' ERFA series at C speed being the floor |
 
-ERFA's per-call arithmetic matches C rather than beating it, as the coordinator told the chief
-designer; the measurements above agree. One new finding: Baryon's `to_csv` takes 6.30 s for a
-million rows of six numbers, where AstroPy's CSV writer takes 3.68 s and its ECSV writer 6.60 s.
-Turning numbers into text is a gap a pipeline that writes text would lose on.
-
-## The arithmetic
-
-The several-core figure is the one-core figure times the parallel speed-up: 3.8 to 4.2 measured
-on 4 cores, and about 7.5 on 8 cores (an estimate). Stages that do not split (reading and
-writing files, building the k-d tree) cap it.
-
-| Pipeline | 1 core | 4 cores | 8 cores, estimate |
-| --- | --- | --- | --- |
-| A, catalog | 2.5 | 6.2 | 8 |
-| B, cross-match | 2.7 (3.6 with question 5) | 8.7 (11) | 15 |
-| C, time series against the expert code | 1.6 | 6.7 | 12 |
-| C-events | 1.2 | 4.7 | 9 |
-
-- **One core**: where AstroPy already runs C, a Baryon core can only remove the Python and
-  object overhead around it: 17% of the light travel time, 2% of `AltAz`. So 3 times on one core
-  is out of reach for C and C-events without changing the answers. A and B are capped by
-  `pmsafe` (58% of A's one-core time) and by the k-d tree (42% of B's).
-- **Several cores**: 5 times needs `one-core figure × cores' speed-up ≥ 5`. With 4 cores giving
-  about 3.9, a pipeline needs 1.3 times on one core; every pipeline but C-events has it.
-  C-events needs 5 cores, or question 3's ephemeris.
-- **What would make it infeasible**: leaving ERFA's tables as text (then C and C-events are
-  slower than AstroPy on any core count up to 4); measuring on 2 cores; or a pipeline that is
-  mostly reading and writing files, which runs at the speed of the disk in both.
-
-## The work, in order of what it adds on several cores
-
-Weeks are estimates. Each row is tied to the stage it moves.
-
-| Row | Work | Weeks | Moves |
-| --- | --- | --- | --- |
-| 2.10 | ERFA's coefficient tables back to constant literals once 2.8 and 2.9 merge | 1 | Every ERFA-series stage: 5 to 6 times, from slower than AstroPy to level |
-| 4.2.16 | Array forms of the ERFA-backed operations (`Time` scales, `SkyCoord` transforms, `light_travel_time`, `apply_space_motion`, `EarthLocation`) under `prange` | 3 | C, C-events, A's proper motion and Galactic: 3.8 to 4.2 times |
-| 4.2.8.2 | Cosmology distances on arrays under `prange`, and several distances from one integral (question 5) | 1.5 | B's distances, 74% of B in AstroPy: 13 times measured |
-| 4.2.4.5 | `match_to_catalog_sky` and `search_around_sky` on the k-d tree of 3.22.2, with a parallel build and query bounded by the match radius | 2 | B's match: 3.3 s to about 0.9 s |
-| 4.2.5.2 | Writing FITS binary tables, fixed-size columns, byte-swapped in one pass | 2 | A's and B's write: 0.73 and 1.03 s to about 0.15 s; needed to finish either pipeline at all |
-| 4.2.17 | Per-epoch values once per distinct time, for repeated or broadcast times | 2 | C written per row: 171 s to 0.5 s; nothing against the expert code |
-| 4.2.4.6 | An interpolator for per-row `AltAz`, as AstroPy's `ErfaAstromInterpolator`, opt-in as in AstroPy | 1.5 | Unique-time `AltAz`: 53 times in AstroPy; Baryon's rows cost 0.23 µs each |
-| 1.13.23 | Shortest round-trip number-to-text for `to_csv`, ECSV and f-strings | 1.5 | Text output, today 1.7 times slower than AstroPy |
-| 4.2.14.2 | These pipelines as benchmarks, with one-core and 4-core figures, replacing the estimates | 2 | Measures the target |
-
-Rows 2.10 and 4.2.16 together decide the several-core verdict; the next three settle pipeline
-B and the writes. Question 3's answer adds row 4.2.4.7, reading JPL ephemeris files, 3 weeks;
-question 4's adds the study row 1.13.24; question 5's adds the combined distances function to
-row 4.2.8.2.
+Pipeline C against the expert code is the one that 5 times on 4 cores may not reach while the
+answers match AstroPy's: AstroPy's expert code is ERFA's C on 2,000 values per stage, and the
+million rows cost Baryon 0.23 µs each for `AltAz` and about as much for the light travel time.
+A JPL file (row 4.2.4.7) takes the Earth's position out of the frames' cost, at the price of
+answers that differ from AstroPy's default.
 
 Left out: skipping zero-fill (under 1%); vectorizing ERFA's series across rows with SIMD, which
-needs a sine and cosine that give the same bits in every lane as the scalar ones (question 4);
+needs a sine and cosine that give the same bits in every lane as the scalar ones (row 1.13.24);
 the exact neutrino integral in place of AstroPy's fitting formula (a change of about 10⁻⁵ in a
 distance, below what any survey measures).
 
@@ -216,6 +220,10 @@ can only come from three places.
   DE file is accurate to metres and is evaluated as a few Chebyshev polynomials, in place of
   `epv00`'s 40 µs series. AstroPy reads the same files through `jplephem`, so AstroBaryon can be
   validated bit for bit against AstroPy set to the same file.
+  Measured once the reader was built (row 4.2.4.7, release build, the 4-core container): the
+  Earth's values for ERFA from DE421 cost 1.2 µs a time on one core and 0.3 to 0.5 µs on 4,
+  where pyerfa's `epv00` costs 31 µs and AstroPy set to the same file 2.0 µs, and every value
+  has `jplephem`'s and AstroPy's bits.
 
 **By changing the rule**:
 

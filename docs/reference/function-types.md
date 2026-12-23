@@ -69,8 +69,8 @@ def main():
   ```
 
   A default that does not fit the `Callable` is a compile error at the default.
-- Struct fields have no defaults: a struct is built with every field, so its layout and value are
-  always written out where it is made.
+- A struct's fields may have defaults too, under these same rules: see
+  [Field defaults](field-defaults.md).
 
 A default is evaluated at each call that leaves the argument out, so every such call gets a value
 of its own ([decision 0027](../decisions/0027-default-parameter-evaluation.md)). Python instead

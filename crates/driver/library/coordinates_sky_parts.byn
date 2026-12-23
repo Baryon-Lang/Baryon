@@ -16,15 +16,16 @@ from coordinates_angle import Latitude, Longitude
 from coordinates_angles import angle_to, angle_wrap, latitude_check
 from coordinates_dated import DatedFrame
 from coordinates_dated_more import is_dated_more, made_frame
-from coordinates_dated_paths import AU_TO_PC, EQUINOX, OBSTIME, Held, held_at_vector, held_radians
+from coordinates_dated_paths import EQUINOX, OBSTIME, Held, held_at_vector, held_radians
 from coordinates_dated_paths import held_vector, is_direction, position_vector
-from coordinates_frame_paths import FrameStep, carried, stepped, stepped_with_distance
+from coordinates_frame_paths import FrameStep, carried, carried_by_angles, stepped
 from coordinates_frames import ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, SUPERGALACTIC_FRAME
 from coordinates_frames import GALACTOCENTRIC_FRAME
 from coordinates_frames import CIRS_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GCRS_FRAME
 from coordinates_frames import GEO_MEAN_FRAME, GEO_TRUE_FRAME, HCRS_FRAME, HELIO_MEAN_FRAME
 from coordinates_frames import HELIO_TRUE_FRAME, PRECESSED_FRAME, TRUE_ECLIPTIC_FRAME
 from coordinates_frames import default_equinox, equinox_parts, frame_code, is_fk4
+from coordinates_lengths import LENGTH_PC, length_factor
 from erfa import ErfaError
 from math import atan2, cos, hypot, isnan, nan, sin, sqrt
 
@@ -137,6 +138,20 @@ def keyword_parts(
     return (first.value, second.value, pm_lon, pm_lat)
 
 
+def longitude_given(angle: Longitude[f64] | None) -> Quantity[u.deg] | None:
+    """A longitude `SkyCoord(...)` was given by keyword in degrees, or `None` when not given."""
+    if angle is None:
+        return None
+    return angle.degree * u.deg
+
+
+def latitude_given(angle: Latitude[f64] | None) -> Quantity[u.deg] | None:
+    """A latitude, as `longitude_given` gives a longitude."""
+    if angle is None:
+        return None
+    return angle.degree * u.deg
+
+
 def ordered_motion(
     frame: str, motions: list[Quantity[u.mas / u.yr] | None],
 ) -> Raises[tuple[f64, f64], ValueError]:
@@ -183,19 +198,29 @@ def new_place(
     return NewPlace(code, parts[0], parts[1], angle_wrap(lon, "deg", 360.0), lat)
 
 
-def turned(h: Held[f64], path: list[FrameStep], has_motion: bool) -> Held[f64]:
+def has_part_velocity(has_motion: bool, has_speed: bool, whole: bool) -> bool:
+    """Whether AstroPy holds only part of a velocity, a proper motion or a radial velocity but
+    not both, for a coordinate made with those `has_motion` and `has_speed` say; `whole` says a
+    transform since gave it all of one (`Attributes.whole_velocity`)."""
+    return has_motion != has_speed and not whole
+
+
+def turned(h: Held[f64], path: list[FrameStep], part_velocity: bool) -> Held[f64]:
     """The held position `h` carried through each step of `path`, held in radians after, with
-    its distance carried as AstroPy carries it. With a distance and no proper motion AstroPy
-    works on the position vector, the one held when there is one, and keeps the vector it
-    ends with, as its frames hold the cartesian point a matrix gives; with a proper motion
-    (`has_motion`) it goes back to angles after each step, and a direction is turned as one."""
-    if not isnan(h.distance) and not has_motion:
+    its distance carried as AstroPy carries it. With a distance AstroPy works on
+    the position vector, the one held when there is one, and keeps the vector it ends with, as
+    its frames hold the cartesian point a matrix gives. With part of a velocity
+    (`has_part_velocity`) it goes back to angles after each turn, by `carried_by_angles`, and a
+    direction is turned as one."""
+    if not isnan(h.distance) and not part_velocity:
         return held_at_vector(carried(path, position_vector(h)), h)
     out = h
     lon, lat = held_radians(h)
     if not isnan(h.distance):
-        lon, lat, length = stepped_with_distance(path, lon, lat, h.distance)
-        out.distance = length
+        point, vector = carried_by_angles(path, lon, lat, h.distance)
+        if vector is not None:
+            return held_at_vector(vector, h)
+        lon, lat, out.distance = point
     else:
         for step in path:
             lon, lat = stepped(step, lon, lat)
@@ -215,7 +240,7 @@ def moved_held(h: Held[f64], moved: tuple[f64, f64, f64]) -> Held[f64]:
     out.unit_code = 2
     if not isnan(h.distance):
         out.distance = moved[2]
-        out.in_au = False
+        out.length_unit = LENGTH_PC
     return out
 
 
@@ -249,6 +274,12 @@ def equinox_time(equinox1: f64, equinox2: f64) -> Time[f64]:
     return time
 
 
+def has_rates(pm_lon_coslat: f64, pm_lat: f64) -> bool:
+    """Whether a proper motion was given: one of its components may still be NaN, an unknown
+    rate, which AstroPy carries as part of a motion (roadmap 1.9.1425)."""
+    return not (isnan(pm_lon_coslat) and isnan(pm_lat))
+
+
 def moved_place(
     lon: f64, lat: f64, pm_lon_coslat: f64, pm_lat: f64, distance_pc: f64,
     radial_velocity_km_s: f64, start: Time[f64] | None, end: Time[f64], moved: bool, code: int,
@@ -267,7 +298,7 @@ def moved_place(
             "This object has no associated `obstime`. apply_space_motion() must receive "
             + "an obstime"
         )
-    if isnan(pm_lon_coslat) or moved:
+    if not has_rates(pm_lon_coslat, pm_lat) or moved:
         raise ValueError("SkyCoord requires velocity data to evolve the position.")
     if code != ICRS_FRAME:
         raise ValueError("apply_space_motion is built for ICRS coordinates only")
@@ -289,9 +320,7 @@ def moved_place(
 def held_parsecs(position: Held[f64], value: f64) -> f64:
     """`value`, a length in the unit `position` holds its distance in, in parsecs, as
     AstroPy's `to_value(u.pc)` gives it."""
-    if position.in_au:
-        return value * AU_TO_PC
-    return value
+    return value * length_factor(position.length_unit, LENGTH_PC)
 
 
 def held_length(position: Held[f64], index: int) -> Quantity[u.pc]:
@@ -346,14 +375,19 @@ def _not_centred(code: int) -> None:
     assert not made_in_centre, "a position cannot be made in Galactocentric yet: transform one"
 
 
-def place_frame(where: NewPlace, obstime: Time[f64] | None) -> DatedFrame | None:
+def place_frame(
+    where: NewPlace, obstime: Time[f64] | None,
+) -> Raises[DatedFrame | None, ValueError]:
     """The dated frame a new coordinate at `where` is in, observed at `obstime` or the default,
-    when its frame is one of `coordinates_dated_more`'s; none for any other frame."""
+    when its frame is one of `coordinates_dated_more`'s; none for any other frame. Raises
+    `ValueError` as `gcrs_frame` does."""
     _not_centred(where.frame_code)
     return made_frame(where.frame_code, (where.equinox1, where.equinox2), obstime)
 
 
-def many_place_frame(where: NewPlace, times: Time[Array[f64, 1]] | None) -> DatedFrame | None:
+def many_place_frame(
+    where: NewPlace, times: Time[Array[f64, 1]] | None,
+) -> Raises[DatedFrame | None, ValueError]:
     """`place_frame` for new positions observed at `times`, which must be one time when the
     frame is one of `coordinates_dated_more`'s."""
     _not_centred(where.frame_code)

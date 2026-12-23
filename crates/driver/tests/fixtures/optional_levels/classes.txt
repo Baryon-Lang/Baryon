@@ -1,0 +1,9 @@
+5 True True
+1
+alpha beta gamma delta True None
+1 0
+3 [9, 5, 9]
+[None, 5] [None, None]
+5 None True
+(5, (2, 5)) (None, (1, None))
+5 True True
