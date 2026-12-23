@@ -91,7 +91,7 @@ pub use pack::spliced;
 pub use primitive::{Complex, Float, Integer, Primitive};
 pub use recursion::holds_itself;
 pub use shape::Shape;
-pub use union::union;
+pub use union::{admits_none, optional, union};
 pub use unit::{BaseUnit, Decomposed, Dimension, Exponent, IncompatibleUnits, Unit};
 
 use database::File;
