@@ -44,7 +44,7 @@ cannot be read from the output, and **Red Eye Removal**. Each waits for a publis
 | Function | Source |
 | --- | --- |
 | `stretched`, `hsv_stretched`, `enhanced` | Published: the manual. Tried: in which light |
-| `white_balanced` | Guessed, then read off. The straight line from input to output gives the two ends of the range. With the end put where the share is nearest to a fixed one, the ends of a picture's channels, in 16 and in 8 bits, allow only shares from 0.5993% to 0.6033%. A plain cut at a fixed share fits none |
+| `white_balanced` | Guessed, then read off. The straight line from input to output gives the two ends of the range. With the end put where the share is nearest to a fixed one, the ends of a picture's channels, in 16 and in 8 bits, allow only shares from 0.5993% to 0.6033%. A plain cut at a fixed share fits none. The rule for where the end is put was assumed, so this is the weakest of these checks |
 | `equalized` | Published: the share of the pixels no brighter. Tried: the number of places |
 
 ## Blend modes and compositing (`images_blend`)
