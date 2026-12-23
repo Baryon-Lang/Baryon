@@ -20,7 +20,7 @@
 //! one at a time. So do they in a loop with both a sine and a cosine behind a test: one call gives
 //! both there, for less than two calls of eight when half the elements need them. And so do they
 //! where the test also guards an element that LLVM could [reach](crate::tested_memory) only one
-//! iteration at a time.
+//! iteration at a time, and in a loop that holds another.
 //!
 //! A call behind a test whose argument the loop does not change, `cos(angle)`, is left to LLVM,
 //! which makes it once before the loop.
@@ -65,7 +65,8 @@ pub(crate) struct Loop {
     /// Whether the calls an iteration may pass by include one that stops eight iterations from
     /// sharing the rest: a function with no form for eight numbers, or both a sine and a cosine;
     /// or whether they come with an element that LLVM could [reach](reached_by_some) only one
-    /// iteration at a time.
+    /// iteration at a time; or whether the loop [holds another](holds_loop), which may run a call,
+    /// and the addition it feeds, many times in one iteration.
     mixed: bool,
     /// The blocks that may be passed by and call a function of arguments no iteration changes.
     unchanging: BTreeSet<usize>,
@@ -139,7 +140,8 @@ impl Lanes {
                     last: index,
                     vectorizable,
                     whole: !leaves_early(body, &blocks, header.index()),
-                    mixed: reached_by_some(body, &blocks, &skipped)
+                    mixed: holds_loop(&predecessors, &blocks, header.index())
+                        || reached_by_some(body, &blocks, &skipped)
                         || tested.contains(MathFunction::Sin.name())
                             && tested.contains(MathFunction::Cos.name())
                         || !tested
@@ -393,6 +395,24 @@ fn skipped(
     }
     let skipped = blocks.iter().copied().filter(|&block| passed_by(block));
     (skipped.collect(), unchanging)
+}
+
+/// Whether a loop lies in the loop of `blocks` that starts at `header`: some of its blocks can be
+/// passed twice in one iteration.
+///
+/// Cost: a look at each block's predecessors, again for each block that only looped blocks lead to.
+fn holds_loop(predecessors: &[Vec<usize>], blocks: &BTreeSet<usize>, header: usize) -> bool {
+    let mut left = blocks.clone();
+    left.remove(&header);
+    // A block that no block left leads to is in no loop, and neither is one it alone leads to.
+    loop {
+        let before = left.len();
+        let reached = left.clone();
+        left.retain(|&block| (predecessors[block].iter()).any(|from| reached.contains(from)));
+        if left.len() == before {
+            return before > 0;
+        }
+    }
 }
 
 /// The blocks of the loop that the jump from block `from` back to block `header` closes: those
