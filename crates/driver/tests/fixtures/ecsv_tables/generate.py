@@ -12,6 +12,7 @@ from astropy import units as u
 from astropy.coordinates import AltAz, Angle, Distance, EarthLocation, SkyCoord
 from astropy.table import MaskedColumn, QTable, Table
 from astropy.time import Time
+from astropy.utils.masked import Masked
 
 HERE = Path(__file__).parent
 ROWS = 24
@@ -102,6 +103,18 @@ def catalog() -> QTable:
     table.meta["title"] = "Near stars: a sample"
     table.meta["telescope"] = {"name": "Gaia", "mirrors": [1.45, 0.5]}
     table.meta["comments"] = ["first", "second"]
+    return table
+
+
+def unitless() -> QTable:
+    """Quantities whose unit is that of a plain number, which AstroPy names only in the header's
+    `__serialized_columns__`, beside one with a unit and plain numbers."""
+    table = QTable()
+    table["ratio"] = [0.5, 2.0] * u.dimensionless_unscaled
+    table["faint"] = np.array([0.25, 4.0], "f4") * u.dimensionless_unscaled
+    table["gap"] = Masked([1.0, 3.0] * u.dimensionless_unscaled, mask=[True, False])
+    table["share"] = [25.0, 50.0] * u.percent
+    table["plain"] = [1.5, 2.5]
     return table
 
 
@@ -235,6 +248,7 @@ def main() -> None:
     lost["day"] = [60310.0, 60677.0]
     lost.write(HERE / "times-lost.ecsv", overwrite=True)
     catalog().write(HERE / "catalog.ecsv", overwrite=True)
+    unitless().write(HERE / "unitless.ecsv", overwrite=True)
     positions().write(HERE / "positions.ecsv", overwrite=True)
     table, held = far_positions()
     table.write(HERE / "positions-far.ecsv", overwrite=True)

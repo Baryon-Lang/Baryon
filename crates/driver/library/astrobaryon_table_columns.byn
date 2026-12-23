@@ -39,6 +39,21 @@ class TableColumns(Struct):
     """The table's notes, AstroPy's `meta`: mappings, each of one name or more."""
 
 
+def _mark_unitless(header: InOut[TableColumns], columns: list[str], stored: YamlNode) -> None:
+    """Marks the column of `columns`, which holds the quantity that `stored` describes, when its
+    unit is that of a plain number: AstroPy leaves such a unit out of the column's own line, and
+    says it here alone, as `unit: !astropy.units.Unit {unit: ''}`."""
+    at = stored.find("unit")
+    if at < 0 or stored.items[at].kind != MAPPING:
+        return
+    text = stored.items[at].find("unit")
+    if text < 0 or stored.items[at].items[text].text != "":
+        return
+    for index in range(len(header.names)):
+        if header.names[index] in columns:
+            header.marked[index] = True
+
+
 def _mark_parts(header: InOut[TableColumns], objects: YamlNode) -> None:
     """Fills in `header.whole` from `objects`, the header's `__serialized_columns__`: how AstroPy
     stored each column that is more than numbers or text. A quantity or an angle in one column is
@@ -55,6 +70,7 @@ def _mark_parts(header: InOut[TableColumns], objects: YamlNode) -> None:
             header.placed.append(objects.items[at].copied())
             header.placed.append(stored.copied())
         if len(columns) <= 1 and kind in ["Quantity", "Angle", "Longitude", "Latitude", "Distance"]:
+            _mark_unitless(header, columns, stored)
             continue
         for index in range(len(header.names)):
             if header.names[index] in columns or header.names[index] == name:
@@ -109,7 +125,8 @@ def _factor(
     """The number that converts column `at` of the file to the unit written `unit`, `scale` times
     the irreducible units `bases`. `where` names the column for an error."""
     if not header.marked[at]:
-        message = f"{where} has no unit, and its field is a quantity in '{unit}'"
+        quantity = "dimensionless quantity" if unit == "" else f"quantity in '{unit}'"
+        message = f"{where} has no unit, and its field is a {quantity}"
         raise ValueError(message + "; declare the field as a plain number to read it")
     found = header.units[at].copy()
     try:

@@ -234,6 +234,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- `Table.read` reads an ECSV column that AstroPy wrote from a quantity without a unit into a
+  `Quantity[u.dimensionless_unscaled]`, and `Table.info` names that type
+  ([Tables with units](docs/reference/astrobaryon-table.md), issue #2523, roadmap 1.9.1440).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

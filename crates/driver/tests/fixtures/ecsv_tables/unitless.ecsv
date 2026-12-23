@@ -1,0 +1,32 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: ratio, datatype: float64}
+# - {name: faint, datatype: float32}
+# - {name: gap, datatype: float64}
+# - {name: share, unit: '%', datatype: float64}
+# - {name: plain, datatype: float64}
+# meta: !!omap
+# - __serialized_columns__:
+#     faint:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: &id001 !astropy.units.Unit {unit: ''}
+#       value: !astropy.table.SerializedColumn {name: faint}
+#     gap:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: *id001
+#       value: !astropy.table.SerializedColumn
+#         __class__: astropy.utils.masked.core.MaskedNDArray
+#         data: !astropy.table.SerializedColumn {name: gap}
+#     ratio:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: *id001
+#       value: !astropy.table.SerializedColumn {name: ratio}
+#     share:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: '%'}
+#       value: !astropy.table.SerializedColumn {name: share}
+# schema: astropy-2.0
+ratio faint gap share plain
+0.5 0.25 "" 25.0 1.5
+2.0 4.0 3.0 50.0 2.5

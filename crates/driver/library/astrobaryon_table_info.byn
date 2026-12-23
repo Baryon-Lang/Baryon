@@ -159,6 +159,10 @@ def _field_type(file: TableColumns, at: int, missing: int) -> str:
             return ""
         # A whole number with a unit is read as a float: a quantity holds floats.
         return f"Quantity[f32, {unit}]" if kind == "f32" else f"Quantity[{unit}]"
+    if file.marked[at] and kind.startswith("f"):
+        # The unit of a plain number, which AstroPy gives a quantity without another.
+        kind = "f32, " if kind == "f32" else ""
+        return f"Quantity[{kind}u.dimensionless_unscaled]"
     return f"{kind} | None" if missing > 0 else kind
 
 

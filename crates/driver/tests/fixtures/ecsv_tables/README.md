@@ -28,6 +28,9 @@ and write them again with `Table.write` (roadmap 4.2.6.2 and 4.2.6.3).
 - `catalog.ecsv`: a table for `Table.info`, with notes, two descriptions, five column names that
   are not Baryon names, two of which give one field name, and units that `astrobaryon.units` spells
   another way or that have a number in front.
+- `unitless.ecsv`: three columns of quantities without a unit, `u.dimensionless_unscaled`, one of
+  them of `f32`s and one with a missing value, whose own lines in the header do not say so; one in
+  percent; and plain numbers.
 - `mask.ecsv`: a column whose missing values are marked in a second column, AstroPy's `data_mask`.
 - `positions.ecsv`: a column of positions in each of eleven frames, with distances, motions and times
   of observation. Baryon must write these bytes when it writes the table it read.

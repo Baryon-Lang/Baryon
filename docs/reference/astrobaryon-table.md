@@ -393,6 +393,8 @@ Paste the struct and the call into a program that imports `astrobaryon.units` as
   NaN.
 - A column whose name is not a Baryon name, or is one of Python's words, gets a field's name, and
   `columns=` ties the two.
+- A column of floats that the file calls a quantity without a unit, as AstroPy does for
+  `u.dimensionless_unscaled`, is a `Quantity[u.dimensionless_unscaled]`. A field of `f64` reads it too.
 - A unit with a number in front, `1e+33 erg / s`, becomes the unit without it, and `Table.read`
   converts the values.
 - The columns that hold one column of positions, `place.ra` and `place.dec`, are one field,
