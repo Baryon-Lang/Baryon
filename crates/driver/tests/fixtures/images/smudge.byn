@@ -48,6 +48,10 @@ def main() -> Raises[None, ValueError]:
             print(finger.smudge(ground, pull, rate).size)
         except ValueError as error:
             print(error.message)
+    try:
+        print(finger.smudge(ground, [Touch(1e160, 0.0), Touch(0.0, 0.0)]).size)
+    except ValueError as error:
+        print(error.message)
     for stops in [nan, 21.0]:
         try:
             print(dodge(steps, whole, stops).size)

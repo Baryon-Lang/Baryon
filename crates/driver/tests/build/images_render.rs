@@ -61,13 +61,26 @@ fn figures_follow_their_formulas() -> io::Result<()> {
     Ok(())
 }
 
+/// Even flames, a last map and numbers that sway each other equal a version in `NumPy`.
+#[test]
+fn flames_are_even_and_rows_sway() -> io::Result<()> {
+    let found = printed_beside(
+        "images-render-more",
+        include_str!("../fixtures/images/render_more.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, MORE);
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_render_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-render",
         include_str!("../../../../docs/reference/image-render.md"),
-        7,
+        9,
     )
 }
 
@@ -229,4 +242,55 @@ a phase of nan -> ValueError(message='a place in a figure must be finite')
 no cell -> ValueError(message='a maze has from 1 to 16 million cells, not 0 by 3')
 too many cells -> ValueError(message='a maze has from 1 to 16 million cells, not 100000 by 1000')
 cells of 0 -> ValueError(message='a size is above 0, not 0.0')
+";
+
+/// What `render_more.byn` prints. The numbers up to the quarters, and those of the coupled maps,
+/// are those of a version in `NumPy` with the same random numbers.
+const MORE: &str = "\
+symmetry 1 RGBA;F 24.72025 15.93610
+    0.883432 0.650962
+    0.000000 0.000000
+    0.000000 0.000000
+    0.000000 0.000000
+symmetry 3 RGBA;F 1237.16284 1313.86125
+    0.977868 0.639404
+    0.955901 0.636360
+    0.997204 0.372788
+    0.946735 0.576493
+symmetry -1 RGBA;F 595.33443 533.23934
+    0.976240 0.724055
+    0.938946 0.763018
+    0.948148 0.236312
+    0.932217 0.822196
+symmetry -4 RGBA;F 1347.78110 1304.07130
+    0.973963 0.611675
+    0.960158 0.589888
+    0.993073 0.427033
+    0.960816 0.598905
+last RGBA;F 15.20220 8.92134
+    0.000000 0.000000
+    0.000000 0.000000
+    0.000000 0.000000
+    0.000000 0.000000
+quarters 0.25 0.25
+coupled L;F 1367.59874 1367.59874
+    0.604936 0.604936
+    0.267280 0.267280
+    0.532961 0.532961
+    0.810003 0.810003
+slow L;F 1312.86024 1312.86024
+    0.368905 0.368905
+    0.360541 0.360541
+    0.895394 0.895394
+    0.997289 0.997289
+[0.934282   0.62279826 0.9698412  0.55849856]
+ValueError(message='symmetry is -100 to 100 and not 0, not 0')
+ValueError(message='symmetry is -100 to 100 and not 0, not 101')
+ValueError(message='the numbers of a map must be finite')
+ValueError(message='a picture has at least one pixel, not 0 by 3')
+ValueError(message='chaos is 0 to 2, not 2.1')
+ValueError(message='chaos is 0 to 2, not nan')
+ValueError(message='coupling is 0 to 1, not -0.1')
+ValueError(message='steps is 1 to 1000, not 0')
+ValueError(message='unseen is 0 to 1000000, not -1')
 ";

@@ -32,12 +32,11 @@ from images_brushes_strokes import Dynamic as Dynamic
 from images_brushes_strokes import Input as Input
 from images_brushes_strokes import Setting as Setting
 from images_brushes_strokes import Touch as Touch
-from images_linear import divided, light_of, multiplied, of_light
-from images_retouch_light import dragged
 from images_brushes_paint import (
-    check, check_touches, checked_dynamics, cleared, painted, touches_on,
+    check, check_touches, checked_dynamics, cleared, painted, smudged, touches_on,
 )
 from images_brushes_stamps import Stamp as Stamp
+from images_paths_curves import FARTHEST
 
 
 class Brush(Struct):
@@ -105,7 +104,7 @@ class Brush(Struct):
 
         # Errors
 
-        As above, and when a number of a touch is not finite.
+        As above, and when a touch is farther than 1e9 pixels or a number of it is not finite.
         """
         check_touches(touches)
         return self._pressed(size, dabs_along(self._bristles(), touches, seed))
@@ -203,11 +202,11 @@ class Brush(Struct):
         As for `stroke`, and `ValueError` when `rate` is outside 0 to 1.
         """
         check("rate", rate, 0.0, 1.0)
-        light = multiplied(light_of(image))
         bristles = self._bristles()
+        strokes: list[list[Dab]] = []
         for k, curve in enumerate(path.curves):
-            dragged(light, self.tip, dabs_along(bristles, touches_on(curve), seed + k), rate)
-        return of_light(image, divided(light))
+            strokes.append(dabs_along(bristles, touches_on(curve), seed + k))
+        return smudged(image, self.tip, strokes, rate)
 
     def smudge(
         self, image: Image, touches: list[Touch], rate: f64 = 0.5, seed: int = 0
@@ -227,20 +226,18 @@ class Brush(Struct):
         """
         check("rate", rate, 0.0, 1.0)
         check_touches(touches)
-        light = multiplied(light_of(image))
-        dragged(light, self.tip, dabs_along(self._bristles(), touches, seed), rate)
-        return of_light(image, divided(light))
+        return smudged(image, self.tip, [dabs_along(self._bristles(), touches, seed)], rate)
 
     def _bristles(self) -> Raises[Bristles, ValueError]:
         """The brush as the maths needs it, once every setting is in its range."""
-        check("size", self.size, 0.0, inf)
+        check("size", self.size, 0.0, FARTHEST)
         check("hardness", self.hardness, 0.0, 1.0)
         check("aspect", self.aspect, 0.0, 1.0)
         if self.aspect == 0.0:
             raise ValueError("aspect must be above 0")
         check("angle", self.angle, -inf, inf)
         check("spacing", self.spacing, 0.0, inf)
-        check("jitter", self.jitter, 0.0, inf)
+        check("jitter", self.jitter, 0.0, FARTHEST)
         check("opacity", self.opacity, 0.0, 1.0)
         check("flow", self.flow, 0.0, 1.0)
         check("rate", self.rate, 0.0, inf)

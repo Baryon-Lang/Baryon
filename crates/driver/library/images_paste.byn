@@ -13,9 +13,10 @@ def cut[T: Number](
     out: Array[T, 3] = Array.zeros((height, width, samples.shape[2]), T)
     first = max(-left, 0)
     last = min(width, samples.shape[1] - left)
-    for row in range(max(-top, 0), min(height, samples.shape[0] - top)):
+    channels = samples.shape[2]
+    for row in prange(max(-top, 0), min(height, samples.shape[0] - top)):
         for column in range(first, last):
-            for channel in range(samples.shape[2]):
+            for channel in range(channels):
                 out[row, column, channel] = samples[top + row, left + column, channel]
     return out
 
@@ -27,10 +28,11 @@ def put[T: Number](
     outside is left out."""
     first = max(-left, 0)
     last = min(added.shape[1], samples.shape[1] - left)
-    for row in range(max(-top, 0), min(added.shape[0], samples.shape[0] - top)):
+    channels = added.shape[2]
+    for row in prange(max(top, 0), min(top + added.shape[0], samples.shape[0])):
         for column in range(first, last):
-            for channel in range(added.shape[2]):
-                samples[top + row, left + column, channel] = added[row, column, channel]
+            for channel in range(channels):
+                samples[row, left + column, channel] = added[row - top, column, channel]
 
 
 def put_through[T: Number](
