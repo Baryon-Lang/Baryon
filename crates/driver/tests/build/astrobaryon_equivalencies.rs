@@ -31,9 +31,8 @@ const EQUIVALENCIES: [(&str, &str); 3] = [
 /// Every conversion through `spectral`, `parallax`, `temperature`, `temperature_energy`,
 /// `mass_energy`, `dimensionless_angles`, the three Doppler conventions from a rest frequency,
 /// wavelength and energy, `spectral_density` at a wavelength and a frequency, and
-/// `brightness_temperature` with and without a beam gives `AstroPy`'s value, to the bit where
-/// the maths library is glibc's and elsewhere within 1e-14 of it, and units no pair joins raise
-/// `AstroPy`'s message.
+/// `brightness_temperature` with and without a beam gives `AstroPy`'s value, to the bit on every
+/// platform, and units no pair joins raise `AstroPy`'s message.
 #[test]
 fn equivalencies_match_astropy() {
     let program = include_str!("../fixtures/astrobaryon_equivalencies/equivalencies.byn");
@@ -41,9 +40,8 @@ fn equivalencies_match_astropy() {
 }
 
 /// `q.to(unit, equivalencies=e)` and `q.to_value(...)` through every public equivalency of
-/// `astrobaryon.units` give `AstroPy`'s value for single values and arrays, to the bit where
-/// the maths library is glibc's and elsewhere within 1e-14 of it, and units no pair joins
-/// raise `AstroPy`'s message (decision 0094).
+/// `astrobaryon.units` give `AstroPy`'s value for single values and arrays, to the bit on every
+/// platform, and units no pair joins raise `AstroPy`'s message (decision 0094).
 #[test]
 fn conversions_through_the_public_names_match_astropy() {
     let program = include_str!("../fixtures/astrobaryon_equivalencies/public.byn");
