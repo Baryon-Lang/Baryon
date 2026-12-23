@@ -40,6 +40,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `paths.byn` | The program that compares the `images_paths_*.byn` files with `paths_masks.npy`, and with shapes whose area is easy to work out |
 | `paths_in.npy`, `paths_masks.npy` | Random curves with a pen for each, and how much of each pixel they fill or stroke |
 | `paths.py` | The script that writes those two with NumPy and Shapely |
+| `paths_public.byn` | The program that checks `images.paths` as a program calls it, and every error |
 | `selections.byn` | The program that checks `images.selections` and `with_layer` as a program calls them, and every error |
 
 ## Regenerating

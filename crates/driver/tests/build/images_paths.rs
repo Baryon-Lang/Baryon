@@ -1,7 +1,7 @@
 //! The files behind `images.paths` (roadmap 4.8.14): curves, what they fill and what a pen draws
 //! along them, against what Shapely gives.
 
-use super::images::printed_beside;
+use super::images::{printed, printed_beside};
 use std::io;
 
 /// Filled and stroked curves cover what `paths.py` worked out with Shapely, and small ones what a
@@ -59,6 +59,73 @@ fn outlines_become_curves_of_few_nodes() -> io::Result<()> {
     assert_eq!(found, OUTLINES);
     Ok(())
 }
+
+/// `images.paths` as a program calls it: shapes, changes, pens and every error.
+#[test]
+fn paths_become_selections_and_come_back() -> io::Result<()> {
+    let found = printed(
+        "images-paths-public",
+        include_str!("../fixtures/images/paths_public.byn"),
+        &[],
+    )?;
+    assert_eq!(found, PUBLIC);
+    Ok(())
+}
+
+/// What `paths_public.byn` prints.
+const PUBLIC: &str = "\
+a box
+   0.50 1.00 0.00
+   0.25 0.50 0.00
+an ellipse as `Selection` has it: True (10.0, 10.0, 90.0, 70.0)
+nothing 0.0 0.0
+open 2.0
+a box with a hole 2 True
+closed 3 True 14.1955
+4 14.1955 True
+5 14.1955 True
+6 14.1955 True
+7 14.1955 True
+2 (0.0, 0.0, 9.0, 9.0)
+3 False
+16.000 19.500 18.882 15.500
+dashes
+   0.00 0.00 0.50 0.50 0.00 0.00 0.00
+   0.00 0.00 0.50 0.50 0.50 0.50 0.00
+   0.00 0.00 0.00 0.00 0.50 0.50 0.00
+   0.00 0.00 0.00 0.00 0.00 0.00 0.00
+   0.00 0.00 0.00 0.00 0.50 0.50 0.00
+   0.00 0.00 0.00 0.00 0.00 0.00 0.00
+no width 0.0
+huge 38.0
+0 a box is left, top, right, bottom
+1 a box must be finite
+2 a path must be finite
+3 tolerance must be > 0, not 0.0
+4 corner is 0 to 180 degrees, not 181.0
+5 a path must be finite
+6 start a curve with move_to first
+7 start a curve with move_to first
+8 a path must be finite
+9 start a curve with move_to first
+10 no line after node 0 of curve 1
+11 no line after node 1 of curve 0
+12 no line after node -1 of curve 0
+13 share is 0 to 1, not 1.5
+14 a path must be finite
+15 a path without nodes has no bounds
+16 a picture is at least 1 by 1
+17 a path must be finite
+18 a picture is at least 1 by 1
+19 width must be finite and >= 0, not -1.0
+20 width must be finite and >= 0, not nan
+21 miter_limit must be >= 1, not 0.5
+22 a dash must be finite and >= 0, not -1.0
+23 a dash must be longer than 0
+24 dash_offset must be finite, not inf
+25 the dashes are too short for the path
+26 width must be finite and >= 0, not inf
+";
 
 /// What `outlines.byn` prints.
 const OUTLINES: &str = "\

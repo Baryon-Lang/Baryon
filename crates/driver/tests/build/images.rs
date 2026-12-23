@@ -339,6 +339,11 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
         "image-selections",
         include_str!("../../../../docs/reference/image-selections.md"),
         6,
+    )?;
+    page_holds(
+        "image-paths",
+        include_str!("../../../../docs/reference/image-paths.md"),
+        5,
     )
 }
 
