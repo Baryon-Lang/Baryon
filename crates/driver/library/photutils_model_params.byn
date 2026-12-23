@@ -10,8 +10,11 @@ copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; t
 is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from random import Philox
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_models_fittable import Fittable2DModel
 from photutils_depth import separated
 from photutils_noise import generator
@@ -39,8 +42,8 @@ def make_model_params(
             print(name, len(values), values.min() >= 0.0)
     ```
 
-    Fewer sources come back when no more fit, where Photutils warns: `len(params["x_0"])` says
-    how many. The same `seed` gives the same sources; `None` gives others on each call. Raises
+    Fewer sources come back when no more fit, with an `AstropyUserWarning`: `len(params["x_0"])`
+    says how many. The same `seed` gives the same sources; `None` gives others on each call. Raises
     `ValueError` with Photutils' messages for a side of `shape` under 1, a negative `border_size`
     or `n_sources`, a border that leaves no room, or a range named as a place is."""
     if shape[0] < 1 or shape[1] < 1:
@@ -126,7 +129,8 @@ def _places(
     apart: f64,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
     """`count` places or, where fewer fit, as many as do, more than `apart` pixels from each
-    other: of ten times as many drawn, each is kept unless one kept before it is too near."""
+    other: of ten times as many drawn, each is kept unless one kept before it is too near. Warns
+    as Photutils does when they are fewer."""
     drawn = count * OVERSAMPLE if apart > 0.0 else count
     x = _uniform(draws, x_limits, drawn)
     y = _uniform(draws, y_limits, drawn)
@@ -137,6 +141,11 @@ def _places(
     points[:, 1] = y
     kept = separated(points, apart)
     found = min(count, kept.shape[0])
+    if found < count:
+        warnings.warn(
+            f"Unable to produce {count} coordinates within the given shape and minimum separation. "
+            + f"Only {found} coordinates were generated.", AstropyUserWarning,
+        )
     return (kept[:found, 0].copy(), kept[:found, 1].copy())
 
 

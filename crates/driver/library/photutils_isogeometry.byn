@@ -232,11 +232,13 @@ def check_usable(geometry: EllipseGeometry, area: bool) -> Raises[None, ValueErr
 
 def misses(geometry: EllipseGeometry, image: Array[f64, 2]) -> bool:
     """Whether an ellipse is so large that it is taken to miss `image` without a sample being
-    tried: its semimajor axis above `LARGEST_SMA` and ten times the image's rows and columns
-    together. The walk round an ellipse takes about `2 pi sma` steps, and at 1e16 pixels a step
-    no longer changes the angle, so it would never end (roadmap 1.9.1287)."""
+    tried: its longest radius above `LARGEST_SMA` and ten times the image's rows and columns
+    together. That radius is the semimajor axis, or `sma * (1 - eps)` for an `eps` below 0. The
+    walk round an ellipse takes about `2 pi` times it in steps, and at 1e16 pixels a step no
+    longer changes the angle, so it would never end (roadmap 1.9.1287 and 1.9.1353)."""
     size = f64(image.shape[0]) + f64(image.shape[1])
-    return geometry.sma > max(LARGEST_SMA, 10.0 * size)
+    longest = geometry.sma * max(1.0, 1.0 - geometry.eps)
+    return longest > max(LARGEST_SMA, 10.0 * size)
 
 
 def whole(x: f64) -> int:

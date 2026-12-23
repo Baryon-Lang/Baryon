@@ -16,6 +16,9 @@ given); then 40 pixels `x y`, 0-based, partly off any sensible image; their worl
 from `wcs_pix2world` with origin 0; and the world coordinates turned back to pixels by
 `wcs_world2pix`; and `proj_plane_pixel_scales` and `proj_plane_pixel_area`. Every float is
 written with `repr`.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import math

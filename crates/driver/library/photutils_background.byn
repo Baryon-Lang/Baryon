@@ -8,9 +8,12 @@ Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-claus
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import isnan, nan
 
 from astrobaryon.stats import SigmaClip
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from photutils_estimators import BackgroundEstimator, RMSEstimator, box_spec, default_clip
 from photutils_idw import filled_mesh
 from photutils_mesh import box_mesh, filtered_mesh, finite_mask, resampled
@@ -70,19 +73,31 @@ def _masked(
     data: Array[f64, 2], mask: Array[bool, 2] | None, coverage: Array[bool, 2] | None,
 ) -> Raises[Array[bool, 2], ValueError]:
     """Every pixel left out: not finite, masked or outside the coverage, as `_combine_all_masks`
-    joins them. Raises `ValueError` when every pixel is left out."""
+    joins them, with its warning when a pixel is left out only for not being finite. Raises
+    `ValueError` when every pixel is left out."""
     bad = finite_mask(data)
     left = 0
+    nonfinite = 0
     for i in prange(data.shape[0]):
         for j in range(data.shape[1]):
+            unasked = bad[i, j]
             if mask is not None:
                 if mask[i, j]:
                     bad[i, j] = True
+                    unasked = False
             if coverage is not None:
                 if coverage[i, j]:
                     bad[i, j] = True
+                    unasked = False
+            if unasked:
+                nonfinite += 1
             if not bad[i, j]:
                 left += 1
+    if nonfinite > 0:
+        warnings.warn(
+            "Input data contains nonfinite (NaN or infinity) values, which were automatically "
+            + "masked.", AstropyUserWarning,
+        )
     if left == 0:
         raise ValueError("All input pixels are masked. Cannot compute a background.")
     return bad

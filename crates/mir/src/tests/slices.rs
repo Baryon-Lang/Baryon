@@ -134,6 +134,43 @@ fn a_view_is_never_a_whole_value() {
     }
 }
 
+/// A view may be copied as the value of a `T | None`, which lends it to a parameter of that
+/// type (roadmap 1.9.2099). Moving it there, or copying it into any other aggregate, is
+/// reported.
+#[test]
+fn a_view_may_be_lent_in_an_optional() {
+    let database = Database::default();
+    let f64 = primitive(&database, Primitive::Float(Float::F64));
+    let vector = Type::new(
+        &database,
+        TypeKind::Array {
+            element: f64,
+            rank: 1,
+        },
+    );
+    let optional = Type::new(&database, TypeKind::Optional(vector));
+    let tuple = Type::new(&database, TypeKind::Tuple(vec![vector]));
+    let (_, view) = column(&database);
+    let uses = [
+        (optional, Operand::Copy(view.clone()), true),
+        (optional, Operand::Move(view.clone()), false),
+        (tuple, Operand::Copy(view), false),
+    ];
+    for (ty, operand, allowed) in uses {
+        let (mut body, _) = column(&database);
+        let held = body.push_local(ty, LocalKind::Temporary, span());
+        let entry = body.push_block(end(TerminatorKind::Return));
+        body.blocks[entry.index()].statements =
+            vec![assign(held, Rvalue::Aggregate(ty, vec![operand]))];
+        let expected = if allowed {
+            Vec::new()
+        } else {
+            vec![Invalid::WholeView(entry)]
+        };
+        assert_eq!(body.validate(&database), expected);
+    }
+}
+
 /// A slice's locals are checked to exist like an index's.
 #[test]
 fn a_slice_names_only_locals_that_exist() {

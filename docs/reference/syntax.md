@@ -148,10 +148,10 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   open(...)` file, for a loop's next value, a class's `__next__`, a file's next line or a `while`
   condition, which runs after each pass, and for any error raised inside a loop on a later pass,
   which sees what the earlier passes moved (1.9.392).
-- **The name after `as` is a new value of the manager's type.** A variable declared before with
-  a wider type, `g: Gate | None = None` then `with Gate() as g:`, is a compile error for now,
-  since `__exit__` or the close reads the value as its own type: a current limit (roadmap
-  1.7.31). Give the target a name of its own.
+- **The name after `as` may be a variable declared before with a wider type,** as in
+  `g: Gate | None = None` then `with Gate() as g:`. The block's end reads the `Gate` in it. In the
+  block `g` is what an assignment would make it: a `Gate` when declared `Gate | None`, and a
+  `Gate | Door`, which a `match` takes apart, when declared so.
 - **The name after `as` may not be an `InOut` parameter when the block's end consumes it,**
   through an `Owned` `__exit__` or the close of a file: the caller still reads and frees that
   value after the call, so the block would free it twice (roadmap 1.9.1170). A manager whose
@@ -242,7 +242,7 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
 | Comparisons, chained: `0 <= i < n` | yes | As in Python, each operand is evaluated once |
 | `and`, `or`, `not` | yes | Operands are `bool` |
 | `is None`, `is not None` | yes | `is` and `is not` compare only with `None` |
-| `in`, `not in` | yes | On lists, strings, tuples and dicts |
+| `in`, `not in` | yes | On lists, strings, tuples and dicts; `None in t` on a tuple whose items may be `None` |
 | Conditional `a if c else b` | yes | |
 | Calls with positional and keyword arguments | yes | Each keyword at most once; `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](function-types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
 | Attributes `a.b`, subscripts `a[i, j]`, slices `a[1:n, ::2]` | yes | See [Arrays](arrays.md) |

@@ -107,7 +107,10 @@ fn filters_match_message_starts_modules_and_lines() {
     let mut warning = at("UserWarning", "Dubious year", 7);
     warning.module = "astropy.time";
     assert!(filter.matches(&warning));
+    // Python matches the start of the name, not whole parts of it (roadmap 1.9.2127).
     warning.module = "astropyx";
+    assert!(filter.matches(&warning));
+    warning.module = "xastropy";
     assert!(!filter.matches(&warning));
     warning.module = "astropy";
     warning.line = 8;
@@ -131,21 +134,80 @@ fn main_and_python_s_name_for_it_both_match_the_main_module() {
 fn parses_python_warnings_entries() {
     assert_eq!(
         Filter::parse("error::erfa.ErfaWarning"),
-        Some(Filter {
+        Ok(Filter {
             category: "erfa.ErfaWarning".to_owned(),
             ..Filter::every(Action::Error)
         })
     );
-    assert_eq!(Filter::parse("i"), Some(Filter::every(Action::Ignore)));
+    assert_eq!(Filter::parse("i"), Ok(Filter::every(Action::Ignore)));
     assert_eq!(
         Filter::parse("e::Warning"),
-        Some(Filter::every(Action::Error))
+        Ok(Filter::every(Action::Error))
     );
-    assert_eq!(Filter::parse("shout"), None);
-    assert_eq!(Filter::parse("error::::x"), None);
+    assert_eq!(
+        Filter::parse("a:: UserWarning:main:7"),
+        Ok(Filter {
+            category: "UserWarning".to_owned(),
+            module: "main".to_owned(),
+            whole_module: true,
+            line: 7,
+            ..Filter::every(Action::Always)
+        })
+    );
+    assert_eq!(
+        Filter::parse("").map(|filter| filter.action),
+        Ok(Action::Default)
+    );
     let filters = defaults(Some("error,ignore::UserWarning"));
     assert_eq!(filters[0].category, "UserWarning");
     assert_eq!(filters[1], Filter::every(Action::Error));
+}
+
+/// Python 3.13.18's lines for the same `PYTHONWARNINGS`; an empty entry is passed over.
+#[test]
+fn entries_that_cannot_be_read_are_named_in_python_s_words() {
+    assert_eq!(
+        complaints(Some("eror,,ignore,error::::x,a:b:c:d:1:2")),
+        "Invalid -W option ignored: invalid action: 'eror'\n\
+         Invalid -W option ignored: invalid lineno 'x'\n\
+         Invalid -W option ignored: too many fields (max 5): 'a:b:c:d:1:2'\n"
+    );
+    assert_eq!(complaints(Some("error,ignore::UserWarning,")), "");
+    assert_eq!(complaints(None), "");
+}
+
+/// An entry's module is a whole name, as Python takes it, with the modules inside it.
+#[test]
+fn an_entry_s_module_is_a_whole_name() {
+    let filter = Filter::parse("ignore:::erfa").unwrap();
+    let mut warning = at("UserWarning", "x", 1);
+    for (module, matches) in [("erfa", true), ("erfa.time", true), ("erfax", false)] {
+        warning.module = module;
+        assert_eq!(filter.matches(&warning), matches);
+    }
+}
+
+#[test]
+fn a_block_forgets_what_was_shown_before_it() {
+    let mut state = fresh();
+    let warning = at("UserWarning", "x is negative", 6);
+    assert!(state.decide(&warning).unwrap().is_some());
+    assert_eq!(state.decide(&warning), Ok(None));
+    state.save();
+    assert!(state.decide(&warning).unwrap().is_some());
+}
+
+#[test]
+fn a_filter_appended_again_keeps_its_place() {
+    let mut state = fresh();
+    state.add(Filter::every(Action::Always), false);
+    state.add(Filter::every(Action::Ignore), true);
+    let before = state.filters().clone();
+    state.add(Filter::every(Action::Always), true);
+    assert_eq!(*state.filters(), before);
+    state.add(Filter::every(Action::Ignore), false);
+    assert_eq!(state.filters()[0], Filter::every(Action::Ignore));
+    assert_eq!(state.filters().len(), before.len());
 }
 
 #[test]
@@ -201,15 +263,15 @@ fn a_tuple_of_categories_matches_any_of_them() {
 fn loop_warnings_replay_in_chunk_order() {
     static HERE: Location = Location::new("main.byn", 6, 9);
     with_state(|state| state.add(Filter::parse("ignore::RuntimeWarning").unwrap(), false));
-    let warnings = LoopWarnings::new().unwrap();
-    warnings.enter();
-    assert!(LoopWarnings::new().is_none());
+    let warnings = LoopWarnings::new(true).unwrap();
+    let outer = warnings.enter();
+    assert!(LoopWarnings::new(false).is_none());
     for (index, message) in [(2, "third"), (0, "first"), (1, "second")] {
         warnings.chunk(index);
         warn(Message::Plain(message), "UserWarning", &HERE);
         warn(Message::Plain("hidden"), "RuntimeWarning", &HERE);
     }
-    warnings.leave();
+    warnings.leave(outer);
     let log = with_state(|state| {
         state.save();
         state.add(Filter::every(Action::Always), false);
@@ -235,8 +297,8 @@ fn a_loop_adds_up_a_counted_warning() {
         before,
         after: " of \"dubious year\"",
     };
-    let warnings = LoopWarnings::new().unwrap();
-    warnings.enter();
+    let warnings = LoopWarnings::new(true).unwrap();
+    let outer = warnings.enter();
     for index in [1, 0] {
         warnings.chunk(index);
         for _ in 0..3 {
@@ -247,7 +309,7 @@ fn a_loop_adds_up_a_counted_warning() {
             warn(counted("dat yielded "), "erfa.ErfaWarning", &HERE);
         }
     }
-    warnings.leave();
+    warnings.leave(outer);
     let log = with_state(|state| {
         state.save();
         state.add(Filter::every(Action::Always), false);
@@ -281,8 +343,8 @@ fn a_loop_holds_a_repeated_warning_once() {
             state.save();
             state.add(Filter::every(action), false);
         });
-        let warnings = LoopWarnings::new().unwrap();
-        warnings.enter();
+        let warnings = LoopWarnings::new(true).unwrap();
+        let outer = warnings.enter();
         for index in 0..4 {
             warnings.chunk(index);
             if refilter {
@@ -294,7 +356,7 @@ fn a_loop_holds_a_repeated_warning_once() {
                 warn(Message::Plain("same"), "UserWarning", &THERE);
             }
         }
-        warnings.leave();
+        warnings.leave(outer);
         with_state(|state| state.restore(0));
         warnings.entries()
     };
@@ -303,4 +365,17 @@ fn a_loop_holds_a_repeated_warning_once() {
     }
     assert_eq!(held(Action::Always, false), 12_000);
     assert_eq!(held(Action::Default, true), 12_000);
+}
+
+/// A number no line has matches no warning, where a negative one is refused before it is a filter
+/// (issue #2285).
+#[test]
+fn a_line_past_every_file_matches_nothing() {
+    let filter = Filter {
+        line: 1_000_000_000_000,
+        ..Filter::every(Action::Ignore)
+    };
+    assert!(!filter.matches(&at("builtins.UserWarning", "a", 1)));
+    let entry = Filter::parse("ignore::::1000000000000").unwrap();
+    assert!(!entry.matches(&at("builtins.UserWarning", "a", 1)));
 }

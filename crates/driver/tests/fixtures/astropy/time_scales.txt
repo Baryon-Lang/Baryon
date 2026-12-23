@@ -1,4 +1,4 @@
-# recorded with AstroPy 8.0.2, pyerfa 2.0.1.5, NumPy 2.5.3, SciPy 1.18.1
+# recorded with AstroPy 8.0.3, pyerfa 2.0.1.5, NumPy 2.5.5, SciPy 1.18.1
 # Time(utc).<scale>.jd1, .jd2 for each scale; UT1 from the release's table
 # utc_jd1 utc_jd2 tai_jd1 tai_jd2 tt_jd1 tt_jd2 tdb_jd1 tdb_jd2 tcg_jd1 tcg_jd2 tcb_jd1 tcb_jd2 ut1_jd1 ut1_jd2
 2457204.0 -5.786970058208052e-06 2457204.0 0.0004050925925925819 2457204.0 0.0007775925925925819 2457204.0 0.0007775940495961097 2457204.0 0.0007873910663456288 2457204.0 0.0009955901441410574 2457204.0 -7.827971603268237e-06

@@ -1,0 +1,111 @@
+# Ownership sweep sites (roadmap 1.9.1430): A part of a temporary, such as an element of a call's
+# result, on a branch of a conditional expression that is only lent.
+# Each `# site:` block is one function the test calls; `once` marks a site that does not use
+# `ITEM` and runs only in the first kind's program. See crates/driver/tests/build/ownership.rs.
+#
+# The sites whose name ends in `_named` read a part its owner frees. That is a compile error today,
+# so the sweep drops them; one that builds for a kind is run, and must not free the part twice.
+
+
+# site: cond_part_copied
+# A copy of an element on either branch, in a nested conditional and beside a new value.
+def cond_part_copied():
+    show(make_list(2)[1].copy() if flag(1) else make_list(1)[0].copy())
+    show(make_list(2)[1].copy() if flag(0) else make_list(1)[0].copy())
+    show(NEW1 if flag(0) else (make_list(2)[1].copy() if flag(1) else NEW2))
+
+
+# site: cond_part_field
+# A field of a call's result, which moves out of it, on the branch that runs and the one that
+# does not.
+def cond_part_field():
+    show(call_fields(1).second if flag(1) else NEW1)
+    show(NEW1 if flag(1) else call_fields(1).second)
+    show(call_fields(1).first if flag(0) else call_fields(3).second)
+
+
+# site: cond_part_popped
+# An element taken out of its list, so the list no longer owns it.
+def cond_part_popped():
+    show(make_list(2).pop() if flag(1) else make_list(3).pop())
+    show(make_list(2).pop() if flag(0) else make_list(3).pop())
+
+
+# site: cond_part_element_named
+# An element of a call's result.
+def cond_part_element_named():
+    show(make_list(2)[0] if flag(1) else NEW1)
+
+
+# site: cond_part_else_named
+# The same on the `else` branch, taken and not taken.
+def cond_part_else_named():
+    show(NEW1 if flag(0) else make_list(2)[0])
+    show(NEW1 if flag(1) else make_list(2)[0])
+
+
+# site: cond_part_both_named
+# An element of a call's result on both branches.
+def cond_part_both_named():
+    show(make_list(2)[0] if flag(1) else make_list(2)[1])
+    show(make_list(2)[0] if flag(0) else make_list(2)[1])
+
+
+# site: cond_part_inner_named
+# An element in a conditional inside another.
+def cond_part_inner_named():
+    show(NEW1 if flag(0) else (make_list(2)[0] if flag(1) else NEW2))
+
+
+# site: cond_part_list_named
+# An element of a list written in place.
+def cond_part_list_named():
+    show([NEW1, NEW2][1] if flag(1) else NEW3)
+
+
+# site: cond_part_dict_named
+# A value of a dict written in place.
+def cond_part_dict_named():
+    show({"a": NEW1}["a"] if flag(1) else NEW2)
+
+
+# site: cond_part_field_element_named
+# An element of a field of a call's result.
+def cond_part_field_element_named():
+    show(call_fields(1).many[2] if flag(1) else NEW1)
+
+
+# site: cond_part_element_field_named
+# A field of an element of a call's result.
+def cond_part_element_field_named():
+    show([call_fields(1)][0].second if flag(1) else NEW1)
+
+
+# site: cond_part_destructor_named
+# A field of a call's result whose class has `__del__`, which reads it.
+class CondPart(Struct):
+    item: ITEM
+
+    def __del__(self: InOut[Self]):
+        show(self.item)
+
+
+def cond_part_destructor_named_new(k: int) -> CondPart:
+    return CondPart(make(k))
+
+
+def cond_part_destructor_named():
+    show(cond_part_destructor_named_new(1).item if flag(1) else NEW2)
+
+
+# site: cond_part_size_named
+# The conditional's value given to a function that returns a number.
+def cond_part_size_named():
+    print(size(make_list(2)[0] if flag(1) else NEW1) > 0)
+
+
+# site: cond_part_text_named once
+# A `str` of a temporary, in an f-string and as a method's receiver.
+def cond_part_text_named():
+    print(f"f={f'a{flag(1)} b'.split()[0] if flag(1) else ''}")
+    print((f"a{flag(1)} b".split()[0] if flag(1) else "").upper())

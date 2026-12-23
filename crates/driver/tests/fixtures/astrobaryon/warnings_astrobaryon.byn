@@ -1,0 +1,308 @@
+"""Calls that make AstroPy warn, with the warnings ours give (roadmap 1.7.26): astrobaryon.
+Written by `record_warnings.py`, whose AstroPy 8.0.3 gives `warnings_astrobaryon.txt`."""
+
+import warnings
+from astrobaryon import units as u
+from astrobaryon.convolution import CustomKernel, Gaussian1DKernel, convolve, convolve_fft
+from astrobaryon.convolution import KernelSizeError
+from astrobaryon.coordinates import Angle
+from astrobaryon.cosmology import CosmologyError, Planck18
+from astrobaryon.modeling.fitting import LevMarLSQFitter, LinearLSQFitter, TRFLSQFitter
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from astrobaryon.modeling.models import BlackBody, Gaussian1D, Polynomial1D
+from astrobaryon.stats import SigmaClip, bayesian_blocks, sigma_clip, sigma_clipped_stats
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from linalg import LinAlgError
+from math import exp, inf, nan
+
+
+def line(count: int) -> Array[f64, 1]:
+    """The numbers from 0, `count` of them."""
+    values: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        values[k] = f64(k)
+    return values
+
+
+def bump(x: Array[f64, 1]) -> Array[f64, 1]:
+    """A Gaussian of height 3 about 5 at each of `x`."""
+    values: Array[f64, 1] = Array.zeros(len(x))
+    for k in range(len(x)):
+        values[k] = 3.0 * exp(-((x[k] - 5.0) ** 2) / 4.0)
+    return values
+
+
+def degraded_table() -> Raises[IERS_A, OSError | ValueError]:
+    """The release's Earth orientation table, which warns of a time it does not cover."""
+    table = IERS_A.open()
+    table.iers_degraded_accuracy = "warn"
+    return table
+
+
+def solve_distance(value: f64) -> Raises[None, ValueError | CosmologyError]:
+    """The redshift of an angular diameter distance of `value` megaparsecs."""
+    Planck18().z_at_value("angular_diameter_distance", value * u.Mpc)
+
+
+def solve_age(value: f64) -> Raises[None, ValueError]:
+    """The redshift of an age of `value` gigayears, if there is one."""
+    try:
+        Planck18().z_at_value("age", value * u.Gyr)
+    except CosmologyError:
+        return
+
+
+def show(name: str, log: list[warnings.WarningMessage]) -> None:
+    """Prints the name of a case, and the category and text of each of its warnings."""
+    print(name)
+    for warning in log:
+        print(f"    {warning.category}: {warning.message}")
+
+
+def case_clip_not_finite() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `clip_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        values = bump(line(11))
+        values[2] = nan
+        SigmaClip(sigma=2.0)(values)
+        sigma_clip(values, sigma=2.0)
+        sigma_clipped_stats(values, sigma=2.0)
+    show("clip_not_finite", log.records())
+
+
+def case_clip_finite() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `clip_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        sigma_clip(bump(line(11)), sigma=2.0)
+    show("clip_finite", log.records())
+
+
+def case_clip_masked() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `clip_masked`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        values = bump(line(11))
+        mask = Array.zeros(11, bool)
+        values[2] = nan
+        mask[2] = True
+        sigma_clipped_stats(values, mask=mask, sigma=2.0)
+    show("clip_masked", log.records())
+
+
+def case_clip_image() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `clip_image`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image: Array[f64, 2] = Array.ones((5, 5))
+        image[1, 2] = inf
+        sigma_clip(image, sigma=2.0)
+        sigma_clip(image, sigma=2.0, axis=0)
+        sigma_clipped_stats(image, sigma=2.0)
+    show("clip_image", log.records())
+
+
+def case_blocks_crowded() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `blocks_crowded`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        times = Array([1.0, 2.0, 2.2, 2.4, 2.6, 4.0])
+        bayesian_blocks(times, Array.ones(6), fitness="regular_events", dt=1.0)
+    show("blocks_crowded", log.records())
+
+
+def case_blocks() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `blocks`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        times = Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+        ticks = Array([1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
+        bayesian_blocks(times, ticks, fitness="regular_events", dt=1.0)
+    show("blocks", log.records())
+
+
+def case_convolve_wide_gap() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `convolve_wide_gap`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        values = bump(line(21))
+        for k in range(5, 12):
+            values[k] = nan
+        convolve(values, Array.ones(3))
+        convolve(values, Array.ones(3), preserve_nan=True)
+        convolve(values, Array.ones(9))
+    show("convolve_wide_gap", log.records())
+
+
+def case_convolve_image_wide_gap() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `convolve_image_wide_gap`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image: Array[f64, 2] = Array.ones((9, 9))
+        for i in range(2, 7):
+            for j in range(2, 7):
+                image[i, j] = nan
+        convolve(image, Array.ones((3, 3)))
+        convolve_fft(image, Array.ones((3, 3)))
+    show("convolve_image_wide_gap", log.records())
+
+
+def case_fft_boundaries() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `fft_boundaries`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        convolve_fft(bump(line(21)), Array.ones(3), boundary=None)
+        convolve_fft(bump(line(21)), Array.ones(3), boundary="fill", psf_pad=False)
+        convolve_fft(bump(line(21)), Array.ones(3), boundary="wrap")
+        convolve_fft(bump(line(21)), Array.ones(3))
+    show("fft_boundaries", log.records())
+
+
+def case_kernel_of_zeros() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `kernel_of_zeros`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        kernel = CustomKernel(Array([-1.0, 0.0, 1.0]))
+        kernel.normalize()
+        Gaussian1DKernel(2.0).normalize()
+    show("kernel_of_zeros", log.records())
+
+
+def case_distance_with_two_redshifts() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `distance_with_two_redshifts`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        solve_distance(1500.0)
+    show("distance_with_two_redshifts", log.records())
+
+
+def case_age_too_old() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `age_too_old`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        solve_age(20.0)
+    show("age_too_old", log.records())
+
+
+def case_age() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `age`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        solve_age(5.0)
+    show("age", log.records())
+
+
+def case_light_of_no_frequency() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `light_of_no_frequency`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        body = BlackBody(temperature=5000.0 * u.K)
+        body(0.0 * u.Hz)
+        body(5e14 * u.Hz)
+        body(Array([5e14, -1.0, 0.0]) * u.Hz)
+        body(-1.0 * u.AA)
+    show("light_of_no_frequency", log.records())
+
+
+def case_full_angles() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `full_angles`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        Angle("10d60m00s")
+        Angle("10:059:060", unit="deg")
+        Angle("10h60m60.0s")
+        Angle("-24h00m00s")
+        Angle("24:00:00.5", unit="hourangle")
+        Angle("24d00m00s")
+        Angle("24h")
+        Angle("23h59m59.999s")
+    show("full_angles", log.records())
+
+
+def case_leap_second() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `leap_second`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        time = Time("2016-12-31 23:59:60.5", scale="utc")
+        time.to_datetime(leap_second_strict="warn")
+        time.to_datetime(leap_second_strict="silent")
+    show("leap_second", log.records())
+
+
+def case_past_the_table() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `past_the_table`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        table = degraded_table()
+        table.ut1_utc(2488069.5, 0.0)
+        table.pm_xy(2400000.5, 0.0)
+        table.ut1_utc(2459000.5, 0.0)
+    show("past_the_table", log.records())
+
+
+def case_fit_too_short() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `fit_too_short`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        x = line(11)
+        LevMarLSQFitter()(Gaussian1D(1.0, 2.0, 1.0), x, bump(x), maxiter=2)
+        TRFLSQFitter()(Gaussian1D(1.0, 2.0, 1.0), x, bump(x), maxiter=2)
+    show("fit_too_short", log.records())
+
+
+def case_fit() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `fit`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        x = line(11)
+        LevMarLSQFitter()(Gaussian1D(2.0, 4.5, 1.0), x, bump(x))
+        TRFLSQFitter()(Gaussian1D(2.0, 4.5, 1.0), x, bump(x))
+    show("fit", log.records())
+
+
+def case_fit_not_finite() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `fit_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        x = line(11)
+        y = bump(x)
+        y[2] = nan
+        LevMarLSQFitter()(Gaussian1D(2.0, 4.5, 1.0), x, y, filter_non_finite=True)
+    show("fit_not_finite", log.records())
+
+
+def case_fit_poorly_conditioned() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `fit_poorly_conditioned`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        LinearLSQFitter()(Polynomial1D(3), Array([1.0, 2.0]), Array([1.0, 3.0]))
+        x = line(11)
+        LinearLSQFitter()(Polynomial1D(2), x, bump(x))
+    show("fit_poorly_conditioned", log.records())
+
+
+def main() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """Every case."""
+    case_clip_not_finite()
+    case_clip_finite()
+    case_clip_masked()
+    case_clip_image()
+    case_blocks_crowded()
+    case_blocks()
+    case_convolve_wide_gap()
+    case_convolve_image_wide_gap()
+    case_fft_boundaries()
+    case_kernel_of_zeros()
+    case_distance_with_two_redshifts()
+    case_age_too_old()
+    case_age()
+    case_light_of_no_frequency()
+    case_full_angles()
+    case_leap_second()
+    case_past_the_table()
+    case_fit_too_short()
+    case_fit()
+    case_fit_not_finite()
+    case_fit_poorly_conditioned()

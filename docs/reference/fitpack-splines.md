@@ -242,8 +242,8 @@ SciPy raises `ValueError` or `TypeError`
   works for a degree above 5, where SciPy 1.18's FITPACK `splint` crashes the interpreter.
 - When a spline has more zeros than `roots` keeps, Baryon returns the first ones found,
   unsorted, as SciPy does, without SciPy's warning. A zero comes through `pow`, `cos` or
-  `atan2`, which can differ in the last bit between glibc and macOS, so on macOS a zero can
-  differ from SciPy's on Linux there.
+  `atan2`, which Baryon [rounds correctly](array-functions.md#correct-rounding), so its last bit
+  can differ from an ordinary SciPy's.
 - `ext` is a number, not SciPy's names such as `"const"`, and `bbox` is a `list[f64]`,
   empty or of two values, so one end cannot be left as `None` on its own.
 - `splev` takes a tuple `(t, c, k)`, not a `BSpline`, and `ext` as a number, not SciPy's names

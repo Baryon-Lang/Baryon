@@ -148,7 +148,9 @@ def far_future_ut1_utc(jd1: f64, jd2: f64) -> Raises[f64, IERSRangeError]:
 With `"ignore"`, a time past the end gets the last day's values and a time before the start the
 first day's. UT1-UTC then drifts from the truth, by up to about a second over the years, and an
 `AltAz` position moves 15 arcseconds for each second it is off; polar motion drifts by up to a
-few tenths of an arcsecond. Any other value raises, as `"error"`, the default, does.
+few tenths of an arcsecond. `"warn"` gives the same values, with an
+`IERSDegradedAccuracyWarning` for each time outside the table, or one with their number from a
+`prange` loop. Any other value raises, as `"error"`, the default, does.
 
 ## Coming from AstroPy
 
@@ -161,7 +163,7 @@ few tenths of an arcsecond. Any other value raises, as `"error"`, the default, d
 | `table.ut1_utc(jd1, jd2)` | `table.ut1_utc(jd1, jd2)` | An `f64` of seconds, not a `Quantity`, until units are built (roadmap 4.2.3.1); one time a call |
 | `table.pm_xy(jd1, jd2)` | `table.pm_xy(jd1, jd2)` | A tuple of two `f64` of arcseconds |
 | `table.meta["predictive_mjd"]` | `table.predictive_mjd()` | |
-| `iers.conf.iers_degraded_accuracy = "warn"` | `table.iers_degraded_accuracy = "ignore"` | A field of the table, not a global setting, or the same key in the settings file; Baryon has no warnings, so `"warn"` raises as `"error"` does |
+| `iers.conf.iers_degraded_accuracy = "warn"` | `table.iers_degraded_accuracy = "warn"` | A field of the table, not a global setting, or the same key in the settings file |
 | `IERSRangeError` | `IERSRangeError` | Baryon's message names the table's dates and the file to read |
 
 ## What is not built yet
