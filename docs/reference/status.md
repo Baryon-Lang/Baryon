@@ -262,6 +262,12 @@ today, before it can be built.
 | [`hashlib`](hashlib.md): `sha1`, `sha256` and `sha512` with `update`, `digest`, `hexdigest` and `copy` | `hashlib`'s other algorithms, `new` and `file_digest` |
 | [`xml.etree.ElementTree`](xml.md): `fromstring` of text or bytes, `parse`, `iterparse` with a `tag`, `tostring`, `Element` and `ElementTree.write`, with namespaces | Document type declarations, encodings other than UTF-8 and ASCII, `find`, `findall`, `iter` and `SubElement` |
 
+## Images
+
+| Builds today | Not built yet |
+| --- | --- |
+| [`images`](images.md), roadmap 4.6.3: `Image.open` of every PNG file, `Image.fromarray`, `to_array(u8)`, `to_array(u16)` and `to_array(f32)`, `size`, `width`, `height`, `mode`, `convert` among 12 modes, and `save` to PNG with `compress_level` | A palette's indexes and the modes `"P"` and `"1"`; colour profiles and text in a file; other formats; `resize`, `crop` and `paste` |
+
 ## Astronomy
 
 | Builds today | Not built yet |

@@ -1,0 +1,100 @@
+"""Internal file of `images` (roadmap 4.6.3.3): the names of an image's modes, and the change from
+one set of channels to another. A program cannot import this file.
+
+The names are Pillow's codes for 8 bits a sample, with a suffix for the deeper ones, as card 265
+settled (decision 0102).
+"""
+
+
+def mode_name(depth: int, channels: int) -> str:
+    """The mode of an image of `channels` channels, 1 to 4, with `depth` bits a sample, 8, 16 or
+    32 for float."""
+    if depth == 16 and channels == 1:
+        return "I;16"
+    code = ["L", "LA", "RGB", "RGBA"][channels - 1].copy()
+    if depth == 16:
+        return code + ";16"
+    return code + ";F" if depth == 32 else code
+
+
+def depth_in(mode: str) -> int:
+    """The bits a sample of `mode` has, 8, 16 or 32 for float; 0 when there is no such mode."""
+    for depth in [8, 16, 32]:
+        for channels in range(1, 5):
+            if mode_name(depth, channels) == mode:
+                return depth
+    return 0
+
+
+def channels_in(mode: str) -> int:
+    """How many channels a pixel of `mode`, one that `depth_in` knows, has."""
+    code = mode.split(";")[0].copy()
+    if code == "L" or code == "I":
+        return 1
+    return len(code)
+
+
+def one_channel[T: Number](plane: Array[T, 2]) -> Array[T, 3]:
+    """A copy of `plane`, height by width, as the samples of a grey image, one channel deep."""
+    height, width = plane.shape
+    out: Array[T, 3] = Array.zeros((height, width, 1), T)
+    out[:, :, 0] = plane
+    return out
+
+
+def regrouped(samples: Array[u8, 3], channels: int) -> Array[u8, 3]:
+    """8-bit `samples` with `channels` channels in place of their own: colour weighed into grey
+    or grey repeated as colour, and alpha kept, dropped, or added as opaque."""
+    return _regrouped(samples, channels, u8(255), _grey)
+
+
+def regrouped(samples: Array[u16, 3], channels: int) -> Array[u16, 3]:
+    """The same for 16-bit `samples`."""
+    return _regrouped(samples, channels, u16(65535), _grey)
+
+
+def regrouped(samples: Array[f32, 3], channels: int) -> Array[f32, 3]:
+    """The same for float `samples`."""
+    return _regrouped(samples, channels, f32(1), _grey)
+
+
+def _regrouped[T: Number](
+    samples: Array[T, 3], channels: int, opaque: T, grey: Callable[[T, T, T], T]
+) -> Array[T, 3]:
+    """`regrouped` for any number type, with `opaque` as full alpha and `grey` to weigh red,
+    green and blue."""
+    height, width, held = samples.shape
+    if held == channels:
+        return samples.copy()
+    out: Array[T, 3] = Array.zeros((height, width, channels), T)
+    colored = held >= 3
+    wanted = channels >= 3
+    alpha = held == 2 or held == 4
+    for row in range(height):
+        for column in range(width):
+            first = samples[row, column, 0]
+            if colored and not wanted:
+                first = grey(first, samples[row, column, 1], samples[row, column, 2])
+            out[row, column, 0] = first
+            if wanted:
+                out[row, column, 1] = samples[row, column, 1] if colored else first
+                out[row, column, 2] = samples[row, column, 2] if colored else first
+            if channels == 2 or channels == 4:
+                out[row, column, channels - 1] = samples[row, column, held - 1] if alpha else opaque
+    return out
+
+
+def _grey(red: u8, green: u8, blue: u8) -> u8:
+    """The grey of an 8-bit colour, by Pillow's whole-number form of the ITU-R BT.601 weights:
+    19595, 38470 and 7471 are 0.299, 0.587 and 0.114 of 65536."""
+    return u8((int(red) * 19595 + int(green) * 38470 + int(blue) * 7471 + 32768) >> 16)
+
+
+def _grey(red: u16, green: u16, blue: u16) -> u16:
+    """The same for a 16-bit colour."""
+    return u16((int(red) * 19595 + int(green) * 38470 + int(blue) * 7471 + 32768) >> 16)
+
+
+def _grey(red: f32, green: f32, blue: f32) -> f32:
+    """The same for a float colour, summed in `f64`."""
+    return f32(0.299 * f64(red) + 0.587 * f64(green) + 0.114 * f64(blue))

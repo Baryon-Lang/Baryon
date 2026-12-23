@@ -1,0 +1,243 @@
+"""Images: open a picture file, change its pixels, and save it (roadmap 4.6.3.3).
+
+The names are those of Pillow, the image library of Python (decision 0102). `Image.open` reads a
+PNG file and `image.save` writes one; `image.to_array(u8)` gives the pixels as an array of the
+number type named, and `Image.fromarray` makes an image from one:
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    pixels = Image.open("moon.png").to_array(f32)
+    Image.fromarray(1 - pixels[:, :, 0].copy()).save("negative.png")
+```
+
+An image holds 8-bit, 16-bit or float samples, height by width by channel, and its `mode` says
+which and what the channels are. Black is 0 in every number type, and white is 255 in `u8`,
+65535 in `u16` and 1 in `f32`. Changing the type keeps that scale. No operation here changes
+how samples stand for light: those of an sRGB file stay sRGB.
+
+`images_depth` changes a sample's number type, `images_modes` the channels, and `png_read` and
+`png_write`, with the files they import, know the file format.
+"""
+
+from os import ErrorKind
+from pathlib import Path
+
+from images_depth import to_bytes, to_floats, to_words
+from images_modes import channels_in, depth_in, mode_name, one_channel, regrouped
+from png_read import GREY, GREY_ALPHA, RGB, RGBA, PngImage, is_png, read_png
+from png_samples import expanded8, expanded16
+from png_write import packed8, packed16, write_png
+
+
+class Image(Struct):
+    """A picture in memory: grey or red, green and blue, with or without alpha, in 8-bit, 16-bit
+    or float samples. `Image.open` and `Image.fromarray` make one.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        image = Image.open("moon.png")
+        print(image.size, image.mode)
+    ```
+    """
+
+    _bytes: Array[u8, 3]  # the samples of an 8-bit image, height by width by channel
+    _words: Array[u16, 3]  # those of a 16-bit image
+    _floats: Array[f32, 3]  # those of a float image; the arrays of the other two types are empty
+    _depth: int  # bits a sample, 8, 16 or 32, which says which array holds the samples
+
+    def open(fp: str) -> Raises[Image, OSError]:
+        """The picture in the PNG file at `fp`, read whole. A file of 16 bits a sample keeps
+        them, and one of fewer than 8 gets 8. A palette gives its colours, and a colour marked
+        transparent becomes an alpha channel.
+
+        # Errors
+
+        `OSError` when the file cannot be read, is not a PNG file, or is damaged.
+        """
+        data = Array.fromfile(fp, u8)
+        if not is_png(data):
+            raise OSError(ErrorKind.INVALID_DATA, i32(0), "cannot identify image file", fp.copy())
+        try:
+            held = read_png(data)
+            if held.depth == 16:
+                return _of_words(expanded16(held))
+            return _of_bytes(expanded8(held))
+        except OSError as error:
+            raise OSError(ErrorKind.INVALID_DATA, i32(0), error.strerror.copy(), fp.copy())
+
+    def fromarray(obj: Array[u8, 2]) -> Image:
+        """The grey picture in `obj`, height by width, with 0 as black and 255 as white. Copies
+        `obj`, as every `fromarray` does."""
+        return _of_bytes(one_channel(obj))
+
+    def fromarray(obj: Array[u16, 2]) -> Image:
+        """The same with 16-bit samples, white 65535."""
+        return _of_words(one_channel(obj))
+
+    def fromarray(obj: Array[f32, 2]) -> Image:
+        """The same with float samples, white 1. Values below 0 and above 1 are kept."""
+        return _of_floats(one_channel(obj))
+
+    def fromarray(obj: Array[u8, 3]) -> Raises[Image, ValueError]:
+        """The picture in `obj`, height by width by channel: 1 channel is grey, 2 grey and
+        alpha, 3 red, green and blue, and 4 those and alpha.
+
+        # Errors
+
+        `ValueError` for no channels or more than 4.
+        """
+        _check_channels(obj.shape[2])
+        return _of_bytes(obj.copy())
+
+    def fromarray(obj: Array[u16, 3]) -> Raises[Image, ValueError]:
+        """The same with 16-bit samples, white 65535."""
+        _check_channels(obj.shape[2])
+        return _of_words(obj.copy())
+
+    def fromarray(obj: Array[f32, 3]) -> Raises[Image, ValueError]:
+        """The same with float samples, white 1. Values below 0 and above 1 are kept."""
+        _check_channels(obj.shape[2])
+        return _of_floats(obj.copy())
+
+    @property
+    def width(self) -> int:
+        """How many pixels a row has."""
+        return self._shape()[1]
+
+    @property
+    def height(self) -> int:
+        """How many rows the image has."""
+        return self._shape()[0]
+
+    @property
+    def size(self) -> tuple[int, int]:
+        """The width and the height, in that order, the opposite of an array's shape."""
+        height, width, _ = self._shape()
+        return (width, height)
+
+    @property
+    def mode(self) -> str:
+        """What a pixel holds: `"L"` for grey, `"LA"` for grey and alpha, `"RGB"` or `"RGBA"`,
+        with `";16"` after it for 16-bit samples and `";F"` for float ones. 16-bit grey is
+        `"I;16"`, as Pillow has it."""
+        return mode_name(self._depth, self._shape()[2])
+
+    def to_array(self, dtype: type[u8]) -> Array[u8, 3]:
+        """The pixels as `u8`, height by width by channel, 0 to 255. A 16-bit sample goes to the
+        nearest of 256 steps, `(v + 128) // 257`, and a float one to the nearest after clipping
+        to 0 to 1, with NaN as 0. A copy, as every `to_array` gives."""
+        if self._depth == 16:
+            return to_bytes(self._words)
+        if self._depth == 32:
+            return to_bytes(self._floats)
+        return self._bytes.copy()
+
+    def to_array(self, dtype: type[u16]) -> Array[u16, 3]:
+        """The pixels as `u16`, 0 to 65535. An 8-bit sample is multiplied by 257, which loses
+        nothing, and a float one goes to the nearest, as for `u8`."""
+        if self._depth == 8:
+            return to_words(self._bytes)
+        if self._depth == 32:
+            return to_words(self._floats)
+        return self._words.copy()
+
+    def to_array(self, dtype: type[f32]) -> Array[f32, 3]:
+        """The pixels as `f32`, 0 to 1 for 8-bit and 16-bit samples, which `to_array` of their
+        own type gives back exactly. A float image's samples come as they are, whatever their
+        range."""
+        if self._depth == 8:
+            return to_floats(self._bytes)
+        if self._depth == 16:
+            return to_floats(self._words)
+        return self._floats.copy()
+
+    def convert(self, mode: str) -> Raises[Image, ValueError]:
+        """The image in another `mode`, one of those the `mode` property gives.
+
+        Colour becomes grey by Pillow's weights, 0.299 of red, 0.587 of green and 0.114 of blue
+        (ITU-R BT.601), on the samples as they are. Grey becomes colour with three equal
+        channels. A new alpha channel is opaque, and one the mode lacks is dropped. Samples
+        change type as `to_array` changes them.
+
+        # Errors
+
+        `ValueError` for any other mode.
+        """
+        depth = depth_in(mode)
+        if depth == 0:
+            raise ValueError("image has wrong mode")
+        channels = channels_in(mode)
+        # Colour is weighed into grey in the finer of the two number types, to round once.
+        between = max(depth, self._depth)
+        if between == 8:
+            return _of_bytes(regrouped(self._bytes, channels))
+        if between == 16:
+            words = regrouped(self.to_array(u16), channels)
+            if depth == 8:
+                return _of_bytes(to_bytes(words))
+            return _of_words(words)
+        floats = regrouped(self.to_array(f32), channels)
+        if depth == 8:
+            return _of_bytes(to_bytes(floats))
+        if depth == 16:
+            return _of_words(to_words(floats))
+        return _of_floats(floats)
+
+    def save(self, fp: str, compress_level: int = 6) -> Raises[None, OSError | ValueError]:
+        """Writes the image to a PNG file at `fp`, replacing one already there. The name must
+        end in `.png`, in capitals or not. `compress_level` is `zlib`'s, from 0, which only
+        stores, to 9, the smallest file; the picture is the same at each.
+
+        # Errors
+
+        `ValueError` for another extension, a level outside 0 to 9, or an image with no pixels.
+        `OSError` for a float image, which PNG cannot hold, or when the file cannot be written.
+        """
+        extension = Path(fp).suffix.lower()
+        if extension != ".png":
+            raise ValueError("unknown file extension: " + extension)
+        if compress_level < 0 or compress_level > 9:
+            raise ValueError(f"compress_level is 0 to 9, not {compress_level}")
+        if self._depth == 32:
+            reason = f"cannot write mode {self.mode} as PNG"
+            raise OSError(ErrorKind.INVALID_DATA, i32(0), reason, "")
+        height, width, channels = self._shape()
+        if height == 0 or width == 0:
+            raise ValueError("cannot write empty image")
+        rows = packed8(self._bytes, 8) if self._depth == 8 else packed16(self._words)
+        layout = [GREY, GREY_ALPHA, RGB, RGBA][channels - 1]
+        none: Array[u8, 1] = Array.zeros(0, u8)
+        held = PngImage(rows, none.copy(), none, [], width, height, self._depth, layout)
+        write_png(held, compress_level).tofile(fp)
+
+    def _shape(self) -> tuple[int, int, int]:
+        """The height, the width and the channels of the array that holds the samples."""
+        if self._depth == 8:
+            return self._bytes.shape
+        if self._depth == 16:
+            return self._words.shape
+        return self._floats.shape
+
+
+def _of_bytes(samples: Owned[Array[u8, 3]]) -> Image:
+    """The image that holds the 8-bit `samples`."""
+    return Image(samples, Array.zeros((0, 0, 0), u16), Array.zeros((0, 0, 0), f32), 8)
+
+
+def _of_words(samples: Owned[Array[u16, 3]]) -> Image:
+    """The image that holds the 16-bit `samples`."""
+    return Image(Array.zeros((0, 0, 0), u8), samples, Array.zeros((0, 0, 0), f32), 16)
+
+
+def _of_floats(samples: Owned[Array[f32, 3]]) -> Image:
+    """The image that holds the float `samples`."""
+    return Image(Array.zeros((0, 0, 0), u8), Array.zeros((0, 0, 0), u16), samples, 32)
+
+
+def _check_channels(channels: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless an image can have `channels` channels, 1 to 4."""
+    if channels < 1 or channels > 4:
+        raise ValueError(f"an image has 1 to 4 channels, not {channels}")

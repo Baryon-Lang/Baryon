@@ -1,0 +1,204 @@
+# Images
+
+`images` opens picture files, gives their pixels as arrays, and saves arrays as pictures. Its names
+are those of [Pillow](https://pillow.readthedocs.io), the image library of Python, so a Pillow
+program needs a changed import and the few changes
+[listed below](#differences-from-pillow)
+([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG today;
+JPEG, TIFF and resizing are [roadmap](../../ROADMAP.md) 4.6.4 and later.
+
+| Name | What it is |
+| --- | --- |
+| [`Image.open(fp)`](#opening-a-file) | The picture in the PNG file at `fp` |
+| [`Image.fromarray(obj)`](#from-an-array) | A picture from an array of `u8`, `u16` or `f32` |
+| [`image.to_array(dtype)`](#pixels-as-numbers) | The pixels as an array of `u8`, `u16` or `f32` |
+| [`image.size`, `image.width`, `image.height`](#pixels-as-numbers) | The size in pixels; `size` is `(width, height)` |
+| [`image.mode`](#modes) | What a pixel holds, such as `"RGB"` |
+| [`image.convert(mode)`](#modes) | The picture in another mode |
+| [`image.save(fp, compress_level=6)`](#saving) | Writes a PNG file |
+
+## A first picture
+
+This program draws a ramp from black to white, saves it, opens it again and makes a negative:
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ramp: Array[u8, 2] = Array.zeros((64, 256), u8)
+    for column in range(256):
+        ramp[:, column] = u8(column)
+    Image.fromarray(ramp).save("ramp.png")
+
+    image = Image.open("ramp.png")
+    print(image.size, image.mode)
+    pixels = image.to_array(u8)
+    print(pixels.shape, pixels[0, 200, 0])
+
+    negative = 255 - pixels
+    Image.fromarray(negative).save("negative.png")
+    print(Image.open("negative.png").to_array(u8)[0, 200, 0])
+```
+
+It prints:
+
+```text
+(256, 64) L
+(64, 256, 1) 200
+55
+```
+
+`size` is the width first, as in Pillow. An array's shape is the height first, then the width, then
+the channels.
+
+## Pixels as numbers
+
+`image.to_array(dtype)` gives a new array of the number type named, always height by width by
+channels. A grey picture has one channel, so `pixels[:, :, 0]` is its plane.
+
+| `dtype` | Black | White | Use it for |
+| --- | --- | --- | --- |
+| `u8` | 0 | 255 | Screens, most files, and the least memory |
+| `u16` | 0 | 65535 | Astronomy and photographs before editing |
+| `f32` | 0 | 1 | Arithmetic: sums, filters and curves that must not round or overflow |
+
+The numbers cover the type's whole range whatever the file held, so the same code works on an
+8-bit and a 16-bit picture. A type wider than the file's loses nothing, and a narrower one takes
+the nearest step:
+
+| From | To | Rule |
+| --- | --- | --- |
+| `u8` | `u16` | Times 257, exact |
+| `u16` | `u8` | `(v + 128) // 257` |
+| `u8`, `u16` | `f32` | Divided by 255 or 65535; converting back gives the same numbers |
+| `f32` | `u8`, `u16` | Below 0 is 0, above 1 is the top value, NaN is 0, and the rest goes to the nearest |
+
+A float picture's own numbers come out of `to_array(f32)` unchanged, below 0 and above 1 included.
+
+**For the file's counts as floats**, 0 to 255 or 0 to 65535 rather than 0 to 1, name the integer
+type and change the array: `image.to_array(u16).astype(f32)`.
+
+**Light is not linear in these numbers.** Most files hold sRGB, in which twice the number is far
+more than twice the light. `images` never changes that, so an average of sRGB samples is not the
+average of the light. An operation that gives linear light is roadmap 4.8.2.
+
+## Opening a file
+
+`Image.open(fp)` reads the whole file at once, unlike Pillow, which waits until the pixels are
+needed. It takes every PNG file the specification allows:
+
+- 16-bit samples stay 16-bit, in colour too. Samples of 1, 2 or 4 bits become 8-bit, 0 to 255.
+- A palette gives its colours, as `"RGB"`, or `"RGBA"` when some are transparent. The palette
+  itself is not kept.
+- One colour marked transparent, a PNG file's `tRNS` chunk, becomes an alpha channel.
+- Text, colour profiles and other notes in the file are not kept.
+
+It raises `OSError` when the file cannot be read, is not PNG, or is damaged; `error.strerror` says
+how, as `PNG file: it ends before its IEND chunk`. A small damaged file cannot make it reserve much
+memory: at most about 1,000 times the file's size.
+
+## From an array
+
+`Image.fromarray(obj)` copies an array of `u8`, `u16` or `f32` into a picture, with black and white
+as in [the table above](#pixels-as-numbers). An array of height by width is grey. One of height by
+width by channels is grey with 1 channel, grey and alpha with 2, red, green and blue with 3, and
+those and alpha with 4; any other number raises `ValueError`.
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    counts: Array[u16, 2] = Array.zeros((100, 100), u16)
+    counts[40:60, 40:60] = u16(52000)
+    square = Image.fromarray(counts)
+    square.save("square.png")
+    print(square.mode, square.convert("L").to_array(u8)[50, 50, 0])
+
+    red: Array[f32, 3] = Array.zeros((100, 100, 3), f32)
+    red[:, :, 0] = 1
+    print(Image.fromarray(red).mode)
+```
+
+It prints:
+
+```text
+I;16 202
+RGB;F
+```
+
+An array of `f64` or `int` must be changed first, `Image.fromarray(values.astype(f32))`, so that its
+scale is the program's choice.
+
+## Modes
+
+A mode names what a pixel holds. The 8-bit ones and `"I;16"` are Pillow's; the others put the same
+suffixes on them.
+
+| | 8-bit | 16-bit | Float |
+| --- | --- | --- | --- |
+| Grey | `"L"` | `"I;16"` | `"L;F"` |
+| Grey and alpha | `"LA"` | `"LA;16"` | `"LA;F"` |
+| Red, green and blue | `"RGB"` | `"RGB;16"` | `"RGB;F"` |
+| Red, green, blue and alpha | `"RGBA"` | `"RGBA;16"` | `"RGBA;F"` |
+
+`image.convert(mode)` gives the picture in another of them:
+
+- Colour becomes grey by Pillow's weights, 0.299 of red, 0.587 of green and 0.114 of blue (ITU-R
+  BT.601), and 8-bit results are Pillow's exactly.
+- Grey becomes colour with three equal channels.
+- An added alpha channel is opaque. Dropping one leaves the colours as they are, with no background
+  put behind them.
+- Samples change type as [`to_array`](#pixels-as-numbers) changes them.
+
+Any other mode raises `ValueError` with Pillow's `image has wrong mode`.
+
+## Saving
+
+`image.save(fp, compress_level=6)` writes a PNG file, 8-bit or 16-bit as the picture is, replacing a
+file already at `fp`. The picture read back is the same to the last bit at every `compress_level`,
+from 0, stored without compression, to 9, the smallest and slowest.
+
+| What went wrong | Error |
+| --- | --- |
+| A name that does not end in `.png`, in small letters or capitals | `ValueError`: `unknown file extension: .abc` |
+| A float picture, which PNG cannot hold | `OSError`: `cannot write mode RGB;F as PNG` |
+| A picture with no pixels | `ValueError`: `cannot write empty image` |
+| A `compress_level` outside 0 to 9 | `ValueError` |
+| A folder that does not exist, a full disk | `OSError` |
+
+Convert a float picture first and say how many bits to keep:
+`image.convert("RGB;16").save("out.png")`.
+
+## Cost
+
+A picture takes its samples and nothing more: 72 MB for 24 million 8-bit RGB pixels, twice that in
+16 bits and four times in float. `to_array`, `fromarray` and `convert` make a copy, in one pass.
+Saving at the default level is the slow step, about 14 seconds for a photograph of that size on one
+core; `compress_level=1` is faster and gives a larger file. Making it faster is roadmap 4.6.3.4.
+
+## Differences from Pillow
+
+- **16-bit colour is kept.** Pillow opens such a file as 8-bit without saying so, and has no mode
+  for it.
+- **16 bits become 8 by scaling.** Pillow cuts 16-bit grey off at 255, so 1000 of 65535 becomes
+  white;  here it becomes 4.
+- **Floats run from 0 to 1.** Pillow's float grey keeps the numbers it was given, commonly 0 to 255.
+- **Grey has a channel dimension.** `to_array` gives height by width by 1, where NumPy's  `asarray`
+  of a Pillow image gives height by width. The compiler must know how many dimensions an  array has,
+  and only the file says whether it is grey.
+- **Palette pictures give colours.** `asarray` of a Pillow image gives the palette's indexes.
+  Pillow's modes  `"P"` and `"1"` do not exist here yet.
+- **There is no mode `"F"`**, since `"L;F"` runs from 0 to 1.
+
+Three smaller ones: pixels come from `image.to_array(u8)` rather than `numpy.asarray(image)`; a
+transparent colour becomes an alpha channel, where Pillow puts it in `image.info`; and
+`fromarray` raises `ValueError`, not `TypeError`, for too many channels.
+
+## How it is checked
+
+`crates/driver/tests/build/images.rs` opens 155 PNG files of every colour type and depth, converts
+each to all 12 modes, and compares the samples with Pillow's for the 8-bit modes and with NumPy's
+for the others. It saves each in the 8 modes PNG holds and opens it again. All 65,536 16-bit values
+are changed to the other types and back, and every program on this page is run.

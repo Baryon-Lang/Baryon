@@ -156,6 +156,7 @@ mod hashlib;
 mod hoisting;
 mod holding_itself;
 mod iers;
+mod images;
 mod inflate;
 mod initializers;
 mod integer_edges;
