@@ -1,8 +1,8 @@
 """Trust Region Reflective (`method="trf"`) solver for `optimize.least_squares` (roadmap 3.20.6),
 matching SciPy 1.18.1 (`scipy/optimize/_lsq/{least_squares.py,trf.py}`).
 
-Provides `trf_fd` (bounds-aware 2-point finite differences) and `trf_jac` (analytic Jacobian)
-using `optimize_trf_factor` and a shared outer/inner iteration state machine so `optimize_least_squares`
+Provides `trf_fd` (bounds-aware 2-point finite differences) and `trf_jac` (analytic Jacobian) using
+`optimize_trf_factor` and a shared outer/inner iteration state machine so `optimize_least_squares`
 keeps `LeastSquaresResult` and `_message`. A program cannot import this file directly.
 """
 
