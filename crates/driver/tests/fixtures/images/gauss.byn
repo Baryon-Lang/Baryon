@@ -1,0 +1,137 @@
+"""`gaussian_blur` against slower ways to the same numbers: the paper's filter run far past the
+edges of the picture, `ndimage`, the picture on its side, and each depth against floats, which the
+other filters and the layers that use tables are compared with too. The
+sizes go past the width of the strips that the fast one works in.
+"""
+
+from math import ceil, sqrt
+
+from images import Image, Transpose
+from images.filters import brightness_contrast, gaussian_blur, levels, unsharp_mask
+from images.layers import Blend, with_layer
+from images.selections import Selection
+from ndimage import gaussian_filter
+from random import Philox
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    recursive, exact, small, sideways = 0.0, 0.0, 0.0, 0.0
+    bytes_apart, words_apart = 0, 0
+    agree = True
+    random = Philox(5)
+    for rows, columns in [(1, 1), (1, 9), (7, 2), (8, 16), (17, 23), (40, 33)]:
+        samples = Array.zeros((rows, columns, 4), f32)
+        for row in range(rows):
+            for column in range(columns):
+                for channel in range(4):
+                    samples[row, column, channel] = f32(random.uniform())
+        picture = Image.fromarray(samples)
+        grey = picture.convert("L;F")
+        agree = agree and tables_agree(picture)
+        light = to_light(grey)
+        for radius in [1.0, 2.3, 6.0]:
+            found = to_light(gaussian_blur(grey, radius))
+            known = papers(papers(light, radius).T.copy(), radius).T.copy()
+            recursive = max(recursive, abs(found - known).max())
+            known = gaussian_filter(light, radius, mode="nearest", truncate=8.0)
+            exact = max(exact, abs(to_light(gaussian_blur(grey, radius, exact=True)) - known).max())
+        # 2 is the pixel nearest to 3.25 times 0.7.
+        known = gaussian_filter(light, 0.7, mode="nearest", radius=2)
+        small = max(small, abs(to_light(gaussian_blur(grey, 0.7)) - known).max())
+        for radius in [0.7, 2.3]:
+            turned = gaussian_blur(picture.transpose(Transpose.TRANSPOSE), radius)
+            back = turned.transpose(Transpose.TRANSPOSE).to_array(f32)
+            apart = abs(back - gaussian_blur(picture, radius).to_array(f32)).max()
+            sideways = max(sideways, f64(apart))
+            for mode in ["L", "LA", "RGB", "RGBA"]:
+                eight = picture.convert(mode)
+                fine = gaussian_blur(eight.convert(mode + ";F"), radius).convert(mode)
+                bytes_apart = max(bytes_apart, farthest(gaussian_blur(eight, radius), fine, 255.0))
+            sixteen = picture.convert("RGBA;16")
+            fine = gaussian_blur(sixteen.convert("RGBA;F"), radius).convert("RGBA;16")
+            step = farthest(gaussian_blur(sixteen, radius), fine, 65535.0)
+            words_apart = max(words_apart, step)
+    print("filters and layers, 8 and 16 bits against floats: at most 1 step", agree)
+    print("the paper's filter:", told(recursive))
+    print("ndimage:", told(small))
+    print("exact, ndimage up to 8 deviations:", told(exact))
+    print("on its side:", told(sideways))
+    print("8 bits against floats: at most 1 step", bytes_apart <= 1)
+    print("16 bits against floats: at most 1 step", words_apart <= 1)
+
+
+def tables_agree(picture: Image) -> Raises[bool, ValueError]:
+    """Whether the filters and layers that look samples up in tables give `picture`, in 8 and in 16
+    bits, what they give it in floats, where they work by the formulas."""
+    for mode in ["LA", "RGB", "RGBA", "I;16", "RGBA;16"]:
+        fixed = picture.convert(mode)
+        fine = fixed.convert("L;F" if mode == "I;16" else mode.split(";")[0] + ";F")
+        white: f32 = 65535.0 if mode.endswith("16") else 255.0
+        level = levels(fine, 0.1, 0.8, 1.4, 0.05, 0.9).convert(mode)
+        strong = brightness_contrast(fine, 0.2, -0.3).convert(mode)
+        sharp = unsharp_mask(fine, 2.0, 0.7).convert(mode)
+        partly = unsharp_mask(fine, 0.7, 1.7, 0.2).convert(mode)
+        steps = [
+            farthest(levels(fixed, 0.1, 0.8, 1.4, 0.05, 0.9), level, white),
+            farthest(brightness_contrast(fixed, 0.2, -0.3), strong, white),
+            farthest(unsharp_mask(fixed, 2.0, 0.7), sharp, white),
+            farthest(unsharp_mask(fixed, 0.7, 1.7, 0.2), partly, white),
+        ]
+        above = fine.transpose(Transpose.ROTATE_180)
+        left = (0.0, 0.0, fine.width / 2, f64(fine.height))
+        half = Selection.rectangle(fine.size, left).feather(3.0)
+        lit = with_layer(fine, above, Blend.SCREEN, 0.7, half).convert(mode)
+        steps.append(farthest(with_layer(fixed, above, Blend.SCREEN, 0.7, half), lit, white))
+        exchanged = half.apply(fine, above).convert(mode)
+        steps.append(farthest(half.apply(fixed, above), exchanged, white))
+        if max(steps) > 1:
+            return False
+    return True
+
+
+def told(apart: f64) -> str:
+    """Whether `apart` is what the rounding of 32-bit floats explains."""
+    return "equal to 1e-6" if apart < 1.0e-6 else f"{apart} apart"
+
+
+def farthest(first: Image, second: Image, white: f32) -> int:
+    """By how many steps, of which there are `white` up to full, two pictures differ at most."""
+    return int((abs(first.to_array(f32) - second.to_array(f32)).max() * white + 0.5))
+
+
+def to_light(grey: Image) -> Array[f64, 2]:
+    """The light of a grey picture, by the formula of the sRGB standard."""
+    samples = grey.to_array(f32)
+    light = Array.zeros((grey.height, grey.width), f64)
+    for row in range(grey.height):
+        for column in range(grey.width):
+            number = f64(samples[row, column, 0])
+            bent = ((max(number, 0.0) + 0.055) / 1.055) ** 2.4
+            light[row, column] = number / 12.92 if number <= 0.04045 else bent
+    return light
+
+
+def papers(plane: Array[f64, 2], deviation: f64) -> Array[f64, 2]:
+    """The filter of Young and van Vliet along each row, by the formulas of their paper, with the
+    edges repeated so often that how it starts and ends no longer shows."""
+    q = 0.98711 * deviation - 0.96330
+    if deviation < 2.5:
+        q = 3.97156 - 4.14554 * sqrt(1.0 - 0.26891 * deviation)
+    b0 = 1.57825 + 2.44413 * q + 1.4281 * q**2 + 0.422205 * q**3
+    b1 = (2.44413 * q + 2.85619 * q**2 + 1.26661 * q**3) / b0
+    b2 = -(1.4281 * q**2 + 1.26661 * q**3) / b0
+    b3 = 0.422205 * q**3 / b0
+    rest = 1.0 - (b1 + b2 + b3)
+    margin = int(ceil(40.0 * deviation)) + 3
+    columns = plane.shape[1]
+    result = plane.copy()
+    for row in range(plane.shape[0]):
+        line = Array.zeros(columns + 2 * margin, f64)
+        for i in range(len(line)):
+            line[i] = plane[row, max(0, min(columns - 1, i - margin))]
+        for i in range(3, len(line)):
+            line[i] = rest * line[i] + b1 * line[i - 1] + b2 * line[i - 2] + b3 * line[i - 3]
+        for i in range(len(line) - 4, -1, -1):
+            line[i] = rest * line[i] + b1 * line[i + 1] + b2 * line[i + 2] + b3 * line[i + 3]
+        result[row, :] = line[margin:margin + columns]
+    return result

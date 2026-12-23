@@ -1,0 +1,330 @@
+# Image colours
+
+`images.filters` changes the colours of a picture from [`images`](images.md) with the adjustments of
+GIMP's Colors menu. [Image filters and layers](image-filters.md) has the blurs, sharpening and
+layers of the same module.
+
+| Name | What it does |
+| --- | --- |
+| [`levels(image, low_input=0.0, high_input=1.0, gamma=1.0, low_output=0.0, high_output=1.0)`](#light-and-dark) | Stretches a range of brightness over another |
+| [`curves(image, points)`](#light-and-dark) | Changes brightness along a smooth curve |
+| [`brightness_contrast(image, brightness=0.0, contrast=0.0)`](#light-and-dark) | Makes it brighter and its contrast stronger |
+| [`exposure(image, stops=0.0, black=0.0)`](#light-and-dark) | Exposes it longer or shorter |
+| [`posterize(image, count=3)`](#light-and-dark) | Leaves a few steps of brightness |
+| [`threshold(image, low=0.5, high=1.0, grey=Grey.VALUE)`](#light-and-dark) | Black and white only |
+| [`invert(image)`, `value_invert(image)`](#light-and-dark) | The negative, and one that keeps the hues |
+| [`desaturate(image, grey=Grey.LUMINANCE)`](#into-greys) | Takes the colour away |
+| [`mono_mixer(image, red=0.333, green=0.333, blue=0.333, preserve_luminosity=False)`](#into-greys) | Takes it away as through a coloured glass |
+| [`hue_saturation(image, hue=0.0, saturation=0.0, lightness=0.0, around=None, overlap=0.0)`](#stronger-paler-and-turned) | Turns the hues and makes colours stronger or paler |
+| [`saturation(image, scale=1.0)`](#stronger-paler-and-turned) | Makes them stronger or paler, and no lighter or darker |
+| [`hue_chroma(image, hue=0.0, chroma=0.0, lightness=0.0)`](#stronger-paler-and-turned) | Turns and strengthens them by how they look to the eye |
+| [`rotate_colors(image, source, destination, greys=None)`](#stronger-paler-and-turned) | Moves one range of hues onto another |
+| [`color_balance(image, shadows, midtones, highlights, preserve_luminosity=True)`](#tints) | Tints dark, middling and bright parts, each on its own |
+| [`color_temperature(image, original=6500.0, intended=6500.0)`](#tints) | Corrects for the light of a lamp |
+| [`colorize(image, hue=180.0, saturation=0.5, lightness=0.0)`](#tints) | One hue for the whole picture |
+| [`sepia(image, strength=1.0)`](#tints) | The browns of an old photograph |
+| [`channel_mixer(image, red, green, blue, preserve_luminosity=False)`](#tints) | Makes each channel from all three |
+| [`gradient_map(image, colors)`, `palette_map(image, colors)`](#other-colours-by-brightness) | Replaces brightness by colours |
+| [`color_to_alpha(image, color="white", clear=0.0, opaque=1.0)`](#from-a-colour-to-transparency) | Makes a colour transparent |
+| [`stretch_contrast(image, keep_colors=True, perceptual=False)`, `stretch_contrast_hsv(image)`](#by-themselves) | Spreads brightness over the full range |
+| [`white_balance(image)`, `color_enhance(image)`, `equalize(image)`](#by-themselves) | Takes a tint away, strengthens colours, shows faint detail |
+| [`match_colors(image, sample)`](#other-colours-and-black-and-white) | Gives it the mood of another picture |
+| [`local_threshold(image, radius=20.0, low=0.5, high=1.0)`](#other-colours-and-black-and-white) | Black and white, judged against what is around |
+| [`decompose(image, model)`, `compose(parts, model)`](#colours-taken-apart) | Takes colours apart, and puts them together |
+
+Each takes the picture first and gives a new one of the same mode, as
+[the filters page explains](image-filters.md#modes-and-rounding). A **grey picture stays grey**, so
+convert it to `"RGB"` first to colour it. An alpha stays as it is; only `color_to_alpha` changes it.
+
+## Working with it
+
+This program makes a small chart of four colours in place of a photograph, and gives it a warm tint,
+a blue tone and a heat map:
+
+```python
+from images import Image
+from images.filters import color_balance, colorize, gradient_map
+
+
+def chart() -> Raises[Image, ValueError]:
+    """Four patches, 20 pixels wide: dark blue, green, skin and pale grey."""
+    picture = Image.fromarray(Array.zeros((20, 80), u8)).convert("RGB")
+    for i, color in enumerate(["#203060", "#408040", "#e0b090", "#d0d0d0"]):
+        picture.rectangle((20 * i, 0, 20 * i + 19, 19), fill=color)
+    return picture
+
+
+def patches(image: Image) -> Raises[list[str], ValueError]:
+    """The colour of each patch, written as in `chart`."""
+    pixels = image.convert("RGB").to_array(u8)
+    shown: list[str] = []
+    for column in range(10, 80, 20):
+        color = [int(pixels[10, column, channel]) for channel in range(3)]
+        shown.append(f"#{color[0]:02x}{color[1]:02x}{color[2]:02x}")
+    return shown
+
+
+def main() -> Raises[None, ValueError]:
+    photo = chart()
+    print("before", patches(photo))
+    print("warm  ", patches(color_balance(photo, highlights=(0.2, 0.0, -0.2))))
+    print("blue  ", patches(colorize(photo, hue=210.0, saturation=0.4)))
+    print("heat  ", patches(gradient_map(photo, ["black", "darkred", "orange", "white"])))
+```
+
+It prints:
+
+```text
+before ['#203060', '#408040', '#e0b090', '#d0d0d0']
+warm   ['#23305d', '#4a853b', '#fbb075', '#f2d0ae']
+blue   ['#25323b', '#5a7286', '#94bbd9', '#b9d0e4']
+heat   ['#510000', '#b33900', '#ffb632', '#ffcd72']
+```
+
+## Light and dark
+
+Brightness runs from 0, black, to 1, white, whatever the mode.
+
+- `levels` makes `low_input` as dark as `low_output` and `high_input` as bright as `high_output`.
+  What is outside goes further, and an 8-bit or 16-bit picture clips it. `gamma` above 1 brightens
+  the middle. With the two inputs the wrong way round it makes a negative.
+- `curves` takes a list of points, each a brightness and what it becomes, from dark to light, and
+  draws a smooth curve through them. `[(0.0, 0.0), (0.4, 0.6), (1.0, 1.0)]` brightens the middle.
+  The curve is level before its first point and after its last.
+- `brightness_contrast` takes two settings from -1 to 1. A brightness of 0.5 goes half the
+  way to white and -0.5 half the way to black. A contrast of 0.5 makes the light three times as far
+  from middle grey, -0.5 a third as far; -1 leaves one grey, and 1 only black and white. The factor
+  is `(1 + contrast) / (1 - contrast)`.
+- `exposure` counts in stops of a camera. Each doubles the light, so 1.0 shows twice as much, and
+  -1.0 half. `black` is the light that becomes black.
+- `posterize` leaves `count` steps in each channel.
+- `threshold` makes white what lies from `low` to `high` and black the rest. `grey` says how light
+  a colour is, as in [the next section](#into-greys).
+- `invert` turns each number round, so that red becomes cyan. `value_invert` makes dark colours
+  bright and bright ones dark and keeps their hues.
+
+`levels`, `curves`, `posterize`, `threshold` and the two negatives work on the sRGB numbers that a
+file holds. `brightness_contrast` and `exposure` work on light. All but
+`brightness_contrast` [give what GIMP gives](#what-differs-from-gimp).
+
+## Into greys
+
+`Grey` has the five ways to say how light a colour is:
+
+| Way | What it takes | Pure red, green and blue give |
+| --- | --- | --- |
+| `LUMINANCE` | The light it sends to the eye | 130, 220, 70 |
+| `LUMA` | The same weights on the sRGB numbers | 57, 183, 15 |
+| `LIGHTNESS` | The mean of the largest and the smallest number | 128, 128, 128 |
+| `AVERAGE` | The mean of the three | 85, 85, 85 |
+| `VALUE` | The largest | 255, 255, 255 |
+
+`desaturate` uses `LUMINANCE` unless told otherwise, so a grey looks as light as the colour did.
+`image.convert("L")` is Pillow's conversion, near `LUMA` with other weights. The picture keeps its
+mode, so a colour picture then has three equal channels.
+
+`mono_mixer` weighs the light of the three channels as you say. For a black and white photograph
+with a dark sky, take much red and little blue.
+
+## Stronger, paler and turned
+
+Three functions make colours stronger. They differ in what stays:
+
+- `hue_saturation` works on the sRGB numbers. A `saturation` of -1 leaves greys, and 1 doubles it as
+  far as it goes. `hue` turns every colour, so that 120 makes red green. `lightness` goes to white
+  at 1 and to black at -1. A colour can look lighter or darker afterwards. With `around`, only
+  hues within 30 degrees of that one change: 0 for reds, 60 yellows, 120 greens, 180 cyans, 240
+  blues, 300 magentas. `overlap` softens the ends of that range.
+- `saturation` keeps the light of each pixel. `scale` 0 gives `desaturate`, and 2 doubles it.
+- `hue_chroma` works in LCh, which follows the eye: as `hue` turns a colour it looks as light as
+  before. `chroma` and `lightness` are added to scales of about 0 to 100.
+
+`rotate_colors` moves the hues of one `HueRange`, which starts at a hue and sweeps some degrees on,
+to the like places in another. `greys` gives greys a hue and a saturation, which they lack. It
+follows GIMP's manual, but its results have not been compared with GIMP's.
+
+## Tints
+
+- `color_balance` moves red, green and blue by up to 1 either way, in the dark, middling and bright
+  parts. It is what turns a photograph's shadows blue and its light warm. Each part fades smoothly
+  into the next: with the lightness `L` from 0 to 1, the shadows count by `(1 - L) ** 2`, the
+  midtones by `2 * L * (1 - L)` and the highlights by `L ** 2`. These are Bernstein's polynomials,
+  which add up to 1, so the same amount in all three moves every colour alike.
+- `color_temperature` takes the kelvins of the light the picture was taken in, `original`, and those
+  to show it as, `intended`. For a room lit by lamps, `original=3000.0` takes the orange away.
+- `colorize` gives everything one hue. `sepia` uses the weights in common use for an old photograph.
+- `channel_mixer` takes, for each new channel, how much of the old red, green and blue goes into it.
+  `preserve_luminosity` divides each three by their sum, so that white stays white.
+
+## By themselves
+
+These look at the whole picture and choose their own settings. They are quick to try, and a single
+odd pixel can mislead them.
+
+- `stretch_contrast` makes the darkest number 0 and the brightest 1. All channels stretch together
+  unless `keep_colors=False`, which also takes away an even tint.
+- `stretch_contrast_hsv` stretches brightness and strength of colour apart, and keeps the hues.
+- `white_balance` stretches each channel after giving up the 0.05% of its pixels at either end, so
+  that the brightest part becomes white and the darkest black. It is wrong for a picture that has
+  neither.
+- `color_enhance` spreads the strength of the colours, and keeps hue and lightness.
+- `equalize` makes every brightness as common as any other. Faint detail shows, in no natural way.
+
+## Other colours, and black and white
+
+`match_colors` gives a picture the average colours of another and the spread around them. Two
+photographs of like scenes in different light can so be made to belong together.
+
+`local_threshold` compares each pixel with the brightness around it. This page is lit from one side:
+
+```python
+from images import Image
+from images.filters import local_threshold, threshold
+
+
+def main() -> Raises[None, ValueError]:
+    page: Array[u8, 2] = Array.zeros((9, 200), u8)
+    for column in range(200):
+        page[:, column] = u8(240 - column)
+        if column % 20 == 10:
+            page[:, column] = u8((240 - column) // 2)
+    scan = Image.fromarray(page)
+    for name, result in [("threshold", threshold(scan)), ("local", local_threshold(scan, 8.0, 0.4))]:
+        row = result.to_array(u8)[4, :, 0].copy()
+        print(name, int((row == u8(0)).sum()), "of 200 are black, where 10 are strokes")
+```
+
+It prints:
+
+```text
+threshold 93 of 200 are black, where 10 are strokes
+local 10 of 200 are black, where 10 are strokes
+```
+
+## Other colours by brightness
+
+`gradient_map` and `palette_map` take a list of colours, each written
+[as for drawing](images.md#drawing). Black gets the first and white the last. The first function
+passes smoothly from one to the next, and the second takes the nearest without passages. Both go by
+the light of a pixel. Colour maps for data are in [plotting](plotting.md).
+
+## From a colour to transparency
+
+`color_to_alpha` finds, for each pixel, the clearest colour that looks the same when laid on
+`color`. Half-covered pixels at the edge of a line become half clear, so the line can be laid on
+another colour with no white seam. `clear` and `opaque` widen what becomes fully clear and what
+stays.
+
+## Colours taken apart
+
+`decompose` gives a grey picture for each part of the colours in a `Model`, and `compose` puts such
+parts together:
+
+| Model | Parts | How each fills 0 to 1 |
+| --- | --- | --- |
+| `HSV` | Hue, saturation, value | A hue is a part of 360 degrees |
+| `HSL` | Hue, saturation, lightness | The same |
+| `LAB` | L*, a*, b* | L* by 100; a* and b* from -127.5 to 127.5 |
+| `LCH` | L*, chroma, hue | By 100, 200 and 360 |
+| `CMYK` | Cyan, magenta, yellow, black ink | From light, without a printer's profile |
+| `YCBCR_601`, `YCBCR_709` | Lightness, blueness, redness, by ITU-R BT.601 or BT.709 | The last two from -0.5 to 0.5 |
+
+Use it to change one thing and leave the rest. Noise in a dim photograph is mostly in the colours,
+and detail mostly in the lightness, so this blurs only the colours:
+
+```python
+from images import Image
+from images.filters import Model, compose, decompose, gaussian_blur
+
+
+def main() -> Raises[None, ValueError]:
+    pixels: Array[u8, 3] = Array.zeros((1, 8, 3), u8)
+    for column in range(8):
+        # Green and red specks in turn on a grey that ends at an edge.
+        level = 100 if column < 4 else 200
+        pixels[0, column, 0] = u8(level + 20 * (column % 2))
+        pixels[0, column, 1] = u8(level + 20 * ((column + 1) % 2))
+        pixels[0, column, 2] = u8(level)
+    parts = decompose(Image.fromarray(pixels).convert("RGB;16"), Model.LAB)
+    for i in [1, 2]:
+        parts[i] = gaussian_blur(parts[i], 3.0)
+    clean = compose(parts, Model.LAB).to_array(u8)
+    print("red before  ", pixels[0, :, 0])
+    print("green before", pixels[0, :, 1])
+    print("red after   ", clean[0, :, 0])
+    print("green after ", clean[0, :, 1])
+```
+
+It prints:
+
+```text
+red before   [100 120 100 120 200 220 200 220]
+green before [120 100 120 100 220 200 220 200]
+red after    [109 102 114 105 217 209 221 213]
+green after  [117 107 116 105 215 204 213 203]
+```
+
+An 8-bit part has only 256 steps, which shows as bands in the colours put together. Convert to 16
+bits first, as here. Colours made from changed parts can lie outside what a screen shows, and are
+clipped.
+
+## Errors
+
+| What went wrong | Error |
+| --- | --- |
+| A setting outside the range its section names, or infinite or not a number | `ValueError`, which names the setting or its range |
+| Points of a curve that do not go from dark to light, or none | `ValueError` |
+| A colour that is not one, or an empty list of them | `ValueError` |
+| Parts that are too few or too many for the model, or of different sizes | `ValueError` |
+
+## What differs from GIMP
+
+The maths is compared with what GIMP 3.2.2 makes of a chart of colours. It agrees within 0.00001 on
+a scale of 1; `hue_chroma` and the parts of Lab and LCh within 0.01 of a CIEDE2000 difference, where
+1 is about the least an eye can see; and `color_temperature` within half of one. Three functions
+do what GIMP's do by other rules, so the same settings give another picture:
+
+- `brightness_contrast` moves light the whole share given towards white or black, and contrast has
+  the simple slope [above](#light-and-dark). Both are stronger than GIMP's for the same setting.
+- `color_balance` weighs the three parts with Bernstein's polynomials.
+- `white_balance` gives up the 0.05% that GIMP's manual states. A channel of fewer than 2000 pixels
+  gives up none.
+
+These differ too:
+
+- Settings are the ones GIMP shows, but shares run from 0 to 1 or -1 to 1 and not from 0 to 100, 127
+  or 255.
+- `levels` and `curves` change red, green and blue alike. For one channel, work on
+  [the array](images.md#pixels-as-numbers), or use `channel_mixer` or `color_balance`.
+- A curve keeps its points where they are put. GIMP moves each by up to 0.002.
+- `match_colors` follows a published paper and not GIMP, so its results differ from those of Sample
+  Colorize. It is checked against NumPy.
+- Shadows-Highlights is not here yet.
+- `local_threshold` does not smooth the line between black and white.
+- `gradient_map` and `palette_map` take a list of colours and no gradient or palette by name.
+- Color Exchange and Alien Map are left out. GIMP's manual does not say what they work out.
+
+[Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
+published source or the measurement behind each. GIMP's source was not read.
+
+## Cost
+
+Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
+
+| | Seconds |
+| --- | --- |
+| `levels`, `curves`, `brightness_contrast`, `exposure`, `posterize`, `invert`, `threshold` | 0.2 to 0.3 |
+| `desaturate`, `sepia`, `saturation`, the mixers, `color_balance`, `color_temperature`, `colorize` | 0.3 to 0.4 |
+| `hue_saturation`, `rotate_colors` | 0.4 to 0.5 |
+| `gradient_map`, `palette_map` | 1 |
+| `hue_chroma` | 1.4 |
+| `color_to_alpha` | 1.8 |
+| `decompose` and `compose` with `Model.LAB` | 2.7 and 2.3 |
+| `white_balance`, `equalize` | 1.3 |
+| `match_colors` | 2 |
+| `stretch_contrast`, `stretch_contrast_hsv`, `color_enhance` | 2.3 to 2.7 |
+| `local_threshold` | 3.9 |
+
+The last four lines work in 64-bit floats and take up to 3.8 GB of memory for such a picture. The
+rest take one more copy of the picture, but for `decompose`, `compose` and `color_to_alpha`, which
+hold it in 32-bit floats.

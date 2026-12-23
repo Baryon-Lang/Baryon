@@ -1,0 +1,171 @@
+"""Internal file of the image library (roadmap 4.8.13.1): makes selections, by shape and by colour.
+A program cannot import this file.
+
+A selection is a mask: a number for each pixel, rows by columns, from 0, not selected, to 1. What
+is between is partly selected, as at the rim of an ellipse. `images_masks` changes such masks.
+
+Sources: the share of a pixel that a shape covers is its area, by `raster`; CIEDE2000, CIE 142-2001,
+says how alike two colours are; Rosenfeld and Pfaltz, "Sequential operations in digital picture
+processing" (Journal of the ACM 13, 1966), what belongs together. GIMP 3.2's manual,
+<https://docs.gimp.org/3.2/en/>, says what its tools are for. How GIMP measures colours and softens
+the edges of what it selects is not followed, since the author remembers parts of its code for it.
+"""
+
+from math import ceil, cos, floor, pi, sin, sqrt
+
+from images_colors import ciede2000, d65, lab_to_xyz, linear, rgb_to_xyz, xyz_to_lab
+from ndimage import label
+from raster import bounds, coverage
+
+# How far the sides of the polygon that stands for a curve may lie from it, in pixels.
+_STRAY: Final = 1.0e-4
+
+
+def round_box(
+    box: tuple[f64, f64, f64, f64], across: f64, down: f64
+) -> tuple[list[f64], list[f64]]:
+    """The outline of a box, given by its left, top, right and bottom, whose corners are quarters of
+    an ellipse that reaches `across` and `down` from its middle. With 0 the corners are square, and
+    with half the sides of the box the outline is an ellipse. The places are x and then y."""
+    left, top, right, bottom = box
+    x: list[f64] = []
+    y: list[f64] = []
+    steps = _quarter_steps(max(across, down)) if across > 0.0 and down > 0.0 else 0
+    for quarter in range(4):
+        middle_x = right - across if quarter == 0 or quarter == 3 else left + across
+        middle_y = bottom - down if quarter < 2 else top + down
+        for step in range(steps + 1):
+            angle = 0.5 * pi * (quarter + 0.5 if steps == 0 else quarter + step / steps)
+            if steps == 0:
+                x.append(right if cos(angle) > 0.0 else left)
+                y.append(bottom if sin(angle) > 0.0 else top)
+            else:
+                x.append(middle_x + across * cos(angle))
+                y.append(middle_y + down * sin(angle))
+    return (x, y)
+
+
+def filled(size: tuple[int, int], x: list[f64], y: list[f64]) -> Array[f32, 2]:
+    """The mask of `size`, rows by columns, of the polygon through the places `x` and `y`: how much
+    of each pixel lies inside, exactly. The top left corner of the picture is at 0 and 0, and the
+    middle of its first pixel at 0.5 and 0.5. Where the outline crosses itself, a place is inside if
+    the outline goes round it. All places must be finite."""
+    rows, columns = size
+    mask = Array.zeros((rows, columns), f32)
+    if len(x) < 3:
+        return mask
+    x0, x1, y0, y1 = bounds(x, y)
+    if x1 <= 0.0 or y1 <= 0.0 or x0 >= columns or y0 >= rows:
+        return mask
+    left, right = floor(max(x0, 0.0)), ceil(min(x1, float(columns)))
+    top, bottom = floor(max(y0, 0.0)), ceil(min(y1, float(rows)))
+    wide = right - left
+    covered = coverage(x, y, left, top, wide, bottom - top)
+    for row in prange(top, bottom):
+        for column in range(wide):
+            mask[row, left + column] = f32(covered[(row - top) * wide + column])
+    return mask
+
+
+def color_at(
+    samples: Array[f32, 3], place: tuple[int, int]
+) -> Raises[tuple[f64, f64, f64, f64], ValueError]:
+    """The red, green, blue and alpha of the pixel at `place`, column and then row, whose
+    `ValueError` says that there is none."""
+    column, row = place
+    if not (0 <= row < samples.shape[0] and 0 <= column < samples.shape[1]):
+        raise ValueError(f"no pixel at {place}")
+    return (
+        f64(samples[row, column, 0]),
+        f64(samples[row, column, 1]),
+        f64(samples[row, column, 2]),
+        f64(samples[row, column, 3]),
+    )
+
+
+def alike(
+    samples: Array[f32, 3], color: tuple[f64, f64, f64, f64], threshold: f64, clear: bool
+) -> Array[f32, 2]:
+    """Select by Color: 1 for each pixel of `samples`, red, green, blue and alpha as sRGB numbers
+    from 0 to 1, whose difference from `color` is `threshold` or less by CIEDE2000, and else 0. A
+    difference of 1 is about the least an eye can see, and black and white are 100 apart.
+
+    A fully clear pixel shows no colour, so it is never selected. With `clear` it is if `color` is
+    fully clear too, and then nothing else is. Other alphas do not count. Samples outside 0 to 1
+    count as the nearer end and NaN as 0, as a screen would show them."""
+    rows, columns = samples.shape[0], samples.shape[1]
+    mask = Array.zeros((rows, columns), f32)
+    if color[3] <= 0.0:
+        if clear:
+            for row in prange(rows):
+                for column in range(columns):
+                    mask[row, column] = 1.0 if samples[row, column, 3] <= 0.0 else 0.0
+        return mask
+    wanted = _lab(_xyz(color[0], color[1], color[2]))
+    # CIEDE2000 is at least the difference in L* over 1.75, for colours between black and white. So
+    # most pixels are ruled out by their Y alone, long before the rest is worked out.
+    reach = 1.75 * threshold + 1.0e-9  # and a little for rounding
+    _, low, _ = lab_to_xyz(wanted[0] - reach, 0.0, 0.0, d65())
+    _, high, _ = lab_to_xyz(wanted[0] + reach, 0.0, 0.0, d65())
+    for row in prange(rows):
+        # Neighbours often have the same colour, which then need not be measured again.
+        red, green, blue = f32(-1.0), f32(-1.0), f32(-1.0)
+        value = f32(0.0)
+        for column in range(columns):
+            if samples[row, column, 3] <= 0.0:
+                continue
+            a, b, c = samples[row, column, 0], samples[row, column, 1], samples[row, column, 2]
+            if a != red or b != green or c != blue:
+                red, green, blue = a, b, c
+                place = _xyz(f64(a), f64(b), f64(c))
+                y = place[1]
+                if y < low or y > high:
+                    value = 0.0
+                else:
+                    value = 1.0 if ciede2000(_lab(place), wanted) <= threshold else 0.0
+            mask[row, column] = value
+    return mask
+
+
+def connected(
+    mask: Array[f32, 2], row: int, column: int, diagonal: bool
+) -> Raises[Array[f32, 2], RuntimeError]:
+    """Fuzzy Select: the part of a hard `mask` that hangs together with the pixel at `row` and
+    `column`, by the sides of pixels, or with `diagonal` by their corners too. If that pixel is not
+    selected, nothing is."""
+    around: Array[bool, 2] = Array.ones((3, 3)) != 0.0
+    for i in range(0, 3, 2):
+        for j in range(0, 3, 2):
+            around[i, j] = diagonal
+    inside: Array[bool, 2] = mask != f32(0.0)
+    groups, _ = label(inside, around)
+    wanted = groups[row, column]
+    result = Array.zeros((mask.shape[0], mask.shape[1]), f32)
+    if wanted > 0:
+        for i in prange(mask.shape[0]):
+            for j in range(mask.shape[1]):
+                result[i, j] = 1.0 if groups[i, j] == wanted else 0.0
+    return result
+
+
+def _quarter_steps(radius: f64) -> int:
+    """How many sides a quarter of a circle of `radius` needs to stay within `_STRAY` of it. A side
+    that spans the angle t lies r (1 - cos(t / 2)), nearly r t² / 8, inside the circle. A quarter
+    has at most 100,000, which is enough up to a radius of three million pixels."""
+    needed = 0.5 * pi / sqrt(8.0 * _STRAY / radius)
+    return max(4, ceil(needed)) if needed < 100000.0 else 100000
+
+
+def _xyz(red: f64, green: f64, blue: f64) -> tuple[f64, f64, f64]:
+    """The CIE X, Y and Z of an sRGB colour, each number held to 0 to 1."""
+    return rgb_to_xyz(linear(_held(red)), linear(_held(green)), linear(_held(blue)))
+
+
+def _held(value: f64) -> f64:
+    """`value` within 0 to 1, and 0 for NaN."""
+    return min(value, 1.0) if value > 0.0 else 0.0
+
+
+def _lab(place: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
+    """The CIE Lab numbers of X, Y and Z, for the white of sRGB itself, D65."""
+    return xyz_to_lab(place[0], place[1], place[2], d65())
