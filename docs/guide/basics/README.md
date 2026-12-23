@@ -2,8 +2,7 @@
 
 This book teaches programming from the very beginning, with Baryon as the language. You do not need
 to have written a program before. Each chapter brings one idea at a time, in short programs that you
-can run, and then answers a few questions of the form "how do I...?". Exercises follow, with answers
-at the back.
+can run, and then answers a few questions of the form "how do I...?".
 
 If you know Python, the boxes marked **In Python** compare the two languages all the way through.
 The boxes marked **In Rust** do the same wherever a program's memory is the subject. If you know
@@ -46,8 +45,6 @@ Every program in the book was run, and what it prints is shown as it was printed
 
 ## At the back
 
-- Answers to the exercises: [part 1](answers-1.md), [part 2](answers-2.md), [part 3](answers-3.md)
-  and [part 4](answers-4.md)
 - [Common error messages](error-messages.md)
 - [Words used in this book](glossary.md)
 

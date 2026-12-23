@@ -435,13 +435,3 @@ first.
   like.
 - Shapes must fit; a mismatch is a panic.
 - Arrays have owners, as lists do, and a slice has to be copied to be kept.
-
-## Exercises
-
-1. Make an array of the 24 hours and calculate a temperature for each,
-   `15 + 7 * sin(pi * (hour - 9) / 12)`. When is it warmest?
-2. Given a table of 3 students and 4 exams, print the average of each student and the hardest exam.
-3. Count how many of the numbers `sin(1)`, `sin(2)`, ..., `sin(1000)` are above 0.5.
-4. Write a function that scales an array so that its smallest value becomes 0 and its largest 1.
-
-The answers are in [Answers to the exercises](answers-4.md).

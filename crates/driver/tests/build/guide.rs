@@ -292,7 +292,7 @@ fn the_guide_runs_as_written() {
 /// The pages of Baryon Basics that show no program: the contents and the lists at the back.
 const LISTS: [&str; 3] = ["README.md", "error-messages.md", "glossary.md"];
 
-/// Every chapter of Baryon Basics, and every answer to its exercises, runs as written.
+/// Every chapter of Baryon Basics runs as written.
 #[test]
 fn baryon_basics_runs_as_written() {
     build_runtime();

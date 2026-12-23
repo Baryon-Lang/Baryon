@@ -489,14 +489,3 @@ made the promise, including types you write next year.
 - An enum is a fixed set of choices. A union, `A | B`, is one of several types. `match` handles both
   and must cover every case.
 - `__add__` and its relatives give your types the usual signs.
-
-## Exercises
-
-1. Write a struct `Book` with a title, an author and a number of pages. Make a list of three books
-   and print the longest one's title.
-2. Give a struct `Rectangle` the methods `area` and `scale(factor)`. Which of them needs `InOut`?
-3. Write an enum for the four directions and a function that turns right.
-4. Add `Triangle`, with a base and a height, to the shapes program. What does the compiler say
-   before you change `area`?
-
-The answers are in [Answers to the exercises](answers-2.md).

@@ -174,8 +174,7 @@ Type the programs in yourself, even though you could copy them. Typing makes you
 character, and the mistakes you make are half of the lesson. When a program works, change something
 in it and guess what will happen before you run it.
 
-Each chapter from the third on ends with a few *recipes*, answers to questions of the form "how do
-I...?", and with exercises. The answers to the exercises are at the back of the book.
+Each chapter from the third on ends with a few *recipes*, for questions of the form "how do I...?".
 
 ## What you learned
 

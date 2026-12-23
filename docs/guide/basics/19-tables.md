@@ -327,13 +327,3 @@ books are there at all".
   each".
 - `None` marks a gap. `dropna` and `fillna` say what to do about it.
 - `merge` combines tables, `read_csv` and `to_csv` read and write them.
-
-## Exercises
-
-1. Make a table of five cities with their country and population. Print those with more than a
-   million people, largest first.
-2. From the same table, print the total population for each country.
-3. Read `loans.csv`, add a column with the days in weeks, and write the result to `weeks.csv`.
-4. Which class keeps its books longest on average?
-
-The answers are in [Answers to the exercises](answers-4.md).

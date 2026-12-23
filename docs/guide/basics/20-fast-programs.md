@@ -406,13 +406,3 @@ the slowest part is now a different one.
 - A better method beats a faster computer.
 - `prange` spreads a loop over all cores, and the compiler refuses loops for which that would go
   wrong.
-
-## Exercises
-
-1. Time chapter 17's dice program with and without `--release`.
-2. Count the primes below 200,000 with the plain and the smart test. Then use `prange` for the outer
-   loop.
-3. The function that looks for two equal birthdays could compare every pair of people instead. How
-   does the work grow with the number of people?
-
-The answers are in [Answers to the exercises](answers-4.md).

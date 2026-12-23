@@ -345,12 +345,3 @@ Always look at `returncode`. A program that failed may have printed half of its 
 - `sys.argv` holds the words after the program's name. `argparse` turns them into a struct and
   writes the help.
 - `baryon build --release` makes the fast version that you give to others.
-
-## Exercises
-
-1. Move the function `is_prime` from chapter 7 into a module `primes.byn` and use it from
-   `main.byn`.
-2. Write a tool `count` that takes the name of a file and prints how many lines and words are in it.
-3. Give that tool an option `--longest` that also prints the longest line.
-
-The answers are in [Answers to the exercises](answers-3.md).

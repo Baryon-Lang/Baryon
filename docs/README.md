@@ -14,7 +14,7 @@ says where a newcomer, a Python programmer, and a NumPy, pandas or SciPy user sh
 download or from source, a first program to prove the install, and troubleshooting.
 
 [Baryon Basics](guide/basics/README.md) is a book for people who have never programmed: 21 chapters
-from the first program to a simulation of the planets, each with recipes, exercises and answers.
+from the first program to a simulation of the planets, each with recipes.
 Boxes compare every chapter with Python, and with Rust where a program's memory is the subject. CI
 runs its programs as it runs the guide's.
 

@@ -240,6 +240,61 @@ as often as you like. Good programs have a few owners near the top and many borr
 find yourself writing `.copy()` in many places, look for a function that takes `Owned` or keeps
 something that it could have borrowed.
 
+## How do I use a name again after a move?
+
+**Problem.** You gave a list away and want to start a new one under the old name.
+
+**Solution.** Give the name a new value:
+
+File `again/main.byn`:
+
+```python
+def main():
+    a = [1, 2]
+    b = a
+    a = [0]
+    print(a, b)
+```
+
+```text
+$ baryon run again
+[0] [1, 2]
+```
+
+**Discussion.** Only the value moved. The name `a` is still there, with nothing in it, and it can
+own something else.
+
+## How do I let a method keep what it is given?
+
+**Problem.** A team has a list of members, and a method adds one.
+
+**Solution.** The method changes the team and keeps the name, so it says both:
+
+File `team/main.byn`:
+
+```python
+class Team(Struct):
+    name: str
+    members: list[str]
+
+    def join(self: InOut[Self], person: Owned[str]):
+        self.members.append(person)
+
+
+def main():
+    team = Team("Blue", ["Ann"])
+    team.join("Ben")
+    print(team)
+```
+
+```text
+$ baryon run team
+Team(name='Blue', members=['Ann', 'Ben'])
+```
+
+**Discussion.** Without `Owned`, `person` would be borrowed, and the method would have to append
+`person.copy()`. Both work. `Owned` saves a copy when the caller no longer needs the text.
+
 ## When the compiler says no
 
 These are the messages of this chapter, with what they mean:
@@ -262,15 +317,3 @@ yourself whether you agree with it. After a few weeks you will see these places 
 - `b = a` moves a list and copies a number. `.copy()` makes a second list.
 - Functions borrow. `InOut` lets them change what they borrow, and `Owned` hands it over for good.
 - While a value is being changed, nobody else can use it.
-
-## Exercises
-
-1. Predict which lines are errors, then check: make a list `a`, then `b = a`, `print(b)`, `a = [0]`,
-   `print(a)`.
-2. Write `append_twice(items: InOut[list[int]], item: int)` and use it.
-3. Write a function that takes a list of floats and returns a new list with every value divided by
-   the largest. Should it borrow, use `InOut`, or take `Owned`?
-4. Write a struct `Team` with a name and a list of members, and a method `join` that adds a member.
-   Which mode does `self` need, and which does the new member's name need?
-
-The answers are in [Answers to the exercises](answers-2.md).

@@ -292,6 +292,40 @@ The column `year` is the time for one turn, in years of the Earth, and it came o
 gravity, a distance and a speed. Compare it with the table in chapter 18: 0.241 for Mercury, 0.615
 for Venus, 1.881 for Mars, 11.86 for Jupiter.
 
+## Can you trust the answer?
+
+Now change the question. In this file the Earth starts with a speed of 4 instead of 6.389:
+
+File `slow.csv`:
+
+```text
+name,mass,distance,speed
+Sun,1.0,0.0,0.0
+Earth,3.0e-6,0.9833,4.0
+```
+
+```text
+$ ./orbits slow.csv --plot slow.svg
+body        farthest    year
+Earth          0.983   0.482
+energy changed by 1.0e-07 of itself
+```
+
+At that speed the Earth is too slow to stay outside. It falls toward the Sun, passes it closely and
+climbs out again, on a long narrow path, and a year lasts less than half as long. But close to the
+Sun the Earth is fast, and a thousandth of a year is a long step. Is the answer still right? Ask
+again with ten times as many steps:
+
+```text
+$ ./orbits slow.csv --plot slow.svg --steps 10000
+body        farthest    year
+Earth          0.983   0.481
+energy changed by 1.0e-09 of itself
+```
+
+The year changed by about two parts in a thousand, so the answer holds. When more steps change the
+answer a lot, the first answer was wrong. Ask every simulation this question.
+
 ## Looking back over the program
 
 - **Three files, three jobs.** `vector.byn` knows nothing of planets, and `gravity.byn` knows
@@ -327,14 +361,3 @@ Some next steps:
   one a week.
 - When you find a mistake in Baryon, or in this book, tell us at
   <https://github.com/Baryon-Lang/Baryon/issues>.
-
-## Exercises
-
-1. Remove Jupiter from the file. Does the length of the Earth's year change?
-2. Start the Earth with only 4 instead of 6.389. What happens to its path? Take more steps, and see
-   whether the answer holds.
-3. Give the program an option `--without NAME` that leaves out one body.
-4. Print the distance between the Earth and Mars every tenth of a year for four years. When are they
-   closest?
-
-The answers are in [Answers to the exercises](answers-4.md).

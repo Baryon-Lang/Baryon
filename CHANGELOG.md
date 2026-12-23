@@ -8,9 +8,9 @@ each may carry new features as well as fixes.
 ## Unreleased
 
 - [Baryon Basics](docs/guide/basics/README.md), a book for people who have never programmed: 21
-  chapters from the first program to a simulation of the planets, each with recipes, exercises and
-  answers, and with boxes that compare Baryon with Python, and with Rust where a program's memory is
-  the subject. Every program in it is run in CI.
+  chapters from the first program to a simulation of the planets, each with recipes, and with boxes
+  that compare Baryon with Python, and with Rust where a program's memory is the subject. Every
+  program in it is run in CI.
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

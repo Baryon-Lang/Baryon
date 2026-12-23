@@ -212,9 +212,67 @@ does not depend on the order.
 
 ## Writing the test first
 
-Try this once. Before you write a function, write a test for it. Run it and see it fail. Then write
-the function until the test passes. You are forced to decide what the function should do before you
-think about how, and you know when you are done.
+Try this once. Before you write a function, write a test for it. You are forced to decide what the
+function should do before you think about how. Suppose a function makes initials of a name. What
+should it do with small letters, with two spaces, with no name at all? The test says so:
+
+File `initials/main.byn`:
+
+```python
+def initials(name: str) -> str:
+    return ""
+
+
+@test
+def test_initials():
+    assert initials("") == ""
+    assert initials("Ada Lovelace") == "A.L."
+    assert initials("ada  lovelace ") == "A.L."
+```
+
+```text
+$ baryon test initials
+running 1 test
+test main.test_initials ... FAILED
+
+failures:
+
+---- main.test_initials ----
+panic: assertion failed: initials("Ada Lovelace") == "A.L."
+  --> main.byn:8:5
+backtrace, most recent call last:
+  ...
+
+test result: FAILED. 0 passed; 1 failed
+```
+
+The function is only a stand-in, and the test fails, as it should. A test that you have never seen
+fail may be testing nothing. Now write the function until the test passes:
+
+File `initials/main.byn`:
+
+```python
+def initials(name: str) -> str:
+    return "".join([word[0].upper() + "." for word in name.split()])
+
+
+@test
+def test_initials():
+    assert initials("") == ""
+    assert initials("Ada Lovelace") == "A.L."
+    assert initials("ada  lovelace ") == "A.L."
+```
+
+```text
+$ baryon test initials
+running 1 test
+test main.test_initials ... ok
+
+test result: ok. 1 passed; 0 failed
+```
+
+When it passes, you are done. `split()` treats any run of spaces as one, which is what the third
+line asked for.
 
 ## How do I run only some of the tests?
 
@@ -275,13 +333,3 @@ and everything else can be tested.
 - Test an ordinary case, the edges, past bugs, and what should be refused.
 - Compare floats with a tolerance.
 - Functions that return values are easy to test. Functions that print are not.
-
-## Exercises
-
-1. Write tests for the function `greatest_common_divisor` from chapter 7. What should it give for 0
-   and 5?
-2. Write a function `initials(name: str) -> str`, test first. What should it do with two spaces
-   between the names?
-3. The function `sign` in chapter 7 forgot about 0. Write the test that would have found it.
-
-The answers are in [Answers to the exercises](answers-3.md).

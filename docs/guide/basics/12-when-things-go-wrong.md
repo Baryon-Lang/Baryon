@@ -346,14 +346,3 @@ arrays and tables have ways to handle it.
   `Raises` in a function's first line announces them.
 - The compiler makes sure that every error is handled or announced.
 - Panics are bugs. They stop the program and cannot be caught. `assert` adds checks of your own.
-
-## Exercises
-
-1. Write `divide(a: f64, b: f64) -> Raises[f64, ValueError]` that refuses to divide by zero, and
-   call it with a good and a bad pair.
-2. Read the lines `["3 apples", "x pears", "7"]` into pairs of a number and a name. Report each bad
-   line and go on.
-3. Make an error type `OutOfRange` with the value and the limits, and a function that checks a
-   percentage.
-
-The answers are in [Answers to the exercises](answers-3.md).

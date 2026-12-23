@@ -316,6 +316,31 @@ Norway ['Oslo', 'Bergen']
 there because the text belongs to the list `cities`, and the new list needs text of its own. Chapter
 11 explains this.
 
+## How do I turn a dictionary around?
+
+**Problem.** You have words and their numbers, and want to look up the word for a number.
+
+**Solution.** Fill a second dictionary, with key and value swapped:
+
+File `around/main.byn`:
+
+```python
+def main():
+    numbers = {"one": 1, "two": 2}
+    names: dict[int, str] = {}
+    for name, number in numbers.items():
+        names[number] = name.copy()
+    print(names)
+```
+
+```text
+$ baryon run around
+{1: 'one', 2: 'two'}
+```
+
+**Discussion.** If two words had the same number, only the later one would be left, because a key
+can be there only once.
+
 ## How do I remove duplicates?
 
 **Problem.** A list has repeated values, and you want each one once.
@@ -379,13 +404,3 @@ order, a sorted list of keys gives it to you, and the dictionary stays as it is.
 - `items()` goes through keys and values together.
 - `None` stands for "nothing", and the type `int | None` says that it is possible. The compiler
   makes you check before you use the value.
-
-## Exercises
-
-1. Count how often each word appears in `the cat and the dog and the bird`.
-2. Make a small phone book. Ask for a name and print the number, or `unknown`.
-3. Turn a dictionary around: from `{"one": 1, "two": 2}` make `{1: "one", 2: "two"}`.
-4. Write `find(names: list[str], wanted: str) -> int | None` and use it for a name that is there and
-   one that is not.
-
-The answers are in [Answers to the exercises](answers-2.md).

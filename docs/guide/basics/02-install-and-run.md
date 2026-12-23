@@ -165,6 +165,28 @@ The computer cannot tell where your text was meant to end. The first message sho
 The second one, about the end of the file (`EOF`), is a result of the first: still looking for the
 quote, the compiler ran out of file.
 
+A forgotten colon is the other slip that everybody makes:
+
+File `nocolon/main.byn`:
+
+```python
+def main()
+    print("Hello, world!")
+```
+
+```text
+$ baryon check nocolon
+error: expected `:`, found newline
+ --> main.byn:1:11
+  |
+1 | def main()
+  |           ^ expected `:`
+
+checked 1 file(s): 1 error(s)
+```
+
+"Newline" is the compiler's word for the end of a line.
+
 ## Notes to yourself
 
 Everything after a `#` on a line is a *comment*. The computer ignores it. Comments are for people,
@@ -219,12 +241,3 @@ Baryon installed.
   mistakes, and `baryon build hello hello/program`
   makes a program file to keep.
 - Text after `#` is a comment, for people.
-
-## Exercises
-
-1. Change the first program so that it greets you by name.
-2. Write a program that prints three lines of a song you like. How many `print`s does it need?
-3. Remove the colon after `def main()` and run the program. Read the message, then put the colon
-   back. Do the same with one of the round brackets, and with the four spaces.
-
-The answers are in [Answers to the exercises](answers-1.md).
