@@ -217,14 +217,15 @@ silently read the far edge of the grid instead of stopping.
 ### Bounds checks
 
 Every index is checked against its dimension in every build mode, and an index out of range panics
-with the index, the dimension and its length
-([decision 0010](../decisions/0010-bounds-checks.md)). Inside `for i in range(start, stop)`, the
-compiler makes a check once, before the loop, when the index is `i`, a value the loop does not
-change, or a constant, plus or minus a constant and up to three more values the loop does not
-change, and the array's shape does not change in the loop: `a[i]`, `u[i - 1]`, `b[row, i + 1]` and
-`row[i + shift]` all qualify. If those checks pass for the first and last
-pass, the loop runs without them; if one fails, the loop runs with every check and panics at the
-same element, with the same message, as it would otherwise. So most loops pay nothing.
+with the index, the dimension and its length ([decision 0010](../decisions/0010-bounds-checks.md)).
+Inside `for i in range(start, stop)`, the compiler makes a check once, before the loop, when the
+index moves by the same step on every pass and the array's shape does not change in the loop. The
+index may add or take away a constant and up to four values. Each is `i` or a value the loop does
+not change, alone or multiplied by a constant or by another value the loop does not change: `a[i]`,
+`u[i - 1]`, `b[row, i + 1]`, `row[i + shift]`, `row[i * step]`, `grid[row * width + i]` and
+`a[n - 1 - i]` all qualify. If those checks pass for the first and last pass, the loop runs without
+them; if one fails, the loop runs with every check and panics at the same element, with the same
+message, as it would otherwise. So most loops pay nothing.
 Indices into `Fixed` arrays are checked when compiling wherever the index is a compile-time value,
 a literal or a `Final` constant: one past its dimension's length, counting from the end when
 negative, is a compile error, such as `index 5 is out of range for dimension 0 of length 3`

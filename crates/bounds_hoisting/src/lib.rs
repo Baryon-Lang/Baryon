@@ -17,11 +17,12 @@
 //!
 //! A counted loop is the loop lowering writes for `for i in range(start, stop)`: the counter
 //! goes from its value on entry up to `stop`, by 1, and nothing else in the loop writes it. A
-//! check in such a loop is hoisted when its index is the counter, a local the loop does not
-//! write, or a constant, plus or minus up to three more such locals and a constant, and its
-//! length is a constant, a local the loop does not write, or the length of an array the loop
-//! does not replace. Then the check passes on every pass exactly when it passes at the two ends
-//! of the counter's range, which a few comparisons before the loop decide:
+//! check in such a loop is hoisted when its index is a sum of a constant and up to four terms,
+//! each the counter, a local the loop does not write, or one of them times a constant or
+//! another such local, and its length is a constant, a local the loop does not write, or the
+//! length of an array the loop does not replace. Such an index moves by the same step on every
+//! pass, so the check passes on every pass exactly when it passes at the two ends of the
+//! counter's range, which a few comparisons before the loop decide:
 //!
 //! ```text
 //! pre-check: fast = start >= 1 & stop <= len(a) - 1 & ...
@@ -32,6 +33,11 @@
 //! `stop <= len(row) - shift`, and one more keeps `shift` within 2⁵⁹ of 0, so that no sum in
 //! them or in the copy can overflow. Without it such a loop ran in 0.30 s, against 0.09 s when
 //! the same values came through a slice (roadmap 2.15).
+//!
+//! `row[k * stride]`, `grid[i * width + j]` and `row[n - 1 - i]` are others (roadmap 2.17). When
+//! the counter is multiplied or taken away, the comparisons are of the index itself, computed on
+//! the first pass and on the last, and each factor has a limit for the same reason: 2³⁴ for the
+//! counter and 2²⁵ for its factor, 2²⁹ for each of two locals.
 //!
 //! The copy is the loop with each hoisted check, and each overflow check on the way to its
 //! index, replaced by a jump to where it would go when it passes. The steps that computed the
@@ -136,6 +142,7 @@
 //! assert_eq!(body.blocks[6].terminator.kind, TerminatorKind::Goto(BlockId::new(7)));
 //! ```
 
+mod affine;
 mod loops;
 mod unit;
 mod values;

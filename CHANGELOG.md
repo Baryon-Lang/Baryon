@@ -394,6 +394,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
   it starts too, and so can compute several elements at once: 0.07 s where a loop over 2,048
   values took 0.20 s. An index out of range stops the program at the same element as before
   ([Bounds checks](docs/reference/arrays.md#bounds-checks), roadmap 2.15).
+- Faster: the same for an index with a fixed step. Over 2,048 values, a loop that reads
+  `grid[row * width + i]` takes 0.4 times as long, one that reads `a[n - 1 - i]` half, and one that
+  reads `a[i * step]` two thirds (roadmap 2.17).
 - Slower where those functions are called one at a time, for the same bits on every platform: moving
   stars between sky frames takes 1.10 to 1.18 times as long. A survey catalog's pipeline takes the
   same time, and the larger ERFA routines 0.82 to 1.04 times. On a processor without fused
