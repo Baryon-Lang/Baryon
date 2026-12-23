@@ -95,7 +95,8 @@ def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
             for j in range(41):
                 checked += 1
                 away = i >= 2 and i < 35 and j >= 3 and j < 38
-                if not same(inner[i, j], plain(image, kernel, total, "fill", i, j) if away else 0.0):
+                expected = plain(image, kernel, total, "fill", i, j) if away else 0.0
+                if not same(inner[i, j], expected):
                     wrong += 1
     print(checked, wrong)
 "#;
