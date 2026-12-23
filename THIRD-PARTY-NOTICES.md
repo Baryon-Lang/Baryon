@@ -941,7 +941,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_apstable.byn`](crates/driver/library/photutils_apstable.byn) | `ApertureStats.to_table`'s default columns, from `aperture/stats.py` |
 | [`crates/driver/library/photutils_apstats.byn`](crates/driver/library/photutils_apstats.byn) | Each aperture's statistics, moments and clipped sums, from `aperture/_batch_stats.pyx` |
 | [`crates/driver/library/photutils_background.byn`](crates/driver/library/photutils_background.byn) | `Background2D`, from `background/background_2d.py` |
-| [`crates/driver/library/photutils_boxes.byn`](crates/driver/library/photutils_boxes.byn) | The rectangular apertures and annuli, and polygon apertures |
+| [`crates/driver/library/photutils_boxes.byn`](crates/driver/library/photutils_boxes.byn) | The rectangular apertures and annuli |
 | [`crates/driver/library/photutils_boxstats.byn`](crates/driver/library/photutils_boxstats.byn) | Each box's sigma clipping, median, median absolute deviation and biweight sums, from `aperture/_batch_stats.pyx` |
 | [`crates/driver/library/photutils_calc.byn`](crates/driver/library/photutils_calc.byn) | The estimators' `_prepare_data`, their `axis` and SExtractor's mix, from `background/core.py`, and NumPy's `nanmean`, `nanmedian` and `nanstd`, which they call |
 | [`crates/driver/library/photutils_catalog.byn`](crates/driver/library/photutils_catalog.byn) | `SourceCatalog` and its properties, from `segmentation/catalog.py` |
@@ -1019,10 +1019,11 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_photometry.byn`](crates/driver/library/photutils_photometry.byn) | The per-source sums, areas and quality flags of the batch photometry driver and `_counts_to_flag_bits` |
 | [`crates/driver/library/photutils_pixelarea.byn`](crates/driver/library/photutils_pixelarea.byn) | `compute_pixel_areas` and `compute_pixel_area_map` of `utils/wcs.py` |
 | [`crates/driver/library/photutils_plot.byn`](crates/driver/library/photutils_plot.byn) | The aperture outlines of each aperture's `_to_patch` and `plot` |
+| [`crates/driver/library/photutils_polyaperture.byn`](crates/driver/library/photutils_polyaperture.byn) | `PolygonAperture`, from `aperture/polygon.py` |
 | [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | The exact and subpixel overlap of a polygon and a pixel, from `geometry/_polygon_overlap.pyx`, and the polygon checks of `aperture/polygon.py` |
 | [`crates/driver/library/photutils_profile.byn`](crates/driver/library/photutils_profile.byn) | `ProfileBase`'s checks, photometry and normalization, from `profiles/core.py`, and `_calc_ee` and `_calc_size`, from `profiles/curve_of_growth.py` |
 | [`crates/driver/library/photutils_psf_airy.byn`](crates/driver/library/photutils_psf_airy.byn) | `AiryDiskPSF` and `AiryDiskPRF`, from `psf/functional_models.py` |
-| [`crates/driver/library/photutils_psf_engine.byn`](crates/driver/library/photutils_psf_engine.byn) | The cutouts, group fits, errors and residual sums of `PSFPhotometry`, from `psf/_components.py` and `psf/photometry.py` |
+| [`crates/driver/library/photutils_psf_engine.byn`](crates/driver/library/photutils_psf_engine.byn) | The cutouts, errors and residual sums of `PSFPhotometry`, from `psf/_components.py` and `psf/photometry.py` |
 | [`crates/driver/library/photutils_psf_files.byn`](crates/driver/library/photutils_psf_files.byn) | `stdpsf_reader` and `webbpsf_reader`, from `psf/model_io.py` |
 | [`crates/driver/library/photutils_psf_flags.byn`](crates/driver/library/photutils_psf_flags.byn) | The quality flags and `decode_psf_flags`, from `psf/flags.py` |
 | [`crates/driver/library/photutils_psf_gaussian.byn`](crates/driver/library/photutils_psf_gaussian.byn) | `GaussianPSF` and `CircularGaussianPSF`, from `psf/functional_models.py` |
@@ -1039,12 +1040,14 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_psf_results.byn`](crates/driver/library/photutils_psf_results.byn) | What a run keeps and reads back, from `psf/photometry.py` |
 | [`crates/driver/library/photutils_psf_shapes.byn`](crates/driver/library/photutils_psf_shapes.byn) | The shapes of the Gaussian, Moffat and Airy models and their derivatives, from `psf/functional_models.py` |
 | [`crates/driver/library/photutils_psf_simulation.byn`](crates/driver/library/photutils_psf_simulation.byn) | `make_psf_model_image`, from `psf/simulation.py` |
+| [`crates/driver/library/photutils_psf_solve.byn`](crates/driver/library/photutils_psf_solve.byn) | The fit of a group of stars, `PSFFitter` and the flat group model, from `psf/_components.py` |
 | [`crates/driver/library/photutils_psf_spline.byn`](crates/driver/library/photutils_psf_spline.byn) | `bispline_sum` and `bispline_sum_deriv`, from `psf/_bispline.pyx` |
 | [`crates/driver/library/photutils_psf_start.byn`](crates/driver/library/photutils_psf_start.byn) | The first places, sky and fluxes, from `psf/_components.py` |
 | [`crates/driver/library/photutils_psf_table.byn`](crates/driver/library/photutils_psf_table.byn) | The table and its flags, from `psf/_components.py` |
 | [`crates/driver/library/photutils_psf_utils.byn`](crates/driver/library/photutils_psf_utils.byn) | `fit_2dgaussian` and `fit_fwhm`, from `psf/utils.py` |
 | [`crates/driver/library/photutils_radial.byn`](crates/driver/library/photutils_radial.byn) | `RadialProfile` and `_data_profile`, from `profiles/radial_profile.py` |
 | [`crates/driver/library/photutils_rectangle.byn`](crates/driver/library/photutils_rectangle.byn) | The exact and subpixel overlap of a turned rectangle and a pixel |
+| [`crates/driver/library/photutils_regular.byn`](crates/driver/library/photutils_regular.byn) | Regular polygons and their measures, and circles, ellipses and rectangles as polygons, from `aperture/polygon.py`, `circle.py`, `ellipse.py` and `rectangle.py` |
 | [`crates/driver/library/photutils_results.byn`](crates/driver/library/photutils_results.byn) | `AperturePhotometry` and `decode_aperture_flags`, from `aperture/photometry.py` and `aperture/flags.py` |
 | [`crates/driver/library/photutils_segmedit.byn`](crates/driver/library/photutils_segmedit.byn) | The renumbering and keeping of `SegmentationImage`'s edits and `make_source_mask`'s growing of the mask, from `segmentation/core.py` |
 | [`crates/driver/library/photutils_segment.byn`](crates/driver/library/photutils_segment.byn) | `Segment`, from `segmentation/core.py` |
@@ -1053,7 +1056,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_segmplot.byn`](crates/driver/library/photutils_segmplot.byn) | The patches and random colour table of `SegmentationImage`, from `segmentation/core.py` |
 | [`crates/driver/library/photutils_segmrecord.byn`](crates/driver/library/photutils_segmrecord.byn) | The deblending record of `SegmentationImage` and `_remap_deblend_label_map`, `_remap_flags_map` and `_make_flags_map`, from `segmentation/core.py` and `segmentation/deblend.py` |
 | [`crates/driver/library/photutils_shapes.byn`](crates/driver/library/photutils_shapes.byn) | The circular and elliptical apertures and annuli |
-| [`crates/driver/library/photutils_skyapertures.byn`](crates/driver/library/photutils_skyapertures.byn) | The six sky apertures and their `to_pixel`, and the pixel apertures' `to_sky`, from `aperture/circle.py`, `aperture/ellipse.py`, `aperture/rectangle.py` and `aperture/attributes.py` |
+| [`crates/driver/library/photutils_skyapertures.byn`](crates/driver/library/photutils_skyapertures.byn) | The circular and elliptical sky apertures and their `to_pixel`, from `aperture/circle.py` and `aperture/ellipse.py` |
 | [`crates/driver/library/photutils_skypolygon.byn`](crates/driver/library/photutils_skypolygon.byn) | `SkyPolygonAperture` and `PolygonAperture.to_sky` of `aperture/polygon.py` |
 | [`crates/driver/library/photutils_skystats.byn`](crates/driver/library/photutils_skystats.byn) | `pixel_to_sky_covariance` and `sky_orientation_from_covariance`, from `utils/_moments.py`, and the sky centroids of `aperture/stats.py` |
 | [`crates/driver/library/photutils_skywcs.byn`](crates/driver/library/photutils_skywcs.byn) | The Jacobians, mean scales, shape carrying and frame rotation of `utils/_wcs_helpers.py` |
@@ -1061,6 +1064,9 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_starkernel.byn`](crates/driver/library/photutils_starkernel.byn) | `_StarFinderKernel`, the cutouts and `StarFinderBase._find_stars`, from `detection/core.py` and `utils/cutouts.py` |
 | [`crates/driver/library/photutils_symmetry.byn`](crates/driver/library/photutils_symmetry.byn) | `centroid_symmetry`, `_asymmetry`, `_negative_mean` and `_is_lower_inside`, from `centroids/core.py` |
 | [`crates/driver/library/photutils_shepard.byn`](crates/driver/library/photutils_shepard.byn) | `ShepardIDWInterpolator`, from `utils/interpolation.py` |
+| [`crates/driver/library/photutils_sizes.byn`](crates/driver/library/photutils_sizes.byn) | The checks of positions, sizes and angles of `aperture/attributes.py` |
+| [`crates/driver/library/photutils_skyboxes.byn`](crates/driver/library/photutils_skyboxes.byn) | `SkyRectangularAperture` and `SkyRectangularAnnulus`, from `aperture/rectangle.py` |
+| [`crates/driver/library/photutils_skysizes.byn`](crates/driver/library/photutils_skysizes.byn) | The checks and the pixel sizes the sky apertures share, from `aperture/attributes.py` and `aperture/core.py` |
 | [`crates/driver/library/photutils_watershed.byn`](crates/driver/library/photutils_watershed.byn) | The heap, `_watershed_core` and `_contrast_core`, from `segmentation/_deblend_watershed.pyx` |
 | [`crates/driver/library/photutils_windows.byn`](crates/driver/library/photutils_windows.byn) | The five windows, from `psf_matching/windows.py` |
 | [`crates/driver/tests/fixtures/background/`](crates/driver/tests/fixtures/background/) | `Background2D`'s values recorded from Photutils, and the program that checks against them |
@@ -1072,6 +1078,7 @@ were written by Photutils itself.
 | [`crates/driver/tests/fixtures/epsf/`](crates/driver/tests/fixtures/epsf/) | The effective PSFs recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/isophote/`](crates/driver/tests/fixtures/isophote/) | The samples, harmonic fits, image fits, models and centres recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/model_images/`](crates/driver/tests/fixtures/model_images/) | The simulated images recorded from Photutils, and the programs that check against them and its messages |
+| [`crates/driver/tests/fixtures/polygons/`](crates/driver/tests/fixtures/polygons/) | The polygon apertures recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/profiles/`](crates/driver/tests/fixtures/profiles/) | The radial profiles and curves of growth recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/psf_images/`](crates/driver/tests/fixtures/psf_images/) | The image-based PSF models recorded from Photutils, seven of its own test FITS files (`psf/tests/data/`), and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/psf_matching/`](crates/driver/tests/fixtures/psf_matching/) | The windows, kernels and resized PSFs recorded from Photutils, and the programs that check against them and its messages |
