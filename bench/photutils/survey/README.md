@@ -57,15 +57,15 @@ Linux x86-64, a shared cloud machine with 4 cores (Intel Xeon, 2.1 GHz), 2026-12
 and then on one.
 
 ```text
-background       0.660    0.321    0.600      2.1      1.1
-smooth           0.117    0.075    0.114      1.6      1.0
-detect           0.064    0.056    0.063      1.1      1.0
-deblend          0.032    0.022    0.040      1.5      0.8
-catalog          0.304    0.191    0.500      1.6      0.6
-apertures        0.129    0.070    0.210      1.8      0.6
-star_finder      0.491    0.198    0.300      2.5      1.6
-psf              2.326    0.060    0.092     38.6     25.2
-total            4.123    0.994    1.920      4.1      2.1
+background       0.655    0.322    0.628      2.0      1.0
+smooth           0.118    0.072    0.117      1.6      1.0
+detect           0.065    0.054    0.067      1.2      1.0
+deblend          0.032    0.020    0.042      1.6      0.8
+catalog          0.308    0.170    0.445      1.8      0.7
+apertures        0.132    0.068    0.218      1.9      0.6
+star_finder      0.487    0.189    0.308      2.6      1.6
+psf              2.324    0.059    0.095     39.5     24.5
+total            4.121    0.954    1.921      4.3      2.1
 ```
 
 **The results are the same.** At 2048 pixels a side every pixel sum, centroid, flux, error and fit
@@ -80,12 +80,11 @@ cores and twice on one, mostly through the PSF fits, which Photutils runs in Pyt
 
 **On one core three steps are slower than Photutils**, whose loops for them are compiled too:
 
-- **The apertures and the catalog** take about 1.6 times as long. Photutils works a property out
-  when it is first read and keeps it, and Baryon has no property that can keep its value, so
-  `ApertureStats` and `SourceCatalog` measure everything when they are made. This field reads one
-  property of `ApertureStats`, the median; with only that measured the step takes 0.11 s, less than
-  Photutils' 0.13. In the catalog the measurements not read cost about 0.05 s. It also copies the
-  images, about 0.05 s, where Photutils refers to them, and its local backgrounds take 0.20 s
-  against 0.14.
+- **The apertures and the catalog** take about 1.6 and 1.4 times as long. Photutils works a
+  property out when it is first read and keeps it, and Baryon has no property that can keep its
+  value, so `ApertureStats` and `SourceCatalog` measure everything when they are made. This field
+  reads one property of `ApertureStats`, the median; with only that measured the step takes 0.11 s,
+  less than Photutils' 0.13. In the catalog the measurements not read cost about 0.05 s, and copying
+  the images, where Photutils refers to them, about as much again. Its local backgrounds are level.
 - **Deblending** takes 1.25 times as long, 8 ms on this field. Baryon's labels are 64-bit numbers
   and Photutils' 32-bit, so copying the image of labels, the largest part, moves twice the memory.

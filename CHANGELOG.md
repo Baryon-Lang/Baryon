@@ -12,6 +12,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `stats.median` and `stats.quantile` of large arrays in no order are faster, with the same results:
+  16 ms instead of 41 for four million values. `SourceCatalog` with local backgrounds takes 0.45 s
+  on one core instead of 0.50 for 2,000 sources
+  ([survey field](bench/photutils/survey/README.md), roadmap 4.7.39).
 - `astrobaryon.convolution.convolve` of an image with NaN or masked pixels is faster, with the same
   results: 0.11 s on one core instead of 0.19 for a 5 by 5 kernel over 2048 by 2048 pixels, as fast
   as AstroPy. `deblend_sources` measures its result from the sources it split, not the whole image

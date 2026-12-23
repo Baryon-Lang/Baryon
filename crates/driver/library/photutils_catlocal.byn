@@ -70,22 +70,48 @@ def _annulus(
     y0 = max(int(floor(ypos - half_h_out + 0.5)), 0)
     y1 = min(int(ceil(ypos + half_h_out + 0.5)), rows)
     values: Array[f64, 1] = Array.zeros(max(x1 - x0, 0) * max(y1 - y0, 0))
+    # The columns nearer the centre than each half width; every row has the same ones.
+    out0, out1 = _nearer(x0, x1, xpos, half_w_out)
+    in0, in1 = _nearer(out0, out1, xpos, half_w_in)
     count = 0
     for iy in range(y0, y1):
         dy = fabs(float(iy) - ypos)
         if dy >= half_h_out:
             continue
-        for ix in range(x0, x1):
-            dx = fabs(float(ix) - xpos)
-            if dx >= half_w_out:
-                continue
-            if dx < half_w_in and dy < half_h_in:
-                continue
-            if plane[iy, ix] != 0 or segm[iy, ix] != 0:
-                continue
-            values[count] = data[iy, ix]
-            count += 1
+        if dy < half_h_in:
+            count = _taken(values, count, data, plane, segm, iy, out0, in0)
+            count = _taken(values, count, data, plane, segm, iy, in1, out1)
+        else:
+            count = _taken(values, count, data, plane, segm, iy, out0, out1)
     return values[:count].copy()
+
+
+def _taken(
+    values: InOut[Array[f64, 1]], count: int, data: Array[f64, 2], plane: Array[u8, 2],
+    segm: Array[int, 2], iy: int, start: int, stop: int,
+) -> int:
+    """Adds the usable pixels of row `iy`, columns `start` to `stop`, to the first `count` of
+    `values`, and gives the new count. Each is written, and counted when it is usable, without a
+    branch."""
+    place = count
+    for ix in range(start, stop):
+        values[place] = data[iy, ix]
+        place += int(plane[iy, ix] == 0 and segm[iy, ix] == 0)
+    return place
+
+
+def _nearer(x0: int, x1: int, centre: f64, reach: f64) -> tuple[int, int]:
+    """The first of the columns `x0` to `x1` less than `reach` from `centre`, and one past the
+    last; none, at `x0`, when there is no such column."""
+    first = x0
+    while first < x1 and fabs(float(first) - centre) >= reach:
+        first += 1
+    if first == x1:
+        return (x0, x0)
+    last = first
+    while last < x1 and fabs(float(last) - centre) < reach:
+        last += 1
+    return (first, last)
 
 
 def _background(values: Array[f64, 1]) -> f64:

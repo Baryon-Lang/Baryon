@@ -14,7 +14,7 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import cos, floor, isfinite, nan, sin, sqrt
 
-from photutils_apsegment import CORRECT, CORRECTED, NONE, SOURCE, classify
+from photutils_apsegment import CORRECT, CORRECTED, NONE, classify
 from photutils_catmeasure import Inputs
 from photutils_catphot import Counts, catalog_sums
 
@@ -171,11 +171,12 @@ def _kron_sums(
                 continue
             sx = ix
             sy = iy
-            if method != NONE:
+            other = inputs.segm[iy, ix]
+            if method != NONE and other != 0 and other != label:
                 outcome, sx, sy = classify(
                     inputs.segm, inputs.masked, method, label, ix, iy, (x0, x1, y0, y1), ccx, ccy,
                 )
-                if outcome != SOURCE and outcome != CORRECTED:
+                if outcome != CORRECTED:
                     continue
             v = inputs.data[sy, sx]
             numerator += v * rr

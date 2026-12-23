@@ -13,7 +13,7 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import ceil, floor, isfinite, nan, sqrt
 
 from optimize import brentq
-from photutils_apsegment import CORRECTED, NONE, SOURCE, classify
+from photutils_apsegment import CORRECTED, NONE, classify
 from photutils_catkron import good_flux, max_aperture_size
 from photutils_catmeasure import Inputs
 from photutils_catphot import catalog_sums
@@ -164,11 +164,12 @@ def _cutout(
                 continue
             sx = ix
             sy = iy
-            if method != NONE:
+            other = inputs.segm[iy, ix]
+            if method != NONE and other != 0 and other != inputs.labels[k]:
                 outcome, sx, sy = classify(
                     inputs.segm, inputs.masked, method, inputs.labels[k], ix, iy, box, ccx, ccy,
                 )
-                if outcome != SOURCE and outcome != CORRECTED:
+                if outcome != CORRECTED:
                     continue
             values[(iy - box[2]) * nx + (ix - box[0])] = inputs.data[sy, sx] - local
     return values
