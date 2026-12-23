@@ -199,6 +199,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils_depth",
     "photutils_detect_sources",
     "photutils_ellipse",
+    "photutils_ellipticals",
     "photutils_epsf_builder",
     "photutils_epsf_center",
     "photutils_epsf_checks",

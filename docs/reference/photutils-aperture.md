@@ -32,6 +32,12 @@ A position is `(x, y)` in pixels: `x` counts columns and `y` rows, so the pixel 
 -0.5 to 0.5. These are Photutils' conventions, and the same as NumPy indexing with the axes
 named.
 
+An aperture of many positions is indexed as they are: `apertures[0]` is the aperture at the first,
+`apertures[-1]` at the last, `apertures[2:5]` those of a slice, `apertures[[4, 0]]` those of a list
+or array of places, and `apertures[mask]` those where a mask is True, such as `apertures[flux >
+100.0]`. `len(apertures)` counts them and `for one in apertures:` goes through them. This holds for
+all fourteen shapes, on pixels and on the sky. A place past the ends panics, as an array's does.
+
 ## `CircularAperture`
 
 | Form | Gives |
@@ -449,6 +455,7 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `PolygonAperture`, `to_polygon` | The same | On [their own page](photutils-polygon-apertures.md#for-photutils-users) |
 | `CircularAperture([(30, 40), (50, 60)], r=3)` | `CircularAperture([(30.0, 40.0), (50.0, 60.0)], r=3)` | Positions are floats: a tuple of whole numbers is a compile error |
 | `aperture.area` | The same | None |
+| `apertures[0]`, `apertures[2:5]`, `apertures[mask]`, `len(apertures)`, `for one in apertures` | The same | `apertures[0]` keeps a list of one position and can be indexed, where Photutils raises `TypeError` |
 | `aperture_photometry(data, aperture, error=error, mask=mask, method="subpixel", subpixels=5)` | The same | None: the same sums and errors, to the bit |
 | `table["aperture_sum"]` | `table.aperture_sum` | A struct of arrays, not a `QTable`; no metadata |
 | `table["aperture_sum_err"]` | `table.aperture_sum_err` | `None` without `error`, where Photutils leaves the column out |

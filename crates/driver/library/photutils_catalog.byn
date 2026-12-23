@@ -38,9 +38,10 @@ from photutils_cattable import CatalogRow, table_rows
 from photutils_catview import centroids, ellipses
 from photutils_catwin import positions, windowed
 from photutils_cutout import CutoutImage
+from photutils_ellipticals import EllipticalAperture
 from photutils_places import chosen_places
 from photutils_segmimage import SegmentationImage
-from photutils_shapes import CircularAperture, EllipticalAperture
+from photutils_shapes import CircularAperture
 
 
 class SourceCatalog(Struct):

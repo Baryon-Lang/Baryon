@@ -1,32 +1,31 @@
-"""Photutils-Baryon's round aperture shapes (roadmap 4.7.4): circular and elliptical apertures
-and annuli, as Photutils 3.1.1's classes of the same names, with Photutils' checks of their
-sizes and positions.
+"""Photutils-Baryon's round aperture shapes (roadmap 4.7.4): circular apertures and annuli,
+as Photutils 3.1.1's classes of the same names, with Photutils' checks of their sizes and
+positions. The elliptical ones are in `photutils_ellipticals.byn`.
 
 Internal to the standard library: `photutils.aperture` re-exports every class. Photutils is
 copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
 is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from astrobaryon.units import rad as _rad
 from astrobaryon_wcs_wcs import WCS
 from byplot import Axes
 from math import pi
 
 from photutils_masks import ApertureMask, BoundingBox, aperture_masks, bounding_boxes
 from photutils_masks import overlap_areas
-from photutils_photometry import Shape, circle_shape, ellipse_shape
+from photutils_photometry import Shape, circle_shape
+from photutils_places import chosen_places
 from photutils_placing import PixelAperture
 from photutils_plot import plot_shapes
 from photutils_polyaperture import PolygonAperture
 from photutils_polygon import simple_polygon
-from photutils_regular import circle_corners, ellipse_corners
-from photutils_sizes import checked_positions, finite_theta, inner_size, listed_positions
-from photutils_sizes import one_position, outer_radius, outer_size, positive_size
+from photutils_regular import circle_corners
+from photutils_sizes import checked_positions, listed_positions, one_position
+from photutils_sizes import outer_radius, positive_size
 from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
 from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
-from photutils_to_sky import annulus_to_sky, circle_to_sky, ellipse_to_sky
+from photutils_to_sky import annulus_to_sky, circle_to_sky
 from photutils_to_sky import annulus_to_sky_ellipse, circle_to_sky_ellipse
-from photutils_to_sky import elliptical_annulus_to_sky
 
 
 class CircularAperture(Struct, PixelAperture):
@@ -52,6 +51,36 @@ class CircularAperture(Struct, PixelAperture):
         """Circles about each `(x, y)` of `positions`, a list."""
         self.positions = checked_positions(listed_positions(positions))
         self.r = positive_size(r, "r")
+
+    def __init__(self, other: CircularAperture, at: Array[int, 1]):
+        """The circles of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = other.positions[at]
+        self.r = other.r
+
+    def __len__(self) -> int:
+        """How many circles there are."""
+        return self.positions.shape[0]
+
+    def __getitem__(self, index: int) -> CircularAperture:
+        """The one of the circles at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return CircularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> CircularAperture:
+        """The circles in the slice `index`."""
+        return CircularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> CircularAperture:
+        """The circles at the places `index`, in that order."""
+        return CircularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> CircularAperture:
+        """The circles at the places `index`, as an array's `argsort` gives them."""
+        return CircularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> CircularAperture:
+        """The circles where the mask `index`, one value each, holds True."""
+        return CircularAperture(self, chosen_places(len(self), index))
 
     @property
     def area(self) -> f64:
@@ -153,6 +182,37 @@ class CircularAnnulus(Struct, PixelAperture):
         self.r_in = positive_size(r_in, "r_in")
         self.r_out = outer_radius(r_in, r_out)
 
+    def __init__(self, other: CircularAnnulus, at: Array[int, 1]):
+        """The rings of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = other.positions[at]
+        self.r_in = other.r_in
+        self.r_out = other.r_out
+
+    def __len__(self) -> int:
+        """How many rings there are."""
+        return self.positions.shape[0]
+
+    def __getitem__(self, index: int) -> CircularAnnulus:
+        """The one of the rings at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return CircularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> CircularAnnulus:
+        """The rings in the slice `index`."""
+        return CircularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> CircularAnnulus:
+        """The rings at the places `index`, in that order."""
+        return CircularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> CircularAnnulus:
+        """The rings at the places `index`, as an array's `argsort` gives them."""
+        return CircularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> CircularAnnulus:
+        """The rings where the mask `index`, one value each, holds True."""
+        return CircularAnnulus(self, chosen_places(len(self), index))
+
     @property
     def area(self) -> f64:
         """The ring's exact area, `pi * (r_out**2 - r_in**2)`, in square pixels."""
@@ -210,264 +270,3 @@ class CircularAnnulus(Struct, PixelAperture):
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
         return circle_shape(self.r_in, self.r_out)
-
-
-class EllipticalAperture(Struct, PixelAperture):
-    """Ellipses of one size and angle about one or more positions, as Photutils'
-    `EllipticalAperture`."""
-
-    positions: Array[f64, 2]  # one row `(x, y)` per ellipse
-    a: f64  # the semi-major axis, pixels, along x before turning
-    b: f64  # the semi-minor axis, pixels
-    theta: f64  # the counterclockwise turn from the x axis, radians
-
-    def __init__(
-        self, positions: Array[f64, 2], a: f64, b: f64, theta: f64 = 0.0,
-    ) -> Raises[None, ValueError]:
-        """Ellipses of semi-axes `a` and `b` turned `theta` radians about each row `(x, y)` of
-        `positions`. Raises `ValueError` for an axis that is not positive or positions as
-        `CircularAperture` does, with Photutils' messages."""
-        self.positions = checked_positions(positions)
-        self.a = positive_size(a, "a")
-        self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta)
-
-    def __init__(
-        self, positions: tuple[f64, f64], a: f64, b: f64, theta: f64 = 0.0,
-    ) -> Raises[None, ValueError]:
-        """One ellipse about the position `(x, y)`."""
-        self.positions = checked_positions(one_position(positions))
-        self.a = positive_size(a, "a")
-        self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta)
-
-    def __init__(
-        self, positions: list[tuple[f64, f64]], a: f64, b: f64, theta: f64 = 0.0,
-    ) -> Raises[None, ValueError]:
-        """Ellipses about each `(x, y)` of `positions`, a list."""
-        self.positions = checked_positions(listed_positions(positions))
-        self.a = positive_size(a, "a")
-        self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta)
-
-    def __init__(
-        self, positions: Array[f64, 2], a: f64, b: f64, theta: Quantity[_rad],
-    ) -> Raises[None, ValueError]:
-        """The same with `theta` as an angle with a unit, such as `30.0 * u.deg`."""
-        self.positions = checked_positions(positions)
-        self.a = positive_size(a, "a")
-        self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta.value)
-
-    def __init__(
-        self, positions: tuple[f64, f64], a: f64, b: f64, theta: Quantity[_rad],
-    ) -> Raises[None, ValueError]:
-        """The same about one position."""
-        self.positions = checked_positions(one_position(positions))
-        self.a = positive_size(a, "a")
-        self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta.value)
-
-    def __init__(
-        self, positions: list[tuple[f64, f64]], a: f64, b: f64, theta: Quantity[_rad],
-    ) -> Raises[None, ValueError]:
-        """The same about each position of a list."""
-        self.positions = checked_positions(listed_positions(positions))
-        self.a = positive_size(a, "a")
-        self.b = positive_size(b, "b")
-        self.theta = finite_theta(theta.value)
-
-    @property
-    def area(self) -> f64:
-        """The ellipse's exact area, `pi * a * b`, in square pixels."""
-        return pi * self.a * self.b
-
-    @property
-    def bbox(self) -> list[BoundingBox]:
-        """The bounding box of each aperture, in the order of the positions."""
-        return bounding_boxes(self.positions, self._shape())
-
-    def to_mask(
-        self, method: str = "exact", subpixels: int = 5,
-    ) -> Raises[list[ApertureMask], ValueError]:
-        """Each aperture's `ApertureMask`, its weight for each pixel of its bounding box, found
-        by `method` as `aperture_photometry` finds them. Raises `ValueError` for an unknown
-        method or `subpixels` below 1 with `"subpixel"`."""
-        return aperture_masks(self.positions, self._shape(), method, subpixels)
-
-    def plot(
-        self, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0), color: str = "",
-        lw: f64 = 1.0, fill: bool = False,
-    ) -> None:
-        """Draws each aperture's outline on `ax`, shifted by `-origin`, as Photutils' `plot`:
-        unfilled, black and 1 point wide unless `color`, `lw` and `fill` say otherwise."""
-        plot_shapes(ax, self.positions, self._shape(), origin, color, lw, fill)
-
-    def to_sky(self, wcs: WCS) -> Raises[SkyEllipticalAperture, ValueError]:
-        """The ellipses on the sky through `wcs`, the size carried to the sky at the first
-        position, as Photutils' `to_sky`. Raises `ValueError` where `wcs` has no celestial
-        axes or its Jacobian is not finite."""
-        return ellipse_to_sky(self.positions, self.a, self.b, self.theta, wcs)
-
-    def area_overlap(
-        self, data: Array[f64, 2], *, mask: Array[bool, 2] | None = None, method: str = "exact",
-        subpixels: int = 5,
-    ) -> Raises[Array[f64, 1], ValueError]:
-        """The area each aperture shares with `data`, in pixels: the sum of its weights over the
-        image's pixels that `mask` does not mark, NaN where it misses the image. Raises
-        `ValueError` for a mask of another shape, and as `to_mask`."""
-        return overlap_areas(self.to_mask(method, subpixels), data, mask)
-
-    def to_polygon(self, *, n_vertices: int = 100) -> Raises[PolygonAperture, ValueError]:
-        """The ellipses as polygons of `n_vertices` corners on them, evenly spaced in the
-        ellipse's parameter. Raises `ValueError` for fewer than 3."""
-        corners = ellipse_corners(self.a, self.b, self.theta, n_vertices)
-        polygon = simple_polygon(corners, "vertex_offsets", crossings=False)
-        return PolygonAperture(self.positions, polygon)
-
-    def _positions(self) -> Array[f64, 2]:
-        """The positions, for the photometry driver."""
-        return self.positions.copy()
-
-    def _shape(self) -> Shape:
-        """The shape the photometry driver measures."""
-        return ellipse_shape(0.0, 0.0, self.a, self.b, self.theta)
-
-
-class EllipticalAnnulus(Struct, PixelAperture):
-    """Rings between two ellipses of one angle about one or more positions, as Photutils'
-    `EllipticalAnnulus`."""
-
-    positions: Array[f64, 2]  # one row `(x, y)` per ring
-    a_in: f64  # the inner semi-major axis, pixels
-    a_out: f64  # the outer semi-major axis, pixels
-    b_in: f64  # the inner semi-minor axis, pixels
-    b_out: f64  # the outer semi-minor axis, pixels
-    theta: f64  # the counterclockwise turn from the x axis, radians
-
-    def __init__(
-        self, positions: Array[f64, 2], a_in: f64, a_out: f64, b_out: f64,
-        b_in: f64 | None = None, theta: f64 = 0.0,
-    ) -> Raises[None, ValueError]:
-        """Rings from the ellipse `a_in` by `b_in` to the ellipse `a_out` by `b_out`, turned
-        `theta` radians, about each row `(x, y)` of `positions`. Without `b_in`, the inner
-        ellipse has the outer's shape, `b_in = b_out * a_in / a_out`. Raises `ValueError` for
-        an axis that is not positive, an outer axis not above its inner one, or positions as
-        `CircularAperture` does, with Photutils' messages."""
-        self.positions = checked_positions(positions)
-        self.a_in = positive_size(a_in, "a_in")
-        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
-        self.b_out = positive_size(b_out, "b_out")
-        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta)
-
-    def __init__(
-        self, positions: tuple[f64, f64], a_in: f64, a_out: f64, b_out: f64,
-        b_in: f64 | None = None, theta: f64 = 0.0,
-    ) -> Raises[None, ValueError]:
-        """One ring about the position `(x, y)`."""
-        self.positions = checked_positions(one_position(positions))
-        self.a_in = positive_size(a_in, "a_in")
-        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
-        self.b_out = positive_size(b_out, "b_out")
-        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta)
-
-    def __init__(
-        self, positions: list[tuple[f64, f64]], a_in: f64, a_out: f64, b_out: f64,
-        b_in: f64 | None = None, theta: f64 = 0.0,
-    ) -> Raises[None, ValueError]:
-        """Rings about each `(x, y)` of `positions`, a list."""
-        self.positions = checked_positions(listed_positions(positions))
-        self.a_in = positive_size(a_in, "a_in")
-        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
-        self.b_out = positive_size(b_out, "b_out")
-        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta)
-
-    def __init__(
-        self, positions: Array[f64, 2], a_in: f64, a_out: f64, b_out: f64,
-        b_in: f64 | None = None, *, theta: Quantity[_rad],
-    ) -> Raises[None, ValueError]:
-        """The same with `theta` as an angle with a unit, such as `30.0 * u.deg`."""
-        self.positions = checked_positions(positions)
-        self.a_in = positive_size(a_in, "a_in")
-        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
-        self.b_out = positive_size(b_out, "b_out")
-        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta.value)
-
-    def __init__(
-        self, positions: tuple[f64, f64], a_in: f64, a_out: f64, b_out: f64,
-        b_in: f64 | None = None, *, theta: Quantity[_rad],
-    ) -> Raises[None, ValueError]:
-        """The same about one position."""
-        self.positions = checked_positions(one_position(positions))
-        self.a_in = positive_size(a_in, "a_in")
-        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
-        self.b_out = positive_size(b_out, "b_out")
-        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta.value)
-
-    def __init__(
-        self, positions: list[tuple[f64, f64]], a_in: f64, a_out: f64, b_out: f64,
-        b_in: f64 | None = None, *, theta: Quantity[_rad],
-    ) -> Raises[None, ValueError]:
-        """The same about each position of a list."""
-        self.positions = checked_positions(listed_positions(positions))
-        self.a_in = positive_size(a_in, "a_in")
-        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
-        self.b_out = positive_size(b_out, "b_out")
-        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
-        self.theta = finite_theta(theta.value)
-
-    @property
-    def area(self) -> f64:
-        """The ring's exact area, `pi * (a_out * b_out - a_in * b_in)`, in square pixels."""
-        return pi * (self.a_out * self.b_out - self.a_in * self.b_in)
-
-    @property
-    def bbox(self) -> list[BoundingBox]:
-        """The bounding box of each aperture, in the order of the positions."""
-        return bounding_boxes(self.positions, self._shape())
-
-    def to_mask(
-        self, method: str = "exact", subpixels: int = 5,
-    ) -> Raises[list[ApertureMask], ValueError]:
-        """Each aperture's `ApertureMask`, its weight for each pixel of its bounding box, found
-        by `method` as `aperture_photometry` finds them. Raises `ValueError` for an unknown
-        method or `subpixels` below 1 with `"subpixel"`."""
-        return aperture_masks(self.positions, self._shape(), method, subpixels)
-
-    def plot(
-        self, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0), color: str = "",
-        lw: f64 = 1.0, fill: bool = False,
-    ) -> None:
-        """Draws each aperture's outline on `ax`, shifted by `-origin`, as Photutils' `plot`:
-        unfilled, black and 1 point wide unless `color`, `lw` and `fill` say otherwise."""
-        plot_shapes(ax, self.positions, self._shape(), origin, color, lw, fill)
-
-    def to_sky(self, wcs: WCS) -> Raises[SkyEllipticalAnnulus, ValueError]:
-        """The rings on the sky through `wcs`, the size carried to the sky at the first
-        position, as Photutils' `to_sky`. Raises `ValueError` where `wcs` has no celestial
-        axes or its Jacobian is not finite."""
-        return elliptical_annulus_to_sky(
-            self.positions, self.a_in, self.a_out, self.b_in, self.b_out, self.theta, wcs,
-        )
-
-    def area_overlap(
-        self, data: Array[f64, 2], *, mask: Array[bool, 2] | None = None, method: str = "exact",
-        subpixels: int = 5,
-    ) -> Raises[Array[f64, 1], ValueError]:
-        """The area each aperture shares with `data`, in pixels: the sum of its weights over the
-        image's pixels that `mask` does not mark, NaN where it misses the image. Raises
-        `ValueError` for a mask of another shape, and as `to_mask`."""
-        return overlap_areas(self.to_mask(method, subpixels), data, mask)
-
-    def _positions(self) -> Array[f64, 2]:
-        """The positions, for the photometry driver."""
-        return self.positions.copy()
-
-    def _shape(self) -> Shape:
-        """The shape the photometry driver measures."""
-        return ellipse_shape(self.a_in, self.b_in, self.a_out, self.b_out, self.theta)

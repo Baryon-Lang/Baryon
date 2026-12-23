@@ -13,8 +13,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
 ### Added
 
 - Photutils-Baryon's lists of sources take an index, a slice, a list of places or a mask, as
-  Photutils' do: `catalog[catalog.kron_flux > 100.0]`, `stats[0]`, `isolist[2:5]`; and
-  `segm[10:50, 20:80]` cuts a segmentation image
+  Photutils' do: `catalog[catalog.kron_flux > 100.0]`, `stats[0]`, `isolist[2:5]`, and
+  `apertures[flux > 100.0]` for every aperture shape; `segm[10:50, 20:80]` cuts a segmentation image
   ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and

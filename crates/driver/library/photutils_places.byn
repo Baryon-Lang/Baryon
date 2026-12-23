@@ -1,6 +1,7 @@
 """Which of a list of sources `x[...]` chooses (roadmap 4.7.20): the places that a whole number,
 a slice, a list of places or a mask names among `count` sources, by NumPy's rules. The
-`__getitem__` methods of `SourceCatalog`, `ApertureStats` and `IsophoteList` share these. Internal to the
+`__getitem__` methods of `SourceCatalog`, `ApertureStats`, `IsophoteList` and the apertures share
+these. Internal to the
 standard library.
 
 An index out of range panics with the message an array gives, as `x[7]` on an array does.
