@@ -19,21 +19,14 @@
 //! The copy costs nothing until a value is lost: LLVM keeps it apart from the loop that runs.
 
 use crate::eight_lanes::successors;
-use crate::late_checks::{Replay, operands};
+use crate::late_checks::Replay;
+use crate::late_loops::{Loop, operands};
 use mir::{
     Argument, BlockId, Body, Local, LocalKind, Operand, Place, Projection, Rvalue, Statement,
     StatementKind, Terminator, TerminatorKind,
 };
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
-
-/// A counted loop with no loop inside it.
-pub(crate) struct Loop {
-    /// The block each pass starts at.
-    pub(crate) header: usize,
-    /// Its blocks, in an order in which each comes after every block a pass runs before it.
-    pub(crate) order: Vec<usize>,
-}
 
 /// Adds to `written`, a copy of `body` or one to be made, the loop that runs `held` again, where
 /// it can: `before` holds the blocks that jump to the loop's header.

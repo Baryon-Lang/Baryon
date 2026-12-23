@@ -4,7 +4,7 @@
 
 use crate::Unsupported;
 use crate::function::Function;
-use crate::late_checks::widens;
+use crate::late_loops::widens;
 use crate::literal::float;
 use crate::panic::Failure;
 use crate::ty::Number;

@@ -92,14 +92,15 @@ def to_bytes(x: Array[f32, 1]) -> Array[u8, 1]:
 Such a loop converts several elements at once and checks them all after its last one: 0.21
 nanoseconds an element on one core of a 2.1 GHz Xeon, against 1.06 when each check may stop the
 loop. A value that does not fit stops the program with the same message at the same line, that of
-the first to fail where a loop converts several. A loop checks each value at once if it uses the
-result as an index, prints, calls a function that is not a mathematical one or ends early; and, when
-it converts more than once each time round, if it reads an array it also stores into. [`astype`](array-ranges.md#converting-elements) is always one
-of the fast loops.
+the first to fail where a loop converts several. [`astype`](array-ranges.md#converting-elements) is
+always one of these loops. Any of the following makes a loop check each value at once instead:
 
-Elements that lie next to each other gain most. A loop that writes three `u8`s each time round to
-three arrays takes 0.9 nanoseconds instead of 3.1; one that writes them to a pixel of an
-`(n, 3)` array takes 2.6, and one that reads them from such a pixel too gains nothing yet.
+- it uses the result as an index, prints, or calls a function that is not a mathematical one;
+- it ends early, or runs only a few times, as `for c in range(3)` does;
+- it converts more than once each time round and reads an array it also stores into.
+
+Elements that lie next to each other gain most: a loop that writes three `u8`s each time round to
+three arrays takes 0.6 nanoseconds instead of 3.1.
 
 ### Rounding
 
