@@ -406,6 +406,10 @@ fn define<'db>(
     // Each function's lowering errors once, however many instances of it there are.
     let mut reported = std::collections::HashSet::new();
     while let Some(instance) = instances.next() {
+        if checker::is_builtin(db, instance.item.file(db), instance.item.name(db)) {
+            // The runtime holds its code, and the modules that call it declare it.
+            continue;
+        }
         let wanted = queries::Wanted::new(db, instance.item, instance.arguments);
         match queries::ready_body(db, settings, wanted) {
             queries::Ready::Body(body) => {
