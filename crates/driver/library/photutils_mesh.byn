@@ -11,8 +11,9 @@ from math import isfinite, isnan, nan
 
 from ndimage_rank import generic_filter
 from ndimage_transform import zoom
-from photutils_boxgrow import grown_box
-from photutils_boxstats import BoxSpec, BoxStats, box_stats
+from astrobaryon_stats_grow import grown
+from photutils_boxgrow import clipping_of, grown_box, unrolled_box
+from photutils_boxstats import BoxSpec, BoxStats, box_stats, clip_bounds
 from photutils_calc import nanmedian, sextractor
 from photutils_estimators import (
     KIND_BIWEIGHT, KIND_MEAN, KIND_MEDIAN, KIND_MODE, RMS_BIWEIGHT, RMS_MAD_STD, Estimates,
@@ -160,6 +161,54 @@ def box_mesh(
             background[i, j] = level
             rms[i, j] = noise
             counts[i, j] = stats.count
+    return Mesh(background=background, rms=rms, counts=counts)
+
+
+def _kept_pixels(
+    data: Array[f64, 2], bad: Array[bool, 2], region: Region, box: tuple[int, int],
+    spec: BoxSpec,
+) -> Array[f64, 1]:
+    """The good pixels of the box `region` left after clipping them as `spec` says, row after
+    row, or in the layout Photutils clips an edge's box in when the clipper has `grow`."""
+    rows = (region.top, region.bottom)
+    columns = (region.left, region.right)
+    whole = (region.bottom - region.top, region.right - region.left)
+    layout = box if spec.grow > 0.0 else whole
+    values, width = unrolled_box(data, bad, rows, columns, layout)
+    if spec.clip and spec.grow > 0.0:
+        values = grown(values, width, clipping_of(spec)).values
+    good = values[isfinite(values)]
+    if not spec.clip or spec.grow > 0.0 or len(good) == 0:
+        return good
+    ordered = good.copy()
+    sort_values(ordered, len(ordered))
+    lower, upper = clip_bounds(ordered, len(ordered), spec)
+    return good[(good >= lower) & (good <= upper)]
+
+
+def own_mesh(
+    data: Array[f64, 2], bad: Array[bool, 2], box: tuple[int, int], spec: BoxSpec,
+    level: Callable[[Array[f64, 1]], f64], noise: Callable[[Array[f64, 1]], f64],
+    threshold: f64,
+) -> Mesh:
+    """`box_mesh` with each box's background and RMS from the functions `level` and `noise`,
+    called with the pixels it kept. A box that kept too few is NaN without a call."""
+    height = (data.shape[0] + box[0] - 1) // box[0]
+    width = (data.shape[1] + box[1] - 1) // box[1]
+    background = Array.fill((height, width), nan)
+    rms = Array.fill((height, width), nan)
+    counts: Array[int, 2] = Array.zeros((height, width), dtype=int)
+    for i in prange(height):
+        for j in range(width):
+            region = Region(
+                top=i * box[0], bottom=min((i + 1) * box[0], data.shape[0]),
+                left=j * box[1], right=min((j + 1) * box[1], data.shape[1]),
+            )
+            pixels = _kept_pixels(data, bad, region, box, spec)
+            counts[i, j] = len(pixels)
+            if len(pixels) > 0 and float(len(pixels)) >= threshold:
+                background[i, j] = level(pixels)
+                rms[i, j] = noise(pixels)
     return Mesh(background=background, rms=rms, counts=counts)
 
 

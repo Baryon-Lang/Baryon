@@ -14,6 +14,7 @@ from astrobaryon_wcs_wcs import WCS
 from photutils_anyaperture import AnyPixelAperture, AnySkyAperture, every_mixed_placed
 from photutils_anyaperture import every_mixed_sky_placed, every_placed, every_sky_placed, placed
 from photutils_apmeasure import measured_each, measured_one
+from photutils_nddata import AnyImage, image_parts
 from photutils_placing import PixelAperture, SkyAperture
 from photutils_segmimage import SegmentationImage
 
@@ -204,6 +205,145 @@ class AperturePhotometry[V, F](Struct):
         self.sky = _copied(found[0].sky)
         measured = measured_each(
             data, found, error, mask, method, subpixels, segmentation_image, labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__[A: PixelAperture](
+        self: AperturePhotometry[Array[f64, 1], Array[int, 1]], data: AnyImage,
+        apertures: A, *, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside each aperture, with its own errors, where they
+        are a `StdDevUncertainty`, mask and world coordinate system. Costs a copy of them."""
+        parts = image_parts(data, False)
+        found = placed(apertures, parts.wcs)
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.positions = found.positions.copy()
+        self.sky = _copied(found.sky)
+        measured = measured_one(
+            parts.data, found, parts.error, parts.mask, method, subpixels, segmentation_image,
+            labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__[A: SkyAperture](
+        self: AperturePhotometry[Array[f64, 1], Array[int, 1]], data: AnyImage,
+        apertures: A, *, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside sky apertures, which need its `wcs`."""
+        parts = image_parts(data, False)
+        found = apertures._placed(parts.sky())
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.positions = found.positions.copy()
+        self.sky = _copied(found.sky)
+        measured = measured_one(
+            parts.data, found, parts.error, parts.mask, method, subpixels, segmentation_image,
+            labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__[A: PixelAperture](
+        self: AperturePhotometry[Array[f64, 2], Array[int, 2]], data: AnyImage,
+        apertures: list[A], *, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside several apertures at the same positions."""
+        parts = image_parts(data, False)
+        found = every_placed(apertures, parts.wcs)
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.positions = found[0].positions.copy()
+        self.sky = _copied(found[0].sky)
+        measured = measured_each(
+            parts.data, found, parts.error, parts.mask, method, subpixels, segmentation_image,
+            labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__[A: SkyAperture](
+        self: AperturePhotometry[Array[f64, 2], Array[int, 2]], data: AnyImage,
+        apertures: list[A], *, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside several sky apertures."""
+        parts = image_parts(data, False)
+        found = every_sky_placed(apertures, parts.sky())
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.positions = found[0].positions.copy()
+        self.sky = _copied(found[0].sky)
+        measured = measured_each(
+            parts.data, found, parts.error, parts.mask, method, subpixels, segmentation_image,
+            labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__(
+        self: AperturePhotometry[Array[f64, 2], Array[int, 2]], data: AnyImage,
+        apertures: list[AnyPixelAperture], *, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside apertures of different shapes."""
+        parts = image_parts(data, False)
+        found = every_mixed_placed(apertures, parts.wcs)
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.positions = found[0].positions.copy()
+        self.sky = _copied(found[0].sky)
+        measured = measured_each(
+            parts.data, found, parts.error, parts.mask, method, subpixels, segmentation_image,
+            labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__(
+        self: AperturePhotometry[Array[f64, 2], Array[int, 2]], data: AnyImage,
+        apertures: list[AnySkyAperture], *, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside sky apertures of different shapes."""
+        parts = image_parts(data, False)
+        found = every_mixed_sky_placed(apertures, parts.sky())
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.positions = found[0].positions.copy()
+        self.sky = _copied(found[0].sky)
+        measured = measured_each(
+            parts.data, found, parts.error, parts.mask, method, subpixels, segmentation_image,
+            labels, mask_method,
         )
         self._flux = measured.flux.copy()
         self._flux_err = measured.flux_err.copy()
