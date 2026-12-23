@@ -1,5 +1,5 @@
-"""Writes `rules.txt`: what Winsorized and linear-fit clipping leave of the stacks that `rules.byn`
-makes, by the published methods in NumPy.
+"""Writes `rules.txt`: what Winsorized, linear-fit and drift clipping leave of the stacks that
+`rules.byn` makes, by the published methods in NumPy.
 
 Run with NumPy installed: `python3 record_rules.py`.
 """
@@ -50,7 +50,23 @@ def least_deviations(values, places):
     return slopes[order[0]], levels[order[0]]
 
 
-def straight(values, places, sigma):
+def straight(values, below, above):
+    """The values that stay: those near a line through the sorted values, fitted again until all
+    stay, with the spread by Geary's ratio of the mean deviation to the standard deviation."""
+    values = np.sort(values)
+    while len(values) > 3:
+        places = np.arange(len(values), dtype=float)
+        slope, level = least_deviations(values, places)
+        far = values - level - slope * places
+        spread = np.sqrt(np.pi / 2.0) * abs(far).mean()
+        near = (far >= -below * spread) & (far <= above * spread)
+        if near.all():
+            break
+        values = values[near]
+    return values
+
+
+def drift_clipped(values, places, sigma):
     """Which values stay: Rousseeuw and Leroy's reweighted fit from the line above."""
     count = len(values)
     if count < 4:
@@ -66,21 +82,22 @@ def main():
     lines = []
     for count in [1, 2, 3, 4, 5, 8, 13, 40]:
         for drift in [0.0, 6.0]:
-            for name in ["winsorized", "straight"]:
+            for name in ["winsorized", "straight", "drift"]:
                 for pixel in range(PIXELS):
                     whole = np.array([drawn(k, pixel, drift) for k in range(count)])
                     places = np.flatnonzero(np.isfinite(whole)).astype(float)
                     values = whole[np.isfinite(whole)]
-                    if name == "winsorized":
-                        kept = winsorized(values, 3.0)
-                    else:
-                        try:
-                            kept = straight(values, places, 3.0)
-                        except AssertionError:
-                            lines.append("tie")
-                            continue
-                    mean = values[kept].mean() if kept.any() else np.nan
-                    lines.append(f"{kept.sum()} {mean}")
+                    try:
+                        if name == "winsorized":
+                            kept = values[winsorized(values, 3.0)]
+                        elif name == "straight":
+                            kept = straight(values, 4.0, 3.0)
+                        else:
+                            kept = values[drift_clipped(values, places, 3.0)]
+                    except AssertionError:
+                        lines.append("tie")
+                        continue
+                    lines.append(f"{len(kept)} {kept.mean() if len(kept) > 0 else np.nan}")
     (HERE / "rules.txt").write_text("\n".join(lines) + "\n")
     print(len(lines), lines.count("tie"))
 

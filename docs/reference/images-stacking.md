@@ -9,8 +9,9 @@ aeroplanes and cosmic rays that cross some of them.
 | [`stack(paths, ..., memory=268435456)`](#frames-from-files) | The same for files, a part at a time |
 | [`Method`](#mean-or-median) | `MEAN` or `MEDIAN` |
 | [`WinsorizedClip(sigma=4.0, sigma_lower=None, sigma_upper=None)`](#throwing-out-what-is-far-off) | Throws out values far from a centre that they hardly change |
-| [`LinearFitClip(sigma=4.0, sigma_lower=None, sigma_upper=None)`](#a-sky-that-changes) | Throws out values far from a line through the night |
-| `Clip` | Any of the rules: `SigmaClip`, `WinsorizedClip` or `LinearFitClip`. A function that gives a rule or none returns `Clip \| None` |
+| [`DriftClip(sigma=4.0, sigma_lower=None, sigma_upper=None)`](#a-sky-that-changes) | Throws out values far from a line through the night |
+| [`LinearFitClip(sigma_lower=5.0, sigma_upper=4.0)`](#how-the-rules-work) | Throws out values far from a line through the sorted values |
+| `Clip` | Any of the rules: `SigmaClip`, `WinsorizedClip`, `DriftClip` or `LinearFitClip`. A function that gives a rule or none returns `Clip \| None` |
 
 ## Stacking
 
@@ -105,12 +106,14 @@ thrown out.**
 | --- | --- | --- |
 | `WinsorizedClip()` | A mean and a spread that values far off hardly change | 8 frames or more |
 | `SigmaClip(5.0, stdfunc="mad_std")` | The median, by the median absolute deviation | 3 to 7 frames |
-| `LinearFitClip()` | A straight line through the values in the order of the frames | 8 frames or more, in the order they were taken, under a sky that changes |
+| `DriftClip()` | A straight line through the values in the order of the frames | 8 frames or more, in the order they were taken, under a sky that changes |
 | `SigmaClip(3.0)` | The median, by the standard deviation | The numbers of AstroPy and ccdproc, 12 frames or more |
+| `LinearFitClip()` | A straight line through the values sorted by size | Doing as another program's linear-fit clipping does |
 
 Each takes `sigma_lower` and `sigma_upper` for a bound of its own on one side. `SigmaClip` is that of
-[`astrobaryon.stats`](astrobaryon-stats.md). The other two are of `images.stacking`, have a bound of 4
-unless given, and raise `ValueError` for one that is not above 0.
+[`astrobaryon.stats`](astrobaryon-stats.md). The others are of `images.stacking` and raise `ValueError`
+for a bound that is not above 0. Theirs is 4 spreads unless given, and 5 below the line for
+`LinearFitClip`.
 
 **A few frames need another spread than the standard deviation.** One value far off widens the standard
 deviation it is measured by. Among n values one that is far off lies n / √(n - 1) standard deviations from
@@ -125,34 +128,40 @@ much noise is left against the plain mean.
 | --- | --- | --- | --- | --- | --- | --- |
 | 5 | `SigmaClip(5.0, stdfunc="mad_std")` | removed | removed | 15% | 3.6% | 1.07 |
 | 5 | `WinsorizedClip()` | removed | stays | 65% | 0.1% | 1.00 |
-| 5 | `LinearFitClip()` | removed | stays | 24% | 7.6% | 1.09 |
+| 5 | `DriftClip()` | removed | stays | 24% | 7.6% | 1.09 |
+| 5 | `LinearFitClip()` | stays | stays | 100% | none | 1.00 |
 | 5 | `SigmaClip(3.0)` | stays | stays | 100% | none | 1.00 |
 | 8 | `SigmaClip(5.0, stdfunc="mad_std")` | removed | removed | 4% | 1.0% | 1.03 |
 | 8 | `WinsorizedClip()` | removed | removed | 2% | 0.2% | 1.01 |
-| 8 | `LinearFitClip()` | removed | removed | 2% | 2.0% | 1.04 |
+| 8 | `DriftClip()` | removed | removed | 2% | 2.0% | 1.04 |
+| 8 | `LinearFitClip()` | removed | stays | none | 0.5% | 1.02 |
 | 8 | `SigmaClip(3.0)` | removed | stays | 95% | none | 1.00 |
 | 15 | `SigmaClip(5.0, stdfunc="mad_std")` | removed | removed | 1% | 0.3% | 1.01 |
 | 15 | `WinsorizedClip()` | removed | removed | none | 0.1% | 1.00 |
-| 15 | `LinearFitClip()` | removed | removed | none | 0.8% | 1.02 |
+| 15 | `DriftClip()` | removed | removed | none | 0.8% | 1.02 |
+| 15 | `LinearFitClip()` | removed | removed | none | 1.3% | 1.04 |
 | 15 | `SigmaClip(3.0)` | removed | stays | none | 0.1% | 1.01 |
 | 30 | `WinsorizedClip()` | removed | removed | none | under 0.1% | 1.00 |
-| 30 | `LinearFitClip()` | removed | removed | none | 0.2% | 1.01 |
+| 30 | `DriftClip()` | removed | removed | none | 0.2% | 1.01 |
+| 30 | `LinearFitClip()` | removed | removed | none | 2.5% | 1.08 |
 | 30 | `SigmaClip(3.0)` | removed | removed | none | 0.2% | 1.01 |
 
 - **With 3 or 4 frames** only `SigmaClip(5.0, stdfunc="mad_std")` is of use. It loses 7% and 3% of the
-  good values. `LinearFitClip` throws out nothing from 3 values or fewer.
+  good values. `DriftClip` and `LinearFitClip` throw out nothing from 3 values or fewer.
 - **With 2** nothing can say which of the two is wrong.
+- **With 100** `LinearFitClip()` loses 5.6% of the good values and leaves 1.19 times the noise. Sorted values
+  of plain noise lie on a curve that bends away from a line at both ends, more so the more there are.
 - **In a dark sky of whole numbers,** where most frames hold the same number at a pixel, the spread is
   0 or shrinks to it, and the rules that values far off hardly change may keep that number alone.
 
 ### A sky that changes
 
 Moonlight, or a town's glow as the field sinks towards it, brightens one side of the frames through
-the night. A faint trail then hides among the values of brighter and darker frames. `LinearFitClip`
+the night. A faint trail then hides among the values of brighter and darker frames. `DriftClip`
 follows the change:
 
 ```python
-from images.stacking import LinearFitClip, WinsorizedClip, stack
+from images.stacking import DriftClip, WinsorizedClip, stack
 from photutils.datasets import make_noise_image
 
 
@@ -164,9 +173,9 @@ def main() -> Raises[None, ValueError]:
     frames[7][30, :] += 40.0
 
     one = stack(frames, clip=WinsorizedClip())
-    line = stack(frames, clip=LinearFitClip())
+    drift = stack(frames, clip=DriftClip())
     print(f"sky: {one.image[:30, :].mean():.1f}")
-    print(f"on the trail: {one.image[30, :].mean():.1f} and {line.image[30, :].mean():.1f}")
+    print(f"on the trail: {one.image[30, :].mean():.1f} and {drift.image[30, :].mean():.1f}")
 ```
 
 It prints:
@@ -183,7 +192,7 @@ on the trail: 123.9 and 121.2
   off by a third of the noise of one frame.
 - **Under a steady sky** `WinsorizedClip` is better: it loses fewer good values and is faster.
 
-### How the two rules work
+### How the rules work
 
 `WinsorizedClip` starts from the median and the median absolute deviation. It pulls every value
 further than 1.5 spreads in to that distance, takes the mean of the result and 1.134 times its standard
@@ -192,14 +201,20 @@ in 10,000. Then the values further than `sigma` spreads go, once. This is the ro
 Society of Chemistry's Analytical Methods Committee (*Robust statistics: a method of coping with
 outliers*, Technical Brief 6, 2001) after Huber (*Robust Statistics*, 1981).
 
-`LinearFitClip` finds the line with the least sum of absolute deviations (Karst, *Linear Curve Fitting
+`DriftClip` finds the line with the least sum of absolute deviations (Karst, *Linear Curve Fitting
 Using Least Deviations*, 1958; Bloomfield and Steiger, *Least Absolute Deviations*, 1983). As in
 Rousseeuw and Leroy's reweighted fit (*Robust Regression and Outlier Detection*, 1987), the values
 within 2.5 robust spreads of it make a least-squares line, whose standard error is the spread. Then the
 values further than `sigma` spreads from that line go.
 
-Other programs have rules of these names. Their manuals do not say enough to give the same numbers, so
-these are Baryon's own, from the sources above.
+`LinearFitClip` sorts the values, finds the line of the same kind through them, one place apart, and
+throws out those too far from it. Then it fits the rest again, until all stay. The spread is the mean
+absolute deviation times √(π / 2), its ratio to the standard deviation in normal noise (Geary, *The
+Ratio of the Mean Deviation to the Standard Deviation as a Test of Normality*, 1935).
+
+Other programs have rules named Winsorized and linear-fit clipping. [One manual](https://www.deepskycolors.com/astro/docs/tools/DSPX/dscp/Integration/Integration.html)
+says that linear-fit clipping fits a line to the sorted stack, with bounds of 5 and 4, and this one does. None
+of those read says how the spread is found, so expect other numbers than theirs.
 
 ## Mean or median
 
@@ -248,10 +263,11 @@ The rows are shared out between the cores. For 15 frames of 1024 by 1024 `f32` n
 | `SigmaClip(3.0)`, weighted mean | 0.17 s | 0.62 s | 0.8 s, AstroPy and NumPy |
 | `SigmaClip(3.0, stdfunc="mad_std")`, median | 0.34 s | 1.2 s | 2.1 s, AstroPy and NumPy |
 | `WinsorizedClip()`, mean | 0.29 s | 1.1 s | |
-| `LinearFitClip()`, mean | 0.52 s | 1.9 s | |
+| `DriftClip()`, mean | 0.54 s | 2.0 s | |
+| `LinearFitClip()`, mean | 0.63 s | 2.8 s | |
 
-For 100 such frames on 4 cores `SigmaClip(3.0)` takes 0.9 s, `WinsorizedClip()` 1.5 s and
-`LinearFitClip()` 3.7 s.
+For 100 such frames on 4 cores `SigmaClip(3.0)` takes 0.9 s, `WinsorizedClip()` 1.5 s,
+`DriftClip()` 3.8 s and `LinearFitClip()` 9.6 s.
 
 From FITS files of 4096 by 4096 16-bit numbers, already in the computer's file cache, with 256 MiB for the
 frames:
@@ -274,7 +290,7 @@ five ways of clipping, of `f64` and `f32`, with and without weights, scales and 
 the bits of AstroPy's `sigma_clip(axis=0)` followed by the mean or median that ccdproc 2.5.1 takes.
 The same stack from files has the bits of the stack from arrays with room for one row, a few or all.
 Files of each kind of number and of each codec, written by AstroPy and NumPy, are read as those two read them.
-`WinsorizedClip` and `LinearFitClip` keep the values that the same methods written in NumPy keep, in 16
+`WinsorizedClip`, `DriftClip` and `LinearFitClip` keep the values that the same methods written in NumPy keep, in 16
 stacks each of 1 to 40 frames, and `WinsorizedClip` gives the Technical Brief's worked example.
 That one value of a few can only be so many standard deviations off was shown by Thompson (*On a
 Criterion for the Rejection of Observations*, 1935).

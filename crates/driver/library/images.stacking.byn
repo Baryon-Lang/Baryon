@@ -26,7 +26,7 @@ def main() -> Raises[None, ValueError]:
 
 Given paths instead of arrays, `stack` reads some rows of every file at a time, so that the frames
 need not fit in memory. The loop over the pixels is in `images_stack`, the reading in
-`images_stack_files`, and two of the rules for what to throw out in `images_stack_rules`.
+`images_stack_files`, and three of the rules for what to throw out in `images_stack_rules`.
 """
 
 from math import isfinite
@@ -37,6 +37,7 @@ from images_stack import Method as Method
 from images_stack import Plan, Rule, stacked
 from images_stack_files import FrameFile, frame_file, read_rows
 from images_stack_rules import Clip as Clip
+from images_stack_rules import DriftClip as DriftClip
 from images_stack_rules import LinearFitClip as LinearFitClip
 from images_stack_rules import WinsorizedClip as WinsorizedClip
 
@@ -58,9 +59,9 @@ def stack(
 
     A value that is not finite does not count, so a frame that does not reach a pixel leaves it to
     the others. `clip` throws out the values far from the rest at each pixel, by one of
-    three rules. `WinsorizedClip()` suits 8 frames or more, and `SigmaClip(5.0, stdfunc="mad_std")`
-    3 to 7. `LinearFitClip()` is for frames in the order they were taken, under a sky that brightens
-    or fades. **`SigmaClip(3.0)` throws out nothing from 7 frames or fewer**, since one value far
+    four rules. `WinsorizedClip()` suits 8 frames or more, and `SigmaClip(5.0, stdfunc="mad_std")`
+    3 to 7. `DriftClip()` is for frames in the order they were taken, under a sky that brightens or
+    fades. **`SigmaClip(3.0)` throws out nothing from 7 frames or fewer**, since one value far
     off widens the spread it is measured by.
 
     Each value is multiplied by its frame's entry of `scales`, and that of `offsets` is added,
@@ -196,6 +197,10 @@ def _plan(
             rule = Rule.LINE
             clipping.sigma_lower = line.sigma_lower
             clipping.sigma_upper = line.sigma_upper
+        case DriftClip() as drift:
+            rule = Rule.DRIFT
+            clipping.sigma_lower = drift.sigma_lower
+            clipping.sigma_upper = drift.sigma_upper
         case None:
             pass
     return Plan(

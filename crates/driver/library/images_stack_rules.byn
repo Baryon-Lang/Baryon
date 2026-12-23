@@ -1,13 +1,18 @@
-"""Internal file of `images.stacking` (roadmap 4.9.10.5): two rules for which of a pixel's values
-are too far from the rest, `WinsorizedClip` and `LinearFitClip`. A program cannot import this file.
+"""Internal file of `images.stacking` (roadmap 4.9.10.5): three rules for which of a pixel's values
+are too far from the rest. A program cannot import this file.
 
-- Winsorized clipping is the Analytical Methods Committee's robust mean and standard deviation
-  (*Robust statistics: a method of coping with outliers*, AMC Technical Brief 6, Royal Society of
-  Chemistry, 2001), which is Huber's proposal 2 (*Robust Statistics*, 1981), then one cut.
-- Linear-fit clipping fits the line of least absolute deviations by turning it about one of its
-  points at a time (Karst, *Linear Curve Fitting Using Least Deviations*, 1958; Bloomfield and
-  Steiger, *Least Absolute Deviations*, 1983), then takes the spread and the cut of Rousseeuw and
-  Leroy's reweighted fit (*Robust Regression and Outlier Detection*, 1987).
+- `WinsorizedClip` is the Analytical Methods Committee's robust mean and standard deviation (*Robust
+  statistics: a method of coping with outliers*, AMC Technical Brief 6, Royal Society of Chemistry,
+  2001), which is Huber's proposal 2 (*Robust Statistics*, 1981), then one cut.
+- `LinearFitClip` fits a line to the sorted values, as published descriptions of the rule say. They
+  do not say how the spread is found: here it is the mean absolute deviation times the square root
+  of pi / 2 (Geary, *The Ratio of the Mean Deviation to the Standard Deviation*, 1935).
+- `DriftClip` fits a line to the values in the order of the frames, with the spread and the cut of
+  Rousseeuw and Leroy's reweighted fit (*Robust Regression and Outlier Detection*, 1987).
+
+Both lines are those of least absolute deviations, found by turning the line about one of its points
+at a time (Karst, *Linear Curve Fitting Using Least Deviations*, 1958; Bloomfield and Steiger,
+*Least Absolute Deviations*, 1983).
 """
 
 from math import inf, isfinite, sqrt
@@ -52,6 +57,24 @@ class WinsorizedClip(Struct):
 
 
 class LinearFitClip(Struct):
+    """Throws out values far from a straight line through a pixel's values sorted by size, and fits
+    the rest again until all stay. The line suits frames whose skies spread evenly between two
+    levels, where one centre does not. A value goes when it is more than `sigma_lower` spreads
+    below the line or `sigma_upper` above it. With fewer than 4 values nothing goes."""
+
+    sigma_lower: f64  # the bound below the line, in spreads
+    sigma_upper: f64  # the bound above the line, in spreads
+
+    def __init__(
+        self, sigma_lower: f64 = 5.0, sigma_upper: f64 = 4.0
+    ) -> Raises[None, ValueError]:
+        """A rule with a bound on each side. Raises `ValueError` for a bound that is not above 0;
+        `inf` throws out nothing on its side."""
+        self.sigma_lower = _bound(sigma_lower, sigma_lower, "sigma_lower")
+        self.sigma_upper = _bound(sigma_upper, sigma_upper, "sigma_upper")
+
+
+class DriftClip(Struct):
     """Throws out values far from a straight line through a pixel's values in the order of the
     frames, for a sky that brightens or fades through the night. Frames are taken to be evenly
     spaced. A value goes when it is more than `sigma_lower` spreads below the line or `sigma_upper`
@@ -70,7 +93,7 @@ class LinearFitClip(Struct):
 
 
 # A rule for the values that `stack` throws out.
-Clip = SigmaClip | WinsorizedClip | LinearFitClip
+Clip = SigmaClip | WinsorizedClip | LinearFitClip | DriftClip
 
 
 def _bound(sigma: f64, own: f64 | None, name: str) -> Raises[f64, ValueError]:
@@ -127,7 +150,7 @@ def _mean_and_spread(values: Array[f64, 1], count: int) -> tuple[f64, f64]:
 
 
 class Bench(Struct):
-    """Room for the work of `line_spread`, for one row of pixels at a time."""
+    """Room for the work of `line_spread` and `clipped_by_line`, for one row of pixels at a time."""
 
     slopes: Array[f64, 1]  # of the lines through one point and each other
     weights: Array[f64, 1]  # how far apart the two are in the order of the frames
@@ -143,13 +166,20 @@ def line_spread(
     values: Array[f64, 1], places: Array[f64, 1], count: int, far: InOut[Array[f64, 1]],
     room: InOut[Bench],
 ) -> f64:
-    """Puts in `far` how far each of the first `count` values is above `LinearFitClip`'s line, and
+    """Puts in `far` how far each of the first `count` values is above `DriftClip`'s line, and
     gives their spread. `places` are the numbers of their frames, rising. `count` must be 4 or more.
 
     The first line is that of least absolute deviations. Values more than 2.5 of its spreads away
     are set aside, and the second is the least-squares line of the others, whose standard error is
     the spread."""
-    slope, level = _least_deviations(values, places, count, far, room)
+    for i in range(count):
+        far[i] = values[i]
+    middle = median_of(far, count)
+    start = 0
+    for i in range(1, count):
+        if abs(values[i] - middle) < abs(values[start] - middle):
+            start = i
+    slope, level = _least_deviations(values, places, count, start, room)
     sizes = Array.zeros(count)
     total = 0.0
     for i in range(count):
@@ -185,23 +215,83 @@ def line_spread(
     return sqrt(squares / (kept - 2.0))
 
 
+def clipped_by_line(
+    values: InOut[Array[f64, 1]], shares: InOut[Array[f64, 1]], places: InOut[Array[f64, 1]],
+    count: int, below: f64, above: f64, work: InOut[Array[f64, 1]], room: InOut[Bench],
+) -> int:
+    """Sorts the first `count` values, all finite, with their shares, packs those that
+    `LinearFitClip` keeps to the front, and gives how many there are. `below` and `above` are the
+    bounds in spreads, and `places` and `work` are overwritten.
+
+    The line of least absolute deviations is through the sorted values, one place apart. It crosses
+    their curve near the quarters, so the search for it starts at one. The spread is that of a
+    normal distribution with the mean of the deviations. After values are thrown out the others are
+    fitted again, until all stay or 3 are left."""
+    _sort(values, shares, count)
+    for i in range(count):
+        places[i] = f64(i)
+    kept = count
+    while kept > 3:
+        slope, level = _least_deviations(values, places, kept, kept // 4, room)
+        total = 0.0
+        for i in range(kept):
+            work[i] = values[i] - (level + slope * f64(i))
+            total += abs(work[i])
+        spread = _MEAN_DEVIATION_TO_STD * total / f64(kept)
+        stay = near(values, shares, work, kept, below * spread, above * spread)
+        if stay == kept:
+            break
+        kept = stay
+    return kept
+
+
+def near(
+    values: InOut[Array[f64, 1]], shares: InOut[Array[f64, 1]], far: Array[f64, 1], count: int,
+    below: f64, above: f64,
+) -> int:
+    """Packs those of the first `count` values whose entry of `far` is from `-below` to `above` to
+    the front, with their shares, in order, and gives how many there are."""
+    kept = 0
+    for i in range(count):
+        if far[i] >= -below and far[i] <= above:
+            values[kept] = values[i]
+            shares[kept] = shares[i]
+            kept += 1
+    return kept
+
+
+def _sort(
+    values: InOut[Array[f64, 1]], shares: InOut[Array[f64, 1]], count: int
+) -> None:
+    """Sorts the first `count` values, rising, and takes their shares along (Shell's method, with
+    gaps of 1, 4, 13, 40 and so on, which suits the tens of values of a pixel)."""
+    gap = 1
+    while gap < count // 3:
+        gap = 3 * gap + 1
+    while gap > 0:
+        for i in range(gap, count):
+            value = values[i]
+            share = shares[i]
+            j = i
+            while j >= gap and values[j - gap] > value:
+                values[j] = values[j - gap]
+                shares[j] = shares[j - gap]
+                j -= gap
+            values[j] = value
+            shares[j] = share
+        gap //= 3
+
+
 def _least_deviations(
-    values: Array[f64, 1], places: Array[f64, 1], count: int, work: InOut[Array[f64, 1]],
-    room: InOut[Bench],
+    values: Array[f64, 1], places: Array[f64, 1], count: int, start: int, room: InOut[Bench],
 ) -> tuple[f64, f64]:
     """The slope of the line that has the least sum of absolute deviations from the first `count`
     values, and its value at place 0.
 
     Such a line goes through two of the values. Of the lines through one value the best goes through
     a second, found by a weighted median; the best through that one goes through a third, and so on
-    until it comes back. It starts from the value nearest the median."""
-    for i in range(count):
-        work[i] = values[i]
-    middle = median_of(work, count)
-    point = 0
-    for i in range(1, count):
-        if abs(values[i] - middle) < abs(values[point] - middle):
-            point = i
+    until it comes back. It starts from value `start`: the nearer the line, the fewer the turns."""
+    point = start
     before = -1
     slope = 0.0
     for _ in range(_PASSES):

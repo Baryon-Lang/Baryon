@@ -97,8 +97,8 @@ none.fits: No such file or directory
 memory must be > 0
 ";
 
-/// Winsorized and linear-fit clipping keep as many values as the same methods in `NumPy`, with
-/// their mean; then the worked example of the first one's source and the edge cases.
+/// Winsorized, linear-fit and drift clipping keep as many values as the same methods in
+/// `NumPy`, with their mean; then the worked example of the first one's source and the edge cases.
 #[test]
 fn the_other_rules_keep_what_their_sources_say() -> io::Result<()> {
     let found = printed(
@@ -138,9 +138,11 @@ one side
 9 7.777777777777778
 more than half of one number
 10 7.0
+10 7.0
 12 7.0
 5 7.0
 5 7.0
+5 7.0
 ValueError(message='sigma must be > 0')
 ValueError(message='sigma must be > 0')
 ValueError(message='sigma must be > 0')
@@ -149,6 +151,9 @@ ValueError(message='sigma_lower must be > 0')
 ValueError(message='sigma_lower must be > 0')
 ValueError(message='sigma_upper must be > 0')
 ValueError(message='sigma_upper must be > 0')
+ValueError(message='sigma_upper must be > 0')
+a sky that goes up and down from frame to frame
+9 5.022222222222222
 ";
 
 /// Each program of the reference page prints what the page says.

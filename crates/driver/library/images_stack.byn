@@ -9,7 +9,7 @@ last bit. The other rules are in `images_stack_rules`.
 from math import isfinite, nan
 
 from astrobaryon_stats_bounds import Clipping, buffer_bounds
-from images_stack_rules import bench, line_spread, winsorized_bounds
+from images_stack_rules import bench, clipped_by_line, line_spread, near, winsorized_bounds
 from stats_select import median_of
 
 
@@ -24,12 +24,13 @@ class Method(Enum):
 
 class Rule(Enum):
     """How the values to throw out at a pixel are told: `NONE` are, or those that a `SigmaClip`, a
-    `WinsorizedClip` or a `LinearFitClip` finds."""
+    `WinsorizedClip`, a `LinearFitClip` or a `DriftClip` finds."""
 
     NONE = 0
     SIGMA = 1
     WINSORIZED = 2
     LINE = 3
+    DRIFT = 4
 
 
 class Plan(Struct):
@@ -88,9 +89,13 @@ def stacked[T: Number](
                 elif plan.rule == Rule.WINSORIZED:
                     lower, upper = winsorized_bounds(buffer, there, below, above)
                     there = _kept(values, shares, there, lower, upper)
-                elif plan.rule == Rule.LINE and there > 3:
+                elif plan.rule == Rule.LINE:
+                    there = clipped_by_line(
+                        values, shares, places, there, below, above, buffer, room
+                    )
+                elif plan.rule == Rule.DRIFT and there > 3:
                     spread = line_spread(values, places, there, buffer, room)
-                    there = _near(values, shares, buffer, there, below * spread, above * spread)
+                    there = near(values, shares, buffer, there, below * spread, above * spread)
                 image[row, left + c] = _combined(values, shares, there, plan.method)
                 for k in range(there):
                     used[row, left + c] += i32(shares[k] > 0.0)
@@ -104,20 +109,6 @@ def _kept(
     kept = 0
     for i in range(count):
         if values[i] >= lower and values[i] <= upper:
-            values[kept] = values[i]
-            shares[kept] = shares[i]
-            kept += 1
-    return kept
-
-
-def _near(
-    values: InOut[Array[f64, 1]], shares: InOut[Array[f64, 1]], far: Array[f64, 1], count: int,
-    below: f64, above: f64,
-) -> int:
-    """The same for the values whose entry of `far` is from `-below` to `above`."""
-    kept = 0
-    for i in range(count):
-        if far[i] >= -below and far[i] <= above:
             values[kept] = values[i]
             shares[kept] = shares[i]
             kept += 1
