@@ -70,7 +70,8 @@ typedef double pair __attribute__((vector_size(16)));
 #define EIGHT(name) \\
     void baryon_rt_##name##_f64x8(double *y, pair a, pair b, pair c, pair d) { \\
         for (int i = 0; i < 2; i++) { \\
-            y[i] = name(a[i]); y[2 + i] = name(b[i]); y[4 + i] = name(c[i]); y[6 + i] = name(d[i]); \\
+            y[i] = name(a[i]); y[2 + i] = name(b[i]); \\
+            y[4 + i] = name(c[i]); y[6 + i] = name(d[i]); \\
         } \\
     }
 EIGHT(exp) EIGHT(sin) EIGHT(cos)
