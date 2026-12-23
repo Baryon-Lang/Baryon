@@ -238,7 +238,7 @@ impl<'db> Body<'db> {
     /// taken as it is. A `T | None` variable is copied where it is not `None`:
     /// `o.copy() if o is not None else None` (roadmap 1.9.83). `None` when the copy is not
     /// built: the value holds a struct with no `copy` method of its own, or a union.
-    fn copy_of(&self, node: NodeId) -> Option<String> {
+    pub(super) fn copy_of(&self, node: NodeId) -> Option<String> {
         let text = self.tree.text(node, self.text);
         let ty = self.typed.expressions.get(&Key(node)).copied();
         let name = self.tree.kind(node) == SyntaxKind::Name;

@@ -128,4 +128,5 @@ Whatever is written reads back as the same tree: a name or a character XML canno
 | `iterparse(path, events)` gives `(event, element)` | `iterparse(path, tag)` gives elements, and `tag` is required | The elements given are the program's own, so none is kept behind |
 | `tostring` gives ASCII bytes unless told otherwise | Always a `str` | |
 | `write` writes ASCII unless told otherwise | Always UTF-8 | |
+| With `default_namespace`, an attribute without a namespace raises `ValueError` | It is written as it is; an element without one raises, as in Python | A default namespace covers elements, never attributes, so the text reads back as the same tree |
 | A `\r` in text is written as it is, and read back as `\n` | Written `&#13;`, and read back as `\r` | |
