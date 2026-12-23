@@ -2,16 +2,16 @@
 matching SciPy 1.18.1 (`scipy/optimize/_lsq/{least_squares.py,trf.py}`).
 
 Provides `trf_fd` (bounds-aware 2-point finite differences) and `trf_jac` (analytic Jacobian)
-using `linalg.svd` and a shared outer/inner iteration state machine so `optimize_least_squares`
+using `optimize_trf_factor` and a shared outer/inner iteration state machine so `optimize_least_squares`
 keeps `LeastSquaresResult` and `_message`. A program cannot import this file directly.
 """
 
 import math
 
-from linalg import LinAlgError, svd
 from optimize_trf_bounds import approx_jacobian_2pt, cl_scaling_vector, find_active_constraints
 from optimize_trf_bounds import make_strictly_feasible, validate_and_prepare_bounds
 from optimize_trf_bounds import validate_tolerances, validate_x_scale
+from optimize_trf_factor import step_factor
 from optimize_trf_subproblem import check_termination, evaluate_quadratic, loss_cost, mat_t_vec
 from optimize_trf_subproblem import norm2, norm_inf, scale_for_robust_loss, select_step
 from optimize_trf_subproblem import solve_lsq_trust_region, update_tr_radius
@@ -74,20 +74,6 @@ def _check_cost(cost: f64) -> Raises[None, ValueError]:
     NaN or infinite cost gave a status and `x` computed from nothing."""
     if not math.isfinite(cost):
         raise ValueError("The robust loss of the residuals is not finite.")
-
-
-def _svd_factor(
-    matrix: Array[f64, 2]
-) -> Raises[tuple[Array[f64, 2], Array[f64, 1], Array[f64, 2]], ValueError]:
-    """Economy SVD `u, s, vt = svd(matrix, False)`, mapping `LinAlgError` to `ValueError`. A
-    matrix that is not finite raises SciPy's `ValueError`, not one about convergence (roadmap
-    1.9.1395)."""
-    if not math.isfinite(matrix).all():
-        raise ValueError("array must not contain infs or NaNs")
-    try:
-        return svd(matrix, False)
-    except LinAlgError as error:
-        raise ValueError(error.message)
 
 
 def _trf_init(
@@ -195,20 +181,14 @@ def _trf_step_to_next_jac[*Ts](
                 g_h[i] = d[i] * state.g[i]
             theta = max(0.995, 1.0 - state.g_norm)
             j_h = Array.zeros((m, n))
-            j_aug = Array.zeros((m + n, n))
             for i in range(m):
                 for j in range(n):
-                    val = state.jac[i, j] * d[j]
-                    j_h[i, j] = val
-                    j_aug[i, j] = val
+                    j_h[i, j] = state.jac[i, j] * d[j]
+            diagonal: Array[f64, 1] = Array.zeros(n)
             for j in range(n):
                 if diag_h[j] != 0.0:
-                    j_aug[m + j, j] = math.sqrt(diag_h[j])
-            f_aug = Array.zeros(m + n)
-            for i in range(m):
-                f_aug[i] = state.f[i]
-            u, s, vt = _svd_factor(j_aug)
-            uf = mat_t_vec(u, f_aug)
+                    diagonal[j] = math.sqrt(diag_h[j])
+            uf, s, vt = step_factor(j_h, diagonal, state.f)
             sv_rows = m + n
         else:
             for i in range(n):
@@ -218,8 +198,7 @@ def _trf_step_to_next_jac[*Ts](
             for i in range(m):
                 for j in range(n):
                     j_h[i, j] = state.jac[i, j] * d[j]
-            u, s, vt = _svd_factor(j_h)
-            uf = mat_t_vec(u, state.f)
+            uf, s, vt = step_factor(j_h, Array.zeros(0), state.f)
             sv_rows = m
 
         actual_reduction = -1.0

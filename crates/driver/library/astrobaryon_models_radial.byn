@@ -24,6 +24,8 @@ from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 # The first zero of J1 over pi, `jn_zeros(1, 1)[0] / np.pi` as SciPy gives it: an Airy disk of
 # `radius` r is 0 first at distance r.
 AIRY_ZERO_OVER_PI: Final = 1.2196698912665045
+# Points from which `Sersic2D.evaluate` shares them out between the cores: about 0.1 ms of work.
+_MANY_POINTS: Final = 4000
 
 
 class AiryDisk2D(Struct, Fittable2DModel):
@@ -348,8 +350,17 @@ class Sersic2D(Struct, Fittable2DModel):
         bn = _half_light(n)
         along = cos(theta)
         across = sin(theta)
-        for k in range(x.shape[0]):
-            out[k] = _sersic2d(x[k], y[k], amplitude, r_eff, n, x_0, y_0, ellip, bn, along, across)
+        # The powers first and the exponentials after, in a loop of their own that is vectorized.
+        if x.shape[0] < _MANY_POINTS:
+            for k in range(x.shape[0]):
+                out[k] = _radius_power(x[k], y[k], r_eff, n, x_0, y_0, ellip, along, across)
+            for k in range(x.shape[0]):
+                out[k] = amplitude * exp(-bn * (out[k] - 1.0))
+            return out
+        for k in prange(x.shape[0]):
+            out[k] = _radius_power(x[k], y[k], r_eff, n, x_0, y_0, ellip, along, across)
+        for k in prange(x.shape[0]):
+            out[k] = amplitude * exp(-bn * (out[k] - 1.0))
         return out
 
     def __add__(self, other: Operand2D) -> CompoundModel2D:
@@ -443,12 +454,21 @@ def _sersic2d(
     x: f64, y: f64, amplitude: f64, r_eff: f64, n: f64, x_0: f64, y_0: f64, ellip: f64, bn: f64,
     along: f64, across: f64,
 ) -> f64:
-    """`AstroPy`'s `amplitude * exp(-bn * (z**(1 / n) - 1))`, `z` the elliptical radius in
-    units of `r_eff`, with `NumPy`'s `**2.0` a product and `**0.5` a square root; `along` and
-    `across` are the cosine and sine of `theta`, found once per call as `bn` is."""
+    """`AstroPy`'s `amplitude * exp(-bn * (z**(1 / n) - 1))`, `z**(1 / n)` as `_radius_power`
+    gives it."""
+    power = _radius_power(x, y, r_eff, n, x_0, y_0, ellip, along, across)
+    return amplitude * exp(-bn * (power - 1.0))
+
+
+def _radius_power(
+    x: f64, y: f64, r_eff: f64, n: f64, x_0: f64, y_0: f64, ellip: f64, along: f64, across: f64,
+) -> f64:
+    """`z**(1 / n)`, `z` the elliptical radius in units of `r_eff`, with `NumPy`'s `**2.0` a
+    product and `**0.5` a square root; `along` and `across` are the cosine and sine of `theta`,
+    found once per call as `bn` is."""
     dx = x - x_0
     dy = y - y_0
     major = abs(dx * along + dy * across) / r_eff
     minor = abs(-dx * across + dy * along) / ((1.0 - ellip) * r_eff)
     z = sqrt((major * major) + (minor * minor))
-    return amplitude * exp(-bn * (pow(z, 1.0 / n) - 1.0))
+    return pow(z, 1.0 / n)

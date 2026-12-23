@@ -12,6 +12,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- Fitting a model to an image is faster: `TRFLSQFitter` and `optimize.least_squares` with
+  `method="trf"` factor the derivatives of 1,000 points or more to a small matrix first, and
+  `Sersic2D` uses every core. Nine Sérsic fits of about 50,000 pixels take 0.8 s on four cores and
+  1.4 on one instead of 2.5 ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.42).
 - A second end-to-end benchmark of Photutils-Baryon: nine galaxies, among them one cut by the edge
   and one behind a masked star, measured by isophotes, profiles, curves of growth and Sérsic fits.
   All 485 isophotes have Photutils' bits, and take 0.8 s on one core instead of 77

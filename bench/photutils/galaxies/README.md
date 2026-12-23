@@ -62,22 +62,22 @@ Baryon's, on 4 cores and then on one.
 
 ```text
 step           Photutils   Baryon   1 core   faster   1 core
-isophotes         76.522    0.701    0.833    109.1     91.9
-ellipse_model      0.149    0.115    0.151      1.3      1.0
-radial             0.256    0.086    0.147      3.0      1.7
-growth             0.427    0.172    0.299      2.5      1.4
-sersic             0.848    2.320    2.516      0.4      0.3
-total             78.203    3.394    3.947     23.0     19.8
+isophotes        105.052    0.730    0.751    143.9    139.8
+ellipse_model      0.149    0.117    0.113      1.3      1.3
+radial             0.270    0.086    0.088      3.1      3.1
+growth             0.436    0.189    0.184      2.3      2.4
+sersic             0.877    0.789    1.426      1.1      0.6
+total            106.783    1.911    2.562     55.9     41.7
 ```
 
 **The results are the same.** 23,819 values are compared. Every value of all 485 isophotes has
 Photutils' bits, and so has every pixel compared of the model images and every value of the
 profiles and curves; the radii that hold a share of the light agree to 2 × 10⁻¹⁶. The awkward
-galaxies stop where Photutils stops, with the same codes. The Sérsic fits agree to 1.5 × 10⁻⁵ of a
-value, an angle of 0.006 radians, and to 7 × 10⁻⁷ or better in the other eight galaxies: neither
+galaxies stop where Photutils stops, with the same codes. The Sérsic fits agree to 2.7 × 10⁻⁶ of a
+value, an angle of 0.006 radians, and to 8 × 10⁻⁷ or better in the other eight galaxies: neither
 side has the model's derivatives, so both estimate them by differences and stop when a step gains
 too little. Both fit equally well: their sums of squared residuals, 19,000 to 70,000, differ by
-4 × 10⁻⁹ at most.
+1 × 10⁻⁸ at most.
 
 For this comparison Python runs on Baryon's `sin`, `exp` and `**`, which give the float nearest the
 exact value ([how](../../../crates/driver/tests/fixtures/rounded/README.md)). The C library's are
@@ -85,9 +85,10 @@ now and then one last bit off. A fit of an ellipse repeats up to 50 times on wha
 gave, so that one bit can end it elsewhere: Photutils on the C library's functions differs from
 Photutils on these by as much as Baryon does. The times are of Python as it is installed.
 
-**Isophotes are 90 times as fast on one core.** Photutils samples each ellipse point by point in
+**Isophotes are about 100 times as fast on one core.** Photutils samples each ellipse point by point in
 Python. The other steps' inner loops are compiled on both sides.
 
-**The Sérsic fit is slower than AstroPy's**, 2.5 s against 0.85. NumPy raises a whole array to a
-power eight numbers at a time, and LAPACK reduces the tall matrix of derivatives to a small square
-one before it decomposes it; Baryon rotates its whole columns. Roadmap 4.7.42 is the work on it.
+**The Sérsic fit is level with AstroPy's on four cores and slower on one**, 1.4 s against 0.88. It
+took 2.5 s on either before roadmap 4.7.42, which first factors the tall matrix of derivatives to a
+small square one, as LAPACK does, and shares the model's values out between the cores. Half of what
+is left is `**`, which Baryon raises one number at a time and NumPy eight.

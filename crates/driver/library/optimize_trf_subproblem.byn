@@ -87,15 +87,13 @@ def mat_vec(matrix: Array[f64, 2], vector: Array[f64, 1]) -> Array[f64, 1]:
 
 
 def mat_t_vec(matrix: Array[f64, 2], vector: Array[f64, 1]) -> Array[f64, 1]:
-    """Transposed matrix-vector product `matrix.T @ vector`."""
+    """Transposed matrix-vector product `matrix.T @ vector`, read row by row as it is stored."""
     rows = matrix.shape[0]
     cols = matrix.shape[1]
     out = Array.zeros(cols)
-    for j in range(cols):
-        total = 0.0
-        for i in range(rows):
-            total += matrix[i, j] * vector[i]
-        out[j] = total
+    for i in range(rows):
+        for j in range(cols):
+            out[j] += matrix[i, j] * vector[i]
     return out
 
 
