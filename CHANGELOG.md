@@ -417,6 +417,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
   long as in 0.4.2, and one of sines about half. Taking a time series from UTC to TDB and folding it
   takes 0.76 times as long on one core and 0.79 times on four
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.26).
+- A mathematical function behind a test in a loop, `if r < cutoff: total += math.exp(-r)`, runs only
+  for the elements that pass, as in 0.4.2: 0.7 nanoseconds an element when 2% pass, where the
+  changes above made it up to 5.4 for every element, needed or not (issue #2358, roadmap 1.9.2156).
 - Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
   checks once before it starts, as other loops do (roadmap 1.13.26).
 - Slower where those functions are called one at a time, for the same bits on every platform: moving
