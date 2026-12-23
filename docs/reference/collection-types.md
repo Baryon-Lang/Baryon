@@ -31,11 +31,40 @@ With no type written, a tuple or dict whose part is only ever `None`, such as
 store the type `None` on its own inside another value. Write the type
 with room for a value, `t: tuple[f64, f64 | None] = (1.5, None)`.
 
+### Comparing tuples and lists
+
+Two tuples, or two lists, compare item by item, as in Python:
+
+```python
+if image.shape == model.shape and pixel != (255, 0, 0):
+    print((1, 2) < (1, 3), (1, 2) < (1, 2, 0), [3, 1] >= [2, 9])  # True True True
+```
+
+- **`==`** is `True` when the lengths are the same and every pair of items is equal. It stops at
+  the first pair that is not, so two long lists that differ early compare fast.
+- **`<`, `<=`, `>` and `>=`** order the two by their first unequal pair, or by their lengths when
+  one is the start of the other. Every item needs an order: a `bool`, an enum member, a complex
+  number or a `T | None` among them is a compile error, as it is on its own.
+- **`x in t`** is `True` when an item of `t` equals `x`. Items of other types are passed over, so
+  `1 in (1, "a")` is `True`, and a value that could equal none of them is a compile error.
+  `None in t` asks whether an item is `None`.
+- **`min(t)` and `max(t)`** of a tuple of numbers are those of its items written as arguments,
+  `max(t[0], t[1])`: a value of the type they mix to.
+
+A pair of items follows the rules of the two on their own. An `i64` beside a `str`, or a variable
+`u8` beside an `i64`, is a compile error, and number literals take the type of the item across from
+them, so `pixel == (255, 0, 0)` works for a tuple of `u8`s. Items may be tuples, lists and
+`T | None` themselves. Structs, dicts and arrays inside a tuple or a list are not compared yet.
+
+A NaN equals nothing, itself included, and so a tuple or a list that holds one is not equal to
+itself. Python first asks whether the two items are the same object, so its answer there depends on
+where each NaN came from.
+
 ## Lists
 
 `list[T]` is a growable sequence of values of one type `T`, stored contiguously on the heap: Rust's
 `Vec`, C++'s `std::vector`. It supports `append`, `pop`, `copy`, `len`, indexing, slicing, `in`,
-iteration and list comprehensions. A list is for building up data of unknown length; convert it
+[comparisons](#comparing-tuples-and-lists), iteration and list comprehensions. A list is for building up data of unknown length; convert it
 to an `Array` with `Array(values)` for numeric work.
 
 - **`copy`** makes a new list holding a copy of each element, which is how to keep a list and
