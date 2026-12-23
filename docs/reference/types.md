@@ -48,12 +48,13 @@ These rules apply to `+ - * / // % **` and to comparisons.
    widths, or a signed integer with an unsigned one. The message suggests a conversion.
 
 `x in xs` and `x not in xs` on a list or an array are the exception: they compare by value, as
-Python and NumPy do, so numbers of any two types may meet there. A number literal on the left
-takes the elements' type when it fits, as with `==`, so `0.1 in ys` finds `f32(0.1)` in a
-`list[f32]`; a whole number that does not fit, `300 in xs` for a `list[u8]`, is not found. Any
-other value compares in a type that holds both: two floats in the wider one, an integer and a
-float as a float, a `bool` as 0 or 1. A value that no element's type can hold is simply not
-found: `-1` is in no `list[u64]` or `u8` array, and 2**64 - 1 in no `list[i64]`, with no
+Python and NumPy do, so numbers of any two types may meet there. A number literal on the left takes
+the elements' type when it fits, as with `==`, so `0.1 in ys` finds `f32(0.1)` in a `list[f32]`; a
+whole number that does not fit, `300 in xs` for a `list[u8]`, is not found. A list of number
+literals after `in` takes the type of a float on the left, so `f32(0.1) in [0.1, 0.2]` is `True`
+(roadmap 1.9.2144). Any other value compares in a type that holds both: two floats in the wider one,
+an integer and a float as a float, a `bool` as 0 or 1. A value that no element's type can hold is
+simply not found: `-1` is in no `list[u64]` or `u8` array, and 2**64 - 1 in no `list[i64]`, with no
 overflow and no panic (roadmap 1.9.435).
 
 `//` rounds toward negative infinity and `%` takes the sign of the divisor, as in Python, so
