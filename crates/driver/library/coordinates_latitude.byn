@@ -180,7 +180,7 @@ class Latitude[V](Struct):
 
     def __init__(self: Latitude[f64], many: Latitude[Array[f64, 1]], index: int):
         """The latitude of `many` at `index`. Internal: a program writes `many[index]`."""
-        self.value = many.value[index + len(many) if index < 0 else index]
+        self.value = many.value[index + len(many) if -len(many) <= index < 0 else index]
         self.unit = many.unit.copy()
 
     def __init__(

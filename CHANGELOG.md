@@ -115,10 +115,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `TimeDelta` and a `Distance` in any unit, `apart < 1.0 * u.arcsec` compares them, and `angles[mask]`
   chooses among many ([reference](docs/reference/angles-and-locations.md#reading-in-any-unit), roadmap
   4.2.18.18).
-- `SkyCoord.to_string("hmsdms", precision=2)`, motions beside angles given as text, an equinox given
-  as a `Time`, and `w.pixel_to_world(xs, ys)`, which gives one `SkyCoord` of many positions
-  ([positions](docs/reference/sky-coordinates.md#reading-a-position),
-  [images](docs/reference/astrobaryon-wcs.md), roadmap 4.2.18.19).
+- `SkyCoord.to_string("hmsdms", precision=2)`, motions beside angles given as text, and an equinox
+  given as a `Time` ([reference](docs/reference/sky-coordinates.md#reading-a-position), roadmap
+  4.2.18.19).
 - **`LSRK`, `LSRD` and `LSR`**, the local standards of rest of radio astronomy
   ([reference](docs/reference/sky-frames.md#at-rest-among-the-stars), roadmap 4.2.18.15).
 - **`units.allclose` and `units.isclose`**: whether quantities agree within a tolerance, each in

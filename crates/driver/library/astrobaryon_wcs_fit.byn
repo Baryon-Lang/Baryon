@@ -20,8 +20,9 @@ from astrobaryon_wcs_sip import Sip
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees
 from astrobaryon_wcs_wcs import WCS
 
-# The projection codes of paper II, which AstroPy takes; those not built here raise when used.
 _LARGEST_PIXEL: Final = 9007199254740992.0  # 2⁵³, past which an `f64` skips whole pixels
+
+# The projection codes of paper II, which AstroPy takes; those not built here raise when used.
 _PROJECTIONS: Final = (
     "AZP, SZP, TAN, STG, SIN, ARC, ZEA, AIR, CYP, CEA, CAR, MER, SFL, PAR, MOL, AIT, COP, COE, "
     "COD, COO, BON, PCO, TSC, CSC, QSC, HPX, XPH"

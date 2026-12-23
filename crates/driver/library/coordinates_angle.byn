@@ -218,7 +218,7 @@ class Angle[V](Struct):
 
     def __init__(self: Angle[f64], many: Angle[Array[f64, 1]], index: int):
         """The angle of `many` at `index`. Internal: a program writes `many[index]`."""
-        self.value = many.value[index + len(many) if index < 0 else index]
+        self.value = many.value[index + len(many) if -len(many) <= index < 0 else index]
         self.unit = many.unit.copy()
 
     def __init__(self: Angle[Array[f64, 1]], many: Angle[Array[f64, 1]], places: Array[i64, 1]):
@@ -594,7 +594,7 @@ class Longitude[V](Struct):
 
     def __init__(self: Longitude[f64], many: Longitude[Array[f64, 1]], index: int):
         """The longitude of `many` at `index`. Internal: a program writes `many[index]`."""
-        self.value = many.value[index + len(many) if index < 0 else index]
+        self.value = many.value[index + len(many) if -len(many) <= index < 0 else index]
         self.unit = many.unit.copy()
         self.wrap_angle = made_angle(many.wrap_angle.value, many.wrap_angle.unit)
 

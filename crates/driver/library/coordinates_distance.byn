@@ -608,7 +608,7 @@ class Distance[V](Struct):
 
     def __getitem__(self: Distance[Array[f64, 1]], index: int) -> Distance[f64]:
         """The distance at `index`, from the end when negative."""
-        value = self.value[index + len(self) if index < 0 else index]
+        value = self.value[index + len(self) if -len(self) <= index < 0 else index]
         out: Distance[f64] | None = None
         try:
             out = Distance(value, self.unit, allow_negative=True)
