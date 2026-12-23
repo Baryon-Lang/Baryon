@@ -53,10 +53,11 @@ fn matches_astropy(printed: &str, expected: &str) {
     }
 }
 
-/// Checks a printed line against the recorded one off Linux: the same words, and each number
-/// within [`ANGLE_ELSEWHERE`], an angle in degrees, or, when the word after it is `pc` or `km`
-/// or the word before it is `secz`, within [`DISTANCE_ELSEWHERE`] of itself or of 1, whichever is
-/// larger, as the engine's other values are. `sky_altaz.rs` checks its lines with it too.
+/// Checks a printed line against the recorded one off Linux: the same words, NaN for NaN, and
+/// each other number within [`ANGLE_ELSEWHERE`], an angle in degrees, or, when the word after it
+/// is `pc` or `km` or the word before it is `secz`, within [`DISTANCE_ELSEWHERE`] of itself or of
+/// 1, whichever is larger, as the engine's other values are. `sky_altaz.rs` checks its lines with
+/// it too.
 ///
 /// # Panics
 ///
@@ -66,6 +67,9 @@ pub(super) fn close(got: &str, want: &str) {
     let want: Vec<&str> = want.split(' ').collect();
     assert_eq!(got.len(), want.len(), "{got:?} {want:?}");
     for at in 0..want.len() {
+        if got[at] == want[at] {
+            continue;
+        }
         match (got[at].parse::<f64>(), want[at].parse::<f64>()) {
             (Ok(value), Ok(recorded)) => {
                 let relative = matches!(want.get(at + 1), Some(&("pc" | "km")))
