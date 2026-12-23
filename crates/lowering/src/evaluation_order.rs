@@ -321,9 +321,17 @@ impl<'db> Builder<'db> {
     /// whole, in its place: a struct's operator or property read, which calls the struct's
     /// method (roadmap 1.9.1177, Neon's issue #1610), and a read through a library's subscript,
     /// `f["name"]` on an HDF5 file, `hdr["KEY"]` on a FITS header or `ds.variables["v"]`, which
-    /// calls the library and may raise (roadmap 1.9.1178, Neon's issue #1612).
+    /// calls the library and may raise (roadmap 1.9.1178, Neon's issue #1612). So does a
+    /// comparison of lists or tuples that calls the `__eq__` of their items (issue #2525).
     fn is_hidden_call(&self, node: NodeId) -> bool {
-        self.is_struct_operator(node) || self.is_library_access(node)
+        self.is_struct_operator(node)
+            || self.is_library_access(node)
+            || self.tree.kind(node) == SyntaxKind::Compare
+                && self
+                    .tree
+                    .children(node)
+                    .next()
+                    .is_some_and(|left| self.holds_equality(self.ty(left)))
     }
 
     /// Whether the field read `node` reads a field of a [hidden call](Self::is_hidden_call)'s
