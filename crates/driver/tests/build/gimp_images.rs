@@ -121,6 +121,27 @@ normal, to layer: within 1e-05
 multiply, to layer: within 1e-05
 normal, intersection: within 1e-05
 multiply, intersection: within 1e-05
+gaussian blur: within 1e-05
+gaussian blur, across: within 1e-05
+box blur: within 1e-05
+box blur, wide: within 1e-05
+motion blur, level: within 1e-05
+motion blur, slanted: within 1e-05
+matrix, border none: within 1e-05
+matrix, alpha not weighed: within 1e-05
+matrix, border loop: within 1e-05
+matrix, border black: within 1e-05
+matrix, border white: within 1e-05
+matrix, normalized: within 1e-05
+matrix, negative sum: within 1e-05
+matrix, zero sum: within 1e-05
+pixelize, offset: within 1e-05
+pixelize, square: within 1e-05
+pixelize, diamond: within 1e-05
+pixelize, round: within 1e-05
+gaussian blur, recursive, even: within 1e-05
+gaussian blur, recursive, uneven: within 1e-05
+gaussian blur, recursive, turned: within 1e-12
 rgb8.png: RGB, equal
 rgba8.png: RGBA, equal
 grey8.png: L, equal
@@ -141,6 +162,11 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
             ("hues.byn", include_str!("../fixtures/gimp/hues.byn")),
             ("spread.byn", include_str!("../fixtures/gimp/spread.byn")),
             ("blend.byn", include_str!("../fixtures/gimp/blend.byn")),
+            ("blur.byn", include_str!("../fixtures/gimp/blur.byn")),
+            (
+                "images_blur.byn",
+                include_str!("../../library/images_blur.byn"),
+            ),
             (
                 "images_blend.byn",
                 include_str!("../../library/images_blend.byn"),

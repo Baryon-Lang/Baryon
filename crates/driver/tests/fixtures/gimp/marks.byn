@@ -19,6 +19,7 @@ from images_colors import (
     xyz_to_lab,
 )
 from blend import blend, blend_names
+from blur import blur, blur_names, recursive
 from hues import cleared, hue_changed, hue_names
 from spread import spread, spread_names
 from tones import adjusted, bent, curves, names
@@ -272,6 +273,35 @@ def share_apart(ours: f64, theirs: f64) -> f64:
     return abs(ours - theirs) / max(1.0, abs(ours))
 
 
+def blurs() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """The blurs. The recursive Gaussian must also treat both ends of a row alike."""
+    soft, spot = layer("soft.png"), layer("spot.png")
+    given: Array[f32, 4] = Array.load("blur.npy")
+    assert given.shape[0] == len(blur_names()), "every case has a name"
+    for case, name in enumerate(blur_names()):
+        judged(name, seen_apart(blur(case, soft), given[case, :, :, :].astype(f64)), POINTWISE)
+    fast: Array[f32, 4] = Array.load("recursive.npy")
+    for case, name in enumerate(["even", "uneven"]):
+        apart = seen_apart(recursive(case, spot), fast[case, :, :, :].astype(f64))
+        judged(f"gaussian blur, recursive, {name}", apart, POINTWISE)
+    turned = recursive(1, soft[::-1, ::-1, :].copy())[::-1, ::-1, :].copy()
+    judged("gaussian blur, recursive, turned", seen_apart(recursive(1, soft), turned), 1e-12)
+
+
+def seen_apart(ours: Array[f64, 3], theirs: Array[f64, 3]) -> f64:
+    """The largest difference of two pictures in alpha or in colour times alpha, which is what is
+    seen of a colour."""
+    worst = 0.0
+    for row in range(ours.shape[0]):
+        for column in range(ours.shape[1]):
+            alpha = ours[row, column, 3]
+            worst = max(worst, abs(alpha - theirs[row, column, 3]))
+            for channel in range(3):
+                apart = abs(ours[row, column, channel] - theirs[row, column, channel])
+                worst = max(worst, abs(alpha) * apart)
+    return worst
+
+
 def files() -> Raises[None, OSError | ValueError]:
     """The PNG files GIMP wrote, against the samples it reads back from them."""
     for name in ["rgb8", "rgba8", "grey8", "indexed"]:
@@ -286,11 +316,12 @@ def files() -> Raises[None, OSError | ValueError]:
         print(f"{name}.png: {image.mode}, {'equal' if same else 'different'}")
 
 
-def main() -> Raises[None, OSError | ValueError]:
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     """Runs every case."""
     colors()
     tones()
     hues()
     spreads()
     blends()
+    blurs()
     files()

@@ -71,6 +71,22 @@ def layer(seed):
     return colors.reshape(20, 20, 4).astype(np.uint16)
 
 
+def soft():
+    """A picture 25 wide and 21 high of noise, half to fully opaque with a tenth of it clear."""
+    source = np.random.default_rng(3)
+    colors = source.integers(0, 65536, (21, 25, 4))
+    colors[:, :, 3] = colors[:, :, 3] // 2 + 32768
+    colors[source.random((21, 25)) < 0.1, 3] = 0
+    return colors.astype(np.uint16)
+
+
+def spot():
+    """A picture 48 by 48 of one half-clear colour, with 6 by 6 colours at random in its middle."""
+    colors = np.full((48, 48, 4), 32768)
+    colors[21:27, 21:27] = np.random.default_rng(4).integers(8192, 65536, (6, 6, 4))
+    return colors.astype(np.uint16)
+
+
 def scene():
     """A picture 23 wide and 17 high with a slope in each channel, and alpha that fades across."""
     y, x = np.mgrid[0:17, 0:23]
@@ -91,8 +107,11 @@ def main():
     for name, seed in [("below", 1), ("above", 2)]:
         png(os.path.join(HERE, name + ".png"), layer(seed))
         shutil.copy(os.path.join(HERE, name + ".png"), work)
+    for name, picture in [("soft", soft()), ("spot", spot())]:
+        png(os.path.join(HERE, name + ".png"), picture)
+        shutil.copy(os.path.join(HERE, name + ".png"), work)
     png(os.path.join(work, "ramp.png"), ramp())
-    for script in ["inside_gimp.py", "tones.py", "hues.py", "spread.py", "blend.py"]:
+    for script in ["inside_gimp.py", "tones.py", "hues.py", "spread.py", "blend.py", "blur.py"]:
         shutil.copy(os.path.join(HERE, script), work)
     run = "exec(open('/work/inside_gimp.py').read())"
     environment = {
@@ -116,6 +135,9 @@ def main():
     np.save(os.path.join(HERE, "curves.npy"), curves[:, :, 0])
     spread = np.fromfile(os.path.join(work, "spread.raw"), "<f4").reshape(-1, 24, 32, 3)
     np.save(os.path.join(HERE, "spread.npy"), spread)
+    for name, height, width in [("blur", 21, 25), ("recursive", 48, 48)]:
+        data = np.fromfile(os.path.join(work, name + ".raw"), "<f4")
+        np.save(os.path.join(HERE, name + ".npy"), data.reshape(-1, height, width, 4))
     for name in FILES:
         shutil.copy(os.path.join(work, name + ".png"), HERE)
         data = np.fromfile(os.path.join(work, name + ".raw"), "<u2" if "16" in name else "u1")

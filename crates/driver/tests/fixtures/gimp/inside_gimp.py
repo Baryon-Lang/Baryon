@@ -11,6 +11,7 @@ gi.require_version("Gimp", "3.0")
 sys.path.insert(0, "/work")
 from gi.repository import Gegl, Gimp, Gio  # noqa: E402
 from blend import BLENDS  # noqa: E402
+from blur import BLURS, RECURSIVE  # noqa: E402
 from hues import CLEAR, HUES  # noqa: E402
 from spread import SPREADS  # noqa: E402
 from tones import CURVES, TONES  # noqa: E402
@@ -32,9 +33,12 @@ def opened(name):
 
 
 def samples(image, kind):
-    """The numbers of an image's first layer in the pixel format `kind`."""
-    area = Gegl.Rectangle.new(0, 0, image.get_width(), image.get_height())
-    buffer = image.get_layers()[0].get_buffer()
+    """The numbers of an image's first layer in the pixel format `kind`, of the part inside the
+    image if a blur has made the layer larger."""
+    layer = image.get_layers()[0]
+    _, left, top = layer.get_offsets()
+    area = Gegl.Rectangle.new(-left, -top, image.get_width(), image.get_height())
+    buffer = layer.get_buffer()
     return bytes(buffer.get(area, 1.0, kind, Gegl.AbyssPolicy.NONE))
 
 
@@ -104,6 +108,21 @@ def blended(below, above, mode, opacity, kind):
     return data
 
 
+def blurred(image, operation, settings):
+    """The red, green, blue and alpha, in linear light, of `image` after GIMP's `operation`."""
+    copy = image.duplicate()
+    copy.convert_precision(Gimp.Precision.FLOAT_LINEAR)
+    layer = copy.get_layers()[0]
+    change = Gimp.DrawableFilter.new(layer, operation, operation)
+    for name, value in settings.items():
+        change.get_config().set_property(name, value)
+    change.update()
+    layer.merge_filter(change)
+    data = samples(copy, "RGBA float")
+    copy.delete()
+    return data
+
+
 def curve(points):
     """GIMP's smooth curve through `points`."""
     made = Gimp.Curve.new()
@@ -129,6 +148,9 @@ def recorded():
     below, above = opened("below.png"), opened("above.png")
     for layer in [below, above]:
         layer.convert_precision(Gimp.Precision.FLOAT_LINEAR)
+    soft, spot = opened("soft.png"), opened("spot.png")
+    kept("blur.raw", b"".join(blurred(soft, *case) for case in BLURS))
+    kept("recursive.raw", b"".join(blurred(spot, *case) for case in RECURSIVE))
     kept("blend.raw", b"".join(blended(below, above, *case) for case in BLENDS))
 
     for name, source, precision, base in [

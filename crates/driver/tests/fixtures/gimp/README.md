@@ -22,10 +22,12 @@ reads its source, nor the plug-ins and scripts inside its packages.
 | `spread.npy` | `dull.png` after each case of `spread.py` |
 | `below.png`, `above.png` | Two layers of 400 colours in 16 bits, the last 100 partly clear |
 | `blend.npy` | The second on the first in each case of `blend.py`: the layer modes, in linear light |
+| `soft.png`, `spot.png` | Noise with alpha, and a half-clear flat colour with a few others in its middle |
+| `blur.npy`, `recursive.npy` | Each of these two after its cases of `blur.py`, in linear light |
 | `curves.npy` | 256 greys after each curve of `tones.py` |
-| `marks.byn`, `tones.byn`, `hues.byn`, `spread.byn`, `blend.byn` | The program that compares |
+| `marks.byn`, `tones.byn`, `hues.byn`, `spread.byn`, `blend.byn`, `blur.byn` | The program that compares |
 | `prepare_gimp.sh` | Unpacks GIMP 3.2.2 from Ubuntu's archive into a folder of its own |
-| `record.py`, `inside_gimp.py`, `tones.py`, `hues.py`, `spread.py`, `blend.py` | The scripts that write the files above, all but the first run by GIMP |
+| `record.py`, `inside_gimp.py`, `tones.py`, `hues.py`, `spread.py`, `blend.py`, `blur.py` | The scripts that write the files above, all but the first run by GIMP |
 
 ## The marks
 
@@ -41,6 +43,7 @@ reads its source, nor the plug-ins and scripts inside its packages.
 | Colour enhance | 0.01 in CIEDE2000 | 0.0005 |
 | The layer modes: 29 of the 33, and 8 cases of compositing at 60% | 1e-5 | 9.2e-6 in Dodge, 7.4e-6 in the rest |
 | The four layer modes that work in LCh | 0.01 in CIEDE2000 | 0.0043 |
+| Gaussian, box and motion blur, the convolution matrix and Pixelize: 20 cases | 1e-5 | 7.5e-6 |
 | The seven files | Equal | None |
 
 GIMP differs in these places, by choice of definition:
@@ -65,6 +68,13 @@ GIMP differs in these places, by choice of definition:
   digits of that, and it turns what is far brighter than white back into light only roughly, by up
   to 0.6% where the sRGB number is 16. The case therefore leaves out the 22% of the channels where
   the layer is over 0.8 or the result over 10, in linear light. Ours follows the formula there.
+
+- Its fast Gaussian treats the two ends of a row differently: near the right and bottom edges it is
+  off by up to 0.06 from what repeating the edge pixels gives. Ours gives that at both ends, and a
+  case checks that a picture turned round has its blur turned round. `spot.png` keeps away from the
+  edges.
+- Told to use that filter where a direction has a deviation of 0, it brightens the picture by 90%.
+  Ours leaves the direction alone, as GIMP does by default.
 
 By hand on 2026-12-23, GIMP also opened a PNG file `images` wrote in each of its eight modes, with
 every sample equal, and three animated GIFs, with every frame and its delay.

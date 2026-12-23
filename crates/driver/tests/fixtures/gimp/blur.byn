@@ -1,0 +1,77 @@
+"""The cases of the blurs, worked out in Baryon in the order of `blur.py`: `marks.byn` compares them
+with what GIMP gave.
+"""
+
+from images_blur import (
+    Block,
+    Border,
+    balance,
+    box_blurred,
+    convolved,
+    gaussian_blurred,
+    motion_blurred,
+    pixelized,
+)
+
+
+def blur_names() -> list[str]:
+    """What each case is called in the output."""
+    return [
+        "gaussian blur", "gaussian blur, across", "box blur", "box blur, wide",
+        "motion blur, level", "motion blur, slanted", "matrix, border none",
+        "matrix, alpha not weighed", "matrix, border loop", "matrix, border black",
+        "matrix, border white", "matrix, normalized", "matrix, negative sum",
+        "matrix, zero sum", "pixelize, offset", "pixelize, square", "pixelize, diamond",
+        "pixelize, round",
+    ]
+
+
+def blur(case: int, soft: Array[f64, 3]) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """The case numbered `case` of `BLURS` on the picture `soft`."""
+    if case == 0:
+        return gaussian_blurred(soft, 0.7, 0.9, False)
+    if case == 1:
+        return gaussian_blurred(soft, 2.5, 0.0, True)
+    if case == 2:
+        return box_blurred(soft, 1)
+    if case == 3:
+        return box_blurred(soft, 4)
+    if case == 4:
+        return motion_blurred(soft, 5.0, 0.0)
+    if case == 5:
+        return motion_blurred(soft, 7.5, 30.0)
+    if case < 11:
+        borders = [Border.NONE, Border.CLAMP, Border.LOOP, Border.BLACK, Border.WHITE]
+        return convolved(soft, weights(2.0), 2.0, 0.1, borders[case - 6], case != 7)
+    if case < 14:
+        kernel = weights(2.0 if case == 11 else -3.0)
+        if case == 13:
+            kernel = Array.zeros((5, 5), f64)
+            kernel[2, 1], kernel[2, 2] = -1.0, 1.0
+        divisor, offset = balance(kernel)
+        return convolved(soft, kernel, divisor, offset, Border.CLAMP, True)
+    white = (1.0, 1.0, 1.0, 1.0)
+    if case == 14:
+        return pixelized(soft, (5, 4), (2, 1), (1.0, 1.0), Block.SQUARE, white)
+    blocks = [Block.SQUARE, Block.DIAMOND, Block.ROUND]
+    return pixelized(soft, (9, 8), (0, 0), (0.4, 0.6), blocks[case - 15], white)
+
+
+def recursive(
+    case: int, spot: Array[f64, 3]
+) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """The case numbered `case` of `RECURSIVE` on the picture `spot`."""
+    if case == 0:
+        return gaussian_blurred(spot, 1.0, 1.0, False)
+    return gaussian_blurred(spot, 1.8, 2.6, False)
+
+
+def weights(center: f64) -> Array[f64, 2]:
+    """The matrix of `blur.py` with `center` in its middle. GIMP names a column by a letter and a
+    row by a number."""
+    result = Array.zeros((5, 5), f64)
+    result[0, 0], result[4, 0] = 0.1, -0.2
+    result[1, 1], result[2, 1] = 0.3, -1.0
+    result[0, 2], result[2, 2], result[3, 2] = 0.7, center, 0.5
+    result[2, 3], result[1, 4] = -0.4, 0.6
+    return result

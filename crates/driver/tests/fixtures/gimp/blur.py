@@ -1,0 +1,45 @@
+"""The cases of the blurs, for `inside_gimp.py`: GIMP's operation and its settings. Those in `BLURS`
+are for `soft.png` and those in `RECURSIVE`, the fast Gaussian, for `spot.png`, which is flat near
+its edges because GIMP strays there. `blur.byn` works out the same cases in the same order.
+"""
+
+GAUSSIAN = "gegl:gaussian-blur"
+MATRIX = "gegl:convolution-matrix"
+PIXELIZE = "gegl:pixelize"
+WEIGHTS = {"a1": 0.1, "a5": -0.2, "b2": 0.3, "b3": -1.0, "c1": 0.7, "c3": 2.0, "c4": 0.5}
+WEIGHTS |= {"d3": -0.4, "e2": 0.6}
+
+RECURSIVE = [
+    (GAUSSIAN, {"std-dev-x": 1.0, "std-dev-y": 1.0}),
+    (GAUSSIAN, {"std-dev-x": 1.8, "std-dev-y": 2.6}),
+]
+BLURS = [
+    (GAUSSIAN, {"std-dev-x": 0.7, "std-dev-y": 0.9}),
+    (GAUSSIAN, {"std-dev-x": 2.5, "std-dev-y": 0.0, "filter": "fir"}),
+    ("gegl:box-blur", {"radius": 1}),
+    ("gegl:box-blur", {"radius": 4}),
+    ("gegl:motion-blur-linear", {"length": 5.0, "angle": 0.0}),
+    ("gegl:motion-blur-linear", {"length": 7.5, "angle": 30.0}),
+]
+BLURS += [
+    (MATRIX, WEIGHTS | {"normalize": False, "divisor": 2.0, "offset": 0.1} | more)
+    for more in [
+        {"border": "none"},
+        {"border": "clamp", "alpha-weight": False},
+        {"border": "loop"},
+        {"border": "black"},
+        {"border": "white"},
+    ]
+]
+BLURS += [(MATRIX, WEIGHTS | {"c3": center, "normalize": True}) for center in [2.0, -3.0]]
+BLURS += [
+    (MATRIX, {"b3": -1.0, "c3": 1.0, "normalize": True}),
+    (PIXELIZE, {"size-x": 5, "size-y": 4, "offset-x": 2, "offset-y": 1}),
+]
+BLURS += [
+    (
+        PIXELIZE,
+        {"size-x": 9, "size-y": 8, "norm": norm, "ratio-x": 0.4, "ratio-y": 0.6},
+    )
+    for norm in ["square", "diamond", "round"]
+]

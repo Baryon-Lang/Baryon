@@ -1,0 +1,322 @@
+"""Internal file of the image library (roadmap 4.8.7.1): the blurs of GIMP's Filters menu that treat
+every pixel alike, with Pixelize and the convolution matrix. A program cannot import this file.
+
+Each function takes a picture as rows by columns by red, green, blue and alpha, from 0 to 1 and in
+linear light, with the colours not multiplied by the alpha, and gives a new one of the same size. A
+blur averages light, so a pixel counts by its alpha: a clear one adds nothing, whatever its colour.
+GIMP also blurs past the edges of a layer and makes the layer larger; the result here is the part
+inside.
+
+Sources: Young and van Vliet, "Recursive implementation of the Gaussian filter" (Signal Processing
+44, 1995), for the fast Gaussian; GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each
+filter does. What it leaves open was settled by measuring what GIMP 3.2.2 gives for small pictures,
+which `crates/driver/tests/fixtures/gimp` holds. GIMP's source was not read.
+"""
+
+from math import ceil, cos, floor, radians, sin, sqrt
+
+from ndimage import gaussian_filter1d, uniform_filter
+
+
+class Border(Enum):
+    """What the convolution matrix finds past the edges: clear pixels, the nearest pixel of the
+    picture, the picture again as if tiled, black, or white."""
+
+    NONE = 0
+    CLAMP = 1
+    LOOP = 2
+    BLACK = 3
+    WHITE = 4
+
+
+class Block(Enum):
+    """The shape of the blocks of Pixelize."""
+
+    SQUARE = 0
+    DIAMOND = 1
+    ROUND = 2
+
+
+def gaussian_blurred(
+    picture: Array[f64, 3], across: f64, down: f64, exact: bool
+) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """Gaussian Blur with the standard deviations `across` and `down`, in pixels; 0 leaves that
+    direction alone. The edge pixels repeat for ever outwards.
+
+    Without `exact`, a deviation of 1 or more uses a recursive filter, as GIMP does by default. Its
+    cost does not depend on the deviation, but it is only near a Gaussian: it spreads a dot wider,
+    by a quarter at a deviation of 1 and a tenth at 4. With `exact` the cost grows with the
+    deviation, 12 products a pixel for each pixel of it. The Gaussian is cut at the pixel
+    nearest to 3 deviations."""
+    result = _weighed(picture)
+    for channel in range(4):
+        plane = result[:, :, channel].copy()
+        for axis, deviation in enumerate([down, across]):
+            if deviation >= 1.0 and not exact:
+                if axis == 1:
+                    plane = _recursive(plane, deviation)
+                else:
+                    plane = _recursive(plane.T.copy(), deviation).T.copy()
+            elif deviation > 0.0:
+                reach = int(3.0 * deviation + 0.5)
+                plane = gaussian_filter1d(plane, deviation, axis, mode="nearest", radius=reach)
+        result[:, :, channel] = plane
+    return _unweighed(result)
+
+
+def box_blurred(
+    picture: Array[f64, 3], radius: int
+) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """Box Blur: the mean of the square that reaches `radius` pixels to each side. The edge pixels
+    repeat outwards. The cost does not depend on the radius."""
+    result = _weighed(picture)
+    for channel in range(4):
+        plane = result[:, :, channel].copy()
+        result[:, :, channel] = uniform_filter(plane, 2 * radius + 1, mode="nearest")
+    return _unweighed(result)
+
+
+def motion_blurred(picture: Array[f64, 3], length: f64, angle: f64) -> Array[f64, 3]:
+    """Linear Motion Blur: the mean along a line of `length` pixels through each one, `angle`
+    degrees from the horizontal, clockwise as seen on the screen. Past the edges it is clear, so
+    the edges fade. The cost grows with the length: one bilinear sample for each pixel of it."""
+    source = _weighed(picture)
+    result = Array.zeros((picture.shape[0], picture.shape[1], 4), f64)
+    count = int(ceil(length)) + 1
+    along, aside = cos(radians(angle)), sin(radians(angle))
+    for row in prange(picture.shape[0]):
+        for column in range(picture.shape[1]):
+            for step in range(count):
+                place = length * (step / max(1, count - 1) - 0.5)
+                y, x = row + place * aside, column + place * along
+                top, left = int(floor(y)), int(floor(x))
+                for corner in range(4):
+                    i, j = top + corner // 2, left + corner % 2
+                    if 0 <= i < picture.shape[0] and 0 <= j < picture.shape[1]:
+                        share = (1.0 - abs(y - i)) * (1.0 - abs(x - j)) / count
+                        for channel in range(4):
+                            result[row, column, channel] += share * source[i, j, channel]
+    return _unweighed(result)
+
+
+def convolved(
+    picture: Array[f64, 3],
+    weights: Array[f64, 2],
+    divisor: f64,
+    offset: f64,
+    border: Border,
+    weigh: bool,
+) -> Array[f64, 3]:
+    """Convolution Matrix: each number becomes the sum of those around it times `weights`, divided
+    by `divisor`, plus `offset`. The matrix lies over the picture as it is written, not turned
+    round, with its middle on the pixel. It has odd sides, 5 in GIMP.
+
+    With `weigh`, GIMP's Alpha-weighting, colours count by their alpha and the alphas by their
+    share of the opacity under the matrix. As in GIMP the colours are not divided by the new alpha,
+    so they darken where the picture is half clear."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    result = Array.zeros((rows, columns, 4), f64)
+    up, back = weights.shape[0] // 2, weights.shape[1] // 2
+    whole = abs(weights).sum()
+    for row in prange(rows):
+        for column in range(columns):
+            red, green, blue, alpha, seen = 0.0, 0.0, 0.0, 0.0, 0.0
+            for i in range(weights.shape[0]):
+                for j in range(weights.shape[1]):
+                    weight = weights[i, j]
+                    if weight == 0.0:
+                        continue
+                    around = _around(picture, row + i - up, column + j - back, border)
+                    share = weight * around[3] if weigh else weight
+                    red += share * around[0]
+                    green += share * around[1]
+                    blue += share * around[2]
+                    alpha += weight * around[3]
+                    seen += abs(weight) * around[3]
+            if weigh:
+                alpha = alpha * whole / seen if seen > 0.0 else 0.0
+            result[row, column, 0] = red / divisor + offset
+            result[row, column, 1] = green / divisor + offset
+            result[row, column, 2] = blue / divisor + offset
+            result[row, column, 3] = alpha / divisor + offset
+    return result
+
+
+def balance(weights: Array[f64, 2]) -> tuple[f64, f64]:
+    """The divisor and offset of GIMP's Normalize, which keep the brightness: the sum of the
+    weights and 0; for a negative sum, its size and 1, which turns the result into a negative; and
+    for a sum of 0, 1 and a half, so that a flat area becomes a middling grey."""
+    total = weights.sum()
+    if total > 0.0:
+        return (total, 0.0)
+    return (-total, 1.0) if total < 0.0 else (1.0, 0.5)
+
+
+def pixelized(
+    picture: Array[f64, 3],
+    size: tuple[int, int],
+    offset: tuple[int, int],
+    ratio: tuple[f64, f64],
+    block: Block,
+    background: tuple[f64, f64, f64, f64],
+) -> Array[f64, 3]:
+    """Pixelize: tiles of `size` pixels, width first, each filled with its mean colour. The first
+    tile starts at `offset`. A `block` in each tile takes up `ratio` of its width and height, 0 to
+    1, with `background` around it. A tile cut by the edge has the mean of what is inside."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    source = _weighed(picture)
+    result = Array.zeros((rows, columns, 4), f64)
+    wide, high = int(ceil(size[0] * ratio[0])), int(ceil(size[1] * ratio[1]))
+    left, top = (size[0] - wide) // 2, (size[1] - high) // 2
+    for i in range((-offset[1]) // size[1], (rows - 1 - offset[1]) // size[1] + 1):
+        for j in range((-offset[0]) // size[0], (columns - 1 - offset[0]) // size[0] + 1):
+            first_row, first_column = offset[1] + i * size[1], offset[0] + j * size[0]
+            mean = _mean(source, first_row, first_column, size)
+            for row in range(max(0, first_row), min(rows, first_row + size[1])):
+                for column in range(max(0, first_column), min(columns, first_column + size[0])):
+                    y, x = row - first_row - top, column - first_column - left
+                    inside = _is_in_block(block, x, y, wide, high)
+                    color = mean if inside else background
+                    result[row, column, 0] = color[0]
+                    result[row, column, 1] = color[1]
+                    result[row, column, 2] = color[2]
+                    result[row, column, 3] = color[3]
+    return result
+
+
+def _weighed(picture: Array[f64, 3]) -> Array[f64, 3]:
+    """`picture` with its colours multiplied by their alpha."""
+    result = picture.copy()
+    for channel in range(3):
+        result[:, :, channel] = picture[:, :, channel] * picture[:, :, 3]
+    return result
+
+
+def _unweighed(picture: Array[f64, 3]) -> Array[f64, 3]:
+    """The inverse of `_weighed`. A clear pixel becomes black."""
+    result = picture.copy()
+    for row in prange(picture.shape[0]):
+        for column in range(picture.shape[1]):
+            alpha = picture[row, column, 3]
+            for channel in range(3):
+                share = picture[row, column, channel] / alpha if alpha > 0.0 else 0.0
+                result[row, column, channel] = share
+    return result
+
+
+def _recursive(plane: Array[f64, 2], deviation: f64) -> Array[f64, 2]:
+    """Each row of `plane` through the filter of Young and van Vliet, forwards and then backwards.
+    Each output is a share of the input and of the three outputs before it."""
+    # The coefficients for a standard deviation, as the paper gives them.
+    if deviation >= 2.5:
+        q = 0.98711 * deviation - 0.96330
+    else:
+        q = 3.97156 - 4.14554 * sqrt(1.0 - 0.26891 * deviation)
+    whole = 1.57825 + 2.44413 * q + 1.4281 * q**2 + 0.422205 * q**3
+    first = (2.44413 * q + 2.85619 * q**2 + 1.26661 * q**3) / whole
+    second = -(1.4281 * q**2 + 1.26661 * q**3) / whole
+    third = 0.422205 * q**3 / whole
+    fresh = 1.0 - (first + second + third)
+    carried = _carried(first, second, third, fresh, int(ceil(40.0 * deviation)))
+    width = plane.shape[1]
+    result = plane.copy()
+    if width == 0:
+        return result
+    for row in prange(plane.shape[0]):
+        a = plane[row, 0]
+        b, c = a, a
+        for column in range(width):
+            new = fresh * plane[row, column] + first * a + second * b + third * c
+            c, b, a = b, a, new
+            result[row, column] = new
+        # The forward pass would go on past the edge and settle at the edge's value. What the
+        # backward pass has made of that when it comes in depends on how far it still was from it.
+        edge = plane[row, width - 1]
+        a, b, c = a - edge, b - edge, c - edge
+        near = edge + carried[0, 0] * a + carried[0, 1] * b + carried[0, 2] * c
+        middle = edge + carried[1, 0] * a + carried[1, 1] * b + carried[1, 2] * c
+        far = edge + carried[2, 0] * a + carried[2, 1] * b + carried[2, 2] * c
+        a, b, c = near, middle, far
+        for column in range(width - 1, -1, -1):
+            new = fresh * result[row, column] + first * a + second * b + third * c
+            c, b, a = b, a, new
+            result[row, column] = new
+    return result
+
+
+def _carried(first: f64, second: f64, third: f64, fresh: f64, steps: int) -> Array[f64, 2]:
+    """How much of each of the last three outputs of a forward pass reaches each of the first three
+    places past the end, by way of the backward pass, when nothing more comes in. Found by running
+    both passes for `steps`, after which nothing is left."""
+    result = Array.zeros((3, 3), f64)
+    passing = Array.zeros(steps + 3, f64)
+    for start in range(3):
+        a = 1.0 if start == 0 else 0.0
+        b = 1.0 if start == 1 else 0.0
+        c = 1.0 if start == 2 else 0.0
+        for step in range(steps + 3):
+            new = first * a + second * b + third * c
+            c, b, a = b, a, new
+            passing[step] = new
+        a, b, c = 0.0, 0.0, 0.0
+        for step in range(steps + 2, -1, -1):
+            new = fresh * passing[step] + first * a + second * b + third * c
+            c, b, a = b, a, new
+        result[0, start], result[1, start], result[2, start] = a, b, c
+    return result
+
+
+def _around(
+    picture: Array[f64, 3], row: int, column: int, border: Border
+) -> tuple[f64, f64, f64, f64]:
+    """The pixel at `row` and `column`, which may lie past the edges."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    if not (0 <= row < rows and 0 <= column < columns):
+        if border == Border.NONE:
+            return (0.0, 0.0, 0.0, 0.0)
+        if border == Border.BLACK:
+            return (0.0, 0.0, 0.0, 1.0)
+        if border == Border.WHITE:
+            return (1.0, 1.0, 1.0, 1.0)
+        if border == Border.LOOP:
+            row, column = row % rows, column % columns
+        else:
+            row, column = max(0, min(rows - 1, row)), max(0, min(columns - 1, column))
+    return (
+        picture[row, column, 0],
+        picture[row, column, 1],
+        picture[row, column, 2],
+        picture[row, column, 3],
+    )
+
+
+def _mean(
+    source: Array[f64, 3], row: int, column: int, size: tuple[int, int]
+) -> tuple[f64, f64, f64, f64]:
+    """The mean colour, not multiplied by its alpha, of the part inside the picture of the tile of
+    `size` at `row` and `column` of `source`, which is multiplied by it."""
+    red, green, blue, alpha, count = 0.0, 0.0, 0.0, 0.0, 0
+    for i in range(max(0, row), min(source.shape[0], row + size[1])):
+        for j in range(max(0, column), min(source.shape[1], column + size[0])):
+            red += source[i, j, 0]
+            green += source[i, j, 1]
+            blue += source[i, j, 2]
+            alpha += source[i, j, 3]
+            count += 1
+    if alpha == 0.0:
+        return (0.0, 0.0, 0.0, 0.0)
+    return (red / alpha, green / alpha, blue / alpha, alpha / count)
+
+
+def _is_in_block(block: Block, x: int, y: int, wide: int, high: int) -> bool:
+    """Whether the pixel at `x` and `y`, counted from the corner of a block's square of `wide` by
+    `high`, belongs to it. The diamond and the round one reach past the square, to twice and to
+    1.4 times its size, so that at the full ratio they fill the tile."""
+    if wide == 0 or high == 0:
+        return False
+    if block == Block.SQUARE:
+        return 0 <= x < wide and 0 <= y < high
+    across, down = x / wide - 0.5, y / high - 0.5
+    if block == Block.DIAMOND:
+        return abs(across) + abs(down) < 1.0
+    return across * across + down * down <= 1.0
