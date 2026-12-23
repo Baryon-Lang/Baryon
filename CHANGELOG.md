@@ -215,6 +215,22 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `results_to_model_params` gives the fitted parameters by the model's names ([A fitter or a finder
   of your own choice](docs/reference/photutils-psf-photometry.md#a-fitter-or-a-finder-of-your-own-choice),
   roadmap 4.7.30).
+- `AperturePhotometry`, `ApertureStats`, `PSFPhotometry` and `IterativePSFPhotometry` take an
+  `NDData` or a `CCDData` and use its own mask, errors and world coordinate system ([Images that
+  carry their own mask and
+  errors](docs/reference/photutils-aperture.md#images-that-carry-their-own-mask-and-errors)). The
+  `theta` of apertures, regular polygons, elliptical curves of growth and Gaussian PSF models can
+  have a unit, as `theta=30.0 * u.deg` (roadmap 4.7.31).
+- `Background2D` and `LocalBackground` take a function of your own as `bkg_estimator=`, and
+  `Background2D` one for the noise as `bkg_rms_estimator=` ([An estimator of your
+  own](docs/reference/photutils-background.md#an-estimator-of-your-own)). `make_kernel` and
+  `make_wiener_kernel` take one as `window=`, and an operator of your own as `penalty=` ([A window
+  or a penalty of your
+  own](docs/reference/photutils-psf-matching.md#a-window-or-a-penalty-of-your-own), roadmap 4.7.34).
+- [Choosing how to measure](docs/guide/astronomy-choices.md), a guide page: which point a coordinate
+  names, one sky or a map, five ways to centre a star, widths, matching images of different
+  sharpness, grouping stars, and speed, each program beside its Photutils version. A curve of growth
+  can be read at one size, `growth.calc_radius_at_ee(0.5)` (roadmap 4.7.33).
 
 ### Fixed
 
