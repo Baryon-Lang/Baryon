@@ -6,6 +6,7 @@ use crate::rounded::arithmetic::power_of_two;
 use crate::rounded::exponential::ERROR;
 use crate::rounded::exponential_tables::POWERS;
 use crate::rounded::pair::Pair;
+use crate::rounded::rest::{ERROR_LEAST, ERROR_PER_SQUARE};
 use crate::rounded::sine_tables::SINES;
 use std::arch::aarch64::{
     uint64x2_t, vabsq_f64, vaddq_f64, vaddq_u64, vandq_u64, vceqq_f64, vcltq_f64, vcombine_f64,
@@ -61,6 +62,13 @@ fn multiply_subtract(a: Two, b: Two, c: Two) -> Two {
 #[target_feature(enable = "neon")]
 fn negative_multiply_add(a: Two, b: Two, c: Two) -> Two {
     vfmsq_f64(c, a, b)
+}
+
+/// `-a`.
+#[inline]
+#[target_feature(enable = "neon")]
+fn negate(a: Two) -> Two {
+    vnegq_f64(a)
 }
 
 /// Each lane without its sign.
@@ -133,4 +141,11 @@ fn floats(a: Two) -> [f64; 2] {
     [vgetq_lane_f64::<0>(a), vgetq_lane_f64::<1>(a)]
 }
 
-fast_steps!(Two, 2, "neon");
+/// The lanes of `a` and `b` side by side: the first of each, then the second of each.
+#[inline]
+#[target_feature(enable = "neon")]
+fn pairs(a: Two, b: Two) -> [[f64; 2]; 2] {
+    [floats(vzip1q_f64(a, b)), floats(vzip2q_f64(a, b))]
+}
+
+fast_steps!(Two, 2, [0, 1, 2, 3], "neon");

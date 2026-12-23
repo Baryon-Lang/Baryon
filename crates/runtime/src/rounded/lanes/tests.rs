@@ -1,7 +1,7 @@
 //! Tests that a function of eight numbers gives the bits of the function of one, in every lane
 //! and on every path.
 
-use super::{Arguments, LANES, Two, cos, exp, finish, sin};
+use super::{Arguments, LANES, Two, cos, exp, finish, sin, sin_and_cos};
 use crate::rounded;
 
 /// The recorded arguments and results of the functions of one number.
@@ -11,15 +11,34 @@ const VALUES: &str = include_str!("../../../tests/fixtures/rounded/values.txt");
 type Function = (
     &'static str,
     fn(f64) -> f64,
-    fn(&mut [f64; LANES], Two, Two, Two, Two),
+    fn(&mut [f64; LANES], Two, Two, Two, Two, u32),
 );
 
+/// The sines, or the cosines, of the function of eight numbers that gives both.
+fn half<const COSINE: usize>(
+    results: &mut [f64; LANES],
+    first: Two,
+    second: Two,
+    third: Two,
+    fourth: Two,
+    needed: u32,
+) {
+    let mut pairs = [[0.0; 2]; LANES];
+    sin_and_cos(&mut pairs, first, second, third, fourth, needed);
+    *results = pairs.map(|pair| pair[COSINE]);
+}
+
 /// The functions to compare.
-const FUNCTIONS: [Function; 3] = [
+const FUNCTIONS: [Function; 5] = [
     ("exp", rounded::exp, exp),
     ("sin", rounded::sin, sin),
     ("cos", rounded::cos, cos),
+    ("sin beside cos", rounded::sin, half::<0>),
+    ("cos beside sin", rounded::cos, half::<1>),
 ];
+
+/// Every lane needed.
+const ALL: u32 = 0b1111_1111;
 
 /// Eight floats as compiled code passes them.
 fn registers(floats: [f64; LANES]) -> Arguments {
@@ -53,7 +72,7 @@ fn check(arguments: &[f64]) {
             floats[..group.len()].copy_from_slice(group);
             let [first, second, third, fourth] = registers(floats);
             let mut results = [0.0; LANES];
-            eight(&mut results, first, second, third, fourth);
+            eight(&mut results, first, second, third, fourth, ALL);
             for (x, result) in floats.into_iter().zip(results) {
                 let expected = one(x);
                 assert!(
@@ -143,6 +162,33 @@ fn unsettled_lanes_are_computed_one_by_one() {
                 rounded::exp(x)
             };
             assert_eq!(result.to_bits(), expected.to_bits(), "lane {lane}");
+        }
+    }
+}
+
+/// The lanes a caller needs are right beside others that hold a NaN or a number the lanes would
+/// leave to the function of one.
+#[test]
+fn needed_lanes_are_right_whatever_the_others_hold() {
+    let mut state = 2;
+    for needed in 0..=ALL {
+        let floats: [f64; LANES] = std::array::from_fn(|lane| {
+            if needed >> lane & 1 == 1 {
+                between(&mut state, 10.0)
+            } else {
+                f64::from_bits(next(&mut state))
+            }
+        });
+        for (name, one, eight) in FUNCTIONS {
+            let [first, second, third, fourth] = registers(floats);
+            let mut results = [0.0; LANES];
+            eight(&mut results, first, second, third, fourth, needed);
+            for (lane, (x, result)) in floats.into_iter().zip(results).enumerate() {
+                assert!(
+                    needed >> lane & 1 == 0 || result.to_bits() == one(x).to_bits(),
+                    "{name}({x:e}) is {result:e} in lane {lane} of those in {needed:#b}"
+                );
+            }
         }
     }
 }
