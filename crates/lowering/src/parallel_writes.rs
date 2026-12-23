@@ -17,7 +17,11 @@ use types::{Mode, TypeKind};
 /// `prange` body that calls it on a shared value gets that value read-only.
 const CHANGES_RECEIVER: &[&str] = &[
     "list.append",
+    "list.insert",
+    "list.extend",
     "list.pop",
+    "list.remove",
+    "list.clear",
     "list.sort",
     "list.reverse",
     "dict.pop",
