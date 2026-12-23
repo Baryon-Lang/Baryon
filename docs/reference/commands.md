@@ -3,8 +3,8 @@
 `baryon` is the one tool for a Baryon program: it checks, builds, runs, tests and documents a
 package, and serves an editor. This chapter lists every command, what it needs, what it prints and
 the exit status it ends with. It is a prototype (roadmap 1.11): arguments are positional, and the
-options are `--release`, `--blas`, `--timings`, `-W` for `build`, `run` and `test`, `-k` for `test` and
-`--run` for `watch`.
+options are `--release`, `--blas`, `--timings`, `-W` for `build`, `run` and `test`, `-k` for `test`
+and `--run` for `watch`.
 
 | Command | What it does |
 | --- | --- |

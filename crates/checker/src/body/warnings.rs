@@ -9,7 +9,7 @@
 //! filter reads as every category.
 //!
 //! What is not built yet is reported by name rather than given another meaning: `stacklevel`
-//! other than 1 (row 1.7.23's next slice), a warning passed as a value in place of a message,
+//! other than 1 or 2, a warning passed as a value in place of a message,
 //! and the other members of Python's module, such as `showwarning`.
 
 use super::Body;

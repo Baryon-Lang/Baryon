@@ -19,6 +19,10 @@
 //! `erfa.utctai` called in a loop over many dates warns as `pyerfa` does over an array:
 //! `ERFA function "utctai" yielded 512 of "dubious year (Note 3)"` (decision 0082, rule 8).
 //!
+//! A plain warning that a chunk repeats is held once, when its action shows it once: a loop of
+//! twenty million iterations that all warn the same holds a few entries, not twenty million.
+//! Under `"always"` every one is shown, so every one is held.
+//!
 //! A loop costs nothing measurable until a chunk warns: [`LoopWarnings::new`] shares the loop
 //! thread's filters only when that thread has set some, each thread sets up once per loop and
 //! makes its own state on its first warning, and moving to the next chunk is one thread-local
@@ -27,13 +31,14 @@
 use super::{Action, Filter, Message, STATE, State, Warning, finish, module_of};
 use crate::Location;
 use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// A warning a chunk held back for the loop's thread.
 #[derive(Debug)]
 struct Held {
     /// The text passed to `warn`, or a counted warning's text before its number.
-    message: String,
+    message: Arc<str>,
     /// A counted warning's text after its number, and the number; `None` for a plain warning.
     counted: Option<(String, u64)>,
     /// The category's qualified name.
@@ -51,7 +56,7 @@ impl Held {
             return false;
         };
         std::ptr::eq(self.location, location)
-            && self.message == before
+            && *self.message == *before
             && self.category == category
             && self.counted.as_ref().is_some_and(|(held, _)| held == after)
     }
@@ -76,7 +81,7 @@ impl Held {
     fn text(&self) -> String {
         match &self.counted {
             Some((after, count)) => format!("{}{count}{after}", self.message),
-            None => self.message.clone(),
+            None => self.message.to_string(),
         }
     }
 }
@@ -90,6 +95,41 @@ pub(crate) struct LoopWarnings {
     filters: Option<Arc<Vec<Filter>>>,
     /// Each chunk that held a warning: its index and its warnings, in the order they finished.
     held: Mutex<Vec<(i64, Vec<Held>)>>,
+}
+
+/// The texts of warnings, shared with the entries that hold them.
+type Texts = HashSet<Arc<str>>;
+
+/// The plain warnings a thread's chunks hold that need no second entry, looked up without
+/// making a copy of the text: by the address of the place, the category, then the text.
+#[derive(Debug, Default)]
+struct Repeats(HashMap<usize, Vec<(String, Texts)>>);
+
+impl Repeats {
+    /// Whether the warning `message` of `category` at `location` is held already.
+    fn holds(&self, message: &str, category: &str, location: &'static Location) -> bool {
+        self.0
+            .get(&std::ptr::from_ref(location).addr())
+            .is_some_and(|categories| {
+                categories
+                    .iter()
+                    .any(|(held, messages)| held == category && messages.contains(message))
+            })
+    }
+
+    /// Adds the warning `message` of `category` at `location`, now held.
+    fn add(&mut self, message: Arc<str>, category: &str, location: &'static Location) {
+        let categories = self
+            .0
+            .entry(std::ptr::from_ref(location).addr())
+            .or_default();
+        match categories.iter_mut().find(|(held, _)| held == category) {
+            Some((_, messages)) => {
+                messages.insert(message);
+            }
+            None => categories.push((category.to_owned(), HashSet::from([message]))),
+        }
+    }
 }
 
 /// The warnings of the chunks this thread is running, while it runs a loop's chunks.
@@ -107,6 +147,9 @@ struct Chunk {
     refiltered: bool,
     /// The warnings the current chunk held, in iteration order.
     held: Vec<Held>,
+    /// The warnings held once by this chunk or by one the thread ran before it, which comes
+    /// earlier in iteration order.
+    repeats: Repeats,
 }
 
 impl Chunk {
@@ -148,6 +191,7 @@ impl LoopWarnings {
             state: None,
             refiltered: false,
             held: Vec::new(),
+            repeats: Repeats::default(),
         }));
     }
 
@@ -159,6 +203,11 @@ impl LoopWarnings {
             if let Some(chunk) = chunk {
                 if !chunk.held.is_empty() {
                     self.keep(chunk.index, std::mem::take(&mut chunk.held));
+                }
+                // A thread takes its chunks in order. Were one to come early, its warnings would
+                // be the first of their kind.
+                if index < chunk.index {
+                    chunk.repeats = Repeats::default();
                 }
                 chunk.index = index;
             }
@@ -180,6 +229,13 @@ impl LoopWarnings {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push((index, held));
+    }
+
+    /// How many warnings the loop holds, for the tests.
+    #[cfg(test)]
+    pub(super) fn entries(&self) -> usize {
+        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.iter().map(|(_, held)| held.len()).sum()
     }
 
     /// Shows, records or panics on every held warning in iteration order, on the loop's thread
@@ -253,6 +309,11 @@ pub(super) fn hold(message: Message<'_>, category: &str, location: &'static Loca
             return false;
         };
         if !chunk.refiltered {
+            if let Message::Plain(text) = message
+                && chunk.repeats.holds(text, category, location)
+            {
+                return true;
+            }
             let mut held = chunk.held.iter_mut();
             let same = held.find(|held| held.counts(message, category, location));
             if let Some((_, count)) = same.and_then(|held| held.counted.as_mut()) {
@@ -283,8 +344,13 @@ pub(super) fn hold(message: Message<'_>, category: &str, location: &'static Loca
                 Message::Plain(text) => (text, None),
                 Message::Counted { before, after } => (before, Some((after.to_owned(), 1))),
             };
+            let text: Arc<str> = Arc::from(text);
+            // The first error ends the program, so a second is as needless as a second showing.
+            if counted.is_none() && action != Action::Always && !chunk.refiltered {
+                chunk.repeats.add(Arc::clone(&text), category, location);
+            }
             chunk.held.push(Held {
-                message: text.to_owned(),
+                message: text,
                 counted,
                 category: category.to_owned(),
                 location,

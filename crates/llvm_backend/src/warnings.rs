@@ -12,7 +12,6 @@
 //! | [`RecordText`](WarningsFunction::RecordText) | `baryon_rt_warnings_record_text(log, position, field, out)` |
 //! | [`RecordLine`](WarningsFunction::RecordLine) | `baryon_rt_warnings_record_line(log, position)`, an `i64` |
 //! | [`Close`](WarningsFunction::Close) | `baryon_rt_warnings_close(log)` |
-//!
 //! | [`CallSite`](WarningsFunction::CallSite) | none: the location constant of the call, as an `i64` |
 //! | [`WarnAtCaller`](WarningsFunction::WarnAtCaller) | `baryon_rt_warn` with the location the `i64` argument holds |
 //! | [`WarnCounted`](WarningsFunction::WarnCounted) | `baryon_rt_warn_counted(before, length, after, length, category, length, location)` |
@@ -182,6 +181,7 @@ impl<'db> Function<'_, '_, 'db> {
         ));
         Ok(())
     }
+
     /// Writes a call of one of the `warnings` operations whose arguments are all `i64`s and
     /// whose result is an `i64` or nothing, storing an `i64` result at `destination`.
     fn warnings_numbers(

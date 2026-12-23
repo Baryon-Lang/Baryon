@@ -103,6 +103,7 @@ mod managers;
 mod math;
 mod members;
 mod methods;
+mod module_calls;
 mod moved_fields;
 mod moves;
 mod netcdf;

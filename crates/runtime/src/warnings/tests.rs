@@ -269,3 +269,38 @@ fn a_loop_adds_up_a_counted_warning() {
         ]
     );
 }
+
+/// A long loop that warns the same in every iteration holds one entry, whichever of the thread's
+/// chunks it comes from, while `"always"` and a filter changed in the body keep every one.
+#[test]
+fn a_loop_holds_a_repeated_warning_once() {
+    static HERE: Location = Location::new("main.byn", 6, 9);
+    static THERE: Location = Location::new("main.byn", 7, 9);
+    let held = |action, refilter: bool| {
+        with_state(|state| {
+            state.save();
+            state.add(Filter::every(action), false);
+        });
+        let warnings = LoopWarnings::new().unwrap();
+        warnings.enter();
+        for index in 0..4 {
+            warnings.chunk(index);
+            if refilter {
+                with_state(|state| state.add(Filter::every(action), false));
+            }
+            for _ in 0..1000 {
+                warn(Message::Plain("same"), "UserWarning", &HERE);
+                warn(Message::Plain("same"), "RuntimeWarning", &HERE);
+                warn(Message::Plain("same"), "UserWarning", &THERE);
+            }
+        }
+        warnings.leave();
+        with_state(|state| state.restore(0));
+        warnings.entries()
+    };
+    for action in [Action::Default, Action::Module, Action::Once, Action::Error] {
+        assert_eq!(held(action, false), 3, "{action:?}");
+    }
+    assert_eq!(held(Action::Always, false), 12_000);
+    assert_eq!(held(Action::Default, true), 12_000);
+}
