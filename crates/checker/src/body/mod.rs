@@ -48,6 +48,8 @@ mod comparable;
 mod complex;
 mod conditionals;
 mod default_calls;
+mod device;
+mod device_loops;
 mod dicts;
 mod early_moves;
 mod elementwise;

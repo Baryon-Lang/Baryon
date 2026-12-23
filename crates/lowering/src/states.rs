@@ -37,7 +37,10 @@ impl<'db> Builder<'db> {
         self.is_array(ty)
             || matches!(
                 ty.kind(self.db),
-                TypeKind::List(_) | TypeKind::Dict { .. } | TypeKind::Parameter { .. }
+                TypeKind::DeviceArray { .. }
+                    | TypeKind::List(_)
+                    | TypeKind::Dict { .. }
+                    | TypeKind::Parameter { .. }
             )
     }
 }

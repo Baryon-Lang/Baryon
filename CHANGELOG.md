@@ -37,6 +37,18 @@ Changes merged since 0.4.2. They become the notes of the next release.
   ([Properties that raise](docs/reference/properties.md#properties-that-raise),
   [decision 0098](docs/decisions/0098-properties-that-raise.md), roadmap 1.7.42).
 
+### Arrays and loops on a GPU
+
+- **The `gpu` module** (roadmap 4.5.2), a preview for Linux with a Vulkan driver.
+  `gpu.to_device(a)` copies an array to a graphics card and gives a `DeviceArray`, `d.to_host()`
+  copies it back, and a `prange` loop over device arrays runs on the card. The loop follows the
+  rules of every `prange` loop, reductions, bounds checks and panics at the right line included.
+  A device that is missing, full or lost raises `DeviceError`. A driver that computes on the
+  processor is used only when a program or the environment variable `BARYON_GPU` names it. It has
+  been tested on Mesa's software driver, not yet on a card. [Arrays and loops on a
+  GPU](docs/reference/gpu.md) has the rules, and [What builds
+  today](docs/reference/status.md#arrays-and-loops-on-a-gpu) says what is left out.
+
 ### Changed
 
 - A list literal of constants that its function only reads is read in place, with no allocation and
