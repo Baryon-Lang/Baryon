@@ -1,0 +1,150 @@
+//! The fast steps with AVX2 and fused multiply-add, four lanes to a register.
+
+use super::steps::fast_steps;
+use super::{Arguments, LANES, SHIFT, Two, finish};
+use crate::rounded::arithmetic::power_of_two;
+use crate::rounded::exponential::ERROR;
+use crate::rounded::exponential_tables::POWERS;
+use crate::rounded::pair::Pair;
+use crate::rounded::sine_tables::SINES;
+use std::arch::x86_64::{
+    __m256d, _CMP_EQ_OQ, _CMP_LT_OQ, _mm_cvtsi128_si64, _mm_extract_epi64, _mm_set_pd,
+    _mm256_add_epi64, _mm256_add_pd, _mm256_and_pd, _mm256_andnot_pd, _mm256_castpd_si256,
+    _mm256_castsi256_pd, _mm256_castsi256_si128, _mm256_cmp_pd, _mm256_extracti128_si256,
+    _mm256_fmadd_pd, _mm256_fmsub_pd, _mm256_fnmadd_pd, _mm256_movemask_pd, _mm256_mul_pd,
+    _mm256_set_m128d, _mm256_set1_pd, _mm256_slli_epi64, _mm256_srli_epi64, _mm256_storeu_pd,
+    _mm256_sub_pd, _mm256_unpackhi_pd, _mm256_unpacklo_pd,
+};
+
+/// `value` in every lane.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn splat(value: f64) -> __m256d {
+    _mm256_set1_pd(value)
+}
+
+/// `a + b`.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn add(a: __m256d, b: __m256d) -> __m256d {
+    _mm256_add_pd(a, b)
+}
+
+/// `a - b`.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn subtract(a: __m256d, b: __m256d) -> __m256d {
+    _mm256_sub_pd(a, b)
+}
+
+/// `a * b`.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn multiply(a: __m256d, b: __m256d) -> __m256d {
+    _mm256_mul_pd(a, b)
+}
+
+/// `a * b + c`, rounded once.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn multiply_add(a: __m256d, b: __m256d, c: __m256d) -> __m256d {
+    _mm256_fmadd_pd(a, b, c)
+}
+
+/// `a * b - c`, rounded once.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn multiply_subtract(a: __m256d, b: __m256d, c: __m256d) -> __m256d {
+    _mm256_fmsub_pd(a, b, c)
+}
+
+/// `c - a * b`, rounded once.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn negative_multiply_add(a: __m256d, b: __m256d, c: __m256d) -> __m256d {
+    _mm256_fnmadd_pd(a, b, c)
+}
+
+/// Each lane without its sign.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn size(a: __m256d) -> __m256d {
+    _mm256_andnot_pd(_mm256_set1_pd(-0.0), a)
+}
+
+/// The lanes where `a == b`, false for a NaN.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn equal(a: __m256d, b: __m256d) -> __m256d {
+    _mm256_cmp_pd::<_CMP_EQ_OQ>(a, b)
+}
+
+/// The lanes where `a < b`, false for a NaN.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn less(a: __m256d, b: __m256d) -> __m256d {
+    _mm256_cmp_pd::<_CMP_LT_OQ>(a, b)
+}
+
+/// Bit `i` set where all three comparisons hold in lane `i`.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn all_of(a: __m256d, b: __m256d, c: __m256d) -> u32 {
+    _mm256_movemask_pd(_mm256_and_pd(_mm256_and_pd(a, b), c)).cast_unsigned()
+}
+
+/// The table's entry for the whole number each lane of `steps` holds in its last bits, plus
+/// `offset`, modulo the table's length, a power of two up to 256.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn look_up<const LENGTH: usize>(table: &[Pair; LENGTH], steps: __m256d, offset: i64) -> Pairs {
+    let steps = _mm256_castpd_si256(steps);
+    let low = _mm256_castsi256_si128(steps);
+    let high = _mm256_extracti128_si256::<1>(steps);
+    let entry = |step: i64| {
+        let entry = table[usize::from((step + offset).to_le_bytes()[0]) & (LENGTH - 1)];
+        _mm_set_pd(entry.low, entry.high)
+    };
+    let first = entry(_mm_cvtsi128_si64(low));
+    let second = entry(_mm_extract_epi64::<1>(low));
+    let third = entry(_mm_cvtsi128_si64(high));
+    let fourth = entry(_mm_extract_epi64::<1>(high));
+    let odd = _mm256_set_m128d(third, first);
+    let even = _mm256_set_m128d(fourth, second);
+    (_mm256_unpacklo_pd(odd, even), _mm256_unpackhi_pd(odd, even))
+}
+
+/// `a` times 2 to the power `steps / 128`, rounded down, where each lane of `steps` holds a
+/// whole number in its last bits and the result is a normal float.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn scale(a: __m256d, steps: __m256d) -> __m256d {
+    let power = _mm256_srli_epi64::<7>(_mm256_castpd_si256(steps));
+    let bits = _mm256_add_epi64(_mm256_castpd_si256(a), _mm256_slli_epi64::<52>(power));
+    _mm256_castsi256_pd(bits)
+}
+
+/// The eight arguments in two registers.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn gather([first, second, third, fourth]: Arguments) -> [__m256d; 2] {
+    [
+        _mm256_set_m128d(second, first),
+        _mm256_set_m128d(fourth, third),
+    ]
+}
+
+/// The lanes as an array.
+#[inline]
+#[target_feature(enable = "avx2,fma")]
+fn floats(a: __m256d) -> [f64; 4] {
+    let mut floats = [0.0; 4];
+    #[allow(unsafe_code, reason = "a register is stored through a pointer")]
+    // SAFETY: the pointer is to four floats, and the store asks for no alignment.
+    unsafe {
+        _mm256_storeu_pd(floats.as_mut_ptr(), a);
+    }
+    floats
+}
+
+fast_steps!(__m256d, 4, "avx2,fma");

@@ -31,6 +31,11 @@
 //! The [`single`] module holds the functions for an `f32`, each a short step of its own and then
 //! these.
 //!
+//! # Eight numbers at once
+//!
+//! The [`lanes`] module gives `exp`, `sin` and `cos` of eight numbers, for loops: the same fast
+//! steps over vector registers, and so the same bits.
+//!
 //! # Provenance
 //!
 //! The algorithms and tables are ported from LLVM libc (see `THIRD-PARTY-NOTICES.md`). It also
@@ -55,6 +60,7 @@ mod exponential_tables;
 mod hyperbolic;
 mod hypotenuse;
 mod inverse_tables;
+pub(crate) mod lanes;
 mod logarithm;
 mod logarithm2_tables;
 mod logarithm_tables;
