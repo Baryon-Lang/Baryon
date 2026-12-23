@@ -221,11 +221,14 @@ file cannot be read or is no frame.
 
 Release builds, frames of 4096 by 4096 in `f32`, `scale=2.0`, `pixfrac=0.7`, for each further frame:
 
-| Frame | 4 cores | STScI's package, on one core |
-| --- | --- | --- |
-| Shifted | 0.7 s | 2.1 s |
-| Turned by half a degree | 1.1 s | 2.8 s |
-| Turned by 45 degrees | 1.4 s | |
+| Frame | 4 cores | 1 core | STScI's package, which uses 1 core |
+| --- | --- | --- | --- |
+| Shifted | 0.9 s | 2.6 to 4.1 s | 2.3 to 3.5 s |
+| Turned by half a degree | 1.1 s | 4.2 to 4.5 s | 4.6 s |
+| Turned by 45 degrees | 1.7 s | 6.4 s | 4.7 s |
+
+On one core the two are about as fast, and the package is faster for frames turned far. Its times leave
+out working out where each pixel goes, which the caller does. The gain here is from using every core.
 
 The new frame of 8192 by 8192 takes 1 GB for its picture and weight, and as much again while it is made.
 
