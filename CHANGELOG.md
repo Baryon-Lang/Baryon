@@ -42,6 +42,10 @@ each may carry new features as well as fixes.
   Gaia archive and VizieR, `.vot.gz` included, with its units. 300,000 rows of five columns read in
   0.52 s against AstroPy's 2.22, and write in 0.85 s against 5.2
   ([reference](docs/reference/votable-files.md), roadmap 4.2.6.6).
+- **CDS and AAS tables**: `Table.read(path, format="ascii.cds")` and `"ascii.mrt"` take the tables of
+  the CDS and the machine-readable ones of the AAS journals, with their units and missing values, and
+  `Table.write` with `"ascii.mrt"` writes them so that every number reads back, which AstroPy's do
+  not always ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16).
 - **IPAC and fixed-width tables**: `Table.read(path, format="ascii.ipac")`, `Table.write` and
   `Table.info` take the tables of IRSA and the NASA Exoplanet Archive, with their units, and
   AstroPy's `ascii.fixed_width`, `ascii.fixed_width_two_line` and `ascii.fixed_width_no_header`. A

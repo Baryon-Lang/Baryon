@@ -349,6 +349,7 @@ mod table_fits;
 mod table_fits_positions;
 mod table_fits_times;
 mod table_ipac;
+mod table_mrt;
 mod table_votable;
 mod temporaries;
 mod testing;
