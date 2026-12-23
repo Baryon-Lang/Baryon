@@ -49,12 +49,23 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `matting.byn` | The program that compares `images_matting.byn` with `matting_shares.npy` |
 | `matting_in.npy`, `matting_shares.npy` | A soft disc before another pattern, and what is known of its shares, the true ones and those that SciPy finds |
 | `matting.py` | The script that writes those two with NumPy and SciPy |
+| `outlines.byn` | The program that compares the outlines `images_paths_fit.byn` finds with `outlines.npy`, and the curves it fits with the shapes they came from |
+| `outlines_in.npy`, `outlines.npy` | A soft random mask, and how long each line at one half of it is |
+| `outlines.py` | The script that writes those two with NumPy, SciPy and scikit-image |
+| `paths.byn` | The program that compares the `images_paths_*.byn` files with `paths_masks.npy`, and with shapes whose area is easy to work out |
+| `paths_in.npy`, `paths_masks.npy` | Random curves with a pen for each, and how much of each pixel they fill or stroke |
+| `paths.py` | The script that writes those two with NumPy and Shapely |
+| `paths_public.byn` | The program that checks `images.paths` as a program calls it, and every error |
 | `selections.byn` | The program that checks `images.selections` and `with_layer` as a program calls them, and every error |
+| `svg.byn` | The program that compares what `Path.from_svg` reads with `svg.npy`, writes it again, and tries texts that are no paths |
+| `svg.txt`, `svg.npy` | Random paths as SVG text, and how long each is and the box around it |
+| `svg.py` | The script that writes those two with NumPy and svgpathtools |
+| `vectors.byn` | The program that checks `images.vectors` as a program calls it, and every error |
 
 ## Regenerating
 
-With Pillow 13.0.0, `pypng` 0.20220715.0, NumPy, SciPy and scikit-image installed,
-run this from this directory:
+With Pillow 13.0.0, `pypng` 0.20220715.0, NumPy, SciPy, scikit-image, Shapely,
+svgpathtools and fontTools installed, run this from this directory:
 
 ```sh
 python3 record.py
@@ -65,6 +76,9 @@ python3 noise.py
 python3 select.py
 python3 scissors.py
 python3 matting.py
+python3 outlines.py
+python3 paths.py
+python3 svg.py
 python3 transfer.py
 python3 focus.py
 ```
