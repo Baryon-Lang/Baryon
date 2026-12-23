@@ -238,6 +238,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_epv_earth_y.byn`](crates/driver/library/erfa_epv_earth_y.byn) | `epv00`'s Earth series for y |
 | [`crates/driver/library/erfa_epv_earth_z.byn`](crates/driver/library/erfa_epv_earth_z.byn) | `epv00`'s Earth series for z |
 | [`crates/driver/library/erfa_epv_sun.byn`](crates/driver/library/erfa_epv_sun.byn) | `epv00`'s Sun series |
+| [`crates/driver/library/erfa_epv_terms.byn`](crates/driver/library/erfa_epv_terms.byn) | The sum over one of `epv00`'s series |
 | [`crates/driver/library/erfa_fairhead.byn`](crates/driver/library/erfa_fairhead.byn) | `dtdb`'s 787 terms |
 | [`crates/driver/library/erfa_geodetic.byn`](crates/driver/library/erfa_geodetic.byn) | `eform`, `gc2gd`, `gc2gde`, `gd2gc` and `gd2gce` |
 | [`crates/driver/library/erfa_iau1980.byn`](crates/driver/library/erfa_iau1980.byn) | The IAU 1976 precession, the IAU 1980 nutation with its 106 terms, and the 1982 and 1994 sidereal times (roadmap 3.31.2) |
@@ -261,9 +262,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_terrestrial.byn`](crates/driver/library/erfa_terrestrial.byn) | The celestial-to-terrestrial matrices `c2t00a`, `c2t00b`, `c2t06a`, `c2txy`, `c2teqx` and `c2tpe` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_time.byn`](crates/driver/library/erfa_time.byn) | The time-scale routines and `dtdb` |
 | [`crates/driver/library/erfa_vector.byn`](crates/driver/library/erfa_vector.byn) | The vector and matrix routines |
-| [`crates/driver/library/erfa_xy06.byn`](crates/driver/library/erfa_xy06.byn) | `xy06` with its polynomials and frequency pointers (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_xy06.byn`](crates/driver/library/erfa_xy06.byn) | `xy06` with its polynomials (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_xy06_amplitudes.byn`](crates/driver/library/erfa_xy06_amplitudes.byn) | `xy06`'s 4755 amplitudes (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_xy06_frequencies.byn`](crates/driver/library/erfa_xy06_frequencies.byn) | `xy06`'s 1309 luni-solar and planetary frequencies (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_xy06_terms.byn`](crates/driver/library/erfa_xy06_terms.byn) | The sum over one of `xy06`'s frequency tables, and its frequency pointers (roadmap 3.31.2) |
 | [`crates/driver/tests/fixtures/erfa/`](crates/driver/tests/fixtures/erfa/) | The tests of `t_erfa_c.c`, translated |
 
 ## AstroPy's time, units, statistics and convolution
@@ -330,6 +332,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon.units.byn`](crates/driver/library/astrobaryon.units.byn) | Every unit `astropy.units` names, with AstroPy's names, aliases and decomposed scales, generated from AstroPy |
 | [`crates/driver/library/astrobaryon_units_names.byn`](crates/driver/library/astrobaryon_units_names.byn) | Every name AstroPy's unit registry reads in a unit's text, grouped under the name AstroPy writes the unit by, generated from AstroPy |
 | [`crates/driver/library/astrobaryon_units_text.byn`](crates/driver/library/astrobaryon_units_text.byn) | How AstroPy's `Unit(text)` reads a unit's text and how its `str(unit)` writes it back, in `astropy/units/format/generic.py` and `astropy/units/core.py` |
+| [`crates/driver/library/astrobaryon_nddata_arithmetic.byn`](crates/driver/library/astrobaryon_nddata_arithmetic.byn) | How `CCDData`'s arithmetic carries uncertainties, units and masks, in `astropy/nddata/nduncertainty.py` and `astropy/nddata/mixins/ndarithmetic.py` |
 | [`crates/driver/library/astrobaryon_nddata_ccd.byn`](crates/driver/library/astrobaryon_nddata_ccd.byn) | What `CCDData.write` and `CCDData.read` write and read, in `astropy/nddata/ccddata.py` |
 | [`crates/driver/tests/fixtures/astrobaryon_units/`](crates/driver/tests/fixtures/astrobaryon_units/) | The script that generates the table, and the program that checks it against AstroPy, with its output |
 | [`crates/driver/library/astrobaryon_units_equivalencies.byn`](crates/driver/library/astrobaryon_units_equivalencies.byn) | The pair matching of `UnitBase._apply_equivalencies` in `astropy/units/core.py`, and the pair functions of `astropy/units/equivalencies.py` |
@@ -414,7 +417,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/bls/`](crates/driver/tests/fixtures/bls/) | The script that records AstroPy's box least-squares periodograms and transit statistics, and the programs that check them, with its values |
 | [`crates/driver/tests/fixtures/blocks/`](crates/driver/tests/fixtures/blocks/) | The script that records AstroPy's Bayesian blocks, histograms and bin widths, and the programs that check them, with its values |
 | [`crates/driver/tests/fixtures/lombscargle/`](crates/driver/tests/fixtures/lombscargle/) | The script that records AstroPy's periodograms, models and false-alarm statistics, and the programs that check `astrobaryon.timeseries` against them, with its values |
-| [`crates/driver/tests/fixtures/nddata/`](crates/driver/tests/fixtures/nddata/) | The script that records AstroPy's cutouts, and the programs that check `astrobaryon.nddata` against them, with its values |
+| [`crates/driver/tests/fixtures/nddata/`](crates/driver/tests/fixtures/nddata/) | The scripts that record AstroPy's cutouts, containers and `CCDData` arithmetic, and the programs that check `astrobaryon.nddata` against them, with its values |
 | [`crates/driver/tests/fixtures/statistics/`](crates/driver/tests/fixtures/statistics/) | The script that records AstroPy's circular statistics, Kuiper tests, resampling and confidence intervals, and the programs that check them, with its values |
 
 ## Apache parquet-testing

@@ -17,7 +17,7 @@ clock without one.
 from random import Philox
 from time import time
 
-from stats import percentile
+from stats_select import quantile_of
 
 from astrobaryon_viz_steps import finite_values, flat, largest, limits_scaled, shaped, smallest
 from astrobaryon_viz_zscale import ZScaleInterval
@@ -334,4 +334,6 @@ def percentile_limits(
         finite = sample
     if len(finite) == 0:
         raise ValueError("index -1 is out of bounds for axis 0 with size 0")
-    return (percentile(finite, lower), percentile(finite, upper))
+    # Both are selected in the one copy `finite` is.
+    low = quantile_of(finite, lower / 100.0)
+    return (low, quantile_of(finite, upper / 100.0))

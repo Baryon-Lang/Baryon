@@ -101,10 +101,10 @@ whole numbers in 32 bits, raising `ValueError` when one does not fit.
   `fits.open`'s HDU lists, headers of the image's own and heaps of more than 2 GiB, roadmap
   4.2.5's later work.
 - **Cost.** Each tile is cut from the image once and compressed once, and the file is built in
-  memory, then written in one call. A 2048 by 2048 image of `f32`s, dithered and `RICE_1`-coded,
-  writes in 0.31 s where AstroPy takes 0.33 s, the same bytes; one of `i16`s coded `RICE_1` in
-  0.11 s, AstroPy's 0.08 s, the same bytes; and coded `GZIP_2` in 1.9 s, AstroPy's 0.78 s, since
-  Baryon's gzip at level 9 is slower than the C library AstroPy calls.
+  memory, then written in one call. Tiles are compressed on every core. On four cores a 2048 by
+  2048 image of `i16`s writes in 0.06 s coded `RICE_1`, AstroPy's 0.07 s, the same bytes; in
+  0.38 s coded `GZIP_2`, AstroPy's 0.61 s; and in 0.23 s coded `GZIP_1`, AstroPy's 0.28 s.
+  AstroPy compresses on one core, where its C library is faster than Baryon's gzip at level 9.
 - **Refusals raise `ValueError`** where AstroPy warns and writes something else, or writes a
   wrong file: an unknown codec, a tile or dither method AstroPy does not take, floats kept
   whole by `RICE_1` or `PLIO_1`, which AstroPy would cut to whole numbers, and a
