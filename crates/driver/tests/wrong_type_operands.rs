@@ -228,12 +228,6 @@ error: `range` outside a `for` loop is not built yet
             "a, b = xs",
             "error: unpacking a list into names is not built yet",
         ),
-        ("print(3 in t)", "error: `in` on a tuple is not built yet"),
-        ("print(max(t))", "error: `max` of a tuple is not built yet"),
-        (
-            "print(xs < xs)",
-            "error: `<` on `list[i64]` values is not built yet",
-        ),
         (
             "print(xs < names)",
             "error: `<` cannot order `list[i64]` and `list[str]`",
@@ -265,5 +259,66 @@ error: `range` outside a `for` loop is not built yet
         "print([i for i in range(3)], p.copy().x)",
     ] {
         assert_eq!(check_one(&program(statement)), "", "{statement}");
+    }
+}
+
+/// Tuples and lists are compared item by item (roadmap 1.7.47), so an item that its partner can
+/// never equal, that no rule mixes with it or that has no order is an error that names it, as it
+/// is for the two on their own; and so is a value that no item of a tuple can equal.
+#[test]
+fn items_that_do_not_compare_are_errors() {
+    for (statement, header) in [
+        (
+            "print((1, \"a\") == (\"a\", 1))",
+            "error: `==` cannot compare `i64` and `str`",
+        ),
+        (
+            "print(xs == names)",
+            "error: `==` cannot compare `list[i64]` and `list[str]`",
+        ),
+        (
+            "print((u8(1), 2) == (xs[0], 2))",
+            "error: `==` cannot mix `u8` and `i64`",
+        ),
+        (
+            "print((u8(1), 2) == (300, 2))",
+            "error: `300` does not fit in `u8`",
+        ),
+        (
+            "print((1, True) < (1, False))",
+            "error: `<` cannot order `bool` values",
+        ),
+        (
+            "print((red, 1) >= (red, 2))",
+            "error: `>=` cannot order `Color` values",
+        ),
+        (
+            "print([1, None] < [2, None])",
+            "error: `<` cannot order `i64 | None` values",
+        ),
+        (
+            "print((1, 2) == [1, 2])",
+            "error: `==` cannot compare `tuple[i64, i64]` and `list[i64]`",
+        ),
+        (
+            "print(\"a\" in (1, 2))",
+            "error: `in` cannot find a `str` in a `tuple[i64, i64]`",
+        ),
+        (
+            "print((1, \"a\") in [(1, 2)])",
+            "error: `in` cannot find a `tuple[i64, str]` in a `list[tuple[i64, i64]]`",
+        ),
+        (
+            "print(max(()))",
+            "error: `max` of an empty tuple has no value",
+        ),
+        (
+            "print(max((\"a\", \"b\")))",
+            "error: `max` of several values takes numbers, found `str`",
+        ),
+    ] {
+        let report = check_one(&program(statement));
+        assert!(report.starts_with(header), "{statement}: {report}");
+        assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
     }
 }
