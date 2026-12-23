@@ -5,12 +5,13 @@ adds up thousands of samples.
 """
 
 from images_blur import Border
-from images_colors import encoded, linear
+from images_colors import encoded, lch_to_lab, linear
 from images_edges import Edge, edges, laplace_lines
 from images_hues import color_balanced
 from images_lens import circle_blurred, zoom_blurred
 from images_spread import white_balanced
-from images_tones import brightness_contrast
+from images_tones import brightness_contrast, posterized
+from math import inf, isnan, nan
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -19,6 +20,15 @@ def main() -> Raises[None, OSError | ValueError]:
     whites()
     steps()
     motions()
+    not_numbers()
+
+
+def not_numbers() -> None:
+    """A sample that is no number, or none of any use, stays that and stops nothing."""
+    for hue in [nan, inf, -inf]:
+        _, across, along = lch_to_lab(50.0, 20.0, hue)
+        print(isnan(across), isnan(along), end=" ")
+    print(posterized(nan, 5), posterized(inf, 5), posterized(-1e30, 5), posterized(0.6, 5))
 
 
 def told(name: str, values: list[f64]) -> None:

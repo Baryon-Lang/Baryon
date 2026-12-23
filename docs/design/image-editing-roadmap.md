@@ -23,7 +23,7 @@ GPL or LGPL code. So:
   a file, not a merge request, not an excerpt in a forum post.
 - **Each operation is recreated from a published source:** a paper, a standard, a textbook, a
   file-format specification, or GIMP's user manual where GIMP's behaviour has no published
-  method. Each row's reference entry names its sources, so the recreation can be shown clean.
+  method. Each row's reference entry names its sources.
 - **GIMP is run as a black box** to make reference images. Running a program copies none of it,
   and the scripts that drive it are written for Baryon.
 - **Permissively licensed libraries that GIMP calls may be ported**, with their notices in

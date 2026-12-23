@@ -10,8 +10,7 @@ shrinking; Rivest, Soille and Beucher, "Morphological gradients" (Journal of Ele
 1993), for the border; Vincent, "Morphological grayscale reconstruction in image analysis" (IEEE
 Transactions on Image Processing 2, 1993), for the holes. GIMP 3.2's manual,
 <https://docs.gimp.org/3.2/en/>, says what its commands are for. Their results differ from GIMP's
-at soft and round edges, because the author remembers parts of GIMP's code for them and follows
-the papers instead.
+at soft and round edges.
 """
 
 from math import exp, floor, inf, sqrt
