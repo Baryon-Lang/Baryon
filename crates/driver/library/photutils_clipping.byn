@@ -1,0 +1,172 @@
+"""The exact overlap of a polygon and a pixel, Photutils' `photutils.geometry` (roadmap 4.7.4):
+the polygon clipped to the pixel's four sides, and the area of what is left.
+
+A polygon of at most `FEW` corners, a rectangle above all, is clipped in arrays of a fixed size
+(roadmap 4.7.50). Lists would ask for memory about a dozen times for each pixel an aperture's edge
+crosses, which took half of the time of a rectangle's photometry.
+
+Internal to the standard library: `photutils_rectangle.byn` and `photutils_polygon.byn` call it.
+
+Ported line for line from Photutils 3.1.1's `geometry/_polygon_overlap.pyx` and
+`_polygon_overlap.pxd`, which are C compiled with no fused multiply-add, so every fraction is
+Photutils' to the last bit. Photutils is copyright (c) 2011-2026, Photutils Developers, under the
+BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+# The most corners a polygon may have to be clipped in `Corners`, which holds 32: a clip leaves at
+# most half as many again, whatever rounding does, so 6 become at most 9, 13, 19 and 28.
+FEW: Final = 6
+
+
+class Corners(Struct):
+    """The corners of a polygon of few sides, clipped in place, with no memory asked for: an
+    aperture's edge pixels each need four clips."""
+
+    count: int  # how many corners there are
+    x: Fixed[f64, (32,)]  # their x, the first `count` of them
+    y: Fixed[f64, (32,)]  # their y
+
+
+def _no_corners() -> Corners:
+    """A polygon still without corners."""
+    return Corners(count=0, x=Fixed[f64, (32,)].zeros(), y=Fixed[f64, (32,)].zeros())
+
+
+def corners_from(params: Array[f64, 1], first: int, count: int) -> Corners:
+    """The polygon of at most `FEW` corners whose `count` x and then `count` y start at `first`
+    in `params`."""
+    corners = _no_corners()
+    for k in range(count):
+        corners.x[k] = params[first + k]
+        corners.y[k] = params[first + count + k]
+    corners.count = count
+    return corners
+
+
+def _clipped(source: Corners, axis: int, bound: f64, sign: f64, out: InOut[Corners]):
+    """Writes `source` clipped by `clip_against_axis`'s step into `out`, keeping the side above
+    `bound` when `sign` is 1 and the one below when it is -1."""
+    out.count = 0
+    if source.count == 0:
+        return
+    sx = source.x[source.count - 1]
+    sy = source.y[source.count - 1]
+    sc = sign * ((sx if axis == 0 else sy) - bound)
+    count = 0
+    for i in range(source.count):
+        px = source.x[i]
+        py = source.y[i]
+        pc = sign * ((px if axis == 0 else py) - bound)
+        if (pc >= 0.0) != (sc >= 0.0):
+            t = sc / (sc - pc)
+            out.x[count] = sx + t * (px - sx)
+            out.y[count] = sy + t * (py - sy)
+            count += 1
+        if pc >= 0.0:
+            out.x[count] = px
+            out.y[count] = py
+            count += 1
+        sx = px
+        sy = py
+        sc = pc
+    out.count = count
+
+
+def corners_pixel_overlap(
+    pxmin: f64, pymin: f64, pxmax: f64, pymax: f64, corners: InOut[Corners],
+) -> f64:
+    """`polygon_pixel_overlap` of a polygon of at most `FEW` corners, which it uses up."""
+    other = _no_corners()
+    _clipped(corners, 0, pxmin, 1.0, other)
+    _clipped(other, 0, pxmax, -1.0, corners)
+    _clipped(corners, 1, pymin, 1.0, other)
+    _clipped(other, 1, pymax, -1.0, corners)
+    count = corners.count
+    if count < 3:
+        return 0.0
+    area = 0.0
+    for i in range(count):
+        j = i + 1
+        if j == count:
+            j = 0
+        area += corners.x[i] * corners.y[j] - corners.x[j] * corners.y[i]
+    return abs(0.5 * area)
+
+
+def clip_against_axis(
+    xs: list[f64], ys: list[f64], axis: int, bound: f64, keep_greater: bool,
+) -> tuple[list[f64], list[f64]]:
+    """The polygon `xs`, `ys` clipped to the side of the line `x = bound` (`axis` 0) or
+    `y = bound` (`axis` 1) that `keep_greater` names, one step of Sutherland and Hodgman's
+    method, as Photutils' `_clip_against_axis`."""
+    out_x: list[f64] = []
+    out_y: list[f64] = []
+    count = len(xs)
+    if count == 0:
+        return (out_x, out_y)
+    sign = -1.0
+    if keep_greater:
+        sign = 1.0
+    sx = xs[count - 1]
+    sy = ys[count - 1]
+    sc = sign * (sy - bound)
+    if axis == 0:
+        sc = sign * (sx - bound)
+    for i in range(count):
+        px = xs[i]
+        py = ys[i]
+        pc = sign * (py - bound)
+        if axis == 0:
+            pc = sign * (px - bound)
+        if pc >= 0.0:
+            if sc < 0.0:
+                t = sc / (sc - pc)
+                out_x.append(sx + t * (px - sx))
+                out_y.append(sy + t * (py - sy))
+            out_x.append(px)
+            out_y.append(py)
+        elif sc >= 0.0:
+            t = sc / (sc - pc)
+            out_x.append(sx + t * (px - sx))
+            out_y.append(sy + t * (py - sy))
+        sx = px
+        sy = py
+        sc = pc
+    return (out_x, out_y)
+
+
+def polygon_signed_area(xs: list[f64], ys: list[f64]) -> f64:
+    """The polygon's area by the shoelace formula, positive when its corners run
+    counterclockwise."""
+    count = len(xs)
+    if count < 3:
+        return 0.0
+    area = 0.0
+    for i in range(count):
+        j = i + 1
+        if j == count:
+            j = 0
+        area += xs[i] * ys[j] - xs[j] * ys[i]
+    return 0.5 * area
+
+
+def polygon_pixel_overlap(
+    pxmin: f64, pymin: f64, pxmax: f64, pymax: f64, poly_x: list[f64], poly_y: list[f64],
+) -> f64:
+    """The area of the polygon inside the pixel: the polygon clipped to the pixel's left,
+    right, bottom and top sides in turn, as Photutils' `polygon_pixel_overlap`."""
+    if len(poly_x) < 3:
+        return 0.0
+    left_x, left_y = clip_against_axis(poly_x, poly_y, 0, pxmin, True)
+    if len(left_x) == 0:
+        return 0.0
+    right_x, right_y = clip_against_axis(left_x, left_y, 0, pxmax, False)
+    if len(right_x) == 0:
+        return 0.0
+    low_x, low_y = clip_against_axis(right_x, right_y, 1, pymin, True)
+    if len(low_x) == 0:
+        return 0.0
+    top_x, top_y = clip_against_axis(low_x, low_y, 1, pymax, False)
+    if len(top_x) == 0:
+        return 0.0
+    return abs(polygon_signed_area(top_x, top_y))

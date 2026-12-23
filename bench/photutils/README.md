@@ -50,6 +50,7 @@ The run takes about two minutes. It writes a 130 MB image in a temporary directo
 | `catalog` | `SourceCatalog` of the deblended sources: Kron fluxes, centroids and widths |
 | `catalog_all` | The same with thirteen measurements read: those three, orientations, eccentricities, perimeters, Gini coefficients, extremes, sums, half-light radii, and quadratic and windowed centroids |
 | `apertures` | 100,000 circles of 4 pixels, exact overlap |
+| `rectangles` | 100,000 rectangles 9 by 5 pixels turned half a radian, exact overlap |
 | `psf_alone` | `PSFPhotometry` of 1,000 stars, each fitted by itself |
 | `psf_groups` | The same, with stars within 10 pixels of each other fitted together |
 
@@ -68,13 +69,15 @@ deblend           0.158     0.118     0.228      1.3  agree
 catalog           0.429     0.339     0.780      1.3  agree
 catalog_all       0.839     0.395     1.013      2.1  agree
 apertures         0.395     0.116     0.398      3.4  agree
+rectangles        0.443     0.192     0.696      2.3  agree
 psf_alone         1.963     0.149     0.185     13.1  agree
 psf_groups        1.954     0.160     0.188     12.2  agree
 ```
 
 The machine is shared, so a case can move by 20% from run to run, and Photutils' fits by half.
 `catalog` and `catalog_all` were timed with the faster `SourceCatalog` of roadmap 4.7.21, and
-`apertures` with the photometry of 4.7.24, on 2026-12-23. On 2 and
+`apertures` with the photometry of 4.7.24, on 2026-12-23, and `rectangles` that evening with the
+clipping of 4.7.50, which took 1.8 s on one core and 0.55 on four before. On 2 and
 3 cores Baryon takes 0.523 and 0.356 s for `catalog`, 0.564 and 0.454 s for `catalog_all`;
 Photutils runs on one core.
 
@@ -112,6 +115,10 @@ Measured on 2026-12-23 by timing each step inside the two programs:
   catalogue's radii). They are half of the time of a 4-pixel circle. Baryon's are rounded
   correctly, the same on every machine, and one such pair takes 24 ns where the C library's takes
   11. Working out several at once would win that back (roadmap 4.7.48).
+- **Aperture statistics are all worked out at once** (`ApertureStats`, which no case here times).
+  The mean of 5,000 circles of 5 pixels takes 58 ms on one core, and Photutils 19, for the
+  catalogue's reason: the sums with exact overlap, about half of it, and the medians, moments and
+  biweights are measured though the program reads only the mean.
 
 A new case is a function in `main.byn`, its twin in `photutils_cases.py`, and a line in `run.py`'s
 `CASES`, with its checksum printed the same way on both sides.
