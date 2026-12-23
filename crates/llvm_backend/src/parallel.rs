@@ -24,7 +24,7 @@ use crate::Unsupported;
 use crate::accumulate;
 use crate::function::{Function, block_label};
 use crate::literal::{float, global};
-use crate::parallel_chunk::{Passed, chunk_function};
+use crate::parallel_chunk::{self, Passed, chunk_function};
 use crate::ty::{Number, Repr};
 use mir::ReductionOperator;
 use mir::{Argument, BinaryOperator, BlockId, Body, Check, LocalKind, Operand, Place, Reduction};
@@ -182,11 +182,23 @@ impl<'db> Function<'_, '_, 'db> {
             .map(|reduction| (reduction.llvm, reduction.identity))
             .collect();
         let headers: Vec<String> = accumulated.into_iter().map(|array| array.header).collect();
-        let chunk = chunk_function(&chunk_symbol, &body_symbol, &passed, &reductions, &headers);
         // A `prange` inside a loop that hoisting copied is reached twice; its two chunk functions
-        // are the same text, and a module holds one of them (roadmap 1.9.1398).
-        if !self.helpers.contains(&chunk) {
-            self.helpers.push(chunk);
+        // are the same, and a module holds one of them (roadmap 1.9.1398).
+        let signature = parallel_chunk::signature(&chunk_symbol);
+        if !self.helpers.iter().any(|held| held.starts_with(&signature)) {
+            let scope = self.constants.subprogram(&chunk_symbol, self.span);
+            let debug = scope.map(|scope| parallel_chunk::Debug {
+                location: self.constants.debug_location(&scope, self.span),
+                scope,
+            });
+            self.helpers.push(chunk_function(
+                &chunk_symbol,
+                &body_symbol,
+                &passed,
+                &reductions,
+                &headers,
+                debug.as_ref(),
+            ));
         }
         Ok(())
     }

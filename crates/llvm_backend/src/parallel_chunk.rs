@@ -4,6 +4,7 @@
 //! from the [`parallel`](crate::parallel) module that emits the loop itself.
 
 use crate::accumulate;
+use crate::debug::UNWIND_TABLE;
 use crate::literal::global;
 use std::fmt::Write as _;
 
@@ -20,18 +21,40 @@ pub(crate) enum Passed {
     Value(String),
 }
 
+/// Where a chunk function is in the source, for the line tables: at its loop.
+///
+/// LLVM can put the outlined body into the chunk function. Without these it would drop the
+/// body's own lines then, and a backtrace could not say where the body panicked. The runtime
+/// leaves the chunk function itself out of a backtrace, since no programmer wrote it.
+pub(crate) struct Debug {
+    /// The chunk function's subprogram, `!N`.
+    pub(crate) scope: String,
+    /// The location of its call of the body.
+    pub(crate) location: String,
+}
+
+/// The first line of the chunk function `symbol`, up to its debug information.
+pub(crate) fn signature(symbol: &str) -> String {
+    format!(
+        "define internal void {}(ptr %context, i64 %chunk, i64 %first, i64 %last)",
+        global(symbol)
+    )
+}
+
 /// The chunk function `symbol` the runtime calls with `(context, chunk, first, last)`: it
 /// loads each argument from the context as `passed` says, starts each reduction's private copy
 /// at its identity, calls `body` for iterations `first..last` in order, and stores each copy
 /// in the chunk's place among the reduction's partials. `reductions` holds each reduced
 /// value's LLVM type and identity, and `accumulated` each accumulated array's header type: the
-/// body gets a view of each array, and the runtime hears when the chunk is done.
+/// body gets a view of each array, and the runtime hears when the chunk is done. `debug` is there
+/// when the module has debug information.
 pub(crate) fn chunk_function(
     symbol: &str,
     body: &str,
     passed: &[Passed],
     reductions: &[(String, String)],
     accumulated: &[String],
+    debug: Option<&Debug>,
 ) -> String {
     let slots = passed.len() + reductions.len() + 2 * accumulated.len();
     let mut entry = String::new();
@@ -80,14 +103,20 @@ pub(crate) fn chunk_function(
         arguments.push(viewed);
     }
     finish.push_str(&done);
+    let [defined, called] = debug.map_or_else(Default::default, |debug| {
+        [
+            format!(" {UNWIND_TABLE} !dbg {}", debug.scope),
+            format!(", !dbg {}", debug.location),
+        ]
+    });
     format!(
-        "define internal void {}(ptr %context, i64 %chunk, i64 %first, i64 %last) {{\n\
+        "{}{defined} {{\n\
          entry:\n{entry}  br label %test\n\
          test:\n  %iteration = phi i64 [ %first, %entry ], [ %next, %step ]\n  \
          %more = icmp slt i64 %iteration, %last\n  br i1 %more, label %step, label %done\n\
-         step:\n  call void {}({})\n  %next = add i64 %iteration, 1\n  br label %test\n\
+         step:\n  call void {}({}){called}\n  %next = add i64 %iteration, 1\n  br label %test\n\
          done:\n{finish}  ret void\n}}\n",
-        global(symbol),
+        signature(symbol),
         global(body),
         arguments.join(", ")
     )
