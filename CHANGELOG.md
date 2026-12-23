@@ -15,6 +15,29 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
   seconds instead of 6.5. The pass that moves bounds checks out of loops asks which blocks come
   before others only where it needs to know (roadmap 2.11).
+- `CCDData` gains AstroPy's `add`, `subtract`, `multiply` and `divide`, with another image, an
+  array or a number: the unit, the mask and the uncertainty, a standard deviation, a variance or
+  an inverse variance, with a correlation or without, are carried with the pixels, to AstroPy
+  8.0.3's last bit ([Arithmetic](docs/reference/astrobaryon-nddata.md#arithmetic), roadmap
+  4.2.15.5).
+- Changed: `convolve` runs on every core and several values at a time, with the same bits: on 4
+  cores a 2048 by 2048 image takes 0.07 s with 9 by 9 weights, where it took 0.53 s, and 0.28 s with
+  25 by 25, where it took 4.3 s. `sigma_clip` of such an image takes 0.29 s, where it took 0.42 s, and
+  along its columns 0.05 s, where it took 0.22 s (roadmap 4.7.22).
+- Changed: `fft2`, `ifft2`, `rfft2`, `irfft2` and `convolve_fft` run on every core and compute their
+  tables once, with the same digits: on 4 cores `convolve_fft` of a 2048 by 2048 image takes 1.0 s,
+  where it took 2.9 s, and `fft2` of 1024 by 1024 values a quarter of the time (roadmap 4.2.9.5).
+- Changed: `sorted` of many floats in no order takes about half the time, and `median`,
+  `quantile` and `percentile` of long arrays less than half, with the same results: for a 2048 by
+  2048 image `HistEqStretch` takes 0.25 s, where it took 0.39 s, and the percentile limits
+  0.06 s, where they took 0.15 s (roadmap 4.2.10.2).
+- Changed: `CCDData.write` takes about half the time and half the memory, with the same file: a
+  2048 by 2048 image with an uncertainty and a mask writes in 0.11 s, where it took 0.20 s
+  (roadmap 4.2.15.4).
+- Changed: `fits.CompImageHDU` compresses its tiles on every core and `zlib.compress` finds its
+  matches sooner, with the same bytes: on 4 cores a 2048 by 2048 image of `i16`s coded `GZIP_2`
+  writes in 0.38 s, where it took 1.3 s, and coded `GZIP_1` in 0.23 s, where it took 0.60 s
+  (roadmap 4.2.5.6).
 - Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`
   read from text, 0.07 seconds where it took 0.10. Both read the text's bytes once instead of
   cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).

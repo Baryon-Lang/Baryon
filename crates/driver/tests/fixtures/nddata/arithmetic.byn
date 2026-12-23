@@ -1,0 +1,167 @@
+"""Checks `CCDData.add`, `subtract`, `multiply` and `divide` against the results `AstroPy` 8.0.3
+recorded in `arithmetic.txt` by `arithmetic.py` (roadmap 4.2.15.5): the unit, the kind and unit
+of the uncertainty, the mask, and every pixel and its uncertainty to the bit. Prints each case
+that differs, then `done`."""
+
+from astrobaryon.nddata import CCDData, InverseVariance, StdDevUncertainty, Uncertainty
+from astrobaryon.nddata import VarianceUncertainty
+from math import isnan
+
+
+def _image(line: str, rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+    """The numbers of `line` as an image."""
+    fields = line.split(" ")
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = float(fields[i * columns + j])
+    return out
+
+
+def _mask(line: str, rows: int, columns: int) -> Array[bool, 2] | None:
+    """The mask of `line`, `0` or `1` per pixel, or None for `None`."""
+    if line == "None":
+        return None
+    fields = line.split(" ")
+    out: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = fields[i * columns + j] == "1"
+    return out
+
+
+def _uncertainty(
+    kind: str, line: str, rows: int, columns: int
+) -> Raises[Uncertainty | None, ValueError]:
+    """The uncertainty of `line` of the kind `kind`, None for `-`."""
+    if kind == "-":
+        return None
+    array = _image(line, rows, columns)
+    if kind == "var":
+        return VarianceUncertainty(array)
+    if kind == "ivar":
+        return InverseVariance(array)
+    return StdDevUncertainty(array)
+
+
+def _same(got: Array[f64, 2], line: str) -> Raises[bool, ValueError]:
+    """Whether `got` holds the numbers of `line`, NaN for NaN."""
+    fields = line.split(" ")
+    if got.shape[0] * got.shape[1] != len(fields):
+        return False
+    for i in range(got.shape[0]):
+        for j in range(got.shape[1]):
+            want = float(fields[i * got.shape[1] + j])
+            if got[i, j] != want and not (isnan(got[i, j]) and isnan(want)):
+                return False
+    return True
+
+
+def _same_mask(got: Array[bool, 2] | None, line: str) -> bool:
+    """Whether `got` is the mask of `line`."""
+    if got is None:
+        return line == "None"
+    fields = line.split(" ")
+    if got.shape[0] * got.shape[1] != len(fields):
+        return False
+    for i in range(got.shape[0]):
+        for j in range(got.shape[1]):
+            if got[i, j] != (fields[i * got.shape[1] + j] == "1"):
+                return False
+    return True
+
+
+def _same_uncertainty(got: Uncertainty | None, line: str) -> Raises[bool, ValueError]:
+    """Whether `got` holds the numbers of `line`."""
+    if got is None:
+        return line == "None"
+    return line != "None" and _same(got.array, line)
+
+
+def _text(unit: str | None) -> str:
+    """`unit`, or `none` without one."""
+    return "none" if unit is None else unit.copy()
+
+
+def _described(unit: str, uncertainty: Uncertainty | None) -> str:
+    """The result's unit, and its uncertainty's kind and unit, as `arithmetic.txt` has them."""
+    if uncertainty is None:
+        return f"{unit}|-|-"
+    return f"{unit}|{uncertainty.uncertainty_type}|{_text(uncertainty.unit)}"
+
+
+def _result(
+    header: list[str], first: CCDData, second: CCDData, number: float
+) -> Raises[CCDData, ValueError]:
+    """The operation the header names, on `first` and the operand of the kind it names."""
+    propagate: bool | None = None
+    if header[5] != "None":
+        propagate = header[5] == "True"
+    rho = float(header[6])
+    if header[7] == "array":
+        if header[0] == "add":
+            return first.add(second.data, propagate_uncertainties=propagate)
+        if header[0] == "subtract":
+            return first.subtract(second.data, propagate_uncertainties=propagate)
+        if header[0] == "multiply":
+            return first.multiply(second.data, propagate_uncertainties=propagate)
+        return first.divide(second.data, propagate_uncertainties=propagate)
+    if header[7] == "number":
+        if header[0] == "add":
+            return first.add(number, propagate_uncertainties=propagate)
+        if header[0] == "subtract":
+            return first.subtract(number, propagate_uncertainties=propagate)
+        if header[0] == "multiply":
+            return first.multiply(number, propagate_uncertainties=propagate)
+        return first.divide(number, propagate_uncertainties=propagate)
+    if header[0] == "add":
+        return first.add(second, propagate_uncertainties=propagate, uncertainty_correlation=rho)
+    if header[0] == "subtract":
+        return first.subtract(
+            second, propagate_uncertainties=propagate, uncertainty_correlation=rho
+        )
+    if header[0] == "multiply":
+        return first.multiply(
+            second, propagate_uncertainties=propagate, uncertainty_correlation=rho
+        )
+    return first.divide(second, propagate_uncertainties=propagate, uncertainty_correlation=rho)
+
+
+def _case(lines: list[str], start: int) -> Raises[str, ValueError]:
+    """What differs in the case whose eleven lines begin at `start`, or empty text."""
+    header = lines[start].split("|")
+    images: list[CCDData] = []
+    for which in range(2):
+        rows = int(header[8 + 2 * which])
+        columns = int(header[9 + 2 * which])
+        place = start + 1 + 3 * which
+        images.append(CCDData(
+            _image(lines[place], rows, columns),
+            _uncertainty(header[3 + which], lines[place + 1], rows, columns),
+            _mask(lines[place + 2], rows, columns), unit=header[1 + which],
+        ))
+    want = lines[start + 7].copy()
+    try:
+        got = _result(header, images[0], images[1], images[1].data[0, 0])
+    except ValueError as error:
+        return "" if want == "error" else f"{error}"
+    described = _described(got.unit, got.uncertainty)
+    if described != want:
+        return f"{described}, not {want}"
+    if not _same(got.data, lines[start + 8]):
+        return "the pixels"
+    if not _same_uncertainty(got.uncertainty, lines[start + 9]):
+        return "the uncertainty"
+    if not _same_mask(got.mask, lines[start + 10]):
+        return "the mask"
+    return ""
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open("arithmetic.txt") as file:
+        lines = file.read().split("\n")
+    for case in range(len(lines) // 11):
+        different = _case(lines, 11 * case)
+        if different != "":
+            print(f"case {case}, {lines[11 * case]}: {different}")
+    print("done")

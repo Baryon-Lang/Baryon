@@ -4,12 +4,13 @@ inverse divides by n.
 
 Every transform fixes its order of operations, so a result has the same bits on every machine.
 
-`fftn` and `ifftn` live in `fft_axes.byn` and the transform itself in `fft_engine.byn`; this
-file re-exports the first two (decision 0062).
+`fftn` and `ifftn` live in `fft_axes.byn`, the transform itself in `fft_engine.byn` and that of a
+matrix's rows and columns in `fft_lines.byn`; this file re-exports the first two (decision 0062).
 """
 
-from fft_engine import transform, transform_2d, transform_columns
+from fft_engine import transform
 from fft_axes import fftn as fftn, ifftn as ifftn
+from fft_lines import LINES, grouped_rows, transform_2d, transform_columns, transform_rows
 
 
 def fft(x: Array[complex128, 1]) -> Array[complex128, 1]:
@@ -136,7 +137,7 @@ def ifft2(x: Array[complex128, 2]) -> Array[complex128, 2]:
     columns = x.shape[1]
     scale = 1.0 / columns
     scale_rows = 1.0 / rows
-    for i in range(rows):
+    for i in prange(rows):
         for j in range(columns):
             result[i, j] = result[i, j] * scale * scale_rows
     return result
@@ -148,15 +149,18 @@ def rfft2(x: Array[f64, 2]) -> Array[complex128, 2]:
     """
     rows = x.shape[0]
     columns = x.shape[1]
-    half = Array.zeros((rows, columns // 2 + 1), complex128)
-    for i in range(rows):
-        row = Array.zeros(columns)
+    full = Array.zeros((rows, columns), complex128)
+    for i in prange(rows):
         for j in range(columns):
-            row[j] = x[i, j]
-        transformed = rfft(row)
-        for k in range(columns // 2 + 1):
-            half[i, k] = transformed[k]
-    transform_columns(half, -1.0)
+            full[i, j] = complex(x[i, j], 0.0)
+    lines = transform_rows(full, -1.0)
+    # The entries `rfft` makes real, in the first column and, for an even length, the middle one.
+    for group in range(lines.shape[0]):
+        for m in range(lines.shape[2]):
+            lines[group, 0, m] = complex(lines[group, 0, m].real, 0.0)
+            if columns % 2 == 0:
+                lines[group, columns // 2, m] = complex(lines[group, columns // 2, m].real, 0.0)
+    half = transform_columns(lines, rows, columns // 2 + 1, -1.0)
     # The entries whose sums are real, as in `rfft`: the first and, for an even length, middle
     # row of the first column and, for an even number of columns, of the last.
     for i in [0, rows // 2]:
@@ -179,18 +183,26 @@ def irfft2(x: Array[complex128, 2], s: tuple[int, int] | None = None) -> Array[f
     if s is not None:
         rows, length = s
     assert rows >= 1, "irfft2 needs at least one row"
-    work = Array.zeros((rows, x.shape[1]), complex128)
+    lines = grouped_rows(rows, x.shape[1])
     for i in range(min(rows, x.shape[0])):
         for k in range(x.shape[1]):
-            work[i, k] = x[i, k]
-    transform_columns(work, 1.0)
-    result = Array.zeros((rows, length))
+            lines[i // LINES, k, i % LINES] = x[i, k]
+    work = transform_columns(lines, rows, x.shape[1], 1.0)
+    # Each row's whole spectrum from its half, as `irfft` fills it.
+    full = Array.zeros((rows, length), complex128)
+    assert length >= 1, "irfft2 needs an output length of at least 1"
     scale = 1.0 / rows
-    for i in range(rows):
-        row = Array.zeros(x.shape[1], complex128)
-        for k in range(x.shape[1]):
-            row[k] = work[i, k] * scale
-        samples = irfft(row, length)
+    for i in prange(rows):
+        for k in range(min(x.shape[1], length // 2 + 1)):
+            value = work[i, k] * scale
+            if k == 0 or 2 * k == length:
+                full[i, k] = complex(value.real, 0.0)
+            else:
+                full[i, k] = value
+                full[i, length - k] = value.conjugate()
+    samples = transform_rows(full, 1.0)
+    result = Array.zeros((rows, length))
+    for i in prange(rows):
         for j in range(length):
-            result[i, j] = samples[j]
+            result[i, j] = samples[i // LINES, j, i % LINES].real / length
     return result

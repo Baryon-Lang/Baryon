@@ -1,0 +1,79 @@
+"""The parts of the FITS file `CCDData.write` writes: the primary image's cards, and the mask's and
+the uncertainty's extensions (roadmap 4.2.15.1). A program cannot import this file.
+"""
+
+from astrobaryon_nddata_data import Uncertainty
+from astrobaryon_nddata_data import uncertainty_name
+from astrobaryon_wcs_wcs import WCS
+import fits
+from fits_images_write import Image
+from fits_images_write import Layout
+
+
+def primary_cards(
+    meta: fits.Header, unit: str, wcs: WCS | None
+) -> Raises[list[str], ValueError]:
+    """The primary HDU's own cards, as AstroPy's `to_hdu` makes them: `meta`'s, then `BUNIT`
+    set to `unit` unless it is a plain number, then the world coordinate system's cards from
+    `to_header(relax=True)`, each replacing a card of its keyword or added after the last one
+    that is not commentary, as AstroPy's `extend(update=True)` adds them. Its `MJDREF`, always 0,
+    is left out when `meta` gives the reference time (issue #2030)."""
+    header = fits.Header(meta.cards)
+    if unit != "":
+        header["BUNIT"] = unit
+    timed = False
+    for keyword in ["MJDREF", "MJDREFI", "MJDREFF", "DATEREF"]:
+        timed = timed or keyword in header
+    if wcs is not None:
+        for card in wcs.to_header(relax=True).cards:
+            if timed and card.keyword == "MJDREF":
+                continue
+            if card.keyword in header:
+                place = header.index(card.keyword)
+                drop(header, card.keyword)
+                header.insert(place, card)
+            else:
+                header.append(card, useblanks=False)
+    images: list[str] = []
+    for card in header.cards:
+        images.append(card.image)
+    return images
+
+
+def add_mask(images: InOut[list[Image]], mask: Array[bool, 2] | None, name: str):
+    """Adds the extension `name` of `mask`, as AstroPy writes a mask, when there is one."""
+    if mask is None:
+        return
+    cards: list[str] = [fits.Card("EXTNAME", name, "extension name").image]
+    images.append(Image(8, mask.shape, cards))
+
+
+def add_uncertainty(images: InOut[list[Image]], uncertainty: Uncertainty | None, name: str):
+    """Adds the extension `name` of `uncertainty`, with the `UTYPE` card naming its kind before
+    `EXTNAME`, as AstroPy writes one, when there is one."""
+    if uncertainty is None:
+        return
+    cards: list[str] = [fits.Card("UTYPE", uncertainty_name(uncertainty.uncertainty_type)).image]
+    cards.append(fits.Card("EXTNAME", name, "extension name").image)
+    images.append(Image(-64, uncertainty.array.shape, cards))
+
+
+def place_mask(file: InOut[Layout], mask: Array[bool, 2] | None):
+    """Puts `mask` in its room in `file`, the first extension, when there is one."""
+    if mask is not None:
+        file.place(1, mask)
+
+
+def place_uncertainty(file: InOut[Layout], uncertainty: Uncertainty | None, index: int):
+    """Puts the values of `uncertainty` in their room, image `index` of `file`, when there is
+    one."""
+    if uncertainty is not None:
+        file.place(index, uncertainty.array)
+
+
+def drop(header: InOut[fits.Header], keyword: str):
+    """Removes the first card `keyword` from `header`, when it has one."""
+    try:
+        header.remove(keyword, ignore_missing=True)
+    except KeyError:
+        return

@@ -1,8 +1,11 @@
-"""The `astrobaryon.nddata` module: AstroPy's cutouts with AstroPy's names (roadmap 4.2.15.1).
+"""The `astrobaryon.nddata` module: AstroPy's cutouts and image containers
+with AstroPy's names (roadmap 4.2.15.1).
 
 `Cutout2D` cuts a rectangle out of an image about a position in pixels or on the sky, with a
 size in pixels or angles, and carries a world coordinate system moved to match.
-`overlap_slices` and `extract_array` are the steps under it.
+`overlap_slices` and `extract_array` are the steps under it. `NDData` and `CCDData`
+hold an image with its unit, uncertainty, mask, world coordinate system and cards, and `CCDData`
+adds, subtracts, multiplies and divides them (roadmap 4.2.15.5).
 """
 
 from astrobaryon_nddata_ccd import CCDData as CCDData

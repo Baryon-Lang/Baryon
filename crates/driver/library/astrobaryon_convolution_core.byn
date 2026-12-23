@@ -16,6 +16,7 @@ from math import isnan, nan
 from astrobaryon_convolution_kernels import KernelSizeError
 
 MAX_NORMALIZATION: Final = 100.0  # a kernel summing to less than 1 / this cannot be normalized
+PIECE: Final = 4096  # how many values of a line are convolved at once, to fit the fastest cache
 
 
 class Options(Struct):
@@ -86,6 +87,13 @@ def _padded_index(index: int, size: int, boundary: str) -> int:
     return -1
 
 
+def _interpolates(has_nan: bool, settings: Options) -> bool:
+    """Whether NaNs are to be interpolated over, as `AstroPy` decides: when there is one in the
+    data, for which it takes a NaN sum, or around it, and they are not filled."""
+    around = settings.boundary == "fill" and isnan(settings.fill_value)
+    return not settings.fill_nan and (around or has_nan)
+
+
 def _finish(value: f64, total: f64, interpolate: bool, settings: Options) -> f64:
     """A convolved value as `AstroPy` finishes it: divided by the kernel's sum when the kernel
     is normalized and NaNs were not interpolated over, times the sum when NaNs were
@@ -99,13 +107,129 @@ def _finish(value: f64, total: f64, interpolate: bool, settings: Options) -> f64
     return value
 
 
+def _filled(value: f64, settings: Options) -> f64:
+    """A data value as the convolution reads it: `fill_value` for a NaN that is to be filled."""
+    if settings.fill_nan and isnan(value):
+        return settings.fill_value
+    return value
+
+
+def _pad_image(
+    data: Array[f64, 2], half: tuple[int, int], settings: Options,
+) -> Array[f64, 2]:
+    """`data`, its NaN filled if they are to be, padded by `half` rows and columns on each side as
+    `AstroPy` pads it for its boundary: with the fill value, repeated end values, or the data
+    repeated. With no boundary nothing is added."""
+    columns = data.shape[1]
+    above = 0 if settings.boundary == "none" else half[0]
+    before = 0 if settings.boundary == "none" else half[1]
+    width = columns + 2 * before
+    padded = Array.zeros((data.shape[0] + 2 * above, width))
+    for i in prange(data.shape[0] + 2 * above):
+        row = _padded_index(i - above, data.shape[0], settings.boundary)
+        if row < 0:
+            for j in range(width):
+                padded[i, j] = settings.fill_value
+            continue
+        for j in range(before):
+            padded[i, j] = settings.fill_value
+            padded[i, before + columns + j] = settings.fill_value
+            left = _padded_index(j - before, columns, settings.boundary)
+            right = _padded_index(columns + j, columns, settings.boundary)
+            if left >= 0 and right >= 0:
+                padded[i, j] = _filled(data[row, left], settings)
+                padded[i, before + columns + j] = _filled(data[row, right], settings)
+        for j in range(columns):
+            padded[i, before + j] = _filled(data[row, j], settings)
+    return padded
+
+
+def _add_products(
+    top: InOut[Array[f64, 1]], padded: Array[f64, 2], kernel: Array[f64, 2], first: int,
+) -> None:
+    """Adds to each `top[c]` the products of the flipped `kernel`'s weights and the values of
+    `padded` under it, when its first weight is at row `first`, column `c`. The weights go in
+    `convolve2d`'s order, four of them over the whole row before the next four, so each sum
+    grows in that order and the processor adds several columns at a time."""
+    height = kernel.shape[0]
+    width = kernel.shape[1]
+    points = height * width
+    whole = points // 4 * 4
+    for k in range(0, whole, 4):
+        ra = first + k // width
+        rb = first + (k + 1) // width
+        rc = first + (k + 2) // width
+        rd = first + (k + 3) // width
+        ja = k % width
+        jb = (k + 1) % width
+        jc = (k + 2) % width
+        jd = (k + 3) % width
+        wa = _weight(kernel, k)
+        wb = _weight(kernel, k + 1)
+        wc = _weight(kernel, k + 2)
+        wd = _weight(kernel, k + 3)
+        for c in range(top.shape[0]):
+            total = top[c] + padded[ra, c + ja] * wa + padded[rb, c + jb] * wb
+            top[c] = total + padded[rc, c + jc] * wc + padded[rd, c + jd] * wd
+    for k in range(whole, points):
+        row = first + k // width
+        column = k % width
+        weight = _weight(kernel, k)
+        for c in range(top.shape[0]):
+            top[c] += padded[row, c + column] * weight
+
+
+def _add_known(
+    top: InOut[Array[f64, 1]], bottom: InOut[Array[f64, 1]], padded: Array[f64, 2],
+    kernel: Array[f64, 2], first: int,
+) -> None:
+    """`_add_products` over the values that are not NaN, with the sum of their weights in
+    `bottom`. A NaN adds 0, which leaves a sum as it is: none is ever -0, since each starts at
+    0."""
+    width = kernel.shape[1]
+    for k in range(kernel.shape[0] * width):
+        row = first + k // width
+        column = k % width
+        weight = _weight(kernel, k)
+        for c in range(top.shape[0]):
+            value = padded[row, c + column]
+            top[c] += 0.0 if isnan(value) else value * weight
+            bottom[c] += 0.0 if isnan(value) else weight
+
+
+def _weight(kernel: Array[f64, 2], k: int) -> f64:
+    """Weight `k` of `kernel` flipped both ways, in row order."""
+    width = kernel.shape[1]
+    return kernel[kernel.shape[0] - 1 - k // width, width - 1 - k % width]
+
+
+def _row_sums(
+    padded: Array[f64, 2], kernel: Array[f64, 2], first: int, interpolate: bool,
+) -> Array[f64, 1]:
+    """The sums of `_add_products` for the row of pixels whose first weights are at row `first` of
+    `padded`, one for each place the kernel fits across it; or, to `interpolate` over NaN, each
+    sum over the values that are not NaN divided by that of their weights, the pixel itself where
+    those come to 0."""
+    count = padded.shape[1] - kernel.shape[1] + 1
+    top = Array.zeros(count)
+    if not interpolate:
+        _add_products(top, padded, kernel, first)
+        return top
+    bottom = Array.zeros(count)
+    _add_known(top, bottom, padded, kernel, first)
+    row = first + kernel.shape[0] // 2
+    middle = kernel.shape[1] // 2
+    for c in range(count):
+        top[c] = padded[row, c + middle] if bottom[c] == 0.0 else top[c] / bottom[c]
+    return top
+
+
 def convolve_line(
     data: Array[f64, 1], kernel: Array[f64, 1], settings: Options,
 ) -> Raises[Array[f64, 1], ValueError | KernelSizeError]:
-    """`data` convolved with `kernel`, as `AstroPy`'s `convolve` of a line: the data with NaN
-    filled or kept, padded by half the kernel, and each value the sum of `val * ker` over the
-    kernel in `convolve1d`'s order, with the NaN pixels skipped and the weights renormalized
-    when NaNs are interpolated over. Cost: one multiply-add per data value and kernel weight."""
+    """`data` convolved with `kernel`, as `AstroPy`'s `convolve` of a line: `convolve_image` for one
+    row, whose sums run in the order of `convolve1d`'s. A long line is cut into pieces that
+    overlap by the kernel's width, which run on every core."""
     n = len(data)
     width = len(kernel)
     if width % 2 == 0:
@@ -113,83 +237,49 @@ def convolve_line(
     if n == 0:
         raise ValueError("cannot convolve empty array")
     half = width // 2
-    if settings.boundary == "none" and not n > 2 * half:
+    embedded = settings.boundary == "none"
+    if embedded and not n > 2 * half:
         raise KernelSizeError(
             f"for boundary=None all kernel axes must be smaller than array's - use boundary "
             f"in ['fill', 'extend', 'wrap'] instead."
         )
-    interpolate = not settings.fill_nan and (
-        (settings.boundary == "fill" and isnan(settings.fill_value)) or isnan(data.sum())
-    )
+    interpolate = _interpolates(isnan(data.sum()), settings)
     total = kernel_sum(kernel.sum(), interpolate, settings)
-    values = data.copy()
-    if settings.fill_nan:
-        for i in range(n):
-            if isnan(values[i]):
-                values[i] = settings.fill_value
-    embedded = settings.boundary == "none"
-    padded = values.copy()
-    if not embedded:
-        padded = Array.zeros(n + 2 * half)
-        for i in range(n + 2 * half):
-            at = _padded_index(i - half, n, settings.boundary)
-            padded[i] = settings.fill_value
-            if at >= 0:
-                padded[i] = values[at]
-    result: Array[f64, 1] = Array.zeros(n)
-    for i in range(half, len(padded) - half):
-        top = 0.0
-        bottom = 0.0
-        for k in range(width):
-            value = padded[i - half + k]
-            weight = kernel[width - 1 - k]
-            if interpolate:
-                if not isnan(value):
-                    top += value * weight
-                    bottom += weight
-            else:
-                top += value * weight
-        at = i - half
-        if embedded:
-            at = i
-        if interpolate:
-            if bottom == 0.0:
-                result[at] = padded[i]
-            else:
-                result[at] = top / bottom
-        else:
-            result[at] = top
-    for i in range(n):
-        result[i] = _finish(result[i], total, interpolate, settings)
+    weights = Array.zeros((1, width))
+    for k in range(width):
+        weights[0, k] = kernel[k]
+    edge = half if embedded else 0
+    piece = max(PIECE, width)
+    pieces = (n - 2 * edge + piece - 1) // piece
+    sums = Array.zeros((pieces, piece))
+    for p in prange(pieces):
+        # The last piece can reach past the padding, where nothing reads its sums.
+        padded = Array.zeros((1, piece + 2 * half))
+        for j in range(piece + 2 * half):
+            at = _padded_index(p * piece + j - half + edge, n, settings.boundary)
+            padded[0, j] = _filled(data[at], settings) if at >= 0 else settings.fill_value
+        found = _row_sums(padded, weights, 0, interpolate)
+        for c in range(piece):
+            sums[p, c] = found[c]
+    result = Array.zeros(n)
+    for i in prange(n):
+        value = 0.0
+        if i >= edge and i < n - edge:
+            value = sums[(i - edge) // piece, (i - edge) % piece]
+        result[i] = _finish(value, total, interpolate, settings)
         if settings.preserve_nan and isnan(data[i]):
             result[i] = nan
     return result
 
 
-def _pad_image(
-    values: Array[f64, 2], half: tuple[int, int], settings: Options,
-) -> Array[f64, 2]:
-    """`values` padded by `half` rows and columns on each side, as `AstroPy` pads it for its
-    boundary: with the fill value, repeated end values, or the data repeated."""
-    rows = values.shape[0]
-    columns = values.shape[1]
-    padded: Array[f64, 2] = Array.zeros((rows + 2 * half[0], columns + 2 * half[1]))
-    for i in range(rows + 2 * half[0]):
-        row = _padded_index(i - half[0], rows, settings.boundary)
-        for j in range(columns + 2 * half[1]):
-            column = _padded_index(j - half[1], columns, settings.boundary)
-            padded[i, j] = settings.fill_value
-            if row >= 0 and column >= 0:
-                padded[i, j] = values[row, column]
-    return padded
-
-
 def convolve_image(
     data: Array[f64, 2], kernel: Array[f64, 2], settings: Options,
 ) -> Raises[Array[f64, 2], ValueError | KernelSizeError]:
-    """An image convolved with a two-dimensional kernel, as `AstroPy`'s `convolve`, with
-    `convolve2d`'s loops: for each pixel, the kernel's rows in order and each row's weights in
-    order, flipped. Cost: one multiply-add per pixel and kernel weight."""
+    """An image convolved with a two-dimensional kernel, as `AstroPy`'s `convolve`: the data with
+    NaN filled or kept, padded by half the kernel, and each pixel the sum of its products with the
+    flipped weights in `convolve2d`'s order, the kernel's rows in turn, with the NaN pixels
+    skipped and the weights renormalized when NaNs are interpolated over. The rows run on every
+    core. Cost: one multiply-add per pixel and kernel weight, two with NaNs interpolated over."""
     rows = data.shape[0]
     columns = data.shape[1]
     height = kernel.shape[0]
@@ -199,53 +289,24 @@ def convolve_image(
     if rows * columns == 0:
         raise ValueError("cannot convolve empty array")
     half = (height // 2, width // 2)
-    if settings.boundary == "none" and not (rows > 2 * half[0] and columns > 2 * half[1]):
+    embedded = settings.boundary == "none"
+    if embedded and not (rows > 2 * half[0] and columns > 2 * half[1]):
         raise KernelSizeError(
             f"for boundary=None all kernel axes must be smaller than array's - use boundary "
             f"in ['fill', 'extend', 'wrap'] instead."
         )
-    interpolate = not settings.fill_nan and (
-        (settings.boundary == "fill" and isnan(settings.fill_value)) or isnan(data.sum())
-    )
+    interpolate = _interpolates(isnan(data.sum()), settings)
     total = kernel_sum(kernel.sum(), interpolate, settings)
-    values = data.copy()
-    if settings.fill_nan:
-        for i in range(rows):
-            for j in range(columns):
-                if isnan(values[i, j]):
-                    values[i, j] = settings.fill_value
-    embedded = settings.boundary == "none"
-    padded = values.copy()
-    if not embedded:
-        padded = _pad_image(values, half, settings)
-    result: Array[f64, 2] = Array.zeros((rows, columns))
-    for i in range(half[0], padded.shape[0] - half[0]):
-        for j in range(half[1], padded.shape[1] - half[1]):
-            top = 0.0
-            bottom = 0.0
-            for ii in range(height):
-                for jj in range(width):
-                    value = padded[i - half[0] + ii, j - half[1] + jj]
-                    weight = kernel[height - 1 - ii, width - 1 - jj]
-                    if interpolate:
-                        if not isnan(value):
-                            top += value * weight
-                            bottom += weight
-                    else:
-                        top += value * weight
-            row = i - half[0]
-            column = j - half[1]
-            if embedded:
-                row = i
-                column = j
-            if interpolate:
-                if bottom == 0.0:
-                    result[row, column] = padded[i, j]
-                else:
-                    result[row, column] = top / bottom
-            else:
-                result[row, column] = top
-    for i in range(rows):
+    padded = _pad_image(data, half, settings)
+    # With no boundary the pixels within half a kernel of an edge have no sum, and are 0.
+    top_edge = half[0] if embedded else 0
+    left_edge = half[1] if embedded else 0
+    result = Array.zeros((rows, columns))
+    for i in prange(rows):
+        if i >= top_edge and i < rows - top_edge:
+            top = _row_sums(padded, kernel, i - top_edge, interpolate)
+            for c in range(len(top)):
+                result[i, left_edge + c] = top[c]
         for j in range(columns):
             result[i, j] = _finish(result[i, j], total, interpolate, settings)
             if settings.preserve_nan and isnan(data[i, j]):

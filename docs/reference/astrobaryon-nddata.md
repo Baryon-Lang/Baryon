@@ -180,6 +180,76 @@ uncertainty without one takes the unit the image gives it: the same unit, its sq
 its square, `adu`, `adu2` or `1 / adu2`. One with a unit must have that one, or the container
 raises AstroPy's `ValueError`, `Unit s of uncertainty incompatible with unit adu of data`.
 
+### Arithmetic
+
+`ccd.add(operand)`, `subtract`, `multiply` and `divide` are AstroPy's: each makes a new `CCDData`
+from this image and another, an array or a number, with the unit, the uncertainty and the mask
+worked out along with the pixels. A camera frame less its bias, over its flat field, times the
+gain, per second of exposure:
+
+```python
+from astrobaryon.nddata import CCDData, StdDevUncertainty
+
+
+def main() -> Raises[None, ValueError]:
+    raw: Array[f64, 2] = Array([[1100.0, 1400.0], [2300.0, 900.0]])
+    bias: Array[f64, 2] = Array([[100.0, 100.0], [100.0, 100.0]])
+    flat: Array[f64, 2] = Array([[1.0, 0.8], [1.1, 0.5]])
+    frame = CCDData(raw, StdDevUncertainty(raw * 0.03), raw > 2000.0, unit="adu")
+    offset = CCDData(bias, StdDevUncertainty(bias * 0.04), unit="adu")
+    response = CCDData(flat, StdDevUncertainty(flat * 0.01), unit="")
+    gain = CCDData(Array([[1.5]]), unit="electron/adu")
+    science = frame.subtract(offset).divide(response).multiply(gain).divide(30.0)
+    print(science.unit)
+    print(science.data)
+    spread = science.uncertainty
+    if spread is not None:
+        print(spread.uncertainty_type, spread.unit)
+        print(spread.array)
+```
+
+It prints what AstroPy does:
+
+```text
+electron
+[[ 50.    81.25]
+ [100.    80.  ]]
+std electron
+[[1.7356555  2.75921751]
+ [3.29694324 2.84429253]]
+```
+
+| Part of the result | Is |
+| --- | --- |
+| `unit` | For `add` and `subtract` the unit both images have; for `multiply` and `divide` their product or quotient, `"electron / s"`. An array or a number has no unit, so it can be added only to an image with `unit=""` |
+| `uncertainty` | Both images' uncertainties carried to first order, below, of the kind they have |
+| `mask` | True where either image's is |
+| `wcs` | This image's, or the operand's when this one has none |
+| `meta` | Empty, or with `handle_meta="first_found"` this image's cards, or the operand's when this one has none |
+
+An image of one row, one column or one pixel is repeated over the other, as NumPy broadcasts, so
+an overscan column of shape `(rows, 1)` can be subtracted from a frame.
+
+With `A` and `B` the pixels, `sA` and `sB` their standard deviations and `rho` the
+`uncertainty_correlation`, from -1 to 1 and 0 by default, the variance of the result is
+
+| Operation | Variance |
+| --- | --- |
+| `A + B` | `sA**2 + sB**2 + 2 * rho * sA * sB` |
+| `A - B` | `sA**2 + sB**2 - 2 * rho * sA * sB` |
+| `A * B` | `(B * sA)**2 + (A * sB)**2 + 2 * rho * sA * sB * A * B` |
+| `A / B` | `((B * sA)**2 + (A * sB)**2 - 2 * rho * sA * sB * A * B) / B**4` |
+
+An image without an uncertainty counts as exact. First order means that the errors are small next
+to the pixels: where `B` is a few `sB` from 0, a quotient's uncertainty is not to be trusted. Two
+images made from the same frame have errors that are not independent, and the formulas do not
+know it: `ccd.subtract(ccd)` is 0 with the uncertainty of a difference of two separate exposures
+unless `uncertainty_correlation=1.0` says otherwise.
+
+`propagate_uncertainties=False` keeps the first uncertainty found as it is, and `None` leaves it
+out. Two images in different units, with different kinds of uncertainty or of shapes that do not
+broadcast raise `ValueError`.
+
 ### Reading and writing FITS files
 
 `ccd.write(filename, hdu_mask="MASK", hdu_uncertainty="UNCERT", overwrite=False)` writes what
@@ -216,7 +286,10 @@ built yet. Read the other attributes first, or read the file again.
 Each container holds its own copy of the image and the mask; the uncertainty, the world
 coordinate system and the cards are moved in. A unit's text is read once, when the container
 is made, searching a table of about 36,000 characters for each name. `write` builds the whole
-file in memory, the size of its images, and writes it in one call.
+file in memory, the size of its images, and writes it in one call: a 2048 by 2048 image with an
+uncertainty and a mask, 71 MB, takes 0.11 s, where AstroPy takes 0.03 s. Arithmetic makes one new
+array each for the pixels, the uncertainty and the mask, and works the uncertainty out on every
+core.
 
 ## For AstroPy users
 
@@ -245,7 +318,12 @@ file in memory, the size of its images, and writes it in one call.
 | `CCDData.read` of an image with a `wcs` takes its auxiliary cards out of `meta` | They stay in `meta` | Every auxiliary card of the system, among them `WCSNAME`, `CNAMEi`, `CRDERi`, `CSYERi`, `RESTFRQ`, `RESTWAV`, `SPECSYS`, `VELOSYS`, `ZSOURCE`, `TIMESYS`, `DATEREF`, `MJDREFI`, `MJDREFF`, `DATE-BEG`, `DATE-AVG`, `DATE-END`, `MJD-BEG`, `MJD-AVG`, `MJD-END`, `TSTART`, `TSTOP`, `XPOSURE`, `TELAPSE`, `BEPOCH`, `JEPOCH` and `OBSGEO-X`, `-Y` and `-Z`; positions are the same |
 | `CCDData.read` takes a whole `MJDREF` out of `meta`, and `write` writes the reference time its `wcs` holds | An `MJDREF` other than 0, or a 0 beside `MJDREFI`, `MJDREFF` or `DATEREF`, stays in `meta`, and `write` writes `meta`'s cards | A `WCS` does not hold the reference time; `write` adds AstroPy's `MJDREF` of 0 only when `meta` has no `MJDREF`, `MJDREFI`, `MJDREFF` or `DATEREF` |
 | `CCDData.read` takes `BSCALE`, `BZERO` and `BLANK` out of `meta` when the image is scaled, holds signed bytes, or holds unsigned integers with a `BLANK`; it keeps them for other unsigned integers, and `BLANK` for an integer image without `BSCALE` and `BZERO` | They stay in `meta` whenever the file has them | They say how the file stored the pixels, which are scaled already, with NaN for a missing one; `write` leaves them out, so the values are the same after another read. AstroPy's `write` puts a `BLANK` it kept in an image of floats, where the FITS standard forbids it |
-| Arithmetic and uncertainty propagation | Not built | Roadmap 4.2.15 |
+| `ccd.add(other)` of `Jy` and `mJy` | `ValueError` | Units are compared as text, so AstroPy's conversion is not made: give both images one unit first |
+| `IncompatibleUncertaintiesException` | `ValueError` | For two kinds of uncertainty; AstroPy's has no message |
+| `multiply` or `divide` with a correlation when one image has no uncertainty | The correlation changes nothing | AstroPy stops with `UnboundLocalError` |
+| A smaller image's mask or uncertainty in a sum with a larger one | Repeated with its pixels | AstroPy raises for the mask, and keeps the uncertainty in the smaller shape |
+| `handle_mask`, `compare_wcs`, a function as `handle_meta`, an array as `uncertainty_correlation`, a `Quantity` or an `NDData` operand | Not built | The masks are joined and the first `wcs` kept, AstroPy's defaults |
+| `ccd.sum()`, `mean`, `min`, `max` | Not built | `ccd.data.sum()` adds every pixel, the masked ones too |
 
 ## Validation
 
@@ -265,3 +343,9 @@ writes or raises for each; 60 random uncertainties on images in seven units; thr
 `CCDData.write` wrote, which AstroBaryon writes again byte for byte; and six files `CCDData.read`
 read, with a world coordinate system, AstroPy's `BUNIT` corrections, a bad `BUNIT`, none, and an
 image after an empty primary HDU. AstroBaryon matches every one.
+
+`tests/fixtures/nddata/arithmetic.py` recorded 400 random `add`, `subtract`, `multiply` and
+`divide` calls with AstroPy 8.0.3: the three kinds of uncertainty, one of them or none, five
+correlations, masks, eight units, plain arrays and numbers, repeated rows and columns, pixels of 0
+and of 1e-6 to 1e9, and pairs of units and kinds that AstroPy refuses. Units, masks, pixels and
+uncertainties all have AstroPy's bits.

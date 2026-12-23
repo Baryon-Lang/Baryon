@@ -35,11 +35,6 @@ from fits_tiles_header import Column, Tiled, damaged, tiled_header
 from math import nan
 
 
-def _little() -> bool:
-    """Whether this machine keeps the low byte of a number first."""
-    return Array([u16(1)]).tobytes()[0] == u8(1)
-
-
 def _big(data: Array[u8, 1], at: int, size: int) -> int:
     """The signed big-endian whole number of `size` bytes at `at` of `data`."""
     # The first byte holds the sign, so it is taken off there: shifted in with the others, the
@@ -52,15 +47,16 @@ def _big(data: Array[u8, 1], at: int, size: int) -> int:
 
 
 def swapped(data: Array[u8, 1], size: int) -> Array[u8, 1]:
-    """The big-endian numbers of `size` bytes in `data` in this machine's byte order, or the
-    machine's numbers big-endian: the same swap either way."""
-    if size == 1 or not _little():
-        return data.copy()
-    turned = Array.fill((len(data),), u8(0))
-    for at in range(0, len(data) - len(data) % size, size):
-        for index in range(size):
-            turned[at + index] = data[at + size - 1 - index]
-    return turned
+    """The big-endian numbers of `size` bytes in `data`, a whole number of them, in this
+    machine's little-endian order, or the machine's numbers big-endian: the same swap either
+    way. Turned as unsigned numbers, so that every NaN keeps its bits."""
+    if size == 2:
+        return Array.frombuffer(data, u16, byteorder=">").tobytes()
+    if size == 4:
+        return Array.frombuffer(data, u32, byteorder=">").tobytes()
+    if size == 8:
+        return Array.frombuffer(data, u64, byteorder=">").tobytes()
+    return data.copy()
 
 
 def _heap(
@@ -91,11 +87,11 @@ def _wholes(raw: Array[u8, 1], count: int, path: str) -> Raises[Array[i64, 1], O
     if len(raw) == count:
         return raw.astype(i64)
     if len(raw) == 2 * count:
-        return Array.frombuffer(swapped(raw, 2).tobytes(), i16).astype(i64)
+        return Array.frombuffer(raw, i16, byteorder=">").astype(i64)
     if len(raw) == 4 * count:
-        return Array.frombuffer(swapped(raw, 4).tobytes(), i32).astype(i64)
+        return Array.frombuffer(raw, i32, byteorder=">").astype(i64)
     if len(raw) == 8 * count:
-        return Array.frombuffer(swapped(raw, 8).tobytes(), i64)
+        return Array.frombuffer(raw, i64, byteorder=">")
     raise _odd(raw, count, path)
 
 
@@ -115,15 +111,13 @@ def _floats(
     Single bytes read as whole numbers, as AstroPy reads them; any other length raises
     `INVALID_DATA`."""
     if len(raw) == 4 * count:
-        native = swapped(raw, 4)
         if bitpix == -32:
-            return native
-        return Array.frombuffer(native.tobytes(), f32).astype(f64).tobytes()
+            return swapped(raw, 4)
+        return Array.frombuffer(raw, f32, byteorder=">").astype(f64).tobytes()
     if len(raw) == 8 * count:
-        native = swapped(raw, 8)
         if bitpix == -64:
-            return native
-        return Array.frombuffer(native.tobytes(), f64).astype(f32).tobytes()
+            return swapped(raw, 8)
+        return Array.frombuffer(raw, f64, byteorder=">").astype(f32).tobytes()
     if len(raw) != count:
         raise _odd(raw, count, path)
     return _image_bytes(raw.astype(i64), bitpix)
@@ -186,9 +180,9 @@ def _column_number(tiled: Tiled, data: Array[u8, 1], row: int, column: Column) -
     """The `f64` the plain column `column` holds in row `row`: a `D`, `E`, `J` or `I`."""
     at = row * tiled.width + column.offset
     if column.code == "D":
-        return float(Array.frombuffer(swapped(data[at : at + 8].copy(), 8).tobytes(), f64)[0])
+        return float(Array.frombuffer(data[at : at + 8], f64, byteorder=">")[0])
     if column.code == "E":
-        return float(Array.frombuffer(swapped(data[at : at + 4].copy(), 4).tobytes(), f32)[0])
+        return float(Array.frombuffer(data[at : at + 4], f32, byteorder=">")[0])
     size = {"B": 1, "I": 2, "J": 4, "K": 8}[column.code]
     return float(_big(data, at, size))
 
