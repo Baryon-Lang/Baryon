@@ -5,10 +5,10 @@ not an angle.
     angle_parse("10d41m05.25s", "")  # (10.684791666666667, "deg")
 
 An angle is an optional sign, one to three numbers with their marks, and an optional side of the
-sky, `E`, `W`, `N` or `S`, as the last character. Each token becomes one letter, `I` a whole
-number, `F` one with a decimal point, `h`, `d`, `m` and `s` the marks and `u` another unit, so
-the grammar is the rows of letters it allows. Tokens are read one at a time and the first that
-no row goes on with is the error, as in AstroPy's parser.
+sky, `E`, `W`, `N` or `S`, as the last character. The text is read once, over its bytes: each
+token is taken only where the grammar goes on with it (`_follow`), and the first that it does
+not is the error, as in AstroPy's parser. Reading makes no text but the unit's name and a
+message, so a catalog's worth of angles is quick to read (roadmap 4.2.4.15).
 
 AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
 notice is in `THIRD-PARTY-NOTICES.md`.
@@ -17,109 +17,216 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from coordinates_angles import angle_to, angle_unit
 from math import isfinite, nan
 
+# The kinds of token. A mark for minutes or seconds is not the unit of that name: `5m30s` is
+# five minutes and thirty seconds, and nothing follows `5arcmin`.
+_NONE: Final = 0  # no token starts here
+_WHOLE: Final = 1  # a number without a decimal point
+_FLOAT: Final = 2  # a number with one
+_SIGN: Final = 3  # `+` or `-`
+_COLON: Final = 4  # `:`
+_HOUR: Final = 5  # `h` and its longer names
+_DEGREE: Final = 6  # `d`, `°` and its longer names
+_MINUTE: Final = 7  # `m`, `′` and its longer names
+_SECOND: Final = 8  # `s`, `″` and its longer names
+_UNIT: Final = 9  # another unit
+_EAST_WEST: Final = 10  # a side of the sky a longitude has
+_NORTH_SOUTH: Final = 11  # a side a latitude has
 
-class _Token(Struct):
+
+class _Token(Struct, Copy):
     """One token of an angle text."""
 
-    kind: str  # its letter in the grammar's rows
-    end: int  # the column after it
-    text: str  # a number as written, a minus sign as "-", or the name of a unit
+    kind: int  # its kind, one of the constants above
+    start: int  # the byte it starts at
+    end: int  # the byte after it
+    value: f64  # a number's value, and −1 for a minus sign, `W` and `S`
 
 
-def _measured(row: str) -> bool:
-    """Whether the letters `row` are a number and its marks, by AstroPy's rules `hms`, `dms` and
-    `simple`: one to three parts with one mark or none after them, or parts each after its
-    own mark, `h` or `d`, then `m`, then `s`."""
-    numbers = ["I", "F", "II", "IF", "I:I", "I:F", "III", "IIF", "I:I:I", "I:I:F"]
-    if row == "" or row in numbers:
-        return row != ""
-    if row[len(row) - 1:] in ["h", "d", "m", "s", "u"] and row[:len(row) - 1] in numbers:
-        return True
-    if not (row.startswith("Ih") or row.startswith("Id")):
-        return False
-    return row[2:] in ["I", "F", "Im", "Fm", "ImI", "ImF", "ImIs", "ImFs"]
+class _Row(Struct, Copy):
+    """How far into the grammar the tokens read so far are, without the sign."""
+
+    last: int  # the kind of the last token, `_NONE` before the first
+    count: int  # how many numbers there were
+    whole: bool  # whether the last number was a whole one, which more may follow
+    parts: int  # what is between the numbers: `_COLON`, `_HOUR`, `_DEGREE`, or `_NONE` for spaces
 
 
-def _complete(row: str) -> bool:
-    """Whether the letters `row` are an angle without its sign: a number and its marks, and
-    after it a side of the sky or none; an angle in hours takes east and west only."""
-    if row.endswith("E") or (row.endswith("N") and "h" not in row):
-        return _measured(row[:len(row) - 1])
-    return _measured(row)
+def _is_number(kind: int) -> bool:
+    """Whether a token of kind `kind` is a number."""
+    return kind == _WHOLE or kind == _FLOAT
 
 
-def _digits(chars: list[str], start: int) -> int:
-    """The column after the digits that begin at column `start`."""
+def _follow(row: _Row, kind: int) -> _Row | None:
+    """The row after a token of kind `kind`, or none where AstroPy's grammar does not go on with
+    it. By its rules `hms`, `dms` and `simple`, an angle is one to three numbers with colons or
+    spaces between them and one mark or none after them, or numbers each before its own mark, `h`
+    or `d`, then `m`, then `s`; only the last number may have a decimal point. A side of the sky
+    may end it, east or west alone for an angle with an hour mark."""
+    after_number = _is_number(row.last)
+    if _is_number(kind):
+        goes_on = row.last == _NONE or (
+            row.whole and row.count < 3 and (
+                row.last == _COLON
+                or (after_number and row.parts == _NONE)
+                or (row.parts >= _HOUR and row.last == (row.parts if row.count == 1 else _MINUTE))
+            )
+        )
+        if not goes_on:
+            return None
+        return _Row(kind, row.count + 1, kind == _WHOLE, row.parts)
+    if kind == _COLON:
+        alone = row.count == 1 and row.parts == _NONE
+        if not after_number or not row.whole or row.count > 2 or not (alone or row.parts == _COLON):
+            return None
+        return _Row(kind, row.count, True, _COLON)
+    if kind >= _HOUR and kind <= _UNIT:
+        if not after_number:
+            return None
+        if row.parts >= _HOUR:
+            if kind != (_MINUTE if row.count == 2 else _SECOND):
+                return None
+            return _Row(kind, row.count, row.whole, row.parts)
+        opens = row.count == 1 and (kind == _HOUR or kind == _DEGREE)
+        return _Row(kind, row.count, row.whole and opens, kind if opens or kind == _HOUR else _UNIT)
+    ends = row.last != _NONE and row.last != _COLON and row.last < _EAST_WEST
+    if not ends or kind == _SIGN or (kind == _NORTH_SOUTH and row.parts == _HOUR):
+        return None
+    return _Row(kind, row.count, False, row.parts)
+
+
+def _column(data: Array[u8, 1], at: int) -> int:
+    """The character of the text that byte `at` of its UTF-8 bytes `data` belongs to, counted
+    from 0: each byte but those that continue a character starts one."""
+    column = 0
+    for index in range(at):
+        if int(data[index]) & 192 != 128:
+            column += 1
+    return column
+
+
+def _between(text: str, data: Array[u8, 1], start: int, end: int) -> str:
+    """The part of `text` from byte `start` to byte `end`."""
+    return text[_column(data, start) : _column(data, end)]
+
+
+def _digits(data: Array[u8, 1], start: int) -> int:
+    """The byte after the digits that begin at byte `start`."""
     at = start
-    while at < len(chars) and "0" <= chars[at] <= "9":
+    while at < len(data) and 48 <= int(data[at]) <= 57:
         at += 1
     return at
 
 
-def _number(chars: list[str], start: int) -> _Token | None:
-    """The number at column `start`, or none: digits, or digits around a decimal point with an
-    optional exponent. A whole number takes no exponent, as in AstroPy, so `"1e3"` is not one."""
-    whole = _digits(chars, start)
-    if whole == len(chars) or chars[whole] != ".":
-        if whole == start:
-            return None
-        return _Token("I", whole, "".join(chars[start:whole]))
-    end = _digits(chars, whole + 1)
-    if whole == start and end == whole + 1:
-        return None
-    if end < len(chars) and (chars[end] == "e" or chars[end] == "E"):
-        power = end + 1
-        if power < len(chars) and chars[power] in ["+", "-", "−"]:
-            power += 1
-        last = _digits(chars, power)
-        if last > power:
-            end = last
-    return _Token("F", end, "".join(chars[start:end]).replace("−", "-"))
+def _decimal(data: Array[u8, 1], start: int, end: int) -> f64:
+    """The number of at most 15 digits and one decimal point in bytes `start` to `end`, rounded
+    as `float` rounds it: the digits and the power of ten to divide them by are exact as floats,
+    so the division rounds once."""
+    whole = 0
+    scale = 1.0
+    past_point = False
+    for index in range(start, end):
+        byte = int(data[index])
+        if byte == 46:
+            past_point = True
+            continue
+        whole = 10 * whole + (byte - 48)
+        if past_point:
+            scale *= 10.0
+    return float(whole) / scale
 
 
-def _word(rest: str, names: list[str]) -> int:
-    """The length of the first of `names` that `rest` begins with, or 0."""
-    for name in names:
-        if rest.startswith(name):
-            return len(name)
-    return 0
+def _number(text: str, data: Array[u8, 1], start: int) -> _Token:
+    """The number at byte `start`, or a token of kind `_NONE`: digits, or digits around a decimal
+    point with an optional exponent. A whole number takes no exponent, as in AstroPy, so `"1e3"`
+    is not one."""
+    size = len(data)
+    whole = _digits(data, start)
+    kind = _WHOLE
+    end = whole
+    power = whole
+    if whole < size and int(data[whole]) == 46:
+        end = _digits(data, whole + 1)
+        power = end
+        kind = _FLOAT
+        if whole == start and end == whole + 1:
+            return _Token(_NONE, start, start, 0.0)
+        if end < size and (int(data[end]) == 101 or int(data[end]) == 69):
+            digits = end + 1
+            if digits < size and (int(data[digits]) == 43 or int(data[digits]) == 45):
+                digits += 1
+            elif _is_minus(data, digits):
+                digits += 3
+            last = _digits(data, digits)
+            if last > digits:
+                end = last
+    if end == start:
+        return _Token(_NONE, start, start, 0.0)
+    if end == power and end - start <= 16:
+        return _Token(kind, start, end, _decimal(data, start, end))
+    value = nan
+    try:
+        value = float(_between(text, data, start, end).replace("−", "-"))
+    except ValueError:
+        pass
+    return _Token(kind, start, end, value)
 
 
-def _token(chars: list[str], at: int) -> _Token | None:
-    """The token at column `at`, by AstroPy's rules in their order, or none for a character that
-    starts none."""
-    number = _number(chars, at)
-    if number is not None:
-        return number
-    c = chars[at].copy()
-    if c == "+":
-        return _Token("+", at + 1, "+")
-    if c == "-" or c == "−":
-        return _Token("+", at + 1, "-")
-    if at + 1 == len(chars):
-        if c == "E" or c == "W":
-            return _Token("E", at + 1, "-" if c == "W" else "+")
-        if c == "N" or c == "S":
-            return _Token("N", at + 1, "-" if c == "S" else "+")
-    rest = "".join(chars[at:])
-    for unit in ["rad", "arcmin", "arcsec", "mas", "uas"]:
-        if rest.startswith(unit):
-            return _Token("u", at + len(unit), unit.copy())
-    size = _word(rest, ["minutes", "minute", "min", "m", "′", "'", "ᵐ"])
-    if size > 0:
-        return _Token("m", at + size, "arcmin")
-    size = _word(rest, ["seconds", "second", "sec", "s", "″", '"', "ˢ"])
-    if size > 0:
-        return _Token("s", at + size, "arcsec")
-    size = _word(rest, ["hours", "hour", "hr", "h", "ʰ"])
-    if size > 0:
-        return _Token("h", at + size, "hourangle")
-    size = _word(rest, ["degrees", "degree", "deg", "d", "°"])
-    if size > 0:
-        return _Token("d", at + size, "deg")
-    if c == ":":
-        return _Token(":", at + 1, ":")
-    return None
+def _is_minus(data: Array[u8, 1], at: int) -> bool:
+    """Whether the sign `−`, U+2212, is at byte `at`: the bytes 226, 136 and 146."""
+    if at + 2 >= len(data) or int(data[at]) != 226:
+        return False
+    return int(data[at + 1]) == 136 and int(data[at + 2]) == 146
+
+
+def _named(rest: str, start: int) -> _Token:
+    """The token of the unit or mark the text `rest`, from byte `start` on, begins with, by
+    AstroPy's names in their order, or one of kind `_NONE`."""
+    kinds = [_UNIT, _MINUTE, _SECOND, _HOUR, _DEGREE]
+    names = [
+        ["rad", "arcmin", "arcsec", "mas", "uas"],
+        ["minutes", "minute", "min", "m", "′", "'", "ᵐ"],
+        ["seconds", "second", "sec", "s", "″", '"', "ˢ"],
+        ["hours", "hour", "hr", "h", "ʰ"],
+        ["degrees", "degree", "deg", "d", "°"],
+    ]
+    for index in range(len(kinds)):
+        for name in names[index]:
+            if rest.startswith(name):
+                return _Token(kinds[index], start, start + len(name.encode()), 1.0)
+    return _Token(_NONE, start, start, 0.0)
+
+
+def _token(text: str, data: Array[u8, 1], at: int) -> _Token:
+    """The token at byte `at`, by AstroPy's rules in their order, or one of kind `_NONE` for a
+    character that starts none."""
+    byte = int(data[at])
+    if byte == 46 or 48 <= byte <= 57:
+        return _number(text, data, at)
+    if byte == 43 or byte == 45:
+        return _Token(_SIGN, at, at + 1, 1.0 if byte == 43 else -1.0)
+    if _is_minus(data, at):
+        return _Token(_SIGN, at, at + 3, -1.0)
+    if byte == 58:
+        return _Token(_COLON, at, at + 1, 1.0)
+    last = at + 1 == len(data)
+    if last and (byte == 69 or byte == 87):
+        return _Token(_EAST_WEST, at, at + 1, 1.0 if byte == 69 else -1.0)
+    if last and (byte == 78 or byte == 83):
+        return _Token(_NORTH_SOUTH, at, at + 1, 1.0 if byte == 78 else -1.0)
+    # A letter alone is the mark most text has; only a letter after it makes another name.
+    if last or not 97 <= int(data[at + 1]) <= 122:
+        kind = _NONE
+        if byte == 104:
+            kind = _HOUR
+        elif byte == 100:
+            kind = _DEGREE
+        elif byte == 109:
+            kind = _MINUTE
+        elif byte == 115:
+            kind = _SECOND
+        if kind != _NONE:
+            return _Token(kind, at, at + 1, 1.0)
+    return _named(text[_column(data, at) :], at)
 
 
 def _quoted(text: str) -> str:
@@ -132,52 +239,72 @@ def _quoted(text: str) -> str:
     return f"'{escaped}'"
 
 
-def _tokens(text: str) -> Raises[list[_Token], ValueError]:
-    """The tokens of the angle `text`, spaces skipped. Raises `ValueError` with AstroPy's message
-    at the first character that starts none, or token that makes the text no angle."""
-    chars: list[str] = []
-    for c in text:
-        chars.append(c.copy())
-    out: list[_Token] = []
-    row = ""
+class _Tokens(Struct):
+    """What the tokens of an angle text say."""
+
+    numbers: list[_Token]  # the numbers, one to three
+    sign: f64  # −1 for a negative angle, by its sign and its side of the sky, else 1
+    mark: _Token  # the first unit or mark, of kind `_NONE` for none
+
+
+def _tokens(text: str, data: Array[u8, 1]) -> Raises[_Tokens, ValueError]:
+    """The tokens of the angle `text`, whose UTF-8 bytes are `data`, spaces skipped. Raises
+    `ValueError` with AstroPy's message at the first character that starts none, or token that
+    makes the text no angle."""
+    numbers: list[_Token] = []
+    sign = 1.0
+    mark = _Token(_NONE, 0, 0, 0.0)
+    row = _Row(_NONE, 0, True, _NONE)
+    first = True
     at = 0
-    while at < len(chars):
-        if chars[at] == " ":
+    while at < len(data):
+        if int(data[at]) == 32:
             at += 1
             continue
-        token = _token(chars, at)
-        if token is None:
-            raise ValueError(f"Invalid character at col {at} parsing angle {_quoted(text)}")
-        if token.kind != "+" or len(out) > 0:
-            row = row + token.kind
-        if not (_complete(row) or row in ["", "I:", "I:I:"]):
-            raise ValueError(f"syntax error parsing angle {_quoted(text)}")
+        token = _token(text, data, at)
+        if token.kind == _NONE:
+            column = _column(data, at)
+            raise ValueError(f"Invalid character at col {column} parsing angle {_quoted(text)}")
+        if token.kind != _SIGN or not first:
+            following = _follow(row, token.kind)
+            if following is None:
+                raise ValueError(f"syntax error parsing angle {_quoted(text)}")
+            row = following
+        first = False
         at = token.end
-        out.append(token)
-    if not _complete(row):
+        if _is_number(token.kind):
+            numbers.append(token)
+        elif token.kind >= _HOUR and token.kind <= _UNIT:
+            if mark.kind == _NONE:
+                mark = token
+        else:
+            sign *= token.value
+    if row.last == _NONE or row.last == _COLON:
         raise ValueError(f"syntax error parsing angle {_quoted(text)}")
-    return out
+    return _Tokens(numbers, sign, mark)
 
 
-def _part(token: _Token, text: str) -> Raises[f64, ValueError]:
-    """The value of the number `token` of the angle `text`. Raises `ValueError` for a whole
-    number past the largest float, where Python raises `OverflowError`."""
-    value = nan
-    try:
-        value = float(token.text)
-    except ValueError as error:
-        raise ValueError(f"{error.message} parsing angle {_quoted(text)}")
-    if token.kind == "I" and not isfinite(value):
-        raise ValueError(f"int too large to convert to float parsing angle {_quoted(text)}")
-    return value
+def _unit_name(text: str, data: Array[u8, 1], mark: _Token) -> str:
+    """The unit the token `mark` names, `""` for no mark."""
+    if mark.kind == _NONE:
+        return ""
+    if mark.kind == _HOUR:
+        return "hourangle"
+    if mark.kind == _DEGREE:
+        return "deg"
+    if mark.kind == _MINUTE:
+        return "arcmin"
+    if mark.kind == _SECOND:
+        return "arcsec"
+    return _between(text, data, mark.start, mark.end)
 
 
-def _checked(token: _Token, value: f64, field: str) -> Raises[None, ValueError]:
-    """Nothing for `value`, the number `token` for minutes or seconds, from 0 to 60, else raises
-    `ValueError` with AstroPy's message, a whole number written as one."""
+def _checked(written: str, whole: bool, value: f64, field: str) -> Raises[None, ValueError]:
+    """Nothing for `value`, a number of minutes or seconds, from 0 to 60, else raises
+    `ValueError` with AstroPy's message, a whole number shown as `written` in the text."""
     if 0.0 <= value <= 60.0:
         return
-    shown = token.text.lstrip("0") if token.kind == "I" else f"{value}"
+    shown = written.lstrip("0") if whole else f"{value}"
     raise ValueError(
         f"An invalid value for '{field}' was found ('{shown}'); should be in the range [0,60)."
     )
@@ -212,41 +339,37 @@ def angle_parse(text: str, unit: str) -> Raises[tuple[f64, str], ValueError]:
     also warns.
     """
     wanted = angle_unit(unit) if unit != "" else ""
-    sign = 1.0
-    written = ""
-    value = 0.0
-    scale = 1.0
-    many = 0
-    tokens = _tokens(text)
-    for token in tokens:
-        if token.kind == "I" or token.kind == "F":
-            many += 1
-        if token.text == "-":
-            sign = -sign
-        if written == "" and token.kind in ["h", "d", "m", "s", "u"]:
-            written = token.text.copy()
+    data = text.encode()
+    tokens = _tokens(text, data)
+    sign = tokens.sign
+    written = _unit_name(text, data, tokens.mark)
     if written == "" and wanted == "":
         raise ValueError("No unit specified")
+    value = 0.0
+    scale = 1.0
     at = 0
+    many = len(tokens.numbers)
     hours = written == "hourangle" or (written == "" and wanted == "hourangle")
-    for token in tokens:
-        if token.kind != "I" and token.kind != "F":
-            continue
-        number = _part(token, text)
+    for token in tokens.numbers:
+        number = token.value
+        whole = token.kind == _WHOLE
+        if whole and not isfinite(number):
+            raise ValueError(f"int too large to convert to float parsing angle {_quoted(text)}")
         if at == 0 and many > 1 and hours and not (-24.0 <= number <= 24.0):
             raise ValueError(
                 f"An invalid value for 'hours' was found ('{sign * number}'); must be in the "
                 + "range [0,24)."
             )
-        if at > 0:
-            _checked(token, number, "minute" if at == 1 else "second")
+        if at > 0 and not (0.0 <= number <= 60.0):
+            field = "minute" if at == 1 else "second"
+            _checked(_between(text, data, token.start, token.end), whole, number, field)
         value += number / scale
         scale *= 60.0
         at += 1
     value = sign * value
     if written == "" or written == wanted:
         return (value, wanted)
-    if written not in ["deg", "hourangle", "rad"]:
+    if written != "deg" and written != "hourangle" and written != "rad":
         if wanted == "":
             raise ValueError(
                 f"the angle {_quoted(text)} is in {written}, which an angle is not held in: "

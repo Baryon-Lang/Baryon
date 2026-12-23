@@ -10,6 +10,23 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Changed
+
+- Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
+  seconds instead of 6.5. The pass that moves bounds checks out of loops asks which blocks come
+  before others only where it needs to know (roadmap 2.11).
+- Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`
+  read from text, 0.07 seconds where it took 0.10. Both read the text's bytes once instead of
+  cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).
+- Faster: `x in [a, b, c]` with the list written out there compares `x` with each item and makes
+  no list, for numbers, `bool`s, enum members and text literals (roadmap 4.2.4.15).
+- Faster builds of functions with many ways out, a `raise` or a call that can fail: the code that
+  frees what a function owns is written once and shared, not repeated at each exit. `clang` takes
+  a third less time over a program that reads a FITS file (roadmap 2.12).
+- Faster builds: `baryon build`, `run`, `test` and `check` read only the standard-library files a
+  program uses, where they checked all 160,000 lines each time. That took 0.6 seconds of every
+  build (roadmap 2.12).
+
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 
 Everything merged since 0.4.1. Most of it is fixes: every real bug that 0.4.1 listed as known, and
