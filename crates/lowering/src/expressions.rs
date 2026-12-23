@@ -46,6 +46,10 @@ impl<'db> Builder<'db> {
             SyntaxKind::Slice => self.slice_value(place, node),
             SyntaxKind::Subscript if self.is_list_slice(node) => self.list_slice(&place, node),
             SyntaxKind::Subscript if self.is_selection(node) => self.selection(place, node),
+            SyntaxKind::Name if self.is_class_value(node) => {
+                let ty = self.ty(node);
+                self.assign(place, Rvalue::Aggregate(ty, Vec::new()), node);
+            }
             SyntaxKind::Name | SyntaxKind::Attribute if self.is_argv(node) => {
                 self.argv(&place, node);
             }

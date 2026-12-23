@@ -1,0 +1,307 @@
+"""The warnings of `erfa`'s routines against `pyerfa` 2.0.1.5 (roadmap 1.7.26), written by
+`record_warnings.py`. Prints each routine whose warnings differ, then `done`."""
+
+import warnings
+
+from erfa import ErfaError, ErfaWarning
+from erfa import (
+    af2a, apcg13, apci13, apco13, apio13, atco13, atio13, atoc13, atoi13, cal2jd, d2dtf, dat,
+    dtf2d, epv00, fk52h, jdcalf, plan94, pmsafe, starpm, starpv, taiutc, tf2a, tf2d, tpxes,
+    ut1utc, utctai, utcut1,
+)
+
+
+def check(name: str, log: list[warnings.WarningMessage], expected: list[str]):
+    """Prints `name` unless `log` holds the `ErfaWarning`s `expected` and nothing else."""
+    same = len(log) == len(expected)
+    for index in range(min(len(log), len(expected))):
+        same = same and log[index].message == expected[index]
+        same = same and warnings.is_category(log[index].category, ErfaWarning)
+    if not same:
+        print(name)
+
+
+def main() -> Raises[None, ErfaError]:
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        cal2jd(2003, 2, 30)
+    check("0 cal2jd", log.records(), [
+        'ERFA function "cal2jd" yielded 1 of "bad day    (JD computed)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        dat(1950, 1, 1, 0.0)
+    check("1 dat", log.records(), ['ERFA function "dat" yielded 1 of "dubious year (Note 1)"'])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        dat(2040, 1, 1, 0.0)
+    check("2 dat", log.records(), ['ERFA function "dat" yielded 1 of "dubious year (Note 1)"'])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        d2dtf("UTC", 3, 2470000.5, 0.25)
+    check("3 d2dtf", log.records(), ['ERFA function "d2dtf" yielded 1 of "dubious year (Note 5)"'])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        dtf2d("UTC", 2040, 1, 1, 0, 0, 1.0)
+    check("4 dtf2d", log.records(), ['ERFA function "dtf2d" yielded 1 of "dubious year (Note 6)"'])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        dtf2d("UTC", 2010, 1, 1, 23, 59, 60.5)
+    check("5 dtf2d", log.records(), [
+        'ERFA function "dtf2d" yielded 1 of "time is after end of day (Note 5)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        dtf2d("UTC", 2040, 1, 1, 23, 59, 60.5)
+    check("6 dtf2d", log.records(), ['ERFA function "dtf2d" yielded 1 of "both of next two"'])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        utctai(2470000.5, 0.25)
+    check("7 utctai", log.records(), [
+        'ERFA function "utctai" yielded 1 of "dubious year (Note 3)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        taiutc(2470000.5, 0.25)
+    check("8 taiutc", log.records(), [
+        'ERFA function "taiutc" yielded 1 of "dubious year (Note 4)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        utcut1(2470000.5, 0.25, 0.1)
+    check("9 utcut1", log.records(), [
+        'ERFA function "utcut1" yielded 1 of "dubious year (Note 3)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        ut1utc(2470000.5, 0.25, 0.1)
+    check("10 ut1utc", log.records(), [
+        'ERFA function "ut1utc" yielded 1 of "dubious year (Note 5)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        jdcalf(12, 2450000.5, 0.25)
+    check("11 jdcalf", log.records(), [
+        'ERFA function "jdcalf" yielded 1 of "ndp not 0-9 (interpreted as 0)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        plan94(2000000.5, 0.0, 3)
+    check("12 plan94", log.records(), [
+        'ERFA function "plan94" yielded 1 of "warning: year outside 1000-3000"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        epv00(2400000.5, 0.0)
+    check("13 epv00", log.records(), [
+        'ERFA function "epv00" yielded 1 of "warning: date outsidethe range 1900-2100 AD"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        af2a("-", 400, 13, 27.2)
+    check("14 af2a", log.records(), [
+        'ERFA function "af2a" yielded 1 of "ideg outside range 0-359"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        af2a("-", 40, 70, 27.2)
+    check("15 af2a", log.records(), [
+        'ERFA function "af2a" yielded 1 of "iamin outside range 0-59"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        af2a("-", 40, 13, 67.2)
+    check("16 af2a", log.records(), [
+        'ERFA function "af2a" yielded 1 of "asec outside range 0-59.999..."',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        tf2a("+", 24, 13, 27.2)
+    check("17 tf2a", log.records(), [
+        'ERFA function "tf2a" yielded 1 of "ihour outside range 0-23"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        tf2a("+", 4, 63, 27.2)
+    check("18 tf2a", log.records(), [
+        'ERFA function "tf2a" yielded 1 of "imin outside range 0-59"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        tf2a("+", 4, 13, 67.2)
+    check("19 tf2a", log.records(), [
+        'ERFA function "tf2a" yielded 1 of "sec outside range 0-59.999..."',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        tf2d("+", 24, 13, 27.2)
+    check("20 tf2d", log.records(), [
+        'ERFA function "tf2d" yielded 1 of "ihour outside range 0-23"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        tf2d("+", 4, 63, 27.2)
+    check("21 tf2d", log.records(), [
+        'ERFA function "tf2d" yielded 1 of "imin outside range 0-59"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        tf2d("+", 4, 13, 67.2)
+    check("22 tf2d", log.records(), [
+        'ERFA function "tf2d" yielded 1 of "sec outside range 0-59.999..."',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        tpxes(1.3, 1.55, 2.3, -0.0208)
+    check("23 tpxes", log.records(), [
+        'ERFA function "tpxes" yielded 1 of "antistar too far from axis"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        tpxes(1.3, 0.5, 1.3, 2.0707963267948966)
+    check("24 tpxes", log.records(), [
+        'ERFA function "tpxes" yielded 1 of "star too far from axis"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        tpxes(1.3, 0.5, 1.3, 2.0707968)
+    check("25 tpxes", log.records(), [
+        'ERFA function "tpxes" yielded 1 of "antistar on tangent plane"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        tpxes(1.3, 0.5, 4.3, -0.5)
+    check("26 tpxes", log.records(), [
+        'ERFA function "tpxes" yielded 1 of "antistar too far from axis"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        starpv(0.01, -1.0, 1e-5, 1e-6, 0.0, 10.0)
+    check("27 starpv", log.records(), [
+        'ERFA function "starpv" yielded 1 of "binary logical OR of the above"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        starpv(0.01, -1.0, 1e-5, 1e-6, 1e-6, 10.0)
+    check("28 starpv", log.records(), [
+        'ERFA function "starpv" yielded 1 of "excessive speed (Note 7)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        starpv(0.01, -1.0, 1e-5, 1e-6, 0.0, 200000.0)
+    check("29 starpv", log.records(), [
+        'ERFA function "starpv" yielded 1 of "binary logical OR of the above"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        starpv(0.01, -1.0, 1e-9, 1e-9, 0.7, 200000.0)
+    check("30 starpv", log.records(), [
+        'ERFA function "starpv" yielded 1 of "excessive speed (Note 7)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        starpm(
+            0.01, -1.0, 1e-9, 1e-9, 0.0, 10.0, 2400000.5, 50083.0, 2400000.5, 53736.0,
+        )
+    check("31 starpm", log.records(), [
+        'ERFA function "starpm" yielded 1 of "distance overridden (Note 6)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        starpm(
+            0.01, -1.0, 1e-9, 1e-9, 0.7, 200000.0, 2400000.5, 50083.0, 2400000.5, 53736.0,
+        )
+    check("32 starpm", log.records(), [
+        'ERFA function "starpm" yielded 1 of "excessive velocity (Note 7)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        pmsafe(
+            0.01, -1.0, 1e-9, 1e-9, 0.7, 200000.0, 2400000.5, 50083.0, 2400000.5, 53736.0,
+        )
+    check("33 pmsafe", log.records(), [
+        'ERFA function "pmsafe" yielded 1 of "excessive velocity (Note 7)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        pmsafe(
+            0.01, -1.0, 1e-9, 1e-9, 0.0, 10.0, 2400000.5, 50083.0, 2400000.5, 53736.0,
+        )
+    check("34 pmsafe", log.records(), [
+        'ERFA function "pmsafe" yielded 1 of "distance overridden (Note 6)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        apco13(
+            2470000.5, 0.25,
+            0.1, -0.5, -1.2, 2738.0, 2.4e-7, 1.8e-6, 731.0, 12.8, 0.59, 0.55,
+        )
+    check("35 apco13", log.records(), [
+        'ERFA function "apco13" yielded 1 of "dubious year (Note 2)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        apio13(
+            2470000.5, 0.25,
+            0.1, -0.5, -1.2, 2738.0, 2.4e-7, 1.8e-6, 731.0, 12.8, 0.59, 0.55,
+        )
+    check("36 apio13", log.records(), [
+        'ERFA function "apio13" yielded 1 of "dubious year (Note 2)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        atco13(
+            1.0, 0.5, 1e-6, 1e-6, 0.1, 5.0, 2470000.5, 0.25,
+            0.1, -0.5, -1.2, 2738.0, 2.4e-7, 1.8e-6, 731.0, 12.8, 0.59, 0.55,
+        )
+    check("37 atco13", log.records(), [
+        'ERFA function "atco13" yielded 1 of "dubious year (Note 4)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        atio13(
+            1.0, 0.5, 2470000.5, 0.25,
+            0.1, -0.5, -1.2, 2738.0, 2.4e-7, 1.8e-6, 731.0, 12.8, 0.59, 0.55,
+        )
+    check("38 atio13", log.records(), [
+        'ERFA function "atio13" yielded 1 of "dubious year (Note 2)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        atoc13(
+            "R", 1.0, 0.5, 2470000.5, 0.25,
+            0.1, -0.5, -1.2, 2738.0, 2.4e-7, 1.8e-6, 731.0, 12.8, 0.59, 0.55,
+        )
+    check("39 atoc13", log.records(), [
+        'ERFA function "atoc13" yielded 1 of "dubious year (Note 4)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        atoi13(
+            "R", 1.0, 0.5, 2470000.5, 0.25,
+            0.1, -0.5, -1.2, 2738.0, 2.4e-7, 1.8e-6, 731.0, 12.8, 0.59, 0.55,
+        )
+    check("40 atoi13", log.records(), [
+        'ERFA function "atoi13" yielded 1 of "dubious year (Note 2)"',
+    ])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        fk52h(1.7, -0.29, -1.9e-7, -5.8e-6, 0.0, -7.6)
+    check("41 fk52h", log.records(), [])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        apci13(2400000.5, 0.0)
+    check("42 apci13", log.records(), [])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        apcg13(2400000.5, 0.0)
+    check("43 apcg13", log.records(), [])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        utctai(2455000.5, 0.25)
+    check("44 utctai", log.records(), [])
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        dat(2017, 1, 1, 0.0)
+    check("45 dat", log.records(), [])
+    print("done")

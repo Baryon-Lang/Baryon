@@ -159,6 +159,7 @@ impl<'db> Body<'db> {
         match ty.kind(self.db) {
             TypeKind::List(item) | TypeKind::Dict { key: item, .. } => *item,
             TypeKind::Str => ty,
+            TypeKind::DeviceArray { .. } => self.not_on_host(iterator, "a `for` loop over it"),
             TypeKind::Array { element, rank: 1 } => *element,
             TypeKind::Fixed { element, shape } if shape.rank() == 1 => *element,
             TypeKind::Tuple(items) if items.windows(2).all(|pair| pair[0] == pair[1]) => {

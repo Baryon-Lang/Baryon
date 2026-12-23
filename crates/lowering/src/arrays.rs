@@ -72,7 +72,10 @@ impl<'db> Builder<'db> {
                 let field = u32::try_from(position + length * i128::from(position < 0)).ok()?;
                 Some(self.borrow(value).project(Projection::Field(field)))
             }
-            TypeKind::Array { .. } | TypeKind::Fixed { .. } | TypeKind::List(_) => {
+            TypeKind::Array { .. }
+            | TypeKind::DeviceArray { .. }
+            | TypeKind::Fixed { .. }
+            | TypeKind::List(_) => {
                 let base = self.borrow(array);
                 let mut locals = Vec::with_capacity(indices.len());
                 for (dimension, index) in indices.into_iter().enumerate() {
@@ -247,7 +250,7 @@ impl<'db> Builder<'db> {
     /// The number of dimensions of an array type, or 0 for anything else.
     pub(crate) fn rank(&self, ty: Type<'db>) -> u32 {
         match ty.kind(self.db) {
-            TypeKind::Array { rank, .. } => *rank,
+            TypeKind::Array { rank, .. } | TypeKind::DeviceArray { rank, .. } => *rank,
             TypeKind::Fixed { shape, .. } => u32::try_from(shape.rank()).unwrap_or(0),
             _ => 0,
         }
@@ -384,7 +387,7 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether `node` reads `a.shape`, one of its entries `a.shape[k]`, or `a.size` of an
-    /// array `a`. None of them is a place: each is computed from the lengths.
+    /// array `a`, on the host or on a GPU. None of them is a place: each is computed from the lengths.
     pub(crate) fn is_array_attribute(&self, node: NodeId) -> bool {
         if self.tree.kind(node) == SyntaxKind::Subscript {
             return self.tree.child(node, Role::Value).is_some_and(|value| {
@@ -399,7 +402,7 @@ impl<'db> Builder<'db> {
             && self
                 .tree
                 .child(node, Role::Value)
-                .is_some_and(|value| self.is_array(self.ty(value)))
+                .is_some_and(|value| self.rank(self.ty(value)) > 0)
             && self
                 .tree
                 .child(node, Role::Attribute)

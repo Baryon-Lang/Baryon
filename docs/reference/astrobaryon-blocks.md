@@ -92,6 +92,7 @@ data into bins at each step of its search, each count a binary search of the sor
 | Data whose range overflows, `[1e308, -1e308]`, with a rule | `ValueError` when the rule's edges fall, as NumPy raises |
 | A rule's width that needs 2**52 bins or more | `ValueError` with AstroPy's too-small message; NumPy would try to allocate them |
 | One equal bin across a range wider than the largest `f64` | `ValueError("Too many bins for data range. ...")`, NumPy's message for more bins; NumPy fails with an `IndexError` |
+| `histogram` with more than 2**60 bins | `ValueError`, where AstroPy raises `IndexError` or `MemoryError` |
 | `histogram` of data with a NaN and `"knuth"` | NaN edges, as AstroPy, but no element counted: NaN is never counted, where NumPy's search puts every NaN in the last bin |
 
 ### Side by side with AstroPy

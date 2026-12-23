@@ -140,6 +140,51 @@ fn(_1: Owned[Array[f64, 1]], _2: Owned[Array[f64, 1]]) -> None {
     );
 }
 
+/// A loop on a device goes to its error edge as a call does: when the block there is joined with
+/// another, both of the loop's ways out are sent to the one that stays.
+#[test]
+fn the_error_edge_of_a_device_loop_is_redirected() {
+    let database = Database::default();
+    let types = Types::new(&database);
+    let error = Type::new(&database, TypeKind::Str);
+    let fails = TypeKind::Fallible {
+        value: types.none,
+        errors: vec![error],
+    };
+    let mut body = Body::new(types.none, span());
+    let a = body.push_local(types.array, parameter("a", Mode::Owned), span());
+    let fails = Type::new(&database, fails);
+    let error = body.push_local(fails, LocalKind::Temporary, span());
+    let mut iteration = Body::new(types.none, span());
+    iteration.push_local(types.i64, parameter("i", Mode::Owned), span());
+    iteration.push_block(end(TerminatorKind::Return));
+    body.outlined.push(iteration);
+    body.push_block(end(TerminatorKind::ParallelFor {
+        body: 0,
+        count: Operand::Constant(mir::Constant::integer(types.i64, 3)),
+        arguments: Vec::new(),
+        reductions: Vec::new(),
+        accumulations: Vec::new(),
+        target: BlockId::new(1),
+        device: Some(mir::ErrorEdge {
+            error,
+            target: BlockId::new(2),
+        }),
+    }));
+    for _ in 0..2 {
+        let exit = body.push_block(end(TerminatorKind::Return));
+        body.blocks[exit.index()].statements = vec![drop(a)];
+    }
+    elaborate(&database, &mut body, &no_structs, &|_| false);
+    share_exits(&database, &mut body, &no_structs, &|_| false);
+    assert_eq!(body.validate(&database), Vec::new());
+    let TerminatorKind::ParallelFor { target, device, .. } = &body.blocks[0].terminator.kind else {
+        panic!("{}", body.display(&database));
+    };
+    let edge = device.as_ref().map(|edge| edge.target);
+    assert_eq!((*target, edge), (BlockId::new(1), Some(BlockId::new(1))));
+}
+
 /// Two exits with the same guarded drop share the test of the flag and all that follows it.
 #[test]
 fn guarded_drops_are_shared_whole() {

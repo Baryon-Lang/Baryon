@@ -8,6 +8,22 @@ use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Mode, Shape, Type, TypeDb, TypeKind, Value};
 
 impl<'db> Lowerer<'db> {
+    /// `DeviceArray[element, rank]` of the `gpu` module (decision 0093).
+    pub(crate) fn device_array(&mut self, element: NodeId, rank_node: NodeId) -> Type<'db> {
+        match *self.array(element, rank_node).kind(self.db) {
+            TypeKind::Array { element, rank } => {
+                Type::new(self.db, TypeKind::DeviceArray { element, rank })
+            }
+            TypeKind::Unknown => self.unknown(),
+            _ => self.error(
+                element,
+                "a `DeviceArray` holds numbers, `bool`, `Fixed` arrays, enums and `Copy` structs",
+                "cannot be on a GPU",
+                None,
+            ),
+        }
+    }
+
     /// `Array[element, rank]`.
     pub(crate) fn array(&mut self, element: NodeId, rank_node: NodeId) -> Type<'db> {
         let lowered = self.lower(element);

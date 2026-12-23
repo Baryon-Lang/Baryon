@@ -28,7 +28,7 @@ use mir::{
     SliceIndex, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::Type;
+use types::{Type, TypeKind};
 
 /// The bounds of a range the program wrote, each an `i64` operand; `None` for one it left out.
 pub(crate) struct Given<'db> {
@@ -63,7 +63,8 @@ impl<'db> Builder<'db> {
         indices: &[NodeId],
     ) -> Option<Place> {
         let ty = self.ty(value);
-        if !self.is_array(ty) {
+        let device = matches!(ty.kind(self.db), TypeKind::DeviceArray { .. });
+        if !device && !self.is_array(ty) {
             self.unsupported(node, "slices of lists and strings");
             return None;
         }

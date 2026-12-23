@@ -15,8 +15,12 @@ Internal to the standard library: `astrobaryon.modeling.models` re-exports the p
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from astrobaryon_models_compound import CompoundModel1D, joined, piped
+from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Linear1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_series_terms import chebyshev_sum, coefficient_names, horner, legendre_sum
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_windows import (
     low_high, mapped_all, named_coefficients, turned, window_of,
 )
@@ -52,12 +56,12 @@ class Polynomial1D(Struct, Linear1DModel):
         self.degree = degree
         self.domain = (-1.0, 1.0) if domain is None else domain
         self.window = (-1.0, 1.0) if window is None else window
-        self.coefficients = named_coefficients(_names(degree), coefficients)
+        self.coefficients = named_coefficients(coefficient_names(degree), coefficients)
 
     @property
-    def param_names(self) -> list[str]:
+    def paramcoefficient_names(self) -> list[str]:
         """The coefficients' names, `c0` to `c{degree}`, in `AstroPy`'s order."""
-        return _names(self.degree)
+        return coefficient_names(self.degree)
 
     @property
     def parameters(self) -> Array[f64, 1]:
@@ -70,7 +74,7 @@ class Polynomial1D(Struct, Linear1DModel):
     def __call__(self, x: f64) -> f64:
         """The polynomial at `x`."""
         values = self.parameters
-        return _horner(window_of(self.domain, self.window).mapped(x), values)
+        return horner(window_of(self.domain, self.window).mapped(x), values)
 
     def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
         """The polynomial at each point of `x`."""
@@ -83,7 +87,7 @@ class Polynomial1D(Struct, Linear1DModel):
         out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
         for i in range(x.shape[0]):
             for j in range(x.shape[1]):
-                out[i, j] = _horner(window.mapped(x[i, j]), values)
+                out[i, j] = horner(window.mapped(x[i, j]), values)
         return out
 
     def evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
@@ -92,7 +96,7 @@ class Polynomial1D(Struct, Linear1DModel):
         window = window_of(self.domain, self.window)
         out: Array[f64, 1] = Array.zeros(x.shape[0])
         for k in range(x.shape[0]):
-            out[k] = _horner(window.mapped(x[k]), values)
+            out[k] = horner(window.mapped(x[k]), values)
         return out
 
     def fit_deriv(self, x: Array[f64, 1]) -> Array[f64, 2]:
@@ -106,6 +110,31 @@ class Polynomial1D(Struct, Linear1DModel):
             for i in range(1, self.degree + 1):
                 out[k, i] = x[k] if i == 1 else out[k, i - 1] * x[k]
         return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The coefficients, with their values and constraints, for a fitter."""
@@ -180,12 +209,12 @@ class Chebyshev1D(Struct, Linear1DModel):
         self.degree = degree
         self.domain = domain
         self.window = (-1.0, 1.0) if window is None else window
-        self.coefficients = named_coefficients(_names(degree), coefficients)
+        self.coefficients = named_coefficients(coefficient_names(degree), coefficients)
 
     @property
-    def param_names(self) -> list[str]:
+    def paramcoefficient_names(self) -> list[str]:
         """The coefficients' names, `c0` to `c{degree}`, in `AstroPy`'s order."""
-        return _names(self.degree)
+        return coefficient_names(self.degree)
 
     @property
     def parameters(self) -> Array[f64, 1]:
@@ -198,7 +227,7 @@ class Chebyshev1D(Struct, Linear1DModel):
     def __call__(self, x: f64) -> f64:
         """The series at `x`."""
         values = self.parameters
-        return _chebyshev(window_of(self.domain, self.window).mapped(x), values)
+        return chebyshev_sum(window_of(self.domain, self.window).mapped(x), values)
 
     def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
         """The series at each point of `x`."""
@@ -211,7 +240,7 @@ class Chebyshev1D(Struct, Linear1DModel):
         out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
         for i in range(x.shape[0]):
             for j in range(x.shape[1]):
-                out[i, j] = _chebyshev(window.mapped(x[i, j]), values)
+                out[i, j] = chebyshev_sum(window.mapped(x[i, j]), values)
         return out
 
     def evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
@@ -220,7 +249,7 @@ class Chebyshev1D(Struct, Linear1DModel):
         window = window_of(self.domain, self.window)
         out: Array[f64, 1] = Array.zeros(x.shape[0])
         for k in range(x.shape[0]):
-            out[k] = _chebyshev(window.mapped(x[k]), values)
+            out[k] = chebyshev_sum(window.mapped(x[k]), values)
         return out
 
     def fit_deriv(self, x: Array[f64, 1]) -> Array[f64, 2]:
@@ -237,6 +266,31 @@ class Chebyshev1D(Struct, Linear1DModel):
                 for i in range(2, self.degree + 1):
                     out[k, i] = out[k, i - 1] * twice - out[k, i - 2]
         return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The coefficients, with their values and constraints, for a fitter."""
@@ -309,12 +363,12 @@ class Legendre1D(Struct, Linear1DModel):
         self.degree = degree
         self.domain = domain
         self.window = (-1.0, 1.0) if window is None else window
-        self.coefficients = named_coefficients(_names(degree), coefficients)
+        self.coefficients = named_coefficients(coefficient_names(degree), coefficients)
 
     @property
-    def param_names(self) -> list[str]:
+    def paramcoefficient_names(self) -> list[str]:
         """The coefficients' names, `c0` to `c{degree}`, in `AstroPy`'s order."""
-        return _names(self.degree)
+        return coefficient_names(self.degree)
 
     @property
     def parameters(self) -> Array[f64, 1]:
@@ -327,7 +381,7 @@ class Legendre1D(Struct, Linear1DModel):
     def __call__(self, x: f64) -> f64:
         """The series at `x`."""
         values = self.parameters
-        return _legendre(window_of(self.domain, self.window).mapped(x), values)
+        return legendre_sum(window_of(self.domain, self.window).mapped(x), values)
 
     def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
         """The series at each point of `x`."""
@@ -340,7 +394,7 @@ class Legendre1D(Struct, Linear1DModel):
         out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
         for i in range(x.shape[0]):
             for j in range(x.shape[1]):
-                out[i, j] = _legendre(window.mapped(x[i, j]), values)
+                out[i, j] = legendre_sum(window.mapped(x[i, j]), values)
         return out
 
     def evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
@@ -349,7 +403,7 @@ class Legendre1D(Struct, Linear1DModel):
         window = window_of(self.domain, self.window)
         out: Array[f64, 1] = Array.zeros(x.shape[0])
         for k in range(x.shape[0]):
-            out[k] = _legendre(window.mapped(x[k]), values)
+            out[k] = legendre_sum(window.mapped(x[k]), values)
         return out
 
     def fit_deriv(self, x: Array[f64, 1]) -> Array[f64, 2]:
@@ -366,6 +420,31 @@ class Legendre1D(Struct, Linear1DModel):
                     rising = out[k, i - 1] * x[k] * f64(2 * i - 1)
                     out[k, i] = (rising - out[k, i - 2] * f64(i - 1)) / f64(i)
         return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The coefficients, with their values and constraints, for a fitter."""
@@ -405,63 +484,3 @@ class Legendre1D(Struct, Linear1DModel):
     def fit_mapped(self, x: Array[f64, 1]) -> Array[f64, 1]:
         """`x` mapped from the domain to the window, as `LinearLSQFitter` maps it."""
         return mapped_all(window_of(self.domain, self.window), x)
-
-
-def _names(degree: int) -> list[str]:
-    """The coefficients' names, `c0` to `c{degree}`."""
-    names: list[str] = []
-    for i in range(degree + 1):
-        names.append(f"c{i}")
-    return names
-
-
-def _horner(x: f64, values: Array[f64, 1]) -> f64:
-    """`AstroPy`'s `Polynomial1D.horner`: from the highest coefficient down, `c + sum * x`; a
-    single coefficient is that coefficient times 1."""
-    count = values.shape[0]
-    if count == 1:
-        return values[0] * 1.0
-    total = values[count - 1]
-    for i in range(2, count + 1):
-        total = values[count - i] + total * x
-    return total
-
-
-def _chebyshev(x: f64, values: Array[f64, 1]) -> f64:
-    """`AstroPy`'s `Chebyshev1D.clenshaw`: Clenshaw's recurrence from the highest coefficient
-    down, ending `c0 + c1 * x`, where a single coefficient has `c1` 0."""
-    count = values.shape[0]
-    if count == 1:
-        return values[0] + 0.0 * x
-    first = values[0]
-    second = values[1]
-    if count > 2:
-        twice = 2.0 * x
-        first = values[count - 2]
-        second = values[count - 1]
-        for i in range(3, count + 1):
-            held = first
-            first = values[count - i] - second
-            second = held + second * twice
-    return first + second * x
-
-
-def _legendre(x: f64, values: Array[f64, 1]) -> f64:
-    """`AstroPy`'s `Legendre1D.clenshaw`: Clenshaw's recurrence for the Legendre polynomials
-    from the highest coefficient down, ending `c0 + c1 * x`, where a single coefficient has
-    `c1` 0."""
-    count = values.shape[0]
-    if count == 1:
-        return values[0] + 0.0 * x
-    first = values[0]
-    second = values[1]
-    if count > 2:
-        nd = count
-        first = values[count - 2]
-        second = values[count - 1]
-        for i in range(3, count + 1):
-            held = first
-            nd -= 1
-            first = values[count - i] - second * f64(nd - 1) / f64(nd)
-            second = held + second * x * f64(2 * nd - 1) / f64(nd)
-    return first + second * x

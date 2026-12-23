@@ -23,15 +23,82 @@ Changes merged since 0.4.2. They become the notes of the next release.
   ([reference](docs/reference/class-indexing.md#through-a-trait), roadmap 3.34.4).
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
+- **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with
+  a category and `stacklevel=2`, `simplefilter`, `filterwarnings`, `catch_warnings(record=True)`,
+  and `-W` and `BARYON_WARNINGS` when a program runs. A category is a class with the base
+  `Warning`. In a `prange` loop warnings are shown after it, in iteration order. `@deprecated`
+  makes each call of a function a compiler warning, an error under `baryon build -W error`, and
+  [`bytest.warns`](docs/reference/tests.md#checking-a-warning) checks a warning in a test
+  (roadmap 1.7.22 to 1.7.25).
+- **`erfa` warns as `pyerfa` does.** A routine whose status says its result is doubtful, such as
+  `dat` of a year past the leap-second table, gives an `ErfaWarning` with `pyerfa`'s text, and a
+  `prange` loop gives one with the number of values. `Time`'s conversions give theirs too. The
+  results are the same; `-W ignore::ErfaWarning` hides them (roadmap 1.7.26).
+- `T | None` in a generic function or class where `T` is itself an optional, as `first(xs)` with
+  `xs: list[int | None]`, builds, and holds one `None` as in Python (roadmap 1.7.20).
+- `T | None` in a generic where `T` is a union is the union with `None`: `opt(pet)` gives a
+  `Cat | Dog | None`, and one can be passed for a `T | None`. They were two types that did not
+  convert (roadmap 1.7.29, #1046; found by Claude).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
+- `with Gate() as g:` binds a `g` declared before with a wider type, `g: Gate | None = None` or a
+  union, for context managers and files (roadmap 1.7.31).
+- Class patterns on generic structs: `case Pair(a=x):` on a `Pair[i64]`, and on a union a pattern
+  through an alias of one instantiation, `PS = Pair[str]` then `case PS(a=x):`. On a union of two
+  of them the plain name is a compile error that says to write the alias (roadmap 1.7.30).
 - A struct's `@property` may raise: declare `-> Raises[f64, ValueError]`, and the function that
   reads `star.distance` catches the error or declares it, as for a call
   ([Properties that raise](docs/reference/properties.md#properties-that-raise),
   [decision 0098](docs/decisions/0098-properties-that-raise.md), roadmap 1.7.42).
 
+### Arrays and loops on a GPU
+
+- **The `gpu` module** (roadmap 4.5.2), a preview for Linux with a Vulkan driver.
+  `gpu.to_device(a)` copies an array to a graphics card and gives a `DeviceArray`, `d.to_host()`
+  copies it back, and a `prange` loop over device arrays runs on the card. The loop follows the
+  rules of every `prange` loop, reductions, bounds checks and panics at the right line included.
+  A device that is missing, full or lost raises `DeviceError`. A driver that computes on the
+  processor is used only when a program or the environment variable `BARYON_GPU` names it. It has
+  been tested on Mesa's software driver, not yet on a card. [Arrays and loops on a
+  GPU](docs/reference/gpu.md) has the rules, and [What builds
+  today](docs/reference/status.md#arrays-and-loops-on-a-gpu) says what is left out.
+- **`//`, `%`, `math.fmod` and `math.copysign` of floats in a loop on a GPU**, with the bits the
+  processor gives (roadmap 4.5.2).
+- **Slices of device arrays** (roadmap 4.5.2): `d[:, 0].to_host()`, `gpu.copy_into(d[0, :], a)`
+  and a slice passed to a function copy or read only that part of the array.
+
 ### Changed
 
+- A compound model holds models a program writes itself: `CompoundModel1D(MyModel(...))` puts one
+  in, `CompoundModel2D` one of two inputs, and the operators join it to AstroBaryon's models on
+  either side, with AstroPy's parameter names, values, derivatives and fits. A `BlackBody` joins a
+  compound the same way
+  ([Models of your own](docs/reference/astrobaryon-modeling.md#models-of-your-own-in-a-compound),
+  roadmap 4.2.7.6).
+- `match` takes a generic struct apart, alone or as a member of a union, where the build stopped
+  before; an alias, `PS = Pair[str]`, picks one of two instantiations in a union. A method called
+  on a union with a generic member builds in every order of the members' names
+  ([Unions](docs/reference/structs.md#unions-of-structs), roadmap 4.2.7.6).
+- Tied parameters in `LevMarLSQFitter` and `TRFLSQFitter`: flag a parameter
+  `tied = True` and pass the function that sets the tied values as `tied=`, as AstroPy's
+  `tied`; the function runs on every call of the model and its derivatives, and
+  `CompoundModel1D.value` and `set_value` read and set parameters by name inside it. 48 recorded
+  AstroPy fits match, `LevMarLSQFitter`'s to the last bit
+  ([Tied parameters](docs/reference/astrobaryon-fitting.md#tied-parameters), roadmap 4.2.7.2).
+- `astrobaryon.modeling.models` builds compound models, as AstroPy does: `+`, `-`, `*`, `/` and
+  `**` join models of one input into a `CompoundModel1D` and models of two into a
+  `CompoundModel2D`, `|` calls one model on another's values, and
+  `astrobaryon.modeling.fix_inputs` holds one input of a two-input model. A compound grows in a
+  loop, names its parameters as AstroPy does (`amplitude_1`), reads and sets them by name, gives
+  AstroPy 8.0.3's values and derivatives to the last bit, and is fitted by the fitters, stars that
+  touch included. With it come `Shift`, `Scale` and `Multiply`
+  ([Compound models](docs/reference/astrobaryon-modeling.md#compound-models), roadmap 4.2.7.5).
+- `astrobaryon.modeling.models` holds AstroPy's `BlackBody`, the Planck function of a
+  temperature in kelvins, per unit frequency or, given a `scale` in `erg / (cm2 AA s sr)`, per
+  unit wavelength, called on frequencies, wavelengths or photon energies, with
+  `bolometric_flux`, `lambda_max` and `nu_max`, and fitted by the fitters. Values are AstroPy
+  8.0.3's to the last bit for the units it converts as AstroPy does
+  ([Black bodies](docs/reference/astrobaryon-modeling.md#black-bodies), roadmap 4.2.7.4).
 - A list literal of constants that its function only reads is read in place, with no allocation and
   no copy, so a table of coefficients inside a function costs nothing to make. ERFA's routines use
   it: `erfa.nut00a` takes 42 µs where it took 59, `epv00` 31 where it took 34 and `dtdb` 7.4 where
@@ -128,6 +195,65 @@ Changes merged since 0.4.2. They become the notes of the next release.
   instead of 4.9 s, with the same results (roadmap 4.2.15.3; #1854).
 - Faster: `x in [a, b, c]` with the list written out there compares `x` with each item and makes
   no list, for numbers, `bool`s, enum members and text literals (roadmap 4.2.4.15).
+- `SkyCoord(c.ra, c.dec)` and `SkyCoord(ra=c.ra, dec=c.dec)` make a position from the angles of
+  another, one or many, and two arrays of `Angle` make many positions, as in AstroPy
+  ([Making a position](docs/reference/sky-coordinates.md#making-a-position), roadmap 4.2.4.14).
+- One `SkyCoord` holding many positions goes straight to pixels: `WCS.world_to_pixel`,
+  `skycoord_to_pixel` and every sky aperture of `photutils.aperture` take it, and `at` and `each`
+  take single positions out of it
+  ([Many positions on the sky](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.4.12).
+- Added: `Time.light_travel_time(skycoord, location=site)`, the barycentric light travel time
+  from a site toward one position or many, from one time or a time each, for BJD_TDB; intervals
+  of many (`TimeDelta` arrays) added to one time or to as many; `apply_space_motion` and `secz`
+  on `SkyCoord` arrays. Every value is AstroPy 8.0.3's to the bit when AstroPy's `Time` carries
+  no site ([Light travel time](docs/reference/astrobaryon-time.md#light-travel-time), roadmap
+  4.2.14.2).
+- Added: `match_to_catalog_sky` and `search_around_sky` on `SkyCoord` arrays, and AstroPy's
+  `match_coordinates_sky` and `search_around_sky` functions: each position's nearest catalog
+  position, or every pair closer than a limit, on the `spatial` module's k-d tree queried in
+  parallel, every index and angle AstroPy 8.0.3's to the bit; the distance in space is in
+  parsecs, NaN where a side has no distance
+  ([Matching catalogs](docs/reference/sky-matching.md), roadmap 4.2.4.5).
+- JPL ephemeris files: `solar_system_ephemeris = path` in `[coordinates]` of the settings file
+  makes every `SkyCoord` frame seen from the Earth or the Sun take their places from that SPK
+  file, and `get_body` the Sun, the Moon and the planets, as AstroPy's
+  `solar_system_ephemeris.set(path)` does; `get_body(..., ephemeris=)` names a file, or
+  `"builtin"`, for one call. Every value is AstroPy 8.0.3's with `jplephem`, to the last bit, and
+  ERFA's built-in series stays the default
+  ([JPL ephemeris files](docs/reference/jpl-ephemeris.md), roadmap 4.2.4.7).
+- Added: the AstroBaryon pipeline benchmark, a survey catalog, a cross-match with cosmology and
+  a time series, stage by stage against AstroPy 8.0.3 on one core and four
+  ([`bench/astrobaryon/pipelines/`](bench/astrobaryon/pipelines/README.md)); the performance
+  target now gives its measured figures.
+- Changed: a `SkyCoord` of many positions transforms faster, with the same digits: on 4 cores a
+  million positions with distances take 0.05 s into `HCRS`, where they took 0.09 s, and 100,000 with
+  a time each take 0.05 s into `FK4`, where they took 0.15 s (roadmap 4.2.4.16).
+- Changed: exact transforms into `AltAz`, `CIRS` and `ITRS` are faster when every row has its own
+  time, with the same digits: on one core a row takes 64 µs into `AltAz`, where it took 81, and
+  66 µs into `CIRS`, where it took 103 (roadmap 4.2.4.13).
+- Changed: writing a number as text is about 4 times faster, with the same digits: `to_csv`
+  writes a million rows of six `f64` columns in 1.3 s, where it took 5.4 s, and a million
+  f-strings of one float take 0.15 s, where they took 0.6 s (roadmap 1.13.23).
+- Changed: `match_to_catalog_sky` queries its tree in an order that keeps nearby positions
+  together, 2.6 times faster on one core with the same results; a `Time` of many changes scale
+  once per run of equal times; reading the Earth orientation table takes 10 ms, from 130.
+- Changed: `spatial.KDTree` builds about four times faster and its nearest-neighbour queries
+  allocate less; every result is the same (roadmap 4.2.4.5).
+- Changed: `GCRS(obstime=t)` and `get_sun(t)` can raise `ValueError`, when the settings file
+  names an ephemeris file that cannot be read or does not cover `t` (roadmap 4.2.4.7).
+- Fixed: a `SkyCoord` with a distance and a radial velocity gives AstroPy's last bit after a
+  transform between frames without a time (issue #2110, found by Claude, roadmap 1.9.2111).
+- Fixed: an interval made from a negative number of seconds held `0.0` where AstroPy holds
+  `-0.0` in its first part, as NumPy's rounding keeps the sign of zero.
+- Added: a struct field may have a default, as a Python dataclass field does: `radius: f64 = 3.0`
+  lets the struct be built without it, and each struct built gets a fresh value (decision
+  0097). Error types, `Copy` structs and generic structs take defaults too; a struct that
+  defines `__init__` cannot yet.
+- Added: `argparse.parse_args(Options)` reads a tool's command line into an options struct, a struct
+  that names the new trait `Fields`: fields with no default are positional arguments, the rest
+  options and flags, as Typer maps them, with the help screen and errors Python's `argparse`
+  prints, word for word ([Command-line tools](docs/reference/command-line-tools.md), decision
+  0096). Such a struct gets the class functions `fields()`, `from_texts()` and `docstring()`.
 - Faster builds of functions with many ways out, a `raise` or a call that can fail: the code that
   frees what a function owns is written once and shared, not repeated at each exit. `clang` takes
   a third less time over a program that reads a FITS file (roadmap 2.12).
@@ -141,6 +267,15 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: on Apple silicon a debug build could give a function with a `prange` loop wrong values for
+  its parameters, with no error: the small ones of a tuple, a struct or an optional, such as
+  `tuple[bool, bool]`, and those after them, when eight others came first. It could also
+  crash. `--release` was right. 0.4.0 to 0.4.2 have it; there, build with `--release`
+  ([#2169](https://github.com/Baryon-Lang/Baryon/issues/2169), found by Claude, roadmap 1.9.2120).
+- Fixed: checking a `match` on a union of structs no longer takes time that multiplies with every
+  optional field inside them: one on four structs of eight parameters each took 24 seconds, and
+  one on AstroBaryon's 29 models nearly five minutes (issue #2113, found by Claude, roadmap
+  1.9.2114).
 - Fixed: `linalg.eig` gives accurate eigenvectors again for a matrix with subnormal entries beside
   entries near 1; one could be 33% off (roadmap 1.9.2116; #2124; found by Claude).
 - Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call
@@ -150,6 +285,47 @@ Changes merged since 0.4.2. They become the notes of the next release.
   value when the value holds a call, a property or an operator too, as Python does and as a call
   written there did; it ran before the value, which showed when the two print or panic
   ([#2096](https://github.com/Baryon-Lang/Baryon/issues/2096), roadmap 1.9.2102).
+- `special.hyp2f1` with a b or c next to a negative whole number was up to 1% off, or 0 or an
+  infinity for an ordinary value, at some arguments with another parameter tiny. Where
+  every form cancels it now gives NaN, also at a few points near c = -170 where 0.4.2 happened to
+  be right ([#2105](https://github.com/Baryon-Lang/Baryon/issues/2105),
+  [#2123](https://github.com/Baryon-Lang/Baryon/issues/2123)).
+- `special.ivp` and `special.jvp` with `n` of 2 or more at an order such as 1e-10 and a small `x`
+  give their value, where they were infinite, NaN or the value at order 0
+  ([#2104](https://github.com/Baryon-Lang/Baryon/issues/2104)).
+- `linalg.eig` and `eigvals` keep an entry near 1e-298 beside one near 1e298. The eigenvalues of
+  `[[2, 1e-298], [1e298, 1]]` are 2.618 and 0.382, where they were 2 and 1, as NumPy still gives
+  ([#2107](https://github.com/Baryon-Lang/Baryon/issues/2107)).
+- Inputs that stopped the program or never ended now raise a `ValueError`, or Photutils'
+  `IndexError`: an isophote with a negative `sma` or an ellipticity such as -1e100, `LombScargle`'s
+  fast methods with times near 1e308, `BoxLeastSquares` with an infinite period or times 9e18
+  periods apart, `aggregate_downsample` with a `time_bin_size` just below zero, and
+  `astrobaryon.stats.histogram` with the largest `i64` as its number of bins
+  ([#1964](https://github.com/Baryon-Lang/Baryon/issues/1964),
+  [#1965](https://github.com/Baryon-Lang/Baryon/issues/1965),
+  [#1985](https://github.com/Baryon-Lang/Baryon/issues/1985),
+  [#2027](https://github.com/Baryon-Lang/Baryon/issues/2027),
+  [#2028](https://github.com/Baryon-Lang/Baryon/issues/2028),
+  [#2039](https://github.com/Baryon-Lang/Baryon/issues/2039)).
+- `baryon check` takes one pass over calls nested in an argument beside `[]` or `None`, where each
+  level doubled the time ([#1960](https://github.com/Baryon-Lang/Baryon/issues/1960)).
+
+### Compiler and runtime
+
+- The runtime holds correctly rounded `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`,
+  `log`, `log2`, `log10`, `pow`, `sinh`, `cosh`, `tanh`, `cbrt` and `hypot`, for `f64` and `f32`:
+  each gives the float nearest the exact value, so its bits are the same on every platform. `exp`,
+  `sin` and `cos` also come for eight numbers at once, with the same bits, for loops. Compiled
+  programs do not call them yet, so no program's output changes
+  ([study](docs/design/correctly-rounded-maths-study.md)).
+
+### Fixed
+
+- A `SkyCoord` whose `pm_ra_cosdec` is NaN and whose `pm_dec` is a number has a proper motion, as
+  in AstroPy. It counted as having none, so `.galactic.pm_b` gave the old `pm_dec` and
+  `apply_space_motion` raised, where it now gives NaN; `pm_b` stops the program, as it does for
+  every motion after a change of frame
+  ([#2114](https://github.com/Baryon-Lang/Baryon/issues/2114)).
 
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 

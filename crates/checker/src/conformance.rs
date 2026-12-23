@@ -37,6 +37,11 @@ impl<'db> Classes<'db> {
             let Some(named) = user_trait(self.db, self.package, self.file, base) else {
                 continue;
             };
+            // The compiler writes `Fields`'s class functions; where it cannot, the field or
+            // the type parameter that stops it is reported instead (decision 0096).
+            if crate::fields::is_fields_trait(self.db, (named.file, named.name)) {
+                continue;
+            }
             for user in traits::closure(self.db, self.package, [named]) {
                 for method in user.own_methods(self.db, self.package) {
                     if checked.contains(&method) {
@@ -239,8 +244,13 @@ pub(crate) fn signature_matches<'db>(
     let same = |a: Type<'db>, b: Type<'db>| {
         a == b || relations::is_unknown(db, a) || relations::is_unknown(db, b)
     };
+    // A trait's class function, such as `Fields.fields()` (decision 0096), takes no receiver,
+    // so every parameter is compared; a method's receiver, which may be an embedded struct's
+    // own, only has to be the struct.
+    let defines_method = takes_owner(db, defined, owner);
+    let method = defines_method || takes_owner(db, required, owner);
     defined.type_parameters.is_empty()
-        && takes_owner(db, defined, owner)
+        && (!method || defines_method)
         && required.parameters.len() == defined.parameters.len()
         && required
             .parameters
@@ -248,7 +258,8 @@ pub(crate) fn signature_matches<'db>(
             .zip(&defined.parameters)
             .enumerate()
             .all(|(position, (wanted, found))| {
-                wanted.mode == found.mode && (position == 0 || same(wanted.ty, found.ty))
+                wanted.mode == found.mode
+                    && ((method && position == 0) || same(wanted.ty, found.ty))
             })
         && same(required.returns, defined.returns)
         && required.borrows == defined.borrows

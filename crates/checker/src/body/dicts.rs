@@ -308,7 +308,7 @@ impl<'db> Body<'db> {
                 if let Some(error) = self.copied_out(node, "`get` with no default", value) {
                     return error;
                 }
-                Type::new(self.db, TypeKind::Optional(value))
+                types::optional(self.db, value)
             }
             ("get", [k, fallback]) => {
                 key_and_default(self, *k, *fallback);
