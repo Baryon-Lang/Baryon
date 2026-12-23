@@ -7,8 +7,8 @@
 //! reads too.
 //!
 //! `speculatable` lets a call whose arguments a loop does not change leave the loop even from
-//! behind a check. It would also let LLVM make a call the program skips, `exp(-r)` for an `r` past a
-//! cutoff: LLVM knows what its own `exp` costs, but takes one it does not know for as cheap as an
+//! behind a check. It would also let LLVM make a call the program skips, `exp(-r)` for an `r` past
+//! a cutoff: LLVM knows what its own `exp` costs, but takes one it does not know for as cheap as an
 //! addition, and turns the `if` around it into a choice between two values. An
 //! `llvm.sideeffect` before each call, which is no instruction in the program, is one LLVM may
 //! not move above a test, so the test stays (roadmap 1.9.2156).
