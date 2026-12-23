@@ -28,7 +28,7 @@ def main() -> Raises[None, OSError | ValueError]:
     for text in [
         "", "  ", "M1 2", "M1,2 3,4 5,6z", "m1 2 3 4 5 6zm1 1h2", "M0 0h4v4l-4-4z", "M.6.5.4-1",
         "M1e1,2E-1L1e+2 0", "M0 0q3 0 3 3t3 3", "M0 0c0 1 2 3 4 4s1-1 2 2", "M0 0h1zh2",
-        "M0 0a5 5 0 0110 0", "M0 0L0 0L1e-9 123456789012", "M0 0a1 1 0 0 0 0 0",
+        "M0 0a5 5 0 0110 0", "M0 0L0 0L1e-9 123456789", "M0 0a1 1 0 0 0 0 0",
         "M0 0a1 1 0 0 0 4 0",
     ]:
         print(f"'{text}' is '{Path.from_svg(text).to_svg()}'")

@@ -115,7 +115,7 @@ read back the same: 150 of 150
 'M0 0h1zh2' is 'M 0,0 L 1,0 Z M 0,0 L 2,0'
 'M0 0a5 5 0 0110 0' is 'M 0,0 C 0,-2.761423749153966 2.238576250846032,-4.999999999999999 \
 4.999999999999999,-5 C 7.761423749153966,-5 10,-2.761423749153968 10,0'
-'M0 0L0 0L1e-9 123456789012' is 'M 0,0 L 0,0 L 1e-09,123456789012'
+'M0 0L0 0L1e-9 123456789' is 'M 0,0 L 0,0 L 1e-09,123456789'
 'M0 0a1 1 0 0 0 0 0' is 'M 0,0'
 'M0 0a1 1 0 0 0 4 0' is 'M 0,0 C 2.220446049250313e-16,1.104569499661587 0.8954305003384135,2 \
 2,2 C 3.104569499661587,2 4,1.1045694996615867 4,0'
@@ -165,31 +165,38 @@ no width 0.0
 huge 38.0
 0 a box is left, top, right, bottom
 1 a box must be finite
-2 a path must be finite
+2 a path must stay within 1e9 pixels of the corner
 3 tolerance must be > 0, not 0.0
 4 corner is 0 to 180 degrees, not 181.0
-5 a path must be finite
+5 a path must stay within 1e9 pixels of the corner
 6 start a curve with move_to first
 7 start a curve with move_to first
-8 a path must be finite
+8 a path must stay within 1e9 pixels of the corner
 9 start a curve with move_to first
 10 no line after node 0 of curve 1
 11 no line after node 1 of curve 0
 12 no line after node -1 of curve 0
 13 share is 0 to 1, not 1.5
-14 a path must be finite
+14 a path must stay within 1e9 pixels of the corner
 15 a path without nodes has no bounds
 16 a picture is at least 1 by 1
-17 a path must be finite
+17 a path must stay within 1e9 pixels of the corner
 18 a picture is at least 1 by 1
-19 width must be finite and >= 0, not -1.0
-20 width must be finite and >= 0, not nan
+19 width is 0 to 1e9, not -1.0
+20 width is 0 to 1e9, not nan
 21 miter_limit must be >= 1, not 0.5
 22 a dash must be finite and >= 0, not -1.0
 23 a dash must be longer than 0
 24 dash_offset must be finite, not inf
 25 the dashes are too short for the path
-26 width must be finite and >= 0, not inf
+26 width is 0 to 1e9, not inf
+27 width is 0 to 1e9, not 1e+300
+28 a path must stay within 1e9 pixels of the corner
+29 a path must stay within 1e9 pixels of the corner
+30 a path must stay within 1e9 pixels of the corner
+31 a path must stay within 1e9 pixels of the corner
+32 a path must stay within 1e9 pixels of the corner
+lengths inf
 ";
 
 /// Vector layers are drawn with their colours and pens, alone and on a picture, and say what is
@@ -264,7 +271,7 @@ a hole RGB
    [  0   0   0 255]
 0 unknown color specifier: 'blurple'
 1 unknown color specifier: ''
-2 width must be finite and >= 0, not nan
+2 width is 0 to 1e9, not nan
 3 a picture is at least 1 by 1
 4 opacity is 0 to 1, not 1.5
 ";
