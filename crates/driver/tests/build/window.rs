@@ -52,7 +52,9 @@ impl Screen {
 
     /// Runs `xdotool` with `words`, separated by spaces, on the screen.
     fn act(&self, words: &str) -> io::Result<()> {
-        let output = Command::new("xdotool")
+        // `search --sync` waits for a window, which a program that failed never opens.
+        let output = Command::new("timeout")
+            .args(["60", "xdotool"])
             .args(words.split_whitespace())
             .env("DISPLAY", &self.name)
             .output()?;
