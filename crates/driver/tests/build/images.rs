@@ -1,4 +1,4 @@
-//! `images` (roadmap 4.6.3.3), built and run: every PNG file of `tests/fixtures/png` opened, converted
+//! `images` (roadmap 4.6.3.3 and 4.6.5.1), built and run: every PNG file of `tests/fixtures/png` opened, converted
 //! and saved in every mode, the number types, the errors, and the reference page's programs.
 //!
 //! What each file holds in each mode is in `tests/fixtures/images`; its `README.md` says how it
@@ -100,6 +100,19 @@ fn pictures_of_several_pieces_come_back_the_same() -> io::Result<()> {
     Ok(())
 }
 
+/// Pictures of noise resized with every filter, cropped and pasted are Pillow's: exactly in 8 bits,
+/// to one step in 16, and to the rounding of `f32` in float.
+#[test]
+fn sizes_crops_and_pastes_are_pillows() -> io::Result<()> {
+    let found = printed(
+        "images-sizes",
+        include_str!("../fixtures/images/sizes.byn"),
+        &[("sizes.txt", include_str!("../fixtures/images/sizes.txt"))],
+    )?;
+    assert_eq!(found, "235 as Pillow\n");
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
@@ -115,6 +128,6 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
         let name = format!("images-page-{programs}");
         assert_eq!(printed(&name, program, &[])?, expected);
     }
-    assert_eq!(programs, 2);
+    assert_eq!(programs, 3);
     Ok(())
 }

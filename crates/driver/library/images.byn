@@ -18,15 +18,29 @@ which and what the channels are. Black is 0 in every number type, and white is 2
 65535 in `u16` and 1 in `f32`. Changing the type keeps that scale. No operation here changes
 how samples stand for light: those of an sRGB file stay sRGB.
 
-`images_depth` changes a sample's number type, `images_modes` the channels, and `png_read` and
+`images_depth` changes a sample's number type and `images_modes` the channels, `images_resample`
+makes a picture larger or smaller, `images_paste` cuts and joins pictures, and `png_read` and
 `png_write`, with the files they import, know the file format.
 """
 
 from os import ErrorKind
 from pathlib import Path
 
-from images_depth import to_bytes, to_floats, to_words
+from images_depth import (
+    from_byte,
+    from_float,
+    from_word,
+    nearest_byte,
+    nearest_word,
+    to_bytes,
+    to_float,
+    to_floats,
+    to_words,
+)
 from images_modes import channels_in, depth_in, mode_name, one_channel, regrouped
+from images_paste import cut, put, put_through
+from images_resample import Resampling as Resampling
+from images_resample import resized
 from png_read import GREY, GREY_ALPHA, RGB, RGBA, PngImage, is_png, read_png
 from png_samples import expanded8, expanded16
 from png_write import packed8, packed16, write_png
@@ -185,6 +199,96 @@ class Image(Struct):
         if depth == 16:
             return _of_words(to_words(floats))
         return _of_floats(floats)
+
+    def resize(
+        self, size: tuple[int, int], resample: Resampling = Resampling.BICUBIC
+    ) -> Raises[Image, ValueError]:
+        """The picture made `size`, a width and a height, larger or smaller, by the filter
+        `resample`. The two sides need not keep their proportion.
+
+        8-bit results are Pillow's exactly. Samples are weighed as they are, sRGB ones included,
+        and with alpha each colour counts by how opaque it is. The cost grows with the pixels of
+        both pictures and the reach of the filter.
+
+        # Errors
+
+        `ValueError` when a side is less than 1, or when this image has no pixels.
+        """
+        width, height = size
+        if width < 1 or height < 1:
+            raise ValueError("height and width must be > 0")
+        if self.width == 0 or self.height == 0:
+            raise ValueError("cannot resize empty image")
+        if self._depth == 8:
+            return _of_bytes(resized(self._bytes, height, width, resample))
+        if self._depth == 16:
+            return _of_words(resized(self._words, height, width, resample))
+        return _of_floats(resized(self._floats, height, width, resample))
+
+    def crop(self, box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
+        """A copy of the rectangle `box`: its left and upper edges and its right and lower ones,
+        in pixels from the upper left corner, the last two left out. A part of `box` outside the
+        picture is black, and transparent when there is alpha.
+
+        # Errors
+
+        `ValueError` when the right edge is left of the left one, or the lower above the upper.
+        """
+        left, upper, right, lower = box
+        if right < left:
+            raise ValueError("Coordinate 'right' is less than 'left'")
+        if lower < upper:
+            raise ValueError("Coordinate 'lower' is less than 'upper'")
+        if self._depth == 8:
+            return _of_bytes(cut(self._bytes, left, upper, right, lower))
+        if self._depth == 16:
+            return _of_words(cut(self._words, left, upper, right, lower))
+        return _of_floats(cut(self._floats, left, upper, right, lower))
+
+    def paste(
+        self: InOut[Self], im: Image, box: tuple[int, int] = (0, 0), mask: Image | None = None
+    ) -> Raises[None, ValueError]:
+        """Puts `im` into this image, changing it, with the upper left corner of `im` at `box`, a
+        column and a row. What falls outside is left out. `im` is converted to this image's mode
+        first.
+
+        `mask`, of the size of `im`, says how much of it to take at each pixel: white all, black
+        none, and grey a mix. A mask with alpha counts by its alpha, so `paste(im, box, im)` puts
+        an image with transparent parts over this one. Alpha itself is mixed like a colour.
+
+        # Errors
+
+        `ValueError` for a mask of another size, or one of colour without alpha.
+        """
+        left, top = box
+        added = im.convert(self.mode)
+        if mask is None:
+            if self._depth == 8:
+                put(self._bytes, added._bytes, left, top)
+            elif self._depth == 16:
+                put(self._words, added._words, left, top)
+            else:
+                put(self._floats, added._floats, left, top)
+            return
+        if mask.width != im.width or mask.height != im.height:
+            raise ValueError("images do not match")
+        if mask._shape()[2] == 3:
+            raise ValueError("bad transparency mask")
+        if self._depth == 8:
+            put_through(
+                self._bytes, added._bytes, mask.to_array(u8), left, top, 255.0, from_byte,
+                nearest_byte,
+            )
+        elif self._depth == 16:
+            put_through(
+                self._words, added._words, mask.to_array(u16), left, top, 65535.0, from_word,
+                nearest_word,
+            )
+        else:
+            put_through(
+                self._floats, added._floats, mask.to_array(f32), left, top, 1.0, from_float,
+                to_float,
+            )
 
     def save(self, fp: str, compress_level: int = 6) -> Raises[None, OSError | ValueError]:
         """Writes the image to a PNG file at `fp`, replacing one already there. The name must

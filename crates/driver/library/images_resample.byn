@@ -1,0 +1,232 @@
+"""Internal file of `images` (roadmap 4.6.5.1): makes samples another height and width, with
+Pillow's filters and to the same numbers. A program cannot import this file.
+
+Each pixel of the result is a weighted mean of the pixels its place covers. The weights follow a
+filter curve centred there, which is widened by the scale when the picture shrinks, so that every
+pixel counts (Turkowski, "Filters for Common Resampling Tasks", Graphics Gems, 1990). Rows are
+done first, then columns, and 8-bit and 16-bit samples are rounded in between.
+"""
+
+from math import ceil, cos, floor, pi, sin
+
+from images_depth import from_byte, from_float, from_word, nearest_byte, nearest_word, to_float
+
+
+class Resampling(Enum):
+    """How `Image.resize` weighs the pixels, with Pillow's names. `NEAREST` takes one pixel and is
+    the fastest. The others weigh every pixel covered, and each is slower and keeps more detail
+    than the last, in the order `BOX`, `BILINEAR`, `HAMMING`, `BICUBIC`, `LANCZOS`."""
+
+    NEAREST = 0
+    LANCZOS = 1
+    BILINEAR = 2
+    BICUBIC = 3
+    BOX = 4
+    HAMMING = 5
+
+
+class _Weights(Struct):
+    """Which pixels of a line each pixel of the new line covers, and their weights."""
+
+    values: Array[f64, 2]  # new pixel by covered pixel
+    firsts: Array[int, 1]  # the first pixel each covers
+    counts: Array[int, 1]  # how many each covers
+
+
+def resized(samples: Array[u8, 3], height: int, width: int, filter: Resampling) -> Array[u8, 3]:
+    """8-bit `samples` at `height` by `width`, each at least 1, by `filter`."""
+    return _resized(samples, height, width, filter, 255.0, from_byte, nearest_byte)
+
+
+def resized(samples: Array[u16, 3], height: int, width: int, filter: Resampling) -> Array[u16, 3]:
+    """The same for 16-bit `samples`."""
+    return _resized(samples, height, width, filter, 65535.0, from_word, nearest_word)
+
+
+def resized(samples: Array[f32, 3], height: int, width: int, filter: Resampling) -> Array[f32, 3]:
+    """The same for float `samples`, which are neither rounded nor clipped."""
+    return _resized(samples, height, width, filter, 1.0, from_float, to_float)
+
+
+def _resized[T: Number](
+    samples: Array[T, 3], height: int, width: int, filter: Resampling, white: f64,
+    load: Callable[[T], f64], store: Callable[[f64], T],
+) -> Array[T, 3]:
+    """`resized` for any number type, whose full scale is `white`.
+
+    With an alpha channel, 2 or 4 channels, colours are multiplied by it first and divided by it
+    after, so that the colour of a transparent pixel does not show in its neighbours."""
+    if height == samples.shape[0] and width == samples.shape[1]:
+        return samples.copy()
+    if filter == Resampling.NEAREST:
+        return _picked(samples, height, width)
+    if samples.shape[2] % 2 == 1:
+        return _weighed(samples, height, width, filter, white == 255.0, load, store)
+    premultiplied = _multiplied(samples, white, load, store)
+    out = _weighed(premultiplied, height, width, filter, white == 255.0, load, store)
+    return _divided(out, white, load, store)
+
+
+def _multiplied[T: Number](
+    samples: Array[T, 3], white: f64, load: Callable[[T], f64], store: Callable[[f64], T],
+) -> Array[T, 3]:
+    """`samples` with each colour multiplied by its pixel's alpha, `white` being 1."""
+    rows, columns, channels = samples.shape
+    out: Array[T, 3] = Array.zeros((rows, columns, channels), T)
+    for row in prange(rows):
+        for column in range(columns):
+            alpha = samples[row, column, channels - 1]
+            for channel in range(channels - 1):
+                color = load(samples[row, column, channel])
+                out[row, column, channel] = store(color * load(alpha) / white)
+            out[row, column, channels - 1] = alpha
+    return out
+
+
+def _divided[T: Number](
+    samples: Array[T, 3], white: f64, load: Callable[[T], f64], store: Callable[[f64], T],
+) -> Array[T, 3]:
+    """`_multiplied` undone. Whole samples are rounded down, as Pillow does, and the colour of a
+    pixel with alpha 0 is left as it is."""
+    rows, columns, channels = samples.shape
+    out: Array[T, 3] = Array.zeros((rows, columns, channels), T)
+    for row in prange(rows):
+        for column in range(columns):
+            alpha = load(samples[row, column, channels - 1])
+            for channel in range(channels - 1):
+                color = load(samples[row, column, channel])
+                if alpha != 0.0:
+                    color = color * white / alpha
+                    if white > 1.0:
+                        color = f64(floor(color))
+                out[row, column, channel] = store(color)
+            out[row, column, channels - 1] = samples[row, column, channels - 1]
+    return out
+
+
+def _picked[T: Number](samples: Array[T, 3], height: int, width: int) -> Array[T, 3]:
+    """`samples` at `height` by `width`, each pixel the one under its centre."""
+    out: Array[T, 3] = Array.zeros((height, width, samples.shape[2]), T)
+    down = f64(samples.shape[0]) / f64(height)
+    across = f64(samples.shape[1]) / f64(width)
+    for row in prange(height):
+        source = min(int(f64(row) * down + down * 0.5), samples.shape[0] - 1)
+        for column in range(width):
+            place = min(int(f64(column) * across + across * 0.5), samples.shape[1] - 1)
+            for channel in range(samples.shape[2]):
+                out[row, column, channel] = samples[source, place, channel]
+    return out
+
+
+def _weighed[T: Number](
+    samples: Array[T, 3], height: int, width: int, filter: Resampling, whole: bool,
+    load: Callable[[T], f64], store: Callable[[f64], T],
+) -> Array[T, 3]:
+    """`samples` at `height` by `width` by `filter`, one that weighs. `whole` rounds the weights
+    to steps of 2⁻²², as Pillow does for 8-bit samples. A side that keeps its length is not
+    weighed, and one of the two must change."""
+    rows, columns, channels = samples.shape
+    if width == columns:
+        return _down(samples, _weights(rows, height, filter, whole), load, store)
+    across = _weights(columns, width, filter, whole)
+    wide: Array[T, 3] = Array.zeros((rows, width, channels), T)
+    for row in prange(rows):
+        for column in range(width):
+            first = across.firsts[column]
+            for channel in range(channels):
+                total = 0.0
+                for i in range(across.counts[column]):
+                    total += load(samples[row, first + i, channel]) * across.values[column, i]
+                wide[row, column, channel] = store(total)
+    if height == rows:
+        return wide
+    return _down(wide, _weights(rows, height, filter, whole), load, store)
+
+
+def _down[T: Number](
+    samples: Array[T, 3], weights: _Weights, load: Callable[[T], f64], store: Callable[[f64], T],
+) -> Array[T, 3]:
+    """`samples` with their columns weighed by `weights`. A whole row is added at a time, which
+    reads memory in order."""
+    height = len(weights.firsts)
+    rows, columns, channels = samples.shape
+    out: Array[T, 3] = Array.zeros((height, columns, channels), T)
+    for row in prange(height):
+        totals: Array[f64, 2] = Array.zeros((columns, channels))
+        for i in range(weights.counts[row]):
+            weight = weights.values[row, i]
+            source = weights.firsts[row] + i
+            for column in range(columns):
+                for channel in range(channels):
+                    totals[column, channel] += load(samples[source, column, channel]) * weight
+        for column in range(columns):
+            for channel in range(channels):
+                out[row, column, channel] = store(totals[column, channel])
+    return out
+
+
+def _weights(length: int, wanted: int, filter: Resampling, whole: bool) -> _Weights:
+    """The weights that turn a line of `length` pixels into one of `wanted`; each pixel's add up
+    to 1, but for the rounding `whole` asks for."""
+    scale = f64(length) / f64(wanted)
+    widened = max(scale, 1.0)
+    narrowed = 1.0 / widened
+    reach = _reach(filter) * widened
+    values: Array[f64, 2] = Array.zeros((wanted, 2 * int(ceil(reach)) + 1))
+    firsts = Array.zeros(wanted, int)
+    counts = Array.zeros(wanted, int)
+    for i in range(wanted):
+        center = (f64(i) + 0.5) * scale
+        first = max(int(center - reach + 0.5), 0)
+        count = min(int(center + reach + 0.5), length) - first
+        total = 0.0
+        for j in range(count):
+            weight = _curve(filter, (f64(first + j) - center + 0.5) * narrowed)
+            values[i, j] = weight
+            total += weight
+        # Multiplying by one over the sum, not dividing, gives Pillow's last digit too.
+        share = 1.0 / total if total != 0.0 else 1.0
+        for j in range(count):
+            weight = values[i, j] * share
+            if whole:
+                away = -0.5 if weight < 0.0 else 0.5
+                weight = f64(int(weight * 4194304.0 + away)) / 4194304.0
+            values[i, j] = weight
+        firsts[i] = first
+        counts[i] = count
+    return _Weights(values, firsts, counts)
+
+
+def _reach(filter: Resampling) -> f64:
+    """How far from its centre the curve of `filter` is not 0, in pixels."""
+    if filter == Resampling.BOX:
+        return 0.5
+    if filter == Resampling.BICUBIC:
+        return 2.0
+    return 3.0 if filter == Resampling.LANCZOS else 1.0
+
+
+def _curve(filter: Resampling, at: f64) -> f64:
+    """The curve of `filter` at `at` pixels from its centre."""
+    away = abs(at)
+    if filter == Resampling.BOX:
+        return 1.0 if at > -0.5 and at <= 0.5 else 0.0
+    if filter == Resampling.BILINEAR:
+        return max(1.0 - away, 0.0)
+    if filter == Resampling.HAMMING:
+        if away >= 1.0:
+            return 0.0
+        return _sinc(away) * (0.54 + 0.46 * cos(away * pi))
+    if filter == Resampling.BICUBIC:
+        # Keys, "Cubic convolution interpolation", 1981, with his a = -1/2.
+        if away < 1.0:
+            return (1.5 * away - 2.5) * away * away + 1.0
+        if away < 2.0:
+            return (((away - 5.0) * away + 8.0) * away - 4.0) * -0.5
+        return 0.0
+    return _sinc(at) * _sinc(at / 3.0) if at >= -3.0 and at < 3.0 else 0.0
+
+
+def _sinc(at: f64) -> f64:
+    """sin(πx) / πx, and 1 at 0."""
+    return 1.0 if at == 0.0 else sin(at * pi) / (at * pi)

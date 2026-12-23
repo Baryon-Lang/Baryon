@@ -266,7 +266,7 @@ today, before it can be built.
 
 | Builds today | Not built yet |
 | --- | --- |
-| [`images`](images.md), roadmap 4.6.3: `Image.open` of every PNG file, `Image.fromarray`, `to_array(u8)`, `to_array(u16)` and `to_array(f32)`, `size`, `width`, `height`, `mode`, `convert` among 12 modes, and `save` to PNG with `compress_level` | A palette's indexes and the modes `"P"` and `"1"`; colour profiles and text in a file; other formats; `resize`, `crop` and `paste` |
+| [`images`](images.md), roadmap 4.6.3: `Image.open` of every PNG file, `Image.fromarray`, `to_array(u8)`, `to_array(u16)` and `to_array(f32)`, `size`, `width`, `height`, `mode`, `convert` among 12 modes, `resize` with Pillow's six filters, `crop`, `paste` with a mask, and `save` to PNG with `compress_level` | A palette's indexes and the modes `"P"` and `"1"`; colour profiles and text in a file; other formats; rotating, flipping and drawing |
 
 ## Astronomy
 

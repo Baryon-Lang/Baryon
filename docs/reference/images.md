@@ -5,7 +5,7 @@ are those of [Pillow](https://pillow.readthedocs.io), the image library of Pytho
 program needs a changed import and the few changes
 [listed below](#differences-from-pillow)
 ([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG today;
-JPEG, TIFF and resizing are [roadmap](../../ROADMAP.md) 4.6.4 and later.
+JPEG, TIFF and drawing are [roadmap](../../ROADMAP.md) 4.6.4 and later.
 
 | Name | What it is |
 | --- | --- |
@@ -15,6 +15,9 @@ JPEG, TIFF and resizing are [roadmap](../../ROADMAP.md) 4.6.4 and later.
 | [`image.size`, `image.width`, `image.height`](#pixels-as-numbers) | The size in pixels; `size` is `(width, height)` |
 | [`image.mode`](#modes) | What a pixel holds, such as `"RGB"` |
 | [`image.convert(mode)`](#modes) | The picture in another mode |
+| [`image.resize(size, resample=Resampling.BICUBIC)`](#resizing) | The picture larger or smaller |
+| [`image.crop(box)`](#cropping-and-pasting) | A rectangle of it |
+| [`image.paste(im, box=(0, 0), mask=None)`](#cropping-and-pasting) | Puts another picture into this one |
 | [`image.save(fp, compress_level=6)`](#saving) | Writes a PNG file |
 
 ## A first picture
@@ -154,6 +157,72 @@ suffixes on them.
 
 Any other mode raises `ValueError` with Pillow's `image has wrong mode`.
 
+## Resizing
+
+`image.resize(size, resample=Resampling.BICUBIC)` gives the picture made `size`, a width and a
+height. The two sides are taken as given: to keep the proportion, work out one from the other. A
+side below 1, or a picture with no pixels, raises `ValueError`.
+
+| `resample` | Each new pixel is | Use it for |
+| --- | --- | --- |
+| `Resampling.NEAREST` | The one old pixel under its centre | Labels, masks and pixel art, where a mix of two values means nothing |
+| `Resampling.BOX` | The mean of the pixels it covers | Shrinking by a whole number, and counts, whose mean it keeps |
+| `Resampling.BILINEAR` | Weighed by a triangle | A fast, slightly soft result |
+| `Resampling.HAMMING` | Weighed by a windowed sine of the same reach | As fast to shrink as `BILINEAR`, and sharper |
+| `Resampling.BICUBIC` | Weighed by Keys's cubic (1981) | Photographs, the default |
+| `Resampling.LANCZOS` | Weighed by a sine windowed over 3 pixels | The most detail, at the most cost |
+
+When a picture shrinks, the filter widens by the same factor, so every old pixel counts and fine
+patterns blur instead of turning into false ones. `BICUBIC` and `LANCZOS` weigh some pixels
+negatively, which can leave a faint dark or light line along a hard edge; float samples may then go
+below 0 or above 1.
+
+Colours count by their alpha, so a transparent pixel's colour does not bleed into its neighbours.
+The sums are over the numbers as they are, sRGB included, as Pillow's are.
+
+## Cropping and pasting
+
+`image.crop((left, upper, right, lower))` copies a rectangle. The edges are counted in pixels from
+the upper left corner, and the right and lower ones are left out, so its size is `right - left` by
+`lower - upper`. A part outside the picture is black, and transparent when there is alpha. Edges the
+wrong way round raise `ValueError`.
+
+`image.paste(im, (left, upper), mask)` puts `im` into `image`, changing it. `im` is converted to the
+mode of `image`, and what falls outside is left out. `mask`, a picture of the size of `im`, says how
+much of each pixel to take: all where it is white, none where it is black, and a mix between. A mask
+with alpha counts by its alpha, so `image.paste(im, box, im)` lays a picture with transparent parts
+over another. A mask of another size, or one of colour without alpha, raises `ValueError`.
+
+```python
+from images import Image, Resampling
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    sky: Array[f32, 3] = Array.zeros((300, 400, 3), f32)
+    for row in range(300):
+        sky[row, :, 2] = f32(row) / 300
+    picture = Image.fromarray(sky).convert("RGB")
+
+    star: Array[u8, 3] = Array.zeros((90, 90, 4), u8)
+    for row in range(90):
+        for column in range(90):
+            if (row - 45) ** 2 + (column - 45) ** 2 < 1600:
+                star[row, column, :3] = u8(255)
+                star[row, column, 3] = u8(255)
+    small = Image.fromarray(star).resize((30, 30), Resampling.LANCZOS)
+    picture.paste(small, (185, 60), small)
+    picture.save("star.png")
+
+    middle = picture.crop((150, 25, 250, 125))
+    print(middle.size, middle.mode, middle.to_array(u8)[50, 50, 0], middle.to_array(u8)[0, 0, 0])
+```
+
+It prints:
+
+```text
+(100, 100) RGB 255 0
+```
+
 ## Saving
 
 `image.save(fp, compress_level=6)` writes a PNG file, 8-bit or 16-bit as the picture is, replacing a
@@ -176,9 +245,12 @@ Convert a float picture first and say how many bits to keep:
 A picture takes its samples and nothing more: 72 MB for 24 million 8-bit RGB pixels, twice that in
 16 bits and four times in float. `to_array`, `fromarray` and `convert` make a copy, in one pass.
 
-A photograph of that size takes about 0.9 seconds to open and 5 to save on 4 cores, where Pillow takes
-0.6 and 9 ([the benchmark](../../bench/images/README.md)). Saving uses every core: on one it takes
-about 21 seconds. `compress_level=1` is faster and gives a larger file.
+A photograph of that size takes about 0.9 seconds to open and 5 to save on 4 cores, where Pillow
+takes 0.6 and 9 ([the benchmark](../../bench/images/README.md)). Saving uses every core: on one it
+takes about 21 seconds. `compress_level=1` is faster and gives a larger file.
+
+Shrinking it to 1500 by 1000 takes 0.12 seconds with `BICUBIC` and 0.17 with `LANCZOS` on 4 cores,
+and enlarging the result back 0.28 and 0.37.
 
 ## Differences from Pillow
 
@@ -194,13 +266,17 @@ about 21 seconds. `compress_level=1` is faster and gives a larger file.
   Pillow's modes  `"P"` and `"1"` do not exist here yet.
 - **There is no mode `"F"`**, since `"L;F"` runs from 0 to 1.
 
-Three smaller ones: pixels come from `image.to_array(u8)` rather than `numpy.asarray(image)`; a
-transparent colour becomes an alpha channel, where Pillow puts it in `image.info`; and
-`fromarray` raises `ValueError`, not `TypeError`, for too many channels.
+Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`
+has no `box` or `reducing_gap`, and `paste` takes a picture, not a colour, and its upper left
+corner; pixels come from `image.to_array(u8)` rather than `numpy.asarray(image)`; a transparent
+colour becomes an alpha channel, where Pillow puts it in `image.info`; and `fromarray` raises
+`ValueError`, not `TypeError`, for too many channels.
 
 ## How it is checked
 
 `crates/driver/tests/build/images.rs` opens 155 PNG files of every colour type and depth, converts
 each to all 12 modes, and compares the samples with Pillow's for the 8-bit modes and with NumPy's
 for the others. It saves each in the 8 modes PNG holds and opens it again. All 65,536 16-bit values
-are changed to the other types and back, and every program on this page is run.
+are changed to the other types and back. Pictures of noise are resized with every filter, cropped
+and pasted in 235 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float ones to
+one step and to the rounding of `f32`. Every program on this page is run.

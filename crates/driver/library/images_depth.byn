@@ -84,3 +84,33 @@ def _stepped(sample: f32, top: int) -> int:
     if sample > 0:
         return int(floor(f64(sample) * f64(top) + 0.5))
     return 0
+
+
+def from_byte(sample: u8) -> f64:
+    """`sample` as an `f64`, its number unchanged, for arithmetic on any number type."""
+    return f64(sample)
+
+
+def from_word(sample: u16) -> f64:
+    """The same for a 16-bit `sample`."""
+    return f64(sample)
+
+
+def from_float(sample: f32) -> f64:
+    """The same for a float `sample`."""
+    return f64(sample)
+
+
+def nearest_byte(number: f64) -> u8:
+    """The 8-bit sample nearest to `number`, on the scale of 0 to 255."""
+    return u8(int(floor(min(max(number, 0.0), 255.0) + 0.5)))
+
+
+def nearest_word(number: f64) -> u16:
+    """The 16-bit sample nearest to `number`, on the scale of 0 to 65535."""
+    return u16(int(floor(min(max(number, 0.0), 65535.0) + 0.5)))
+
+
+def to_float(number: f64) -> f32:
+    """`number` as a float sample, neither clipped nor rounded to a step."""
+    return f32(number)

@@ -1,6 +1,6 @@
 # What images hold in every mode
 
-The list [`../../build/images.rs`](../../build/images.rs) checks `images` against (roadmap 4.6.3.3).
+The list [`../../build/images.rs`](../../build/images.rs) checks `images` against (roadmap 4.6.3.3 and 4.6.5.1).
 
 | File | What it is |
 | --- | --- |
@@ -8,7 +8,10 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `modes.byn` | The program that opens each file, converts it to every mode, and saves it and opens it again in each one PNG can hold |
 | `numbers.byn` | The program that changes every 8-bit and 16-bit value to the other types and back, and tries each error |
 | `pieces.byn` | The program that saves and opens pictures larger than one piece of the compressor |
+| `sizes.txt` | What Pillow makes of 235 resizes, crops and pastes of small pictures of noise: a CRC-32 for 8 bits, the samples for 16-bit and float |
+| `sizes.byn` | The program that does the same and compares |
 | `record.py` | The script that writes `modes.txt` |
+| `record_sizes.py` | The script that writes `sizes.txt` |
 
 ## Regenerating
 
@@ -16,4 +19,5 @@ With Pillow 13.0.0, `pypng` 0.20220715.0 and NumPy installed, run this from this
 
 ```sh
 python3 record.py
+python3 record_sizes.py
 ```

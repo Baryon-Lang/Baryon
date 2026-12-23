@@ -12,10 +12,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
-- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG files with
-  Pillow's names, 16-bit colour included, and gives their pixels as arrays:
-  `Image.open("moon.png").to_array(f32)`. A program's own `images.byn` must be renamed (roadmap
-  4.6.3).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG files
+  with Pillow's names, 16-bit colour included, and gives their pixels as arrays:
+  `Image.open("moon.png").to_array(f32)`. `resize`, `crop` and `paste` give Pillow's pixels. A
+  program's own `images.byn` must be renamed (roadmap 4.6.3, 4.6.5.1).
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
 - **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with
