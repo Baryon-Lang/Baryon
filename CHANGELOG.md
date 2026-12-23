@@ -235,7 +235,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 - The runtime holds correctly rounded `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`,
   `log`, `log2`, `log10`, `pow`, `sinh`, `cosh`, `tanh`, `cbrt` and `hypot`, for `f64` and `f32`:
-  each gives the float nearest the exact value, so its bits are the same on every platform. Compiled
+  each gives the float nearest the exact value, so its bits are the same on every platform. `exp`,
+  `sin` and `cos` also come for eight numbers at once, with the same bits, for loops. Compiled
   programs do not call them yet, so no program's output changes
   ([study](docs/design/correctly-rounded-maths-study.md)).
 

@@ -1154,6 +1154,7 @@ contributions made before 2019; none of these files is that old.
 | [`crates/runtime/src/rounded/trigonometry.rs`](crates/runtime/src/rounded/trigonometry.rs), [`tangent.rs`](crates/runtime/src/rounded/tangent.rs) and [`reduction.rs`](crates/runtime/src/rounded/reduction.rs) | Sine, cosine, tangent and their range reduction |
 | [`crates/runtime/src/rounded/arcsine.rs`](crates/runtime/src/rounded/arcsine.rs) and [`arctangent.rs`](crates/runtime/src/rounded/arctangent.rs) | The inverse functions |
 | [`crates/runtime/src/rounded/exponential.rs`](crates/runtime/src/rounded/exponential.rs), [`logarithm.rs`](crates/runtime/src/rounded/logarithm.rs), [`power.rs`](crates/runtime/src/rounded/power.rs) and [`hyperbolic.rs`](crates/runtime/src/rounded/hyperbolic.rs) | Exponential, logarithms, powers and hyperbolic functions |
+| [`crates/runtime/src/rounded/lanes/steps.rs`](crates/runtime/src/rounded/lanes/steps.rs) | The exponential, sine and cosine of several numbers at once |
 | [`crates/runtime/src/rounded/cube_root.rs`](crates/runtime/src/rounded/cube_root.rs) | Cube root |
 | [`crates/runtime/src/rounded/sine_tables.rs`](crates/runtime/src/rounded/sine_tables.rs), [`reduction_tables.rs`](crates/runtime/src/rounded/reduction_tables.rs), [`inverse_tables.rs`](crates/runtime/src/rounded/inverse_tables.rs), [`exponential_tables.rs`](crates/runtime/src/rounded/exponential_tables.rs), [`logarithm_tables.rs`](crates/runtime/src/rounded/logarithm_tables.rs) and [`logarithm2_tables.rs`](crates/runtime/src/rounded/logarithm2_tables.rs) | The tables |
 
