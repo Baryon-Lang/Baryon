@@ -8,6 +8,7 @@ A writer is chosen by the extension. Each format's own files know nothing of the
 
 from os import ErrorKind
 
+from gif_read import gif_parts, is_gif, read_gif
 from images_classic import classic_file, classic_format, classic_in
 from images_index import bits_for, check_indexes, looked_up
 from images_modes import mode_name
@@ -32,8 +33,8 @@ def samples_in(
     data: Array[u8, 1], upright: bool, max_pixels: int, page: int
 ) -> Raises[Samples, OSError]:
     """The picture in `data`, the bytes of a whole file of any format known here. With `upright` it
-    is turned as the file's orientation note says. `page` counts from 0, and only TIFF has more than
-    one.
+    is turned as the file's orientation note says. `page` counts from 0; only TIFF files and GIF
+    animations have more than one.
 
     # Errors
 
@@ -56,6 +57,11 @@ def samples_in(
     if is_jpeg(data):
         _check_page(page, 1)
         return _turned(of_bytes(read_jpeg(data, max_pixels)), _exif_turn(data) if upright else 1)
+    if is_gif(data):
+        file = gif_parts(data)
+        _check_page(page, len(file.parts))
+        shown = read_gif(data, file, page, max_pixels)
+        return of_indexes(shown.pixels, shown.palette)
     classic = classic_in(data, max_pixels)
     if classic is None:
         raise _bad_file("cannot identify image file")
