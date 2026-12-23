@@ -94,6 +94,34 @@ def extract_stars(
 
 
 def extract_stars(
+    data: Array[f64, 2], catalogs: PSFInitParams, *, size: int,
+) -> Raises[EPSFStars, ValueError]:
+    """`extract_stars` with boxes of `size` pixels on each side."""
+    return extract_stars(data, catalogs, size=(size, size))
+
+
+def extract_stars(
+    data: NDData, catalogs: PSFInitParams, *, size: int,
+) -> Raises[EPSFStars, ValueError]:
+    """The same from an image with its uncertainty and mask."""
+    return extract_stars(data, catalogs, size=(size, size))
+
+
+def extract_stars(
+    data: CCDData, catalogs: PSFInitParams, *, size: int,
+) -> Raises[EPSFStars, ValueError]:
+    """The same from a camera's image."""
+    return extract_stars(data, catalogs, size=(size, size))
+
+
+def extract_stars(
+    data: list[CCDData], catalogs: list[PSFInitParams], *, size: int,
+) -> Raises[EPSFStars, ValueError]:
+    """The same from several images of different stars."""
+    return extract_stars(data, catalogs, size=(size, size))
+
+
+def extract_stars(
     data: list[CCDData], catalogs: list[SkyCoord], *, size: tuple[int, int] = (11, 11),
     flux: Array[f64, 1] | None = None,
 ) -> Raises[EPSFStars, ValueError]:
