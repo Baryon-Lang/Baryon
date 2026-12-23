@@ -196,11 +196,16 @@ fn flags_that_cannot_go_together_are_refused() -> io::Result<()> {
         ("a", 256, "0,1"),
         ("(?u:a)", 256, "0,1"),
     ];
-    let mut lines = String::new();
-    for (pattern, flags, _) in &cases {
-        lines += &format!("{pattern}\t{flags}\ta\tsearch\n");
-    }
-    let printed = results("regular-expressions-flags", PROGRAM, &ENGINE, &lines)?;
+    let lines: Vec<String> = cases
+        .iter()
+        .map(|(pattern, flags, _)| format!("{pattern}\t{flags}\ta\tsearch\n"))
+        .collect();
+    let printed = results(
+        "regular-expressions-flags",
+        PROGRAM,
+        &ENGINE,
+        &lines.concat(),
+    )?;
     let expected = cases.map(|(_, _, result)| result);
     assert_eq!(printed, expected);
     Ok(())
