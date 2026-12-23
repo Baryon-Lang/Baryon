@@ -12,8 +12,12 @@ Internal to the standard library: `astrobaryon.convolution` re-exports the publi
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
 from math import ceil, cos, exp, isinf, isnan, pi, pow, sin, sqrt
 from special import j1
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from integrate_quad import failure, qags
 
 GAUSSIAN_1D: Final = 0  # `Gaussian1D(amplitude, 0, a)`
 GAUSSIAN_2D: Final = 1  # `Gaussian2D(amplitude, 0, 0, a, b, theta)`
@@ -142,10 +146,9 @@ def sample_line(
     model: Model, size: int, mode: str, factor: int,
 ) -> Raises[Array[f64, 1], ValueError]:
     """`model` sampled at `size` pixels, as `discretize_model` with `mode`: at each pixel's
-    centre, as the mean of the values at its two edges (`"linear_interp"`), or as the mean of
-    `factor` values spread across it (`"oversample"`). `AstroPy`'s `"integrate"`, which
-    integrates the model over each pixel with `SciPy`, is not provided yet: it raises
-    `ValueError`."""
+    centre, as the mean of the values at its two edges (`"linear_interp"`), as the mean of
+    `factor` values spread across it (`"oversample"`), or as its integral over the pixel
+    (`"integrate"`)."""
     size = max(size, 0)
     first = first_sample(size)
     weights: Array[f64, 1] = Array.zeros(size)
@@ -165,6 +168,11 @@ def sample_line(
         for k in range(size * factor):
             points[k] = value(model, points[k], 0.0)
         return line_means(points, size, factor)
+    if mode == "integrate":
+        for i in range(size):
+            left = first - 0.5 + float(i)
+            weights[i] = _area(_along, left, left + 1.0, (model, 0.0))
+        return weights
     raise mode_error(mode, 1)
 
 
@@ -203,17 +211,56 @@ def sample_image(
             for k in range(columns * factor):
                 points[m, k] = value(model, xs[k], ys[m])
         return pixel_means(points, rows, columns, factor)
+    if mode == "integrate":
+        for i in prange(rows):
+            low = y0 - 0.5 + float(i)
+            for j in range(columns):
+                left = x0 - 0.5 + float(j)
+                weights[i, j] = _area(_strip, left, left + 1.0, (model, low, low + 1.0))
+        return weights
     raise mode_error(mode, 2)
+
+
+def _along(x: f64, model: Model, y: f64) -> f64:
+    """`model` at `(x, y)`, a function of `x`."""
+    return value(model, x, y)
+
+
+def _upright(y: f64, model: Model, x: f64) -> f64:
+    """`model` at `(x, y)`, a function of `y`."""
+    return value(model, x, y)
+
+
+def _strip(x: f64, model: Model, low: f64, high: f64) -> f64:
+    """The integral of `model` over `y` from `low` to `high` at `x`."""
+    return _area(_upright, low, high, (model, x))
+
+
+def _area[*Ts](
+    function: Callable[[f64, *Ts], f64], low: f64, high: f64, args: tuple[*Ts]
+) -> f64:
+    """The integral of `function` from `low` to `high` as `SciPy`'s `quad` gives it, with its
+    text in an `AstropyUserWarning` where that does not reach its tolerance."""
+    area, _, code = qags(function, low, high, args, (1.49e-8, 1.49e-8), 50, (0, 0.0))
+    if code != 0:
+        warnings.warn(failure(code, 50), AstropyUserWarning)
+    return area
 
 
 def oversampled_axis(first: f64, size: int, factor: int) -> Array[f64, 1]:
     """The `factor` points per pixel along an axis of `size` pixels from `first`, as
     `discretize_model`'s `"oversample"` spreads them: NumPy's `linspace` from half a pixel
     less half a step before `first` to the same distance before the axis's end."""
+    return oversampled_range((first, first + float(size)), factor)
+
+
+def oversampled_range(ends: tuple[f64, f64], factor: int) -> Array[f64, 1]:
+    """`oversampled_axis` for the pixels from the first of `ends` up to, and not including, the
+    second, which is a whole number of pixels after it."""
     inverse = 1.0 / float(factor)
     return _linspace(
-        first - 0.5 * (1.0 - inverse), first + float(size) - 0.5 * (1.0 + inverse),
-        size * factor,
+        ends[0] - 0.5 * (1.0 - inverse), ends[1] - 0.5 * (1.0 + inverse),
+        int((ends[1] - ends[0]) * float(factor)),
     )
 
 
@@ -256,13 +303,7 @@ def pixel_means(
 
 
 def mode_error(mode: str, ndim: int) -> ValueError:
-    """The error for a sampling `mode` that is not provided, in `ndim` dimensions: `AstroPy`'s
-    message for an unknown mode, and for `"integrate"`, which integrates the model over each
-    pixel with `SciPy`, a message that it is not provided yet."""
-    if mode == "integrate":
-        return ValueError(
-            "mode='integrate' is not provided yet; 'oversample' with a large factor is close"
-        )
+    """`AstroPy`'s error for an unknown sampling `mode`, in `ndim` dimensions."""
     return ValueError(
         f"Invalid (mode, ndim) combination for discretize_model. Got mode='{mode}', ndim={ndim}"
     )

@@ -1,0 +1,88 @@
+"""Reads the files of `raster.txt` and `raster_damaged.txt`, PCX, SGI and Sun raster, which
+`record_raster.py` writes, and writes some of the pictures again (roadmap 4.8.19.5).
+"""
+
+from checks import check_damaged, check_hurt, check_pictures, from_hex, picture
+from pcx_files import is_pcx, read_pcx, write_pcx
+from sgi_files import is_sgi, read_sgi, sgi_bytes, sgi_of_bytes, sgi_of_words, sgi_words
+from sun_files import read_sun, write_sun
+from zlib import crc32
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    check_pictures("raster.txt", told)
+    check_damaged("raster_damaged.txt", told)
+    check_hurt("raster.txt", told)
+    written()
+    long_runs()
+    refused()
+
+
+def told(data: Array[u8, 1]) -> Raises[str, OSError]:
+    """The picture in `data`, in short, where it is not larger than a million pixels."""
+    if is_sgi(data):
+        image = read_sgi(data, 1000000)
+        if image.bytes == 1:
+            return picture(sgi_bytes(image, data))
+        words = sgi_words(image, data)
+        return f"{image.height} {image.width} {image.channels} 16 {crc32(words.tobytes())}"
+    if is_pcx(data):
+        return picture(read_pcx(data, 1000000))
+    return picture(read_sun(data, 1000000))
+
+
+def written() -> Raises[None, OSError | ValueError]:
+    """Writes the pictures of the files that have the layout the writers choose, which must give the
+    same bytes."""
+    same = 0
+    with open("raster.txt") as file:
+        for line in file:
+            words = line.split()
+            if not words[0].startswith("write-"):
+                continue
+            data = from_hex(words[1])
+            if is_pcx(data):
+                same += int((write_pcx(read_pcx(data)) == data).all())
+            elif is_sgi(data):
+                image = read_sgi(data)
+                if image.bytes == 1:
+                    same += int((sgi_of_bytes(sgi_bytes(image, data)) == data).all())
+                else:
+                    same += int((sgi_of_words(sgi_words(image, data)) == data).all())
+            else:
+                same += int((write_sun(read_sun(data)) == data).all())
+    print(f"{same} files written the same")
+
+
+def long_runs() -> Raises[None, OSError | ValueError]:
+    """PCX pictures with runs around the longest, of bytes below and above 192."""
+    again = 0
+    for length in [1, 2, 62, 63, 64, 126, 127, 200]:
+        long: Array[u8, 3] = Array.zeros((3, 201, 3), u8)
+        for column in range(201):
+            value = column // length % 2
+            long[0, column, 0] = u8(value)
+            long[1, column, 1] = u8(255 - value)
+            long[2, column, 2] = u8(192 * value + 191 * (1 - value))
+        again += int((read_pcx(write_pcx(long)) == long).all())
+    print(f"{again} pictures of long runs read back")
+
+
+def refused() -> None:
+    """Pictures that a format has no room for."""
+    clear: Array[u8, 3] = Array.zeros((2, 2, 4), u8)
+    none: Array[u8, 3] = Array.zeros((0, 2, 3), u8)
+    for case in range(5):
+        try:
+            if case == 0:
+                write_pcx(clear)
+            elif case == 1:
+                write_pcx(none)
+            elif case == 2:
+                write_sun(clear)
+            elif case == 3:
+                write_sun(none)
+            else:
+                sgi_of_bytes(none)
+        except ValueError as error:
+            print(error.message)

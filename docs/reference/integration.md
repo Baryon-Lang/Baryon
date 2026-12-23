@@ -293,8 +293,12 @@ t = 1, 5 and 10 with RK45 at `rtol=1e-6`, and within 1e-9 with DOP853 at `rtol=1
   deepest level computed, and gives the result of a larger `maxp1`.
 - `quad`'s `points` is a `list[f64]`; SciPy also takes an array or a tuple.
 - `solve_ivp` takes an `f64`, a `Fixed` or an `Array[f64, 1]` state; SciPy also takes a list.
-  SciPy's other parameters, `vectorized=` and an array `atol`, are not built yet (ideas I.64 and
-  I.77), and `method=` takes only `"RK45"` and `"DOP853"`.
+  SciPy's other parameters, `vectorized=`, `jac_sparsity=` and an array `atol`, are not built yet
+  (ideas I.64 and I.77), and `method=` takes `"RK45"`, `"DOP853"`, `"Radau"` and `"BDF"`, not
+  `"RK23"` or `"LSODA"`.
+- `jac=` takes a function. SciPy also takes a matrix, for a Jacobian that never changes: write a
+  function that returns it. `jac=` is not taken with `events=` yet, and with a method that uses
+  no Jacobian it is a compile error, where SciPy warns.
 - `events=` takes one function returning every event's value, with `terminal=` and
   `direction=` lists on the call, where SciPy takes a list of functions with those attributes
   (card 73): version 0 holds no function in a list and no attribute on a function. `events`

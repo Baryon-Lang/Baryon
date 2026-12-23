@@ -1,0 +1,109 @@
+"""The factorization at the heart of each Trust Region Reflective step (roadmap 4.7.42): the
+singular values and right singular vectors of the scaled Jacobian, and the residuals along its left
+ones, which are all `optimize_trf` needs of a decomposition.
+
+A Jacobian of many residuals is first brought to a small square one with the same singular values,
+as LAPACK does for a matrix much taller than wide: on an image of 25,000 pixels and 7 parameters
+that takes a tenth of the time of rotating the whole columns. A program cannot import this file
+directly.
+"""
+
+import math
+
+from linalg import LinAlgError, svd
+from optimize_trf_subproblem import mat_t_vec
+
+# Residuals from which a Jacobian is made square first. Below it nothing is gained that a fit of a
+# star's few pixels would notice, and such fits keep the results they had.
+_TALL: Final = 1000
+# The columns' squared lengths between which a reflection loses no digits.
+_LEAST: Final = 1e-200
+_MOST: Final = 1e200
+
+
+def step_factor(
+    jac: Array[f64, 2], diagonal: Array[f64, 1], residuals: Array[f64, 1]
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 2]], ValueError]:
+    """For A, the rows of `jac` above a diagonal matrix of `diagonal` (none when that is empty), and
+    `residuals` followed by zeros: `uf`, `s` and `vt` with A = U diag(s) Vᵀ and `uf` = Uᵀ
+    residuals. Raises SciPy's `ValueError` when an entry is not finite, not one about convergence
+    (roadmap 1.9.1395)."""
+    m = jac.shape[0]
+    n = jac.shape[1]
+    if not math.isfinite(jac).all() or not math.isfinite(diagonal).all():
+        raise ValueError("array must not contain infs or NaNs")
+    if m >= _TALL and n > 0:
+        rows = _columns(jac, diagonal, residuals)
+        if _reduced(rows, n):
+            square: Array[f64, 2] = Array.zeros((n, n))
+            along: Array[f64, 1] = Array.zeros(n)
+            for i in range(n):
+                along[i] = rows[n, i]
+                for j in range(i, n):
+                    square[i, j] = rows[j, i]
+            u, s, vt = _decomposed(square)
+            return (mat_t_vec(u, along), s, vt)
+    whole: Array[f64, 2] = Array.zeros((m + len(diagonal), n))
+    padded: Array[f64, 1] = Array.zeros(m + len(diagonal))
+    for i in range(m):
+        padded[i] = residuals[i]
+        for j in range(n):
+            whole[i, j] = jac[i, j]
+    for j in range(len(diagonal)):
+        whole[m + j, j] = diagonal[j]
+    u, s, vt = _decomposed(whole)
+    return (mat_t_vec(u, padded), s, vt)
+
+
+def _decomposed(
+    matrix: Array[f64, 2]
+) -> Raises[tuple[Array[f64, 2], Array[f64, 1], Array[f64, 2]], ValueError]:
+    """`svd(matrix, False)`, with `LinAlgError` as a `ValueError`."""
+    try:
+        return svd(matrix, False)
+    except LinAlgError as error:
+        raise ValueError(error.message)
+
+
+def _columns(
+    jac: Array[f64, 2], diagonal: Array[f64, 1], residuals: Array[f64, 1]
+) -> Array[f64, 2]:
+    """A row for each column of `step_factor`'s A, and one for its residuals, so that a column lies
+    together in memory."""
+    m = jac.shape[0]
+    n = jac.shape[1]
+    rows: Array[f64, 2] = Array.zeros((n + 1, m + len(diagonal)))
+    for i in range(m):
+        for j in range(n):
+            rows[j, i] = jac[i, j]
+        rows[n, i] = residuals[i]
+    for j in range(len(diagonal)):
+        rows[j, m + j] = diagonal[j]
+    return rows
+
+
+def _reduced(rows: InOut[Array[f64, 2]], n: int) -> bool:
+    """Reflects the columns that `rows` holds, the first `n` in turn, so that column `k` ends at
+    entry `k` (Householder's triangular reduction, as LAPACK's `dgeqr2`); the reflected entries
+    past it are left as they fall. False, with `rows` spoiled, when a column's length would
+    overflow, underflow or is 0, which the caller leaves to `svd`."""
+    length = rows.shape[1]
+    for k in range(n):
+        total = 0.0
+        for i in simd(range(k, length)):
+            total += rows[k, i] * rows[k, i]
+        if not (total > _LEAST and total < _MOST):
+            return False
+        first = rows[k, k]
+        end = -math.copysign(math.sqrt(total), first)
+        rows[k, k] = first - end
+        scale = -1.0 / (end * rows[k, k])
+        for j in range(k + 1, n + 1):
+            along = 0.0
+            for i in simd(range(k, length)):
+                along += rows[k, i] * rows[j, i]
+            along *= scale
+            for i in range(k, length):
+                rows[j, i] -= along * rows[k, i]
+        rows[k, k] = end
+    return True

@@ -1,0 +1,160 @@
+"""The rows of a VOTable held as bytes, `BINARY` and `BINARY2` (roadmap 4.2.6.6). A program cannot
+import this file.
+
+A row holds the value of each column in turn, big-endian and with nothing between them; a column
+whose number of values changes from row to row has that number first, in four bytes. In `BINARY2`
+each row starts with a bit for every column, 1 for a missing value.
+
+Each wanted value is written as text, the shortest that reads back as the same number, so one set of
+readers builds the columns of every kind of table (`<std>/frame_csv.byn`). Cost: a conversion to
+text and back for each number.
+"""
+
+from math import isnan
+
+from astrobaryon_table_votable_cells import same_number
+
+
+def _width(datatype: str) -> int:
+    """How many bytes one value of the type `datatype` takes. A `bit` is counted by `_length`."""
+    if datatype in ["short", "unicodeChar"]:
+        return 2
+    if datatype in ["int", "float"]:
+        return 4
+    if datatype in ["long", "double", "floatComplex"]:
+        return 8
+    return 16 if datatype == "doubleComplex" else 1
+
+
+def _length(datatype: str, count: int) -> int:
+    """How many bytes `count` values of the type `datatype` take: eight `bit`s take one."""
+    return (count + 7) // 8 if datatype == "bit" else count * _width(datatype)
+
+
+def _whole(data: Array[u8, 1], at: int, width: int) -> int:
+    """The signed whole number in the `width` bytes from `at`; one byte alone has no sign."""
+    value = int(data[at])
+    if width > 1 and value >= 128:
+        value -= 256
+    for index in range(1, width):
+        value = value * 256 + int(data[at + index])
+    return value
+
+
+def _put(cells: InOut[Array[u8, 1]], used: InOut[int], text: Array[u8, 1]) -> None:
+    """Adds `text` to `cells`, whose first `used` bytes are in use."""
+    needed = used + len(text)
+    if needed > len(cells):
+        grown = Array.zeros(2 * needed + 1024, u8)
+        grown[:used] = cells[:used]
+        cells = grown
+    for index in range(len(text)):
+        cells[used + index] = text[index]
+    used = needed
+
+
+def _utf8(data: Array[u8, 1], at: int, count: int) -> Raises[Array[u8, 1], ValueError]:
+    """The text of `count` pairs of bytes from `at`, big-endian UTF-16, up to the first zero, as
+    UTF-8."""
+    out = Array.zeros(3 * count, u8)
+    used = 0
+    index = 0
+    while index < count:
+        code = int(data[at + 2 * index]) * 256 + int(data[at + 2 * index + 1])
+        index += 1
+        if code == 0:
+            break
+        if 0xD800 <= code < 0xDC00 and index < count:
+            low = int(data[at + 2 * index]) * 256 + int(data[at + 2 * index + 1])
+            if 0xDC00 <= low < 0xE000:
+                code = 0x10000 + (code - 0xD800) * 1024 + (low - 0xDC00)
+                index += 1
+        if 0xD800 <= code < 0xE000:
+            raise ValueError("has a text that is not UTF-16")
+        size = 1 if code < 0x80 else 2 if code < 0x800 else 3 if code < 0x10000 else 4
+        if size == 1:
+            out[used] = u8(code)
+        else:
+            out[used] = u8([0, 0, 0xC0, 0xE0, 0xF0][size] | (code >> (6 * (size - 1))))
+            for part in range(1, size):
+                out[used + part] = u8(0x80 | ((code >> (6 * (size - 1 - part))) & 63))
+        used += size
+    return out[:used].copy()
+
+
+def _text(
+    data: Array[u8, 1], at: int, datatype: str, count: int, null: str
+) -> Raises[Array[u8, 1], ValueError]:
+    """The cell of the `count` values of the type `datatype` from `at`, no bytes for a missing one.
+    `null` is the number that stands for a missing value, or empty."""
+    if datatype == "unicodeChar":
+        return _utf8(data, at, count)
+    if datatype == "char":
+        end = at
+        while end < at + count and int(data[end]) != 0:
+            end += 1
+        return data[at:end].copy()
+    if datatype == "boolean":
+        letter = int(data[at])
+        if letter == 84 or letter == 116 or letter == 49:  # T, t or 1
+            return "True".encode()
+        if letter == 70 or letter == 102 or letter == 48:  # F, f or 0
+            return "False".encode()
+        return "".encode()
+    if datatype == "bit":
+        # The standard puts one bit in the byte's highest place and AstroPy in another.
+        return ("True" if int(data[at]) != 0 else "False").encode()
+    text = ""
+    if datatype == "double":
+        double = Array.frombuffer(data, f64, count=1, offset=at, byteorder=">")[0]
+        text = "" if isnan(double) else f"{double}"
+    elif datatype == "float":
+        single = Array.frombuffer(data, f32, count=1, offset=at, byteorder=">")[0]
+        text = "" if isnan(single) else f"{single}"
+    else:
+        text = f"{_whole(data, at, _width(datatype))}"
+    if null != "" and text != "" and same_number(text, null):
+        return "".encode()
+    return text.encode()
+
+
+def binary_row(
+    data: Array[u8, 1],
+    start: int,
+    masked: bool,
+    datatypes: list[str],
+    nulls: list[str],
+    sizes: list[int],
+    wanted: list[int],
+    cells: InOut[Array[u8, 1]],
+    used: InOut[int],
+    fields: InOut[list[int]],
+) -> Raises[int, ValueError]:
+    """Reads the row that starts at the byte `start` of `data`, with the bits of its missing values
+    first when `masked`, and gives where the next one starts. The other lists say of each column how
+    VOTable names its type, the number that stands for a missing value, how many values a row holds,
+    -1 when it says so itself, and, with 1, whether it is wanted. The cells of the wanted columns
+    are added to `cells`, whose first `used` bytes are in use, and `fields` gets where each starts
+    and ends. Raises `ValueError` for a row that is cut short."""
+    columns = len(datatypes)
+    at = start + ((columns + 7) // 8 if masked else 0)
+    if at > len(data):
+        raise ValueError("is cut short")
+    for column in range(columns):
+        count = sizes[column]
+        if count < 0:
+            if at + 4 > len(data):
+                raise ValueError("is cut short")
+            count = _whole(data, at, 4)
+            at += 4
+        length = _length(datatypes[column], count)
+        if count < 0 or length > len(data) - at:
+            raise ValueError("is cut short")
+        if wanted[column] == 1:
+            fields[2 * column] = used
+            bit = int(data[start + column // 8]) >> (7 - column % 8) & 1 if masked else 0
+            if bit == 0 and count > 0:
+                _put(cells, used, _text(data, at, datatypes[column], count, nulls[column]))
+            fields[2 * column + 1] = used
+        at += length
+    return at

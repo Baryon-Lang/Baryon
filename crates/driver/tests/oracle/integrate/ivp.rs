@@ -234,7 +234,7 @@ def main() -> Raises[None, ValueError]:
         ),
         h_ts,
     )
-    m_bad = "BDF"
+    m_bad = "LSODA"
     try:
         _bad = solve_ivp(decay, (0.0, 1.0), 1.0, method=m_bad, args=(1.0,))
         print("CASE\truntime_bad\tUNEXPECTED_OK")
@@ -462,10 +462,10 @@ fn solve_ivp_invalid_inputs_panic_and_reject_unknown_literal() {
         "integrate-ivp-bad-lit",
         "from integrate import solve_ivp\n\n\
          def decay(t: f64, y: f64) -> f64:\n    return -y\n\n\
-         def main():\n    print(solve_ivp(decay, (0.0, 1.0), 1.0, method=\"BDF\").status)\n",
+         def main():\n    print(solve_ivp(decay, (0.0, 1.0), 1.0, method=\"LSODA\").status)\n",
     )
     .expect("compile error on unknown method literal");
-    assert!(err.contains("BDF"), "unexpected compile error:\n{err}");
+    assert!(err.contains("LSODA"), "unexpected compile error:\n{err}");
     assert!(
         err.contains("RK45") && err.contains("DOP853"),
         "err:\n{err}"

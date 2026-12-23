@@ -210,6 +210,15 @@ class EPSFStars(Struct):
             self.wcs.append(moved_wcs(frame, 0.0, 0.0))
         self.not_extracted = other.not_extracted.copy()
 
+    def __len__(self) -> int:
+        """How many images of stars there are, as `n_all_stars`."""
+        return len(self.all_stars)
+
+    def __getitem__(self, index: int) -> Borrow[EPSFStar]:
+        """The image at `index` of `all_stars`, counted from the end when negative. Panics past
+        the ends, as a list does."""
+        return self.all_stars[index if index >= 0 else len(self.all_stars) + index]
+
     @property
     def n_stars(self) -> int:
         """How many stars there are, linked ones counted once."""

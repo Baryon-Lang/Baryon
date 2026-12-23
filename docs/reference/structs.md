@@ -347,6 +347,16 @@ member of its own enum: `Boundary.PERIODIC == 1` is a compile error, where Pytho
 (roadmap 1.9.424). A value that is one of several
 kinds, each with its own data, is a [union of structs](#unions-of-structs) instead.
 
+A member's `name` is a `str`, the name it has in its class: `boundary.name` is `"REFLECTING"`
+where `boundary` is `Boundary.REFLECTING`. It is computed on every read, so it cannot be assigned.
+`print(boundary)` writes the class too, `Boundary.REFLECTING`. A member's `value`, the `2` written
+after it, is not built yet (roadmap 1.7.52).
+
+`Enum` is built in, so a program needs no import for it. The line a Python program has,
+`from enum import Enum`, is accepted and changes nothing. The base of the class must be written
+`Enum`: after `import enum`, or `from enum import Enum as Base`, a class with the base `enum.Enum`
+or `Base` is a compile error that says so.
+
 Give each member its own value. Two members with one value, `RED = 1` and `CRIMSON = 1`, are a
 compile error for now; Python makes `CRIMSON` a second name of `RED`. Values compare as in Python,
 so `1`, `1.0` and `True` are one value, and so are `3` and `READ | WRITE` after `READ = 1` and

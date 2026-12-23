@@ -1,5 +1,5 @@
 //! The library's own stops that end the program with the message of an error they caught: an
-//! attribute such as `Time.ut1` cannot raise (decision 0083), so it stops with the reason, which
+//! attribute such as `Time.utc` cannot raise (decision 0083), so it stops with the reason, which
 //! the report prints (roadmap 1.7.44). Every such line that a program can reach is here; the
 //! others hold values the library made itself, and say in their documentation that the error
 //! cannot happen.
@@ -19,13 +19,13 @@ from astrobaryon.time import Time, TimeDelta
 def main() -> Raises[None, ValueError]:
     which = sys.argv[1].copy()
     if which == "late":
-        print(Time("2100-01-01", scale="utc").ut1.jd1)
+        print(Time("2100-01-01", scale="ut1").utc.jd1)
     if which == "late-many":
-        print(Time(["2020-01-01", "2100-01-01"], scale="utc").ut1.jd1)
+        print(Time(["2020-01-01", "2100-01-01"], scale="ut1").utc.jd1)
     if which == "table":
-        print(Time("2020-01-01", scale="utc").ut1.jd1)
+        print(Time("2020-01-01", scale="ut1").utc.jd1)
     if which == "table-many":
-        print(Time(["2020-01-01", "2020-01-02"], scale="utc").ut1.jd1)
+        print(Time(["2020-01-01", "2020-01-02"], scale="ut1").utc.jd1)
     if which == "early":
         print(Time(-1e6, format="jd", scale="utc").tai.jd1)
     if which == "early-many":
@@ -38,7 +38,7 @@ def main() -> Raises[None, ValueError]:
         print(Time(-1e6, format="jd", scale="tt").decimalyear)
 "#;
 
-/// Each stop prints the reason it caught, for one time and for many: a date past the Earth
+/// Each stop prints the reason it caught, for one time and for many: a UT1 date past the Earth
 /// orientation table, a table that cannot be read, a date ERFA refuses, a difference between
 /// scales with no fixed rate, and an attribute the frame does not have.
 #[test]

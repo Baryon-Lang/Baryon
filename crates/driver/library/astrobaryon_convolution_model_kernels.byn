@@ -1,6 +1,7 @@
 """AstroBaryon's kernels of a program's own models (roadmap 4.2.9.4): `Model1DKernel` and
 `Model2DKernel` of `AstroPy` 8.0's `astropy.convolution`, which sample any `Fittable1DModel`
-or `Fittable2DModel` as `discretize_model` does, with no normalization.
+or `Fittable2DModel` with no normalization, and `discretize_model` (roadmap 4.2.15.6), which
+samples one over any range of pixels.
 
 `AstroPy` calls the model on every sample point at once; a Baryon model gives the same values
 through `fit_evaluate` with its parameters' values, so `Gaussian1D`, a polynomial or a
@@ -12,22 +13,25 @@ Internal to the standard library: `astrobaryon.convolution` re-exports the publi
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from math import ceil, fmod, isfinite
+
 from astrobaryon_convolution_kernels import Kernel1D, Kernel2D
 from astrobaryon_convolution_models import (
-    first_sample, line_means, mode_error, oversampled_axis, pixel_means, positive_factor,
+    first_sample, line_means, mode_error, oversampled_range, pixel_means, positive_factor,
 )
 from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel
+from astrobaryon_models_integrate import curve, line_integral, strip
 
 
 def Model1DKernel[M: Fittable1DModel](
     model: M, x_size: int, mode: str = "center", factor: int = 10,
 ) -> Raises[Kernel1D, ValueError]:
     """`model` sampled at `x_size` pixels centred on 0, as `AstroPy`'s `Model1DKernel`, and not
-    normalized. `mode` is `"center"`, `"linear_interp"` or `"oversample"`, with `factor`
-    samples a pixel; `"integrate"` is not provided. `x_size` must be given, as `AstroPy`
-    needs it: it has no default size for a model's kernel. The kernel is neither separable nor
-    marked boolean."""
-    kernel = Kernel1D(_line(model, max(x_size, 0), mode, factor))
+    normalized. `mode` is `"center"`, `"linear_interp"`, `"oversample"`, with `factor`
+    samples a pixel, or `"integrate"`, the integral over each pixel. `x_size` must be given, as
+    `AstroPy` needs it: it has no default size for a model's kernel. The kernel is neither
+    separable nor marked boolean."""
+    kernel = Kernel1D(_line(model, _centred(x_size), mode, factor))
     kernel.is_bool = False
     return kernel
 
@@ -41,9 +45,62 @@ def Model2DKernel[M: Fittable2DModel](
     rows = x_size
     if y_size is not None:
         rows = y_size
-    kernel = Kernel2D(_image(model, max(rows, 0), max(x_size, 0), mode, factor))
+    kernel = Kernel2D(_image(model, _centred(rows), _centred(x_size), mode, factor))
     kernel.is_bool = False
     return kernel
+
+
+def _centred(size: int) -> tuple[f64, f64]:
+    """The first pixel of a kernel of `size` pixels centred on 0, and the end of its range; a
+    negative size is no pixels."""
+    first = first_sample(max(size, 0))
+    return (first, first + float(max(size, 0)))
+
+
+def discretize_model[M: Fittable1DModel](
+    model: M, x_range: tuple[f64, f64], mode: str = "center", factor: int = 10,
+) -> Raises[Array[f64, 1], ValueError]:
+    """`model`'s value in each pixel from `x_range[0]` up to, and not including, `x_range[1]`, as
+    `AstroPy`'s `discretize_model`.
+
+    ```
+    from astrobaryon.convolution import discretize_model
+    from astrobaryon.modeling.models import Gaussian1D
+
+    star = Gaussian1D(1.0, 0.0, 0.5)
+    print(discretize_model(star, (-2, 3)))
+    print(discretize_model(star, (-2, 3), mode="oversample", factor=100).sum())
+    ```
+
+    `mode` is `"center"`, the value at the pixel's centre; `"linear_interp"`, the mean of the
+    values at its edges; `"oversample"`, the mean of `factor` values across it; or
+    `"integrate"`, the integral over it. Raises `ValueError` with `AstroPy`'s message for a range
+    whose ends are not a whole number apart, and for another mode. Cost: one evaluation of the
+    model a sample."""
+    _whole(x_range, "x_range")
+    return _line(model, x_range, mode, factor)
+
+
+def discretize_model[M: Fittable2DModel](
+    model: M, x_range: tuple[f64, f64], *, y_range: tuple[f64, f64], mode: str = "center",
+    factor: int = 10,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`model`'s value in each pixel of an image whose columns run over `x_range` and rows over
+    `y_range`, which is given by name. The modes and errors are those of a line."""
+    _whole(x_range, "x_range")
+    _whole(y_range, "y_range")
+    return _image(model, y_range, x_range, mode, factor)
+
+
+def _whole(ends: tuple[f64, f64], name: str) -> Raises[None, ValueError]:
+    """Raises `ValueError` with `AstroPy`'s message for a range `name` whose ends are not a whole
+    number apart, and for one that is not finite."""
+    width = ends[1] - ends[0]
+    if not isfinite(width) or fmod(width, 1.0) != 0.0:
+        raise ValueError(
+            f"The difference between the upper and lower limit of '{name}' must be a whole "
+            "number."
+        )
 
 
 def _values[M: Fittable1DModel](model: M) -> Array[f64, 1]:
@@ -64,34 +121,52 @@ def _values_2d[M: Fittable2DModel](model: M) -> Array[f64, 1]:
     return values
 
 
-def _steps(first: f64, count: int) -> Array[f64, 1]:
-    """NumPy's `arange` of `count` points from `first` in steps of 1."""
-    points: Array[f64, 1] = Array.zeros(count)
-    for k in range(count):
-        points[k] = first + float(k)
+def _steps(first: f64, stop: f64) -> Array[f64, 1]:
+    """NumPy's `arange(first, stop)`: points in steps of 1, each `first` plus a whole number of
+    the step from the first point to the second, rounded as a float."""
+    points: Array[f64, 1] = Array.zeros(max(int(ceil(stop - first)), 0))
+    step = (first + 1.0) - first
+    for k in range(len(points)):
+        points[k] = first + float(k) * step
     return points
 
 
 def _line[M: Fittable1DModel](
-    model: M, size: int, mode: str, factor: int,
+    model: M, ends: tuple[f64, f64], mode: str, factor: int,
 ) -> Raises[Array[f64, 1], ValueError]:
-    """`model` sampled at `size` pixels with `mode`, as `discretize_model` samples it: one call
-    on every point, then the pixels' means."""
-    first = first_sample(size)
+    """`model` sampled at the pixels of the range `ends` with `mode`, as `discretize_model`
+    samples it: one call on every point, then the pixels' means."""
     values = _values(model)
     if mode == "center":
-        return model.fit_evaluate(_steps(first, size), values)
+        return model.fit_evaluate(_steps(ends[0], ends[1]), values)
     if mode == "linear_interp":
-        edges = model.fit_evaluate(_steps(first - 0.5, size + 1), values)
-        weights: Array[f64, 1] = Array.zeros(size)
-        for i in range(size):
+        edges = model.fit_evaluate(_steps(ends[0] - 0.5, ends[1] + 0.5), values)
+        weights: Array[f64, 1] = Array.zeros(max(len(edges) - 1, 0))
+        for i in range(len(weights)):
             weights[i] = 0.5 * (edges[i + 1] + edges[i])
         return weights
     if mode == "oversample":
         positive_factor(factor)
-        points = model.fit_evaluate(oversampled_axis(first, size, factor), values)
+        size = _pixels(ends, factor)
+        points = model.fit_evaluate(oversampled_range(ends, factor), values)
         return line_means(points, size, factor)
+    if mode == "integrate":
+        line = curve(model, values)
+        centers = _steps(ends[0], ends[1])
+        for i in range(len(centers)):
+            centers[i] = line_integral(line, centers[i] - 0.5, centers[i] + 0.5)
+        return centers
     raise mode_error(mode, 1)
+
+
+def _pixels(ends: tuple[f64, f64], factor: int) -> Raises[int, ValueError]:
+    """The number of pixels in the range `ends`. Raises `ValueError` with NumPy's message for a
+    range that ends before it starts, from which `linspace` cannot spread `factor` points a
+    pixel."""
+    size = int(ends[1] - ends[0])
+    if size < 0:
+        raise ValueError(f"Number of samples, {size * factor}, must be non-negative.")
+    return size
 
 
 def _grid(xs: Array[f64, 1], ys: Array[f64, 1]) -> tuple[Array[f64, 1], Array[f64, 1]]:
@@ -116,29 +191,43 @@ def _shaped(flat: Array[f64, 1], rows: int, columns: int) -> Array[f64, 2]:
 
 
 def _image[M: Fittable2DModel](
-    model: M, rows: int, columns: int, mode: str, factor: int,
+    model: M, y_ends: tuple[f64, f64], x_ends: tuple[f64, f64], mode: str, factor: int,
 ) -> Raises[Array[f64, 2], ValueError]:
-    """`model` sampled on `rows` by `columns` pixels with `mode`, as `discretize_model` samples
-    it: one call on every point of the grid, then the pixels' means."""
-    x0 = first_sample(columns)
-    y0 = first_sample(rows)
+    """`model` sampled on the rows of the range `y_ends` and the columns of `x_ends` with `mode`,
+    as `discretize_model` samples it: one call on every point of the grid, then the pixels'
+    means."""
     values = _values_2d(model)
     if mode == "center":
-        x, y = _grid(_steps(x0, columns), _steps(y0, rows))
-        return _shaped(model.fit_evaluate(x, y, values), rows, columns)
+        xs = _steps(x_ends[0], x_ends[1])
+        ys = _steps(y_ends[0], y_ends[1])
+        x, y = _grid(xs, ys)
+        return _shaped(model.fit_evaluate(x, y, values), len(ys), len(xs))
     if mode == "linear_interp":
-        x, y = _grid(_steps(x0 - 0.5, columns + 1), _steps(y0 - 0.5, rows + 1))
-        corners = _shaped(model.fit_evaluate(x, y, values), rows + 1, columns + 1)
-        weights: Array[f64, 2] = Array.zeros((rows, columns))
-        for i in range(rows):
-            for j in range(columns):
+        xs = _steps(x_ends[0] - 0.5, x_ends[1] + 0.5)
+        ys = _steps(y_ends[0] - 0.5, y_ends[1] + 0.5)
+        x, y = _grid(xs, ys)
+        corners = _shaped(model.fit_evaluate(x, y, values), len(ys), len(xs))
+        weights: Array[f64, 2] = Array.zeros((max(len(ys) - 1, 0), max(len(xs) - 1, 0)))
+        for i in range(weights.shape[0]):
+            for j in range(weights.shape[1]):
                 right = 0.5 * (corners[i + 1, j + 1] + corners[i, j + 1])
                 left = 0.5 * (corners[i + 1, j] + corners[i, j])
                 weights[i, j] = 0.5 * (right + left)
         return weights
     if mode == "oversample":
         positive_factor(factor)
-        x, y = _grid(oversampled_axis(x0, columns, factor), oversampled_axis(y0, rows, factor))
+        columns = _pixels(x_ends, factor)
+        rows = _pixels(y_ends, factor)
+        x, y = _grid(oversampled_range(x_ends, factor), oversampled_range(y_ends, factor))
         points = _shaped(model.fit_evaluate(x, y, values), rows * factor, columns * factor)
         return pixel_means(points, rows, columns, factor)
+    if mode == "integrate":
+        xs = _steps(x_ends[0], x_ends[1])
+        ys = _steps(y_ends[0], y_ends[1])
+        pixels: Array[f64, 2] = Array.zeros((len(ys), len(xs)))
+        for i in prange(len(ys)):
+            line = strip(model, values, ys[i] - 0.5, ys[i] + 0.5)
+            for j in range(len(xs)):
+                pixels[i, j] = line_integral(line, xs[j] - 0.5, xs[j] + 0.5)
+        return pixels
     raise mode_error(mode, 2)

@@ -157,18 +157,24 @@ pub const BUILTINS: [&str; 68] = [
 /// `photutils.morphology`, `photutils.profiles`, `photutils.psf_matching` and `photutils.utils`
 /// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
 /// utilities, `photutils.psf` roadmap 4.7.11's point spread functions, and `photutils.isophote`
-/// roadmap 4.7.13's elliptical isophote fitting.
+/// roadmap 4.7.13's elliptical isophote fitting. `regions` is roadmap 4.7.35's DS9 region files,
+/// named as `AstroPy`'s `regions` package is.
 /// `argparse` is roadmap 1.13.27's command-line parser, named as Python's `argparse` is, so a
 /// tool built on any of these modules reads its flags and prints its help as a Python tool does.
 /// `astrobaryon.utils.exceptions` is roadmap 1.7.26's warning category, `AstroPy`'s.
 /// `warnings` is roadmap 1.7.23's warnings, named as Python's `warnings` is (decision 0082), and
 /// `bytest` roadmap 1.7.25's test helpers, with `pytest`'s names and no "py" in its own (the
 /// chief designer, 2026-12-09).
+/// `enum` is roadmap 1.7.52's module that gives `Enum`, so a class written as Python writes it,
+/// `from enum import Enum` line included, compiles unchanged.
 /// `hashlib` is roadmap 1.13.22's SHA-1, SHA-256 and SHA-512, with Python's names, and
 /// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer. `astrobaryon.table` is roadmap
 /// 4.2.6's `Table`, which reads and writes frames whose columns have units (decision 0100).
-/// `re` is roadmap 3.26's regular expressions, named as Python's `re` is.
-pub const STANDARD_MODULES: [&str; 67] = [
+/// `re` is roadmap 3.26's regular expressions, named as Python's `re` is. `images` is roadmap
+/// 4.6.3's image library, with Pillow's names (decision 0102), and `images.filters` and
+/// `images.layers` roadmap 4.8.5.6's filters and blend modes for its pictures.
+/// `images.selections` is roadmap 4.8.13.2's selections.
+pub const STANDARD_MODULES: [&str; 73] = [
     "math",
     "random",
     "sys",
@@ -182,6 +188,10 @@ pub const STANDARD_MODULES: [&str; 67] = [
     "integrate",
     "interpolate",
     "ndimage",
+    "images",
+    "images.filters",
+    "images.layers",
+    "images.selections",
     "spatial",
     "optimize",
     "fits",
@@ -232,7 +242,9 @@ pub const STANDARD_MODULES: [&str; 67] = [
     "photutils.psf_matching",
     "photutils.utils",
     "photutils.isophote",
+    "regions",
     "argparse",
+    "enum",
     "warnings",
     "bytest",
     "gpu",

@@ -187,3 +187,46 @@ def border(rows: int, columns: int, width: int) -> Raises[Array[bool, 2], ValueE
             near_column = j < width or j >= columns - width
             found[i, j] = near_row or near_column
     return found
+
+
+def cut_out(
+    data: Array[int, 2], index: tuple[slice, slice],
+) -> Raises[Array[int, 2], ValueError]:
+    """A copy of the rows and columns `index` of `data`. Raises Photutils' `ValueError` when it
+    has no pixel."""
+    part = data[index[0], index[1]].copy()
+    if part.shape[0] == 0 or part.shape[1] == 0:
+        raise ValueError(
+            "The sliced result is empty. Cannot create a SegmentationImage with zero size"
+        )
+    return part
+
+
+def label_mapping(
+    data: Array[int, 2], other: Array[int, 2], labels: Array[int, 1], chosen: list[int],
+) -> Raises[dict[int, Array[int, 1]], ValueError]:
+    """The labels of `other`, in increasing order and 0 for its background, on the pixels of each
+    of the labels `chosen` of `data`, whose labels are `labels`. Raises `ValueError` with Photutils'
+    message when the two images differ in shape. Cost: one pass over the image."""
+    if data.shape[0] != other.shape[0] or data.shape[1] != other.shape[1]:
+        raise ValueError("The other segmentation image must have the same shape as this one")
+    met: list[list[int]] = [[] for _ in range(labels.shape[0])]
+    for i in range(data.shape[0]):
+        parent, place = 0, 0
+        for j in range(data.shape[1]):
+            if data[i, j] == 0:
+                continue
+            if data[i, j] != parent:
+                parent = data[i, j]
+                place = index_of(labels, parent)
+            child = other[i, j]
+            if len(met[place]) == 0 or met[place][-1] != child:
+                met[place].append(child)
+    mapping: dict[int, Array[int, 1]] = {}
+    for label in chosen:
+        found: list[int] = []
+        for child in sorted(met[index_of(labels, label)]):
+            if len(found) == 0 or found[-1] != child:
+                found.append(child)
+        mapping[label] = Array(found)
+    return mapping

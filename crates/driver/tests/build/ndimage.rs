@@ -1,5 +1,5 @@
-//! `SciPy`'s image processing, the `ndimage` module (roadmap 3.22.1), against the filters,
-//! morphology, measurements and interpolation `SciPy` 1.18.1 recorded in
+//! `SciPy`'s image processing, the `ndimage` module (roadmap 3.22.1 and 3.22.4), against the
+//! filters, morphology, measurements and interpolation `SciPy` 1.18.1 recorded in
 //! `tests/fixtures/ndimage/`, and `SciPy`'s errors. The filters and splines are sums of products,
 //! so every value is `SciPy`'s to the last bit everywhere; the Gaussian weights go through `exp`
 //! and the spline filter through `pow`, which Baryon rounds correctly on every platform.
@@ -75,6 +75,20 @@ fn morphology_and_measurements_match_scipy() -> io::Result<()> {
     Ok(())
 }
 
+/// `label`, which takes a row's pixels a run at a time, gives the numbers of a labelling that
+/// spreads from pixel to pixel, on 640 random masks of up to 13 by 13 pixels, empty ones
+/// included, through each of the 16 symmetric structures (roadmap 3.22.5).
+#[test]
+fn labels_of_runs_are_those_of_pixels() {
+    let program = include_str!("../fixtures/ndimage/label_runs.byn");
+    prints(
+        "ndimage-label-runs",
+        program,
+        "0 of 640 masks labelled otherwise, 3316 groups\n",
+    )
+    .unwrap();
+}
+
 /// The spline filter, `map_coordinates`, `zoom` and `affine_transform` give `SciPy`'s values in
 /// 200 cases: every spline order and boundary mode, with and without `prefilter`.
 #[test]
@@ -82,6 +96,20 @@ fn interpolation_matches_scipy_to_the_bit() -> io::Result<()> {
     let program = include_str!("../fixtures/ndimage/interpolation.byn");
     assert_eq!(
         printed("ndimage-interpolation", program, "interpolation.txt")?,
+        "done\n"
+    );
+    Ok(())
+}
+
+/// The rank and edge filters, the morphology of masks and images, `shift`, `rotate`,
+/// `center_of_mass` and `distance_transform_edt` give `SciPy`'s values in 400 cases, 20 of each
+/// function. Those `SciPy` works out through BLAS may differ in the last digits, as
+/// `everyday.byn` says.
+#[test]
+fn everyday_functions_match_scipy() -> io::Result<()> {
+    let program = include_str!("../fixtures/ndimage/everyday.byn");
+    assert_eq!(
+        printed("ndimage-everyday", program, "everyday.txt")?,
         "done\n"
     );
     Ok(())
@@ -103,7 +131,7 @@ fn bad_arguments_raise_scipys_errors() {
          Invalid origin; origin must satisfy -(weights.shape[k] // 2) <= origin[k] <= \
          (weights.shape[k]-1) // 2\n\
          Radius must be a nonnegative integer.\n\
-         derivative orders of the Gaussian are not provided yet; order must be 0\n\
+         order must be non-negative\n\
          incorrect filter size\n\
          invalid origin\n\
          All-zero footprint is not supported.\n\
@@ -116,6 +144,9 @@ fn bad_arguments_raise_scipys_errors() {
          Expected homogeneous transformation matrix with shape (3, 3) for image shape (2, 2), \
          but bottom row was not equal to [0, 0, 1]\n\
          affine matrix has wrong number of rows\n\
+         rank not within filter footprint size\n\
+         invalid percentile\n\
+         invalid rotation plane specified\n\
          [[1 0 2]\n [0 0 2]] 2\n\
          0 1 0 1\n\
          [1. 5. 0.]\n",

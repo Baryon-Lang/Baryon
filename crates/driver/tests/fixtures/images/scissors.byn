@@ -1,0 +1,55 @@
+"""`images_scissors.byn` (roadmap 4.8.13.3) against `scissors.py`: every way costs as little as the
+cheapest one SciPy finds, and goes from neighbour to neighbour. Then the rim of a disc in noise is
+found again from three places on it, in a picture that is grey but for one colour.
+"""
+
+from math import hypot
+
+from images_scissors import edges_of, step_cost, traced
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    picture: Array[f32, 3] = Array.load("scissors_in.npy")
+    known: Array[i64, 3] = Array.load("scissors_costs.npy")
+    scales = [0.0, 0.7, 1.5]
+    for which in range(3):
+        edges = edges_of(picture, scales[which])
+        other, broken = 0, 0
+        # Nearer ends would have the search look at a part of the picture only.
+        for row in range(7, picture.shape[0]):
+            for column in range(14, picture.shape[1]):
+                way = traced(picture, (2, 0), (row, column), scales[which])
+                cost = 0
+                for i in range(1, len(way)):
+                    cost += step_cost(edges, way[i - 1], way[i])
+                    down, across = way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]
+                    broken += 1 if max(abs(down), abs(across)) != 1 else 0
+                last_row, last_column = way[len(way) - 1]
+                broken += 1 if last_row != row or last_column != column else 0
+                broken += 1 if way[0][0] != 2 or way[0][1] != 0 else 0
+                other += 1 if cost != known[which, row, column] else 0
+        print(f"blur {scales[which]}: {other} ways of another cost, {broken} broken")
+    disc()
+
+
+def disc() -> Raises[None, RuntimeError | ValueError]:
+    """How far the ways between places on a circle of radius 60 stray from it."""
+    noisy: Array[f32, 3] = Array.zeros((200, 200, 3), f32)
+    state = 5
+    for row in range(200):
+        for column in range(200):
+            for channel in range(3):
+                state = state * 48271 % 2147483647
+                light = 0.3 + 0.1 * float(state) / 2147483647.0
+                if channel == 1 and (row - 100) ** 2 + (column - 100) ** 2 < 3600:
+                    light += 0.3
+                noisy[row, column, channel] = f32(light)
+    far = 0.0
+    corners = [(40, 100), (130, 152), (130, 48)]
+    for i in range(3):
+        for row, column in traced(noisy, corners[i], corners[(i + 1) % 3], 1.0):
+            far = max(far, abs(hypot(float(row - 100), float(column - 100)) - 60.0))
+    print(f"at most {far:.2f} pixels off the circle")
+    flat = traced(Array.zeros((9, 9, 3), f32), (4, 0), (4, 8), 1.0)
+    print("through a flat picture:", len(flat), "pixels, and from a place to itself:", end=" ")
+    print(len(traced(noisy, (3, 3), (3, 3), 0.0)))

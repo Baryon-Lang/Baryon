@@ -82,8 +82,17 @@ def _place(
     """Copies the rows `first` to `last` of one column, whose bytes are `raw`, into `out`: `at`
     holds where the column's bytes start in the first row of `out`, the bytes from one row
     to the next, the bytes one value takes, and whether the value is a number, whose bytes
-    are turned around, memory's little-endian order to the table's big-endian one."""
+    are turned around, memory's little-endian order to the table's big-endian one. Of 16 bytes
+    or more, each 8 are a number."""
     offset, row_width, width, number = at
+    if number and width >= 16:
+        for part in range(width // 8):
+            for row in range(first, last):
+                to = offset + row * row_width + 8 * part
+                start = row * width + 8 * part
+                for byte in range(8):
+                    out[to + byte] = raw[start + 7 - byte]
+        return
     if number and width == 8:
         for row in range(first, last):
             to = offset + row * row_width
@@ -125,19 +134,29 @@ def fits_table_write(
     names: list[str],
     units: list[str],
     columns: list[tuple[Array[u8, 1], list[str]]],
+    comments: list[str],
     rows: int,
     overwrite: bool,
 ) -> Raises[None, OSError | ValueError]:
     """Writes the FITS file `path` of one binary table of `rows` rows, the columns `names`,
     each as `<std>/frame_fits_put.byn` gave it: its bytes in memory's order, then its
-    `TFORM`, `TNULL`, `TZERO` and width. `units` holds what each column's `TUNIT` card holds,
-    empty for a column without one, or is empty when none has. A file that is there already is replaced
-    when `overwrite`.
+    `TFORM`, `TNULL`, `TZERO` and width, and for a column of times, two `f64`s in each row, their
+    scale. A column of positions is written as one column for each of its parts, whose names and
+    units it gives past those. `units` holds what each column's `TUNIT` card holds, empty for a
+    column without one, or is empty when none has. `comments` are the lines of comment at the end of
+    the table's header. A file that is there already is replaced when `overwrite`.
 
     Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false,
     and as the operating system does when the file cannot be written, and `ValueError` for
     column names a header cannot hold (`_checked_names`)."""
-    _checked_names(names)
+    titles: list[str] = []
+    for column in range(len(names)):
+        cards = columns[column][1].copy()
+        for part in range(6, len(cards), 2):
+            titles.append(f"{names[column]}.{cards[part]}")
+        if len(cards) <= 6:
+            titles.append(names[column].copy())
+    _checked_names(titles)
     if not overwrite and Path(path).exists():
         message = f"File {path} already exists. If you mean to replace it then use the "
         message = message + 'argument "overwrite=True".'
@@ -161,11 +180,21 @@ def fits_table_write(
         fits_card("NAXIS2", fits_whole(rows), "length of dimension 2"),
         fits_card("PCOUNT", fits_whole(0), "number of group parameters"),
         fits_card("GCOUNT", fits_whole(1), "number of groups"),
-        fits_card("TFIELDS", fits_whole(count), "number of table fields"),
+        fits_card("TFIELDS", fits_whole(len(titles)), "number of table fields"),
     ]
+    timed = False
+    number = 0
     for column in range(count):
-        number = column + 1
         cards = columns[column][1].copy()
+        for part in range(6, len(cards), 2):
+            number += 1
+            table.append(fits_card(f"TTYPE{number}", fits_text(titles[number - 1]), ""))
+            table.append(fits_card(f"TFORM{number}", fits_text("D"), ""))
+            if cards[part + 1] != "":
+                table.append(fits_card(f"TUNIT{number}", fits_text(cards[part + 1]), ""))
+        if len(cards) > 6:
+            continue
+        number += 1
         table.append(fits_card(f"TTYPE{number}", fits_text(names[column]), ""))
         table.append(fits_card(f"TFORM{number}", fits_text(cards[0]), ""))
         if column < len(units) and units[column] != "":
@@ -174,6 +203,19 @@ def fits_table_write(
             table.append(fits_card(f"TNULL{number}", fits_whole(int(cards[1])), ""))
         if cards[2] != "":
             table.append(fits_card(f"TZERO{number}", f"{cards[2]:>20}", ""))
+        if len(cards) > 4:
+            timed = True
+            table.append(fits_card(f"TUNIT{number}", fits_text("d"), ""))
+            table.append(fits_card(f"TDIM{number}", fits_text("(2)"), ""))
+            table.append(fits_card(f"TCTYP{number}", fits_text(cards[4]), ""))
+            table.append(fits_card(f"TCUNI{number}", fits_text("d"), ""))
+    if timed:
+        # What the standard asks of a table with times, in AstroPy's words.
+        table.append(fits_card("TIMESYS", fits_text("UTC"), "Default time scale"))
+        table.append(fits_card("JDREF", f"{'0.0':>20}", "Time columns are jd = jd1 + jd2"))
+        table.append(fits_card("TREFPOS", fits_text("TOPOCENTER"), "Time reference position"))
+    for line in comments:
+        table.append(f"{'COMMENT ' + line:<80}")
     head = (fits_header(primary) + fits_header(table)).encode()
     data = rows * row_width
     total = len(head) + (data + 2879) // 2880 * 2880

@@ -1,0 +1,136 @@
+"""The cells of a VOTable's rows of text, rewritten in place as the readers of a CSV file's columns
+take them (roadmap 4.2.6.6). A program cannot import this file.
+
+Each cell stands between `<TD>` and `</TD>`. The readers take a missing value as no bytes, a `bool`
+as `True` or `False`, and any number as Python writes one, so a cell that VOTable writes another way
+is written again over its own bytes, or, for the longer `True`, over the end of its start tag too.
+"""
+
+from xml_scan import is_space, scan_markup, scan_reference, scan_section
+from xml_values import character_text
+
+_LESS: Final = 60
+_AMPERSAND: Final = 38
+_RETURN: Final = 13
+_LINE: Final = 10
+_OPEN: Final = 91  # `[`
+
+
+def _written(data: InOut[Array[u8, 1]], text: str, last: int) -> tuple[int, int]:
+    """Writes `text` so that it ends at the byte `last`, and gives where it starts and ends. It is
+    at most four bytes longer than the cell, whose start tag, `<TD>`, has that many."""
+    letters = text.encode()
+    start = last - len(letters)
+    for index in range(len(letters)):
+        data[start + index] = letters[index]
+    return (start, last)
+
+
+def unescaped(
+    path: str, data: InOut[Array[u8, 1]], first: int, last: int
+) -> Raises[int, ValueError]:
+    """Rewrites the text from `first` to `last`, which was scanned, without its markup: references
+    as their characters, CDATA sections as their text, and no comments. Gives where it now ends.
+    Raises `ValueError` for a reference to no character."""
+    at = first
+    write = first
+    while at < last:
+        byte = int(data[at])
+        if byte == _AMPERSAND:
+            end = scan_reference(data, at).at
+            taken, problem = character_text(data[at + 1 : end - 1])
+            if problem != "":
+                raise ValueError(f"{path}: the text of a cell cannot be read: {problem}")
+            for letter in taken.encode():
+                data[write] = letter
+                write += 1
+            at = end
+        elif byte == _LESS:
+            section = int(data[at + 2]) == _OPEN
+            at = scan_markup(data, at).at
+            if section:
+                end = scan_section(data, at).at
+                while at < end - 3:
+                    data[write] = data[at]
+                    write += 1
+                    at += 1
+                at = end
+        else:
+            data[write] = data[at]
+            write += 1
+            at += 1
+    return write
+
+
+def same_number(text: str, null: str) -> bool:
+    """Whether the number `text` is `null`, the one that stands for a missing value."""
+    if text == null:
+        return True
+    try:
+        return float(text) == float(null)
+    except ValueError:
+        return False
+
+
+def _hexadecimal(text: str) -> int:
+    """The whole number that `text` writes in hexadecimal after its `0x`, and -1 when it does
+    not."""
+    value = 0
+    for letter in text[2:].lower():
+        digit = "0123456789abcdef".find(letter)
+        if digit < 0 or value >= (1 << 59):
+            return -1
+        value = value * 16 + digit
+    return value if len(text) > 2 else -1
+
+
+def _lines(data: InOut[Array[u8, 1]], first: int, last: int) -> int:
+    """Ends each line of the text from `first` to `last` with one newline, whichever of `\\r\\n` and
+    `\\r` ends it there, as XML has it. Gives where the text now ends."""
+    write = first
+    returned = False
+    for at in range(first, last):
+        byte = int(data[at])
+        if byte != _LINE or not returned:
+            data[write] = u8(_LINE if byte == _RETURN else byte)
+            write += 1
+        returned = byte == _RETURN
+    return write
+
+
+def missing_or_plain(
+    data: InOut[Array[u8, 1]], first: int, last: int, datatype: str, null: str
+) -> Raises[tuple[int, int], ValueError]:
+    """Where the cell from `first` to `last` of a column of the type `datatype`, in ECSV's names,
+    starts and ends once it is written as the readers of a column take it: without the spaces around
+    it, and with no bytes for a missing value. `null` is the number that stands for one, or
+    empty."""
+    start = first
+    end = last
+    while start < end and is_space(int(data[start])):
+        start += 1
+    while end > start and is_space(int(data[end - 1])):
+        end -= 1
+    if start == end:
+        return (start, start)
+    if datatype == "string":
+        return (start, _lines(data, start, end))
+    if datatype == "bool":
+        letter = int(data[start])
+        if end - start == 1 and (letter == 84 or letter == 116 or letter == 49):  # T, t or 1
+            return _written(data, "True", end)
+        if end - start == 1 and (letter == 70 or letter == 102 or letter == 48):  # F, f or 0
+            return _written(data, "False", end)
+        # `?` is a missing value; the reader takes `true` and `FALSE`, and refuses anything else.
+        return (start, start) if letter == 63 else (start, end)
+    if int(data[start]) == 78 or int(data[start]) == 110:
+        # `NaN`, or `null`, which some services write for a missing number.
+        text = data[start:end].decode().lower()
+        return (start, start) if text == "nan" or text == "null" else (start, end)
+    if end - start > 2 and int(data[start]) == 48 and int(data[start + 1]) | 32 == 120:
+        value = _hexadecimal(data[start:end].decode())
+        if value >= 0:
+            start, end = _written(data, f"{value}", end)
+    if null != "" and same_number(data[start:end].decode(), null):
+        return (start, start)
+    return (start, end)

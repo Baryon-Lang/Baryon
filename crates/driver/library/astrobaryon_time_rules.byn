@@ -84,7 +84,8 @@ def at_geocentre(jd1: f64, jd2: f64, source: int, target: int) -> tuple[f64, f64
     geocentre, as AstroPy's `Time._set_scale` gives it. A change to or from UT1 reads the
     default Earth orientation table, `earth_orientation_table()`, each time (card 168). A date
     ERFA refuses, a table that cannot be read and a date past the table's end panic with their
-    messages, since an attribute cannot raise yet (decision 0083)."""
+    messages: of the scale attributes this serves, only `ut1` raises, and it calls `with_table`
+    (cards 263 and 264)."""
     moved = (jd1, jd2)
     try:
         orientation: IERS_A | None = None
