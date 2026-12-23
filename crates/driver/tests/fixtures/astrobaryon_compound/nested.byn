@@ -1,0 +1,270 @@
+"""Compounds of one-input and two-input models, joined by arithmetic, `|` and `fix_inputs`,
+against the cases AstroPy 8.0.3 recorded in `nested.txt` (see `record.py`). Each is built from
+its postfix tokens, called on its points and differentiated; every value must equal AstroPy's
+to within the bound in `tolerance.txt`, relative to the larger of the value and the case's
+largest value. Prints `done`, or each value that differs."""
+
+from astrobaryon.modeling import fix_inputs
+from astrobaryon.modeling.models import (
+    Box1D, Box2D, BrokenPowerLaw1D, Chebyshev1D, Chebyshev2D, CompoundModel1D, CompoundModel2D,
+    Const1D, Const2D, ExponentialCutoffPowerLaw1D, Gaussian1D, Gaussian2D, Legendre1D,
+    Legendre2D, Linear1D, LogParabola1D, Lorentz1D, Moffat1D, Moffat2D, Multiply, Operand1D,
+    Operand2D, Planar2D, Polynomial1D, Polynomial2D, PowerLaw1D, Scale, Shift, Trapezoid1D,
+)
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds, separated by `separator`."""
+    return _split(text, " ")
+
+
+def _split(text: str, separator: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats `text` holds, separated by `separator`."""
+    fields = text.split(separator)
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _coefficients(p: Array[f64, 1], first: int = 1) -> list[f64]:
+    """The coefficients after a polynomial's degree, from `first`."""
+    out: list[f64] = []
+    for k in range(first, p.shape[0]):
+        out.append(p[k])
+    return out
+
+
+def _leaf(token: str) -> Raises[Operand1D, ValueError]:
+    """The model a token names, with its parameters."""
+    parts = token.split(":")
+    kind = parts[0].copy()
+    p = _split(parts[1], ",")
+    if kind == "Gaussian1D":
+        return Gaussian1D(p[0], p[1], p[2])
+    if kind == "Lorentz1D":
+        return Lorentz1D(p[0], p[1], p[2])
+    if kind == "Moffat1D":
+        return Moffat1D(p[0], p[1], p[2], p[3])
+    if kind == "Const1D":
+        return Const1D(p[0])
+    if kind == "Linear1D":
+        return Linear1D(p[0], p[1])
+    if kind == "PowerLaw1D":
+        return PowerLaw1D(p[0], p[1], p[2])
+    if kind == "BrokenPowerLaw1D":
+        return BrokenPowerLaw1D(p[0], p[1], p[2], p[3])
+    if kind == "ExponentialCutoffPowerLaw1D":
+        return ExponentialCutoffPowerLaw1D(p[0], p[1], p[2], p[3])
+    if kind == "LogParabola1D":
+        return LogParabola1D(p[0], p[1], p[2], p[3])
+    if kind == "Box1D":
+        return Box1D(p[0], p[1], p[2])
+    if kind == "Trapezoid1D":
+        return Trapezoid1D(p[0], p[1], p[2], p[3])
+    if kind == "Polynomial1D":
+        return Polynomial1D(int(p[0]), coefficients=_coefficients(p))
+    if kind == "Chebyshev1D":
+        return Chebyshev1D(int(p[0]), coefficients=_coefficients(p))
+    if kind == "Shift":
+        return Shift(p[0])
+    if kind == "Scale":
+        return Scale(p[0])
+    if kind == "Multiply":
+        return Multiply(p[0])
+    return Legendre1D(int(p[0]), coefficients=_coefficients(p))
+
+
+def _joined(left: Operand1D, right: Operand1D, operator: str) -> CompoundModel1D:
+    """`left operator right`, through the operator's method, since the operator itself does not
+    take a union on its left yet."""
+    if operator == "+":
+        return left.__add__(right)
+    if operator == "-":
+        return left.__sub__(right)
+    if operator == "*":
+        return left.__mul__(right)
+    if operator == "/":
+        return left.__truediv__(right)
+    if operator == "|":
+        return left.__or__(right)
+    return left.__pow__(right)
+
+
+def _leaf_2d(token: str) -> Raises[Operand2D, ValueError]:
+    """The two-input model a token names, with its parameters."""
+    parts = token.split(":")
+    kind = parts[0].copy()
+    p = _split(parts[1], ",")
+    if kind == "Gaussian2D":
+        return Gaussian2D(p[0], p[1], p[2], p[3], p[4], p[5])
+    if kind == "Moffat2D":
+        return Moffat2D(p[0], p[1], p[2], p[3], p[4])
+    if kind == "Const2D":
+        return Const2D(p[0])
+    if kind == "Box2D":
+        return Box2D(p[0], p[1], p[2], p[3], p[4])
+    if kind == "Planar2D":
+        return Planar2D(p[0], p[1], p[2])
+    if kind == "Polynomial2D":
+        return Polynomial2D(int(p[0]), coefficients=_coefficients(p))
+    if kind == "Chebyshev2D":
+        return Chebyshev2D(int(p[0]), int(p[1]), coefficients=_coefficients(p, 2))
+    return Legendre2D(int(p[0]), int(p[1]), coefficients=_coefficients(p, 2))
+
+
+def _joined_2d(left: Operand2D, right: Operand2D, operator: str) -> CompoundModel2D:
+    """`left operator right` of two-input models."""
+    if operator == "+2":
+        return left.__add__(right)
+    if operator == "-2":
+        return left.__sub__(right)
+    if operator == "*2":
+        return left.__mul__(right)
+    if operator == "/2":
+        return left.__truediv__(right)
+    return left.__pow__(right)
+
+
+def _built(
+    tokens: list[str], lines: InOut[list[Operand1D]], images: InOut[list[Operand2D]]
+) -> Raises[None, ValueError]:
+    """Leaves the compound the postfix `tokens` describe in `lines` or `images`."""
+    for token in tokens:
+        if token.startswith("fix:"):
+            parts = token.split(":")
+            lines.append(fix_inputs(images.pop(), {parts[1].copy(): float(parts[2])}))
+        elif "2D:" in token:
+            images.append(_leaf_2d(token))
+        elif ":" in token:
+            lines.append(_leaf(token))
+        elif token == "|2":
+            star = images.pop()
+            images.append(star.__or__(lines.pop()))
+        elif token.endswith("2"):
+            right = images.pop()
+            left = images.pop()
+            images.append(_joined_2d(left, right, token))
+        else:
+            after = lines.pop()
+            before = lines.pop()
+            lines.append(_joined(before, after, token))
+
+
+def _compare(number: int, what: str, got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> int:
+    """How many of `got` miss `want`, printing each."""
+    if got.shape[0] != want.shape[0]:
+        print(f"case {number} {what}: {got.shape[0]} values, want {want.shape[0]}")
+        return 1
+    scale = 1e-300
+    for k in range(want.shape[0]):
+        if want[k] == want[k]:
+            scale = max(scale, abs(want[k]))
+    wrong = 0
+    for k in range(got.shape[0]):
+        same = got[k] == want[k] or (got[k] != got[k] and want[k] != want[k])
+        near = abs(got[k] - want[k]) <= bound * max(abs(want[k]), scale)
+        if not same and not near:
+            print(f"case {number} {what} {k}: {got[k]}, want {want[k]}")
+            wrong += 1
+    return wrong
+
+
+def _flat(rows: Array[f64, 2]) -> Array[f64, 1]:
+    """`rows`, one row after another."""
+    out: Array[f64, 1] = Array.zeros(rows.shape[0] * rows.shape[1])
+    for i in range(rows.shape[0]):
+        for k in range(rows.shape[1]):
+            out[i * rows.shape[1] + k] = rows[i, k]
+    return out
+
+
+def _rows(number: int, got: Array[f64, 2] | None, want: str, bound: f64) -> Raises[int, ValueError]:
+    """How many of the derivatives `got` miss those of the line `want`."""
+    if got is None:
+        if want != "None":
+            print(f"case {number}: no derivatives, want some")
+            return 1
+        return 0
+    if want == "None":
+        print(f"case {number}: derivatives, want None")
+        return 1
+    return _compare(number, "fit_deriv", _flat(got), _floats(want), bound)
+
+
+def _line(
+    number: int, model: CompoundModel1D, lines: list[str], bound: f64
+) -> Raises[int, ValueError]:
+    """How many values of case `number`, a compound of one input, differ."""
+    x = _floats(lines[6 * number + 1])
+    values = _floats(lines[6 * number + 3])
+    wrong = _compare(number, "line", model(x), values, bound)
+    first = Array([model(x[0])])
+    wrong += _compare(number, "first point", first, Array([values[0]]), bound)
+    if " ".join(model.param_names) != lines[6 * number + 4]:
+        print(f"case {number}: {model.param_names}")
+        wrong += 1
+    rows = model.fit_derivatives(x, model.parameters)
+    return wrong + _rows(number, rows, lines[6 * number + 5], bound)
+
+
+def _image(
+    number: int, model: CompoundModel2D, lines: list[str], bound: f64
+) -> Raises[int, ValueError]:
+    """How many values of case `number`, a compound of two inputs, differ, on a line of points
+    and as a grid of 3 by 4."""
+    x = _floats(lines[6 * number + 1])
+    y = _floats(lines[6 * number + 2])
+    values = _floats(lines[6 * number + 3])
+    wrong = _compare(number, "points", model(x, y), values, bound)
+    first = Array([model(x[0], y[0])])
+    wrong += _compare(number, "first point", first, Array([values[0]]), bound)
+    grid = model(x.reshape((3, 4)), y.reshape((3, 4)))
+    wrong += _compare(number, "grid", _flat(grid), values, bound)
+    if " ".join(model.param_names) != lines[6 * number + 4]:
+        print(f"case {number}: {model.param_names}")
+        wrong += 1
+    rows = model.fit_derivatives(x, y, model.parameters)
+    return wrong + _rows(number, rows, lines[6 * number + 5], bound)
+
+
+def _checked(
+    number: int, model: Operand1D, lines: list[str], bound: f64
+) -> Raises[int, ValueError]:
+    """`_line` of `model`, which is a compound."""
+    match model:
+        case CompoundModel1D() as compound:
+            return _line(number, compound, lines, bound)
+        case _:
+            raise ValueError("a case of one model")
+
+
+def _checked_2d(
+    number: int, model: Operand2D, lines: list[str], bound: f64
+) -> Raises[int, ValueError]:
+    """`_image` of `model`, which is a compound."""
+    match model:
+        case CompoundModel2D() as compound:
+            return _image(number, compound, lines, bound)
+        case _:
+            raise ValueError("a case of one model")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    text = open("nested.txt").read().split("\n")
+    bound = float(open("tolerance.txt").read().split("\n")[0])
+    wrong = 0
+    number = 0
+    while 6 * number + 5 < len(text):
+        lines: list[Operand1D] = []
+        images: list[Operand2D] = []
+        _built(text[6 * number].split(" "), lines, images)
+        if len(lines) == 1:
+            wrong += _checked(number, lines[0], text, bound)
+        else:
+            wrong += _checked_2d(number, images[0], text, bound)
+        number += 1
+    if number != 300:
+        print(f"{number} cases, want 300")
+    elif wrong == 0:
+        print("done")

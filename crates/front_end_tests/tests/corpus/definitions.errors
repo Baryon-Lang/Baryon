@@ -17,14 +17,14 @@ error: this decorator is not supported
   |
 5 | @staticmethod
   | ^^^^^^^^^^^^^
-  = note: the only function decorators are `@test` and `@bench`, which mark test and benchmark functions, and `@property` on a struct's method
+  = note: the function decorators are `@test` and `@bench`, which mark test and benchmark functions, `@deprecated("message")`, and `@property` on a struct's method
 
 error: this decorator is not supported
   --> definitions.byn:11:1
    |
 11 | @timed(10)
    | ^^^^^^^^^^
-   = note: the only function decorators are `@test` and `@bench`, which mark test and benchmark functions, and `@property` on a struct's method
+   = note: the function decorators are `@test` and `@bench`, which mark test and benchmark functions, `@deprecated("message")`, and `@property` on a struct's method
 
 error: a class needs a base: `Struct`, `Exception`, `Enum` or `Protocol`
   --> definitions.byn:16:7
@@ -54,14 +54,14 @@ error: these bases cannot be combined
    |
 28 | class Mixed(Struct, Enum):
    |            ^^^^^^^^^^^^^^
-   = note: a class's bases are `Struct`, `Struct, Copy`, `Exception`, `Enum` or `Protocol`, and the traits it implements
+   = note: a class's bases are `Struct`, `Struct, Copy`, `Exception`, `Warning`, `Enum` or `Protocol`, and the traits it implements
 
 error: these bases cannot be combined
   --> definitions.byn:32:13
    |
 32 | class Copied(Copy):
    |             ^^^^^^
-   = note: a class's bases are `Struct`, `Struct, Copy`, `Exception`, `Enum` or `Protocol`, and the traits it implements
+   = note: a class's bases are `Struct`, `Struct, Copy`, `Exception`, `Warning`, `Enum` or `Protocol`, and the traits it implements
 
 error: `Protocol` goes after the traits a trait requires
   --> definitions.byn:36:17
@@ -75,7 +75,7 @@ error: these bases cannot be combined
    |
 40 | class Both(Struct, Protocol):
    |           ^^^^^^^^^^^^^^^^^^
-   = note: a class's bases are `Struct`, `Struct, Copy`, `Exception`, `Enum` or `Protocol`, and the traits it implements
+   = note: a class's bases are `Struct`, `Struct, Copy`, `Exception`, `Warning`, `Enum` or `Protocol`, and the traits it implements
 
 error: this expression's value is never used
   --> definitions.byn:45:5
@@ -89,7 +89,7 @@ error: this decorator is not supported
    |
 48 | @dataclass
    | ^^^^^^^^^^
-   = note: the class decorators are `@layout("C")`, which keeps a struct's fields in the order written without the padding warning, and `@default_types(...)`, which gives a generic class's default type arguments
+   = note: the class decorators are `@layout("C")`, which keeps a struct's fields in the order written without the padding warning, `@default_types(...)`, which gives a generic class's default type arguments, and `@deprecated("message")`
 
 error: `@layout` takes one argument, `"C"`
   --> definitions.byn:53:1
@@ -117,7 +117,7 @@ error: this decorator is not supported
    |
 68 | @default_types
    | ^^^^^^^^^^^^^^
-   = note: the class decorators are `@layout("C")`, which keeps a struct's fields in the order written without the padding warning, and `@default_types(...)`, which gives a generic class's default type arguments
+   = note: the class decorators are `@layout("C")`, which keeps a struct's fields in the order written without the padding warning, `@default_types(...)`, which gives a generic class's default type arguments, and `@deprecated("message")`
 
 error: `@layout` applies only to structs
   --> definitions.byn:73:1
@@ -131,5 +131,5 @@ error: this decorator is not supported
    |
 78 | @layout("C")
    | ^^^^^^^^^^^^
-   = note: the only function decorators are `@test` and `@bench`, which mark test and benchmark functions, and `@property` on a struct's method
+   = note: the function decorators are `@test` and `@bench`, which mark test and benchmark functions, `@deprecated("message")`, and `@property` on a struct's method
 

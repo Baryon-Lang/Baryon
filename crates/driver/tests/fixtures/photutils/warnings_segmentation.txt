@@ -1,0 +1,28 @@
+nothing_found
+    NoDetectionsWarning: No sources were found. Try lowering the threshold or n_pixels parameters.
+too_few_pixels
+    NoDetectionsWarning: No sources were found. Try lowering the threshold or n_pixels parameters.
+found
+below_zero
+    AstropyUserWarning: threshold is negative (-1.0). Pixels with zero or negative values can be included in the detected sources. SourceCatalog sets negative data values to zero when computing the source moments.
+zero
+array_below_zero
+    AstropyUserWarning: threshold has 441 negative value(s). Pixels with zero or negative values can be included in the detected sources. SourceCatalog sets negative data values to zero when computing the source moments.
+not_finite
+    AstropyUserWarning: Input data contains invalid values (NaNs or infs), which were automatically clipped.
+finite
+finder_found_none
+    NoDetectionsWarning: No sources were found. Try lowering the threshold or n_pixels parameters.
+finder
+finder_below_zero
+    AstropyUserWarning: threshold is negative (-1.0). Pixels with zero or negative values can be included in the detected sources. SourceCatalog sets negative data values to zero when computing the source moments.
+deblend_below_zero
+    AstropyUserWarning: threshold is negative (-4.0). Pixels with zero or negative values can be included in the detected sources. SourceCatalog sets negative data values to zero when computing the source moments.
+    DeblendWarning: The deblending mode of one or more source labels from the input segmentation image was changed from "exponential" to a fallback mode. See the "info" attribute of the returned segmentation image for the affected input labels and the "mode" documentation for the fallback rules.
+deblend_linear
+    AstropyUserWarning: threshold is negative (-4.0). Pixels with zero or negative values can be included in the detected sources. SourceCatalog sets negative data values to zero when computing the source moments.
+no_labels
+    AstropyUserWarning: Cannot relabel a segmentation image with no nonzero labels
+background_not_finite
+    AstropyUserWarning: Input data contains nonfinite (NaN or infinity) values, which were automatically masked.
+background_masked

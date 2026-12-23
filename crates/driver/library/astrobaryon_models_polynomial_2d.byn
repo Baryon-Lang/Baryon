@@ -12,8 +12,12 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 from math import pow
 
+from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Linear2DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_windows import (
     low_high, mapped_all, named_coefficients, raveled, turned, window_of,
 )
@@ -109,8 +113,8 @@ class Polynomial2D(Struct, Linear2DModel):
     def fit_deriv(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
         """The derivatives with respect to each coefficient at each point, not mapped, as
         `AstroPy`'s `fit_deriv`: one row per point and one column per coefficient, the powers
-        `x**i` and `y**j` by the C library's `pow` and each mixed term `x**i * y**j` with
-        NumPy's first and second powers the point itself and its square."""
+        `x**i` and `y**j` by `pow` and each mixed term `x**i * y**j` with NumPy's first and second
+        powers the point itself and its square."""
         degree = self.degree
         out: Array[f64, 2] = Array.zeros((x.shape[0], len(self.coefficients)))
         for k in range(x.shape[0]):
@@ -135,6 +139,31 @@ class Polynomial2D(Struct, Linear2DModel):
         for i in range(len(self.coefficients)):
             model.coefficients.append(holding(self.coefficients[i], values[i]))
         return model
+
+    def __add__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined_2d(self, other, ADD)
+
+    def __sub__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined_2d(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined_2d(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined_2d(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined_2d(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel2D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped_2d(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The coefficients, with their values and constraints, for a fitter."""
@@ -241,7 +270,7 @@ def _horner_2d(x: f64, y: f64, ordered: Array[f64, 1], steps: list[bool]) -> f64
 
 def _power(x: f64, n: int) -> f64:
     """`x ** n` of an array and a whole number `n` from 1, as NumPy gives it: `x` itself for 1,
-    `x * x` for 2, and the C library's `pow` above."""
+    `x * x` for 2, and `pow` above."""
     if n == 1:
         return x
     if n == 2:

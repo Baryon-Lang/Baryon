@@ -18,6 +18,9 @@ It writes `peaks.txt`, six lines a case:
 The images are stars on a noisy sky, some rounded to whole numbers or cut at a saturation level
 so that equal pixels and plateaus occur. Every float is written with `repr`, so it reads back to
 the same bits.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import pathlib

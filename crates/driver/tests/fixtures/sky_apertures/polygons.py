@@ -15,6 +15,9 @@ system it writes `polygons.txt`, 7 lines, every float by `repr`:
 - `aperture_photometry` of it with `wcs`: the sums;
 - a pixel polygon at two pixels: its corner offsets, pixels;
 - its `to_sky`: the positions, degrees, then the corner offsets, arcseconds.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import warnings

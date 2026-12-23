@@ -14,6 +14,7 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from coordinates_angle_warnings import warn_full
 from coordinates_angles import angle_to, angle_unit
 from math import isfinite, nan
 
@@ -335,8 +336,7 @@ def angle_parse(text: str, unit: str) -> Raises[tuple[f64, str], ValueError]:
 
     Raises `ValueError` with AstroPy's messages for text that is not an angle, for no unit at all
     ("No unit specified"), for minutes or seconds outside [0, 60) and for hours outside (-24, 24)
-    when minutes follow; 60 minutes or seconds and 24 hours are read as written, where AstroPy
-    also warns.
+    when minutes follow; 60 minutes or seconds and 24 hours are read as written, with a warning.
     """
     wanted = angle_unit(unit) if unit != "" else ""
     data = text.encode()
@@ -363,6 +363,12 @@ def angle_parse(text: str, unit: str) -> Raises[tuple[f64, str], ValueError]:
         if at > 0 and not (0.0 <= number <= 60.0):
             field = "minute" if at == 1 else "second"
             _checked(_between(text, data, token.start, token.end), whole, number, field)
+        if at == 0 and many > 1 and hours and abs(number) == 24.0:
+            warn_full(f"{sign * number}", at)
+        if at > 0 and number == 60.0:
+            warn_full(
+                _between(text, data, token.start, token.end).lstrip("0") if whole else "60.0", at
+            )
         value += number / scale
         scale *= 60.0
         at += 1

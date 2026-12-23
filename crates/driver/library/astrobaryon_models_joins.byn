@@ -1,0 +1,248 @@
+"""How the trees of compound models are built (roadmap 4.2.7.5 and 4.2.7.6): the tree of one
+model, of two joined by an operator or by `|`, and of a two-input model with one input held.
+`astrobaryon_models_tree` says what a tree is and evaluates it.
+
+Two trees join when they hold the same types of the program's own leaves, or when one of them
+is a library tree, `Tree` without arguments, whose leaves every other tree can hold.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the compounds.
+"""
+
+from astrobaryon_models_compound_leaves import Model1D, copied_leaf
+from astrobaryon_models_compound_leaves_2d import Model2D, copied_leaf_2d
+from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, copied
+from astrobaryon_models_lines import Const1D
+from astrobaryon_models_moffat import Const2D
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_tree import (
+    FIX, HELD_INPUT, LEAF, LEAVE, ONE_INPUT, OWN_ONE_INPUT, OWN_TWO_INPUTS, PIPE, TWO_INPUTS,
+    HeldInput, Part, Step, Tree,
+)
+
+
+def leaf_of_one(leaf: Model1D) -> Tree:
+    """The tree of the one-input model `leaf` alone. Its parameters have their plain names,
+    which `joined_tree` numbers."""
+    parameters = leaf.fit_parameters()
+    out = _empty_library()
+    out.lines.append(copied_leaf(leaf, _values(parameters)))
+    _hold(out, ONE_INPUT, parameters)
+    return out
+
+
+def leaf_of_two(leaf: Model2D) -> Tree:
+    """The tree of the two-input model `leaf` alone, as `leaf_of_one`."""
+    parameters = leaf.fit_parameters()
+    out = _empty_library()
+    out.images.append(copied_leaf_2d(leaf, _values(parameters)))
+    _hold(out, TWO_INPUTS, parameters)
+    return out
+
+
+def own_leaf_of_one[A: Fittable1DModel](leaf: A) -> Tree[A, Const2D]:
+    """The tree of `leaf`, a one-input model of the program's own, alone. Its parameters'
+    names end in `_0` already, since a compound of one model is a compound."""
+    parameters = _numbered(leaf.fit_parameters())
+    own_images: list[Const2D] = []
+    out = _empty([leaf.with_parameters(_values(parameters))], own_images)
+    _hold(out, OWN_ONE_INPUT, parameters)
+    return out
+
+
+def own_leaf_of_two[B: Fittable2DModel](leaf: B) -> Tree[Const1D, B]:
+    """The tree of `leaf`, a two-input model of the program's own, alone, as
+    `own_leaf_of_one`."""
+    parameters = _numbered(leaf.fit_parameters())
+    own_lines: list[Const1D] = []
+    out = _empty(own_lines, [leaf.with_parameters(_values(parameters))])
+    _hold(out, OWN_TWO_INPUTS, parameters)
+    return out
+
+
+def _numbered(parameters: list[Parameter]) -> list[Parameter]:
+    """`parameters` with `_0`, the number of a compound's first leaf, after each name."""
+    out: list[Parameter] = []
+    for k in range(len(parameters)):
+        parameter = copied(parameters[k])
+        parameter.name = f"{parameters[k].name}_0"
+        out.append(parameter)
+    return out
+
+
+def _hold[A: Fittable1DModel, B: Fittable2DModel](
+    out: InOut[Tree[A, B]], kind: int, parameters: list[Parameter]
+):
+    """Makes the one leaf of `out`, of the kind `kind`, its part 0 and whole program."""
+    out.parts.append(Part(kind, 0))
+    out.steps.append(Step(LEAF, 0))
+    for k in range(len(parameters)):
+        out.parameter_list.append(copied(parameters[k]))
+    out.starts.append(len(parameters))
+
+
+def _values(parameters: list[Parameter]) -> Array[f64, 1]:
+    """The values of `parameters`."""
+    out: Array[f64, 1] = Array.zeros(len(parameters))
+    for k in range(len(parameters)):
+        out[k] = parameters[k].value
+    return out
+
+
+def _empty[A: Fittable1DModel, B: Fittable2DModel](
+    own_lines: Owned[list[A]], own_images: Owned[list[B]]
+) -> Tree[A, B]:
+    """A tree with nothing in it, for `_append` to fill. The two lists, empty, give the types of
+    the own leaves it may hold."""
+    return Tree([], [], own_lines, own_images, [], [], [], [], [0])
+
+
+def _empty_library() -> Tree:
+    """`_empty` for the library's models."""
+    own_lines: list[Const1D] = []
+    own_images: list[Const2D] = []
+    return _empty(own_lines, own_images)
+
+
+def _empty_like[A: Fittable1DModel, B: Fittable2DModel](tree: Tree[A, B]) -> Tree[A, B]:
+    """`_empty` for the own leaves of the types `tree` may hold."""
+    own_lines: list[A] = []
+    own_images: list[B] = []
+    return _empty(own_lines, own_images)
+
+
+def _append[A: Fittable1DModel, B: Fittable2DModel](
+    out: InOut[Tree[A, B]], tree: Tree[A, B]
+):
+    """Adds the parts, parameters and steps of `tree` to `out`, numbered after those there,
+    and names every parameter again for its leaf's new number."""
+    offset = len(out.parts)
+    for p in range(len(tree.parts)):
+        kind = tree.parts[p].kind
+        if kind == OWN_ONE_INPUT:
+            out.parts.append(Part(kind, len(out.own_lines)))
+            out.own_lines.append(tree.own_line(p))
+        elif kind == OWN_TWO_INPUTS:
+            out.parts.append(Part(kind, len(out.own_images)))
+            out.own_images.append(tree.own_image(p))
+        else:
+            _append_shared(out, tree, p)
+        _append_parameters(out, tree, p, offset + p)
+    _append_steps(out, tree, offset)
+
+
+def _append_library[A: Fittable1DModel, B: Fittable2DModel](
+    out: InOut[Tree[A, B]], tree: Tree
+):
+    """`_append` for a `tree` of the library's models, whatever `out` holds. A `Const1D` or
+    `Const2D` a program put in as its own becomes the library leaf it is."""
+    offset = len(out.parts)
+    for p in range(len(tree.parts)):
+        kind = tree.parts[p].kind
+        if kind == OWN_ONE_INPUT:
+            out.parts.append(Part(ONE_INPUT, len(out.lines)))
+            out.lines.append(tree.own_line(p))
+        elif kind == OWN_TWO_INPUTS:
+            out.parts.append(Part(TWO_INPUTS, len(out.images)))
+            out.images.append(tree.own_image(p))
+        else:
+            _append_shared(out, tree, p)
+        _append_parameters(out, tree, p, offset + p)
+    _append_steps(out, tree, offset)
+
+
+def _append_shared[
+    A: Fittable1DModel, B: Fittable2DModel, C: Fittable1DModel, D: Fittable2DModel
+](out: InOut[Tree[A, B]], tree: Tree[C, D], p: int):
+    """Adds part `p` of `tree`, a model of the library or a held input, to `out`."""
+    at = tree.parts[p].at
+    if tree.parts[p].kind == ONE_INPUT:
+        out.parts.append(Part(ONE_INPUT, len(out.lines)))
+        out.lines.append(copied_leaf(tree.lines[at], tree.values_of(p, tree.values())))
+    elif tree.parts[p].kind == TWO_INPUTS:
+        out.parts.append(Part(TWO_INPUTS, len(out.images)))
+        out.images.append(copied_leaf_2d(tree.images[at], tree.values_of(p, tree.values())))
+    else:
+        out.parts.append(Part(HELD_INPUT, len(out.held)))
+        out.held.append(tree.held[at])
+
+
+def _append_parameters[
+    A: Fittable1DModel, B: Fittable2DModel, C: Fittable1DModel, D: Fittable2DModel
+](out: InOut[Tree[A, B]], tree: Tree[C, D], p: int, number: int):
+    """Adds the parameters of part `p` of `tree` to `out`, named for its new `number`."""
+    leaf_parameters = tree.leaf_parameters(p)
+    for i in range(len(leaf_parameters)):
+        parameter = copied(tree.parameter_list[tree.starts[p] + i])
+        parameter.name = f"{leaf_parameters[i].name}_{number}"
+        out.parameter_list.append(parameter)
+    out.starts.append(len(out.parameter_list))
+
+
+def _append_steps[
+    A: Fittable1DModel, B: Fittable2DModel, C: Fittable1DModel, D: Fittable2DModel
+](out: InOut[Tree[A, B]], tree: Tree[C, D], offset: int):
+    """Adds the program of `tree` to `out`, its parts numbered from `offset`."""
+    for step in tree.steps:
+        moved = step.part + offset if step.kind == LEAF or step.kind == FIX else 0
+        out.steps.append(Step(step.kind, moved))
+
+
+def joined_tree[A: Fittable1DModel, B: Fittable2DModel](
+    left: Tree[A, B], right: Tree[A, B], operator: int
+) -> Tree[A, B]:
+    """The tree `left operator right`, `operator` one of the codes of
+    `astrobaryon_models_tree`: the parts of `left` then of `right`, their programs one after
+    the other and `operator` last; `PIPE` calls `right`, of one input, on `left`'s values."""
+    out = _empty_like(left)
+    _append(out, left)
+    _enter(out, operator)
+    _append(out, right)
+    _leave(out, operator)
+    return out
+
+
+def joined_to_library[A: Fittable1DModel, B: Fittable2DModel](
+    left: Tree[A, B], right: Tree, operator: int
+) -> Tree[A, B]:
+    """`joined_tree` when `right` holds the library's models alone."""
+    out = _empty_like(left)
+    _append(out, left)
+    _enter(out, operator)
+    _append_library(out, right)
+    _leave(out, operator)
+    return out
+
+
+def library_joined_to[A: Fittable1DModel, B: Fittable2DModel](
+    left: Tree, right: Tree[A, B], operator: int
+) -> Tree[A, B]:
+    """`joined_tree` when `left` holds the library's models alone."""
+    out = _empty_like(right)
+    _append_library(out, left)
+    _enter(out, operator)
+    _append(out, right)
+    _leave(out, operator)
+    return out
+
+
+def _enter[A: Fittable1DModel, B: Fittable2DModel](out: InOut[Tree[A, B]], operator: int):
+    """The step between the two sides of `operator`: only `PIPE` has one."""
+    if operator == PIPE:
+        out.steps.append(Step(PIPE, 0))
+
+
+def _leave[A: Fittable1DModel, B: Fittable2DModel](out: InOut[Tree[A, B]], operator: int):
+    """The step after the two sides of `operator`: itself, or the way out of a `PIPE`."""
+    out.steps.append(Step(LEAVE if operator == PIPE else operator, 0))
+
+
+def fixed_tree(tree: Tree, held: HeldInput) -> Tree:
+    """The tree of one input that `tree`, of two, is with one of them `held`."""
+    out = _empty_library()
+    out.steps.append(Step(FIX, len(tree.parts)))
+    _append(out, tree)
+    out.steps.append(Step(LEAVE, 0))
+    out.parts.append(Part(HELD_INPUT, len(out.held)))
+    out.held.append(held)
+    out.starts.append(len(out.parameter_list))
+    return out

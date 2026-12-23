@@ -344,9 +344,10 @@ fn eig_matches_numpy_on_hard_cases() {
 
 /// `eig` of a matrix with an entry so large that the balanced block's squares are too small for
 /// the type (roadmap 1.9.1423, issue #2102): the eigenvalue 2 came out 1.5, an eigenvalue −2 came
-/// out −0.5, a pair 1 ± i came out 1 twice, and an eigenvector could be NaN. `NumPy` gives the
-/// same eigenvalues. The last matrix in `f64` has a pair whose gap to a third eigenvalue squares
-/// to 0.
+/// out −0.5, a pair 1 ± i came out 1 twice, and an eigenvector could be NaN. The two of `NumPy`'s
+/// that are wrong are mpmath's here: the matrix was scaled down before it was balanced, and its
+/// small entry became 0 (roadmap 1.9.2109, issue #2107). The last matrix in `f64` has a pair whose
+/// gap to a third eigenvalue squares to 0.
 #[test]
 fn eig_of_a_matrix_with_a_huge_entry() {
     let program = r"
@@ -381,14 +382,47 @@ def main() -> Raises[None, LinAlgError]:
     let expected = "\
         2,0 1,0 True\n\
         -2,0 1,0 True\n\
-        2,0 1,0 True\n\
-        2,0 1,0 True\n\
+        2.61803,0 0.381966,0 True\n\
+        2.0099,0 0.990098,0 True\n\
         1,1 1,-1 True\n\
         1,0 1,0 True\n\
         3,0 2,0 1,0 True\n\
         0,1e-200 0,-1e-200 0,0 True\n\
         [2.+0.j 1.+0.j]\n";
     prints("linalg-eig-huge", program.trim_start(), expected).unwrap();
+}
+
+/// `eig` of a matrix with subnormal entries beside entries near 1 (roadmap 1.9.2116, issue
+/// #2124): two of its eigenvalues are a pair next to a third, and the third's vector, solved
+/// across the pair, missed `a @ v = w v` by 0.33. Every vector must meet it within rounding.
+#[test]
+fn eig_vectors_beside_a_subnormal_pair() {
+    let program = r"
+from linalg import LinAlgError, eig
+
+
+def main() -> Raises[None, LinAlgError]:
+    a = Array([
+        [9.323900743034e-311, 0.0, 0.0, 0.0, 2.07848994515204],
+        [7.5186688229016e-311, -1.8242855949887e-310, 0.0, 0.0, -4.415496643593e-311],
+        [0.0, -0.5547934624746439, 0.0, -0.24360779898898707, 1.3411227296675452],
+        [0.0, 0.0, -0.3502187408448904, 0.0, -2.98607907121017e-310],
+        [0.0, 6.407696058941e-311, 0.0, 0.0, -5.004553158304e-311],
+    ])
+    w, v = eig(a)
+    for j in range(5):
+        worst = 0.0
+        size = 0.0
+        for i in range(5):
+            total = 0.0j
+            for k in range(5):
+                total = total + a[i, k] * v[k, j]
+            worst = max(worst, abs(total - w[j] * v[i, j]))
+            size = max(size, abs(v[i, j]))
+        print(worst < 1e-14, 0.4 < size <= 1.0 + 1e-12)
+";
+    let expected = "True True\n".repeat(5);
+    prints("linalg-eig-subnormal-pair", program.trim_start(), &expected).unwrap();
 }
 
 /// The program `f32_eig_matches_numpy` builds, kept apart so the test stays short.

@@ -17,6 +17,9 @@ with `repr` so it reads back to the same bits and every image in row order after
 - `depth rows columns data mask|None radius n_sigma mask_pad n_apertures n_iters overlap seed
   zeropoint clip => flux_limit mag_limit used(n_iters) flux_limits mag_limits count fluxes`,
   `clip` being `default`, `none` or a sigma, and `fluxes` the first iteration's
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 from pathlib import Path

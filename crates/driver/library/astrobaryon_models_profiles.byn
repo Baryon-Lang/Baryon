@@ -1,7 +1,7 @@
-"""AstroBaryon's one-dimensional profiles and lines (roadmap 4.2.7.3): `Lorentz1D`, `Moffat1D`,
-`Const1D` and `Linear1D` of `AstroPy` 8.0's `astropy.modeling.models`, evaluated and
-differentiated in the same order of operations, so every value has `AstroPy`'s bits where the C
-library's `pow` and `log` are glibc's.
+"""AstroBaryon's one-dimensional profiles (roadmap 4.2.7.3): `Lorentz1D` and `Moffat1D` of
+`AstroPy` 8.0's `astropy.modeling.models`, evaluated and differentiated in the same order of
+operations, so every value has `AstroPy`'s bits when `AstroPy` runs on correctly rounded
+`pow` and `log`, as Baryon does.
 
 Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
@@ -10,8 +10,11 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import log, pow, sqrt
 
-from astrobaryon_models_fittable import Fittable1DModel, Linear1DModel, copied, holding
+from astrobaryon_models_compound import CompoundModel1D, joined, piped
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
 class Lorentz1D(Struct, Fittable1DModel):
@@ -86,6 +89,31 @@ class Lorentz1D(Struct, Fittable1DModel):
             out[1, k] = amplitude * pow(gamma, 2.0) * 2.0 * d / (denom * denom)
             out[2, k] = amplitude * gamma * (d * d) / (denom * denom)
         return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
@@ -203,6 +231,31 @@ class Moffat1D(Struct, Fittable1DModel):
             out[3, k] = -amplitude * d_a * log(fac)
         return out
 
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
@@ -229,193 +282,6 @@ class Moffat1D(Struct, Fittable1DModel):
         return self.fit_deriv(x, values[0], values[1], values[2], values[3])
 
 
-class Const1D(Struct, Linear1DModel):
-    """A constant along the line, as `AstroPy`'s `Const1D`: a flat background or continuum.
-
-    ```
-    from astrobaryon.modeling.models import Const1D
-
-    level = Const1D(amplitude=3.5)
-    print(level(10.0))
-    ```
-    """
-
-    amplitude: Parameter  # the value everywhere
-
-    def __init__(self, amplitude: f64 = 1.0):
-        """A constant, 1 unless given."""
-        self.amplitude = Parameter("amplitude", amplitude)
-
-    @property
-    def param_names(self) -> list[str]:
-        """The parameter's name."""
-        return ["amplitude"]
-
-    @property
-    def parameters(self) -> Array[f64, 1]:
-        """The parameter's value."""
-        return Array([self.amplitude.value])
-
-    def __call__(self, x: f64) -> f64:
-        """`amplitude` at `x`."""
-        return _const1d(x, self.amplitude.value)
-
-    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
-        """`amplitude` at each point of `x`."""
-        return self.evaluate(x, self.amplitude.value)
-
-    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
-        """`amplitude` at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _const1d(x[i, j], self.amplitude.value)
-        return out
-
-    def evaluate(self, x: Array[f64, 1], amplitude: f64) -> Array[f64, 1]:
-        """`amplitude` of the parameters given, not the model's, at each point of `x`, as
-        `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _const1d(x[k], amplitude)
-        return out
-
-    def fit_deriv(self, x: Array[f64, 1], amplitude: f64) -> Array[f64, 2]:
-        """The derivatives of the constant of the parameters given with respect to
-        each parameter, one row per parameter in the order of `param_names`, one column per
-        point of `x`, as `AstroPy`'s `fit_deriv`."""
-        out: Array[f64, 2] = Array.zeros((1, x.shape[0]))
-        for k in range(x.shape[0]):
-            out[0, k] = 1.0
-        return out
-
-    def fit_parameters(self) -> list[Parameter]:
-        """The parameters, with their values and constraints, in the order of `param_names`,
-        for a fitter."""
-        return [copied(self.amplitude)]
-
-    def with_parameters(self, values: Array[f64, 1]) -> Const1D:
-        """A copy holding `values`, in the order of `param_names`, with the same constraints,
-        as a fitter gives it."""
-        model = Const1D()
-        model.amplitude = holding(self.amplitude, values[0])
-        return model
-
-    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
-        """`evaluate` with the parameters' `values` in one array, for a fitter."""
-        return self.evaluate(x, values[0])
-
-    def fit_derivatives(
-        self, x: Array[f64, 1], values: Array[f64, 1]
-    ) -> Array[f64, 2] | None:
-        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
-        return self.fit_deriv(x, values[0])
-
-    def fit_domain(self, x: Array[f64, 1]) -> Raises[Const1D, ValueError]:
-        """A copy, as `LinearLSQFitter` takes it: the model has no domain."""
-        return self.with_parameters(self.parameters)
-
-    def fit_mapped(self, x: Array[f64, 1]) -> Array[f64, 1]:
-        """`x` itself: the model has no domain to map from."""
-        return x.copy()
-
-
-class Linear1D(Struct, Linear1DModel):
-    """A straight line, `slope * x + intercept`, as `AstroPy`'s `Linear1D`.
-
-    ```
-    from astrobaryon.modeling.models import Linear1D
-
-    line = Linear1D(slope=2.0, intercept=-1.0)
-    print(line(3.0))
-    ```
-    """
-
-    slope: Parameter  # the rise per unit of `x`
-    intercept: Parameter  # the value at `x` = 0
-
-    def __init__(self, slope: f64 = 1.0, intercept: f64 = 0.0):
-        """A line with `AstroPy`'s defaults: slope 1 through the origin."""
-        self.slope = Parameter("slope", slope)
-        self.intercept = Parameter("intercept", intercept)
-
-    @property
-    def param_names(self) -> list[str]:
-        """The parameters' names, in `AstroPy`'s order."""
-        return ["slope", "intercept"]
-
-    @property
-    def parameters(self) -> Array[f64, 1]:
-        """The parameters' values, in the order of `param_names`."""
-        return Array([self.slope.value, self.intercept.value])
-
-    def __call__(self, x: f64) -> f64:
-        """The line at `x`."""
-        return _linear1d(x, self.slope.value, self.intercept.value)
-
-    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
-        """The line at each point of `x`."""
-        return self.evaluate(x, self.slope.value, self.intercept.value)
-
-    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
-        """The line at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _linear1d(x[i, j], self.slope.value, self.intercept.value)
-        return out
-
-    def evaluate(self, x: Array[f64, 1], slope: f64, intercept: f64) -> Array[f64, 1]:
-        """The line of the parameters given, not the model's, at each point of `x`, as
-        `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _linear1d(x[k], slope, intercept)
-        return out
-
-    def fit_deriv(self, x: Array[f64, 1], slope: f64, intercept: f64) -> Array[f64, 2]:
-        """The derivatives of the line of the parameters given with respect to
-        each parameter, one row per parameter in the order of `param_names`, one column per
-        point of `x`, as `AstroPy`'s `fit_deriv`."""
-        out: Array[f64, 2] = Array.zeros((2, x.shape[0]))
-        for k in range(x.shape[0]):
-            out[0, k] = x[k]
-            out[1, k] = 1.0
-        return out
-
-    def fit_parameters(self) -> list[Parameter]:
-        """The parameters, with their values and constraints, in the order of `param_names`,
-        for a fitter."""
-        return [copied(self.slope), copied(self.intercept)]
-
-    def with_parameters(self, values: Array[f64, 1]) -> Linear1D:
-        """A copy holding `values`, in the order of `param_names`, with the same constraints,
-        as a fitter gives it."""
-        model = Linear1D()
-        model.slope = holding(self.slope, values[0])
-        model.intercept = holding(self.intercept, values[1])
-        return model
-
-    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
-        """`evaluate` with the parameters' `values` in one array, for a fitter."""
-        return self.evaluate(x, values[0], values[1])
-
-    def fit_derivatives(
-        self, x: Array[f64, 1], values: Array[f64, 1]
-    ) -> Array[f64, 2] | None:
-        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
-        return self.fit_deriv(x, values[0], values[1])
-
-
-    def fit_domain(self, x: Array[f64, 1]) -> Raises[Linear1D, ValueError]:
-        """A copy, as `LinearLSQFitter` takes it: the model has no domain."""
-        return self.with_parameters(self.parameters)
-
-    def fit_mapped(self, x: Array[f64, 1]) -> Array[f64, 1]:
-        """`x` itself: the model has no domain to map from."""
-        return x.copy()
-
-
 def _lorentz1d(x: f64, amplitude: f64, x_0: f64, fwhm: f64) -> f64:
     """`AstroPy`'s `amplitude * ((fwhm / 2.0) ** 2) / ((x - x_0) ** 2 + (fwhm / 2.0) ** 2)`."""
     half = fwhm / 2.0
@@ -427,13 +293,3 @@ def _moffat1d(x: f64, amplitude: f64, x_0: f64, gamma: f64, alpha: f64) -> f64:
     """`AstroPy`'s `amplitude * (1 + ((x - x_0) / gamma) ** 2) ** (-alpha)`."""
     q = (x - x_0) / gamma
     return amplitude * pow(1.0 + (q * q), -alpha)
-
-
-def _const1d(x: f64, amplitude: f64) -> f64:
-    """`amplitude`, wherever `x` is."""
-    return amplitude
-
-
-def _linear1d(x: f64, slope: f64, intercept: f64) -> f64:
-    """`AstroPy`'s `slope * x + intercept`."""
-    return slope * x + intercept

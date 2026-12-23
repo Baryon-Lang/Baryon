@@ -60,7 +60,7 @@ take past.
 
 | Name | Method | Bounds | Matches AstroPy |
 | --- | --- | --- | --- |
-| `LevMarLSQFitter` | MINPACK's Levenberg-Marquardt, `lmder`, or `lmdif` for a model without derivatives, as SciPy's `leastsq` runs it | Each try is clipped to the bounds, as AstroPy does: a fit can end on a bound without knowing it | To the last bit where the C library is glibc, counts of calls included. On macOS, whose maths library rounds the models' last bits differently, within 1e-8 with the model's derivatives and 5e-6 by differences (measured 1.2e-9 and 6.3e-8; the chief designer, 2026-12-20, card 215) |
+| `LevMarLSQFitter` | MINPACK's Levenberg-Marquardt, `lmder`, or `lmdif` for a model without derivatives, as SciPy's `leastsq` runs it | Each try is clipped to the bounds, as AstroPy does: a fit can end on a bound without knowing it | To the last bit when AstroPy runs on Baryon's [correctly rounded functions](array-functions.md#correct-rounding), counts of calls included; the macOS test still allows 1e-8 with the model's derivatives and 5e-6 by differences (measured 1.2e-9 and 6.3e-8; the chief designer, 2026-12-20, card 215) |
 | `TRFLSQFitter` | SciPy's `least_squares` by Trust Region Reflective (roadmap 3.20.6), Photutils' default | Every step stays within the bounds | Within 1e-12 with the model's derivatives. With derivatives by differences, parameters within 1.1e-7 and `param_cov` within 4.4e-7, the largest differences measured: its singular value decompositions are Jacobi's, not LAPACK's, and a difference magnifies their last bits until the two fits stop at points the stopping tolerance `acc` apart. On macOS, within 1e-10 with the model's derivatives and 5e-6 by differences (`param_cov` measured 8.5e-7; card 215) |
 | `LinearLSQFitter` | One least-squares solve by singular value decomposition, as NumPy's `lstsq`, for a model with the trait `Linear1DModel` or `Linear2DModel` ([linear models](#linear-models)) | Refused: a bound raises `ValueError` with AstroPy's message | Within 1e-11 of each parameter on every platform (the chief designer, 2026-12-20, card 214): measured against exact solutions, ours are within 1.2e-13 and AstroPy's within 5.2e-13, since the decompositions differ in their last bits |
 
@@ -93,8 +93,9 @@ zero.
 A fit that meets a residual that is not finite raises `NonFiniteValueError` with AstroPy's
 message: NaN in the data, or parameters that make the model overflow. `filter_non_finite=True`
 leaves such points out first, and raises `ValueError` when none is left. A fit that stops
-without converging raises nothing, as in AstroPy, which only warns: read `fit_info.ierr` (1 to
-4 for success) or `fit_info.success`.
+without converging raises nothing but gives an `AstropyUserWarning`, as in AstroPy, and so does
+one that left points out; a program reads `fit_info.ierr` (1 to 4 for success) or
+`fit_info.success`.
 
 ### What `fit_info` holds
 
@@ -112,6 +113,72 @@ without converging raises nothing, as in AstroPy, which only warns: read `fit_in
 `TRFLSQFitter`'s is a `TRFFitInfo`: the fields of `least_squares`'s result, `x`, `fun`, `jac`,
 `cost`, `nfev`, `njev`, `status`, `success`, `message` and the rest, read directly, and
 `param_cov`, which AstroPy forms from `jac` by its singular values.
+
+## Tied parameters
+
+A *tied* parameter is not moved by the fit: a function of the other parameters sets it after
+every step, as AstroPy's `tied` does. Two lines of a doublet keep their separation and share one
+width; a spot keeps its axis ratio. Flag each tied parameter with `tied = True`, as `fixed` is
+flagged, and pass the function that sets them to the fitter as `tied=`. The function takes the
+model as `InOut` and changes it in place; a compound model reads and sets its parameters by name
+with `value` and `set_value`:
+
+```python
+from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError
+from astrobaryon.modeling.models import CompoundModel1D, Gaussian1D
+
+
+def doublet(model: InOut[CompoundModel1D]):
+    model.set_value("mean_1", model.value("mean_0") + 2.0)
+    model.set_value("stddev_1", model.value("stddev_0"))
+
+
+def main() -> Raises[None, ValueError | KeyError]:
+    x = Array.linspace(-4.0, 6.0, 51)
+    truth = Gaussian1D(amplitude=3.0, mean=-0.5, stddev=0.4) + Gaussian1D(
+        amplitude=1.5, mean=1.5, stddev=0.4
+    )
+    y = truth(x)
+    for k in range(len(y)):
+        y[k] += 0.02 * f64(k % 5 - 2)
+    lines = Gaussian1D(amplitude=2.0, mean=-0.3, stddev=0.5) + Gaussian1D(
+        amplitude=1.0, mean=1.0, stddev=0.5
+    )
+    for name in ["mean_1", "stddev_1"]:
+        tied = lines.parameter(name)
+        tied.tied = True
+        lines.set_parameter(name, tied)
+    fitter = LevMarLSQFitter()
+    try:
+        fitted = fitter(lines, x, y, tied=doublet)
+    except NonFiniteValueError as error:
+        raise ValueError(error.message)
+    for name in fitted.param_names:
+        print(name, round(fitted.value(name), 6))
+```
+
+```text
+amplitude_0 3.008064
+mean_0 -0.498818
+stddev_0 0.398209
+amplitude_1 1.504721
+mean_1 1.501182
+stddev_1 0.398209
+```
+
+These are AstroPy's numbers for the same fit, where `mean_1.tied` and `stddev_1.tied` hold
+`lambda m: m.mean_0 + 2.0` and `lambda m: m.stddev_0`. Both `LevMarLSQFitter` and
+`TRFLSQFitter` take `tied=`; the fit is compiled for the function, so applying it costs a direct
+call per step, plus a copy of the model. The function runs on every call of the model and of its
+derivatives, as AstroPy runs the ties, and once more on the fitted model. A tied parameter's
+derivative is left out of the Jacobian, as AstroPy leaves it out, and `param_cov` holds only the
+parameters the fit moves.
+
+A parameter flagged `tied` with no `tied=` given, or `tied=` given with no parameter flagged, is
+a `ValueError`: AstroPy keeps the function in the parameter, so the two cannot disagree there.
+`LinearLSQFitter` cannot hold a tied parameter, and raises AstroPy's `ValueError`, "Optimizer
+cannot handle tied parameter constraints.". A model of your own carries `tied` from
+`fit_parameters` to `with_parameters` as it carries `fixed`.
 
 ## Linear models
 
@@ -150,7 +217,7 @@ larger side of the system, as `lstsq` has it. A fixed coefficient keeps its valu
 fitted around it. A series with no domain is given the range of the points first. Its `fit_info` is
 a `LinearFitInfo` with the names of AstroPy's dictionary: `residuals`, `rank`, `singular_values` and
 `params`. A system of lower rank than its free coefficients still gives an answer, the smallest one,
-as in AstroPy, which also warns: read `fit_info.rank`.
+with AstroPy's warning, `The fit may be poorly conditioned`: `fit_info.rank` says so too.
 
 ## A model of your own
 
@@ -160,7 +227,7 @@ A fitter fits any struct with one of two traits, named as AstroPy's base classes
 
 | Method | What it gives |
 | --- | --- |
-| `fit_parameters(self) -> list[Parameter]` | Its parameters, with their values, `fixed` and bounds, in order |
+| `fit_parameters(self) -> list[Parameter]` | Its parameters, with their values, `fixed`, `tied` and bounds, in order |
 | `with_parameters(self, values) -> Self` | A copy holding `values`, in that order, with the same constraints |
 | `fit_evaluate(self, x, values)`, or `(self, x, y, values)` | The model of `values` at each point |
 | `fit_derivatives(self, x, values)`, or `(self, x, y, values)` | Its derivatives, one row per parameter and one column per point, or None to have the fitter estimate them |
@@ -224,8 +291,8 @@ lines of points.
 | `fitter(model, ..., inplace=True)` | `model = fitter(model, ...)` | The fitted copy is always returned |
 | `fitter.fit_info["nfev"]` | `fitter.fit_info.nfev`, after checking `fit_info` is not None | `fit_info` is a struct, not a dictionary; `LevMarLSQFitter`'s has no `param_jac`, which AstroPy leaves None |
 | `except NonFiniteValueError` | The same | A value, not a subclass of `RuntimeError`: catch it by its own name |
-| A warning when a fit may have failed | `fit_info.ierr` or `fit_info.success` | Baryon has no warnings yet |
-| `model.x_stddev.tied = function` | Not yet | Roadmap 4.2.7.2: a parameter that holds a function needs a language change (decision 0026) |
+| A warning when a fit may have failed | The same | `"Model is linear in parameters; consider using linear fitting methods."` is not given: the fitters take any model of yours, and cannot tell a linear one |
+| `model.stddev_1.tied = lambda m: m.stddev_0` | `stddev_1` flagged `tied = True`, and `fitter(model, x, y, tied=same_width)` with `def same_width(model: InOut[CompoundModel1D])` setting it | The function goes to the fitter's call, not the parameter, so a model does not carry its ties to the next fit (card 218); one function sets every tied parameter; Baryon has no lambdas, so it is a named function |
 | `LevMarLSQFitter(calc_uncertainties=True)`, `model.cov_matrix`, `model.stds` | `fitter.fit_info.param_cov` | The covariance is in `fit_info`; the models do not hold it |
 | `LinearLSQFitter(calc_uncertainties=True)` | `LinearLSQFitter()` | Uncertainties of a linear fit are not provided yet |
 | `LMLSQFitter`, `DogBoxLSQFitter`, `SLSQPLSQFitter`, `SimplexLSQFitter`, `FittingWithOutlierRemoval` | Not yet | Roadmap 4.2.7 |

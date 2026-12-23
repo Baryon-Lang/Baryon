@@ -18,8 +18,8 @@ The full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import atan2, cos, pow, sin, sqrt
 
 from erfa_common import AULT, CMPS, D2PI, DAU, DAYSEC, DJ00, DJY, ErfaError, Mat3, PV, SRS
-from erfa_common import Vec3, WGS84, failure
-from erfa_ephemeris import epv00
+from erfa_common import Vec3, WGS84, failure, notice
+from erfa_ephemeris import epv00_status
 from erfa_geodetic import eform_status, gd2gce_status
 from erfa_precession import pnm06a
 from erfa_rotation import bpn2xy, c2ixys, eors, era00, pom00, s06, sp00
@@ -51,7 +51,7 @@ class Astrom(Struct, Copy):
     refb: f64  # the refraction constant B, radians
 
 
-def _astrom() -> Astrom:
+def empty_astrom() -> Astrom:
     """An `Astrom` of zeros, which each routine fills in, as `pyerfa`'s output starts."""
     return Astrom(0.0, zp(), zp(), 0.0, zp(), 0.0, Mat3.zeros(), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
                   0.0, 0.0, 0.0, 0.0)
@@ -196,7 +196,7 @@ def apcs(date1: f64, date2: f64, pv: PV, ebpv: PV, ehp: Vec3) -> Astrom:
     `pv` (metres, metres a second), given the Earth's barycentric pv-vector `ebpv` and
     heliocentric position `ehp` (au, au a day), at the TDB date `date1 + date2`, as `eraApcs`:
     for space-based observers; the `bpn` is the identity."""
-    return _apcs(date1, date2, pv, ebpv, ehp, _astrom())
+    return _apcs(date1, date2, pv, ebpv, ehp, empty_astrom())
 
 
 def apcg(date1: f64, date2: f64, ebpv: PV, ehp: Vec3) -> Astrom:
@@ -217,7 +217,7 @@ def apci13(date1: f64, date2: f64) -> tuple[Astrom, f64]:
     """The star-independent parameters for ICRS to CIRS, geocentric, at the TDB date `date1 +
     date2`, with the Earth's position from `epv00` and IAU 2006/2000A precession-nutation, as
     `eraApci13`: `(astrom, eo)`, with the equation of the origins `eo`."""
-    ehpv, ebpv = epv00(date1, date2)
+    _, ehpv, ebpv = epv00_status(date1, date2)
     r = pnm06a(date1, date2)
     x, y = bpn2xy(r)
     s = s06(date1, date2, x, y)
@@ -256,7 +256,7 @@ def apco(
     as `eraApco`, from the Earth's barycentric pv-vector and heliocentric position, the CIP's
     X, Y, the CIO locator s, the Earth rotation angle `theta`, the observer's geodetic
     longitude, latitude and height, polar motion, the TIO locator and refraction constants."""
-    astrom = _rotation_angles(theta, sp, xp, yp, elong, phi, _astrom())
+    astrom = _rotation_angles(theta, sp, xp, yp, elong, phi, empty_astrom())
     astrom.refa = refa
     astrom.refb = refb
     astrom.diurab = 0.0
@@ -275,20 +275,37 @@ def apco13(
     """The star-independent parameters for ICRS to observed places, from UTC and the observer's
     site and weather, as `eraApco13`: `(astrom, eo)`, with the Earth's position from `epv00`,
     IAU 2006/2000A precession-nutation and `refco`'s refraction constants. `dut1` is UT1 − UTC
-    in seconds; pressure, temperature, humidity and wavelength are as `refco` takes them.
+    in seconds; pressure, temperature, humidity and wavelength are as `refco` takes them. A
+    "dubious" UTC year, as `dat` has it, gives the result with an `ErfaWarning`.
 
     # Errors
 
     `ErfaError` for a UTC date that `utctai` cannot take.
     """
+    status, astrom, eo = apco13_status(
+        utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl
+    )
+    if status < 0:
+        raise failure("apco13", "unacceptable date")
+    if status > 0:
+        notice("apco13", "dubious year (Note 2)")
+    return (astrom, eo)
+
+
+def apco13_status(
+    utc1: f64, utc2: f64, dut1: f64, elong: f64, phi: f64, hm: f64, xp: f64, yp: f64,
+    phpa: f64, tc: f64, rh: f64, wl: f64,
+) -> tuple[int, Astrom, f64]:
+    """`eraApco13` with its status: `(status, astrom, eo)`. The status is 0, 1 for a "dubious"
+    UTC year, or −1 for an unacceptable date, whose parameters are all zero."""
     j, tai1, tai2 = utctai_status(utc1, utc2)
     if j < 0:
-        raise failure("apco13", "unacceptable date")
+        return (-1, empty_astrom(), 0.0)
     tt1, tt2 = taitt(tai1, tai2)
     j, ut11, ut12 = utcut1_status(utc1, utc2, dut1)
     if j < 0:
-        raise failure("apco13", "unacceptable date")
-    ehpv, ebpv = epv00(tt1, tt2)
+        return (-1, empty_astrom(), 0.0)
+    _, ehpv, ebpv = epv00_status(tt1, tt2)
     r = pnm06a(tt1, tt2)
     x, y = bpn2xy(r)
     s = s06(tt1, tt2, x, y)
@@ -299,7 +316,7 @@ def apco13(
         tt1, tt2, ebpv, pv_position(ehpv), x, y, s, theta, elong, phi, hm, xp, yp, sp, refa,
         refb,
     )
-    return (astrom, eors(r, s))
+    return (j, astrom, eors(r, s))
 
 
 def apio(
@@ -308,7 +325,7 @@ def apio(
 ) -> Astrom:
     """The star-independent parameters for CIRS to observed places, as `eraApio`: Earth
     rotation, polar motion, diurnal aberration and refraction only. The other fields are 0."""
-    astrom = _rotation_angles(theta, sp, xp, yp, elong, phi, _astrom())
+    astrom = _rotation_angles(theta, sp, xp, yp, elong, phi, empty_astrom())
     pv = pvtob(elong, phi, hm, xp, yp, sp, theta)
     astrom.diurab = sqrt(pv[1, 0] * pv[1, 0] + pv[1, 1] * pv[1, 1]) / CMPS
     astrom.refa = refa

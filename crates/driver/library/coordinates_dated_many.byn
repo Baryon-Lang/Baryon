@@ -30,18 +30,18 @@ HeldMany = Held[Array[f64, 1]]
 
 def held_many(
     lon: Array[f64, 1], lat: Array[f64, 1], unit_code: int, distance: Array[f64, 1],
-    in_au: bool,
+    length_unit: int,
 ) -> HeldMany:
     """Positions at `lon` and `lat`, in degrees for `unit_code` 0 and radians for 2, at
     `distance`, NaN where a position has none. The arrays are copied."""
     n = lon.shape[0]
-    return Held(lon.copy(), lat.copy(), unit_code, distance.copy(), in_au, False, Array.zeros(n),
-                Array.zeros(n), Array.zeros(n))
+    return Held(lon.copy(), lat.copy(), unit_code, distance.copy(), length_unit, False,
+                Array.zeros(n), Array.zeros(n), Array.zeros(n))
 
 
 def held_at(h: HeldMany, i: int) -> Held[f64]:
     """Position `i` of `h` as one `Held`."""
-    return Held(h.lon[i], h.lat[i], h.unit_code, h.distance[i], h.in_au, h.is_vector, h.x[i],
+    return Held(h.lon[i], h.lat[i], h.unit_code, h.distance[i], h.length_unit, h.is_vector, h.x[i],
                 h.y[i], h.z[i])
 
 
@@ -80,9 +80,10 @@ def _moved(h: HeldMany, kind: int, source: DatedFrame, target: DatedFrame) -> He
         out_lon[i] = moved.lon
         out_lat[i] = moved.lat
         out_distance[i] = moved.distance
-        out_x[i] = moved.x
-        out_y[i] = moved.y
-        out_z[i] = moved.z
+        if moved.is_vector:
+            out_x[i] = moved.x
+            out_y[i] = moved.y
+            out_z[i] = moved.z
     is_vector = False
     unit_code = h.unit_code
     if n > 0:
@@ -90,7 +91,7 @@ def _moved(h: HeldMany, kind: int, source: DatedFrame, target: DatedFrame) -> He
         is_vector = first.is_vector
         unit_code = first.unit_code
     return Held(
-        out_lon, out_lat, unit_code, out_distance, h.in_au, is_vector, out_x, out_y, out_z,
+        out_lon, out_lat, unit_code, out_distance, h.length_unit, is_vector, out_x, out_y, out_z,
     )
 
 
