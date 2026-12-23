@@ -369,6 +369,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "optimize_root_scalar",
     "optimize_trf",
     "optimize_trf_bounds",
+    "optimize_trf_factor",
     "optimize_trf_subproblem",
     "optimize_trust",
     "optimize_zeros",
