@@ -67,9 +67,9 @@ Baryon and in what order the rows are built.
 | `SkyRectangularAnnulus` | Mapped | [`SkyRectangularAnnulus`](photutils-sky-apertures.md) |
 | `SkyRectangularAperture` | Mapped | [`SkyRectangularAperture`](photutils-sky-apertures.md) |
 | `aperture_photometry` | Mapped | [`aperture_photometry`](photutils-aperture.md); one aperture a call, [`AperturePhotometry`](photutils-aperture.md#several-apertures-at-once) for several |
-| `aperture_to_region` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |
+| `aperture_to_region` | Not provided | A region holds its aperture: `Region(aperture)` of [`regions`](regions.md) |
 | `decode_aperture_flags` | Mapped | [`decode_aperture_flags`](photutils-aperture.md) |
-| `region_to_aperture` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |
+| `region_to_aperture` | Not provided | A region holds its aperture: `region.aperture` of [`regions`](regions.md) |
 
 ## `photutils.background`
 
@@ -261,7 +261,7 @@ Baryon and in what order the rows are built.
 | --- | --- | --- |
 | `SEGMENTATION_FLAGS` | Not provided | Photutils' registry object of flag definitions: [`decode_segmentation_flags`](photutils-catalog.md#making-a-catalog) names the bits |
 | `Segment` | Mapped | [`Segment`](photutils-segmentation.md#segments-and-outlines); `mask` in place of the masked arrays; its `polygon` is an `Outline` |
-| `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; `polygons` are `Outline`s with GDAL's rings; patches and `plot_patches` drawn as Photutils draws them; `imshow` and `imshow_map` draw on an axes with matplotlib's pixels; `cmap` is a table of RGBA colours; `segm[10:50, 20:80]`; no regions |
+| `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; `polygons` are `Outline`s with GDAL's rings; patches and `plot_patches` drawn as Photutils draws them; `imshow` and `imshow_map` draw on an axes with matplotlib's pixels; `cmap` is a table of RGBA colours; `segm[10:50, 20:80]`; `to_regions` gives [`Regions`](regions.md) |
 | `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties with `wcs=`; `catalog[...]`, `select_label` and `select_labels`; per-source apertures as lists, a Kron one always an ellipse; in 4.7.20, `to_table(columns=...)` waits for a table whose columns are named when the program runs ([idea I.89](../../ROADMAP.md#ideas)); `detection_catalog` as Photutils |
 | `SourceFinder` | Mapped | [`SourceFinder`](photutils-segmentation.md#detecting-and-deblending-in-one-call); one thread |
 | `deblend_sources` | Mapped | [`deblend_sources`](photutils-segmentation.md#deblending); one thread; the result carries Photutils' [deblending record](photutils-segmentation.md#the-deblending-record) |
