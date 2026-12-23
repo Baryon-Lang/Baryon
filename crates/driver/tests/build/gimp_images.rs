@@ -18,6 +18,11 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
         "gimp-images",
         &[
             ("main.byn", include_str!("../fixtures/gimp/marks.byn")),
+            ("tones.byn", include_str!("../fixtures/gimp/tones.byn")),
+            (
+                "images_tones.byn",
+                include_str!("../../library/images_tones.byn"),
+            ),
             (
                 "images_colors.byn",
                 include_str!("../../library/images_colors.byn"),
@@ -45,6 +50,39 @@ LCh: within 0.01
 HSV: within 1e-05
 HSL: within 1e-05
 CMYK: within 1e-05
+levels: within 1e-05
+levels, linear: within 1e-05
+levels, backwards: within 1e-05
+brighter, more contrast: within 1e-05
+darker, less contrast: within 1e-05
+exposure up: within 1e-05
+exposure down: within 1e-05
+posterize to 3: within 1e-05
+posterize to 8: within 1e-05
+threshold: within 1e-05
+threshold by luma: within 1e-05
+luminance: within 1e-05
+luma: within 1e-05
+lightness: within 1e-05
+average: within 1e-05
+value: within 1e-05
+invert: within 1e-05
+linear invert: within 1e-05
+value invert: within 1e-05
+saturation up: within 1e-05
+saturation down: within 1e-05
+sepia: within 1e-05
+channel mixer: within 1e-05
+channel mixer, preserving: within 1e-05
+mono mixer: within 1e-05
+mono mixer, preserving: within 1e-05
+clip: within 1e-05
+curve 1: within 1e-05
+curve 2: within 1e-05
+curve 3: within 1e-05
+curve 4: within 1e-05
+curve 5: within 1e-05
+curve 6: within 1e-05
 rgb8.png: RGB, equal
 rgba8.png: RGBA, equal
 grey8.png: L, equal

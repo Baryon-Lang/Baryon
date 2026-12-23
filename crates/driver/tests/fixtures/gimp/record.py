@@ -46,6 +46,11 @@ def chart():
     return np.array(colors, dtype=np.uint16).reshape(20, 20, 3)
 
 
+def ramp():
+    """The 256 greys of 8 bits, each once."""
+    return np.repeat(np.arange(256) * 257, 3).reshape(1, 256, 3).astype(np.uint16)
+
+
 def scene():
     """A picture 23 wide and 17 high with a slope in each channel, and alpha that fades across."""
     y, x = np.mgrid[0:17, 0:23]
@@ -61,7 +66,9 @@ def main():
     shutil.copy(os.path.join(HERE, "chart.png"), work)
     png(os.path.join(work, "color.png"), scene()[:, :, :3])
     png(os.path.join(work, "clear.png"), scene())
-    shutil.copy(os.path.join(HERE, "inside_gimp.py"), work)
+    png(os.path.join(work, "ramp.png"), ramp())
+    for script in ["inside_gimp.py", "tones.py"]:
+        shutil.copy(os.path.join(HERE, script), work)
     run = "exec(open('/work/inside_gimp.py').read())"
     environment = {
         "HOME": "/root",
@@ -77,6 +84,10 @@ def main():
     for name in ["light", "lab", "lch", "hsv", "hsl", "cmyk"]:
         data = np.fromfile(os.path.join(work, name + ".raw"), "<f4")
         np.save(os.path.join(HERE, name + ".npy"), data.reshape(20, 20, CHANNELS.get(name, 3)))
+    tones = np.fromfile(os.path.join(work, "tones.raw"), "<f4").reshape(-1, 20, 20, 3)
+    np.save(os.path.join(HERE, "tones.npy"), tones)
+    curves = np.fromfile(os.path.join(work, "curves.raw"), "<f4").reshape(-1, 256, 3)
+    np.save(os.path.join(HERE, "curves.npy"), curves[:, :, 0])
     for name in FILES:
         shutil.copy(os.path.join(work, name + ".png"), HERE)
         data = np.fromfile(os.path.join(work, name + ".raw"), "<u2" if "16" in name else "u1")

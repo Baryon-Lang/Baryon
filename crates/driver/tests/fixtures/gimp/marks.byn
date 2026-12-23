@@ -17,6 +17,7 @@ from images_colors import (
     rgb_to_xyz,
     xyz_to_lab,
 )
+from tones import adjusted, bent, curves, names
 
 POINTWISE: Final = 1e-5  # the mark of an operation on one pixel, on a scale of 1
 COLORS: Final = 0.01  # that of a conversion to another colour space, in CIEDE2000
@@ -106,6 +107,28 @@ def colors() -> Raises[None, OSError | ValueError]:
     judged("CMYK", worst[5], POINTWISE)
 
 
+def tones() -> Raises[None, OSError | ValueError]:
+    """The adjustments of the Colors menu, on the chart, and curves on a ramp of greys."""
+    chart = Image.open("chart.png").to_array(u16).astype(f64) / 65535.0
+    given: Array[f32, 4] = Array.load("tones.npy")
+    assert given.shape[0] == len(names()), "every case has a name"
+    for case, name in enumerate(names()):
+        worst = 0.0
+        for row in range(chart.shape[0]):
+            for column in range(chart.shape[1]):
+                pixel = (chart[row, column, 0], chart[row, column, 1], chart[row, column, 2])
+                ours = adjusted(case, pixel)
+                for channel, value in enumerate([ours[0], ours[1], ours[2]]):
+                    worst = max(worst, abs(value - f64(given[case, row, column, channel])))
+        judged(name, worst, POINTWISE)
+    greys: Array[f32, 2] = Array.load("curves.npy")
+    for case, points in enumerate(curves()):
+        worst = 0.0
+        for place, value in enumerate(bent(points)):
+            worst = max(worst, abs(value - f64(greys[case, place])))
+        judged(f"curve {case + 1}", worst, POINTWISE)
+
+
 def files() -> Raises[None, OSError | ValueError]:
     """The PNG files GIMP wrote, against the samples it reads back from them."""
     for name in ["rgb8", "rgba8", "grey8", "indexed"]:
@@ -123,4 +146,5 @@ def files() -> Raises[None, OSError | ValueError]:
 def main() -> Raises[None, OSError | ValueError]:
     """Runs every case."""
     colors()
+    tones()
     files()

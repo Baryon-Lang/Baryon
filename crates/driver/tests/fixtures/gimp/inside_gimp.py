@@ -2,11 +2,15 @@
 what it gives in /work. It uses only what GIMP's public API reference describes.
 """
 
+import sys
+
 import gi
 
 gi.require_version("Gegl", "0.4")
 gi.require_version("Gimp", "3.0")
+sys.path.insert(0, "/work")
 from gi.repository import Gegl, Gimp, Gio  # noqa: E402
+from tones import CURVES, TONES  # noqa: E402
 
 COLORS = {
     "light": "RGB float",
@@ -37,11 +41,49 @@ def kept(name, data):
         out.write(data)
 
 
+def adjusted(image, operation, settings, kind):
+    """The numbers of `image` in the pixel format `kind` after GIMP's `operation`, worked out in
+    float so that nothing is rounded or clipped on the way. The image itself does not change."""
+    copy = image.duplicate()
+    copy.convert_precision(Gimp.Precision.FLOAT_NON_LINEAR)
+    layer = copy.get_layers()[0]
+    change = Gimp.DrawableFilter.new(layer, operation, operation)
+    config = change.get_config()
+    for name, value in settings.items():
+        if name == "trc":
+            value = getattr(Gimp.TRCType, value)
+        elif name == "channel":
+            value = getattr(Gimp.HistogramChannel, value)
+        elif name == "mode":
+            value = getattr(Gimp.DesaturateMode, value)
+        config.set_property(name, value)
+    change.update()
+    layer.merge_filter(change)
+    data = samples(copy, kind)
+    copy.delete()
+    return data
+
+
+def curve(points):
+    """GIMP's smooth curve through `points`."""
+    made = Gimp.Curve.new()
+    made.set_curve_type(Gimp.CurveType.SMOOTH)
+    for x, y in points:
+        made.add_point(x, y)
+    return made
+
+
 def recorded():
     """Every case."""
     chart = opened("chart.png")
     for name, kind in COLORS.items():
         kept(name + ".raw", samples(chart, kind))
+
+    tones = [adjusted(chart, *case) for case in TONES]
+    kept("tones.raw", b"".join(tones))
+    ramp = opened("ramp.png")
+    bends = [adjusted(ramp, "gimp:curves", {"curve": curve(c)}, "R'G'B' float") for c in CURVES]
+    kept("curves.raw", b"".join(bends))
 
     for name, source, precision, base in [
         ("rgb8", "color.png", Gimp.Precision.U8_NON_LINEAR, None),

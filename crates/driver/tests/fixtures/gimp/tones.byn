@@ -1,0 +1,128 @@
+"""The cases of GIMP's Colors menu, worked out in Baryon in the order of `tones.py`: `marks.byn`
+compares them with what GIMP gave.
+"""
+
+from images_colors import linear
+from images_tones import (
+    average,
+    brightness_contrast,
+    curve_through,
+    exposure,
+    hsl_lightness,
+    is_between,
+    levels,
+    luminance,
+    mixed,
+    posterized,
+    saturated,
+    sepia,
+    value_inverted,
+)
+
+
+def names() -> list[str]:
+    """What each case is called in the output."""
+    return [
+        "levels", "levels, linear", "levels, backwards", "brighter, more contrast",
+        "darker, less contrast", "exposure up", "exposure down", "posterize to 3",
+        "posterize to 8", "threshold", "threshold by luma", "luminance", "luma", "lightness",
+        "average", "value", "invert", "linear invert", "value invert", "saturation up",
+        "saturation down", "sepia", "channel mixer", "channel mixer, preserving", "mono mixer",
+        "mono mixer, preserving", "clip",
+    ]
+
+
+def adjusted(case: int, v: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
+    """The colour of the sRGB numbers `v` after the adjustment `case`, in the numbers `tones.py`
+    keeps for it."""
+    red, green, blue = v
+    light = (linear(red), linear(green), linear(blue))
+    if case == 9:
+        return grey(1.0 if is_between(max(red, max(green, blue)), 0.3, 0.7) else 0.0)
+    if case == 10:
+        return grey(1.0 if is_between(luminance(red, green, blue), 0.3, 0.7) else 0.0)
+    if case == 11:
+        return grey(luminance(light[0], light[1], light[2]))
+    if case == 12:
+        return grey(luminance(red, green, blue))
+    if case == 13:
+        return grey(hsl_lightness(red, green, blue))
+    if case == 14:
+        return grey(average(red, green, blue))
+    if case == 15:
+        return grey(max(red, max(green, blue)))
+    if case == 18:
+        return value_inverted(red, green, blue)
+    if case == 19:
+        return saturated(light[0], light[1], light[2], 1.6)
+    if case == 20:
+        return saturated(light[0], light[1], light[2], 0.3)
+    if case == 21:
+        return sepia(red, green, blue, 0.4)
+    if case == 22 or case == 23:
+        keep = case == 23
+        return (
+            mixed(light, (0.7, 0.4, -0.2), keep),
+            mixed(light, (0.1, 0.8, 0.3), keep),
+            mixed(light, (0.2, -0.5, 1.1), keep),
+        )
+    if case == 24:
+        return grey(mixed(light, (0.5, 0.3, 0.4), False))
+    if case == 25:
+        return grey(mixed(light, (0.5, -0.7, 0.1), True))
+    return (
+        channel(case, red, light[0]),
+        channel(case, green, light[1]),
+        channel(case, blue, light[2]),
+    )
+
+
+def channel(case: int, value: f64, light: f64) -> f64:
+    """One channel, the sRGB number `value` and linear `light`, after an adjustment that treats
+    each alone."""
+    if case == 0:
+        return levels(value, 0.1, 0.8, 1.7, 0.05, 0.9)
+    if case == 1:
+        return levels(light, 0.1, 0.8, 1.7, 0.05, 0.9)
+    if case == 2:
+        return levels(value, 0.8, 0.2, 1.0, 0.0, 1.0)
+    if case == 3:
+        return brightness_contrast(light, 0.3, 0.4)
+    if case == 4:
+        return brightness_contrast(light, -0.3, -0.4)
+    if case == 5:
+        return exposure(light, 0.05, 1.0)
+    if case == 6:
+        return exposure(light, -0.05, -1.5)
+    if case == 7:
+        return posterized(value, 3)
+    if case == 8:
+        return posterized(value, 8)
+    if case == 16:
+        return 1.0 - value
+    if case == 17:
+        return 1.0 - light
+    return min(max(value, 0.2), 0.7)
+
+
+def grey(value: f64) -> tuple[f64, f64, f64]:
+    """The grey with each channel `value`."""
+    return (value, value, value)
+
+
+def curves() -> list[list[tuple[f64, f64]]]:
+    """The points of each curve, as `tones.py` has them."""
+    return [
+        [(0.2, 0.1), (0.8, 0.9)],
+        [(0.0, 0.0), (0.4, 0.7), (1.0, 1.0)],
+        [(0.0, 0.0), (0.2, 0.6), (0.4, 0.4), (0.8, 0.5), (1.0, 1.0)],
+        [(0.0, 0.2), (0.2, 0.1), (0.8, 0.9), (1.0, 0.7)],
+        [(0.0, 0.0), (0.4, 0.4), (0.6, 0.9), (1.0, 1.0)],
+        [(0.2, 0.2), (0.4, 0.9), (0.8, 0.3)],
+    ]
+
+
+def bent(points: list[tuple[f64, f64]]) -> list[f64]:
+    """What the curve through `points` makes of the 256 greys of 8 bits."""
+    curve = curve_through(points)
+    return [curve.at(f64(place) / 255.0) for place in range(256)]

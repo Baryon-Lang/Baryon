@@ -1,0 +1,231 @@
+"""Internal file of the image library (roadmap 4.8.5.1): the maths of GIMP's Colors menu that works
+on one pixel at a time, from levels and curves to the channel mixer. A program cannot import this
+file.
+
+Numbers run from 0 to 1 but are not clipped, except where a function says so, so an adjustment
+that goes too far can still be undone by the next. A parameter called `value` is an sRGB number, as
+files hold it; one called `light` is linear light (`linear` in `images_colors.byn`). The two give
+different pictures, and each function names the one GIMP uses, so that its settings carry over.
+
+Three of GIMP's adjustments need no function: its Invert is `1 - value`, its Linear Invert
+`1 - light`, and its RGB Clip `min` and `max` of `value`.
+
+Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each adjustment does and the
+formulas of Desaturate; Catmull and Rom, "A class of local interpolating splines" (Computer Aided
+Geometric Design, 1974) for curves; the sRGB
+profile of the International Color Consortium for the weights of luminance. What the manual leaves
+open was settled by measuring what GIMP 3.2.2 gives for a chart of colours, which
+`crates/driver/tests/fixtures/gimp` holds. GIMP's source was not read.
+"""
+
+from math import floor, pi, tan
+
+# How much of the light of sRGB's red, green and blue the eye sees, as its colour profile stores
+# them. They add to exactly 1, so a grey keeps its lightness.
+_RED: Final = 14581.0 / 65536.0
+_GREEN: Final = 46983.0 / 65536.0
+_BLUE: Final = 3972.0 / 65536.0
+
+
+def levels(
+    value: f64,
+    low_input: f64,
+    high_input: f64,
+    gamma: f64,
+    low_output: f64,
+    high_output: f64,
+) -> f64:
+    """Stretches `low_input` to `high_input` over `low_output` to `high_output`, and brightens the
+    middle by the power 1 / `gamma`. The range may run backwards, which inverts. A value on the far
+    side of `low_input` follows a straight line, as a power of it has no meaning.
+
+    # Panics
+
+    When the two inputs are equal, or `gamma` is not above 0.
+    """
+    assert low_input != high_input, "the input levels are apart"
+    assert gamma > 0.0, "a gamma is above 0"
+    part = (value - low_input) / (high_input - low_input)
+    if part > 0.0:
+        part = part ** (1.0 / gamma)
+    return low_output + part * (high_output - low_output)
+
+
+class Curve(Struct):
+    """A smooth curve through points, which gives each value a new one; `curve_through` makes it.
+
+    Between two points it is a cubic whose slope at each is that of the line joining the points on
+    either side, Catmull and Rom's rule. At the first and last points it starts and ends straight, its
+    second derivative 0. The curve can swing past its points, and is clipped to 0 to 1. Before the first point and after the
+    last it is level.
+
+    GIMP moves each point to the nearest of 256 places before it draws, by up to 0.002; this curve
+    keeps it where it was put.
+    """
+
+    x: list[f64]  # the points' places, increasing
+    y: list[f64]  # and their heights
+    slopes: list[f64]  # the curve's slope at each
+
+    def at(self, value: f64) -> f64:
+        """What the curve makes of `value`, 0 to 1. NaN gives NaN."""
+        last = len(self.x) - 1
+        if value <= self.x[0]:
+            return _clipped(self.y[0])
+        if value >= self.x[last]:
+            return _clipped(self.y[last])
+        low = 0
+        high = last
+        while high - low > 1:
+            middle = (low + high) // 2
+            if value < self.x[middle]:
+                high = middle
+            else:
+                low = middle
+        width = self.x[high] - self.x[low]
+        along = (value - self.x[low]) / width
+        left = 1.0 - along
+        height = (
+            self.y[low] * left * left * (1.0 + 2.0 * along)
+            + self.y[high] * along * along * (1.0 + 2.0 * left)
+            + width * along * left * (self.slopes[low] * left - self.slopes[high] * along)
+        )
+        return _clipped(height)
+
+
+def curve_through(points: list[tuple[f64, f64]]) -> Curve:
+    """The curve through `points`, each a value and what it becomes.
+
+    # Panics
+
+    When there is no point, or the values do not increase.
+    """
+    count = len(points)
+    assert count > 0, "a curve has a point"
+    x = [point[0] for point in points]
+    y = [point[1] for point in points]
+    for place in range(1, count):
+        assert x[place - 1] < x[place], "a curve's points go from left to right"
+    slopes = [0.0 for _ in points]
+    for place in range(1, count - 1):
+        slopes[place] = (y[place + 1] - y[place - 1]) / (x[place + 1] - x[place - 1])
+    if count > 1:
+        # A cubic from slope s with no bend there, over a chord c to slope t, has 2 s = 3 c - t.
+        last = count - 1
+        first_chord = (y[1] - y[0]) / (x[1] - x[0])
+        last_chord = (y[last] - y[last - 1]) / (x[last] - x[last - 1])
+        if count == 2:
+            slopes[0] = first_chord
+            slopes[1] = first_chord
+        else:
+            slopes[0] = (3.0 * first_chord - slopes[1]) / 2.0
+            slopes[last] = (3.0 * last_chord - slopes[last - 1]) / 2.0
+    return Curve(x, y, slopes)
+
+
+def brightness_contrast(light: f64, brightness: f64, contrast: f64) -> f64:
+    """`light` made brighter and its contrast stronger, each by -1 to 1, where 0 changes nothing.
+    Brightness moves it up to half the way to white, or to black below 0. Contrast then turns the
+    line through middle grey: -1 lays it flat and 1 stands it upright."""
+    if brightness < 0.0:
+        light = light * (1.0 + brightness / 2.0)
+    else:
+        light = light + (1.0 - light) * brightness / 2.0
+    return (light - 0.5) * tan((contrast + 1.0) * pi / 4.0) + 0.5
+
+
+def exposure(light: f64, black: f64, stops: f64) -> f64:
+    """`light` as a camera would catch it with `stops` more exposure, each doubling it, and with
+    `black` moved to 0. The light that becomes white, 2 to the power -`stops`, does not move with
+    `black`.
+
+    # Panics
+
+    When `black` is as bright as that light.
+    """
+    white = 2.0 ** -stops
+    assert black < white, "black is darker than white"
+    return (light - black) / (white - black)
+
+
+def posterized(value: f64, count: int) -> f64:
+    """The nearest to `value` of `count` evenly spread values, 0 and 1 among them. Halfway goes up.
+
+    # Panics
+
+    When `count` is below 2.
+    """
+    assert count >= 2, "black and white are two levels"
+    steps = f64(count - 1)
+    return floor(value * steps + 0.5) / steps
+
+
+def is_between(value: f64, low: f64, high: f64) -> bool:
+    """Whether Threshold makes `value` white: `low` and `high` both count as inside."""
+    return low <= value and value <= high
+
+
+def luminance(red: f64, green: f64, blue: f64) -> f64:
+    """How light a colour is. Given linear light it is GIMP's Luminance, the light itself; given
+    sRGB numbers it is its Luma, a quick stand-in. The weights hold under the white of print, D50,
+    as colour profiles have them. Those of `rgb_to_xyz`, under sRGB's own white, are up to 0.012
+    away."""
+    return _RED * red + _GREEN * green + _BLUE * blue
+
+
+def hsl_lightness(red: f64, green: f64, blue: f64) -> f64:
+    """The mean of the largest and the smallest of the sRGB numbers, GIMP's Lightness."""
+    return (max(red, max(green, blue)) + min(red, min(green, blue))) / 2.0
+
+
+def average(red: f64, green: f64, blue: f64) -> f64:
+    """The mean of the three sRGB numbers, GIMP's Average or HSI Intensity. Its Value is their
+    largest, and needs no function."""
+    return (red + green + blue) / 3.0
+
+
+def value_inverted(red: f64, green: f64, blue: f64) -> tuple[f64, f64, f64]:
+    """The colour of the sRGB numbers with its HSV value `v` made 1 - `v`, hue and saturation kept.
+    Black, which has neither, becomes white."""
+    value = max(red, max(green, blue))
+    if value == 0.0:
+        return (1.0, 1.0, 1.0)
+    share = (1.0 - value) / value
+    return (red * share, green * share, blue * share)
+
+
+def saturated(red: f64, green: f64, blue: f64, scale: f64) -> tuple[f64, f64, f64]:
+    """The linear light with its distance from the grey of the same luminance multiplied by
+    `scale`: 0 gives that grey, 1 changes nothing."""
+    grey = luminance(red, green, blue)
+    return (
+        grey + (red - grey) * scale,
+        grey + (green - grey) * scale,
+        grey + (blue - grey) * scale,
+    )
+
+
+def sepia(red: f64, green: f64, blue: f64, strength: f64) -> tuple[f64, f64, f64]:
+    """The sRGB numbers in the brown of an old photograph, by the weights in common use, mixed with
+    the original: `strength` 0 keeps it and 1 replaces it. White goes past 1."""
+    kept = 1.0 - strength
+    return (
+        kept * red + strength * (0.393 * red + 0.769 * green + 0.189 * blue),
+        kept * green + strength * (0.349 * red + 0.686 * green + 0.168 * blue),
+        kept * blue + strength * (0.272 * red + 0.534 * green + 0.131 * blue),
+    )
+
+
+def mixed(light: tuple[f64, f64, f64], weights: tuple[f64, f64, f64], keep: bool) -> f64:
+    """One channel of the Channel Mixer, or the grey of the Mono Mixer: the sum of the linear light
+    red, green and blue, each times its weight. With `keep`, GIMP's Preserve Luminosity, the weights
+    are first divided by the size of their sum, so that white stays white; weights that add to 0
+    are used as they are."""
+    total = weights[0] + weights[1] + weights[2]
+    size = abs(total) if keep and total != 0.0 else 1.0
+    return (weights[0] * light[0] + weights[1] * light[1] + weights[2] * light[2]) / size
+
+
+def _clipped(value: f64) -> f64:
+    """`value` moved into 0 to 1."""
+    return max(0.0, min(1.0, value))
