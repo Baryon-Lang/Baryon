@@ -117,6 +117,9 @@ AstroPy does:
   AstroPy's codes, `FROM_IERS_B` (0), `FROM_IERS_A` (1) and `FROM_IERS_A_PREDICTION` (2). Outside
   the table the status is `TIME_BEFORE_IERS_RANGE` (-1) or `TIME_BEYOND_IERS_RANGE` (-2), the value
   the first or last day's, and nothing is raised, as in AstroPy.
+- **`table.mjd_utc(jd1, jd2)`** gives the modified Julian date of a UTC time in two parts, the whole
+  day and the fraction, as AstroPy splits it to look a value up, and **`table.data_path`** the file
+  the table was read from, `"bundled"` for the one in the release.
 - **A leap second is taken out of the step.** UT1-UTC jumps by a whole second where UTC gains a
   leap second, so the step between two days loses its whole seconds before the line is drawn,
   and a time on the day of a leap second gets a value without the jump.

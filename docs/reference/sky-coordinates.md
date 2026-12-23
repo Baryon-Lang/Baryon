@@ -82,7 +82,7 @@ proper motion are `ValueError`s, with AstroPy's message where AstroPy has one:
 `Coordinate frame name "fk4x" is not a known coordinate frame (['barycentricmeanecliptic',
 'barycentrictrueecliptic', 'fk4', 'fk4noeterms', 'fk5', 'galactic', 'galactocentric',
 'geocentricmeanecliptic', 'geocentrictrueecliptic', 'hcrs', 'heliocentricmeanecliptic',
-'heliocentrictrueecliptic', 'icrs', 'precessedgeocentric', 'supergalactic'])`.
+'heliocentrictrueecliptic', 'icrs', 'lsr', 'lsrd', 'lsrk', 'precessedgeocentric', 'supergalactic'])`.
 AstroPy's message lists all its frames; this one lists the frames a position can be sent to by
 name here, all of which it can be made in but Galactocentric.
 
@@ -95,8 +95,11 @@ name here, all of which it can be made in but Galactocentric.
 - **`distance`** is the distance in parsecs, NaN parsecs for a position without one;
   **`has_distance`** says which.
 - **`pm_ra_cosdec`**, **`pm_dec`**, **`pm_l_cosb`**, **`pm_b`** in mas/yr and
-  **`radial_velocity`** in km/s are the velocity as it was given. A transformed position has
-  none: AstroPy's transformed velocity is not built yet, so reading one panics.
+  **`radial_velocity`** in km/s are the velocity, for one position or many. A transform between
+  ICRS, FK5, Galactic, Supergalactic, the barycentric ecliptics, an offset frame and the
+  [local standards of rest](sky-frames.md#at-rest-among-the-stars) carries it:
+  `star.galactic.pm_l_cosb` is a catalog's proper motion in Galactic longitude. One through FK4 or
+  into or out of a frame of a time or Galactocentric does not yet, so reading it there panics.
 - **`frame_name`** is AstroPy's name of the frame, `"icrs"`, and **`equinox`** a `Time` in TT.
 
 ## Transforming a position
@@ -487,8 +490,8 @@ to about 0.1 s for a stated loss of accuracy: see
 ## Not built yet
 
 - A frame of many times broadcast against positions of another count; `obstime` taken from
-  the positions when a frame is given none; `SkyCoord.from_name` and `get_body` for many positions; velocities of many positions carried
-  through a transform.
+  the positions when a frame is given none; `SkyCoord.from_name` and `get_body` for many positions; velocities carried
+  through FK4, the frames of a time and Galactocentric.
 - `get_body`, `get_body_barycentric` and `get_body_barycentric_posvel` for an array of times.
 - `GCRS(obsgeoloc=..., obsgeovel=...)`, `CIRS(location=...)`, `ITRS(location=...)`,
   and a dated frame's `obstime` taken from the coordinate's when the frame is
@@ -505,4 +508,4 @@ to about 0.1 s for a stated loss of accuracy: see
   `get_body` or `get_sun`, and a frame passed as an object to `SkyCoord(...)`, but for `AltAz`,
   `HADec` and an offset frame.
 - `SkyCoord.from_name(name, parse=True)`, names that are coordinates.
-- AstroPy's other frames: Galactic LSR and the rest.
+- AstroPy's other frames: `GalacticLSR` and the rest.

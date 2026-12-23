@@ -135,7 +135,9 @@ def frame_parts(frame: str) -> list[str]:
 def frame_is_stored(frame: str) -> bool:
     """Whether `Table` reads and writes positions in the frame called `frame`: one that its name,
     an equinox and a time of observation set."""
-    return frame in frame_names() and frame not in ["galactocentric", "precessedgeocentric"]
+    return frame in frame_names() and frame not in [
+        "galactocentric", "lsr", "lsrd", "lsrk", "precessedgeocentric",
+    ]
 
 
 def _part_unit(part: str) -> tuple[str, float, str]:

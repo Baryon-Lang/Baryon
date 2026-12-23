@@ -23,7 +23,7 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 37] = library!(
+const LIBRARY: [(&str, &str); 38] = library!(
     "astrobaryon_config.byn",
     "astrobaryon_ephemeris.byn",
     "astrobaryon_ephemeris_earth.byn",
@@ -50,6 +50,7 @@ const LIBRARY: [(&str, &str); 37] = library!(
     "coordinates_earth.byn",
     "coordinates_frame_paths.byn",
     "coordinates_frames.byn",
+    "coordinates_frames_lsr.byn",
     "coordinates_frames_more.byn",
     "coordinates_galactocentric.byn",
     "coordinates_latitude.byn",
