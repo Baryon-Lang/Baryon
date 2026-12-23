@@ -25,6 +25,11 @@ with the rules below.
 The runtime splits the iterations into chunks and hands them to a thread pool sized to the
 machine's cores, started on the first parallel loop. A program with no `prange` starts no threads.
 
+**Use `prange` for work that lasts a millisecond or more.** Handing the chunks to the cores costs up
+to 0.2 milliseconds for each loop, however little the loop does: on four cores 1,000 square roots
+take 0.17 milliseconds with `prange` and 0.001 with `range`. A loop over a small array is best
+written with `range`, and a function that gets arrays of any length can choose by `len`.
+
 `prange` drives only a `for` statement, never a comprehension. To build a list or array in
 parallel, make it first and fill it by index:
 
