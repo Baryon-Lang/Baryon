@@ -63,8 +63,11 @@ impl<'db> Body<'db> {
                 return;
             }
             let [left, right] = [left, right].map(|side| {
-                let copy = if self.is_held(side) { ".copy()" } else { "" };
-                format!("{}{copy}", written(side))
+                if self.is_held(side) {
+                    format!("{}.copy()", self.grouped(side))
+                } else {
+                    written(side).to_owned()
+                }
             });
             format!("write the copies out: `{left} + {right}`")
         } else {
@@ -81,7 +84,7 @@ impl<'db> Body<'db> {
             let mut items = self.tree.children_with(values, Role::Item);
             let single = match (self.tree.kind(values), items.next(), items.next()) {
                 (SyntaxKind::List, Some(item), None) if self.is_held(item) => {
-                    self.element_copied(written(item), element)
+                    self.element_copied(&self.grouped(item), element)
                 }
                 (SyntaxKind::List, Some(item), None) => Some(written(item).to_owned()),
                 _ => None,
@@ -93,7 +96,7 @@ impl<'db> Body<'db> {
                 match self.element_copied("value", element) {
                     Some(copy) => format!(
                         "write the copies out: `[{copy} for _ in range({count}) for value in {}]`",
-                        written(values)
+                        self.grouped(values)
                     ),
                     None => "build the list in a loop, one element at a time".to_owned(),
                 }
@@ -115,7 +118,7 @@ impl<'db> Body<'db> {
         if let Some(element) = self.owning_element(list)
             && self.is_held(other)
         {
-            let values = self.tree.text(other, self.text);
+            let values = self.grouped(other);
             let hint = format!("write the copies out: `{written}{values}.copy(){end}`");
             let what = if end.is_empty() { "`+=`" } else { "`extend`" };
             self.unasked_copies(node, what, (list, element), &hint);
@@ -155,6 +158,21 @@ impl<'db> Body<'db> {
             return None;
         }
         self.copy_expression(text, element, false)
+    }
+
+    /// The text of `node` as `.copy()` or a comprehension takes it: in parentheses when it is
+    /// more than a name, a field, an element, a call or a list, as `(ps if flag else qs)` is.
+    fn grouped(&self, node: NodeId) -> String {
+        let text = self.tree.text(node, self.text);
+        match self.tree.kind(node) {
+            SyntaxKind::Name
+            | SyntaxKind::Attribute
+            | SyntaxKind::Subscript
+            | SyntaxKind::Call
+            | SyntaxKind::List
+            | SyntaxKind::ListComprehension => text.to_owned(),
+            _ => format!("({text})"),
+        }
     }
 
     /// The element type of `list` when its elements own memory and are not texts. `None` for a

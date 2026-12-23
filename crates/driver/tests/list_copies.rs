@@ -202,6 +202,39 @@ def main():
     assert_eq!(check_one(fine), "");
 }
 
+/// A list that a conditional chooses keeps its parentheses, without which `.copy()` would copy
+/// one of the two lists alone.
+#[test]
+fn a_chosen_list_keeps_its_parentheses() {
+    for (expression, written) in [
+        (
+            "(stars if n > 1 else more) + [Star(3.0)]",
+            "write the copies out: `(stars if n > 1 else more).copy() + [Star(3.0)]`",
+        ),
+        (
+            "(stars if n > 1 else more) * n",
+            "write the copies out: \
+             `[value.copy() for _ in range(n) for value in (stars if n > 1 else more)]`",
+        ),
+        (
+            "[stars if n > 1 else more] * n",
+            "make each element anew: `[(stars if n > 1 else more).copy() for _ in range(n)]`",
+        ),
+    ] {
+        let report = check_one(&format!(
+            "\
+class Star(Struct):
+    flux: f64
+
+
+def shown(stars: list[Star], more: list[Star], n: int):
+    print({expression})
+"
+        ));
+        assert!(report.contains(written), "{expression}: {report}");
+    }
+}
+
 /// Elements with no copy say why, as `.copy()` does.
 #[test]
 fn elements_without_a_copy_say_so() {
