@@ -1,0 +1,20 @@
+"""The function of `images_transfer.byn` (roadmap 4.8.5.8) against `transfer.py`, which works it out by
+NumPy. A picture given its own colours stays, and one of a single colour takes the sample's mean.
+"""
+
+from images_transfer import colors_given
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    picture: Array[f64, 3] = Array.load("transfer_in.npy")
+    sample: Array[f64, 3] = Array.load("transfer_sample.npy")
+    colors: Array[f64, 3] = Array.load("transfer_colors.npy")
+    say("colours given", abs(colors_given(picture, sample) - colors).max())
+    say("its own colours", abs(colors_given(picture, picture) - picture).max())
+    one = colors_given(Array.fill((4, 5, 3), 0.3), Array.fill((2, 2, 3), 0.6))
+    say("one colour", abs(one - 0.6).max())
+
+
+def say(name: str, most: f64) -> None:
+    """Prints whether the largest difference `most` is only rounding."""
+    print(f"{name}: {'equal' if most < 1e-12 else f'differs by {most}'}")

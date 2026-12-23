@@ -26,8 +26,8 @@ class Particle(Struct):
 - `Particle(p, v, 1.0)` builds one, with arguments in field order, by position or by name.
 - Methods are `def` inside the class, with `self` first. How `self` is passed is in
   [Values and references](values-and-references.md#methods).
-- A field and a method never share a name. Methods may, when their parameter types differ
-  ([Overloads](overloads.md#methods-and-__init__-defined-more-than-once)).
+- A field and a method, or two methods, never share a name: a second `def f` in the class is an
+  error, as a second `def f` in a module is. Methods are not overloaded.
 - A method called through its class, as Python calls a function found on a class, takes no receiver:
   each argument goes to the parameter at its position. A `def` whose first parameter is not the
   class is a function of the class, called only through it, and `Particle.kinetic_energy(p)` is
@@ -344,6 +344,12 @@ and can be compared with `==` and `!=`, but not ordered with `<`. A member compa
 member of its own enum: `Boundary.PERIODIC == 1` is a compile error, where Python answers `False`
 (roadmap 1.9.424). A value that is one of several
 kinds, each with its own data, is a [union of structs](#unions-of-structs) instead.
+
+Give each member its own value. Two members with one value, `RED = 1` and `CRIMSON = 1`, are a
+compile error for now; Python makes `CRIMSON` a second name of `RED`. Values compare as in Python,
+so `1`, `1.0` and `True` are one value. The check does not yet compare a value written with a shift
+or a bit operator, such as `1 << 2`, nor one that is not a number, a `bool` or a `str`, such as a
+tuple (roadmap 1.9.2157).
 
 A `match` must handle every value of its subject. Over an enum, that means a `case` for each
 member or a final `case _:`; the compiler names a member that is missing, so adding a member to an

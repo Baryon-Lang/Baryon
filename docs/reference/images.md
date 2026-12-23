@@ -9,6 +9,9 @@ JPEG and TIFF are [roadmap](../../ROADMAP.md) 4.6.4 and later. [Image filters an
 layers](image-filters.md) has the adjustments, blurs and blend modes, and
 [Image selections](image-selections.md) limits them to a part of a picture.
 
+This module is a **preview**. It is complete in what it lists, but a later release may still change
+its names and forms, and will say so in the [change log](../../CHANGELOG.md).
+
 | Name | What it is |
 | --- | --- |
 | [`Image.open(fp)`](#opening-a-file) | The picture in the PNG file at `fp` |
@@ -105,9 +108,10 @@ needed. It takes every PNG file the specification allows:
 - One colour marked transparent, a PNG file's `tRNS` chunk, becomes an alpha channel.
 - Text, colour profiles and other notes in the file are not kept.
 
-It raises `OSError` when the file cannot be read, is not PNG, or is damaged; `error.strerror` says
-how, as `PNG file: it ends before its IEND chunk`. A small damaged file cannot make it reserve much
-memory: at most about 1,000 times the file's size.
+It raises `OSError` when the file cannot be read, is not PNG, is damaged, or holds more than
+178,956,970 pixels, the size at which Pillow refuses one too; `error.strerror` says how, as `PNG
+file: it ends before its IEND chunk`. A small file can hold an enormous picture, so the limit keeps
+one from a stranger from taking all your memory. A program cannot raise it yet.
 
 ## From an array
 
@@ -247,6 +251,9 @@ centre:
   enough for all of it instead.
 - What was outside is black, and transparent when there is alpha. `convert("RGBA")` first gives
   clean edges to paste.
+- Positions count from the corner of the picture, as in Pillow, so the middle of the first pixel is
+  at (0.5, 0.5) and the centre of a picture 100 pixels wide at 50. Star positions from Photutils
+  count from the middle of that pixel, half a pixel apart.
 - `Resampling.NEAREST`, the default, takes one old pixel for each new one and gives jagged lines.
   `BILINEAR` takes a mean of four and `BICUBIC` a cubic through sixteen. The other filters raise
   `ValueError`.
@@ -431,7 +438,7 @@ takes 0.6 and 9 ([the benchmark](../../bench/images/README.md)). Saving uses eve
 takes about 21 seconds. `compress_level=1` is faster and gives a larger file.
 
 Shrinking it to 1500 by 1000 takes 0.12 seconds with `BICUBIC` and 0.17 with `LANCZOS` on 4 cores,
-and enlarging the result back 0.28 and 0.37. Rotating it takes 0.6 seconds with `BICUBIC`.
+and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with `BICUBIC`.
 
 ## Differences from Pillow
 

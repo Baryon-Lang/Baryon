@@ -1,5 +1,5 @@
 """Internal file of the image library (roadmap 4.8.7.2): the blurs of GIMP's Filters menu that keep
-edges sharp: Median, Selective Gaussian and Mean Curvature. A program cannot import this file.
+edges sharp: Median and Mean Curvature. A program cannot import this file.
 
 Each function takes a picture as rows by columns by red, green, blue and alpha, from 0 to 1 and in
 linear light, with the colours not multiplied by the alpha, and gives a new one of the same size.
@@ -12,7 +12,7 @@ for small pictures, which `crates/driver/tests/fixtures/gimp` holds. `sources.md
 each function where it comes from. GIMP's source was not read.
 """
 
-from math import exp, floor
+from math import floor
 
 from images_colors import encoded, linear
 
@@ -64,38 +64,6 @@ def median_blurred(
     return result
 
 
-def selectively_blurred(picture: Array[f64, 3], radius: f64, most: f64) -> Array[f64, 3]:
-    """Selective Gaussian Blur: the weighted mean of the pixels that differ from the middle one by
-    at most `most`, on sRGB numbers, 0 to 1. The square reaches `radius` pixels, fractions left
-    out, and the weights are a Gaussian with the square root of `radius` as its deviation. The
-    alpha stays. The cost grows with the square of the radius."""
-    rows, columns = picture.shape[0], picture.shape[1]
-    numbers = _encoded(picture)
-    result = picture.copy()
-    reach = int(radius)
-    weights = Array.zeros((reach + 1, reach + 1), f64)
-    for i in range(reach + 1):
-        for j in range(reach + 1):
-            weights[i, j] = exp(-(i * i + j * j) / (2.0 * radius))
-    for row in prange(rows):
-        for column in range(columns):
-            for channel in range(3):
-                middle = numbers[row, column, channel]
-                total, light = 0.0, 0.0
-                for i in range(-reach, reach + 1):
-                    y = max(0, min(rows - 1, row + i))
-                    for j in range(-reach, reach + 1):
-                        x = max(0, min(columns - 1, column + j))
-                        value = numbers[y, x, channel]
-                        if abs(value - middle) <= most:
-                            weight = weights[abs(i), abs(j)] * numbers[y, x, 3]
-                            total += weight
-                            light += weight * value
-                if total > 0.0:
-                    result[row, column, channel] = linear(light / total)
-    return result
-
-
 def curvature_blurred(picture: Array[f64, 3], times: int) -> Array[f64, 3]:
     """Mean Curvature Blur: `times` steps in which each line of equal value moves inwards by a
     quarter of its curvature, so that small shapes shrink away and edges become smooth but stay
@@ -109,22 +77,23 @@ def curvature_blurred(picture: Array[f64, 3], times: int) -> Array[f64, 3]:
     if picture.size == 0:
         return result
     numbers = _encoded(picture)
-    now = Array.zeros((rows + 2 * times, columns + 2 * times, 3), f64)
-    for row in range(now.shape[0]):
+    high, wide = rows + 2 * times, columns + 2 * times
+    now, new = Array.zeros((high, wide, 3), f64), Array.zeros((high, wide, 3), f64)
+    for row in prange(high):
         y = max(0, min(rows - 1, row - times))
-        for column in range(now.shape[1]):
+        for column in range(wide):
             x = max(0, min(columns - 1, column - times))
             for channel in range(3):
                 now[row, column, channel] = numbers[y, x, channel]
     for step in range(1, times + 1):
         # Each step makes sense of one pixel less at each edge, and leaves the picture at the end.
-        new = now.copy()
-        for row in prange(step, now.shape[0] - step):
-            for column in range(step, now.shape[1] - step):
+        for row in prange(step, high - step):
+            for column in range(step, wide - step):
                 for channel in range(3):
-                    new[row, column, channel] += 0.25 * _curving(now, row, column, channel)
-        now = new
-    for row in range(rows):
+                    change = 0.25 * _curving(now, row, column, channel)
+                    new[row, column, channel] = now[row, column, channel] + change
+        now, new = new, now
+    for row in prange(rows):
         for column in range(columns):
             for channel in range(3):
                 result[row, column, channel] = linear(now[row + times, column + times, channel])

@@ -1,7 +1,8 @@
 //! `images.selections` and the files behind it (roadmap 4.8.13): each operation against what `SciPy`
 //! and scikit-image give, and a program that uses them.
 
-use super::images::{printed, printed_beside};
+use super::images::{page_holds, printed};
+use super::images_maths::printed_beside;
 use std::io;
 
 /// Selections by shape and by colour, and what changes them, equal what `select.py` worked out with
@@ -271,3 +272,13 @@ kept 0.0
 22 mark some pixels inside and some outside
 23 the picture is at least 3 by 3
 ";
+
+/// Each program of the page on selections prints what the page says.
+#[test]
+fn the_page_on_selections_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "image-selections",
+        include_str!("../../../../docs/reference/image-selections.md"),
+        6,
+    )
+}

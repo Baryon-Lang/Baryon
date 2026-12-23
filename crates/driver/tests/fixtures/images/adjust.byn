@@ -1,0 +1,193 @@
+"""The colour filters of `images.filters` that take one pixel at a time (roadmap 4.8.10.1): what
+each makes of one colour, that all depths and a grey picture agree, that alpha stays, and that wrong
+settings raise. The maths behind them is compared with GIMP in `../gimp`.
+"""
+
+from images import Image
+from images.filters import (
+    Grey,
+    Greys,
+    HueRange,
+    Model,
+    channel_mixer,
+    color_balance,
+    color_temperature,
+    color_to_alpha,
+    colorize,
+    compose,
+    curves,
+    decompose,
+    desaturate,
+    exposure,
+    gradient_map,
+    hue_chroma,
+    hue_saturation,
+    invert,
+    mono_mixer,
+    palette_map,
+    posterize,
+    rotate_colors,
+    saturation,
+    sepia,
+    threshold,
+    value_invert,
+)
+
+
+def main() -> Raises[None, ValueError]:
+    single()
+    alike()
+    taken_apart()
+    refused()
+
+
+def names() -> list[str]:
+    """What each case of `changed` is called."""
+    return [
+        "curves", "exposure", "posterize", "invert", "value_invert", "threshold", "desaturate",
+        "luma", "sepia", "saturation", "mono_mixer", "channel_mixer", "hue_saturation",
+        "hue_saturation of others", "hue_chroma", "color_balance", "color_temperature", "colorize",
+        "gradient_map", "palette_map", "rotate_colors", "color_to_alpha",
+    ]
+
+
+def changed(case: int, image: Image) -> Raises[Image, ValueError]:
+    """`image` after the filter numbered `case`."""
+    if case == 0:
+        return curves(image, [(0.0, 0.0), (0.4, 0.7), (1.0, 1.0)])
+    if case == 1:
+        return exposure(image, 1.0)
+    if case == 2:
+        return posterize(image, 4)
+    if case == 3:
+        return invert(image)
+    if case == 4:
+        return value_invert(image)
+    if case == 5:
+        return threshold(image, 0.7, 0.9)
+    if case == 6:
+        return desaturate(image)
+    if case == 7:
+        return desaturate(image, Grey.LUMA)
+    if case == 8:
+        return sepia(image)
+    if case == 9:
+        return saturation(image, 0.5)
+    if case == 10:
+        return mono_mixer(image, 0.5, 0.3, 0.4, preserve_luminosity=True)
+    if case == 11:
+        return channel_mixer(image, red=(0.0, 0.0, 1.0), blue=(1.0, 0.0, 0.0))
+    if case == 12:
+        return hue_saturation(image, 120.0)
+    if case == 13:
+        return hue_saturation(image, 120.0, around=0.0)
+    if case == 14:
+        return hue_chroma(image, chroma=-200.0)
+    if case == 15:
+        return color_balance(image, midtones=(0.5, -0.3, 0.2), preserve_luminosity=False)
+    if case == 16:
+        return color_temperature(image, 6500.0, 4500.0)
+    if case == 17:
+        return colorize(image, 210.0, 1.0)
+    if case == 18:
+        return gradient_map(image, ["black", "#ff8800", "white"])
+    if case == 19:
+        return palette_map(image, ["navy", "crimson", "gold"])
+    if case == 20:
+        blues, reds = HueRange(start=180.0, sweep=60.0), HueRange(start=330.0, sweep=60.0)
+        return rotate_colors(image, blues, reds)
+    return color_to_alpha(image, "white")
+
+
+def color(mode: str) -> Raises[Image, ValueError]:
+    """One pixel, 51, 128 and 204, or its grey, in `mode`, half clear where that has an alpha."""
+    pixels: Array[u8, 3] = Array.zeros((1, 1, 4), u8)
+    pixels[0, 0, 0] = u8(51)
+    pixels[0, 0, 1] = u8(128)
+    pixels[0, 0, 2] = u8(204)
+    pixels[0, 0, 3] = u8(128)
+    return Image.fromarray(pixels).convert(mode)
+
+
+def single() -> Raises[None, ValueError]:
+    """What each filter makes of one colour, and of a grey."""
+    for case, name in enumerate(names()):
+        made, grey = changed(case, color("RGB")), changed(case, color("L"))
+        print(name, made.mode, made.to_array(u8)[0, 0, :], grey.mode, grey.to_array(u8)[0, 0, :])
+
+
+def alike() -> Raises[None, ValueError]:
+    """That 16 bits and floats give what 8 bits give, and that alpha stays."""
+    for case, name in enumerate(names()):
+        apart, cleared = 0, 0
+        for mode in ["RGB", "RGBA", "L", "LA"]:
+            deep = "I" if mode == "L" else mode.copy()
+            start = color(mode)
+            bytes = changed(case, start)
+            for other in [deep + ";16", mode + ";F"]:
+                made = changed(case, start.convert(other))
+                wide, narrow = made.to_array(f32), bytes.to_array(f32)
+                last = made.to_array(u8).shape[2]
+                most = f64(abs(wide.clip(0.0, 1.0) - narrow).max())
+                apart = max(apart, int(255.0 * most + 0.4))
+                if case < 21 and (last == 2 or last == 4):
+                    cleared += int(made.to_array(u8)[0, 0, last - 1] != u8(128))
+        if apart > 0 or cleared > 0:
+            print(name, "differs by", apart, "steps and changes", cleared, "alphas")
+
+
+def taken_apart() -> Raises[None, ValueError]:
+    """The parts of the colour in every model, and the colour put together from them."""
+    for model in [
+        Model.HSV, Model.HSL, Model.CMYK, Model.LAB, Model.LCH, Model.YCBCR_601, Model.YCBCR_709,
+    ]:
+        parts = decompose(color("RGB;16"), model)
+        numbers = [int(part.to_array(u8)[0, 0, 0]) for part in parts]
+        whole = compose(parts, model)
+        print(numbers, parts[0].mode, whole.mode, whole.to_array(u8)[0, 0, :])
+
+
+def refused() -> Raises[None, ValueError]:
+    """Each wrong setting raises an error that names it."""
+    image, nothing = color("RGB"), 0.0 / 0.0
+    for case in range(17):
+        try:
+            if case == 0:
+                curves(image, [])
+            elif case == 1:
+                curves(image, [(0.5, 0.0), (0.5, 1.0)])
+            elif case == 2:
+                exposure(image, 1.0, 0.5)
+            elif case == 3:
+                posterize(image, 1)
+            elif case == 4:
+                threshold(image, 0.6, 0.5)
+            elif case == 5:
+                sepia(image, 1.5)
+            elif case == 6:
+                saturation(image, -1.0)
+            elif case == 7:
+                mono_mixer(image, nothing)
+            elif case == 8:
+                hue_saturation(image, overlap=2.0)
+            elif case == 9:
+                color_balance(image, shadows=(0.0, 2.0, 0.0))
+            elif case == 10:
+                color_temperature(image, 1000.0)
+            elif case == 11:
+                colorize(image, saturation=-0.5)
+            elif case == 12:
+                color_to_alpha(image, "whitish")
+            elif case == 13:
+                gradient_map(image, [])
+            elif case == 14:
+                long = HueRange(start=0.0, sweep=400.0)
+                rotate_colors(image, long, long)
+            elif case == 15:
+                compose([image.convert("L")], Model.HSV)
+            else:
+                below = Greys(below=2.0, hue=0.0, saturation=0.0, is_turned=False)
+                some = HueRange(start=0.0, sweep=60.0)
+                rotate_colors(image, some, some, below)
+        except ValueError as error:
+            print(error.message)

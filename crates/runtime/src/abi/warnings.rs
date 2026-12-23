@@ -11,7 +11,7 @@ use super::strings::text;
 use super::text::{OwnedText, owned};
 use crate::Location;
 use crate::panic::{Failure, panic};
-use crate::warnings::{Action, Filter, Message, bare, warn, with_state};
+use crate::warnings::{Action, Filter, Message, bare, warn, with_log, with_state};
 
 /// Where a warning compiled code passed no location is blamed.
 static UNKNOWN: Location = Location::new("<unknown>", 0, 0);
@@ -108,7 +108,8 @@ pub unsafe extern "C" fn baryon_rt_warn_counted(
 /// Adds a warnings filter, as `warnings.filterwarnings(action, message, category, module,
 /// lineno, append)` does; `warnings.simplefilter` passes empty `message` and `module`. The
 /// filter goes first, or last when `append` is set. An `action` Python does not know panics
-/// with Python's message, `invalid action: 'shout'`, blamed on `location`.
+/// with Python's message, `invalid action: 'shout'`, blamed on `location`, and so does a negative
+/// `line`, `lineno must be an int >= 0`.
 ///
 /// # Safety
 ///
@@ -165,12 +166,18 @@ pub unsafe extern "C" fn baryon_rt_warnings_filter(
             location,
         );
     };
+    let Ok(line) = u64::try_from(line) else {
+        // SAFETY: the caller's promise about `location`, passed on.
+        let location = unsafe { super::location(location) };
+        panic(Failure::Message("lineno must be an int >= 0"), location);
+    };
     let filter = Filter {
         action,
         message: message.to_lowercase(),
         category: category.to_owned(),
         module: module.to_owned(),
-        line: u32::try_from(line).unwrap_or(0),
+        whole_module: false,
+        line,
     };
     with_state(|state| state.add(filter, append));
 }
@@ -247,7 +254,7 @@ pub extern "C" fn baryon_rt_warnings_record() -> i64 {
 #[allow(unsafe_code, reason = "exported to compiled code")]
 #[unsafe(no_mangle)]
 pub extern "C" fn baryon_rt_warnings_recorded(log: i64) -> i64 {
-    let count = with_state(|state| state.log(index(log)).len());
+    let count = with_log(index(log), <[_]>::len);
     i64::try_from(count).unwrap_or(i64::MAX)
 }
 
@@ -267,9 +274,8 @@ pub unsafe extern "C" fn baryon_rt_warnings_record_text(
     field: i64,
     out: *mut OwnedText,
 ) {
-    let found = with_state(|state| {
-        state
-            .log(index(log))
+    let found = with_log(index(log), |records| {
+        records
             .get(index(position))
             .map(|record| match field {
                 0 => record.message.clone(),
@@ -292,9 +298,8 @@ pub unsafe extern "C" fn baryon_rt_warnings_record_text(
 #[allow(unsafe_code, reason = "exported to compiled code")]
 #[unsafe(no_mangle)]
 pub extern "C" fn baryon_rt_warnings_record_line(log: i64, position: i64) -> i64 {
-    with_state(|state| {
-        state
-            .log(index(log))
+    with_log(index(log), |records| {
+        records
             .get(index(position))
             .map_or(0, |record| i64::from(record.line))
     })

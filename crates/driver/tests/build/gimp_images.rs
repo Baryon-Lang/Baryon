@@ -22,8 +22,6 @@ CMYK: within 1e-05
 levels: within 1e-05
 levels, linear: within 1e-05
 levels, backwards: within 1e-05
-brighter, more contrast: within 1e-05
-darker, less contrast: within 1e-05
 exposure up: within 1e-05
 exposure down: within 1e-05
 posterize to 3: within 1e-05
@@ -57,10 +55,6 @@ hue and lighter: within 1e-05
 hue and darker: within 1e-05
 reds with overlap: within 1e-05
 cyans: within 1e-05
-balance shadows: within 1e-05
-balance midtones: within 1e-05
-balance highlights: within 1e-05
-balance, preserving: within 1e-05
 colorize, lighter: within 1e-05
 colorize, darker: within 1e-05
 hue in LCh: within 0.01
@@ -77,8 +71,6 @@ stretch together, perceptual: within 1e-05
 stretch apart, perceptual: within 1e-05
 stretch in HSV: within 1e-05
 colour enhance: within 0.01
-white balance: within 1e-05
-white balance, 8 bits: within 1e-05
 equalize, 8 bits: within 1e-05
 normal: within 1e-05
 lighten: within 1e-05
@@ -152,25 +144,17 @@ mean curvature, repeated: within 1e-05
 lens blur: within 1e-05
 lens blur, wide: within 1e-05
 lens blur, highlights: within 1e-05
-zoom blur: within 1e-05
-zoom blur, off centre: within 1e-05
-circular blur: within 1e-05
-circular blur, off centre: within 1e-05
 gaussian blur, recursive, even: within 1e-05
 gaussian blur, recursive, uneven: within 1e-05
 gaussian blur, recursive, turned: within 1e-12
 edge, sobel: within 1e-05
 edge, prewitt: within 1e-05
-edge, gradient: within 1e-05
-edge, roberts: within 1e-05
-edge, differential: within 1e-05
 edge, laplace: within 1e-05
 edge, border loop: within 1e-05
 edge, border white: within 1e-05
 unsharp mask: within 1e-05
 high pass: within 1e-05
 difference of gaussians: within 1e-05
-laplace: within 1e-05
 sobel: within 1e-05
 sobel, across: within 1e-05
 sobel, down: within 1e-05
@@ -194,6 +178,31 @@ distance map, nothing dark: within 1e-05
 normal map: within 1e-05
 normal map, full z: within 1e-05
 normal map, tiled: within 1e-05
+parts of HSV: within 1e-05
+HSV put together: within 1e-12
+parts of HSL: within 1e-05
+HSL put together: within 1e-12
+parts of CMYK: within 1e-05
+CMYK put together: within 1e-12
+parts of Lab: within 0.01
+Lab put together: within 1e-12
+parts of LCh: within 0.01
+LCh put together: within 1e-12
+parts of BT.601: within 1e-05
+BT.601 put together: within 1e-12
+parts of BT.709: within 1e-05
+BT.709 put together: within 1e-12
+gradient map: within 1e-05
+palette map: within 1e-05
+hues moved: ['200.0', '240.0', '280.0', '31.0', '329.0']
+backwards: ['280.0', '240.0', '200.0', '31.0', '329.0']
+and back: ['330.0', '0.0', '30.0', '199.0']
+rotated red: 0.2000 0.2000 0.8000
+rotated green: 0.2000 0.8000 0.2000
+rotated grey: 0.5000 0.5000 0.5000
+rotated grey, changed: 0.5000 0.2500 0.2500
+rotated grey, treated: 0.2500 0.2500 0.5000
+one colour: 0.25 0.25 0.25 0
 rgb8.png: RGB, equal
 rgba8.png: RGBA, equal
 grey8.png: L, equal
@@ -227,6 +236,15 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
                 include_str!("../../library/images_local.byn"),
             ),
             ("maps.byn", include_str!("../fixtures/gimp/maps.byn")),
+            ("parts.byn", include_str!("../fixtures/gimp/parts.byn")),
+            (
+                "images_parts.byn",
+                include_str!("../../library/images_parts.byn"),
+            ),
+            (
+                "images_recolor.byn",
+                include_str!("../../library/images_recolor.byn"),
+            ),
             (
                 "images_maps.byn",
                 include_str!("../../library/images_maps.byn"),
@@ -239,6 +257,10 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
             (
                 "images_smooth.byn",
                 include_str!("../../library/images_smooth.byn"),
+            ),
+            (
+                "images_areas.byn",
+                include_str!("../../library/images_areas.byn"),
             ),
             (
                 "images_blur.byn",

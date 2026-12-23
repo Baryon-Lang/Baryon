@@ -16,6 +16,7 @@ from edges import EDGE, EDGES, SHARPENS  # noqa: E402
 from hues import CLEAR, HUES  # noqa: E402
 from local import SOFTS, SPOTS  # noqa: E402
 from maps import MAPS  # noqa: E402
+from parts import ENDS, MODELS, PALETTE  # noqa: E402
 from spread import SPREADS  # noqa: E402
 from tones import CURVES, TONES  # noqa: E402
 
@@ -134,6 +135,48 @@ def edged(image, operation, settings):
     return blurred(image, operation, settings)
 
 
+def run(name, image, **settings):
+    """The first thing that GIMP's procedure `name` gives for `image`, if any."""
+    procedure = Gimp.get_pdb().lookup_procedure(name)
+    config = procedure.create_config()
+    config.set_property("image", image)
+    config.set_core_object_array("drawables", image.get_layers()[:1])
+    for setting, value in settings.items():
+        config.set_property(setting.replace("_", "-"), value)
+    result = procedure.run(config)
+    assert result.index(0) == Gimp.PDBStatusType.SUCCESS, name
+    return result.index(1) if result.length() > 1 else None
+
+
+def parted(image, model):
+    """The parts that Decompose splits `image` into, one after the other, with empty ones after
+    them to make four."""
+    copy = image.duplicate()
+    copy.convert_precision(Gimp.Precision.FLOAT_NON_LINEAR)
+    parts = run("plug-in-decompose", copy, decompose_type=model, layers_mode=True)
+    area = Gegl.Rectangle.new(0, 0, image.get_width(), image.get_height())
+    data = b"".join(
+        bytes(layer.get_buffer().get(area, 1.0, "Y' float", Gegl.AbyssPolicy.NONE))
+        for layer in parts.get_layers()
+    )
+    return data.ljust(4 * 4 * area.width * area.height, b"\0")
+
+
+def color(light):
+    """The colour whose linear light is `light`."""
+    made = Gegl.Color.new("black")
+    made.set_rgba(*light, 1.0)
+    return made
+
+
+def recolored(image, name):
+    """The sRGB numbers of `image` after GIMP's Gradient Map or Palette Map."""
+    copy = image.duplicate()
+    copy.convert_precision(Gimp.Precision.FLOAT_NON_LINEAR)
+    run(name, copy)
+    return samples(copy, "R'G'B' float")
+
+
 def curve(points):
     """GIMP's smooth curve through `points`."""
     made = Gimp.Curve.new()
@@ -151,6 +194,17 @@ def recorded():
 
     for name, cases in [("tones", TONES), ("hues", HUES), ("clear", CLEAR)]:
         kept(name + ".raw", b"".join(adjusted(chart, *case) for case in cases))
+    kept("parts.raw", b"".join(parted(chart, model) for model in MODELS))
+    gradient = Gimp.Gradient.new("ends")
+    gradient.segment_set_left_color(0, color(ENDS[0]))
+    gradient.segment_set_right_color(0, color(ENDS[1]))
+    Gimp.context_set_gradient(gradient)
+    palette = Gimp.Palette.new("seven")
+    for entry, light in enumerate(PALETTE):
+        palette.add_entry(str(entry), color(light))
+    Gimp.context_set_palette(palette)
+    maps = ["plug-in-gradmap", "plug-in-palettemap"]
+    kept("recolored.raw", b"".join(recolored(chart, name) for name in maps))
     ramp = opened("ramp.png")
     bends = [adjusted(ramp, "gimp:curves", {"curve": curve(c)}, "R'G'B' float") for c in CURVES]
     kept("curves.raw", b"".join(bends))

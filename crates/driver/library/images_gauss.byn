@@ -122,7 +122,7 @@ def _blurred[T: Number, B: Number](
         return samples.copy()
     colors = channels - 1 if channels % 2 == 0 else channels
     # The light, in bands of some rows each, in which all numbers of a column lie together.
-    bands = Array.zeros(((rows + _WIDTH - 1) // _WIDTH, columns, _WIDTH, channels), B)
+    bands = Array.zeros(((rows + _WIDTH - 1) // _WIDTH, columns, _WIDTH * channels), B)
     reach = kernels[0].reach
     for band in prange(bands.shape[0]):
         first = band * _WIDTH
@@ -140,11 +140,9 @@ def _blurred[T: Number, B: Number](
                     line[reach + column, place + channel] = value * alpha
         _pass(line, kernels[0])
         for column in range(columns):
-            for row in range(count):
-                for channel in range(channels):
-                    value = line[reach + column, row * channels + channel]
-                    bands[band, column, row, channel] = pack(value)
-    strips = Array.zeros(((columns + _WIDTH - 1) // _WIDTH, rows, _WIDTH, channels), T)
+            for place in range(count * channels):
+                bands[band, column, place] = pack(line[reach + column, place])
+    strips = Array.zeros(((columns + _WIDTH - 1) // _WIDTH, rows, _WIDTH * channels), T)
     reach = kernels[1].reach
     for strip in prange(strips.shape[0]):
         first = strip * _WIDTH
@@ -154,24 +152,28 @@ def _blurred[T: Number, B: Number](
             for column in range(count):
                 for channel in range(channels):
                     place = column * channels + channel
-                    light = bands[row // _WIDTH, first + column, row % _WIDTH, channel]
+                    light = bands[row // _WIDTH, first + column, row % _WIDTH * channels + channel]
                     line[reach + row, place] = unpack(light)
         _pass(line, kernels[1])
-        for row in range(rows):
+        # Without an alpha all numbers of a row are treated alike, in one loop, which is faster.
+        for row in range(rows if colors == channels else 0):
+            for place in range(count * channels):
+                strips[strip, row, place] = store(line[reach + row, place], tables)
+        for row in range(rows if colors < channels else 0):
             for column in range(count):
                 place = column * channels
-                alpha = line[reach + row, place + colors] if colors < channels else 1.0
+                alpha = line[reach + row, place + colors]
                 for channel in range(colors):
                     value = line[reach + row, place + channel] / alpha if alpha > 0.0 else 0.0
-                    strips[strip, row, column, channel] = store(value, tables)
-                if colors < channels:
-                    strips[strip, row, column, colors] = nearest(alpha * white)
-    out = Array.zeros((rows, columns, channels), T)
+                    strips[strip, row, place + channel] = store(value, tables)
+                strips[strip, row, place + colors] = nearest(alpha * white)
+    out = Array.zeros((rows, columns * channels), T)
     for row in prange(rows):
-        for column in range(columns):
-            for channel in range(channels):
-                out[row, column, channel] = strips[column // _WIDTH, row, column % _WIDTH, channel]
-    return out
+        for strip in range(strips.shape[0]):
+            first = strip * _WIDTH * channels
+            for place in range(min(_WIDTH * channels, columns * channels - first)):
+                out[row, first + place] = strips[strip, row, place]
+    return out.reshape((rows, columns, channels)).copy()
 
 
 def _pass(line: InOut[Array[f64, 2]], kernel: _Kernel) -> None:

@@ -78,6 +78,37 @@ def store_float(light: f64, tables: Tables) -> f32:
     return f32(encoded(light))
 
 
+def number_in_byte(sample: u8, tables: Tables) -> f64:
+    """The sRGB number, 0 to 1, of an 8-bit sample. It needs no table. This and the five
+    below take the place of `load_byte` and the like where numbers are wanted and not light."""
+    return f64(sample) / 255.0
+
+
+def number_in_word(sample: u16, tables: Tables) -> f64:
+    """The sRGB number of a 16-bit sample."""
+    return f64(sample) / 65535.0
+
+
+def number_in_float(sample: f32, tables: Tables) -> f64:
+    """The sRGB number of a float sample."""
+    return f64(sample)
+
+
+def byte_for_number(number: f64, tables: Tables) -> u8:
+    """The 8-bit sample nearest to an sRGB number."""
+    return to_byte(255.0 * number)
+
+
+def word_for_number(number: f64, tables: Tables) -> u16:
+    """The 16-bit sample nearest to an sRGB number."""
+    return to_word(65535.0 * number)
+
+
+def float_for_number(number: f64, tables: Tables) -> f32:
+    """The float sample for an sRGB number."""
+    return to_float(number)
+
+
 def same(light: f64, tables: Tables) -> f64:
     """`light` as it is."""
     return light

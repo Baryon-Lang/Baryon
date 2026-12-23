@@ -1,0 +1,311 @@
+"""Internal file of the image library (roadmap 4.8.7.4): blurs that differ from place to place, and
+one for pictures laid beside each other as tiles. A program cannot import this file.
+
+Pictures are rows by columns by channels of linear light in 32-bit floats. The last of 2 or 4
+channels is the alpha, and colours are not multiplied by it: a pixel counts by it.
+
+Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what Variable, Focus and Tileable
+Blur do; Williams, "Pyramidal parametrics" (SIGGRAPH 1983), for mixing the two nearest of several
+blurs and for keeping the wide ones small; Perlin and Hoffert, "Hypertexture" (SIGGRAPH 1989), for
+the bend that puts a midpoint where it is wanted. GIMP's source was not read, and its blurs of these
+names give other results.
+`crates/driver/tests/fixtures/gimp/sources.md` says what is our own.
+"""
+
+from images_gauss import blurred_light
+from math import ceil, cos, exp, log, radians, sin, sqrt
+
+_SMALLEST: Final = 0.5  # the least of the blurs that are mixed, in pixels
+_FINENESS: Final = 1.4  # how many of the wider cells a blur must span before cells are doubled
+_REACH: Final = 4.0  # how many deviations a Gaussian reaches when the caller does not say
+
+
+class Shape(Enum):
+    """The outline of the sharp part in Focus Blur."""
+
+    CIRCLE = 0
+    SQUARE = 1
+    DIAMOND = 2
+    HORIZONTAL = 3  # a band across the picture
+    VERTICAL = 4  # a band from top to bottom
+
+
+class Focus(Struct):
+    """Where Focus Blur keeps a picture sharp. Sizes are in pixels."""
+
+    shape: Shape
+    row: f64  # the middle: 0.0 is the middle of the first row
+    column: f64
+    radius: f64  # how far from the middle the full blur begins, above 0
+    sharpness: f64  # the share of the radius within which nothing is blurred, 0 to 1
+    midpoint: f64  # where between those two the blur is at half its strength, above 0 and below 1
+    aspect: f64  # how many times as wide as high the shape is, above 0
+    rotation: f64  # how far it is turned, in degrees clockwise as seen on the screen
+
+
+class _Blurred(Struct):
+    """A picture on its way to a wider blur: the means of square cells of its pixels. Around it lies
+    a margin of further cells, because what a blur carries over the edge must not be lost: the
+    next blur would bring some of it back."""
+
+    numbers: Array[f32, 2]  # rows by all the numbers of a row, colours multiplied by the alpha
+    channels: int
+    cell: int  # how wide a cell is, in pixels
+    margin: int  # how many cells wide the margin is
+    held: f64  # the variance of the blur in the cells, in pixels squared
+
+
+def variably_blurred(
+    picture: Array[f32, 3], shares: Array[f32, 2], radius: f64, cut: f64
+) -> Array[f32, 3]:
+    """Variable Blur: each pixel becomes the mean of those around it, weighed by a Gaussian of its
+    own, whose standard deviation is `radius` pixels times the pixel's number in `shares`, 0 to 1.
+
+    The picture is blurred again and again, each time wider by the square root of 2, and a pixel
+    mixes the two blurs on either side of its own. The mix has the variance of the Gaussian asked
+    for, but not quite its shape: on a photograph under a hard chequerboard it was at most 0.7 of
+    255 steps away on average, and 6 at a single number, or 15 for blurs of less than a pixel. The
+    time grows with the logarithm of `radius`.
+
+    With a `cut` of 0 the wide blurs are kept in cells of 2 by 2, then 4 by 4 pixels and so on,
+    since a wide blur leaves nothing finer. With a `cut` above 0 all blurs keep every pixel, and
+    each Gaussian reaches `cut` deviations. That takes far longer, and grows with `radius`
+    itself."""
+    result = _weighed(picture)
+    now = _Blurred(result.copy(), picture.shape[2], 1, 0, 0.0)
+    reach = cut if cut > 0.0 else _REACH
+    low, high = 0.0, min(radius, _SMALLEST)
+    while high > low:
+        cell = 2 * now.cell
+        # What the cells would lack to a blur by `high` if there were half as many.
+        lack = high * high - now.held - f64(now.cell * now.cell) / 4.0 - _added_by_reading(cell)
+        if cut == 0.0 and low >= _FINENESS * f64(cell) and lack >= f64(cell * cell) / 4.0:
+            wider = _softened(_halved(now), high, reach)
+        else:
+            wider = _softened(now, high, reach)
+        _mix(result, shares, radius, now, low, wider, high)
+        now = wider
+        low, high = high, min(radius, high * sqrt(2.0))
+    return _unweighed(result, picture, shares)
+
+
+def focus_shares(rows: int, columns: int, focus: Focus) -> Array[f32, 2]:
+    """How much Focus Blur blurs each pixel, 0 to 1: the `shares` for `variably_blurred`. 0 as far
+    as `sharpness`, 1 from `radius` on, and in between a rise that is at one half at `midpoint`.
+
+    A circle is measured straight from the middle, a square by the larger of the two distances
+    across and down, a diamond by their sum, and a band by one of them."""
+    shares = Array.zeros((rows, columns), f32)
+    along, aside = cos(radians(focus.rotation)), sin(radians(focus.rotation))
+    bend = log(0.5) / log(focus.midpoint)
+    for row in prange(rows):
+        for column in range(columns):
+            down, across = f64(row) - focus.row, f64(column) - focus.column
+            right = abs(across * along + down * aside) / focus.aspect
+            below = abs(down * along - across * aside)
+            away = _distance(focus.shape, right, below) / focus.radius
+            way = 1.0
+            if away <= focus.sharpness:
+                way = 0.0
+            elif away < 1.0:
+                way = ((away - focus.sharpness) / (1.0 - focus.sharpness)) ** bend
+            shares[row, column] = f32(way)
+    return shares
+
+
+def seamlessly_blurred(
+    picture: Array[f32, 3], down: f64, across: f64, cut: f64
+) -> Array[f32, 3]:
+    """Tileable Blur: a Gaussian blur for a picture that will be laid beside itself. Past each edge
+    comes the other side of the picture, not the edge again, so that no seam shows. `down` and
+    `across` are the standard deviations in pixels, and with 0 that direction is not blurred. `cut`
+    is that of `images_gauss`. It takes the memory of the picture with six deviations more on every
+    side."""
+    rows, columns, channels = picture.shape
+    if rows == 0 or columns == 0:
+        return picture.copy()
+    above, left = int(ceil(6.0 * down)), int(ceil(6.0 * across))
+    wide = Array.zeros((rows + 2 * above, columns + 2 * left, channels), f32)
+    for row in prange(rows + 2 * above):
+        for column in range(columns + 2 * left):
+            for channel in range(channels):
+                wide[row, column, channel] = picture[
+                    (row - above) % rows, (column - left) % columns, channel
+                ]
+    blurred = blurred_light(wide, across, down, cut)
+    return blurred[above : above + rows, left : left + columns, :].copy()
+
+
+def _distance(shape: Shape, right: f64, below: f64) -> f64:
+    """How far a place `right` and `below` the middle, neither negative, is from it in `shape`."""
+    if shape == Shape.CIRCLE:
+        return sqrt(right * right + below * below)
+    if shape == Shape.SQUARE:
+        return max(right, below)
+    if shape == Shape.DIAMOND:
+        return right + below
+    return below if shape == Shape.HORIZONTAL else right
+
+
+# The functions below hold a picture as rows by all the numbers of a row, channel after channel.
+
+
+def _weighed(picture: Array[f32, 3]) -> Array[f32, 2]:
+    """`picture` with its colours multiplied by their alpha, where it has one."""
+    rows, columns, channels = picture.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    weighed = Array.zeros((rows, columns * channels), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            alpha = picture[row, column, colors] if colors < channels else f32(1.0)
+            for channel in range(channels):
+                share = alpha if channel < colors else f32(1.0)
+                weighed[row, column * channels + channel] = share * picture[row, column, channel]
+    return weighed
+
+
+def _unweighed(
+    weighed: Array[f32, 2], picture: Array[f32, 3], shares: Array[f32, 2]
+) -> Array[f32, 3]:
+    """The inverse of `_weighed`, with the pixels of `picture` itself where `shares` is 0. What
+    ends up clear is black."""
+    rows, columns, channels = picture.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    result = Array.zeros((rows, columns, channels), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            alpha = weighed[row, column * channels + colors] if colors < channels else f32(1.0)
+            for channel in range(channels):
+                number = weighed[row, column * channels + channel]
+                if shares[row, column] <= f32(0.0):
+                    number = picture[row, column, channel]
+                elif channel < colors and colors < channels:
+                    number = number / alpha if alpha > f32(0.0) else f32(0.0)
+                result[row, column, channel] = number
+    return result
+
+
+def _added_by_reading(cell: int) -> f64:
+    """The variance, in pixels squared, that is added on average when cells `cell` pixels wide are
+    read along straight lines between their middles. For 1 and 2 it is the same at every pixel."""
+    return 0.0 if cell == 1 else f64(cell * cell) / 6.0 + 1.0 / 12.0
+
+
+def _softened(source: _Blurred, target: f64, reach: f64) -> _Blurred:
+    """`source` blurred on, until reading its cells gives the picture blurred by `target` pixels.
+    Each Gaussian, and the margin too, reaches to the cell nearest to `reach` deviations; past the
+    margin the outermost cells repeat. Down and across go in one pass, a row at a time, so that
+    the picture is read and written only once."""
+    # Two Gaussians one after the other are one whose variance is the sum of theirs.
+    held = target * target - _added_by_reading(source.cell)
+    deviation = sqrt(held - source.held) / f64(source.cell)
+    weights = _weights(deviation, max(1, int(ceil(reach * deviation - 0.5))))
+    # An even margin can be halved with the picture.
+    margin = max(source.margin, 2 * int(ceil(reach * target / f64(2 * source.cell))))
+    grown, channels = margin - source.margin, source.channels
+    rows, width = source.numbers.shape
+    wide = width + 2 * grown * channels
+    room = (len(weights) - 1) * channels
+    soft = Array.zeros((rows + 2 * grown, wide), f32)
+    for row in prange(rows + 2 * grown):
+        line = Array.zeros(wide + 2 * room, f32)
+        first = room + grown * channels
+        for k in range(len(weights)):
+            weight = weights[k] if k > 0 else f32(0.5) * weights[0]
+            above = max(0, min(rows - 1, row - grown - k))
+            below = max(0, min(rows - 1, row - grown + k))
+            for i in range(width):
+                line[first + i] += weight * (source.numbers[above, i] + source.numbers[below, i])
+        for i in range(first):
+            line[i] = line[first + i % channels]
+            line[first + width + i] = line[first + width - channels + i % channels]
+        for k in range(len(weights)):
+            weight = weights[k] if k > 0 else f32(0.5) * weights[0]
+            before, after = room - k * channels, room + k * channels
+            for i in range(wide):
+                soft[row, i] += weight * (line[before + i] + line[after + i])
+    return _Blurred(soft, channels, source.cell, margin, held)
+
+
+def _weights(deviation: f64, reach: int) -> Array[f32, 1]:
+    """A Gaussian's weights of the place itself and of the `reach` places on either side."""
+    fine = [exp(-0.5 * (f64(k) / deviation) ** 2) for k in range(reach + 1)]
+    total = 2.0 * sum(fine) - 1.0
+    weights = Array.zeros(reach + 1, f32)
+    for k in range(reach + 1):
+        weights[k] = f32(fine[k] / total)
+    return weights
+
+
+def _halved(source: _Blurred) -> _Blurred:
+    """`source` with cells twice as wide, each the mean of 2 by 2. The last row and column repeat
+    where their number is odd."""
+    channels = source.channels
+    rows, columns = source.numbers.shape[0], source.numbers.shape[1] // channels
+    fewer, narrower = (rows + 1) // 2, (columns + 1) // 2
+    half = Array.zeros((fewer, narrower * channels), f32)
+    for row in prange(fewer):
+        above, below = 2 * row, min(rows - 1, 2 * row + 1)
+        for column in range(narrower):
+            left, right = 2 * column * channels, min(columns - 1, 2 * column + 1) * channels
+            for i in range(channels):
+                total = source.numbers[above, left + i] + source.numbers[above, right + i]
+                total += source.numbers[below, left + i] + source.numbers[below, right + i]
+                half[row, column * channels + i] = f32(0.25) * total
+    held = source.held + f64(source.cell * source.cell) / 4.0
+    return _Blurred(half, channels, 2 * source.cell, source.margin // 2, held)
+
+
+def _mix(
+    result: InOut[Array[f32, 2]], shares: Array[f32, 2], radius: f64, near: _Blurred, low: f64,
+    far: _Blurred, high: f64,
+) -> None:
+    """Fills in the pixels of `result` whose own blur is above `low` and up to `high`, from `near`,
+    the picture blurred by `low`, and `far`, blurred by `high`."""
+    rows, columns = shares.shape
+    channels = near.channels
+    for row in prange(rows):
+        needed = False
+        for column in range(columns):
+            size = radius * max(0.0, min(1.0, f64(shares[row, column])))
+            needed = needed or (size > low and size <= high)
+        if not needed:
+            continue
+        less, more = Array.zeros(columns * channels, f32), Array.zeros(columns * channels, f32)
+        _read_row(less, near, row)
+        _read_row(more, far, row)
+        for column in range(columns):
+            size = radius * max(0.0, min(1.0, f64(shares[row, column])))
+            if size <= low or size > high:
+                continue
+            share = f32((size * size - low * low) / (high * high - low * low))
+            for i in range(column * channels, (column + 1) * channels):
+                result[row, i] = less[i] + share * (more[i] - less[i])
+
+
+def _read_row(line: InOut[Array[f32, 1]], source: _Blurred, row: int) -> None:
+    """Fills `line` with the pixels of `row` of the picture, along straight lines between the
+    middles of the cells of `source`, whose margin holds the cells needed past the edges."""
+    cell, margin, channels = source.cell, source.margin, source.channels
+    width = source.numbers.shape[1]
+    if cell == 1:
+        for i in range(line.shape[0]):
+            line[i] = source.numbers[margin + row, margin * channels + i]
+        return
+    half = cell // 2
+    above = margin + (row + half) // cell - 1
+    down = (f32((row + half) % cell) + f32(0.5)) / f32(cell)
+    between = Array.zeros(width, f32)
+    for i in range(width):
+        number = source.numbers[above, i]
+        between[i] = number + down * (source.numbers[above + 1, i] - number)
+    columns = line.shape[0] // channels
+    for left in range(-1, (columns - 1 + half) // cell):
+        start, first = (margin + left) * channels, left * cell + half
+        for step in range(max(0, -first), min(cell, columns - first)):
+            across = (f32(step) + f32(0.5)) / f32(cell)
+            for i in range(channels):
+                number = between[start + i]
+                line[(first + step) * channels + i] = number + across * (
+                    between[start + channels + i] - number
+                )

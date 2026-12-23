@@ -1,8 +1,9 @@
 # Image selections
 
 `images.selections` picks out a part of a picture from [`images`](images.md), as GIMP's selection
-tools and its Select menu do, so that a filter or a layer changes only that part. It is a first
-draft; [roadmap](../../ROADMAP.md) 4.8.13 lists what follows.
+tools and its Select menu do, so that a filter or a layer changes only that part. It is a
+**preview**: a later release may change its names and forms. [Roadmap](../../ROADMAP.md) 4.8.13
+lists what follows.
 
 | Name | What it does |
 | --- | --- |

@@ -12,8 +12,6 @@ MEDIAN = "gegl:median-blur"
 SELECTIVE = "gegl:gaussian-blur-selective"
 CURVATURE = "gegl:mean-curvature-blur"
 LENS = "gegl:lens-blur"
-ZOOM = "gegl:motion-blur-zoom"
-CIRCLE = "gegl:motion-blur-circular"
 WEIGHTS = {"a1": 0.1, "a5": -0.2, "b2": 0.3, "b3": -1.0, "c1": 0.7, "c3": 2.0, "c4": 0.5}
 WEIGHTS |= {"d3": -0.4, "e2": 0.6}
 
@@ -74,8 +72,4 @@ LENSES = [
     (LENS, {"radius": 1.5}),
     (LENS, {"radius": 4.6}),
     (LENS, {"radius": 3.0} | HIGHLIGHT),
-    (ZOOM, {"center-x": 0.5, "center-y": 0.5, "factor": 1.0}),
-    (ZOOM, {"center-x": 0.3, "center-y": 0.8, "factor": 0.6}),
-    (CIRCLE, {"center-x": 0.5, "center-y": 0.5, "angle": 30.0}),
-    (CIRCLE, {"center-x": 0.1, "center-y": 0.7, "angle": 90.0}),
 ]

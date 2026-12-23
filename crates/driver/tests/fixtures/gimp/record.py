@@ -112,7 +112,7 @@ def main():
         shutil.copy(os.path.join(HERE, name + ".png"), work)
     png(os.path.join(work, "ramp.png"), ramp())
     scripts = ["inside_gimp", "tones", "hues", "spread", "blend", "blur", "edges", "local"]
-    for script in [*scripts, "maps"]:
+    for script in [*scripts, "maps", "parts"]:
         shutil.copy(os.path.join(HERE, script + ".py"), work)
     run = "exec(open('/work/inside_gimp.py').read())"
     environment = {
@@ -132,6 +132,10 @@ def main():
     for name, channels in [("tones", 3), ("hues", 3), ("clear", 4), ("blend", 4)]:
         data = np.fromfile(os.path.join(work, name + ".raw"), "<f4")
         np.save(os.path.join(HERE, name + ".npy"), data.reshape(-1, 20, 20, channels))
+    parts = np.fromfile(os.path.join(work, "parts.raw"), "<f4").reshape(-1, 4, 20, 20)
+    np.save(os.path.join(HERE, "parts.npy"), parts.transpose(0, 2, 3, 1))
+    recolored = np.fromfile(os.path.join(work, "recolored.raw"), "<f4").reshape(-1, 20, 20, 3)
+    np.save(os.path.join(HERE, "recolored.npy"), recolored)
     curves = np.fromfile(os.path.join(work, "curves.raw"), "<f4").reshape(-1, 256, 3)
     np.save(os.path.join(HERE, "curves.npy"), curves[:, :, 0])
     spread = np.fromfile(os.path.join(work, "spread.raw"), "<f4").reshape(-1, 24, 32, 3)
