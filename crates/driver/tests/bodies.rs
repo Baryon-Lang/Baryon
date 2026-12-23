@@ -359,7 +359,7 @@ def f(x: f64, s: str) -> str:
   |
 2 |     print(x.real)
   |           ^^^^^^ not defined on this type
-  = note: version 0 defines no methods or attributes on numbers, `bool`, enums or tuples
+  = note: version 0 defines no methods or attributes on numbers, `bool` or tuples
 
 error: `str` has no method `title`
  --> main.byn:5:12

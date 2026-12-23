@@ -57,6 +57,7 @@ impl<'db> Builder<'db> {
                 self.stream(place, stream, node);
             }
             SyntaxKind::Attribute if self.is_path_part(node) => self.path_part(place, node),
+            SyntaxKind::Attribute if self.is_enum_name(node) => self.enum_name(&place, node),
             SyntaxKind::Attribute if self.is_frame_attribute(node) => {
                 self.frame_attribute(place, node);
             }
