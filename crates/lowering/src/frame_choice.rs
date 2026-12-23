@@ -22,8 +22,8 @@ use syntax::NodeId;
 use types::{Mode, Type};
 
 /// The fewest rows chosen on every core, four blocks, as `long_starts` of
-/// `<std>/frame_choice.byn` and `missing` of `<std>/frame_missing.byn` have it too. Waking the threads costs about as much
-/// as choosing this many rows on one core.
+/// `<std>/frame_choice.byn` and `missing` of `<std>/frame_missing.byn` have it too.
+/// Waking the threads costs about as much as choosing this many rows on one core.
 const LONG: i128 = 262_144;
 
 impl<'db> Builder<'db> {
