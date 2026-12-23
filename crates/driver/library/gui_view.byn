@@ -1,0 +1,192 @@
+"""The `gui_view` library file: `View`, which part of a large picture a window shows and how big, and
+the drawing of that part (roadmap 4.6.10).
+
+A program names it through `gui`. The picture stays the program's own array. Each turn reads only
+the pixels that are visible, and only those that changed when the program says which, so painting on
+a photograph of 24 megapixels costs what the brush covers, not what the photograph holds.
+"""
+
+import math
+from gui_canvas import Box
+from window import Event, EventKind
+
+_OUTSIDE: Final = 0x505459  # around a picture smaller than its place
+
+
+class View(Struct):
+    """Which part of a picture `ui.canvas` shows. Make one with `gui.view()`, once for each picture,
+    before the loop.
+
+    The wheel scrolls, sideways with Shift, and zooms with Control, about the mouse; dragging with
+    the middle button moves the picture.
+    """
+
+    zoom: f64  # pixels of the window for one of the picture; 0 to fit the picture in its place
+    x: f64  # the picture's column at the left edge of the place
+    y: f64  # the picture's row at its top edge
+    place: Box  # where in the window the picture was last shown
+    _drawn: Array[u8, 3]  # what the place shows
+    _last: list[f64]  # the picture's size and the part shown when `_drawn` was drawn
+    _dragged: bool  # whether the middle button holds the picture
+    _mouse_x: f64  # where the mouse was when it last dragged
+    _mouse_y: f64  # where the mouse was when it last dragged
+
+    def fit(self: InOut[Self]) -> None:
+        """Shows the whole picture again, as large as its place allows."""
+        self.zoom = 0.0
+
+    def column(self, x: f64) -> f64:
+        """The column of the picture at `x`, a distance from the window's left edge such as an
+        event's. Its whole part, `math.floor`, is the pixel's column."""
+        return self.x + (x - self.place.x) / self.zoom
+
+    def row(self, y: f64) -> f64:
+        """The row of the picture at `y`, a distance from the window's top edge."""
+        return self.y + (y - self.place.y) / self.zoom
+
+    def holds(self, event: Event) -> bool:
+        """Whether the mouse was over the picture's place at `event`."""
+        return self.place.holds(event.x, event.y)
+
+    def _zoom_about(self: InOut[Self], x: f64, y: f64, factor: f64) -> None:
+        """Enlarges by `factor`, and what is at the point `(x, y)` of the window stays there."""
+        column = self.column(x)
+        row = self.row(y)
+        self.zoom = min(max(self.zoom * factor, 0.01), 64.0)
+        # A step that passes life size stops there, where a pixel is a pixel.
+        if abs(self.zoom - 1.0) < 0.05:
+            self.zoom = 1.0
+        self.x = column - (x - self.place.x) / self.zoom
+        self.y = row - (y - self.place.y) / self.zoom
+
+    def _take(self: InOut[Self], event: Event) -> None:
+        """Scrolls, zooms or drags as `event` says."""
+        if event.kind == EventKind.SCROLL and self.holds(event):
+            if event.control or event.command:
+                self._zoom_about(event.x, event.y, 1.25 ** -event.down)
+            elif event.shift:
+                self.x += 60.0 * (event.down + event.across) / self.zoom
+            else:
+                self.x += 60.0 * event.across / self.zoom
+                self.y += 60.0 * event.down / self.zoom
+        elif event.kind == EventKind.PRESS and event.button == 2:
+            self._dragged = self.holds(event)
+        elif event.kind == EventKind.RELEASE and event.button == 2:
+            self._dragged = False
+        elif event.kind == EventKind.MOVE and self._dragged:
+            self.x -= (event.x - self._mouse_x) / self.zoom
+            self.y -= (event.y - self._mouse_y) / self.zoom
+        self._mouse_x = event.x
+        self._mouse_y = event.y
+
+    def forget(self: InOut[Self]) -> None:
+        """Draws all that shows the next time, for `ui.canvas` in a turn that is not shown."""
+        self._last[0] = -1.0
+
+    def _settle(self: InOut[Self], columns: f64, rows: f64) -> None:
+        """Keeps a picture of `columns` by `rows` in sight: in the middle where it is smaller than
+        its place, and without a gap at an edge where it is larger."""
+        if self.zoom <= 0.0:
+            self.zoom = min(self.place.width / columns, self.place.height / rows, 1.0)
+        self.x = _kept(self.x, columns, self.place.width / self.zoom)
+        self.y = _kept(self.y, rows, self.place.height / self.zoom)
+
+    def show(
+        self: InOut[Self], picture: Array[u8, 3], place: Box, events: list[Event],
+        changed: Box | None
+    ) -> None:
+        """Brings what the place shows up to date after `events`, for `ui.canvas`, which then copies
+        it to the window. `changed` is the only part of `picture` that differs from the last call,
+        in its columns and rows, or `None` when any may."""
+        self.place = place
+        rows, columns, _ = picture.shape
+        self._settle(float(columns), float(rows))
+        for event in events:
+            self._take(event)
+        self._settle(float(columns), float(rows))
+        width = math.floor(place.width)
+        height = math.floor(place.height)
+        now = [float(columns), float(rows), self.zoom, self.x, self.y]
+        same = self._drawn.shape[0] == height and self._drawn.shape[1] == width
+        for k in range(len(now)):
+            same = same and now[k] == self._last[k]
+        self._last = now
+        if not same:
+            self._drawn = Array.zeros((height, width, 3), dtype=u8)
+        if not same or changed is None:
+            draw(self._drawn, picture, self.x, self.y, self.zoom, 0, 0, width, height)
+            return
+        # A pixel of the window may mix several of the picture, so one more is drawn all round.
+        left = max(math.floor((changed.x - self.x) * self.zoom) - 1, 0)
+        top = max(math.floor((changed.y - self.y) * self.zoom) - 1, 0)
+        right = math.ceil((changed.x + changed.width - self.x) * self.zoom) + 1
+        bottom = math.ceil((changed.y + changed.height - self.y) * self.zoom) + 1
+        right = min(right, width)
+        bottom = min(bottom, height)
+        if changed.width > 0.0 and changed.height > 0.0 and left < right and top < bottom:
+            draw(self._drawn, picture, self.x, self.y, self.zoom, left, top, right, bottom)
+
+
+def view() -> View:
+    """A view that shows a whole picture, as large as its place allows but not above life size."""
+    return View(
+        zoom=0.0,
+        x=0.0,
+        y=0.0,
+        place=Box(0.0, 0.0, 0.0, 0.0),
+        _drawn=Array.zeros((0, 0, 3), dtype=u8),
+        _last=[0.0, 0.0, 0.0, 0.0, 0.0],
+        _dragged=False,
+        _mouse_x=0.0,
+        _mouse_y=0.0,
+    )
+
+
+def _kept(start: f64, length: f64, shown: f64) -> f64:
+    """Where a picture `length` long starts in a place that shows `shown` of it."""
+    if length <= shown:
+        return 0.5 * (length - shown)
+    return min(max(start, 0.0), length - shown)
+
+
+def draw(
+    place: InOut[Array[u8, 3]], picture: Array[u8, 3], x: f64, y: f64, zoom: f64,
+    left: int, top: int, right: int, bottom: int
+) -> None:
+    """Draws the columns `left` to `right` and the rows `top` to `bottom` of `place` from `picture`,
+    whose point `(x, y)` is at the top-left corner and whose pixels are `zoom` wide.
+
+    Enlarged, a pixel is a square. Reduced, a pixel of the window is the mean of up to 4 by 4 of the
+    picture's, evenly spread over what it covers.
+    """
+    rows = picture.shape[0]
+    columns = picture.shape[1]
+    taken = min(max(math.ceil(1.0 / zoom - 0.001), 1), 4)
+    step = 1.0 / zoom
+    # Which columns each pixel is made of, the same for every row; -1 outside the picture.
+    count = right - left
+    sources: list[int] = []
+    for column in range(left, right):
+        for part in range(taken):
+            source = math.floor(x + (float(column) + (float(part) + 0.5) / float(taken)) * step)
+            sources.append(source if 0 <= source < columns else -1)
+    for row in prange(top, bottom):
+        sums: Array[i32, 2] = Array.zeros((count, 3), dtype=i32)
+        for part in range(taken):
+            source = math.floor(y + (float(row) + (float(part) + 0.5) / float(taken)) * step)
+            inside = 0 <= source < rows
+            for column in range(count):
+                for across in range(taken):
+                    at = sources[column * taken + across]
+                    if inside and at >= 0:
+                        sums[column, 0] += i32(picture[source, at, 0])
+                        sums[column, 1] += i32(picture[source, at, 1])
+                        sums[column, 2] += i32(picture[source, at, 2])
+                    else:
+                        sums[column, 0] += i32(_OUTSIDE >> 16)
+                        sums[column, 1] += i32(_OUTSIDE >> 8 & 0xFF)
+                        sums[column, 2] += i32(_OUTSIDE & 0xFF)
+        samples = i32(taken * taken)
+        for column in range(count):
+            for channel in range(3):
+                place[row, left + column, channel] = u8(sums[column, channel] // samples)

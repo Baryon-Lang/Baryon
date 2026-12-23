@@ -269,3 +269,121 @@ fn a_window_of_any_size_is_drawn() -> io::Result<()> {
     assert_eq!(colors, [[246, 246, 248]; 2]);
     Ok(())
 }
+
+/// A list, a picture larger than its place, and letters with accents. Prints what each holds after
+/// every key, until it is `z`.
+const LARGE: &str = r#"
+import gui
+
+
+def main() -> Raises[None, gui.WindowError | ValueError]:
+    ui = gui.open("Large", 420, 220)
+    photo: Array[u8, 3] = Array.zeros((1000, 2000, 3), dtype=u8)
+    photo[500:, 1000:, 0] = 200
+    view = gui.view()
+    rows = [f"row {k}" for k in range(20)]
+    chosen = -1
+    while ui.frame(wait=20.0):
+        chosen = ui.list_box("Rows", rows, chosen, 100.0, 100.0)
+        ui.text("éßŁő—")
+        ui.text("Щ")
+        ui.column()
+        ui.canvas("Photo", photo, view)
+        for event in ui.events:
+            if event.kind == gui.EventKind.KEY_PRESS:
+                middle = f"{view.column(216.0):.1f} {view.row(108.0):.1f}"
+                print(chosen, f"{view.zoom:.4f} {middle}", flush=True)
+                if event.key == "z":
+                    place = view.place
+                    print(place.x, place.y, place.width, place.height)
+                    print(ui.controls[0].value, f"{ui.controls[1].box.width:.2f}")
+                    return
+"#;
+
+/// What that program prints for what the test does: the chosen row, the zoom, and the column and
+/// row of the picture under the point (216, 108). The canvas is 296 by 212 pixels.
+const FOLLOWED: &str = "\
+1 0.1480 675.7 459.5
+4 0.1480 675.7 459.5
+5 0.1480 675.7 459.5
+5 0.1480 675.7 459.5
+5 0.1480 675.7 459.5
+5 0.2313 675.7 467.6
+5 0.2313 675.7 467.6
+5 0.2313 675.7 515.7
+5 0.2313 589.2 515.7
+5 0.2313 589.2 515.7
+116.0 8.0 296.0 212.0
+row 5 47.87
+";
+
+/// A click chooses a row and the wheel scrolls to others; the wheel moves and zooms the picture
+/// about the mouse; and accented letters have their own widths.
+#[test]
+fn a_list_and_a_large_picture_follow_the_mouse() -> io::Result<()> {
+    let (directory, program) = build("gui-large", LARGE)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let running = Command::new(program)
+        .env("DISPLAY", &screen.name)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Large windowfocus --sync")?;
+    // The second row, then the wheel one step, which is three rows, and the same place again.
+    screen.act("mousemove 40 45 click 1 key a click 5 click 1 key a key Down key a")?;
+    // Enlarge twice by a quarter about the point (216, 108), whose column stays; its row moves, as
+    // the picture reaches the top of its place. Scroll to the end, and drag 20 pixels to the right.
+    screen.act("mousemove 216 108 keydown ctrl click 4 click 4 key a keyup ctrl key a")?;
+    screen.act("click 5 key a mousedown 2 mousemove 236 108 mouseup 2 key a key z")?;
+    let output = running.wait_with_output()?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), FOLLOWED);
+    Ok(())
+}
+
+/// The example editor paints, takes a stroke back, saves under a name typed in its dialog, and
+/// opens the file again.
+#[test]
+fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
+    let source = include_str!("../../../../docs/examples/photo_editor.byn");
+    let (directory, program) = build("gui-photo-editor", source)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .env("LC_ALL", "C.UTF-8")
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    screen.act("mousemove 400 300 mousedown 1 mousemove 500 300 mouseup 1")?;
+    screen.act("mousemove 400 350 mousedown 1 mousemove 500 350 mouseup 1 key ctrl+z")?;
+    screen.act("key ctrl+s key Home key 7 key Return")?;
+    let saved = directory.join("7picture.png");
+    let mut waits = 0;
+    while !saved.exists() && waits < 500 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        waits += 1;
+    }
+    // Open it: the first stroke is part of the picture now, so there is no stroke to take back.
+    screen.act("key ctrl+o type 7picture.png")?;
+    screen.act("key Return key ctrl+z")?;
+    screen.act("mousemove 400 400 mousedown 1 mousemove 500 400 mouseup 1")?;
+    let places = [(450, 400), (450, 300), (450, 350)];
+    let expected = [[255, 208, 96], [255, 208, 96], [17, 27, 71]];
+    let mut colors = screen.colors(places)?;
+    for _ in 0..200 {
+        if colors == expected {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        colors = screen.colors(places)?;
+    }
+    running.kill()?;
+    running.wait()?;
+    assert!(saved.exists());
+    assert_eq!(colors, expected);
+    Ok(())
+}

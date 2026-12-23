@@ -442,6 +442,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   each call says what the person did, `if ui.button("Reset"):`, by mouse or keyboard
   ([reference](docs/reference/gui.md), roadmap 4.6.10). A program's own `gui.byn` must be renamed.
   This module is a preview too.
+- **Large pictures, lists and file dialogs in a window**: `ui.canvas` scrolls and zooms a picture of
+  any size and draws only what shows or changed, `ui.list_box` chooses a row, `ui.column` starts a new
+  column, `gui.open_file` and `gui.save_file` ask for a file, and text shows the accented letters of
+  Europe's Latin alphabets ([reference](docs/reference/gui.md#large-pictures), roadmap 4.6.10.2). The
+  example [`photo_editor.byn`](docs/examples/photo_editor.byn) uses them all, with layers and undo.
 
 ### Changed
 
