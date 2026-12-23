@@ -2,7 +2,7 @@
 //! and "Text", roadmap 1.7.51), as operators, in place and as `xs.extend(ys)`.
 
 use super::Body;
-use syntax::{NodeId, Operator, SyntaxKind};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Integer, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -46,9 +46,11 @@ impl<'db> Body<'db> {
 
     /// Checks `xs += other` on a list of type `current`, `other` being the node and type given:
     /// Python adds the items of anything it can loop over, Baryon those of a list. Returns
-    /// whether the statement is that one.
+    /// whether the statement is that one. Also reports `xs += ys` and `xs *= n` where they would
+    /// copy elements that own memory.
     pub(super) fn list_grown(
         &mut self,
+        statement: NodeId,
         operator: Operator,
         current: Type<'db>,
         (value, found): (NodeId, Type<'db>),
@@ -57,14 +59,32 @@ impl<'db> Body<'db> {
         if grown {
             self.expect(value, current, found, "`+=` adds a list of the same type");
         }
+        if let Some(target) = self.tree.child(statement, Role::Target) {
+            if grown {
+                let written = format!("{} += ", self.tree.text(target, self.text));
+                self.list_added(statement, (&written, value, ""), current);
+            } else if operator == Operator::Multiply {
+                self.list_joined(statement, operator, (target, value), current);
+            }
+        }
         grown
     }
 
     /// Checks `xs.extend(other)` on `base`, the list's type, which gives `None` as in Python.
     /// `other` is a list of the same type.
-    pub(super) fn list_extend(&mut self, other: NodeId, base: Type<'db>) -> Type<'db> {
+    pub(super) fn list_extend(
+        &mut self,
+        node: NodeId,
+        other: NodeId,
+        base: Type<'db>,
+    ) -> Type<'db> {
         let found = self.expression(other, self.display_context(other, Some(base)));
         self.expect(other, base, found, "`extend` adds a list of the same type");
+        let written = self
+            .tree
+            .child(node, Role::Function)
+            .map(|function| format!("{}(", self.tree.text(function, self.text)));
+        self.list_added(node, (&written.unwrap_or_default(), other, ")"), base);
         Type::new(self.db, TypeKind::None)
     }
 }
