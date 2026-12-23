@@ -96,6 +96,7 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
     sub_shape: tuple[int, int] | None  # the box each star is subtracted over
     fit_record: FitRecord  # the stars of every pass, which the methods below read
     iter_detected: list[int]  # the pass that found each
+    unit: str  # the unit of the last call's fluxes, that of an `NDData` or `CCDData`, or `""`
 
     def __init__(
         self, psf_model: M, fit_shape: tuple[int, int], finder: Owned[Finder | None] = None, *,
@@ -133,6 +134,7 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         self.sub_shape = sub_shape
         self.fit_record = self.photometry.fit_record.emptied()
         self.iter_detected = []
+        self.unit = ""
 
     def __call__(
         self: InOut[Self], data: Array[f64, 2], *, mask: Array[bool, 2] | None = None,
@@ -166,7 +168,9 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         """The table of the stars of an `NDData` or `CCDData`, with its own mask and errors, as
         `PSFPhotometry` takes them."""
         parts = image_parts(data, True)
-        return self(parts.data, mask=parts.mask, error=parts.error, init_params=init_params)
+        found = self(parts.data, mask=parts.mask, error=parts.error, init_params=init_params)
+        self.unit = parts.unit.copy()
+        return found
 
     def __call__[F: PSFFinder](
         self: InOut[Self], data: AnyImage, *, finder: F,
@@ -176,9 +180,11 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
     ]:
         """The same with `finder`, a star finder of the program's own."""
         parts = image_parts(data, True)
-        return self(
+        found = self(
             parts.data, finder=finder, mask=parts.mask, error=parts.error, init_params=init_params
         )
+        self.unit = parts.unit.copy()
+        return found
 
     def _logged[F: PSFFinder](
         self: InOut[Self], data: Array[f64, 2], mask: Array[bool, 2] | None,
@@ -203,6 +209,7 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         given, and otherwise the photometry's finder."""
         self.fit_record = self.fit_record.emptied()
         self.iter_detected = []
+        self.unit = ""
         first: PSFInitParams | None = None
         if init_params is not None:
             first = init_params.copied()

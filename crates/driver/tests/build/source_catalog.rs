@@ -150,6 +150,22 @@ fn the_reference_s_choosing_example_runs() -> io::Result<()> {
     prints("photutils-catalog-choosing-page", program, shown)
 }
 
+/// The reference page's table of chosen columns, with positions, units and magnitudes, builds and
+/// prints what the page shows.
+#[test]
+fn the_reference_s_table_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-catalog.md");
+    let section = page
+        .split("### Choosing the table's columns\n")
+        .nth(1)
+        .unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-catalog-table-page", program, shown)
+}
+
 /// The reference page's example of the sources' apertures runs and prints the output the page
 /// shows, which is what Photutils prints.
 #[test]

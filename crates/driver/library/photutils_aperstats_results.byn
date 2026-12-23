@@ -14,13 +14,13 @@ from coordinates_sky import SkyCoord
 from astrobaryon_wcs_wcs import WCS
 
 from photutils_apcutout import DATA, ERROR, Pictures, cutout_masks, cutouts, pictures_at
+from photutils_apflags import flag_names
 from photutils_appixels import MAD_STD_SCALE
 from photutils_apselect import measured_at, sky_at
 from photutils_apshape import Measured, column, ellipse_coefficient, int_column, matrix_entry
 from photutils_apshape import square_roots
 from photutils_apstable import ApertureStatsRow, stats_rows
 from photutils_masks import BoundingBox
-from photutils_results import flag_names
 from photutils_skystats import SkyStats, sky_centroid, sky_centroid_icrs, sky_orientation
 from photutils_skystats import sky_stats
 
