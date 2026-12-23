@@ -1,0 +1,354 @@
+"""Internal file of `re` (roadmap 3.26): the compiler, which turns the tree of a pattern into the
+instructions of `re_program`. A program cannot import this file.
+
+A repeat of one character or set is one instruction. Any other counted repeat becomes copies of
+what it repeats, so the matcher keeps no count, and what can follow a position depends on the
+instruction alone. That is what lets the matcher drop a path it has tried before.
+"""
+
+from re_program import (
+    ALONE, ANYTHING, AT_ASCII_BOUNDARY, AT_BOUNDARY, AT_END, AT_LAST_LINE_END, AT_LINE_END,
+    AT_LINE_START, AT_NO_ASCII_BOUNDARY, AT_NO_BOUNDARY, AT_START, CHOOSE, DONE, ENTER, FAIL, JUMP,
+    KEEP, LOOK_AROUND, LOOP, MEMBER, NOT_NEWLINE, ONE, RUN, SAME, SPLIT, STAND, Program,
+)
+from re_sets import EXACT, FOLD, FOLD_ASCII, PLAIN, CharacterSet, character_set, contains, small
+from re_source import PatternError, pattern_error
+from re_tree import (
+    ANY, ASCII, ATOMIC, BOUNDARY, BRANCH, CHARACTER, CONDITION, DOTALL, GROUP, IGNORECASE, LAZY,
+    LINE_START, LOOK, MULTILINE, NO_BOUNDARY, POSITION, POSSESSIVE, REFERENCE, REPEAT,
+    SEQUENCE, SET, TEXT_END, TEXT_START, UNICODE, UNLIMITED, Node, width,
+)
+
+_LONGEST: Final = 1000000  # the most numbers a list of instructions may have
+
+
+class _Writer(Struct):
+    """The instructions written so far."""
+
+    code: list[int]
+    sets: list[CharacterSet]
+    loops: list[int]  # for each loop, the slot of the loop around it, or -1
+    inside: list[int]  # for each row, the slot of the innermost loop around it, or -1
+    first_loop: int  # the first slot of a loop, after those of the groups
+    loop: int  # the slot of the innermost loop around the next instruction, or -1
+    remembers: bool
+    widths: list[tuple[int, int]]  # each group's fewest and most characters
+    text: str  # the pattern
+
+    def row(self: InOut[Self], loop: int) -> int:
+        """A new row inside the loop with the slot `loop`: one for each loop around it, and one
+        more, since what follows depends on how many of them have yet to move in this pass."""
+        number = len(self.inside)
+        self.inside.append(loop)
+        around = loop
+        while around >= 0:
+            self.inside.append(loop)
+            around = self.loops[around - self.first_loop]
+        return number
+
+    def write(self: InOut[Self], numbers: list[int]) -> int:
+        """Adds `numbers` and gives the place of the first."""
+        place = len(self.code)
+        for number in numbers:
+            self.code.append(number)
+        return place
+
+
+def program(
+    tree: Node, flags: int, groups: int, text: str
+) -> Raises[Program, PatternError]:
+    """The instructions for the pattern `text`, whose tree is `tree`, with `groups` groups."""
+    widths = [(0, 0) for _ in range(groups + 1)]
+    writer = _Writer([], [], [], [], 2 * groups + 2, -1, True, widths, text.copy())
+    _write(writer, tree, flags)
+    writer.write([DONE])
+    tables = Array[bool, 1].zeros(PLAIN * len(writer.sets))
+    for i in range(len(writer.sets)):
+        for code in range(PLAIN):
+            tables[PLAIN * i + code] = contains(writer.sets[i], code)
+    slots = writer.first_loop + len(writer.loops)
+    around = Array[i64, 1].zeros(slots)
+    for i in range(len(writer.loops)):
+        around[writer.first_loop + i] = writer.loops[i]
+    instructions = Array(writer.code)
+    leading = _leading(instructions, tables)
+    rows = len(writer.inside)
+    inside = Array(writer.inside)
+    remembers = writer.remembers
+    sets = writer.sets
+    return Program(instructions, sets, tables, slots, rows, inside, around, remembers, leading)
+
+
+def _write(writer: InOut[_Writer], node: Node, flags: int) -> Raises[None, PatternError]:
+    """Writes the instructions for `node`. Raises when they are more than `_LONGEST`."""
+    if len(writer.code) > _LONGEST:
+        raise pattern_error("the pattern is too large", writer.text, -1)
+    kind = node.kind
+    if kind == SEQUENCE:
+        for item in node.items:
+            _write(writer, item, flags)
+    elif kind == CHARACTER or kind == ANY or kind == SET:
+        op, operand = _single(writer, node, flags)
+        writer.write([op, operand] if op == ONE or op == MEMBER else [op])
+    elif kind == BRANCH:
+        _write_branch(writer, node, flags)
+    elif kind == REPEAT:
+        _write_repeat(writer, node, flags)
+    elif kind == GROUP:
+        _write_group(writer, node, flags)
+    elif kind == POSITION:
+        writer.write([STAND, _place_test(node.first, flags)])
+    elif kind == LOOK:
+        _write_look(writer, node, flags)
+    elif kind == ATOMIC:
+        _write_alone(writer, node.items[0], flags)
+    elif kind == REFERENCE:
+        writer.remembers = False
+        writer.write([SAME, node.first, _fold(flags)])
+    elif kind == CONDITION:
+        _write_condition(writer, node, flags)
+    else:
+        writer.write([FAIL])
+
+
+def _fold(flags: int) -> int:
+    """How characters are read with `flags`."""
+    if flags & IGNORECASE == 0:
+        return EXACT
+    return FOLD_ASCII if flags & ASCII != 0 else FOLD
+
+
+def _single(writer: InOut[_Writer], node: Node, flags: int) -> tuple[int, int]:
+    """The instruction for a node that takes one character, and its operand, 0 for none."""
+    if node.kind == GROUP or node.kind == SEQUENCE:
+        return _single(writer, node.items[0], flags)
+    if node.kind == ANY:
+        return (ANYTHING if flags & DOTALL != 0 else NOT_NEWLINE, 0)
+    fold = _fold(flags)
+    if node.kind == CHARACTER:
+        letter = small(node.first, FOLD_ASCII)
+        if fold == EXACT or node.first < PLAIN and not 97 <= letter <= 122:
+            return (ONE, node.first)
+        ends = [node.first, node.first]
+        writer.sets.append(character_set(ends, [], False, fold, flags & ASCII != 0))
+    else:
+        found = character_set(node.ranges, node.classes, node.negated, fold, flags & ASCII != 0)
+        writer.sets.append(found)
+    return (MEMBER, len(writer.sets) - 1)
+
+
+def _place_test(place: int, flags: int) -> int:
+    """The test of `STAND` for the place `place` of the tree."""
+    if place == TEXT_START:
+        return AT_START
+    if place == TEXT_END:
+        return AT_END
+    if place == BOUNDARY:
+        return AT_ASCII_BOUNDARY if flags & ASCII != 0 else AT_BOUNDARY
+    if place == NO_BOUNDARY:
+        return AT_NO_ASCII_BOUNDARY if flags & ASCII != 0 else AT_NO_BOUNDARY
+    if place == LINE_START:
+        return AT_LINE_START if flags & MULTILINE != 0 else AT_START
+    return AT_LINE_END if flags & MULTILINE != 0 else AT_LAST_LINE_END
+
+
+def _write_branch(writer: InOut[_Writer], node: Node, flags: int) -> Raises[None, PatternError]:
+    """Writes alternatives: a `SPLIT` before each but the last."""
+    loop = writer.loop
+    ends: list[int] = []
+    for i in range(len(node.items)):
+        split = -1
+        if i + 1 < len(node.items):
+            split = writer.write([SPLIT, writer.row(loop), 0, 0])
+            writer.code[split + 2] = len(writer.code)
+        _write(writer, node.items[i], flags)
+        if split >= 0:
+            ends.append(writer.write([JUMP, 0]) + 1)
+            writer.code[split + 3] = len(writer.code)
+    for end in ends:
+        writer.code[end] = len(writer.code)
+
+
+def _write_group(writer: InOut[_Writer], node: Node, flags: int) -> Raises[None, PatternError]:
+    """Writes a group, which keeps where it starts and ends, or flags for a part."""
+    if node.first > 0:
+        writer.write([KEEP, 2 * node.first])
+    inner = flags
+    if node.second & (ASCII | UNICODE) != 0:
+        inner &= ~(ASCII | UNICODE)
+    _write(writer, node.items[0], (inner | node.second) & ~node.mode)
+    if node.first > 0:
+        writer.write([KEEP, 2 * node.first + 1])
+        writer.widths[node.first] = width(node.items[0], writer.widths)
+
+
+def _write_look(writer: InOut[_Writer], node: Node, flags: int) -> Raises[None, PatternError]:
+    """Writes a look ahead or behind. What is behind must have one width, so that the matcher
+    knows where it starts."""
+    low, high = width(node.items[0], writer.widths)
+    if node.first < 0 and low != high:
+        message = "look-behind requires fixed-width pattern"
+        raise pattern_error(message, writer.text, -1)
+    back = low if node.first < 0 else 0
+    look = writer.write([LOOK_AROUND, back, 1 if node.negated else 0, 0])
+    _write_apart(writer, node.items[0], flags, look + 3)
+
+
+def _write_alone(writer: InOut[_Writer], node: Node, flags: int) -> Raises[None, PatternError]:
+    """Writes `node` so that it is never tried another way once it has matched."""
+    _write_apart(writer, node, flags, writer.write([ALONE, 0]) + 1)
+
+
+def _write_apart(
+    writer: InOut[_Writer], node: Node, flags: int, exit: int
+) -> Raises[None, PatternError]:
+    """Writes a part that the matcher runs by itself, and puts the place after it in `exit`. What
+    follows a position in it ends with the part, so no loop around it counts."""
+    loop = writer.loop
+    writer.loop = -1
+    if node.kind == REPEAT and node.mode == POSSESSIVE:
+        _write_passes(writer, node, flags)
+    else:
+        _write(writer, node, flags)
+    writer.loop = loop
+    writer.write([DONE])
+    writer.code[exit] = len(writer.code)
+
+
+def _write_condition(writer: InOut[_Writer], node: Node, flags: int) -> Raises[None, PatternError]:
+    """Writes `(?(group)yes|no)`."""
+    writer.remembers = False
+    choice = writer.write([CHOOSE, node.first, 0])
+    _write(writer, node.items[0], flags)
+    if len(node.items) == 1:
+        writer.code[choice + 2] = len(writer.code)
+        return
+    end = writer.write([JUMP, 0]) + 1
+    writer.code[choice + 2] = len(writer.code)
+    _write(writer, node.items[1], flags)
+    writer.code[end] = len(writer.code)
+
+
+def _is_lone(node: Node) -> bool:
+    """Whether `node` takes one character and does nothing else."""
+    if node.kind == CHARACTER or node.kind == ANY or node.kind == SET:
+        return True
+    plain = node.kind == GROUP and node.first == 0 and node.second == 0 and node.mode == 0
+    return (plain or node.kind == SEQUENCE) and len(node.items) == 1 and _is_lone(node.items[0])
+
+
+def _write_repeat(writer: InOut[_Writer], node: Node, flags: int) -> Raises[None, PatternError]:
+    """Writes a repeat."""
+    loop = writer.loop
+    if _is_lone(node.items[0]):
+        op, operand = _single(writer, node.items[0], flags)
+        row = writer.row(loop)
+        writer.write([RUN, row, op, operand, node.first, node.second, node.mode])
+    elif node.mode == POSSESSIVE:
+        _write_apart(writer, node, flags, writer.write([ALONE, 0]) + 1)
+    else:
+        _write_passes(writer, node, flags)
+
+
+def _write_passes(writer: InOut[_Writer], node: Node, flags: int) -> Raises[None, PatternError]:
+    """Writes what a repeat repeats, once for each pass it may make."""
+    before = len(writer.code)
+    for _ in range(node.first):
+        _write_pass(writer, node, flags)
+        if len(writer.code) == before:
+            break  # nothing to do, however often
+    if node.second != node.first:
+        fewest, _ = width(node.items[0], writer.widths)
+        _write_optional(writer, node, flags, fewest == 0)
+
+
+def _write_pass(writer: InOut[_Writer], node: Node, flags: int) -> Raises[None, PatternError]:
+    """Writes one pass of a repeat. In a possessive repeat each pass is kept as it first matches,
+    as in Python, where `(?:a+){2}+` never matches `aa`."""
+    if node.mode == POSSESSIVE:
+        _write_alone(writer, node.items[0], flags)
+    else:
+        _write(writer, node.items[0], flags)
+
+
+def _write_optional(
+    writer: InOut[_Writer], node: Node, flags: int, can_be_empty: bool
+) -> Raises[None, PatternError]:
+    """Writes the passes of a repeat after those it must make. When a pass can take nothing, a
+    slot keeps where it began, and a pass that took nothing is the last."""
+    outer = writer.loop
+    loop = -1
+    if can_be_empty:
+        loop = writer.first_loop + len(writer.loops)
+        writer.loops.append(outer)
+        writer.write([ENTER, loop])
+    exits: list[int] = []
+    again = len(writer.code)
+    lazy = 1 if node.mode == LAZY else 0
+    unlimited = node.second == UNLIMITED
+    for _ in range(1 if unlimited else node.second - node.first):
+        row = writer.row(outer)
+        if can_be_empty:
+            writer.loop = loop
+            place = writer.write([LOOP, row, loop, 0, 0, lazy])
+            writer.code[place + 3] = len(writer.code)
+            exits.append(place + 4)
+        else:
+            place = writer.write([SPLIT, row, 0, 0])
+            writer.code[place + 2 + lazy] = len(writer.code)
+            exits.append(place + 3 - lazy)
+        _write_pass(writer, node, flags)
+        writer.loop = outer
+    if unlimited:
+        writer.write([JUMP, again])
+    for exit in exits:
+        writer.code[exit] = len(writer.code)
+
+
+def _leading(code: Array[i64, 1], tables: Array[bool, 1]) -> Array[bool, 1]:
+    """The ASCII characters that a match can start with, found by following every way from the
+    first instruction to a character, or an empty array when a match can be empty or the ways
+    are not followed to the end."""
+    found = Array[bool, 1].zeros(PLAIN)
+    seen = Array[bool, 1].zeros(len(code))
+    ways = [0]
+    while len(ways) > 0:
+        at = ways.pop()
+        if seen[at]:
+            continue
+        seen[at] = True
+        op = code[at]
+        if op == ONE or op == NOT_NEWLINE or op == ANYTHING or op == MEMBER:
+            _add_leading(found, tables, op, code[at + 1])
+        elif op == KEEP or op == STAND or op == ENTER:
+            ways.append(at + 2)
+        elif op == SPLIT:
+            ways.append(code[at + 2])
+            ways.append(code[at + 3])
+        elif op == LOOP:
+            ways.append(code[at + 3])
+            ways.append(code[at + 4])
+        elif op == JUMP:
+            ways.append(code[at + 1])
+        elif op == LOOK_AROUND:
+            ways.append(code[at + 3])
+        elif op == RUN:
+            _add_leading(found, tables, code[at + 2], code[at + 3])
+            if code[at + 4] == 0:
+                ways.append(at + 7)
+        elif op != FAIL:
+            return Array[bool, 1].zeros(0)
+    return found
+
+
+def _add_leading(
+    found: InOut[Array[bool, 1]], tables: Array[bool, 1], item: int, operand: int
+):
+    """Adds the ASCII characters that the instruction `item` takes to `found`."""
+    for code in range(PLAIN):
+        if item == ONE:
+            found[code] = found[code] or code == operand
+        elif item == MEMBER:
+            found[code] = found[code] or tables[PLAIN * operand + code]
+        else:
+            found[code] = found[code] or item == ANYTHING or code != 10
