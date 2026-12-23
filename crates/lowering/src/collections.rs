@@ -342,6 +342,14 @@ impl<'db> Builder<'db> {
                     self.bind_element(part, at, item);
                 }
             }
+            (SyntaxKind::Tuple, &TypeKind::List(element)) => {
+                let parts: Vec<NodeId> = self.tree.children_with(target, Role::Item).collect();
+                self.check_unpacked_length(target, &place, ty, parts.len());
+                for (position, part) in (0u64..).zip(parts) {
+                    let at = self.element_at(&place, position, part);
+                    self.bind_element(part, at, element);
+                }
+            }
             _ => self.unsupported(target, "this loop target"),
         }
     }

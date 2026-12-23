@@ -226,7 +226,7 @@ const GENERIC: &str = r#"error: `x` was moved
    |
 12 |     y = x
    |         - `x` moved here
-   = note: a copy of `Slot[V]` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: to keep both, move a copy: `x.copy()`
 
 error: `s` was moved
   --> main.byn:22:11
@@ -237,7 +237,7 @@ error: `s` was moved
    |
 21 |     t = s
    |         - `s` moved here
-   = note: a copy of `Slot[str]` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: to keep both, move a copy: `s.copy()`
 
 error: an array's elements must be a copy type, found `Slot[str]`
   --> main.byn:24:19

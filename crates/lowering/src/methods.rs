@@ -209,7 +209,8 @@ impl<'db> Builder<'db> {
             TypeKind::List(element) => (*element, 1, true),
             _ => (self.element(ty), self.rank(ty), false),
         };
-        if !matches!(element.kind(self.db), TypeKind::Primitive(_)) {
+        let float = self.is_float(element) || self.is_float_parameter(element);
+        if !float && !matches!(element.kind(self.db), TypeKind::Primitive(_)) {
             let name = if smallest { "min" } else { "max" };
             let sequence = if list { "a list" } else { "an array" };
             return self.unsupported(
@@ -233,7 +234,6 @@ impl<'db> Builder<'db> {
         } else {
             BinaryOperator::Greater
         };
-        let float = self.is_float(element);
         let scratch = (
             self.temporary(element, node),
             self.temporary(self.boolean_type(), node),

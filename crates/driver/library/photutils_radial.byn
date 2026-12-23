@@ -14,7 +14,7 @@ from photutils_photometry import Shape, circle_shape
 from photutils_profile import Measured, checked_setup, measured, normalization
 from photutils_profile_plots import draw_errors, draw_profile
 from photutils_radial_fits import fitted_gaussian, fitted_moffat
-from photutils_shapes import positive_size
+from photutils_sizes import positive_size
 
 
 class RadialProfile(Struct):

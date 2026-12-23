@@ -13,9 +13,13 @@ from coordinates_sky import SkyCoord
 
 from astrobaryon_wcs_wcs import WCS
 
+from photutils_apcutout import DATA, ERROR, Pictures, cutout_masks, cutouts, pictures_at
+from photutils_appixels import MAD_STD_SCALE
+from photutils_apselect import measured_at, sky_at
 from photutils_apshape import Measured, column, ellipse_coefficient, int_column, matrix_entry
 from photutils_apshape import square_roots
-from photutils_apstats import MAD_STD_SCALE
+from photutils_apstable import ApertureStatsRow, stats_rows
+from photutils_masks import BoundingBox
 from photutils_results import flag_names
 from photutils_skystats import SkyStats, sky_centroid, sky_centroid_icrs, sky_orientation
 from photutils_skystats import sky_stats
@@ -30,6 +34,8 @@ class ApertureResults(Struct):
     ddof: int  # the delta degrees of freedom of `var` and `std`
     positions: Array[f64, 2]  # the apertures' positions, one row `(x, y)` each
     measured: Measured  # everything measured; read it through the properties
+    ids: Array[int, 1]  # the id of each aperture
+    pictures: Pictures  # the images the cutouts are made from
     sky: SkyStats | None  # the sky centroids and orientations, given `wcs`
 
     @property
@@ -39,11 +45,8 @@ class ApertureResults(Struct):
 
     @property
     def id(self) -> Array[int, 1]:
-        """1, 2, 3, ... in the order of the positions."""
-        ids: Array[int, 1] = Array.zeros(self.positions.shape[0], int)
-        for k in range(self.positions.shape[0]):
-            ids[k] = k + 1
-        return ids
+        """1, 2, 3, ... in the order of the positions; `select_ids` keeps each aperture's."""
+        return self.ids.copy()
 
     @property
     def sum(self) -> Array[f64, 1]:
@@ -331,8 +334,67 @@ class ApertureResults(Struct):
         """The names of each aperture's flags, lowest bit first, by its `id`."""
         decoded: dict[int, list[str]] = {}
         for k in range(self.n_positions):
-            decoded[k + 1] = flag_names(self.measured.flags[k])
+            decoded[self.ids[k]] = flag_names(self.measured.flags[k])
         return decoded
+
+    def to_table(self) -> DataFrame[ApertureStatsRow]:
+        """A table of Photutils' default columns, one row per aperture, as `to_table()`: all
+        but `sky_centroid`, which the property of that name gives."""
+        values = [
+            self.x_centroid, self.y_centroid, self.sum, self.sum_err, self.sum_aper_area,
+            self.center_aper_area, self.min, self.max, self.mean, self.median, self.mode,
+            self.std, self.mad_std, self.var, self.biweight_location, self.biweight_midvariance,
+            self.fwhm, self.semimajor_axis, self.semiminor_axis, self.orientation,
+            self.eccentricity,
+        ]
+        return DataFrame(stats_rows(self.ids, values, self.measured.flags))
+
+    @property
+    def data_cutout(self) -> list[Array[f64, 2]]:
+        """The pixels of each aperture whose centres lie inside it, in its bounding box on the
+        image, less `local_bkg`; 0 where `cutout_mask` is True. One NaN pixel for an aperture
+        off the image. With `mask_method="correct"`, a corrected pixel holds its mirror
+        pixel's value."""
+        return cutouts(self.pictures, self.positions, True, DATA)
+
+    @property
+    def cutout_mask(self) -> list[Array[bool, 2]]:
+        """The mask of `data_cutout`, True for a pixel that was left out: outside the
+        aperture, masked, not finite, of another source or sigma clipped."""
+        return cutout_masks(self.pictures, self.positions, True)
+
+    @property
+    def data_sum_cutout(self) -> list[Array[f64, 2]]:
+        """The pixels of each aperture less `local_bkg`, times their fractions inside it by
+        `sum_method`, in its bounding box on the image: their total is `sum`. 0 where
+        `sum_cutout_mask` is True, one NaN pixel for an aperture off the image."""
+        return cutouts(self.pictures, self.positions, False, DATA)
+
+    @property
+    def error_sum_cutout(self) -> list[Array[f64, 2]] | None:
+        """The error of each pixel times its fraction inside the aperture by `sum_method`:
+        their quadrature sum is `sum_err`. 0 where `sum_cutout_mask` is True, one NaN pixel for
+        an aperture off the image, `None` without an error image."""
+        if not self.measured.has_error:
+            return None
+        return cutouts(self.pictures, self.positions, False, ERROR)
+
+    @property
+    def sum_cutout_mask(self) -> list[Array[bool, 2]]:
+        """The mask of `data_sum_cutout` and `error_sum_cutout`, True for a pixel that was
+        left out."""
+        return cutout_masks(self.pictures, self.positions, False)
+
+    @property
+    def bbox(self) -> list[BoundingBox]:
+        """Each aperture's bounding box, possibly off the image."""
+        found: list[BoundingBox] = []
+        for k in range(self.n_positions):
+            found.append(BoundingBox((
+                self.measured.bounds[k, 0], self.measured.bounds[k, 1] + 1,
+                self.measured.bounds[k, 2], self.measured.bounds[k, 3] + 1,
+            )))
+        return found
 
     @property
     def bbox_xmin(self) -> Array[int, 1]:
@@ -356,13 +418,30 @@ class ApertureResults(Struct):
 
 
 def results(
-    measured: Owned[Measured], positions: Array[f64, 2], sum_method: str, subpixels: int,
-    ddof: int, wcs: WCS | None,
+    measured: Owned[Measured], pictures: Owned[Pictures], positions: Array[f64, 2],
+    sum_method: str, subpixels: int, ddof: int, wcs: WCS | None,
 ) -> Raises[ApertureResults, ValueError]:
     """The results of `measured` at `positions`, with the settings they were measured with, and
     the sky centroids and orientations through `wcs`. Raises `ValueError` as `sky_stats` does."""
     sky = sky_stats(wcs, _centroid(measured), measured.shapes.covariance)
-    return ApertureResults(sum_method.copy(), subpixels, ddof, positions.copy(), measured, sky)
+    ids: Array[int, 1] = Array.zeros(positions.shape[0], int)
+    for k in range(positions.shape[0]):
+        ids[k] = k + 1
+    return ApertureResults(
+        sum_method.copy(), subpixels, ddof, positions.copy(), measured, ids, pictures, sky,
+    )
+
+
+def results_at(
+    found: ApertureResults, at: Array[int, 1],
+) -> Raises[ApertureResults, ValueError]:
+    """The results `found` of the apertures at the places `at`, in that order. Raises as
+    `pictures_at` does."""
+    return ApertureResults(
+        found.sum_method.copy(), found.subpixels, found.ddof, found.positions[at],
+        measured_at(found.measured, at), found.ids[at], pictures_at(found.pictures, at),
+        sky_at(found.sky, at),
+    )
 
 
 def _centroid(measured: Measured) -> Array[f64, 2]:

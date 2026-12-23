@@ -108,17 +108,19 @@ fn psf_plots_say_what_photutils_says() -> io::Result<()> {
 }
 
 /// `PSFPhotometry`, `IterativePSFPhotometry`, `fit_2dgaussian` and `fit_fwhm` give every column of
-/// Photutils' tables, its flags, and its model and residual images in 35 recorded cases, to 1e-9:
+/// Photutils' tables, its flags, and its model and residual images in 49 recorded cases, to 1e-9:
 /// stars alone and in groups, with masks, errors, bounds, a sky and a free width, off the edge and
-/// from a finder. A star that no pixel measures has NaN errors and the flag of no covariance, where
-/// Photutils gives numbers of no meaning; its neighbours and stars far below the noise keep theirs.
+/// from a finder; with either fitter, with a finder and a model without derivatives of the
+/// program's own, and turned into the start of another run. A star that no pixel measures has NaN
+/// errors and the flag of no covariance, where Photutils gives numbers of no meaning; its
+/// neighbours and stars far below the noise keep theirs.
 #[test]
 fn psf_photometry_matches_photutils() -> io::Result<()> {
     prints_beside(
         "photutils-psf-photometry",
         include_str!("../fixtures/psf_photometry/photometry.byn"),
         "psf_photometry",
-        "35 of 35\n",
+        "49 of 49\n",
     )
 }
 
@@ -150,5 +152,11 @@ fn the_reference_s_psf_examples_run() -> io::Result<()> {
     let (program, shown) = example_of(include_str!(
         "../../../../docs/reference/photutils-psf-photometry.md"
     ));
-    prints("photutils-psf-photometry-page", program, shown)
+    prints("photutils-psf-photometry-page", program, shown)?;
+    let page = include_str!("../../../../docs/reference/photutils-psf-photometry.md");
+    let own = page
+        .split("## A fitter or a finder of your own choice")
+        .nth(1);
+    let (program, shown) = example_of(own.unwrap_or_default());
+    prints("photutils-psf-photometry-own-page", program, shown)
 }

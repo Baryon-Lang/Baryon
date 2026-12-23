@@ -26,10 +26,6 @@ use super::{Body, relations};
 use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Call, Callee, Key, Mode, Primitive, Type, TypeKind};
 
-/// How `__getitem__` and `__contains__` take the value they are called on and their argument:
-/// both read.
-const READS: [Mode; 2] = [Mode::Borrow, Mode::Borrow];
-
 impl<'db> Body<'db> {
     /// The type of `value[index]` at `node`, where `value` has type `base`, after recording the
     /// call of the class's `__getitem__`; `None` when `base` is not a struct that defines one.
@@ -67,7 +63,7 @@ impl<'db> Body<'db> {
             return Some(self.no_item_method(index, "__getitem__", base, found));
         };
         let operands = [(value, base), (index, found)];
-        Some(self.operator_call(node, "__getitem__", method, &operands, &READS))
+        Some(self.reading_call(node, "__getitem__", method, &operands))
     }
 
     /// The type of `len(argument)` at the call `node`, where `argument` has type `ty`, after
@@ -83,15 +79,15 @@ impl<'db> Body<'db> {
         if self.operator_value(&method.1) != self.int_type() {
             return Some(self.wrong_result(node, "__len__", "int", &method));
         }
-        Some(self.operator_call(node, "__len__", method, &[(argument, ty)], &[Mode::Borrow]))
+        Some(self.reading_call(node, "__len__", method, &[(argument, ty)]))
     }
 
-    /// Checks `left in right` or `left not in right`, the link `link` of the comparison `chain`,
+    /// Checks `left in right` or `left not in right`, the comparison link `link`,
     /// where `right` is a struct, recording the call of its `__contains__`. Returns `false`,
     /// doing nothing, for any other comparison and for a class without the method.
     pub(super) fn class_contains(
         &mut self,
-        (chain, link): (NodeId, NodeId),
+        link: NodeId,
         operator: Operator,
         left: Operand<'db>,
         right: Operand<'db>,
@@ -100,13 +96,6 @@ impl<'db> Body<'db> {
             || self.class_methods(right.1, "__contains__").is_empty()
         {
             return false;
-        }
-        if self.tree.children_with(chain, Role::Item).count() > 1 {
-            let message = "a chain of comparisons with a struct in it is not built yet";
-            let hint = "compare one pair at a time and join them with `and`";
-            self.lowerer
-                .error(chain, message, "not built yet", Some(hint));
-            return true;
         }
         if matches!(left.1.kind(self.db), TypeKind::Unknown) {
             return true;
@@ -117,7 +106,7 @@ impl<'db> Body<'db> {
         };
         let boolean = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
         if self.operator_value(&method.1) == boolean {
-            self.operator_call(link, "__contains__", method, &[right, left], &READS);
+            self.reading_call(link, "__contains__", method, &[right, left]);
         } else {
             self.wrong_result(link, "__contains__", "bool", &method);
         }

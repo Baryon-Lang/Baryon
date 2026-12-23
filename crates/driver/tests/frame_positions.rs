@@ -1,6 +1,7 @@
-//! Checking frames with columns of sky positions (roadmap 4.2.6.5, decision 0100), end to end: programs go
-//! through the parser, the syntax check, the resolver and the checker, and the rendered diagnostics
-//! are compared in full. What such programs print is tested in `build/position_columns.rs`.
+//! Checking frames with columns of sky positions (roadmap 4.2.6.5, decision 0100), end to end:
+//! programs go through the parser, the syntax check, the resolver and the checker, and the rendered
+//! diagnostics are compared in full. What such programs print is tested in
+//! `build/position_columns.rs`.
 
 use driver::Session;
 

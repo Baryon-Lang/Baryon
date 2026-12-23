@@ -89,7 +89,7 @@ It does what AstroPy's reader of these files does, and gives the frame its conte
   a field to one by that name.
 - **The units** `e-/s` and `pixels` are read as `electron / s` and `pix`. A column is converted to its
   field's unit, and one whose unit the field would lose is an error.
-- **A missing flux** is NaN, as in a [FITS table](astrobaryon-table.md#fits-files).
+- **A missing flux** is NaN, as in a [FITS table](astrobaryon-table-fits.md).
 
 It raises `OSError` when the file cannot be read, and `ValueError`, naming the file, when it is not
 such a light curve: another telescope, a table of pixels, an `EXTVER` above 1, times not in TDB or an

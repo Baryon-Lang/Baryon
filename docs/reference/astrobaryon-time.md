@@ -79,7 +79,7 @@ precision outside 0 to 9.
 | `t.unix`, `t.unix_tai`, `t.gps`, `t.cxcsec` | Seconds from each format's epoch, the time changed to the epoch's scale first |
 | `t.decimalyear`, `t.jyear`, `t.byear` | The decimal, Julian and Besselian year |
 | `t.jyear_str`, `t.byear_str` | The Julian and Besselian year as text, `"J2025.040"`, with `precision` digits |
-| `t.datetime`, `t.to_datetime(leap_second_strict="raise")` | The text Python's `str` writes for AstroPy's `datetime`, `"2025-01-15 08:00:00.500000"`, the microseconds left off when zero; in a leap second the property panics and the method raises `ValueError`, or moves to the next second for `"warn"`, with an `AstropyDatetimeLeapSecondWarning`, and for `"silent"` |
+| `t.datetime`, `t.to_datetime(leap_second_strict="raise")` | The text Python's `str` writes for AstroPy's `datetime`, `"2025-01-15 08:00:00.500000"`, the microseconds left off when zero; in a leap second both raise `ValueError`, or the method moves to the next second for `"warn"`, with an `AstropyDatetimeLeapSecondWarning`, and for `"silent"` |
 | `t.scale`, `t.format` | Their names, `"utc"` and `"iso"` |
 | `t.utc`, `t.ut1`, `t.tai`, `t.tt`, `t.tdb`, `t.tcg`, `t.tcb` | The same instant in another scale |
 | `t.to_scale("ut1", table)` | The same, in the scale named, with UT1 − UTC from an Earth orientation table the program read; raises `IERSRangeError` past the table's end |
@@ -95,22 +95,34 @@ UT1 follows the Earth's rotation, which drifts from UTC by up to 0.9 s, so chang
 it needs UT1 − UTC, read from an [Earth orientation table](earth-orientation.md) as AstroPy
 reads it, to the last bit. There are two ways (card 168):
 
-- `t.ut1`, and any change from a time in UT1, reads the default table,
-  `earth_orientation_table()`, at each use: the release's table, or the file the
-  [settings file](astrobaryon-settings.md) names. That costs a few milliseconds a time. A date
-  past the table's end stops the program, unless the settings set `iers_degraded_accuracy` to
-  `"ignore"` or `"warn"`. The panic gives the table's dates; `to_scale` raises an error that
-  does.
+- `t.ut1` reads the default table, `earth_orientation_table()`, at each use: the release's
+  table, or the file the [settings file](astrobaryon-settings.md) names. That costs a few
+  milliseconds a time. A date past the table's end raises `IERSRangeError`, whose message gives
+  the table's dates and how to get a newer file. A table that cannot be read raises `OSError` or
+  `ValueError`.
 - `t.to_scale("ut1", table)` takes a table the program read once, `IERS_A.open()` or
-  `IERS_A.read(path)`, and raises `IERSRangeError` past its end. Use it in a loop, or where
-  the program should handle the error.
+  `IERS_A.read(path)`, and raises `IERSRangeError` past its end. Use it in a loop.
+
+To accept reduced accuracy instead of the error, put one line in the settings file. Every date
+past the table's end then takes the table's last value, which drifts from the truth by up to
+about a second over the years; `warn` does the same with a warning:
+
+```ini
+[utils.iers.iers]
+iers_degraded_accuracy = ignore
+```
+
+A change **from** UT1 to another scale, `t.utc` or `t.tt` of a time in UT1, reads the default
+table too, but still stops the program past its end: `t.utc` and `t.tt` work for every time and
+raise for none, so the many programs that read them handle no error (card 263).
+`t.to_scale("utc", table)` raises instead.
 
 ```python
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
 
-def main() -> Raises[None, ValueError | IERSRangeError]:
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     t = Time("2020-06-01 12:00:00")
     print(t.ut1.iso)                            # 2020-06-01 11:59:59.745
     table = IERS_A.open()
@@ -182,8 +194,8 @@ def main() -> Raises[None, ValueError]:
 - **Reading them**: `jd1` and `jd2` are arrays, and every format a single time reads out,
   `jd`, `mjd`, `unix`, `gps`, `decimalyear`, `jyear` and the rest, gives an `Array[f64, 1]`,
   and every text format, `iso`, `yday`, `fits`, `jyear_str`, `datetime` and the rest, an
-  `Array[str, 1]`, each element as the single time writes it. `t.datetime` panics for a time
-  in a leap second, and `t.to_datetime(leap_second_strict)` raises for the first. `scale`,
+  `Array[str, 1]`, each element as the single time writes it. `t.datetime` and
+  `t.to_datetime(leap_second_strict)` raise for the first time in a leap second. `scale`,
   `format` and `precision` are shared by every time.
 - **Choosing among them**: `t[i]` is the time at `i`, one `Time`, and `t[-1]` the last. `t[1:3]`,
   `t[mask]` with one `bool` for each time and `t[order]` with an array of positions are the chosen
@@ -197,7 +209,7 @@ def main() -> Raises[None, ValueError]:
   run the one-time change on every element in parallel, with the path and ERFA's `dtdb` table
   found once for them all, so each element holds the bits a single time gets, at any thread
   count. `t.ut1` reads the default Earth orientation table once for all the times. A date past
-  the table's end raises from `to_scale` for the first such date.
+  the table's end raises for the first such date.
 
 Cost: a `Time` of many holds two arrays of 8 bytes per time, and each change of scale makes
 two new ones. For 1,000,000 times built with `baryon build --release`, on 4 cores, making them
@@ -282,8 +294,8 @@ These also differ from AstroPy, each on purpose:
 
 - **Errors that cannot raise yet panic.** A change of scale ERFA refuses, a `TimeDelta` moved
   to a scale it cannot change to, such as TT to TDB, and a comparison of two intervals whose
-  scales cannot meet stop the program, as does `t.ut1` past the end of the default Earth
-  orientation table. The panic shows AstroPy's message, or the table's dates.
+  scales cannot meet stop the program, as does `t.utc` or `t.tt` of a time in UT1 past the end of
+  the default Earth orientation table. The panic shows AstroPy's message, or the table's dates.
   `t.to_scale` and `t.to_datetime()` raise instead, with the message.
 - **The adding of intervals whose scales cannot meet raises `ValueError`**, with AstroPy's
   message, where AstroPy raises `TypeError`, which Baryon does not have yet.
