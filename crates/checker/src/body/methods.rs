@@ -317,6 +317,11 @@ impl<'db> Body<'db> {
                 Some(match ty.kind(self.db) {
                     TypeKind::Fixed { .. } => self.fixed_function(node, ty, callee, arguments),
                     TypeKind::Struct(nominal) => {
+                        if let Some(result) =
+                            self.table_function(node, ty, callee, arguments, expected)
+                        {
+                            return Some(result);
+                        }
                         let nominal = nominal.clone();
                         if !nominal.arguments.is_empty() {
                             // Lowering finds the class's type arguments here (`Call`).

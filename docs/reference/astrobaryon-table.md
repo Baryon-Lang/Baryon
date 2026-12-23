@@ -1,0 +1,198 @@
+# Tables with units: `astrobaryon.table`
+
+[What builds today](status.md) says which parts of AstroBaryon the compiler builds into programs
+yet.
+
+An astronomer's table has a unit on most of its columns: a parallax in milliarcseconds, a proper
+motion in milliarcseconds a year, a colour in magnitudes. In Baryon a table is a
+[`DataFrame`](dataframes.md) whose struct gives each column its unit, and `Table` reads one from a
+file and writes one
+([decision 0100](../decisions/0100-frames-with-units-times-and-positions.md), roadmap 4.2.6). A
+misspelled column or a wrong unit in the program is a compile error.
+
+The format is ECSV, the text format AstroPy recommends for tables: a CSV file whose header, lines
+that start with `#`, gives each column's type and unit. This is `stars.ecsv`:
+
+```text
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string}
+# - {name: parallax, unit: mas, datatype: float64, description: Gaia DR3}
+# - {name: pm, unit: mas / yr, datatype: float64}
+# - {name: B-V, unit: mag, datatype: float64}
+# - {name: seen, datatype: int64}
+# schema: astropy-2.0
+name parallax pm B-V seen
+"Barnard's Star" 546.98 10393.3 1.71 12
+"Wolf 359" 415.18 4715.9 "" 7
+"61 Cyg A" 286.01 5281.0 1.18 ""
+```
+
+This program reads it, keeps the near stars and writes them to a new file:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.table import Table
+
+
+class Star(Struct):
+    name: str
+    parallax: Quantity[u.arcsec]
+    pm: Quantity[u.mas / u.yr]
+    color: Quantity[u.mag]
+    seen: i64 | None
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    stars: DataFrame[Star] = Table.read("stars.ecsv", columns={"color": "B-V"})
+    print(stars)
+    near = stars[stars.parallax > 300.0 * u.mas]
+    print(near.parallax.to(u.mas))
+    Table.write(near, "near.ecsv", overwrite=True, columns={"color": "B-V"})
+```
+
+```text
+             name  parallax        pm  color  seen
+                     arcsec  mas / yr    mag
+0  Barnard's Star   0.54698   10393.3   1.71    12
+1        Wolf 359   0.41518    4715.9    NaN     7
+2        61 Cyg A   0.28601    5281.0   1.18  <NA>
+[546.98 415.18] mas
+```
+
+The file gives the parallax in milliarcseconds and the struct asks for arcseconds, so the column
+is converted as it is read. The comparison converts `300.0 * u.mas` too.
+
+## Columns with units
+
+A field `parallax: Quantity[u.mas]` is a column of floats with a unit, and `Quantity[f32, u.mag]`
+one of `f32`s. Read, `stars.parallax` is a `Quantity[Array[f64, 1], u.mas]`, an
+[array with a unit](units.md), with every operation such an array has. The unit is part of the
+type and is gone when the program runs, so the column is stored as the plain floats it holds and
+costs what they cost.
+
+| Operation | What happens to the unit |
+| --- | --- |
+| `stars[mask]`, a slice, `head`, `itertuples`, `df[["a", "b"]]`, `drop`, `rename` | Kept |
+| `sort_values`, `drop_duplicates`, `dropna`, a loop over groups | Kept |
+| `concat`, the inner `merge` | Kept; a column that both frames have must have the same unit in both |
+| `groupby(...).agg(...)` with `sum`, `mean`, `min`, `max`, `first`, `last`, `median`, `std` | Kept |
+| `agg` with `var` | Squared |
+| `agg` with `count`, `size`, `nunique` | None: they are plain numbers |
+| `df.d = values`, `assign(d=values)`, `DataFrame({"d": values})` with the frame's type named | A quantity of the same kind is converted to the column's unit; a plain array is a compile error |
+
+`print` shows the units in a second heading line when a column has one, as AstroPy does. A frame
+with no units prints as before.
+
+These are compile errors:
+
+- **`describe` of a frame with such a column.** Its result puts a count, a mean and a minimum in
+  one column, and a count has no unit. Choose the plain columns first.
+- **A left, right or outer `merge` that would leave gaps in such a column**, and a field
+  `Quantity[u.mas] | None`. A missing quantity is NaN.
+- **`read_csv`, `to_csv`, `read_parquet`, `to_parquet`, `fits.getdata` and `fits.writeto`** of a
+  frame with such a column. Those files hold plain numbers, and the unit would be lost. The error
+  names `Table`.
+
+## `Table.read`
+
+`Table.read(path, format=, columns=)` gives the frame its context names. It raises `OSError` when
+the file cannot be read, and `ValueError` when it does not fit the struct.
+
+- **The struct chooses the columns, by name.** A column of the file that no field names is skipped.
+  A field whose column the file lacks is a `ValueError` that lists the columns the file has, also
+  for a field that may be `None`.
+- **`columns=` ties a field to a column of another name**, as `{"color": "B-V"}` above. The dict is
+  written out and its keys are fields. A column's name may be any text, such as one the program's
+  user typed.
+- **The file's unit is converted to the field's**, by the number AstroPy's `to` multiplies by.
+- **`format=`** is `"ascii.ecsv"` or `"ecsv"`. It may be left out when the path ends in `.ecsv`.
+
+| Field | The file's column |
+| --- | --- |
+| `Quantity[unit]` | Any real numbers, with a unit of the same kind |
+| `f64`, `f32` | Any real numbers, with no unit |
+| `i8` to `i64`, `u8` to `u64` | Whole numbers, each within the field's range, with no unit |
+| `bool` | `bool` |
+| `str` | `string` |
+| any of the last four rows with `\| None` | The same, where an empty cell, `""`, is `None` |
+
+A missing number is NaN in a `Quantity` column and an error in a plain column that cannot hold
+`None`. An empty text in a `str` column is the empty text; ECSV writes a missing text the same way,
+so a `str | None` column reads both as `None`.
+
+Each of these is a `ValueError` whose message names the file and the column:
+
+| The file | The message |
+| --- | --- |
+| lacks a column | `stars.ecsv: the table has no column 'd'; it has a, e` |
+| gives a unit of another kind | `stars.ecsv: the column 'd' is in 's', which does not convert to 'pc'` |
+| gives no unit for a `Quantity` | `stars.ecsv: the column 'd' has no unit, and its field is a quantity in 'pc'; declare the field as a plain number to read it` |
+| gives a unit for a plain field | `stars.ecsv: the column 'a' has the unit 'm', which its field would lose; declare the field as a Quantity` |
+| holds a time or a position | `stars.ecsv: the column 'when' is stored as part of 'when', a Time, which Table does not read yet` |
+| holds another type | `stars.ecsv: the column 'd' holds string, which a field of float64 does not read` |
+
+The scale of a time and the frame of a position stand in the file's header, not in their columns, so
+reading `when` as text or `place.ra` as an angle would lose them. AstroPy's `Angle`, `Longitude`,
+`Latitude` and `Distance` columns read as quantities. A column AstroPy wrote with its mask beside it,
+`serialize_method` `"data_mask"`, is the same error.
+
+A file that is not ECSV, a header that cannot be read, a row with too few or too many fields and a
+quote that is never closed are `ValueError`s that name the file; a cell that is not a value of its
+field's type is one that names the column and the row.
+
+## `Table.write`
+
+`Table.write(frame, path, format=, overwrite=, columns=)` writes every column with its type and
+unit. `columns=` and `format=` are as for `Table.read`.
+
+The bytes are those AstroPy 8.0.3's `Table.write` gives for the same columns, but for two things
+AstroPy does not read back as they were:
+
+- **A text that starts with `#`** is put in quotes. AstroPy writes it bare, and skips the row as a
+  comment when it reads the file, if the text is the row's first.
+- **Spaces and tabs at the ends of a text** are kept, in quotes, where AstroPy drops them.
+
+A file already there is an `OSError` of the kind `FILE_EXISTS`, with AstroPy's message, unless
+`overwrite=True`. Two columns of one name are a `ValueError`, and nothing is written.
+
+## Cost
+
+`Table.read` reads the file whole, finds the cells in one pass over its bytes, then builds each
+column. It holds the file's bytes and two positions for each cell wanted while it works.
+`Table.write` builds each column's text, then the file's, before it writes.
+
+Built with `--release` on a four-core Linux x86-64 container, a table of 500,000 rows of an `i64`
+and three `f64` columns with units, 31 MB of text, reads in 0.21 to 0.33 seconds and writes in 0.42
+to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 seconds.
+
+## Not built yet
+
+- Columns of `Time` and of `SkyCoord` (roadmap 4.2.6.4 and 4.2.6.5), and FITS and VOTable files with
+  units (4.2.6 and 4.2.6.6). Each is an error that says so.
+- `Table.info(path)`, which says what is in a file whose columns are not known (roadmap 4.2.6).
+- Columns with several values in a row, and complex columns.
+- `Table.meta` and the columns' descriptions: a frame does not keep them. The file's are skipped.
+
+## For AstroPy users
+
+| AstroPy | Baryon | Differences |
+| --- | --- | --- |
+| `from astropy.table import Table, QTable` | `from astrobaryon.table import Table` | One `Table`, whose columns with units are quantities, as `QTable`'s are |
+| `t = QTable.read("stars.ecsv")` | `stars: DataFrame[Star] = Table.read("stars.ecsv")` | The program lists the columns it wants; each is converted to its field's unit |
+| `t.write("near.ecsv", overwrite=True)` | `Table.write(near, "near.ecsv", overwrite=True)` | A function, since the table is a frame. `format=` may be left out |
+| `t["B-V"]` | `stars.color`, with `columns={"color": "B-V"}` | A field's name is a Baryon name |
+| `t["parallax"].mask` | `isnan(stars.parallax.value)` | A missing quantity is NaN |
+| `t.group_by("kind").groups.aggregate(np.mean)` | `stars.groupby("kind").mean()` | [pandas's names](dataframe-operations.md) |
+| `vstack([a, b])`, `join(a, b)` | `concat([a, b])`, `a.merge(b, on="name")` | The same |
+| `t.meta`, `t["parallax"].description` | Not built | |
+
+## Validation
+
+`tests/build/astronomy_tables.rs` reads the tables AstroPy 8.0.3 wrote in
+[`tests/fixtures/ecsv_tables/`](../../crates/driver/tests/fixtures/ecsv_tables/README.md) and writes
+them again: a column of every type with extreme values, missing values and text that needs quotes
+comes back byte for byte. Twelve columns in one unit read into fields of another have the bits of
+AstroPy's `to_value`. `tests/build/frame_units.rs` runs each operation above. When the module was
+built, 2,000 random tables were also read and written back, and each gave AstroPy's bytes.

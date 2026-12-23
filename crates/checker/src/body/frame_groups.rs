@@ -16,7 +16,7 @@
 use super::Body;
 use super::calls::Arguments;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Call, Callee, Column, Float, Integer, Key, Primitive, Type, TypeKind};
+use types::{Call, Callee, Column, Exponent, Float, Integer, Key, Primitive, Type, TypeKind};
 
 /// The ways `agg` makes one value of a group's values, as pandas names them.
 pub(super) const REDUCTIONS: [&str; 12] = [
@@ -296,6 +296,25 @@ impl<'db> Body<'db> {
         // column of those values would be. A group may have none: its `sum` and `count`
         // are 0, its mean, spread and median NaN, as for a group of NaN, and the reductions
         // that pick one of the values give `None`.
+        // A column with a unit is reduced as its numbers are, and the result has the unit, or
+        // its square for `var` (decision 0100).
+        if let Some((value, unit)) = self.quantity_parts(stored.element) {
+            let numbers = Column {
+                name: stored.name.clone(),
+                element: value,
+            };
+            let reduced = self.reduced_element(column, &numbers, how)?;
+            if matches!(how, "count" | "size" | "nunique") {
+                return Some(reduced);
+            }
+            if how != "var" {
+                return Some(self.quantity(reduced, unit));
+            }
+            let Some(squared) = Exponent::whole(2).and_then(|two| unit.power(two)) else {
+                return Some(self.unit_out_of_range(column));
+            };
+            return Some(self.quantity(reduced, squared));
+        }
         let optional = match stored.element.kind(self.db) {
             TypeKind::Optional(element) => Some(*element),
             _ => None,

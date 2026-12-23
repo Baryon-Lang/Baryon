@@ -1,0 +1,9 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: parallax, unit: mas, datatype: float64}
+# schema: astropy-2.0
+parallax
+1.5
+""
+3.5

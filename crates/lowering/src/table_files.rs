@@ -1,0 +1,323 @@
+//! Astronomy tables read into a frame and written from one (decision 0100, roadmap 4.2.6):
+//! `Table.read(path)` and `Table.write(frame, path)` of `astrobaryon.table`.
+//!
+//! The reader and writer are Baryon code in `<std>/astrobaryon_table_ecsv.byn` and
+//! `<std>/astrobaryon_table_ecsv_write.byn`, which know nothing of the schema, so this module
+//! tells them what each column's field holds ([`Builder::table_fields`]). To read:
+//!
+//! 1. `ecsv_cells` reads the file, checks its header against the fields, and gives the cells
+//!    and, for each column, the number that converts it to its field's unit.
+//! 2. The functions that read a column of a CSV file read each column's cells
+//!    ([`Builder::csv_column`]).
+//! 3. `ecsv_converted` multiplies each column with a unit, in place.
+//! 4. The columns move into the frame's tuple.
+//!
+//! To write, each column's cells as text come from the library, by the column's type, then
+//! `ecsv_write` writes the file. A quantity is stored as its numbers, so only the lists of
+//! step 1 know of units.
+
+use crate::builder::Builder;
+use crate::frame_parquet::suffix;
+use crate::frames::erase;
+use crate::optional_arrays::{VALIDITY, VALUES};
+use mir::{Argument, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
+use syntax::{NodeId, Role};
+use types::{Column, Float, Primitive, Type, TypeDb, TypeKind};
+
+/// The name an ECSV file gives the type of a column of `element`s, a float with a unit being
+/// one of floats: `string`, `bool`, `int64`, `float32`. `None` for a type no table holds, which
+/// the checker has refused.
+fn datatype<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> Option<String> {
+    let name = suffix(db, element)?;
+    Some(match name.split_at(1) {
+        ("s", _) => "string".to_owned(),
+        ("i", bits) => format!("int{bits}"),
+        ("u", bits) => format!("uint{bits}"),
+        ("f", bits) => format!("float{bits}"),
+        _ => name.to_owned(),
+    })
+}
+
+/// The type of the values of a column of `element`s, and whether each may be `None`.
+fn values_of<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> (Type<'db>, bool) {
+    match element.kind(db) {
+        TypeKind::Optional(value) => (*value, true),
+        _ => (element, false),
+    }
+}
+
+impl<'db> Builder<'db> {
+    /// The call `node` of `Table.function` into `place`; `given` holds the values it computes,
+    /// as the checker recorded them, the frame and the path first.
+    pub(crate) fn table_call(
+        &mut self,
+        place: Place,
+        function: &str,
+        given: &[Option<NodeId>],
+        node: NodeId,
+    ) {
+        match (function, given) {
+            ("read", &[Some(path), ..]) => self.table_read(place, path, node),
+            ("write", &[Some(frame), Some(path), ..]) => {
+                self.table_write(place, (frame, path), node);
+            }
+            _ => self.unsupported(node, "this function of `Table`"),
+        }
+    }
+
+    /// `Table.read(path)` into `place`, the frame's type being the call's own, which the checker
+    /// took from the context.
+    ///
+    /// Cost at run time: what `DataFrame.read_csv` costs, the header, and one pass over each
+    /// column whose unit is not the field's.
+    fn table_read(&mut self, place: Place, path: NodeId, node: NodeId) {
+        let ty = self.ty(node);
+        let (Some(checked), Some(columns)) = (self.checked_columns(node), self.frame_columns(node))
+        else {
+            return self.unsupported(node, "`Table.read` without the frame's type");
+        };
+        let int = self.int_type();
+        let path = self.borrow(path);
+        let format = self.table_format(node);
+        let Some(fields) = self.table_fields(checked, node) else {
+            return;
+        };
+        let names = Place::from(fields[0]);
+        let factors = Type::new(self.db, TypeKind::List(self.float_type()));
+        let bounds = Type::new(self.db, TypeKind::List(int));
+        let found = vec![self.bitmap_type(), bounds, factors];
+        let cells = self.temporary(Type::new(self.db, TypeKind::Tuple(found)), node);
+        let given = [path, format]
+            .into_iter()
+            .chain(fields.into_iter().map(Place::from))
+            .map(Argument::Borrow)
+            .collect();
+        if !self.csv_call("ecsv_cells", given, Place::from(cells), node) {
+            return;
+        }
+        self.drop_later(cells);
+        let count = i128::try_from(columns.len()).unwrap_or(i128::MAX);
+        let count = Operand::Constant(Constant::integer(int, count));
+        let count = Place::from(self.held(int, count, node));
+        // The columns are owning temporaries of this scope while a later one may fail, and
+        // the frame's once none can.
+        self.enter();
+        let mut built = Vec::with_capacity(columns.len());
+        for ((position, column), written) in (0_i128..).zip(columns).zip(checked) {
+            let position = Operand::Constant(Constant::integer(int, position));
+            let position = self.held(int, position, node);
+            let label = names.clone().project(Projection::Index(vec![position]));
+            let at = (Place::from(position), count.clone());
+            let Some(values) = self.csv_column(cells, at, (label, column), node) else {
+                self.forget();
+                return;
+            };
+            if matches!(written.element.kind(self.db), TypeKind::Quantity { .. }) {
+                let convert = if column.element == self.float_type() {
+                    "ecsv_converted"
+                } else {
+                    "ecsv_converted_single"
+                };
+                let factors = Place::from(cells).project(Projection::Field(2));
+                let changed = vec![Place::from(values)];
+                let read = vec![factors, Place::from(position)];
+                self.frame_update(convert, Vec::new(), (changed, read), node);
+            }
+            self.drop_later(values);
+            built.push(Operand::Move(Place::from(values)));
+        }
+        self.forget();
+        self.assign(place, Rvalue::Aggregate(ty, built), node);
+    }
+
+    /// `Table.write(frame, path)`, which gives nothing, into `place`.
+    ///
+    /// Cost at run time: one text for each cell of the frame, all held until the file is
+    /// written.
+    fn table_write(&mut self, place: Place, (frame, path): (NodeId, NodeId), node: NodeId) {
+        let (Some(checked), Some(columns)) =
+            (self.checked_columns(frame), self.frame_columns(frame))
+        else {
+            return self.unsupported(node, "`Table.write` of a value that is not a frame");
+        };
+        let text = Type::new(self.db, TypeKind::Str);
+        let list = Type::new(self.db, TypeKind::List(text));
+        let stored = self.borrow(frame);
+        let path = self.borrow(path);
+        let format = self.table_format(node);
+        let boolean = self.boolean_type();
+        let overwrite = if let Some(written) = self.keyword_of(node, "overwrite") {
+            self.borrow(written)
+        } else {
+            let no = Operand::Constant(Constant {
+                ty: boolean,
+                value: ConstantValue::Bool(false),
+            });
+            Place::from(self.held(boolean, no, node))
+        };
+        let Some(fields) = self.table_fields(checked, node) else {
+            return;
+        };
+        let mut cells = Vec::with_capacity(columns.len());
+        for (position, column) in (0_u32..).zip(columns) {
+            let at = stored.clone().project(Projection::Field(position));
+            let Some(made) = self.table_cells(at, column, node) else {
+                return;
+            };
+            cells.push(Operand::Move(Place::from(made)));
+        }
+        let table = self.table_list(list, cells, node);
+        let first = match self.ty(frame).kind(self.db) {
+            TypeKind::Tuple(stored) => stored.first().copied(),
+            _ => None,
+        };
+        let rows = stored.project(Projection::Field(0));
+        let rows = self.column_length(rows, first, node);
+        let rows = Place::from(self.held(self.int_type(), rows, node));
+        let given = [path, format, overwrite]
+            .into_iter()
+            .chain(fields.into_iter().map(Place::from))
+            .chain([Place::from(table), rows])
+            .map(Argument::Borrow)
+            .collect();
+        self.csv_call("ecsv_write", given, place, node);
+    }
+
+    /// The cells, a new `list[str]`, of the column stored at `at`, as a table's file has them.
+    /// `None` after a report.
+    fn table_cells(&mut self, at: Place, column: &Column<'db>, node: NodeId) -> Option<Local> {
+        let text = Type::new(self.db, TypeKind::Str);
+        let list = Type::new(self.db, TypeKind::List(text));
+        let (element, optional) = values_of(self.db, column.element);
+        let values = if optional {
+            at.clone().project(Projection::Field(VALUES))
+        } else {
+            at.clone()
+        };
+        let (function, types) = match element.kind(self.db) {
+            TypeKind::Str => ("ecsv_text_cells", Vec::new()),
+            TypeKind::Primitive(Primitive::Float(Float::F64)) => ("csv_float_cells", Vec::new()),
+            TypeKind::Primitive(Primitive::Float(Float::F32)) => ("csv_single_cells", Vec::new()),
+            _ => ("csv_plain_cells", vec![element]),
+        };
+        let mut given = vec![values];
+        if function != "ecsv_text_cells" && types.is_empty() {
+            // NaN is a number in this file, not a missing value.
+            let nan = self.table_text_constant("nan");
+            given.push(Place::from(self.held(text, nan, node)));
+        }
+        let cells = self.frame_call(function, types, given, list, node)?;
+        if !optional {
+            return Some(cells);
+        }
+        self.drop_later(cells);
+        let bits = at.project(Projection::Field(VALIDITY));
+        let given = vec![Place::from(cells), bits];
+        self.frame_call("ecsv_gaps", Vec::new(), given, list, node)
+    }
+
+    /// What the library is told of each of `columns`, a frame's as the checker found them: six
+    /// lists, dropped with the statement's temporaries, that hold each column's name in the file,
+    /// its type in ECSV's names, whether it is a quantity, its unit as `AstroPy` writes it, the
+    /// unit's scale, and its irreducible units. The last three say nothing of a column with no
+    /// unit. `None` after reporting a type no table holds.
+    fn table_fields(&mut self, columns: &[Column<'db>], node: NodeId) -> Option<[Local; 6]> {
+        let boolean = self.boolean_type();
+        let float = self.float_type();
+        let renamed = self.renamed_columns(node);
+        let mut names = Vec::with_capacity(columns.len());
+        let mut types = Vec::with_capacity(columns.len());
+        let mut quantities = Vec::with_capacity(columns.len());
+        let mut units = Vec::with_capacity(columns.len());
+        let mut scales = Vec::with_capacity(columns.len());
+        let mut bases = Vec::with_capacity(columns.len());
+        for column in columns {
+            let (element, _) = values_of(self.db, column.element);
+            let unit = match element.kind(self.db) {
+                TypeKind::Quantity { unit, .. } => Some(unit),
+                _ => None,
+            };
+            let Some(datatype) = datatype(self.db, erase(self.db, element)) else {
+                self.unsupported(node, "a table's column of this type");
+                return None;
+            };
+            let decomposed = unit.map(types::Unit::decomposed);
+            types.push(self.table_text_constant(&datatype));
+            quantities.push(Operand::Constant(Constant {
+                ty: boolean,
+                value: ConstantValue::Bool(unit.is_some()),
+            }));
+            units
+                .push(self.table_text_constant(&unit.map(ToString::to_string).unwrap_or_default()));
+            let scale = decomposed.map_or(1.0, |unit| unit.scale());
+            scales.push(Operand::Constant(Constant {
+                ty: float,
+                value: ConstantValue::Float(scale.to_bits()),
+            }));
+            let dimension = decomposed.map(|unit| unit.dimension().to_string());
+            bases.push(self.table_text_constant(&dimension.unwrap_or_default()));
+            let given = renamed.iter().find(|(field, _)| *field == column.name);
+            names.push(match given {
+                Some(&(_, name)) => {
+                    // The list owns its texts, so it takes a copy of the program's.
+                    let name = self.borrow(name);
+                    let text = Type::new(self.db, TypeKind::Str);
+                    let copy = self.frame_call("table_name", Vec::new(), vec![name], text, node)?;
+                    Operand::Move(Place::from(copy))
+                }
+                None => self.table_text_constant(&column.name),
+            });
+        }
+        let text = Type::new(self.db, TypeKind::Str);
+        Some([
+            self.table_list(text, names, node),
+            self.table_list(text, types, node),
+            self.table_list(boolean, quantities, node),
+            self.table_list(text, units, node),
+            self.table_list(float, scales, node),
+            self.table_list(text, bases, node),
+        ])
+    }
+
+    /// What `columns=` of the call `node` says: each field's name with the expression that gives
+    /// its column's name in the file. Empty without the keyword.
+    fn renamed_columns(&self, node: NodeId) -> Vec<(&'db str, NodeId)> {
+        let Some(table) = self.keyword_of(node, "columns") else {
+            return Vec::new();
+        };
+        self.tree
+            .children_with(table, Role::Item)
+            .filter_map(|entry| {
+                let field = self.text_of(self.tree.child(entry, Role::Key)?);
+                let field = field.get(1..field.len().checked_sub(1)?)?;
+                Some((field, self.tree.child(entry, Role::Value)?))
+            })
+            .collect()
+    }
+
+    /// The place of what the call `node` gives as `format=`, and of an empty text without it.
+    fn table_format(&mut self, node: NodeId) -> Place {
+        if let Some(written) = self.keyword_of(node, "format") {
+            return self.borrow(written);
+        }
+        let empty = self.table_text_constant("");
+        Place::from(self.held(Type::new(self.db, TypeKind::Str), empty, node))
+    }
+
+    /// A new list of `items`, each of type `item`, which the statement drops.
+    fn table_list(&mut self, item: Type<'db>, items: Vec<Operand<'db>>, node: NodeId) -> Local {
+        let list = Type::new(self.db, TypeKind::List(item));
+        let made = self.temporary(list, node);
+        self.assign(Place::from(made), Rvalue::Aggregate(list, items), node);
+        self.drop_later(made);
+        made
+    }
+
+    /// The text `text` as an operand.
+    fn table_text_constant(&self, text: &str) -> Operand<'db> {
+        Operand::Constant(Constant {
+            ty: Type::new(self.db, TypeKind::Str),
+            value: ConstantValue::Str(text.to_owned()),
+        })
+    }
+}

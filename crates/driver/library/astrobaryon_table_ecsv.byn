@@ -1,0 +1,433 @@
+"""ECSV tables read into the columns of a `DataFrame` (roadmap 4.2.6.2 and 4.2.6.3, decision
+0100). `<std>/astrobaryon_table_ecsv_write.byn` writes them.
+
+The compiler calls these functions for `Table.read(path)`; a program cannot import this file. An
+ECSV file is a CSV file with a header above it, lines that start with `#` and hold YAML, which
+gives each column's name, type and unit. The frame's struct says which columns the program wants
+and in which units, so `ecsv_cells` reads the header, checks each wanted column against it, finds
+the cells of those columns, and gives the number that converts each column to the unit of its
+field. The compiler then asks `<std>/frame_csv.byn` for each column by its type, as it does for
+`DataFrame.read_csv`, and `ecsv_converted` multiplies the columns with units.
+
+The rows are read as AstroPy reads them: fields split by spaces, or by commas when the header says
+`delimiter: ','`; a field in double quotes may hold separators, line ends and, written twice, a
+double quote; blank lines and lines that start with `#` are skipped; every row has a field for
+each column. An empty field, `""`, is a missing value: `None` in a field that may be, NaN in a
+column of floats, and an empty text in a column of `str`. Two things differ from AstroPy, so that
+no text changes: spaces inside the quotes of a field are kept, and so is a carriage return.
+
+Cost: the whole file is held in memory while its columns are built, with 16 bytes for each cell of
+a wanted column.
+"""
+
+from astrobaryon_units_text import unit_factor
+from yaml_nodes import MAPPING, SCALAR, SEQUENCE, YamlNode
+from yaml_reader import read_yaml
+
+# The bytes that shape a row.
+_TAB: Final = 9
+_LINE: Final = 10
+_RETURN: Final = 13
+_SPACE: Final = 32
+_QUOTE: Final = 34
+_HASH: Final = 35
+_COMMA: Final = 44
+
+
+class _Header(Struct):
+    """What the header of an ECSV file says."""
+
+    names: list[str]
+    """Each column's name, in the file's order."""
+    types: list[str]
+    """Each column's type, such as `float64`; with its subtype after a space when it has one."""
+    units: list[str]
+    """Each column's unit as written; empty for a column without one."""
+    marked: list[bool]
+    """Whether the header gives each column a unit, which `''`, a plain number's unit, does."""
+    split: int
+    """The byte that separates the fields of a row, a space or a comma."""
+    whole: list[str]
+    """For each column, what it is a part of and cannot be read without: `'when', a Time`, whose
+    scale the header holds elsewhere. Empty for a column that says all there is by itself."""
+
+
+def ecsv_format(path: str, format: str) -> Raises[None, ValueError]:
+    """Checks that `Table` reads and writes the file `path` as ECSV: `format`, what the program
+    wrote as `format=`, is one of AstroPy's two names for it, or is empty and the path ends in
+    `.ecsv`. Raises `ValueError` otherwise."""
+    if format == "ascii.ecsv" or format == "ecsv":
+        return
+    if format != "":
+        message = f"{path}: `Table` has no format '{format}' yet"
+        raise ValueError(message + "; it has 'ascii.ecsv'")
+    if not path.lower().endswith(".ecsv"):
+        message = f"{path}: the file's name does not say its format"
+        raise ValueError(message + "; end it in .ecsv, or give format=\"ascii.ecsv\"")
+
+
+def _line_end(data: Array[u8, 1], start: int) -> int:
+    """Where the line that starts at byte `start` ends: at its line end or the end of `data`."""
+    at = start
+    while at < len(data) and int(data[at]) != _LINE and int(data[at]) != _RETURN:
+        at += 1
+    return at
+
+
+def _after_blanks(data: Array[u8, 1], start: int) -> int:
+    """The first byte from `start` on that is neither a space nor a tab."""
+    at = start
+    while at < len(data) and (int(data[at]) == _SPACE or int(data[at]) == _TAB):
+        at += 1
+    return at
+
+
+def _header_lines(data: Array[u8, 1]) -> Raises[tuple[list[str], int], ValueError]:
+    """The header's lines, each without its `#` and the space after it, and where the first line
+    after them that is not blank starts. Raises `ValueError` for bytes that are not UTF-8."""
+    lines: list[str] = []
+    start = 0
+    while start < len(data):
+        first = _after_blanks(data, start)
+        end = _line_end(data, first)
+        if first < end:
+            if int(data[first]) != _HASH:
+                return (lines, start)
+            text = data[first + 1 : end].decode()
+            lines.append(text[1:] if text.startswith(" ") else text.copy())
+        start = end + 1
+    return (lines, len(data))
+
+
+def _is_version(line: str) -> bool:
+    """Whether `line` is the first line of an ECSV header, `%ECSV 1.0`."""
+    text = line.strip()
+    if not text.startswith("%ECSV "):
+        return False
+    parts = text[6:].split(".")
+    if len(parts) < 2 or len(parts) > 3:
+        return False
+    for part in parts:
+        for one in part:
+            if "0123456789".find(one) < 0:
+                return False
+    return parts[0] != "" and parts[1] != ""
+
+
+def _text_of(path: str, column: YamlNode, key: str) -> Raises[str | None, ValueError]:
+    """The text that the header gives `column` as `key`, `None` when it gives none."""
+    at = column.find(key)
+    if at < 0:
+        return None
+    if column.items[at].kind != SCALAR:
+        raise ValueError(f"{path}: the header gives a column a {key} that is not a text")
+    return column.items[at].text.copy()
+
+
+def _stored_columns(node: YamlNode, names: InOut[list[str]]) -> None:
+    """Adds to `names` each column that `node`, how one of AstroPy's objects is stored, refers to."""
+    for item in node.items:
+        if item.tag == "!astropy.table.SerializedColumn":
+            at = item.find("name")
+            if at >= 0:
+                names.append(item.items[at].text.copy())
+        _stored_columns(item, names)
+
+
+def _mark_parts(header: InOut[_Header], objects: YamlNode) -> None:
+    """Fills in `header.whole` from `objects`, the header's `__serialized_columns__`: how AstroPy
+    stored each column that is more than numbers or text. A quantity or an angle in one column is
+    whole by itself, with its unit. A `Time` has a scale, a `SkyCoord` a frame of reference and a
+    masked column may have its mask in a second column, which one column read alone would lose."""
+    for at in range(0, len(objects.items), 2):
+        name = objects.items[at].text.copy()
+        stored = objects.items[at + 1].copied()
+        columns: list[str] = []
+        _stored_columns(stored, columns)
+        found = stored.find("__class__")
+        kind = "" if found < 0 else stored.items[found].text.split(".")[-1].copy()
+        if len(columns) <= 1 and kind in ["Quantity", "Angle", "Longitude", "Latitude", "Distance"]:
+            continue
+        for index in range(len(header.names)):
+            if header.names[index] in columns or header.names[index] == name:
+                header.whole[index] = f"'{name}', a {kind}" if kind != "" else f"'{name}'"
+
+
+def _read_header(path: str, lines: list[str]) -> Raises[_Header, ValueError]:
+    """What `lines`, the header of the file `path`, say. Raises `ValueError` for a file that is not
+    ECSV and for a header that lists no columns."""
+    if len(lines) == 0 or not _is_version(lines[0]):
+        message = f"{path}: not an ECSV file, whose first line is '# %ECSV' and a version"
+        raise ValueError(message + "; `DataFrame.read_csv` reads a CSV file")
+    try:
+        root = read_yaml([lines[at].copy() for at in range(1, len(lines))])
+    except ValueError as error:
+        raise ValueError(f"{path}: the header cannot be read: {error.message}")
+    split = _SPACE
+    at = root.find("delimiter")
+    if at >= 0:
+        if root.items[at].text == ",":
+            split = _COMMA
+        elif root.items[at].text != " ":
+            raise ValueError(f"{path}: only a space or a comma may separate the fields of ECSV")
+    header = _Header([], [], [], [], split, [])
+    at = root.find("datatype")
+    if at < 0 or root.items[at].kind != SEQUENCE:
+        raise ValueError(f"{path}: the header does not list the columns, as `datatype`")
+    for column in root.items[at].items:
+        if column.kind != MAPPING:
+            raise ValueError(f"{path}: the header lists a column without its name and type")
+        name = _text_of(path, column, "name")
+        kind = _text_of(path, column, "datatype")
+        if name is None or kind is None:
+            raise ValueError(f"{path}: the header lists a column without its name and type")
+        header.names.append(name.copy())
+        header.whole.append("")
+        subtype = _text_of(path, column, "subtype")
+        if subtype is None:
+            header.types.append(kind.copy())
+        else:
+            header.types.append(f"{kind} {subtype}")
+        unit = _text_of(path, column, "unit")
+        if unit is None:
+            header.units.append("")
+            header.marked.append(False)
+        else:
+            header.units.append(unit.copy())
+            header.marked.append(True)
+    at = root.find("meta")
+    if at >= 0:
+        # AstroPy writes the table's notes as an ordered mapping: a sequence of one-key mappings.
+        notes = root.items[at].copied()
+        if notes.kind == MAPPING:
+            notes = YamlNode("", "", [notes.copied()], SEQUENCE, False)
+        for note in notes.items:
+            found = note.find("__serialized_columns__")
+            if found >= 0 and note.items[found].kind == MAPPING:
+                _mark_parts(header, note.items[found])
+    return header
+
+
+def _next_row(data: Array[u8, 1], start: int) -> int:
+    """Where the first line from byte `start` on that holds a row starts: blank lines, and lines
+    whose first character is `#`, are skipped. The end of `data` when none is left."""
+    at = start
+    while at < len(data):
+        first = _after_blanks(data, at)
+        if first < len(data):
+            byte = int(data[first])
+            if byte != _HASH and byte != _LINE and byte != _RETURN:
+                return at
+        at = _line_end(data, first) + 1
+    return len(data)
+
+
+def _row(data: InOut[Array[u8, 1]], start: int, fields: InOut[list[int]], split: int) -> int:
+    """Reads the row that starts at byte `start` of `data` and gives where the line after it
+    starts, or -1 when a quote is never closed. For each field it appends where the field's bytes
+    start and where they end to `fields`. A quoted field is rewritten in place without its quotes,
+    so every field is a plain run of bytes afterwards.
+
+    Spaces around a field are not part of it, so fields split by spaces may stand in columns."""
+    count = len(data)
+    at = start
+    while True:
+        at = _after_blanks(data, at)
+        if split == _SPACE and (at >= count or int(data[at]) == _LINE or int(data[at]) == _RETURN):
+            break
+        begin = at
+        write = at
+        kept = at
+        if at < count and int(data[at]) == _QUOTE:
+            at += 1
+            closed = False
+            while at < count:
+                if int(data[at]) == _QUOTE:
+                    if at + 1 >= count or int(data[at + 1]) != _QUOTE:
+                        at += 1
+                        closed = True
+                        break
+                    at += 1
+                data[write] = data[at]
+                write += 1
+                at += 1
+            if not closed:
+                return -1
+            kept = write
+        while at < count:
+            byte = int(data[at])
+            if byte == split or byte == _LINE or byte == _RETURN:
+                break
+            if write != at:
+                data[write] = data[at]
+            write += 1
+            at += 1
+            if byte != _SPACE and byte != _TAB:
+                kept = write
+        fields.append(begin)
+        fields.append(kept)
+        if at >= count or int(data[at]) != split:
+            break
+        at += 1
+    if at + 1 < count and int(data[at]) == _RETURN and int(data[at + 1]) == _LINE:
+        at += 1
+    return at + 1
+
+
+def _reads(datatype: str, found: str) -> bool:
+    """Whether a field of the type `datatype`, in ECSV's names, may read a column of the type
+    `found`: a text from texts, a `bool` from `bool`s, a whole number from whole numbers, and a
+    float from any real number. Each cell is then checked against the field's own range."""
+    whole = found.startswith("int") or found.startswith("uint")
+    if found.find(" ") >= 0:
+        return False
+    if datatype == "string" or datatype == "bool":
+        return found == datatype
+    return whole or (datatype.startswith("float") and found.startswith("float"))
+
+
+def _factor(
+    where: str, header: _Header, at: int, unit: str, scale: float, bases: str
+) -> Raises[float, ValueError]:
+    """The number that converts column `at` of the file to the unit written `unit`, `scale` times
+    the irreducible units `bases`. `where` names the column for an error."""
+    if not header.marked[at]:
+        message = f"{where} has no unit, and its field is a quantity in '{unit}'"
+        raise ValueError(message + "; declare the field as a plain number to read it")
+    found = header.units[at].copy()
+    try:
+        factor = unit_factor(found, scale, bases)
+    except ValueError as error:
+        if found == unit:
+            return 1.0  # a unit the program defined itself, by the name it gave it
+        raise ValueError(f"{where} has a unit that cannot be read: {error.message}")
+    if factor is None:
+        raise ValueError(f"{where} is in '{found}', which does not convert to '{unit}'")
+    # A rounding step between two ways to work out one scale must not change the values.
+    return 1.0 if abs(factor - 1.0) < 1e-14 else factor
+
+
+def _checked(
+    path: str,
+    header: _Header,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    scales: list[float],
+    bases: list[str],
+) -> Raises[tuple[list[int], list[float]], ValueError]:
+    """Which column of the file each wanted one is, and the number that converts it."""
+    positions: list[int] = []
+    factors: list[float] = []
+    for index in range(len(names)):
+        at = -1
+        for place in range(len(header.names)):
+            if header.names[place] == names[index]:
+                at = place
+        if at < 0:
+            there = ", ".join(header.names)
+            message = f"{path}: the table has no column '{names[index]}'"
+            raise ValueError(message + f"; it has {there}")
+        where = f"{path}: the column '{names[index]}'"
+        if header.whole[at] != "":
+            message = f"{where} is stored as part of {header.whole[at]}"
+            raise ValueError(message + ", which `Table` does not read yet")
+        if not _reads(datatypes[index], header.types[at]):
+            message = f"{where} holds {header.types[at]}"
+            raise ValueError(message + f", which a field of {datatypes[index]} does not read")
+        if quantities[index]:
+            factors.append(
+                _factor(where, header, at, units[index], scales[index], bases[index])
+            )
+        elif header.marked[at] and header.units[at] != "":
+            message = f"{where} has the unit '{header.units[at]}', which its field would lose"
+            raise ValueError(message + "; declare the field as a `Quantity`")
+        else:
+            factors.append(1.0)
+        positions.append(at)
+    return (positions, factors)
+
+
+def ecsv_cells(
+    path: str,
+    format: str,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    scales: list[float],
+    bases: list[str],
+) -> Raises[tuple[Array[u8, 1], list[int], list[float]], OSError | ValueError]:
+    """Reads the ECSV file `path` and finds the cells of the columns `names`. The other lists say
+    what each one's field holds: its type in ECSV's names, `float64`; whether it is a quantity;
+    and, for one, its unit as AstroPy writes it, the unit's scale and its irreducible units.
+
+    Gives the file's bytes, the bounds of each cell, as `csv_cells` of `<std>/frame_csv.byn` does,
+    and for each column the number that converts it to its field's unit.
+
+    Raises `OSError` when the file cannot be read, and `ValueError`, naming the file, when it is
+    not UTF-8 or not ECSV, when it lacks one of `names`, when a column's type or unit does not fit
+    its field, and when a row has another number of fields than the table has columns.
+    """
+    ecsv_format(path, format)
+    data = Array.fromfile(path, u8)
+    # The columns of text are built from these bytes, so they must be UTF-8 as a whole.
+    data.decode()
+    lines, at = _header_lines(data)
+    header = _read_header(path, lines)
+    positions, factors = _checked(
+        path, header, names, datatypes, quantities, units, scales, bases
+    )
+    width = len(header.names)
+    fields: list[int] = []
+    at = _next_row(data, at)
+    if at < len(data):
+        at = _row(data, at, fields, header.split)
+    same = len(fields) == 2 * width
+    for index in range(len(fields) // 2):
+        if same and data[fields[2 * index] : fields[2 * index + 1]].decode() != header.names[index]:
+            same = False
+    if not same:
+        message = f"{path}: the line of names above the rows does not name the header's columns"
+        raise ValueError(message + ", " + ", ".join(header.names))
+    bounds: list[int] = []
+    row = 0
+    at = _next_row(data, at)
+    while at < len(data):
+        while len(fields) > 0:
+            fields.pop()
+        at = _row(data, at, fields, header.split)
+        row += 1
+        if at < 0:
+            raise ValueError(f"{path}: a quote opened in row {row} is never closed")
+        if len(fields) != 2 * width:
+            message = f"{path}: row {row} has {len(fields) // 2} fields"
+            raise ValueError(message + f", and the table has {width} columns")
+        for position in positions:
+            bounds.append(fields[2 * position])
+            bounds.append(fields[2 * position + 1])
+        at = _next_row(data, at)
+    return (data, bounds, factors)
+
+
+def ecsv_converted(values: InOut[Array[f64, 1]], factors: list[float], column: int) -> None:
+    """Multiplies the values of column `column` by the number that converts them to the unit of
+    their field, in place. Does nothing where the units are the same."""
+    factor = factors[column]
+    if factor != 1.0:
+        for row in range(len(values)):
+            values[row] = values[row] * factor
+
+
+def ecsv_converted_single(values: InOut[Array[f32, 1]], factors: list[float], column: int) -> None:
+    """`ecsv_converted` for a column of `f32`: each product is taken in `f64` and rounded once."""
+    factor = factors[column]
+    if factor != 1.0:
+        for row in range(len(values)):
+            values[row] = f32(f64(values[row]) * factor)
+
+
+def table_name(text: str) -> str:
+    """A column's name that the program gave in `columns=`, again, for the list of names."""
+    return text.copy()
