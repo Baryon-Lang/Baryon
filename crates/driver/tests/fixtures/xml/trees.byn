@@ -1,0 +1,74 @@
+import os
+import xml.etree.ElementTree as ET
+
+
+def refused(document: str):
+    try:
+        root = ET.fromstring(document)
+        print("read a name of", len(root.tag))
+    except ValueError as error:
+        print(error.message)
+
+
+def unwritten(element: ET.Element, default_namespace: str):
+    try:
+        print(ET.tostring(element, default_namespace))
+    except ValueError as error:
+        print(error.message)
+
+
+def table(path: str) -> Raises[None, ValueError | OSError]:
+    root = ET.Element("{urn:t}table", {"n": "3"})
+    for k in range(40000):
+        row = ET.Element("{urn:t}row")
+        row.text = f"row {k} é"
+        row.tail = "\r\n"
+        root.children.append(row)
+    nested = ET.Element("{urn:t}row")
+    nested.children.append(ET.Element("{urn:t}row"))
+    root.children.append(nested)
+    ET.ElementTree(root).write(path, xml_declaration=True, default_namespace="urn:t")
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    # A file of more than one part, read whole and one element at a time.
+    table("table.xml")
+    print(os.path.getsize("table.xml") > 1048576)
+    tree = ET.parse("table.xml")
+    print(len(tree.root.children), tree.root.get("n"), tree.root.children[39999].text)
+    print(tree.root.children[7].tail == "\r\n", tree.root.children[40000].text == "")
+    count = 0
+    letters = 0
+    for row in ET.iterparse("table.xml", tag="{urn:t}row"):
+        count += 1
+        letters += len(row.text)
+    print(count, letters)
+    # Paths, defaults and changes.
+    root = ET.fromstring("<a k='v'><b/><b><c>x</c></b><d>y</d></a>")
+    print(root.findtext("b/c"), root.findtext("d"), root.findtext("e", "?"))
+    print(root.findtext("b") == "", root.findtext("e") is None)
+    print(root.get("k"), root.get("m") is None, root.get("m", "none"))
+    root.children[2].text = "z"
+    print(root.findtext("d"))
+    space = ET.fromstring("<a xmlns='http://x/y'><b><c>1</c></b></a>")
+    print(space.findtext("{http://x/y}b/{http://x/y}c"))
+    # The limits.
+    refused("<!DOCTYPE a [<!ENTITY b 'c'>]><a>&b;</a>")
+    deep: list[str] = []
+    for _ in range(1000):
+        deep.append("<a>")
+    start = "".join(deep)
+    end = start.replace("<", "</")
+    refused(f"{start}{end}")
+    refused(f"{start}<a>")
+    uri = start.replace("<a>", "123456789 ")
+    many = start.replace("<a>", "<p:a/>")
+    half = uri[:5000].copy()
+    refused(f"<p:a xmlns:p='{half}'>{many}</p:a>")
+    refused(f"<p:a xmlns:p='{uri}'>{many}</p:a>")
+    # What XML cannot hold.
+    unwritten(ET.Element("a b"), "")
+    unwritten(ET.Element("{u}a:b"), "")
+    unwritten(ET.Element("a", {"k": "\x01"}), "")
+    unwritten(ET.Element("a"), "u")
+    unwritten(ET.Element("{u}a", {"{u}k": "1", "k": "2"}), "u")

@@ -20,11 +20,12 @@ carries and a slice of the file for the build tests in [`../../build/iers.rs`](.
   ```
 
   The table now in the library was written from the copy in `astropy-iers-data`
-  0.2026.12.7.0.34.41, which carries USNO's file, since the machine that wrote it could not reach
+  0.2026.12.21.0.35.56, which carries USNO's file, since the machine that wrote it could not reach
   USNO; the third argument of the script records that.
-- `finals2000A-slice.all` is 44 lines of that file, unchanged: the 41 days from MJD 61360
-  (2026-11-16) to 61400 (2026-12-26), measured values then predictions from MJD 61371, and the
-  last three lines of the file, which hold only dates. The tests read it as a user's file.
+- `finals2000A-slice.all` is 44 lines of the file, unchanged, from package 0.2026.12.7.0.34.41: the
+  41 days from MJD 61360 (2026-11-16) to 61400 (2026-12-26), measured values then predictions from
+  MJD 61371, and the last three lines of the file, which hold only dates. The tests read it as a
+  user's file.
 
 The data is USNO's, marked "Distribution Statement A: Approved for public release; distribution
 unlimited", and listed in [`THIRD-PARTY-NOTICES.md`](../../../../../THIRD-PARTY-NOTICES.md).

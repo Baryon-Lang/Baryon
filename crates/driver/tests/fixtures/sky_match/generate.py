@@ -11,12 +11,16 @@ It picks 300 positions and a catalog of 500 with a fixed seed, spread evenly ove
 with distances for the cases that use them, and writes a program that matches and searches
 them as AstroPy's `match_to_catalog_sky` and `search_around_sky` do: in one frame, across the
 galactic frame, FK5 with and without distances, GCRS and `AltAz`, the frames of roadmap 4.2.4.9
-(FK4, Supergalactic, the true ecliptics, HCRS and Galactocentric), with a second neighbour,
-with limits per position, for one position, through the module functions, and the errors
+(FK4, Supergalactic, the true ecliptics, HCRS and Galactocentric), with rows that lack a
+distance, the first among them, with a second neighbour, with limits per position, for one
+position, through the module functions, and the errors
 AstroPy raises. Each match prints the index, the angle in degrees and the distance in parsecs,
 each number as shortest round-trip text. Where a side has no distance AstroPy gives the chord
 between unit vectors as a dimensionless quantity, which AstroBaryon gives as NaN parsecs; the
 expected output says `nan` there.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import math
@@ -50,6 +54,8 @@ def sky(n):
 
 LON, LAT, FAR = sky(300)
 CLON, CLAT, CFAR = sky(500)
+GAPS = [math.nan if i % 7 == 0 else far for i, far in enumerate(FAR[:60])]
+CGAPS = [math.nan if i % 9 == 0 else far for i, far in enumerate(CFAR)]
 LIMITS = [random.uniform(0.5, 6.0) for _ in range(300)]
 WHEN = Time("2025-03-01 01:00:00")
 SITE = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
@@ -153,6 +159,13 @@ expected += pairs("search geocentric ecliptic", in_geocentric.search_around_sky(
 in_galactocentric = catd.transform_to(Galactocentric())
 expected += matches("galactocentric", *fewd.match_to_catalog_sky(in_galactocentric))
 expected += pairs("search galactocentric", in_galactocentric.search_around_sky(fewd, 4.0 * u.deg))
+# The first position and catalog row, and a few more, lack a distance (roadmap 1.9.1429).
+gaps = SkyCoord(ra=LON[:60] * u.deg, dec=LAT[:60] * u.deg, distance=GAPS * u.pc)
+gapscat = SkyCoord(ra=CLON * u.deg, dec=CLAT * u.deg, distance=CGAPS * u.pc)
+expected += matches("gaps", *gaps.match_to_catalog_sky(catd))
+expected += matches("catalog gaps", *fewd.match_to_catalog_sky(gapscat))
+expected += pairs("search gaps", gaps.search_around_sky(catd, 4.0 * u.deg))
+expected += pairs("search catalog gaps", gapscat.search_around_sky(fewd, 4.0 * u.deg))
 expected += error("empty", lambda: c.match_to_catalog_sky(empty))
 expected += error("nan catalog", lambda: small.match_to_catalog_sky(nan_cat))
 expected += error("nan match", lambda: nan_cat.match_to_catalog_sky(small))
@@ -267,6 +280,14 @@ def main() -> Raises[None, OSError | ValueError | IndexError | IERSRangeError]:
     in_galactocentric = catd.transform_to(Galactocentric())
     matches("galactocentric", fewd.match_to_catalog_sky(in_galactocentric))
     pairs("search galactocentric", in_galactocentric.search_around_sky(fewd, 4.0 * u.deg))
+    far[0:60:7] = nan
+    cfar[0:500:9] = nan
+    gaps = SkyCoord(ra=lon[0:60] * u.deg, dec=lat[0:60] * u.deg, distance=far[0:60] * u.pc)
+    gapscat = SkyCoord(ra=clon * u.deg, dec=clat * u.deg, distance=cfar * u.pc)
+    matches("gaps", gaps.match_to_catalog_sky(catd))
+    matches("catalog gaps", fewd.match_to_catalog_sky(gapscat))
+    pairs("search gaps", gaps.search_around_sky(catd, 4.0 * u.deg))
+    pairs("search catalog gaps", gapscat.search_around_sky(fewd, 4.0 * u.deg))
     try:
         c.match_to_catalog_sky(empty)
     except ValueError as error:

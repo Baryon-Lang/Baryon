@@ -17,6 +17,9 @@ mask, `0` or `1` per pixel, or `None`; the errors, or `None`; and the centroid `
 `x1 y1 x2 y2` for `sources`, or `ValueError` and Photutils' message.
 
 Every float is written with `repr`, so it reads back to the same bits.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import math

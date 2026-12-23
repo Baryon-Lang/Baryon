@@ -31,7 +31,7 @@ class PSFSource(Struct):
     x_fit: f64  # where it ended; NaN for a star that was not fitted
     y_fit: f64
     flux_fit: f64
-    x_err: f64  # the 1-sigma errors, NaN for a fixed parameter
+    x_err: f64  # the 1-sigma errors, NaN for a fixed parameter or when none is known
     y_err: f64
     flux_err: f64
     n_pixels_fit: int  # the pixels fitted

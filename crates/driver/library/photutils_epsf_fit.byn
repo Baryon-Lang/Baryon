@@ -1,0 +1,199 @@
+"""What `EPSFBuilder` does with the stars (roadmap 4.7.12), as Photutils' `epsf_builder.py`: puts
+what each star differs from the model by onto the model's finer grid, takes the middle of what
+the stars say there, and fits the model to each star for a better place. Stars are read and
+fitted on every core, and the result does not depend on how many there are.
+
+Internal to the standard library: `photutils.psf` uses it. Photutils is copyright (c) 2011-2026,
+Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, floor, isfinite, nan
+
+from astrobaryon.stats import SigmaClip
+from astrobaryon_fitting import DEFAULT_ACC, DEFAULT_EPS, NonFiniteValueError, Points
+from astrobaryon_fitting_runs import Options, trf_2d, untied
+from astrobaryon_stats_bounds import Clipping, buffer_bounds, wirth_median
+from photutils_epsf_filters import DEPOSIT_HALF_WIDTH
+from photutils_epsf_stars import (
+    EPSFStar, EPSFStars, FITTED, LEFT_CUTOUT, NO_PIXELS, OUTSIDE_CUTOUT,
+)
+from photutils_psf_image import ImagePSF
+
+
+class _Found(Struct):
+    """What the fit of one star found, or the message of the error that ended it."""
+
+    x: f64  # the centre's `x` in the cutout
+    y: f64  # its `y`
+    flux: f64  # the flux
+    status: int  # one of the constants of `photutils_epsf_stars`
+    error: str  # the error's message, empty for none
+    non_finite: bool  # whether that error was `NonFiniteValueError`
+
+
+def middle_residual(
+    stars: EPSFStars, model: ImagePSF, clip: SigmaClip | None
+) -> Array[f64, 2]:
+    """What the stars differ from `model` by, each scaled to a flux of 1, on the model's grid:
+    the median over the stars, sigma clipped by `clip`, of the pixels that lie near each of its
+    pixels; NaN where no star has one. Costs 8 bytes for each star and pixel of the model."""
+    used = [k for k in range(len(stars.all_stars)) if not stars.all_stars[k].excluded]
+    rows, columns = model.shape
+    deposits: Array[f64, 2] = Array.fill((len(used), rows * columns), nan)
+    for n in prange(len(used)):
+        deposits[n, :] = _deposit(stars.all_stars[used[n]], model)
+    settings: Clipping | None = None
+    if clip is not None:
+        settings = clip._clipping()
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in prange(rows):
+        out[i, :] = _middle_row(deposits, i * columns, columns, settings)
+    return out
+
+
+def _half_width(factor: int) -> f64:
+    """How far, in the model's pixels, a detector pixel reaches along an axis with `factor` of
+    them to the detector's."""
+    if factor < 2:
+        return 0.5
+    return max(DEPOSIT_HALF_WIDTH * f64(factor), 1.0)
+
+
+def _deposit(star: EPSFStar, model: ImagePSF) -> Array[f64, 1]:
+    """The model's grid, row after row, with what each good pixel of `star` differs from it by
+    in the pixels the star's reaches, and NaN elsewhere. No two of a star's pixels reach the
+    same one, since each reaches less than half way to the next."""
+    rows, columns = model.shape
+    factors = model.oversampling
+    origin = model.origin
+    out: Array[f64, 1] = Array.fill(rows * columns, nan)
+    offsets = _offsets(star, (0, star.shape[0]), (0, star.shape[1]))
+    expected = model.evaluate(offsets.x, offsets.y, 1.0, 0.0, 0.0)
+    width_x = _half_width(factors[1])
+    width_y = _half_width(factors[0])
+    for k in range(len(expected)):
+        residual = offsets.measured[k] / star.flux - expected[k]
+        x = offsets.x[k] * f64(factors[1]) + origin[0]
+        y = offsets.y[k] * f64(factors[0]) + origin[1]
+        first_x = int(floor(x - width_x)) + 1
+        first_y = int(floor(y - width_y)) + 1
+        for i in range(max(first_y, 0), min(first_y + int(ceil(2.0 * width_y)), rows)):
+            if f64(i) > y + width_y:
+                break
+            for j in range(max(first_x, 0), min(first_x + int(ceil(2.0 * width_x)), columns)):
+                if f64(j) > x + width_x:
+                    break
+                out[i * columns + j] = residual
+    return out
+
+
+def _offsets(star: EPSFStar, rows: tuple[int, int], columns: tuple[int, int]) -> Points:
+    """The good pixels of a box of `star`, from the star's centre, with their weights."""
+    x: list[f64] = []
+    y: list[f64] = []
+    measured: list[f64] = []
+    weights: list[f64] = []
+    for i in range(rows[0], rows[1]):
+        for j in range(columns[0], columns[1]):
+            if star.mask[i, j]:
+                continue
+            x.append(f64(j) - star.cutout_center[0])
+            y.append(f64(i) - star.cutout_center[1])
+            measured.append(star.data[i, j])
+            weights.append(star.weights[i, j])
+    return Points(Array(x), Array(y), Array(measured), Array(weights))
+
+
+def _middle_row(
+    deposits: Array[f64, 2], first: int, count: int, clipping: Clipping | None
+) -> Array[f64, 1]:
+    """The clipped medians over the stars of `count` pixels of the grid from `first`."""
+    stars = deposits.shape[0]
+    out: Array[f64, 1] = Array.fill(count, nan)
+    buffer: Array[f64, 1] = Array.zeros(stars)
+    for j in range(count):
+        found = 0
+        for n in range(stars):
+            if isfinite(deposits[n, first + j]):
+                buffer[found] = deposits[n, first + j]
+                found += 1
+        if found == 0:
+            continue
+        if clipping is not None:
+            lower, upper = buffer_bounds(buffer, found, clipping)
+            found = 0
+            for n in range(stars):
+                value = deposits[n, first + j]
+                if value >= lower and value <= upper:
+                    buffer[found] = value
+                    found += 1
+        if found > 0:
+            out[j] = wirth_median(buffer, found)
+    return out
+
+
+def fit_stars(
+    stars: InOut[EPSFStars], model: ImagePSF, fit_shape: tuple[int, int] | None, maxiters: int
+) -> Raises[None, NonFiniteValueError | ValueError]:
+    """Gives each of `stars` the centre and flux at which `model` fits it best over a box of
+    `fit_shape` about its last centre, or over the whole cutout for None, and how its fit
+    ended. A star with no fit keeps its centre and flux. Raises the fitter's own errors:
+    `NonFiniteValueError` for a model that is not finite at the start, and `ValueError`."""
+    found: list[_Found] = []
+    for star in stars.all_stars:
+        found.append(_Found(0.0, 0.0, 0.0, FITTED, "", False))
+    for k in prange(len(stars.all_stars)):
+        found[k] = _fitted(stars.all_stars[k], model, fit_shape, maxiters)
+    for k in range(len(found)):
+        if found[k].non_finite:
+            raise NonFiniteValueError(found[k].error.copy())
+        if len(found[k].error) > 0:
+            raise ValueError(found[k].error.copy())
+        if stars.all_stars[k].excluded:
+            continue
+        stars.all_stars[k].fit_status = found[k].status
+        if found[k].status == FITTED:
+            stars.all_stars[k].cutout_center = (found[k].x, found[k].y)
+            stars.all_stars[k].flux = found[k].flux
+
+
+def _fitted(
+    star: EPSFStar, model: ImagePSF, fit_shape: tuple[int, int] | None, maxiters: int
+) -> _Found:
+    """The fit of one star."""
+    x, y = star.cutout_center
+    found = _Found(x, y, star.flux, FITTED, "", False)
+    if star.excluded:
+        return found
+    rows = (0, star.shape[0])
+    columns = (0, star.shape[1])
+    if fit_shape is not None:
+        top = int(ceil(y - f64(fit_shape[0]) / 2.0))
+        left = int(ceil(x - f64(fit_shape[1]) / 2.0))
+        rows = (top, top + fit_shape[0])
+        columns = (left, left + fit_shape[1])
+        inside = top >= 0 and left >= 0 and rows[1] <= star.shape[0]
+        if not (inside and columns[1] <= star.shape[1]):
+            found.status = OUTSIDE_CUTOUT
+            return found
+    points = _offsets(star, rows, columns)
+    if len(points.measured) == 0:
+        found.status = NO_PIXELS
+        return found
+    options = Options(maxiters, DEFAULT_ACC, DEFAULT_EPS, False, len(points.measured))
+    try:
+        start = model.with_parameters(Array([star.flux, 0.0, 0.0]))
+        best, _ = trf_2d(start, points, options, untied[ImagePSF])
+        found.x = x + best.x_0.value
+        found.y = y + best.y_0.value
+        found.flux = best.flux.value
+    except NonFiniteValueError as error:
+        found.error = error.message.copy()
+        found.non_finite = True
+    except ValueError as error:
+        found.error = error.message.copy()
+    within = found.x >= 0.0 and found.x < f64(star.shape[1])
+    if not (within and found.y >= 0.0 and found.y < f64(star.shape[0])):
+        found.status = LEFT_CUTOUT
+    return found

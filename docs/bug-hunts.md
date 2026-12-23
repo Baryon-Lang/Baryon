@@ -89,8 +89,10 @@ Two things make Helgrind's reports trustworthy:
   reports for a correct program. With the feature, the pool and the runtime's other locks, such
   as the registry of open files, use POSIX thread locks
   (`crates/runtime/src/parallel/pthread.rs`), each accumulator hand-off takes one, every write
-  to standard output or standard error takes one, and Helgrind follows them all. Ordinary
-  builds never use it.
+  to standard output or standard error takes one, and Helgrind follows them all. The list of
+  warnings a loop holds uses one too, taken once more before the list is freed, and the runtime
+  asks what the processor can do before it starts the pool, since Helgrind does not follow the
+  atomic values behind these two either. Ordinary builds never use it.
 - **Fair scheduling.** Valgrind runs one thread at a time. Left to itself, the thread that
   starts a loop takes every chunk before a worker wakes, no two threads touch the same memory,
   and a race goes unseen. `--fair-sched=yes` makes the threads take turns.

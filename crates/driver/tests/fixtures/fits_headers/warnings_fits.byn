@@ -1,0 +1,703 @@
+"""Calls that make AstroPy warn, with the warnings ours give (roadmap 1.7.26): fits.
+Written by `record_warnings.py`, whose AstroPy 8.0.3 gives `warnings_fits.txt`."""
+
+import fits
+import warnings
+
+
+def read(card: str) -> Raises[fits.Header, OSError]:
+    """The header of a file that holds the card `card`, whatever it is."""
+    records = ["SIMPLE  =                    T", "BITPIX  =                    8"]
+    records.append("NAXIS   =                    0")
+    records.append(card.copy())
+    records.append("END")
+    text = "".join([f"{record:<80}" for record in records])
+    with open("faulty.fits", "w") as file:
+        file.write(f"{text:<2880}")
+    return fits.getheader("faulty.fits")
+
+
+def verify(text: str, option: str) -> Raises[None, OSError | ValueError]:
+    """Checks the card `text` of a file with `option`; `access.byn` says when that raises."""
+    cards = read(text).cards
+    try:
+        cards[3].verify(option)
+    except fits.VerifyError:
+        return
+
+
+def show(name: str, log: list[warnings.WarningMessage]) -> None:
+    """Prints the name of a case, and the category and text of each of its warnings."""
+    print(name)
+    for warning in log:
+        print(f"    {warning.category}: {warning.message}")
+
+
+def case_long_keyword() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `long_keyword`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        header = fits.Header()
+        header["EXPOSURETIME"] = 30.0
+        header["EXPOSURETIME"] = 40.0
+        header["HIERARCH ESO DET DIT"] = 1.5
+        header.append(("filter name", "R", "the filter"))
+        header.insert(0, ("detector id", 3))
+    show("long_keyword", log.records())
+
+
+def case_long_keyword_renamed() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `long_keyword_renamed`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        header = fits.Header()
+        header["GAIN"] = 1.5
+        header.rename_keyword("GAIN", "amplifier gain")
+    show("long_keyword_renamed", log.records())
+
+
+def case_card_with_a_long_keyword() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `card_with_a_long_keyword`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        fits.Card("exposure time", 30.0)
+    show("card_with_a_long_keyword", log.records())
+
+
+def case_duplicate() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `duplicate`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        header = fits.Header()
+        header["GAIN"] = 1.5
+        header["BIAS"] = 100
+        header["DARK"] = 2.5
+        header.insert(0, ("BIAS", 101))
+        header.insert("DARK", ("gain", 1.6))
+        header.insert("DARK", ("GAIN", 1.7), after=True)
+        header.insert(-1, ("DARK", 2.6))
+        header.insert(1, ("FLAT", 1))
+        header.append(("FLAT", 2))
+        header.insert(0, ("COMMENT", "one"))
+        header.insert(0, ("COMMENT", "two"))
+    show("duplicate", log.records())
+
+
+def case_duplicate_renamed() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `duplicate_renamed`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        header = fits.Header()
+        header["GAIN"] = 1.5
+        header["BIAS"] = 100
+        header["DARK"] = 2.5
+        header.rename_keyword("GAIN", "BIAS", force=True)
+    show("duplicate_renamed", log.records())
+
+
+def case_comment_cut() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `comment_cut`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        header = fits.Header()
+        header.append(("GAIN", 1.5, "electrons per count electrons per count electrons per count electrons per count "))
+        header.tostring()
+    show("comment_cut", log.records())
+
+
+def case_written_with_faults() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `written_with_faults`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        read("GAIN    = 1.5e-3").tostring()
+        read("gain    = 2").tostring()
+        read("GA.IN   = 1").tostring()
+        read("GAIN    =                  1.5").tostring()
+    show("written_with_faults", log.records())
+
+
+def case_verify_exponent_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_exponent_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    = 1.5e-3", "ignore")
+    show("verify_exponent_ignore", log.records())
+
+
+def case_verify_exponent_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_exponent_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    = 1.5e-3", "warn")
+    show("verify_exponent_warn", log.records())
+
+
+def case_verify_exponent_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_exponent_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    = 1.5e-3", "exception")
+    show("verify_exponent_exception", log.records())
+
+
+def case_verify_exponent_fix() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_exponent_fix`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    = 1.5e-3", "fix")
+    show("verify_exponent_fix", log.records())
+
+
+def case_verify_exponent_fix_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_exponent_fix_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    = 1.5e-3", "fix+ignore")
+    show("verify_exponent_fix_ignore", log.records())
+
+
+def case_verify_exponent_fix_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_exponent_fix_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    = 1.5e-3", "fix+warn")
+    show("verify_exponent_fix_warn", log.records())
+
+
+def case_verify_exponent_fix_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_exponent_fix_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    = 1.5e-3", "fix+exception")
+    show("verify_exponent_fix_exception", log.records())
+
+
+def case_verify_exponent_silentfix() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_exponent_silentfix`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    = 1.5e-3", "silentfix")
+    show("verify_exponent_silentfix", log.records())
+
+
+def case_verify_exponent_silentfix_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_exponent_silentfix_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    = 1.5e-3", "silentfix+ignore")
+    show("verify_exponent_silentfix_ignore", log.records())
+
+
+def case_verify_exponent_silentfix_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_exponent_silentfix_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    = 1.5e-3", "silentfix+warn")
+    show("verify_exponent_silentfix_warn", log.records())
+
+
+def case_verify_exponent_silentfix_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_exponent_silentfix_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    = 1.5e-3", "silentfix+exception")
+    show("verify_exponent_silentfix_exception", log.records())
+
+
+def case_verify_lower_case_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_lower_case_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("gain    = 2", "ignore")
+    show("verify_lower_case_ignore", log.records())
+
+
+def case_verify_lower_case_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_lower_case_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("gain    = 2", "warn")
+    show("verify_lower_case_warn", log.records())
+
+
+def case_verify_lower_case_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_lower_case_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("gain    = 2", "exception")
+    show("verify_lower_case_exception", log.records())
+
+
+def case_verify_lower_case_fix() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_lower_case_fix`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("gain    = 2", "fix")
+    show("verify_lower_case_fix", log.records())
+
+
+def case_verify_lower_case_fix_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_lower_case_fix_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("gain    = 2", "fix+ignore")
+    show("verify_lower_case_fix_ignore", log.records())
+
+
+def case_verify_lower_case_fix_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_lower_case_fix_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("gain    = 2", "fix+warn")
+    show("verify_lower_case_fix_warn", log.records())
+
+
+def case_verify_lower_case_fix_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_lower_case_fix_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("gain    = 2", "fix+exception")
+    show("verify_lower_case_fix_exception", log.records())
+
+
+def case_verify_lower_case_silentfix() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_lower_case_silentfix`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("gain    = 2", "silentfix")
+    show("verify_lower_case_silentfix", log.records())
+
+
+def case_verify_lower_case_silentfix_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_lower_case_silentfix_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("gain    = 2", "silentfix+ignore")
+    show("verify_lower_case_silentfix_ignore", log.records())
+
+
+def case_verify_lower_case_silentfix_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_lower_case_silentfix_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("gain    = 2", "silentfix+warn")
+    show("verify_lower_case_silentfix_warn", log.records())
+
+
+def case_verify_lower_case_silentfix_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_lower_case_silentfix_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("gain    = 2", "silentfix+exception")
+    show("verify_lower_case_silentfix_exception", log.records())
+
+
+def case_verify_equal_sign_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_equal_sign_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN = 3", "ignore")
+    show("verify_equal_sign_ignore", log.records())
+
+
+def case_verify_equal_sign_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_equal_sign_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN = 3", "warn")
+    show("verify_equal_sign_warn", log.records())
+
+
+def case_verify_equal_sign_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_equal_sign_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN = 3", "exception")
+    show("verify_equal_sign_exception", log.records())
+
+
+def case_verify_equal_sign_fix() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_equal_sign_fix`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN = 3", "fix")
+    show("verify_equal_sign_fix", log.records())
+
+
+def case_verify_equal_sign_fix_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_equal_sign_fix_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN = 3", "fix+ignore")
+    show("verify_equal_sign_fix_ignore", log.records())
+
+
+def case_verify_equal_sign_fix_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_equal_sign_fix_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN = 3", "fix+warn")
+    show("verify_equal_sign_fix_warn", log.records())
+
+
+def case_verify_equal_sign_fix_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_equal_sign_fix_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN = 3", "fix+exception")
+    show("verify_equal_sign_fix_exception", log.records())
+
+
+def case_verify_equal_sign_silentfix() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_equal_sign_silentfix`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN = 3", "silentfix")
+    show("verify_equal_sign_silentfix", log.records())
+
+
+def case_verify_equal_sign_silentfix_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_equal_sign_silentfix_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN = 3", "silentfix+ignore")
+    show("verify_equal_sign_silentfix_ignore", log.records())
+
+
+def case_verify_equal_sign_silentfix_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_equal_sign_silentfix_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN = 3", "silentfix+warn")
+    show("verify_equal_sign_silentfix_warn", log.records())
+
+
+def case_verify_equal_sign_silentfix_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_equal_sign_silentfix_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN = 3", "silentfix+exception")
+    show("verify_equal_sign_silentfix_exception", log.records())
+
+
+def case_verify_illegal_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_illegal_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1", "ignore")
+    show("verify_illegal_ignore", log.records())
+
+
+def case_verify_illegal_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_illegal_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1", "warn")
+    show("verify_illegal_warn", log.records())
+
+
+def case_verify_illegal_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_illegal_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1", "exception")
+    show("verify_illegal_exception", log.records())
+
+
+def case_verify_illegal_fix() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_illegal_fix`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1", "fix")
+    show("verify_illegal_fix", log.records())
+
+
+def case_verify_illegal_fix_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_illegal_fix_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1", "fix+ignore")
+    show("verify_illegal_fix_ignore", log.records())
+
+
+def case_verify_illegal_fix_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_illegal_fix_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1", "fix+warn")
+    show("verify_illegal_fix_warn", log.records())
+
+
+def case_verify_illegal_fix_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_illegal_fix_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1", "fix+exception")
+    show("verify_illegal_fix_exception", log.records())
+
+
+def case_verify_illegal_silentfix() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_illegal_silentfix`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1", "silentfix")
+    show("verify_illegal_silentfix", log.records())
+
+
+def case_verify_illegal_silentfix_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_illegal_silentfix_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1", "silentfix+ignore")
+    show("verify_illegal_silentfix_ignore", log.records())
+
+
+def case_verify_illegal_silentfix_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_illegal_silentfix_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1", "silentfix+warn")
+    show("verify_illegal_silentfix_warn", log.records())
+
+
+def case_verify_illegal_silentfix_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_illegal_silentfix_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1", "silentfix+exception")
+    show("verify_illegal_silentfix_exception", log.records())
+
+
+def case_verify_both_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_both_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1.5e-3", "ignore")
+    show("verify_both_ignore", log.records())
+
+
+def case_verify_both_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_both_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1.5e-3", "warn")
+    show("verify_both_warn", log.records())
+
+
+def case_verify_both_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_both_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1.5e-3", "exception")
+    show("verify_both_exception", log.records())
+
+
+def case_verify_both_fix_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_both_fix_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1.5e-3", "fix+ignore")
+    show("verify_both_fix_ignore", log.records())
+
+
+def case_verify_both_fix_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_both_fix_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1.5e-3", "fix+warn")
+    show("verify_both_fix_warn", log.records())
+
+
+def case_verify_both_silentfix() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_both_silentfix`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1.5e-3", "silentfix")
+    show("verify_both_silentfix", log.records())
+
+
+def case_verify_both_silentfix_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_both_silentfix_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1.5e-3", "silentfix+ignore")
+    show("verify_both_silentfix_ignore", log.records())
+
+
+def case_verify_both_silentfix_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_both_silentfix_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1.5e-3", "silentfix+warn")
+    show("verify_both_silentfix_warn", log.records())
+
+
+def case_verify_both_silentfix_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_both_silentfix_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GA.IN   = 1.5e-3", "silentfix+exception")
+    show("verify_both_silentfix_exception", log.records())
+
+
+def case_verify_sound_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_sound_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    =                  1.5", "ignore")
+    show("verify_sound_ignore", log.records())
+
+
+def case_verify_sound_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_sound_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    =                  1.5", "warn")
+    show("verify_sound_warn", log.records())
+
+
+def case_verify_sound_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_sound_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    =                  1.5", "exception")
+    show("verify_sound_exception", log.records())
+
+
+def case_verify_sound_fix() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_sound_fix`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    =                  1.5", "fix")
+    show("verify_sound_fix", log.records())
+
+
+def case_verify_sound_fix_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_sound_fix_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    =                  1.5", "fix+ignore")
+    show("verify_sound_fix_ignore", log.records())
+
+
+def case_verify_sound_fix_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_sound_fix_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    =                  1.5", "fix+warn")
+    show("verify_sound_fix_warn", log.records())
+
+
+def case_verify_sound_fix_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_sound_fix_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    =                  1.5", "fix+exception")
+    show("verify_sound_fix_exception", log.records())
+
+
+def case_verify_sound_silentfix() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_sound_silentfix`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    =                  1.5", "silentfix")
+    show("verify_sound_silentfix", log.records())
+
+
+def case_verify_sound_silentfix_ignore() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_sound_silentfix_ignore`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    =                  1.5", "silentfix+ignore")
+    show("verify_sound_silentfix_ignore", log.records())
+
+
+def case_verify_sound_silentfix_warn() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_sound_silentfix_warn`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    =                  1.5", "silentfix+warn")
+    show("verify_sound_silentfix_warn", log.records())
+
+
+def case_verify_sound_silentfix_exception() -> Raises[None, KeyError | OSError | ValueError]:
+    """The case `verify_sound_silentfix_exception`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        verify("GAIN    =                  1.5", "silentfix+exception")
+    show("verify_sound_silentfix_exception", log.records())
+
+
+def main() -> Raises[None, KeyError | OSError | ValueError]:
+    """Every case."""
+    case_long_keyword()
+    case_long_keyword_renamed()
+    case_card_with_a_long_keyword()
+    case_duplicate()
+    case_duplicate_renamed()
+    case_comment_cut()
+    case_written_with_faults()
+    case_verify_exponent_ignore()
+    case_verify_exponent_warn()
+    case_verify_exponent_exception()
+    case_verify_exponent_fix()
+    case_verify_exponent_fix_ignore()
+    case_verify_exponent_fix_warn()
+    case_verify_exponent_fix_exception()
+    case_verify_exponent_silentfix()
+    case_verify_exponent_silentfix_ignore()
+    case_verify_exponent_silentfix_warn()
+    case_verify_exponent_silentfix_exception()
+    case_verify_lower_case_ignore()
+    case_verify_lower_case_warn()
+    case_verify_lower_case_exception()
+    case_verify_lower_case_fix()
+    case_verify_lower_case_fix_ignore()
+    case_verify_lower_case_fix_warn()
+    case_verify_lower_case_fix_exception()
+    case_verify_lower_case_silentfix()
+    case_verify_lower_case_silentfix_ignore()
+    case_verify_lower_case_silentfix_warn()
+    case_verify_lower_case_silentfix_exception()
+    case_verify_equal_sign_ignore()
+    case_verify_equal_sign_warn()
+    case_verify_equal_sign_exception()
+    case_verify_equal_sign_fix()
+    case_verify_equal_sign_fix_ignore()
+    case_verify_equal_sign_fix_warn()
+    case_verify_equal_sign_fix_exception()
+    case_verify_equal_sign_silentfix()
+    case_verify_equal_sign_silentfix_ignore()
+    case_verify_equal_sign_silentfix_warn()
+    case_verify_equal_sign_silentfix_exception()
+    case_verify_illegal_ignore()
+    case_verify_illegal_warn()
+    case_verify_illegal_exception()
+    case_verify_illegal_fix()
+    case_verify_illegal_fix_ignore()
+    case_verify_illegal_fix_warn()
+    case_verify_illegal_fix_exception()
+    case_verify_illegal_silentfix()
+    case_verify_illegal_silentfix_ignore()
+    case_verify_illegal_silentfix_warn()
+    case_verify_illegal_silentfix_exception()
+    case_verify_both_ignore()
+    case_verify_both_warn()
+    case_verify_both_exception()
+    case_verify_both_fix_ignore()
+    case_verify_both_fix_warn()
+    case_verify_both_silentfix()
+    case_verify_both_silentfix_ignore()
+    case_verify_both_silentfix_warn()
+    case_verify_both_silentfix_exception()
+    case_verify_sound_ignore()
+    case_verify_sound_warn()
+    case_verify_sound_exception()
+    case_verify_sound_fix()
+    case_verify_sound_fix_ignore()
+    case_verify_sound_fix_warn()
+    case_verify_sound_fix_exception()
+    case_verify_sound_silentfix()
+    case_verify_sound_silentfix_ignore()
+    case_verify_sound_silentfix_warn()
+    case_verify_sound_silentfix_exception()

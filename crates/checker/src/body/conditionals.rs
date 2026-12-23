@@ -17,8 +17,9 @@
 //!    = note: lend a copy, `name.copy()`, or choose with an `if` statement and pass `name` itself
 //! ```
 //!
-//! A branch that builds a new value, `name[0:1]`, `name + "s"` or a literal, lends nothing
-//! and is never reported.
+//! A part of a temporary, `names()[0]`, is the same: the list frees it too, so it is reported as
+//! well (roadmap 1.9.1430). A branch that builds a new value, `name[0:1]`, `name + "s"` or a
+//! literal, lends nothing and is never reported.
 
 use super::{Body, relations};
 use database::Definition;
@@ -27,8 +28,9 @@ use types::{Key, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// Reports each conditional expression of a type that moves that was only lent, not
-    /// kept, and has a branch naming a variable. Runs once the body is checked, when every
-    /// keeping use has been seen. A conditional inside a branch of another is judged with it.
+    /// kept, and has a branch naming a variable or a part of a temporary. Runs once the body is
+    /// checked, when every keeping use has been seen. A conditional inside a branch of another is
+    /// judged with it.
     pub(super) fn lent_conditionals(&mut self) {
         let tree = self.tree;
         let nested: Vec<NodeId> = self
@@ -52,17 +54,16 @@ impl<'db> Body<'db> {
             };
             let text = self.tree.text(branch, self.text);
             let message = format!("a conditional expression cannot lend `{text}` yet");
-            // A file has no copy.
+            // A file has no copy, nor has a struct without a `copy` method.
             let file = self.typed.expressions.get(&Key(branch)).is_some_and(|ty| {
                 ty.kind(self.db) == &TypeKind::Standard(types::StandardType::File)
             });
-            let hint = if file {
-                format!("choose with an `if` statement and pass `{text}` itself")
-            } else {
-                format!(
-                    "lend a copy, `{text}.copy()`, or choose with an `if` statement and pass \
-                     `{text}` itself"
-                )
+            let hint = match self.copy_of(branch) {
+                Some(copy) if !file => format!(
+                    "lend a copy, `{copy}`, or choose with an `if` statement and pass `{text}` \
+                     itself"
+                ),
+                _ => format!("choose with an `if` statement and pass `{text}` itself"),
             };
             self.lowerer.error(
                 branch,
@@ -92,14 +93,14 @@ impl<'db> Body<'db> {
     }
 
     /// The first branch of the conditional `node`, nested conditionals included, that names a
-    /// variable's value rather than building a new one.
+    /// variable's value or a part of a temporary rather than building a new value.
     fn lending_branch(&self, node: NodeId) -> Option<NodeId> {
         [Role::Value, Role::Else]
             .into_iter()
             .filter_map(|role| self.tree.child(node, role))
             .find_map(|branch| match self.tree.kind(branch) {
                 SyntaxKind::Conditional => self.lending_branch(branch),
-                _ if self.names_variable(branch) => Some(branch),
+                _ if self.names_variable(branch) || self.part_of_temporary(branch) => Some(branch),
                 _ => None,
             })
     }
@@ -130,6 +131,41 @@ impl<'db> Body<'db> {
             }
             _ => false,
         }
+    }
+
+    /// Whether `node` reads a part of a value the branch computes, and that value still owns the
+    /// part when the statement frees it: `names()[0]`, `people()[0].name`, `sys.argv[1]`, or a
+    /// field of a class with `__del__`, `open_log().path`. The conditional's temporary would free
+    /// the part a second time (roadmap 1.9.1430, Neon's issue #2283).
+    ///
+    /// A field of any other new struct, `person().name`, a column of a new frame and an item of a
+    /// new tuple move out of it. A slice of a new array is a view, which frees nothing, and a
+    /// character of a `str` or an element of a text array is a new `str`. So a branch may be any
+    /// of these.
+    fn part_of_temporary(&self, node: NodeId) -> bool {
+        let mut part = node;
+        while let Some(&ty) = self.typed.expressions.get(&Key(part))
+            && !self.reads_new_value(part, ty)
+            && let Some(whole) = self.tree.child(part, Role::Value)
+        {
+            match self.tree.kind(part) {
+                SyntaxKind::Attribute if self.field_of_own_destructor(part) => return true,
+                SyntaxKind::Attribute => {}
+                SyntaxKind::Subscript if self.is_column_read(part) => {}
+                SyntaxKind::Subscript if self.is_view(part) => return false,
+                SyntaxKind::Subscript => {
+                    let whole = self.typed.expressions.get(&Key(whole));
+                    match whole.map(|ty| ty.kind(self.db)) {
+                        Some(TypeKind::Str | TypeKind::TextArray) => return false,
+                        Some(TypeKind::Tuple(_)) => {}
+                        _ => return true,
+                    }
+                }
+                _ => return false,
+            }
+            part = whole;
+        }
+        false
     }
 
     /// `value if condition else other`: both branches have one type, or, where the context

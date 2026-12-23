@@ -21,6 +21,9 @@ Per case four lines: `nu` or `lambda`, the temperature in kelvins, the scale and
 the model's `bolometric_flux`, `lambda_max` and `nu_max`, in `erg / (cm2 s)`, m and Hz.
 
 Every float is written with `repr`, so it reads back to the same bits.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import os

@@ -290,7 +290,8 @@ impl<'db> Lowerer<'db> {
     }
 
     /// An enum: the names of its variants, in order. An enum has no methods in version 0, so
-    /// it cannot implement a trait yet.
+    /// it cannot implement a trait yet. No two members may have one value (the `enum_values`
+    /// module).
     fn enumeration(&mut self, class: NodeId) -> Declaration<'db> {
         for (base, _) in self.named_traits(class) {
             self.error(
@@ -320,6 +321,7 @@ impl<'db> Lowerer<'db> {
                 _ => {}
             }
         }
+        self.repeated_values(class);
         Declaration::Enum { variants }
     }
 

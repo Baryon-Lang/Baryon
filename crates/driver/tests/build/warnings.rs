@@ -13,7 +13,12 @@ use std::process::{Command, Output};
 /// Builds [`PROGRAM`] as the package `name` and runs it with `BARYON_WARNINGS` set to
 /// `environment`, or unset.
 fn run(name: &str, environment: Option<&str>) -> io::Result<Output> {
-    let directory = package(name, &[("main.byn", PROGRAM)])?;
+    run_text(name, PROGRAM, environment)
+}
+
+/// [`run`] for another `program`.
+fn run_text(name: &str, program: &str, environment: Option<&str>) -> io::Result<Output> {
+    let directory = package(name, &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let mut command = Command::new(&executable);
@@ -394,3 +399,93 @@ def main() -> Raises[None, ValueError]:
     except ValueError:
         print("bad")
 "#;
+
+/// A block that records gets a warning already shown before it, as in Python, and a warning
+/// shown before the block shows again after it (roadmap 1.9.2125).
+#[test]
+fn a_block_catches_a_warning_already_shown() {
+    let program = r#"import warnings
+
+
+def fit(x: float) -> float:
+    if x < 0.0:
+        warnings.warn("negative input", RuntimeWarning)
+    return x
+
+
+def main():
+    fit(-1.0)
+    fit(-1.0)
+    with warnings.catch_warnings(record=True) as caught:
+        fit(-1.0)
+        fit(-1.0)
+    print(len(caught.records()))
+    fit(-1.0)
+"#;
+    let run = run_text("warnings-caught-again", program, None).unwrap();
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "1\n");
+    let line = "main.byn:6: RuntimeWarning: negative input\n";
+    assert_eq!(stderr(&run), line.repeat(2));
+}
+
+/// A filter added again with `append=True` keeps its place, and a `module` filter matches the
+/// start of a module's name, as in Python (roadmap 1.9.2126, 1.9.2127).
+#[test]
+fn filters_keep_their_place_and_match_the_start_of_a_module() {
+    let program = r#"import warnings
+
+
+def main():
+    warnings.resetwarnings()
+    warnings.simplefilter("always", UserWarning, append=True)
+    warnings.simplefilter("ignore", append=True)
+    warnings.simplefilter("always", UserWarning, append=True)
+    warnings.warn("kept")
+    warnings.filterwarnings("ignore", module="ma")
+    warnings.warn("hidden")
+"#;
+    let run = run_text("warnings-places", program, None).unwrap();
+    assert_eq!(stderr(&run), "main.byn:9: UserWarning: kept\n");
+}
+
+/// An entry of `BARYON_WARNINGS` that cannot be read is named once, in Python's words, and the
+/// others count (roadmap 1.9.2129).
+#[test]
+fn an_entry_that_cannot_be_read_is_named() {
+    let program = r#"import warnings
+
+
+def main():
+    warnings.warn("hidden")
+    warnings.warn("shown", RuntimeWarning)
+"#;
+    let entries = "eror::RuntimeWarning,ignore::UserWarning,ignore::::x";
+    let run = run_text("warnings-misspelt", program, Some(entries)).unwrap();
+    assert_eq!(
+        stderr(&run),
+        "Invalid -W option ignored: invalid action: 'eror'\n\
+         Invalid -W option ignored: invalid lineno 'x'\n\
+         main.byn:6: RuntimeWarning: shown\n"
+    );
+}
+
+/// A filter for a line no file has matches nothing, and one for a negative line stops the program
+/// with Python's message, for both functions that take a line (issue #2285).
+#[test]
+fn a_filter_for_a_line_that_cannot_be_is_not_one_for_every_line() {
+    let program = |call: &str| {
+        format!("import warnings\n\n\ndef main():\n    {call}\n    warnings.warn(\"shown\")\n")
+    };
+    let far = program(r#"warnings.filterwarnings("ignore", lineno=1000000000000)"#);
+    let run = run_text("warnings-far-line", &far, None).unwrap();
+    assert_eq!(stderr(&run), "main.byn:6: UserWarning: shown\n");
+    for call in ["filterwarnings", "simplefilter"] {
+        let negative = program(&format!(r#"warnings.{call}("ignore", lineno=-1)"#));
+        let run = run_text(&format!("warnings-negative-{call}"), &negative, None).unwrap();
+        assert_eq!(run.status.code(), Some(101));
+        assert_eq!(
+            panic_report(&run),
+            "panic: lineno must be an int >= 0\n  --> main.byn:5:5\n"
+        );
+    }
+}

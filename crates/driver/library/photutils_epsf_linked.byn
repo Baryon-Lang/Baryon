@@ -1,0 +1,54 @@
+"""Stars seen in several images held to one place on the sky and one flux (roadmap 4.7.12), as
+Photutils' `LinkedEPSFStar.constrain_centers` and `constrain_fluxes`.
+
+Internal to the standard library: `photutils.psf` uses it. Photutils is copyright (c) 2011-2026,
+Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, cos, degrees, hypot, radians, sin
+
+from astrobaryon_wcs_prm import setup
+from astrobaryon_wcs_sky import axis_order
+from photutils_epsf_stars import EPSFStars
+
+
+def constrain(stars: InOut[EPSFStars], fluxes: bool) -> Raises[None, ValueError]:
+    """Gives the stars of each linked group the mean of their places on the sky, and with
+    `fluxes` the mean of their fluxes, leaving out those the builder gave up. A group whose
+    stars it all gave up is left alone."""
+    for g in range(len(stars.linked)):
+        good = [k for k in stars.linked[g] if not stars.all_stars[k].excluded]
+        if len(stars.linked[g]) < 2 or len(good) == 0:
+            continue
+        lon, lat = _mean_place(stars, good)
+        total = 0.0
+        for k in good:
+            total += stars.all_stars[k].flux
+        for k in good:
+            image = stars.all_stars[k].image
+            first, second = axis_order(setup(stars.wcs[image].wcs), lon, lat)
+            x, y = stars.wcs[image].world_to_pixel_values(first, second)
+            origin = stars.all_stars[k].origin
+            stars.all_stars[k].cutout_center = (x - f64(origin[0]), y - f64(origin[1]))
+            if fluxes:
+                stars.all_stars[k].flux = total / f64(len(good))
+
+
+def _mean_place(
+    stars: EPSFStars, good: list[int]
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The mean longitude and latitude, in degrees, of the stars `good`: that of the mean of
+    their directions, so that 359 and 1 give 0."""
+    x = 0.0
+    y = 0.0
+    z = 0.0
+    for k in good:
+        image = stars.all_stars[k].image
+        centre = stars.all_stars[k].center
+        first, second = stars.wcs[image].pixel_to_world_values(centre[0], centre[1])
+        lon, lat = axis_order(setup(stars.wcs[image].wcs), first, second)
+        x += cos(radians(lat)) * cos(radians(lon))
+        y += cos(radians(lat)) * sin(radians(lon))
+        z += sin(radians(lat))
+    return (degrees(atan2(y, x)), degrees(atan2(z, hypot(x, y))))
