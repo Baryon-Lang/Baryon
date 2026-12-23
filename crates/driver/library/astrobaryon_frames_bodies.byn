@@ -27,7 +27,7 @@ from astrobaryon_frames_dated import HALF_PI, Instant, Site, minus, plus, scaled
 from astrobaryon_frames_dated import unit_vector
 from astrobaryon_time_deltas import from_delta_jd, shift
 from astrobaryon_time_scales import convert
-from erfa import Astrom, ErfaError, PV, Vec3, ab, anp, apcs, atioq, c2i06a, c2s, c2tcio
+from erfa import Astrom, ErfaError, Mat3, PV, Vec3, ab, anp, apcs, atioq, c2i06a, c2s, c2tcio
 from erfa import epv00, era00, ir, ld, moon98, p2s, pm, pn, pom00, pxp, rxp, s2c, s2p, sp00, tr
 from erfa import fairhead, plan94, pvmpv, pvppv, trxp
 
@@ -70,9 +70,16 @@ def observer_posvel(when: Instant, place: Site) -> PV:
     """The GCRS position in metres and velocity in metres a second of `place` at `when`, as
     AstroPy's `EarthLocation.get_gcrs_posvel`: the place rotated from ITRS through CIRS, and
     the velocity of the Earth's rotation about the CIRS pole."""
-    to_gcrs = tr(c2i06a(when.tt1, when.tt2))
     polar = pom00(when.xp, when.yp, sp00(when.tt1, when.tt2))
     to_itrs = c2tcio(ir(), era00(when.ut11, when.ut12), polar)
+    return place_posvel(place, to_itrs, c2i06a(when.tt1, when.tt2))
+
+
+def place_posvel(place: Site, to_itrs: Mat3, from_gcrs: Mat3) -> PV:
+    """The GCRS position in metres and velocity in metres a second of `place`, by a frame whose z
+    axis is the Earth's axis of rotation, such as CIRS: `from_gcrs` turns GCRS into that frame
+    and `to_itrs` turns it into ITRS. AstroPy's `EarthLocation._get_gcrs_posvel`."""
+    to_gcrs = tr(from_gcrs)
     itrs_to_gcrs = matmul(to_gcrs, tr(to_itrs))
     axis = scaled(OMEGA_EARTH, Vec3(to_gcrs[0, 2], to_gcrs[1, 2], to_gcrs[2, 2]))
     position = rxp(itrs_to_gcrs, Vec3(place.x, place.y, place.z))

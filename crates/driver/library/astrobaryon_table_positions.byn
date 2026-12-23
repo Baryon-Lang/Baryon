@@ -16,7 +16,7 @@ from coordinates_angles import angle_to
 from coordinates_dated import Carried, DatedFrame, same_frame
 from coordinates_dated_many import HeldMany
 from coordinates_dated_paths import Held
-from coordinates_frames import GALACTOCENTRIC_FRAME, ITRS_FRAME
+from coordinates_frames import is_cartesian
 from coordinates_lengths import LENGTH_PC
 from coordinates_offset import ORIGIN, same_offset
 from coordinates_sky_many import degrees_many, many_lengths, many_parsecs
@@ -258,7 +258,7 @@ def _has_distances(positions: SkyCoord[Array[f64, 1]]) -> bool:
 
 def _is_vector(positions: SkyCoord[Array[f64, 1]]) -> bool:
     """Whether the frame of `positions` has x, y and z where others have angles."""
-    return positions.frame_code == ITRS_FRAME or positions.frame_code == GALACTOCENTRIC_FRAME
+    return is_cartesian(positions.frame_code)
 
 
 def _parts(held: HeldMany, vector: bool) -> list[Array[f64, 1]]:

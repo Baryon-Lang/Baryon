@@ -4,6 +4,7 @@
 """
 
 from astrobaryon import units as u
+from coordinates_apparent import is_apparent
 from coordinates_frames import CIRS_FRAME, GCRS_FRAME, ITRS_FRAME, frame_name, is_geocentric
 from coordinates_frames import is_heliocentric, is_observed
 from math import inf
@@ -34,9 +35,10 @@ def is_interpolated(code: int) -> bool:
 def check_path(source: int, target: int) -> Raises[None, ValueError]:
     """Raise `ValueError` for a transform between the frames numbered `source` and `target`
     whose steps in AstroPy use the interpolator where `coordinates_dated_interpolated` has no
-    frame for them: those that do not go through ICRS, and those of the geocentric ecliptics
-    and `PrecessedGeocentric`, which hang off the GCRS."""
+    frame for them: those that do not go through ICRS, and those of the geocentric ecliptics,
+    `PrecessedGeocentric` and `TETE`, which hang off the GCRS, and of `TEME`, off the ITRS."""
     geocentric = is_geocentric(source) or is_geocentric(target)
+    geocentric = geocentric or is_apparent(source) or is_apparent(target)
     both = is_interpolated(source) and is_interpolated(target)
     apart = source == target or (
         (is_observed(source) or source == GCRS_FRAME)
