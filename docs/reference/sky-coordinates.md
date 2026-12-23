@@ -254,7 +254,9 @@ to make, read and transform many positions is on its own page,
   `Angle` in radians, as AstroPy's.
 
 Both bring `b` into `a`'s frame first, at `a`'s equinox. Either side may hold many positions:
-[Comparing many positions](sky-coordinate-arrays.md#comparing-many-positions).
+[Comparing many positions](sky-coordinate-arrays.md#comparing-many-positions). Offsets in
+longitude and latitude, and the position at given offsets, are on
+[Offsets from a target](sky-offsets.md).
 
 ## Moving a position
 
@@ -411,7 +413,9 @@ back once more than the transform needs. AstroPy does so when it reads the angle
 position that has a velocity and no distance, and when it takes a position with a distance and a
 velocity into `GCRS`, `CIRS`, `ITRS` or `AltAz`. There an angle can differ by about 1e-13 degrees.
 
-Matching positions to a catalog is on its own page, [Matching catalogs](sky-matching.md).
+Matching positions to a catalog is on its own page, [Matching catalogs](sky-matching.md), and
+`get_constellation`, `angular_separation`, `offset_by` and other functions of angles and points
+are on [Angles and points on the sky](sky-functions.md).
 
 ## Cost
 
