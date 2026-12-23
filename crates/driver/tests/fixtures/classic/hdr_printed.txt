@@ -1,0 +1,33 @@
+27 pictures agree
+empty: Radiance HDR file: the first bytes are not a Radiance file's
+not-hdr: Radiance HDR file: the first bytes are not a Radiance file's
+cut-header: Radiance HDR file: it ends inside the header
+strange-text: Radiance HDR file: its header is damaged
+xyz: Radiance HDR file: pixels of the kind '32-bit_rle_xyze' are not supported
+word-exposure: Radiance HDR file: its exposure is not a number
+zero-exposure: Radiance HDR file: its exposure is not above 0
+no-size: Radiance HDR file: its size is damaged
+two-rows: Radiance HDR file: its size is damaged
+strange-axis: Radiance HDR file: its size is damaged
+word-size: Radiance HDR file: its size is damaged
+no-width: Radiance HDR file: its width or height is 0
+past-limit: Radiance HDR file: it is 2000 by 2000, more than the limit of 1000000 pixels
+few-bytes: Radiance HDR file: its image data is cut short
+cut-line: Radiance HDR file: its image data is damaged or cut short
+cut-before-line: Radiance HDR file: its image data is cut short
+cut-flat: Radiance HDR file: its image data is damaged or cut short
+other-length: Radiance HDR file: a line is not as long as the picture is wide
+zero-count: Radiance HDR file: its image data is damaged or cut short
+long-run: Radiance HDR file: its image data is damaged or cut short
+first-repeat: Radiance HDR file: its image data is damaged or cut short
+long-repeat: Radiance HDR file: its image data is damaged or cut short
+many-repeats: Radiance HDR file: its image data is damaged or cut short
+0 cut files and 9075 changed ones give a picture
+5 files written the same
+exposure 2.5
+[1.0039062e+00 0.0000000e+00 0.0000000e+00 0.0000000e+00 1.6980888e+38
+ 0.0000000e+00 1.8017578e-01 2.5550000e+02 2.5700000e+02]
+off by 0.0038 at the most
+13 checks of long runs hold
+a Radiance HDR file needs at least one pixel
+a Radiance HDR file has no alpha

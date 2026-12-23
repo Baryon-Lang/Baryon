@@ -103,9 +103,10 @@ needed. It takes every PNG file the specification allows:
 - One colour marked transparent, a PNG file's `tRNS` chunk, becomes an alpha channel.
 - Text, colour profiles and other notes in the file are not kept.
 
-It raises `OSError` when the file cannot be read, is not PNG, or is damaged; `error.strerror` says
-how, as `PNG file: it ends before its IEND chunk`. A small damaged file cannot make it reserve much
-memory: at most about 1,000 times the file's size.
+It raises `OSError` when the file cannot be read, is not PNG, is damaged, or holds more than
+178,956,970 pixels, the size at which Pillow refuses one too; `error.strerror` says how, as `PNG
+file: it ends before its IEND chunk`. A small file can hold an enormous picture, so the limit keeps
+one from a stranger from taking all your memory. A program cannot raise it yet.
 
 ## From an array
 

@@ -1,0 +1,237 @@
+"""Internal file of the image library (roadmap 4.8.19.3): reads a TGA file, from the Truevision TGA
+File Format Specification, version 2.0 (1991). A program cannot import this file.
+
+A file is a header of 18 bytes, a palette for some kinds, and the pixels, plain or run-length
+encoded. A file of version 2 ends with a footer, which can lead to notes about the picture; the one
+that matters here says what the alpha bits are worth. The format has no first bytes of its own, so
+`is_tga` can only tell whether the header makes sense.
+"""
+
+from os import ErrorKind
+
+from images_limit import MOST_PIXELS, past_limit
+
+_INDEXED: Final = 1  # the kinds of picture; 8 more is the same, run-length encoded
+_COLOURS: Final = 2
+_GREYS: Final = 3
+
+_IGNORED: Final = 0  # what the alpha bits are
+_PLAIN: Final = 1
+_MULTIPLIED: Final = 2  # each colour is already multiplied by the alpha
+
+
+class _Targa(Struct):
+    """What the header says."""
+
+    kind: int  # `_INDEXED`, `_COLOURS` or `_GREYS`
+    width: int
+    height: int
+    bits: int  # a pixel: 8, 15, 16, 24 or 32
+    alpha_bits: int
+    first_colour: int  # the number of the palette's first colour
+    colours: int  # how many it has
+    colour_bits: int  # each: 15, 16, 24 or 32
+    palette_start: int
+    start: int  # where the pixels begin
+    is_packed: bool  # whether the pixels are run-length encoded
+    is_down: bool  # whether the highest row comes first
+    is_mirrored: bool  # whether the rightmost pixel comes first
+
+
+def bad_tga(problem: str) -> OSError:
+    """The error for a file that breaks the specification, or uses what is not supported, as
+    `problem` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "TGA file: " + problem, "")
+
+
+def is_tga(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts with a header that makes sense as TGA. Ask it last: about one in a
+    million files of random bytes passes too."""
+    try:
+        return _header(data).width > 0
+    except OSError as error:
+        return False
+
+
+def read_tga(data: Array[u8, 1], most_pixels: int = MOST_PIXELS) -> Raises[Array[u8, 3], OSError]:
+    """The picture in `data`, the bytes of a whole TGA file, as rows by columns by channels: 1 for
+    greys, 3 for red, green and blue, and one more with alpha. Channels of 5 bits are spread over 0
+    to 255, to the nearest number.
+
+    The header says how many bits are alpha, and the notes of a file of version 2 may say that they
+    mean nothing. The one spare bit in a pixel of 16 is alpha only when those notes say so, since
+    programs never agreed on what it means.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file whose header makes no sense, that is damaged
+    or cut short, or that has more than `most_pixels` pixels.
+    """
+    targa = _header(data)
+    problem = past_limit(targa.width, targa.height, most_pixels)
+    if problem != "":
+        raise bad_tga(problem)
+    step = (targa.bits + 7) // 8
+    size = targa.width * targa.height * step
+    if targa.is_packed:
+        # A packet of up to 128 pixels takes one byte more than one pixel at least.
+        packets = (targa.width * targa.height + 127) // 128
+        if packets * (step + 1) > len(data) - targa.start:
+            raise bad_tga("its image data is cut short")
+        return _picture(targa, data, _unpacked(data, targa.start, size, step), 0)
+    if size > len(data) - targa.start:
+        raise bad_tga("its image data is cut short")
+    return _picture(targa, data, data, targa.start)
+
+
+def _number(data: Array[u8, 1], at: int, size: int) -> int:
+    """The number in the `size` bytes of `data` from `at`, the lowest first."""
+    value = 0
+    for i in range(size):
+        value |= int(data[at + i]) << (8 * i)
+    return value
+
+
+def _header(data: Array[u8, 1]) -> Raises[_Targa, OSError]:
+    """What the header of the file says, once all of it is known to make sense."""
+    if len(data) < 18:
+        raise bad_tga("it ends inside the header")
+    has_palette, code = int(data[1]), int(data[2])
+    if code not in [1, 2, 3, 9, 10, 11] or has_palette > 1:
+        raise bad_tga("its header makes no sense")
+    kind = code & 3
+    colours = _number(data, 5, 2) if has_palette == 1 else 0
+    colour_bits = int(data[7]) if has_palette == 1 else 0
+    bits, about = int(data[16]), int(data[17])
+    width, height = _number(data, 12, 2), _number(data, 14, 2)
+    if width == 0 or height == 0:
+        raise bad_tga("its width or height is 0")
+    if has_palette == 1 and colour_bits not in [15, 16, 24, 32]:
+        raise bad_tga(f"palettes of {colour_bits} bits a colour are not supported")
+    if kind == _INDEXED and colours == 0:
+        raise bad_tga("its palette is missing")
+    allowed = [8, 16] if kind != _COLOURS else [15, 16, 24, 32]
+    if bits not in allowed:
+        raise bad_tga(f"{bits} bits a pixel are not supported for pictures of kind {code}")
+    if about & 192 != 0:
+        raise bad_tga("interleaved rows are not supported")
+    palette_start = 18 + int(data[0])
+    start = palette_start + colours * ((colour_bits + 7) // 8)
+    if start > len(data):
+        raise bad_tga("it ends before its image data")
+    return _Targa(
+        kind,
+        width,
+        height,
+        bits,
+        about & 15,
+        _number(data, 3, 2),
+        colours,
+        colour_bits,
+        palette_start,
+        start,
+        code >= 8,
+        about & 32 != 0,
+        about & 16 != 0,
+    )
+
+
+def _alpha(targa: _Targa, data: Array[u8, 1]) -> int:
+    """What the alpha bits of the picture are, from the header and the notes at the file's end."""
+    bits = targa.colour_bits if targa.kind == _INDEXED else targa.bits
+    note = -1
+    end = len(data) - 26
+    if end >= 18 and (data[end + 8 : end + 24] == "TRUEVISION-XFILE".encode()).all():
+        notes = _number(data, end, 4)
+        if notes > 0 and notes + 495 <= len(data):
+            note = int(data[notes + 494])
+    if bits == 32 or (targa.kind == _GREYS and bits == 16):
+        if targa.alpha_bits != 8 or note == 0 or note == 1:
+            return _IGNORED
+        return _MULTIPLIED if note == 4 else _PLAIN
+    if bits == 16 and targa.alpha_bits == 1 and (note == 3 or note == 4):
+        return _PLAIN
+    return _IGNORED
+
+
+def _unpacked(
+    data: Array[u8, 1], start: int, size: int, step: int
+) -> Raises[Array[u8, 1], OSError]:
+    """The `size` bytes of pixels, `step` each, that are run-length encoded from byte `start`. A
+    packet starts with a byte: its lower 7 bits are how many pixels, less one, and its highest says
+    whether that is one pixel repeated. A packet may go on in the next row, as in version 1."""
+    out: Array[u8, 1] = Array.zeros(size, u8)
+    at, to = start, 0
+    while to < size:
+        if at >= len(data):
+            raise bad_tga("its image data is cut short")
+        count = (int(data[at]) & 127) + 1
+        is_run = data[at] >= 128
+        at += 1
+        taken = step if is_run else step * count
+        if at + taken > len(data):
+            raise bad_tga("its image data is cut short")
+        if step * count > size - to:
+            raise bad_tga("its image data runs past the picture")
+        for i in range(step * count):
+            out[to + i] = data[at + (i % step if is_run else i)]
+        at += taken
+        to += step * count
+    return out
+
+
+def _picture(
+    targa: _Targa, data: Array[u8, 1], pixels: Array[u8, 1], start: int
+) -> Raises[Array[u8, 3], OSError]:
+    """The picture whose `pixels` begin at byte `start`; `data` is the whole file."""
+    alpha = _alpha(targa, data)
+    colours = 1 if targa.kind == _GREYS else 3
+    channels = colours if alpha == _IGNORED else colours + 1
+    out: Array[u8, 3] = Array.zeros((targa.height, targa.width, channels), u8)
+    step = (targa.bits + 7) // 8
+    each = (targa.colour_bits + 7) // 8
+    is_indexed = targa.kind == _INDEXED
+    lost: Array[u8, 1] = Array.zeros(targa.height, u8)
+    for row in prange(targa.height):
+        line = row if targa.is_down else targa.height - 1 - row
+        at = start + line * targa.width * step
+        for column in range(targa.width):
+            place = targa.width - 1 - column if targa.is_mirrored else column
+            pixel = at + place * step
+            if is_indexed:
+                index = _number(pixels, pixel, step) - targa.first_colour
+                if not 0 <= index < targa.colours:
+                    lost[row] = u8(1)
+                    continue
+                for channel in range(channels):
+                    entry = targa.palette_start + index * each
+                    out[row, column, channel] = u8(_channel(data, entry, each, channel))
+            elif colours == 1:
+                for channel in range(channels):
+                    out[row, column, channel] = pixels[pixel + channel]
+            else:
+                for channel in range(channels):
+                    out[row, column, channel] = u8(_channel(pixels, pixel, step, channel))
+            if alpha == _MULTIPLIED:
+                part = int(out[row, column, colours])
+                for channel in range(colours):
+                    out[row, column, channel] = _divided(int(out[row, column, channel]), part)
+    if lost.max() > 0:
+        raise bad_tga("a pixel names a colour that its palette lacks")
+    return out
+
+
+def _channel(data: Array[u8, 1], at: int, size: int, channel: int) -> int:
+    """The number, 0 to 255, of a `channel` of the colour in the `size` bytes from `at`: blue,
+    green, red and alpha in 8 bits each, or in 5, 5, 5 and 1, the lowest first."""
+    if size > 2:
+        return int(data[at + (3 if channel == 3 else 2 - channel)])
+    both = int(data[at]) | int(data[at + 1]) << 8
+    if channel == 3:
+        return 255 * (both >> 15)
+    return (((both >> (10 - 5 * channel)) & 31) * 255 + 15) // 31
+
+
+def _divided(colour: int, alpha: int) -> u8:
+    """A `colour` that was multiplied by its `alpha`, without that, to the nearest number."""
+    return u8(colour if alpha == 0 else min((colour * 255 + alpha // 2) // alpha, 255))
