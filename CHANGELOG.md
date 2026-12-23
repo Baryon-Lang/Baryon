@@ -146,6 +146,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `__init__` for scalar, `(below, above)` tuple, and `"extrapolate"` `fill_value` forms,
   matching SciPy bit-for-bit on Linux x86_64 for all non-spline kinds, `"zero"`, and `"slinear"`
   (and matching `make_interp_spline`'s OpenBLAS `dgbsv` rounding for `k >= 2`).
+- **Windows on Linux**: `window.open` shows an `Array[u8, 3]` and gives what a person does with the
+  mouse and the keyboard as a list of events
+  ([reference](docs/reference/window.md), roadmap 4.6.6.1).
+- **Buttons, sliders, check boxes and text fields**: the `gui` module puts them in a window, and
+  each call says what the person did, `if ui.button("Reset"):`, by mouse or keyboard
+  ([reference](docs/reference/gui.md), roadmap 4.6.10).
 
 ### Changed
 
@@ -273,12 +279,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])`; they were refused as defined twice
   ([Methods defined more than once](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
   [#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), found by Claude, roadmap 1.9.2121).
-- **Windows on Linux**: `window.open` shows an `Array[u8, 3]` and gives what a person does with the
-  mouse and the keyboard as a list of events
-  ([reference](docs/reference/window.md), roadmap 4.6.6.1).
-- **Buttons, sliders, check boxes and text fields**: the `gui` module puts them in a window, and
-  each call says what the person did, `if ui.button("Reset"):`, by mouse or keyboard
-  ([reference](docs/reference/gui.md), roadmap 4.6.10).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
