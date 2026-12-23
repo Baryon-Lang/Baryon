@@ -17,8 +17,8 @@
 //!
 //! A sine and a cosine written with the same argument both come from
 //! `baryon_rt_sin_and_cos_f64`, which computes the two for less than the price of both. They are
-//! then the same call, which LLVM merges into one. In a loop LLVM can vectorize they stay apart,
-//! since eight of each at once take less time still (the `eight_lanes` module).
+//! then the same call, which LLVM merges into one. In a loop LLVM can vectorize, a function of
+//! eight angles gives both (the `functions_of_eight` module).
 
 use crate::function::Function;
 use mir::{
@@ -38,18 +38,16 @@ impl<'db> Function<'_, '_, 'db> {
         values: &[String],
     ) -> String {
         let part = match name {
-            "sin" => Some(0),
-            "cos" => Some(1),
+            "sin" if suffix == "f64" => Some(0),
+            "cos" if suffix == "f64" => Some(1),
             _ => None,
         };
-        let (symbol, result) = match part {
-            Some(_)
-                if suffix == "f64"
-                    && !self.lanes.apart(self.block)
-                    && self.takes_sine_and_cosine(arguments) =>
-            {
-                ("baryon_rt_sin_and_cos_f64".to_owned(), "{ double, double }")
+        let part = part.filter(|_| self.takes_sine_and_cosine(arguments));
+        let (symbol, result) = match (part, values) {
+            (Some(part), [angle]) if self.lanes.shares_pairs(self.block) => {
+                return self.half_of_pair_in_lanes(angle, part == 1);
             }
+            (Some(_), _) => ("baryon_rt_sin_and_cos_f64".to_owned(), "{ double, double }"),
             _ => (format!("baryon_rt_{name}_{suffix}"), llvm),
         };
         let parameters = vec![llvm; values.len()].join(", ");
@@ -76,10 +74,8 @@ impl<'db> Function<'_, '_, 'db> {
             values.join(", ")
         ));
         match part {
-            Some(part) if result != llvm => {
-                self.emit(&format!("extractvalue {result} {call}, {part}"))
-            }
-            _ => call,
+            Some(part) => self.emit(&format!("extractvalue {result} {call}, {part}")),
+            None => call,
         }
     }
 
