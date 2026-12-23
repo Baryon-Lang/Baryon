@@ -75,8 +75,8 @@ def main() -> None:
 
 /// `argmax` and `argmin`, which search long arrays a stretch at a time, give the position a plain
 /// search from the front gives: lengths on both sides of a stretch, extremes at the start, the
-/// middle and the end, ties across stretches, zeros of both signs, infinities, NaNs, rising and
-/// falling values, a view that skips elements, and every kind of number.
+/// middle and the end, ties across stretches, zeros of both signs, infinities, one NaN and two,
+/// rising and falling values, a view that skips elements, and every kind of number.
 #[test]
 fn positions_in_long_arrays_are_the_first() {
     let program = "\
@@ -121,6 +121,8 @@ def main() -> None:
             for value in [inf, -inf, nan]:
                 spot = a.copy()
                 spot[place] = value
+                wrong += check(spot)
+                spot[size - 1] = value
                 wrong += check(spot)
     print(wrong)
 ";

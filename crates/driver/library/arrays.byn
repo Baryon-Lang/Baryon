@@ -345,22 +345,35 @@ def argmax[T: Number](a: Array[T, 1]) -> int:
     when several are equal, as NumPy gives. A NaN counts as the largest, so the position of
     the first NaN is the result. An empty array panics, where NumPy raises `ValueError`.
 
-    Only a stretch with an element above the best so far, or a NaN, is searched element by
-    element: whether it has one is asked without a branch, several elements at a time."""
+    After the first stretch, only one with an element above the best so far, or a NaN, is
+    searched element by element: whether it has one is asked several elements at a time. The
+    last element is looked at first, which settles it for rising data."""
     assert len(a) > 0, "attempt to get argmax of an empty sequence"
-    best = 0
-    for first in range(0, len(a), _STRETCH):
-        stop = min(len(a), first + _STRETCH)
+    if len(a) <= _STRETCH:
+        return _argmax_of(a)
+    best = _argmax_of(a[:_STRETCH])
+    for first in range(_STRETCH, len(a), _STRETCH):
         limit = a[best]
-        above = False
-        for value in a[first:stop]:
-            above |= not (value <= limit)
+        if limit != limit:
+            return best
+        stop = min(len(a), first + _STRETCH)
+        above = not (a[stop - 1] <= limit)
+        if not above:
+            for value in a[first:stop]:
+                above |= not (value <= limit)
         if above:
-            for i in range(first, stop):
-                if a[i] != a[i]:
-                    return i
-                if a[i] > a[best]:
-                    best = i
+            best = first + _argmax_of(a[first:stop])
+    return best
+
+
+def _argmax_of[T: Number](row: Array[T, 1]) -> int:
+    """`argmax` of a `row` that is not empty, by comparing its elements one by one."""
+    best = 0
+    for i in range(len(row)):
+        if row[i] != row[i]:
+            return i
+        if row[i] > row[best]:
+            best = i
     return best
 
 
@@ -370,19 +383,31 @@ def argmin[T: Number](a: Array[T, 1]) -> int:
     there is one. An empty array panics, where NumPy raises `ValueError`. Searched as `argmax`
     is."""
     assert len(a) > 0, "attempt to get argmin of an empty sequence"
-    best = 0
-    for first in range(0, len(a), _STRETCH):
-        stop = min(len(a), first + _STRETCH)
+    if len(a) <= _STRETCH:
+        return _argmin_of(a)
+    best = _argmin_of(a[:_STRETCH])
+    for first in range(_STRETCH, len(a), _STRETCH):
         limit = a[best]
-        below = False
-        for value in a[first:stop]:
-            below |= not (value >= limit)
+        if limit != limit:
+            return best
+        stop = min(len(a), first + _STRETCH)
+        below = not (a[stop - 1] >= limit)
+        if not below:
+            for value in a[first:stop]:
+                below |= not (value >= limit)
         if below:
-            for i in range(first, stop):
-                if a[i] != a[i]:
-                    return i
-                if a[i] < a[best]:
-                    best = i
+            best = first + _argmin_of(a[first:stop])
+    return best
+
+
+def _argmin_of[T: Number](row: Array[T, 1]) -> int:
+    """`argmin` of a `row` that is not empty, by comparing its elements one by one."""
+    best = 0
+    for i in range(len(row)):
+        if row[i] != row[i]:
+            return i
+        if row[i] < row[best]:
+            best = i
     return best
 
 
