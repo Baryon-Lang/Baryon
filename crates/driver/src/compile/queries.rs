@@ -13,7 +13,7 @@
 //! changed below it.
 
 use super::functions::{self, Function, file_functions};
-use crate::compile::{instances, kernels};
+use crate::compile::{helpers, instances, kernels};
 use database::{Db, File, Package};
 use diagnostics::Diagnostic;
 use mir::Body;
@@ -131,6 +131,10 @@ pub(super) fn written<'db>(
         kernels::compile(db, settings, &declared, outlined, reductions)
     };
     module.kernels(&compile);
+    let helper = |item: Item<'db>, arguments: &[types::Type<'db>]| {
+        helpers::takes_mathematics(db, settings, item, arguments)
+    };
+    module.helpers(&helper);
     if let Some(root) = settings.root(db) {
         module.debug_info(root);
     }

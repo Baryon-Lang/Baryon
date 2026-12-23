@@ -176,7 +176,9 @@ mod eight_lanes;
 mod entry;
 mod errors;
 mod files;
+mod flow;
 mod function;
+mod helpers;
 mod late_checks;
 mod late_loops;
 mod late_narrowing;
@@ -222,6 +224,7 @@ use types::Type;
 
 pub use device_loop::{CompileKernel, DeviceCheck, DeviceFailure, DeviceKernel, KernelError};
 pub use eight_lanes::without_masks;
+pub use helpers::{FindHelper, Helper};
 pub use module::Module;
 pub use written::Written;
 
