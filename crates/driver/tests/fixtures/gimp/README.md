@@ -92,4 +92,6 @@ python3 record.py /opt/gimp
 ```
 
 The PNG files hold the time they were made, and GIMP's 16-bit greys can differ by 1 from one run to
-the next, so a second run changes those files even when nothing else has changed.
+the next, so a second run changes those files even when nothing else has changed. About one run in
+twenty, GIMP also equalizes `dull.png` in 8 bits differently, by up to 5 steps in 33 of its 2304
+numbers. `spread.npy` holds the usual result, so run it again if that case alone fails.
