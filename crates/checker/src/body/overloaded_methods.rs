@@ -120,7 +120,12 @@ impl<'db> Body<'db> {
                 return None;
             }
             filled[index] = true;
-            ranks.push(self.parameter_rank(item, skip + index, parameters[index].ty, argument)?);
+            ranks.extend(self.parameter_ranks(
+                item,
+                skip + index,
+                parameters[index].ty,
+                argument,
+            )?);
         }
         let complete = parameters
             .iter()
@@ -131,7 +136,8 @@ impl<'db> Body<'db> {
 
     /// The rank at which `argument` fits the parameter at `index` of the method `item`, whose
     /// type is `parameter` with the class's type arguments in place, or `None` when it does
-    /// not fit.
+    /// not fit. A display that holds a number literal has a rank for each item (the
+    /// `display_overloads` module).
     ///
     /// A parameter whose written type names a type parameter, the struct's or the method's
     /// own, fits an argument its bound takes at [`GENERIC`], after every concrete fit, so a
@@ -140,30 +146,37 @@ impl<'db> Body<'db> {
     /// replaced the struct's parameter, so `put(x: i64)` wins over `put(x: T)` on a `Box[i64]`
     /// (roadmap 1.9.451). An argument the parameter only holds, as `A` in `A | B` or `f64` in
     /// `f64 | None`, ranks after one of exactly its type.
-    pub(super) fn parameter_rank(
+    pub(super) fn parameter_ranks(
         &self,
         item: Item<'db>,
         index: usize,
         parameter: Type<'db>,
         argument: &Given<'db>,
-    ) -> Option<u8> {
+    ) -> Option<Vec<u8>> {
         if relations::is_open(self.db, parameter) {
             return self
                 .takes_generic(parameter, argument.ty)
-                .then_some(GENERIC);
+                .then(|| vec![GENERIC; argument.leaves()]);
         }
-        let mut rank = match self.rank(parameter, None, argument) {
-            Some(rank) => rank,
+        let mut ranks = match self.display_ranks(parameter, argument) {
+            Some(ranks) => ranks,
             // A quantity in another unit of the parameter's kind fits, converted as a plain
             // call converts it (decision 0078 point 4, roadmap 1.9.452).
-            None if self.converts_to(parameter, argument.ty) => 2,
+            None if self.converts_to(parameter, argument.ty) => vec![2],
             None => return None,
         };
         // An argument of exactly the parameter's type comes before one the parameter only
         // holds, as a union or an optional holds it (decision 0086 point 2); number types keep
-        // the literal ladder's ranks.
-        if parameter != argument.ty && !matches!(parameter.kind(self.db), TypeKind::Primitive(_)) {
-            rank += 2;
+        // the literal ladder's ranks, and so do the items of a display.
+        let by_ladder = match parameter.kind(self.db) {
+            TypeKind::Primitive(_) => true,
+            TypeKind::Optional(_) => false,
+            _ => self.display_places(parameter, argument).is_some(),
+        };
+        if parameter != argument.ty && !by_ladder {
+            for rank in &mut ranks {
+                *rank += 2;
+            }
         }
         let written_open = match &self.db.declaration(item).declaration {
             Declaration::Function(signature) => signature
@@ -172,7 +185,10 @@ impl<'db> Body<'db> {
                 .is_some_and(|written| relations::is_open(self.db, written.ty)),
             _ => false,
         };
-        Some(if written_open { GENERIC } else { rank })
+        if written_open {
+            ranks.fill(GENERIC);
+        }
+        Some(ranks)
     }
 
     /// Whether `found` is a quantity that a place of the quantity type `parameter` takes by

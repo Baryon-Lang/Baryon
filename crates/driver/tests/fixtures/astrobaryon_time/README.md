@@ -24,9 +24,7 @@ builds each one with the engine's files beside it and expects it to print only `
 | `record_formats.py` | The script that writes `formats.byn`, with AstroPy 8.0.3 |
 
 Every expected value is AstroPy's, written as the shortest decimal that reads back as the same
-`f64`, and every check asks for it to the last bit where the maths library is glibc's, as on
-the Linux x86_64 machine that recorded them. Elsewhere the test sets each program's `SAME_LIBM`
-to 0 and `same` allows `SLACK`, since `dtdb` goes through `sin` and `cos`
+`f64`, and every check asks for it to the last bit
 ([Accuracy](../../../../../docs/reference/erfa.md#accuracy)).
 
 ## Regenerating

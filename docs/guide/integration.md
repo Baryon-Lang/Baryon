@@ -226,4 +226,4 @@ programs, to run on your own machine.
 - [Integration](../reference/integration.md) in the reference gives every parameter, the
   accuracy, dense output and every difference from SciPy.
 - [Special functions](special-functions.md) covers `special`, with Gauss quadrature.
-- [What builds today](../reference/status.md) says what else the compiler builds.
+- [What works and what is coming](../reference/status.md) says what else the compiler builds.

@@ -107,6 +107,7 @@ Sersic profile: both sit within the bounds of [accuracy](#accuracy).
 | `Scale`, `Multiply` | `factor=1.0` | `factor * x`; `inverse` divides. AstroPy's two differ for units alone |
 | `CompoundModel1D`, `CompoundModel2D` | Built by `+`, `-`, `*`, `/`, `**` and `\|`, by `fix_inputs`, or from a model of your own | Models of one input, or of two, joined as AstroPy's `CompoundModel` joins them ([compound models](#compound-models)) |
 | `Model1D`, `Model2D`, `Operand1D`, `Operand2D`, `Submodel` | — | The unions of the models a compound joins ([compound models](#compound-models)) |
+| `Bounded2DModel`, `Scaled2DModel` | — | The traits of a model with a bounding box, and of one whose box takes a factor, which Photutils' [`make_model_image`](photutils-datasets.md#the-box-of-each-source) draws each source in |
 | `FittableModel`, `Fittable1DModel`, `Fittable2DModel` | — | The traits a fitter fits a model by, which every model here has and a program's own model can name ([a model of your own](astrobaryon-fitting.md#a-model-of-your-own)) |
 | `Linear1DModel`, `Linear2DModel` | — | The traits of a model linear in its parameters, which `LinearLSQFitter` solves in one step: the polynomials, `Const1D`, `Linear1D` and `Planar2D` |
 | `Parameter` | `name`, `value`, `fixed=False`, `min=None`, `max=None` | One parameter: `model.amplitude.value` reads or sets the number, `fixed` holds it during a fit, `min` and `max` bound it, and `bounds` gives both |
@@ -202,8 +203,7 @@ It prints what AstroPy 8.0.3 prints, to the last digit:
   not compile. Its parameter holds the number of kelvins, `sun.temperature.value`, with a lower
   bound of 0, as does `scale`. `BlackBody` raises `ValueError` with AstroPy's message for a
   temperature below zero; `BlackBodyNu(...)` and `BlackBodyLambda(...)` build without the
-  check and stop the program when called, without [showing that
-  message](errors.md#panics). A NaN temperature gives NaN.
+  check and stop the program with that message when called. A NaN temperature gives NaN.
 - A frequency or wavelength that is negative or not finite gives an `AstropyUserWarning`, as in
   AstroPy, and a frequency of 0 does too.
 - A black body is called on a frequency, a wavelength or a photon energy, one quantity or an
@@ -406,12 +406,11 @@ costs is what its methods cost: they are called directly.
 ## Accuracy
 
 Every model gives the bits of AstroPy 8.0.3 on Baryon's [correctly rounded
-functions](array-functions.md#correct-rounding), values and derivatives; on macOS the tests still
-allow 1e-14 of the value, or of the amplitude where the value is smaller (roadmap 3.31.3). A black
-body given a unit it converts to another first is within 1e-15 of its largest value in the recorded
-cases, and is held to 1e-14 ([black bodies](#black-bodies)). Four models use special functions
-whose last bits differ from SciPy's, and are held to wider bounds, each of the value or of the
-amplitude where the value is smaller, on every platform (the chief designer, 2026-12-20, card 214):
+functions](array-functions.md#correct-rounding), values and derivatives. A black body given a unit
+it converts to another first is within 1e-15 of its largest value in the recorded cases, and is
+held to 1e-14 ([black bodies](#black-bodies)). Four models use special functions whose last bits
+differ from SciPy's, and are held to wider bounds, each of the value or of the amplitude where the
+value is smaller, on every platform (the chief designer, 2026-12-20, card 214):
 
 | Models | Bound | Why |
 | --- | --- | --- |
@@ -434,6 +433,7 @@ and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 b
 | AstroPy | AstroBaryon | Differences |
 | --- | --- | --- |
 | `from astropy.modeling.models import Gaussian2D` | `from astrobaryon.modeling.models import Gaussian2D` | None |
+| `Gaussian2D(...).bounding_box(factor=2)`, `Box2D(...).bounding_box` | `Gaussian2D(...).bounding_box(factor=2.0)`, `Box2D(...).bounding_box` | The same numbers as `((y_low, y_high), (x_low, x_high))`, a tuple; read only, and the other models have none yet |
 | `g(x, y)`, `g.evaluate(...)`, `g.fit_deriv(...)`, `g.x_fwhm` | The same | None, to the last bit when AstroPy runs on Baryon's [correctly rounded functions](array-functions.md#correct-rounding); `fit_deriv` gives one array with a row per parameter rather than a list of arrays |
 | `g.amplitude * 2`, `g.amplitude = 3.0` | `g.amplitude.value * 2`, `g.amplitude.value = 3.0` | A parameter is not a number: read and set its `value` |
 | `g.param_names` | The same | A list rather than a tuple |

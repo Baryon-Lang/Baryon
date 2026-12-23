@@ -3,8 +3,8 @@
 `subprocess` runs another program from a Baryon program, with Python's names
 ([decision 0036](../decisions/0036-files-and-processes.md)). This page continues
 [Files and processes](files-and-processes.md), which covers the rest of what a program asks of
-the system that runs it. [What builds today](status.md#files-and-processes) says which parts the
-compiler builds into programs yet.
+the system that runs it. [What works and what is coming](status.md#files-and-processes) says which
+parts the compiler builds into programs yet.
 
 ## Running a program
 

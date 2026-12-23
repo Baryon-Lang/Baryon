@@ -1,0 +1,34 @@
+"""Saves pictures larger than one piece of `png_write`'s compressor, which cuts a file's rows into
+pieces of 1 MiB and compresses them at the same time, and opens them again.
+
+The widths and heights give rows of exactly one piece, exactly two, and two and a part.
+"""
+
+from images import Image
+
+
+def drawn(height: int, width: int) -> Array[u8, 2]:
+    """A picture of smooth ramps under a little noise, with a part that repeats, so that matches
+    cross from one piece to the next."""
+    pixels: Array[u8, 2] = Array.zeros((height, width), u8)
+    state = 1
+    for row in range(height):
+        for column in range(width):
+            state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+            noise = (state >> 16) & 7
+            if column < width // 3:
+                noise = column & 7
+            pixels[row, column] = u8((row // 8 + column // 5 + noise) & 255)
+    return pixels
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Prints whether each picture comes back the same at three levels."""
+    for height in [1024, 2048, 2500]:
+        pixels = drawn(height, 1023)
+        image = Image.fromarray(pixels)
+        for level in [0, 1, 6]:
+            path = f"picture-{height}-{level}.png"
+            image.save(path, compress_level=level)
+            back = Image.open(path).to_array(u8)
+            print(height, level, (back[:, :, 0] == pixels).all())

@@ -194,8 +194,9 @@ parameter's type is `Callable[[Array[f64, 1], f64], f64]`"
 }
 
 /// A function fits a shorter `Callable` only when every parameter left out has a default and
-/// is not `InOut`, and the function cannot raise (card 201, roadmap 1.7.36): otherwise the
-/// error shows both signatures, the function's whole one.
+/// is not `InOut` (card 201, roadmap 1.7.36). One that can raise fits a `Callable` that raises
+/// the same (roadmap 1.7.49) and no other. Otherwise the error shows both signatures, the
+/// function's whole one.
 #[test]
 fn a_function_fits_a_shorter_callable_only_with_plain_defaults() {
     let program = r#"
@@ -223,6 +224,7 @@ def guarded(f: Callable[[f64], Raises[f64, ValueError]]) -> Raises[f64, ValueErr
 
 def main():
     print(apply(needs), apply(changes))
+    print(apply(fails))
     try:
         print(guarded(fails))
     except ValueError:
@@ -243,11 +245,11 @@ error: `f` has type `Callable[[f64], f64]`, found `Callable[[f64, InOut[list[f64
 24 |     print(apply(needs), apply(changes))
    |                               ^^^^^^^ type `Callable[[f64, InOut[list[f64]]], f64]`
 
-error: `f` has type `Callable[[f64], Raises[f64, ValueError]]`, found `Callable[[f64, f64], \
+error: `f` has type `Callable[[f64], f64]`, found `Callable[[f64, f64], \
 Raises[f64, ValueError]]`
-  --> main.byn:26:23
+  --> main.byn:25:17
    |
-26 |         print(guarded(fails))
-   |                       ^^^^^ type `Callable[[f64, f64], Raises[f64, ValueError]]`"
+25 |     print(apply(fails))
+   |                 ^^^^^ type `Callable[[f64, f64], Raises[f64, ValueError]]`"
     );
 }

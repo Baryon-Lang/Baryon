@@ -1,10 +1,10 @@
-"""Compound models against the cases AstroPy 8.0.3 recorded in `compound.txt` (see
-`record.py`). Each case builds its compound with the operators, in the postfix order the file
-gives, calls it on the points as a line and at the first point alone, and calls its
-`fit_evaluate` and `fit_derivatives` with its parameters; every value must equal AstroPy's to
-within the bound in `tolerance.txt`, relative to the larger of the value and the case's largest
-value: 0, the last bit, where the C library is glibc, as AstroPy's was. A compound AstroPy
-gives no `fit_deriv` must give None. Prints `done`, or each value that differs."""
+"""Compound models against the cases AstroPy 8.0.3 recorded in `compound.txt` (see `record.py`).
+Each case builds its compound with the operators, in the postfix order the file gives, calls it on
+the points as a line and at the first point alone, and calls its `fit_evaluate` and
+`fit_derivatives` with its parameters; every value must equal AstroPy's to within the bound in
+`tolerance.txt`, relative to the larger of the value and the case's largest value: 0, the last bit.
+A compound AstroPy gives no `fit_deriv` must give None. Prints `done`, or each value that
+differs."""
 
 from astrobaryon.modeling.models import (
     Box1D, BrokenPowerLaw1D, Chebyshev1D, CompoundModel1D, Const1D, ExponentialCutoffPowerLaw1D,

@@ -189,7 +189,7 @@ def main():
     assert_eq!(ran.status.code(), Some(101), "{ran:?}");
     assert_eq!(
         panic_report(&ran),
-        "panic: assertion failed: max_step > 0.0, \"`max_step` must be positive.\"\n  \
+        "panic: assertion failed: `max_step` must be positive.\n  \
          --> <std>/integrate_ivp.byn:302:5\n"
     );
 }

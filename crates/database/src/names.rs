@@ -21,8 +21,9 @@ use syntax::NodeId;
 /// one decision 0083 gives a struct's computed attributes. `Quantity`, a number with a unit of
 /// measure, and `def_unit`, which names a unit, are decision 0078's. `default_types` is the class
 /// decorator decision 0091 gives a generic class's default type arguments. `Warning` is the base
-/// of a warning category, as `Exception` is of an error type (decision 0082).
-pub const BUILTINS: [&str; 67] = [
+/// of a warning category, as `Exception` is of an error type (decision 0082). `Borrow` marks a
+/// `__getitem__` that hands out the element itself (decision 0101).
+pub const BUILTINS: [&str; 68] = [
     "f64",
     "f32",
     "i64",
@@ -42,6 +43,7 @@ pub const BUILTINS: [&str; 67] = [
     "Fixed",
     "InOut",
     "Owned",
+    "Borrow",
     "Self",
     "Raises",
     "prange",
@@ -155,7 +157,8 @@ pub const BUILTINS: [&str; 67] = [
 /// `photutils.morphology`, `photutils.profiles`, `photutils.psf_matching` and `photutils.utils`
 /// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
 /// utilities, `photutils.psf` roadmap 4.7.11's point spread functions, and `photutils.isophote`
-/// roadmap 4.7.13's elliptical isophote fitting.
+/// roadmap 4.7.13's elliptical isophote fitting. `regions` is roadmap 4.7.35's DS9 region files,
+/// named as `AstroPy`'s `regions` package is.
 /// `argparse` is roadmap 1.13.27's command-line parser, named as Python's `argparse` is, so a
 /// tool built on any of these modules reads its flags and prints its help as a Python tool does.
 /// `astrobaryon.utils.exceptions` is roadmap 1.7.26's warning category, `AstroPy`'s.
@@ -163,8 +166,13 @@ pub const BUILTINS: [&str; 67] = [
 /// `bytest` roadmap 1.7.25's test helpers, with `pytest`'s names and no "py" in its own (the
 /// chief designer, 2026-12-09).
 /// `hashlib` is roadmap 1.13.22's SHA-1, SHA-256 and SHA-512, with Python's names, and
-/// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer.
-pub const STANDARD_MODULES: [&str; 65] = [
+/// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer. `astrobaryon.table` is roadmap
+/// 4.2.6's `Table`, which reads and writes frames whose columns have units (decision 0100).
+/// `re` is roadmap 3.26's regular expressions, named as Python's `re` is. `images` is roadmap
+/// 4.6.3's image library, with Pillow's names (decision 0102), and `images.filters` and
+/// `images.layers` roadmap 4.8.5.6's filters and blend modes for its pictures.
+/// `images.selections` is roadmap 4.8.13.2's selections.
+pub const STANDARD_MODULES: [&str; 72] = [
     "math",
     "random",
     "sys",
@@ -178,6 +186,10 @@ pub const STANDARD_MODULES: [&str; 65] = [
     "integrate",
     "interpolate",
     "ndimage",
+    "images",
+    "images.filters",
+    "images.layers",
+    "images.selections",
     "spatial",
     "optimize",
     "fits",
@@ -194,6 +206,7 @@ pub const STANDARD_MODULES: [&str; 65] = [
     "base64",
     "hashlib",
     "xml.etree.ElementTree",
+    "re",
     "erfa",
     "astrobaryon.utils.exceptions",
     "astrobaryon.utils.iers",
@@ -204,6 +217,7 @@ pub const STANDARD_MODULES: [&str; 65] = [
     "astrobaryon.units",
     "astrobaryon.constants",
     "astrobaryon.stats",
+    "astrobaryon.table",
     "astrobaryon.convolution",
     "astrobaryon.modeling",
     "astrobaryon.modeling.models",
@@ -226,6 +240,7 @@ pub const STANDARD_MODULES: [&str; 65] = [
     "photutils.psf_matching",
     "photutils.utils",
     "photutils.isophote",
+    "regions",
     "argparse",
     "warnings",
     "bytest",

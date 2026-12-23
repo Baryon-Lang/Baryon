@@ -6,13 +6,14 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from coordinates_sky import SkyCoord
-from photutils_apshape import Shapes
+from photutils_apselect import positions_at, shapes_at
 from photutils_catalog_core import CatalogCore
 from photutils_catkron import Kron
 from photutils_catlocal import LocalBackgrounds
 from photutils_catmeasure import Inputs, Measured
 from photutils_catsky import CatalogSky
+from photutils_catview import ellipses
+from photutils_catwindow import Window, surroundings
 from photutils_catwin import Centred
 from photutils_labels import index_of, list_text
 
@@ -43,30 +44,55 @@ def places(own: Array[int, 1], labels: list[int]) -> Raises[Array[int, 1], Value
     raise ValueError(f"labels {list_text(bad)} are invalid (not in this catalog)")
 
 
-def chosen(core: CatalogCore, at: Array[int, 1]) -> CatalogCore:
-    """The measurements `core` of the sources at the places `at`, in that order, with copies of
-    the images."""
+def chosen(core: CatalogCore, at: Array[int, 1], window: Window) -> CatalogCore:
+    """The measurements `core` of the sources at the places `at`, in that order, with a copy of
+    the part `window` of the images."""
+    return _with_images(core, at, _inputs(core.inputs, at, window), _measured(core.measured, at))
+
+
+def chosen_near(core: CatalogCore, at: Array[int, 1]) -> CatalogCore:
+    """As `chosen`, for the one source at the place `at[0]`, with the images around it alone."""
+    measured = _measured(core.measured, at)
+    kron = _kron(core.kron_measured, at)
+    window = surroundings(
+        core.inputs, ellipses(measured, core.inputs.boxes[at]), kron, core.kron_params, at[0],
+    )
+    return _with_images(core, at, _inputs(core.inputs, at, window), measured)
+
+
+def _with_images(
+    core: CatalogCore, at: Array[int, 1], inputs: Owned[Inputs], measured: Owned[Measured],
+) -> CatalogCore:
+    """The rest of `core` of the sources at the places `at`, with their images and moments."""
     return CatalogCore(
         core.local_bkg_width, core.aperture_mask_method.copy(), core.kron_params.copy(),
-        _inputs(core.inputs, at), _measured(core.measured, at), _kron(core.kron_measured, at),
+        inputs, measured, _kron(core.kron_measured, at),
         core.flagged[at], _centred(core.windowed, at), _centred(core.quadratic, at),
         core.shape_counts[at], _sky(core.sky, at),
     )
 
 
-def _inputs(inputs: Inputs, at: Array[int, 1]) -> Inputs:
-    """The images `inputs` with the labels, boxes and areas of the sources at `at` alone."""
+def _inputs(inputs: Inputs, at: Array[int, 1], window: Window) -> Inputs:
+    """The part `window` of the images `inputs`, with the labels, boxes and areas of the sources
+    at `at` alone. Cost: a copy of the window's pixels."""
+    top, bottom = window.top, window.bottom
+    left, right = window.left, window.right
     return Inputs(
-        data=inputs.data.copy(), convolved=_copied(inputs.convolved), error=_copied(inputs.error),
-        background=_copied(inputs.background), segm=inputs.segm.copy(), plane=inputs.plane.copy(),
-        masked=inputs.masked.copy(),
+        data=inputs.data[top:bottom, left:right].copy(), convolved=_part(inputs.convolved, window),
+        error=_part(inputs.error, window), background=_part(inputs.background, window),
+        segm=inputs.segm[top:bottom, left:right].copy(),
+        plane=inputs.plane[top:bottom, left:right].copy(),
+        masked=inputs.masked[top:bottom, left:right].copy(),
         labels=inputs.labels[at], boxes=inputs.boxes[at], areas=inputs.areas[at],
+        top=inputs.top + top, left=inputs.left + left, rows=inputs.rows, columns=inputs.columns,
     )
 
 
-def _copied(image: Array[f64, 2] | None) -> Array[f64, 2] | None:
-    """A copy of `image`, or `None` when there is none."""
-    return None if image is None else image.copy()
+def _part(image: Array[f64, 2] | None, window: Window) -> Array[f64, 2] | None:
+    """A copy of the part `window` of `image`, or `None` when there is none."""
+    if image is None:
+        return None
+    return image[window.top:window.bottom, window.left:window.right].copy()
 
 
 def _measured(measured: Measured, at: Array[int, 1]) -> Measured:
@@ -74,22 +100,13 @@ def _measured(measured: Measured, at: Array[int, 1]) -> Measured:
     return Measured(
         has_error=measured.has_error, has_background=measured.has_background,
         moments=measured.moments[at], central=measured.central[at],
-        shapes=_shapes(measured.shapes, at), centroid_cov=measured.centroid_cov[at],
+        shapes=shapes_at(measured.shapes, at), centroid_cov=measured.centroid_cov[at],
         extremes=measured.extremes[at], extreme_index=measured.extreme_index[at],
         flux=measured.flux[at], flux_err=measured.flux_err[at],
         background_sum=measured.background_sum[at], background_mean=measured.background_mean[at],
         background_centroid=measured.background_centroid[at], counts=measured.counts[at],
         perimeter=measured.perimeter[at], gini=measured.gini[at],
         local=LocalBackgrounds(measured.local.values[at], measured.local.pixels[at]),
-    )
-
-
-def _shapes(shapes: Shapes, at: Array[int, 1]) -> Shapes:
-    """The shapes of the sources at `at`."""
-    return Shapes(
-        covariance=shapes.covariance[at], eigvals=shapes.eigvals[at],
-        orientation=shapes.orientation[at], singular=shapes.singular[at],
-        undefined=shapes.undefined[at],
     )
 
 
@@ -118,15 +135,10 @@ def _sky(sky: CatalogSky | None, at: Array[int, 1]) -> CatalogSky | None:
 def _sky_part(sky: CatalogSky, at: Array[int, 1]) -> CatalogSky:
     """The sky properties `sky` of the sources at `at`."""
     return CatalogSky(
-        centroid=_positions(sky.centroid, at), centroid_win=_positions(sky.centroid_win, at),
-        centroid_quad=_positions(sky.centroid_quad, at), centroid_err=sky.centroid_err[at],
+        centroid=positions_at(sky.centroid, at), centroid_win=positions_at(sky.centroid_win, at),
+        centroid_quad=positions_at(sky.centroid_quad, at), centroid_err=sky.centroid_err[at],
         centroid_win_err=sky.centroid_win_err[at], centroid_quad_err=sky.centroid_quad_err[at],
-        bbox_ll=_positions(sky.bbox_ll, at), bbox_ul=_positions(sky.bbox_ul, at),
-        bbox_lr=_positions(sky.bbox_lr, at), bbox_ur=_positions(sky.bbox_ur, at),
+        bbox_ll=positions_at(sky.bbox_ll, at), bbox_ul=positions_at(sky.bbox_ul, at),
+        bbox_lr=positions_at(sky.bbox_lr, at), bbox_ur=positions_at(sky.bbox_ur, at),
         orientation=sky.orientation[at],
     )
-
-
-def _positions(positions: list[SkyCoord], at: Array[int, 1]) -> list[SkyCoord]:
-    """The positions at the places `at`."""
-    return [positions[k] for k in at]

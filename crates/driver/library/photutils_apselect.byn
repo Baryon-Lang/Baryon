@@ -1,0 +1,75 @@
+"""Photutils-Baryon's `ApertureStats.select_ids` (roadmap 4.7.25): the measurements of some of
+the apertures, as Photutils 3.1.1's, none made again. `SourceCatalog.select_labels` shares
+`shapes_at` and `positions_at`. Internal to `photutils.aperture` and `photutils.segmentation`.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from coordinates_sky import SkyCoord
+from photutils_apshape import Measured, Shapes
+from photutils_apstats import SumStats, ValueStats
+from photutils_labels import index_of
+from photutils_skystats import SkyStats
+
+
+def id_places(own: Array[int, 1], ids: list[int]) -> Raises[Array[int, 1], ValueError]:
+    """Where each of `ids` stands among `own`, the ids of an `ApertureStats` in any order.
+    Raises Photutils' `ValueError` for the first one that `own` lacks. Cost: a sort of `own`,
+    then a binary search for each id."""
+    order = own.argsort()
+    ordered = own[order]
+    at: Array[int, 1] = Array.zeros(len(ids), int)
+    for k in range(len(ids)):
+        place = index_of(ordered, ids[k])
+        if place >= len(ordered) or ordered[place] != ids[k]:
+            raise ValueError(f"{ids[k]} is not a valid source ID number")
+        at[k] = order[place]
+    return at
+
+
+def measured_at(measured: Measured, at: Array[int, 1]) -> Measured:
+    """The measurements of the apertures at the places `at`, in that order."""
+    return Measured(
+        has_error=measured.has_error, values=_values_at(measured.values, at),
+        summed=SumStats(
+            sums=measured.summed.sums[at], variances=measured.summed.variances[at],
+            areas=measured.summed.areas[at], flags=measured.summed.flags[at],
+        ),
+        bounds=measured.bounds[at], shapes=shapes_at(measured.shapes, at),
+        flags=measured.flags[at],
+    )
+
+
+def _values_at(values: ValueStats, at: Array[int, 1]) -> ValueStats:
+    """The value statistics of the apertures at `at`."""
+    return ValueStats(
+        counts=values.counts[at], overlap=values.overlap[at], min=values.min[at],
+        max=values.max[at], mean=values.mean[at], var=values.var[at], median=values.median[at],
+        mad=values.mad[at], biweight_location=values.biweight_location[at],
+        biweight_midvariance=values.biweight_midvariance[at], gini=values.gini[at],
+        moments=values.moments[at], moments_central=values.moments_central[at],
+        weighted=values.weighted[at], valid=values.valid[at], x0=values.x0[at], y0=values.y0[at],
+        flags=values.flags[at],
+    )
+
+
+def shapes_at(shapes: Shapes, at: Array[int, 1]) -> Shapes:
+    """The shapes of the light at the places `at`."""
+    return Shapes(
+        covariance=shapes.covariance[at], eigvals=shapes.eigvals[at],
+        orientation=shapes.orientation[at], singular=shapes.singular[at],
+        undefined=shapes.undefined[at],
+    )
+
+
+def sky_at(sky: SkyStats | None, at: Array[int, 1]) -> SkyStats | None:
+    """The sky measures at the places `at`; `None` without a coordinate system."""
+    if sky is None:
+        return None
+    return SkyStats(positions_at(sky.centroid, at), sky.orientation[at])
+
+
+def positions_at(positions: list[SkyCoord], at: Array[int, 1]) -> list[SkyCoord]:
+    """The positions at the places `at`."""
+    return [positions[k] for k in at]

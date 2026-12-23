@@ -218,7 +218,7 @@ impl<'db> Body<'db> {
     }
 
     /// Reports a unit at `node` whose power or scale left the range units are kept in.
-    fn unit_out_of_range(&mut self, node: NodeId) -> Type<'db> {
+    pub(super) fn unit_out_of_range(&mut self, node: NodeId) -> Type<'db> {
         self.lowerer.error(
             node,
             "this unit cannot be computed",

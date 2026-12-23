@@ -27,11 +27,19 @@
 
 use super::calls::Arguments;
 use super::{Body, relations};
+use crate::frames::ColumnClass;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
 
 /// How a call is written, for the hints.
 const EXAMPLE: &str = "for example `trades: DataFrame[Trade] = DataFrame.read_csv(\"trades.csv\")`";
+
+/// What a plain file is read into, for the hint of an error about a column of another type.
+pub(super) const PLAIN_READ: &str = "a column of floats, of whole numbers, of `bool` or of `str` \
+    is read, and one of those that may be `None`";
+/// What a plain file is written from, for the hint of an error about a column of another type.
+pub(super) const PLAIN_WRITTEN: &str = "a column of floats, of whole numbers, of `bool` or of \
+    `str` is written, and one of those that may be `None`";
 
 impl<'db> Body<'db> {
     /// The call `node` of `DataFrame.name(...)`, a function found on the built-in name
@@ -101,10 +109,7 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not built yet",
-                    Some(
-                        "a column of floats, of whole numbers, of `bool` or of `str` is read, \
-                         and one of those that may be `None`",
-                    ),
+                    Some(self.plain_columns_hint(column.element, PLAIN_READ)),
                 );
             }
         }
@@ -244,6 +249,32 @@ impl<'db> Body<'db> {
         Ok(())
     }
 
+    /// The hint of an error about a column of `element`s that a plain file, CSV, Parquet or a
+    /// FITS binary table, does not take: `plain`, which says what it does take, or for a column
+    /// with a unit, of times or of positions what keeps them (decision 0100, rule 4).
+    pub(super) fn plain_columns_hint(
+        &self,
+        element: Type<'db>,
+        plain: &'static str,
+    ) -> &'static str {
+        if self.quantity_parts(element).is_some() {
+            "a column here has no unit: `Table.read` and `Table.write` of `astrobaryon.table` \
+             keep units, in an ECSV file"
+        } else {
+            match ColumnClass::of(self.db, element) {
+                Some(ColumnClass::Time) => {
+                    "a column here holds no times, whose scale would be lost: `Table.read` and \
+                     `Table.write` of `astrobaryon.table` keep it, in an ECSV file"
+                }
+                Some(ColumnClass::SkyCoord) => {
+                    "a column here holds no positions, whose frame would be lost: write their \
+                     angles as columns of numbers, `df.assign(ra=df.place.ra.degree)`"
+                }
+                None => plain,
+            }
+        }
+    }
+
     /// Whether `read_csv` reads, and `to_csv` writes, a column whose elements are `element`s:
     /// a float, a whole number, a `bool` or a `str`, or one of them or `None`.
     pub(super) fn is_csv_element(&self, element: Type<'db>) -> bool {
@@ -305,10 +336,7 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not built yet",
-                    Some(
-                        "a column of floats, of whole numbers, of `bool` or of `str` is \
-                         written, and one of those that may be `None`",
-                    ),
+                    Some(self.plain_columns_hint(column.element, PLAIN_WRITTEN)),
                 ));
             }
         }

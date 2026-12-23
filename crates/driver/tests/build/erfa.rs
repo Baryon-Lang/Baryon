@@ -1,9 +1,9 @@
-//! The `erfa` module (roadmap 3.31.1), built and run against ERFA's own test program,
-//! `t_erfa_c.c` of ERFA 2.0.1: each fixture program in `tests/fixtures/erfa` holds the tests of
-//! one family of routines, translated from C with their inputs, expected values and tolerances,
-//! and prints a line for each check that fails, then `done`. Two more programs check the main
-//! chains against `pyerfa` on random inputs, to the last bit where the maths library is glibc's,
-//! as where the values were recorded. The fixtures' `README.md` holds the scripts that wrote them.
+//! The `erfa` module (roadmap 3.31.1), built and run against ERFA's own test program, `t_erfa_c.c`
+//! of ERFA 2.0.1: each fixture program in `tests/fixtures/erfa` holds the tests of one family of
+//! routines, translated from C with their inputs, expected values and tolerances, and prints a
+//! line for each check that fails, then `done`. Two more programs check the main chains against
+//! `pyerfa` on random inputs, to the last bit. The fixtures' `README.md` holds the scripts that
+//! wrote them.
 
 use super::examples::prints;
 use super::{baryon_build, package, program_command, stderr};
@@ -36,24 +36,13 @@ pub(super) fn passes(name: &str, program: &str) -> io::Result<()> {
 /// Builds and runs `program` with the files `others` beside it, each a name and its text, and
 /// asserts that it prints `done` and nothing else.
 ///
-/// Values recorded from `pyerfa` and `AstroPy` on Linux are checked to the last bit where the
-/// maths library is glibc's too. On any other system, macOS among them, `sin`, `cos` and
-/// `atan2` may round the last bit differently, so each file's `SAME_LIBM` is set to 0 and its
-/// checks allow the `SLACK` the file states.
-///
 /// The programs check values, on random dates past ERFA's leap seconds too, so their
 /// `ErfaWarning`s, and `Time`'s of a leap second, are turned off; [`warnings_match_pyerfa`] and
 /// the `Time` warnings program, which record what they check with filters of their own, test the
 /// warnings.
 pub(super) fn passes_with(name: &str, program: &str, others: &[(&str, &str)]) -> io::Result<()> {
-    let texts: Vec<(&str, String)> = std::iter::once(("main.byn", program))
-        .chain(others.iter().copied())
-        .map(|(file, text)| (file, for_this_libm(text)))
-        .collect();
-    let files: Vec<(&str, &str)> = texts
-        .iter()
-        .map(|(file, text)| (*file, text.as_str()))
-        .collect();
+    let mut files = vec![("main.byn", program)];
+    files.extend_from_slice(others);
     let directory = package(name, &files)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
@@ -109,16 +98,6 @@ fn erfa_warning_texts(warnings: &[(&str, &str)]) -> Vec<String> {
             format!("ErfaWarning: ERFA function \"{routine}\" yielded 1 of \"{text}\"")
         })
         .collect()
-}
-
-/// `text` with `SAME_LIBM` set to 0 where the maths library is not glibc's, and unchanged where
-/// it is.
-fn for_this_libm(text: &str) -> String {
-    if cfg!(target_env = "gnu") {
-        text.to_owned()
-    } else {
-        text.replace("SAME_LIBM: Final = 1", "SAME_LIBM: Final = 0")
-    }
 }
 
 /// The vector and matrix routines: angles into range, spherical and Cartesian coordinates,
@@ -262,7 +241,7 @@ fn the_reference_example_runs() {
 }
 
 /// Time scales, precession-nutation, Earth rotation, the ephemerides and `jd2cal` on random
-/// inputs, each result `pyerfa`'s to the last bit where the maths library is glibc's.
+/// inputs, each result `pyerfa`'s to the last bit.
 #[test]
 fn times_match_pyerfa_on_random_inputs() {
     passes(
@@ -273,7 +252,7 @@ fn times_match_pyerfa_on_random_inputs() {
 }
 
 /// ICRS to observed and back, star motion and the geodetic conversions on random inputs, each
-/// result `pyerfa`'s to the last bit where the maths library is glibc's.
+/// result `pyerfa`'s to the last bit.
 #[test]
 fn places_match_pyerfa_on_random_inputs() {
     passes(

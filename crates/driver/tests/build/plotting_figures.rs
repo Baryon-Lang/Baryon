@@ -125,43 +125,43 @@ fn wrong_grids_formats_sizes_and_opacities_panic() {
         (
             "plotting-grid",
             "fig = plt.subplots(0, 2)",
-            "panic: assertion failed: nrows >= 1, f\"Number of rows must be a positive integer",
+            "panic: assertion failed: Number of rows must be a positive integer",
         ),
         (
             "plotting-figure-size",
             "fig = plt.subplots(1, 1, figsize=(6.0, 0.0))",
-            "panic: assertion failed: sized, f\"figure size must be positive finite not",
+            "panic: assertion failed: figure size must be positive finite not",
         ),
         (
             "plotting-tick-labels",
             "plt.axes().set_xticks(Array([1.0, 2.0]), [\"one\"])",
-            "panic: assertion failed: matched, f\"there are {len(ticks)} ticks but",
+            "panic: assertion failed: there are 2 ticks but",
         ),
         (
             "plotting-tick-nan",
             "plt.axes().set_yticks(Array([nan]))",
-            "panic: assertion failed: isfinite(tick), f\"a tick at {tick} is nowhere",
+            "panic: assertion failed: a tick at nan is nowhere",
         ),
         (
             "plotting-format",
             "plt.axes().errorbar(Array.zeros(2), Array.zeros(2), fmt=\"bogus\")",
-            "panic: assertion failed: known, f\"{fmt!r} is not a format",
+            "panic: assertion failed: 'bogus' is not a format",
         ),
         (
             "plotting-alignment",
             "plt.axes().text(0.0, 0.0, \"x\", ha=\"middle\")",
-            "panic: assertion failed: across, f\"{ha!r} is not a horizontal alignment",
+            "panic: assertion failed: 'middle' is not a horizontal alignment",
         ),
         (
             "plotting-font-size",
             "plt.axes().text(0.0, 0.0, \"x\", fontsize=nan)",
-            "panic: assertion failed: fontsize < inf, f\"fontsize ({fontsize}) is not a size",
+            "panic: assertion failed: fontsize (nan) is not a size",
         ),
         (
             "plotting-opacity",
             "plt.axes().contourf(Array.zeros(2), Array.zeros(2), Array.zeros((2, 2)), \
              alpha=nan)",
-            "panic: assertion failed: 0.0 <= alpha and alpha <= 1.0, f\"alpha ({alpha}) is",
+            "panic: assertion failed: alpha (nan) is",
         ),
     ];
     for (name, call, report) in cases {

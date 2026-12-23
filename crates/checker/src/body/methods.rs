@@ -15,10 +15,14 @@ use types::{Callee, Declaration, Key, Mode, Parameter, Primitive, Signature, Typ
 
 impl<'db> Body<'db> {
     /// Whether the container method `callee` on a value of type `base` changes that value:
-    /// `append` and `pop` on a list, `fill` on an array.
+    /// `append`, `insert`, `extend`, `pop`, `remove`, `clear`, `sort` and `reverse` on a list,
+    /// `fill` on an array.
     fn container_method_changes(&self, base: Type<'db>, callee: &str) -> bool {
         match base.kind(self.db) {
-            TypeKind::List(_) => matches!(callee, "append" | "pop"),
+            TypeKind::List(_) => matches!(
+                callee,
+                "append" | "insert" | "extend" | "pop" | "remove" | "clear" | "sort" | "reverse"
+            ),
             TypeKind::Array { .. } | TypeKind::Fixed { .. } => callee == "fill",
             _ => false,
         }
@@ -73,7 +77,7 @@ impl<'db> Body<'db> {
         {
             return result;
         }
-        let base = self.expression(value, self.h5by_receiver(value, &callee));
+        let base = self.before_dot(value, self.h5by_receiver(value, &callee));
         if self.maybe_none(value, base) {
             self.untyped(arguments);
             return self.lowerer.unknown();
@@ -177,27 +181,29 @@ impl<'db> Body<'db> {
                 // among those of the struct that defines it, which may be one `base` embeds
                 // (roadmap 1.9.988).
                 let defines = Type::new(self.db, TypeKind::Struct(owner));
-                let overloads = self.operator_methods(defines, &callee);
-                let (item, signature) = if overloads.len() > 1 {
-                    match self.choose_method(node, &callee, &overloads, 1, arguments) {
+                let overloads = self.overloads_on_value(defines, &callee);
+                let (item, signature) = match overloads.as_slice() {
+                    // The method's type parameters are named in the file that defines it,
+                    // which for one promoted from an embedded struct may be another file than
+                    // `base`'s: substituted in `base`'s, `T` stayed open (roadmap 1.9.858).
+                    [] => (
+                        item,
+                        relations::substitute_signature(
+                            self.db,
+                            signature,
+                            item.file(self.db),
+                            &parameters,
+                            &type_arguments,
+                        ),
+                    ),
+                    [only] => only.clone(),
+                    _ => match self.choose_method(node, &callee, &overloads, 1, arguments) {
                         Ok(chosen) => chosen,
                         Err(error) => {
                             self.untyped(arguments);
                             return error;
                         }
-                    }
-                } else {
-                    // The method's type parameters are named in the file that defines it,
-                    // which for one promoted from an embedded struct may be another file than
-                    // `base`'s: substituted in `base`'s, `T` stayed open (roadmap 1.9.858).
-                    let signature = relations::substitute_signature(
-                        self.db,
-                        signature,
-                        item.file(self.db),
-                        &parameters,
-                        &type_arguments,
-                    );
-                    (item, signature)
+                    },
                 };
                 if let Some(error) =
                     self.wrong_value_receiver(function, &callee, &signature, (base, nominal))
@@ -222,6 +228,7 @@ impl<'db> Body<'db> {
                 self.call_value((node, function), &callee, ty, arguments)
             }
             Some(Member::Copy) => {
+                self.refuse_no_copy(node, base);
                 let builtin = Callee::Builtin("struct.copy".to_owned());
                 self.check_call(
                     node,
@@ -317,6 +324,11 @@ impl<'db> Body<'db> {
                 Some(match ty.kind(self.db) {
                     TypeKind::Fixed { .. } => self.fixed_function(node, ty, callee, arguments),
                     TypeKind::Struct(nominal) => {
+                        if let Some(result) =
+                            self.table_function(node, ty, callee, arguments, expected)
+                        {
+                            return Some(result);
+                        }
                         let nominal = nominal.clone();
                         if !nominal.arguments.is_empty() {
                             // Lowering finds the class's type arguments here (`Call`).
@@ -441,5 +453,6 @@ pub(super) fn copy_signature(base: Type<'_>) -> Signature<'_> {
             default: false,
         }],
         returns: base,
+        borrows: false,
     }
 }

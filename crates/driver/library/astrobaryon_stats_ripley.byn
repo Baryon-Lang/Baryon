@@ -1,0 +1,280 @@
+"""AstroBaryon's `RipleysKEstimator` (roadmap 4.2.9.6), from AstroPy 8.0.3's
+`astropy/stats/spatial.py`: whether points in a rectangle cluster or keep apart, at each
+distance. Internal to `astrobaryon.stats`, which re-exports it.
+
+Each edge correction gives a weight to each pair of points, and K at a radius is the sum of the
+weights of the pairs closer than it. The sums add the pairs in AstroPy's order, pairwise as NumPy
+sums, so K has AstroPy's bits. The equations named are those AstroPy cites: Stoyan, Kendall and
+Mecke (1995), Cressie (1991).
+"""
+
+from math import acos, asin, hypot, inf, pi, sqrt
+
+
+class _Pairs(Struct):
+    """Every pair of points once, the first point's pairs first."""
+
+    dx: Array[f64, 1]  # the distance along x
+    dy: Array[f64, 1]  # the distance along y
+    distance: Array[f64, 1]  # the distance between the two
+
+
+def _pairs(data: Array[f64, 2]) -> _Pairs:
+    """The pairs of the points in the rows of `data`."""
+    points = data.shape[0]
+    count = points * (points - 1) // 2
+    dx = Array.zeros(count)
+    dy = Array.zeros(count)
+    distance = Array.zeros(count)
+    at = 0
+    for i in range(points):
+        for j in range(i + 1, points):
+            dx[at] = abs(data[i, 0] - data[j, 0])
+            dy[at] = abs(data[i, 1] - data[j, 1])
+            distance[at] = hypot(dx[at], dy[at])
+            at += 1
+    return _Pairs(dx=dx, dy=dy, distance=distance)
+
+
+def _on(condition: bool) -> f64:
+    """1 where `condition` holds and 0 elsewhere, NumPy's product with a mask."""
+    return 1.0 if condition else 0.0
+
+
+def _weighted(
+    distance: Array[f64, 1], weights: Array[f64, 1], radii: Array[f64, 1]
+) -> Array[f64, 1]:
+    """The sum at each radius of the `weights` of the pairs closer than it."""
+    sums = Array.zeros(len(radii))
+    for r in range(len(radii)):
+        terms = Array.zeros(len(distance))
+        for k in prange(len(distance)):
+            terms[k] = weights[k] * _on(distance[k] < radii[r])
+        sums[r] = terms.sum()
+    return sums
+
+
+def _ohser_weight(distance: f64, a: f64, b: f64) -> f64:
+    """1 over the isotropised set covariance of a rectangle of area `a` whose longer side is `b`
+    times its shorter, at `distance` (Stoyan, page 123 and equation 15.13)."""
+    x = distance / sqrt(a / b)
+    square = x * x
+    far = sqrt(b * b + 1.0)  # the diagonal, in the same units
+    u = sqrt((square - 1.0) * _on(x > 1.0))
+    v = sqrt((square - b * b) * _on(x < far) * _on(x > b))
+    c1 = pi - 2.0 * x * (1.0 + 1.0 / b) + square / b
+    c2 = 2.0 * asin(1.0 / x * _on(x > 1.0)) - 1.0 / b - 2.0 * (x - u)
+    corner = (b - u * v) / square * _on(x > b) * _on(x < far)
+    c3 = 2.0 * asin(corner) + 2.0 * u + 2.0 * v / b - b - (1.0 + square) / b
+    covariance = a / pi * (
+        c1 * _on(x >= 0.0) * _on(x <= 1.0)
+        + c2 * _on(x > 1.0) * _on(x <= b)
+        + c3 * _on(b < x) * _on(x < far)
+    )
+    return 1.0 / covariance
+
+
+def _ripley_weight(distance: f64, across: f64, up: f64) -> f64:
+    """The fraction of the circle of radius `distance` about a point that lies in the rectangle,
+    for a point `across` from the nearer side and `up` from the nearer end (Cressie, equation
+    8.4.22)."""
+    if distance <= hypot(across, up):
+        ends = acos(min(up, distance) / distance) + acos(min(across, distance) / distance)
+        return 1.0 - ends / pi
+    return 3.0 / 4.0 - 0.5 * (acos(up / distance) + acos(across / distance)) / pi
+
+
+class RipleysKEstimator(Struct):
+    """Ripley's K function of points in a rectangle, as AstroPy's `RipleysKEstimator`: K at a
+    radius is the mean number of other points that close to a point, over the density of points.
+    Points strewn at random give πr², `poisson(radii)`; more is clustering and less is keeping
+    apart. Points near an edge have neighbours unseen beyond it, which each `mode` but `"none"`
+    corrects its own way: `"translation"`, `"ohser"`, `"var-width"` and `"ripley"`.
+
+    ```
+    from astrobaryon.stats import RipleysKEstimator
+
+
+    def main() -> Raises[None, ValueError]:
+        square = RipleysKEstimator(area=4.0, x_max=2.0, y_max=2.0, x_min=0.0, y_min=0.0)
+        stars = Array([[0.4, 0.5], [0.5, 0.6], [1.4, 1.5], [1.5, 1.4], [0.6, 1.7]])
+        radii = Array([0.2, 0.5, 1.0])
+        print(square(stars, radii, mode="ripley"))
+        print(square.poisson(radii))
+    ```
+
+    Cost: every pair of points, on every core once their weights are found, and four numbers held
+    for each: 10,000 stars are 50 million pairs and 1.6 GB, but for `"none"` and `"var-width"`,
+    which hold nothing.
+    """
+
+    area: f64  # the area of the rectangle
+    x_max: f64 | None  # its right edge
+    y_max: f64 | None  # its top edge
+    x_min: f64 | None  # its left edge
+    y_min: f64 | None  # its bottom edge
+
+    def __init__(
+        self,
+        area: f64,
+        x_max: f64 | None = None,
+        y_max: f64 | None = None,
+        x_min: f64 | None = None,
+        y_min: f64 | None = None,
+    ) -> Raises[None, ValueError]:
+        """An estimator for a rectangle of `area`, with the edges every `mode` but `"none"`
+        needs. Raises AstroPy's `ValueError` for an area that is not positive."""
+        if not area > 0.0:
+            raise ValueError(f"area is expected to be a positive number. Got {area}.")
+        self.area = area
+        self.x_max = x_max
+        self.y_max = y_max
+        self.x_min = x_min
+        self.y_min = y_min
+
+    def __call__(
+        self, data: Array[f64, 2], radii: Array[f64, 1], mode: str = "none"
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """`evaluate(data, radii, mode)`."""
+        return self.evaluate(data, radii, mode)
+
+    def poisson(self, radii: Array[f64, 1]) -> Array[f64, 1]:
+        """K at each of `radii` for points strewn at random, πr²."""
+        return pi * radii * radii
+
+    def Lfunction(
+        self, data: Array[f64, 2], radii: Array[f64, 1], mode: str = "none"
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The L function, √(K / π): the radius itself for points strewn at random."""
+        values = self.evaluate(data, radii, mode)
+        for r in range(len(radii)):
+            values[r] = sqrt(values[r] / pi)
+        return values
+
+    def Hfunction(
+        self, data: Array[f64, 2], radii: Array[f64, 1], mode: str = "none"
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The H function, L less the radius: 0 for points strewn at random, above it for
+        clusters."""
+        return self.Lfunction(data, radii, mode) - radii
+
+    def _edge(self, edge: f64 | None, name: str, mode: str) -> Raises[f64, ValueError]:
+        """The edge `edge`, named `name`. Raises `ValueError` when it was not given."""
+        if edge is None:
+            raise ValueError(f"mode {mode} needs {name}")
+        return edge
+
+    def evaluate(
+        self, data: Array[f64, 2], radii: Array[f64, 1], mode: str = "none"
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """K at each of `radii` for the points in the rows of `data`, x in column 0 and y in
+        column 1. Raises AstroPy's `ValueError` for data without two columns and for another
+        `mode`, and `ValueError` for a `mode` that needs an edge not given."""
+        if data.shape[1] != 2:
+            raise ValueError(
+                "data must be an n by 2 array, where n is the number of observed points."
+            )
+        points = data.shape[0]
+        ordered = f64(points * (points - 1))
+        if mode == "none":
+            closer = _closer(data, radii)
+            for r in range(len(radii)):
+                closer[r] = self.area * 2.0 * closer[r] / ordered
+            return closer
+        if mode != "translation" and mode != "ohser" and mode != "var-width" and mode != "ripley":
+            raise ValueError(f"mode {mode} is not implemented.")
+        right = self._edge(self.x_max, "x_max", mode)
+        top = self._edge(self.y_max, "y_max", mode)
+        left = self._edge(self.x_min, "x_min", mode)
+        bottom = self._edge(self.y_min, "y_min", mode)
+        # How far each point is from the nearer side and the nearer end.
+        across = Array.zeros(points)
+        up = Array.zeros(points)
+        for i in range(points):
+            across[i] = min(right - data[i, 0], data[i, 0] - left)
+            up[i] = min(top - data[i, 1], data[i, 1] - bottom)
+        if mode == "var-width":
+            interior = _interior(data, radii, across, up)
+            for r in range(len(radii)):
+                interior[r] = self.area * interior[r] / f64(points)
+            return interior
+        pairs = _pairs(data)
+        weights = Array.zeros(len(pairs.distance))
+        if mode == "ripley":
+            at = 0
+            for i in range(points):
+                for _ in range(i + 1, points):
+                    weights[at] = _ripley_weight(pairs.distance[at], across[i], up[i])
+                    at += 1
+            sums = Array.zeros(len(radii))
+            for r in range(len(radii)):
+                terms = Array.zeros(len(weights))
+                for k in prange(len(weights)):
+                    terms[k] = _on(pairs.distance[k] < radii[r]) / weights[k]
+                sums[r] = self.area * 2.0 * terms.sum() / ordered
+            return sums
+        if mode == "translation":
+            for k in prange(len(weights)):
+                shared = (right - left - pairs.dx[k]) * (top - bottom - pairs.dy[k])
+                weights[k] = 1.0 / shared
+        else:
+            tall = (top - bottom) / (right - left)
+            longer = max(tall, (right - left) / (top - bottom))
+            for k in prange(len(weights)):
+                weights[k] = _ohser_weight(pairs.distance[k], self.area, longer)
+        sums = _weighted(pairs.distance, weights, radii)
+        for r in range(len(radii)):
+            sums[r] = self.area * self.area / ordered * 2.0 * sums[r]
+        return sums
+
+
+def _closer(data: Array[f64, 2], radii: Array[f64, 1]) -> Array[f64, 1]:
+    """How many pairs of points are closer than each radius."""
+    points = data.shape[0]
+    found = Array.zeros((points, len(radii)), dtype=int)  # pairs whose first point is the row's
+    for i in prange(points):
+        for j in range(i + 1, points):
+            distance = hypot(data[i, 0] - data[j, 0], data[i, 1] - data[j, 1])
+            for r in range(len(radii)):
+                if distance < radii[r]:
+                    found[i, r] += 1
+    return _column_sums(found)
+
+
+def _column_sums(found: Array[int, 2]) -> Array[f64, 1]:
+    """The sum of each column of `found`."""
+    sums = Array.zeros(found.shape[1])
+    for r in range(found.shape[1]):
+        total = 0
+        for i in range(found.shape[0]):
+            total += found[i, r]
+        sums[r] = f64(total)
+    return sums
+
+
+def _interior(
+    data: Array[f64, 2], radii: Array[f64, 1], across: Array[f64, 1], up: Array[f64, 1]
+) -> Array[f64, 1]:
+    """The mean number of points closer than each radius to a point further than that from every
+    edge, 0 where no point is (Cressie, equation 8.2.20)."""
+    points = data.shape[0]
+    found = Array.zeros((points, len(radii)), dtype=int)
+    inside = Array.zeros((points, len(radii)), dtype=int)
+    for i in prange(points):
+        edge = min(across[i], up[i])
+        for r in range(len(radii)):
+            if edge > radii[r]:
+                inside[i, r] = 1
+        for j in range(points):
+            distance = inf
+            if j != i:
+                distance = hypot(data[i, 0] - data[j, 0], data[i, 1] - data[j, 1])
+            for r in range(len(radii)):
+                if edge > radii[r] and distance < radii[r]:
+                    found[i, r] += 1
+    means = _column_sums(found)
+    counted = _column_sums(inside)
+    for r in range(len(radii)):
+        if counted[r] != 0.0:
+            means[r] = means[r] / counted[r]
+    return means

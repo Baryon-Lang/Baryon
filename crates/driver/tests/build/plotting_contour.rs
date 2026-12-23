@@ -113,19 +113,19 @@ fn wrong_grids_and_levels_panic() {
         (
             "plotting-contour-grid",
             "plt.axes().contour(Array.zeros(3), Array.zeros(2), Array.zeros((2, 2)))",
-            "panic: assertion failed: len(x) == columns, \"contour needs len(x) == z.shape[1]\"",
+            "panic: assertion failed: contour needs len(x) == z.shape[1]",
         ),
         (
             "plotting-contour-order",
             "plt.axes().contour(Array.zeros(2), Array.zeros(2), Array.zeros((2, 2)), \
              levels=Array([1.0, 0.0]))",
-            "panic: assertion failed: chosen[k] > chosen[k - 1], \"Contour levels must be",
+            "panic: assertion failed: Contour levels must be",
         ),
         (
             "plotting-contour-bands",
             "plt.axes().contourf(Array.zeros(2), Array.zeros(2), Array.zeros((2, 2)), \
              levels=Array([1.0]))",
-            "panic: assertion failed: not filled or len(chosen) >= 2",
+            "panic: assertion failed: Filled contours require at least 2 levels.",
         ),
     ];
     for (name, call, report) in cases {

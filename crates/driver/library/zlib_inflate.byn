@@ -8,6 +8,9 @@ the symbols of a block. `zlib`'s encoder uses `reverse` too.
 """
 
 
+FULL: Final = 32  # the code for output that reached its limit; not an error of the stream's
+
+
 class Bits(Struct):
     """Where a decoder stands in its input: DEFLATE reads bits from the lowest bit of each byte
     up, so bits not yet used wait in `buffer`, lowest first. Above its lowest `count` bits,
@@ -21,10 +24,12 @@ class Bits(Struct):
 
 class Output(Struct):
     """The bytes decoded so far: the first `length` bytes of `data`, whose length doubles when
-    it fills, so n bytes cost O(n) copying in all."""
+    it fills, so n bytes cost O(n) copying in all. A decoder that fills `most` bytes stops there
+    with the code `FULL`."""
 
     data: Array[u8, 1]
     length: int
+    most: int = 1 << 62  # what a small stream from a stranger may grow to; no limit by default
 
 
 class _Table(Struct):
@@ -130,9 +135,7 @@ def _reserve(output: InOut[Output], extra: int):
     needed = output.length + extra
     if needed <= len(output.data):
         return
-    size = 2 * len(output.data)
-    if size < needed:
-        size = needed
+    size = max(min(2 * len(output.data), output.most), needed)
     grown = Array.zeros(size, u8)
     grown[0 : output.length] = output.data[0 : output.length]
     output.data = grown
@@ -155,12 +158,13 @@ def _stored(bits: InOut[Bits], data: Array[u8, 1], output: InOut[Output]) -> int
     bits.count = 0
     if bits.position + length > len(data):
         return 1
+    length = min(length, output.most - output.length)
     _reserve(output, length)
     start = bits.position
     output.data[output.length : output.length + length] = data[start : start + length]
     output.length += length
     bits.position += length
-    return 0
+    return FULL if length < (complement ^ 65535) else 0
 
 
 def _huffman(
@@ -186,6 +190,8 @@ def _huffman(
             return 1 if symbol == -1 else 10
         if symbol < 256:
             if output.length == len(output.data):
+                if output.length == output.most:
+                    return FULL
                 _reserve(output, 1)
             output.data[output.length] = u8(symbol)
             output.length += 1
@@ -210,11 +216,14 @@ def _huffman(
             distance = int(bases[58 + code]) + extra
             if distance > output.length:
                 return 12
-            _reserve(output, length)
+            room = min(length, output.most - output.length)
+            _reserve(output, room)
             source = output.length - distance
-            for i in range(length):
+            for i in range(room):
                 output.data[output.length + i] = output.data[source + i]
-            output.length += length
+            output.length += room
+            if room < length:
+                return FULL
 
 
 def _huffman_fast(

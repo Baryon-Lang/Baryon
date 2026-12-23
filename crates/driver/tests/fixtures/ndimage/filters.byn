@@ -1,9 +1,8 @@
 """The `ndimage` filters against the 240 cases SciPy 1.18.1 recorded in `filters.txt` (see
-`record.py`): every linear, rank and generic filter, on lines and images with NaN, infinite
-values and signed zeros, every boundary mode and random origins. Every value must have SciPy's
-bits, NaN matching NaN and -0.0 only -0.0, except that the Gaussian filters' weights go
-through the C library's `exp`, so where it is not glibc they may stray by the relative bound
-in `tolerance.txt`. Prints `done`, or each value that differs."""
+`record.py`): every linear, rank and generic filter, on lines and images with NaN, infinite values
+and signed zeros, every boundary mode and random origins. Every value must have SciPy's bits, NaN
+matching NaN and -0.0 only -0.0, the Gaussian filters', whose weights go through `exp`, to the
+relative bound in `tolerance.txt`, 0. Prints `done`, or each value that differs."""
 
 from math import copysign, isnan
 from ndimage import convolve, convolve1d, correlate, correlate1d, gaussian_filter

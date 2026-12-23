@@ -5,12 +5,10 @@
 //! `SciPy`'s message where it raises `ValueError`. A weight that is not a literal, an unknown
 //! weight, `points=` beside one, or no `wvar=` is a compile error.
 //!
-//! The integrands use additions, multiplications and divisions alone, but the weights call
-//! `cos`, `sin`, `pow` and `log`, which glibc rounds as `SciPy` saw them on Linux and other
-//! systems' libraries may not. On Linux the output must be `SciPy`'s to the bit; elsewhere each
-//! number must be within a relative 1e-9 of it and each message the same. The expected lines
-//! were printed by `SciPy` for the same calls, with each `IntegrationWarning` turned into an
-//! error and its message printed with `|` for each line break.
+//! The integrands use additions, multiplications and divisions alone, and the weights call `cos`,
+//! `sin`, `pow` and `log`, which Baryon rounds correctly on every platform, so the output must be
+//! `SciPy`'s to the bit. Each expected line was printed by `SciPy` for the same calls, with each
+//! `IntegrationWarning` turned into an error and its message printed with `|` for each line break.
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::process::Command;
@@ -107,15 +105,7 @@ const SCIPY: &str = concat!(
     "integrator |  on the subranges.  Perhaps a special-purpose integrator should be used.\n",
 );
 
-/// The two numbers of a printed `(integral, error)` line, or `None` for a message.
-fn pair(line: &str) -> Option<(f64, f64)> {
-    let inside = line.strip_prefix('(')?.strip_suffix(')')?;
-    let (integral, error) = inside.split_once(", ")?;
-    Some((integral.parse().ok()?, error.parse().ok()?))
-}
-
-/// Each weight gives `SciPy`'s integral and error, and each failure its message: to the bit on
-/// Linux, and to a relative 1e-9 where the mathematical library may round differently.
+/// Each weight gives `SciPy`'s integral and error, and each failure its message, to the bit.
 #[test]
 fn weights_give_scipys_results() {
     let directory = package("quad-weights", &[("main.byn", PROGRAM)]).unwrap();
@@ -124,21 +114,7 @@ fn weights_give_scipys_results() {
     let ran = Command::new(&program).output().unwrap();
     assert_eq!(stderr(&ran), "");
     let printed = String::from_utf8_lossy(&ran.stdout);
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, SCIPY);
-        return;
-    }
-    assert_eq!(printed.lines().count(), SCIPY.lines().count(), "{printed}");
-    for (found, expected) in printed.lines().zip(SCIPY.lines()) {
-        match (pair(found), pair(expected)) {
-            (Some(found), Some(expected)) => {
-                for (got, want) in [(found.0, expected.0), (found.1, expected.1)] {
-                    assert!((got - want).abs() <= 1e-9 * want.abs(), "{got} {want}");
-                }
-            }
-            _ => assert_eq!(found, expected),
-        }
-    }
+    assert_eq!(printed, SCIPY);
 }
 
 /// Input `SciPy` rejects with `ValueError` panics with its message: each line is a call and
@@ -146,70 +122,64 @@ fn weights_give_scipys_results() {
 const BAD_INPUT: [(&str, &str); 12] = [
     (
         "quad(bump, -inf, inf, (1.0,), weight=\"cos\", wvar=2.0)",
-        "panic: assertion failed: not (low == -inf and high == inf), ( \
-         \"Cannot integrate with this weight from -Inf to +Inf.\" )\n  \
+        "panic: assertion failed: Cannot integrate with this weight from -Inf to +Inf.\n  \
          --> <std>/integrate_quad_weight.byn:112:5\n",
     ),
     (
         "quad(bump, 0.0, inf, (1.0,), weight=\"cauchy\", wvar=2.0)",
-        "panic: assertion failed: not (low == -inf or high == inf), ( \
-         \"Cannot integrate with this weight over an infinite interval.\" )\n  \
+        "panic: assertion failed: Cannot integrate with this weight over an infinite interval.\n  \
          --> <std>/integrate_quad_weight.byn:228:5\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cauchy\", wvar=2.0)",
-        "panic: assertion failed: wvar != low and wvar != high, ( \
-         \"Parameter 'wvar' must not equal integration limits 'a' or 'b'.\" )\n  \
+        "panic: assertion failed: Parameter 'wvar' must not equal integration limits 'a' or 'b'.\n  \
          --> <std>/integrate_quad_weight.byn:236:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg\", wvar=(-1.5, 0.0))",
-        "panic: assertion failed: not (min(alpha, beta) < -1.0), ( \
-         \"wvar parameters (alpha, beta) must both be >= -1.\" )\n  \
+        "panic: assertion failed: wvar parameters (alpha, beta) must both be >= -1.\n  \
          --> <std>/integrate_quad_weight.byn:359:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg\", wvar=(-1.0, 0.0))",
-        "panic: assertion failed: False, \"The input is invalid.\"\n  \
+        "panic: assertion failed: The input is invalid.\n  \
          --> <std>/integrate_quad_weight.byn:362:9\n",
     ),
     (
         "quad(bump, 0.0, inf, (1.0,), weight=\"sin\", wvar=2.0, epsabs=0.0)",
-        "panic: assertion failed: not cycles, ( \
-         \"Sine or cosine weighted integrals with infinite domain must have 'epsabs'>0.\" )\n  \
+        "panic: assertion failed: Sine or cosine weighted integrals with infinite domain must have 'epsabs'>0.\n  \
          --> <std>/integrate_quad_weight.byn:164:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cos\", wvar=2.0, epsabs=0.0, epsrel=1e-30)",
-        "panic: assertion failed: not tight, ( \
-         \"If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine \
-         epsilon).\" )\n  \
+        "panic: assertion failed: If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine \
+         epsilon).\n  \
          --> <std>/integrate_quad_weight.byn:161:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cos\", wvar=2.0, maxp1=0)",
-        "panic: assertion failed: maxp1 >= 1, \"Chebyshev moment limit maxp1 must be >=1.\"\n  \
+        "panic: assertion failed: Chebyshev moment limit maxp1 must be >=1.\n  \
          --> <std>/integrate_quad_weight.byn:168:5\n",
     ),
     (
         "quad(bump, 0.0, inf, (1.0,), weight=\"sin\", wvar=2.0, limlst=2)",
-        "panic: assertion failed: not cycles, \"Cycle limit limlst must be >=3.\"\n  \
+        "panic: assertion failed: Cycle limit limlst must be >=3.\n  \
          --> <std>/integrate_quad_weight.byn:169:5\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg-log\", wvar=(0.5, 0.5), limit=1)",
-        "panic: assertion failed: False, \"The input is invalid.\"\n  \
+        "panic: assertion failed: The input is invalid.\n  \
          --> <std>/integrate_quad_weight.byn:362:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cauchy\", wvar=nan)",
-        "panic: assertion failed: not isnan(wvar), \"Parameter 'wvar' must not be NaN.\"\n  \
+        "panic: assertion failed: Parameter 'wvar' must not be NaN.\n  \
          --> <std>/integrate_quad_weight.byn:222:5\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg\", wvar=(nan, 0.0))",
-        "panic: assertion failed: not (isnan(alpha) or isnan(beta)), \"wvar parameters (alpha, \
-         beta) must not be NaN.\"\n  --> <std>/integrate_quad_weight.byn:344:5\n",
+        "panic: assertion failed: wvar parameters (alpha, \
+         beta) must not be NaN.\n  --> <std>/integrate_quad_weight.byn:344:5\n",
     ),
 ];
 

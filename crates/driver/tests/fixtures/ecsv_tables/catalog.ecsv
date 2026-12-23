@@ -1,0 +1,65 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string, description: Common name}
+# - {name: B-V, unit: mag, datatype: float64}
+# - {name: B V, datatype: float64}
+# - {name: 2mass id, datatype: int64}
+# - {name: class, datatype: uint8}
+# - {name: flux (Jy), unit: mJy, datatype: float32}
+# - {name: density, unit: erg / (Hz s cm2), datatype: float64, description: 'Flux density,
+# 
+#     per hertz'}
+# - {name: root, unit: m(1/2) / as, datatype: float64}
+# - {name: share, unit: '%', datatype: float64}
+# - {name: power, unit: 1e+33 erg / s, datatype: float64}
+# - {name: glow, unit: msolLum, datatype: float64}
+# - {name: when, datatype: string}
+# meta: !!omap
+# - {epoch: 2016.0}
+# - {title: 'Near stars: a sample'}
+# - telescope:
+#     mirrors: [1.45, 0.5]
+#     name: Gaia
+# - comments: [first, second]
+# - __serialized_columns__:
+#     B-V:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: mag}
+#       value: !astropy.table.SerializedColumn {name: B-V}
+#     density:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: erg / (Hz s cm2)}
+#       value: !astropy.table.SerializedColumn {name: density}
+#     flux (Jy):
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: mJy}
+#       value: !astropy.table.SerializedColumn {name: flux (Jy)}
+#     glow:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: msolLum}
+#       value: !astropy.table.SerializedColumn {name: glow}
+#     power:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: 1e+33 erg / s}
+#       value: !astropy.table.SerializedColumn {name: power}
+#     root:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: m(1/2) / as}
+#       value: !astropy.table.SerializedColumn {name: root}
+#     share:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: '%'}
+#       value: !astropy.table.SerializedColumn {name: share}
+#     when:
+#       __class__: astropy.time.core.Time
+#       format: iso
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 3
+#       scale: tdb
+#       value: !astropy.table.SerializedColumn {name: when}
+# schema: astropy-2.0
+name B-V "B V" "2mass id" class "flux (Jy)" density root share power glow when
+"Wolf 359" 2.0 2.0 5 6 1.5 1.0 1.0 25.0 1.0 1.0 "2024-01-01 00:00:00.000"
+"61 Cyg A" 1.18 1.18 "" 5 2.5 2.0 2.0 50.0 2.0 2.0 "2025-01-02 00:00:00.000"

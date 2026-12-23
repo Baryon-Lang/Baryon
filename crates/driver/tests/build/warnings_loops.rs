@@ -133,6 +133,40 @@ def main():
     );
 }
 
+/// A filter that the inner loop's body sets to `"error"` stops the program there too, though an
+/// equal warning was held with another action before it (issue #2350).
+#[test]
+fn a_loop_called_from_a_one_step_loop_keeps_its_errors() {
+    let program = r#"import warnings
+
+
+def check(values: list[int]) -> None:
+    for i in prange(len(values)):
+        if values[i] < 0:
+            warnings.simplefilter("error")
+        warnings.warn("checked")
+
+
+def main() -> None:
+    for i in prange(1):
+        check([3, -1])
+    print("done")
+"#;
+    let directory = package("warnings-loops-nested-error", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = program_command(&executable).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "");
+    assert!(
+        stderr(&run).starts_with(
+            "main.byn:8: UserWarning: checked\n\
+             panic: UserWarning: checked (a warning the \"error\" filter turned into an error)\n"
+        ),
+        "{}",
+        stderr(&run)
+    );
+}
+
 /// A `warn` written in a `simd` body is refused: the body counts with a reduction instead.
 #[test]
 fn a_vector_loop_cannot_warn() {

@@ -1,5 +1,5 @@
-"""The morphology of the `ndimage` module (roadmap 3.22.1): SciPy 1.18's `binary_dilation` and
-`grey_dilation` on images.
+"""The morphology of the `ndimage` module (roadmap 3.22.1 and 3.22.4): SciPy 1.18's dilation,
+erosion, opening and closing of masks and of images, and `binary_fill_holes`.
 
 Dilation grows the True or bright parts of an image by a structuring element: a binary pixel
 turns True when the element, reflected and placed on it, covers a True pixel, and a grey pixel
@@ -12,9 +12,8 @@ Internal to the standard library: `ndimage` re-exports the public names. SciPy i
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from ndimage_lines import CONSTANT, OUTSIDE, mapping
-from ndimage_measure import generate_binary_structure
-from ndimage_rank import extreme_box, extreme_footprint
+from ndimage_lines import CONSTANT, OUTSIDE, SHARED_STEPS, mapping
+from ndimage_rank import extreme_box, extreme_footprint, minimum_filter
 
 
 def _turned(origin: int, size: int) -> int:
@@ -67,25 +66,124 @@ def _dilated_once(
     row_map = mapping(rows, element.shape[0], origins[0], CONSTANT)
     column_map = mapping(columns, element.shape[1], origins[1], CONSTANT)
     result = input.copy()
-    changed = False
+    if rows * columns * element.shape[0] * element.shape[1] < SHARED_STEPS:
+        for i in range(rows):
+            result[i, :] = _dilated_row(
+                input, element, i, row_map, column_map, mask, border, center,
+            )
+    else:
+        for i in prange(rows):
+            result[i, :] = _dilated_row(
+                input, element, i, row_map, column_map, mask, border, center,
+            )
     for i in range(rows):
         for j in range(columns):
-            if not mask[i, j] or (center and input[i, j]):
-                continue
-            grown = False
+            if result[i, j] != input[i, j]:
+                return (result, True)
+    return (result, False)
+
+
+def _dilated_row(
+    input: Array[bool, 2], element: Array[bool, 2], i: int, row_map: Array[int, 2],
+    column_map: Array[int, 2], mask: Array[bool, 2], border: bool, center: bool,
+) -> Array[bool, 1]:
+    """Row `i` of `_dilated_once`, whose windows read the rows `row_map[i]` and, for pixel `j`,
+    the columns `column_map[j]`."""
+    result = input[i, :].copy()
+    for j in range(input.shape[1]):
+        if not mask[i, j] or (center and input[i, j]):
+            continue
+        grown = False
+        for a in range(element.shape[0]):
+            for b in range(element.shape[1]):
+                if element[a, b] and not grown:
+                    row = row_map[i, a]
+                    column = column_map[j, b]
+                    if row == OUTSIDE or column == OUTSIDE:
+                        grown = border
+                    else:
+                        grown = input[row, column]
+        result[j] = grown
+    return result
+
+
+def _spread(
+    before: Array[bool, 2], after: Array[bool, 2], element: Array[bool, 2],
+    origins: tuple[int, int], mask: Array[bool, 2], iterations: int,
+) -> Array[bool, 2]:
+    """`after`, one dilation of `before` by an `element` whose centre is True, dilated
+    `iterations` times more, or until nothing changes when it is below 1. Only the pixels that
+    see one that has just turned True can turn, so each True pixel is looked at once, as in
+    SciPy's `NI_BinaryErosion2`."""
+    rows = after.shape[0]
+    columns = after.shape[1]
+    result = after.copy()
+    # Every pixel turns True once at most: each round's are one run of `queue`.
+    queue: Array[int, 1] = Array.zeros(rows * columns, dtype=int)
+    stop = 0
+    for i in range(rows):
+        for j in range(columns):
+            if after[i, j] and not before[i, j]:
+                queue[stop] = i * columns + j
+                stop += 1
+    center = (element.shape[0] // 2 + origins[0], element.shape[1] // 2 + origins[1])
+    start = 0
+    done = 0
+    while start < stop and (iterations < 1 or done < iterations):
+        last = stop
+        for k in range(start, last):
+            row = queue[k] // columns + center[0]
+            column = queue[k] % columns + center[1]
             for a in range(element.shape[0]):
                 for b in range(element.shape[1]):
-                    if element[a, b] and not grown:
-                        row = row_map[i, a]
-                        column = column_map[j, b]
-                        if row == OUTSIDE or column == OUTSIDE:
-                            grown = border
-                        else:
-                            grown = input[row, column]
-            result[i, j] = grown
-            if grown != input[i, j]:
-                changed = True
-    return (result, changed)
+                    i = row - a
+                    j = column - b
+                    if not element[a, b] or i < 0 or i >= rows or j < 0 or j >= columns:
+                        continue
+                    if mask[i, j] and not result[i, j]:
+                        result[i, j] = True
+                        queue[stop] = i * columns + j
+                        stop += 1
+        start = last
+        done += 1
+    return result
+
+
+def _dilated(
+    input: Array[bool, 2], element: Array[bool, 2], origins: tuple[int, int],
+    iterations: int, mask: Array[bool, 2] | None, border: bool,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """`input` dilated by the reversed `element` `iterations` times, or until nothing changes
+    when `iterations` is below 1."""
+    allowed: Array[bool, 2] = Array.zeros((input.shape[0], input.shape[1])) == 0.0
+    if mask is not None:
+        if mask.shape[0] != input.shape[0] or mask.shape[1] != input.shape[1]:
+            raise RuntimeError("mask and input must have equal sizes")
+        allowed = mask.copy()
+    row = _center_index(origins[0], element.shape[0])
+    center = element[row, _center_index(origins[1], element.shape[1])]
+    result, changed = _dilated_once(input, element, origins, allowed, border, center)
+    if iterations == 1:
+        return result
+    if center:
+        return _spread(input, result, element, origins, allowed, max(iterations - 1, 0))
+    done = 1
+    while done < iterations or (iterations < 1 and changed):
+        result, changed = _dilated_once(result, element, origins, allowed, border, center)
+        done += 1
+    return result
+
+
+def _checked_structure(structure: Array[bool, 2]) -> Raises[None, RuntimeError]:
+    """Raises `RuntimeError` with SciPy's message for a structure of no points."""
+    if structure.shape[0] * structure.shape[1] < 1:
+        raise RuntimeError("structure must not be empty")
+
+
+def _cross() -> Array[bool, 2]:
+    """A pixel and its four edge neighbours, SciPy's default structure."""
+    distance = Array([[2.0, 1.0, 2.0], [1.0, 0.0, 1.0], [2.0, 1.0, 2.0]])
+    return distance < 2.0
 
 
 def binary_dilation(
@@ -95,31 +193,13 @@ def binary_dilation(
     """`input` grown by `structure` `iterations` times, or until nothing changes when
     `iterations` is below 1. Pixels outside the image count as `border_value`; only pixels
     where `mask` is True may change. Raises `RuntimeError` with SciPy's messages for an empty
-    structure or a mask of another shape. Cost: one pass over the image and the structure per
-    iteration."""
-    height = structure.shape[0]
-    width = structure.shape[1]
-    if height * width < 1:
-        raise RuntimeError("structure must not be empty")
-    allowed: Array[bool, 2] = Array.zeros((input.shape[0], input.shape[1])) == 0.0
-    if mask is not None:
-        if mask.shape[0] != input.shape[0] or mask.shape[1] != input.shape[1]:
-            raise RuntimeError("mask and input must have equal sizes")
-        allowed = mask.copy()
+    structure or a mask of another shape. Cost: one pass over the image and the structure, and
+    for a structure whose centre is True one look at the structure for each pixel that turns; one
+    pass per iteration for any other."""
+    _checked_structure(structure)
     element = _flipped(structure)
-    origins = (_turned(origin, height), _turned(origin, width))
-    center = element[_center_index(origins[0], height), _center_index(origins[1], width)]
-    border = border_value != 0
-    step = _dilated_once(input, element, origins, allowed, border, center)
-    result = step[0].copy()
-    changed = step[1]
-    done = 1
-    while done < iterations or (iterations < 1 and changed):
-        step = _dilated_once(result, element, origins, allowed, border, center)
-        result = step[0].copy()
-        changed = step[1]
-        done += 1
-    return result
+    origins = (_turned(origin, element.shape[0]), _turned(origin, element.shape[1]))
+    return _dilated(input, element, origins, iterations, mask, border_value != 0)
 
 
 def binary_dilation(
@@ -128,12 +208,82 @@ def binary_dilation(
 ) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
     """`input` grown by the cross of a pixel's four edge neighbours, SciPy's default
     structure."""
-    cross: Array[bool, 2] = Array.zeros((3, 3)) != 0.0
-    try:
-        cross = generate_binary_structure(2, 1)
-    except ValueError:
-        pass
-    return binary_dilation(input, cross, iterations, mask, border_value, origin)
+    return binary_dilation(input, _cross(), iterations, mask, border_value, origin)
+
+
+def binary_erosion(
+    input: Array[bool, 2], structure: Array[bool, 2], iterations: int = 1,
+    mask: Array[bool, 2] | None = None, border_value: int = 0, origin: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """`input` shrunk by `structure`: a pixel stays True where every point of the structure
+    placed on it covers a True pixel. The arguments, errors and cost are those of
+    `binary_dilation`; with the default `border_value` of 0, patches touching the image's edge
+    shrink from it too. Eroding an image is dilating its False pixels."""
+    _checked_structure(structure)
+    grown = _dilated(~input, structure, (origin, origin), iterations, mask, border_value == 0)
+    return ~grown
+
+
+def binary_erosion(
+    input: Array[bool, 2], iterations: int = 1, mask: Array[bool, 2] | None = None,
+    border_value: int = 0, origin: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """`input` shrunk by the cross of a pixel's four edge neighbours."""
+    return binary_erosion(input, _cross(), iterations, mask, border_value, origin)
+
+
+def binary_opening(
+    input: Array[bool, 2], structure: Array[bool, 2], iterations: int = 1, origin: int = 0,
+    mask: Array[bool, 2] | None = None, border_value: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """`input` eroded `iterations` times, then dilated as often: patches too small to hold
+    `structure` go, larger ones keep their size."""
+    shrunk = binary_erosion(input, structure, iterations, mask, border_value, origin)
+    return binary_dilation(shrunk, structure, iterations, mask, border_value, origin)
+
+
+def binary_opening(
+    input: Array[bool, 2], iterations: int = 1, origin: int = 0,
+    mask: Array[bool, 2] | None = None, border_value: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """`input` opened by the cross of a pixel's four edge neighbours."""
+    return binary_opening(input, _cross(), iterations, origin, mask, border_value)
+
+
+def binary_closing(
+    input: Array[bool, 2], structure: Array[bool, 2], iterations: int = 1, origin: int = 0,
+    mask: Array[bool, 2] | None = None, border_value: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """`input` dilated `iterations` times, then eroded as often: gaps too small to hold
+    `structure` close. With the default `border_value` of 0 the erosion also clears the pixels
+    along the image's edge, as in SciPy."""
+    grown = binary_dilation(input, structure, iterations, mask, border_value, origin)
+    return binary_erosion(grown, structure, iterations, mask, border_value, origin)
+
+
+def binary_closing(
+    input: Array[bool, 2], iterations: int = 1, origin: int = 0,
+    mask: Array[bool, 2] | None = None, border_value: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """`input` closed by the cross of a pixel's four edge neighbours."""
+    return binary_closing(input, _cross(), iterations, origin, mask, border_value)
+
+
+def binary_fill_holes(
+    input: Array[bool, 2], structure: Array[bool, 2], origin: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """`input` with its holes filled: every False pixel that cannot be reached from outside the
+    image through False pixels, stepping by `structure`, turns True. Cost: for a structure whose
+    centre is True, one look at it for each pixel."""
+    empty: Array[bool, 2] = Array.zeros((input.shape[0], input.shape[1])) != 0.0
+    return ~binary_dilation(empty, structure, -1, ~input, 1, origin)
+
+
+def binary_fill_holes(
+    input: Array[bool, 2], origin: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """`input` with its holes filled, stepping to the four edge neighbours."""
+    return binary_fill_holes(input, _cross(), origin)
 
 
 def grey_dilation(
@@ -183,3 +333,86 @@ def grey_dilation(
     full: Array[bool, 2] = Array.zeros((height, width)) == 0.0
     origins = (_turned(origin, height), _turned(origin, width))
     return extreme_footprint(input, full, weights, True, mode, cval, origins, False)
+
+
+def grey_erosion(
+    input: Array[f64, 2], size: int, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The minimum of each `size` by `size` box: `minimum_filter`."""
+    return minimum_filter(input, size, mode, cval, origin)
+
+
+def grey_erosion(
+    input: Array[f64, 2], footprint: Array[bool, 2], mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The minimum over the True points of `footprint` around each pixel."""
+    return minimum_filter(input, footprint=footprint, mode=mode, cval=cval, origin=origin)
+
+
+def grey_erosion(
+    input: Array[f64, 2], structure: Array[f64, 2], mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The minimum, over the rectangle of `structure`, of each pixel less the structure's value
+    at that point: grey erosion by a non-flat element."""
+    full: Array[bool, 2] = Array.zeros((structure.shape[0], structure.shape[1])) == 0.0
+    return extreme_footprint(input, full, structure, True, mode, cval, (origin, origin), True)
+
+
+def grey_opening(
+    input: Array[f64, 2], size: int, mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`input` eroded, then dilated: bright spots too small to hold the `size` by `size` box
+    go."""
+    first = grey_erosion(input, size=size, mode=mode, cval=cval, origin=origin)
+    return grey_dilation(first, size=size, mode=mode, cval=cval, origin=origin)
+
+
+def grey_opening(
+    input: Array[f64, 2], footprint: Array[bool, 2], mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`input` eroded, then dilated: bright spots too small to hold the `footprint` go."""
+    first = grey_erosion(input, footprint=footprint, mode=mode, cval=cval, origin=origin)
+    return grey_dilation(first, footprint=footprint, mode=mode, cval=cval, origin=origin)
+
+
+def grey_opening(
+    input: Array[f64, 2], structure: Array[f64, 2], mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`input` eroded, then dilated: bright spots too small to hold the non-flat `structure`
+    go."""
+    first = grey_erosion(input, structure=structure, mode=mode, cval=cval, origin=origin)
+    return grey_dilation(first, structure=structure, mode=mode, cval=cval, origin=origin)
+
+
+def grey_closing(
+    input: Array[f64, 2], size: int, mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`input` dilated, then eroded: dark spots too small to hold the `size` by `size` box
+    fill."""
+    first = grey_dilation(input, size=size, mode=mode, cval=cval, origin=origin)
+    return grey_erosion(first, size=size, mode=mode, cval=cval, origin=origin)
+
+
+def grey_closing(
+    input: Array[f64, 2], footprint: Array[bool, 2], mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`input` dilated, then eroded: dark spots too small to hold the `footprint` fill."""
+    first = grey_dilation(input, footprint=footprint, mode=mode, cval=cval, origin=origin)
+    return grey_erosion(first, footprint=footprint, mode=mode, cval=cval, origin=origin)
+
+
+def grey_closing(
+    input: Array[f64, 2], structure: Array[f64, 2], mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`input` dilated, then eroded: dark spots too small to hold the non-flat `structure`
+    fill."""
+    first = grey_dilation(input, structure=structure, mode=mode, cval=cval, origin=origin)
+    return grey_erosion(first, structure=structure, mode=mode, cval=cval, origin=origin)

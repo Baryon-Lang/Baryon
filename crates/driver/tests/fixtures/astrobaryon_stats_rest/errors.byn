@@ -1,0 +1,94 @@
+"""Settings `AstroPy` refuses, each caught and its message printed, then statistics of nothing."""
+
+from math import nan
+
+from astrobaryon.stats import (
+    RipleysKEstimator,
+    SigmaClippedStats,
+    akaike_info_criterion,
+    binned_binom_proportion,
+    biweight_midcorrelation,
+    biweight_midcovariance,
+    cdf_from_intervals,
+    histogram_intervals,
+)
+
+
+def main() -> Raises[None, ValueError]:
+    x = Array([1.0, 2.0])
+    both = Array([True, True])
+    halves = Array([0.0, 0.5, 1.0])
+    square = Array([[0.0, 1.0], [1.0, 0.0]])
+    try:
+        binned_binom_proportion(x, Array([True]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        binned_binom_proportion(x, both, interval="exact")
+    except ValueError as error:
+        print(error.message)
+    try:
+        cdf_from_intervals(Array([0.0, 0.5]), Array([1.0]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        cdf_from_intervals(Array([0.0, 0.5, 0.5, 1.0]), Array([1.0, 1.0, 1.0]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        cdf_from_intervals(halves, Array([1.0, -1.0]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        cdf_from_intervals(halves, Array([0.0, 0.0]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        cdf_from_intervals(halves, Array([1.0]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        histogram_intervals(0, halves, Array([1.0, 1.0]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        biweight_midcorrelation(x, Array([1.0]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        biweight_midcovariance(square, M=Array([1.0]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        SigmaClippedStats(x, mask=both)
+    except ValueError as error:
+        print(error.message)
+    try:
+        SigmaClippedStats(x, cenfunc="mean_")
+    except ValueError as error:
+        print(error.message)
+    try:
+        SigmaClippedStats(x, mask=Array([True]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        RipleysKEstimator(0.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        RipleysKEstimator(1.0).evaluate(Array.zeros((3, 3)), x)
+    except ValueError as error:
+        print(error.message)
+    try:
+        RipleysKEstimator(1.0).evaluate(square, x, "edge")
+    except ValueError as error:
+        print(error.message)
+    try:
+        RipleysKEstimator(1.0).evaluate(square, x, "ohser")
+    except ValueError as error:
+        print(error.message)
+    print(akaike_info_criterion(1.0, 2, 3))
+    empty = SigmaClippedStats(Array.zeros(0))
+    print(empty.min(), empty.mean(), empty.std(), empty.sum())
+    cdf = cdf_from_intervals(halves, Array([1.0, 1.0]))
+    print(cdf(-1.0), cdf(0.5), cdf(2.0), cdf(nan))

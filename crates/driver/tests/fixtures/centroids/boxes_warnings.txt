@@ -1,0 +1,3 @@
+AstropyUserWarning: quadratic fit does not have a maximum
+AstropyUserWarning: 'fit_boxsize' was clamped to the upper bound and reduced to (23, 3) to keep odd values for both axes
+AstropyUserWarning: 'fit_boxsize' was clamped to the upper bound (5, 31)

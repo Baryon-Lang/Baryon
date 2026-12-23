@@ -1,10 +1,9 @@
 """The centroids against the 180 cases Photutils 3.1.1 recorded in `centroids.txt` (see
-`record.py`). `tolerance.txt` holds three bounds: the first, relative, for the centres of mass,
-0, the last bit, since they are sums in NumPy's order; the second, in pixels, for the quadratic
-centroids, whose least-squares fits NumPy solves with LAPACK and Baryon with its own
-decomposition; the third, in pixels, for the centres of symmetry, 0 where the C library's `exp`
-is glibc's, as it was when they were recorded. NaN must meet NaN. Prints `done`, or each
-centroid that differs."""
+`record.py`). `tolerance.txt` holds three bounds: the first, relative, for the centres of mass, 0,
+the last bit, since they are sums in NumPy's order; the second, in pixels, for the quadratic
+centroids, whose least-squares fits NumPy solves with LAPACK and Baryon with its own decomposition;
+the third, in pixels, for the centres of symmetry, 0, every bit. NaN must meet NaN. Prints `done`,
+or each centroid that differs."""
 
 from math import isnan, nan
 

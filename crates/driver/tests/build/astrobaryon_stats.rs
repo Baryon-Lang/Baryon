@@ -58,6 +58,19 @@ fn robust_statistics_match_astropy_to_the_bit() -> io::Result<()> {
     Ok(())
 }
 
+/// Clipping that grows gives `AstroPy`'s kept values, bounds and statistics to the last bit in
+/// 120 cases: lines and images, over the whole or along an axis, radii from 0 to 3 pixels, NaN
+/// and infinite values (roadmap 4.7.27).
+#[test]
+fn growing_clips_match_astropy_to_the_bit() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_stats/grow.byn");
+    assert_eq!(
+        printed("astrobaryon-stats-grow", program, "grow.txt")?,
+        "done\n"
+    );
+    Ok(())
+}
+
 /// Bad settings raise `ValueError` with `AstroPy`'s and `NumPy`'s messages, and the constants are
 /// `AstroPy`'s.
 #[test]
@@ -91,6 +104,10 @@ def main():
         sigma_clipped_stats(line, mask=Array([True, False]))
     except ValueError as error:
         print(error.message)
+    try:
+        SigmaClip(grow=-1.0)
+    except ValueError as error:
+        print(error.message)
     print(gaussian_sigma_to_fwhm, gaussian_fwhm_to_sigma)
 ";
     prints(
@@ -101,6 +118,7 @@ def main():
          axis 2 is out of bounds for array of dimension 2\n\
          axis -2 is out of bounds for array of dimension 1\n\
          Mask and data not compatible: data size is 3, mask size is 2.\n\
+         grow must be a finite number of pixels, 0 or more.\n\
          2.3548200450309493 0.42466090014400953\n",
     )
     .unwrap();

@@ -1,0 +1,73 @@
+"""Polygon apertures whose ring may meet itself at a corner (roadmap 4.7.35), as the outline of a
+source does where two of its pixels touch only there. `PolygonAperture.from_vertices` refuses one,
+as Photutils does; its area and its sums are still those of the pixels inside.
+
+Internal to the standard library: the regions of a segmentation image and the region files use it.
+"""
+
+from photutils_polyaperture import PolygonAperture
+from photutils_polygon import centroid, corner_rows, segments_intersect, signed_area
+from photutils_polygon import simple_polygon
+
+_INWARD: Final = 1e-9  # how much of a side is left out at each end when sides are compared
+
+
+def ring_aperture(corners: Array[f64, 2]) -> Raises[PolygonAperture, ValueError]:
+    """The polygon with its corners at the pixels `corners`, one row `(x, y)` each, for a ring
+    known to go once round its area."""
+    polygon = simple_polygon(corners, "vertices", crossings=False)
+    middle = centroid(polygon)
+    offsets = corner_rows(polygon)
+    for k in range(offsets.shape[0]):
+        offsets[k, 0] -= middle[0]
+        offsets[k, 1] -= middle[1]
+    moved = simple_polygon(offsets, "vertex_offsets", crossings=False)
+    return PolygonAperture(Array([[middle[0], middle[1]]]), moved)
+
+
+def polygon_of_file(corners: Array[f64, 2]) -> Raises[PolygonAperture, ValueError]:
+    """The polygon a region file gives by its `corners`: `from_vertices`, or one that meets itself
+    at corners and is otherwise simple. Raises `from_vertices`' errors for any other. The check
+    compares every pair of sides."""
+    if _is_pinched(corners):
+        return ring_aperture(corners)
+    return PolygonAperture.from_vertices(corners)
+
+
+def _is_pinched(corners: Array[f64, 2]) -> bool:
+    """Whether the ring visits a corner twice, no two of its sides cross, and all of its loops go
+    round the same way."""
+    count = corners.shape[0]
+    xs: list[f64] = []
+    ys: list[f64] = []
+    kept_x: list[f64] = []
+    kept_y: list[f64] = []
+    loops: list[f64] = []
+    for k in range(count):
+        x = corners[k, 0]
+        y = corners[k, 1]
+        for j in range(len(kept_x)):
+            if kept_x[j] == x and kept_y[j] == y:
+                loops.append(signed_area(kept_x[j:], kept_y[j:]))
+                kept_x = kept_x[:j]
+                kept_y = kept_y[:j]
+                break
+        kept_x.append(x)
+        kept_y.append(y)
+        across = corners[(k + 1) % count, 0] - x
+        up = corners[(k + 1) % count, 1] - y
+        xs.append(x + _INWARD * across)
+        ys.append(y + _INWARD * up)
+        xs.append(x + (1.0 - _INWARD) * across)
+        ys.append(y + (1.0 - _INWARD) * up)
+    if len(loops) == 0:
+        return False
+    last = signed_area(kept_x, kept_y)
+    for area in loops:
+        if not area * last > 0.0:
+            return False
+    for i in range(count):
+        for j in range(i + 1, count):
+            if segments_intersect(xs, ys, 2 * i, 2 * i + 1, 2 * j, 2 * j + 1):
+                return False
+    return True

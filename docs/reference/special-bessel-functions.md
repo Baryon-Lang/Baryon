@@ -2,7 +2,7 @@
 
 Functions of the [`special` module](special-functions.md): Bessel functions of whole, real
 and complex argument, and the Airy, Kelvin and Struve functions.
-[What builds today](status.md) says which parts the compiler builds into programs yet.
+[What works and what is coming](status.md) says which parts the compiler builds into programs yet.
 
 ## Bessel functions of whole order
 

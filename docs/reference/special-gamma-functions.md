@@ -3,7 +3,7 @@
 Functions of the [`special` module](special-functions.md): the gamma family, the error
 functions, the incomplete gamma and beta functions, and the distribution functions built on
 them.
-[What builds today](status.md) says which parts the compiler builds into programs yet.
+[What works and what is coming](status.md) says which parts the compiler builds into programs yet.
 
 ## The gamma family
 

@@ -1,0 +1,112 @@
+"""Units as a FITS file writes them (roadmap 4.2.6.7). A program cannot import this file.
+
+The FITS standard names the units a header may use: the SI units with their prefixes, and those of
+astronomy, such as `Jy` and `solMass`. A unit it does not name is written with those it does, `bar`
+as `10**5 Pa`, and the only number a FITS unit may have is a power of 10. So `erg / (s cm2)` is
+`erg s-1 cm-2`, and a week, 7 days, cannot be written.
+
+The text is what AstroPy's `unit.to_string("fits")` gives. The tables it is made from,
+`unit_fits_names` and `unit_fits_sizes`, are in `<std>/astrobaryon_units_names.byn`.
+
+Cost: each name is looked for once in tables of about 2,000 characters.
+"""
+
+from astrobaryon_units_names import unit_fits_names, unit_fits_sizes, unit_prefixes
+from astrobaryon_units_parts import UnitParts, gathered, unit_entry
+from astrobaryon_units_text import unit_parts
+from math import log10
+
+
+def _known(name: str) -> bool:
+    """Whether FITS has the unit AstroPy writes as `name`: by itself, or as a prefix that FITS has,
+    of one letter or two, and a unit that takes one."""
+    if len(unit_entry(unit_fits_names(), name)) > 0:
+        return True
+    for length in range(1, min(len(name), 3)):
+        prefix = name[:length]
+        base = unit_entry(unit_fits_names(), name[length:])
+        if len(base) == 2 and " Y Z E P T G M k h da d c m u n p f a z y ".find(f" {prefix} ") >= 0:
+            return True
+    return False
+
+
+def _size(name: str) -> Raises[tuple[float, list[str]], ValueError]:
+    """The unit `name`, which FITS does not have, in units it has: a number, then each unit and its
+    power by turns. No units and the number 0 when it cannot be written in them, as `electron`."""
+    words = unit_entry(unit_fits_sizes(), name)
+    if len(words) > 0:
+        return (float(words[0]), words[1:])
+    for length in range(1, min(len(name), 3)):
+        prefix = unit_entry(unit_prefixes(), name[:length])
+        base = name[length:]
+        if len(prefix) == 0:
+            continue
+        if len(unit_entry(unit_fits_names(), base)) > 0:
+            return (float(prefix[0]), [base.copy(), "1"])
+        words = unit_entry(unit_fits_sizes(), base)
+        if len(words) > 0:
+            return (float(prefix[0]) * float(words[0]), words[1:])
+    return (0.0, [])
+
+
+def fits_parts(text: str, votable: bool) -> Raises[UnitParts, ValueError]:
+    """The unit AstroPy writes as `text` in units that a FITS file has. With `votable`, in units
+    that a VOTable has, which are those, but for `deg_C`: it writes a tenth or ten times a unit as a
+    number, and keeps a unit with no other way to say it, in quotes. Raises `ValueError` for a unit
+    that FITS has no way to write."""
+    given = unit_parts(text)
+    parts = UnitParts(given.scale, [], [], [])
+    for index in range(len(given.names)):
+        name = given.names[index].copy()
+        top = given.tops[index]
+        bottom = given.bottoms[index]
+        tenth = votable and _is_tenth(name)
+        if _known(name) and not tenth and not (votable and name == "deg_C"):
+            parts.names.append(name)
+            parts.tops.append(top)
+            parts.bottoms.append(bottom)
+            continue
+        size, units = _size(name)
+        if size == 0.0 or (votable and name == "deg_C"):
+            if not votable:
+                raise ValueError(f"FITS has no unit '{name}'")
+            size = 1.0
+            units = [f"'{name}'", "1"]
+        parts.scale = parts.scale * size ** (float(top) / float(bottom))
+        for at in range(0, len(units), 2):
+            power = units[at + 1].split("/")
+            parts.names.append(units[at].copy())
+            parts.tops.append(top * int(power[0]))
+            parts.bottoms.append(bottom * (int(power[1]) if len(power) == 2 else 1))
+    return gathered(parts, text)
+
+
+def _is_tenth(name: str) -> bool:
+    """Whether the unit `name` is a tenth or ten times another, as `dm` and `dam` are."""
+    if len(unit_entry(unit_fits_names(), name)) > 0:
+        return False
+    base = name[2:] if name.startswith("da") else name[1:]
+    return name.startswith("d") and len(unit_entry(unit_fits_names(), base)) == 2
+
+
+def fits_unit(text: str) -> Raises[str, ValueError]:
+    """How a FITS file writes the unit AstroPy writes as `text`: `km / s` gives `km s-1`, and empty
+    text gives empty text. Raises `ValueError` for a unit that FITS has no way to write."""
+    parts = fits_parts(text, False)
+    words: list[str] = []
+    exponent = round(log10(parts.scale)) if parts.scale > 0.0 else 0
+    # The number is a product of rounded ones, so a power of 10 may be off in its last digits.
+    if parts.scale <= 0.0 or abs(parts.scale / 10.0 ** float(exponent) - 1.0) > 1e-14:
+        message = f"FITS cannot write the unit '{text}', whose number in units that FITS has"
+        raise ValueError(f"{message}, {parts.scale:g}, is not a power of 10")
+    if exponent != 0:
+        words.append(f"10**{exponent}")
+    for index in range(len(parts.names)):
+        named = unit_entry(unit_fits_names(), parts.names[index])
+        word = named[0].copy() if len(named) > 0 else parts.names[index].copy()
+        if parts.bottoms[index] != 1:
+            word = f"{word}({parts.tops[index]}/{parts.bottoms[index]})"
+        elif parts.tops[index] != 1:
+            word = f"{word}{parts.tops[index]}"
+        words.append(word)
+    return " ".join(words)

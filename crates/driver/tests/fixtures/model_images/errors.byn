@@ -23,6 +23,15 @@ def image(
         print(error.message)
 
 
+def boxes(params: dict[str, Array[f64, 1]], model_shapes: list[tuple[int, int]]):
+    """Draws an image with a box for each source and prints the error."""
+    try:
+        make_model_image((20, 20), CircularGaussianPRF(), params, model_shapes=model_shapes)
+        print("no error")
+    except ValueError as error:
+        print(error.message)
+
+
 def places(
     shape: tuple[int, int] = (20, 20), n_sources: int = 5, border_size: tuple[int, int] = (0, 0),
     name: str = "flux", seed: int = 0,
@@ -63,6 +72,11 @@ def main():
     places(name="x_0")
     places(name="id")
     places(seed=-1)
+    boxes(table(), [(5, 5)])
+    boxes(table(), [(5, 5), (0, 5)])
+    named = table()
+    named["model_shape"] = Array([5.0, 7.0])
+    boxes(named, [(5, 5), (7, 7)])
     try:
         make_random_models_table(-1, {"flux": (1.0, 2.0)})
     except ValueError as error:

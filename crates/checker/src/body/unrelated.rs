@@ -14,10 +14,10 @@
 //! element type first, so both gave a wrong answer.
 
 use super::{Body, numbers, relations};
-use crate::constant::fits;
 use crate::traits::Trait;
-use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Primitive, Type, TypeKind, Value};
+use std::slice;
+use syntax::{NodeId, Operator};
+use types::{Primitive, Type, TypeKind};
 
 /// The kind of a value for comparison: two values of different kinds are never equal.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -73,10 +73,6 @@ impl<'db> Body<'db> {
         let (Some(left_kind), Some(right_kind)) = (self.kind_of(left), self.kind_of(right)) else {
             return false;
         };
-        if ordering && left_kind == right_kind && matches!(left_kind, Kind::List | Kind::Tuple) {
-            self.ordered_sequences(node, symbol, left, right);
-            return true;
-        }
         let none_beside_optional = (left_kind == Kind::Nothing && optional(right))
             || (right_kind == Kind::Nothing && optional(left));
         if left_kind != right_kind && (ordering || !none_beside_optional) {
@@ -97,32 +93,6 @@ impl<'db> Body<'db> {
         false
     }
 
-    /// Reports `left symbol right`, an ordering of two lists or two tuples: lists of elements
-    /// of different kinds, which Python cannot order either, or any other, whose order is not
-    /// built yet (roadmap 1.9.428).
-    fn ordered_sequences(&mut self, node: NodeId, symbol: &str, left: Type<'db>, right: Type<'db>) {
-        if let (&TypeKind::List(first), &TypeKind::List(second)) =
-            (left.kind(self.db), right.kind(self.db))
-            && let (Some(first), Some(second)) = (self.kind_of(first), self.kind_of(second))
-            && first != second
-        {
-            let message = format!(
-                "`{symbol}` cannot order `{}` and `{}`",
-                self.show(left),
-                self.show(right)
-            );
-            self.lowerer.error(node, &message, "different types", None);
-            return;
-        }
-        let message = format!(
-            "`{symbol}` on `{}` values is not built yet",
-            self.show(left)
-        );
-        let hint = "compare the elements one at a time (roadmap 1.9.428)";
-        self.lowerer
-            .error(node, &message, "not built yet", Some(hint));
-    }
-
     /// Whether no arithmetic operator applies to `ty`: a struct, an enum member, a dict,
     /// `None`, or a union of such (roadmap 1.9.425). Lists, tuples and text take `+` and `*`,
     /// which [`Body::uncombinable`] checks.
@@ -140,7 +110,7 @@ impl<'db> Body<'db> {
     /// Reports `left operator right` when Python has no such operation for these kinds, and
     /// returns whether it did: arithmetic on a struct, an enum member, a dict or a union of
     /// those, and on a list, tuple or text except `+` of two of one kind and `*` by an integer
-    /// (roadmap 1.9.425); `%` formatting text is not built yet (1.9.428). Lowering's "not
+    /// (roadmap 1.9.425); `%` formatting text is not built yet (I.103). Lowering's "not
     /// handled yet" is then left for forms Python runs.
     pub(super) fn uncombinable(
         &mut self,
@@ -151,15 +121,9 @@ impl<'db> Body<'db> {
     ) -> bool {
         let sequence =
             |kind: Option<Kind<'db>>| matches!(kind, Some(Kind::List | Kind::Tuple | Kind::Text));
-        let integer = |ty: Type<'db>| {
-            matches!(
-                ty.kind(self.db),
-                TypeKind::Primitive(Primitive::Integer(_) | Primitive::Bool)
-            )
-        };
         let (left_kind, right_kind) = (self.kind_of(left), self.kind_of(right));
         if operator == Operator::Modulo && left_kind == Some(Kind::Text) {
-            let hint = "write an f-string instead: `f\"{x:5d}\"` (roadmap 1.9.428)";
+            let hint = "write an f-string instead: `f\"{x:5d}\"` (roadmap I.103)";
             self.lowerer.error(
                 node,
                 "`%` formatting of text is not built yet",
@@ -172,8 +136,8 @@ impl<'db> Body<'db> {
             !(operator == Operator::BitOr && left_kind == Some(Kind::Dict) && left == right)
         } else if sequence(left_kind) || sequence(right_kind) {
             let repeats = operator == Operator::Multiply
-                && ((sequence(left_kind) && integer(right))
-                    || (sequence(right_kind) && integer(left)));
+                && ((sequence(left_kind) && self.is_count(right))
+                    || (sequence(right_kind) && self.is_count(left)));
             let joins = operator == Operator::Add && left_kind == right_kind;
             let other = |kind: Option<Kind<'db>>| kind.is_none();
             !(repeats || joins || other(left_kind) || other(right_kind))
@@ -230,6 +194,12 @@ impl<'db> Body<'db> {
             )
     }
 
+    /// Whether `a` and `b` are of two kinds, whose values are never equal, an optional being of
+    /// its value's kind. A type of no kind known here may equal anything.
+    pub(super) fn kinds_differ(&self, a: Type<'db>, b: Type<'db>) -> bool {
+        matches!((self.kind_of(a), self.kind_of(b)), (Some(a), Some(b)) if a != b)
+    }
+
     /// The kind of `ty` for [`Body::unrelated`], an optional's being its value's, or `None` for
     /// a type it leaves to other checks.
     fn kind_of(&self, ty: Type<'db>) -> Option<Kind<'db>> {
@@ -248,36 +218,16 @@ impl<'db> Body<'db> {
     }
 
     /// Reports `sought` looked for with `in` in `container` when it can never be found there:
-    /// a value of another kind than a list's elements, `"1" in [1, 2]`, or anything but text in
-    /// text (roadmap 1.9.423). Dicts and arrays have their own checks.
+    /// a value of another kind than a list's elements, `"1" in [1, 2]`, or than every item of a
+    /// tuple, or anything but text in text (roadmap 1.9.423). Dicts and arrays have their own checks.
     pub(super) fn never_found(&mut self, node: NodeId, sought: Type<'db>, container: Type<'db>) {
         match container.kind(self.db) {
-            &TypeKind::List(element) => {
-                let (found, held) = (self.kind_of(sought), self.kind_of(element));
-                let array = matches!(
-                    sought.kind(self.db),
-                    TypeKind::Array { .. } | TypeKind::Fixed { .. }
-                );
-                if held.is_some() && ((found.is_some() && found != held) || array) {
-                    let message = format!(
-                        "`in` cannot find a `{}` in a `{}`",
-                        self.show(sought),
-                        self.show(container)
-                    );
-                    let hint = matches!(found, Some(Kind::Member(_)))
-                        .then_some("an enum member equals only a member of its own enum");
-                    self.lowerer.error(node, &message, "never equal", hint);
-                }
+            TypeKind::List(element) => {
+                let items = slice::from_ref(element);
+                self.never_an_item(node, "in", sought, (container, items));
             }
-            // `None in t` is built: a tuple of values never holds `None`.
-            TypeKind::Tuple(_) if !matches!(sought.kind(self.db), TypeKind::None) => {
-                let hint = "look in a list instead: `x in [a, b]` (roadmap 1.9.428)";
-                self.lowerer.error(
-                    node,
-                    "`in` on a tuple is not built yet",
-                    "not built yet",
-                    Some(hint),
-                );
+            TypeKind::Tuple(items) => {
+                self.never_an_item(node, "in", sought, (container, items));
             }
             TypeKind::Str => {
                 let array = matches!(
@@ -307,79 +257,10 @@ impl<'db> Body<'db> {
                     "`in` needs a list, dict, tuple, text or array, found `{}`",
                     self.show(container)
                 );
-                self.lowerer.error(node, &message, "not a container", None);
+                let hint = self.class_hint(container, "__contains__");
+                self.lowerer.error(node, &message, "not a container", hint);
             }
             _ => {}
-        }
-    }
-
-    /// The types of `left in right`: a number literal on the left takes the type of a list's
-    /// elements, as it takes an array's, a dict's keys or the other side of `==`, so
-    /// `0.1 in ys` looks for an `f32` in a `list[f32]` (roadmap 1.9.434). A whole number the
-    /// elements' integer type cannot hold keeps its default type and is simply not found, so
-    /// `300 in xs` is `False` for a `list[u8]` (1.9.435).
-    pub(super) fn membership_operands(
-        &mut self,
-        left: NodeId,
-        right: NodeId,
-    ) -> (Type<'db>, Type<'db>) {
-        if !self.is_number_literal(left) {
-            let sought = self.expression(left, None);
-            let context = self.listed_literals(sought, right);
-            return (sought, self.expression(right, context));
-        }
-        let container = self.expression(right, None);
-        let context = match container.kind(self.db) {
-            &TypeKind::List(element) => self.number_context(element),
-            _ => self.number_context(container),
-        };
-        let context = context.filter(|&ty| {
-            let TypeKind::Primitive(Primitive::Integer(integer)) = *ty.kind(self.db) else {
-                return true;
-            };
-            !matches!(
-                self.lowerer.evaluate_quietly(left),
-                Some(Value::Integer(number)) if !fits(integer, number)
-            )
-        });
-        (self.expression(left, context), container)
-    }
-
-    /// The type a list of number literals written after `in` takes when a value of type `sought`
-    /// is looked for in it: the literals of `x in [0.1, 0.2]` are `f32`s beside an `x` of `f32`,
-    /// as the one in `x == 0.1` is. As `f64`s, which are other numbers, none of them was ever
-    /// found (roadmap 1.9.2144, issue #2261). A list of whole numbers alone is compared by value
-    /// and keeps the default type, since an `f32` would round `16777217` to a number that is not
-    /// in the list (roadmap 1.9.2147, issue #2301). Any other `container` takes the context
-    /// [`Body::operands`] gives.
-    fn listed_literals(&self, sought: Type<'db>, container: NodeId) -> Option<Type<'db>> {
-        if self.tree.kind(container) != SyntaxKind::List {
-            return self.number_context(sought);
-        }
-        let number = match sought.kind(self.db) {
-            TypeKind::Optional(value) => *value,
-            _ => sought,
-        };
-        let fraction = matches!(
-            number.kind(self.db),
-            TypeKind::Primitive(Primitive::Float(_) | Primitive::Complex(_))
-        );
-        let items = || self.tree.children_with(container, Role::Item);
-        let literals = items().all(|item| self.is_number_literal(item));
-        let whole = items().next().is_some() && items().all(|item| self.is_whole_literal(item));
-        (fraction && literals && !whole).then(|| Type::new(self.db, TypeKind::List(number)))
-    }
-
-    /// Whether the number literal `node` is written as a whole number, possibly signed: `3` or
-    /// `-3`, but not `3.0`.
-    fn is_whole_literal(&self, node: NodeId) -> bool {
-        match self.tree.kind(node) {
-            SyntaxKind::Integer => true,
-            SyntaxKind::UnaryOperation => self
-                .tree
-                .child(node, Role::Value)
-                .is_some_and(|value| self.is_whole_literal(value)),
-            _ => false,
         }
     }
 
