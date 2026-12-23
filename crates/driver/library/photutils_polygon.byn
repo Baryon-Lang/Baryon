@@ -1,7 +1,7 @@
-"""Polygons against pixels, Photutils' `photutils.geometry` (roadmap 4.7.4): the exact overlap
-of a polygon and a pixel by clipping the polygon to the pixel's four sides, the same by sampling,
-a fast path that decides a pixel wholly inside or outside a convex polygon from the distance of
-its centre to each side, and Photutils' checks that a polygon is simple.
+"""Polygons against pixels, Photutils' `photutils.geometry` (roadmap 4.7.4): the share of a pixel
+inside a polygon, by clipping (`photutils_clipping.byn`) or by sampling, a fast path that decides a
+pixel wholly inside or outside a convex polygon from the distance of its centre to each side, and
+Photutils' checks that a polygon is simple.
 
 Internal to the standard library: `photutils.aperture` calls it through the photometry driver
 and the polygon aperture.
@@ -15,84 +15,7 @@ the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import hypot, isfinite, sqrt
 
-
-def clip_against_axis(
-    xs: list[f64], ys: list[f64], axis: int, bound: f64, keep_greater: bool,
-) -> tuple[list[f64], list[f64]]:
-    """The polygon `xs`, `ys` clipped to the side of the line `x = bound` (`axis` 0) or
-    `y = bound` (`axis` 1) that `keep_greater` names, one step of Sutherland and Hodgman's
-    method, as Photutils' `_clip_against_axis`."""
-    out_x: list[f64] = []
-    out_y: list[f64] = []
-    count = len(xs)
-    if count == 0:
-        return (out_x, out_y)
-    sign = -1.0
-    if keep_greater:
-        sign = 1.0
-    sx = xs[count - 1]
-    sy = ys[count - 1]
-    sc = sign * (sy - bound)
-    if axis == 0:
-        sc = sign * (sx - bound)
-    for i in range(count):
-        px = xs[i]
-        py = ys[i]
-        pc = sign * (py - bound)
-        if axis == 0:
-            pc = sign * (px - bound)
-        if pc >= 0.0:
-            if sc < 0.0:
-                t = sc / (sc - pc)
-                out_x.append(sx + t * (px - sx))
-                out_y.append(sy + t * (py - sy))
-            out_x.append(px)
-            out_y.append(py)
-        elif sc >= 0.0:
-            t = sc / (sc - pc)
-            out_x.append(sx + t * (px - sx))
-            out_y.append(sy + t * (py - sy))
-        sx = px
-        sy = py
-        sc = pc
-    return (out_x, out_y)
-
-
-def polygon_signed_area(xs: list[f64], ys: list[f64]) -> f64:
-    """The polygon's area by the shoelace formula, positive when its corners run
-    counterclockwise."""
-    count = len(xs)
-    if count < 3:
-        return 0.0
-    area = 0.0
-    for i in range(count):
-        j = i + 1
-        if j == count:
-            j = 0
-        area += xs[i] * ys[j] - xs[j] * ys[i]
-    return 0.5 * area
-
-
-def polygon_pixel_overlap(
-    pxmin: f64, pymin: f64, pxmax: f64, pymax: f64, poly_x: list[f64], poly_y: list[f64],
-) -> f64:
-    """The area of the polygon inside the pixel: the polygon clipped to the pixel's left,
-    right, bottom and top sides in turn, as Photutils' `polygon_pixel_overlap`."""
-    if len(poly_x) < 3:
-        return 0.0
-    left_x, left_y = clip_against_axis(poly_x, poly_y, 0, pxmin, True)
-    if len(left_x) == 0:
-        return 0.0
-    right_x, right_y = clip_against_axis(left_x, left_y, 0, pxmax, False)
-    if len(right_x) == 0:
-        return 0.0
-    low_x, low_y = clip_against_axis(right_x, right_y, 1, pymin, True)
-    if len(low_x) == 0:
-        return 0.0
-    top_x, top_y = clip_against_axis(low_x, low_y, 1, pymax, False)
-    if len(top_x) == 0:
-        return 0.0
-    return abs(polygon_signed_area(top_x, top_y))
+from photutils_clipping import FEW, corners_from, corners_pixel_overlap, polygon_pixel_overlap
 
 
 def numpy_sum(values: list[f64]) -> f64:
@@ -274,16 +197,15 @@ def convex_edge_normals(poly_x: list[f64], poly_y: list[f64]) -> Edges:
     return found
 
 
-def convex_pixel_position(
-    pxmin: f64, pymin: f64, pxmax: f64, pymax: f64, edges: Edges, margin: f64,
+def _convex_position(
+    p: Array[f64, 1], normals: int, count: int, pxcen: f64, pycen: f64, margin: f64,
 ) -> int:
-    """1 when the pixel's centre is more than `margin` inside every side, -1 when it is more
-    than `margin` outside one, else 0, as Photutils' `convex_pixel_position`."""
-    pxcen = 0.5 * (pxmin + pxmax)
-    pycen = 0.5 * (pymin + pymax)
-    nearest = edges.nx[0] * pxcen + edges.ny[0] * pycen - edges.c[0]
-    for k in range(1, len(edges.c)):
-        d = edges.nx[k] * pxcen + edges.ny[k] * pycen - edges.c[k]
+    """1 when the pixel centred on (`pxcen`, `pycen`) has its centre more than `margin` inside
+    every one of the `count` sides, -1 when it is more than `margin` outside one, else 0, as
+    Photutils' `convex_pixel_position`. The sides' normals start at `normals` in `p`."""
+    nearest = p[normals] * pxcen + p[normals + count] * pycen - p[normals + 2 * count]
+    for k in range(1, count):
+        d = p[normals + k] * pxcen + p[normals + count + k] * pycen - p[normals + 2 * count + k]
         if d < nearest:
             nearest = d
     if nearest > margin:
@@ -294,24 +216,37 @@ def convex_pixel_position(
 
 
 def polygon_pixel_frac(
-    pxmin: f64, pymin: f64, dx: f64, dy: f64, margin: f64, poly_x: list[f64],
-    poly_y: list[f64], edges: Edges, use_exact: bool, subpixels: int,
+    p: Array[f64, 1], pxmin: f64, pymin: f64, dx: f64, dy: f64, margin: f64, use_exact: bool,
+    subpixels: int,
 ) -> f64:
-    """The fraction of the pixel inside the polygon, as Photutils' `_polygon_pixel_frac`: the
-    convex fast path first, when the polygon is convex, then clipping or sampling."""
+    """The fraction of the pixel inside the polygon that `polygon_shape` of
+    `photutils_photometry` stored in `p`, as Photutils' `_polygon_pixel_frac`: the convex fast
+    path first, when the polygon is convex, then clipping or sampling. A polygon of at most `FEW`
+    corners is clipped without asking for memory."""
+    count = int(p[0])
     pxmax = pxmin + dx
     pymax = pymin + dy
-    if edges.convex:
-        position = convex_pixel_position(pxmin, pymin, pxmax, pymax, edges, margin)
+    if p[1 + 2 * count] == 1.0:
+        position = _convex_position(
+            p, 2 + 2 * count, count, 0.5 * (pxmin + pxmax), 0.5 * (pymin + pymax), margin,
+        )
         if position > 0:
             if use_exact:
                 return (pxmax - pxmin) * (pymax - pymin) / (dx * dy)
             return 1.0
         if position < 0:
             return 0.0
+    if use_exact and count <= FEW:
+        corners = corners_from(p, 1, count)
+        return corners_pixel_overlap(pxmin, pymin, pxmax, pymax, corners) / (dx * dy)
+    xs: list[f64] = []
+    ys: list[f64] = []
+    for k in range(count):
+        xs.append(p[1 + k])
+        ys.append(p[1 + count + k])
     if use_exact:
-        return polygon_pixel_overlap(pxmin, pymin, pxmax, pymax, poly_x, poly_y) / (dx * dy)
-    return polygon_overlap_subpixel(pxmin, pymin, pxmax, pymax, poly_x, poly_y, subpixels)
+        return polygon_pixel_overlap(pxmin, pymin, pxmax, pymax, xs, ys) / (dx * dy)
+    return polygon_overlap_subpixel(pxmin, pymin, pxmax, pymax, xs, ys, subpixels)
 
 
 def _orientation(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> f64:

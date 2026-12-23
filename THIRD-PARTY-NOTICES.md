@@ -1006,7 +1006,8 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_pixelarea.byn`](crates/driver/library/photutils_pixelarea.byn) | `compute_pixel_areas` and `compute_pixel_area_map` of `utils/wcs.py` |
 | [`crates/driver/library/photutils_plot.byn`](crates/driver/library/photutils_plot.byn) | The aperture outlines of each aperture's `_to_patch` and `plot` |
 | [`crates/driver/library/photutils_polyaperture.byn`](crates/driver/library/photutils_polyaperture.byn) | `PolygonAperture`, from `aperture/polygon.py` |
-| [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | The exact and subpixel overlap of a polygon and a pixel, from `geometry/_polygon_overlap.pyx`, and the polygon checks of `aperture/polygon.py` |
+| [`crates/driver/library/photutils_clipping.byn`](crates/driver/library/photutils_clipping.byn) | The exact overlap of a polygon and a pixel, from `geometry/_polygon_overlap.pyx` |
+| [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | The subpixel overlap of a polygon and a pixel, from `geometry/_polygon_overlap.pyx`, and the polygon checks of `aperture/polygon.py` |
 | [`crates/driver/library/photutils_profile.byn`](crates/driver/library/photutils_profile.byn) | `ProfileBase`'s checks, photometry and normalization, from `profiles/core.py`, and `_calc_ee` and `_calc_size`, from `profiles/curve_of_growth.py` |
 | [`crates/driver/library/photutils_psf_airy.byn`](crates/driver/library/photutils_psf_airy.byn) | `AiryDiskPSF` and `AiryDiskPRF`, from `psf/functional_models.py` |
 | [`crates/driver/library/photutils_psf_engine.byn`](crates/driver/library/photutils_psf_engine.byn) | The cutouts, errors and residual sums of `PSFPhotometry`, from `psf/_components.py` and `psf/photometry.py` |

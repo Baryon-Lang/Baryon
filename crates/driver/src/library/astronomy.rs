@@ -196,6 +196,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils_centroid_gaussian",
     "photutils_centroid_sources",
     "photutils_centroids",
+    "photutils_clipping",
     "photutils_colormap",
     "photutils_cutout",
     "photutils_daofind",
