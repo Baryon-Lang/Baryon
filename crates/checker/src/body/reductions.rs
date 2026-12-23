@@ -7,6 +7,7 @@
 
 use super::calls::Arguments;
 use super::{Body, numbers, relations};
+use crate::traits::Trait;
 use syntax::NodeId;
 use types::{Type, TypeKind};
 
@@ -16,8 +17,9 @@ impl<'db> Body<'db> {
     /// reductions of a sequence and the caller should check it as before.
     ///
     /// `sum` gives the element type, or the common type of the elements and `start` when one
-    /// is given, as `+` mixes them; `min` and `max` give the element type. A sequence of
-    /// anything but numbers, or an array of rank 2 or more, is an error.
+    /// is given, as `+` mixes them; `min` and `max` give the element type. The elements may be
+    /// of a `Float` type parameter, whose start has that type too. A sequence of anything else,
+    /// or an array of rank 2 or more, is an error.
     pub(super) fn reduction(
         &mut self,
         node: NodeId,
@@ -63,6 +65,9 @@ impl<'db> Body<'db> {
             TypeKind::Primitive(primitive) if numbers::is_number(*primitive) => *primitive,
             // Python orders `str`s and tuples too; lowering reports those as not built yet.
             _ if name != "sum" => return Some(element),
+            _ if self.trait_of(element) == Some(Trait::Float) => {
+                return Some(self.parameter_sum(arguments, types, element));
+            }
             _ => return Some(self.not_numbers(sequence, ty)),
         };
         if name != "sum" {
@@ -78,6 +83,33 @@ impl<'db> Body<'db> {
             return Some(element);
         }
         Some(self.sum_start(node, (arguments, types), primitive, element))
+    }
+
+    /// The type of `sum(values)` or `sum(values, start)` whose elements are of the `Float` type
+    /// parameter `element`: that type. The start has it too, since the number type that holds
+    /// both would depend on the instance (roadmap 1.7.32).
+    fn parameter_sum(
+        &mut self,
+        arguments: &Arguments,
+        types: &[Type<'db>],
+        element: Type<'db>,
+    ) -> Type<'db> {
+        let keywords = arguments.keywords.iter().map(|&(_, value)| value);
+        let given = arguments.positional.iter().copied().chain(keywords);
+        for (argument, &start) in given.zip(types).skip(1) {
+            if start != element && !relations::is_unknown(self.db, start) {
+                let shown = self.show(element);
+                let message = format!(
+                    "`sum` of `{shown}` values starts from a `{shown}`, found `{}`",
+                    self.show(start)
+                );
+                let hint = format!("convert the start: `{shown}(0)`");
+                return self
+                    .lowerer
+                    .error(argument, &message, "different types", Some(&hint));
+            }
+        }
+        element
     }
 
     /// The type of `sum(values, start)` whose elements are the number `primitive`, of type
