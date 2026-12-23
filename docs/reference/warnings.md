@@ -233,7 +233,9 @@ them, where the first of them was issued.
 ## Warnings of the libraries
 
 [`erfa`](erfa.md), AstroBaryon and Photutils-Baryon warn where `pyerfa`, AstroPy and Photutils do,
-with the same text, and return the same values. Their categories are:
+with the same text, and return the same values, but for two: `WCSAxes` changes a tick spacing that
+its format cannot write without a warning, and `WCS(header)` gives no `FITSFixedWarning`. Their
+categories are:
 
 | Category | From | Given for |
 | --- | --- | --- |

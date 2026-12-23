@@ -348,6 +348,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   [#2027](https://github.com/Baryon-Lang/Baryon/issues/2027),
   [#2028](https://github.com/Baryon-Lang/Baryon/issues/2028),
   [#2039](https://github.com/Baryon-Lang/Baryon/issues/2039)).
+- A position at latitude 90 or -90 keeps its longitude on a map that draws the pole as a line, such
+  as an all-sky `CAR` or `CEA`. `WCS.world_to_pixel_values` gave every such position the pixel of
+  longitude 0 ([#2236](https://github.com/Baryon-Lang/Baryon/issues/2236), found by Claude).
+  `Const2D(-0.0)` called with arrays gives `-0.0`
+  ([#2238](https://github.com/Baryon-Lang/Baryon/issues/2238), found by Claude).
 - `baryon check` takes one pass over calls nested in an argument beside `[]` or `None`, where each
   level doubled the time ([#1960](https://github.com/Baryon-Lang/Baryon/issues/1960)).
 - A `SkyCoord` whose `pm_ra_cosdec` is NaN and whose `pm_dec` is a number has a proper motion, as
