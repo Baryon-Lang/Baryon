@@ -64,6 +64,7 @@ mod exact_sums;
 mod exclusive;
 mod exhaustive;
 mod expressions;
+mod extremes;
 pub(crate) mod field_defaults;
 mod files;
 mod fits;

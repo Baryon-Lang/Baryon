@@ -306,6 +306,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - An enum member's `value`, `Phase.GAS.value`; `auto()`, which numbers the members; and the member
   with a value, `Phase(2)`, which raises `ValueError` when there is none, all as in Python
   ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
+- `min` and `max` of a list of `bool`s, `str`s or tuples, `max(words, key=len)`, and
+  `min(times, default=0.0)` or `default=None` for a list that may be empty
+  ([The smallest and largest element](docs/reference/collection-types.md#the-smallest-and-largest-element),
+  roadmap 1.7.57).
 
 ### Changed
 

@@ -307,6 +307,7 @@ mod built_copies;
 mod callable_defaults;
 mod calls;
 mod changed_arguments;
+mod chosen_extremes;
 mod chosen_rows;
 mod chosen_stores;
 mod class_items;
