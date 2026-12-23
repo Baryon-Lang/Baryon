@@ -18,6 +18,7 @@ from special_bessel_far import at_zero, first_slope, first_term, leading_ik, lea
 from special_bessel_far import leading_terms, second_overflows, series_factor, small_derivative
 from special_bessel_far import small_slopes
 from special_bessel_reflected import reflected_first_kind, reflects
+from special_bessel_k import bessel_k
 from special_bessel_steed import bessel_ik, bessel_jy, scaled_reflected_i
 from special_common import TWO_TO_600, TWO_TO_MINUS_600, cospi, is_integer, is_odd, sinpi
 from special_common import times_power_of_two
@@ -247,8 +248,12 @@ def _second(v: f64, x: f64, scaled: bool) -> f64:
         return inf
     if isinf(x):
         return 0.0
-    i, k = _ik(v, x, scaled, False)
-    return k
+    if abs(v) < 1.0e-300:
+        v = 0.0
+    if leading_terms(abs(v), x):
+        i, k = leading_ik(abs(v), x)
+        return k
+    return bessel_k(abs(v), x, scaled)
 
 
 def kve(v: f64, x: f64) -> f64:

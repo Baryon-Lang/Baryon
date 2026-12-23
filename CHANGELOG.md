@@ -270,6 +270,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **`special.kv` and `kve` are nearly 3 times faster**, and now more than twice as fast as SciPy's:
+  K no longer waits for the continued fraction of I. `j0` and `j1` are a third faster below 100, as
+  fitted polynomials below 5. Last bits differ from 0.5.0's
+  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 3.18.40).
 - **`special.gammaln` and `special.digamma` are twice as fast**, and now faster than SciPy's, and
   `gamma` is a third faster. Fitted formulas take the place of series and logarithms, so last bits
   differ from 0.5.0's, in every function built on them too

@@ -58,7 +58,7 @@ outside it.
 | `log_ndtr` | 8 ULP | 3 ULP | 52 ULP at 9.76 |
 | `dawsn` | 8 ULP | 6 ULP | 10 ULP |
 | `wofz`, each part | 16 ULP of \|w(z)\| | 13 ULP near Im z = 0.8 | 62 ULP |
-| `j0`, `j1` | 16 ULP of the larger of the value and its envelope | 3 ULP | 4 ULP |
+| `j0`, `j1` | 16 ULP of the larger of the value and its envelope | 4 ULP | 4 ULP |
 | `y0`, `y1` | 16 ULP of the larger of the value and its envelope | 5 ULP | 17 ULP; 35 million at `y1(6.8e7)` |
 | `jn` | 16 ULP of the larger of the value and its envelope | 6 ULP | 152 ULP at `jn(30, 0.0013)` |
 | `yn` | 32 ULP of the larger of the value and its envelope | 18 ULP at order 30 | 12 ULP |
@@ -170,6 +170,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_bessel_jy` | `j0`, `j1`, `jn`, `y0`, `y1` and `yn` |
 | `special_bessel_ik` | `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` and `kn` |
 | `special_bessel_far` | `hankel_ik`, I and K far beyond the order, and `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past 2²⁴ from Debye's exponents, and `first_term`, `series_factor` and `second_overflows`, the series of J and I where Y and K overflow, with `leading_jy`, `leading_ik`, `small_slopes` and `first_slope`, the leading terms and the derivatives there |
+| `special_bessel_k` | `bessel_k`, K of real order by itself, and the series, continued fraction and recurrence that `special_bessel_steed` takes K from too |
 | `special_bessel_steed` | `bessel_jy` and `bessel_ik`, the methods behind the functions of real order: Temme and Steed's, the power series and Hankel's expansions |
 | `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive`, `kve`, `jvp`, `yvp`, `ivp` and `kvp`, and the overloads of a complex argument |
 | `special_bessel_complex` | I e^−w and K eʷ of a complex w in the right half plane, the method behind the complex Bessel functions |
