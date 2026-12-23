@@ -175,6 +175,37 @@ fn stops_say_why() -> io::Result<()> {
     Ok(())
 }
 
+/// Flags that Python refuses with `ValueError` are refused with its message (issue #2527), given
+/// with the pattern or written in it, and after what is wrong with the pattern itself.
+#[test]
+fn flags_that_cannot_go_together_are_refused() -> io::Result<()> {
+    let both = "error: ASCII and UNICODE flags are incompatible";
+    let locale = "error: cannot use LOCALE flag with a str pattern";
+    let cases = [
+        ("a", 256 + 32, both),
+        ("(?u)a", 256, both),
+        ("(?a)a", 32, both),
+        ("a", 4, locale),
+        ("a", 256 + 32 + 4, locale),
+        ("a", 99_999, locale),
+        (
+            "(",
+            4,
+            "error: missing ), unterminated subpattern at position 0",
+        ),
+        ("a", 256, "0,1"),
+        ("(?u:a)", 256, "0,1"),
+    ];
+    let mut lines = String::new();
+    for (pattern, flags, _) in &cases {
+        lines += &format!("{pattern}\t{flags}\ta\tsearch\n");
+    }
+    let printed = results("regular-expressions-flags", PROGRAM, &ENGINE, &lines)?;
+    let expected = cases.map(|(_, _, result)| result);
+    assert_eq!(printed, expected);
+    Ok(())
+}
+
 /// The reference page's examples print what the page says.
 #[test]
 fn the_reference_examples_run() -> io::Result<()> {
