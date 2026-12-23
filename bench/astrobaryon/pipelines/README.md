@@ -57,7 +57,7 @@ Intel Xeon at 2.3 GHz, AstroPy 8.0.3, NumPy 2.5.5, in seconds; the stage tables 
 | --- | --- | --- | --- |
 | A, survey catalog | 2.777 | 1.052, 2.6 times | 0.627, 4.4 times |
 | B, cross-match and cosmology | 14.619 | 6.187, 2.4 times | 2.908, 5.0 times |
-| C, time series, against the expert code | 0.802 | 0.823, 1.0 times | 0.408, 2.0 times |
+| C, time series, against the expert code | 0.776 | 0.653, 1.2 times | 0.347, 2.2 times |
 
 AstroPy's per-row code for pipeline C takes 131 s.
 

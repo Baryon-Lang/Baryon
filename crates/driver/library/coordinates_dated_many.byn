@@ -3,7 +3,7 @@
 frame to another, for every position of a catalog at once.
 
 Each position runs the scalar path whole, `from_icrs_any`, `to_icrs_any` or `between_any`, in a
-`prange` loop, so it gets exactly the bits a one-position `SkyCoord` gets, at any thread count: the
+`prange` loop, or the same operations in blocks for directions into `AltAz`, so it gets exactly the bits a one-position `SkyCoord` gets, at any thread count: the
 positions are independent and nothing is reduced across them. The frame, made once, is shared
 read-only by every thread, so its cost, mostly ERFA's `epv00` and `pnm06a`, is paid once per
 array and not once per position.
@@ -12,11 +12,12 @@ No program can import this file until the public `SkyCoord` holds arrays; its te
 their package.
 """
 
+from coordinates_altaz_blocks import altaz_in_blocks, in_blocks
 from coordinates_dated import DatedFrame
 from coordinates_dated_more import between_any, from_icrs_any, to_icrs_any
 from coordinates_dated_paths import Held, cirs_of, from_icrs, itrs_middle, to_icrs, turn_in
 from coordinates_dated_paths import turn_out
-from coordinates_frames import ITRS_FRAME
+from coordinates_frames import ALTAZ_FRAME, ITRS_FRAME
 
 FROM_ICRS: Final = 0  # a step from ICRS into the target frame
 TO_ICRS: Final = 1  # a step from the source frame into ICRS
@@ -96,7 +97,12 @@ def _moved(h: HeldMany, kind: int, source: DatedFrame, target: DatedFrame) -> He
 
 
 def from_icrs_many(h: HeldMany, frame: DatedFrame) -> HeldMany:
-    """`from_icrs` of every ICRS position of `h` into the dated `frame`."""
+    """`from_icrs` of every ICRS position of `h` into the dated `frame`, directions into `AltAz` in
+    blocks."""
+    if frame.code == ALTAZ_FRAME:
+        group: Array[i64, 1] = Array.zeros(h.lon.shape[0], i64)
+        if in_blocks(h, group, [frame]):
+            return altaz_in_blocks(h, group, [frame])
     return _moved(h, FROM_ICRS, frame, frame)
 
 
