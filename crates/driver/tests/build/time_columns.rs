@@ -161,6 +161,11 @@ class Row(Struct):
     t_datetime: Time
 
 
+class Gap(Struct):
+    count: i64 | None
+    note: str | None
+
+
 def show(name: str, times: Time[Array[f64, 1]]) -> None:
     print(name, times.scale, times.precision)
     for time in times:
@@ -189,6 +194,9 @@ def main() -> Raises[None, OSError | ValueError]:
     Table.write(rows[0:0], "none.ecsv")
     none: DataFrame[Row] = Table.read("none.ecsv")
     assert len(none) == 0 and none.t_byear_str.scale == "tai" and none.t_fits.precision == 4
+    Table.write(DataFrame([Gap(1, None), Gap(None, "two")]), "gaps.ecsv")
+    gaps: DataFrame[Gap] = Table.read("gaps.ecsv")
+    assert gaps.count.isna().sum() == 1 and gaps.note.isna().sum() == 1
 "#;
 
 /// Times in every format have the bits `AstroPy` reads, and are written as it writes them.
