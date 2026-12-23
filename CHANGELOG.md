@@ -50,6 +50,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
   and on lists of tuples or lists; and `min` and `max` of a tuple
   ([Comparing tuples and lists](docs/reference/collection-types.md#comparing-tuples-and-lists),
   roadmap 1.7.47).
+- `Array.zeros(image.shape)`, and `ones` and `fill`, take a shape held in a tuple
+  ([Creating arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.7.48).
+- Lists have `sort`, with `reverse=`, `reverse` and `count`
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.48).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
 - `with Gate() as g:` binds a `g` declared before with a wider type, `g: Gate | None = None` or a

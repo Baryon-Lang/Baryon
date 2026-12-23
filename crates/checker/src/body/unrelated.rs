@@ -229,9 +229,12 @@ impl<'db> Body<'db> {
     pub(super) fn never_found(&mut self, node: NodeId, sought: Type<'db>, container: Type<'db>) {
         match container.kind(self.db) {
             TypeKind::List(element) => {
-                self.never_an_item(node, sought, container, slice::from_ref(element));
+                let items = slice::from_ref(element);
+                self.never_an_item(node, "in", sought, (container, items));
             }
-            TypeKind::Tuple(items) => self.never_an_item(node, sought, container, items),
+            TypeKind::Tuple(items) => {
+                self.never_an_item(node, "in", sought, (container, items));
+            }
             TypeKind::Str => {
                 let array = matches!(
                     sought.kind(self.db),

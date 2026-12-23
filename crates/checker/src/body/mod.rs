@@ -99,6 +99,7 @@ mod integrate;
 mod keyword_overloads;
 mod lent;
 mod library;
+mod list_methods;
 mod literal_overloads;
 mod loop_moves;
 mod loops;
