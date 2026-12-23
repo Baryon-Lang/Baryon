@@ -252,7 +252,7 @@ def main():
 | `d[k] = v` | Sets the value, adding the key last when it is missing |
 | `k in d`, `k not in d` | Whether the key is there |
 | `len(d)` | The number of entries |
-| `d.get(k)`, `d.get(k, default)` | A copy of the value, or `None` or the default when the key is missing. Values must copy or be `str`, or tuples of them; a `list` or an array would be a hidden large copy, so ask with `in` and read `d[k]`. The default is computed first, as in Python, and is passed with the key as one call's arguments: on a variable `n` narrowed from `None`, `d.get(n.tag, n.name)` is an error, since moving `n.name` takes all of `n`, the key's too |
+| `d.get(k)`, `d.get(k, default)` | A copy of the value, or `None` or the default when the key is missing. Values must copy, a `T \| None` of a type that copies included, or be `str`, or tuples of them; a `list` or an array would be a hidden large copy, so ask with `in` and read `d[k]`. The default is computed first, as in Python, and is passed with the key as one call's arguments: on a variable `n` narrowed from `None`, `d.get(n.tag, n.name)` is an error, since moving `n.name` takes all of `n`, the key's too |
 | `d.pop(k)`, `d.pop(k, default)` | Takes the entry out and gives its value; a missing key panics, or gives the default. The default is computed first, as in Python, with the key, as for `get` |
 | `d.setdefault(k, default)` | A copy of the value for `k`, after adding `k` with `default` when it is missing. Values must copy or be `str`, as for `get` |
 | `d.update(other)` | Sets each entry of `other`, a dict of the same type, in `other`'s order |

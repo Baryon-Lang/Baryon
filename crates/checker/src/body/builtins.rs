@@ -26,9 +26,13 @@ impl<'db> Body<'db> {
             .copied()
             .chain(arguments.keywords.iter().map(|&(_, value)| value))
             .collect();
+        let key = self.key_keyword(name, arguments);
         let types: Vec<Type<'db>> = all
             .iter()
-            .map(|&argument| self.expression(argument, None))
+            .map(|&argument| match key {
+                Some(key) if key == argument => self.sort_key(key),
+                _ => self.expression(argument, None),
+            })
             .collect();
         self.lend_to_builtin(name, &all);
         if let Some(ty) = self.struct_absolute(node, name, (&all, &types)) {

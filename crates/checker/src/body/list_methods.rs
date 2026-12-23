@@ -114,11 +114,11 @@ impl<'db> Body<'db> {
                 }
                 continue;
             }
-            let found = self.expression(value, None);
             if written == "key" {
-                key = Some((value, found));
+                key = Some((value, self.sort_key(value)));
                 continue;
             }
+            self.expression(value, None);
             let message = format!("`list.sort` has no parameter `{written}`");
             self.lowerer
                 .error(name, &message, "unknown parameter", None);
