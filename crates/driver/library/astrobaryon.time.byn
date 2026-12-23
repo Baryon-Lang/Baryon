@@ -44,7 +44,7 @@ from astrobaryon_time_rules import (
     JD as _JD, MJD as _MJD, ISO as _ISO, ISOT as _ISOT, UNIX as _UNIX, UNIX_TAI as _UNIX_TAI,
     GPS as _GPS, CXCSEC as _CXCSEC, DECIMALYEAR as _DECIMALYEAR, JYEAR as _JYEAR,
     BYEAR as _BYEAR, JYEAR_STR as _JYEAR_STR, BYEAR_STR as _BYEAR_STR, YDAY as _YDAY,
-    FITS as _FITS, NO_SCALE as _NO_SCALE, scale_name as _scale_name,
+    FITS as _FITS, DATETIME as _DATETIME, NO_SCALE as _NO_SCALE, scale_name as _scale_name,
     scale_code as _scale_code, delta_scales as _delta_scales, at_geocentre as _convert,
     with_table as _with_table, format_name as _format_name,
     checked_precision as _checked_precision, rescaled as _rescaled,
