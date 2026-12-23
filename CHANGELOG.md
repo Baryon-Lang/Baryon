@@ -5,6 +5,15 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Fixed
+
+- A FITS header that holds a character past ASCII, such as `é` in a comment, reads with a `?` for each
+  of its bytes, as in AstroPy. A table's header stopped the program with an index out of range, and
+  `fits.getheader` kept the character and then could not read the card's value (issue #2464,
+  roadmap 1.9.2190).
+
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
 Everything merged since 0.4.2. AstroBaryon and Photutils-Baryon, previews until now, become
