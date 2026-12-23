@@ -110,8 +110,9 @@ Sizes are the study's estimates, in expert weeks.
 2. **Selection and painting, about 14 weeks:** 4.8.13, 4.8.16.
 3. **Editor prototype, about 32 weeks**, once 4.6.6, 4.6.7, 4.6.8 and 4.6.10 exist: 4.8.29,
    4.8.27, 4.8.28, 4.8.33. It opens, views, adjusts, selects, paints, layers, undoes and
-   exports. Steps 1 to 3, about 87 weeks, are the usable prototype, part of release 1.0.0
-   with the 4.6 and 4.5 rows it needs (the chief designer, 2026-12-13).
+   exports. Steps 1 to 3, about 87 weeks, are the usable prototype. Steps 1 and 2 are part of
+   release 1.0.0; the editor follows it, with the 4.6 rows it needs (the chief designer,
+   2026-12-23).
 4. **Library depth, about 50 weeks:** 4.8.4, 4.8.8, 4.8.6, 4.8.14, 4.8.15, 4.8.11, 4.8.10.
 5. **Files, about 57 weeks:** 4.8.18 (after 4.8.12 to 4.8.15, whose contents XCF stores),
    4.8.19, 4.8.24, 4.8.20, 4.8.21, 4.8.23.

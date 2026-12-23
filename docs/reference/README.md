@@ -8,8 +8,20 @@ This is version 0. It covers what the Phase 1 compiler must build, which is enou
 [example programs](../examples/README.md) and the simulations the MVP gate names. Anything it does
 not mention is not in the language yet; the compiler rejects it with a message, never silently.
 
-The compiler does not build all of version 0 yet. [What builds today](status.md) says, chapter by
-chapter, which features `baryon build` compiles into a working program and which it still rejects.
+The compiler does not build all of version 0 yet. [What works and what is coming](status.md) says,
+chapter by chapter, which features `baryon build` compiles into a working program and which it still
+rejects.
+
+## What 1.0.0 promises
+
+A program that builds with Baryon 1.0.0 keeps building with every 1.x release. The one exception is
+a fix for a memory-safety bug, which may have to refuse a program that builds today; the release
+notes then say what to change.
+
+Two parts are previews and may change in any release: the image library, and the
+[`gpu` module](gpu.md) with the loops that run on a graphics card. Each preview says so at the top
+of its page. The promise and its limits are
+[decision 0105](../decisions/0105-what-1-0-0-promises.md).
 
 ## How it relates to the other documents
 
@@ -178,7 +190,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | --- | --- |
 | [Differences from Python](differences-from-python.md) | Every place a Python programmer will be surprised, with the reason |
 | [The `baryon` command](commands.md) | Every command of the `baryon` tool: what it needs, what it prints, and its exit status |
-| [What builds today](status.md) | Which of the above the compiler builds into a working program today, and what it still rejects |
+| [What works and what is coming](status.md) | Which of the above the compiler builds into a working program today, and what it still rejects |
 
 A reader who knows Python should start with [Differences from Python](differences-from-python.md),
 then read [Values and references](values-and-references.md), the one chapter with no Python
@@ -207,7 +219,7 @@ reference leaves the feature out.
 | Question | What is missing until it is decided | Roadmap |
 | --- | --- | --- |
 | How user code declares a trait and how a type implements it. Decided in [decision 0031](../decisions/0031-traits-are-protocols.md) and [specified](generics.md#declaring-a-trait); it builds (roadmap 1.7.10, 1.7.12, 1.9.19) | `Dyn[Body]`, until roadmap 3.5 | D.9 |
-| How to spell an enum whose variants carry data (a sum type). Decided in [decision 0032](../decisions/0032-sum-types-are-unions-of-structs.md), a union of structs, [specified](structs.md#unions-of-structs) and built (roadmap 1.7.13) | A shared method that a member gets from an embedded struct (see [What builds today](status.md#types)) | D.10 |
+| How to spell an enum whose variants carry data (a sum type). Decided in [decision 0032](../decisions/0032-sum-types-are-unions-of-structs.md), a union of structs, [specified](structs.md#unions-of-structs) and built (roadmap 1.7.13) | A shared method that a member gets from an embedded struct (see [What works and what is coming](status.md#types)) | D.10 |
 | Whether a mutable argument is marked at the call site | No marker, per [decision 0006](../decisions/0006-parameter-passing.md) | D.3 |
 
 ## Not yet specified

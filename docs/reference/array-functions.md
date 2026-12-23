@@ -2,7 +2,8 @@
 
 What else works on [arrays](arrays.md): their bytes as numbers, how `print` writes them, the
 math functions, exact sums, interpolation and random numbers.
-[What builds today](status.md#arrays) says which parts the compiler builds into programs yet.
+[What works and what is coming](status.md#arrays) says which parts the compiler builds into programs
+yet.
 ## Bytes as numbers
 
 A binary format, such as a record from an instrument or a block of a compressed file, arrives

@@ -1,7 +1,7 @@
 # Types
 
-[What builds today](status.md#types) says which parts of this chapter the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this chapter the compiler
+builds into programs yet.
 
 Every value has a type the compiler knows before the program runs. Function signatures say their
 types; inside a function body, the compiler works them out.
@@ -212,10 +212,10 @@ on a rule the reader has to remember.
 ## Strings
 
 `str` is immutable UTF-8 text. Version 0 supports string literals, f-strings, `+` to concatenate,
-`*` to repeat, as in `"-" * 40`, `==` and `!=`, `in`, `len`, which counts characters as Python does, and `print`. `<`, `<=`, `>` and
-`>=` order strings as Python does, character by character by code point, with a string before any
-longer string it starts: `"Z" < "a"`, `"ab" < "abc"`. Comparing, `in` and `len` each read the
-string, so they take time in proportion to its length.
+`*` to repeat, as in `"-" * 40`, `==` and `!=`, `in`, `len`, which counts characters as Python does,
+and `print`. `<`, `<=`, `>` and `>=` order strings as Python does, character by character by code
+point, with a string before any longer string it starts: `"Z" < "a"`, `"ab" < "abc"`. Comparing,
+`in` and `len` each read the string, so they take time in proportion to its length.
 
 ```python
 def is_noble(element: str) -> bool:

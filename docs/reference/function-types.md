@@ -2,8 +2,8 @@
 
 How functions meet the type system, continuing [Types](types.md): default parameter values,
 functions passed as arguments, and library functions with more than one signature.
-[What builds today](status.md#types) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this page the compiler builds
+into programs yet.
 
 ## Default parameter values
 
