@@ -71,6 +71,10 @@ pub enum Check<'db> {
     /// negative one raises `ValueError` there (decision 0101). The panic message quotes the
     /// call from the source.
     NonNegativeLength,
+    /// A computed `start` or `stop` of a range in the index of a struct of the program's own,
+    /// `x[n - 5:]`, is zero or more: only a literal such as `-1` counts from the end, as in a
+    /// range of an array (decision 0101). The panic message quotes the bound from the source.
+    NonNegativeBound,
     /// A program's `assert` statement holds.
     Assertion,
     /// An array reduced by `a.min()` or `a.max()`, or a list reduced by `min(values)` or
@@ -123,6 +127,7 @@ impl<'db> Check<'db> {
             | Self::NonZeroDivisor
             | Self::NonNegativeShift
             | Self::NonNegativeLength
+            | Self::NonNegativeBound
             | Self::NonZeroStep { .. }
             | Self::Assertion
             | Self::NotEmpty { .. } => Vec::new(),
@@ -168,6 +173,7 @@ impl<'db> Check<'db> {
             | Self::NonZeroDivisor
             | Self::NonNegativeShift
             | Self::NonNegativeLength
+            | Self::NonNegativeBound
             | Self::NonZeroStep { .. }
             | Self::Assertion
             | Self::NotEmpty { .. } => Vec::new(),

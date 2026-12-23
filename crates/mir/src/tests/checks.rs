@@ -73,11 +73,18 @@ fn exponent_check_reports_the_exponent() {
         check: Check::NonNegativeLength,
         target: BlockId::new(4),
     }));
+    body.push_block(end(TerminatorKind::Assert {
+        condition: Operand::Copy(fits.into()),
+        check: Check::NonNegativeBound,
+        target: BlockId::new(5),
+    }));
     body.push_block(end(TerminatorKind::Return));
 
     assert_eq!(body.validate(&database), Vec::new());
     assert!(Check::NonNegativeLength.operands().is_empty());
     assert!(!Check::NonNegativeLength.is_overflow());
+    assert!(Check::NonNegativeBound.operands().is_empty());
+    assert!(!Check::NonNegativeBound.is_overflow());
     assert!(Check::NonNegativeShift.operands().is_empty());
     assert!(!Check::NonNegativeShift.is_overflow());
     let text = body.display(&database).to_string();
@@ -85,4 +92,5 @@ fn exponent_check_reports_the_exponent() {
     assert!(text.contains("assert(copy _2, non-zero step) -> bb2;"));
     assert!(text.contains("assert(copy _2, non-negative shift count) -> bb3;"));
     assert!(text.contains("assert(copy _2, non-negative length) -> bb4;"));
+    assert!(text.contains("assert(copy _2, non-negative bound) -> bb5;"));
 }
