@@ -1,6 +1,6 @@
 //! Time series as frames with a column of times (decision 0100): the files `AstroPy` writes of its
 //! `TimeSeries` and `BinnedTimeSeries`, the times of an evenly sampled series, and the arithmetic
-//! of many times they need (roadmap 4.2.15.6).
+//! of many times they need (roadmap 4.2.15.7).
 //!
 //! The files are those of `tests/fixtures/series_tables`, which `generate.py` there wrote.
 

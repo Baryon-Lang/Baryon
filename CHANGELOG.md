@@ -56,7 +56,7 @@ each may carry new features as well as fixes.
   `aggregate_downsample` keep the format of their times, so AstroPy's `TimeSeries` and
   `BinnedTimeSeries` files are read, and written so that AstroPy reads them back
   ([reference](docs/reference/astrobaryon-timeseries.md#making-and-saving-a-series),
-  roadmap 4.2.15.6).
+  roadmap 4.2.15.7).
 - **`TimeSeries.read(path, format="tess.fits")`**, and `"kepler.fits"`, reads a light curve into a
   `DataFrame` whose `time` column holds times, with the rows that have none dropped, as AstroPy does
   ([reference](docs/reference/astrobaryon-timeseries.md#timeseriesread), roadmap 4.2.6.10).
