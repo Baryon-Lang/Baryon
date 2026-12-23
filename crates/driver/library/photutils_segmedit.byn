@@ -187,3 +187,16 @@ def border(rows: int, columns: int, width: int) -> Raises[Array[bool, 2], ValueE
             near_column = j < width or j >= columns - width
             found[i, j] = near_row or near_column
     return found
+
+
+def cut_out(
+    data: Array[int, 2], index: tuple[slice, slice],
+) -> Raises[Array[int, 2], ValueError]:
+    """A copy of the rows and columns `index` of `data`. Raises Photutils' `ValueError` when it
+    has no pixel."""
+    part = data[index[0], index[1]].copy()
+    if part.shape[0] == 0 or part.shape[1] == 0:
+        raise ValueError(
+            "The sliced result is empty. Cannot create a SegmentationImage with zero size"
+        )
+    return part
