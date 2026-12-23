@@ -63,10 +63,10 @@ where each NaN came from.
 ## Lists
 
 `list[T]` is a growable sequence of values of one type `T`, stored contiguously on the heap: Rust's
-`Vec`, C++'s `std::vector`. It supports `append`, `extend`, `pop`, `copy`, `sort`, `reverse`,
-`count`, `len`, indexing, slicing, `+` and `*`, `in`, [comparisons](#comparing-tuples-and-lists),
-iteration and list comprehensions. A list is for building up data of unknown length; convert it to
-an `Array` with `Array(values)` for numeric work.
+`Vec`, C++'s `std::vector`. It supports `append`, `insert`, `extend`, `pop`, `remove`, `clear`,
+`copy`, `sort`, `reverse`, `index`, `count`, `len`, indexing, slicing, `+` and `*`, `in`,
+[comparisons](#comparing-tuples-and-lists), iteration and list comprehensions. A list is for
+building up data of unknown length; convert it to an `Array` with `Array(values)` for numeric work.
 
 - **`copy`** makes a new list holding a copy of each element, which is how to keep a list and
   also pass it on, since a list moves ([values and references](values-and-references.md#moves)).
@@ -87,8 +87,21 @@ an `Array` with `Array(values)` for numeric work.
   equal an element, such as a `str` in a `list[int]`, is a compile error. A list written out there,
   `code in [1, 2, 5]` or `unit in ["deg", "rad"]`, costs only the comparisons: no list is made,
   unless it holds text that is computed, such as an f-string.
-- **`pop`** takes the last element out and gives it; `pop` with an index, `values.pop(0)`, is
-  not built yet.
+- **`pop`** takes the last element out and gives it, and `values.pop(i)` the one at `i`, moving
+  those after it down. The index follows the rules of `values[i]`: `values.pop(-2)` counts from the
+  end, and one that is out of range, or negative when the line runs, panics.
+- **`insert`**, `values.insert(i, x)`, puts `x` before the element at `i`, moving that one and those
+  after it up. As in Python, any negative `i` counts from the end, and an `i` past either end puts
+  `x` there with no error: `values.insert(100, x)` appends to a short list.
+- **`clear`** takes every element out and frees the list's memory.
+- **`insert` and `pop` at the front** move every element, as in Python: about 17 µs for 100,000
+  numbers. To take from the front of a long list many times, step an index through it instead.
+- **`index`**, `values.index(x)`, gives the position of the first element equal to `x`, and
+  **`remove`**, `values.remove(x)`, takes that element out and moves those after it down. They
+  compare as `x in values` does. `values.index(x, start, stop)` looks only at the elements a slice
+  `values[start:stop]` takes in Python, where a bound past either end becomes that end. A value that
+  is not there panics, where Python raises a `ValueError`: `'flux' is not in the list`. Ask
+  `if x in values:` first when it may be missing.
 - **Assigning to a slice**, `values[i:j] = more`, replaces the elements in the range with copies
   of those of the list `more`, which may be longer or shorter, so the list grows or shrinks as
   in Python. `values[i:i] = more` inserts at `i`, and `more` stays as it was. It rebuilds the
