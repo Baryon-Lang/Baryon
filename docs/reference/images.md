@@ -26,7 +26,7 @@ its names and forms, and will say so in the [change log](../../CHANGELOG.md).
 | `image.copy()` | The same picture in memory of its own |
 | [`image.resize(size, resample=Resampling.BICUBIC)`](#resizing) | The picture larger or smaller |
 | [`image.thumbnail(size, resample=Resampling.BICUBIC)`](#resizing) | Shrinks the picture itself to fit in `size` |
-| [`image.rotate(angle, resample=Resampling.NEAREST, expand=False)`](#turning) | The picture turned by any angle |
+| [`image.rotate(angle, resample=Resampling.NEAREST, expand=False, center=None, translate=None)`](#turning) | The picture turned by any angle |
 | [`image.transpose(method)`](#turning) | The picture turned by quarters or mirrored |
 | [`image.crop(box)`](#cropping-and-pasting) | A rectangle of it |
 | [`image.paste(im, box=(0, 0), mask=None)`](#cropping-and-pasting) | Puts another picture into this one |
@@ -299,6 +299,9 @@ centre:
 
 - The result has the size of the old picture and loses its corners. `expand=True` makes it large
   enough for all of it instead.
+- `center=(x, y)` is another place to turn about, in pixels from the upper left corner, and
+  `translate=(right, down)` moves the picture after the turn. As in Pillow, `expand` works out the
+  size as if neither were given, so with them a part may be lost.
 - What was outside is black, and transparent when there is alpha. `convert("RGBA")` first gives
   clean edges to paste.
 - Positions count from the corner of the picture, as in Pillow, so the middle of the first pixel is
@@ -307,6 +310,9 @@ centre:
 - `Resampling.NEAREST`, the default, takes one old pixel for each new one and gives jagged lines.
   `BILINEAR` takes a mean of four and `BICUBIC` a cubic through sixteen. The other filters raise
   `ValueError`.
+
+To shear, tilt, or join a turn with a shift and a scale, use
+[`images.transforms`](image-transforms.md).
 
 ```python
 from images import Image, Resampling, Transpose
@@ -582,8 +588,10 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
 
 Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`
 has no `box` or `reducing_gap`, and `thumbnail` weighs every pixel, as Pillow's does with
-`reducing_gap=None`; `rotate` has no `center`, `translate` or `fillcolor`; `paste` takes a picture,
-not a colour, and its upper left corner; `getchannel` takes a channel's name, not its number, and
+`reducing_gap=None`; `rotate` has no
+`fillcolor`, and there is no `transform`, for which
+[`images.transforms`](image-transforms.md#coming-from-pillow) has another form; `paste` takes a
+picture, not a colour, and its upper left corner; `getchannel` takes a channel's name, not its number, and
 `putalpha` a grey picture, not one number for all pixels; pixels come from `image.to_array(u8)` rather than
 `numpy.asarray(image)`; a transparent colour becomes an alpha channel, where Pillow puts it in
 `image.info`; and `fromarray` raises `ValueError`, not `TypeError`, for too many channels.
@@ -594,7 +602,7 @@ not a colour, and its upper left corner; `getchannel` takes a channel's name, no
 each to all 12 modes, and compares the samples with Pillow's for the 8-bit modes and with NumPy's
 for the others. It saves each in the 8 modes PNG holds and opens it again. All 65,536 16-bit values
 are changed to the other types and back. Pictures of noise are resized with every filter, turned,
-cropped and pasted in 565 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
+cropped and pasted in 619 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
 ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses,
 which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
 samples. JPEG and TIFF files with each of the eight notes are turned as Pillow turns them, and TIFF
