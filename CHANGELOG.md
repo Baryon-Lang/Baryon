@@ -314,6 +314,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   copies to write, such as `[stars[i].copy() for i in range(1, len(stars))]`, where the build
   stopped with "not lowered yet" ([Lists](docs/reference/collection-types.md#lists), roadmap
   1.7.83).
+- **CDS and AAS tables**: `Table.read(path, format="ascii.cds")` and `"ascii.mrt"` take the tables of
+  the CDS and the machine-readable ones of the AAS journals, with their units and missing values, and
+  `Table.write` with `"ascii.mrt"` writes them so that every number reads back, which AstroPy's do
+  not always. `readme="ReadMe"` reads a table that the `ReadMe` of its catalog describes, as most of
+  VizieR has them ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16 and
+  4.2.6.17).
 
 ### Changed
 
