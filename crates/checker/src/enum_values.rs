@@ -7,11 +7,11 @@
 //!
 //! Values compare as in Python: `1`, `1.0` and `True` are one value, and a text is its characters.
 //! A number may be a [constant expression](crate::constant), or one of the bit operators on whole
-//! numbers, which such an expression does not have: enums of flags are written `WRITE = 1 << 1`
-//! and `BOTH = READ | WRITE`. A text with a prefix, a quote or an escape inside, `"\n"`, is equal
-//! only to one written the same way. A tuple compares item by item. The name of an earlier member is that
-//! member's value. Any other value, such as a call or a tuple holding one, is not looked into, and
-//! passes.
+//! numbers, which such an expression does not have: enums of flags are written `WRITE = 1 << 1` and
+//! `BOTH = READ | WRITE`. A text with a prefix, a quote or an escape inside, `"\n"`, is equal only
+//! to one written the same way. A tuple compares item by item. The name of an earlier member is
+//! that member's value. Any other value, such as a call or a tuple holding one, is not looked into,
+//! and passes.
 
 use crate::constant::{combine, negate};
 use crate::lower::Lowerer;
