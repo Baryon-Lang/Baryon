@@ -316,8 +316,12 @@ and both of one angle 3.2 and 7.8. On an x86-64 processor without AVX2 and fused
 from before 2013, the loop takes as long as the calls.
 
 A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
-only for the elements that pass: eight at a time where the loop calls nothing but mathematical
-functions, and one at a time in any other loop and with a `clang` older than 17.
+only for the elements that pass. It makes eight at a time where the loop calls nothing but
+mathematical functions and every element read behind the test is read by the test too, as in `if
+x[i] < c: total += math.exp(-x[i])`. It makes one at a time where only the elements that pass read
+`x[i]`, as in `if u[i] < c: total += math.exp(-x[i])`; where the test guards two stores or more; and
+with a `clang` older than 17. Eight at a time is two to three times as fast where half the elements
+pass, and up to 0.3 nanoseconds an element slower where one in fifty does.
 
 A sine and a cosine of the same angle, as a rotation or an orbit takes, are computed together, for
 less than the two apart, in a loop or outside one. Write `math.sin(angle)` and `math.cos(angle)`
