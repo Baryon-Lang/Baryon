@@ -12,6 +12,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
+  stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
 - **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with
   a category and `stacklevel=2`, `simplefilter`, `filterwarnings`, `catch_warnings(record=True)`,
   and `-W` and `BARYON_WARNINGS` when a program runs. A category is a class with the base
