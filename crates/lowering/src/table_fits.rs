@@ -14,8 +14,9 @@
 //! frame that has one, so such a frame needs the ECSV half alone.
 
 use crate::builder::Builder;
-use crate::table_files::TableFields;
-use mir::{Argument, Local, Operand, Place, Rvalue, TerminatorKind};
+use crate::optional_arrays::VALUES;
+use crate::table_files::{TableFields, values_of};
+use mir::{Argument, Local, Operand, Place, Projection, Rvalue, TerminatorKind};
 use syntax::NodeId;
 use types::{Column, Type, TypeKind};
 
@@ -92,7 +93,7 @@ impl<'db> Builder<'db> {
             return;
         }
         self.drop_later(opened);
-        let part = |field| Place::from(opened).project(mir::Projection::Field(field));
+        let part = |field| Place::from(opened).project(Projection::Field(field));
         let sources = (part(0), path, Place::from(fields[0]));
         let converted = (checked, part(1));
         if let Some(built) = self.fits_columns_read(columns, sources, Some(&converted), node) {
@@ -121,6 +122,32 @@ impl<'db> Builder<'db> {
         self.drop_later(units);
         let given = [path, names, Place::from(units), overwrite];
         self.fits_columns_write(place, (frame, stored), given, node);
+    }
+
+    /// Makes the column `values`, whose field is of the type `written`, hold the very numbers of
+    /// a file's `f32`s where a field of `f64`s reads them: the item of the list `kinds` at the
+    /// column's `position` says so. Does nothing for a field of another type.
+    pub(crate) fn table_widened(
+        &mut self,
+        values: Local,
+        written: Type<'db>,
+        (kinds, position): (Place, Local),
+        node: NodeId,
+    ) {
+        let (element, optional) = values_of(self.db, written);
+        let number = match element.kind(self.db) {
+            TypeKind::Quantity { value, .. } => *value,
+            _ => element,
+        };
+        if number != self.float_type() {
+            return;
+        }
+        let mut column = Place::from(values);
+        if optional {
+            column = column.project(Projection::Field(VALUES));
+        }
+        let read = vec![kinds, Place::from(position)];
+        self.frame_update("ecsv_widened", Vec::new(), (vec![column], read), node);
     }
 
     /// Multiplies the column `values`, whose field is of the type `written`, by the number that
