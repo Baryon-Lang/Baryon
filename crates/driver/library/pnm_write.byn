@@ -6,23 +6,28 @@ for it. Floats become PFM. `pnm_read` gives back the same samples.
 """
 
 
-def pnm_of_bytes(samples: Array[u8, 3]) -> Raises[Array[u8, 1], ValueError]:
+def pnm_of_bytes(
+    samples: Array[u8, 3], is_pam: bool = False
+) -> Raises[Array[u8, 1], ValueError]:
     """The bytes of a file with the picture `samples`, rows by columns by channels: 1 for greys, 2
-    for greys with alpha, 3 for red, green and blue, 4 with alpha.
+    for greys with alpha, 3 for red, green and blue, 4 with alpha. `is_pam` asks for PAM without
+    alpha too.
 
     # Errors
 
     `ValueError` for a picture without pixels.
     """
     height, width, channels = samples.shape
-    head = _header(height, width, channels, 255)
+    head = _header(height, width, channels, 255, is_pam)
     size = width * channels
     out = _started(head, size * height)
     out[len(head) :] = samples.copy().reshape(size * height)
     return out
 
 
-def pnm_of_words(samples: Array[u16, 3]) -> Raises[Array[u8, 1], ValueError]:
+def pnm_of_words(
+    samples: Array[u16, 3], is_pam: bool = False
+) -> Raises[Array[u8, 1], ValueError]:
     """The same for 16-bit samples. The higher byte of each comes first.
 
     # Errors
@@ -30,7 +35,7 @@ def pnm_of_words(samples: Array[u16, 3]) -> Raises[Array[u8, 1], ValueError]:
     `ValueError` for a picture without pixels.
     """
     height, width, channels = samples.shape
-    head = _header(height, width, channels, 65535)
+    head = _header(height, width, channels, 65535, is_pam)
     size = 2 * width * channels
     rows: Array[u8, 2] = Array.zeros((height, size), u8)
     for row in prange(height):
@@ -75,13 +80,14 @@ def _check_size(height: int, width: int) -> Raises[None, ValueError]:
 
 
 def _header(
-    height: int, width: int, channels: int, most: int
+    height: int, width: int, channels: int, most: int, is_pam: bool
 ) -> Raises[Array[u8, 1], ValueError]:
-    """The header of a picture whose samples go up to `most`."""
+    """The header of a picture whose samples go up to `most`, as PAM when it has alpha or
+    `is_pam` asks for it."""
     _check_size(height, width)
-    if channels == 1 or channels == 3:
+    if not is_pam and (channels == 1 or channels == 3):
         return f"P{5 if channels == 1 else 6}\n{width} {height}\n{most}\n".encode()
-    name = "GRAYSCALE_ALPHA" if channels == 2 else "RGB_ALPHA"
+    name = ["GRAYSCALE", "GRAYSCALE_ALPHA", "RGB", "RGB_ALPHA"][channels - 1].copy()
     size = f"WIDTH {width}\nHEIGHT {height}\nDEPTH {channels}\nMAXVAL {most}\n"
     return f"P7\n{size}TUPLTYPE {name}\nENDHDR\n".encode()
 
