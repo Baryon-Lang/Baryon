@@ -26,7 +26,7 @@ from frame_csv_records import csv_skip_blank
 # The most parts a file is cut into: a few for each core, so that a slow part delays nothing.
 _PARTS: Final = 64
 
-# The fewest bytes a part is given. Below it, starting threads costs more than they save.
+# The fewest bytes a part is given. Below it, waking threads costs more than they save.
 _PART_BYTES: Final = 65536
 
 
@@ -234,8 +234,8 @@ def csv_parts(
     `csv_scan` found in the same bytes.
 
     `None` when the rows must be read one after another instead: a quoted field holds a doubled
-    quote, a cut fell badly, or there is an error to report, which that
-    reading then finds in its place. A small file is one part, read here on the calling thread."""
+    quote, a cut fell badly, or there is an error to report, which that reading then finds in its
+    place. A small file is one part, read here on the calling thread."""
     parts = len(scan.ends)
     columns = len(positions)
     if columns == 0:

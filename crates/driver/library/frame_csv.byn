@@ -32,7 +32,15 @@ every core, but for the bytes of a column of `str` (roadmap 3.14.4.5): `<std>/fr
 finds the cells, and the readers here turn each column's cells into numbers.
 """
 
-from frame_csv_parts import csv_cell, csv_column, csv_one_part, csv_parts, csv_rows, csv_scan, csv_spelled
+from frame_csv_parts import (
+    csv_cell,
+    csv_column,
+    csv_one_part,
+    csv_parts,
+    csv_rows,
+    csv_scan,
+    csv_spelled,
+)
 from frame_csv_records import csv_record, csv_skip_blank, csv_skip_lines, csv_unclosed
 from math import fma, nan
 
@@ -283,7 +291,7 @@ def csv_floats_as(
     readers below do the same."""
     rows = csv_rows(bounds)
     cells = csv_column(bounds, columns, column)
-    result = Array.fill((rows,), 0.0)
+    result: Array[f64, 1] = Array.zeros(rows)
     tens = _tens()
     if bounds.shape[0] > 1:
         failed = 0
@@ -369,7 +377,7 @@ def csv_whole(
     goes through `int`."""
     rows = csv_rows(bounds)
     cells = csv_column(bounds, columns, column)
-    result = Array.fill((rows,), 0)
+    result: Array[i64, 1] = Array.zeros(rows, dtype=i64)
     if bounds.shape[0] > 1:
         failed = 0
         for row in prange(rows):
@@ -421,7 +429,7 @@ def csv_bools(
     lower case or all upper case, the spellings pandas reads."""
     rows = csv_rows(bounds)
     cells = csv_column(bounds, columns, column)
-    result = Array.fill((rows,), False)
+    result: Array[bool, 1] = Array.zeros(rows, dtype=bool)
     if bounds.shape[0] > 1:
         failed = 0
         for row in prange(rows):

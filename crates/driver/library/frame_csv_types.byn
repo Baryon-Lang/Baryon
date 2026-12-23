@@ -127,7 +127,7 @@ def csv_u64(
     `optional` and a `ValueError` otherwise. It reads the rows as `csv_floats_as` does."""
     rows = csv_rows(bounds)
     cells = csv_column(bounds, columns, column)
-    result = Array.fill((rows,), u64(0))
+    result: Array[u64, 1] = Array.zeros(rows, dtype=u64)
     if bounds.shape[0] > 1:
         failed = 0
         for row in prange(rows):

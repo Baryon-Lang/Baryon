@@ -246,7 +246,7 @@ nine and behind in four: a little in `merge` and in `groupby`, whose sums are co
 ([Grouping](../reference/dataframe-operations.md#grouping)) where pandas's are not, and more
 in `missing` and in `read`. Polars is ahead where it was measured because it uses every core.
 Running Baryon's column loops on every core is the next step, and these numbers are its starting
-line. `read_csv` has taken it: that file takes 0.65 s on 4 cores where it took 2.37 s, and pandas
+line. `read_csv` has taken it: that file takes 0.59 s on 4 cores where it took 2.37 s, and pandas
 3.1, which reads on every core as well, takes 0.20 s ([Cost](../reference/csv-files.md#cost)).
 The benchmark's own page says how each number is measured and how to run it on your machine.
 
