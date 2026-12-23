@@ -434,7 +434,7 @@ def results(
 
 def results_at(
     found: ApertureResults, at: Array[int, 1],
-) -> Raises[ApertureResults, ValueError]:
+) -> ApertureResults:
     """The results `found` of the apertures at the places `at`, in that order. Raises as
     `pictures_at` does."""
     return ApertureResults(

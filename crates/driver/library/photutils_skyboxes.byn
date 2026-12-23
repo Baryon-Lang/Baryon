@@ -11,6 +11,7 @@ from astrobaryon.units import arcsec as _arcsec, deg as _deg
 from astrobaryon_wcs_wcs import WCS
 from coordinates_sky import SkyCoord
 from photutils_boxes import RectangularAnnulus, RectangularAperture
+from photutils_places import chosen_places
 from photutils_placing import Placed, SkyAperture
 from photutils_polygon import simple_polygon
 from photutils_regular import rectangle_corners
@@ -60,6 +61,38 @@ class SkyRectangularAperture(Struct, SkyAperture):
         self.w = positive_angle(w, "w")
         self.h = positive_angle(h, "h")
         self.theta = theta
+
+    def __init__(self, other: SkyRectangularAperture, at: Array[int, 1]):
+        """The rectangles of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = [other.positions[k] for k in at]
+        self.w = other.w
+        self.h = other.h
+        self.theta = other.theta
+
+    def __len__(self) -> int:
+        """How many rectangles there are."""
+        return len(self.positions)
+
+    def __getitem__(self, index: int) -> SkyRectangularAperture:
+        """The one of the rectangles at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return SkyRectangularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> SkyRectangularAperture:
+        """The rectangles in the slice `index`."""
+        return SkyRectangularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> SkyRectangularAperture:
+        """The rectangles at the places `index`, in that order."""
+        return SkyRectangularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> SkyRectangularAperture:
+        """The rectangles at the places `index`, as an array's `argsort` gives them."""
+        return SkyRectangularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> SkyRectangularAperture:
+        """The rectangles where the mask `index`, one value each, holds True."""
+        return SkyRectangularAperture(self, chosen_places(len(self), index))
 
     def to_pixel(self, wcs: WCS) -> Raises[RectangularAperture, ValueError]:
         """The rectangles in `wcs`'s pixels, carried as `SkyEllipticalAperture.to_pixel`
@@ -137,6 +170,40 @@ class SkyRectangularAnnulus(Struct, SkyAperture):
         self.h_out = positive_angle(h_out, "h_out")
         self.h_in = inner_angle(h_in, w_in * (h_out.value / w_out.value), h_out, "h_in", "h_out")
         self.theta = theta
+
+    def __init__(self, other: SkyRectangularAnnulus, at: Array[int, 1]):
+        """The rings of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = [other.positions[k] for k in at]
+        self.w_in = other.w_in
+        self.w_out = other.w_out
+        self.h_in = other.h_in
+        self.h_out = other.h_out
+        self.theta = other.theta
+
+    def __len__(self) -> int:
+        """How many rings there are."""
+        return len(self.positions)
+
+    def __getitem__(self, index: int) -> SkyRectangularAnnulus:
+        """The one of the rings at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return SkyRectangularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> SkyRectangularAnnulus:
+        """The rings in the slice `index`."""
+        return SkyRectangularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> SkyRectangularAnnulus:
+        """The rings at the places `index`, in that order."""
+        return SkyRectangularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> SkyRectangularAnnulus:
+        """The rings at the places `index`, as an array's `argsort` gives them."""
+        return SkyRectangularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> SkyRectangularAnnulus:
+        """The rings where the mask `index`, one value each, holds True."""
+        return SkyRectangularAnnulus(self, chosen_places(len(self), index))
 
     def to_pixel(self, wcs: WCS) -> Raises[RectangularAnnulus, ValueError]:
         """The frames in `wcs`'s pixels: the outer rectangle carried, the inner sides scaled
