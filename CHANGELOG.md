@@ -169,6 +169,28 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `ndimage`'s `correlate1d`, `convolve1d`, `gaussian_filter` and `gaussian_filter1d` of an image and
   an `affine_transform` with a full matrix run on every core, with the same bits
   ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.4).
+- Several apertures in one call: `AperturePhotometry(image, [circle, ring])` measures a list of
+  apertures at the same positions, a row per position and a column per aperture. Every aperture
+  takes its positions as a list, `CircularAperture([(30.0, 40.0), (50.0, 60.0)], r=3)`, and
+  `to_table` gives the results as a `DataFrame`. Aperture photometry uses every core: 100,000
+  circles take 0.12 s on 4 cores, where they took 0.33 s
+  ([Several apertures at once](docs/reference/photutils-aperture.md#several-apertures-at-once),
+  roadmap 4.7.24).
+- `find_peaks` takes `centroid_func=` and `error=`, and gives a centroid beside each peak
+  ([A centroid beside each peak](docs/reference/photutils-detection.md#a-centroid-beside-each-peak),
+  roadmap 4.7.26).
+- `ApertureStats` leaves out or corrects neighbouring sources' light with `segmentation_image=`,
+  `labels=` and `mask_method=`, chooses apertures with `select_id` and `select_ids`, and gives
+  `to_table`, `bbox` and the cutouts `data_cutout`, `data_sum_cutout` and `error_sum_cutout` with
+  their masks. It runs on every core: 100,000 circles take 0.6 s on 4 cores, where Photutils takes
+  1.1 s ([Crowded fields](docs/reference/photutils-aperture-stats.md#crowded-fields), roadmap
+  4.7.25).
+- `SourceCatalog` gives each source's own apertures, to draw or to measure another image in:
+  `kron_aperture`, `make_kron_apertures`, `make_circular_apertures`, `local_background_aperture`,
+  `plot_kron_apertures` and `plot_circular_apertures`. A Kron aperture is always an ellipse, where
+  Photutils gives a circle for a source below the smallest circular radius
+  ([The sources' apertures](docs/reference/photutils-catalog.md#the-sources-apertures), roadmap
+  4.7.20).
 
 ### Fixed
 

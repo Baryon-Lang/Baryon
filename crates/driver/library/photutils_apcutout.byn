@@ -1,0 +1,176 @@
+"""The cutouts of Photutils-Baryon's `ApertureStats` (roadmap 4.7.25): each aperture's
+bounding box cut from the image and its error, weighted by the aperture, as Photutils 3.1.1's
+`data_cutout`, `data_sum_cutout` and `error_sum_cutout`, and the masks Photutils' masked arrays
+carry. Internal to `photutils.aperture`.
+
+`ApertureStats` keeps the part of the images its apertures cover, `Pictures`, and makes a
+cutout only when asked for one, from the same pixels as the statistics.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan, sqrt
+
+from astrobaryon_stats_clip import SigmaClip
+from photutils_appixels import Pixels, clipped, gather
+from photutils_photometry import Method, Shape
+
+DATA: Final = 0  # a cutout of the data, each pixel times its fraction inside the aperture
+ERROR: Final = 1  # a cutout of the error, each pixel times its fraction inside the aperture
+
+
+class Pictures(Struct):
+    """The part of the images some apertures cover, and what chose the pixels of each."""
+
+    data: Array[f64, 2]  # the image
+    error: Array[f64, 2] | None  # its 1-sigma error, when given
+    mask: Array[bool, 2] | None  # the pixels marked as left out, when given
+    segmentation: Array[int, 2] | None  # the source labels, when given
+    origin: tuple[int, int]  # the column and row of the whole image the first pixel is
+    shape: Shape  # the apertures' shape
+    clip: SigmaClip | None  # the sigma clipper, when given
+    how: Method  # how `sum_method` weights a pixel
+    masking: int  # the `photutils_apsegment` code of `mask_method`
+    labels: Array[int, 1]  # the source label of each aperture
+    backgrounds: Array[f64, 1]  # the local background of each aperture
+
+
+def covered(
+    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None,
+    segmentation: Array[int, 2] | None, bounds: Array[int, 2], shape: Shape,
+    clip: SigmaClip | None, how: Method, masking: int, labels: Array[int, 1],
+    backgrounds: Array[f64, 1],
+) -> Raises[Pictures, ValueError]:
+    """The part of the images that the boxes `bounds`, rows `(xmin, xmax, ymin, ymax)` with
+    the last pixels in, cover together. Raises as `_same_clip`. Cost: a copy of the
+    smallest rectangle that holds every box, of each image given."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    x0 = columns
+    x1 = 0
+    y0 = rows
+    y1 = 0
+    for k in range(bounds.shape[0]):
+        across = bounds[k, 0] < columns and bounds[k, 1] >= 0
+        if across and bounds[k, 2] < rows and bounds[k, 3] >= 0:
+            x0 = min(x0, max(bounds[k, 0], 0))
+            x1 = max(x1, min(bounds[k, 1] + 1, columns))
+            y0 = min(y0, max(bounds[k, 2], 0))
+            y1 = max(y1, min(bounds[k, 3] + 1, rows))
+    x0 = min(x0, x1)
+    y0 = min(y0, y1)
+    return Pictures(
+        data=data[y0:y1, x0:x1].copy(),
+        error=None if error is None else error[y0:y1, x0:x1].copy(),
+        mask=None if mask is None else mask[y0:y1, x0:x1].copy(),
+        segmentation=None if segmentation is None else segmentation[y0:y1, x0:x1].copy(),
+        origin=(x0, y0), shape=_same_shape(shape), clip=_same_clip(clip),
+        how=Method(how.use_exact, how.subpixels), masking=masking, labels=labels.copy(),
+        backgrounds=backgrounds.copy(),
+    )
+
+
+def pictures_at(pictures: Pictures, at: Array[int, 1]) -> Raises[Pictures, ValueError]:
+    """`pictures` for the apertures at the places `at` alone. Raises as `_same_clip`.
+    Cost: a copy of the images."""
+    return Pictures(
+        data=pictures.data.copy(), error=_same_image(pictures.error),
+        mask=_same_mask(pictures.mask), segmentation=_same_labels(pictures.segmentation),
+        origin=pictures.origin, shape=_same_shape(pictures.shape),
+        clip=_same_clip(pictures.clip),
+        how=Method(pictures.how.use_exact, pictures.how.subpixels), masking=pictures.masking,
+        labels=pictures.labels[at], backgrounds=pictures.backgrounds[at],
+    )
+
+
+def _same_image(image: Array[f64, 2] | None) -> Array[f64, 2] | None:
+    """A copy of `image`, or `None` without one."""
+    return None if image is None else image.copy()
+
+
+def _same_mask(mask: Array[bool, 2] | None) -> Array[bool, 2] | None:
+    """A copy of `mask`, or `None` without one."""
+    return None if mask is None else mask.copy()
+
+
+def _same_labels(segmentation: Array[int, 2] | None) -> Array[int, 2] | None:
+    """A copy of `segmentation`, or `None` without one."""
+    return None if segmentation is None else segmentation.copy()
+
+
+def _same_shape(shape: Shape) -> Shape:
+    """A copy of `shape`."""
+    return Shape(
+        shape.code, shape.params.copy(), shape.ext_x, shape.ext_y, shape.off_x, shape.off_y,
+    )
+
+
+def _same_clip(clip: SigmaClip | None) -> Raises[SigmaClip | None, ValueError]:
+    """A copy of `clip`, or `None` without a clipper. Raises `ValueError` as `SigmaClip` does,
+    for a `cenfunc` or `stdfunc` set to a name it does not know."""
+    if clip is None:
+        return None
+    return SigmaClip(
+        clip.sigma, clip.sigma_lower, clip.sigma_upper, clip.maxiters, clip.cenfunc.copy(),
+        clip.stdfunc.copy(),
+    )
+
+
+def cutouts(
+    pictures: Pictures, positions: Array[f64, 2], centre: bool, kind: int,
+) -> list[Array[f64, 2]]:
+    """Each aperture's box on the image holding `kind`, `DATA` or `ERROR`, times the fraction
+    of each pixel inside the aperture: whole pixels by their centres with `centre`, else by
+    `sum_method`. A pixel left out holds 0; a box off the image is one NaN pixel. Cost: each
+    aperture's box, and a sort of its values with a clipper."""
+    found: list[Array[f64, 2]] = []
+    for k in range(positions.shape[0]):
+        pixels = _pixels(pictures, positions, centre, k)
+        if pixels.rows == 0 or pixels.columns == 0:
+            found.append(Array.zeros((1, 1)) + nan)
+            continue
+        cutout: Array[f64, 2] = Array.zeros((pixels.rows, pixels.columns))
+        for i in range(pixels.count):
+            if kind == DATA:
+                cutout[pixels.y[i], pixels.x[i]] = pixels.values[i] * pixels.fracs[i]
+            else:
+                variance = pixels.errors[i] * (pixels.fracs[i] * pixels.fracs[i])
+                cutout[pixels.y[i], pixels.x[i]] = sqrt(variance)
+        found.append(cutout)
+    return found
+
+
+def cutout_masks(
+    pictures: Pictures, positions: Array[f64, 2], centre: bool,
+) -> list[Array[bool, 2]]:
+    """Each aperture's box, True where the pixel was left out of `cutouts`: outside the
+    aperture, masked, not finite, of another source or sigma clipped. As in Photutils, the one
+    pixel of a box off the image is False. Cost: as `cutouts`."""
+    found: list[Array[bool, 2]] = []
+    for k in range(positions.shape[0]):
+        pixels = _pixels(pictures, positions, centre, k)
+        if pixels.rows == 0 or pixels.columns == 0:
+            found.append(Array.zeros((1, 1), bool))
+            continue
+        cutout: Array[bool, 2] = Array.ones((pixels.rows, pixels.columns), bool)
+        for i in range(pixels.count):
+            cutout[pixels.y[i], pixels.x[i]] = False
+        found.append(cutout)
+    return found
+
+
+def _pixels(pictures: Pictures, positions: Array[f64, 2], centre: bool, k: int) -> Pixels:
+    """The pixels of aperture `k` that count: by their centres with `centre`, else by
+    `sum_method`."""
+    use_exact = pictures.how.use_exact and not centre
+    subpixels = 1 if centre else pictures.how.subpixels
+    gathered = gather(
+        pictures.data, pictures.error, pictures.mask, positions[k, 0], positions[k, 1],
+        pictures.shape, pictures.backgrounds[k], use_exact, subpixels, pictures.segmentation,
+        pictures.masking, pictures.labels[k], pictures.origin,
+    )
+    if pictures.clip is None:
+        return gathered
+    pixels, _ = clipped(gathered, pictures.clip)
+    return pixels
