@@ -364,6 +364,7 @@ machine, and the least affected by other work on the computer.
 | `kernels/support/` | The shared generator, timer, argument parsing and report, in each language |
 | `special/` | `special` against `scipy.special` on 10 million arguments per function; [its README](special/README.md) runs it |
 | `integrate/` | `integrate` against `scipy.integrate` on six workloads, from `quad` to `solve_ivp`; [its README](integrate/README.md) runs it |
+| `images/` | `images` against Pillow on a 24-megapixel photograph; [its README](images/README.md) runs it |
 | `src/` | The harness: `cargo kernels` |
 | `baselines/` | Recorded baselines, one JSON file per platform |
 | `dataframe/` | The `DataFrame` benchmark against pandas and Polars, with [its own page](dataframe/README.md) |
