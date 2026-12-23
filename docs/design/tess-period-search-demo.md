@@ -82,18 +82,18 @@ skipped, since a `prange` body may not raise.
 
 Steps 1 to 8 are timed. Step 9 runs after the loop and is shown, not timed.
 
-The **quality run** (4.2.14.6) would repeat steps 5 to 7 with a finer search: periods four times
-as dense (`frequency_factor=0.25`), 14 durations in place of 7, the exact Lomb-Scargle method
-(`method="cython"` in AstroPy's name), and bootstrap false-alarm probabilities with 1,000
-resamples, timed in both languages too.
+The **finer run** (4.2.14.6) repeats the search with the trial periods closer together
+(`--period-step`), in Baryon alone, to see whether the time Baryon saves buys more planets. An
+earlier plan also had it try 14 durations in place of 7, the exact Lomb-Scargle method and
+bootstrap false-alarm probabilities; those were left out.
 
 ## The AstroPy baseline
 
 The AstroPy program is the expert one, as the
-[performance target](astrobaryon-performance-target.md) requires: written the way AstroPy's documentation writes these calls, with no Python loop over
-points, and one call per star. AstroPy cannot do better than one call per star, because every
-star has its own times. It runs on AstroPy 8.0.3 on a 4-core
-machine, and is timed two ways:
+[performance target](astrobaryon-performance-target.md) requires: written the way AstroPy's
+documentation writes these calls, with no Python loop over points, and one call per star. AstroPy
+cannot do better than one call per star, because every star has its own times. It runs on AstroPy
+8.0.3 on a 4-core machine, and is timed two ways:
 
 - **One core**, as the performance target measures AstroPy everywhere, so that the figures are
   comparable with its other pipelines.
@@ -110,16 +110,21 @@ Both programs live in `bench/applications/tess/`
    columns are equal to the bit, as 4.2.9.2's fixtures have them, and so is the period of the
    Lomb-Scargle peak; its height and false-alarm probability agree within 1e-10. The runner fails
    otherwise.
-2. **Known planets.** Six published planets whose stars are in the sector are added to the sample
-   and must come out at their published periods. The other stars are every k-th of the sector, so
-   nothing else about the sample was chosen. The whole-sector run checks the list of TESS
-   Objects of Interest instead (4.2.14.5).
-3. **Injected planets** (4.2.14.6). Box transits of known depth, period and duration are added to
-   the light curves of quiet stars, and the share found is counted for each depth and period. The
-   coarse and the fine search are compared at equal time: AstroPy's coarse search against Baryon's
-   fine search on the same machine in the same seconds. The demo makes no quality claim before it.
+2. **Known planets and NASA's own search.** Six published planets whose stars are in the sector are
+   added to the sample and must come out at their published periods. The other stars are every
+   k-th of the sector, so nothing else about the sample was chosen. NASA's pipeline searched the
+   same light curves with a method of its own and published a report for each star where it found
+   something; its periods, depths and lengths are compared with both programs'. The whole-sector
+   run checks the list of TESS Objects of Interest too (4.2.14.5).
+3. **Planted planets** (4.2.14.6). Transits of known depth, period and length, rounded as the dark
+   edge of a star like the Sun makes them, are planted in the light curves of quiet stars, and
+   the share found is counted by the strength of the signal, for both programs and for Baryon's
+   finer run.
 4. **The same answer on any number of cores.** The catalog written by one core and by four is
    the same file, byte for byte.
+5. **Where the two programs differ, which is closer.** Only the height of a wave's peak and its
+   probability differ, in the last digits. For the stars where the heights differ most, the exact
+   height is worked out in 50-digit arithmetic.
 
 ## What must be measured
 
@@ -129,7 +134,7 @@ All in `--release` builds, on one 4-core machine, the programs taking turns:
 | --- | --- |
 | 1,000 stars: AstroPy on 4 processes, Baryon on 4 cores, and both on one core, with the seconds of each step | 4.2.14.7, [measured](../../bench/applications/tess/README.md#results) |
 | The whole sector the same way, from a cold and a warm file cache, with peak memory | 4.2.14.5 |
-| The share of injected planets found, coarse against fine at equal time | 4.2.14.6 |
+| The share of planted planets found by both programs, and by Baryon's finer run in the time AstroPy takes | 4.2.14.6, [measured](../../bench/applications/tess/README.md#accuracy) |
 | GPU seconds per star for BLS, with copies counted | 4.2.14.8 |
 
 ## Rows
@@ -139,10 +144,11 @@ All in `--release` builds, on one 4-core machine, the programs taking turns:
 | 4.2.14.3 | The demo itself, the parent of the rows below | 4.2.14.2 |
 | 4.2.14.4 | The program, its AstroPy twin, the download script, the runner and the test | 4.2.14.3, 4.2.9.2, 4.2.5.1, 4.2.5.2, 3.22.4, 4.6.2 |
 | 4.2.14.5 | The whole sector, after 1.0.0 | 4.2.14.7 |
-| 4.2.14.6 | The injection and recovery study behind any quality claim | 4.2.14.5 |
-| 4.2.14.7 | The 1.0.0 slice of 1,000 stars | 4.2.14.4, 4.2.14.9 |
+| 4.2.14.6 | The study of planted planets behind the accuracy claims | 4.2.14.4 |
+| 4.2.14.7 | The 1.0.0 slice of 1,000 stars | 4.2.14.4, 4.2.14.9, 4.2.14.10 |
 | 4.2.14.8 | BLS on the GPU, a stretch for 1.0.0 | 4.2.14.4, 4.5.2 |
 | 4.2.14.9 | Faster BLS with the same answers | 4.2.14.3, 4.2.9.2 |
+| 4.2.14.10 | Faster Lomb-Scargle, and BLS faster again, with the same answers | 4.2.14.9 |
 
 ## The headline figure
 
