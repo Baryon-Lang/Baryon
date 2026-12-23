@@ -776,6 +776,15 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **The third argument of `ax.plot` is matplotlib's short form**, `"r--"`, where it was `color`. A
   color name there still colors the line; a line width given fourth without its name needs
   `linewidth=` ([Short forms](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
+- **A cutout off its image raises `NoOverlapError`, and one partly off it in `"strict"` mode
+  `PartialOverlapError`,** AstroPy's names, where `Cutout2D`, `overlap_slices`, `extract_array`,
+  `add_array` and Photutils' `CutoutImage` raised `ValueError`. A function that uses one of them
+  catches both or lists them in `Raises`; the compiler names each place
+  ([Cutout2D](docs/reference/astrobaryon-nddata.md#cutout2d), roadmap 4.2.19.6).
+- **A tuple of quantities written out converts item by item,** as a quantity alone does, so
+  `Cutout2D(image, position, (1.0 * u.arcmin, 30.0 * u.arcsec), wcs=w)` works
+  ([Where a unit is converted](docs/reference/units.md#where-a-unit-is-converted-for-you), roadmap
+  4.2.19.6).
 
 ### Fixed
 

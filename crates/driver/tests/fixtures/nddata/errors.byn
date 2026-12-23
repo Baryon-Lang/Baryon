@@ -3,12 +3,19 @@
 from math import nan
 
 from astrobaryon.coordinates import SkyCoord
-from astrobaryon.nddata import Cutout2D, overlap_slices
+from astrobaryon.nddata import (
+    Cutout2D, NoOverlapError, PartialOverlapError, add_array, extract_array, overlap_slices,
+)
 from astrobaryon.units import arcsec, deg
 from astrobaryon.wcs import NoConvergence
+from photutils.utils import CutoutImage
 
 
-def main() -> Raises[None, ValueError]:
+# What a cutout raises.
+OverlapErrors = ValueError | NoOverlapError | PartialOverlapError
+
+
+def main() -> Raises[None, OverlapErrors]:
     image: Array[f64, 2] = Array.zeros((5, 5))
     try:
         Cutout2D(image, SkyCoord(10.0 * deg, 20.0 * deg), 3)
@@ -30,13 +37,26 @@ def main() -> Raises[None, ValueError]:
         print(error.message)
     try:
         Cutout2D(image, (20.0, 2.0), 3)
-    except ValueError as error:
-        print(error.message)
+    except NoOverlapError as error:
+        print("NoOverlapError:", error.message)
     try:
         Cutout2D(image, (4.0, 2.0), 3, mode="strict")
-    except ValueError as error:
-        print(error.message)
+    except PartialOverlapError as error:
+        print("PartialOverlapError:", error.message)
     try:
         overlap_slices((5, 5), (3, 3), (2.0, 2.0), "edge")
     except ValueError as error:
         print(error.message)
+    large: Array[f64, 2] = Array.zeros((5, 5))
+    try:
+        add_array(large, Array.zeros((3, 3)), (20.0, 2.0))
+    except NoOverlapError as error:
+        print("NoOverlapError:", error.message)
+    try:
+        extract_array(large, (3, 3), (0.0, 2.0), "strict")
+    except PartialOverlapError as error:
+        print("PartialOverlapError:", error.message)
+    try:
+        CutoutImage(large, (2.0, 20.0), (3, 3))
+    except NoOverlapError as error:
+        print("NoOverlapError:", error.message)

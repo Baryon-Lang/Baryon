@@ -27,7 +27,7 @@ fn cutouts_match_astropy() -> io::Result<()> {
 
 /// A sky position or an angle without a world coordinate system, an unknown mode, a position
 /// that is not finite, no overlap and a partial one in `"strict"` mode raise `AstroPy`'s
-/// messages.
+/// errors with its messages, from each function that places one array on another.
 #[test]
 fn bad_cutouts_raise_astropy_s_errors() -> io::Result<()> {
     prints(
@@ -37,9 +37,12 @@ fn bad_cutouts_raise_astropy_s_errors() -> io::Result<()> {
          wcs must be input if any element of size has angular units\n\
          Valid modes are 'partial', 'trim', and 'strict'.\n\
          Input position contains invalid values (NaNs or infs).\n\
-         Arrays do not overlap.\n\
-         Arrays overlap only partially.\n\
-         Mode can be only \"partial\", \"trim\", or \"strict\".\n",
+         NoOverlapError: Arrays do not overlap.\n\
+         PartialOverlapError: Arrays overlap only partially.\n\
+         Mode can be only \"partial\", \"trim\", or \"strict\".\n\
+         NoOverlapError: Arrays do not overlap.\n\
+         PartialOverlapError: Arrays overlap only partially.\n\
+         NoOverlapError: Arrays do not overlap.\n",
     )
 }
 
@@ -224,7 +227,7 @@ fn the_nddata_page_s_arithmetic_example_runs() -> io::Result<()> {
 
 /// Sizes and positions `AstroPy` refuses or cuts to nothing.
 const EDGES: &str = "\
-from astrobaryon.nddata import Cutout2D
+from astrobaryon.nddata import Cutout2D, NoOverlapError, PartialOverlapError
 from math import inf, nan
 
 
@@ -234,6 +237,10 @@ def shown(position: tuple[f64, f64], size: tuple[f64, f64], mode: str) -> None:
         cutout = Cutout2D(image, position, size, mode=mode)
         print(cutout.shape, cutout.bbox_original, cutout.input_position_cutout)
     except ValueError as error:
+        print(error.message)
+    except NoOverlapError as error:
+        print(error.message)
+    except PartialOverlapError as error:
         print(error.message)
 
 
