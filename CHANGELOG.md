@@ -9,6 +9,15 @@ each may carry new features as well as fixes.
 
 Changes merged since 0.5.0. They become the notes of the next release.
 
+### Added
+
+- Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
+  `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
+  `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
+  indexes a list, a `str` or an array. A `__getitem__` that returns `Borrow[T]` hands out the
+  element itself, so `root[0].text = "x"` changes the tree
+  ([reference](docs/reference/class-indexing.md), roadmap 3.34.3).
+
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
 Everything merged since 0.4.2. AstroBaryon and Photutils-Baryon, previews until now, become

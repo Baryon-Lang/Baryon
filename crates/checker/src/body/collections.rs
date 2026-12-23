@@ -205,8 +205,9 @@ impl<'db> Body<'db> {
             }
             _ if matches!(ty.kind(self.db), TypeKind::Primitive(_)) || self.no_sequence_of(ty) => {
                 let message = format!("a value of type `{}` cannot be looped over", self.show(ty));
+                let hint = self.class_hint(ty, "__iter__");
                 self.lowerer
-                    .error(iterator, &message, "not a sequence", None)
+                    .error(iterator, &message, "not a sequence", hint)
             }
             _ => unknown,
         }

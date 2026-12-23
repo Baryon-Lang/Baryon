@@ -83,12 +83,11 @@ impl<'db> Body<'db> {
         ) || (matches!(ty.kind(self.db), TypeKind::Union(_)) && self.no_arithmetic(ty));
         if none {
             let message = format!("a value of type `{}` has no length", self.show(ty));
-            self.lowerer.error(
-                argument,
-                &message,
-                "not a sequence",
-                Some("`len` takes a `str`, a `list`, a `dict`, an array or a frame"),
-            );
+            let hint = self
+                .class_hint(ty, "__len__")
+                .unwrap_or("`len` takes a `str`, a `list`, a `dict`, an array or a frame");
+            self.lowerer
+                .error(argument, &message, "not a sequence", Some(hint));
         } else if matches!(ty.kind(self.db), TypeKind::Parameter { .. })
             && self.trait_of(ty) != Some(Trait::VectorSpace)
         {
