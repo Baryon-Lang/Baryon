@@ -19,6 +19,7 @@ from math import cos, erfc, exp, floor, inf, isfinite, pi, sin, sqrt
 
 FINDING: Final = 3.0  # pixels: how much the phases are smoothed to find the shift
 LEAST: Final = 16  # pixels: the least side of the part both frames show
+FARTHEST: Final = 1.0e9  # pixels: a shift no frame is large enough for
 WIDER: Final = 1.944  # how much wider the window makes the spread of a peak that is chance
 
 
@@ -47,6 +48,9 @@ def frame_shift(old: Array[f64, 2], new: Array[f64, 2], smoothing: f64) -> Found
     x = f64(right)
     y = f64(down)
     for _ in range(4):
+        if not (abs(x) < FARTHEST and abs(y) < FARTHEST):
+            # The frames' numbers are too large for the sums, which have no top to climb to.
+            return Found(0.0, 0.0, inf)
         right = int(floor(x + 0.5))
         down = int(floor(y + 0.5))
         if not _shared(old, right, down):
