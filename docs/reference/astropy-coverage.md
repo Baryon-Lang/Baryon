@@ -113,7 +113,7 @@ where.
 | `GenericFrame` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `GeocentricMeanEcliptic` | Mapped | [`GeocentricMeanEcliptic`](sky-frames.md) |
 | `GeocentricTrueEcliptic` | Mapped | [`GeocentricTrueEcliptic`](sky-frames.md) |
-| `HADec` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `HADec` | Mapped | [`HADec`](sky-pointing.md) |
 | `HCRS` | Mapped | [`HCRS`](sky-frames.md) |
 | `HeliocentricEclipticIAU76` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `HeliocentricMeanEcliptic` | Mapped | [`HeliocentricMeanEcliptic`](sky-frames.md) |

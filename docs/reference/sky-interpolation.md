@@ -1,10 +1,10 @@
 # Faster transforms at many times
 
-A transform into `GCRS`, `CIRS`, `ITRS` or `AltAz` needs the Earth's place and orientation at the
-time of the observation. When every position has its own time, as a photon list or a long light
-curve does, working those out for each row is nearly all of the cost. `ErfaAstromInterpolator`
-works them out every few minutes instead and takes values on the straight line between for the
-times in between, as AstroPy's class of that name does (roadmap 4.2.4.6):
+A transform into `GCRS`, `CIRS`, `ITRS`, `AltAz` or `HADec` needs the Earth's place and orientation
+at the time of the observation. When every position has its own time, as a photon list or a long
+light curve does, working those out for each row is nearly all of the cost. `ErfaAstromInterpolator`
+works them out every few minutes instead and takes values on the straight line between for the times
+in between, as AstroPy's class of that name does (roadmap 4.2.4.6):
 
 ```python
 from astrobaryon import units as u
@@ -76,10 +76,10 @@ zenith, where a small step on the sky is a large step in azimuth.
 
 | Transform | With `erfa_astrom=` |
 | --- | --- |
-| ICRS, FK5, FK4, Galactic, Supergalactic, the barycentric ecliptics or Galactocentric into `GCRS`, `CIRS`, `ITRS` or `AltAz`, and back | Interpolated |
-| `GCRS` to `AltAz` and back; one of the four frames to the same frame at other times | Interpolated |
+| ICRS, FK5, FK4, Galactic, Supergalactic, the barycentric ecliptics or Galactocentric into `GCRS`, `CIRS`, `ITRS`, `AltAz` or `HADec`, and back | Interpolated |
+| Between any two of `GCRS`, `AltAz` and `HADec`; one of the five frames to the same frame at other times | Interpolated |
 | Between two fixed frames, such as FK5 to Galactic, or into `HCRS` and the heliocentric ecliptics from a fixed frame | Exact: there is nothing to interpolate, and AstroPy's bits are the same |
-| The other pairs of the four frames, such as `AltAz` to `CIRS`; one of the four to or from `HCRS` or a heliocentric ecliptic | `ValueError`: go through ICRS, with the argument on each step |
+| The other pairs of the five frames, such as `AltAz` to `CIRS`; one of the five to or from `HCRS` or a heliocentric ecliptic | `ValueError`: go through ICRS, with the argument on each step |
 | Into or out of the geocentric ecliptics and `PrecessedGeocentric` | `ValueError`: leave the argument out |
 
 The error names the two frames: `erfa_astrom cannot interpolate altaz to cirs: transform to icrs
