@@ -68,7 +68,7 @@ All of these are in [`images`](../reference/images.md).
 
 | GIMP | Write |
 | --- | --- |
-| Open | `Image.open("a.png")`: PNG, JPEG, TIFF, BMP, PNM, TGA, QOI, ICO, PCX, DDS and others |
+| Open | `Image.open("a.png")`: PNG, JPEG, TIFF, GIF, BMP, PNM, TGA, QOI, ICO, PCX, DDS and others |
 | Export As | `image.save("b.jpg", quality=90)`, by the extension; `Image.save_all` for an animated GIF |
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
 | Copy, Paste | `image.crop(box)`, `image.paste(other, place)` |
@@ -76,7 +76,7 @@ All of these are in [`images`](../reference/images.md).
 | Fill with FG Color | `image.rectangle(box, fill="red")`, or `fill(image, "red", selection)` |
 | Fill with Pattern | [`fill(image, tiled(pattern, image.size), selection)`](../reference/image-fills.md) |
 
-Not here: reading GIF, PSD, WebP and camera raw files, printing and the clipboard.
+Not here: PSD, WebP and camera raw files, printing and the clipboard.
 
 ## Select
 
