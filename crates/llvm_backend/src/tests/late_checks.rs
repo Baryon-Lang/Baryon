@@ -139,3 +139,37 @@ fn a_loop_that_divides_by_the_result_reports_at_once() {
     within.insert(2, assign(Local::RETURN, divide));
     assert!(!is_late(&database, body));
 }
+
+/// A branch on the converted number could go, after a lost one, where the program never would. One
+/// on the number before its conversion goes where it would have gone.
+#[test]
+fn a_loop_that_branches_on_the_result_reports_at_once() {
+    let database = Database::default();
+    for tested in [Local::RETURN, Local::new(4)] {
+        let mut body = last(&database, 1);
+        let bool = primitive(&database, Primitive::Bool);
+        let positive = body.push_local(bool, LocalKind::Temporary, span());
+        let ty = body.locals[tested.index()].ty;
+        let limit = match tested {
+            Local::RETURN => Constant::integer(ty, 0),
+            _ => Constant::float(ty, 0.0),
+        };
+        let test = Rvalue::Binary(
+            BinaryOperator::Less,
+            Operand::Constant(limit),
+            Operand::Copy(tested.into()),
+        );
+        let latch = BlockId::new(5);
+        let counts = body.blocks[STEP].statements.pop().unwrap();
+        body.blocks[STEP].statements.push(assign(positive, test));
+        body.blocks[STEP].terminator = end(TerminatorKind::Branch {
+            condition: Operand::Copy(positive.into()),
+            then: BlockId::new(4),
+            otherwise: latch,
+        });
+        body.push_block(end(TerminatorKind::Goto(latch)));
+        body.push_block(end(TerminatorKind::Goto(BlockId::new(1))));
+        body.blocks[latch.index()].statements = vec![counts];
+        assert_eq!(is_late(&database, body), tested != Local::RETURN);
+    }
+}
