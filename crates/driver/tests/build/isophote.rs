@@ -106,6 +106,17 @@ fn bad_isophote_arguments_raise_their_errors() -> io::Result<()> {
     )
 }
 
+/// The integrators' name constants choose Photutils' samples, and `get_names` lists its names
+/// (roadmap 4.7.17).
+#[test]
+fn isophote_names_are_photutils() -> io::Result<()> {
+    prints(
+        "photutils-isophote-names",
+        include_str!("../fixtures/isophote/names.byn"),
+        include_str!("../fixtures/isophote/names.txt"),
+    )
+}
+
 /// Fits that Photutils never returns from end, and arguments that cannot be sampled or drawn
 /// raise where they hung or stopped the program (roadmap 1.9.1281 to 1.9.1289, Neon's issues
 /// #1817 to #1825).

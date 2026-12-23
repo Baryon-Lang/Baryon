@@ -12,6 +12,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `photutils.isophote`'s integrator names `BILINEAR`, `MEAN`, `MEDIAN` and `NEAREST_NEIGHBOR`, and
+  `IsophoteList.get_names` ([Isophotes](docs/reference/photutils-isophote.md), roadmap 4.7.17).
 - `transform_to(frame, erfa_astrom=ErfaAstromInterpolator(300 * u.s))`: into and out of `GCRS`,
   `CIRS`, `ITRS` and `AltAz` about 45 times faster when every position has its own time, as
   AstroPy's interpolator is, for a largest change of 0.06 microarcseconds in a star. Leave it out

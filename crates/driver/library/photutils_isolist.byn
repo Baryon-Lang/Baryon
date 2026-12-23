@@ -58,6 +58,16 @@ class IsophoteList(Struct):
             rows.append(table_row(self.isophotes[k]))
         return DataFrame(rows)
 
+    def get_names(self) -> list[str]:
+        """The names of the properties, as Photutils' `get_names`: each is one quantity gathered
+        from every isophote, such as `sma` or `intens`, in the order this struct defines them."""
+        return [
+            "sma", "intens", "int_err", "eps", "ellip_err", "pa", "pa_err", "x0", "x0_err", "y0",
+            "y0_err", "rms", "pix_stddev", "grad", "gradient_err", "gradient_rel_err", "sarea",
+            "n_data", "n_flag", "n_iter", "valid", "stop_code", "tflux_e", "tflux_c", "npix_e",
+            "npix_c", "a3", "b3", "a4", "b4", "a3_err", "b3_err", "a4_err", "b4_err",
+        ]
+
     def get_closest(self, sma: f64) -> Raises[Isophote, ValueError]:
         """A copy of the isophote whose semimajor axis is closest to `sma`, the first of equal
         ones, as Photutils' `get_closest`. `ValueError` with NumPy's message for an
