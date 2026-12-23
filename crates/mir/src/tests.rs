@@ -469,6 +469,7 @@ mod checks;
 mod element_calls;
 mod fused;
 mod parallel;
+mod reinterpret;
 mod vector;
 
 mod slices;

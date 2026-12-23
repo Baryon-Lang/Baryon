@@ -140,7 +140,10 @@ impl Reads {
     /// Counts the reads in `rvalue`.
     fn rvalue(&mut self, rvalue: &Rvalue<'_>) {
         match rvalue {
-            Rvalue::Use(operand) | Rvalue::Unary(_, operand) | Rvalue::Convert(operand, _) => {
+            Rvalue::Use(operand)
+            | Rvalue::Unary(_, operand)
+            | Rvalue::Convert(operand, _)
+            | Rvalue::Reinterpret(operand, _) => {
                 self.operand(operand);
             }
             Rvalue::Binary(_, left, right) | Rvalue::CheckedBinary(_, left, right) => {

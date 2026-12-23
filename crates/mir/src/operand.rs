@@ -127,6 +127,11 @@ pub enum Rvalue<'db> {
     CheckedBinary(BinaryOperator, Operand<'db>, Operand<'db>),
     /// A number converted to another number type, as `f64(n)` writes it (decision 0014).
     Convert(Operand<'db>, Type<'db>),
+    /// The bits of an integer or a float read as another number type of the same width, such as
+    /// an `f64` as the `u64` that holds its bits. No bit changes, so a NaN keeps its payload and
+    /// it cannot fail. Only the standard library's own files can ask for it, for the maths
+    /// functions of loops on a GPU (decision 0103).
+    Reinterpret(Operand<'db>, Type<'db>),
     /// A value built from its parts: a struct's fields or a tuple's items in order, a `Fixed`
     /// array's elements in row-major order, the one value of a present `T | None`, the one
     /// value of a union, whose type names the member it holds (decision 0032), or a new

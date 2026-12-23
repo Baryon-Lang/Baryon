@@ -25,6 +25,7 @@ impl<'db> Function<'_, '_, 'db> {
                 self.checked_binary(*operator, left, right)?
             }
             Rvalue::Convert(operand, to) => self.convert(operand, *to)?,
+            Rvalue::Reinterpret(operand, to) => self.reinterpret(operand, *to)?,
             Rvalue::Aggregate(_, operands) => self.aggregate(ty, operands)?,
             Rvalue::NewArray(ty, lengths) => self.new_array(*ty, lengths)?,
             Rvalue::Length(place, dimension) => self.length(place, *dimension)?,

@@ -230,7 +230,10 @@ fn argument_moves(arguments: &[Argument<'_>], effects: &mut Vec<Effect>) {
 /// The moves an rvalue makes, in evaluation order.
 fn rvalue_moves(rvalue: &Rvalue<'_>, effects: &mut Vec<Effect>) {
     match rvalue {
-        Rvalue::Use(operand) | Rvalue::Unary(_, operand) | Rvalue::Convert(operand, _) => {
+        Rvalue::Use(operand)
+        | Rvalue::Unary(_, operand)
+        | Rvalue::Convert(operand, _)
+        | Rvalue::Reinterpret(operand, _) => {
             operand_moves(operand, effects);
         }
         Rvalue::Binary(_, left, right) | Rvalue::CheckedBinary(_, left, right) => {

@@ -225,6 +225,9 @@ impl Writer<'_> {
                 self.operand(right)
             ),
             Rvalue::Convert(operand, ty) => format!("{}({})", self.ty(*ty), self.operand(operand)),
+            Rvalue::Reinterpret(operand, ty) => {
+                format!("bits as {}({})", self.ty(*ty), self.operand(operand))
+            }
             Rvalue::Aggregate(ty, operands) => {
                 format!("{}({})", self.ty(*ty), self.operands(operands))
             }

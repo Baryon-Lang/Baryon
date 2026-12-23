@@ -178,7 +178,7 @@ impl<'db> Substitution<'_, 'db> {
                 self.operand(left);
                 self.operand(right);
             }
-            Rvalue::Convert(operand, ty) => {
+            Rvalue::Convert(operand, ty) | Rvalue::Reinterpret(operand, ty) => {
                 self.operand(operand);
                 *ty = self.ty(*ty);
             }

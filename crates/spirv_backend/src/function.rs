@@ -312,6 +312,7 @@ impl<'db> Function<'_, '_, 'db> {
                 self.checked_binary(*operator, left, right, ty)
             }
             Rvalue::Convert(operand, to) => self.convert(operand, *to),
+            Rvalue::Reinterpret(operand, to) => self.reinterpret(operand, *to),
             Rvalue::Aggregate(_, operands) => {
                 let parts = operands
                     .iter()

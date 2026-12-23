@@ -26,6 +26,21 @@ impl<'db> Function<'_, '_, 'db> {
         self.convert_value(&value, from, to)
     }
 
+    /// The bits of the integer or float `operand` as the type `to`, of the same width.
+    pub(crate) fn reinterpret(
+        &mut self,
+        operand: &Operand<'db>,
+        to: Type<'db>,
+    ) -> Result<String, Unsupported> {
+        let (value, from) = self.value(operand)?;
+        let (_, source) = self.scalar(from)?;
+        let (_, target) = self.scalar(to)?;
+        if source == target {
+            return Ok(value);
+        }
+        Ok(self.emit(&format!("bitcast {source} {value} to {target}")))
+    }
+
     /// The number `value` of type `from` converted to the real number type `to`, checked as
     /// [`convert`](Self::convert) says.
     pub(crate) fn convert_value(

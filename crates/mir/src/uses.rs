@@ -227,7 +227,10 @@ impl<'db> Uses<'db> {
     /// Records the locals `rvalue` names, and whether it is a whole-array expression.
     fn rvalue(&mut self, rvalue: &Rvalue<'db>) {
         match rvalue {
-            Rvalue::Use(operand) | Rvalue::Unary(_, operand) | Rvalue::Convert(operand, _) => {
+            Rvalue::Use(operand)
+            | Rvalue::Unary(_, operand)
+            | Rvalue::Convert(operand, _)
+            | Rvalue::Reinterpret(operand, _) => {
                 self.operand(operand);
             }
             Rvalue::Binary(operator, left, right)
