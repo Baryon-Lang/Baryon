@@ -32,6 +32,10 @@ each may carry new features as well as fixes.
   field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the columns.
   A unit, a time's scale or a position's frame that would be lost is an error
   ([reference](docs/reference/astrobaryon-table.md#fits-files), roadmap 4.2.6.7).
+- **VOTable files**: `Table.read("gaia.vot")`, `Table.write` and `Table.info` take the format of the
+  Gaia archive and VizieR, `.vot.gz` included, with its units. 300,000 rows of five columns read in
+  0.52 s against AstroPy's 2.22, and write in 0.85 s against 5.2
+  ([reference](docs/reference/votable-files.md), roadmap 4.2.6.6).
 - **`TimeSeries.read(path, format="tess.fits")`**, and `"kepler.fits"`, reads a light curve into a
   `DataFrame` whose `time` column holds times, with the rows that have none dropped, as AstroPy does
   ([reference](docs/reference/astrobaryon-timeseries.md#timeseriesread), roadmap 4.2.6.10).

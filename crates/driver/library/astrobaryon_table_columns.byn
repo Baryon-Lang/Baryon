@@ -173,7 +173,7 @@ def checked_columns(
                     raise ValueError(f"{path}: the table has two columns '{names[index]}'")
                 at = place
         if at < 0:
-            there = ", ".join(header.names)
+            there = ", ".join(header.names) if len(header.names) > 0 else "no columns"
             message = f"{path}: the table has no column '{names[index]}'"
             raise ValueError(message + f"; it has {there}")
         where = f"{path}: the column '{names[index]}'"
