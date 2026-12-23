@@ -257,6 +257,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `LuptonAsinhStretch`, `LuptonAsinhZscaleStretch`, `LinearMapping`, `AsinhMapping` and
   `AsinhZScaleMapping`, written as PNG files with `filename=`; and `hist`, a histogram drawn with
   bins fitted to the data ([reference](docs/reference/astrobaryon-visualization.md#colour-images)).
+- **`LombScargleMultiband`** in `astrobaryon.timeseries` finds the period of a star observed
+  through several filters, fitting one signal the filters share and a correction for each, with
+  AstroPy's `flexible` and `fast` methods
+  ([Several filters](docs/reference/astrobaryon-lombscargle.md#several-filters), roadmap 4.2.9.7).
 
 ### Changed
 
