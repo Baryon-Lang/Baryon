@@ -38,8 +38,8 @@ Baryon and in what order the rows are built.
 | `Aperture` | Not provided | An abstract base class: Baryon has no class inheritance, so each aperture is its own struct with the same properties and methods |
 | `ApertureAttribute` | Not provided | A descriptor that checks an attribute when it is set: each aperture checks its arguments in `__init__`, with Photutils' messages |
 | `ApertureMask` | Mapped | [`ApertureMask`](photutils-aperture.md#masks-and-bounding-boxes) |
-| `AperturePhotometry` | Mapped | [`AperturePhotometry`](photutils-aperture.md) |
-| `ApertureStats` | Mapped | [`ApertureStats`](photutils-aperture-stats.md) |
+| `AperturePhotometry` | Mapped | [`AperturePhotometry`](photutils-aperture.md); a list of apertures in one call; `to_table` for one aperture |
+| `ApertureStats` | Mapped | [`ApertureStats`](photutils-aperture-stats.md), with segmentation masking, `select_ids`, `to_table` and cutouts |
 | `BoundingBox` | Mapped | [`BoundingBox`](photutils-aperture.md#masks-and-bounding-boxes) |
 | `CircularAnnulus` | Mapped | [`CircularAnnulus`](photutils-aperture.md) |
 | `CircularAperture` | Mapped | [`CircularAperture`](photutils-aperture.md) |
@@ -47,9 +47,9 @@ Baryon and in what order the rows are built.
 | `EllipticalAnnulus` | Mapped | [`EllipticalAnnulus`](photutils-aperture.md) |
 | `EllipticalAperture` | Mapped | [`EllipticalAperture`](photutils-aperture.md) |
 | `EllipticalMaskMixin` | Not provided | A mixin giving `to_mask`: each elliptical aperture has its own `to_mask` |
-| `PixelAperture` | Not provided | An abstract base class, as for `Aperture` |
+| `PixelAperture` | Mapped | A trait the seven pixel apertures have, for [functions that take any](photutils-aperture.md#several-apertures-at-once) |
 | `PixelPositions` | Not provided | A descriptor that checks positions: each aperture checks them in `__init__`, with Photutils' messages |
-| `PolygonAperture` | Mapped | [`PolygonAperture`](photutils-aperture.md) |
+| `PolygonAperture` | Mapped | [`PolygonAperture`](photutils-polygon-apertures.md) |
 | `PositiveScalar` | Not provided | A descriptor that checks a size: each aperture checks its sizes in `__init__`, with Photutils' messages |
 | `PositiveScalarAngle` | Not provided | A descriptor that checks an angular size: each sky aperture checks its sizes in `__init__`, with Photutils' messages |
 | `RectangularAnnulus` | Mapped | [`RectangularAnnulus`](photutils-aperture.md) |
@@ -57,16 +57,16 @@ Baryon and in what order the rows are built.
 | `RectangularMaskMixin` | Not provided | A mixin giving `to_mask`: each rectangular aperture has its own `to_mask` |
 | `ScalarAngle` | Not provided | A descriptor that checks `theta`: an angle is a number of radians, taken as given |
 | `ScalarAngleOrValue` | Not provided | A descriptor that checks `theta`, as for `ScalarAngle` |
-| `SkyAperture` | Not provided | An abstract base class, as for `Aperture` |
+| `SkyAperture` | Mapped | A trait the seven sky apertures have, as `PixelAperture` |
 | `SkyCircularAnnulus` | Mapped | [`SkyCircularAnnulus`](photutils-sky-apertures.md) |
 | `SkyCircularAperture` | Mapped | [`SkyCircularAperture`](photutils-sky-apertures.md) |
 | `SkyCoordPositions` | Not provided | A descriptor that checks positions: a sky aperture takes one `SkyCoord`, of one position or many, or a list of them |
 | `SkyEllipticalAnnulus` | Mapped | [`SkyEllipticalAnnulus`](photutils-sky-apertures.md) |
 | `SkyEllipticalAperture` | Mapped | [`SkyEllipticalAperture`](photutils-sky-apertures.md) |
-| `SkyPolygonAperture` | Mapped | [Sky apertures](photutils-sky-apertures.md); offsets in arcseconds; `from_vertices`, `from_regular_polygon` and the regular-polygon properties wait for class methods |
+| `SkyPolygonAperture` | Mapped | [Sky apertures](photutils-sky-apertures.md); offsets in arcseconds; `from_vertices`, `from_regular_polygon` and the regular-polygon properties are 4.7.29 |
 | `SkyRectangularAnnulus` | Mapped | [`SkyRectangularAnnulus`](photutils-sky-apertures.md) |
 | `SkyRectangularAperture` | Mapped | [`SkyRectangularAperture`](photutils-sky-apertures.md) |
-| `aperture_photometry` | Mapped | [`aperture_photometry`](photutils-aperture.md), every shape but the polygon so far, which is 4.7.4 |
+| `aperture_photometry` | Mapped | [`aperture_photometry`](photutils-aperture.md); one aperture a call, [`AperturePhotometry`](photutils-aperture.md#several-apertures-at-once) for several |
 | `aperture_to_region` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |
 | `decode_aperture_flags` | Mapped | [`decode_aperture_flags`](photutils-aperture.md) |
 | `region_to_aperture` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |
@@ -157,7 +157,7 @@ Baryon and in what order the rows are built.
 | `StarFinder` | Mapped | [`StarFinder`](photutils-detection.md#starfinder) |
 | `StarFinderBase` | Not provided | Each finder is its own struct with `find_stars` and `__call__`; a finder of your own is not taken |
 | `StarFinderCatalogBase` | Not provided | Each finder returns its table; the catalog object is not exposed |
-| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); `centroid_func` is not built, so give `centroid_sources` the peaks, and `wcs` is not built: [`w.pixel_to_world`](photutils-detection.md#find_peaks) of the peaks gives the positions |
+| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); with `centroid_func` and `error`; `wcs` is not built: [`w.pixel_to_world`](photutils-detection.md#find_peaks) of the peaks gives the positions |
 
 ## `photutils.isophote`
 
@@ -259,10 +259,10 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `SEGMENTATION_FLAGS` | Not yet built | 4.7.9 |
+| `SEGMENTATION_FLAGS` | Not provided | Photutils' registry object of flag definitions: [`decode_segmentation_flags`](photutils-catalog.md#making-a-catalog) names the bits |
 | `Segment` | Mapped | [`Segment`](photutils-segmentation.md#segments-and-outlines); `mask` in place of the masked arrays; its `polygon` is an `Outline` |
 | `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; `polygons` are `Outline`s with GDAL's rings; patches and `plot_patches` drawn as Photutils draws them; `imshow` and `imshow_map` draw on an axes with matplotlib's pixels; `cmap` is a table of RGBA colours; no regions or indexing yet |
-| `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties with `wcs=`; `select_label` and `select_labels`; in 4.7.20, `catalog[i]` waits for class indexing (`__getitem__`), the per-source apertures for a design choice and `to_table(columns=...)` for a table whose columns are named when the program runs ([idea I.89](../../ROADMAP.md#ideas)); `detection_catalog` as Photutils |
+| `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties with `wcs=`; `select_label` and `select_labels`; per-source apertures as lists, a Kron one always an ellipse; in 4.7.20, `catalog[i]` waits for class indexing (`__getitem__`) and `to_table(columns=...)` for a table whose columns are named when the program runs ([idea I.89](../../ROADMAP.md#ideas)); `detection_catalog` as Photutils |
 | `SourceFinder` | Mapped | [`SourceFinder`](photutils-segmentation.md#detecting-and-deblending-in-one-call); one thread |
 | `deblend_sources` | Mapped | [`deblend_sources`](photutils-segmentation.md#deblending); one thread; the result carries Photutils' [deblending record](photutils-segmentation.md#the-deblending-record) |
 | `decode_segmentation_flags` | Mapped | [`SourceCatalog`](photutils-catalog.md#making-a-catalog); names only, no `return_bit_values` |

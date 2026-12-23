@@ -20,12 +20,13 @@ from coordinates_sky_parts import unit_name
 
 from astrobaryon_wcs_wcs import WCS
 from photutils_boxes import PolygonAperture
+from photutils_placing import Placed, SkyAperture
 from photutils_polygon import Polygon, numpy_sum, simple_polygon
 from photutils_to_sky import sky_positions
 from photutils_skywcs import ARCSEC_IN_RADIANS, ARCSEC_PER_RADIAN, RADIANS_TO_DEGREES
 
 
-class SkyPolygonAperture(Struct):
+class SkyPolygonAperture(Struct, SkyAperture):
     """Polygons of one angular shape about positions on the sky, Photutils'
     `SkyPolygonAperture`.
 
@@ -122,6 +123,11 @@ class SkyPolygonAperture(Struct):
             offsets[k, 0] = corner_x[k] - x[0]
             offsets[k, 1] = corner_y[k] - y[0]
         return PolygonAperture(centres, offsets)
+
+    def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]:
+        """The aperture in `wcs`'s pixels, for the drivers."""
+        pixels = self.to_pixel(wcs)
+        return Placed(pixels.positions.copy(), pixels._shape(), self.positions.copy())
 
 
 def polygon_to_sky(

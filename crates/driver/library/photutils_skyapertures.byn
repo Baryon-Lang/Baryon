@@ -13,13 +13,14 @@ from coordinates_sky import SkyCoord
 
 from astrobaryon_wcs_wcs import WCS
 from photutils_boxes import RectangularAnnulus, RectangularAperture
+from photutils_placing import Placed, SkyAperture
 from photutils_shapes import CircularAnnulus, CircularAperture, EllipticalAnnulus
 from photutils_shapes import EllipticalAperture
 from photutils_skywcs import DEGREES_TO_RADIANS, Ellipse, mean_scale, principal_axes
 from photutils_skywcs import sky_shape_to_pixel, sky_to_pixel_jacobian
 
 
-class SkyCircularAperture(Struct):
+class SkyCircularAperture(Struct, SkyAperture):
     """Circles of one angular radius about positions on the sky, Photutils'
     `SkyCircularAperture`.
 
@@ -81,8 +82,13 @@ class SkyCircularAperture(Struct):
             axes.angle * DEGREES_TO_RADIANS,
         )
 
+    def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]:
+        """The aperture in `wcs`'s pixels, for the drivers."""
+        pixels = self.to_pixel(wcs)
+        return Placed(pixels.positions.copy(), pixels._shape(), self.positions.copy())
 
-class SkyCircularAnnulus(Struct):
+
+class SkyCircularAnnulus(Struct, SkyAperture):
     """Rings between two angular radii about positions on the sky, Photutils'
     `SkyCircularAnnulus`."""
 
@@ -137,8 +143,13 @@ class SkyCircularAnnulus(Struct):
             axes.angle * DEGREES_TO_RADIANS,
         )
 
+    def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]:
+        """The aperture in `wcs`'s pixels, for the drivers."""
+        pixels = self.to_pixel(wcs)
+        return Placed(pixels.positions.copy(), pixels._shape(), self.positions.copy())
 
-class SkyEllipticalAperture(Struct):
+
+class SkyEllipticalAperture(Struct, SkyAperture):
     """Ellipses of one angular size and position angle about positions on the sky, Photutils'
     `SkyEllipticalAperture`: `theta` turns the semi-major axis `a` from north toward east."""
 
@@ -188,8 +199,13 @@ class SkyEllipticalAperture(Struct):
             centres, shape.width / 2.0, shape.height / 2.0, shape.angle * DEGREES_TO_RADIANS,
         )
 
+    def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]:
+        """The aperture in `wcs`'s pixels, for the drivers."""
+        pixels = self.to_pixel(wcs)
+        return Placed(pixels.positions.copy(), pixels._shape(), self.positions.copy())
 
-class SkyEllipticalAnnulus(Struct):
+
+class SkyEllipticalAnnulus(Struct, SkyAperture):
     """Rings between two ellipses of one position angle about positions on the sky,
     Photutils' `SkyEllipticalAnnulus`."""
 
@@ -256,8 +272,13 @@ class SkyEllipticalAnnulus(Struct):
             b_out * (self.b_in.value / self.b_out.value), shape.angle * DEGREES_TO_RADIANS,
         )
 
+    def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]:
+        """The aperture in `wcs`'s pixels, for the drivers."""
+        pixels = self.to_pixel(wcs)
+        return Placed(pixels.positions.copy(), pixels._shape(), self.positions.copy())
 
-class SkyRectangularAperture(Struct):
+
+class SkyRectangularAperture(Struct, SkyAperture):
     """Rectangles of one angular size and position angle about positions on the sky,
     Photutils' `SkyRectangularAperture`: `theta` turns the width `w` from north toward
     east."""
@@ -308,8 +329,13 @@ class SkyRectangularAperture(Struct):
             centres, shape.width, shape.height, shape.angle * DEGREES_TO_RADIANS,
         )
 
+    def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]:
+        """The aperture in `wcs`'s pixels, for the drivers."""
+        pixels = self.to_pixel(wcs)
+        return Placed(pixels.positions.copy(), pixels._shape(), self.positions.copy())
 
-class SkyRectangularAnnulus(Struct):
+
+class SkyRectangularAnnulus(Struct, SkyAperture):
     """Frames between two rectangles of one position angle about positions on the sky,
     Photutils' `SkyRectangularAnnulus`."""
 
@@ -373,6 +399,11 @@ class SkyRectangularAnnulus(Struct):
             shape.height, shape.height * (self.h_in.value / self.h_out.value),
             shape.angle * DEGREES_TO_RADIANS,
         )
+
+    def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]:
+        """The aperture in `wcs`'s pixels, for the drivers."""
+        pixels = self.to_pixel(wcs)
+        return Placed(pixels.positions.copy(), pixels._shape(), self.positions.copy())
 
 
 def _pixels(positions: list[SkyCoord], wcs: WCS) -> Raises[Array[f64, 2], ValueError]:
