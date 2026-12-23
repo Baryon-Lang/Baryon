@@ -206,3 +206,53 @@ def main():
                     2451546.0 [2451546.5, 2451547.5]\nmoment moment\nbad moment\n";
     prints("overloads-receivers", program, expected).unwrap();
 }
+
+/// Functions of a class, which take no `self`, told apart by their first parameter (issue #2186,
+/// roadmap 1.9.2121), beside methods of the same name: a call through a value runs a method and
+/// one through the class any of them, and a generic class's functions do the same.
+#[test]
+fn class_functions_are_told_apart_by_their_first_parameter() {
+    let program = "\
+class Image(Struct):
+    width: int
+
+    def make(pixels: Array[u8, 2]) -> Image:
+        return Image(pixels.shape[0])
+
+    def make(pixels: Array[u16, 2]) -> Image:
+        return Image(10 * pixels.shape[0])
+
+    def of(width: int) -> Image:
+        return Image(width)
+
+    def of(name: str, extra: int = 3) -> Image:
+        return Image(len(name) + extra)
+
+    def of(self, times: int) -> Image:
+        return Image(self.width * times)
+
+    def of(self, name: str) -> Image:
+        return Image(self.width * len(name))
+
+
+class Box[T](Struct):
+    held: T
+
+    def of(count: int, held: T) -> Box[T]:
+        return Box(held.copy())
+
+    def of(name: str, held: T) -> Box[T]:
+        return Box(held.copy())
+
+
+def main():
+    print(Image.make(Array.zeros((4, 5), u8)).width, Image.make(Array.zeros((4, 5), u16)).width)
+    image = Image(5)
+    print(image.of(6).width, image.of(\"four\").width)
+    print(Image.of(7).width, Image.of(\"ab\").width, Image.of(image, 6).width)
+    print(Box[str].of(1, \"one\").held, Box[f64].of(\"a\", 2.5).held)
+    print(Box.of(1, \"one\").held, Box.of(\"a\", 2.5).held)
+";
+    let expected = "4 40\n30 20\n7 5 30\none 2.5\none 2.5\n";
+    prints("overloads-class-functions", program, expected).unwrap();
+}
