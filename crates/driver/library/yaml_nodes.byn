@@ -13,6 +13,7 @@ license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 SCALAR: Final = 0
 SEQUENCE: Final = 1
 MAPPING: Final = 2
+ALIAS: Final = 3
 
 
 class YamlNode(Struct):
@@ -21,11 +22,13 @@ class YamlNode(Struct):
     tag: str
     """The tag as written, such as `!!omap`; empty for a node without one."""
     text: str
-    """A scalar's text, its quotes and escapes taken away; empty for the others."""
+    """A scalar's text, its quotes and escapes taken away. For a sequence or a mapping that is one
+    thing wherever it stands, the thing's name, by which `shared` knows it; else empty."""
     items: list[Self]
     """A sequence's items, or a mapping's keys and values in turn."""
     kind: int
-    """`SCALAR`, `SEQUENCE` or `MAPPING`."""
+    """`SCALAR`, `SEQUENCE` or `MAPPING`, or, in a tree to write, `ALIAS`, which stands for a node
+    written before it and has that node's mark, `*id001`, as its tag."""
     plain: bool
     """Whether a scalar stood without quotes, so that its text may mean a number, a `bool` or
     null."""
@@ -66,6 +69,47 @@ def literal(text: str) -> YamlNode:
 def collection(kind: int, tag: str, items: Owned[list[YamlNode]]) -> YamlNode:
     """A sequence or a mapping of `items`."""
     return YamlNode(tag.copy(), "", items, kind, False)
+
+
+def _count_shared(node: YamlNode, seen: InOut[list[str]], again: InOut[list[str]]) -> None:
+    """Adds to `seen` the names of the things in `node`, and to `again` each that is met twice, in
+    the order of their second times, which is how PyYAML numbers them."""
+    if node.kind != SCALAR and node.text != "":
+        if node.text in seen:
+            if node.text not in again:
+                again.append(node.text.copy())
+            return
+        seen.append(node.text.copy())
+    for item in node.items:
+        _count_shared(item, seen, again)
+
+
+def _with_marks(node: YamlNode, again: list[str], written: InOut[list[str]]) -> YamlNode:
+    """`node` with the mark `&id001` on each thing of `again` where it first stands and an alias,
+    `*id001`, wherever it stands after. `written` holds the names of those met so far."""
+    tag = node.tag.copy()
+    if node.kind != SCALAR and node.text in again:
+        number = 1
+        while again[number - 1] != node.text:
+            number += 1
+        if node.text in written:
+            return YamlNode(f"*id{number:03}", "", [], ALIAS, False)
+        written.append(node.text.copy())
+        tag = f"&id{number:03} {tag}"
+    items: list[YamlNode] = []
+    for item in node.items:
+        items.append(_with_marks(item, again, written))
+    return YamlNode(tag, node.text.copy(), items, node.kind, node.plain)
+
+
+def shared(root: YamlNode) -> YamlNode:
+    """`root` as PyYAML writes it when some of its nodes are one thing in memory, those with the
+    same name in `text`: the first is written with a mark and the others refer to it."""
+    seen: list[str] = []
+    again: list[str] = []
+    _count_shared(root, seen, again)
+    written: list[str] = []
+    return _with_marks(root, again, written)
 
 
 def character(point: int) -> Raises[str, ValueError]:

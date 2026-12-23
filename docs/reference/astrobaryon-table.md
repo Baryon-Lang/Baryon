@@ -226,8 +226,38 @@ b 0.5 Jy
 These are compile errors that say what to do instead: `sort_values`, `groupby` or `merge` by a
 position, which has no order, and `agg`, `drop_duplicates` and `describe` of one (make a column of
 numbers first, `stars.assign(ra=stars.place.ra.degree)`); a join that would leave gaps in one, and a
-field `SkyCoord | None`; and every file. The plain files would lose the frame, and `Table.write` and
-`Table.read` do not take positions yet (roadmap 4.2.6.12).
+field `SkyCoord | None`; and the plain files, `to_csv`, `read_csv`, Parquet and `fits`, which would
+lose the frame.
+
+In an ECSV file, a column of positions is written as AstroPy writes it: a column of numbers for each
+part, `place.ra` and `place.dec`, and the frame with its equinox and time of observation in the header.
+`Table.write(stars, "stars.ecsv")` of the table above gives
+
+```text
+name place.ra place.dec flux
+a 10.5 41.0 1.5
+b 10.684583333333332 41.26916666666666 0.5
+c 250.25 36.5 2.5
+```
+
+below the header, and `Table.read` makes the column of the field `place: SkyCoord` from the two,
+whatever AstroPy or Baryon wrote there. The column is named `place`, also in `columns=`.
+
+- **The frames are those a `SkyCoord` takes by name but `precessedgeocentric`**: ICRS, FK5, FK4 with
+  and without its E-terms, Galactic, Supergalactic, HCRS and the barycentric, heliocentric and
+  geocentric ecliptics. Positions in `AltAz`, `GCRS`, `CIRS`, `ITRS` or `Galactocentric` are a
+  `ValueError`: transform them first, with `place.icrs`.
+- **Angles are written in degrees, distances in parsecs**, proper motions in mas / yr and velocities in
+  km / s, and read from any unit of the kind. A column of any of the last three is there when some row
+  has one, and a missing value in it is NaN. AstroPy keeps the unit a distance was given in.
+- **One time of observation for all rows stands in the header**, to the last bit. A time for each row is a
+  column, `place.obstime`, with the digits its precision says, as
+  [a column of times](#columns-of-times) has.
+- **Positions that say more than a `SkyCoord` or the file holds are a `ValueError`**: a row without a
+  position, x, y and z in place of angles, an equinox in another scale than TT, a time with a place on
+  Earth, and positions that carry the place or the air of an `AltAz` frame they came through.
+- An equinox keeps its date alone, so AstroPy may show `J1975.000` for one that was given as a calendar
+  date. The angle at which a file's longitudes wrap is not kept: they run from 0° to 360°.
 
 ## `Table.read`
 
@@ -252,10 +282,11 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
 | `bool` | `bool` |
 | `str` | `string` |
 | `Time` | Times AstroPy or Baryon wrote, in the scale, format and precision the header gives |
+| `SkyCoord` | Positions AstroPy or Baryon wrote, in the frame the header gives: [the columns of one name](#columns-of-positions), `place.ra`, `place.dec` and the rest |
 | any of the four rows before `Time` with `\| None` | The same, where an empty cell, `""`, is `None` |
 
 A missing number is NaN in a `Quantity` column and an error in a plain column that cannot hold
-`None`. A missing time is an error that names its row. An empty text in a `str` column is
+`None`. A missing time or position is an error that names its row. An empty text in a `str` column is
 the empty text; ECSV writes a missing text the same way, so a `str | None` column reads both as
 `None`.
 
@@ -268,7 +299,8 @@ Each of these is a `ValueError` whose message names the file and the column:
 | gives a unit of another kind | `stars.ecsv: the column 'd' is in 's', which does not convert to 'pc'` |
 | gives no unit for a `Quantity` | `stars.ecsv: the column 'd' has no unit, and its field is a quantity in 'pc'; declare the field as a plain number to read it` |
 | gives a unit for a plain field | `stars.ecsv: the column 'a' has the unit 'm', which its field would lose; declare the field as a Quantity` |
-| holds a position | `stars.ecsv: the column 'place.ra' is stored as part of 'place', a SkyCoord, which Table does not read yet` |
+| holds an angle of a position, and the field is a `Quantity` | `stars.ecsv: the column 'place.ra' is stored as part of 'place', a SkyCoord, whose frame it would lose; read that as a SkyCoord` |
+| holds positions in a frame that is not read | `stars.ecsv: the column 'place' is in the frame 'altaz', which Table does not read yet` |
 | holds times, and the field is not a `Time` | `stars.ecsv: the column 'when' holds times; declare the field as a Time` |
 | holds no times, and the field is a `Time` | `stars.ecsv: the column 'day' holds float64, not times; read it as that type and make a Time of it` |
 | holds another type | `stars.ecsv: the column 'd' holds string, which a field of float64 does not read` |
@@ -357,8 +389,8 @@ class Star(Struct):
 table: DataFrame[Star] = Table.read("stars.ecsv", columns={"B_V": "B-V"})
 ```
 
-Paste the struct and the call into a program that imports `astrobaryon.units` as `u`, and `Time` from
-`astrobaryon.time` when a field is one, then delete the fields it does not need. In what `struct` writes:
+Paste the struct and the call into a program that imports `astrobaryon.units` as `u`, `Time` from
+`astrobaryon.time` and `SkyCoord` from `astrobaryon.coordinates` when a field is one, then delete the fields it does not need. In what `struct` writes:
 
 - A plain column with empty cells gets `| None`; one with a unit does not, since a missing quantity is
   NaN.
@@ -366,7 +398,10 @@ Paste the struct and the call into a program that imports `astrobaryon.units` as
   `columns=` ties the two.
 - A unit with a number in front, `1e+33 erg / s`, becomes the unit without it, and `Table.read`
   converts the values.
-- A column `Table.read` does not read yet, such as a position, is a comment that names its type.
+- The columns that hold one column of positions, `place.ra` and `place.dec`, are one field,
+  `place: SkyCoord`.
+- A column `Table.read` does not read yet, such as a position in `altaz`, is a comment that names its
+  type.
 - A column of floats in a FITS file that holds a NaN counts it as missing, so its field gets `| None`
   too. Without it the NaN stays a NaN.
 
@@ -377,6 +412,7 @@ for each column, in the file's order.
 | --- | --- |
 | `path: str`, `rows: int` | The file, and how many rows it has |
 | `names`, `types`, `units`, `descriptions`: `list[str]` | What the file says about each column, the last two empty where it says nothing. The type of a column that is part of an object is the object's, `Time` |
+| `fields`, `parts_of`: `list[str]` | The type of the field that reads each column, `Quantity[u.mas]`, empty when `Table.read` reads none; and for a part of positions, `place.ra`, the name of their column, `place` |
 | `missing: list[int]` | How many cells of each column are empty. In an ECSV file a NaN written as `nan` is a value and is not counted; in a FITS file a NaN is how a missing number is stored, and is |
 | `meta: dict[str, str]` | The file's notes, AstroPy's `meta`, each as text: `2016.0`, `[1.45, 0.5]`, `{name: Gaia}`. In a FITS file they are the header's cards, `EXPTIME`, but those that describe the table |
 | `text: str` | What `print(info)` writes |
@@ -402,8 +438,8 @@ are until a column is asked for; Baryon builds every column the struct names.
 
 ## Not built yet
 
-- Columns of positions in files (roadmap 4.2.6.12), VOTable files (4.2.6.6), and columns of times in
-  FITS files (4.2.6.11). Each is an error that says so.
+- VOTable files (roadmap 4.2.6.6), and columns of times (4.2.6.11) or positions in FITS files. Each is
+  an error that says so.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
 - Choosing a table of a FITS file that has several, AstroPy's `hdu=`; `Table.read` reads the first.
@@ -447,6 +483,7 @@ AstroPy's `to_value`. The struct
 `tests/build/time_columns.rs` each on times: a file with a column in each of sixteen formats, over six
 scales and every precision, reads with AstroPy's bits and is written back byte for byte.
 `tests/build/position_columns.rs` runs each operation on positions, whose cells were compared with
-those AstroPy 8.0.3 prints. When the module was
+those AstroPy 8.0.3 prints, and reads and writes back byte for byte a file AstroPy wrote with fifteen
+columns of positions in eleven frames. When the module was
 built, 2,000 random tables were also read and written back, and 60 more of times in those sixteen
 formats, and each gave AstroPy's bytes.

@@ -252,8 +252,8 @@ fn no_scale_frame_or_mask_is_lost() -> io::Result<()> {
 0  1.570796  1500.0
 1  3.141593  2500.0
 objects.ecsv: the column 'when' holds times; declare the field as a `Time`
-objects.ecsv: the column 'place.ra' is stored as part of 'place', a SkyCoord, which `Table` does \
-         not read yet
+objects.ecsv: the column 'place.ra' is stored as part of 'place', a SkyCoord, whose frame it \
+         would lose; read that as a `SkyCoord`
 mask.ecsv: the column 'count' is stored as part of 'count', a MaskedColumn, which `Table` does \
          not read yet
 "

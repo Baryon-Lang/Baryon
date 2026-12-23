@@ -16,11 +16,11 @@ Cost: one text for each cell, all held until the file is written.
 from os import ErrorKind
 from pathlib import Path
 
-from astrobaryon_table_columns import time_cells
 from astrobaryon_table_ecsv_file import ecsv_format
+from astrobaryon_table_stored import written_columns, written_objects
 from astrobaryon_units_text import unit_factor
 from frame_csv import csv_there
-from yaml_nodes import MAPPING, SEQUENCE, YamlNode, collection, literal, scalar
+from yaml_nodes import MAPPING, SEQUENCE, YamlNode, collection, scalar, shared
 from yaml_writer import yaml_lines
 
 
@@ -65,35 +65,6 @@ def _unit_written(unit: str, scale: float, bases: str) -> Raises[str, ValueError
     return f"{scale} {bases}".strip()
 
 
-def _objects(names: list[str], kinds: list[str]) -> list[YamlNode]:
-    """The header's `__serialized_columns__`, names and what they mean in turn: for each column of
-    times, what AstroPy needs to make its `Time` again. AstroPy writes the columns in the order of
-    their names."""
-    nodes: list[YamlNode] = []
-    for name in sorted([names[index].copy() for index in range(len(names)) if kinds[index] != ""]):
-        index = 0
-        while names[index] != name:
-            index += 1
-        parts = kinds[index].split(" ")
-        column = [scalar("name"), scalar(name)]
-        entry = [scalar("__class__"), scalar("astropy.time.core.Time")]
-        entry.append(scalar("format"))
-        entry.append(scalar(parts[0]))
-        entry.append(scalar("in_subfmt"))
-        entry.append(scalar("*"))
-        entry.append(scalar("out_subfmt"))
-        entry.append(scalar("*"))
-        entry.append(scalar("precision"))
-        entry.append(literal(parts[2]))
-        entry.append(scalar("scale"))
-        entry.append(scalar(parts[1]))
-        entry.append(scalar("value"))
-        entry.append(collection(MAPPING, "!astropy.table.SerializedColumn", column))
-        nodes.append(scalar(name))
-        nodes.append(collection(MAPPING, "", entry))
-    return nodes
-
-
 def ecsv_write(
     path: str,
     format: str,
@@ -110,9 +81,10 @@ def ecsv_write(
 ) -> Raises[None, OSError | ValueError]:
     """Writes the ECSV file `path`: the header, which gives each column's name, unit and type, the
     line of names, then `rows` lines of the cells `columns` holds, a list for each column. `kinds`
-    holds the format, scale and precision of each column of times, as `iso tdb 3`, and an empty text
-    for any other column. The other lists are as `ecsv_cells` takes them. A file that is there
-    already is replaced when `overwrite`.
+    holds the format, scale and precision of each column of times, as `iso tdb 3`, what
+    `ecsv_position_kind` says of each of positions, whose cells are those of one part after another,
+    and an empty text for any other column. The other lists are as `ecsv_cells` takes them. A file
+    that is there already is replaced when `overwrite`.
 
     Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false, and
     as the operating system does when it cannot be written, and `ValueError` for a format `Table`
@@ -124,43 +96,49 @@ def ecsv_write(
         message = message + "argument \"overwrite=True\"."
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
     listed: list[YamlNode] = []
-    every = False
+    headings: list[str] = []
+    parts_of: list[int] = []
     for index in range(len(names)):
-        name = names[index].copy()
-        for earlier in range(index):
-            if names[earlier] == name:
+        entries = [(names[index].copy(), datatypes[index].copy(), "")]
+        if kinds[index] != "":
+            entries = written_columns(names[index], datatypes[index], kinds[index])
+        elif quantities[index]:
+            entries[0][2] = _unit_written(units[index], scales[index], bases[index])
+        parts_of.append(len(entries))
+        for name, datatype, unit in entries:
+            if name in headings:
                 raise ValueError(f"{path}: two columns would be named '{name}'")
-        # AstroPy quotes the whole line of names when one of them would be misread.
-        every = every or name.strip() != name or (index == 0 and name.startswith("#"))
-        entry = [scalar("name"), scalar(name)]
-        if quantities[index]:
-            entry.append(scalar("unit"))
-            entry.append(scalar(_unit_written(units[index], scales[index], bases[index])))
-        entry.append(scalar("datatype"))
-        if datatypes[index] == "Time":
-            entry.append(scalar(time_cells(kinds[index].split(" ")[0])))
-        else:
-            entry.append(scalar(datatypes[index]))
-        listed.append(collection(MAPPING, "", entry))
+            headings.append(name.copy())
+            entry = [scalar("name"), scalar(name)]
+            if unit != "" or quantities[index]:
+                entry.append(scalar("unit"))
+                entry.append(scalar(unit))
+            entry.append(scalar("datatype"))
+            entry.append(scalar(datatype))
+            listed.append(collection(MAPPING, "", entry))
     parts = [scalar("datatype"), collection(SEQUENCE, "", listed)]
-    objects = _objects(names, kinds)
-    if len(objects) > 0:
+    objects = written_objects(names, datatypes, kinds)
+    if len(objects.items) > 0:
         # AstroPy keeps what one column cannot say in the table's notes, an ordered mapping.
-        stored = [scalar("__serialized_columns__"), collection(MAPPING, "", objects)]
+        stored = [scalar("__serialized_columns__"), objects]
         parts.append(scalar("meta"))
         parts.append(collection(SEQUENCE, "!!omap", [collection(MAPPING, "", stored)]))
     parts.append(scalar("schema"))
     parts.append(scalar("astropy-2.0"))
-    heading = [_quoted(name) if every else _cell(name) for name in names]
+    # AstroPy quotes the whole line of names when one of them would be misread.
+    every = headings[0].startswith("#")
+    for name in headings:
+        every = every or name.strip() != name
     with open(path, "w") as out:
         out.write("# %ECSV 1.0\n# ---\n")
-        for line in yaml_lines(collection(MAPPING, "", parts)):
+        for line in yaml_lines(shared(collection(MAPPING, "", parts))):
             out.write("# " + line + "\n")
-        out.write(" ".join(heading) + "\n")
+        out.write(" ".join([_quoted(name) if every else _cell(name) for name in headings]) + "\n")
         for row in range(rows):
             # Each cell goes to the file as it is, as `csv_write` does.
             for position in range(len(columns)):
-                if position > 0:
-                    out.write(" ")
-                out.write(columns[position][row])
+                for part in range(parts_of[position]):
+                    if position > 0 or part > 0:
+                        out.write(" ")
+                    out.write(columns[position][part * rows + row])
             out.write("\n")

@@ -1,13 +1,14 @@
 """Columns of times in ECSV tables (roadmap 4.2.6.4, decision 0100, rules 6 and 8), as AstroPy
 writes them: one column of numbers or texts, whose format, scale and precision the file's header
 holds apart from it. `<std>/astrobaryon_table_ecsv.byn` and
-`<std>/astrobaryon_table_ecsv_write.byn` read and write the rest of the table; here those three are one text, `iso tdb 3`.
+`<std>/astrobaryon_table_ecsv_write.byn` read and write the rest of the table; here those three are
+one text, `iso tdb 3`.
 
 The compiler calls these functions for a field that is a `Time`; a program cannot import this file.
 """
 
 from astrobaryon.time import Time
-from astrobaryon_table_columns import time_cells
+from astrobaryon_table_stored import time_cells
 from astrobaryon_table_ecsv_write import ecsv_text_cells
 from astrobaryon_time_many import numbers_written, texts_written
 from astrobaryon_time_rules import DATETIME
@@ -21,13 +22,20 @@ def ecsv_times(
     """Column `column` of the `columns` whose cells `bounds` finds in `data`, named `name`, as
     times in the format, scale and precision that `kinds[column]` names. Raises `ValueError`, naming
     the column, for a row without a time, whose number it names, and for one that is not a time."""
+    return times_read(data, bounds, kinds[column], column, columns, name)
+
+
+def times_read(
+    data: Array[u8, 1], bounds: list[int], kind: str, column: int, columns: int, name: str
+) -> Raises[Time[Array[f64, 1]], OSError | ValueError]:
+    """`ecsv_times` for the one format, scale and precision `kind`."""
     rows = len(bounds) // (2 * columns)
     for row in range(rows):
         at = 2 * (row * columns + column)
         if bounds[at] == bounds[at + 1]:
             message = f"column '{name}', row {row + 1}: there is no time here"
             raise ValueError(message + ", and a `Time` cannot be missing")
-    parts = kinds[column].split(" ")
+    parts = kind.split(" ")
     format = parts[0].copy()
     scale = parts[1].copy()
     precision = int(parts[2])
@@ -49,17 +57,18 @@ def ecsv_times(
         raise ValueError(f"column '{name}': {error.message}")
 
 
-def ecsv_time_kind(times: Time[Array[f64, 1]]) -> str:
-    """The format, scale and precision of a column of times, as one text."""
+def ecsv_time_kind(times: Time[Array[f64, 1]]) -> Raises[str, OSError | ValueError]:
+    """The format, scale and precision of a column of times, as one text. It raises neither error:
+    they are those of `Table.write`, for which the compiler calls it."""
     return f"{times.format} {times.scale} {times.precision}"
 
 
 def ecsv_time_cells(times: Time[Array[f64, 1]]) -> Raises[list[str], OSError | ValueError]:
     """The cells of a column of times, each as AstroPy writes it in the column's format. A text has
-    the digits of the second that the column's precision says, and what is finer is lost; the nearest
-    `f64` to a Julian date is within 20 microseconds. Raises `ValueError` for a `datetime` in a leap
-    second, which that format cannot hold. It never raises `OSError`: the compiler calls it for
-    `Table.write`, and its errors must be that call's."""
+    the digits of the second that the column's precision says, and what is finer is lost; the
+    nearest `f64` to a Julian date is within 20 microseconds. Raises `ValueError` for a `datetime`
+    in a leap second, which that format cannot hold. It never raises `OSError`: the compiler calls
+    it for `Table.write`, and its errors must be that call's."""
     kind = times.format_code
     if time_cells(times.format) == "float64":
         numbers = numbers_written(times.jd1, times.jd2, times.scale_code, kind)

@@ -134,7 +134,7 @@ def _read_header(
             split = _COMMA
         elif root.items[at].text != " ":
             raise ValueError(f"{path}: only a space or a comma may separate the fields of ECSV")
-    header = TableColumns([], [], [], [], [], [], [], [])
+    header = TableColumns([], [], [], [], [], [], [], [], [])
     at = root.find("datatype")
     if at < 0 or root.items[at].kind != SEQUENCE:
         raise ValueError(f"{path}: the header does not list the columns, as `datatype`")
