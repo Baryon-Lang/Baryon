@@ -23,7 +23,7 @@ fn check_one(text: &str) -> String {
 const FRAMES: &str = r#"
 import fits
 from astrobaryon.coordinates import SkyCoord
-from astrobaryon.table import Table
+from astrobaryon.timeseries import TimeSeries
 
 
 class Star(Struct):
@@ -56,7 +56,8 @@ def files(stars: DataFrame[Star]) -> Raises[None, OSError | ValueError]:
     stars.to_csv("a.csv")
     stars.to_parquet("a.parquet")
     fits.writeto("a.fits", stars)
-    Table.write(stars, "a.ecsv")
+    curve: DataFrame[Star] = TimeSeries.read("a.fits", format="tess.fits")
+    print(curve)
 "#;
 
 /// What the checker reports for [`FRAMES`], in source order.
@@ -143,12 +144,12 @@ error: `fits.writeto` cannot write the column `place` of type `SkyCoord[f64]` to
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
    = note: a column here holds no positions, whose frame would be lost: write their angles as columns of numbers, `df.assign(ra=df.place.ra.degree)`
 
-error: `Table.write` does not take the column `place` of type `SkyCoord[f64]` yet
-  --> main.byn:36:5
+error: `TimeSeries.read` does not take the column `place` of type `SkyCoord[f64]` yet
+  --> main.byn:36:30
    |
-36 |     Table.write(stars, "a.ecsv")
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: a column holds floats, with a unit or without, whole numbers, `bool` or `str`, any of which may hold `None` when it has no unit, or `Time`s; write positions as columns of numbers, `df.assign(ra=df.place.ra.degree)`"#;
+36 |     curve: DataFrame[Star] = TimeSeries.read("a.fits", format="tess.fits")
+   |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+   = note: a column holds floats, with a unit or without, whole numbers, `bool` or `str`, any of which may hold `None` when it has no unit, or `Time`s"#;
 
 /// A plain array never stands for positions, a file that would lose their frame is refused, and
 /// sorting, grouping and joining by a position say what to use instead.

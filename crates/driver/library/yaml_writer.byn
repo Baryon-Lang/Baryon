@@ -8,14 +8,14 @@ characters or its look, such as `1` or `yes`, would give it another meaning; and
 the first place after column 130. A character outside ASCII is written as its escape, `"\\xB5m"`.
 Internal to the standard library: a program cannot import this file.
 
-What AstroPy writes that this does not: the anchors `&id001` and aliases `*id001` it uses where one
-object stands in the header twice.
+Where one object stands in the header twice, PyYAML writes it once, marked `&id001`, and `*id001`
+after: `shared` of `<std>/yaml_nodes.byn` puts those marks in a tree.
 
 PyYAML is copyright (c) 2017-2021 Ingy döt Net and (c) 2006-2016 Kirill Simonov, under the MIT
 license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from yaml_nodes import MAPPING, SCALAR, SEQUENCE, YamlNode, code_point, scalar_kind
+from yaml_nodes import ALIAS, MAPPING, SCALAR, SEQUENCE, YamlNode, code_point, scalar_kind
 
 WIDTH: Final = 130  # the column past which a line is broken, AstroPy's choice
 STEP: Final = 2  # how far each level is indented
@@ -325,6 +325,8 @@ def _put_node(
     a mapping written on lines of its own."""
     if node.tag != "":
         page.mark(node.tag, True)
+    if node.kind == ALIAS:
+        return
     if node.kind == SCALAR:
         _put_scalar(page, node, indent, flow, key)
     elif flow or _on_one_line(node):

@@ -259,7 +259,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `function` reads or writes every column of `frame`: a real number, a `bool` or a
-    /// `str`, one of them or `None`, or a float with a unit. Reports the first other at `node`.
+    /// `str`, one of them or `None`, or a float with a unit, or times or positions. Reports the first other at `node`.
     fn table_columns(&mut self, node: NodeId, frame: Type<'db>, function: &str) -> bool {
         let TypeKind::DataFrame { columns, .. } = frame.kind(self.db) else {
             return false;
@@ -267,7 +267,12 @@ impl<'db> Body<'db> {
         for column in columns {
             if self.is_csv_element(column.element)
                 || self.quantity_parts(column.element).is_some()
-                || ColumnClass::of(self.db, column.element) == Some(ColumnClass::Time)
+                || match ColumnClass::of(self.db, column.element) {
+                    Some(ColumnClass::Time) => true,
+                    // A light curve is a FITS file, which holds no positions yet.
+                    Some(ColumnClass::SkyCoord) => function != READ_SERIES,
+                    None => false,
+                }
             {
                 continue;
             }
@@ -276,16 +281,15 @@ impl<'db> Body<'db> {
                 column.name,
                 self.show(column.element)
             );
-            self.lowerer.error(
-                node,
-                &message,
-                "not built yet",
-                Some(
-                    "a column holds floats, with a unit or without, whole numbers, `bool` or \
-                     `str`, any of which may hold `None` when it has no unit, or `Time`s; write \
-                     positions as columns of numbers, `df.assign(ra=df.place.ra.degree)`",
-                ),
-            );
+            let held = if function == READ_SERIES {
+                "a column holds floats, with a unit or without, whole numbers, `bool` or `str`, \
+                 any of which may hold `None` when it has no unit, or `Time`s"
+            } else {
+                "a column holds floats, with a unit or without, whole numbers, `bool` or `str`, \
+                 any of which may hold `None` when it has no unit, `Time`s or `SkyCoord`s"
+            };
+            self.lowerer
+                .error(node, &message, "not built yet", Some(held));
             return false;
         }
         true

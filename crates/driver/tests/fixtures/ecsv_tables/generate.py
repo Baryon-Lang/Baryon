@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 from astropy import units as u
-from astropy.coordinates import Angle, EarthLocation, SkyCoord
+from astropy.coordinates import AltAz, Angle, Distance, EarthLocation, SkyCoord
 from astropy.table import MaskedColumn, QTable, Table
 from astropy.time import Time
 
@@ -118,6 +118,71 @@ def times(rng: random.Random) -> Table:
     return table
 
 
+def positions() -> Table:
+    """A column of positions in each frame a Baryon `SkyCoord` has a name for, with the distances,
+    motions and times of observation it holds."""
+    lon = [10.684583333333332, 350.0, 0.0] * u.deg
+    lat = [41.26916666666666, -89.5, 1e-7] * u.deg
+    distance = [1.5, 1000.25, 3e6] * u.pc
+    rate = u.mas / u.yr
+    motion = {"pm_ra_cosdec": [1.0, -2.5, 0.0] * rate, "pm_dec": [7.0, 8.0, 1e-3] * rate}
+    dates = Time(["2024-01-01", "2024-01-02 03:04:05.678", "2015-06-30"], scale="tdb")
+    days = Time([60000.5, 60001.0, 60002.25], format="mjd", scale="utc")
+    precise = Time("2020-02-02", scale="utc", precision=6)
+    moving = {**motion, "radial_velocity": [5.0, 6.0, -7.5] * u.km / u.s}
+    columns = {
+        "icrs": {},
+        "far": {"distance": distance},
+        "fk5": {"frame": "fk5", "equinox": "J1975.5"},
+        "besselian": {"frame": "fk5", "equinox": "B1950"},
+        "fk4": {"frame": "fk4noeterms", "equinox": "B1975", "obstime": "J1980"},
+        "galactic": {"frame": "galactic"},
+        "supergalactic": {"frame": "supergalactic", "distance": distance},
+        "ecliptic": {"frame": "barycentricmeanecliptic"},
+        "true": {"frame": "barycentrictrueecliptic", "equinox": "J2010"},
+        "hcrs": {"frame": "hcrs", "obstime": "J2015"},
+        "earth": {"frame": "geocentrictrueecliptic", "equinox": "J2005", "obstime": precise},
+        "moving": {**moving, "distance": distance, "obstime": "J2016"},
+        "seen": {**motion, "obstime": dates},
+        "days": {"obstime": days},
+        "extra": {"equinox": "J2010"},
+    }
+    table = Table({"name": ["x", "y y", "z"]})
+    for name, given in columns.items():
+        table[name] = SkyCoord(lon, lat, **given)
+    table["when"] = dates
+    table["flux"] = [1.0, 2.0, 3.0] * u.Jy
+    return table
+
+
+def far_positions() -> tuple[Table, str]:
+    """Positions with distances in kiloparsecs, one of them unknown, and velocities, and the
+    distances in parsecs and the velocities as AstroPy reads them."""
+    place = SkyCoord(
+        [1.1, 2.2, 3.3] * u.deg, [4.4, 5.5, 6.6] * u.deg, frame="galactic",
+        distance=Distance([0.1, np.nan, 812.7] * u.kpc), pm_l_cosb=[1.0, 2.0, 3.0] * u.deg / u.Myr,
+        pm_b=[4.0, 5.0, 6.0] * u.deg / u.Myr, radial_velocity=[1.0, 2.0, 3.0] * u.pc / u.Myr,
+    )
+    held = [place.distance.to_value(u.pc), place.pm_b.value, place.radial_velocity.value]
+    return Table({"place": place}), "".join(f"{float(one)!r}\n" for part in held for one in part)
+
+
+def lost_positions() -> Table:
+    """Positions that say more than Baryon's `SkyCoord`, or its file reader, holds."""
+    place = SkyCoord([1.0, 2.0] * u.deg, [3.0, 4.0] * u.deg, distance=[5.0, 6.0] * u.pc)
+    site = EarthLocation.from_geocentric(-5464487.8, -2492806.6, 2151240.2, unit=u.m)
+    noon = Time("2024-01-01 12:00:00")
+    table = Table()
+    table["horizontal"] = place.transform_to(AltAz(obstime=noon, location=site))
+    table["centred"] = place.galactocentric
+    table["cartesian"] = SkyCoord(place, representation_type="cartesian")
+    table["sited"] = SkyCoord(place.ra, place.dec, obstime=Time(noon, location=site))
+    table["utc"] = SkyCoord(place.ra, place.dec, frame="fk5", equinox=Time("2000-01-01"))
+    table["gap"] = SkyCoord([1.0, np.nan] * u.deg, [3.0, 4.0] * u.deg)
+    table["ra"] = [1.0, 2.0] * u.deg
+    return table
+
+
 def main() -> None:
     """Write every file."""
     rng = random.Random(4262)
@@ -170,6 +235,11 @@ def main() -> None:
     lost["day"] = [60310.0, 60677.0]
     lost.write(HERE / "times-lost.ecsv", overwrite=True)
     catalog().write(HERE / "catalog.ecsv", overwrite=True)
+    positions().write(HERE / "positions.ecsv", overwrite=True)
+    table, held = far_positions()
+    table.write(HERE / "positions-far.ecsv", overwrite=True)
+    (HERE / "positions-far-expected.txt").write_text(held)
+    lost_positions().write(HERE / "positions-lost.ecsv", overwrite=True)
 
 
 if __name__ == "__main__":
