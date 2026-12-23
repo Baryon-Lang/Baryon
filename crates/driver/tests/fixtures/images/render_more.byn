@@ -1,0 +1,76 @@
+"""Checks the even flames, the last map of a flame and `coupled_maps` (roadmap 4.8.11.5): each
+against numbers from `NumPy` with the same random numbers, that a figure turned or mirrored is
+the same, and every error."""
+
+from math import nan
+
+from images import Image
+from images.flames import Map, Variation, flame
+from images.render import coupled_maps
+
+
+def main() -> Raises[None, ValueError]:
+    greys = [(0.0, "black"), (1.0, "white")]
+    maps = [
+        Map((0.7, -0.5, 0.6, 0.5, 0.7, -0.3), 1.0, 0.0, [(Variation.SINUSOIDAL, 0.9)]),
+        Map((-0.7, 0.3, 0.8, -0.3, -0.7, 0.5), 2.0, 1.0),
+    ]
+    for symmetry in [1, 3, -1, -4]:
+        told(f"symmetry {symmetry}", flame((40, 40), maps, greys, quality=164.0, symmetry=symmetry))
+    lens = Map((0.8, 0.0, 0.1, 0.0, 0.8, 0.0), shade=0.5, variations=[(Variation.SWIRL, 1.0)])
+    told("last", flame((40, 40), maps, greys, quality=164.0, last=lens))
+
+    # A figure of four and its mirror image: as much in each quarter, and in each half of one.
+    star = flame((40, 40), maps, greys, quality=5000.0, symmetry=-4).to_array(f32).astype(f64)
+    whole = star[:, :, 3].sum()
+    first = star[:20, :20, 3].sum() / whole
+    last = star[20:, 20:, 3].sum() / whole
+    print(f"quarters {first:.2f} {last:.2f}")
+
+    told("coupled", coupled_maps((50, 40), seed=3))
+    told("slow", coupled_maps((50, 40), 1.45, 0.4, 2, 100, 3))
+    # One column is its own neighbour on both sides, so each number is 1 less the square before it.
+    alone = coupled_maps((1, 4), 1.0, 1.0, seed=3).to_array(f32)
+    print(alone[:, 0, 0])
+
+    one = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+    for symmetry in [0, 101]:
+        try:
+            flame((8, 8), [Map(one)], greys, symmetry=symmetry)
+        except ValueError as error:
+            print(error)
+    try:
+        flame((8, 8), [Map(one)], greys, last=Map((nan, 0.0, 0.0, 0.0, 1.0, 0.0)))
+    except ValueError as error:
+        print(error)
+    for case in range(6):
+        try:
+            refused(case)
+            print(case, "is no error")
+        except ValueError as error:
+            print(error)
+
+
+def refused(case: int) -> Raises[None, ValueError]:
+    """Calls `coupled_maps` with a wrong setting."""
+    if case == 0:
+        coupled_maps((0, 3))
+    elif case == 1:
+        coupled_maps((3, 3), 2.1)
+    elif case == 2:
+        coupled_maps((3, 3), nan)
+    elif case == 3:
+        coupled_maps((3, 3), coupling=-0.1)
+    elif case == 4:
+        coupled_maps((3, 3), steps=0)
+    else:
+        coupled_maps((3, 3), unseen=-1)
+
+
+def told(name: str, image: Image) -> None:
+    """Prints four pixels of `image` and the sum of all, for alpha and for the first channel."""
+    samples = image.to_array(f32).astype(f64)
+    channel = samples.shape[2] - 1
+    print(name, image.mode, f"{samples[:, :, channel].sum():.5f} {samples[:, :, 0].sum():.5f}")
+    for row, column in [(16, 24), (20, 20), (24, 28), (14, 15)]:
+        print(f"    {samples[row, column, channel]:.6f} {samples[row, column, 0]:.6f}")

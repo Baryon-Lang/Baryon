@@ -22,7 +22,7 @@ from images_named import color_of
 from images_render_cells import nearest, scattered
 from images_render_fractals import escapes
 from images_render_noise import lattice_noise
-from images_render_patterns import checked, painted, rippled, ruled
+from images_render_patterns import checked, painted, rippled, ruled, swayed
 
 
 class Lattice(Enum):
@@ -230,6 +230,47 @@ def ripples(
         if not isfinite(x + y + phase):
             raise ValueError("a pattern must be finite")
     return Image.fromarray(rippled(size, centers, length, phase))
+
+
+def coupled_maps(
+    size: tuple[int, int],
+    chaos: f64 = 1.75,
+    coupling: f64 = 0.3,
+    steps: int = 1,
+    unseen: int = 0,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """A row of numbers that change step by step, each by itself and by its two neighbours, with
+    each row of the picture `steps` later than the one above it, in mode "L;F" from 0 to 1. It
+    shows how order and chaos live side by side, and makes cloth, bark and rain. The row goes
+    around, so the picture meets itself left and right.
+
+    At each step a number x from -1 to 1 becomes 1 - `chaos` x^2, and then takes the share
+    `coupling` of the mean of its neighbours. `chaos` is from 0 to 2: up to 1.4 all falls into a
+    rhythm, and above it most does not. `unseen` steps go by before the first row, which is drawn at
+    random.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        cloth = coupled_maps((300, 200), 1.45, 0.4, steps=2, unseen=100)
+        print(cloth.mode)
+    ```
+
+    # Errors
+
+    `ValueError` when a side of `size` is below 1, `chaos` is not from 0 to 2, `coupling` is not
+    from 0 to 1, `steps` is not from 1 to 1000, or `unseen` not from 0 to 1,000,000.
+    """
+    _check_size(size)
+    if not (chaos >= 0.0 and chaos <= 2.0):
+        raise ValueError(f"chaos is 0 to 2, not {chaos}")
+    if not (coupling >= 0.0 and coupling <= 1.0):
+        raise ValueError(f"coupling is 0 to 1, not {coupling}")
+    if steps < 1 or steps > 1000:
+        raise ValueError(f"steps is 1 to 1000, not {steps}")
+    if unseen < 0 or unseen > 1_000_000:
+        raise ValueError(f"unseen is 0 to 1000000, not {unseen}")
+    return Image.fromarray(swayed(size, chaos, coupling, steps, unseen, seed))
 
 
 def mandelbrot(

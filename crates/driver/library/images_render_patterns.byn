@@ -1,12 +1,14 @@
-"""Internal file of the image library (roadmap 4.8.11.2): regular patterns for `images.render`. A
-program cannot import this file.
+"""Internal file of the image library (roadmap 4.8.11.2): regular patterns for `images.render`,
+and the one of maps in a row that sway each other. A program cannot import this file.
 
 Checks and lines are plain geometry: each pixel gets the exact share of it that they cover, so any
 size in pixels, also a broken one, gives even edges. Waves that meet add up, which is Young's rule
-of superposition.
+of superposition. The maps in a row are those of Kaneko, "Pattern dynamics in spatiotemporal chaos"
+(Physica D 34, 1989).
 """
 
 from math import cos, floor, hypot, pi
+from random import Philox
 
 from images_colors import encoded, linear
 
@@ -70,6 +72,35 @@ def rippled(
                 total += cos(2.0 * pi * (far / length - phase))
             heights[row, column] = f32(0.5 + 0.5 * total / count)
     return heights
+
+
+def swayed(
+    size: tuple[int, int], chaos: f64, coupling: f64, steps: int, unseen: int, seed: int
+) -> Array[f32, 2]:
+    """Numbers in a row, one for each column, and below them the same `steps` later, and so on, from
+    -1 to 1 brought to 0 to 1. A step takes each x to f(x) = 1 - `chaos` x^2, and then mixes in the
+    share `coupling` of the mean of its two neighbours. The row goes around. `unseen` steps go by
+    before the first row."""
+    draws = Philox(seed, 0)
+    columns = size[0]
+    now, next = Array.zeros((columns,), f64), Array.zeros((columns,), f64)
+    for column in range(columns):
+        now[column] = 2.0 * draws.uniform() - 1.0
+    rows = Array.zeros((size[1], columns), f32)
+    for row in range(size[1]):
+        for _ in range(steps if row > 0 else unseen):
+            for column in range(columns):
+                now[column] = 1.0 - chaos * now[column] * now[column]
+            for column in range(columns):
+                before = now[column - 1 if column > 0 else columns - 1]
+                after = now[column + 1 if column + 1 < columns else 0]
+                sides = 0.5 * (before + after)
+                next[column] = (1.0 - coupling) * now[column] + coupling * sides
+            for column in range(columns):
+                now[column] = next[column]
+        for column in range(columns):
+            rows[row, column] = f32(0.5 + 0.5 * now[column])
+    return rows
 
 
 def painted(
