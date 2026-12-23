@@ -48,9 +48,6 @@ def gaussian_blurred(
     by a quarter at a deviation of 1 and a tenth at 4. With `exact` the cost grows with the
     deviation, 13 products a pixel for each pixel of it. The Gaussian is cut at the pixel
     nearest to 3.25 deviations."""
-    result = _weighed(picture)
-    deviation, 12 products a pixel for each pixel of it. The Gaussian is cut at the pixel
-    nearest to 3 deviations."""
     result = weighed(picture)
     for channel in range(4):
         plane = result[:, :, channel].copy()
