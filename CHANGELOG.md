@@ -12,6 +12,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `SegmentationImage.get_label_mapping` says which sources of one detection became which of another,
+  and `get_overlap_slices` of `BoundingBox` and `ApertureMask` where they lie on an image
+  ([reference](docs/reference/photutils-segmentation.md#segmentationimage), roadmap 4.7.46).
 - Photutils-Baryon's `AperturePhotometry`, `ApertureStats`, `PSFPhotometry` and
   `IterativePSFPhotometry` have `unit`, the name of the unit of the `NDData` or `CCDData` they
   measured; the numbers stay plain, and `phot.flux * u.electron` makes a quantity

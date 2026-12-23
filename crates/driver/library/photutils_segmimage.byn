@@ -19,8 +19,8 @@ from photutils_labels import (
 from photutils_masks import BoundingBox, boxes_of
 from photutils_outline import Outline, outline
 from photutils_segmedit import (
-    border, checked_stats, consecutive_numbers, cut_out, grown_mask, labels_outside,
-    masked_labels, refuse_missing, runs_from, warn_no_labels,
+    border, checked_stats, consecutive_numbers, cut_out, grown_mask, label_mapping,
+    labels_outside, masked_labels, refuse_missing, runs_from, warn_no_labels,
 )
 from photutils_segment import Segment, make_segment
 from photutils_segmplot import (
@@ -374,6 +374,18 @@ class SegmentationImage(Struct):
         """How many pixels hold each of `labels`. Raises `ValueError` for any the image
         lacks."""
         return Array([self._stats.areas[place] for place in self.get_indices(labels)])
+
+    def get_label_mapping(
+        self, other: SegmentationImage, *, labels: list[int] | None = None,
+    ) -> Raises[dict[int, Array[int, 1]], ValueError]:
+        """Which labels of `other` lie on the pixels of each label of this image, or of each of
+        `labels`: in increasing order, with 0 where `other` has background. Raises `ValueError` for
+        images of different shapes and for a label the image lacks."""
+        if labels is not None:
+            refuse_missing(self._stats, labels)
+            return label_mapping(self._data, other._data, self._stats.labels, labels)
+        every = [label for label in self._stats.labels]
+        return label_mapping(self._data, other._data, self._stats.labels, every)
 
     def _renumber(self: InOut[Self], numbers: Array[int, 1]) -> None:
         """Gives each label the matching one of `numbers`, 0 for background, measures the
