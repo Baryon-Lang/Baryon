@@ -32,7 +32,7 @@ every core, but for the bytes of a column of `str` (roadmap 3.14.4.5): `<std>/fr
 finds the cells, and the readers here turn each column's cells into numbers.
 """
 
-from frame_csv_parts import csv_cell, csv_one_part, csv_parts, csv_rows, csv_scan, csv_spelled
+from frame_csv_parts import csv_cell, csv_column, csv_one_part, csv_parts, csv_rows, csv_scan, csv_spelled
 from frame_csv_records import csv_record, csv_skip_blank, csv_skip_lines, csv_unclosed
 from math import fma, nan
 
@@ -282,12 +282,13 @@ def csv_floats_as(
     number, the rows are read again in order, to raise the error of the first one. The other
     readers below do the same."""
     rows = csv_rows(bounds)
+    cells = csv_column(bounds, columns, column)
     result = Array.fill((rows,), 0.0)
     tens = _tens()
     if bounds.shape[0] > 1:
         failed = 0
         for row in prange(rows):
-            start, end = csv_cell(bounds, rows, columns, row, column)
+            start, end = csv_cell(bounds, cells, row)
             try:
                 result[row] = _float_cell(data, start, end, optional, tens)
             except ValueError:
@@ -295,7 +296,7 @@ def csv_floats_as(
         if failed == 0:
             return result
     for row in range(rows):
-        start, end = csv_cell(bounds, rows, columns, row, column)
+        start, end = csv_cell(bounds, cells, row)
         try:
             result[row] = _float_cell(data, start, end, optional, tens)
         except ValueError:
@@ -367,11 +368,12 @@ def csv_whole(
     `limits[0]`, which is 0 or less; a cell it gives -1 for, or a number above `limits[1]`,
     goes through `int`."""
     rows = csv_rows(bounds)
+    cells = csv_column(bounds, columns, column)
     result = Array.fill((rows,), 0)
     if bounds.shape[0] > 1:
         failed = 0
         for row in prange(rows):
-            start, end = csv_cell(bounds, rows, columns, row, column)
+            start, end = csv_cell(bounds, cells, row)
             try:
                 result[row] = _whole_cell(data, start, end, optional, limits)
             except ValueError:
@@ -379,7 +381,7 @@ def csv_whole(
         if failed == 0:
             return result
     for row in range(rows):
-        start, end = csv_cell(bounds, rows, columns, row, column)
+        start, end = csv_cell(bounds, cells, row)
         try:
             result[row] = _whole_cell(data, start, end, optional, limits)
         except ValueError:
@@ -418,11 +420,12 @@ def csv_bools(
     """`csv_floats` for a column of `bool`: each cell is `True` or `False`, in that case, all
     lower case or all upper case, the spellings pandas reads."""
     rows = csv_rows(bounds)
+    cells = csv_column(bounds, columns, column)
     result = Array.fill((rows,), False)
     if bounds.shape[0] > 1:
         failed = 0
         for row in prange(rows):
-            start, end = csv_cell(bounds, rows, columns, row, column)
+            start, end = csv_cell(bounds, cells, row)
             try:
                 result[row] = _bool_cell(data, start, end, optional)
             except ValueError:
@@ -430,7 +433,7 @@ def csv_bools(
         if failed == 0:
             return result
     for row in range(rows):
-        start, end = csv_cell(bounds, rows, columns, row, column)
+        start, end = csv_cell(bounds, cells, row)
         try:
             result[row] = _bool_cell(data, start, end, optional)
         except ValueError:
@@ -442,9 +445,10 @@ def csv_text_offsets(bounds: Array[i64, 2], column: int, columns: int) -> Array[
     """The offsets of column `column` as a text array: where each cell starts in the bytes
     `csv_text_bytes` gives, and last where they end."""
     rows = csv_rows(bounds)
+    cells = csv_column(bounds, columns, column)
     offsets = Array.fill((rows + 1,), 0)
     for row in range(rows):
-        start, end = csv_cell(bounds, rows, columns, row, column)
+        start, end = csv_cell(bounds, cells, row)
         offsets[row + 1] = offsets[row] + end - start
     return offsets
 
@@ -455,14 +459,15 @@ def csv_text_bytes(
     """The bytes of column `column` as a text array: its cells end to end, an empty cell
     adding nothing."""
     rows = csv_rows(bounds)
+    cells = csv_column(bounds, columns, column)
     total = 0
     for row in range(rows):
-        start, end = csv_cell(bounds, rows, columns, row, column)
+        start, end = csv_cell(bounds, cells, row)
         total += end - start
     result = Array.fill((total,), u8(0))
     write = 0
     for row in range(rows):
-        start, end = csv_cell(bounds, rows, columns, row, column)
+        start, end = csv_cell(bounds, cells, row)
         for read in range(start, end):
             result[write] = data[read]
             write += 1
@@ -473,9 +478,10 @@ def csv_validity(bounds: Array[i64, 2], column: int, columns: int) -> Array[u8, 
     """The validity bitmap of column `column`: a bit for each row, lowest bit first, 1 where
     the cell holds something and 0 where it is empty, which is `None`."""
     rows = csv_rows(bounds)
+    cells = csv_column(bounds, columns, column)
     bits = Array.fill(((rows + 7) // 8,), u8(0))
     for row in range(rows):
-        start, end = csv_cell(bounds, rows, columns, row, column)
+        start, end = csv_cell(bounds, cells, row)
         if start != end:
             bits[row // 8] = bits[row // 8] | (u8(1) << u8(row % 8))
     return bits

@@ -18,7 +18,7 @@ once the narrow array is filled.
 """
 
 from frame_csv import csv_floats_as, csv_refused, csv_there, csv_whole
-from frame_csv_parts import csv_cell, csv_rows
+from frame_csv_parts import csv_cell, csv_column, csv_rows
 
 
 def csv_i8(
@@ -126,11 +126,12 @@ def csv_u64(
     A number past 2^64 - 1, or anything else, is a `ValueError`. An empty cell is 0 when
     `optional` and a `ValueError` otherwise. It reads the rows as `csv_floats_as` does."""
     rows = csv_rows(bounds)
+    cells = csv_column(bounds, columns, column)
     result = Array.fill((rows,), u64(0))
     if bounds.shape[0] > 1:
         failed = 0
         for row in prange(rows):
-            start, end = csv_cell(bounds, rows, columns, row, column)
+            start, end = csv_cell(bounds, cells, row)
             try:
                 result[row] = _u64_cell(data, start, end, optional)
             except ValueError:
@@ -138,7 +139,7 @@ def csv_u64(
         if failed == 0:
             return result
     for row in range(rows):
-        start, end = csv_cell(bounds, rows, columns, row, column)
+        start, end = csv_cell(bounds, cells, row)
         try:
             result[row] = _u64_cell(data, start, end, optional)
         except ValueError:
