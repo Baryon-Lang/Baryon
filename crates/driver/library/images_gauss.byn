@@ -1,0 +1,345 @@
+"""Internal file of the image library (roadmap 4.8.7.7): the Gaussian blur, built for large
+pictures. A program cannot import this file.
+
+A picture of 24 million pixels does not fit into the fast memory next to a processor, so the way
+through it decides the speed. Along the rows each row is blurred by itself. Down the columns the
+picture is cut into strips a few pixels wide, each copied into a small array and blurred there, all
+its columns at once. Samples are turned into light when they are first read, and back when they are
+last written, so that the only large array between is one of the light.
+
+Sources: Young and van Vliet, "Recursive implementation of the Gaussian filter" (Signal Processing
+44, 1995), for the fast Gaussian. How far the exact one reaches was measured in GIMP 3.2.2.
+`crates/driver/tests/fixtures/gimp/sources.md` says so in full. GIMP's source was not read.
+"""
+
+from math import ceil, exp, sqrt
+
+from images_colors import encoded, linear
+
+# How many pixels wide a strip is. Wider ones no longer fit into the second level of memory.
+_WIDTH: Final = 8
+
+
+class _Kernel(Struct):
+    """How one pass blurs a line. `weights` are those of a pixel itself and of its neighbours on
+    either side, the nearest first, and are empty for the recursive filter."""
+
+    weights: Array[f64, 1]
+    shares: Array[f64, 1]  # the recursive filter's, of what comes in and of its last three outputs
+    carried: Array[f64, 2]  # what `_carried` found for it
+    reach: int  # how many places a line needs free at each end
+
+
+class _Tables(Struct):
+    """Light for each sample of 8 or 16 bits, and the way back for 8 bits."""
+
+    light: Array[f64, 1]  # for each sample
+    ends: Array[f64, 1]  # the light from which on the next sample is nearer
+    starts: Array[i64, 1]  # the sample for each 4096th of light
+
+
+def blurred_bytes(samples: Array[u8, 3], across: f64, down: f64, cut: f64) -> Array[u8, 3]:
+    """`samples`, rows by columns by channels, blurred with the standard deviations `across` and
+    `down` in pixels; 0 leaves that direction alone. The edge pixels repeat for ever outwards.
+
+    The samples are sRGB numbers, and light is what is averaged. The last of 2 or 4 channels is the
+    alpha: a pixel counts by it, so a clear one adds nothing, whatever its colour. What ends up
+    clear is black.
+
+    With a `cut` above 0 the Gaussian itself is used, up to the pixel nearest to `cut` deviations.
+    The cost grows with both. With a `cut` of 0, a deviation of 1 or more uses a recursive filter,
+    as GIMP does by default. Its cost does not depend on the deviation, but it is only near a
+    Gaussian: it spreads a dot wider, by a quarter at a deviation of 1 and a tenth at 4. Below 1 it
+    would be further off, so there the Gaussian is used, up to 3.25 deviations."""
+    ends = Array.zeros(256, f64)
+    for i in range(256):
+        ends[i] = linear((i + 0.5) / 255.0)
+    # A 4096th is less than the light between any two samples, so the nearest one is that of the
+    # last whole step or the one after it.
+    starts = Array.zeros(4097, int)
+    for i in range(1, 4097):
+        starts[i] = starts[i - 1]
+        while starts[i] < 255 and ends[starts[i]] <= i / 4096.0:
+            starts[i] += 1
+    tables = _Tables(_lights(255), ends, starts)
+    kernels = (_kernel(across, cut), _kernel(down, cut))
+    return _blurred(
+        samples, kernels, tables, 255.0, _from_byte, _load_byte, _store_byte, _byte, _float,
+        _from_float,
+    )
+
+
+def blurred_words(samples: Array[u16, 3], across: f64, down: f64, cut: f64) -> Array[u16, 3]:
+    """The same for 16-bit `samples`."""
+    tables = _Tables(_lights(65535), Array.zeros(0, f64), Array.zeros(0, int))
+    kernels = (_kernel(across, cut), _kernel(down, cut))
+    return _blurred(
+        samples, kernels, tables, 65535.0, _from_word, _load_word, _store_word, _word, _float,
+        _from_float,
+    )
+
+
+def blurred_floats(samples: Array[f32, 3], across: f64, down: f64, cut: f64) -> Array[f32, 3]:
+    """The same for float `samples`, which are neither rounded nor clipped."""
+    kernels = (_kernel(across, cut), _kernel(down, cut))
+    return _blurred(
+        samples, kernels, _no_tables(), 1.0, _from_float, _load_float, _store_float, _float,
+        _float, _from_float,
+    )
+
+
+def blurred_light(samples: Array[f64, 3], across: f64, down: f64, cut: f64) -> Array[f64, 3]:
+    """The same for `samples` that are light already."""
+    kernels = (_kernel(across, cut), _kernel(down, cut))
+    return _blurred(
+        samples, kernels, _no_tables(), 1.0, _double, _same, _same, _double, _double, _double
+    )
+
+
+def _blurred[T: Number, B: Number](
+    samples: Array[T, 3], kernels: tuple[_Kernel, _Kernel], tables: _Tables,
+    white: f64, number: Callable[[T], f64], load: Callable[[T, _Tables], f64],
+    store: Callable[[f64, _Tables], T], nearest: Callable[[f64], T],
+    pack: Callable[[f64], B], unpack: Callable[[B], f64],
+) -> Array[T, 3]:
+    """The blur for any number type, whose full scale is `white`. `load` and `store` change a
+    colour into light and back, `number` and `nearest` do so for an alpha, and `pack` and `unpack`
+    for the light between the two directions."""
+    rows, columns, channels = samples.shape
+    if rows == 0 or columns == 0:
+        return samples.copy()
+    colors = channels - 1 if channels % 2 == 0 else channels
+    # The light, in bands of some rows each, in which all numbers of a column lie together.
+    bands = Array.zeros(((rows + _WIDTH - 1) // _WIDTH, columns, _WIDTH, channels), B)
+    reach = kernels[0].reach
+    for band in prange(bands.shape[0]):
+        first = band * _WIDTH
+        count = min(_WIDTH, rows - first)
+        line = Array.zeros((columns + 2 * reach, count * channels), f64)
+        for row in range(count):
+            for column in range(columns):
+                place = row * channels
+                alpha = 1.0
+                if colors < channels:
+                    alpha = number(samples[first + row, column, colors]) / white
+                    line[reach + column, place + colors] = alpha
+                for channel in range(colors):
+                    value = load(samples[first + row, column, channel], tables)
+                    line[reach + column, place + channel] = value * alpha
+        _pass(line, kernels[0])
+        for column in range(columns):
+            for row in range(count):
+                for channel in range(channels):
+                    value = line[reach + column, row * channels + channel]
+                    bands[band, column, row, channel] = pack(value)
+    strips = Array.zeros(((columns + _WIDTH - 1) // _WIDTH, rows, _WIDTH, channels), T)
+    reach = kernels[1].reach
+    for strip in prange(strips.shape[0]):
+        first = strip * _WIDTH
+        count = min(_WIDTH, columns - first)
+        line = Array.zeros((rows + 2 * reach, count * channels), f64)
+        for row in range(rows):
+            for column in range(count):
+                for channel in range(channels):
+                    place = column * channels + channel
+                    light = bands[row // _WIDTH, first + column, row % _WIDTH, channel]
+                    line[reach + row, place] = unpack(light)
+        _pass(line, kernels[1])
+        for row in range(rows):
+            for column in range(count):
+                place = column * channels
+                alpha = line[reach + row, place + colors] if colors < channels else 1.0
+                for channel in range(colors):
+                    value = line[reach + row, place + channel] / alpha if alpha > 0.0 else 0.0
+                    strips[strip, row, column, channel] = store(value, tables)
+                if colors < channels:
+                    strips[strip, row, column, colors] = nearest(alpha * white)
+    out = Array.zeros((rows, columns, channels), T)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                out[row, column, channel] = strips[column // _WIDTH, row, column % _WIDTH, channel]
+    return out
+
+
+def _pass(line: InOut[Array[f64, 2]], kernel: _Kernel) -> None:
+    """Blurs `line`, places by numbers at each place, along its places. The outer `kernel.reach` at
+    either end are room to work in."""
+    reach = kernel.reach
+    length = line.shape[0] - 2 * reach
+    if reach == 0:
+        return
+    for i in range(reach):
+        for j in range(line.shape[1]):
+            line[i, j] = line[reach, j]
+            line[reach + length + i, j] = line[reach + length - 1, j]
+    if len(kernel.weights) == 0:
+        _recur(line, kernel)
+        return
+    out = Array.zeros((length, line.shape[1]), f64)
+    for i in range(length):
+        for j in range(line.shape[1]):
+            out[i, j] = kernel.weights[0] * line[i + reach, j]
+        for k in range(1, reach + 1):
+            weight = kernel.weights[k]
+            for j in range(line.shape[1]):
+                out[i, j] += weight * (line[i + reach - k, j] + line[i + reach + k, j])
+    for i in range(length):
+        for j in range(line.shape[1]):
+            line[reach + i, j] = out[i, j]
+
+
+def _recur(line: InOut[Array[f64, 2]], kernel: _Kernel) -> None:
+    """The filter of Young and van Vliet along `line`, forwards and then backwards. Each output is a
+    share of the input and of the three outputs before it."""
+    fresh, first = kernel.shares[0], kernel.shares[1]
+    second, third = kernel.shares[2], kernel.shares[3]
+    end = line.shape[0] - 3
+    edges = line[end, :].copy()
+    for i in range(3, end):
+        for j in range(line.shape[1]):
+            near = fresh * line[i, j] + first * line[i - 1, j]
+            line[i, j] = near + second * line[i - 2, j] + third * line[i - 3, j]
+    # The forward pass would go on past the edge and settle at the edge's value. What the backward
+    # pass has made of that when it comes in depends on how far it still was from it.
+    for j in range(line.shape[1]):
+        a, b = line[end - 1, j] - edges[j], line[end - 2, j] - edges[j]
+        c = line[end - 3, j] - edges[j]
+        for i in range(3):
+            share = kernel.carried[i, 0] * a + kernel.carried[i, 1] * b + kernel.carried[i, 2] * c
+            line[end + i, j] = edges[j] + share
+    for i in range(end - 1, 2, -1):
+        for j in range(line.shape[1]):
+            near = fresh * line[i, j] + first * line[i + 1, j]
+            line[i, j] = near + second * line[i + 2, j] + third * line[i + 3, j]
+
+
+def _kernel(deviation: f64, cut: f64) -> _Kernel:
+    """The kernel for a standard deviation of `deviation` pixels, cut as `blurred_bytes` says."""
+    if deviation < 1.0 or cut > 0.0:
+        reach = max(0, int(ceil((cut if cut > 0.0 else 3.25) * deviation - 0.5)))
+        weights = Array.fill(reach + 1, 1.0)
+        total = 1.0
+        for i in range(1, reach + 1):
+            weights[i] = exp(-0.5 * (i / deviation) ** 2)
+            total += 2.0 * weights[i]
+        return _Kernel(weights / total, Array.zeros(4, f64), Array.zeros((3, 3), f64), reach)
+    # The shares for a standard deviation, as the paper gives them.
+    if deviation >= 2.5:
+        q = 0.98711 * deviation - 0.96330
+    else:
+        q = 3.97156 - 4.14554 * sqrt(1.0 - 0.26891 * deviation)
+    whole = 1.57825 + 2.44413 * q + 1.4281 * q**2 + 0.422205 * q**3
+    first = (2.44413 * q + 2.85619 * q**2 + 1.26661 * q**3) / whole
+    second = -(1.4281 * q**2 + 1.26661 * q**3) / whole
+    third = 0.422205 * q**3 / whole
+    fresh = 1.0 - (first + second + third)
+    carried = _carried(first, second, third, fresh, int(ceil(40.0 * deviation)))
+    return _Kernel(Array.zeros(0, f64), Array([fresh, first, second, third]), carried, 3)
+
+
+def _carried(first: f64, second: f64, third: f64, fresh: f64, steps: int) -> Array[f64, 2]:
+    """How much of each of the last three outputs of a forward pass reaches each of the first three
+    places past the end, by way of the backward pass, when nothing more comes in. Found by running
+    both passes for `steps`, after which nothing is left."""
+    result = Array.zeros((3, 3), f64)
+    passing = Array.zeros(steps + 3, f64)
+    for start in range(3):
+        a = 1.0 if start == 0 else 0.0
+        b = 1.0 if start == 1 else 0.0
+        c = 1.0 if start == 2 else 0.0
+        for step in range(steps + 3):
+            new = first * a + second * b + third * c
+            c, b, a = b, a, new
+            passing[step] = new
+        a, b, c = 0.0, 0.0, 0.0
+        for step in range(steps + 2, -1, -1):
+            new = fresh * passing[step] + first * a + second * b + third * c
+            c, b, a = b, a, new
+        result[0, start], result[1, start], result[2, start] = a, b, c
+    return result
+
+
+def _lights(white: int) -> Array[f64, 1]:
+    """The light for each sample from 0 to `white`."""
+    result = Array.zeros(white + 1, f64)
+    for i in range(white + 1):
+        result[i] = linear(i / white)
+    return result
+
+
+def _no_tables() -> _Tables:
+    """For numbers that need none."""
+    return _Tables(Array.zeros(0, f64), Array.zeros(0, f64), Array.zeros(0, int))
+
+
+def _load_byte(sample: u8, tables: _Tables) -> f64:
+    """The light of an 8-bit sample."""
+    return tables.light[int(sample)]
+
+
+def _load_word(sample: u16, tables: _Tables) -> f64:
+    """The light of a 16-bit sample."""
+    return tables.light[int(sample)]
+
+
+def _load_float(sample: f32, tables: _Tables) -> f64:
+    """The light of a float sample."""
+    return linear(f64(sample))
+
+
+def _store_byte(light: f64, tables: _Tables) -> u8:
+    """The 8-bit sample nearest to `light`."""
+    kept = max(0.0, min(light, 1.0))
+    near = tables.starts[int(kept * 4096.0)]
+    return u8(near + int(near < 255 and kept >= tables.ends[near]))
+
+
+def _store_word(light: f64, tables: _Tables) -> u16:
+    """The 16-bit sample nearest to `light`."""
+    return _word(encoded(light) * 65535.0)
+
+
+def _store_float(light: f64, tables: _Tables) -> f32:
+    """The float sample for `light`."""
+    return f32(encoded(light))
+
+
+def _same(light: f64, tables: _Tables) -> f64:
+    """`light` as it is."""
+    return light
+
+
+def _from_byte(sample: u8) -> f64:
+    """`sample` as an `f64`."""
+    return f64(sample)
+
+
+def _from_word(sample: u16) -> f64:
+    """`sample` as an `f64`."""
+    return f64(sample)
+
+
+def _from_float(sample: f32) -> f64:
+    """`sample` as an `f64`."""
+    return f64(sample)
+
+
+def _byte(number: f64) -> u8:
+    """The 8-bit number nearest to `number`."""
+    return u8(int(max(0.0, min(number, 255.0)) + 0.5))
+
+
+def _word(number: f64) -> u16:
+    """The 16-bit number nearest to `number`."""
+    return u16(int(max(0.0, min(number, 65535.0)) + 0.5))
+
+
+def _float(number: f64) -> f32:
+    """`number` as an `f32`."""
+    return f32(number)
+
+
+def _double(number: f64) -> f64:
+    """`number` as it is."""
+    return number

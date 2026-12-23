@@ -28,10 +28,11 @@ GIMP gives. `images.layers` puts one picture on another.
 from math import isfinite
 
 from images import Image
-from images_blur import gaussian_blurred
 from images_colors import encoded, linear
 from images_edges import sharpened
+from images_gauss import blurred_bytes, blurred_floats, blurred_words
 from images_hues import hue_saturated
+from images_modes import depth_in
 from images_smooth import Neighborhood, median_blurred
 from images_tones import brightness_contrast as _brightened
 from images_tones import levels as _leveled
@@ -136,27 +137,36 @@ def hue_saturation(
 
 
 def gaussian_blur(
-    image: Image, radius: f64 = 2.0
-) -> Raises[Image, RuntimeError | ValueError]:
+    image: Image, radius: f64 = 2.0, exact: bool = False
+) -> Raises[Image, ValueError]:
     """The picture out of focus: each pixel becomes the mean of those around it, weighed by a
     Gaussian whose standard deviation is `radius` pixels. Works on light, so that a bright point
     spreads as in a camera. The edge pixels repeat outwards.
+
+    From a radius of 1 the time does not grow with it, because a fast filter stands in for the
+    Gaussian, as in GIMP. It spreads a little wider. With `exact` the Gaussian itself is used, right
+    to the last step of a 16-bit picture, for measurements; its time grows with the radius.
 
     Pillow's `GaussianBlur` has the same `radius`, but blurs the sRGB numbers, which makes the
     surroundings of a bright point darker.
 
     ```python
-    def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    def main() -> Raises[None, OSError | ValueError]:
         gaussian_blur(Image.open("moon.png"), 4.0).save("soft.png")
     ```
 
     # Errors
 
-    `ValueError` when `radius` is below 0 or not finite. `RuntimeError` is for a failure inside the
-    filter, which no picture is known to cause.
+    `ValueError` when `radius` is below 0 or not finite.
     """
     _check_radius(radius)
-    return _of_light(image, gaussian_blurred(_light(image), radius, radius, False))
+    cut = 5.0 if exact else 0.0
+    depth = depth_in(image.mode)
+    if depth == 8:
+        return Image.fromarray(blurred_bytes(image.to_array(u8), radius, radius, cut))
+    if depth == 16:
+        return Image.fromarray(blurred_words(image.to_array(u16), radius, radius, cut))
+    return Image.fromarray(blurred_floats(image.to_array(f32), radius, radius, cut))
 
 
 def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:

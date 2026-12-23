@@ -204,6 +204,14 @@ fn cleaning_filters_follow_their_papers() -> io::Result<()> {
                 "images_blur.byn",
                 include_str!("../../library/images_blur.byn"),
             ),
+            (
+                "images_gauss.byn",
+                include_str!("../../library/images_gauss.byn"),
+            ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
         ],
         &[
             "clean_in.npy",
@@ -266,6 +274,29 @@ one row: [16.]
 beside a clear row: [9.  9.  9.  0.5]
 noise: 0.0201, then 0.0012
 edge: 0.60, then 0.45
+";
+
+/// `gaussian_blur` gives what the paper's filter gives when it runs far past the edges, and what
+/// `ndimage` gives, at sizes around the width of the strips it works in, in every mode.
+#[test]
+fn the_fast_blur_gives_what_slower_ways_give() -> io::Result<()> {
+    let found = printed(
+        "images-gauss",
+        include_str!("../fixtures/images/gauss.byn"),
+        &[],
+    )?;
+    assert_eq!(found, GAUSS);
+    Ok(())
+}
+
+/// What `gauss.byn` prints.
+const GAUSS: &str = "\
+the paper's filter: equal to 1e-6
+ndimage: equal to 1e-6
+exact, ndimage up to 8 deviations: equal to 1e-6
+on its side: equal to 1e-6
+8 bits against floats: at most 1 step True
+16 bits against floats: at most 1 step True
 ";
 
 /// The filters and layers a program calls: nothing changes without a setting, single pixels follow

@@ -19,6 +19,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `record_sizes.py` | The script that writes `sizes.txt` |
 | `record_shapes.py` | The script that writes `shapes.txt` and `colors.txt` |
 | `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
+| `gauss.byn` | The program that compares the fast `gaussian_blur` with slower ways to the same numbers |
 | `clean.byn` | The program that compares the filters of `images_clean.byn` with the `clean_*.npy` files, and checks what must hold for any picture |
 | `clean_in.npy`, `clean_planes.npy`, `clean_quiet.npy`, `clean_neighbors.npy` | A picture of random numbers with a brighter block, its wavelet planes, and what noise reduction and Symmetric Nearest Neighbour make of it |
 | `clean.py` | The script that writes those four with NumPy and SciPy |

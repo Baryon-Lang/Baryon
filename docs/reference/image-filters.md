@@ -10,7 +10,7 @@ follow in [roadmap](../../ROADMAP.md) 4.8.
 | [`levels(image, low_input=0.0, high_input=1.0, gamma=1.0, low_output=0.0, high_output=1.0)`](#adjusting-colours) | Stretches a range of brightness over another |
 | [`brightness_contrast(image, brightness=0.0, contrast=0.0)`](#adjusting-colours) | Makes it brighter and its contrast stronger |
 | [`hue_saturation(image, hue=0.0, saturation=0.0, lightness=0.0)`](#adjusting-colours) | Turns the hues and makes colours stronger or paler |
-| [`gaussian_blur(image, radius=2.0)`](#blurring-and-sharpening) | Puts it out of focus |
+| [`gaussian_blur(image, radius=2.0, exact=False)`](#blurring-and-sharpening) | Puts it out of focus |
 | [`median_blur(image, radius=3)`](#blurring-and-sharpening) | Removes specks and keeps edges |
 | [`unsharp_mask(image, radius=3.0, amount=0.5, threshold=0.0)`](#blurring-and-sharpening) | Sharpens it |
 | [`with_layer(image, layer, mode=Blend.NORMAL, opacity=1.0, selection=None)`](#laying-one-picture-on-another) | The picture with another on top |
@@ -98,7 +98,10 @@ Pillow's `GaussianBlur`, and the blur reaches about three times as far. For `med
 radius of the circle looked at. The edge pixels repeat outwards.
 
 - `gaussian_blur` takes about the same time at any radius. From a radius of 1 it uses a fast filter
-  that is up to a few percent off the exact curve.
+  in place of the Gaussian, as GIMP does. In a test photograph the two differed by 0.04 of 255 steps
+  on average at a radius of 1, 0.16 at 5 and 0.4 at 50, and by 1.5, 5 and 11 at most, at sharp edges.
+- With `exact=True` it uses the Gaussian itself, cut at 5 deviations, where what is left out is less
+  than one step of a 16-bit picture. Use it to measure in a picture. The time grows with the radius.
 - `median_blur` replaces each sample by the middle one of its circle. Its time grows with the square
   of the radius, so keep it small on a large picture.
 - `unsharp_mask` adds `amount` times the difference from a blurred copy. `threshold` leaves alone
@@ -163,10 +166,20 @@ It prints:
 | A share outside its range, a `radius` or `threshold` below 0, a `gamma` of 0 or less, two equal inputs, or a setting that is infinite or not a number | `ValueError`, which names the setting |
 | A layer of another size | `ValueError`: `images do not match` |
 
-`gaussian_blur` and `unsharp_mask` also list `RuntimeError`, which no picture is known to cause.
+`unsharp_mask` also lists `RuntimeError`, which no picture is known to cause.
 
 ## Cost
 
 On 4 cores, a photograph of 24 million 8-bit pixels takes 1.9 seconds for `levels`, 2.6 for
-`brightness_contrast`, 7.5 for `gaussian_blur` at any radius and 4.4 for `with_layer`, and up to
-3 GB of memory. That is a first version, which works in double precision and is not yet tuned.
+`brightness_contrast` and 4.4 for `with_layer`, and up to 3 GB of memory. Those are first versions,
+which are not yet tuned.
+
+`gaussian_blur` is. The same photograph takes 1.0 second at any radius and 0.6 GB. Seconds on one
+core, for standard deviations of 1, 5 and 50 pixels:
+
+| | 1 | 5 | 50 |
+| --- | --- | --- | --- |
+| `gaussian_blur` | 2.9 | 2.9 | 2.8 |
+| `gaussian_blur`, `exact=True` | 2.5 | 4.7 | 29 |
+| Pillow 13's `GaussianBlur`, which blurs the numbers by repeated box blurs | 0.9 | 1.2 | 1.5 |
+| SciPy 1.18's `gaussian_filter`, on the numbers | 1.6 | 3.2 | 26 |

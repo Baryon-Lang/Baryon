@@ -7,16 +7,16 @@ blur averages light, so a pixel counts by its alpha: a clear one adds nothing, w
 GIMP also blurs past the edges of a layer and makes the layer larger; the result here is the part
 inside.
 
-Sources: Young and van Vliet, "Recursive implementation of the Gaussian filter" (Signal Processing
-44, 1995), for the fast Gaussian; GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each
-filter does. What it leaves open was settled by measuring what GIMP 3.2.2 gives for small pictures,
+Sources: `images_gauss.byn` names those of the Gaussian; GIMP 3.2's manual,
+<https://docs.gimp.org/3.2/en/>, for what each filter does. What it leaves open was settled by measuring what GIMP 3.2.2 gives for small pictures,
 which `crates/driver/tests/fixtures/gimp` holds. `sources.md` there says for each function where it
 comes from. GIMP's source was not read.
 """
 
-from math import ceil, cos, floor, radians, sin, sqrt
+from math import ceil, cos, floor, radians, sin
 
-from ndimage import gaussian_filter1d, uniform_filter
+from images_gauss import blurred_light
+from ndimage import uniform_filter
 
 
 class Border(Enum):
@@ -40,29 +40,10 @@ class Block(Enum):
 
 def gaussian_blurred(
     picture: Array[f64, 3], across: f64, down: f64, exact: bool
-) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
-    """Gaussian Blur with the standard deviations `across` and `down`, in pixels; 0 leaves that
-    direction alone. The edge pixels repeat for ever outwards.
-
-    Without `exact`, a deviation of 1 or more uses a recursive filter, as GIMP does by default. Its
-    cost does not depend on the deviation, but it is only near a Gaussian: it spreads a dot wider,
-    by a quarter at a deviation of 1 and a tenth at 4. With `exact` the cost grows with the
-    deviation, 13 products a pixel for each pixel of it. The Gaussian is cut at the pixel
-    nearest to 3.25 deviations."""
-    result = weighed(picture)
-    for channel in range(4):
-        plane = result[:, :, channel].copy()
-        for axis, deviation in enumerate([down, across]):
-            if deviation >= 1.0 and not exact:
-                if axis == 1:
-                    plane = _recursive(plane, deviation)
-                else:
-                    plane = _recursive(plane.T.copy(), deviation).T.copy()
-            elif deviation > 0.0:
-                reach = int(ceil(3.25 * deviation - 0.5))
-                plane = gaussian_filter1d(plane, deviation, axis, mode="nearest", radius=reach)
-        result[:, :, channel] = plane
-    return unweighed(result)
+) -> Array[f64, 3]:
+    """Gaussian Blur with the standard deviations `across` and `down`, in pixels, as
+    `blurred_bytes` in `images_gauss` describes it. With `exact` the Gaussian reaches 3.25 deviations, as in GIMP."""
+    return blurred_light(picture, across, down, 3.25 if exact else 0.0)
 
 
 def box_blurred(
@@ -202,68 +183,6 @@ def unweighed(picture: Array[f64, 3]) -> Array[f64, 3]:
             for channel in range(3):
                 share = picture[row, column, channel] / alpha if alpha > 0.0 else 0.0
                 result[row, column, channel] = share
-    return result
-
-
-def _recursive(plane: Array[f64, 2], deviation: f64) -> Array[f64, 2]:
-    """Each row of `plane` through the filter of Young and van Vliet, forwards and then backwards.
-    Each output is a share of the input and of the three outputs before it."""
-    # The coefficients for a standard deviation, as the paper gives them.
-    if deviation >= 2.5:
-        q = 0.98711 * deviation - 0.96330
-    else:
-        q = 3.97156 - 4.14554 * sqrt(1.0 - 0.26891 * deviation)
-    whole = 1.57825 + 2.44413 * q + 1.4281 * q**2 + 0.422205 * q**3
-    first = (2.44413 * q + 2.85619 * q**2 + 1.26661 * q**3) / whole
-    second = -(1.4281 * q**2 + 1.26661 * q**3) / whole
-    third = 0.422205 * q**3 / whole
-    fresh = 1.0 - (first + second + third)
-    carried = _carried(first, second, third, fresh, int(ceil(40.0 * deviation)))
-    width = plane.shape[1]
-    result = plane.copy()
-    if width == 0:
-        return result
-    for row in prange(plane.shape[0]):
-        a = plane[row, 0]
-        b, c = a, a
-        for column in range(width):
-            new = fresh * plane[row, column] + first * a + second * b + third * c
-            c, b, a = b, a, new
-            result[row, column] = new
-        # The forward pass would go on past the edge and settle at the edge's value. What the
-        # backward pass has made of that when it comes in depends on how far it still was from it.
-        edge = plane[row, width - 1]
-        a, b, c = a - edge, b - edge, c - edge
-        near = edge + carried[0, 0] * a + carried[0, 1] * b + carried[0, 2] * c
-        middle = edge + carried[1, 0] * a + carried[1, 1] * b + carried[1, 2] * c
-        far = edge + carried[2, 0] * a + carried[2, 1] * b + carried[2, 2] * c
-        a, b, c = near, middle, far
-        for column in range(width - 1, -1, -1):
-            new = fresh * result[row, column] + first * a + second * b + third * c
-            c, b, a = b, a, new
-            result[row, column] = new
-    return result
-
-
-def _carried(first: f64, second: f64, third: f64, fresh: f64, steps: int) -> Array[f64, 2]:
-    """How much of each of the last three outputs of a forward pass reaches each of the first three
-    places past the end, by way of the backward pass, when nothing more comes in. Found by running
-    both passes for `steps`, after which nothing is left."""
-    result = Array.zeros((3, 3), f64)
-    passing = Array.zeros(steps + 3, f64)
-    for start in range(3):
-        a = 1.0 if start == 0 else 0.0
-        b = 1.0 if start == 1 else 0.0
-        c = 1.0 if start == 2 else 0.0
-        for step in range(steps + 3):
-            new = first * a + second * b + third * c
-            c, b, a = b, a, new
-            passing[step] = new
-        a, b, c = 0.0, 0.0, 0.0
-        for step in range(steps + 2, -1, -1):
-            new = fresh * passing[step] + first * a + second * b + third * c
-            c, b, a = b, a, new
-        result[0, start], result[1, start], result[2, start] = a, b, c
     return result
 
 
