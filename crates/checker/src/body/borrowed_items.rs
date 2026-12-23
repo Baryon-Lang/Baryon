@@ -170,10 +170,10 @@ impl<'db> Body<'db> {
             SyntaxKind::Subscript if !self.is_view(node) && !self.is_selection(node) => {
                 let element = "[]".to_owned();
                 match held.kind(self.db) {
-                    TypeKind::List(item) => (element, *item),
-                    TypeKind::Dict { value, .. } => (element, *value),
-                    TypeKind::Array { element: item, .. }
+                    TypeKind::List(item)
+                    | TypeKind::Array { element: item, .. }
                     | TypeKind::Fixed { element: item, .. } => (element, *item),
+                    TypeKind::Dict { value, .. } => (element, *value),
                     TypeKind::Tuple(items) => {
                         let index = self.tree.child(node, Role::Index)?;
                         let Some(Value::Integer(position)) = self.lowerer.evaluate_quietly(index)

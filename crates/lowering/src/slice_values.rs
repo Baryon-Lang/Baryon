@@ -51,21 +51,19 @@ impl<'db> Builder<'db> {
     /// from left to right, and `None` for each part left out.
     pub(crate) fn slice_value(&mut self, place: Place, node: NodeId) {
         let ty = self.ty(node);
-        let (int, none) = (self.int_type(), Type::new(self.db, TypeKind::None));
+        let (int, absent) = (self.int_type(), Type::new(self.db, TypeKind::None));
         let part = Type::new(self.db, TypeKind::Optional(int));
         let fields = [Role::Lower, Role::Upper, Role::Step]
-            .map(|role| match self.tree.child(node, role) {
-                Some(written) => {
+            .map(|role| {
+                if let Some(written) = self.tree.child(node, role) {
                     let value = self.operand_as(written, int);
-                    self.convert(value, int, part, written)
+                    return self.convert(value, int, part, written);
                 }
-                None => {
-                    let absent = Operand::Constant(Constant {
-                        ty: none,
-                        value: ConstantValue::None,
-                    });
-                    self.convert(absent, none, part, node)
-                }
+                let left_out = Operand::Constant(Constant {
+                    ty: absent,
+                    value: ConstantValue::None,
+                });
+                self.convert(left_out, absent, part, node)
             })
             .to_vec();
         self.assign(place, Rvalue::Aggregate(ty, fields), node);
@@ -87,12 +85,12 @@ impl<'db> Builder<'db> {
         let constant = |value| Operand::Constant(Constant::integer(int, value));
         let copy = |local: Local| Operand::Copy(Place::from(local));
         let value = self.borrow(node);
-        let step = self.temporary(int, node);
-        self.assign(Place::from(step), Rvalue::Use(constant(1)), node);
+        let stride = self.temporary(int, node);
+        self.assign(Place::from(stride), Rvalue::Use(constant(1)), node);
         self.where_given(&value, STEP, node, |builder, given| {
-            builder.assign(Place::from(step), Rvalue::Use(given), node);
+            builder.assign(Place::from(stride), Rvalue::Use(given), node);
         });
-        let nonzero = self.compare_locals(BinaryOperator::NotEqual, step, None, node);
+        let nonzero = self.compare_locals(BinaryOperator::NotEqual, stride, None, node);
         self.then(node, |target| TerminatorKind::Assert {
             condition: copy(nonzero),
             check: Check::NonZeroStep { slice: true },
@@ -104,15 +102,15 @@ impl<'db> Builder<'db> {
             start: self.bound_given(&value, START, length, node),
             stop: self.bound_given(&value, STOP, length, node),
             length: self.temporary(int, node),
-            step,
+            step: stride,
         };
         let bounds = Bounds {
             start: self.temporary(int, node),
             stop: self.temporary(int, node),
             length: checked.length,
-            step,
+            step: stride,
         };
-        let backwards = self.compare_locals(BinaryOperator::Less, step, None, node);
+        let backwards = self.compare_locals(BinaryOperator::Less, stride, None, node);
         let (back, forth, join) = (self.new_block(), self.new_block(), self.new_block());
         self.branch(copy(backwards), (back, forth), node);
         for (block, backwards) in [(back, true), (forth, false)] {
@@ -145,13 +143,13 @@ impl<'db> Builder<'db> {
             start: Some(copy(checked.start)),
             stop: Some(copy(checked.stop)),
         };
-        if let Some(inside) = self.inside_range(&checked, &given, length, true, node) {
-            self.assert_range(dimension, inside, &bounds, length, node);
+        if let Some(fits) = self.inside_range(&checked, &given, length, true, node) {
+            self.assert_range(dimension, fits, &bounds, length, node);
         }
         SliceIndex::Range {
             start: bounds.start,
             length: bounds.length,
-            step,
+            step: stride,
         }
     }
 

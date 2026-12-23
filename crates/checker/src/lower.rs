@@ -326,26 +326,8 @@ impl<'db> Lowerer<'db> {
             ("Callable", &[parameters, returns]) => self.callable(parameters, returns),
             ("Raises", &[value, errors]) => self.raises(value, errors),
             ("Literal", values) => self.literal(node, values),
-            ("InOut" | "Owned", &[inner]) => {
-                let message = format!("`{name}` can only wrap the type of a parameter");
-                self.error(
-                    node,
-                    &message,
-                    "not a parameter's type",
-                    Some("it says how an argument is passed: `def f(out: InOut[Array[f64, 1]])`"),
-                );
-                self.lower(inner)
-            }
-            ("Borrow", &[inner]) => {
-                self.error(
-                    node,
-                    "`Borrow` can only wrap the type a class's `__getitem__` returns",
-                    "not what `__getitem__` returns",
-                    Some(
-                        "`def __getitem__(self, i: int) -> Borrow[Node]` hands out the element \
-                         itself; a parameter is borrowed without a word (decision 0101)",
-                    ),
-                );
+            ("InOut" | "Owned" | "Borrow", &[inner]) => {
+                self.misplaced(node, name);
                 self.lower(inner)
             }
             ("list" | "InOut" | "Owned" | "Borrow", found) => {
@@ -353,6 +335,31 @@ impl<'db> Lowerer<'db> {
             }
             (_, found) => self.arity(node, name, 2, found.len()),
         }
+    }
+
+    /// Reports `node`, the use of `name`, a word that says how a value is passed or handed out,
+    /// where it says nothing: `InOut` or `Owned` outside a parameter, or `Borrow` outside what
+    /// `__getitem__` returns.
+    fn misplaced(&mut self, node: NodeId, name: &str) {
+        if name == "Borrow" {
+            self.error(
+                node,
+                "`Borrow` can only wrap the type a class's `__getitem__` returns",
+                "not what `__getitem__` returns",
+                Some(
+                    "`def __getitem__(self, i: int) -> Borrow[Node]` hands out the element \
+                     itself; a parameter is borrowed without a word (decision 0101)",
+                ),
+            );
+            return;
+        }
+        let message = format!("`{name}` can only wrap the type of a parameter");
+        self.error(
+            node,
+            &message,
+            "not a parameter's type",
+            Some("it says how an argument is passed: `def f(out: InOut[Array[f64, 1]])`"),
+        );
     }
 
     /// The type a module-level definition means when used as a type.

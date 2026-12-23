@@ -14,7 +14,7 @@ use mir::{BinaryOperator, Check, Constant, Local, Operand, Place, Rvalue, Termin
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
-impl<'db> Builder<'db> {
+impl Builder<'_> {
     /// Whether `node` is a subscript the checker recorded as a call of a struct's method: a
     /// read, or the target of an assignment or a `del`.
     pub(crate) fn is_class_item(&self, node: NodeId) -> bool {
