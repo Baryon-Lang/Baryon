@@ -73,7 +73,9 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
   `i64`, `str` or `bool` whose values lie in a range not much wider than `n`. Any other
   column takes about `n log n` comparisons.
 - **A complex column has no order**, so sorting by one is a compile error. pandas's other
-  arguments, such as `na_position=`, `key=` and `inplace=`, are not built.
+  arguments, such as `na_position=`, `key=` and `inplace=`, are not built. Copying
+  the columns takes half of a long sort or more. From 100,000 rows every core copies a part, and
+  from 65,537 every core sorts a part of a column of floats.
 
 ## Grouping
 

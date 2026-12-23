@@ -395,6 +395,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   one such column, need no sort: 4 million in 7 ms, from 111. Nor do `unique` and `nunique` of
   numbers with up to 65,536 distinct values: 35 ms, from 258. The results are the same
   ([Array methods](docs/reference/array-methods.md#sorting-positions), roadmap 3.13.26).
+- Faster: `sort_values`, and every other operation that puts a frame's rows in a new order, copies
+  the columns on every core from 100,000 rows up. Ten million rows of four columns sort by floats
+  in 0.32 s where they took 0.58 on four cores, and by whole numbers in 0.31 s where they took 0.56
+  ([Sorting](docs/reference/dataframe-operations.md), roadmap 3.13.32).
 - Faster: a loop that takes `exp`, `sin` or `cos` behind a test, calls nothing but mathematical
   functions and reads no array element but those it tests computes eight elements at a time where
   they pass, and still nothing where none of the eight does, with the same bits. In random order

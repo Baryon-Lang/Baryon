@@ -48,9 +48,25 @@ def masked[T: Copy](column: Array[T, 1], mask: Array[bool, 1]) -> Array[T, 1]:
     return column[mask]
 
 
-def taken[T: Copy](column: Array[T, 1], positions: Array[i64, 1]) -> Array[T, 1]:
-    """The elements of `column` at `positions`, in that order, as a new array."""
-    return column[positions]
+def taken[T: Copy](chosen: InOut[Array[T, 1]], column: Array[T, 1], positions: Array[i64, 1]):
+    """Fills `chosen` with the elements of `column` at `positions`, in that order. The compiler
+    makes `chosen`, as long as `positions`, and calls this before anything is in it, so nothing
+    here reads it.
+
+    Cost: one element for each position, which may lie anywhere in memory, so a core spends most
+    of a long copy waiting. From 100,000 rows every core copies a part (roadmap 3.13.32); fewer
+    rows are copied before the other cores have woken."""
+    count = len(positions)
+    # `at` is below the length of `chosen` and `positions`, which are equally long, and the
+    # position itself is checked. The two checks left out are a tenth of the loop on one core.
+    if count < 100000:
+        for at in range(count):
+            with unsafe:
+                chosen.unchecked[at] = column[positions.unchecked[at]]
+        return
+    for at in prange(count):
+        with unsafe:
+            chosen.unchecked[at] = column[positions.unchecked[at]]
 
 
 def repeated[T: Copy](count: int, value: T) -> Array[T, 1]:
