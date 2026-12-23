@@ -36,6 +36,7 @@ from images_brushes_paint import (
     check, check_touches, checked_dynamics, cleared, painted, smudged, touches_on,
 )
 from images_brushes_stamps import Stamp as Stamp
+from images_paths_curves import FARTHEST
 
 
 class Brush(Struct):
@@ -103,7 +104,7 @@ class Brush(Struct):
 
         # Errors
 
-        As above, and when a number of a touch is not finite.
+        As above, and when a touch is farther than 1e9 pixels or a number of it is not finite.
         """
         check_touches(touches)
         return self._pressed(size, dabs_along(self._bristles(), touches, seed))
@@ -229,14 +230,14 @@ class Brush(Struct):
 
     def _bristles(self) -> Raises[Bristles, ValueError]:
         """The brush as the maths needs it, once every setting is in its range."""
-        check("size", self.size, 0.0, inf)
+        check("size", self.size, 0.0, FARTHEST)
         check("hardness", self.hardness, 0.0, 1.0)
         check("aspect", self.aspect, 0.0, 1.0)
         if self.aspect == 0.0:
             raise ValueError("aspect must be above 0")
         check("angle", self.angle, -inf, inf)
         check("spacing", self.spacing, 0.0, inf)
-        check("jitter", self.jitter, 0.0, inf)
+        check("jitter", self.jitter, 0.0, FARTHEST)
         check("opacity", self.opacity, 0.0, 1.0)
         check("flow", self.flow, 0.0, 1.0)
         check("rate", self.rate, 0.0, inf)

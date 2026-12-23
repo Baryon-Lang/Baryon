@@ -13,7 +13,7 @@ from images_brushes_strokes import Dynamic, Touch
 from images_linear import divided, light_of, multiplied, of_light
 from images_modes import channels_in, depth_in, mode_name
 from images_named import color_of
-from images_paths_curves import Curve, check_place, flattened
+from images_paths_curves import FARTHEST, Curve, check_place, flattened
 from images_retouch_light import dragged
 
 # How far the lines that stand for a curve may stray from it, in pixels.
@@ -123,9 +123,10 @@ def check(name: str, value: f64, least: f64, most: f64) -> Raises[None, ValueErr
 
 
 def check_touches(touches: list[Touch]) -> Raises[None, ValueError]:
-    """`ValueError` unless every number of `touches` is finite."""
+    """`ValueError` unless `touches` are in reach, and their other numbers finite."""
     for touch in touches:
-        if not isfinite(touch.x + touch.y + touch.pressure + touch.tilt + touch.time):
+        check_place((touch.x, touch.y))
+        if not (isfinite(touch.pressure) and isfinite(touch.tilt) and isfinite(touch.time)):
             raise ValueError("a touch must be finite")
 
 
@@ -138,8 +139,8 @@ def checked_dynamics(given: list[Dynamic]) -> Raises[list[Dynamic], ValueError]:
         if len(dynamic.curve) == 0:
             raise ValueError("a curve needs a point")
         for k, (place, value) in enumerate(dynamic.curve):
-            if not isfinite(place) or not (value >= 0.0 and value < inf):
-                raise ValueError("the points of a curve must be finite, and their values >= 0")
+            if not isfinite(place) or not (value >= 0.0 and value <= FARTHEST):
+                raise ValueError("the places on a curve must be finite, the values 0 to 1e9")
             if k > 0 and place <= dynamic.curve[k - 1][0]:
                 raise ValueError("the points of a curve go from left to right")
         dynamics.append(Dynamic(

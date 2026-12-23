@@ -271,9 +271,9 @@ the nib going down is 2.0 pixels wide
 
 | What went wrong | Error |
 | --- | --- |
-| A `size`, `spacing` or `jitter` below 0, a `hardness`, `opacity` or `flow` outside 0 to 1, an `aspect` that is not above 0 and at most 1, or one of them or `angle` that is not finite, or a `rate` below 0 | `ValueError`, which names the setting |
-| A `full` that is not above 0, or a `curve` that is empty, goes back to the left, or has a value below 0 | `ValueError` |
-| A touch or a path that is not finite | `ValueError` |
+| A `size` or `jitter` outside 0 to 1e9, a `spacing` below 0, a `hardness`, `opacity` or `flow` outside 0 to 1, an `aspect` that is not above 0 and at most 1, or one of them or `angle` that is not finite, or a `rate` below 0 | `ValueError`, which names the setting |
+| A `full` that is not above 0, or a `curve` that is empty, goes back to the left, or has a value outside 0 to 1e9 | `ValueError` |
+| A touch or a path that is not finite, or farther than 1e9 pixels from the corner | `ValueError` |
 | More than a million marks in one stroke | `ValueError` |
 | A `Stamp` without pictures, or with grey ones among coloured ones when it paints | `ValueError` |
 | A colour that cannot be read | `ValueError` |
