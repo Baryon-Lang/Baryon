@@ -337,6 +337,21 @@ Changes merged since 0.4.2. They become the notes of the next release.
   Python makes them one member; here `Color.RED == Color.CRIMSON` was `False` without a word. Give
   each member its own value, or keep one name
   ([#2314](https://github.com/Baryon-Lang/Baryon/issues/2314), found by Claude, roadmap 1.9.2153).
+- A list that holds only `None`, `[None, None]`, builds and prints, as does a struct, a tuple or a
+  dict whose type argument is `None`; the build stopped inside the compiler
+  ([#2286](https://github.com/Baryon-Lang/Baryon/issues/2286), found by Neon, roadmap 1.9.1434).
+- `d.get(k)`, `d.get(k, default)` and `d.setdefault(k, default)` work on a dict whose values may be
+  `None`, such as `dict[str, i64 | None]`. A `None` in the dict is found, and is not the default
+  ([#2287](https://github.com/Baryon-Lang/Baryon/issues/2287), found by Neon, roadmap 1.9.1433).
+- `baryon check` names the mistake when a type, a built-in function or a module stands where a value
+  goes, as in `half(i64)`; only the build stopped, with an error about itself
+  ([#2295](https://github.com/Baryon-Lang/Baryon/issues/2295), found by Claude, roadmap 1.9.2146).
+- `baryon check` refuses an attribute that a list, a dict, a function or a class does not have, as
+  `xs.shape` of a list, and a field read off its class, `Gate.n`
+  ([#2337](https://github.com/Baryon-Lang/Baryon/issues/2337), found by Neon, roadmap 1.9.1438).
+- Two enum members with the same value are an error too when one is written with a shift or a bit
+  operator, as `BOTH = READ | WRITE` beside `ALL = 3`, or as a tuple
+  ([#2356](https://github.com/Baryon-Lang/Baryon/issues/2356), found by Claude, roadmap 1.9.2157).
 - Fixed: `linalg.eig` gives accurate eigenvectors again for a matrix with subnormal entries beside
   entries near 1; one could be 33% off (roadmap 1.9.2116; #2124; found by Claude).
 - Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call
