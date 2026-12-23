@@ -94,7 +94,8 @@ A fit that meets a residual that is not finite raises `NonFiniteValueError` with
 message: NaN in the data, or parameters that make the model overflow. `filter_non_finite=True`
 leaves such points out first, and raises `ValueError` when none is left. A fit that stops
 without converging raises nothing but gives an `AstropyUserWarning`, as in AstroPy, and so does
-one that left points out; a program reads `fit_info.ierr` (1 to 4 for success) or `fit_info.success`.
+one that left points out; a program reads `fit_info.ierr` (1 to 4 for success) or
+`fit_info.success`.
 
 ### What `fit_info` holds
 

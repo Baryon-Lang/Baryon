@@ -121,9 +121,9 @@ of another shape than the segmentation image, a segmentation image with no label
 label the image lacks.
 
 Some sources fall back to another mode, as in Photutils, and one `DeblendWarning`, from
-`photutils.utils`, says so for all of them: the exponential mode on a source with a value of 0 or below takes the
-hyperbolic sine, and a source cut into more than 200 markers by the exponential or hyperbolic-sine
-mode is cut again linearly.
+`photutils.utils`, says so for all of them: the exponential mode on a source with a
+value of 0 or below takes the hyperbolic sine, and a source cut into more than 200
+markers by the exponential or hyperbolic-sine mode is cut again linearly.
 
 ### The deblending record
 

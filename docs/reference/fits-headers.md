@@ -112,7 +112,8 @@ def main() -> Raises[None, KeyError | IndexError | ValueError]:
   report of the faults as `fits.VerifyWarning`s, one a line. The `"fix"` options fix in the card
   what they can and warn that they did, `"silentfix"` without the warning; a fault they cannot
   fix, or any fault under `"exception"`, raises `fits.VerifyError` with the report, warns under
-  `"+warn"` and is passed over under `"+ignore"`. Any other option raises `ValueError`, `Option 'bad' not recognized.`
+  `"+warn"` and is passed over under `"+ignore"`. Any other option raises
+  `ValueError`, `Option 'bad' not recognized.`
 
 ## Reading cards that bend the standard
 
