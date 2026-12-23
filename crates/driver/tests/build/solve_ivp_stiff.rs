@@ -330,8 +330,7 @@ def main():
     assert_eq!(ran.status.code(), Some(101), "{ran:?}");
     assert!(
         stderr(&ran).starts_with(
-            "panic: assertion failed: square, \"`jac` is expected to have shape (n, n), \
-             with n = len(y0).\"\n"
+            "panic: assertion failed: `jac` is expected to have shape (n, n), with n = len(y0).\n"
         ),
         "{}",
         stderr(&ran)
