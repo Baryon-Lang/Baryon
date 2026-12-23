@@ -126,9 +126,9 @@ where.
 | `IllegalMinuteWarning` | Mapped | [`IllegalMinuteWarning`](angles-and-locations.md) |
 | `IllegalSecondError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
 | `IllegalSecondWarning` | Mapped | [`IllegalSecondWarning`](angles-and-locations.md) |
-| `LSR` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
-| `LSRD` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
-| `LSRK` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `LSR` | Mapped | [`LSR`](sky-frames.md#at-rest-among-the-stars) |
+| `LSRD` | Mapped | [`LSRD`](sky-frames.md#at-rest-among-the-stars) |
+| `LSRK` | Mapped | [`LSRK`](sky-frames.md#at-rest-among-the-stars) |
 | `Latitude` | Mapped | [`Latitude`](angles-and-locations.md) |
 | `Longitude` | Mapped | [`Longitude`](angles-and-locations.md) |
 | `NonRotationTransformationError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |

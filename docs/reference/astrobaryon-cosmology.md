@@ -81,6 +81,7 @@ At a redshift `z`:
 | `Om(z)`, `Ob(z)`, `Odm(z)`, `Ok(z)`, `Ode(z)`, `Ogamma(z)`, `Onu(z)`, `Otot(z)` | Numbers |
 | `efunc(z)`, `inv_efunc(z)`, `w(z)`, `de_density_scale(z)`, `nu_relative_density(z)` | Numbers |
 | `scale_factor(z)` | `1 / (1 + z)` |
+| `scale_factor0` | The scale factor today, 1, a property |
 
 The distances, times and volumes are integrals of `1 / E(z)`, computed as AstroPy computes them:
 SciPy's `quad` over AstroPy's compiled integrand for the model's class, or AstroPy's closed form
