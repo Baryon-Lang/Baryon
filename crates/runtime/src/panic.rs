@@ -65,6 +65,13 @@ pub(crate) enum Failure<'text> {
         /// The number of elements the list has.
         found: i64,
     },
+    /// `xs[::2] = ys` with a `list` that has more or fewer elements than the slice takes.
+    SteppedSliceLength {
+        /// The number of elements the slice takes.
+        expected: i64,
+        /// The number of elements assigned.
+        found: i64,
+    },
     /// `d[k]` or `d.pop(k)` of a key that is not in the `dict` (decision 0035).
     MissingKey {
         /// The key, as Python's `repr` writes it.
@@ -154,6 +161,10 @@ impl fmt::Display for Failure<'_> {
                     "{amount} values to unpack (expected {expected}, got {found})"
                 )
             }
+            Self::SteppedSliceLength { expected, found } => write!(
+                formatter,
+                "attempt to assign sequence of size {found} to extended slice of size {expected}"
+            ),
             Self::MissingKey { key } => write!(formatter, "key {key} is not in the dict"),
             Self::NegativeExponent { exponent } => {
                 write!(formatter, "negative exponent {exponent} in integer `**`")
@@ -282,6 +293,13 @@ mod tests {
                     found: 3,
                 },
                 "too many values to unpack (expected 2, got 3)",
+            ),
+            (
+                Failure::SteppedSliceLength {
+                    expected: 2,
+                    found: 3,
+                },
+                "attempt to assign sequence of size 3 to extended slice of size 2",
             ),
             (
                 Failure::NegativeExponent { exponent: -2 },
