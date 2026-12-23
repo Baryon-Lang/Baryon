@@ -184,6 +184,7 @@ mod inflate;
 mod initializers;
 mod integer_edges;
 mod integrate;
+mod integrate_multi;
 mod integrate_validation;
 mod interp1d;
 mod interpolation;

@@ -267,6 +267,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `BinnedTimeSeries` files are read, and written so that AstroPy reads them back
   ([reference](docs/reference/astrobaryon-timeseries.md#making-and-saving-a-series),
   roadmap 4.2.15.7).
+- `integrate`: `fixed_quad`, `dblquad` and `tplquad` matching `scipy.integrate` 1.18.1's names and
+  argument orders (roadmap 3.19.6, issue #2161). `fixed_quad` returns a plain `f64` (within a few
+  ULP of SciPy via `special.roots_legendre`); `dblquad` and `tplquad` match SciPy's Linux x86-64
+  bits, support callable and constant bounds and propagate `IntegrationError`. `nquad` is left out
+  of 1.0.0.
 
 ### Changed
 
