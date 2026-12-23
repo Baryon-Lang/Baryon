@@ -51,6 +51,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "base64",
     "base64_base32",
     "base64_base85",
+    "bmp_read",
+    "bmp_write",
     "builtins",
     "byplot",
     "bytest",
