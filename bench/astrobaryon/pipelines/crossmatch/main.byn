@@ -1,0 +1,85 @@
+"""Pipeline B of the AstroBaryon performance target, cross-match and cosmology, in Baryon: read
+two FITS catalogs, match each source of the first to its nearest neighbour in the second, keep
+the pairs within 1 arcsecond and join their rows, compute `Planck18`'s luminosity distance and
+distance modulus for each matched source, and write the joined table as FITS and its first
+100,000 rows as CSV. Each stage prints its own time, taken with `time.perf_counter` around it
+alone; a checksum per stage follows, which `pipelines.py` prints for AstroPy 8.0.3.
+
+Usage: `main <dir>`, the directory `pipelines.py make` wrote the inputs to; the outputs are
+`crossmatch_out_baryon.fits` and `.csv` there.
+"""
+
+import fits
+import sys
+import time
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.cosmology import Planck18
+from integrate import IntegrationError
+
+
+class Source(Struct):
+    """A row of the first catalog, as in pipeline A."""
+
+    source_id: i64
+    ra: f64  # degrees
+    dec: f64  # degrees
+    pmra: f64  # mas/yr
+    pmdec: f64  # mas/yr
+    parallax: f64  # mas
+    flux: f64  # mJy
+    z: f64  # redshift
+
+
+class Other(Struct):
+    """A row of the second catalog: the first's sources, moved by about 0.3 arcseconds and
+    shuffled, and as many unrelated sources."""
+
+    id2: i64
+    ra: f64  # degrees
+    dec: f64  # degrees
+    kmag: f32  # magnitude
+
+
+def stage(name: str, start: f64) -> f64:
+    """Prints the stage `name`'s time since `start` and returns the time now."""
+    now = time.perf_counter()
+    print(f"B  {name:<28} {now - start:9.4f}")
+    return now
+
+
+def main() -> Raises[None, OSError | ValueError | IndexError | IntegrationError]:
+    start = time.perf_counter()
+    a: DataFrame[Source] = fits.getdata(f"{sys.argv[1]}/catalog.fits", 1)
+    b: DataFrame[Other] = fits.getdata(f"{sys.argv[1]}/second.fits", 1)
+    start = stage("fits read x2", start)
+    ca = SkyCoord(ra=a.ra * u.deg, dec=a.dec * u.deg)
+    cb = SkyCoord(ra=b.ra * u.deg, dec=b.dec * u.deg)
+    start = stage("SkyCoord build x2", start)
+    idx, sep, far = ca.match_to_catalog_sky(cb)
+    start = stage("match_to_catalog_sky", start)
+    arcsec = sep.degree * 3600.0
+    ok = arcsec < 1.0
+    picked = idx[ok]
+    joined = DataFrame({
+        "source_id": a.source_id[ok], "ra_a": a.ra[ok], "dec_a": a.dec[ok],
+        "pmra": a.pmra[ok], "pmdec": a.pmdec[ok], "parallax": a.parallax[ok],
+        "flux": a.flux[ok], "z": a.z[ok], "id2": b.id2[picked], "ra_b": b.ra[picked],
+        "dec_b": b.dec[picked], "kmag": b.kmag[picked], "sep_arcsec": arcsec[ok],
+    })
+    start = stage("cut 1 arcsec + join", start)
+    cosmo = Planck18()
+    dl_mpc = cosmo.luminosity_distance(joined.z).value
+    start = stage("Planck18 lum. distance", start)
+    dm = cosmo.distmod(joined.z).value
+    start = stage("distmod", start)
+    sums = Array([float(len(joined)), joined.sep_arcsec.sum(), dl_mpc.sum(), dm.sum()])
+    out = joined.assign(dl_mpc=dl_mpc, dm=dm)
+    fits.writeto(f"{sys.argv[1]}/crossmatch_out_baryon.fits", out, overwrite=True)
+    start = stage("fits write", start)
+    out.head(100000).to_csv(f"{sys.argv[1]}/crossmatch_out_baryon.csv")
+    start = stage("csv write (100k rows)", start)
+    print(f"check matched {sums[0]:.10e}")
+    print(f"check separation {sums[1]:.10e}")
+    print(f"check distance {sums[2]:.10e}")
+    print(f"check distmod {sums[3]:.10e}")

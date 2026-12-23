@@ -14,7 +14,7 @@ from photutils_photometry import Shape
 from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
 from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
 from photutils_skyapertures import SkyRectangularAnnulus, SkyRectangularAperture
-from photutils_skyapertures import sky_positions
+from photutils_to_sky import sky_positions
 from photutils_skypolygon import SkyPolygonAperture
 
 

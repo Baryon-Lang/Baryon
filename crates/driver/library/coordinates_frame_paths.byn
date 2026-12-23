@@ -34,14 +34,15 @@ from math import isnan
 ROTATE: Final = 0  # a step that turns the position by a rotation matrix
 REMOVE_E_TERMS: Final = 1  # a step that takes FK4's E-terms out, to FK4NoETerms
 ADD_E_TERMS: Final = 2  # a step that puts FK4's E-terms back, from FK4NoETerms
+PRECESS: Final = 3  # a turn to FK4's equinox, which AstroPy makes inside the step that follows
 
 
 class FrameStep(Struct, Copy):
     """One step of a path between frames: a rotation, or the E-terms of aberration taken out
     or put back, as AstroPy's transform for that edge of its graph computes it."""
 
-    kind: int  # `ROTATE`, `REMOVE_E_TERMS` or `ADD_E_TERMS`
-    matrix: Mat3  # the rotation, for `ROTATE`
+    kind: int  # `ROTATE`, `PRECESS`, `REMOVE_E_TERMS` or `ADD_E_TERMS`
+    matrix: Mat3  # the rotation, for the first two
     terms: Vec3  # the E-terms, for the other two
 
 
@@ -211,7 +212,8 @@ def edge_steps(a: Node, b: Node) -> list[FrameStep]:
         return out
     out: list[FrameStep] = []
     if not _same(a, b):
-        out.append(_rotation(fk4_precession(a.equinox1, a.equinox2, b.equinox1, b.equinox2)))
+        turn = fk4_precession(a.equinox1, a.equinox2, b.equinox1, b.equinox2)
+        out.append(FrameStep(PRECESS, turn, Vec3.zeros()))
     out.append(_e_terms_step(ADD_E_TERMS, b.equinox1, b.equinox2))
     return out
 
@@ -269,7 +271,7 @@ def frame_path(
 
 def _applied(step: FrameStep, p: Vec3) -> Vec3:
     """The point `p` after `step`: turned, or with the E-terms taken out or put back."""
-    if step.kind == ROTATE:
+    if step.kind == ROTATE or step.kind == PRECESS:
         return rxp(step.matrix, p)
     if step.kind == REMOVE_E_TERMS:
         return without_e_terms(p, step.terms)
@@ -280,7 +282,7 @@ def stepped(step: FrameStep, lon: f64, lat: f64) -> tuple[f64, f64]:
     """The direction at `lon`, `lat` (radians) after `step`, as AstroPy carries a coordinate
     without a distance through it: on the unit vector, back to angles after, the longitude in
     0 to 2π."""
-    if step.kind == ROTATE:
+    if step.kind == ROTATE or step.kind == PRECESS:
         return rotate(step.matrix, lon, lat)
     theta, phi = c2s(_applied(step, s2c(lon, lat)))
     return (wrap_longitude(theta), phi)
@@ -288,23 +290,40 @@ def stepped(step: FrameStep, lon: f64, lat: f64) -> tuple[f64, f64]:
 
 def carried(path: list[FrameStep], p: Vec3) -> Vec3:
     """The point `p` carried through each step of `path`, as AstroPy carries the position
-    vector of a coordinate that has a distance and no proper motion."""
+    vector of a coordinate that has a distance and none or all of a velocity."""
     vector = p
     for step in path:
         vector = _applied(step, vector)
     return vector
 
 
-def stepped_with_distance(
+def through_e_terms(path: list[FrameStep]) -> bool:
+    """Whether a step of `path` takes FK4's E-terms out or puts them back. AstroPy carries a
+    velocity through one by differences, which gives a position with a distance and part of a
+    velocity the rest of it."""
+    for step in path:
+        if step.kind != ROTATE:
+            return True
+    return False
+
+
+def carried_by_angles(
     path: list[FrameStep], lon: f64, lat: f64, distance: f64,
-) -> tuple[f64, f64, f64]:
+) -> tuple[tuple[f64, f64, f64], Vec3 | None]:
     """A point at `lon`, `lat` (radians) and `distance` carried through each step of `path`, as
-    AstroPy carries a coordinate that has a distance and a proper motion: `(lon, lat,
-    distance)`, the longitude in 0 to 2π, back to angles with `p2s` after every step."""
+    AstroPy carries a coordinate that has a distance and part of a velocity, a proper motion or
+    a radial velocity: back to angles with `p2s` after every turn, up to a step through the
+    E-terms (`through_e_terms`), and as a vector from there. Gives `(lon, lat, distance)`, the
+    longitude in 0 to 2π, and the vector the path ended with, or none when it ended with angles,
+    where the first three are the point."""
     theta = lon
     phi = lat
     length = distance
-    for step in path:
-        theta, phi, length = p2s(_applied(step, s2p(theta, phi, length)))
+    at = 0
+    while at < len(path) and path[at].kind == ROTATE:
+        theta, phi, length = p2s(_applied(path[at], s2p(theta, phi, length)))
         theta = wrap_longitude(theta)
-    return (theta, phi, length)
+        at += 1
+    if at == len(path):
+        return ((theta, phi, length), None)
+    return ((theta, phi, length), carried(path[at:], s2p(theta, phi, length)))

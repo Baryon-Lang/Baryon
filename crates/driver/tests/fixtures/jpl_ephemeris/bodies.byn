@@ -1,0 +1,65 @@
+"""The Sun, the Earth, the Moon and the Earth-Moon barycentre from `earth_sun_2025.bsp` at 62
+TDB times, one at a time and as one array, checked to the bit against `bodies.txt`, which
+AstroPy 8.0.3's `get_body_barycentric_posvel` wrote with the ephemeris set to the same file.
+Prints `done`, or each value that differs."""
+
+from astrobaryon_ephemeris import OutOfRangeError, body_position, body_posvel, read_kernel
+from astrobaryon_ephemeris_many import body_posvel_many
+
+
+def differs(name: str, got: f64, want: f64) -> int:
+    """1 and a line naming the value when `got` is not `want`; 0 when it is."""
+    if got == want:
+        return 0
+    print(f"{name}: {got}, want {want}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | OutOfRangeError]:
+    kernel = read_kernel("earth_sun_2025.bsp")
+    bodies: list[str] = []
+    tdb1: list[f64] = []
+    tdb2: list[f64] = []
+    wanted: list[list[f64]] = []
+    with open("bodies.txt") as cases:
+        for line in cases:
+            if line.startswith("#"):
+                continue
+            parts = line.rstrip("\n").split(" ")
+            bodies.append(parts[0].copy())
+            tdb1.append(float(parts[1]))
+            tdb2.append(float(parts[2]))
+            values: list[f64] = []
+            for i in range(6):
+                values.append(float(parts[3 + i]))
+            wanted.append(values)
+    wrong = 0
+    for i in range(len(bodies)):
+        pv = body_posvel(kernel, bodies[i], tdb1[i], tdb2[i])
+        position = body_position(kernel, bodies[i], tdb1[i], tdb2[i])
+        for axis in range(3):
+            name = f"{bodies[i]} at {tdb1[i]} + {tdb2[i]}"
+            wrong += differs(f"{name} position {axis}", pv[0, axis], wanted[i][axis])
+            wrong += differs(f"{name} velocity {axis}", pv[1, axis], wanted[i][axis + 3])
+            wrong += differs(f"{name} position only {axis}", position[axis], wanted[i][axis])
+    start = 0
+    while start < len(bodies):
+        end = start
+        while end < len(bodies) and bodies[end] == bodies[start]:
+            end += 1
+        first = Array.zeros(end - start)
+        second = Array.zeros(end - start)
+        for i in range(start, end):
+            first[i - start] = tdb1[i]
+            second[i - start] = tdb2[i]
+        rows = body_posvel_many(kernel, bodies[start], first, second)
+        for i in range(start, end):
+            for column in range(6):
+                name = f"{bodies[i]} array row {i - start} column {column}"
+                wrong += differs(name, rows[i - start, column], wanted[i][column])
+        start = end
+    if len(bodies) != 248:
+        print(f"{len(bodies)} rows, want 248")
+        wrong += 1
+    if wrong == 0:
+        print("done")

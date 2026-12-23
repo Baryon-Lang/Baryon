@@ -97,6 +97,52 @@ Changes merged since 0.4.2. They become the notes of the next release.
   a star with its errors and mask, within 1e-12 pixels of Photutils 3.1.1 on Linux;
   `centroid_sources` takes `error=`, and `centroid_com` where no `centroid_func` is given
   ([Photutils' centroids](docs/reference/photutils-centroids.md), roadmap 4.7.7).
+- `CCDData` gains AstroPy's `add`, `subtract`, `multiply` and `divide`, with another image, an
+  array or a number: the unit, the mask and the uncertainty, a standard deviation, a variance or
+  an inverse variance, with a correlation or without, are carried with the pixels, to AstroPy
+  8.0.3's last bit ([Arithmetic](docs/reference/astrobaryon-nddata.md#arithmetic), roadmap
+  4.2.15.5).
+- `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
+  stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
+- A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
+  where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
+- A struct's `@property` may raise: declare `-> Raises[f64, ValueError]`, and the function that
+  reads `star.distance` catches the error or declares it, as for a call
+  ([Properties that raise](docs/reference/properties.md#properties-that-raise),
+  [decision 0098](docs/decisions/0098-properties-that-raise.md), roadmap 1.7.42).
+- `SkyCoord(c.ra, c.dec)` and `SkyCoord(ra=c.ra, dec=c.dec)` make a position from the angles of
+  another, one or many, and two arrays of `Angle` make many positions, as in AstroPy
+  ([Making a position](docs/reference/sky-coordinates.md#making-a-position), roadmap 4.2.4.14).
+- One `SkyCoord` holding many positions goes straight to pixels: `WCS.world_to_pixel`,
+  `skycoord_to_pixel` and every sky aperture of `photutils.aperture` take it, and `at` and `each`
+  take single positions out of it
+  ([Many positions on the sky](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.4.12).
+- Added: `Time.light_travel_time(skycoord, location=site)`, the barycentric light travel time
+  from a site toward one position or many, from one time or a time each, for BJD_TDB; intervals
+  of many (`TimeDelta` arrays) added to one time or to as many; `apply_space_motion` and `secz`
+  on `SkyCoord` arrays. Every value is AstroPy 8.0.3's to the bit when AstroPy's `Time` carries
+  no site ([Light travel time](docs/reference/astrobaryon-time.md#light-travel-time), roadmap
+  4.2.14.2).
+- Added: `match_to_catalog_sky` and `search_around_sky` on `SkyCoord` arrays, and AstroPy's
+  `match_coordinates_sky` and `search_around_sky` functions: each position's nearest catalog
+  position, or every pair closer than a limit, on the `spatial` module's k-d tree queried in
+  parallel, every index and angle AstroPy 8.0.3's to the bit; the distance in space is in
+  parsecs, NaN where a side has no distance
+  ([Matching catalogs](docs/reference/sky-matching.md), roadmap 4.2.4.5).
+- JPL ephemeris files: `solar_system_ephemeris = path` in `[coordinates]` of the settings file
+  makes every `SkyCoord` frame seen from the Earth or the Sun take their places from that SPK
+  file, and `get_body` the Sun, the Moon and the planets, as AstroPy's
+  `solar_system_ephemeris.set(path)` does; `get_body(..., ephemeris=)` names a file, or
+  `"builtin"`, for one call. Every value is AstroPy 8.0.3's with `jplephem`, to the last bit, and
+  ERFA's built-in series stays the default
+  ([JPL ephemeris files](docs/reference/jpl-ephemeris.md), roadmap 4.2.4.7).
+
+### Tests and tools
+
+- Added: the AstroBaryon pipeline benchmark, a survey catalog, a cross-match with cosmology and
+  a time series, stage by stage against AstroPy 8.0.3 on one core and four
+  ([`bench/astrobaryon/pipelines/`](bench/astrobaryon/pipelines/README.md)); the performance
+  target now gives its measured figures.
 
 ### Changed
 
@@ -106,6 +152,44 @@ Changes merged since 0.4.2. They become the notes of the next release.
   read the whole input again for each source or each gap between bins: 1,600 sources on a
   2000 by 2000 image take 0.61 s instead of 5.4 s, and 500,000 rows into 9,600 bins 0.11 s
   instead of 4.9 s, with the same results (roadmap 4.2.15.3; #1854).
+- Changed: `convolve` runs on every core and several values at a time, with the same bits: on 4
+  cores a 2048 by 2048 image takes 0.07 s with 9 by 9 weights, where it took 0.53 s, and 0.28 s with
+  25 by 25, where it took 4.3 s. `sigma_clip` of such an image takes 0.29 s, where it took 0.42 s, and
+  along its columns 0.05 s, where it took 0.22 s (roadmap 4.7.22).
+- Changed: `fft2`, `ifft2`, `rfft2`, `irfft2` and `convolve_fft` run on every core and compute their
+  tables once, with the same digits: on 4 cores `convolve_fft` of a 2048 by 2048 image takes 1.0 s,
+  where it took 2.9 s, and `fft2` of 1024 by 1024 values a quarter of the time (roadmap 4.2.9.5).
+- Changed: `sorted` of many floats in no order takes about half the time, and `median`,
+  `quantile` and `percentile` of long arrays less than half, with the same results: for a 2048 by
+  2048 image `HistEqStretch` takes 0.25 s, where it took 0.39 s, and the percentile limits
+  0.06 s, where they took 0.15 s (roadmap 4.2.10.2).
+- Changed: `CCDData.write` takes about half the time and half the memory, with the same file: a
+  2048 by 2048 image with an uncertainty and a mask writes in 0.11 s, where it took 0.20 s
+  (roadmap 4.2.15.4).
+- Changed: `fits.CompImageHDU` compresses its tiles on every core and `zlib.compress` finds its
+  matches sooner, with the same bytes: on 4 cores a 2048 by 2048 image of `i16`s coded `GZIP_2`
+  writes in 0.38 s, where it took 1.3 s, and coded `GZIP_1` in 0.23 s, where it took 0.60 s
+  (roadmap 4.2.5.6).
+- Changed: `d[n.tag] = (n, other.tag)`, where `tag` is a property, `n` was checked for `None` and
+  both sides read a property or a struct's operator, is a compile error: the value now runs
+  first, and moves `n` before the key reads it. Read the key first, `key = n.tag`
+  (roadmap 1.9.2102).
+- Changed: a `SkyCoord` of many positions transforms faster, with the same digits: on 4 cores a
+  million positions with distances take 0.05 s into `HCRS`, where they took 0.09 s, and 100,000 with
+  a time each take 0.05 s into `FK4`, where they took 0.15 s (roadmap 4.2.4.16).
+- Changed: exact transforms into `AltAz`, `CIRS` and `ITRS` are faster when every row has its own
+  time, with the same digits: on one core a row takes 64 µs into `AltAz`, where it took 81, and
+  66 µs into `CIRS`, where it took 103 (roadmap 4.2.4.13).
+- Changed: writing a number as text is about 4 times faster, with the same digits: `to_csv`
+  writes a million rows of six `f64` columns in 1.3 s, where it took 5.4 s, and a million
+  f-strings of one float take 0.15 s, where they took 0.6 s (roadmap 1.13.23).
+- Changed: `match_to_catalog_sky` queries its tree in an order that keeps nearby positions
+  together, 2.6 times faster on one core with the same results; a `Time` of many changes scale
+  once per run of equal times; reading the Earth orientation table takes 10 ms, from 130.
+- Changed: `spatial.KDTree` builds about four times faster and its nearest-neighbour queries
+  allocate less; every result is the same (roadmap 4.2.4.5).
+- Changed: `GCRS(obstime=t)` and `get_sun(t)` can raise `ValueError`, when the settings file
+  names an ephemeris file that cannot be read or does not cover `t` (roadmap 4.2.4.7).
 - Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`
   read from text, 0.07 seconds where it took 0.10. Both read the text's bytes once instead of
   cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).
@@ -124,6 +208,17 @@ Changes merged since 0.4.2. They become the notes of the next release.
   optional field inside them: one on four structs of eight parameters each took 24 seconds, and
   one on AstroBaryon's 29 models nearly five minutes (issue #2113, found by Claude, roadmap
   1.9.2114).
+- Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call
+  after a check for `None`: `S(x.a[p], x.b[p])` was refused as moving `x`, though each makes a new
+  value (issue #2109, found by Claude, roadmap 1.9.2110).
+- Fixed: `xs[a.index] = b.value` runs a property or a struct's operator in the target after the
+  value when the value holds a call, a property or an operator too, as Python does and as a call
+  written there did; it ran before the value, which showed when the two print or panic
+  ([#2096](https://github.com/Baryon-Lang/Baryon/issues/2096), roadmap 1.9.2102).
+- Fixed: a `SkyCoord` with a distance and a radial velocity gives AstroPy's last bit after a
+  transform between frames without a time (issue #2110, found by Claude, roadmap 1.9.2111).
+- Fixed: an interval made from a negative number of seconds held `0.0` where AstroPy holds
+  `-0.0` in its first part, as NumPy's rounding keeps the sign of zero.
 
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 

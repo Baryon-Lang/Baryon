@@ -4,7 +4,9 @@ Each function rounds where NumPy's does, so a result has NumPy's bits. The mean,
 standard deviation are array methods, `a.mean()`, `a.var()` and `a.std()`, as in NumPy.
 """
 
-from math import floor, isfinite, isnan, nan, sqrt, trunc
+from math import isfinite, isnan, nan, sqrt, trunc
+
+from stats_select import median_of, quantile_of
 
 
 def _has_nan(a: Array[f64, 1]) -> bool:
@@ -15,63 +17,6 @@ def _has_nan(a: Array[f64, 1]) -> bool:
     return False
 
 
-def _select(values: InOut[Array[f64, 1]], k: int) -> f64:
-    """The `k`th smallest element of `values`, counting from 0, which holds no NaN.
-
-    Rearranges `values` so the element at `k` is in its sorted place, every element before it
-    is no larger and every element after it no smaller: Hoare's selection, with the median of
-    the first, middle and last elements as the pivot. Expected cost about 3n comparisons; the
-    value found is the same whatever the algorithm, so only the time depends on it.
-    """
-    low = 0
-    high = len(values) - 1
-    while low < high:
-        middle = low + (high - low) // 2
-        if values[middle] < values[low]:
-            swap = values[middle]
-            values[middle] = values[low]
-            values[low] = swap
-        if values[high] < values[low]:
-            swap = values[high]
-            values[high] = values[low]
-            values[low] = swap
-        if values[high] < values[middle]:
-            swap = values[high]
-            values[high] = values[middle]
-            values[middle] = swap
-        pivot = values[middle]
-        i = low
-        j = high
-        while i <= j:
-            while values[i] < pivot:
-                i += 1
-            while pivot < values[j]:
-                j -= 1
-            if i <= j:
-                swap = values[i]
-                values[i] = values[j]
-                values[j] = swap
-                i += 1
-                j -= 1
-        if k <= j:
-            high = j
-        elif k >= i:
-            low = i
-        else:
-            return values[k]
-    return values[k]
-
-
-def _smallest_after(values: Array[f64, 1], k: int) -> f64:
-    """The smallest element of `values` after position `k`, once `_select` has put the `k`th
-    smallest there: the `k + 1`th smallest."""
-    best = values[k + 1]
-    for i in range(k + 2, len(values)):
-        if values[i] < best:
-            best = values[i]
-    return best
-
-
 def median(a: Array[f64, 1]) -> f64:
     """The median of `a`, as `numpy.median`: the middle element of `a` sorted, or the mean of
     the two middle elements, `(x + y) / 2`, when the length is even.
@@ -79,17 +24,13 @@ def median(a: Array[f64, 1]) -> f64:
     NaN when any element is NaN, and NaN for an empty array, as NumPy gives (it also warns).
     A middle of `-0.0` gives `0.0`: NumPy takes the mean of the middle elements, and a mean adds
     them to `0.0`, so the `0.0 +` here is for that sign alone.
-    Copies `a` once and selects in place, about 3n comparisons on average; `a` is unchanged.
+    Copies `a` once and selects in place, about 1.5n comparisons on average; `a` is unchanged.
     """
     n = len(a)
     if n == 0 or _has_nan(a):
         return nan
     values = a.copy()
-    half = n // 2
-    if n % 2 == 1:
-        return 0.0 + _select(values, half)
-    low = _select(values, half - 1)
-    return (0.0 + (low + _smallest_after(values, half - 1))) / 2.0
+    return median_of(values, n)
 
 
 def quantile(a: Array[f64, 1], q: f64) -> f64:
@@ -105,27 +46,8 @@ def quantile(a: Array[f64, 1], q: f64) -> f64:
     assert n > 0, "quantile of an empty array"
     if _has_nan(a):
         return nan
-    position = (n - 1) * q
     values = a.copy()
-    # NumPy takes the last element for both neighbours at the end of the range, and keeps
-    # `position - (-1)` as the weight; the interpolation below then gives that element, or NaN
-    # when it is infinite, exactly as NumPy's does.
-    previous = 0.0
-    following = 0.0
-    gamma = 0.0
-    if position < n - 1:
-        below = floor(position)
-        gamma = position - below
-        previous = _select(values, below)
-        following = _smallest_after(values, below)
-    else:
-        gamma = position + 1.0
-        previous = _select(values, n - 1)
-        following = previous
-    difference = following - previous
-    if gamma >= 0.5:
-        return following - difference * (1.0 - gamma)
-    return previous + difference * gamma
+    return quantile_of(values, q)
 
 
 def percentile(a: Array[f64, 1], q: f64) -> f64:

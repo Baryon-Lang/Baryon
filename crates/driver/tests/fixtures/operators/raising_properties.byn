@@ -1,0 +1,243 @@
+# Raising properties read everywhere a call may stand (decision 0098): each read either gives
+# its value or passes its error on, and what the statement had built is dropped.
+class Low(Exception):
+    level: f64
+    name: str
+
+
+class Tank(Struct):
+    level: f64
+    name: str
+    parts: list[str]
+
+    @property
+    def checked(self) -> Raises[f64, Low]:
+        if self.level < 0.0:
+            raise Low(self.level, self.name + "!")
+        return self.level
+
+    @property
+    def label(self) -> Raises[str, Low | ValueError]:
+        if self.level < -5.0:
+            raise ValueError("far below: " + self.name)
+        if self.level < 0.0:
+            raise Low(self.level, self.name + "?")
+        return self.name + "-ok"
+
+    @property
+    def names(self) -> Raises[list[str], Low]:
+        if self.level < 0.0:
+            raise Low(self.level, self.name.copy())
+        return [self.name + "/" + part for part in self.parts]
+
+    @property
+    def twin(self) -> Raises[Tank, Low]:
+        return Tank(self.checked / 2.0, self.name + "2", self.names)
+
+    @property
+    def maybe(self) -> Raises[f64 | None, Low]:
+        if self.level == 0.0:
+            return None
+        return self.checked
+
+
+class Outer(Struct):
+    tank: Embed[Tank]
+    size: int
+
+
+class Pair[T: Number](Struct, Copy):
+    first: T
+    second: T
+
+    @property
+    def ratio(self) -> Raises[T, ValueError]:
+        if self.second < T(0):
+            raise ValueError("no ratio")
+        return self.first * self.second
+
+
+def make(level: f64, name: str) -> Tank:
+    return Tank(level, name + "_tank", ["a" + name, "b" + name])
+
+
+def add(a: f64, b: Owned[str], c: f64) -> f64:
+    return a + f64(len(b)) + c
+
+
+def passes(t: Tank) -> Raises[f64, Low]:
+    held = "kept " + t.name
+    value = t.checked * 2.0
+    return value + f64(len(held))
+
+
+def chain(t: Tank) -> Raises[str, Low | ValueError]:
+    return t.twin.twin.label + t.twin.names[0] + f"{len(t.twin.parts)}"
+
+
+def everywhere(t: Tank, good: Tank) -> Raises[None, Low | ValueError]:
+    text = ["x" + t.name]
+    print(f"in text {good.checked:.2f} {good.label}")
+    print(add(good.checked, "own" + t.name, good.checked))
+    d: dict[str, list[str]] = {good.label: good.names}
+    print(len(d), d[good.label][0], good.label in d)
+    total = 0.0
+    for name in good.names:
+        total += f64(len(name))
+    print(total)
+    print([len(n) for n in good.names], [good.checked for _ in range(2)])
+    if good.checked > 1.0 and good.checked < 100.0:
+        print("between")
+    n = 0
+    while good.checked > f64(n) and n < 2:
+        n += 1
+    assert good.checked > 0.0
+    print(good.checked if n > 1 else -1.0, max(good.checked, 2.0), -good.checked)
+    match good.maybe:
+        case None:
+            print("none")
+        case v:
+            print("some", v)
+    a, b = good.checked, good.label
+    print(a, b)
+    text.append(good.label)
+    d[good.label] = good.names
+    print({good.label: t.names})
+    print(text)
+
+
+def fails(t: Tank, good: Tank, which: int) -> Raises[None, Low | ValueError]:
+    held = ["h" + t.name]
+    if which == 0:
+        print(f"{good.label} {t.label}")
+    elif which == 1:
+        print(add(good.checked, "own" + t.name, t.checked))
+    elif which == 2:
+        print({good.label: t.names})
+    elif which == 3:
+        print([good.label, t.label])
+    elif which == 4:
+        print([t.label for _ in range(3)])
+    elif which == 5:
+        for name in t.names:
+            print(name)
+    elif which == 6:
+        held.append(t.label)
+    elif which == 7:
+        d: dict[str, list[str]] = {"a": ["b"]}
+        d[good.label] = t.names
+    elif which == 8:
+        d2: dict[str, list[str]] = {"a": ["b"]}
+        d2[t.label] = good.names
+    elif which == 9:
+        assert t.checked > 0.0, "not reached"
+    elif which == 10:
+        x = len(good.names) if t.checked > 0.0 else len(good.name + "n")
+        print(x)
+    elif which == 11:
+        pair = (good.label, t.label)
+        print(pair)
+    elif which == 12:
+        made = Tank(good.checked, good.label, t.names)
+        print(made.name)
+    elif which == 13:
+        while t.checked > 0.0:
+            print("no")
+    elif which == 14:
+        print(good.twin.names, t.twin.names)
+    elif which == 15:
+        match t.maybe:
+            case None:
+                print("none")
+            case v:
+                print(v)
+    elif which == 16:
+        held = t.names
+    elif which == 17:
+        s = good.label
+        s += t.label
+        print(s)
+    elif which == 18:
+        print(good.label + good.label < t.label)
+    elif which == 19:
+        a, b = good.names, t.names
+        print(a, b)
+    else:
+        raise Low(t.checked, good.label)
+    print("not reached", held)
+
+
+def main():
+    good = make(4.0, "good")
+    bad = make(-1.0, "bad")
+    worse = make(-9.0, "worse")
+    try:
+        print(good.checked)
+        print(bad.checked)
+    except Low as error:
+        print("caught", error.level, error.name)
+    for t in [good.name.copy(), "z"]:
+        print(t)
+    try:
+        print(passes(good), passes(bad))
+    except Low as error:
+        print("passed on", error.name)
+    try:
+        print(chain(good))
+        print(chain(bad))
+    except (Low, ValueError):
+        print("chain fails")
+    try:
+        everywhere(good, good)
+        everywhere(bad, good)
+    except Low as error:
+        print("low", error.name)
+    except ValueError as error:
+        print("value", error)
+    for which in range(21):
+        try:
+            fails(bad, good, which)
+        except Low as error:
+            print(which, "low", error.name)
+        except ValueError as error:
+            print(which, "value", error)
+        try:
+            fails(worse, good, which)
+        except Low as error:
+            print(which, "low", error.name)
+        except ValueError as error:
+            print(which, "value", error)
+    o = Outer(make(-2.0, "inner"), 3)
+    try:
+        print(o.size, o.checked)
+    except Low as error:
+        print("embedded", error.name)
+    try:
+        print(o.tank.label)
+    except Low as error:
+        print("field", error.name)
+    except ValueError:
+        print("no")
+    try:
+        print(Pair(2.0, 3.0).ratio, Pair(2, 3).ratio)
+        print(Pair(2, -3).ratio)
+    except ValueError as error:
+        print(error)
+    tanks = [make(1.0, "p"), make(-1.0, "q")]
+    out = Array.zeros((40,), f64)
+    for i in prange(40):
+        try:
+            out[i] = tanks[i % 2].checked
+        except Low:
+            out[i] = 10.0
+    print(out.sum())
+    try:
+        _ = make(-3.0, "stmt").checked
+        print("no")
+    except Low as error:
+        print("statement", error.name)
+    finally_seen = 0
+    try:
+        print(tanks[1].names, finally_seen)
+    except Low:
+        pass

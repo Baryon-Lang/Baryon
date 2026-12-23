@@ -35,14 +35,15 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon import units as u
 from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, wrap_longitude
 from astrobaryon_frames_bodies import aticq_near, atciqz_near, gcrs_astrom_at, observer_posvel
-from astrobaryon_frames_dated import HALF_PI, aticq, atciqz, cirs_to_itrs, minus, observer_astrom
-from astrobaryon_frames_dated import plus
+from astrobaryon_frames_dated import HALF_PI, aticq, atciqz, celestial_pole, cirs_to_itrs, minus
+from astrobaryon_frames_dated import observer_astrom, plus
 from coordinates_dated import Air, Carried, DatedFrame, placed_at, same_frame, with_air
 from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GALACTOCENTRIC_FRAME, GCRS_FRAME
 from coordinates_frames import HCRS_FRAME, ITRS_FRAME
 from coordinates_frames import PRECESSED_FRAME, frame_has_equinox, is_fk4, is_geocentric
 from coordinates_frames import is_heliocentric
-from erfa import Astrom, PV, Vec3, atioq, atoiq, c2i06a, c2s, ir, p2s, pn, rxp, s2c, s2p, sxp
+from coordinates_lengths import LENGTH_AU, LENGTH_PC, length_factor
+from erfa import Astrom, PV, Vec3, atioq, atoiq, c2ixys, c2s, ir, p2s, pn, rxp, s06, s2c, s2p, sxp
 from erfa import trxp
 from math import isnan, nan, sqrt
 
@@ -52,8 +53,6 @@ OBSGEO: Final = 4  # `obsgeoloc` and `obsgeovel`, of GCRS and `PrecessedGeocentr
 AIR: Final = 8  # `pressure`, `temperature`, `relative_humidity` and `obswl`, of AltAz
 EQUINOX: Final = 16  # `equinox`, of FK5, FK4, the ecliptics and `PrecessedGeocentric`
 CENTRE: Final = 32  # `galcen_coord`, `galcen_distance`, `z_sun` and `roll`, of Galactocentric
-AU_TO_PC: Final = 4.84813681109536e-06  # AstroPy's factor from au to pc, `u.au.to(u.pc)`
-PC_TO_AU: Final = 206264.80624709636  # AstroPy's factor from pc to au, `u.pc.to(u.au)`
 
 
 class Held[V](Struct, Copy):
@@ -64,8 +63,8 @@ class Held[V](Struct, Copy):
     lon: V  # the longitude, in `unit_code`'s unit
     lat: V  # the latitude, in `unit_code`'s unit
     unit_code: int  # 0 degrees, as made, 2 radians, as transformed
-    distance: V  # parsecs, or au with `in_au`, NaN for none
-    in_au: bool  # whether the distance and vector are in au, as a solar system body's
+    distance: V  # in `length_unit`'s unit, NaN for none
+    length_unit: int  # `LENGTH_PC`, `LENGTH_AU` or `LENGTH_KM` of `coordinates_lengths`
     is_vector: bool  # whether `x`, `y` and `z` are the position, as in ITRS; the angles follow
     x: V  # the position as a vector: a unit vector without a distance, else in its unit
     y: V
@@ -73,10 +72,11 @@ class Held[V](Struct, Copy):
 
 
 def held(
-    lon: f64, lat: f64, unit_code: int, distance: f64, in_au: bool, is_vector: bool, v: Vec3,
+    lon: f64, lat: f64, unit_code: int, distance: f64, length_unit: int, is_vector: bool,
+    v: Vec3,
 ) -> Held[f64]:
     """One position, its vector given as a `Vec3`."""
-    return Held(lon, lat, unit_code, distance, in_au, is_vector, v[0], v[1], v[2])
+    return Held(lon, lat, unit_code, distance, length_unit, is_vector, v[0], v[1], v[2])
 
 
 def held_vector(h: Held[f64]) -> Vec3:
@@ -91,6 +91,7 @@ class Attributes(Struct, Copy):
     carried: Carried | None  # the place and air of the last `AltAz` frame it went through
     given: int  # the kinds set rather than left at a default, `OBSTIME` to `EQUINOX` as bits
     observer: PV  # `get_body`'s GCRS `obsgeoloc` and `obsgeovel`, metres and m/s; zeros if none
+    whole_velocity: bool  # whether a transform by differences gave it all of a velocity
 
 
 def attributes_made(obstime_given: bool, equinox_given: bool) -> Attributes:
@@ -101,7 +102,7 @@ def attributes_made(obstime_given: bool, equinox_given: bool) -> Attributes:
         given += OBSTIME
     if equinox_given:
         given += EQUINOX
-    return Attributes(None, None, given, PV.zeros())
+    return Attributes(None, None, given, PV.zeros(), False)
 
 
 def frame_attributes(code: int) -> int:
@@ -138,7 +139,7 @@ def keeps_vector(given: int, code: int) -> bool:
 def held_angles(lon: f64, lat: f64, distance: f64, like: Held[f64]) -> Held[f64]:
     """A position held as its angles, `lon` and `lat` in radians, at `distance` in the unit
     `like` holds its distance in."""
-    return held(lon, lat, 2, distance, like.in_au, False, Vec3.zeros())
+    return held(lon, lat, 2, distance, like.length_unit, False, Vec3.zeros())
 
 
 def negative_distance() -> ValueError:
@@ -156,10 +157,10 @@ def held_degrees(
     A negative distance raises `ValueError` with AstroPy's message: it would put the position
     on the opposite side of the sky (roadmap 1.9.464)."""
     if distance is None:
-        return held(lon, lat, 0, nan, False, False, Vec3.zeros())
+        return held(lon, lat, 0, nan, LENGTH_PC, False, Vec3.zeros())
     if distance.value < 0.0:
         raise negative_distance()
-    return held(lon, lat, 0, distance.value, False, False, Vec3.zeros())
+    return held(lon, lat, 0, distance.value, LENGTH_PC, False, Vec3.zeros())
 
 
 def held_at_vector(p: Vec3, like: Held[f64]) -> Held[f64]:
@@ -170,7 +171,7 @@ def held_at_vector(p: Vec3, like: Held[f64]) -> Held[f64]:
     lon, lat, length = _spherical(p)
     if isnan(like.distance):
         length = nan
-    return held(lon, lat, 2, length, like.in_au, True, p)
+    return held(lon, lat, 2, length, like.length_unit, True, p)
 
 
 def is_direction(h: Held[f64]) -> bool:
@@ -210,24 +211,22 @@ def position_vector(h: Held[f64]) -> Vec3:
     return s2p(lon, lat, h.distance)
 
 
-def in_unit_of(v: Vec3, h: Held[f64]) -> Vec3:
-    """The vector `v`, in au, converted to parsecs unless `h` is held in au, as AstroPy converts
-    one vector to the other's unit before adding or subtracting it."""
-    if h.in_au:
-        return v
-    return Vec3(v[0] * AU_TO_PC, v[1] * AU_TO_PC, v[2] * AU_TO_PC)
+def in_unit_of(v: Vec3, unit: int, h: Held[f64]) -> Vec3:
+    """The vector `v`, in the length unit numbered `unit`, converted to the unit `h` holds its
+    distance in, as AstroPy converts one vector to the other's unit before adding or
+    subtracting it."""
+    factor = length_factor(unit, h.length_unit)
+    return Vec3(v[0] * factor, v[1] * factor, v[2] * factor)
 
 
 def _observer(astrom: Astrom, h: Held[f64]) -> Vec3:
     """The observer's barycentric position from `astrom`, in `h`'s unit."""
-    return in_unit_of(astrom.eb, h)
+    return in_unit_of(astrom.eb, LENGTH_AU, h)
 
 
 def distance_in_au(distance: f64, h: Held[f64]) -> f64:
     """`distance`, in `h`'s unit, in au, as AstroPy's `to_value(u.au)` gives it."""
-    if h.in_au:
-        return distance
-    return distance * PC_TO_AU
+    return distance * length_factor(h.length_unit, LENGTH_AU)
 
 
 def _spherical(p: Vec3) -> tuple[f64, f64, f64]:
@@ -304,9 +303,10 @@ def cirs_at_time(gcrs: DatedFrame, source: DatedFrame) -> DatedFrame:
         return out
     out = _with_time(out, gcrs)
     when = gcrs.when
-    out.astrom = observer_astrom(when, source.place, 0.0, 0.0)
+    x, y = celestial_pole(when.tt1, when.tt2)
+    out.astrom = observer_astrom(when, source.place, 0.0, 0.0, (x, y))
     out.paired = gcrs_astrom_at(when, observer_posvel(when, source.place))
-    out.c2i = c2i06a(when.tt1, when.tt2)
+    out.c2i = c2ixys(x, y, s06(when.tt1, when.tt2, x, y))
     return out
 
 

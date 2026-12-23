@@ -432,7 +432,10 @@ scaling. `fft2(x)` is `fft` of each row, then of each column of the result; `iff
 divided by the number of entries. `rfft2(x)` transforms a real m × n array and keeps n // 2 + 1
 columns, the rest being complex conjugates; `irfft2(x, s)` turns it back into a real array of
 shape `s`, which defaults to `x`'s rows and 2 * (columns - 1) columns, as for `irfft`. Each side can have any length, a power
-of two being the cheapest; an m × n transform costs about m n (log m + log n) operations.
+of two being the cheapest; an m × n transform costs about m n (log m + log n) operations, runs on
+every core and holds two more arrays of the size of `x` meanwhile. The result has the same bits on
+any number of cores, those of `fft` on each line. From 64 lines up it is far faster than a loop
+that calls `fft` on each row and column, whose tables it computes only once.
 
 ```python
 from math import cos, pi
@@ -506,5 +509,6 @@ internal files. A panic inside a transform names the file it is in.
 | --- | --- |
 | `fft` | `fft`, `ifft`, `rfft`, `irfft`, `fftfreq`, `rfftfreq`, `fft2`, `ifft2`, `rfft2` and `irfft2` |
 | `fft_axes` | `fftn` and `ifftn`, one overload for each rank from 1 to 4 |
-| `fft_engine` | The transform of one vector, radix-2, mixed-radix or Bluestein's by its length, and of each row and column of a matrix, which the other two files call |
+| `fft_engine` | The transform of one vector, radix-2, mixed-radix or Bluestein's by its length |
+| `fft_lines` | The transforms of a matrix's rows and columns, 32 lines at a time on every core, with the bits `fft_engine` gives each line |
 

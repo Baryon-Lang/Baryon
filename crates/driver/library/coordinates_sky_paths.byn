@@ -1,0 +1,94 @@
+"""The paths `SkyCoord`'s fixed-frame transforms take (roadmaps 4.2.4.2, 4.2.4.9 and 4.2.4.16): the
+one path of a position, or of many that share it, and a path for each position when their times
+of observation differ and FK4, whose turn against FK5 the time sets, is on the way.
+"""
+
+from astrobaryon.time import Time
+from coordinates_dated_paths import EQUINOX, OBSTIME
+from coordinates_frame_paths import FrameStep, PathEnds, frame_path, path_codes
+from coordinates_frames import is_fk4
+from coordinates_sky_parts import all_one_time
+from math import nan
+
+
+def _parts(time: Time[f64] | None, fallback: tuple[f64, f64]) -> tuple[f64, f64]:
+    """The two parts of `time`'s Julian date in its own scale, or `fallback` for none."""
+    if time is None:
+        return fallback
+    return (time.jd1, time.jd2)
+
+
+def fixed_path(
+    code: int, equinox: tuple[f64, f64], given: int, own: Time[f64] | None, to: int,
+    to_equinox: tuple[f64, f64], obstime: Time[f64] | None,
+    through: tuple[f64, f64] | None = None,
+) -> list[FrameStep]:
+    """The steps from the fixed frame numbered `code` at `equinox`, for a coordinate with the
+    attributes `given` set and the time of observation `own`, to the frame numbered `to` at
+    `to_equinox`, observed at `obstime` when given: the `obstime` the coordinate carries fills
+    in a missing one, and its frame's own is its equinox unless it carries one. `through` is
+    the equinox of a frame beyond `to` that the frames between take, as `frame_path` says."""
+    seen = obstime
+    if seen is None and given & OBSTIME != 0:
+        seen = own
+    mine = equinox
+    if given & OBSTIME != 0:
+        mine = _parts(own, equinox)
+    ends = PathEnds(code, equinox[0], equinox[1], to, to_equinox[0], to_equinox[1])
+    return frame_path(ends, given & EQUINOX != 0, _parts(seen, (nan, nan)), mine, through)
+
+
+def time_at(times: Time[Array[f64, 1]] | None, index: int) -> Time[f64] | None:
+    """The time at `index` of `times`, or `None`."""
+    if times is None:
+        return None
+    return times.at(index)
+
+
+class ManyPaths(Struct):
+    """The steps many positions take from one fixed frame to another. A path is made when it is
+    asked for, inside the parallel loop that turns the positions: 100,000 paths made before it
+    took longer than AstroPy's whole transform."""
+
+    ends: PathEnds  # the two frames and their equinoxes
+    given: int  # the attributes set on the coordinate, without `OBSTIME` where no time matters
+    own: Time[Array[f64, 1]] | None  # each position's time of observation, where it matters
+    obstime: Time[f64] | None  # the time of observation given with the frame
+    beyond: Time[Array[f64, 1]] | None  # each position's time in the frame past this one
+    through: tuple[f64, f64] | None  # the equinox of the frame past this one
+    each: bool  # whether the positions take different paths
+    first: list[FrameStep]  # the first position's path, everyone's when not `each`
+
+    def at(self, index: int) -> list[FrameStep]:
+        """The path of the position at `index`. Two positions' paths have the same kinds of
+        step and differ only in their turns."""
+        ends = self.ends
+        ahead = time_at(self.beyond, index)
+        seen = self.obstime if ahead is None else ahead
+        return fixed_path(ends.source, (ends.source1, ends.source2), self.given,
+                          time_at(self.own, index), ends.target, (ends.target1, ends.target2),
+                          seen, self.through)
+
+
+def many_paths(
+    ends: PathEnds, given: int, own: Owned[Time[Array[f64, 1]] | None], obstime: Time[f64] | None,
+    through: tuple[f64, f64] | None, beyond: Time[Array[f64, 1]] | None, count: int,
+) -> ManyPaths:
+    """The paths between `ends` of `count` positions with the attributes `given` set and their
+    `own` times of observation, or that go on to a frame at a time each, `beyond`: one path for
+    all unless those times differ and FK4 is on the way."""
+    fk4 = False
+    for here in path_codes(ends.source, ends.target):
+        fk4 = fk4 or is_fk4(here)
+    times: Time[Array[f64, 1]] | None = None
+    if fk4 and given & OBSTIME != 0:
+        times = own
+    set_here = given if times is not None else given & ~OBSTIME
+    ahead: Time[Array[f64, 1]] | None = None
+    if fk4 and beyond is not None:
+        ahead = beyond.copy()
+    each = ahead is not None or (times is not None and not all_one_time(times))
+    out = ManyPaths(ends, set_here, times, obstime, ahead, through, each, [])
+    if count > 0:
+        out.first = out.at(0)
+    return out

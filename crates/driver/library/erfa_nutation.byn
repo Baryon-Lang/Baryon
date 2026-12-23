@@ -4,8 +4,8 @@ Mathews, Herring and Buffett (2002), and `nut06a`, the same with the IAU 2006 co
 The series has 678 luni-solar and 687 planetary terms, held in `erfa_lunisolar` and
 `erfa_planetary`. Each term is a sine and cosine of a whole-number combination of the
 fundamental arguments; the sums run from the last term to the first, smallest first, in ERFA's
-order. Cost: 1365 sine-cosine pairs and a copy of the tables' 17 000 numbers from constant
-data.
+order. Cost: 1365 sine-cosine pairs and a copy of the tables' 17 000 numbers, 40 KB, from
+constant data.
 Accurate to about 0.1 milliarcsecond for 1995 to 2050 against VLBI observations.
 
 The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
@@ -19,54 +19,65 @@ from math import cos, fmod, sin
 from erfa_arguments import fae03, faf03, faju03, fal03, fama03, fame03, faom03, fapa03
 from erfa_arguments import fasa03, faur03, fave03
 from erfa_common import D2PI, DAS2R, DJ00, DJC, TURNAS
-from erfa_lunisolar import lunisolar
-from erfa_planetary import planetary
+from erfa_lunisolar import ROWS as LUNISOLAR_ROWS
+from erfa_lunisolar import coefficients as lunisolar_coefficients
+from erfa_lunisolar import multiples as lunisolar_multiples
+from erfa_planetary import ROWS as PLANETARY_ROWS
+from erfa_planetary import coefficients as planetary_coefficients
+from erfa_planetary import multiples as planetary_multiples
 
 _UNIT: Final = 4.848136811095359935899141e-6 / 1e7  # 0.1 microarcsecond, in radians
-_Arguments = Fixed[f64, (13,)]  # the arguments the planetary terms combine, in the table's order
 
 
-def _lunisolar(t: f64, el: f64, elp: f64, f: f64, d: f64, om: f64) -> tuple[f64, f64]:
+def _combined(multiples: Array[i8, 1], rows: int, arguments: Array[f64, 1]) -> Array[f64, 1]:
+    """Each row's combination of `arguments`, not yet reduced to a turn: the products added in the
+    arguments' order, as ERFA adds them, so the bits are ERFA's. The loop over the rows is the
+    inner one, which lets the compiler take several rows at once."""
+    total = Array.zeros(rows)
+    first = arguments[0]
+    for i in range(rows):
+        total[i] = f64(multiples[i]) * first
+    for k in range(1, len(arguments)):
+        argument = arguments[k]
+        start = k * rows
+        for i in range(rows):
+            total[i] += f64(multiples[start + i]) * argument
+    return total
+
+
+def _lunisolar(t: f64, arguments: Array[f64, 1]) -> tuple[f64, f64]:
     """The luni-solar sums for longitude and obliquity, in 0.1 microarcsecond, from the table's
-    last row to its first, as `eraNut00a` adds them; `t` is in Julian centuries."""
-    table = lunisolar()
+    last row to its first, as `eraNut00a` adds them; `t` is in Julian centuries, and `arguments`
+    are l, l', F, D and Ω."""
+    combined = _combined(lunisolar_multiples(), LUNISOLAR_ROWS, arguments)
+    c = lunisolar_coefficients()
     dp = 0.0
     de = 0.0
-    i = 677
-    while i >= 0:
-        r = 11 * i
-        arg = fmod(
-            table[r] * el + table[r + 1] * elp + table[r + 2] * f + table[r + 3] * d
-            + table[r + 4] * om,
-            D2PI,
-        )
+    for i in range(LUNISOLAR_ROWS - 1, -1, -1):
+        arg = fmod(combined[i], D2PI)
         sarg = sin(arg)
         carg = cos(arg)
-        dp += (table[r + 5] + table[r + 6] * t) * sarg + table[r + 7] * carg
-        de += (table[r + 8] + table[r + 9] * t) * carg + table[r + 10] * sarg
-        i -= 1
+        r = 6 * i
+        dp += (f64(c[r]) + f64(c[r + 1]) * t) * sarg + f64(c[r + 2]) * carg
+        de += (f64(c[r + 3]) + f64(c[r + 4]) * t) * carg + f64(c[r + 5]) * sarg
     return (dp, de)
 
 
-def _planetary(arguments: _Arguments) -> tuple[f64, f64]:
+def _planetary(arguments: Array[f64, 1]) -> tuple[f64, f64]:
     """The planetary sums for longitude and obliquity, in 0.1 microarcsecond, from the table's
     last row to its first, as `eraNut00a` adds them; `arguments` are l, F, D, Ω, the eight
     planetary longitudes and the precession."""
-    table = planetary()
+    combined = _combined(planetary_multiples(), PLANETARY_ROWS, arguments)
+    c = planetary_coefficients()
     dp = 0.0
     de = 0.0
-    i = 686
-    while i >= 0:
-        r = 17 * i
-        combined = float(table[r]) * arguments[0]
-        for k in range(1, 13):
-            combined += float(table[r + k]) * arguments[k]
-        arg = fmod(combined, D2PI)
+    for i in range(PLANETARY_ROWS - 1, -1, -1):
+        arg = fmod(combined[i], D2PI)
         sarg = sin(arg)
         carg = cos(arg)
-        dp += float(table[r + 13]) * sarg + float(table[r + 14]) * carg
-        de += float(table[r + 15]) * sarg + float(table[r + 16]) * carg
-        i -= 1
+        r = 4 * i
+        dp += f64(c[r]) * sarg + f64(c[r + 1]) * carg
+        de += f64(c[r + 2]) * sarg + f64(c[r + 3]) * carg
     return (dp, de)
 
 
@@ -101,10 +112,10 @@ def nut00a(date1: f64, date2: f64) -> tuple[f64, f64]:
         * DAS2R
     )
     om = faom03(t)
-    dp, de = _lunisolar(t, el, elp, f, d, om)
+    dp, de = _lunisolar(t, Array([el, elp, f, d, om]))
     dpsils = dp * _UNIT
     depsls = de * _UNIT
-    arguments = _Arguments(
+    arguments = Array([
         fmod(2.35555598 + 8328.6914269554 * t, D2PI),
         fmod(1.627905234 + 8433.466158131 * t, D2PI),
         fmod(5.198466741 + 7771.3771468121 * t, D2PI),
@@ -118,7 +129,7 @@ def nut00a(date1: f64, date2: f64) -> tuple[f64, f64]:
         faur03(t),
         fmod(5.321159000 + 3.8127774000 * t, D2PI),
         fapa03(t),
-    )
+    ])
     dp, de = _planetary(arguments)
     return (dpsils + dp * _UNIT, depsls + de * _UNIT)
 

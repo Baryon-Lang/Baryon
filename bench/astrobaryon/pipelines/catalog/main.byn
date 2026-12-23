@@ -1,0 +1,76 @@
+"""Pipeline A of the AstroBaryon performance target, the survey catalog, in Baryon: read a FITS
+table of sources, convert ICRS to Galactic, move each source to J2000 by its proper motion and
+parallax, convert flux to AB magnitude and parallax to distance, and write a FITS table. Each
+stage prints its own time, taken with `time.perf_counter` around it alone; a checksum per
+stage follows, which `pipelines.py` prints for AstroPy 8.0.3 on the same file.
+
+Usage: `main <dir>`, the directory `pipelines.py make` wrote the inputs to; the output is
+`catalog_out_baryon.fits` there.
+"""
+
+import fits
+import sys
+import time
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.time import Time
+from math import log10
+
+
+class Source(Struct):
+    """A row of the catalog `pipelines.py` writes, Gaia's columns in Gaia's units."""
+
+    source_id: i64
+    ra: f64  # degrees
+    dec: f64  # degrees
+    pmra: f64  # mas/yr, along the right ascension, times cos(dec)
+    pmdec: f64  # mas/yr
+    parallax: f64  # mas
+    flux: f64  # mJy
+    z: f64  # redshift
+
+
+def stage(name: str, start: f64) -> f64:
+    """Prints the stage `name`'s time since `start` and returns the time now."""
+    now = time.perf_counter()
+    print(f"A  {name:<28} {now - start:9.4f}")
+    return now
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    start = time.perf_counter()
+    t: DataFrame[Source] = fits.getdata(f"{sys.argv[1]}/catalog.fits", 1)
+    n = len(t)
+    start = stage("fits read", start)
+    # Gaia DR3's epoch, J2016.0, and J2000.0, as TT Julian dates: AstroPy's `Time("J2016.0")`.
+    epoch = Time(2457389.0, format="jd", scale="tt")
+    # `u.parallax()` is not built: AstroPy's equivalency divides by the mas-per-arcsec factor it
+    # holds, 999.9999999999999, then takes the reciprocal; written out, it gives the same bits.
+    distance = 1.0 / (t.parallax / 999.9999999999999)
+    c = SkyCoord(
+        ra=t.ra * u.deg, dec=t.dec * u.deg, pm_ra_cosdec=t.pmra * (u.mas / u.yr),
+        pm_dec=t.pmdec * (u.mas / u.yr), distance=distance.copy() * u.pc,
+        obstime=Time(Array.fill(n, epoch.jd1), Array.fill(n, epoch.jd2), format="jd",
+                     scale="tt"),
+    )
+    start = stage("SkyCoord build", start)
+    g = c.galactic
+    l = g.l.deg
+    b = g.b.deg
+    start = stage("ICRS->Galactic", start)
+    c2 = c.apply_space_motion(Time(2451545.0, format="jd", scale="tt"))
+    ra2000 = c2.ra.deg
+    dec2000 = c2.dec.deg
+    start = stage("proper motion to J2000", start)
+    # Magnitude units wait (card 179): AstroPy's `u.ABmag` is -2.5 log10 of the flux in its
+    # physical unit, 3630.78 Jy; a mJy is 2.7542287033381743e-07 of it.
+    mag = -2.5 * log10(t.flux * 2.7542287033381743e-07)
+    dist_pc = distance
+    start = stage("units: flux->ABmag, dist", start)
+    sums = Array([l.sum() + b.sum(), ra2000.sum() + dec2000.sum(), mag.sum() + dist_pc.sum()])
+    out = t.assign(l=l, b=b, ra2000=ra2000, dec2000=dec2000, mag=mag, dist_pc=dist_pc)
+    fits.writeto(f"{sys.argv[1]}/catalog_out_baryon.fits", out, overwrite=True)
+    start = stage("fits write", start)
+    print(f"check galactic {sums[0]:.10e}")
+    print(f"check motion {sums[1]:.10e}")
+    print(f"check units {sums[2]:.10e}")

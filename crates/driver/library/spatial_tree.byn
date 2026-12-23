@@ -63,20 +63,32 @@ def _bounds(
 
 def _partitioned(tree: InOut[Tree], start: int, end: int, axis: int, split: f64) -> int:
     """Puts the points of `indices[start:end]` below `split` on `axis` first, each side in
-    its former order, and returns where the rest begin."""
-    below: list[int] = []
-    above: list[int] = []
+    its former order, and returns where the rest begin. The points below move down in place,
+    as each is read before its slot is written; the rest wait in one scratch array."""
+    rest: Array[int, 1] = Array.zeros(end - start, dtype=int)
+    below = start
+    above = 0
     for j in range(start, end):
         point = tree.indices[j]
         if tree.data[point, axis] < split:
-            below.append(point)
+            tree.indices[below] = point
+            below += 1
         else:
-            above.append(point)
-    for k in range(len(below)):
-        tree.indices[start + k] = below[k]
-    for k in range(len(above)):
-        tree.indices[start + len(below) + k] = above[k]
-    return start + len(below)
+            rest[above] = point
+            above += 1
+    for k in range(above):
+        tree.indices[below + k] = rest[k]
+    return below
+
+
+def _extreme(tree: Tree, start: int, end: int, axis: int, largest: bool) -> f64:
+    """The smallest coordinate on `axis` of the points `indices[start:end]`, or the largest."""
+    value = tree.data[tree.indices[start], axis]
+    for j in range(start + 1, end):
+        here = tree.data[tree.indices[j], axis]
+        if (largest and here > value) or (not largest and here < value):
+            value = here
+    return value
 
 
 def _values(tree: Tree, start: int, end: int, axis: int) -> Array[f64, 1]:
@@ -121,22 +133,18 @@ def build(
             size = high[i] - low[i]
     if high[axis] == low[axis]:
         return node
-    values = _values(tree, start, end, axis)
-    order = values.argsort()
-    split = 0.0
-    cut = start
+    split = (high[axis] + low[axis]) / 2.0
     if median:
+        values = _values(tree, start, end, axis)
+        order = values.argsort()
         split = values[order[(end - start) // 2]]
-        cut = _partitioned(tree, start, end, axis, split)
-    else:
-        split = (high[axis] + low[axis]) / 2.0
-        cut = _partitioned(tree, start, end, axis, split)
+    cut = _partitioned(tree, start, end, axis, split)
     if cut == start:
-        smallest = values[order[0]]
+        smallest = _extreme(tree, start, end, axis, False)
         split = smallest + spacing(smallest, 1.0)
         cut = _partitioned(tree, start, end, axis, split)
     elif cut == end:
-        split = values[order[end - start - 1]]
+        split = _extreme(tree, start, end, axis, True)
         cut = _partitioned(tree, start, end, axis, split)
     if cut == start or cut == end:
         tree.axes.pop()

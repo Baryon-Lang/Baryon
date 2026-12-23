@@ -1,0 +1,41 @@
+"""The units the sky frames hold lengths in, and AstroPy's factors between them (roadmap 4.2.4.7).
+
+AstroPy keeps a position in the unit it was given and converts whatever it adds to that unit:
+parsecs for a star, au for a body from the built-in ephemeris, km for one from a JPL file and for
+the Sun's place a JPL file gives, metres for a place on Earth, kpc for the Galactic centre. Each
+conversion rounds, so a position with AstroPy's bits needs AstroPy's unit and AstroPy's factor,
+one multiplication from unit to unit and never two:
+
+    from coordinates_lengths import LENGTH_AU, LENGTH_PC, length_factor
+
+    parsecs = 5.2 * length_factor(LENGTH_AU, LENGTH_PC)
+
+The units are numbers, so a loop over many positions compares no text.
+"""
+
+LENGTH_PC: Final = 0  # parsecs
+LENGTH_AU: Final = 1  # astronomical units
+LENGTH_KM: Final = 2  # kilometres
+LENGTH_KPC: Final = 3  # kiloparsecs, only ever converted from
+LENGTH_M: Final = 4  # metres, for a place on Earth
+
+
+def length_factor(source: int, target: int) -> f64:
+    """What a length in the unit numbered `source` is multiplied by to give it in `target`'s,
+    AstroPy 8's `source.to(target)`: exactly 1.0 for one unit, which changes no bit. `target` is
+    parsecs, au or km, and metres from au alone; metres go to parsecs or au."""
+    if source == target:
+        return 1.0
+    if source == LENGTH_PC:
+        return 206264.80624709636 if target == LENGTH_AU else 30856775814913.67
+    if source == LENGTH_AU and target == LENGTH_M:
+        return 149597870700.0
+    if source == LENGTH_M:
+        return 3.240779289444365e-17 if target == LENGTH_PC else 6.684587122268445e-12
+    if source == LENGTH_AU:
+        return 4.84813681109536e-06 if target == LENGTH_PC else 149597870.7
+    if source == LENGTH_KM:
+        return 3.240779289444365e-14 if target == LENGTH_PC else 6.684587122268446e-09
+    if target == LENGTH_PC:
+        return 1000.0
+    return 206264806.24709633 if target == LENGTH_AU else 3.085677581491367e+16

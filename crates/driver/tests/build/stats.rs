@@ -155,6 +155,54 @@ fn stats_functions_print_what_numpy_prints() -> io::Result<()> {
     Ok(())
 }
 
+/// A quantile of a long array, whose pivots come from a sample (roadmap 4.2.10.2), is the element
+/// sorting puts there, at both ends, near them and in the middle, for values in no order, rising,
+/// falling, and with a few values many times over.
+#[test]
+fn quantiles_of_long_arrays_are_the_sorted_elements() -> io::Result<()> {
+    let program = "\
+from random import Philox
+from stats import median, quantile
+
+
+def main():
+    draws = Philox(7)
+    wrong = 0
+    for n in [601, 602, 5001, 40001]:
+        for kind in range(4):
+            values: list[f64] = []
+            for i in range(n):
+                if kind == 0:
+                    values.append(draws.uniform() - 0.5)
+                elif kind == 1:
+                    values.append(float(i))
+                elif kind == 2:
+                    values.append(float(-i))
+                else:
+                    values.append(float(int(draws.uniform() * 5.0)))
+            ordered = sorted(values)
+            array = Array(values)
+            for k in [0, 1, 5, n // 200, n // 3, n // 2, n - 30, n - 2, n - 1]:
+                # Where the position rounds below or above `k`, the result lies between
+                # neighbours, never outside them.
+                found = quantile(array, k / (n - 1))
+                if found < ordered[max(0, k - 1)] or found > ordered[min(n - 1, k + 1)]:
+                    wrong += 1
+                if k * 1.0 / (n - 1) * (n - 1) == k and found != ordered[k]:
+                    wrong += 1
+            if n % 2 == 1 and median(array) != ordered[n // 2]:
+                wrong += 1
+    print(wrong)
+";
+    let directory = package("stats-long-quantiles", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output()?;
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "0\n");
+    Ok(())
+}
+
 /// The second program: histograms, covariances and correlations.
 const HISTOGRAMS: &str = "\
 from stats import corrcoef, cov, histogram

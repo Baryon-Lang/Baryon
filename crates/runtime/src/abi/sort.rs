@@ -16,6 +16,7 @@ use super::print_array::{
     ELEMENT_U8, ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
 };
 use crate::panic::{Failure, panic};
+use crate::radix;
 use std::cmp::Ordering;
 use std::ffi::c_void;
 
@@ -23,7 +24,9 @@ use std::ffi::c_void;
 /// `reverse`. `element` is the element type, one of the `ELEMENT_*` constants for a `bool`, an
 /// integer or a float; a complex number has no order.
 ///
-/// It is a stable merge sort: O(n log n) comparisons, and a buffer of half the elements.
+/// It is a stable merge sort: O(n log n) comparisons, and a buffer of half the elements. Many
+/// floats in no order go through the `radix` sort instead, which is stable too: at most seven
+/// passes over them, and a buffer of as many.
 ///
 /// # Safety
 ///
@@ -161,8 +164,18 @@ impl Text {
 }
 
 /// Sorts `values` stably from the smallest, or from the largest when `reverse`, with every NaN
-/// last either way.
-fn sort_floats<T: PartialOrd + Copy>(values: &mut [T], reverse: bool) {
+/// last either way: many in no order by their bits, which gives the same result sooner, and the
+/// others by comparing them.
+fn sort_floats<T: radix::Keyed>(values: &mut [T], reverse: bool) {
+    if radix::pays(values) {
+        radix::sort(values, reverse);
+    } else {
+        compare_floats(values, reverse);
+    }
+}
+
+/// Sorts `values` as [`sort_floats`] does, by comparing them.
+fn compare_floats<T: PartialOrd>(values: &mut [T], reverse: bool) {
     #[expect(clippy::eq_op, reason = "`x != x` holds only for NaN")]
     let is_nan = |x: &T| x != x;
     values.sort_by(|a, b| match (is_nan(a), is_nan(b)) {
@@ -232,5 +245,53 @@ mod tests {
         let descending = sorted(vec![1.0_f32, f32::NAN, 3.0], ELEMENT_F32, true);
         assert_eq!(descending[..2], [3.0, 1.0]);
         assert!(descending[2].is_nan());
+    }
+
+    #[test]
+    fn many_floats_sort_by_their_bits_as_by_comparisons() {
+        // Every kind of float, in no order: a multiplicative generator's bits, of which one in
+        // eight becomes a zero, an infinity or a NaN of either sign.
+        let special = [
+            0.0,
+            -0.0,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NAN,
+            -f64::NAN,
+        ];
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let values: Vec<f64> = (0..20_000)
+            .map(|index| {
+                state = state.wrapping_mul(0xD134_2543_DE82_EF95).wrapping_add(1);
+                if index % 8 == 0 {
+                    special[index / 8 % 6]
+                } else {
+                    f64::from_bits(state)
+                }
+            })
+            .collect();
+        #[expect(clippy::cast_possible_truncation, reason = "any `f32` serves")]
+        let short: Vec<f32> = values.iter().map(|&value| (value % 1e30) as f32).collect();
+        assert!(radix::pays(&values) && radix::pays(&short));
+        for reverse in [false, true] {
+            let mut compared = values.clone();
+            compare_floats(&mut compared, reverse);
+            let bits = |values: Vec<f64>| values.into_iter().map(f64::to_bits).collect::<Vec<_>>();
+            let by_bits = sorted(values.clone(), ELEMENT_F64, reverse);
+            assert_eq!(bits(by_bits), bits(compared));
+            let mut compared = short.clone();
+            compare_floats(&mut compared, reverse);
+            let bits = |values: Vec<f32>| values.into_iter().map(f32::to_bits).collect::<Vec<_>>();
+            let by_bits = sorted(short.clone(), ELEMENT_F32, reverse);
+            assert_eq!(bits(by_bits), bits(compared));
+        }
+    }
+
+    #[test]
+    fn floats_already_in_order_are_compared() {
+        let rising: Vec<f64> = (0..10_000).map(f64::from).collect();
+        let falling: Vec<f64> = rising.iter().rev().copied().collect();
+        assert!(!radix::pays(&rising) && !radix::pays(&falling));
+        assert_eq!(sorted(falling, ELEMENT_F64, false), rising);
     }
 }

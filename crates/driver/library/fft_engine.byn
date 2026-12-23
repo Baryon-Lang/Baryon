@@ -1,42 +1,10 @@
 """The engine under the `fft` module (decision 0040): the one-dimensional transform of any length,
-radix-2, mixed-radix or Bluestein's, and the two-dimensional one built on it. `fft.byn` and
-`fft_axes.byn` import these; `fft` re-exports neither, so no program sees them
-(decision 0062).
+radix-2, mixed-radix or Bluestein's. `fft.byn` and `fft_axes.byn` import it, and the transforms of
+a matrix's rows and columns, which run many lines at once, are in `fft_lines.byn`; `fft`
+re-exports neither, so no program sees them (decision 0062).
 """
 
 from math import cos, pi, sin
-
-
-def transform_2d(x: Array[complex128, 2], sign: f64) -> Array[complex128, 2]:
-    """The unscaled transform of each row of `x`, then of each column of the result. Either
-    length 0 panics, as NumPy raises, though a `(0, 0)` array has no line to transform."""
-    rows = x.shape[0]
-    columns = x.shape[1]
-    assert rows > 0 and columns > 0, "an FFT needs at least one point"
-    result = Array.zeros((rows, columns), complex128)
-    for i in range(rows):
-        row = Array.zeros(columns, complex128)
-        for j in range(columns):
-            row[j] = x[i, j]
-        transformed = transform(row, sign)
-        for j in range(columns):
-            result[i, j] = transformed[j]
-    transform_columns(result, sign)
-    return result
-
-
-def transform_columns(x: InOut[Array[complex128, 2]], sign: f64):
-    """Replaces each column of `x` by its unscaled transform. Each column is copied into a
-    contiguous vector first, so the transform reads memory in order.
-    """
-    rows = x.shape[0]
-    for j in range(x.shape[1]):
-        column = Array.zeros(rows, complex128)
-        for i in range(rows):
-            column[i] = x[i, j]
-        transformed = transform(column, sign)
-        for i in range(rows):
-            x[i, j] = transformed[i]
 
 
 def transform(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
@@ -52,12 +20,12 @@ def transform(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
         result = x.copy()
         _power_of_two(result, sign)
         return result
-    if _largest_prime_factor(n) <= 23:
+    if largest_prime_factor(n) <= 23:
         return _mixed_radix(x, sign)
     return _bluestein(x, sign)
 
 
-def _largest_prime_factor(n: int) -> int:
+def largest_prime_factor(n: int) -> int:
     """The largest prime that divides `n`, for n of at least 2, by trial division: at most √n
     divisions, nothing next to the transform itself.
     """
@@ -74,7 +42,7 @@ def _largest_prime_factor(n: int) -> int:
     return largest
 
 
-def _smallest_prime_factor(n: int) -> int:
+def smallest_prime_factor(n: int) -> int:
     """The smallest prime that divides `n`, for n of at least 2, by trial division."""
     divisor = 2
     while divisor * divisor <= n:
@@ -99,7 +67,7 @@ def _mixed_radix(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
         angle = 2.0 * pi * k / n
         twiddles[k] = complex(cos(angle), sign * sin(angle))
     # The largest radix of any pass: 4 or the largest prime factor.
-    largest = max(4, _largest_prime_factor(n))
+    largest = max(4, largest_prime_factor(n))
     source = x.copy()
     target = Array.zeros(n, complex128)
     points = Array.zeros(largest, complex128)
@@ -108,7 +76,7 @@ def _mixed_radix(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
     length = n
     stride = 1
     while length > 1:
-        radix = 4 if length % 4 == 0 else _smallest_prime_factor(length)
+        radix = 4 if length % 4 == 0 else smallest_prime_factor(length)
         span = length // radix
         step = n // length
         for t in range(radix):
@@ -232,9 +200,9 @@ def _bluestein(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
     largest = 0.0
     for j in range(n):
         largest = max(largest, abs(x[j].real), abs(x[j].imag))
-    if largest > _power_of_two_value(500):
-        shrunk = x * (1.0 / _power_of_two_value(512))
-        return _bluestein(shrunk, sign) * _power_of_two_value(512)
+    if largest > power_of_two_value(500):
+        shrunk = x * (1.0 / power_of_two_value(512))
+        return _bluestein(shrunk, sign) * power_of_two_value(512)
     m = 1
     while m < 2 * n - 1:
         m *= 2
@@ -261,7 +229,7 @@ def _bluestein(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
     return result
 
 
-def _power_of_two_value(exponent: int) -> f64:
+def power_of_two_value(exponent: int) -> f64:
     """2 to the power `exponent`, for an `exponent` from 0 to 1023, built by doubling, so it is
     exact.
     """
