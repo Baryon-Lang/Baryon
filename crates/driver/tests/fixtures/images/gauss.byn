@@ -1,12 +1,13 @@
 """`gaussian_blur` against slower ways to the same numbers: the paper's filter run far past the
-edges of the picture, `ndimage`, the picture on its side, and each depth against floats. The
+edges of the picture, `ndimage`, the picture on its side, and each depth against floats, which the
+other filters that use tables are compared with too. The
 sizes go past the width of the strips that the fast one works in.
 """
 
 from math import ceil, sqrt
 
 from images import Image, Transpose
-from images.filters import gaussian_blur
+from images.filters import brightness_contrast, gaussian_blur, levels, unsharp_mask
 from ndimage import gaussian_filter
 from random import Philox
 
@@ -14,6 +15,7 @@ from random import Philox
 def main() -> Raises[None, RuntimeError | ValueError]:
     recursive, exact, small, sideways = 0.0, 0.0, 0.0, 0.0
     bytes_apart, words_apart = 0, 0
+    agree = True
     random = Philox(5)
     for rows, columns in [(1, 1), (1, 9), (7, 2), (8, 16), (17, 23), (40, 33)]:
         samples = Array.zeros((rows, columns, 4), f32)
@@ -23,6 +25,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
                     samples[row, column, channel] = f32(random.uniform())
         picture = Image.fromarray(samples)
         grey = picture.convert("L;F")
+        agree = agree and tables_agree(picture)
         light = to_light(grey)
         for radius in [1.0, 2.3, 6.0]:
             found = to_light(gaussian_blur(grey, radius))
@@ -46,12 +49,35 @@ def main() -> Raises[None, RuntimeError | ValueError]:
             fine = gaussian_blur(sixteen.convert("RGBA;F"), radius).convert("RGBA;16")
             step = farthest(gaussian_blur(sixteen, radius), fine, 65535.0)
             words_apart = max(words_apart, step)
+    print("other filters, 8 and 16 bits against floats: at most 1 step", agree)
     print("the paper's filter:", told(recursive))
     print("ndimage:", told(small))
     print("exact, ndimage up to 8 deviations:", told(exact))
     print("on its side:", told(sideways))
     print("8 bits against floats: at most 1 step", bytes_apart <= 1)
     print("16 bits against floats: at most 1 step", words_apart <= 1)
+
+
+def tables_agree(picture: Image) -> Raises[bool, ValueError]:
+    """Whether the filters that look samples up in tables give `picture`, in 8 and in 16 bits, what
+    they give it in floats, where they work by the formulas."""
+    for mode in ["LA", "RGB", "RGBA", "I;16", "RGBA;16"]:
+        fixed = picture.convert(mode)
+        fine = fixed.convert("L;F" if mode == "I;16" else mode.split(";")[0] + ";F")
+        white: f32 = 65535.0 if mode.endswith("16") else 255.0
+        level = levels(fine, 0.1, 0.8, 1.4, 0.05, 0.9).convert(mode)
+        strong = brightness_contrast(fine, 0.2, -0.3).convert(mode)
+        sharp = unsharp_mask(fine, 2.0, 0.7).convert(mode)
+        partly = unsharp_mask(fine, 0.7, 1.7, 0.2).convert(mode)
+        steps = [
+            farthest(levels(fixed, 0.1, 0.8, 1.4, 0.05, 0.9), level, white),
+            farthest(brightness_contrast(fixed, 0.2, -0.3), strong, white),
+            farthest(unsharp_mask(fixed, 2.0, 0.7), sharp, white),
+            farthest(unsharp_mask(fixed, 0.7, 1.7, 0.2), partly, white),
+        ]
+        if max(steps) > 1:
+            return False
+    return True
 
 
 def told(apart: f64) -> str:

@@ -32,6 +32,7 @@ from images_colors import encoded, linear
 from images_edges import sharpened
 from images_gauss import blurred_bytes, blurred_floats, blurred_words
 from images_hues import hue_saturated
+from images_light import image_of, light_of
 from images_modes import depth_in
 from images_ranks import median_bytes, median_words
 from images_smooth import Neighborhood, median_blurred
@@ -66,6 +67,10 @@ def levels(
         raise ValueError("low_input and high_input must differ")
     if gamma <= 0.0:
         raise ValueError("gamma must be > 0")
+    depth = depth_in(image.mode)
+    if depth < 32:
+        ramp = levels(_ramp(depth), low_input, high_input, gamma, low_output, high_output)
+        return _replaced(image, ramp)
     pixels = _floats(image)
     for row in prange(image.height):
         for column in range(image.width):
@@ -93,6 +98,9 @@ def brightness_contrast(
     """
     _check_share("brightness", brightness)
     _check_share("contrast", contrast)
+    depth = depth_in(image.mode)
+    if depth < 32:
+        return _replaced(image, brightness_contrast(_ramp(depth), brightness, contrast))
     pixels = _floats(image)
     for row in prange(image.height):
         for column in range(image.width):
@@ -193,34 +201,34 @@ def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
         return Image.fromarray(median_bytes(image.to_array(u8), radius))
     if depth == 16:
         return Image.fromarray(median_words(image.to_array(u16), radius))
-    return _of_light(
-        image, median_blurred(_light(image), radius, Neighborhood.CIRCLE, 0.5, 0.5)
-    )
+    # The order of sRGB numbers is that of their light.
+    pixels = _floats(image).astype(f64)
+    middle = median_blurred(pixels, radius, Neighborhood.CIRCLE, 0.5, 0.5)
+    return _like(image, middle.astype(f32))
 
 
 def unsharp_mask(
     image: Image, radius: f64 = 3.0, amount: f64 = 0.5, threshold: f64 = 0.0
-) -> Raises[Image, RuntimeError | ValueError]:
+) -> Raises[Image, ValueError]:
     """The picture made sharper: each pixel moves away from its Gaussian blur of `radius` pixels by
     `amount` times the difference. A `threshold` above 0, up to 1, leaves alone what differs less,
     such as noise in a clear sky. Works on light.
 
     ```python
-    def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    def main() -> Raises[None, OSError | ValueError]:
         unsharp_mask(Image.open("moon.png"), 1.5, 0.8).save("sharp.png")
     ```
 
     # Errors
 
     `ValueError` when `radius` or `threshold` is below 0, or a setting is not finite.
-    `RuntimeError` as for `gaussian_blur`.
     """
     _check_radius(radius)
     _check_finite(amount)
     _check_finite(threshold)
     if threshold < 0.0:
         raise ValueError("threshold must be >= 0")
-    return _of_light(image, sharpened(_light(image), radius, amount, threshold))
+    return image_of(sharpened(light_of(image), radius, amount, threshold), image.mode)
 
 
 def _floats(image: Image) -> Raises[Array[f32, 3], ValueError]:
@@ -233,27 +241,47 @@ def _like(image: Image, pixels: Array[f32, 3]) -> Raises[Image, ValueError]:
     return Image.fromarray(pixels).convert(image.mode)
 
 
-def _light(image: Image) -> Raises[Array[f64, 3], ValueError]:
-    """`image` as the files of maths take it: red, green and blue in linear light, and alpha."""
-    pixels = _floats(image)
-    light = Array.zeros((pixels.shape[0], pixels.shape[1], 4), f64)
-    for row in prange(pixels.shape[0]):
-        for column in range(pixels.shape[1]):
-            for channel in range(3):
-                light[row, column, channel] = linear(f64(pixels[row, column, channel]))
-            light[row, column, 3] = f64(pixels[row, column, 3])
-    return light
+def _ramp(depth: int) -> Raises[Image, ValueError]:
+    """A float picture one pixel high with every grey that 8 or 16 bits hold, the darkest first."""
+    if depth == 8:
+        bytes: Array[u8, 2] = Array.zeros((1, 256), u8)
+        for i in range(256):
+            bytes[0, i] = u8(i)
+        return Image.fromarray(bytes).convert("L;F")
+    words: Array[u16, 2] = Array.zeros((1, 65536), u16)
+    for i in range(65536):
+        words[0, i] = u16(i)
+    return Image.fromarray(words).convert("L;F")
 
 
-def _of_light(image: Image, light: Array[f64, 3]) -> Raises[Image, ValueError]:
-    """The inverse of `_light`, in the mode of `image`."""
-    pixels = Array.zeros((light.shape[0], light.shape[1], 4), f32)
-    for row in prange(light.shape[0]):
-        for column in range(light.shape[1]):
-            for channel in range(3):
-                pixels[row, column, channel] = f32(encoded(light[row, column, channel]))
-            pixels[row, column, 3] = f32(light[row, column, 3])
-    return _like(image, pixels)
+def _replaced(image: Image, ramp: Image) -> Raises[Image, ValueError]:
+    """`image`, of 8 or 16 bits, with each sample of its colours replaced by the one that `ramp`,
+    changed since `_ramp` gave it, has in its place."""
+    if depth_in(image.mode) == 8:
+        return Image.fromarray(_looked_up(image.to_array(u8), ramp.to_array(u8)[0, :, 0].copy()))
+    return Image.fromarray(_looked_up(image.to_array(u16), ramp.to_array(u16)[0, :, 0].copy()))
+
+
+def _looked_up(samples: Array[u8, 3], table: Array[u8, 1]) -> Array[u8, 3]:
+    """`samples` with each but an alpha replaced by its entry in `table`."""
+    out = samples.copy()
+    channels = samples.shape[2]
+    for row in prange(samples.shape[0]):
+        for column in range(samples.shape[1]):
+            for channel in range(channels - 1 if channels % 2 == 0 else channels):
+                out[row, column, channel] = table[int(samples[row, column, channel])]
+    return out
+
+
+def _looked_up(samples: Array[u16, 3], table: Array[u16, 1]) -> Array[u16, 3]:
+    """The same for 16-bit `samples`."""
+    out = samples.copy()
+    channels = samples.shape[2]
+    for row in prange(samples.shape[0]):
+        for column in range(samples.shape[1]):
+            for channel in range(channels - 1 if channels % 2 == 0 else channels):
+                out[row, column, channel] = table[int(samples[row, column, channel])]
+    return out
 
 
 def _check_finite(setting: f64) -> Raises[None, ValueError]:

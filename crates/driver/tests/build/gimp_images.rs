@@ -249,6 +249,10 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
                 include_str!("../../library/images_gauss.byn"),
             ),
             (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            (
                 "images_blend.byn",
                 include_str!("../../library/images_blend.byn"),
             ),

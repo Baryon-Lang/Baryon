@@ -19,6 +19,7 @@ from math import atan2, hypot, sqrt
 
 from images_blur import Border, around, gaussian_blurred
 from images_colors import encoded, linear
+from images_gauss import blurred_light
 from images_tones import luminance
 
 _TO_NUMBER: Final = 0.4545  # GIMP rounds 1 / 2.2 to this in the contrast of High Pass
@@ -36,33 +37,40 @@ class Edge(Enum):
 
 
 def sharpened(
-    picture: Array[f64, 3], deviation: f64, amount: f64, threshold: f64
-) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    picture: Array[f32, 3], deviation: f64, amount: f64, threshold: f64
+) -> Array[f32, 3]:
     """Sharpen (Unsharp Mask): moves each pixel away from its Gaussian blur of `deviation` pixels,
-    by `amount` times the difference. The blur is the fast one from a deviation of 1.
+    by `amount` times the difference. The blur is the fast one from a deviation of 1. An opaque
+    `picture` may leave out the alpha.
 
     A `threshold` above 0 leaves alone what differs little, such as noise in a smooth area: pixels
     where twice the luminance of the difference, as an sRGB number, is no more than it. The change
     fades in over the pixel or two around the others."""
-    blurred = gaussian_blurred(picture, deviation, deviation, False)
-    rows, columns = picture.shape[0], picture.shape[1]
-    share = Array.ones((rows, columns, 4), f64)
+    result = blurred_light(picture, deviation, deviation, 0.0)
+    rows, columns, channels = picture.shape
+    share: Array[f32, 3] = Array.zeros((0, 0, 0), f32)
     if threshold > 0.0:
+        # As a grey picture, black where nothing changes.
+        share = Array.ones((rows, columns, 2), f32)
         for row in prange(rows):
             for column in range(columns):
-                share[row, column, 3] = picture[row, column, 3]
-                red = abs(picture[row, column, 0] - blurred[row, column, 0])
-                green = abs(picture[row, column, 1] - blurred[row, column, 1])
-                blue = abs(picture[row, column, 2] - blurred[row, column, 2])
+                if channels == 4:
+                    share[row, column, 1] = picture[row, column, 3]
+                red = abs(f64(picture[row, column, 0]) - f64(result[row, column, 0]))
+                green = abs(f64(picture[row, column, 1]) - f64(result[row, column, 1]))
+                blue = abs(f64(picture[row, column, 2]) - f64(result[row, column, 2]))
                 if encoded(2.0 * luminance(red, green, blue)) <= threshold:
                     share[row, column, 0] = 0.0
-        share = gaussian_blurred(share, 1.0, 1.0, False)
-    result = picture.copy()
+        share = blurred_light(share, 1.0, 1.0, 0.0)
     for row in prange(rows):
         for column in range(columns):
+            weight = amount * f64(share[row, column, 0]) if threshold > 0.0 else amount
             for channel in range(3):
-                apart = picture[row, column, channel] - blurred[row, column, channel]
-                result[row, column, channel] += amount * share[row, column, 0] * apart
+                old = f64(picture[row, column, channel])
+                apart = old - f64(result[row, column, channel])
+                result[row, column, channel] = f32(old + weight * apart)
+            if channels == 4:
+                result[row, column, 3] = picture[row, column, 3]
     return result
 
 

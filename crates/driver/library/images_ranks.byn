@@ -1,5 +1,5 @@
-"""Internal file of the image library (roadmap 4.8.7.8): the median blur of pictures of 8 and 16 bits.
-A program cannot import this file.
+"""Internal file of the image library (roadmap 4.8.7.8): the median blur of pictures of 8 and
+16 bits. A program cannot import this file.
 
 Such a sample has few values, so the pixels of the circle need not be sorted. They are counted, one
 counter for each value, and from one pixel to the next only those that leave the circle and those
@@ -52,7 +52,7 @@ def _medians[T: Number](
             weights[i] = i32(floor(i / (group * group - 1) * _STEPS + 0.5))
     for row in prange(rows):
         # What the circle can meet on its way along the row. The number at `[column + radius, i]` is
-        # that of the row `i - radius` below and the column before `column`, where the circle starts.
+        # that of the row `i - radius` below and the column before `column`, where it starts.
         near = Array.zeros((columns + 2 * radius + 1, len(reaches)), i32)
         shares = Array.ones((columns + 2 * radius + 1, len(reaches)), i32)
         for channel in range(channels):

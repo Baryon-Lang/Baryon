@@ -16,7 +16,7 @@ from. GIMP's source was not read.
 
 from math import ceil, cos, floor, radians, sin
 
-from images_gauss import blurred_light
+from images_gauss import blurred_fine_light
 from ndimage import uniform_filter
 
 
@@ -45,7 +45,7 @@ def gaussian_blurred(
     """Gaussian Blur with the standard deviations `across` and `down`, in pixels, as
     `blurred_bytes` in `images_gauss` describes it. With `exact` the Gaussian reaches 3.25
     deviations, as in GIMP."""
-    return blurred_light(picture, across, down, 3.25 if exact else 0.0)
+    return blurred_fine_light(picture, across, down, 3.25 if exact else 0.0)
 
 
 def box_blurred(

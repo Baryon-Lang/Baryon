@@ -1,5 +1,5 @@
-"""`median_blur` of 8-bit and 16-bit pictures, which counts samples, against that of float ones, which
-sorts them: they must agree in every sample, also where the picture is clear, and where the circle
+"""`median_blur` of 8-bit and 16-bit pictures, which counts samples, against that of float ones,
+which sorts them: they must agree in every sample, also where the picture is clear, and where the circle
 is larger than the picture.
 """
 

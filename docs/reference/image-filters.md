@@ -167,16 +167,13 @@ It prints:
 | A share outside its range, a `radius` or `threshold` below 0, a `gamma` of 0 or less, two equal inputs, or a setting that is infinite or not a number | `ValueError`, which names the setting |
 | A layer of another size | `ValueError`: `images do not match` |
 
-`unsharp_mask` also lists `RuntimeError`, which no picture is known to cause.
-
 ## Cost
 
-On 4 cores, a photograph of 24 million 8-bit pixels takes 1.9 seconds for `levels`, 2.6 for
-`brightness_contrast` and 4.4 for `with_layer`, and up to 3 GB of memory. Those are first versions,
-which are not yet tuned.
-
-`gaussian_blur` is. The same photograph takes 1.0 second at any radius and 0.6 GB. Seconds on one
-core, for standard deviations of 1, 5 and 50 pixels:
+On 4 cores, a photograph of 24 million 8-bit pixels takes 0.4 seconds for `levels` and
+`brightness_contrast`, 1.0 for `gaussian_blur` at any radius with 0.6 GB of memory, 1.9 for
+`unsharp_mask` with 1.2 GB, 2.1 for `hue_saturation`, and 4.4 for `with_layer`, which is not yet
+tuned. A 16-bit picture takes somewhat longer. A float one takes several times as long for the first
+two, since it has too many samples for a table. Seconds of a Gaussian blur on one core, for standard deviations of 1, 5 and 50 pixels:
 
 | | 1 | 5 | 50 |
 | --- | --- | --- | --- |

@@ -14,7 +14,28 @@ Sources: Young and van Vliet, "Recursive implementation of the Gaussian filter" 
 
 from math import ceil, exp, sqrt
 
-from images_colors import encoded, linear
+from images_tables import (
+    Tables,
+    byte_tables,
+    from_byte,
+    from_float,
+    from_word,
+    load_byte,
+    load_float,
+    load_word,
+    no_tables,
+    same,
+    same_float,
+    store_byte,
+    store_float,
+    store_word,
+    to_byte,
+    to_float,
+    to_float_light,
+    to_word,
+    unchanged,
+    word_tables,
+)
 
 # How many pixels wide a strip is. Wider ones no longer fit into the second level of memory.
 _WIDTH: Final = 8
@@ -30,14 +51,6 @@ class _Kernel(Struct):
     reach: int  # how many places a line needs free at each end
 
 
-class _Tables(Struct):
-    """Light for each sample of 8 or 16 bits, and the way back for 8 bits."""
-
-    light: Array[f64, 1]  # for each sample
-    ends: Array[f64, 1]  # the light from which on the next sample is nearer
-    starts: Array[i64, 1]  # the sample for each 4096th of light
-
-
 def blurred_bytes(samples: Array[u8, 3], across: f64, down: f64, cut: f64) -> Array[u8, 3]:
     """`samples`, rows by columns by channels, blurred with the standard deviations `across` and
     `down` in pixels; 0 leaves that direction alone. The edge pixels repeat for ever outwards.
@@ -51,31 +64,21 @@ def blurred_bytes(samples: Array[u8, 3], across: f64, down: f64, cut: f64) -> Ar
     as GIMP does by default. Its cost does not depend on the deviation, but it is only near a
     Gaussian: it spreads a dot wider, by a quarter at a deviation of 1 and a tenth at 4. Below 1 it
     would be further off, so there the Gaussian is used, up to 3.25 deviations."""
-    ends = Array.zeros(256, f64)
-    for i in range(256):
-        ends[i] = linear((i + 0.5) / 255.0)
-    # A 4096th is less than the light between any two samples, so the nearest one is that of the
-    # last whole step or the one after it.
-    starts = Array.zeros(4097, int)
-    for i in range(1, 4097):
-        starts[i] = starts[i - 1]
-        while starts[i] < 255 and ends[starts[i]] <= i / 4096.0:
-            starts[i] += 1
-    tables = _Tables(_lights(255), ends, starts)
+    tables = byte_tables()
     kernels = (_kernel(across, cut), _kernel(down, cut))
     return _blurred(
-        samples, kernels, tables, 255.0, _from_byte, _load_byte, _store_byte, _byte, _float,
-        _from_float,
+        samples, kernels, tables, 255.0, from_byte, load_byte, store_byte, to_byte, to_float,
+        from_float,
     )
 
 
 def blurred_words(samples: Array[u16, 3], across: f64, down: f64, cut: f64) -> Array[u16, 3]:
     """The same for 16-bit `samples`."""
-    tables = _Tables(_lights(65535), Array.zeros(0, f64), Array.zeros(0, int))
+    tables = word_tables()
     kernels = (_kernel(across, cut), _kernel(down, cut))
     return _blurred(
-        samples, kernels, tables, 65535.0, _from_word, _load_word, _store_word, _word, _float,
-        _from_float,
+        samples, kernels, tables, 65535.0, from_word, load_word, store_word, to_word, to_float,
+        from_float,
     )
 
 
@@ -83,23 +86,32 @@ def blurred_floats(samples: Array[f32, 3], across: f64, down: f64, cut: f64) -> 
     """The same for float `samples`, which are neither rounded nor clipped."""
     kernels = (_kernel(across, cut), _kernel(down, cut))
     return _blurred(
-        samples, kernels, _no_tables(), 1.0, _from_float, _load_float, _store_float, _float,
-        _float, _from_float,
+        samples, kernels, no_tables(), 1.0, from_float, load_float, store_float, to_float,
+        to_float, from_float,
     )
 
 
-def blurred_light(samples: Array[f64, 3], across: f64, down: f64, cut: f64) -> Array[f64, 3]:
+def blurred_light(samples: Array[f32, 3], across: f64, down: f64, cut: f64) -> Array[f32, 3]:
     """The same for `samples` that are light already."""
     kernels = (_kernel(across, cut), _kernel(down, cut))
     return _blurred(
-        samples, kernels, _no_tables(), 1.0, _double, _same, _same, _double, _double, _double
+        samples, kernels, no_tables(), 1.0, from_float, same_float, to_float_light, to_float,
+        to_float, from_float,
+    )
+
+
+def blurred_fine_light(samples: Array[f64, 3], across: f64, down: f64, cut: f64) -> Array[f64, 3]:
+    """The same for light in 64-bit floats, which needs twice the memory."""
+    kernels = (_kernel(across, cut), _kernel(down, cut))
+    return _blurred(
+        samples, kernels, no_tables(), 1.0, unchanged, same, same, unchanged, unchanged, unchanged
     )
 
 
 def _blurred[T: Number, B: Number](
-    samples: Array[T, 3], kernels: tuple[_Kernel, _Kernel], tables: _Tables,
-    white: f64, number: Callable[[T], f64], load: Callable[[T, _Tables], f64],
-    store: Callable[[f64, _Tables], T], nearest: Callable[[f64], T],
+    samples: Array[T, 3], kernels: tuple[_Kernel, _Kernel], tables: Tables,
+    white: f64, number: Callable[[T], f64], load: Callable[[T, Tables], f64],
+    store: Callable[[f64, Tables], T], nearest: Callable[[f64], T],
     pack: Callable[[f64], B], unpack: Callable[[B], f64],
 ) -> Array[T, 3]:
     """The blur for any number type, whose full scale is `white`. `load` and `store` change a
@@ -258,88 +270,3 @@ def _carried(first: f64, second: f64, third: f64, fresh: f64, steps: int) -> Arr
             c, b, a = b, a, new
         result[0, start], result[1, start], result[2, start] = a, b, c
     return result
-
-
-def _lights(white: int) -> Array[f64, 1]:
-    """The light for each sample from 0 to `white`."""
-    result = Array.zeros(white + 1, f64)
-    for i in range(white + 1):
-        result[i] = linear(i / white)
-    return result
-
-
-def _no_tables() -> _Tables:
-    """For numbers that need none."""
-    return _Tables(Array.zeros(0, f64), Array.zeros(0, f64), Array.zeros(0, int))
-
-
-def _load_byte(sample: u8, tables: _Tables) -> f64:
-    """The light of an 8-bit sample."""
-    return tables.light[int(sample)]
-
-
-def _load_word(sample: u16, tables: _Tables) -> f64:
-    """The light of a 16-bit sample."""
-    return tables.light[int(sample)]
-
-
-def _load_float(sample: f32, tables: _Tables) -> f64:
-    """The light of a float sample."""
-    return linear(f64(sample))
-
-
-def _store_byte(light: f64, tables: _Tables) -> u8:
-    """The 8-bit sample nearest to `light`."""
-    kept = max(0.0, min(light, 1.0))
-    near = tables.starts[int(kept * 4096.0)]
-    return u8(near + int(near < 255 and kept >= tables.ends[near]))
-
-
-def _store_word(light: f64, tables: _Tables) -> u16:
-    """The 16-bit sample nearest to `light`."""
-    return _word(encoded(light) * 65535.0)
-
-
-def _store_float(light: f64, tables: _Tables) -> f32:
-    """The float sample for `light`."""
-    return f32(encoded(light))
-
-
-def _same(light: f64, tables: _Tables) -> f64:
-    """`light` as it is."""
-    return light
-
-
-def _from_byte(sample: u8) -> f64:
-    """`sample` as an `f64`."""
-    return f64(sample)
-
-
-def _from_word(sample: u16) -> f64:
-    """`sample` as an `f64`."""
-    return f64(sample)
-
-
-def _from_float(sample: f32) -> f64:
-    """`sample` as an `f64`."""
-    return f64(sample)
-
-
-def _byte(number: f64) -> u8:
-    """The 8-bit number nearest to `number`."""
-    return u8(int(max(0.0, min(number, 255.0)) + 0.5))
-
-
-def _word(number: f64) -> u16:
-    """The 16-bit number nearest to `number`."""
-    return u16(int(max(0.0, min(number, 65535.0)) + 0.5))
-
-
-def _float(number: f64) -> f32:
-    """`number` as an `f32`."""
-    return f32(number)
-
-
-def _double(number: f64) -> f64:
-    """`number` as it is."""
-    return number
