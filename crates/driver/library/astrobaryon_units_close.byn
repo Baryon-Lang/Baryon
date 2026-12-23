@@ -1,0 +1,166 @@
+"""AstroPy's `units.allclose` and `units.isclose`: whether two values agree within a tolerance
+(roadmap 4.2.18.13).
+
+These functions compare plain numbers. In a call with quantities the compiler first makes each one
+its number in the unit of the first argument, as AstroPy does, and refuses units of different kinds
+(`crates/checker/src/body/quantities/closeness.rs`).
+
+Two numbers are close when they are within `atol + rtol * abs(b)` of each other, `b` the second.
+Two equal infinities are close. NaN is close to nothing, unless `equal_nan=True`, which makes two
+NaNs close. The absolute tolerance is zero unless given, as in AstroPy and unlike NumPy, whose
+`1e-8` means nothing without a unit. This is the
+rule of NumPy's `isclose`, which AstroPy calls.
+"""
+
+from math import isfinite, isnan
+
+
+def _close(a: f64, b: f64, rtol: f64, atol: f64, equal_nan: bool) -> bool:
+    """Whether `a` is close to `b`, as the module says."""
+    if a == b:
+        return True
+    if isfinite(b):
+        return abs(a - b) <= atol + rtol * abs(b)
+    return equal_nan and isnan(a) and isnan(b)
+
+
+def isclose(
+    a: f64,
+    b: f64,
+    rtol: f64 = 1e-5,
+    atol: f64 = 0.0,
+    equal_nan: bool = False,
+) -> bool:
+    """Whether `a` is close to `b`."""
+    return _close(a, b, rtol, atol, equal_nan)
+
+
+def isclose(
+    a: Array[f64, 1],
+    b: Array[f64, 1],
+    rtol: f64 = 1e-5,
+    atol: f64 = 0.0,
+    equal_nan: bool = False,
+) -> Array[bool, 1]:
+    """Whether each element of `a` is close to the one of `b`."""
+    assert a.shape == b.shape, "the two arrays have different shapes"
+    close: Array[bool, 1] = Array.zeros(a.shape)
+    for i in range(len(a)):
+        close[i] = _close(a[i], b[i], rtol, atol, equal_nan)
+    return close
+
+
+def isclose(
+    a: Array[f64, 1],
+    b: f64,
+    rtol: f64 = 1e-5,
+    atol: f64 = 0.0,
+    equal_nan: bool = False,
+) -> Array[bool, 1]:
+    """Whether each element of `a` is close to the number `b`."""
+    close: Array[bool, 1] = Array.zeros(a.shape)
+    for i in range(len(a)):
+        close[i] = _close(a[i], b, rtol, atol, equal_nan)
+    return close
+
+
+def isclose(
+    a: Array[f64, 2],
+    b: Array[f64, 2],
+    rtol: f64 = 1e-5,
+    atol: f64 = 0.0,
+    equal_nan: bool = False,
+) -> Array[bool, 2]:
+    """Whether each element of `a` is close to the one of `b`, in two dimensions."""
+    assert a.shape == b.shape, "the two arrays have different shapes"
+    close: Array[bool, 2] = Array.zeros(a.shape)
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            close[i, j] = _close(a[i, j], b[i, j], rtol, atol, equal_nan)
+    return close
+
+
+def isclose(
+    a: Array[f64, 2],
+    b: f64,
+    rtol: f64 = 1e-5,
+    atol: f64 = 0.0,
+    equal_nan: bool = False,
+) -> Array[bool, 2]:
+    """Whether each element of `a` is close to the number `b`, in two dimensions."""
+    close: Array[bool, 2] = Array.zeros(a.shape)
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            close[i, j] = _close(a[i, j], b, rtol, atol, equal_nan)
+    return close
+
+
+def allclose(
+    a: f64,
+    b: f64,
+    rtol: f64 = 1e-5,
+    atol: f64 = 0.0,
+    equal_nan: bool = False,
+) -> bool:
+    """Whether `a` is close to `b`."""
+    return _close(a, b, rtol, atol, equal_nan)
+
+
+def allclose(
+    a: Array[f64, 1],
+    b: Array[f64, 1],
+    rtol: f64 = 1e-5,
+    atol: f64 = 0.0,
+    equal_nan: bool = False,
+) -> bool:
+    """Whether every element of `a` is close to the one of `b`."""
+    assert a.shape == b.shape, "the two arrays have different shapes"
+    for i in range(len(a)):
+        if not _close(a[i], b[i], rtol, atol, equal_nan):
+            return False
+    return True
+
+
+def allclose(
+    a: Array[f64, 1],
+    b: f64,
+    rtol: f64 = 1e-5,
+    atol: f64 = 0.0,
+    equal_nan: bool = False,
+) -> bool:
+    """Whether every element of `a` is close to the number `b`."""
+    for i in range(len(a)):
+        if not _close(a[i], b, rtol, atol, equal_nan):
+            return False
+    return True
+
+
+def allclose(
+    a: Array[f64, 2],
+    b: Array[f64, 2],
+    rtol: f64 = 1e-5,
+    atol: f64 = 0.0,
+    equal_nan: bool = False,
+) -> bool:
+    """Whether every element of `a` is close to the one of `b`, in two dimensions."""
+    assert a.shape == b.shape, "the two arrays have different shapes"
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            if not _close(a[i, j], b[i, j], rtol, atol, equal_nan):
+                return False
+    return True
+
+
+def allclose(
+    a: Array[f64, 2],
+    b: f64,
+    rtol: f64 = 1e-5,
+    atol: f64 = 0.0,
+    equal_nan: bool = False,
+) -> bool:
+    """Whether every element of `a` is close to the number `b`, in two dimensions."""
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            if not _close(a[i, j], b, rtol, atol, equal_nan):
+                return False
+    return True

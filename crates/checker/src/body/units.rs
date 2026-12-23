@@ -296,7 +296,13 @@ impl<'db> Body<'db> {
     /// Makes the operand `from`, a quantity in `unit`, a quantity in `target`, by recording
     /// the factor lowering multiplies it by, and returns whether it could: `false` after
     /// reporting, at `node`, two units of different kinds.
-    fn converts(&mut self, node: NodeId, from: Operand<'db>, unit: &Unit, target: &Unit) -> bool {
+    pub(super) fn converts(
+        &mut self,
+        node: NodeId,
+        from: Operand<'db>,
+        unit: &Unit,
+        target: &Unit,
+    ) -> bool {
         if unit == target {
             return true;
         }
