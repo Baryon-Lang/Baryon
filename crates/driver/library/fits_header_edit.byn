@@ -55,9 +55,19 @@ def edit_keywords(records: list[str]) -> list[str]:
 def edit_find(records: list[str], keyword: str) -> int:
     """The logical index of the first card whose keyword is `keyword`, in any case, or -1."""
     wanted = card_lookup(keyword)
-    keywords = edit_keywords(records)
-    for card in range(len(keywords)):
-        if card_lookup(keywords[card]) == wanted:
+    parts = CardParts("", False, False, "", "", "", "")
+    card = -1
+    for index in range(len(records)):
+        if index > 0 and records[index].startswith("CONTINUE"):
+            continue
+        card += 1
+        # Every keyword but a HIERARCH card's is the start of these 8 characters, so most cards
+        # are passed over without being read.
+        start = card_padded(records[index])[:8].strip().upper()
+        if start != "HIERARCH" and not start.startswith(wanted):
+            continue
+        card_keyword(card_padded(records[index])[:80], parts)
+        if card_lookup(parts.keyword) == wanted:
             return card
     return -1
 
@@ -145,8 +155,11 @@ def edit_append(
     while card >= 0 and _blank(records, starts, card):
         card -= 1
     if not bottom and not card_commentary(keyword):
-        keywords = edit_keywords(records)
-        while card >= 0 and card_commentary(keywords[card]):
+        parts = CardParts("", False, False, "", "", "", "")
+        while card >= 0:
+            card_keyword(card_padded(records[starts[card]])[:80], parts)
+            if not card_commentary(parts.keyword):
+                break
             card -= 1
     _put(records, starts[card + 1], image)
     if useblanks and _blanks_at_end(records):
