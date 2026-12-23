@@ -6,12 +6,16 @@
 //! chosen, two members with one value are an error.
 //!
 //! Values compare as in Python: `1`, `1.0` and `True` are one value, and a text is its characters.
-//! A number may be a [constant expression](crate::constant), and the name of an earlier member is
-//! that member's value. Any other value, such as a tuple, is not looked into, and passes.
+//! A number may be a [constant expression](crate::constant), or one of the bit operators on whole
+//! numbers, which such an expression does not have: enums of flags are written `WRITE = 1 << 1`
+//! and `BOTH = READ | WRITE`. A tuple compares item by item. The name of an earlier member is that
+//! member's value. Any other value, such as a call or a tuple holding one, is not looked into, and
+//! passes.
 
+use crate::constant::{combine, negate};
 use crate::lower::Lowerer;
 use diagnostics::Diagnostic;
-use syntax::{NodeId, Role, SyntaxKind};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::Value;
 
 /// The value an enum member is given, in one form for all values that Python finds equal.
@@ -23,6 +27,10 @@ enum Given {
     Float(u64),
     /// A text's characters.
     Text(String),
+    /// A tuple's items.
+    Tuple(Vec<Given>),
+    /// `None`.
+    Nothing,
 }
 
 impl Given {
@@ -54,6 +62,8 @@ struct Member<'t> {
     node: NodeId,
     /// The value it is given, or `None` when the check does not read it.
     given: Option<Given>,
+    /// That value as a number to compute with, or `None` for any other.
+    number: Option<Value>,
 }
 
 impl Lowerer<'_> {
@@ -80,9 +90,10 @@ impl Lowerer<'_> {
                 let original = members.iter().find(|member| {
                     tree.kind(value) == SyntaxKind::Name && member.name == tree.text(value, text)
                 });
+                let number = self.number(value, &members);
                 let given = match original {
                     Some(member) => member.given.clone(),
-                    None => self.given(value),
+                    None => self.given(value, &members),
                 };
                 let earlier = original.or_else(|| {
                     members
@@ -107,27 +118,107 @@ impl Lowerer<'_> {
                             )),
                     );
                 }
-                members.push(Member { name, node, given });
+                members.push(Member {
+                    name,
+                    node,
+                    given,
+                    number,
+                });
             }
         }
     }
 
-    /// The value written at `node`, or `None` when the check does not read it.
-    fn given(&mut self, node: NodeId) -> Option<Given> {
-        match self.tree.kind(node) {
-            SyntaxKind::True => Some(Given::Whole(1)),
-            SyntaxKind::False => Some(Given::Whole(0)),
+    /// The value written at `node` after `members`, or `None` when the check does not read it, or
+    /// an item of it.
+    fn given(&mut self, node: NodeId, members: &[Member<'_>]) -> Option<Given> {
+        let tree = self.tree;
+        match tree.kind(node) {
+            SyntaxKind::None => Some(Given::Nothing),
             SyntaxKind::StringLiteral => {
-                crate::body::string_literal(self.tree, self.text, node).map(Given::Text)
+                crate::body::string_literal(tree, self.text, node).map(Given::Text)
             }
-            _ => self.evaluate_quietly(node).map(Given::number),
+            SyntaxKind::Tuple => tree
+                .children_with(node, Role::Item)
+                .map(|item| self.given(item, members))
+                .collect::<Option<_>>()
+                .map(Given::Tuple),
+            SyntaxKind::Name => {
+                let name = tree.text(node, self.text);
+                match members.iter().find(|member| member.name == name) {
+                    Some(member) => member.given.clone(),
+                    None => self.number(node, members).map(Given::number),
+                }
+            }
+            _ => self.number(node, members).map(Given::number),
         }
+    }
+
+    /// The number written at `node` after `members`, or `None` when the check does not read it.
+    fn number(&mut self, node: NodeId, members: &[Member<'_>]) -> Option<Value> {
+        let tree = self.tree;
+        match tree.kind(node) {
+            SyntaxKind::True => Some(Value::Integer(1)),
+            SyntaxKind::False => Some(Value::Integer(0)),
+            SyntaxKind::Name => {
+                let name = tree.text(node, self.text);
+                match members.iter().find(|member| member.name == name) {
+                    Some(member) => member.number,
+                    None => self.evaluate_quietly(node),
+                }
+            }
+            SyntaxKind::UnaryOperation => {
+                let operand = self.number(tree.child(node, Role::Value)?, members);
+                match (tree.node(node).operator(), operand) {
+                    (Operator::Plus, _) => operand,
+                    (Operator::Invert, Some(Value::Integer(value))) => Some(Value::Integer(!value)),
+                    (Operator::Negate, Some(value)) => negate(value),
+                    // The smallest `i64`, whose digits alone do not fit.
+                    _ => self.evaluate_quietly(node),
+                }
+            }
+            SyntaxKind::BinaryOperation => {
+                let left = self.number(tree.child(node, Role::Left)?, members)?;
+                let right = self.number(tree.child(node, Role::Right)?, members)?;
+                let operator = tree.node(node).operator();
+                match (left, right) {
+                    (Value::Integer(left), Value::Integer(right)) => {
+                        bits(operator, left, right).map(Value::Integer)
+                    }
+                    _ => None,
+                }
+                .or_else(|| combine(operator, left, right).ok())
+            }
+            _ => self.evaluate_quietly(node),
+        }
+    }
+}
+
+/// `left operator right` for an operator on the bits of whole numbers, or `None` for another
+/// operator, a negative shift, or a result past `i64`.
+fn bits(operator: Operator, left: i64, right: i64) -> Option<i64> {
+    match operator {
+        Operator::BitAnd => Some(left & right),
+        Operator::BitOr => Some(left | right),
+        Operator::BitXor => Some(left ^ right),
+        Operator::LeftShift => {
+            let distance = u32::try_from(right).ok()?;
+            if left == 0 {
+                return Some(0);
+            }
+            // Up to 63 places an `i128` holds every result.
+            (distance < 64)
+                .then(|| i64::try_from(i128::from(left) << distance).ok())
+                .flatten()
+        }
+        Operator::RightShift => Some(left >> u32::try_from(right).ok()?.min(63)),
+        _ => None,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Given;
+    use super::{Given, bits};
+    use syntax::Operator;
     use types::Value;
 
     /// Two numbers of different types are equal when their exact values are.
@@ -146,5 +237,22 @@ mod tests {
             float(9_007_199_254_740_992.0)
         );
         assert_ne!(integer(i64::MAX), float(9_223_372_036_854_775_808.0));
+    }
+
+    /// The bit operators give Python's results, or none where `i64` cannot hold one.
+    #[test]
+    fn bit_operators_follow_python() {
+        assert_eq!(bits(Operator::BitOr, 1, 2), Some(3));
+        assert_eq!(bits(Operator::BitAnd, -2, 7), Some(6));
+        assert_eq!(bits(Operator::BitXor, 5, 1), Some(4));
+        assert_eq!(bits(Operator::LeftShift, 1, 62), Some(1 << 62));
+        assert_eq!(bits(Operator::LeftShift, -1, 63), Some(i64::MIN));
+        assert_eq!(bits(Operator::LeftShift, 1, 63), None);
+        assert_eq!(bits(Operator::LeftShift, 1, 200), None);
+        assert_eq!(bits(Operator::LeftShift, 0, 200), Some(0));
+        assert_eq!(bits(Operator::LeftShift, 1, -1), None);
+        assert_eq!(bits(Operator::RightShift, -5, 1), Some(-3));
+        assert_eq!(bits(Operator::RightShift, -5, 200), Some(-1));
+        assert_eq!(bits(Operator::Add, 1, 2), None);
     }
 }

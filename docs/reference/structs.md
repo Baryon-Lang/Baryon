@@ -347,8 +347,9 @@ kinds, each with its own data, is a [union of structs](#unions-of-structs) inste
 
 Give each member its own value. Two members with one value, `RED = 1` and `CRIMSON = 1`, are a
 compile error for now; Python makes `CRIMSON` a second name of `RED`. Values compare as in Python,
-so `1`, `1.0` and `True` are one value. A tuple or another value that is not a number, a `bool` or a
-`str` is not compared (roadmap 1.9.2153).
+so `1`, `1.0` and `True` are one value, and so are `3` and `READ | WRITE` after `READ = 1` and
+`WRITE = 1 << 1`. Tuples compare item by item. A value that the check does not compute, such as a
+call, `abs(-1)`, is not compared (roadmap 1.9.2153).
 
 A `match` must handle every value of its subject. Over an enum, that means a `case` for each
 member or a final `case _:`; the compiler names a member that is missing, so adding a member to an
