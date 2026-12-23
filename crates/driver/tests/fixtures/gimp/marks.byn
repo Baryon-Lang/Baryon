@@ -23,6 +23,7 @@ from blur import blur, blur_names, recursive
 from edges import edge_names, edged, sharpen, sharpen_names
 from hues import cleared, hue_changed, hue_names
 from lens import is_fair, lens, lens_names
+from local import soft_names, softly, spot_names, spotted
 from smooth import smooth, smooth_names
 from spread import spread, spread_names
 from tones import adjusted, bent, curves, names
@@ -329,6 +330,37 @@ def outlines() -> Raises[None, OSError | RuntimeError | ValueError]:
         judged(name, seen_apart(sharpen(case, spot), kept[case, :, :, :].astype(f64)), POINTWISE)
 
 
+def surroundings() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """The adjustments that look around each pixel. Those that go through LCh are judged by eye,
+    and the colour of a clear pixel by neither. A threshold gives the same black and white."""
+    soft, spot = layer("soft.png"), layer("spot.png")
+    given: Array[f32, 4] = Array.load("local.npy")
+    assert given.shape[0] == len(soft_names()), "every case has a name"
+    for case, name in enumerate(soft_names()):
+        judge_around(name, softly(case, soft), given[case, :, :, :].astype(f64))
+    wide: Array[f32, 4] = Array.load("wider.npy")
+    assert wide.shape[0] == len(spot_names()), "every case has a name"
+    for case, name in enumerate(spot_names()):
+        judge_around(name, spotted(case, spot), wide[case, :, :, :].astype(f64))
+
+
+def judge_around(name: str, ours: Array[f64, 3], theirs: Array[f64, 3]) -> None:
+    """Judges a case of `surroundings` by the mark of its kind."""
+    if name.startswith("local threshold"):
+        judged(name, seen_apart(ours, theirs), POINTWISE)
+        return
+    worst = 0.0
+    for row in range(ours.shape[0]):
+        for column in range(ours.shape[1]):
+            assert abs(ours[row, column, 3] - theirs[row, column, 3]) <= POINTWISE, "alpha stays"
+            if ours[row, column, 3] == 0.0:
+                continue
+            first = (ours[row, column, 0], ours[row, column, 1], ours[row, column, 2])
+            second = (theirs[row, column, 0], theirs[row, column, 1], theirs[row, column, 2])
+            worst = max(worst, ciede2000(lab_of_light(first), lab_of_light(second)))
+    judged(name, worst, COLORS)
+
+
 def seen_apart(ours: Array[f64, 3], theirs: Array[f64, 3]) -> f64:
     """The largest difference of two pictures in alpha or in colour times alpha, which is what is
     seen of a colour."""
@@ -366,4 +398,5 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     blends()
     blurs()
     outlines()
+    surroundings()
     files()

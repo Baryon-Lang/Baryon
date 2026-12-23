@@ -25,10 +25,11 @@ reads its source, nor the plug-ins and scripts inside its packages.
 | `soft.png`, `spot.png` | Noise with alpha, and a half-clear flat colour with a few others in its middle |
 | `blur.npy`, `smooth.npy`, `lens.npy`, `recursive.npy` | The first of these two after `BLURS`, `SMOOTHS` and `LENSES` of `blur.py`, and the second after `RECURSIVE`, in linear light |
 | `edges.npy`, `sharpen.npy` | `soft.png` after `EDGES` of `edges.py`, and `spot.png` after `SHARPENS`, in linear light but for Edge |
+| `local.npy`, `wider.npy` | `soft.png` after `SOFTS` of `local.py`, and `spot.png` after `SPOTS`, in linear light |
 | `curves.npy` | 256 greys after each curve of `tones.py` |
-| `marks.byn`, `tones.byn`, `hues.byn`, `spread.byn`, `blend.byn`, `blur.byn`, `smooth.byn`, `lens.byn`, `edges.byn` | The program that compares |
+| `marks.byn`, `tones.byn`, `hues.byn`, `spread.byn`, `blend.byn`, `blur.byn`, `smooth.byn`, `lens.byn`, `edges.byn`, `local.byn` | The program that compares |
 | `prepare_gimp.sh` | Unpacks GIMP 3.2.2 from Ubuntu's archive into a folder of its own |
-| `record.py`, `inside_gimp.py`, `tones.py`, `hues.py`, `spread.py`, `blend.py`, `blur.py`, `edges.py` | The scripts that write the files above, all but the first run by GIMP |
+| `record.py`, `inside_gimp.py`, `tones.py`, `hues.py`, `spread.py`, `blend.py`, `blur.py`, `edges.py`, `local.py` | The scripts that write the files above, all but the first run by GIMP |
 
 ## The marks
 
@@ -48,6 +49,8 @@ reads its source, nor the plug-ins and scripts inside its packages.
 | Median, selective Gaussian and mean curvature blur: 9 cases | 1e-5 | 1.1e-6 |
 | Lens, zoom and circular motion blur: 7 cases | 1e-5 | 9.4e-6 |
 | Unsharp mask, high pass, difference of Gaussians and the filters that find edges: 20 cases | 1e-5 | 9.1e-6 |
+| Shadows-highlights: 7 cases | 0.01 in CIEDE2000 | 0.0021 |
+| Local threshold: 3 cases | 1e-5 | 3.0e-8, the rounding of the alpha |
 | The seven files | Equal | None |
 
 GIMP differs in these places, by choice of definition:
@@ -93,6 +96,8 @@ GIMP differs in these places, by choice of definition:
 - Unsharp Mask with a threshold leaves alone not only the smallest differences but also the largest,
   over half of the brightest. Ours sharpens those too, and the case has none.
 - A fully clear pixel still counts a little in its High Pass, by up to 3e-5. In ours it does not.
+- Local Threshold treats the last column of a picture as if it had other surroundings. Ours does
+  not, and the cases that blur have a flat colour there.
 
 By hand on 2026-12-23, GIMP also opened a PNG file `images` wrote in each of its eight modes, with
 every sample equal, and three animated GIFs, with every frame and its delay.

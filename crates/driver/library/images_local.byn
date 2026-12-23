@@ -1,0 +1,149 @@
+"""Internal file of the image library (roadmap 4.8.5.5): the adjustments of GIMP's Colors menu that
+compare each pixel with those around it. A program cannot import this file.
+
+Each function takes a picture as rows by columns by red, green, blue and alpha, from 0 to 1 and in
+linear light, with the colours not multiplied by the alpha, and gives a new one of the same size.
+What is around a pixel is the Gaussian blur of the luminance, `luminance` of `images_tones`, in
+which a clear pixel counts for nothing. The alpha stays as it is.
+
+Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each adjustment does; the
+W3C's "Compositing and Blending Level 1", <https://www.w3.org/TR/compositing-1/>, for Overlay. What
+they leave open was settled by measuring what GIMP 3.2.2 gives for small pictures, which
+`crates/driver/tests/fixtures/gimp` holds. GIMP's source was not read.
+"""
+
+from images_blur import gaussian_blurred
+from images_colors import encoded
+from images_hues import lch_to_light, light_to_lch
+from images_tones import luminance
+
+_MOST_COMPRESSED: Final = 0.99  # a compression of 1 would leave no brightness to adjust
+_LEAST: Final = 0.01  # the lightness, or distance from white, below which colour grows no faster
+
+
+class Recovery(Struct):
+    """The settings of Shadows-Highlights. `shadows` and `highlights`, from -1 to 1, brighten above
+    0 and darken below it. `white`, below 1, makes the picture 1 / (1 - `white`) times as light
+    first. `compress`, 0 to 1, keeps the effect to the darkest and the lightest areas. The two
+    colours, 0 to 1, say how much colour a change of brightness brings with it."""
+
+    shadows: f64
+    highlights: f64
+    white: f64
+    compress: f64
+    shadows_color: f64
+    highlights_color: f64
+
+
+def recovered(
+    picture: Array[f64, 3], deviation: f64, settings: Recovery
+) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """Shadows-Highlights: brightens or darkens the dark areas and the light ones apart. How dark an
+    area is comes from its blur with the standard deviation `deviation`, so that the details inside
+    an area keep their contrast. GIMP calls it Radius.
+
+    The highlights are adjusted first and then the shadows, on the lightness and chroma of LCh. A
+    result can lie outside the range from 0 to 1."""
+    around = _surroundings(picture, deviation)
+    result = picture.copy()
+    scale = 1.0 / (1.0 - settings.white)
+    narrow = min(settings.compress, _MOST_COMPRESSED)
+    for row in prange(picture.shape[0]):
+        for column in range(picture.shape[1]):
+            color = (picture[row, column, 0], picture[row, column, 1], picture[row, column, 2])
+            lightness, chroma, hue = light_to_lch(color)
+            level, gain = scale * lightness / 100.0, 1.0
+            local = around[row, column]
+            # GIMP moves the mask with the white point too, by its distance from white.
+            local = 1.0 - scale * (1.0 - light_to_lch((local, local, local))[0] / 100.0)
+            share = _share(local, narrow)
+            level, gain = _pushed(
+                level, gain, local, settings.highlights, share, settings.highlights_color
+            )
+            share = _share(1.0 - local, narrow)
+            level, gain = _pushed(
+                level, gain, 1.0 - local, settings.shadows, share, settings.shadows_color
+            )
+            red, green, blue = lch_to_light((100.0 * level, gain * chroma, hue))
+            result[row, column, 0] = red
+            result[row, column, 1] = green
+            result[row, column, 2] = blue
+    return result
+
+
+def locally_thresholded(
+    picture: Array[f64, 3], deviation: f64, low: f64, high: f64
+) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """Local Threshold: white where the luminance is from `low` to `high`, and black elsewhere, on
+    a scale of sRGB numbers bent so that 0.5 is the blur with the standard deviation `deviation`.
+    This finds writing on a page that is lit unevenly. With a deviation of 0 the scale is straight,
+    which makes it a plain threshold.
+
+    GIMP can also smooth the edges between the two, which this does not do."""
+    around = _surroundings(picture, deviation)
+    result = picture.copy()
+    for row in prange(picture.shape[0]):
+        for column in range(picture.shape[1]):
+            red, green = picture[row, column, 0], picture[row, column, 1]
+            blue = picture[row, column, 2]
+            value = encoded(luminance(red, green, blue))
+            if deviation > 0.0:
+                middle = encoded(around[row, column])
+                if value < middle:
+                    value = 0.5 * value / middle
+                elif middle < 1.0:
+                    value = 1.0 - 0.5 * (1.0 - value) / (1.0 - middle)
+            shown = 1.0 if low <= value <= high else 0.0
+            for channel in range(3):
+                result[row, column, channel] = shown
+    return result
+
+
+def _surroundings(
+    picture: Array[f64, 3], deviation: f64
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The luminance of `picture` after a Gaussian blur."""
+    light = picture.copy()
+    for row in prange(picture.shape[0]):
+        for column in range(picture.shape[1]):
+            red, green = picture[row, column, 0], picture[row, column, 1]
+            light[row, column, 0] = luminance(red, green, picture[row, column, 2])
+            light[row, column, 1], light[row, column, 2] = 0.0, 0.0
+    return gaussian_blurred(light, deviation, deviation, False)[:, :, 0].copy()
+
+
+def _share(local: f64, narrow: f64) -> f64:
+    """How much of an adjustment a place gets whose surroundings are `local` far towards the end it
+    is for, 0 to 1: nothing up to `narrow`, and then in proportion."""
+    return max(0.0, min(1.0, (local - narrow) / (1.0 - narrow)))
+
+
+def _pushed(
+    level: f64, gain: f64, local: f64, strength: f64, share: f64, color: f64
+) -> tuple[f64, f64]:
+    """The lightness `level`, and the `gain` of its chroma, after an adjustment of `strength`: the
+    mode Overlay with `local`, how far the surroundings are towards the end adjusted, which moves
+    each level away from that end or towards it. Twice the strength lays it on four times, and the
+    last time only in part."""
+    times = (2.0 * strength) ** 2
+    while times > 0.0:
+        layer = local if strength > 0.0 else 1.0 - local
+        # Past white the formula would turn round, so its layer does.
+        if level > 1.0:
+            layer = 1.0 - layer
+        if level > 0.5:
+            laid = 1.0 - 2.0 * (1.0 - level) * (1.0 - layer)
+        else:
+            laid = 2.0 * level * layer
+        part = share * min(times, 1.0)
+        after = level + part * (laid - level)
+        # Colour kept in step with the light, and with the distance from white.
+        by_light = after / max(level, _LEAST)
+        room = 1.0 - level
+        by_dark = (1.0 - after) / (max(room, _LEAST) if room >= 0.0 else min(room, -_LEAST))
+        lively = color if strength > 0.0 else 1.0 - color
+        change = lively * by_light + (1.0 - lively) * by_dark
+        gain *= 1.0 + part * (change - 1.0)
+        level = after
+        times -= 1.0
+    return (level, gain)

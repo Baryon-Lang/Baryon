@@ -179,6 +179,16 @@ image gradient, direction: within 1e-05
 unsharp mask, wide: within 1e-05
 unsharp mask, threshold: within 1e-05
 high pass, more contrast: within 1e-05
+shadows: within 0.01
+shadows and highlights: within 0.01
+darker shadows: within 0.01
+brighter highlights: within 0.01
+shadows, white point up: within 0.01
+shadows, white point down: within 0.01
+local threshold, plain: within 1e-05
+shadows and highlights, wide: within 0.01
+local threshold: within 1e-05
+local threshold, a band: within 1e-05
 rgb8.png: RGB, equal
 rgba8.png: RGBA, equal
 grey8.png: L, equal
@@ -205,6 +215,11 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
             (
                 "images_edges.byn",
                 include_str!("../../library/images_edges.byn"),
+            ),
+            ("local.byn", include_str!("../fixtures/gimp/local.byn")),
+            (
+                "images_local.byn",
+                include_str!("../../library/images_local.byn"),
             ),
             ("lens.byn", include_str!("../fixtures/gimp/lens.byn")),
             (

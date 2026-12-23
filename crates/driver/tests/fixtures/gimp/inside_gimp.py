@@ -14,6 +14,7 @@ from blend import BLENDS  # noqa: E402
 from blur import BLURS, LENSES, RECURSIVE, SMOOTHS  # noqa: E402
 from edges import EDGE, EDGES, SHARPENS  # noqa: E402
 from hues import CLEAR, HUES  # noqa: E402
+from local import SOFTS, SPOTS  # noqa: E402
 from spread import SPREADS  # noqa: E402
 from tones import CURVES, TONES  # noqa: E402
 
@@ -162,6 +163,8 @@ def recorded():
     kept("lens.raw", b"".join(blurred(soft, *case) for case in LENSES))
     kept("edges.raw", b"".join(edged(soft, *case) for case in EDGES))
     kept("sharpen.raw", b"".join(blurred(spot, *case) for case in SHARPENS))
+    kept("local.raw", b"".join(blurred(soft, *case) for case in SOFTS))
+    kept("wider.raw", b"".join(blurred(spot, *case) for case in SPOTS))
     kept("smooth.raw", b"".join(blurred(soft, *case) for case in SMOOTHS))
     kept("recursive.raw", b"".join(blurred(spot, *case) for case in RECURSIVE))
     kept("blend.raw", b"".join(blended(below, above, *case) for case in BLENDS))
