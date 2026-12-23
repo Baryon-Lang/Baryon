@@ -380,6 +380,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `spherical_offsets_to`, `spherical_offsets_by` and `directional_offset_by`, for one position or
   many, AstroPy 8.0.3's to the last bit. An origin keeps its equinox, time and place, which AstroPy
   forgets ([reference](docs/reference/sky-offsets.md), roadmap 4.2.18.3).
+- **Moving pictures and frames.** [`images.transforms`](docs/reference/image-transforms.md)
+  scales, rotates, shears, shifts and tilts a picture or an array in one pass, with linear, cubic,
+  Mitchell and Lanczos kernels: `resample(frame, move, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)`.
+  NaN counts as missing, `conserve_flux=True` keeps the sums of stars, and the clamp removes the
+  dark rings round them. `Transform.from_points` finds how two lists of the same places differ, and
+  `match_stars` finds which stars of two frames are the same, however the frames are turned,
+  scaled or mirrored, or says that they do not match. `match_frames` finds the shift between frames
+  of the Moon or a planet, which have no stars
+  ([Line up and stack a night's frames](docs/guide/astronomy-align.md), roadmap 4.8.9, 4.9.9.1,
+  4.9.9.2).
 
 ### Changed
 
