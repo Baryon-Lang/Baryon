@@ -103,9 +103,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that raises, or shows a value that has no text yet, is now checked as it is elsewhere
   ([The message of an `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap
   1.7.44).
-
-### Changed
-
 - `sum` of a list of floats takes about 14% less time, with the same result bit for bit, rounding
   error included ([Everyday built-in functions](docs/reference/built-in-functions.md), roadmap
   1.7.70).
