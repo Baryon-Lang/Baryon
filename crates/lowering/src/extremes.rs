@@ -4,11 +4,13 @@
 //!
 //! The scan keeps the best element so far. For floats, one that decides at each element whether
 //! to replace it cannot take several elements at a time: a NaN and the sign of a zero make the
-//! answer depend on the order. So a row of floats is taken a stretch of [`STRETCH`] elements at
-//! a time (roadmap 1.14.28). A first loop, which has no branch and so becomes vector
-//! instructions, asks whether any element would replace the best so far. A stretch with one is
-//! asked again about its last element, which is the answer where the values keep rising, and
-//! only then scanned one by one, so the result has the bits of the plain scan. A `Fixed` array
+//! answer depend on the order. The plain scan of 64-bit
+//! integers has no such trouble but was measured at half the speed of the one below. So a row of
+//! either is taken a stretch of [`STRETCH`] elements at a time (roadmap 1.14.28). A first loop,
+//! which has no branch and so becomes vector instructions, asks whether any element would
+//! replace the best so far. A stretch with one is asked again about its last element, which is
+//! the answer where the values keep rising, and only then scanned one by one, so the result has
+//! the bits of the plain scan. A `Fixed` array
 //! and a row shorter than a stretch are only scanned.
 
 use crate::builder::Builder;
@@ -17,9 +19,9 @@ use mir::{
     TerminatorKind,
 };
 use syntax::NodeId;
-use types::TypeKind;
+use types::{Primitive, TypeKind};
 
-/// How many elements of a row of floats are asked about at once. Measured from 64 to 1,024: an
+/// How many elements of a row are asked about at once. Measured from 64 to 1,024: an
 /// array of a few hundred elements gains most from short stretches, since fewer of its elements
 /// are scanned again, and one of millions loses nothing by them.
 const STRETCH: i128 = 64;
@@ -43,8 +45,8 @@ impl<'db> Builder<'db> {
     /// rule rather than Python's, whose answer depends on where the NaN is (chief designer,
     /// 2026-11-10).
     ///
-    /// Cost: one pass, and for floats a second one over each stretch that changes the result
-    /// (the module documentation).
+    /// Cost: one pass, and for floats and 64-bit integers a second one over each stretch that
+    /// changes the result (the module documentation).
     pub(crate) fn array_extreme(
         &mut self,
         place: Place,
@@ -88,9 +90,14 @@ impl<'db> Builder<'db> {
             self.temporary(self.boolean_type(), node),
         );
         let scan = (&source, best, (test, float), scratch);
+        let wide = matches!(
+            element.kind(self.db),
+            TypeKind::Primitive(Primitive::Integer(integer)) if integer.bits() == 64
+        );
         let fixed = matches!(ty.kind(self.db), TypeKind::Fixed { .. });
+        let stretches = (float || wide) && !fixed;
         match lengths.split_last() {
-            Some((row, outer)) if float && !fixed => {
+            Some((row, outer)) if stretches => {
                 self.loop_nest(outer, &mut Vec::new(), node, &mut |builder, indices| {
                     builder.extreme_of_row(scan, indices, row, node);
                 });
@@ -150,7 +157,7 @@ impl<'db> Builder<'db> {
         self.start(join);
     }
 
-    /// Takes the row of `length` floats at the `outer` indices into the best element of `scan`,
+    /// Takes the row of `length` elements at the `outer` indices into the best element of `scan`,
     /// a stretch at a time (the module documentation).
     fn extreme_of_row(
         &mut self,
@@ -306,8 +313,8 @@ impl<'db> Builder<'db> {
         self.start(end);
     }
 
-    /// Ends the block with a branch to the first of `targets` when `left test right` holds, else to the
-    /// second.
+    /// Ends the block with a branch to the first of `targets` when `left test right` holds, else
+    /// to the second.
     fn branch_if(
         &mut self,
         (test, left, right): (BinaryOperator, Operand<'db>, &Operand<'db>),

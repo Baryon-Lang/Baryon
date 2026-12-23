@@ -1,4 +1,4 @@
-//! `a.max()` and `a.min()` of long arrays of floats, which are scanned a stretch at a time
+//! `a.max()` and `a.min()` of long arrays, which are scanned a stretch at a time
 //! (roadmap 1.14.28), built and run against a plain scan written in the program.
 
 use super::examples::prints;
@@ -6,7 +6,7 @@ use super::examples::prints;
 /// The bits of a plain scan from the front, for lengths on both sides of a stretch, values in no
 /// order, rising and falling, ties, zeros of both signs in either order, infinities, a NaN at
 /// the start, the middle and the end, views that skip or reverse, matrices by rows and
-/// transposed, `f32`s and lists.
+/// transposed, `f32`s, whole numbers and lists.
 #[test]
 fn long_extremes_have_the_bits_of_a_plain_scan() {
     let program = "\
@@ -45,6 +45,11 @@ def wrong(a: Array[f64, 1]) -> int:
     count += int(not same(max(values), top)) + int(not same(min(values), low))
     single = a.astype(f32)
     count += int(not same(f64(single.max()), top)) + int(not same(f64(single.min()), low))
+    if top - top == 0.0 and low - low == 0.0:
+        whole = a.astype(int)
+        count += int(whole.max() != int(top)) + int(whole.min() != int(low))
+        large = (whole - whole.min()).astype(u64)
+        count += int(large.max() != u64(int(top) - int(low))) + int(large.min() != u64(0))
     if len(a) % 2 == 0:
         grid = a.copy().reshape((2, len(a) // 2)).copy()
         count += grids(grid) + grids(grid.T)
