@@ -8,12 +8,13 @@
 //! as `3.0**2` and `x**0.5` for some `x` do. Such a result has at most 54 bits, and one that does
 //! not lies further from every number of 54 bits than the accurate step's error (Lauter and
 //! Lefèvre, "Rounding boundary cases for values of the exponential and power functions"), so the
-//! accurate step can tell the two apart.
+//! accurate step can tell the two apart. A result that differs from 1.0 by less than about
+//! `2**-30` can come closer still, but never lies halfway, and has a step of its own.
 
 use super::arithmetic::{Arithmetic, power_of_two};
 use super::exponential::wide_exp2;
 use super::exponential_tables::POWERS;
-use super::logarithm::{Split, split, wide_log2};
+use super::logarithm::{Split, split, wide_log, wide_log2};
 use super::logarithm2_tables::LOGARITHMS2;
 use super::pair::Pair;
 use super::reduction::nearest;
@@ -199,11 +200,37 @@ fn accurate_power(x: f64, y: f64) -> f64 {
         // The error of a logarithm of 0.0 is `y` times over too, so a large `y` comes here.
         return 1.0;
     }
+    let logarithm = wide_log(x).times(Wide::from_float(y));
+    if logarithm.is_below(-30) {
+        return exponential_beside_one(logarithm);
+    }
     wide_power(x, y).to_float()
 }
 
-/// `x`, above zero, finite and not 1.0, to the power `y`, right to about 113 bits, and exact when it
-/// is a number of at most 54 bits. The result is from `2**-1100` to `2**1100`.
+/// The float nearest `e` to the power `x`, for an `x` other than zero and less than `2**-30` in
+/// size.
+///
+/// The power can lie closer to halfway between two floats than a number of 128 bits can tell
+/// from halfway, so 1 is added to the rest of the series last, and where that sum lies halfway,
+/// what the rest lost when it became a float says which way to go (issues #2225 and #2253).
+fn exponential_beside_one(x: Wide) -> f64 {
+    let series = [1, 2, 6, 24].map(Wide::reciprocal);
+    let rest = x.times(x.polynomial(&series));
+    let high = rest.to_float();
+    let low = rest.plus(Wide::from_float(-high)).to_float();
+    let sum = 1.0 + high;
+    let error = high - (sum - 1.0);
+    let other = sum + 2.0 * error;
+    let halfway = other - sum == 2.0 * error;
+    if halfway && low * error > 0.0 {
+        other
+    } else {
+        sum
+    }
+}
+
+/// `x`, above zero, finite and not 1.0, to the power `y`, right to about 113 bits, and exact when
+/// it is a number of at most 54 bits. The result is from `2**-1100` to `2**1100`.
 pub(super) fn wide_power(x: f64, y: f64) -> Wide {
     wide_exp2(wide_log2(x).times(Wide::from_float(y))).snapped()
 }

@@ -67,6 +67,9 @@ def main():
     print(\" \".join(Gaussian2D().param_names))
     print(\" \".join(Moffat2D().param_names), Moffat2D().parameters.shape[0])
     print(\" \".join(Const2D().param_names), Const2D()(3.0, 4.0))
+    zero: Array[f64, 1] = Array.zeros(2)
+    grid: Array[f64, 2] = Array.zeros((1, 2))
+    print(Const2D(-0.0)(zero, zero), Const2D(-0.0)(grid, grid))
 ",
         "0.23548200450309495\n\
          True False 1.1754943508222875e-38 None None None\n\
@@ -74,7 +77,8 @@ def main():
          amplitude mean stddev 1.0 0.0 1.0\n\
          amplitude x_mean y_mean x_stddev y_stddev theta\n\
          amplitude x_0 y_0 gamma alpha 5\n\
-         amplitude 1.0\n",
+         amplitude 1.0\n\
+         [-0. -0.] [[-0. -0.]]\n",
     )
 }
 

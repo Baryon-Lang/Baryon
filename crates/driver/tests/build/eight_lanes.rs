@@ -2,6 +2,7 @@
 //! iterations of at once (roadmap 1.13.26): no result may show it.
 
 use super::{BARYON, build_runtime, package, stderr};
+use std::io;
 use std::process::Command;
 
 /// Loops of every length to 20 and of a few thousand, over ordinary arguments and the ones the
@@ -70,11 +71,92 @@ def main() -> None:
     print(total)
 ";
 
+/// Functions behind a test, in loops that skip none, some or all of their calls: an `if`, a
+/// `continue`, `and`, a conditional expression, a `while` loop with two ways back, an early
+/// `break`, and a call after one that can raise. Each prints what the debug build does.
+const BEHIND_A_TEST: &str = "\
+import math
+
+
+def near(x: f64) -> Raises[f64, ValueError]:
+    if x > 0.999:
+        raise ValueError(\"too far\")
+    return x
+
+
+def show(x: Array[f64, 1], cutoff: f64) -> None:
+    out = Array.zeros(len(x), f64)
+    total = 0.0
+    for i in range(len(x)):
+        if x[i] < cutoff:
+            total += math.exp(-x[i])
+    for i in range(len(x)):
+        if x[i] >= cutoff:
+            continue
+        out[i] = math.sin(x[i]) + math.cos(x[i])
+    print(cutoff, total, out.sum())
+    count = 0
+    for i in range(len(x)):
+        if x[i] < cutoff and math.exp(-x[i]) > 0.7:
+            count += 1
+        if x[i] < 0.1 or math.sin(x[i]) < cutoff:
+            count += 1
+    for i in range(len(x)):
+        out[i] = math.exp(x[i]) if x[i] < cutoff else math.cos(cutoff)
+    print(count, out.sum())
+    i = 0
+    while i < len(x):
+        i += 1
+        if x[i - 1] >= cutoff:
+            continue
+        total += math.cos(x[i - 1])
+    for i in range(len(x)):
+        if x[i] > cutoff + 0.5:
+            break
+        total += math.sin(x[i])
+    print(total)
+    try:
+        for i in range(len(x)):
+            total += math.exp(-near(x[i] * cutoff))
+    except ValueError as error:
+        print(error)
+    print(total)
+
+
+def main() -> None:
+    x = Array.zeros(3001, f64)
+    for i in range(len(x)):
+        x[i] = (f64(i) * 0.6180339887498949) % 1.0
+    for cutoff in [0.0, 0.02, 0.5, 1.0]:
+        show(x, cutoff)
+";
+
 /// The debug build, which vectorizes nothing, and the release build print the same digits.
 #[test]
-fn loops_of_eight_give_the_bits_of_one_at_a_time() {
+fn loops_of_eight_give_the_bits_of_one_at_a_time() -> io::Result<()> {
+    let printed = printed("eight-lanes", PROGRAM)?;
+    assert!(printed.ends_with("\n1.0\n"), "{printed}");
+    Ok(())
+}
+
+/// A call behind a test gives the same results in both builds, however many passes make it.
+#[test]
+fn calls_behind_a_test_give_the_same_results_in_both_builds() -> io::Result<()> {
+    let printed = printed("eight-lanes-tests", BEHIND_A_TEST)?;
+    assert!(printed.starts_with("0.0 0.0 0.0\n"), "{printed}");
+    assert!(printed.contains("'too far'"), "{printed}");
+    Ok(())
+}
+
+/// What `program`, built as the package `name`, prints in a debug and in a release build, which
+/// must be the same.
+///
+/// # Errors
+///
+/// When a file cannot be written or a program started.
+fn printed(name: &str, program: &str) -> io::Result<String> {
     build_runtime();
-    let directory = package("eight-lanes", &[("main.byn", PROGRAM)]).unwrap();
+    let directory = package(name, &[("main.byn", program)])?;
     let mut printed = Vec::new();
     for (mode, name) in [(&[][..], "debug"), (&["--release"][..], "release")] {
         let executable = directory.join(name);
@@ -83,13 +165,12 @@ fn loops_of_eight_give_the_bits_of_one_at_a_time() {
             .args(mode)
             .arg(directory.join("package"))
             .arg(&executable)
-            .output()
-            .unwrap();
+            .output()?;
         assert!(output.status.success(), "{}", stderr(&output));
-        let ran = Command::new(&executable).output().unwrap();
+        let ran = Command::new(&executable).output()?;
         assert!(ran.status.success(), "{}", stderr(&ran));
-        printed.push(String::from_utf8(ran.stdout).unwrap());
+        printed.push(String::from_utf8_lossy(&ran.stdout).into_owned());
     }
-    assert!(printed[0].ends_with("\n1.0\n"), "{}", printed[0]);
     assert_eq!(printed[0], printed[1]);
+    Ok(printed.swap_remove(0))
 }
