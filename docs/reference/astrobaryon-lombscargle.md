@@ -135,7 +135,9 @@ give NaN where AstroPy does, and give finite values where AstroPy's are finite; 
 rounding noise in both libraries and are not compared.
 
 AstroPy adds with NumPy's `dot` and solves with LAPACK, whose order of addition depends on the
-machine, so no other library can match it to the bit; AstroBaryon adds in order. Both lose accuracy
+machine, so no other library can match it to the bit; AstroBaryon adds in pairs of pairs, as `sum`
+does. On a long light curve, 16,000 points on a level far above its wave, that keeps the digits
+that adding in order loses, and `long.byn` checks it against 50-digit sums. Both lose accuracy
 where the fit is ill-conditioned, such as several harmonics at the lowest frequencies of a grid,
 and the bound scales with that. Checked against 40-digit `mpmath` sums on every case of 40
 frequencies or fewer, AstroBaryon's largest error and AstroPy's are the same size for every method:

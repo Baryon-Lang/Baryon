@@ -30,8 +30,9 @@ What has merged since 0.5.0.
   the bit: one star's light curve from a TESS sector takes 1.91 s on one core against 3.16 s, where
   Baryon was 1.25 times slower ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap
   4.2.14.9 and 4.2.14.10).
-- `LombScargle`'s `"fast"` method is 2.7 times faster than it was, with the same answers to
-  the bit: 30 ms for the same star, against 55 ms in AstroPy
+- `LombScargle`'s `"fast"` method is 2.7 times faster than it was: 30 ms for the same star, against
+  55 ms in AstroPy. Every method keeps more digits on a long light curve, where its peaks' heights
+  are now as close to the exact ones as AstroPy's
   ([Lomb-Scargle cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.14.10).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
