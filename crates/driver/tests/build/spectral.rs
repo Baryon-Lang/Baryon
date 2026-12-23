@@ -391,6 +391,39 @@ def main() -> Raises[None, LinAlgError]:
     prints("linalg-eig-huge", program.trim_start(), expected).unwrap();
 }
 
+/// `eig` of a matrix with subnormal entries beside entries near 1 (roadmap 1.9.2116, issue
+/// #2124): two of its eigenvalues are a pair next to a third, and the third's vector, solved
+/// across the pair, missed `a @ v = w v` by 0.33. Every vector must meet it within rounding.
+#[test]
+fn eig_vectors_beside_a_subnormal_pair() {
+    let program = r"
+from linalg import LinAlgError, eig
+
+
+def main() -> Raises[None, LinAlgError]:
+    a = Array([
+        [9.323900743034e-311, 0.0, 0.0, 0.0, 2.07848994515204],
+        [7.5186688229016e-311, -1.8242855949887e-310, 0.0, 0.0, -4.415496643593e-311],
+        [0.0, -0.5547934624746439, 0.0, -0.24360779898898707, 1.3411227296675452],
+        [0.0, 0.0, -0.3502187408448904, 0.0, -2.98607907121017e-310],
+        [0.0, 6.407696058941e-311, 0.0, 0.0, -5.004553158304e-311],
+    ])
+    w, v = eig(a)
+    for j in range(5):
+        worst = 0.0
+        size = 0.0
+        for i in range(5):
+            total = 0.0j
+            for k in range(5):
+                total = total + a[i, k] * v[k, j]
+            worst = max(worst, abs(total - w[j] * v[i, j]))
+            size = max(size, abs(v[i, j]))
+        print(worst < 1e-14, 0.4 < size <= 1.0 + 1e-12)
+";
+    let expected = "True True\n".repeat(5);
+    prints("linalg-eig-subnormal-pair", program.trim_start(), &expected).unwrap();
+}
+
 /// The program `f32_eig_matches_numpy` builds, kept apart so the test stays short.
 const F32_EIG_PROGRAM: &str = r#"
 from linalg import LinAlgError, eig, eigvals

@@ -27,6 +27,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   program uses, where they checked all 160,000 lines each time. That took 0.6 seconds of every
   build (roadmap 2.12).
 
+### Fixed
+
+- Fixed: `linalg.eig` gives accurate eigenvectors again for a matrix with subnormal entries beside
+  entries near 1; one could be 33% off (roadmap 1.9.2116; #2124; found by Claude).
+
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 
 Everything merged since 0.4.1. Most of it is fixes: every real bug that 0.4.1 listed as known, and

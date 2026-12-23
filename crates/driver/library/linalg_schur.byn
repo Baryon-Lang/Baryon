@@ -273,11 +273,13 @@ def _back_substitute[T: Float](
                     x = h[i, i + 1]
                     y = h[i + 1, i]
                     q = (real[i] - p) * (real[i] - p) + imaginary[i] * imaginary[i]
-                    if q == 0.0:
-                        q = machine_epsilon * norm * (fabs(w) + fabs(x) + fabs(y) + fabs(z))
                     t = (x * s - z * r) / q
                     h[i, n] = t
-                    if fabs(x) > fabs(z):
+                    if q == 0.0:
+                        h[i, n], h[i + 1, n] = _solve_tiny(
+                            w, x, y, z, r, s, machine_epsilon * norm
+                        )
+                    elif fabs(x) > fabs(z):
                         h[i + 1, n] = (-r - w * t) / x
                     else:
                         h[i + 1, n] = (-s - y * t) / z
@@ -333,6 +335,28 @@ def _back_substitute[T: Float](
                     for j in range(i, n + 1):
                         h[j, n - 1] /= t
                         h[j, n] /= t
+
+
+def _solve_tiny[T: Float](w: T, x: T, y: T, z: T, r: T, s: T, least: T) -> tuple[T, T]:
+    """The t and u with w t + x u = −r and y t + z u = −s, for a 2 × 2 block of complex
+    eigenvalues so near the eigenvalue of the vector that its determinant is below every `T`, so
+    that x or y is its largest entry. By elimination from that entry, where a pivot below `least`,
+    the rounding of the whole matrix, counts as `least`, as in LAPACK's `dlaln2`: the vector then
+    belongs to a matrix that differs by no more than that (roadmap 1.9.2116).
+    """
+    if max(fabs(x), fabs(y)) < least:
+        return -r / least, -s / least
+    if fabs(x) >= fabs(y):
+        pivot = y - z * (w / x)
+        if fabs(pivot) < least:
+            pivot = least
+        t = (z * (r / x) - s) / pivot
+        return t, (-r - w * t) / x
+    pivot = x - w * (z / y)
+    if fabs(pivot) < least:
+        pivot = least
+    u = (w * (s / y) - r) / pivot
+    return (-s - z * u) / y, u
 
 
 def _divide[T: Float](a_real: T, a_imaginary: T, b_real: T, b_imaginary: T) -> tuple[T, T]:
