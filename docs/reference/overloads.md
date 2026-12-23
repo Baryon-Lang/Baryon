@@ -118,6 +118,11 @@ two fit equally well. Beyond that:
   error: `Time` defines `later` twice with the same parameter types
   ```
 
+  The receiver, `self`, does not count. A function of the class, which has none, is told apart
+  by any parameter: `def make(pixels: Array[u8, 3])` and `def make(pixels: Array[u16, 3])` are
+  two definitions of `Image.make`. Beside a method of the same name, its first parameter does
+  not count either, because `image.make(x)` could mean both.
+
 - A method defined more than once in an [embedded](generics.md#embedded-structs) struct is
   one name to the struct that embeds it, and a call through the outer struct picks among the
   embedded struct's definitions by the same rules.

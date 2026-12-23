@@ -42,7 +42,7 @@ impl<'db> Body<'db> {
             return self.untyped(arguments);
         };
         // `self: Box[f64]` decides the struct's type arguments (decision 0087).
-        if let Some(written) = receivers::receiver_arguments(self.db, initializer) {
+        if let Some(written) = receivers::receiver_arguments(self.db, initializer, (file, name)) {
             let built = Type::new(
                 self.db,
                 TypeKind::Struct(Nominal {
