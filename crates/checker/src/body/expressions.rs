@@ -254,6 +254,7 @@ impl<'db> Body<'db> {
                         item,
                         type_arguments: Vec::new(),
                         callable,
+                        captures: Vec::new(),
                     },
                 )
             }

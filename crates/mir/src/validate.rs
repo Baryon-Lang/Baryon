@@ -376,12 +376,15 @@ fn has_parameter(db: &dyn Db, ty: Type<'_>) -> bool {
         | TypeKind::TextArray
         | TypeKind::OptionalArray(_)
         | TypeKind::None
-        | TypeKind::Function { .. }
         | TypeKind::Standard(_)
         | TypeKind::Unit(_)
         | TypeKind::Unknown => false,
         TypeKind::Quantity { value, .. } => has_parameter(db, *value),
-        TypeKind::Tuple(items) | TypeKind::Union(items) => any(items),
+        TypeKind::Tuple(items)
+        | TypeKind::Union(items)
+        | TypeKind::Function {
+            captures: items, ..
+        } => any(items),
         TypeKind::List(item) | TypeKind::Optional(item) | TypeKind::Unpacked(item) => {
             has_parameter(db, *item)
         }

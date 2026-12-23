@@ -260,22 +260,33 @@ pub enum TypeKind<'db> {
         /// The return type.
         returns: Type<'db>,
     },
-    /// One module-level function's name read as a value, such as `lorenz` in
-    /// `rk4_step(lorenz, t, state, h)`: a type of its own for each function, which takes no bytes
-    /// because the function is known when compiling. It matches a [`Callable`](Self::Callable)
-    /// with the function's signature. A `Callable` parameter is compiled once per function
-    /// passed to it, so the call is direct and can be inlined (decision 0026). A generic
-    /// function passed with its type arguments written out, `residual[Gaussian]`, is one
-    /// instance of it, with those arguments (decision 0092).
+    /// One module-level function's name read as a value, such as `lorenz` in `rk4_step(lorenz, t,
+    /// state, h)`, or a lambda written as a call's argument: a type of its own for each function. A
+    /// function's name takes no bytes, because the function is known when compiling; a lambda's
+    /// value holds the variables it reads, its `captures`. It matches a
+    /// [`Callable`](Self::Callable) with the function's signature. A `Callable` parameter is
+    /// compiled once per function passed to it, so the call is direct and can be inlined (decision
+    /// 0026). A generic function passed with its type arguments written out, `residual[Gaussian]`,
+    /// is one instance of it, with those arguments (decision 0092).
     Function {
-        /// The function.
+        /// The function: an item named by the `Name` node of a `def`, or by the `Lambda` node
+        /// itself.
         item: Item<'db>,
         /// The type arguments of a generic function's instance, one per type parameter in
-        /// declaration order; empty for a function that is not generic.
+        /// declaration order; empty for a function that is not generic. A lambda's are the type
+        /// parameters of the function around it, its class's first.
         type_arguments: Vec<Type<'db>>,
         /// Its signature as a [`Callable`](Self::Callable), which diagnostics show in place of
         /// a type the program cannot spell.
         callable: Type<'db>,
+        /// The types of the variables a lambda reads from the function around it, in the order
+        /// [`Resolution::captured`](database::Resolution::captured) lists them; empty for a
+        /// `def` and for a lambda that reads none. The value is laid out as a tuple of them:
+        /// each number is copied in, and each value that owns memory is held by a second handle
+        /// on it, which is only read and never freed. The value lives no longer than the call it
+        /// is an argument of, and nothing changes those variables while the call runs, so the
+        /// handles stay good (the decision 0026 amendment of 2026-12-23).
+        captures: Vec<Type<'db>>,
     },
     /// A type of the standard library that the compiler builds in until the library can define
     /// it in Baryon (decision 0028), such as `random.Philox`.

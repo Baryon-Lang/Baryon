@@ -9,7 +9,7 @@
 
 use crate::{File, ModuleName};
 use diagnostics::Diagnostic;
-use syntax::NodeId;
+use syntax::{NodeId, SyntaxTree};
 
 /// The names every module can use without an import: the names the language adds and the
 /// Python built-ins it keeps (language reference, "Syntax", "Names the language adds"), the
@@ -350,6 +350,74 @@ impl Resolution {
             .binary_search_by_key(&name, |&(node, _)| node)
             .ok()
             .map(|index| &self.references[index].1)
+    }
+
+    /// The names bound inside the function around the `Lambda` node `lambda` of `tree` that the
+    /// lambda reads: the `Name` node of each one's first binding with the node of its first use
+    /// in the lambda, in the order of those uses. The lambda's own parameters and the variables
+    /// of comprehensions inside it are left out. A type parameter, `T` in `T(1)`, is listed
+    /// too, since only types can tell it from a variable.
+    ///
+    /// The type checker, which gives a lambda's value the types of these, and lowering, which fills
+    /// it, both read them here, so they cannot disagree on the order (the decision 0026 amendment
+    /// of 2026-12-23).
+    ///
+    /// Cost: one walk over the lambda, with a binary search for each name.
+    ///
+    /// ```
+    /// use database::{Definition, Resolution};
+    /// use source::FileId;
+    /// use syntax::{Role, SyntaxKind, TreeBuilder};
+    ///
+    /// // `k` beside `lambda x: x * k`.
+    /// let mut builder = TreeBuilder::new(FileId::from_index(0));
+    /// builder.open(SyntaxKind::Module, Role::Root, 0, 17);
+    /// builder.leaf(SyntaxKind::Name, Role::Body, 0, 1);
+    /// builder.open(SyntaxKind::Lambda, Role::Body, 2, 17);
+    /// builder.open(SyntaxKind::Parameters, Role::Parameters, 9, 10);
+    /// builder.open(SyntaxKind::Parameter, Role::Item, 9, 10);
+    /// builder.leaf(SyntaxKind::Name, Role::Name, 9, 10);
+    /// builder.close();
+    /// builder.close();
+    /// builder.open(SyntaxKind::BinaryOperation, Role::Body, 12, 17);
+    /// builder.leaf(SyntaxKind::Name, Role::Left, 12, 13);
+    /// builder.leaf(SyntaxKind::Name, Role::Right, 16, 17);
+    /// builder.close();
+    /// builder.close();
+    /// builder.close();
+    /// let tree = builder.finish();
+    ///
+    /// let outer = tree.child(tree.root(), Role::Body).unwrap();
+    /// let lambda = tree.children(tree.root()).nth(1).unwrap();
+    /// let product = tree.child(lambda, Role::Body).unwrap();
+    /// let (x, k) = (tree.child(product, Role::Left), tree.child(product, Role::Right));
+    /// let parameters = tree.child(lambda, Role::Parameters).unwrap();
+    /// let parameter = tree.children(parameters).next().unwrap();
+    /// let own = tree.child(parameter, Role::Name).unwrap();
+    /// let references = vec![
+    ///     (x.unwrap(), Definition::Local(own)),
+    ///     (k.unwrap(), Definition::Local(outer)),
+    /// ];
+    /// let resolution = Resolution::new(references, Vec::new());
+    /// assert_eq!(resolution.captured(&tree, lambda), [(outer, k.unwrap())]);
+    /// ```
+    #[must_use]
+    pub fn captured(&self, tree: &SyntaxTree, lambda: NodeId) -> Vec<(NodeId, NodeId)> {
+        let inside = tree.span(lambda);
+        let mut found: Vec<(NodeId, NodeId)> = Vec::new();
+        let mut pending = vec![lambda];
+        while let Some(node) = pending.pop() {
+            if let Some(&Definition::Local(binding)) = self.definition(node) {
+                let bound = tree.span(binding);
+                let own = bound.start() >= inside.start() && bound.end() <= inside.end();
+                if !own && found.iter().all(|&(earlier, _)| earlier != binding) {
+                    found.push((binding, node));
+                }
+            }
+            let children: Vec<NodeId> = tree.children(node).collect();
+            pending.extend(children.into_iter().rev());
+        }
+        found
     }
 
     /// Every resolved name and its definition, in source order.
