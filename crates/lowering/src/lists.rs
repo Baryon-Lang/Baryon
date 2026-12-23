@@ -11,8 +11,8 @@
 
 use crate::builder::Builder;
 use mir::{
-    Argument, BinaryOperator, Builtin, Callee, Constant, ConstantValue, Local, Operand, Piece,
-    Place, Projection, Rvalue, SliceIndex, TerminatorKind,
+    Argument, BinaryOperator, Builtin, Callee, Local, Operand, Piece, Place, Projection, Rvalue,
+    SliceIndex, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{FormatSpec, Type, TypeKind};
@@ -209,22 +209,8 @@ impl<'db> Builder<'db> {
             return self.unsupported(node, "`sorted` with `key=`");
         }
         self.list_copy(place, list, node);
-        let boolean = self.boolean_type();
-        let flag = match reverse {
-            Some(reverse) => self.operand_as(reverse, boolean),
-            None => Operand::Constant(Constant {
-                ty: boolean,
-                value: ConstantValue::Bool(false),
-            }),
-        };
         let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
-        self.then(node, |next| TerminatorKind::Call {
-            callee: Callee::Builtin(Builtin::Sort),
-            arguments: vec![Argument::InOut(place.clone()), Argument::Owned(flag)],
-            destination: Place::from(nothing),
-            target: next,
-            error: None,
-        });
+        self.sort_in_place(Place::from(nothing), place.clone(), reverse, node);
     }
 
     /// Whether `xs[i:j:k]` names a slice of a list: a subscript of a list by one slice.
@@ -371,7 +357,12 @@ impl<'db> Builder<'db> {
 
     /// Whether the elements of the list type `ty` can be copied into a new list: copy types and
     /// `str`s. Reports `operation`, such as "copy", as not lowered yet for other elements.
-    fn copyable_elements(&mut self, ty: Type<'db>, operation: &str, node: NodeId) -> bool {
+    pub(crate) fn copyable_elements(
+        &mut self,
+        ty: Type<'db>,
+        operation: &str,
+        node: NodeId,
+    ) -> bool {
         let Some(element) = self.list_element(ty, node) else {
             return false;
         };
@@ -386,7 +377,7 @@ impl<'db> Builder<'db> {
 
     /// Appends a copy of the element at `from` to the list at `place`, of type `ty`: the value
     /// itself for a copy type, new text for a `str`.
-    fn append_copy(&mut self, place: &Place, from: Place, ty: Type<'db>, node: NodeId) {
+    pub(crate) fn append_copy(&mut self, place: &Place, from: Place, ty: Type<'db>, node: NodeId) {
         let Some(element) = self.list_element(ty, node) else {
             return;
         };

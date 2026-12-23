@@ -3,7 +3,7 @@
 //! loop.
 
 use super::calls::Arguments;
-use super::{Body, numbers, relations};
+use super::{Body, relations};
 use crate::traits::Trait;
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
@@ -102,6 +102,9 @@ impl<'db> Body<'db> {
             ("min" | "max", [first, rest @ ..]) if !rest.is_empty() => {
                 self.several(name, &all, *first, rest)
             }
+            ("min" | "max", &[tuple]) if let TypeKind::Tuple(items) = tuple.kind(self.db) => {
+                self.extreme_item(name, all[0], items)
+            }
             ("range" | "prange" | "enumerate" | "zip" | "reversed" | "simd", _) => {
                 self.iterator_value(node, name)
             }
@@ -181,11 +184,6 @@ impl<'db> Body<'db> {
                     .error(value, &message, "not a `str`", hint.as_deref());
             }
         }
-    }
-
-    /// Whether `ty` is a number type.
-    fn is_number(&self, ty: Type<'db>) -> bool {
-        matches!(ty.kind(self.db), TypeKind::Primitive(primitive) if numbers::is_number(*primitive))
     }
 
     /// The element type of a `for` loop over `range`, `prange`, `simd(range(...))`, `enumerate`,

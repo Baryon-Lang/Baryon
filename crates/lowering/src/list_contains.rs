@@ -15,7 +15,8 @@ impl<'db> Builder<'db> {
     /// `value` with each element in order with `==` and stops at the first that is equal, as
     /// Python does. Elements may be numbers, `bool`s, enums or `str`s. Numbers compare by value,
     /// by the rules of `sought`, so `2 in weights` finds `2.0`, `2.5 in [1, 2, 3]` finds nothing
-    /// (roadmap 1.9.423) and `-1` is in no `list[u64]` (1.9.435).
+    /// (roadmap 1.9.423) and `-1` is in no `list[u64]` (1.9.435). A tuple, and a list of tuples
+    /// or lists, is searched by the `sequence_comparisons` module.
     ///
     /// Cost: up to one pass over the elements; a list written out in the test is not made.
     pub(crate) fn list_contains(
@@ -26,8 +27,9 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let ty = self.ty(list);
-        let Some(element) = self.list_element(ty, node) else {
-            return;
+        let element = match *ty.kind(self.db) {
+            TypeKind::List(element) if !self.is_sequence(element) => element,
+            _ => return self.sequence_contains(place, operator, (value, list), node),
         };
         let is_text = matches!(element.kind(self.db), TypeKind::Str);
         let comparable = is_text
