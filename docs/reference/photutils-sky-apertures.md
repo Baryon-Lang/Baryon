@@ -73,7 +73,7 @@ the sky, its corners `vertex_offsets` an `n` by 2 array of angles, `Array([[d_lo
 ...]) * u.arcsec`, each a spherical offset from the position: east along the great circle
 through it, then north. The corners are held in arcseconds, anticlockwise, and checked as
 `PolygonAperture` checks its corners. `n_vertices`, `perimeter` (arcseconds, in the offset
-plane) and `vertices()`, the corners on the sky about each position, describe it. A polygon
+plane) and `vertices`, the corners on the sky about each position, describe it. A polygon
 goes to pixels corner by corner, not through the Jacobian: `to_pixel` carries the corners
 about the first position through the system and takes their pixel offsets from that
 position's pixel as the shape at every position; `PolygonAperture.to_sky` does the reverse.
@@ -89,7 +89,7 @@ the other sky apertures.
 | `sky.to_pixel(wcs)`, `aperture.to_sky(wcs)` | The same, with an [`astrobaryon.wcs.WCS`](astrobaryon-wcs.md) | The positions within 1e-11 degrees or 1e-8 pixels, sizes within 1e-8 of themselves and angles within 1e-6 degrees of Photutils', but for near-round shapes (see Validation) |
 | `to_pixel(wcs, as_ellipse=True)`, `to_sky(wcs, as_ellipse=True)` on circles and rings | The same: a union of the circle's and the ellipse's type, read with `match` | `as_ellipse` is a keyword without a default; the angle of a nearly round image can differ, see Validation |
 | `SkyPolygonAperture(positions, offsets)` | The same, `offsets` an `Array` times an angle unit | Offsets held in arcseconds |
-| `sky_polygon.vertices` | `sky_polygon.vertices()`, a list of corners per position | A method, as it can raise; always one list per position |
+| `sky_polygon.vertices` | The same, a list of corners per position | Always one list per position; reading it can raise `ValueError`, as a call can |
 | `SkyPolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties | Not yet built | Baryon has no class methods yet, as for `PolygonAperture` |
 
 ## Validation
