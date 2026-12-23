@@ -1,7 +1,7 @@
 """The amplitudes of `xy06`'s series for the CIP's X and Y (roadmap 3.31.2), `eraXy06`'s `a`
 as ERFA 2.0.1 holds it, for `erfa_xy06`, in microarcseconds. The table is a list display of
-ERFA's C literals, which the compiler keeps as constant data; as a `Fixed` literal it would take
-minutes to compile.
+ERFA's C literals, which the compiler keeps as constant data and reads in place (roadmap 2.10);
+as a `Fixed` literal it would take minutes to compile.
 
 ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
 IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
@@ -14,12 +14,12 @@ The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 AMPLITUDES: Final = 4755  # the amplitudes
 
 
-def amplitudes() -> Array[f64, 1]:
-    """The 4755 amplitudes in microarcseconds. Frequency `k`'s run from element `p - 1`, where
-    `p` is its pointer in `erfa_xy06`, up to the element before the next frequency's, four a
-    power of t from t⁰ up, as many as the term has: X's sine, Y's cosine, X's cosine and Y's
-    sine coefficients for an even power, X's cosine, Y's sine, X's sine and Y's cosine for an
-    odd one."""
+def amplitude(at: int) -> f64:
+    """Number `at` of the 4755 amplitudes, in microarcseconds. Frequency `k`'s run from number
+    `p - 1`, where `p` is its pointer in `erfa_xy06_terms`, up to the number before the next
+    frequency's, four a power of t from t⁰ up, as many as the term has: X's sine, Y's cosine,
+    X's cosine and Y's sine coefficients for an even power, X's cosine, Y's sine, X's sine and
+    Y's cosine for an odd one."""
     values: list[f64] = [
         -6844318.44, 9205236.26, 1328.67, 1538.18, 205833.11, 153041.79, -3309.73, 853.32, 2037.98,
         -2301.27, 81.46, 120.56, -20.39, -15.22, 1.73, -1.61, -0.10, 0.11, -0.02, -0.02, -523908.04,
@@ -369,4 +369,4 @@ def amplitudes() -> Array[f64, 1]:
         -0.12, 0.00, 0.00, -0.12, -0.12, 0.12, 0.00, 0.00, 0.12, 0.12, 0.00, 0.00, 0.12, 0.00, 0.00,
         0.12, 0.12, 0.08, 0.00, 0.04,
     ]
-    return Array(values)
+    return values[at]

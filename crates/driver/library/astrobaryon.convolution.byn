@@ -116,6 +116,8 @@ def convolve(
         boundary, fill_value, nan_treatment, normalize_kernel, preserve_nan,
         normalization_zero_tol,
     )
+    if mask is None:
+        return convolve_line(array, kernel, settings)
     return convolve_line(_masked(array, mask), kernel, settings)
 
 
@@ -130,6 +132,8 @@ def convolve(
         boundary, fill_value, nan_treatment, normalize_kernel, preserve_nan,
         normalization_zero_tol,
     )
+    if mask is None:
+        return convolve_line(array, kernel.array, settings)
     return convolve_line(_masked(array, mask), kernel.array, settings)
 
 
@@ -145,6 +149,8 @@ def convolve(
         boundary, fill_value, nan_treatment, normalize_kernel, preserve_nan,
         normalization_zero_tol,
     )
+    if mask is None:
+        return convolve_image(array, kernel, settings)
     return convolve_image(_masked(array, mask), kernel, settings)
 
 
@@ -159,6 +165,8 @@ def convolve(
         boundary, fill_value, nan_treatment, normalize_kernel, preserve_nan,
         normalization_zero_tol,
     )
+    if mask is None:
+        return convolve_image(array, kernel.array, settings)
     return convolve_image(_masked(array, mask), kernel.array, settings)
 
 
