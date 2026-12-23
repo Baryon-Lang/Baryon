@@ -156,6 +156,7 @@ mod hashlib;
 mod hoisting;
 mod holding_itself;
 mod iers;
+mod image_colors;
 mod images;
 mod images_gif;
 mod inflate;
