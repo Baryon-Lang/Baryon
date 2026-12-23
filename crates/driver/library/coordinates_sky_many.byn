@@ -19,8 +19,8 @@ from coordinates_dated_rows import RowFrames, Rows, one_frame, row_frames
 from coordinates_dated_paths import OBSTIME, Held, negative_distance
 from coordinates_frames import ICRS_FRAME
 from coordinates_lengths import LENGTH_PC
-from coordinates_sky_parts import equinox_time, held_length, held_parsecs, moved_place, turned
-from coordinates_sky_parts import unit_name
+from coordinates_sky_parts import equinox_time, has_rates, held_length, held_parsecs, moved_place
+from coordinates_sky_parts import turned, unit_name
 from coordinates_sky_paths import ManyPaths
 from astrobaryon_frames import space_motion_full
 from erfa import ErfaError
@@ -416,7 +416,7 @@ def moved_many(
     out_velocity = Array.fill(n, nan)
     failed = NO_FAILURE
     for i in prange(n):
-        if isnan(pm_lon_coslat[i]):
+        if not has_rates(pm_lon_coslat[i], pm_lat[i]):
             failed = min(failed, i)
         else:
             far = distance[i]

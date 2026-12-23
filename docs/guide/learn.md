@@ -57,7 +57,7 @@ registers. Local variables need no types; they keep the type of their first valu
 | A NumPy user | [Arrays and numbers](arrays-and-numbers.md): `Array`, parallel and vector loops, `math`, random numbers, `linalg`, `fft` and `stats`; then [Coming from NumPy](numpy.md), NumPy code beside Baryon's with what is not built yet, and the [Arrays](../reference/arrays.md) reference |
 | A pandas user | [A worked analysis with DataFrame](dataframes.md), one pandas analysis written again line for line, then [Data, files and plots](data-files-and-plots.md) |
 | A SciPy user | [Special functions](special-functions.md), with a section on moving from SciPy; the reference pages on [integration](../reference/integration.md), [linear algebra](../reference/linear-algebra.md) and [statistics](../reference/statistics.md) |
-| An AstroPy user | [Astronomy with AstroBaryon](astronomy.md): a night's observation, times and distances, then [Measuring with AstroBaryon](astronomy-measurements.md): stars in an image, many times and unit equivalencies, and [Photometry with Photutils-Baryon](astronomy-photometry.md): Photutils' own tasks, each beside its Python version |
+| An AstroPy user | [Astronomy with AstroBaryon](astronomy.md): a night's observation, times and distances, then [Measuring with AstroBaryon](astronomy-measurements.md): stars in an image, many times and unit equivalencies, and [Photometry with Photutils-Baryon](astronomy-photometry.md): Photutils' own tasks, and [Calibrated frames, crowded stars and spectra](astronomy-calibration.md), each beside its Python version |
 | Setting up an editor | [Coding Baryon in VS Code](vscode.md) |
 
 The guide pages build on each other, so read them in the order the sidebar lists them. The

@@ -1,0 +1,42 @@
+"""The parts of the `gpu` module written in Baryon (decisions 0038 and 0093).
+
+`gpu.device`, `gpu.to_device`, `gpu.zeros`, `gpu.zeros_like`, `gpu.copy_into` and the type
+`gpu.DeviceArray` are built into the compiler, and the runtime talks to the GPU's driver.
+"""
+
+
+class DeviceErrorKind(Enum):
+    """Why a GPU could not do its work: the `kind` of a `DeviceError` (decision 0099).
+
+    The runtime reports each by its position in this list, so their order is fixed.
+    """
+
+    NO_DEVICE = 0  # the machine has no GPU Baryon can use, or none with the name asked for
+    OUT_OF_MEMORY = 1  # the device has no room for an array or for a loop's own storage
+    NOT_SUPPORTED = 2  # the device cannot do what the program asks, such as `f64` arithmetic
+    DEVICE_LOST = 3  # the device stopped; every array on it is gone
+
+
+class DeviceError(Exception):
+    """A GPU could not do its work: what a call of the `gpu` module, a method of a
+    `DeviceArray` and a `prange` loop over device arrays can raise (decision 0099).
+
+    After `NO_DEVICE`, `OUT_OF_MEMORY` and `NOT_SUPPORTED` every array holds what it held
+    before. After `DEVICE_LOST` the arrays on that device are gone, and every later use of one
+    raises `DEVICE_LOST` again.
+
+    The runtime writes this value into memory field by field, so the fields' order is fixed.
+    """
+
+    kind: DeviceErrorKind  # why it failed
+    message: str  # what failed and on which device, in a sentence
+
+
+class Device(Struct):
+    """A GPU of the machine, by name: what `gpu.device()` finds and `device=` takes.
+
+    It holds nothing open. The program opens the machine's GPU driver once, at its first use of
+    the `gpu` module, and closes it when it ends.
+    """
+
+    name: str  # the name the GPU's driver gives it; a second of the same name ends in ` #2`

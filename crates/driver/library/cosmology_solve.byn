@@ -5,12 +5,15 @@ AstroPy passes the method itself, `z_at_value(cosmo.age, 2 * u.Gyr)`; Baryon can
 bound method, so the method is named, `cosmo.z_at_value("age", 2 * u.Gyr)` (a prototype
 departure, in the transition guide). The search is AstroPy's: SciPy's Brent minimization of
 `|f(z) - value|` from SciPy's default bracket, walled off outside `[zmin, zmax]`, then
-AstroPy's error when the best redshift sits at an end of that range. AstroPy's warning when the
-value is not bracketed by the range is not given.
+AstroPy's error when the best redshift sits at an end of that range. A value the range does not
+bracket gives AstroPy's warning.
 
 The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program cannot import it.
 """
 
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from integrate import IntegrationError
 from math import isfinite, nan
 from optimize import minimize_scalar
@@ -121,6 +124,42 @@ def _distance_from(z: f64, model: _Model, name: str, target: f64, zmin: f64, zma
         return nan
 
 
+def _side(difference: f64) -> int:
+    """NumPy's `sign` of a difference: -1, 0 or 1, or 2 for NaN, which equals no other."""
+    if difference > 0.0:
+        return 1
+    if difference < 0.0:
+        return -1
+    return 0 if difference == 0.0 else 2
+
+
+def _warn_not_bracketed(
+    model: _Model, name: str, kind: int, target: f64, zmin: f64, zmax: f64
+) -> None:
+    """AstroPy's warning when `target` is not between the values the method `name` takes at the
+    ends of the range: there is no solution, or more than one."""
+    try:
+        low = _value(model, name, zmin)
+        high = _value(model, name, zmax)
+        below = _side(target - low)
+        if below == _side(high - target) and below != 2:
+            return
+        unit = ""
+        if kind == TIMES:
+            unit = " Gyr"
+        elif kind == DISTANCES:
+            unit = " Mpc"
+        elif kind == MAGNITUDES:
+            unit = " mag"
+        warnings.warn(
+            f"fval is not bracketed by func(zmin)={low}{unit} and func(zmax)={high}{unit}. This "
+            + "means either there is no solution, or that there is more than one solution between "
+            + "zmin and zmax satisfying fval = func(z).", AstropyUserWarning,
+        )
+    except IntegrationError:
+        return
+
+
 def _rebuilt(model: _Model) -> _Model:
     """A second model equal to `model`, made again from its parameters, for the search to own
     while `model` stays with its caller: a struct holding lists is not copied yet."""
@@ -141,13 +180,15 @@ def z_at(
 ) -> Raises[f64, ValueError | CosmologyError]:
     """AstroPy's `z_at_value` for the method `name`, whose kind must be `kind`: SciPy's Brent
     minimization of `_distance_from`, from its default bracket, then AstroPy's checks that the
-    best redshift is not at an end of the range."""
+    best redshift is not at an end of the range. Warns as AstroPy does when the range does not
+    bracket `target`, and when the search did not settle."""
     if _kind(name) != kind:
         raise ValueError(f"z_at_value cannot invert '{name}' with a value of this unit")
     # AstroPy fails on a NaN or infinite end with a `TypeError` from deep in its integrator;
     # the ends of the search must be numbers (roadmap 1.9.1084).
     if not (isfinite(zmin) and isfinite(zmax)):
         raise ValueError(f"zmin and zmax must be finite, got {zmin} and {zmax}")
+    _warn_not_bracketed(model, name, kind, target, zmin, zmax)
     try:
         found = minimize_scalar(
             _distance_from, args=(_rebuilt(model), name.copy(), target, zmin, zmax), xtol=ztol,
@@ -155,6 +196,11 @@ def z_at(
         )
     except RuntimeError as error:
         raise CosmologyError(error.message)
+    if not found.success:
+        warnings.warn(
+            f"Solver returned {found.status}: {found.message}\nPrecision {found.fun} reached after "
+            + f"{found.nfev} function calls.", AstropyUserWarning,
+        )
     if _close(found.x, zmax):
         raise CosmologyError(f"Best guess z={found.x} is very close to the upper z limit {zmax}."
                              + "\nTry re-running with a different zmax.")

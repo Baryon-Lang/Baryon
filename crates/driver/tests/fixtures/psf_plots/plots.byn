@@ -2,7 +2,11 @@
 labels, axis labels, the names of groups and detectors, and each label's color."""
 
 import byplot as plt
-from photutils.psf import GriddedPSFModel, STDPSFGrid, SourceGrouper, SourceGroups
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from photutils.psf import (
+    CircularGaussianPRF, EPSFBuilder, GriddedPSFModel, PSFInitParams, STDPSFGrid, SourceGrouper,
+    SourceGroups, extract_stars,
+)
 
 
 def texts(name: str, svg: str):
@@ -76,6 +80,31 @@ def grids() -> Raises[None, OSError | ValueError]:
         print(error.message)
 
 
-def main() -> Raises[None, OSError | ValueError]:
+def passes() -> Raises[None, NonFiniteValueError | OSError | RuntimeError | ValueError]:
+    """Two passes of a builder, then its last alone, and passes that were not made."""
+    x = Array([20.3, 60.7, 21.1, 61.5])
+    y = Array([20.6, 21.2, 61.4, 60.1])
+    image: Array[f64, 2] = Array.zeros((81, 81))
+    star = CircularGaussianPRF(fwhm=3.0)
+    for k in range(4):
+        for i in range(81):
+            for j in range(81):
+                image[i, j] += 1000.0 * star(f64(j) - x[k], f64(i) - y[k])
+    stars = extract_stars(image, PSFInitParams(x, y), size=(15, 15))
+    made = EPSFBuilder(oversampling=1, maxiters=2)(stars)
+    fig = made.plot_iterations()
+    print(fig.nrows, fig.ncols, fig.figsize)
+    print(fig.axes[0].title, "|", fig.axes[2].title, "|", fig.axes[1].title.split("(")[0])
+    one = made.plot_iterations(iterations=[2], show_smoothed=False)
+    print(one.nrows, one.axes[0].title)
+    for asked in [[0], [3]]:
+        try:
+            made.plot_iterations(iterations=asked)
+        except ValueError as error:
+            print(error.message)
+
+
+def main() -> Raises[None, NonFiniteValueError | OSError | RuntimeError | ValueError]:
     groups()
     grids()
+    passes()

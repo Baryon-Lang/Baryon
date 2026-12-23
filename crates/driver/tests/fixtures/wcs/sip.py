@@ -11,6 +11,9 @@ and writes `sip.txt`: per HDU, 30 pixels
 `none` without inverses) of those pixels, origin 0; `all_pix2world`; and `all_world2pix` of
 those world coordinates, origin 0, with its defaults, as pixels or the line `NoConvergence
 <niter> <divergent indexes> | <slow indexes>` and the best solution. Every float by `repr`.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import warnings

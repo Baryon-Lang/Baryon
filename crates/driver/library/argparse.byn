@@ -1,0 +1,117 @@
+"""Command-line tools: read the program's flags into an options struct, with Python's help
+and errors (roadmap 1.13.27, decision 0096).
+
+A tool declares what it reads as a struct that names `Fields`, and `parse_args` fills one from
+`sys.argv`:
+
+```python
+import argparse
+
+class Options(Struct, Fields):
+    '''Aperture photometry of one image.'''
+
+    image: str
+    '''The FITS file to measure.'''
+    radius: f64 = 3.0
+    '''The aperture radius, in pixels.'''
+    verbose: bool = False
+    '''Print each source as it is measured.'''
+
+def main():
+    options = argparse.parse_args(Options)
+    print(options.image, options.radius)
+```
+
+Each field becomes one argument by Typer's rule: a field with no default is a positional
+argument, in the order the fields are declared; a field with a default is an option named
+after it, `--radius`, with `_` written `-`; a `bool` that defaults to `False` is a flag
+`--verbose`, and one that defaults to `True` a flag `--no-verbose`; a `list[T]` takes one or
+more values as a positional argument and any number as an option; `T | None` is an option
+that stays `None` when left out. The struct's docstring is the help's description and each
+field's docstring its help line. `-h` and `--help` print the help screen and exit with status
+0; a mistake prints the usage line and `tool: error: ...` to standard error and exits with
+status 2, word for word as Python's `argparse` does.
+"""
+
+from argparse_arguments import Argument, Count, help_argument, name
+from argparse_command import command_line, fail
+
+
+def _scalar(written: str) -> str:
+    """The type of each value of a field whose type is written `written`: `f64` for `f64`,
+    `list[f64]` or `f64 | None`, which help and errors name a bad value by."""
+    scalar = written.replace(" ", "")
+    if scalar.startswith("list[") and scalar.endswith("]"):
+        scalar = scalar[5:len(scalar) - 1]
+    if scalar.endswith("|None"):
+        scalar = scalar[:len(scalar) - 5]
+    if scalar.startswith("None|"):
+        scalar = scalar[5:]
+    return scalar
+
+
+def _argument(field: Field) -> Argument:
+    """The argument `field` becomes by Typer's rule, as the module's docstring states it.
+    No two have the same flag, `--help` included: the checker reports such a field."""
+    is_list = field.type.replace(" ", "").startswith("list[")
+    type_name = _scalar(field.type)
+    if field.default is None:
+        count = Count.ONE
+        if is_list:
+            count = Count.ONE_OR_MORE
+        return Argument(
+            field.name.copy(), "", "", field.name.copy(), field.doc.copy(), count, True, "",
+            type_name,
+        )
+    option = "--" + field.name.replace("_", "-")
+    metavar = field.name.upper()
+    if type_name == "bool" and not is_list:
+        # Any other text would not tell which flag turns the option the other way.
+        literal = field.default == "True" or field.default == "False"
+        assert literal, "write the default of a `bool` option as `True` or `False`"
+        if field.default == "True":
+            option = "--no-" + field.name.replace("_", "-")
+            return Argument(
+                field.name.copy(), option, "", "", field.doc.copy(), Count.FLAG, False, "False",
+                type_name,
+            )
+        return Argument(
+            field.name.copy(), option, "", "", field.doc.copy(), Count.FLAG, False, "True",
+            type_name,
+        )
+    count = Count.ONE
+    if is_list:
+        count = Count.ANY
+    return Argument(
+        field.name.copy(), option, "", metavar, field.doc.copy(), count, False, "", type_name,
+    )
+
+
+def _message(arguments: list[Argument], message: str) -> str:
+    """The error `from_texts` raised, `radius: ...`, in Python's words for the argument it
+    came from, `argument --radius: ...`; unchanged when it names no argument."""
+    colon = message.find(": ")
+    if colon < 0:
+        return message.copy()
+    field = message[:colon]
+    for argument in arguments:
+        if argument.dest == field:
+            return "argument " + name(argument) + message[colon:]
+    return message.copy()
+
+
+def parse_args[S: Fields](options: type[S]) -> S:
+    """The options struct `S` filled from the program's command line, as the module's
+    docstring describes: `argparse.parse_args(Options)`. Prints the help and exits for
+    `--help`; prints Python's usage and error and exits with status 2 for a mistake."""
+    arguments: list[Argument] = [help_argument()]
+    for field in S.fields():
+        arguments.append(_argument(field))
+    values = command_line(S.docstring(), arguments)
+    # `fail` exits the program, so the loop runs once: it only tells the checker that no path
+    # leaves without a value.
+    while True:
+        try:
+            return S.from_texts(values)
+        except ValueError as error:
+            fail(arguments, _message(arguments, error.message))

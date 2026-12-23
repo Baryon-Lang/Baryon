@@ -31,6 +31,8 @@ from special_hyp2f1_series import gamma_at, rgamma_at, series, shifted, step, su
 _SMALL: Final = 1.0e-30  # a or b below this is taken from its value here (roadmap 1.9.2103)
 _NEAR: Final = 0.9  # past this, x goes to 1 − x
 _JOINED: Final = 1.0e3  # past this cancelling `_near_whole` is weighed against `_near_one`
+_LITTLE: Final = 1.0e4  # how far a series in 1 − x may cancel before the other forms are asked
+_LOST: Final = 1.0e13  # past this cancelling a series in 1 − x has no digit worth giving
 _CLEAR: Final = 0.05  # how far c − a − b must be from a whole number for DLMF 15.8.4 as it is
 
 
@@ -43,6 +45,8 @@ def _near_one(a: f64x2, b: f64x2, c: f64x2, w: f64) -> tuple[f64, f64]:
     left = shifted(c, a.neg(), 0.0)
     right = shifted(c, b.neg(), 0.0)
     first = gamma_at(c) * gamma_at(s) * rgamma_at(left) * rgamma_at(right)
+    if isinf(first):  # each Γ beside a 1/Γ, where the first two pass the largest `f64`
+        first = (gamma_at(c) * rgamma_at(left)) * (gamma_at(s) * rgamma_at(right))
     first *= summed(a, b, shifted(s.neg(), exact_of(0.0), 1.0), w)
     second = pow(w, s.hi) * gamma_at(c) * gamma_at(s.neg()) * rgamma_at(a) * rgamma_at(b)
     least = min(fabs(rgamma_at(a)), fabs(rgamma_at(b)))
@@ -146,10 +150,11 @@ def _near_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int, e: f64) -> tuple[f
     return value, cancellation(value, finite_size + fabs(lead) * size)
 
 
-def _transformed(a: f64x2, b: f64x2, c: f64x2, w: f64) -> f64:
+def _transformed(a: f64x2, b: f64x2, c: f64x2, w: f64, most: f64) -> f64:
     """F at x = 1 − w by its series in w: DLMF 15.8.10 for a whole s = c − a − b, 15.8.4 for s
     `_CLEAR` from a whole number, and `_near_whole` between, after Euler's transformation
-    (1 − x)^s F(c − a, c − b; c; x) where s is below 0."""
+    (1 − x)^s F(c − a, c − b; c; x) where s is below 0. NaN where the parts cancel by more than
+    `most`, so that no value without a right digit passes for one (roadmap 1.9.2108)."""
     s = shifted(c, a.neg().sub(b), 0.0)
     left = shifted(c, a.neg(), 0.0)
     right = shifted(c, b.neg(), 0.0)
@@ -162,7 +167,8 @@ def _transformed(a: f64x2, b: f64x2, c: f64x2, w: f64) -> f64:
             return _near_one_whole(a, b, c, w, int(m))
         return pow(w, m) * _near_one_whole(left, right, c, w, int(-m))
     if fabs(e) >= _CLEAR:
-        return _near_one(a, b, c, w)[0]
+        value, lost = _near_one(a, b, c, w)
+        return value if lost <= most or value == 0.0 or isinf(value) else nan
     if m >= 0.0:
         value, lost = _near_whole(a, b, c, w, int(m), e)
     else:
@@ -170,12 +176,14 @@ def _transformed(a: f64x2, b: f64x2, c: f64x2, w: f64) -> f64:
         value *= pow(w, s.hi)
     if isnan(value) or isinf(value):
         return _near_one(a, b, c, w)[0]
-    # `_near_one` sums in double-double, and can keep more (roadmap 1.9.2103), except next to the
-    # pole, where its Γ(s) and Γ(−s) have lost e.
-    if lost > _JOINED and fabs(e) > 1.0e-8:
+    # `_near_one` sums in double-double, and can keep more (roadmap 1.9.2103), next to the pole
+    # too, since its Γ(s) and Γ(−s) keep e (roadmap 1.9.2108).
+    if lost > _JOINED:
         apart, least = _near_one(a, b, c, w)
-        return apart if least < lost else value
-    return value
+        if least < lost:
+            value = apart
+            lost = least
+    return value if lost <= most or value == 0.0 else nan
 
 
 def _reflected(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
@@ -292,15 +300,20 @@ def _general(a: f64, b: f64, c: f64, x: f64) -> f64:
     base = exact_of(c)
     left = shifted(base, first.neg(), 0.0)
     right = shifted(base, second.neg(), 0.0)
-    if x > _NEAR:
-        value = _transformed(first, second, base, 1.0 - x)
+    # Where Γ(c) is so small that its products with others leave the range of an `f64`, the forms
+    # that take it lose digits, or give 0 or ∞, so the series are asked first, and these when
+    # none of them holds (roadmap 1.9.2064).
+    least = fabs(gamma(c)) if c < 0.0 else 1.0
+    faint = least < 1.0e-250
+    if x > _NEAR and not faint:
+        value = _transformed(first, second, base, 1.0 - x, _LITTLE)
         if not isnan(value):
             return value
-    if x < 1.0 - 1.0 / (1.0 - _NEAR):
-        value = led(1.0 - x, -a, _transformed(first, right, base, 1.0 / (1.0 - x)))
+    if x < 1.0 - 1.0 / (1.0 - _NEAR) and not faint:
+        value = led(1.0 - x, -a, _transformed(first, right, base, 1.0 / (1.0 - x), _LITTLE))
         if not isnan(value):
             return value
-    if x < -1.0 and not is_whole(b - a):
+    if x < -1.0 and not is_whole(b - a) and not faint:
         value = _reflected(first, second, base, x)
         if not isnan(value):
             return value
@@ -346,10 +359,19 @@ def _general(a: f64, b: f64, c: f64, x: f64) -> f64:
         value = led(1.0 - x, -b, finish(second, left, base, z, total, best))
     if not isnan(value):
         return value
+    if least < 1.0e-300:  # what is left has too few digits of Γ(c), or none
+        return nan
     if x > 0.0:
-        return _transformed(first, second, base, 1.0 - x)
-    last = _transformed(first, right, base, 1.0 / (1.0 - x))
+        value = _transformed(first, second, base, 1.0 - x, _LOST)
+        return nan if faint and (value == 0.0 or isinf(value)) else value
+    if faint and x < -1.0 and not is_whole(b - a):
+        value = _reflected(first, second, base, x)
+        if not isnan(value) and not isinf(value):
+            return value
+    last = _transformed(first, right, base, 1.0 / (1.0 - x), _LOST)
     value = led(1.0 - x, -a, last)
+    if faint and (value == 0.0 or isinf(value)):
+        return nan
     if isnan(value) and isinf(total):  # no form keeps the size, so ∞ where the power is above 0
         return pow(1.0 - x, -b if choice == 3 else -a) * total
     if isnan(value):

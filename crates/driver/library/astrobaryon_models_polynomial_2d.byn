@@ -113,8 +113,8 @@ class Polynomial2D(Struct, Linear2DModel):
     def fit_deriv(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
         """The derivatives with respect to each coefficient at each point, not mapped, as
         `AstroPy`'s `fit_deriv`: one row per point and one column per coefficient, the powers
-        `x**i` and `y**j` by the C library's `pow` and each mixed term `x**i * y**j` with
-        NumPy's first and second powers the point itself and its square."""
+        `x**i` and `y**j` by `pow` and each mixed term `x**i * y**j` with NumPy's first and second
+        powers the point itself and its square."""
         degree = self.degree
         out: Array[f64, 2] = Array.zeros((x.shape[0], len(self.coefficients)))
         for k in range(x.shape[0]):
@@ -270,7 +270,7 @@ def _horner_2d(x: f64, y: f64, ordered: Array[f64, 1], steps: list[bool]) -> f64
 
 def _power(x: f64, n: int) -> f64:
     """`x ** n` of an array and a whole number `n` from 1, as NumPy gives it: `x` itself for 1,
-    `x * x` for 2, and the C library's `pow` above."""
+    `x * x` for 2, and `pow` above."""
     if n == 1:
         return x
     if n == 2:

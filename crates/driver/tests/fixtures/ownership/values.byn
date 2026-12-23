@@ -245,6 +245,31 @@ def initialized_generic():
     show(other.rest[0])
 
 
+# site: field_default
+# A struct whose fields have defaults (decision 0097): a default computed for each struct built
+# without it, beside a field passed in, then the struct moved into a call and dropped, and one
+# built with the default left out twice, so each holds its own value.
+class DefaultedHolder(Struct):
+    given: ITEM
+    computed: ITEM = make(5)
+    more: list[ITEM] = [make(6)]
+
+
+def field_default_keep(holder: Owned[DefaultedHolder]) -> int:
+    show(holder.computed)
+    show(holder.more[0])
+    return 1
+
+
+def field_default():
+    holder = DefaultedHolder(NEW1)
+    show(holder.given)
+    other = DefaultedHolder(make(3), more=[make(4)])
+    field_default_keep(holder)
+    show(other.computed)
+    field_default_keep(DefaultedHolder(make(7)))
+
+
 # site: stored_flagged
 # A value with `__del__` whose fields are stored, then moved on one pass only, so its drops run
 # under a flag (roadmap 1.9.172): `__del__` runs once for each value, on every path.
