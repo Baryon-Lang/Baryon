@@ -47,6 +47,8 @@ def mixed_radix(
             _radix_four(sr, si, tr, ti, twiddles, sign, span, stride)
         elif radix == 2:
             _radix_two(sr, si, tr, ti, twiddles, span, stride)
+        elif radix == 3:
+            _radix_three(sr, si, tr, ti, twiddles, span, stride)
         else:
             _radix_odd(sr, si, tr, ti, twiddles, span, stride, radix)
         swap_r = sr
@@ -130,13 +132,44 @@ def _radix_four(
                 ti[fourth, m] = r * i3 + i * r3
 
 
+def _radix_three(
+    sr: Array[f64, 2], si: Array[f64, 2], tr: InOut[Array[f64, 2]], ti: InOut[Array[f64, 2]],
+    twiddles: Array[complex128, 1], span: int, stride: int,
+):
+    """A radix-3 pass, with the operations of `_radix_odd`, each output in one loop: the sum and
+    its turn by the twiddle factor are never stored between."""
+    leap = stride * span
+    apart = sr.shape[0] // 3  # `twiddles[k * apart]` is the k-th of 3 points on the circle
+    for block in range(span):
+        for offset in range(stride):
+            first = offset + stride * block
+            a = first + leap
+            b = a + leap
+            for u in range(3):
+                out = offset + stride * (3 * block + u)
+                ar = twiddles[u * apart].real
+                ai = twiddles[u * apart].imag
+                br = twiddles[2 * u % 3 * apart].real
+                bi = twiddles[2 * u % 3 * apart].imag
+                fr = twiddles[block * u * stride].real
+                fi = twiddles[block * u * stride].imag
+                for m in range(sr.shape[1]):
+                    r = sr[first, m] + (sr[a, m] * ar - si[a, m] * ai)
+                    i = si[first, m] + (sr[a, m] * ai + si[a, m] * ar)
+                    r = r + (sr[b, m] * br - si[b, m] * bi)
+                    i = i + (sr[b, m] * bi + si[b, m] * br)
+                    tr[out, m] = r * fr - i * fi
+                    ti[out, m] = r * fi + i * fr
+
+
 def _radix_odd(
     sr: Array[f64, 2], si: Array[f64, 2], tr: InOut[Array[f64, 2]], ti: InOut[Array[f64, 2]],
     twiddles: Array[complex128, 1], span: int, stride: int, radix: int,
 ):
     """A pass of an odd prime `radix`: each output is the sum of the points times
     their roots, from the first point on, then turned by its twiddle factor. The sums grow in
-    `tr` and `ti` by two points at a time, one after the other."""
+    `tr` and `ti` by two points at a time, one after the other, and the last two take the turn
+    along. The radix is 5 or more; `_radix_three` does 3."""
     leap = stride * span
     apart = sr.shape[0] // radix  # `twiddles[k * apart]` is the k-th of `radix` points
     root_r = Array.zeros((radix, radix))
@@ -150,30 +183,42 @@ def _radix_odd(
             first = offset + stride * block
             for u in range(radix):
                 out = offset + stride * (radix * block + u)
-                for t in range(1, radix, 2):
+                ar = root_r[u, 1]
+                ai = root_i[u, 1]
+                br = root_r[u, 2]
+                bi = root_i[u, 2]
+                a = first + leap
+                b = a + leap
+                for m in range(sr.shape[1]):
+                    r = sr[first, m] + (sr[a, m] * ar - si[a, m] * ai)
+                    i = si[first, m] + (sr[a, m] * ai + si[a, m] * ar)
+                    tr[out, m] = r + (sr[b, m] * br - si[b, m] * bi)
+                    ti[out, m] = i + (sr[b, m] * bi + si[b, m] * br)
+                for t in range(3, radix - 2, 2):
                     a = first + t * leap
                     b = a + leap
                     ar = root_r[u, t]
                     ai = root_i[u, t]
                     br = root_r[u, t + 1]
                     bi = root_i[u, t + 1]
-                    if t == 1:
-                        for m in range(sr.shape[1]):
-                            r = sr[first, m] + (sr[a, m] * ar - si[a, m] * ai)
-                            i = si[first, m] + (sr[a, m] * ai + si[a, m] * ar)
-                            tr[out, m] = r + (sr[b, m] * br - si[b, m] * bi)
-                            ti[out, m] = i + (sr[b, m] * bi + si[b, m] * br)
-                    else:
-                        for m in range(sr.shape[1]):
-                            r = tr[out, m] + (sr[a, m] * ar - si[a, m] * ai)
-                            i = ti[out, m] + (sr[a, m] * ai + si[a, m] * ar)
-                            tr[out, m] = r + (sr[b, m] * br - si[b, m] * bi)
-                            ti[out, m] = i + (sr[b, m] * bi + si[b, m] * br)
+                    for m in range(sr.shape[1]):
+                        r = tr[out, m] + (sr[a, m] * ar - si[a, m] * ai)
+                        i = ti[out, m] + (sr[a, m] * ai + si[a, m] * ar)
+                        tr[out, m] = r + (sr[b, m] * br - si[b, m] * bi)
+                        ti[out, m] = i + (sr[b, m] * bi + si[b, m] * br)
+                b = first + (radix - 1) * leap
+                a = b - leap
+                ar = root_r[u, radix - 2]
+                ai = root_i[u, radix - 2]
+                br = root_r[u, radix - 1]
+                bi = root_i[u, radix - 1]
                 fr = twiddles[block * u * stride].real
                 fi = twiddles[block * u * stride].imag
                 for m in range(sr.shape[1]):
-                    r = tr[out, m]
-                    i = ti[out, m]
+                    r = tr[out, m] + (sr[a, m] * ar - si[a, m] * ai)
+                    i = ti[out, m] + (sr[a, m] * ai + si[a, m] * ar)
+                    r = r + (sr[b, m] * br - si[b, m] * bi)
+                    i = i + (sr[b, m] * bi + si[b, m] * br)
                     tr[out, m] = r * fr - i * fi
                     ti[out, m] = r * fi + i * fr
 

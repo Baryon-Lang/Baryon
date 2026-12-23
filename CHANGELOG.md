@@ -446,6 +446,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   processor's cache better, with the same digits. On 4 cores `fft` of 2²⁰ points takes 20 ms, where
   it took 72, and of 2²² points 0.14 s, where it took 0.48; NumPy takes 36 ms and 0.20 s
   ([`fft`](docs/reference/linear-algebra.md#fft), roadmap 3.10.12).
+- Faster: `convolve_fft` does less work twice, with the same digits. On one core a 2048 by 2048 image
+  takes 0.84 s, where it took 1.36 (AstroPy 0.73), and on four 0.33 s, where it took 0.59 (0.80). A
+  line of a million values takes 0.45 s on one core, where it took 2.5
+  ([Convolution by transforms](docs/reference/astrobaryon-convolution.md#cost), roadmap 2.24).
 
 ### Fixed
 
