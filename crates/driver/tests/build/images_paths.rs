@@ -72,6 +72,58 @@ fn paths_become_selections_and_come_back() -> io::Result<()> {
     Ok(())
 }
 
+/// `Path.from_svg` reads what svgpathtools reads, `to_svg` writes what reads back as the same, and
+/// text that is no path is an error that says where.
+#[test]
+fn paths_are_read_and_written_as_svg_text() -> io::Result<()> {
+    let found = printed_beside(
+        "images-paths-svg",
+        include_str!("../fixtures/images/svg.byn"),
+        &[],
+        &["svg.txt", "svg.npy"],
+    )?;
+    assert_eq!(found, SVG);
+    Ok(())
+}
+
+/// What `svg.byn` prints.
+const SVG: &str = "\
+lengths: equal
+boxes: equal
+read back the same: 150 of 150
+'' is ''
+'  ' is ''
+'M1 2' is 'M 1,2'
+'M1,2 3,4 5,6z' is 'M 1,2 L 3,4 L 5,6 Z'
+'m1 2 3 4 5 6zm1 1h2' is 'M 1,2 L 4,6 L 9,12 Z M 2,3 L 4,3'
+'M0 0h4v4l-4-4z' is 'M 0,0 L 4,0 L 4,4 Z'
+'M.6.5.4-1' is 'M 0.6,0.5 L 0.4,-1'
+'M1e1,2E-1L1e+2 0' is 'M 10,0.2 L 100,0'
+'M0 0q3 0 3 3t3 3' is 'M 0,0 C 2,0 3,1 3,3 C 3,5 4,6 6,6'
+'M0 0c0 1 2 3 4 4s1-1 2 2' is 'M 0,0 C 0,1 2,3 4,4 C 6,5 5,3 6,6'
+'M0 0h1zh2' is 'M 0,0 L 1,0 Z M 0,0 L 2,0'
+'M0 0a5 5 0 0110 0' is 'M 0,0 C 0,-2.761423749153966 2.238576250846032,-4.999999999999999 4.999999999999999,-5 C 7.761423749153966,-5 10,-2.761423749153968 10,0'
+'M0 0L0 0L1e-9 123456789012' is 'M 0,0 L 0,0 L 1e-09,123456789012'
+'M0 0a1 1 0 0 0 0 0' is 'M 0,0'
+'M0 0a1 1 0 0 0 4 0' is 'M 0,0 C 2.220446049250313e-16,1.104569499661587 0.8954305003384135,2 2,2 C 3.104569499661587,2 4,1.1045694996615867 4,0'
+'L1 1' not an SVG path at character 0
+'M' not an SVG path at character 1
+'M1' not an SVG path at character 2
+'M1 2 3' not an SVG path at character 6
+'M1 2,' not an SVG path at character 5
+'M1 2 L' not an SVG path at character 6
+'M1 2 X' not an SVG path at character 5
+'1 2' not an SVG path at character 0
+'M1 2z3' not an SVG path at character 5
+'M1,,2' not an SVG path at character 3
+'M1 2a1 1 0 2 0 3 3' not an SVG path at character 11
+'M1 .e5' not an SVG path at character 4
+'M1 --2' not an SVG path at character 4
+'M1e999 0' not an SVG path at character 1
+'M1 2é' not an SVG path at character 4
+'M0 0 L1e 2' not an SVG path at character 7
+";
+
 /// What `paths_public.byn` prints.
 const PUBLIC: &str = "\
 a box

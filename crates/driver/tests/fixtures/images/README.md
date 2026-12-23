@@ -42,12 +42,15 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `paths.py` | The script that writes those two with NumPy and Shapely |
 | `paths_public.byn` | The program that checks `images.paths` as a program calls it, and every error |
 | `selections.byn` | The program that checks `images.selections` and `with_layer` as a program calls them, and every error |
+| `svg.byn` | The program that compares what `Path.from_svg` reads with `svg.npy`, writes it again, and tries texts that are no paths |
+| `svg.txt`, `svg.npy` | Random paths as SVG text, and how long each is and the box around it |
+| `svg.py` | The script that writes those two with NumPy and svgpathtools |
 | `vectors.byn` | The program that checks `images.vectors` as a program calls it, and every error |
 
 ## Regenerating
 
-With Pillow 13.0.0, `pypng` 0.20220715.0, NumPy, SciPy, scikit-image and Shapely installed,
-run this from this directory:
+With Pillow 13.0.0, `pypng` 0.20220715.0, NumPy, SciPy, scikit-image, Shapely and
+svgpathtools installed, run this from this directory:
 
 ```sh
 python3 record.py
@@ -60,4 +63,5 @@ python3 scissors.py
 python3 matting.py
 python3 outlines.py
 python3 paths.py
+python3 svg.py
 ```

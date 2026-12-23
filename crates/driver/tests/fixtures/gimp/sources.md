@@ -139,7 +139,7 @@ numbers than GIMP.
 | What is past the picture's edges, in all of them | Published: the manual's "Selected areas continue outside the image" |
 
 ## Paths (`images_paths_curves`, `images_paths_areas`, `images_paths_strokes`,
-`images_paths_fit`)
+`images_paths_fit`, `images_paths_svg`)
 
 These are not compared with GIMP. The author remembers little of its code for them, and none of it
 is used: the words of its stroke dialog are those of PDF and SVG, which define them.
@@ -156,6 +156,8 @@ is used: the words of its stroke dialog are those of PDF and SVG, which define t
 | `outlines_of` in `images_paths_fit` | Published: marching squares, the two-dimensional case of Lorensen and Cline (1987). That the mean settles pixels that touch by a corner is our choice |
 | `_corners` | Published: Chetverikov and Szabó (1999). The sizes of the triangles are our choice. GIMP finds corners in another way, whose settings the author partly remembers, and that is left out |
 | `_fit` | Published: Schneider (1990), written from the text. That a run within the distance of a straight line becomes one is our choice |
+| `curves_of`, `text_of` in `images_paths_svg` | Published: SVG 2, 9.3 for the commands and the grammar, 9.5 for arcs out of range |
+| `_read_arc` | Published: SVG 2, appendix B.2, for the middle of an arc. The handles, which put the middle of each quarter on the ellipse, follow from that |
 
 Stroking with a paint tool waits for the brushes of roadmap 4.8.11. GIMP's ready-made dash patterns
 are left out, since the author remembers some; a program gives the lengths.

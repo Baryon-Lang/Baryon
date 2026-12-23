@@ -16,6 +16,7 @@ what lies inside it, or of what a pen covers along it. It is a first draft;
 | [`transform(matrix)`](#nodes) | The path moved, turned or made larger |
 | [`append(other)`](#filling) | Two paths in one |
 | [`VectorLayer(path, fill="black", stroke=None, width=1.0, ...)`](#vector-layers) | A path with colours and a pen, drawn when it is needed |
+| [`Path.from_svg(text)`, `to_svg()`](#svg-path-text) | The path as text, as SVG files hold it |
 | [`length()`, `bounds()`](#nodes) | How long it is, and the box around it |
 
 Places are `(x, y)` in pixels from the top left corner, so the middle of the first pixel is at
@@ -195,6 +196,42 @@ def main() -> Raises[None, ValueError]:
 The curves stay within `tolerance` pixels of the outline. A small one follows the steps between hard
 pixels and takes many nodes. A bend sharper than `corner` degrees becomes a corner.
 
+## SVG path text
+
+SVG files hold a path as text, the `d` of a `<path>`. `Path.from_svg` reads it and `to_svg` writes it,
+so an icon or a logo can come from another drawing program, and a path can go into a web page or a
+file of one's own:
+
+```python
+from images.paths import Path
+
+
+def main() -> Raises[None, ValueError]:
+    heart = Path.from_svg("M12 21 C5 15 2 12 2 8 a5 5 0 0 1 10-2 a5 5 0 0 1 10 2 c0 4-3 7-10 13z")
+    print(len(heart.curves[0].nodes), "nodes")
+    print(f"{heart.to_selection((24, 24)).to_array().sum():.1f} pixels")
+    large = heart.transform((10.0, 0.0, 0.0, 0.0, 10.0, 0.0))
+    print(f"{large.to_selection((240, 240)).to_array().sum():.0f} pixels")
+
+    print(Path.polygon([(1.0, 1.0), (9.0, 1.0), (5.0, 7.5)]).to_svg())
+```
+
+```text
+6 nodes
+265.7 pixels
+26588 pixels
+M 1,1 L 9,1 L 5,7.5 Z
+```
+
+Every command of SVG 2 is read: `M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T`, `A` and `Z`, with capitals
+for places and small letters for steps from the last one. All become lines and cubic curves. A
+quadratic curve keeps its shape, and an arc strays from its ellipse by up to 0.03% of its radius.
+`to_svg` writes `M`, `L`, `C` and `Z`, with numbers that read back as the same.
+
+The text alone is read, not the file around it. A `transform`, a `viewBox` or a colour there is for
+the program to apply. A browser draws a path with a mistake in it up to the mistake; here it is a
+`ValueError`, which says at which character.
+
 ## Vector layers
 
 A `VectorLayer`, from `images.vectors`, keeps a path together with the colour it is filled with, the
@@ -247,8 +284,7 @@ The words and the results of filling are what PDF and SVG define. What is not GI
   has a page of them. The nodes lie elsewhere than GIMP's.
 - GIMP's ready-made dash patterns are not offered. Give the lengths.
 
-Not built yet: stroking with a brush (roadmap 4.8.11), text along a path (4.8.15), reading and
-writing a path as SVG text (4.8.14.5).
+Not built yet: stroking with a brush (roadmap 4.8.11), text along a path (4.8.15).
 
 ## Errors
 
@@ -262,6 +298,7 @@ writing a path as SVG text (4.8.14.5).
 | A picture smaller than 1 by 1 | `ValueError` |
 | A `width`, dash or `dash_offset` that is not finite, a `width` or dash below 0, dashes that are all 0, or a `miter_limit` below 1 | `ValueError`, which names the setting |
 | More than a million dashes along one curve | `ValueError` |
+| Text for `from_svg` that is not a path | `ValueError`, which says at which character |
 | A `tolerance` that is not above 0, or a `corner` outside 0 to 180 | `ValueError` |
 
 ## Cost

@@ -27,11 +27,12 @@ from images.selections import Selection
 from images_paths_areas import inside
 from images_paths_curves import Curve as Curve
 from images_paths_curves import Node as Node
-from images_paths_curves import bounds_of, flattened, length_of, pieces_of, split_at
+from images_paths_curves import bounds_of, flattened, join_ends, length_of, pieces_of, split_at
 from images_paths_fit import fitted
 from images_paths_strokes import Cap as Cap
 from images_paths_strokes import Join as Join
 from images_paths_strokes import Pen, outlines
+from images_paths_svg import curves_of, text_of
 
 # How far the short lines that stand for a curve may stray from it, in pixels.
 _AWAY: Final = 0.01
@@ -149,6 +150,32 @@ class Path(Struct):
             raise ValueError(f"corner is 0 to 180 degrees, not {corner}")
         return Path(fitted(selection.to_array(), tolerance, corner))
 
+    def from_svg(text: str) -> Raises[Path, ValueError]:
+        """The path that `text` describes, the `d` of a `<path>` in an SVG file. Quadratic curves
+        and arcs become cubic curves; an arc then strays from its ellipse by up to 0.03% of its
+        radius.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            print(Path.from_svg("M 0,0 h 9 v 5 z").bounds())
+        ```
+
+        # Errors
+
+        `ValueError`, which says at which character, when `text` is not a path.
+        """
+        return Path(curves_of(text))
+
+    def to_svg(self) -> str:
+        """The path as the `d` of a `<path>` in an SVG file. Its numbers read back as the same.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            print(Path.rectangle((0.0, 0.0, 9.0, 4.5)).to_svg())
+        ```
+        """
+        return text_of(self.curves)
+
     def move_to(self: InOut[Self], point: tuple[f64, f64]) -> Raises[None, ValueError]:
         """Starts a new curve at `point`.
 
@@ -204,13 +231,7 @@ class Path(Struct):
         `ValueError` when there is no open curve.
         """
         self._check_open()
-        curve = len(self.curves) - 1
-        last = len(self.curves[curve].nodes) - 1
-        end, start = self.curves[curve].nodes[last], self.curves[curve].nodes[0]
-        if last > 0 and end.point[0] == start.point[0] and end.point[1] == start.point[1]:
-            self.curves[curve].nodes[0] = Node(start.point, end.before, start.after)
-            end = self.curves[curve].nodes.pop()
-        self.curves[curve].closed = True
+        join_ends(self.curves[len(self.curves) - 1])
 
     def append(self: InOut[Self], other: Path) -> None:
         """Adds the curves of `other`.

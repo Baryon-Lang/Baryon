@@ -50,6 +50,16 @@ class Line(Struct):
     closed: bool
 
 
+def join_ends(curve: InOut[Curve]) -> None:
+    """Closes `curve`. When its last node lies on the first, the two become one, with the handle
+    before of the last and the handle after of the first."""
+    last = len(curve.nodes) - 1
+    if last > 0 and _same(curve.nodes[last].point, curve.nodes[0].point):
+        end = curve.nodes.pop()
+        curve.nodes[0] = Node(end.point, end.before, curve.nodes[0].after)
+    curve.closed = True
+
+
 def pieces_of(curve: Curve) -> int:
     """How many pieces, from one node to the next, `curve` has."""
     count = len(curve.nodes)
