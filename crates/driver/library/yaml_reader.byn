@@ -7,9 +7,10 @@ in double quotes, over one line or several; tags, `!!omap`; anchors and aliases,
 tree PyYAML's `yaml.compose` gives. Internal to the standard library: a program cannot import it.
 
 Not read, though PyYAML reads them, and refused by `ValueError` with the line: the block scalars `|`
-and `>`, directives, a collection or an alias as a key before its colon, an alias inside the node it
-names, `%` in a tag, and a second document. Nor is a document read whose nodes stand more than 100
-deep or whose aliases make more than 1,000,000 nodes, so that a small file cannot use up the memory.
+and `>`, directives, a collection or an alias as a key before its colon, an empty key, an alias
+inside the node it names, `%` in a tag, and a second document. Nor is a document read whose nodes
+stand more than 100 deep or whose aliases make more than 1,000,000 nodes, so that a small file
+cannot use up the memory.
 
 Cost: one pass, about 2 MB a second.
 
