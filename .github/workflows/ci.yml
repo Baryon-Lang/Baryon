@@ -95,15 +95,20 @@ jobs:
         uses: taiki-e/install-action@c509219cf42fba86913069efd0ade2458c59337b # v2.90.1
         with:
           tool: cargo-deny@0.20.2
-      - name: Install Valgrind, which the ownership sweep runs its programs under, and OpenBLAS
+      - name: Install Valgrind, for the ownership sweep, OpenBLAS and a software GPU driver
         # The sweep (roadmap 1.18.2, crates/driver/tests/build/ownership.rs) runs each generated
         # program under Valgrind where it can. Valgrind does not run on macOS, where the sweep
         # runs the programs without it. OpenBLAS is what `baryon build --blas` links with on
         # Linux (decision 0040, crates/driver/tests/build/linalg/blas.rs); macOS has Accelerate.
+        # Mesa's Vulkan drivers include lavapipe, which computes on the processor, so the GPU
+        # tests (roadmap 4.5.2, crates/driver/tests/build/gpu.rs) run on a machine with no GPU, and
+        # with BARYON_REQUIRE_GPU set they fail when it is missing instead of passing unrun.
         if: steps.scope.outputs.markdown_only != 'true' && runner.os == 'Linux'
         run: >-
           sudo apt-get update &&
-          sudo apt-get install --yes --no-install-recommends valgrind libopenblas-dev
+          sudo apt-get install --yes --no-install-recommends
+          valgrind libopenblas-dev libvulkan1 mesa-vulkan-drivers &&
+          echo "BARYON_REQUIRE_GPU=1" >> "$GITHUB_ENV"
       - name: Run every check, or this part's share
         if: steps.scope.outputs.markdown_only != 'true'
         run: cargo xtask ci ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }}

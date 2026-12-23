@@ -3,8 +3,10 @@
 //! by the pre-tag data re-scan as R34). `n: i64 | None` then `for n in range(3):` passed
 //! `check` and stopped at `build`: the counter took the wider type, and a line moved into a
 //! `str | None` variable as a `str`. Each pass now converts the value to the variable's type.
+//! A `with` target of a wider type is built and run the same way (roadmap 1.7.31).
 
 use super::{BARYON, build_runtime, package, stderr};
+use std::io;
 use std::process::Command;
 
 /// Each loop form, every value read by a function that takes the wider type. The program
@@ -72,9 +74,27 @@ fn valgrind() -> Option<Command> {
 /// Each count and line reads as the wider type, in a debug and a release build, with no
 /// invalid read and no leak, and prints what Python prints.
 #[test]
-fn a_counter_or_a_line_converts_to_a_wider_variable() {
+fn a_counter_or_a_line_converts_to_a_wider_variable() -> io::Result<()> {
+    prints_cleanly("wider_counters", COUNTERS, EXPECTED)
+}
+
+/// `with ... as g:` with `g` declared wider, as a `T | None` or a union, for a context manager
+/// whose `__exit__` takes it each way and for a file (roadmap 1.7.31): the block's end finds the
+/// value inside the variable, on every way out.
+#[test]
+fn a_with_target_may_be_a_wider_variable() -> io::Result<()> {
+    prints_cleanly(
+        "wider_with_targets",
+        include_str!("../fixtures/with_targets/wider.byn"),
+        include_str!("../fixtures/with_targets/wider.txt"),
+    )
+}
+
+/// Builds `program`, debug and release, runs it under Valgrind with the path of a file it may
+/// write, and checks that it prints `expected` with no invalid read and no leak.
+pub(super) fn prints_cleanly(name: &str, program: &str, expected: &str) -> io::Result<()> {
     build_runtime();
-    let directory = package("wider_counters", &[("main.byn", COUNTERS)]).unwrap();
+    let directory = package(name, &[("main.byn", program)])?;
     let file = directory.join("lines.txt");
     for (mode, name) in [(&[][..], "debug"), (&["--release"][..], "release")] {
         let executable = directory.join(name);
@@ -83,16 +103,15 @@ fn a_counter_or_a_line_converts_to_a_wider_variable() {
             .args(mode)
             .arg(directory.join("package"))
             .arg(&executable)
-            .output()
-            .unwrap();
+            .output()?;
         assert!(output.status.success(), "{}", stderr(&output));
         let ran = match valgrind() {
             Some(mut valgrind) => valgrind.arg(&executable).arg(&file).output(),
             None => Command::new(&executable).arg(&file).output(),
-        }
-        .unwrap();
+        }?;
         assert_eq!(stderr(&ran), "", "{name}");
         assert!(ran.status.success(), "{name}");
-        assert_eq!(String::from_utf8_lossy(&ran.stdout), EXPECTED, "{name}");
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), expected, "{name}");
     }
+    Ok(())
 }

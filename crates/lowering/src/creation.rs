@@ -25,21 +25,7 @@ impl<'db> Builder<'db> {
         let Some(&shape) = arguments.first() else {
             return;
         };
-        let entries: Vec<NodeId> = if self.tree.kind(shape) == SyntaxKind::Tuple {
-            self.tree.children_with(shape, Role::Item).collect()
-        } else {
-            vec![shape]
-        };
-        let int = self.int_type();
-        let lengths: Vec<Operand<'db>> = entries
-            .into_iter()
-            .map(|entry| {
-                let operand = self.operand_as(entry, int);
-                let local = self.temporary(int, entry);
-                self.assign(Place::from(local), Rvalue::Use(operand), entry);
-                Operand::Copy(Place::from(local))
-            })
-            .collect();
+        let lengths = self.shape_lengths(shape);
         let Some(value) = self.fill_value(function, element, arguments.get(1).copied(), node)
         else {
             return;
@@ -54,6 +40,25 @@ impl<'db> Builder<'db> {
             let element = place.clone().project(Projection::Index(indices.to_vec()));
             builder.assign(element, Rvalue::Use(value.clone()), node);
         });
+    }
+
+    /// The lengths a shape argument gives, `n` or `(nx, ny)`, each computed once.
+    pub(crate) fn shape_lengths(&mut self, shape: NodeId) -> Vec<Operand<'db>> {
+        let entries: Vec<NodeId> = if self.tree.kind(shape) == SyntaxKind::Tuple {
+            self.tree.children_with(shape, Role::Item).collect()
+        } else {
+            vec![shape]
+        };
+        let int = self.int_type();
+        entries
+            .into_iter()
+            .map(|entry| {
+                let operand = self.operand_as(entry, int);
+                let local = self.temporary(int, entry);
+                self.assign(Place::from(local), Rvalue::Use(operand), entry);
+                Operand::Copy(Place::from(local))
+            })
+            .collect()
     }
 
     /// `Vec3.zeros()`, `Vec3.ones()` and `Vec3.fill(value)` into `place`: a `Fixed` array

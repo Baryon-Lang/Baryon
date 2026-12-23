@@ -1,4 +1,4 @@
-# recorded with AstroPy 8.0.2, pyerfa 2.0.1.5, NumPy 2.5.3, SciPy 1.18.1
+# recorded with AstroPy 8.0.3, pyerfa 2.0.1.5, NumPy 2.5.5, SciPy 1.18.1
 # (value * u.Unit(unit)).to_value(u.Unit(target)); a `.` in a unit is a space
 # value unit target converted
 1.0 km/s pc/Myr 1.022712165045695

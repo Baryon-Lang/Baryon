@@ -1,0 +1,16 @@
+area_step
+    AstropyUserWarning: step=16 was reduced to 5 so that the coarse grid has at least eight intervals across the image
+    AstropyUserWarning: step=4 was reduced to 1, so the area is evaluated directly at every pixel
+depth_crowded
+    AstropyUserWarning: Unable to generate 50 nonoverlapping apertures in unmasked regions. The number of apertures used was less than 50 (see the "n_apertures_used" ImageDepth object attribute). To fix this, decrease the number of apertures and/or aperture size. Alternatively, you may set overlap=True
+depth_flat
+    AstropyUserWarning: One or more flux_limit values was zero. This is likely due to constant image values. Check the input mask.
+depth
+too_many_labels
+    AstropyUserWarning: The colorbar was not plotted because the number of labels is greater than max_labels=5.
+no_errors
+    AstropyUserWarning: Errors were not input
+estimators_not_finite
+    AstropyUserWarning: Input data contains invalid values (NaNs or infs), which were automatically clipped.
+    AstropyUserWarning: Input data contains invalid values (NaNs or infs), which were automatically clipped.
+local_background_not_finite

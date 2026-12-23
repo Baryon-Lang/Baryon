@@ -166,3 +166,32 @@ fn an_optional_of_a_union_is_the_union_with_none() -> io::Result<()> {
         include_str!("../fixtures/optional_levels/copied_unions.txt"),
     )
 }
+
+/// A slice, a column, a transpose and a reshape, each passed where an `Array` or `None` is
+/// borrowed. A view owns nothing, so its header is copied into the optional and never freed.
+/// Before, a debug build of the compiler stopped with "lowering built an invalid body" (roadmap
+/// 1.9.2099). `NumPy` prints the same numbers.
+#[test]
+fn views_are_borrowed_as_optionals() {
+    let program = "\
+def total(values: Array[f64, 1], errors: Array[f64, 1] | None = None) -> f64:
+    return values.sum() if errors is None else values.sum() + errors.sum()
+
+
+def corner(grid: Array[f64, 2] | None) -> f64:
+    return 0.0 if grid is None else grid[0, 1]
+
+
+def main():
+    a = Array([1.0, 2.0, 3.0, 4.0])
+    grid = Array([[1.0, 2.0], [3.0, 5.0]])
+    print(total(a), total(a, a[1:3]), total(a, grid[:, 1]))
+    print(corner(grid), corner(grid.T), corner(a.reshape(2, 2)), corner(None))
+";
+    prints(
+        "optional-views",
+        program,
+        "10.0 15.0 17.0\n2.0 3.0 2.0 0.0\n",
+    )
+    .unwrap();
+}

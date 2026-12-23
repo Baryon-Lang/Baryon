@@ -1,0 +1,54 @@
+clip_not_finite
+    AstropyUserWarning: Input data contains invalid values (NaNs or infs), which were automatically clipped.
+    AstropyUserWarning: Input data contains invalid values (NaNs or infs), which were automatically clipped.
+    AstropyUserWarning: Input data contains invalid values (NaNs or infs), which were automatically clipped.
+clip_finite
+clip_masked
+clip_image
+    AstropyUserWarning: Input data contains invalid values (NaNs or infs), which were automatically clipped.
+    AstropyUserWarning: Input data contains invalid values (NaNs or infs), which were automatically clipped.
+    AstropyUserWarning: Input data contains invalid values (NaNs or infs), which were automatically clipped.
+blocks_crowded
+    AstropyUserWarning: regular events: N/M > 1.  Is the time step correct?
+blocks
+    AstropyUserWarning: regular events: N/M > 1.  Is the time step correct?
+convolve_wide_gap
+    AstropyUserWarning: nan_treatment='interpolate', however, NaN values detected post convolution. A contiguous region of NaN values, larger than the kernel size, are present in the input array. Increase the kernel size to avoid this.
+convolve_image_wide_gap
+    AstropyUserWarning: nan_treatment='interpolate', however, NaN values detected post convolution. A contiguous region of NaN values, larger than the kernel size, are present in the input array. Increase the kernel size to avoid this.
+fft_boundaries
+    AstropyUserWarning: The convolve_fft version of boundary=None is equivalent to the convolve boundary='fill'.  There is no FFT equivalent to convolve's zero-if-kernel-leaves-boundary
+    AstropyUserWarning: psf_pad was set to False, which overrides the boundary='fill' setting.
+kernel_of_zeros
+    AstropyUserWarning: The kernel cannot be normalized because it sums to zero.
+distance_with_two_redshifts
+    AstropyUserWarning: fval is not bracketed by func(zmin)=4.4308668977594535e-05 Mpc and func(zmax)=13.85203072142112 Mpc. This means either there is no solution, or that there is more than one solution between zmin and zmax satisfying fval = func(z).
+age_too_old
+    AstropyUserWarning: fval is not bracketed by func(zmin)=13.786885157494158 Gyr and func(zmax)=0.0004300976252327786 Gyr. This means either there is no solution, or that there is more than one solution between zmin and zmax satisfying fval = func(z).
+age
+light_of_no_frequency
+    AstropyUserWarning: Input contains invalid wavelength/frequency value(s)
+    AstropyUserWarning: Input contains invalid wavelength/frequency value(s)
+    AstropyUserWarning: Input contains invalid wavelength/frequency value(s)
+full_angles
+    IllegalMinuteWarning: 'minute' was found  to be '60', which is not in range [0,60). Treating as 0 min, +1 hr/deg
+    IllegalSecondWarning: 'second' was found  to be '60', which is not in range [0,60). Treating as 0 sec, +1 min
+    IllegalMinuteWarning: 'minute' was found  to be '60', which is not in range [0,60). Treating as 0 min, +1 hr/deg
+    IllegalSecondWarning: 'second' was found  to be '60.0', which is not in range [0,60). Treating as 0 sec, +1 min
+    IllegalHourWarning: 'hour' was found  to be '-24.0', which is not in range (-24, 24). Treating as 24 hr
+    IllegalHourWarning: 'hour' was found  to be '24.0', which is not in range (-24, 24). Treating as 24 hr
+leap_second
+    AstropyDatetimeLeapSecondWarning: Time 2017-01-01 00:00:00.500000 is within a leap second but `datetime` does not support leap seconds. Use the `leap_second_strict` argument of the `Time.to_datetime()` method with value of 'raise', 'warn', or 'silent' to control how leap seconds are handled.
+past_the_table
+    IERSDegradedAccuracyWarning: (some) times are outside of range covered by IERS table, accuracy is degraded.
+    IERSDegradedAccuracyWarning: (some) times are outside of range covered by IERS table, accuracy is degraded.
+fit_too_short
+    AstropyUserWarning: The fit may be unsuccessful; check fit_info['message'] for more information.
+    AstropyUserWarning: The fit may be unsuccessful; check: 
+    The maximum number of function evaluations is exceeded.
+fit
+fit_not_finite
+    AstropyUserWarning: Non-Finite input data has been removed by the fitter.
+fit_poorly_conditioned
+    AstropyUserWarning: The fit may be poorly conditioned
+

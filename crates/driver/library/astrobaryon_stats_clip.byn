@@ -10,7 +10,10 @@ copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import isfinite, nan
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from stats import median
 
 from astrobaryon_stats_bounds import Clipping, clipped, lane_bounds, whole_bounds
@@ -48,6 +51,31 @@ def _finite(data: Array[f64, 2]) -> Array[f64, 1]:
     return values
 
 
+def warn_invalid() -> None:
+    """`AstroPy`'s warning that values which are not finite were clipped. `Photutils`-Baryon
+    gives it too, where it clips without `SigmaClip`'s calls."""
+    warnings.warn(
+        "Input data contains invalid values (NaNs or infs), which were automatically clipped.",
+        AstropyUserWarning,
+    )
+
+
+def _whole(data: Array[f64, 1]) -> Array[f64, 1]:
+    """`_finite(data)`, with `AstroPy`'s warning when that leaves a value out."""
+    values = _finite(data)
+    if len(values) < len(data):
+        warn_invalid()
+    return values
+
+
+def _whole(data: Array[f64, 2]) -> Array[f64, 1]:
+    """`_finite(data)` of an image, with `AstroPy`'s warning when that leaves a value out."""
+    values = _finite(data)
+    if len(values) < data.shape[0] * data.shape[1]:
+        warn_invalid()
+    return values
+
+
 def _flat(data: Array[f64, 2]) -> Array[f64, 1]:
     """The elements of `data` in C order, row after row: NumPy's `data.ravel()`."""
     rows = data.shape[0]
@@ -76,7 +104,8 @@ class SigmaClip(Struct):
 
     The centre is the median or the mean (`cenfunc`), the spread the standard deviation or
     `mad_std` (`stdfunc`). Calling the clipper returns the data with each clipped value, and
-    each value that is not finite, replaced by NaN.
+    each value that is not finite, replaced by NaN, and gives an `AstropyUserWarning` when there
+    is one of those.
     """
 
     sigma: f64  # the bound on both sides, in standard deviations
@@ -146,12 +175,14 @@ class SigmaClip(Struct):
         columns = data.shape[1]
         result: Array[f64, 2] = Array.zeros((rows, columns))
         if axis is None:
-            kept = whole_bounds(_finite(data), self._clipping())
+            kept = whole_bounds(_whole(data), self._clipping())
             for i in prange(rows):
                 for j in range(columns):
                     result[i, j] = clipped(data[i, j], kept.lower, kept.upper)
             return result
         along = _axis(axis, 2)
+        if not isfinite(data).all():
+            warn_invalid()
         settings = self._clipping()
         if along == 1:
             for i in prange(rows):
@@ -174,9 +205,11 @@ class SigmaClip(Struct):
         """The final lower and upper bounds for `data`, which `AstroPy` returns with
         `return_bounds=True`: NaN when `data` has no finite value."""
         if axis is None:
-            kept = whole_bounds(_finite(data), self._clipping())
+            kept = whole_bounds(_whole(data), self._clipping())
             return kept.lower, kept.upper
         _axis(axis, 1)
+        if not isfinite(data).all():
+            warn_invalid()
         return lane_bounds(data, self._clipping())
 
 
@@ -211,14 +244,20 @@ def _close(value: f64, target: f64) -> bool:
 def _left(
     values: Array[f64, 1], mask: Array[bool, 1], mask_value: f64 | None,
 ) -> Array[f64, 1]:
-    """The finite values that `mask` leaves and that are not close to `mask_value`, in order."""
+    """The finite values that `mask` leaves and that are not close to `mask_value`, in order,
+    with `AstroPy`'s warning when a value so left is not finite."""
     left = Array.zeros(len(values))
+    invalid = False
     count = 0
     for i in range(len(values)):
         if not mask[i] and (mask_value is None or not _close(values[i], mask_value)):
             if isfinite(values[i]):
                 left[count] = values[i]
                 count += 1
+            else:
+                invalid = True
+    if invalid:
+        warn_invalid()
     return left[:count].copy()
 
 
@@ -263,7 +302,7 @@ def sigma_clipped_stats(
     `AstroPy`'s `sigma_clipped_stats` with no axis."""
     clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc)
     if mask is None and mask_value is None:
-        return _stats(_finite(data), clipper, std_ddof)
+        return _stats(_whole(data), clipper, std_ddof)
     rows = data.shape[0]
     columns = data.shape[1]
     excluded: Array[bool, 1] = Array.zeros(rows * columns) != 0.0

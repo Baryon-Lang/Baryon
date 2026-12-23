@@ -36,9 +36,10 @@ The study's section 9 proposed an answer, and the chief designer answered cards 
    chief designer on his Mac before a GPU pull request merges (card 171). CUDA on Linux is third
    (row 4.5.7), and needs a card on how it is tested before it starts.
 2. **Three ways to pick a device, automatic by default**, as decision 0088 proposed and card 195
-   keeps. A program that names nothing runs on the best device present; `gpu.device(name)` picks
-   one in code; `baryon build --gpu vulkan,metal` names the backends compiled in, and a build
-   with no `--gpu` compiles in the backends the platform has.
+   keeps. A program that names nothing runs on the best device present, which is never a driver
+   that computes on the processor ([0099](0099-parallel-loops-on-a-gpu.md), point 7);
+   `gpu.device(name)` picks one in code; `baryon build --gpu vulkan,metal` names the backends
+   compiled in, and a build with no `--gpu` compiles in the backends the platform has.
 3. **No silent `f64`** (kept from 0088). `f64` on a backend or device without it is a
    `DeviceError` when the array or kernel is made, naming the device. It is never done in `f32`
    and never emulated.

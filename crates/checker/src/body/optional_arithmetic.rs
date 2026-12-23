@@ -249,4 +249,25 @@ impl<'db> Body<'db> {
             _ => None,
         }
     }
+
+    /// The type of `left operator right` when either is an array that is not plain numbers in
+    /// the host's memory: one with missing values, one of text, or one on a GPU, which is
+    /// reported.
+    pub(super) fn special_comparison(
+        &mut self,
+        node: NodeId,
+        operator: Operator,
+        left: Type<'db>,
+        right: Type<'db>,
+    ) -> Option<Type<'db>> {
+        if self.is_optional_array(left) || self.is_optional_array(right) {
+            return Some(self.optional_array_comparison(node, operator, left, right));
+        }
+        if self.is_text_array(left) || self.is_text_array(right) {
+            return Some(self.text_array_comparison(node, operator, left, right));
+        }
+        let device = self.is_device_array(left) || self.is_device_array(right);
+        (device && !matches!(operator, Operator::Is | Operator::IsNot))
+            .then(|| self.not_on_host(node, &format!("`{}`", operator.symbol())))
+    }
 }
