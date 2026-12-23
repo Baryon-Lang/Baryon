@@ -43,7 +43,8 @@ from images_depth import (
 )
 from images_files import file_of, samples_in
 from images_limit import MOST_PIXELS
-from images_modes import channels_in, check_channels, depth_in, mode_name, one_channel, regrouped
+from images_modes import channels_in, check_channels, depth_in, mode_name, one_channel, picked
+from images_modes import regrouped, with_alpha
 from images_named import color_of
 from images_palette import paletted
 from images_paste import cut, put, put_through
@@ -218,6 +219,44 @@ class Image(Struct):
         if depth == 16:
             return _of_words(to_words(floats))
         return _of_floats(floats)
+
+    def getchannel(self, channel: str) -> Raises[Image, ValueError]:
+        """One channel as a grey image of the same depth: `"R"`, `"G"`, `"B"`, `"L"` or `"A"`.
+
+        # Errors
+
+        `ValueError` when a pixel of this mode has no such channel.
+        """
+        index = -1
+        for place, name in enumerate(["L", "A"] if self._shape()[2] < 3 else ["R", "G", "B", "A"]):
+            if name == channel and place < self._shape()[2]:
+                index = place
+        if index < 0:
+            raise ValueError(f"The image has no channel \"{channel}\"")
+        if self._depth == 8:
+            return _of_bytes(picked(self._bytes, index))
+        if self._depth == 16:
+            return _of_words(picked(self._words, index))
+        return _of_floats(picked(self._floats, index))
+
+    def putalpha(self: InOut[Self], alpha: Image) -> Raises[None, ValueError]:
+        """Makes `alpha`, a grey image of the same size, this image's alpha: white is opaque and
+        black clear. An image without alpha gets it, and its mode changes.
+
+        # Errors
+
+        `ValueError` for an `alpha` of another size, or one that is not grey.
+        """
+        if alpha._shape()[2] != 1:
+            raise ValueError("illegal image mode")
+        if alpha.width != self.width or alpha.height != self.height:
+            raise ValueError("images do not match")
+        if self._depth == 8:
+            self._bytes = with_alpha(self._bytes, alpha.to_array(u8))
+        elif self._depth == 16:
+            self._words = with_alpha(self._words, alpha.to_array(u16))
+        else:
+            self._floats = with_alpha(self._floats, alpha.to_array(f32))
 
     def resize(
         self, size: tuple[int, int], resample: Resampling = Resampling.BICUBIC
