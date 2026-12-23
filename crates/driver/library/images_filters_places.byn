@@ -10,6 +10,7 @@ from images_checks import check_finite, check_radius, check_same_size, check_sha
 from images_focus import Focus, Shape, focus_shares, seamlessly_blurred, variably_blurred
 from images_lens import circle_blurred, lens_blurred, zoom_blurred
 from images_light import image_of, light_of
+from images_motion import turned, zoomed
 from images_whole import closed, opened
 
 
@@ -56,6 +57,9 @@ def zoom_blur(
         raise ValueError(f"factor is -1 to 1, not {factor}")
     check_finite(center[0])
     check_finite(center[1])
+    fast = zoomed(light_of(image), center, factor)
+    if fast is not None:
+        return image_of(fast, image.mode)
     return closed(image, zoom_blurred(opened(image, True, 4), center, factor), True)
 
 
@@ -79,6 +83,9 @@ def circular_blur(
         raise ValueError(f"angle is 0 to 360, not {angle}")
     check_finite(center[0])
     check_finite(center[1])
+    fast = turned(light_of(image), center, angle)
+    if fast is not None:
+        return image_of(fast, image.mode)
     return closed(image, circle_blurred(opened(image, True, 4), center, angle), True)
 
 

@@ -17,7 +17,6 @@ from. GIMP's source was not read.
 from math import ceil, cos, floor, radians, sin
 
 from images_gauss import blurred_fine_light
-from ndimage import uniform_filter
 
 
 class Border(Enum):
@@ -46,18 +45,6 @@ def gaussian_blurred(
     `blurred_bytes` in `images_gauss` describes it. With `exact` the Gaussian reaches 3.25
     deviations, as in GIMP."""
     return blurred_fine_light(picture, across, down, 3.25 if exact else 0.0)
-
-
-def box_blurred(
-    picture: Array[f64, 3], radius: int
-) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
-    """Box Blur: the mean of the square that reaches `radius` pixels to each side. The edge pixels
-    repeat outwards. The cost does not depend on the radius."""
-    result = weighed(picture)
-    for channel in range(4):
-        plane = result[:, :, channel].copy()
-        result[:, :, channel] = uniform_filter(plane, 2 * radius + 1, mode="nearest")
-    return unweighed(result)
 
 
 def motion_blurred(picture: Array[f64, 3], length: f64, angle: f64) -> Array[f64, 3]:

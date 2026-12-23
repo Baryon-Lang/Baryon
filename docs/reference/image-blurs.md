@@ -119,10 +119,12 @@ asked for but not quite a Gaussian's shape: on a photograph with hard edges in i
 
 ## What differs from GIMP
 
-The Gaussian, median, box, selective, curvature, lens and three motion blurs, `pixelize` and
-`convolve` are compared with what GIMP 3.2.2 makes of small pictures, and agree within 0.00001 on a
-scale of 1.
+The Gaussian, median, box, selective, curvature, lens and motion blurs, `pixelize` and `convolve`
+are compared with what GIMP 3.2.2 makes of small pictures, and agree within 0.00001 on a scale of 1.
 
+- `zoom_blur` and `circular_blur` take the mean along the whole line or arc, where GIMP takes a
+  number of samples on it. On a photograph they were within 0.02 of 255 steps, on average, of the
+  mean of thousands of samples, and within 2.1 at the worst number, at the picture's edge.
 - `variable_blur`, `focus_blur` and `tileable_blur` follow GIMP's manual and published papers, not
   GIMP, and give other results. They are checked against SciPy.
 - GIMP lets a blur run over the edges of a layer and makes the layer larger. Here the size stays.
@@ -141,14 +143,16 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 | --- | --- |
 | `gaussian_blur`, `convolve` with 3 by 3 weights | 1.0, 1.2 |
 | `median_blur`, `tileable_blur`, `pixelize` | 1.7, 1.8, 1.9 |
-| `focus_blur`, `variable_blur` | 2.7, 3.3 |
+| `box_blur` | 1.4 |
+| `focus_blur`, `selective_blur`, `variable_blur` | 2.7, 2.7, 3.3 |
 | `motion_blur`, `lens_blur` | 4.2, 4.3 |
-| `mean_curvature_blur`, `box_blur`, `selective_blur` | 5.5, 6.5, 8.7 |
-| `zoom_blur`, `circular_blur` | 20, 23 |
+| `zoom_blur`, `circular_blur` | 4.6, 5.5 |
+| `mean_curvature_blur` | 5.5 |
 
-`gaussian_blur` needs 0.6 GB of memory at any radius. Those from `motion_blur` down hold the picture
-as 64-bit floats and need about 3 GB. `box_blur` takes the same time at any radius, and
-`gaussian_blur` is faster and softer.
+`gaussian_blur` needs 0.6 GB of memory at any radius. `zoom_blur` and `circular_blur` need
+about 2 GB. `motion_blur`, `lens_blur` and `mean_curvature_blur` hold the picture as 64-bit floats
+and need about 3 GB. `box_blur`, `zoom_blur` and `circular_blur` take the same time however far they
+reach.
 
 Seconds of a Gaussian blur on one core, for standard deviations of 1, 5 and 50 pixels:
 
