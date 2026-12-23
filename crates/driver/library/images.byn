@@ -497,6 +497,8 @@ class Image(Struct):
     ) -> Raises[None, ValueError]:
         """Draws the shape in `box` whose pixels `spans` gives: filled, then its outline."""
         size = (self.height, self.width)
+        if outline is not None:
+            color_of(outline)  # raises for a wrong one while the picture is as it was
         if fill is not None:
             self._draw(spans(box, None, size), fill)
         if outline is not None:

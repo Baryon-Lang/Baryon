@@ -354,6 +354,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- `Image.rectangle` and `Image.ellipse` with a `fill` and a wrong `outline` raise before they draw, so
+  the picture stays as it was ([Drawing](docs/reference/images.md), issue #2542, roadmap 1.9.1444).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
