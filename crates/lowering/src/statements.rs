@@ -221,6 +221,11 @@ impl<'db> Builder<'db> {
         if !self.needs_drop(ty) {
             return self.write(place, ty, value);
         }
+        if matches!(ty.kind(self.db), TypeKind::Str)
+            && let Some(added) = self.values_appended(target, value)
+        {
+            return self.append_values(&place, &added, target);
+        }
         let temporary = self.temporary(ty, value);
         // Dropped if building the value fails part way; moved into the target otherwise. A value
         // that cannot raise is not registered, so fusion still sees `t = a * b` as one step.

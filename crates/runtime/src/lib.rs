@@ -29,6 +29,7 @@
 //! | [`baryon_rt_print_i64`], [`baryon_rt_print_u64`], [`baryon_rt_print_f64`], [`baryon_rt_print_f32`], [`baryon_rt_print_bool`], [`baryon_rt_print_str`] | Print one argument of `print` to standard output, or a field of an error that ends `main` to standard error, as Python writes it |
 //! | [`baryon_rt_text_new`], [`baryon_rt_text_str`], [`baryon_rt_text_i64`], [`baryon_rt_text_u64`], [`baryon_rt_text_f64`], [`baryon_rt_text_f32`], [`baryon_rt_text_bool`], [`baryon_rt_text_captured`], [`baryon_rt_text_finish`] | Build an owned `str` from pieces, each value formatted with a [`FormatSpec`] as Python's `format` writes it: an f-string or a `+` |
 //! | [`baryon_rt_text_copy`] | Copy a `str` into memory of its own, for `copy()` |
+//! | [`baryon_rt_text_append`] | Add to the end of a `str` where it is, for `text += piece` |
 //! | [`baryon_rt_sum_f64`], [`baryon_rt_sum_f32`] | Add a float array's elements in `NumPy`'s pairwise order, for `a.sum()` |
 //! | [`baryon_rt_sum_strided_f64`], [`baryon_rt_sum_strided_f32`] | The same for an `Array` that may be a view, with any strides |
 //! | [`baryon_rt_pairwise_leaves`], [`baryon_rt_pairwise_leaf_end`], [`baryon_rt_pairwise_combine_f64`], [`baryon_rt_pairwise_combine_f32`] | Sum a whole-array expression one pairwise leaf at a time without storing it, with the bits of `a.sum()` (decision 0041) |
@@ -182,7 +183,7 @@ pub use abi::{
     baryon_rt_str_take, baryon_rt_str_title, baryon_rt_str_upper, baryon_rt_subprocess_run,
     baryon_rt_sum_f32, baryon_rt_sum_f64, baryon_rt_sum_strided_f32, baryon_rt_sum_strided_f64,
     baryon_rt_tan_f32, baryon_rt_tan_f64, baryon_rt_tanh_f32, baryon_rt_tanh_f64,
-    baryon_rt_text_bool, baryon_rt_text_captured, baryon_rt_text_complex64,
+    baryon_rt_text_append, baryon_rt_text_bool, baryon_rt_text_captured, baryon_rt_text_complex64,
     baryon_rt_text_complex128, baryon_rt_text_copy, baryon_rt_text_f32, baryon_rt_text_f64,
     baryon_rt_text_finish, baryon_rt_text_i64, baryon_rt_text_new, baryon_rt_text_str,
     baryon_rt_text_u64, baryon_rt_wall_clock, baryon_rt_warn, baryon_rt_warn_counted,
