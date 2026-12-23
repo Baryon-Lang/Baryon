@@ -400,6 +400,25 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// `ty`, the type of a variable given a new value, with every quantity in a tuple left unknown,
+    /// so that the value's quantities keep their units: a variable never converts what it is
+    /// given (decision 0078 point 4), and `bind` reports another unit.
+    pub(super) fn without_units(&self, ty: Type<'db>) -> Type<'db> {
+        match ty.kind(self.db) {
+            TypeKind::Tuple(items) => {
+                let items = items
+                    .iter()
+                    .map(|&item| match item.kind(self.db) {
+                        TypeKind::Quantity { .. } => self.lowerer.unknown(),
+                        _ => self.without_units(item),
+                    })
+                    .collect();
+                Type::new(self.db, TypeKind::Tuple(items))
+            }
+            _ => ty,
+        }
+    }
+
     /// Converts the quantity `found` at `node` to `expected`, a quantity type that names
     /// another unit of the same kind, and returns whether the pair was one for the unit rules:
     /// `true` after recording the conversion or reporting two different kinds.
