@@ -12,6 +12,7 @@ from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_fitting import NonFiniteValueError
 from photutils_exceptions import NoDetectionsWarning
 from photutils_local import LocalBackground
+from photutils_nddata import AnyImage, image_parts
 from photutils_psf_groupers import SourceGrouper
 from photutils_psf_photometry import PSFPhotometry, masked_pixels
 from photutils_psf_profile import PSFModel
@@ -156,6 +157,28 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         """The same with `finder`, a star finder of the program's own, which looks for stars in
         each pass, but in the first when `init_params` starts it."""
         return self._logged(data, mask, error, init_params, finder)
+
+    def __call__(
+        self: InOut[Self], data: AnyImage, *, init_params: PSFInitParams | None = None
+    ) -> Raises[
+        DataFrame[IterativePSFSource] | None, RuntimeError | ValueError | NonFiniteValueError
+    ]:
+        """The table of the stars of an `NDData` or `CCDData`, with its own mask and errors, as
+        `PSFPhotometry` takes them."""
+        parts = image_parts(data, True)
+        return self(parts.data, mask=parts.mask, error=parts.error, init_params=init_params)
+
+    def __call__[F: PSFFinder](
+        self: InOut[Self], data: AnyImage, *, finder: F,
+        init_params: PSFInitParams | None = None,
+    ) -> Raises[
+        DataFrame[IterativePSFSource] | None, RuntimeError | ValueError | NonFiniteValueError
+    ]:
+        """The same with `finder`, a star finder of the program's own."""
+        parts = image_parts(data, True)
+        return self(
+            parts.data, finder=finder, mask=parts.mask, error=parts.error, init_params=init_params
+        )
 
     def _logged[F: PSFFinder](
         self: InOut[Self], data: Array[f64, 2], mask: Array[bool, 2] | None,

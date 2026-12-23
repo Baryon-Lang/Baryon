@@ -198,7 +198,7 @@ fn a_ring_with_no_pixels_has_no_background() -> io::Result<()> {
 }
 
 /// Builds `program` as the package `name`, runs it beside the recorded file `recorded` and
-/// `tolerance()`, and checks that it finds no difference.
+/// [`TOLERANCE`], and checks that it finds no difference.
 ///
 /// # Errors
 ///
@@ -207,7 +207,7 @@ fn agrees(name: &str, program: &str, recorded: &str) -> io::Result<()> {
     let directory = package(name, &[("main.byn", program)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/background");
     fs::copy(fixtures.join(recorded), directory.join(recorded))?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;

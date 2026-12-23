@@ -7,6 +7,7 @@ copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; t
 is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from astrobaryon.units import rad as _rad
 from astrobaryon_wcs_wcs import WCS
 from byplot import Axes
 from math import pi
@@ -249,6 +250,33 @@ class EllipticalAperture(Struct, PixelAperture):
         self.b = positive_size(b, "b")
         self.theta = finite_theta(theta)
 
+    def __init__(
+        self, positions: Array[f64, 2], a: f64, b: f64, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same with `theta` as an angle with a unit, such as `30.0 * u.deg`."""
+        self.positions = checked_positions(positions)
+        self.a = positive_size(a, "a")
+        self.b = positive_size(b, "b")
+        self.theta = finite_theta(theta.value)
+
+    def __init__(
+        self, positions: tuple[f64, f64], a: f64, b: f64, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same about one position."""
+        self.positions = checked_positions(one_position(positions))
+        self.a = positive_size(a, "a")
+        self.b = positive_size(b, "b")
+        self.theta = finite_theta(theta.value)
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], a: f64, b: f64, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same about each position of a list."""
+        self.positions = checked_positions(listed_positions(positions))
+        self.a = positive_size(a, "a")
+        self.b = positive_size(b, "b")
+        self.theta = finite_theta(theta.value)
+
     @property
     def area(self) -> f64:
         """The ellipse's exact area, `pi * a * b`, in square pixels."""
@@ -356,6 +384,42 @@ class EllipticalAnnulus(Struct, PixelAperture):
         self.b_out = positive_size(b_out, "b_out")
         self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
         self.theta = finite_theta(theta)
+
+    def __init__(
+        self, positions: Array[f64, 2], a_in: f64, a_out: f64, b_out: f64,
+        b_in: f64 | None = None, *, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same with `theta` as an angle with a unit, such as `30.0 * u.deg`."""
+        self.positions = checked_positions(positions)
+        self.a_in = positive_size(a_in, "a_in")
+        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
+        self.b_out = positive_size(b_out, "b_out")
+        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
+        self.theta = finite_theta(theta.value)
+
+    def __init__(
+        self, positions: tuple[f64, f64], a_in: f64, a_out: f64, b_out: f64,
+        b_in: f64 | None = None, *, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same about one position."""
+        self.positions = checked_positions(one_position(positions))
+        self.a_in = positive_size(a_in, "a_in")
+        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
+        self.b_out = positive_size(b_out, "b_out")
+        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
+        self.theta = finite_theta(theta.value)
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], a_in: f64, a_out: f64, b_out: f64,
+        b_in: f64 | None = None, *, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same about each position of a list."""
+        self.positions = checked_positions(listed_positions(positions))
+        self.a_in = positive_size(a_in, "a_in")
+        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
+        self.b_out = positive_size(b_out, "b_out")
+        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
+        self.theta = finite_theta(theta.value)
 
     @property
     def area(self) -> f64:
