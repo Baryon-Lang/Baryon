@@ -58,6 +58,7 @@ it by name. The first set:
 | `baryon_rt_panic_slice(start, stop, dimension, length, location)` | A `SliceInBounds` check that failed (added 2026-11-09 with roadmap 1.9.16) |
 | `baryon_rt_panic_reshape(size, elements, location)` | A `ReshapeSize` check that failed (added 2026-12-05 with roadmap 1.14.8) |
 | `baryon_rt_chunk_count(iterations)`, `baryon_rt_parallel_for(iterations, body, context)` | A `prange` loop on the thread pool, in fixed chunks |
+| `baryon_rt_sin_f64(x)`, `baryon_rt_sin_f32(x)` and the same for 16 more mathematical functions, and `baryon_rt_sin_and_cos_f64(x)` | Correctly rounded mathematics, the same bits on every platform (added 2026-12-23 with roadmap 1.13.25). The one `unsafe` in it calls the copy of a function compiled for fused multiply-add, after checking that the processor has it |
 
 A `location` is a pointer to a constant the backend emits per check: file name, line and column,
 in C layout. The success path of a check carries no location work.

@@ -272,6 +272,14 @@ Changes merged since 0.4.2. They become the notes of the next release.
   written there did; it ran before the value, which showed when the two print or panic
   ([#2096](https://github.com/Baryon-Lang/Baryon/issues/2096), roadmap 1.9.2102).
 
+### Compiler and runtime
+
+- The runtime holds correctly rounded `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`,
+  `log`, `log2`, `log10`, `pow`, `sinh`, `cosh`, `tanh`, `cbrt` and `hypot`, for `f64` and `f32`:
+  each gives the float nearest the exact value, so its bits are the same on every platform. Compiled
+  programs do not call them yet, so no program's output changes
+  ([study](docs/design/correctly-rounded-maths-study.md)).
+
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 
 Everything merged since 0.4.1. Most of it is fixes: every real bug that 0.4.1 listed as known, and

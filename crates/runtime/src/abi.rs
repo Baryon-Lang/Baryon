@@ -29,6 +29,7 @@ mod philox;
 mod print_array;
 mod process;
 mod round;
+mod rounded;
 mod sort;
 mod streams;
 mod string_lists;
@@ -112,6 +113,17 @@ pub use process::{
     baryon_rt_environment_get, baryon_rt_exit,
 };
 pub use round::{baryon_rt_round_f32, baryon_rt_round_f64, baryon_rt_round_i64};
+pub use rounded::{
+    SineAndCosine, baryon_rt_acos_f32, baryon_rt_acos_f64, baryon_rt_asin_f32, baryon_rt_asin_f64,
+    baryon_rt_atan_f32, baryon_rt_atan_f64, baryon_rt_atan2_f32, baryon_rt_atan2_f64,
+    baryon_rt_cbrt_f32, baryon_rt_cbrt_f64, baryon_rt_cos_f32, baryon_rt_cos_f64,
+    baryon_rt_cosh_f32, baryon_rt_cosh_f64, baryon_rt_exp_f32, baryon_rt_exp_f64,
+    baryon_rt_hypot_f32, baryon_rt_hypot_f64, baryon_rt_log_f32, baryon_rt_log_f64,
+    baryon_rt_log2_f32, baryon_rt_log2_f64, baryon_rt_log10_f32, baryon_rt_log10_f64,
+    baryon_rt_pow_f32, baryon_rt_pow_f64, baryon_rt_sin_and_cos_f64, baryon_rt_sin_f32,
+    baryon_rt_sin_f64, baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_tan_f32,
+    baryon_rt_tan_f64, baryon_rt_tanh_f32, baryon_rt_tanh_f64,
+};
 pub use sort::{baryon_rt_sort, baryon_rt_sort_str};
 pub use streams::{
     RaisedEndOfInput, baryon_rt_file_print, baryon_rt_file_standard, baryon_rt_input,
