@@ -1,9 +1,9 @@
-//! `SciPy`'s image processing, the `ndimage` module (roadmap 3.22.1), against the filters,
-//! morphology, measurements and interpolation `SciPy` 1.18.1 recorded in
-//! `tests/fixtures/ndimage/`, and `SciPy`'s errors. The filters and splines are sums of
-//! products, so every value is `SciPy`'s to the last bit everywhere; the Gaussian weights go
-//! through the C library's `exp` and the spline filter through its `pow`, so those cases are
-//! `SciPy`'s to the last bit where the C library is glibc.
+//! `SciPy`'s image processing, the `ndimage` module (roadmap 3.22.1 and 3.22.4), against the
+//! filters, morphology, measurements and interpolation `SciPy` 1.18.1 recorded in
+//! `tests/fixtures/ndimage/`, and `SciPy`'s errors. The filters and splines are sums of products,
+//! so every value is `SciPy`'s to the last bit everywhere; the Gaussian weights go through the C
+//! library's `exp` and the spline filter through its `pow`, so those cases are `SciPy`'s to the
+//! last bit where the C library is glibc.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -95,6 +95,20 @@ fn interpolation_matches_scipy_to_the_bit() -> io::Result<()> {
     Ok(())
 }
 
+/// The rank and edge filters, the morphology of masks and images, `shift`, `rotate`,
+/// `center_of_mass` and `distance_transform_edt` give `SciPy`'s values in 400 cases, 20 of each
+/// function. Those `SciPy` works out through BLAS may differ in the last digits, as
+/// `everyday.byn` says.
+#[test]
+fn everyday_functions_match_scipy() -> io::Result<()> {
+    let program = include_str!("../fixtures/ndimage/everyday.byn");
+    assert_eq!(
+        printed("ndimage-everyday", program, "everyday.txt")?,
+        "done\n"
+    );
+    Ok(())
+}
+
 /// Bad arguments raise `SciPy`'s errors with its messages, and a small labelling reads as
 /// `SciPy`'s.
 #[test]
@@ -111,7 +125,7 @@ fn bad_arguments_raise_scipys_errors() {
          Invalid origin; origin must satisfy -(weights.shape[k] // 2) <= origin[k] <= \
          (weights.shape[k]-1) // 2\n\
          Radius must be a nonnegative integer.\n\
-         derivative orders of the Gaussian are not provided yet; order must be 0\n\
+         order must be non-negative\n\
          incorrect filter size\n\
          invalid origin\n\
          All-zero footprint is not supported.\n\
@@ -124,6 +138,9 @@ fn bad_arguments_raise_scipys_errors() {
          Expected homogeneous transformation matrix with shape (3, 3) for image shape (2, 2), \
          but bottom row was not equal to [0, 0, 1]\n\
          affine matrix has wrong number of rows\n\
+         rank not within filter footprint size\n\
+         invalid percentile\n\
+         invalid rotation plane specified\n\
          [[1 0 2]\n [0 0 2]] 2\n\
          0 1 0 1\n\
          [1. 5. 0.]\n",
