@@ -4,8 +4,8 @@ output with the messages and values SciPy 1.18.1 gives for the same calls."""
 
 from ndimage import affine_transform, binary_dilation, convolve1d, correlate, correlate1d
 from ndimage import find_objects, gaussian_filter1d, generic_filter, label, map_coordinates
-from ndimage import maximum_filter, maximum_filter1d, spline_filter, sum_labels, uniform_filter1d
-from ndimage import zoom
+from ndimage import maximum_filter, maximum_filter1d, percentile_filter, rank_filter, rotate
+from ndimage import spline_filter, sum_labels, uniform_filter1d, zoom
 
 
 def total(values: Array[f64, 1]) -> f64:
@@ -40,7 +40,7 @@ def main() -> Raises[None, ValueError | RuntimeError | IndexError]:
     except ValueError as error:
         print(error.message)
     try:
-        gaussian_filter1d(line, 1.0, order=1)
+        gaussian_filter1d(line, 1.0, order=-1)
     except ValueError as error:
         print(error.message)
     try:
@@ -86,6 +86,18 @@ def main() -> Raises[None, ValueError | RuntimeError | IndexError]:
     try:
         affine_transform(image, Array([1.0, 1.0, 1.0]))
     except RuntimeError as error:
+        print(error.message)
+    try:
+        rank_filter(line, 3, 3)
+    except RuntimeError as error:
+        print(error.message)
+    try:
+        percentile_filter(image, 100.5, 3)
+    except RuntimeError as error:
+        print(error.message)
+    try:
+        rotate(image, 30.0, axes=(0, 0))
+    except ValueError as error:
         print(error.message)
     labelled = label(Array([[1.0, 0.0, 2.0], [0.0, 0.0, 3.0]]))
     print(labelled[0], labelled[1])
