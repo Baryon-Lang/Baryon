@@ -881,6 +881,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "warnings",
     "window",
     "xbm_files",
+    "xcf_paths",
     "xcf_read",
     "xcf_write",
     "xml.etree.ElementTree",

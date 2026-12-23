@@ -311,8 +311,8 @@ moon [230 146 146]
 ```
 
 `convert("I;16")` keeps 65536 steps between unselected and selected. Without it the file has 256,
-enough for most soft edges. Several selections in one file wait for GIMP's own format, `.xcf`
-([roadmap](../../ROADMAP.md) 4.8.18).
+enough for most soft edges. To keep several selections in one file, save them as
+[channels of an XCF file](image-layers.md#saving-an-xcf-file).
 
 ## Differences from GIMP
 

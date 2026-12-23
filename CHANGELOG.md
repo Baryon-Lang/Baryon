@@ -448,7 +448,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **Layers, and GIMP's own files.** [`images.layers`](docs/reference/image-layers.md) keeps pictures
   apart as a list of `Layer` values with places, masks, groups and opacities. `merge_layers` puts
   them together, `open_layers` reads the XCF files of GIMP 2.8 to 3.2, and `save_layers` writes one
-  that GIMP opens (roadmap 4.8.12, 4.8.18).
+  that GIMP opens. Saved channels come back as selections and GIMP's paths as `Path` values, both
+  ways (roadmap 4.8.12, 4.8.18).
 - More of `astropy.nddata` and `astropy.convolution` (roadmap 4.2.15.6): `block_reduce`,
   `block_replicate`, `reshape_as_blocks`, `add_array`, `subpixel_indices`, `interpret_bit_flags`,
   `bitfield_to_boolean_mask`, `fits_ccddata_reader` and `fits_ccddata_writer` in

@@ -1,0 +1,213 @@
+"""Internal file of the image library (roadmap 4.8.18.6): the paths of XCF files, read in the three
+ways GIMP has written them and written in one. A program cannot import this file.
+
+- `PATHS`, from GIMP 2.8 and before, for paths it could write as one row of points.
+- `VECTORS`, for all others, until version 18 of the format.
+- A part of its own for each path, from version 18 on.
+
+They are laid out as GIMP's published specification says
+(https://developer.gimp.org/core/standards/xcf/). What it leaves open was read off files that GIMP
+2.8.22 and 3.2.2 saved: the order of the points, and the numbers that say what a point is in
+`PATHS`, which are not those of the specification.
+"""
+
+from images.paths import Curve, Node, Path
+from xcf_read import Xcf, bad_xcf, last, text, word
+
+PATHS: Final = 23  # the property of the first way
+VECTORS: Final = 25  # that of the second
+
+
+def paths_of(file: Xcf) -> Raises[dict[str, Path], OSError]:
+    """The paths of `file` by name, the topmost first.
+
+    # Errors
+
+    `OSError` when one is damaged, or has a place more than 1e9 pixels away."""
+    found: dict[str, Path] = {}
+    i = last(file.properties, PATHS)
+    if i >= 0:
+        at = file.properties[i].start + 8
+        for _ in range(word(file.data, at - 4)):
+            name, start = text(file.data, at)
+            path, at = _oldest(file.data, start)
+            _keep(found, name, path)
+    i = last(file.properties, VECTORS)
+    if i >= 0:
+        at = file.properties[i].start + 12
+        for _ in range(word(file.data, at - 4)):
+            name, start = text(file.data, at)
+            extras, strokes = word(file.data, start + 12), word(file.data, start + 16)
+            at = start + 20
+            for _ in range(extras):
+                # A piece of attached data: its name, its flags and its bytes.
+                after = text(file.data, at)[1]
+                at = after + 8 + word(file.data, after + 4)
+            path, at = _strokes(file.data, at, strokes)
+            _keep(found, name, path)
+    left = len(file.data)  # how many more bytes of points the file may hold
+    for place in file.paths:
+        name, at = text(file.data, place)
+        at += 4
+        while word(file.data, at) != 0:
+            at += 8 + word(file.data, at + 4)
+        start = at + 16
+        path, at = _strokes(file.data, start, word(file.data, at + 12))
+        # Many paths may claim the same bytes.
+        left -= at - start
+        if left < 0:
+            raise bad_xcf("it claims more paths than its bytes can hold")
+        _keep(found, name, path)
+    return found
+
+
+def _keep(
+    found: InOut[dict[str, Path]], name: str, path: Owned[Path]
+) -> Raises[None, OSError]:
+    """Adds `path` to `found`. GIMP gives each its own name. A file from elsewhere may not."""
+    try:
+        if len(path.curves) > 0:
+            path.bounds()
+    except ValueError as error:
+        raise bad_xcf(f"path \"{name}\": {error.message}")
+    other = name.copy()
+    while other in found:
+        other += "'"
+    found[other] = path
+
+
+def _strokes(
+    data: Array[u8, 1], start: int, count: int
+) -> Raises[tuple[Path, int], OSError]:
+    """The path of `count` strokes from `start` on, and where what follows them starts."""
+    curves: list[Curve] = []
+    at = start
+    for _ in range(count):
+        kind, closed = word(data, at), word(data, at + 4)
+        floats, points = word(data, at + 8), word(data, at + 12)
+        at += 16
+        if kind != 1:
+            raise bad_xcf(f"a path has a stroke of kind {kind}")
+        if floats < 2 or floats > 6 or points % 3 != 0:
+            raise bad_xcf("the points of a path are damaged")
+        # Each node is three points: the handle before it, its own place, and the handle after it.
+        size = 4 * (1 + floats)
+        numbers = _floats(data, at, points * (1 + floats))
+        places: list[tuple[f64, f64]] = []
+        for i in range(points):
+            if word(data, at + i * size) != (0 if i % 3 == 1 else 1):
+                raise bad_xcf("the points of a path are out of order")
+            first = i * (1 + floats) + 1
+            places.append((f64(numbers[first]), f64(numbers[first + 1])))
+        at += points * size
+        curves.append(_curve(places, closed != 0))
+    return (Path(curves), at)
+
+
+def _oldest(data: Array[u8, 1], start: int) -> Raises[tuple[Path, int], OSError]:
+    """The path of a `PATHS` property whose name ends before `start`, and where the next starts. All
+    its strokes are in one row of points. Each starts at a node, without the handle before it, which
+    comes last when the stroke is closed."""
+    points, version = word(data, start + 9), word(data, start + 13)
+    if version < 1 or version > 3:
+        raise bad_xcf(f"a path is of version {version}")
+    at = start + 17 + 4 * (version - 1)
+    numbers = _floats(data, at, 3 * points)
+    curves: list[Curve] = []
+    places: list[tuple[f64, f64]] = []
+    for i in range(points):
+        kind = word(data, at + 12 * i)
+        x, y = f64(numbers[3 * i + 1]), f64(numbers[3 * i + 2])
+        if version == 1:
+            x, y = f64(word(data, at + 12 * i + 4)), f64(word(data, at + 12 * i + 8))
+        if kind == 3 and i > 0:
+            curves.append(_row(places))
+            places = []
+        # 1 is a node, 3 the first of one more stroke, and 2 a handle.
+        if (kind == 2) != (len(places) % 3 != 0) or kind < 1 or kind > 3:
+            raise bad_xcf("the points of a path are out of order")
+        places.append((x, y))
+    if points > 0:
+        curves.append(_row(places))
+    return (Path(curves), at + 12 * points)
+
+
+def _row(places: list[tuple[f64, f64]]) -> Raises[Curve, OSError]:
+    """The curve of a stroke as `_oldest` finds it."""
+    count = len(places)
+    closed = count % 3 == 0
+    if count % 3 == 1 and count > 1:
+        raise bad_xcf("the points of a path are damaged")
+    # The first handle: that at the end of a closed stroke, or none, which is one on its node.
+    ordered = [places[count - 1] if closed else places[0]]
+    for i in range(count - 1 if closed else count):
+        ordered.append(places[i])
+    if count == 1:
+        ordered.append(places[0])
+    return _curve(ordered, closed)
+
+
+def _curve(places: list[tuple[f64, f64]], closed: bool) -> Curve:
+    """The curve whose nodes are each three of `places`."""
+    nodes: list[Node] = []
+    for i in range(0, len(places), 3):
+        nodes.append(Node(places[i + 1], places[i], places[i + 2]))
+    return Curve(nodes, closed)
+
+
+def _floats(data: Array[u8, 1], start: int, count: int) -> Raises[Array[f32, 1], OSError]:
+    """The `count` words from `start` on, each as a 32-bit float, whether it is one or not."""
+    if start > len(data) or count > (len(data) - start) // 4:
+        raise bad_xcf("the file ends too soon")
+    return Array.frombuffer(data, f32, count=count, offset=start, byteorder=">")
+
+
+def vectors_property(paths: dict[str, Path]) -> Raises[Array[u8, 1], ValueError]:
+    """The value of a `VECTORS` property that holds `paths`, whose places become 32-bit floats.
+
+    # Errors
+
+    `ValueError` when a place is not finite or lies more than 1e9 pixels away."""
+    size = 12
+    for name in paths:
+        size += 4 + len(name.encode()) + 1 + 20
+        if len(paths[name].curves) > 0:
+            paths[name].bounds()
+        for curve in paths[name].curves:
+            size += 16 + 36 * len(curve.nodes)
+    out: Array[u8, 1] = Array.zeros(size, u8)
+    at = _put(out, 0, 1)
+    at = _put(out, at, 0)  # which path is chosen
+    at = _put(out, at, len(paths))
+    for name in paths:
+        letters = name.encode()
+        at = _put(out, at, len(letters) + 1)
+        out[at:at + len(letters)] = letters
+        at += len(letters) + 1
+        # GIMP numbers the path itself. It is shown, not chained, and has no data attached.
+        for value in [0, 1, 0, 0, len(paths[name].curves)]:
+            at = _put(out, at, value)
+        for curve in paths[name].curves:
+            for value in [1, int(curve.closed), 2, 3 * len(curve.nodes)]:
+                at = _put(out, at, value)
+            for node in curve.nodes:
+                at = _put_point(out, at, 1, node.before)
+                at = _put_point(out, at, 0, node.point)
+                at = _put_point(out, at, 1, node.after)
+    return out
+
+
+def _put(out: InOut[Array[u8, 1]], at: int, value: int) -> int:
+    """Writes `value` as the four bytes at `at`, the highest first, and gives where they end."""
+    for i in range(4):
+        out[at + 3 - i] = u8((value >> (8 * i)) & 255)
+    return at + 4
+
+
+def _put_point(out: InOut[Array[u8, 1]], at: int, kind: int, place: tuple[f64, f64]) -> int:
+    """Writes a point of `kind`, 0 for a node and 1 for a handle, and gives where it ends."""
+    after = _put(out, at, kind)
+    bytes = Array([f32(place[0]), f32(place[1])]).tobytes()  # each number's lowest byte first
+    for i in range(8):
+        out[after + i] = bytes[4 * (i // 4) + 3 - i % 4]
+    return after + 8
