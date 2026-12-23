@@ -85,7 +85,7 @@ moved script is never drawn wrong in silence.
 | `counts, edges = ax.hist(x, bins=10, color="", label="")` | Draws the histogram of `x` in `bins` equal bins and returns the counts and the `bins + 1` edges | `Axes.hist`, which also returns the bars |
 | `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", color="", capsize=0.0, label="")` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars | `Axes.errorbar`, with errors of the data's length |
 | `ax.fill_between(x, y1, y2=Array.zeros(0), color="", alpha=1.0, label="")` | Fills the area between the curves `y1` and `y2`, or down to 0 when `y2` is left out | `Axes.fill_between` |
-| `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline")` | Writes `s` at the data point `(x, y)` | `Axes.text` |
+| `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1 | `Axes.text` |
 | `ax.add_patch(p)` | Draws the [patch](#patches) `p` in data coordinates | `Axes.add_patch` |
 | `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws the lines where the `Array[f64, 2]` `Z` crosses each level | `Axes.contour(x, y, Z, ...)` |
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0)` | Fills the bands between neighbouring levels of `Z` | `Axes.contourf(x, y, Z, ...)` |
@@ -103,6 +103,7 @@ moved script is never drawn wrong in silence.
 afterwards. Lists and integer arrays come with generic functions over the element type: until
 then, `Array([1.0, 2.0])` makes an array of a list.
 
+A bar or a text whose place, height or width is NaN or infinite is left out, as matplotlib does.
 A point with a NaN or infinite coordinate is left out and breaks the line there, as matplotlib
 breaks it, so missing measurements show as gaps; `scatter` leaves such a point out.
 
@@ -294,6 +295,11 @@ and `"|"` short lines across and up. In
 so only the markers show. Each marker is written once in the file and placed at every point, so
 a point costs about 60 bytes.
 
+A marker, line, error bar cap or patch outline whose size is 0, negative, NaN or infinite draws
+nothing. matplotlib agrees, but for a negative line width, which its PNG draws at the width
+without its sign; a line width of NaN or infinity, which it writes into an SVG file as `nan` or
+`inf` and which stops its PDF; and `scatter`'s `s`, for which it raises `ValueError`.
+
 ### Legends
 
 A legend lists the artists with a `label`, in the order they were drawn, each with a short
@@ -334,7 +340,8 @@ Each axis shows the finite data with a margin of 5% of its spread on each side, 
 default, until `set_xlim` or `set_ylim` fixes it. With no data an axis shows 0 to 1, and a line
 whose values are all equal is widened by 5% of its value. Fixed limits too close to tell apart
 are widened by 5% each way, as matplotlib widens them, and a NaN or infinite limit panics with
-matplotlib's message, `Axis limits cannot be NaN or Inf`.
+matplotlib's message, `Axis limits cannot be NaN or Inf`. An axis can reach the largest `f64`,
+about 1.8e308, where matplotlib fails with `OverflowError`; a range wider than that panics.
 
 Ticks fall at multiples of a step of 1, 2, 2.5 or 5 times a power of ten, chosen so at most 9
 intervals fit, which is what matplotlib's `AutoLocator` chooses at the default figure size. Their
@@ -405,7 +412,9 @@ On a logarithmic axis, `LogLocator` ticks every power of ten, or every second or
 than `numticks` decades show, and puts minor ticks at 2 to 9 times each power when fewer than ten
 do. `LogFormatterSciNotation` labels only the powers when the axis spans more than one decade,
 adds 2, 3, 4 and 6 times a power when it spans more than 0.4 of one, and labels every minor tick
-in a narrower range, as matplotlib does. The tests compare both with matplotlib 3.11 for 176
+in a narrower range, as matplotlib does. A range that starts at or below 0 labels only the powers,
+and a negative tick is labelled with a `-`; `LogLocator` panics on such a range, or an infinite
+one, where matplotlib raises. The tests compare both with matplotlib 3.11 for 176
 ranges, from a tenth of a decade to sixty decades. A tick can differ from matplotlib's in its last
 bit: NumPy raises 10 to a power with a vectorized `pow` on some processors that is not always
 correctly rounded, so matplotlib's own ticks differ between machines. Only base 10 is offered.
@@ -471,8 +480,9 @@ text and images are stored, and how large a file gets.
 message, such as `Format 'jpg' is not supported (supported formats: pdf, png, svg)`, and `OSError`
 when the file cannot be written. `plot`, `scatter`, `bar`, `errorbar` or `fill_between` with arrays
 of different lengths, an unknown color, line style, legend place, colormap, `errorbar` format or
-`text` alignment, an `imshow` `origin` or `aspect` it does not know, an `alpha` outside 0 to 1,
-contour levels that do not rise or a grid that does not match its `x` and `y`, a `hist` with fewer
-than one bin, a `subplots` grid with no rows or columns, or a `colorbar` before any image panics,
-and so does `savefig` on an unknown marker, where matplotlib raises `ValueError` or `RuntimeError`:
-each is a mistake in the program, not in its data ([decision 0046](../decisions/0046-plotting.md)).
+`text` alignment, a NaN or infinite `fontsize`, an `imshow` `origin` or `aspect` it does not
+know, an `alpha` outside 0 to 1, contour levels that do not rise or a grid that does not match its
+`x` and `y`, a `hist` with fewer than one bin, a `subplots` grid with no rows or columns, or a
+`colorbar` before any image panics, and so does `savefig` on an unknown marker, where matplotlib
+raises `ValueError` or `RuntimeError`: each is a mistake in the program, not in its data
+([decision 0046](../decisions/0046-plotting.md)).

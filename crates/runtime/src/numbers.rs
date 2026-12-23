@@ -8,7 +8,6 @@
 use std::borrow::Cow;
 
 use crate::print::quoted;
-use crate::strings::is_python_whitespace;
 
 /// The digits of `text` with Python's underscores taken out, or `None` when an underscore is not
 /// between two digits, as Python's `int` and `float` require (PEP 515): `1_000` is a thousand,
@@ -34,7 +33,8 @@ fn without_underscores(text: &str) -> Option<Cow<'_, str>> {
     Some(Cow::Owned(text.replace('_', "")))
 }
 
-/// The integer `text` writes, as Python's `int(text)` reads it: whitespace around it, an
+/// The integer `text` writes, as Python's `int(text)` reads it: whitespace around it
+/// ([`char::is_whitespace`], without the separators `\x1c` to `\x1f` that `str.strip` drops), an
 /// optional `+` or `-`, then decimal digits with single underscores between them.
 ///
 /// # Errors
@@ -45,7 +45,7 @@ fn without_underscores(text: &str) -> Option<Cow<'_, str>> {
 /// the ASCII digits `0` to `9` count, where Python also reads other scripts' digits.
 pub(crate) fn parse_integer(text: &str) -> Result<i64, String> {
     let invalid = || format!("invalid literal for int() with base 10: {}", quoted(text));
-    let trimmed = text.trim_matches(is_python_whitespace);
+    let trimmed = text.trim();
     let (negative, digits) = match trimmed.as_bytes().first() {
         Some(b'-') => (true, &trimmed[1..]),
         Some(b'+') => (false, &trimmed[1..]),
@@ -70,7 +70,8 @@ pub(crate) fn parse_integer(text: &str) -> Result<i64, String> {
     value.ok_or_else(|| format!("int() result out of range: {}", quoted(text)))
 }
 
-/// The float `text` writes, as Python's `float(text)` reads it: whitespace around it, an
+/// The float `text` writes, as Python's `float(text)` reads it: whitespace around it, as
+/// [`parse_integer`] takes it, an
 /// optional sign, then a decimal number with an optional exponent, such as `1.5`, `.5`, `1.`,
 /// `6.022e23` or `1_000.5`, or `inf`, `infinity` or `nan` in any case. The result is the nearest
 /// float, and a number too large for `f64` is infinity, as in Python.
@@ -81,7 +82,7 @@ pub(crate) fn parse_integer(text: &str) -> Result<i64, String> {
 /// `could not convert string to float: '12a'`.
 pub(crate) fn parse_float(text: &str) -> Result<f64, String> {
     let invalid = || format!("could not convert string to float: {}", quoted(text));
-    let trimmed = text.trim_matches(is_python_whitespace);
+    let trimmed = text.trim();
     // Nearly every number is digits, a point, a sign and an exponent, and nothing else. One
     // pass sees that, and then the text is a number exactly when Rust reads it as one: of
     // these bytes Rust accepts only what Python does. The slower steps below are for the
@@ -129,11 +130,27 @@ mod tests {
             ("007", 7),
             ("-9223372036854775808", i64::MIN),
             ("9223372036854775807", i64::MAX),
+            ("\u{85}4\u{3000}\x0b", 4),
         ] {
             assert_eq!(parse_integer(text), Ok(value), "{text}");
         }
         for text in [
-            "", " ", "1.0", "1e3", "_1", "1_", "1__0", "--1", "+-1", "0x10", "1 2", "١٢",
+            "",
+            " ",
+            "1.0",
+            "1e3",
+            "_1",
+            "1_",
+            "1__0",
+            "--1",
+            "+-1",
+            "0x10",
+            "1 2",
+            "١٢",
+            // Python strips the separators from a `str`, but not from a number (1.9.1401).
+            "\x1c1\x1f",
+            "2\x1e",
+            "\x1d\u{3000}3",
         ] {
             assert!(parse_integer(text).is_err(), "{text}");
         }
@@ -178,7 +195,19 @@ mod tests {
         assert_eq!(parse_float("1e400"), Ok(f64::INFINITY));
         assert!(parse_float("NaN").is_ok_and(f64::is_nan));
         for text in [
-            "", ".", "e5", "1e", "1.5.2", "--1", "1_.5", "0x1p3", "nan1", "in f", "1,5",
+            "",
+            ".",
+            "e5",
+            "1e",
+            "1.5.2",
+            "--1",
+            "1_.5",
+            "0x1p3",
+            "nan1",
+            "in f",
+            "1,5",
+            "\x1c1\x1f",
+            "2\x1e",
         ] {
             assert!(parse_float(text).is_err(), "{text}");
         }
@@ -194,6 +223,7 @@ mod tests {
             ("1.e2", 100.0),
             ("+0", 0.0),
             ("\t9\n", 9.0),
+            ("\u{a0}2.5\u{2028}", 2.5),
         ] {
             assert_eq!(parse_float(text), Ok(value), "{text}");
         }

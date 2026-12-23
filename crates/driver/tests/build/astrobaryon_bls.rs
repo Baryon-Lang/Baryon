@@ -58,3 +58,24 @@ fn the_bls_page_s_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("astrobaryon-bls-page", program, shown)
 }
+
+/// Degenerate searches raise or answer instead of panicking or reading out of bounds: a time
+/// that folds to the end of its period lands in the last bin, a grid too fine to count raises
+/// `NumPy`'s message, empty times raise the reduction messages, and NaN and infinite times, on
+/// which `AstroPy` crashes, raise a message (issue #1963).
+#[test]
+fn degenerate_box_searches_raise_instead_of_panicking() -> io::Result<()> {
+    prints(
+        "astrobaryon-bls-degenerate",
+        include_str!("../fixtures/bls/degenerate.byn"),
+        "1\n\
+         Maximum allowed size exceeded\n\
+         1\n\
+         zero-size array to reduction operation minimum which has no identity\n\
+         zero-size array to reduction operation maximum which has no identity\n\
+         the box search needs finite times; t has nan\n\
+         the box search needs finite times; t has nan\n\
+         the box search needs finite times; t has inf\n\
+         the box search needs finite times; t has inf\n",
+    )
+}

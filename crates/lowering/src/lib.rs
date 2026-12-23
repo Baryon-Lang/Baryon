@@ -318,6 +318,7 @@ mod facts;
 mod files;
 mod fits;
 mod fits_table;
+mod float_powers;
 mod frame_counts;
 mod frame_csv;
 mod frame_describe;

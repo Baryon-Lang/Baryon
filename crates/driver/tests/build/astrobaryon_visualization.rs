@@ -43,7 +43,7 @@ fn stretches_match_astropy() -> io::Result<()> {
 }
 
 /// A stretch parameter out of range, an image with no finite value, a percentile outside 0 to
-/// 100, limits the wrong way round, an unknown stretch name and an inverse before any limits
+/// 100 or NaN, limits the wrong way round, an unknown stretch name and an inverse before any limits
 /// raise `AstroPy`'s `ValueError` messages, or `NumPy`'s where `AstroPy` lets them through.
 #[test]
 fn bad_stretches_and_intervals_raise_their_errors() -> io::Result<()> {
@@ -63,11 +63,58 @@ fn bad_stretches_and_intervals_raise_their_errors() -> io::Result<()> {
          zero-size array to reduction operation maximum which has no identity\n\
          index -1 is out of bounds for axis 0 with size 0\n\
          Percentiles must be in the range [0, 100]\n\
+         Percentiles must be in the range [0, 100]\n\
+         Percentiles must be in the range [0, 100]\n\
          index 0 is out of bounds for axis 0 with size 0\n\
          vmin must be less than or equal to vmax\n\
          Unknown stretch: cube.\n\
          vmin and vmax are not set: give data or call the norm first\n",
     )
+}
+
+/// An image of one value everywhere has no spread to equalize, so its stretch is NaN, as
+/// `AstroPy`'s is; one finite value alone gives 0. Undoing it is NaN too, where `AstroPy` raises
+/// `NumPy`'s error for arrays of two lengths (roadmap 1.9.1298, Neon's issue #1836).
+#[test]
+fn a_constant_image_equalizes_to_nan() -> io::Result<()> {
+    prints(
+        "astrobaryon-histeq-constant",
+        "from math import inf, nan\n\n\
+         from astrobaryon.visualization import HistEqStretch\n\n\n\
+         def main() -> Raises[None, ValueError]:\n    \
+             points = Array([0.0, 0.5, 1.0])\n    \
+             print(HistEqStretch(Array.fill((2, 2), 5.0))(points))\n    \
+             undone = HistEqStretch(Array.fill(4, 5.0)).inverse\n    \
+             print(undone(points))\n    \
+             print(HistEqStretch(Array([1.0, 1.0, inf]))(points))\n    \
+             print(HistEqStretch(Array([1.0, nan]))(points))\n",
+        "[nan nan nan]\n[nan nan nan]\n[nan nan nan]\n[0. 0. 0.]\n",
+    )
+}
+
+/// The inverse of a `SinhStretch` or an `AsinhStretch` whose `a` is so small that the inverse's
+/// would be 0 stops the program with `AstroPy`'s message; before, its values were all NaN
+/// (roadmap 1.9.1296, Neon's issue #1834).
+#[test]
+fn a_stretch_too_steep_to_undo_panics() -> io::Result<()> {
+    for (name, stretch) in [("Sinh", "0.001"), ("Asinh", "1.0e-320")] {
+        let program = format!(
+            "from astrobaryon.visualization import {name}Stretch\n\n\n\
+             def main() -> Raises[None, ValueError]:\n    \
+                 undone = {name}Stretch({stretch}).inverse\n    \
+                 print(undone(0.5))\n"
+        );
+        let directory = package(
+            &format!("astrobaryon-steep-{name}"),
+            &[("main.byn", &program)],
+        )?;
+        let (output, executable) = baryon_build(&directory)?;
+        assert!(output.status.success(), "{}", stderr(&output));
+        let ran = Command::new(&executable).current_dir(&directory).output()?;
+        assert_eq!(ran.status.code(), Some(101));
+        assert!(stderr(&ran).contains("a must be > 0"), "{}", stderr(&ran));
+    }
+    Ok(())
 }
 
 /// The reference page's example runs in its own directory, prints the output the page shows
@@ -86,5 +133,32 @@ fn the_visualization_page_s_example_runs() -> io::Result<()> {
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), shown);
     assert!(fs::read_to_string(directory.join("star.svg"))?.contains("<image"));
+    Ok(())
+}
+
+/// The inverse of a stretch that sends every value to one.
+const FLAT: &str = "\
+from astrobaryon.visualization import LinearStretch
+
+
+def main() -> None:
+    undone = LinearStretch(0.0, 0.5).inverse
+    print(undone(Array([0.0, 1.0])))
+";
+
+/// Nothing undoes a linear stretch of slope 0, so asking for its inverse stops the program with
+/// Python's message, where it gave NaN (roadmap 1.9.2002, issue #1859).
+#[test]
+fn a_flat_stretch_has_no_inverse() -> io::Result<()> {
+    let directory = package("astrobaryon-flat-stretch", &[("main.byn", FLAT)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert_eq!(ran.status.code(), Some(101));
+    assert!(
+        stderr(&ran).contains("float division by zero"),
+        "{}",
+        stderr(&ran)
+    );
     Ok(())
 }

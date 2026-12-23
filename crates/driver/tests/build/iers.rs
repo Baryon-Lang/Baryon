@@ -214,3 +214,61 @@ def main() -> Raises[None, IERSRangeError]:
         "UT1-UTC: 0.5910268 s\npole: x = 0.080406 arcsec, y = 0.263204 arcsec\n"
     );
 }
+
+/// A blank UT1-UTC flag keeps its day, as a space, so the flags after it stay with theirs and
+/// `predictive_mjd` gives `AstroPy`'s day, 51545.0 for these two lines; a file with no
+/// prediction gives the day after its last. The blank flag used to be dropped, which moved every
+/// later flag a day back and, on the last day, panicked (issue #1780).
+#[test]
+fn a_blank_flag_keeps_its_day() {
+    let program = r#"from astrobaryon.utils.iers import IERS_A
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for path in ["blank-then-predicted.all", "blank.all"]:
+        table = IERS_A.read(path)
+        print(f"[{table.ut1_flags}]", table.predictive_mjd(), table.last_date())
+"#;
+    let blank = "       51544.00 I  0.100000          0.200000             0.3000000\n";
+    let predicted = "       51545.00 I  0.100000          0.200000            P0.3000000\n";
+    let files = [
+        ("blank-then-predicted.all", format!("{blank}{predicted}")),
+        ("blank.all", blank.to_owned()),
+    ];
+    let printed = run("iers-blank-flag", program, &files).unwrap();
+    assert_eq!(printed, "[ P] 51545.0 2000-01-02\n[ ] 51545.0 2000-01-01\n");
+}
+
+/// A day or a measurement that is not finite, or is a billion or more, raises `ValueError`
+/// naming the file and the text. Such a day used to be read, and `last_date` panicked (issue
+/// #1781).
+#[test]
+fn numbers_no_day_can_have_raise() {
+    let program = r#"from astrobaryon.utils.iers import IERS_A
+
+
+def main() -> Raises[None, OSError]:
+    for path in ["huge-day.all", "nan-day.all", "huge-ut1.all", "nan-pole.all"]:
+        try:
+            print(IERS_A.read(path).last_date())
+        except ValueError as error:
+            print(error.message)
+"#;
+    let line = |day: &str, x: &str, ut1: &str| {
+        format!("       {day:>8} I {x:>9}          0.200000            I{ut1:>10}\n")
+    };
+    let files = [
+        ("huge-day.all", line("1e20", "0.100000", "0.3000000")),
+        ("nan-day.all", line("nan", "0.100000", "0.3000000")),
+        ("huge-ut1.all", line("51544.00", "0.100000", "1e300")),
+        ("nan-pole.all", line("51544.00", "nan", "0.3000000")),
+    ];
+    let printed = run("iers-bad-numbers", program, &files).unwrap();
+    assert_eq!(
+        printed,
+        "huge-day.all: `1e20` is not a day or a measurement\n\
+         nan-day.all: `nan` is not a day or a measurement\n\
+         huge-ut1.all: `1e300` is not a day or a measurement\n\
+         nan-pole.all: `nan` is not a day or a measurement\n"
+    );
+}

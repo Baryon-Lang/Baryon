@@ -1,0 +1,44 @@
+"""Prints what AstroBaryon's `BoxLeastSquares` gives for inputs it once panicked on (issues
+#1760 to #1763, and #1963): a period so short that folding rounds outside it, a duration of 0 by
+the slow method, times too large for an `i64`, no times, and NaN and infinite times. Each raises
+a catchable `ValueError` or gives finite results."""
+
+from math import inf, nan, sin
+
+from astrobaryon.timeseries import BoxLeastSquares
+
+
+def main() -> Raises[None, ValueError]:
+    n = 60
+    t = Array.zeros(n)
+    y = Array.zeros(n)
+    dy = Array.zeros(n)
+    for j in range(n):
+        t[j] = 0.2 * f64(j) + 0.02 * sin(f64(j * j))
+        y[j] = 0.98 if (t[j] % 3.0) < 0.3 else 1.0
+        dy[j] = 0.005 + 0.001 * f64(j % 3)
+    tiny = BoxLeastSquares(t, y, dy).power(Array([1e-15]), Array([5e-16]), oversample=5)
+    print(len(tiny.power))
+    try:
+        found = BoxLeastSquares(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, 0.5, 1.0, 1.0]))
+        print(found.power(Array([2.0]), 0.0, method="slow").power)
+    except ValueError as error:
+        print(error.message)
+    far = BoxLeastSquares(Array([0.0, 1e20]), Array([1.0, 0.5]))
+    print(len(far.power(Array([1.0]), 0.2, method="fast").power))
+    empty = BoxLeastSquares(Array.zeros(0), Array.zeros(0))
+    try:
+        print(empty.power(Array([2.0]), 0.2).power)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(empty.autoperiod(0.2))
+    except ValueError as error:
+        print(error.message)
+    for bad in [nan, inf]:
+        for method in ["fast", "slow"]:
+            broken = BoxLeastSquares(Array([0.0, bad, 2.0, 3.0]), Array([1.0, 0.5, 1.0, 1.0]))
+            try:
+                print(broken.power(Array([1.0, 2.0]), 0.2, method=method).power)
+            except ValueError as error:
+                print(error.message)

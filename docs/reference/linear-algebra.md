@@ -189,7 +189,9 @@ def qr(a: Array[complex128, 2]) -> tuple[Array[complex128, 2], Array[complex128,
 `q, r = qr(a)` factors an m × n matrix as `q @ r`, NumPy's default `mode="reduced"`: `q` is
 m × k with orthonormal columns and `r` is k × n and upper triangular, for k the smaller of m and
 n. It uses Householder reflections with LAPACK's signs, so `q` and `r` match NumPy's entry by
-entry, not only up to sign. It never fails. Cost: about 4mn² - 4n³/3 multiply-adds.
+entry, not only up to sign. A column shorter than 2⁻⁹⁶⁹ (2⁻¹⁰² in `f32`) is scaled up by a power
+of two first, as LAPACK does, so columns down to the least number an `f64` holds are factored too.
+It never fails. Cost: about 4mn² - 4n³/3 multiply-adds.
 
 For a complex `a`, `q`'s columns are orthonormal in the complex sense, `qᴴ @ q` being the
 identity, and `r`'s diagonal is real. The reflections are made as LAPACK's `zlarfg` makes them,
@@ -252,7 +254,8 @@ orthogonal to working precision. Each sweep over the pairs costs about 3mn² mul
 10 sweeps are typical, about 0.3 s for a 300 × 300 matrix on one core, ten times NumPy's time.
 A matrix whose largest entry is past 2^±240 (2^±25 in `f32`) is scaled by a power of two first.
 Like LAPACK's, its error is small relative to the largest singular value, so a singular value
-near 10⁻¹⁰ of the largest keeps only about six digits. A singular vector's sign is not
+near 10⁻¹⁰ of the largest keeps only about six digits, and one below about 10⁻¹⁴⁶ of it can come
+back as 0, unless its column is orthogonal to the others. A singular vector's sign is not
 part of the answer, and it can differ from NumPy's. Raises `LinAlgError("SVD did not converge")`
 after 60 sweeps, as NumPy raises the same message, and for a matrix with an infinite or NaN entry,
 where NumPy raises it for NaN but returns NaN singular values for an infinite entry.
@@ -310,12 +313,14 @@ prints
 The algorithm balances `a` by powers of two, so that rows and columns of very different sizes do
 not lose digits, reduces it to Hessenberg form with Householder reflections, then runs the shifted
 double QR iteration and finds the eigenvectors by back-substitution: EISPACK's `balanc`, `orthes`
-and `hqr2`. A matrix whose largest entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of
-two first, as LAPACK's `geev` does, so the iteration cannot overflow. It costs about 25n³
-multiply-adds. Raises
-`LinAlgError("Array must not contain infs or NaNs")` for such an entry, as NumPy does, and
-`LinAlgError("Eigenvalues did not converge")` if the iteration does not converge within 100 steps
-for an eigenvalue; panics when `a` is not square.
+and `hqr2`, with the diagonal counted in the balancing, as LAPACK does. A matrix whose largest
+entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of two, so the iteration cannot
+overflow: a small one before the balancing, as LAPACK's `geev` does, and a large one after it,
+which keeps the small entries of a matrix graded over 10^±100. An eigenvector whose entries would
+pass the largest number when the balancing is undone is scaled down as a whole. It costs about 25n³
+multiply-adds. Raises `LinAlgError("Array must not contain infs or NaNs")` for such an entry, as
+NumPy does, and `LinAlgError("Eigenvalues did not converge")` if the iteration does not converge
+within 100 steps for an eigenvalue; panics when `a` is not square.
 
 Accuracy: the eigenvalues match NumPy's on matrices that break simple eigenvalue codes, among them
 Jordan blocks, a matrix with entries from 10⁻¹⁰ to 10¹⁰, two eigenvalues 10⁻¹² apart and the
@@ -339,7 +344,7 @@ for those working on the library. A panic inside a function names the file it is
 
 | File | Holds |
 | --- | --- |
-| `linalg_common` | `LinAlgError`, and `epsilon`, the machine epsilon of a float type, which the iterations of `eigh` and `svd` stop at |
+| `linalg_common` | `LinAlgError`, and `epsilon`, the machine epsilon of a float type, which the iterations of `eigh` and `svd` stop at; `scaling_power` and `reflection_power`, the powers of two a matrix or a tiny column is divided by first |
 | `linalg_factor` | `lu_factor`, `lu_solve`, `solve`, `det`, `inv`, `cholesky` and `qr` |
 | `linalg_complex` | The bodies of the `complex128` overloads of `lu_factor`, `lu_solve`, `solve`, `det`, `inv`, `cholesky` and `qr` |
 | `linalg_symmetric` | `eigh` and `eigvalsh`: Householder tridiagonalization and the implicit QL iteration, and their Hermitian `complex128` overloads |
@@ -366,7 +371,12 @@ its default scaling, `norm="backward"`:
   rounding.
 - `rfft(x)` transforms real samples and keeps the first n // 2 + 1 frequencies, since the rest
   are their complex conjugates. `irfft(x, n)` turns such a half spectrum back into n real
-  samples; `n` defaults to 2 * (len(x) - 1), so give it for an odd number of samples.
+  samples; `n` defaults to 2 * (len(x) - 1), so give it for an odd number of samples. It ignores
+  the imaginary part of the first entry, and of the last for an even `n`, NaN and ∞ included.
+- An input that holds NaN or ∞ has no transform. Every entry then comes out as ∞ or NaN, but which
+  of the two, and in which part, follows from how the length is factored, in NumPy as here: NumPy
+  gives `inf+0j` for `[inf, 0, ...]` at length 29 and `nan+nanj` at length 101. Baryon gives
+  `inf+nanj` at length 3 and `nan+nanj` at 29. Test the input with `isfinite`, not the result.
 - `fftfreq(n, d)` and `rfftfreq(n, d)` give each entry's frequency, in cycles per unit of `d`,
   the sample spacing. Each panics when `n` is below 1 or `d` is 0, where NumPy raises.
 

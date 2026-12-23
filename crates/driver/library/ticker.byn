@@ -37,8 +37,9 @@ class MaxNLocator(Struct):
         """The tick positions for the range `vmin` to `vmax`, as matplotlib's `tick_values`.
 
         The first and last ticks may fall just outside the range; an axis draws only the ones
-        inside. A range too narrow for `f64` to split is widened first, as matplotlib's
-        `nonsingular` widens it. Costs a few dozen operations plus one per tick.
+        inside. One that would pass the largest `f64` is left out. A range too narrow for `f64`
+        to split is widened first, as matplotlib's `nonsingular` widens it. Costs a few dozen
+        operations plus one per tick.
 
         Panics with matplotlib's message when the range is wider than the largest `f64`, as
         from -1e308 to 1e308, where matplotlib raises `ValueError` (roadmap 1.9.913).
@@ -71,7 +72,8 @@ class MaxNLocator(Struct):
             n = first
             while n < last + 1.0:
                 tick = n * step + base
-                ticks.append(tick + offset)
+                if isfinite(tick + offset):
+                    ticks.append(tick + offset)
                 if low <= tick and tick <= high:
                     inside += 1
                 n += 1.0
@@ -155,7 +157,7 @@ class LogLocator(Struct):
     minor ticks at those multiples of each power; an empty `subs` is matplotlib's `"auto"`, 2 to
     9 when fewer than ten decades show and none otherwise. When minor ticks would leave at most
     one tick in view, it gives `MaxNLocator`'s ticks instead, as matplotlib does. `numticks` is
-    9 at the default figure size. Panics on a range that is not above 0.
+    9 at the default figure size. Panics on a range that is not above 0 or not finite.
 
     ```python
     from ticker import LogLocator
@@ -175,6 +177,7 @@ class LogLocator(Struct):
         low = min(vmin, vmax)
         high = max(vmin, vmax)
         assert low > 0.0 and isfinite(low), "Data cannot be log-scaled because all values are <= 0."
+        assert isfinite(high), "the range of a logarithmic axis must be finite"
         lowest = log10(low)
         highest = log10(high)
         first = ceil(lowest)
@@ -244,31 +247,41 @@ class LogFormatterSciNotation(Struct):
 
     def format_ticks(self, values: list[f64]) -> list[str]:
         """The label of each tick in `values`, as matplotlib's `format_ticks`: `""` for a tick
-        left unlabelled. The values must be above 0."""
+        left unlabelled. A negative tick is labelled as its size with a `-` in front. 0 and
+        infinity, which `LogLocator` gives one step past the smallest and largest `f64`, are left
+        unlabelled, where matplotlib fails with `OverflowError` (roadmap 1.9.1330). A range that
+        starts at or below 0 labels only powers of ten, as matplotlib does, and so does one that
+        is not finite, where matplotlib raises."""
         low = log(min(self.vmin, self.vmax), 10.0)
         high = log(max(self.vmin, self.vmax), 10.0)
-        below = floor(low)
-        if f64(below) == low:
-            below -= 1
-        multiples = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        if floor(high) - below > 1:
-            multiples = [1]
-        elif abs(high - low) > 0.4:
-            multiples = [1, 2, 3, 4, 6, 10]
+        multiples = [1]
+        if isfinite(low) and isfinite(high):
+            below = floor(low)
+            if f64(below) == low:
+                below -= 1
+            if floor(high) - below <= 1:
+                multiples = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+                if abs(high - low) > 0.4:
+                    multiples = [1, 2, 3, 4, 6, 10]
         labels: list[str] = []
         for value in values:
-            power = log(value, 10.0)
+            if value == 0.0 or not isfinite(value):
+                labels.append("")
+                continue
+            sign = "-" if value < 0.0 else ""
+            power = log(abs(value), 10.0)
             decade = _close_to_whole(power)
             exponent = round(power) if decade else floor(power)
             coefficient = 10.0 ** (power - f64(exponent))
             if round(coefficient) not in multiples:
                 labels.append("")
             elif decade:
-                labels.append(f"$\\mathdefault{{10^{{{exponent}}}}}$")
+                labels.append(f"$\\mathdefault{{{sign}10^{{{exponent}}}}}$")
             else:
                 if _close_to_whole(coefficient):
                     coefficient = f64(round(coefficient))
-                labels.append(f"$\\mathdefault{{{coefficient:g}\\times10^{{{exponent}}}}}$")
+                size = f"{sign}{coefficient:g}\\times10^{{{exponent}}}"
+                labels.append(f"$\\mathdefault{{{size}}}$")
         return labels
 
 
@@ -297,7 +310,7 @@ def _scale_range(low: f64, high: f64, bins: int) -> tuple[f64, f64]:
     """The power of ten that sizes the steps, and the offset subtracted from the range before
     stepping when its numbers are large next to its width, as matplotlib's `scale_range`."""
     width = abs(high - low)
-    middle = (high + low) / 2.0
+    middle = high / 2.0 + low / 2.0  # halved first: near 1e308 the sum is infinite
     offset = 0.0
     if abs(middle) / width >= 100.0:
         offset = copysign(10.0 ** _divmod(log10(abs(middle)), 1.0)[0], middle)

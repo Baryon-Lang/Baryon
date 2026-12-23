@@ -40,6 +40,9 @@ pub(crate) struct Hdu {
     pub(crate) bscale: f64,
     /// `BZERO`, 0 when the header has none.
     pub(crate) bzero: f64,
+    /// `BLANK`, the stored number of a missing pixel of an integer image: `None` when the header
+    /// has none, or one that is not a whole number, which `AstroPy` passes over, and for floats.
+    pub(crate) blank: Option<i64>,
     /// The size of the data in bytes, before its padding.
     pub(crate) size: u64,
 }
@@ -53,6 +56,15 @@ impl Hdu {
     )]
     fn scaled(&self) -> bool {
         self.bscale != 1.0 || self.bzero != 0.0
+    }
+
+    /// Whether the image holds unsigned 16, 32 or 64-bit integers, stored as signed ones that
+    /// `BZERO` shifts by half their range, as [`Pixel::stored`] gives them.
+    pub(crate) fn unsigned(&self) -> bool {
+        self.bscale.to_bits() == 1.0_f64.to_bits()
+            && [Pixel::U16, Pixel::U32, Pixel::U64]
+                .iter()
+                .any(|pixel| pixel.stored() == (self.bitpix, self.bzero))
     }
 
     /// What the HDU is when it is an extension other than an image, such as `a binary table`,
@@ -141,7 +153,10 @@ impl Pixel {
     }
 }
 
-/// Reads the header of HDU `ext` of the FITS file at `path`, counting the primary HDU as 0.
+/// Reads the header of HDU `ext` of the FITS file at `path`, counting the primary HDU as 0, and
+/// from the end of the file when `ext` is below 0, as `AstroPy`'s list of HDUs counts: -1 is the
+/// last HDU (roadmap 1.9.1250, Neon's issue #1771). Counting from the end reads every header
+/// twice.
 ///
 /// # Errors
 ///
@@ -150,17 +165,26 @@ impl Pixel {
 pub(crate) fn read_hdu(path: &str, ext: i64) -> Result<Hdu, OsFailure> {
     let failed = |error: io::Error| OsFailure::from_io(&error, path);
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
-    let Ok(wanted) = usize::try_from(ext) else {
-        return Err(invalid(format!("there is no HDU {ext}; the first is 0")));
-    };
     let mut file = io::BufReader::with_capacity(BUFFER, fs::File::open(path).map_err(failed)?);
+    let length = file.get_ref().metadata().map_err(failed)?.len();
     let mut offset = 0_u64;
-    for index in 0..=wanted {
+    let last = usize::try_from(ext).unwrap_or(usize::MAX);
+    for index in 0..=last {
+        if ext < 0 && index > 0 && offset >= length {
+            // Every HDU is counted: `index` of them.
+            let count = i64::try_from(index).unwrap_or(i64::MAX);
+            return match count.saturating_add(ext) {
+                wanted @ 0.. => read_hdu(path, wanted),
+                _ => Err(invalid(format!(
+                    "there is no HDU {ext}; the file has {count}"
+                ))),
+            };
+        }
         let hdu = header(&mut file, offset, index).map_err(|failure| match failure {
             Failure::Io(error) => failed(error),
             Failure::Invalid(message) => invalid(message),
         })?;
-        if index == wanted {
+        if index == last {
             return Ok(hdu);
         }
         // `describe` checked that this sum fits.
@@ -245,9 +269,14 @@ fn describe(cards: Vec<String>, offset: u64) -> Result<Hdu, String> {
     };
     let real = |keyword: &str, default: f64| -> Result<f64, String> {
         value(&cards, keyword).map_or(Ok(default), |text| {
-            text.replace(['D', 'd'], "E")
+            // Rust also reads the words `nan` and `inf`, which no FITS number is (roadmap
+            // 1.9.1405, Neon's issue #2048).
+            let number = text.replace(['D', 'd'], "E");
+            number
                 .parse::<f64>()
-                .map_err(|_| format!("the FITS keyword {keyword} is not a number: {text}"))
+                .ok()
+                .filter(|_| !number.contains(['n', 'N']))
+                .ok_or_else(|| format!("the FITS keyword {keyword} is not a number: {text}"))
         })
     };
     let bitpix = integer("BITPIX")?.ok_or("the FITS header has no BITPIX")?;
@@ -304,6 +333,9 @@ fn describe(cards: Vec<String>, offset: u64) -> Result<Hdu, String> {
     Ok(Hdu {
         bscale: real("BSCALE", 1.0)?,
         bzero: real("BZERO", 0.0)?,
+        blank: value(&cards, "BLANK")
+            .and_then(|text| text.parse().ok())
+            .filter(|_| bitpix > 0),
         cards,
         offset,
         bitpix,
@@ -313,12 +345,29 @@ fn describe(cards: Vec<String>, offset: u64) -> Result<Hdu, String> {
 }
 
 /// The value text of the card whose keyword is `keyword`, without its comment: `None` when no
-/// card has it or the card has no value.
+/// card has it or the card has no value. A string keeps its quotes and any `/` inside them, so
+/// `EXTNAME = 'A/B'` gives `'A/B'`; a doubled quote inside it stays doubled.
 fn value<'a>(cards: &'a [String], keyword: &str) -> Option<&'a str> {
     let card = cards
         .iter()
         .find(|card| card.get(..8).is_some_and(|name| name.trim_end() == keyword))?;
     let text = card.get(8..)?.strip_prefix("= ")?;
+    let trimmed = text.trim_start();
+    if trimmed.starts_with('\'') {
+        // The string ends at the quote that is not doubled; before, the value ended at the
+        // first `/`, inside the string (roadmap 1.9.1214, Neon's issue #1733).
+        let mut characters = trimmed.char_indices().skip(1).peekable();
+        while let Some((at, character)) = characters.next() {
+            if character == '\'' {
+                if characters.peek().is_some_and(|&(_, next)| next == '\'') {
+                    characters.next();
+                } else {
+                    return trimmed.get(..=at);
+                }
+            }
+        }
+        return Some(trimmed.trim_end());
+    }
     Some(text.split('/').next().unwrap_or("").trim())
 }
 
@@ -335,7 +384,7 @@ mod writing;
 pub(crate) use checksum::verify;
 use image::{converted, fitting};
 pub(crate) use image::{image_in_file, read_image};
-pub(crate) use tiled::{chosen, read_decoded};
+pub(crate) use tiled::read_decoded;
 pub(crate) use writing::write;
 #[cfg(test)]
 use writing::{mandatory, push_card};

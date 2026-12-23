@@ -220,6 +220,13 @@ fn parse(reader: &mut Reader<impl Read>) -> Result<Header, Failure> {
                     "the NetCDF variable {name} names a dimension the file does not have"
                 )));
             }
+            // Only the first dimension of a variable can grow, so the unlimited one, whose length
+            // is written as 0, is an error after it (roadmap 1.9.1403, Neon's issue #2046).
+            if dimensions[index].1 == 0 && !spans.is_empty() {
+                return Err(Failure::Invalid(
+                    "NetCDF: NC_UNLIMITED in the wrong index".to_owned(),
+                ));
+            }
             spans.push(index);
         }
         let attributes = reader.attributes()?;
@@ -245,6 +252,7 @@ fn parse(reader: &mut Reader<impl Read>) -> Result<Header, Failure> {
         dimensions,
         attributes,
         variables,
+        end: reader.read,
         netcdf4: None,
     })
 }

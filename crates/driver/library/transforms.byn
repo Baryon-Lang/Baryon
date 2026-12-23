@@ -11,6 +11,9 @@ others from the data with `autoscale` when a figure is drawn.
 from artist import Artist, Image, Kind
 from math import ceil, floor, inf, isfinite, log10
 
+LARGEST: Final = 1.7976931348623157e308  # the largest f64, which a logarithmic margin may pass
+SMALLEST: Final = 5e-324  # the least f64 above 0, below which a logarithmic margin may reach
+
 
 def nonsingular(low: f64, high: f64, expander: f64, tiny: f64) -> tuple[f64, f64]:
     """`low` and `high`, widened by `expander` of their size when they are within `tiny` of
@@ -49,8 +52,10 @@ def autoscale(
     1 with no data. The last image's extent turns an axis around when it runs backwards, as
     the default extent of an image with row 0 at the top runs y downwards. On a logarithmic
     axis, `log`, only values above 0 count, the margin is 5% of the range's logarithm, as
-    matplotlib takes it in the axis's own scale, and with no data the range is 1 to 10. Costs one
-    pass over the data.
+    matplotlib takes it in the axis's own scale, and with no data the range is 1 to 10. A margin
+    that would pass the largest `f64`, or reach 0 below the least one, stops there, where
+    matplotlib shows 1 to 10 and none of the data. A bar of NaN or infinite width does not count.
+    Costs one pass over the data.
     """
     low = inf
     high = -inf
@@ -69,6 +74,8 @@ def autoscale(
         bars = artist.kind == Kind.BARS
         for i in range(len(artist.x)):
             if isfinite(artist.x[i]) and isfinite(artist.y[i]):
+                if bars and not isfinite(artist.widths[i]):
+                    continue
                 first = artist.x[i] if along_x else artist.y[i]
                 last = first
                 if bars and along_x:
@@ -95,11 +102,11 @@ def autoscale(
     top = 0.0
     if log:
         if low == high:
-            low = 10.0 ** f64(ceil(log10(low)) - 1)
-            high = 10.0 ** f64(floor(log10(high)) + 1)
+            low = max(10.0 ** f64(ceil(log10(low)) - 1), SMALLEST)
+            high = min(10.0 ** f64(floor(log10(high)) + 1), LARGEST)
         margin = 0.05 * (log10(high) - log10(low))
-        bottom = 10.0 ** (log10(low) - margin)
-        top = 10.0 ** (log10(high) + margin)
+        bottom = max(10.0 ** (log10(low) - margin), SMALLEST)
+        top = min(10.0 ** (log10(high) + margin), LARGEST)
     else:
         low, high = nonsingular(low, high, 0.05, 1e-15)
         margin = 0.05 * (high - low)

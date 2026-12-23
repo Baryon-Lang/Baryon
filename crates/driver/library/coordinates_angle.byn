@@ -16,7 +16,8 @@ from astrobaryon.units import deg as _deg, hourangle as _hourangle, rad as _rad
 from coordinates_angle_many import angles_to, angles_wrap, latitudes_check
 from coordinates_angle_parts import checked_latitude, checked_unit, made_angle
 from coordinates_angle_parts import precision_digits, wrap_or_full, wrapped_at
-from coordinates_angles import angle_parse, angle_string, angle_to, angle_wrap
+from coordinates_angle_text import angle_parse, latitude_text, longitude_text
+from coordinates_angles import angle_string, angle_to, angle_wrap
 
 
 @default_types(f64)
@@ -36,7 +37,9 @@ class Angle[V](Struct):
     def __init__(self: Angle[f64], text: str, unit: str = "") -> Raises[None, ValueError]:
         """The angle the text `text` writes, as AstroPy's `Angle(text, unit=unit)` reads it:
         `"10d41m05.25s"` and `"0h42m44.35s"` carry their unit; `"10:41:05.25"`,
-        `"10 41 05.25"` and `"-10.5"` take `unit`.
+        `"10 41 05.25"` and `"-10.5"` take `unit`, and so do minutes and seconds alone and the
+        units `arcmin`, `arcsec`, `mas` and `uas`, which an `Angle` is not held in. The last
+        character may be a side of the sky, `E`, `W`, `N` or `S`.
 
         Raises `ValueError` for text that is not an angle, with no unit, or with minutes,
         seconds or hours out of range, with AstroPy's messages, and for a unit that is not an
@@ -202,7 +205,9 @@ class Longitude[V](Struct):
         self: Longitude[f64], text: str, unit: str = "", wrap_angle: Angle[f64] | None = None,
     ) -> Raises[None, ValueError]:
         """The longitude the text `text` writes, read as `Angle(text, unit)` reads it, then
-        wrapped. Raises `ValueError` as that `Angle` does."""
+        wrapped. Raises `ValueError` as that `Angle` does and for text that ends in `N` or
+        `S`, a latitude's."""
+        longitude_text(text)
         wrapped = wrapped_at(Angle(text, unit), wrap_angle)
         self.value = wrapped[0].value
         self.unit = wrapped[0].unit.copy()
@@ -361,7 +366,9 @@ class Latitude[V](Struct):
 
     def __init__(self: Latitude[f64], text: str, unit: str = "") -> Raises[None, ValueError]:
         """The latitude the text `text` writes, read as `Angle(text, unit)` reads it. Raises
-        `ValueError` as that `Angle` does and for a latitude past ±90°."""
+        `ValueError` as that `Angle` does, for a latitude past ±90° and for text that ends in
+        `E` or `W`, a longitude's."""
+        latitude_text(text)
         angle = Angle(text, unit)
         checked_latitude(angle)
         self.value = angle.value

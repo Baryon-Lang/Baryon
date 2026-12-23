@@ -6,9 +6,9 @@
 //! frame's type, as [`Builder::frame_read_parquet`] does for a Parquet file:
 //!
 //! 1. `fits_table_plan(path, ext, names)` of `<std>/frame_fits.byn` walks the file's headers
-//!    to the table and plans the reading of the columns `names`. An `ext` left out is -1,
-//!    which asks for `AstroPy`'s choice: the primary HDU, or HDU 1 when the primary has no
-//!    data.
+//!    to the table and plans the reading of the columns `names`. An `ext` left out is
+//!    what that file's `fits_table_hdu(path)` gives, `AstroPy`'s choice: the primary HDU, or HDU
+//!    1 when the primary has no data.
 //! 2. `fits_table_read(plan, path)` of `<std>/frame_fits_columns.byn` reads the planned
 //!    columns in one pass over the table's rows.
 //! 3. For each column, in order, the function of `<std>/frame_fits_columns.byn` or
@@ -76,13 +76,13 @@ impl<'db> Builder<'db> {
             Rvalue::Aggregate(list(text), written),
             node,
         );
-        let ext = ext.map_or_else(
-            || Operand::Constant(Constant::integer(int, -1)),
-            |ext| self.operand_as(ext, int),
-        );
-        let ext = Place::from(self.held(int, ext, node));
+        let Some(first) = self.frame_function("fits_table_hdu") else {
+            return self.unsupported(node, "`fits.getdata` of a table without the library");
+        };
+        let given = self.fits_given_hdu(ext, node);
         let plan = self.temporary(list(int), node);
         let path = self.borrow(path);
+        let ext = given.unwrap_or_else(|| self.fits_first_hdu(first, path.clone(), node));
         let given = [path.clone(), ext, Place::from(names)];
         let given = given.into_iter().map(Argument::Borrow).collect();
         if !self.csv_call("fits_table_plan", given, Place::from(plan), node) {

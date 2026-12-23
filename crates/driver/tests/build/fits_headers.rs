@@ -4,6 +4,7 @@
 //! The programs and what they must print are in `tests/fixtures/fits_headers/`, written by its
 //! `record.py`.
 
+use super::examples::prints;
 use super::{Scratch, baryon_build, package, stderr};
 use std::fs;
 use std::io;
@@ -67,6 +68,19 @@ fn headers_read_as_astropy_reads_them() -> io::Result<()> {
 fn header_access_matches_astropy() -> io::Result<()> {
     let (ran, wanted, _directory) =
         run("fits-access", "access.byn", &["cards.fits"], "access.txt")?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), wanted);
+    Ok(())
+}
+
+/// Comments too long for their card are kept whole, and written whole once a value set later
+/// gives them a card of their own, in the header, in a `Card` and beside a file that holds them
+/// cut (roadmap 1.9.496, issue #1801); and a string after a HIERARCH keyword of 56 to 95
+/// characters is cut into the text `AstroPy` writes, where 67 or more left its first card no
+/// room and panicked (roadmap 1.9.1300, Neon's issue #1838).
+#[test]
+fn cut_comments_and_long_keywords_match_astropy() -> io::Result<()> {
+    let (ran, wanted, _directory) = run("fits-cut", "cut.byn", &[], "cut.txt")?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), wanted);
     Ok(())
@@ -154,4 +168,148 @@ fn a_value_no_card_can_hold_panics() -> io::Result<()> {
         );
     }
     Ok(())
+}
+
+/// A header of one card and then only blank ones keeps them when a card is appended, since
+/// `AstroPy`'s count of the blank cards at the end never reaches the first card; `insert` uses one
+/// up all the same (roadmap 1.9.2012, issue #1903). `AstroPy` 8.0.3 prints the same lists.
+#[test]
+fn blank_cards_after_one_card_are_kept() {
+    prints(
+        "fits-only-blanks",
+        r#"import fits
+
+
+def main() -> Raises[None, ValueError]:
+    header = fits.Header()
+    header.add_blank("")
+    header.append(("EXPTIME", False, "x/y"))
+    print(header.keys())
+    header.insert(-1, ("DATE", 1.5))
+    print(header.keys())
+    header.append(("FLAG", 1.5))
+    print(header.keys())
+    second = fits.Header()
+    second.add_blank("")
+    second.add_blank("")
+    second["A"] = 1
+    print(second.keys())
+    second["B"] = 2
+    print(second.keys())
+    third = fits.Header()
+    third.add_blank("")
+    third.add_blank("")
+    third.insert(0, ("A", 1))
+    print(third.keys())
+"#,
+        "['EXPTIME', '']\n['EXPTIME', 'DATE']\n['EXPTIME', 'DATE', 'FLAG']\n['A', '', '']\n\
+         ['A', 'B', '']\n['A', '']\n",
+    )
+    .unwrap();
+}
+
+/// A header held in a struct field, a longer path, an embedded struct or a list element takes
+/// `in`, a new card and a comment as a variable does, and the index of a list is worked out once
+/// (roadmap 1.9.2034, issue #1935).
+#[test]
+fn headers_in_fields_and_lists_are_tested_and_changed() {
+    prints(
+        "fits-header-places",
+        r#"import fits
+
+
+class Box(Struct):
+    bag: fits.Header
+
+
+class Shelf(Struct):
+    box: Box
+    bags: list[fits.Header]
+
+
+class Night(Struct):
+    shelf: Embed[Shelf]
+
+    def mark(self: InOut[Self]):
+        self.bags[0]["OBSERVER"] = "Hubble"
+        self.shelf.box.bag["OBSERVER"] = ("Hubble", "who observed")
+
+
+def next_index(calls: InOut[list[int]]) -> int:
+    calls.append(1)
+    return len(calls) - 1
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    box = Box(fits.Header())
+    box.bag["A"] = 1
+    box.bag["A"] = (2, "a count")
+    print("A" in box.bag, "B" not in box.bag, box.bag.comments["A"])
+    box.bag.comments["A"] = "changed"
+    night = Night(Shelf(box, [fits.Header(), fits.Header()]))
+    night.shelf.box.bag["C"] = "text"
+    night.mark()
+    calls: list[int] = []
+    night.bags[next_index(calls)]["D"] = True
+    night.bags[next_index(calls)]["D"] = 2.5
+    night.bags[-1].comments["D"] = "a number"
+    print(len(calls), "D" in night.bags[0], "OBSERVER" in night.shelf.bags[1])
+    for name in ["A", "C", "OBSERVER"]:
+        print(name in night.shelf.box.bag, night.box.bag.comments[name])
+    for bag in night.bags:
+        print(bag.keys(), bag.comments["D"])
+"#,
+        "True True a count\n2 True False\nTrue changed\nTrue \nTrue who observed\n\
+         ['OBSERVER', 'D'] \n['D'] a number\n",
+    )
+    .unwrap();
+}
+
+/// A header that is a dict's value or a tuple's item takes `in`, a new card and a comment as a
+/// variable does, and `in` tests the header a call returns, after its key is computed (roadmap
+/// 1.9.2055, issue #1972).
+#[test]
+fn headers_in_dicts_tuples_and_results_are_tested_and_changed() {
+    prints(
+        "fits-header-values",
+        r#"import fits
+
+
+class Shelf(Struct):
+    named: dict[str, fits.Header]
+    pair: tuple[fits.Header, int]
+
+
+def made(value: float) -> fits.Header:
+    header = fits.Header()
+    header["A"] = value
+    return header
+
+
+def key() -> str:
+    print("key")
+    return "A"
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    named: dict[str, fits.Header] = {}
+    named["k"] = fits.Header()
+    named["k"]["B"] = 2.5
+    named["k"]["C"] = (3, "a count")
+    named["k"].comments["B"] = "half"
+    value: f64 = named["k"]["B"]
+    print(value, "B" in named["k"], "Z" in named["k"], named["k"].comments["B"])
+    pair = (fits.Header(), 1)
+    print("A" in pair[0], "A" not in pair[0])
+    pair[0]["A"] = 1.5
+    print("A" in pair[0])
+    shelf = Shelf({}, (made(5.0), 2))
+    shelf.named["x"] = made(6.0)
+    shelf.named["x"]["N"] = "text"
+    print("N" in shelf.named["x"], "A" in shelf.pair[-2])
+    print(key() in made(1.0), "B" not in made(1.0))
+"#,
+        "2.5 True False half\nFalse True\nTrue\nTrue True\nkey\nTrue True\n",
+    )
+    .unwrap();
 }

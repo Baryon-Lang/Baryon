@@ -675,6 +675,7 @@ AstroPy is under the BSD 3-clause license quoted in [AstroPy's time](#astropys-t
 | [`crates/driver/library/coordinates_frame_paths.byn`](crates/driver/library/coordinates_frame_paths.byn) | The transform graph's paths between the fixed frames and the attributes `CompositeTransform` gives the frames between |
 | [`crates/driver/library/coordinates_dated_more.byn`](crates/driver/library/coordinates_dated_more.byn) | HCRS, the heliocentric and geocentric ecliptics, `PrecessedGeocentric` and Galactocentric: `icrs_to_hcrs`, `icrs_to_helioecliptic`, `gcrs_to_hcrs`, `gcrs_to_geoecliptic`, `gcrs_precession_mat`, `icrs_to_galactocentric` and the merged affine loopback, with their inverses |
 | [`crates/driver/library/coordinates_galactocentric.byn`](crates/driver/library/coordinates_galactocentric.byn) | Galactocentric's default attributes (the `"v4.0"` parameter set and `_ROLL0`) and `get_matrix_vectors` |
+| [`crates/driver/library/coordinates_angle_text.byn`](crates/driver/library/coordinates_angle_text.byn) | The angle text grammar of `astropy/coordinates/angles/formats.py`: `_AngleParser`'s tokens, rules and messages, and the range checks of hours, minutes and seconds |
 | [`crates/driver/tests/fixtures/sky_engine/`](crates/driver/tests/fixtures/sky_engine/) | The programs that check the engine against AstroPy's values in `tests/fixtures/astropy/` |
 
 ## AstroPy's compressed images

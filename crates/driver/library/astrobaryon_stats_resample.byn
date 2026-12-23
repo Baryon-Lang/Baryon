@@ -22,10 +22,12 @@ def _generator(seed: int | None) -> Philox:
 
 def _checked(n: int, samples: int | None, bootnum: int) -> Raises[int, ValueError]:
     """The number of draws in each sample, `n` unless `samples` says. Raises AstroPy's
-    `ValueError` when either count is below 1."""
+    `ValueError` when either count is below 1, and NumPy's when there is nothing to draw from."""
     drawn = n if samples is None else samples
     if drawn < 1 or bootnum < 1:
         raise ValueError("neither 'samples' nor 'bootnum' can be less than 1.")
+    if n == 0:
+        raise ValueError("high <= 0")
     return drawn
 
 
@@ -35,7 +37,7 @@ def bootstrap(
     """`bootnum` bootstrap samples of `data`, one to a row, as AstroPy's `bootstrap` with no
     `bootfunc`: each of `samples` elements, `len(data)` unless given, drawn from `data` with
     replacement. `seed` makes the draws repeatable. Raises AstroPy's `ValueError` when
-    `bootnum` or `samples` is below 1.
+    `bootnum` or `samples` is below 1, and NumPy's for no data.
 
     ```
     from astrobaryon.stats import bootstrap
@@ -65,7 +67,7 @@ def bootstrap(
 ) -> Raises[Array[f64, 1], ValueError]:
     """The statistic `bootfunc` of each of `bootnum` bootstrap samples of `data`, as AstroPy's
     `bootstrap` with a `bootfunc` that gives one number. Raises AstroPy's `ValueError` when
-    `bootnum` or `samples` is below 1."""
+    `bootnum` or `samples` is below 1, and NumPy's for no data."""
     n = len(data)
     drawn = _checked(n, samples, bootnum)
     draws = _generator(seed)

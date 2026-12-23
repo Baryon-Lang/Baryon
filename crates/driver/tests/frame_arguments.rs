@@ -52,7 +52,14 @@ def main():
 "#;
 
 /// What the checker reports for [`MISTAKES`].
-const EXPECTED: &str = r#"error: `keep` is `"first"`, `"last"` or `False`, written out
+const EXPECTED: &str = r#"error: `keep=` is given twice
+ --> main.byn:8:43
+  |
+8 |     print(df.drop_duplicates(keep="last", keep="first"))
+  |                                           ^^^^ given again here
+  = note: a call takes each keyword once
+
+error: `keep` is `"first"`, `"last"` or `False`, written out
  --> main.byn:5:35
   |
 5 |     print(df.drop_duplicates(keep="middle"))
@@ -70,13 +77,6 @@ error: `drop_duplicates` takes `subset=`, the columns to compare, and `keep=`
  --> main.byn:7:11
   |
 7 |     print(df.drop_duplicates("symbol", subset="symbol"))
-  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-  = note: for example `df.drop_duplicates()` or `df.drop_duplicates(subset=["symbol", "day"], keep="last")`; the first of the rows that repeat is kept unless `keep=` says otherwise
-
-error: `drop_duplicates` takes `subset=`, the columns to compare, and `keep=`
- --> main.byn:8:11
-  |
-8 |     print(df.drop_duplicates(keep="last", keep="first"))
   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
   = note: for example `df.drop_duplicates()` or `df.drop_duplicates(subset=["symbol", "day"], keep="last")`; the first of the rows that repeat is kept unless `keep=` says otherwise
 

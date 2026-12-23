@@ -105,25 +105,9 @@ impl<'db> Body<'db> {
         }
         let mut result = columns.to_vec();
         let mut complete = true;
-        let mut assigned: Vec<String> = Vec::new();
         let mut values = Vec::with_capacity(arguments.keywords.len());
         for &(node, value) in &arguments.keywords {
             let name = self.tree.text(node, self.text).to_owned();
-            // A keyword given twice is an error in Python; here the two values would be built
-            // as two columns of one name and type (roadmap 1.9.1086).
-            if assigned.contains(&name) {
-                self.expression(value, None);
-                let message = format!("the column `{name}` is given twice");
-                self.lowerer.error(
-                    node,
-                    &message,
-                    "already given",
-                    Some("give each column once"),
-                );
-                complete = false;
-                continue;
-            }
-            assigned.push(name.clone());
             // A column that may hold `None` gives a list written with `None` its type, as
             // the schema does when the frame is built.
             let optional = columns

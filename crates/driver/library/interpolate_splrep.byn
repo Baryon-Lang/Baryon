@@ -45,7 +45,7 @@ def splrep(
     spline is returned without a warning.
 
     Panics with SciPy's message where SciPy raises: lengths that differ, `k` out of range, too
-    few points, a `task` other than -1, 0 or 1, `task=-1` without `t`, and FITPACK's "Error on
+    few points, a `task` other than -1 or 0, `task=-1` without `t`, and FITPACK's "Error on
     input data" (`x` decreasing, `xb` or `xe` inside the points, `s` negative) or, for knots
     that do not suit the points, "An error occurred". Costs about `k * k * len(x)` operations
     for each knot set tried.
@@ -72,7 +72,7 @@ def splrep(
     if xe is not None:
         end = xe
     assert -1 <= task and task <= 1, "task must be -1, 0 or 1"
-    assert task != 1 or t is not None, "splrep's task=1 is not built yet"
+    assert task != 1, "splrep's task=1 is not built yet"
     iopt = 0
     nest = m + k + 1
     if nest < 2 * k + 3:

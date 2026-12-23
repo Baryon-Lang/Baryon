@@ -407,3 +407,27 @@ fallback_2
 "
     );
 }
+
+/// An array in a dict is stored into a slice element by element, as one in a list is: it was
+/// taken for one number, which clang refused (roadmap 1.9.2070, issue #2018).
+#[test]
+fn an_array_in_a_dict_is_stored_into_a_slice() -> io::Result<()> {
+    let program = "\
+def main():
+    d = {\"a\": Array([1.0, 2.0])}
+    m: Array[f64, 2] = Array.zeros((2, 2))
+    m[:, 0] = d[\"a\"]
+    for v in d.values():
+        m[:, 1] = v * 3.0 + d[\"a\"]
+    n: Array[f64, 1] = Array.zeros(2)
+    n[:] = d[\"a\"]
+    n += d[\"a\"]
+    print(m, n, d[\"a\"] * 2.0)
+";
+    super::examples::prints(
+        "dict-array-slice",
+        program,
+        "[[1. 4.]\n [2. 8.]] [2. 4.] [2. 4.]\n",
+    )?;
+    Ok(())
+}

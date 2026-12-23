@@ -22,7 +22,7 @@ from astrobaryon_time_counts import to_count, to_decimal_year, to_epoch_text, to
 from astrobaryon_time_formats import to_iso, to_jd, to_mjd
 from astrobaryon_time_rules import (
     BYEAR, DATETIME, DECIMALYEAR, FITS, ISO, ISOT, JD, JYEAR, MJD, TDB_TT, TT_TDB, YDAY,
-    bad_format, format_code, known_formats, scale_code, scale_name,
+    bad_format, format_code, known_formats, scale_code, scale_name, with_table,
 )
 from astrobaryon_time_scales import along, passes_ut1, steps, steps_to_utc
 from astrobaryon_time_texts import fits_fields, to_datetime, to_fits, to_yday
@@ -210,11 +210,12 @@ def datetimes(
 def moved_many(
     jd1: Array[f64, 1], jd2: Array[f64, 1], source: int, target: int,
     orientation: IERS_A | None,
-) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], IERSRangeError]:
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], IERSRangeError | ValueError]:
     """The dates `jd1 + jd2` in scale `source` as the same instants in `target`, at the
     geocentre, each as `with_table` moves one, with UT1 − UTC from `orientation`: the path and
-    `dtdb`'s table found once for them all. Raises `IERSRangeError` for the first date past
-    the table's end."""
+    `dtdb`'s table found once for them all. Raises what
+    `with_table` raises for the first date it refuses: `IERSRangeError` past the table's end,
+    and `ValueError` with ERFA's message for a date ERFA refuses."""
     n = jd1.shape[0]
     if source == target:
         return (jd1.copy(), jd2.copy())
@@ -243,15 +244,7 @@ def moved_many(
         except ErfaError:
             first = min(first, i)
     if first < n:
-        try:
-            if orientation is not None:
-                dut1_for(
-                    orientation, table, jd1[first], jd2[first], first_name, last_name, 0.0,
-                    0.0, 0.0,
-                )
-            along(table, codes, jd1[first], jd2[first], 0.0, 0.0, 0.0, 0.0)
-        except ErfaError as error:
-            assert False, error.message
+        with_table(jd1[first], jd2[first], source, target, orientation)
     return (out1, out2)
 
 

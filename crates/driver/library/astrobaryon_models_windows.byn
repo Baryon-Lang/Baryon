@@ -37,9 +37,12 @@ def window_of(domain: tuple[f64, f64] | None, window: tuple[f64, f64]) -> Window
     return Window(offset, scale, True)
 
 
-def low_high(x: Array[f64, 1]) -> tuple[f64, f64]:
+def low_high(x: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
     """The smallest and the largest of `x`, the domain `LinearLSQFitter` gives a polynomial
-    without one; NaN where `x` holds a NaN, as NumPy's `min` and `max` give it."""
+    without one; NaN where `x` holds a NaN, as NumPy's `min` and `max` give it. Raises
+    `ValueError` with NumPy's message for an empty `x`."""
+    if x.shape[0] == 0:
+        raise ValueError("zero-size array to reduction operation minimum which has no identity")
     low = x[0]
     high = x[0]
     for k in range(x.shape[0]):

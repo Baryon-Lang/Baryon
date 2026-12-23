@@ -10,7 +10,7 @@ the class as `fits.Card`; a program cannot import this file.
 
 from fits_card_format import py_repr
 from fits_card_parse import CardParts as CardParts
-from fits_card_parse import card_keyword, card_parts
+from fits_card_parse import card_end, card_keyword, card_lines, card_parts
 from fits_card_verify import card_checked
 from fits_header_ops import (
     entry_bool,
@@ -38,7 +38,9 @@ class Card(Struct):
     keyword, value or comment no card can hold stops the program, as in a header (card 207).
     """
 
-    _image: str  # the card's records, each 80 characters: one, or more for a long string
+    # The card's records, each 80 characters: one, or more for a long string; then the
+    # whole comment where they do not hold it, as `card_marked` puts it.
+    _image: str
 
     def __init__(self, keyword: str = ""):
         """A card with the keyword `keyword` and no value; `fits.Card()` is a blank card."""
@@ -75,7 +77,8 @@ class Card(Struct):
     def image(self) -> str:
         """The card's text: 80 characters, or a multiple for a long string on `CONTINUE`
         records, as the file holds it."""
-        return self._image.copy()
+        end = card_end(self._image)
+        return self._image[:end].copy() if end >= 0 else self._image.copy()
 
     def verify(self: InOut[Self], option: str = "warn") -> Raises[None, ValueError | VerifyError]:
         """Checks the card against the FITS standard, as AstroPy's `Card.verify(option)` does.
@@ -131,9 +134,4 @@ def card_from_image(image: str) -> Card:
 def card_records(card: Card) -> list[str]:
     """The card's 80-character records, as a header keeps them: one, or more for a long
     string."""
-    records: list[str] = []
-    start = 0
-    while start < len(card._image):
-        records.append(card._image[start : start + 80].copy())
-        start = start + 80
-    return records
+    return card_lines(card._image)

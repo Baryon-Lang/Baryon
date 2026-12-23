@@ -315,7 +315,7 @@ const BAD_INPUT: [(&str, &str); 19] = [
     (
         "print(UnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0])).derivative(4)(1.0))",
         "panic: assertion failed: nu <= k, f\"Order of derivative (n = {nu}) must be <= order of spline (k = {k})\"\n  \
-         --> <std>/interpolate_bspline.byn:180:5\n",
+         --> <std>/interpolate_bspline.byn:181:5\n",
     ),
     (
         "d = UnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0])).derivative()\n    d.set_smoothing_factor(1.0)",

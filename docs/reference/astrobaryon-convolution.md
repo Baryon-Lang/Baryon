@@ -182,8 +182,9 @@ operations per transform, where `convolve` would take 41 billion multiply-adds.
 | `interpolate_replace_nans(data, kernel, convolve=convolve_fft)` | `interpolate_replace_nans(data, kernel, fft=True)` | A switch, not a function |
 | `Gaussian2DKernel(0.0)`, or any kernel of width, standard deviation or radius 0 | Raises `ValueError` | `AstroPy` divides by the width and raises `ZeroDivisionError`, which Baryon does not have |
 | `Box1DKernel(3, mode="center")` | `Box1DKernel(3.0)` | AstroPy ignores `mode` for box kernels; AstroBaryon does not take it |
-| `AiryDisk2DKernel`, `Moffat2DKernel`, `Ring2DKernel`, `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel` and `RickerWavelet2DKernel` | The same | None, to the last bit, but for `AiryDisk2DKernel`: within 1e-15 of its largest weight, through Baryon's `j1`; a slope, width or ring area of 0 raises `ValueError` where AstroPy raises `ZeroDivisionError` |
+| `AiryDisk2DKernel`, `Moffat2DKernel`, `Ring2DKernel`, `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel` and `RickerWavelet2DKernel` | The same | None, to the last bit, but for `AiryDisk2DKernel`: within 1e-15 of its largest weight, through Baryon's `j1`; a slope, width or ring area of 0 raises `ValueError` where AstroPy raises `ZeroDivisionError`, and a negative ring radius or width raises `ValueError` where AstroPy raises its `InputParameterError`, a `ValueError` too |
 | `CustomKernel([1, 2, 1])` | `CustomKernel(Array([1.0, 2.0, 1.0]))` | An array of floats |
+| `custom + kernel`, `custom - kernel`, `custom * 2.0` with a `CustomKernel` | The same | They work: a `CustomKernel` is a `Kernel1D` or `Kernel2D`. AstroPy raises `KernelArithmeticError` for any of them, since its `CustomKernel` is neither class |
 
 ## Validation
 

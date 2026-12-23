@@ -19,9 +19,12 @@ from ndimage_rank import extreme_box, extreme_footprint
 
 def _turned(origin: int, size: int) -> int:
     """The origin SciPy uses with an element of `size` points reversed: negated, and one less
-    for an even size."""
+    for an even size. The smallest `int` has no negative: it gives the largest, as far outside
+    any element (roadmap 1.9.1387)."""
     if size % 2 == 0:
-        return -origin - 1
+        return -1 - origin
+    if origin == -9223372036854775807 - 1:
+        return 9223372036854775807
     return -origin
 
 
@@ -39,8 +42,11 @@ def _flipped(element: Array[bool, 2]) -> Array[bool, 2]:
 def _center_index(origin: int, size: int) -> Raises[int, IndexError]:
     """The index of the element's centre along an axis of `size` points, `size // 2 + origin`,
     a negative one counting from the end as NumPy indexes. Raises `IndexError` with NumPy's
-    message when there is no such point."""
-    at = size // 2 + origin
+    message when there is no such point. An origin next to the largest `int`, for which SciPy
+    raises `OverflowError`, is named as it is (roadmap 1.9.1387)."""
+    at = origin
+    if origin < 4611686018427387904:
+        at += size // 2
     if at >= size or at < -size:
         raise IndexError(f"index {at} is out of bounds for axis 0 with size {size}")
     if at < 0:

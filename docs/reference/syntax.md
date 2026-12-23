@@ -244,7 +244,7 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
 | `is None`, `is not None` | yes | `is` and `is not` compare only with `None` |
 | `in`, `not in` | yes | On lists, strings, tuples and dicts |
 | Conditional `a if c else b` | yes | |
-| Calls with positional and keyword arguments | yes | `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](function-types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
+| Calls with positional and keyword arguments | yes | Each keyword at most once; `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](function-types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
 | Attributes `a.b`, subscripts `a[i, j]`, slices `a[1:n, ::2]` | yes | See [Arrays](arrays.md) |
 | Tuples and lists `(a, b)`, `[a, b]` | yes | |
 | List comprehensions `[f(x) for x in xs if p(x)]` | yes | Produce a `list` |
@@ -365,15 +365,21 @@ message of a panic.
 ### `enumerate`, `zip` and `reversed`
 
 These three walk sequences in a `for` loop or a comprehension, as in Python. The sequences are
-those a `for` loop takes: arrays, lists, strings, tuples of one type and `range`.
+those a `for` loop takes: arrays, lists, strings, tuples of one type and `range`. A `dict`, its
+`keys()`, `values()` and `items()`, a file and an iterator class are not built inside them yet,
+and are errors: loop over one alone and count with `i += 1`, or put a `dict`'s keys in a list
+first, `[key.copy() for key in d]`.
 
 - `enumerate(values)` gives `(count, value)` pairs, counting from 0, or from `start` when given:
-  `enumerate(values, 1)` or `enumerate(values, start=1)`. The count is an `int`.
+  `enumerate(values, 1)` or `enumerate(values, start=1)`. The count is an `int`, and one past
+  the largest `int` panics in a debug build, as any `+` does.
 - `zip(a, b, ...)` gives a tuple of one element from each sequence, and stops at the end of the
-  shortest, as Python does.
+  shortest, as Python does. It takes at least one sequence, and `strict=` is not built yet:
+  compare the lengths with `len` first.
 - `reversed(values)` gives the elements from the last to the first. It takes a sequence whose
   length is known, so not `enumerate` or `zip`; reverse the sequences inside instead,
-  `zip(reversed(a), reversed(b))`.
+  `zip(reversed(a), reversed(b))`. Text is reversed with `text[::-1]`, since `reversed` of a `str`
+  is not built yet.
 
 ```python
 def main():

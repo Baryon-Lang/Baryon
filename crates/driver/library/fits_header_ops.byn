@@ -25,7 +25,7 @@ from fits_card_format import (
     card_printable,
     card_str_text,
 )
-from fits_card_parse import card_blanks, card_commentary, card_padded
+from fits_card_parse import card_blanks, card_commentary, card_lines, card_padded
 from fits_card_verify import card_checked
 from fits_header_edit import (
     edit_append,
@@ -307,8 +307,8 @@ def op_text(
     starts = edit_starts(records)
     for card in range(len(starts) - 1):
         checked = card_checked(edit_image(records, starts, card), True)
-        for start in range(0, len(checked.image), 80):
-            lines.append(checked.image[start : start + 80].copy())
+        for line in card_lines(checked.image):
+            lines.append(line[: min(len(line), 80)].copy())
     text = sep.join(lines)
     if endcard:
         text = text + sep + card_padded("END")

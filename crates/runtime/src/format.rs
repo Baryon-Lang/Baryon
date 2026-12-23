@@ -269,15 +269,16 @@ fn zeros_after(mut text: String, count: usize) -> String {
 }
 
 /// `value`, not negative, in fixed point with `precision` digits after the point; a point with
-/// no digits after it when `alternate` and the precision is 0.
+/// no digits after it when `alternate` and the precision is 0. `inf`, which `%` makes of a value
+/// past 1.8e306, gets no point (roadmap 1.9.1317).
 fn fixed(value: f64, precision: usize, alternate: bool) -> String {
     let shown = precision.min(EXACT_DIGITS);
     let mut text = format!("{value:.shown$}");
     if value.is_finite() {
         text = zeros_after(text, precision - shown);
-    }
-    if alternate && precision == 0 {
-        text.push('.');
+        if alternate && precision == 0 {
+            text.push('.');
+        }
     }
     text
 }

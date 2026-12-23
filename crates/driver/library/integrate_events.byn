@@ -256,3 +256,14 @@ def _before(a: f64, b: f64, h: f64) -> bool:
     if h > 0.0:
         return a < b
     return -a < -b
+
+
+def can_end(terminal: list[int] | None) -> bool:
+    """Whether some event of `terminal=` ends the run, so that `t_span` may reach to an infinite
+    time, as SciPy's may: "run until the event" is written `(0.0, inf)` with a terminal event."""
+    if terminal is None:
+        return False
+    for count in terminal:
+        if count > 0:
+            return True
+    return False

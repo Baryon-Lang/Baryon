@@ -9,28 +9,8 @@
 //! describes that image from the table's header and converts its numbers into the array as
 //! [`read_image`](super::read_image) converts the numbers of an image in the file, so a
 //! compressed image reads as the same image stored plainly would.
-//!
-//! This module also makes `AstroPy`'s choice of HDU when a program names none: the primary HDU,
-//! or HDU 1 when the primary HDU holds no data, as a compressed image's file always has it.
 
-use super::{
-    BUFFER, ErrorKind, Hdu, OsFailure, Pixel, converted, describe, fitting, read_hdu, value,
-};
-
-/// The HDU `fits.getdata` reads for the `ext` a program gave: `ext` itself when it is 0 or
-/// more, or `AstroPy`'s choice when it is below 0, as the compiler passes it for an `ext` left
-/// out: the primary HDU, or HDU 1 when the primary HDU has no data.
-///
-/// # Errors
-///
-/// Fails as [`read_hdu`] does for the primary HDU when it must be read to choose.
-pub(crate) fn chosen(path: &str, ext: i64) -> Result<i64, OsFailure> {
-    if ext >= 0 {
-        return Ok(ext);
-    }
-    let primary = read_hdu(path, 0)?;
-    Ok(i64::from(primary.size == 0))
-}
+use super::{BUFFER, ErrorKind, Hdu, OsFailure, Pixel, converted, describe, fitting, value};
 
 impl Hdu {
     /// The image a tile-compressed HDU holds, when this HDU is a binary table with

@@ -62,3 +62,28 @@ fn the_lombscargle_page_s_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("astrobaryon-lombscargle-page", program, shown)
 }
+
+/// Degenerate periodograms raise a catchable `ValueError` instead of panicking or reading out of
+/// bounds: negative nterms, fast-method settings outside their range, a grid past any array (issue
+/// #1961), non-finite times, no bootstraps, no times, and a frequency grid that cannot be counted.
+#[test]
+fn degenerate_periodograms_raise_instead_of_panicking() -> io::Result<()> {
+    prints(
+        "astrobaryon-lombscargle-degenerate",
+        include_str!("../fixtures/lombscargle/degenerate.byn"),
+        "nterms must be 0 or more, not -1\n\
+         mfft must be from 1 to 16 for a grid of 16 points, not 100\n\
+         mfft must be from 1 to 16 for a grid of 16 points, not 0\n\
+         mfft must be from 1 to 16 for a grid of 16 points, not 175\n\
+         oversampling must be at least 1, not 0\n\
+         Maximum allowed dimension exceeded\n\
+         Maximum allowed dimension exceeded\n\
+         [0.33333333 0.33333333]\n\
+         the fast methods need finite times; t has nan\n\
+         n_bootstraps must be at least 1, not 0\n\
+         zero-size array to reduction operation maximum which has no identity\n\
+         zero-size array to reduction operation minimum which has no identity\n\
+         cannot convert float NaN to integer\n\
+         cannot convert float NaN to integer\n",
+    )
+}

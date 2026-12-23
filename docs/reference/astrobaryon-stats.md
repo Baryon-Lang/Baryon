@@ -41,7 +41,9 @@ finds the stars in the smoothed image.
 `cenfunc` is `"median"` or `"mean"` and `stdfunc` `"std"` or `"mad_std"`; any other raises
 `ValueError` with AstroPy's message, as does an axis the data lacks or a mask of another size,
 with NumPy's. As in AstroPy, a `sigma_lower` or `sigma_upper` of 0 takes `sigma`, and a
-`maxiters` of 0 or None clips until nothing changes. Without `ignore_nan`, a NaN makes the
+`maxiters` of 0 or None clips until nothing changes. A negative `maxiters` does what AstroPy's two
+paths do with it: with no axis nothing is clipped, and along an axis -1 clips until nothing changes
+and any other runs one pass. Without `ignore_nan`, a NaN makes the
 median, and so each robust statistic, NaN.
 
 ### Two ways of clipping
@@ -78,7 +80,7 @@ sorted.
 | `sigma_clipped_stats(data, mask=m, mask_value=v, std_ddof=1)` | The same | NaN for all three when every value is masked, where AstroPy returns masked values; no `axis=` |
 | `SigmaClippedStats(data).mode()` and its other methods | Not yet | `sigma_clipped_stats` gives the mean, median and standard deviation |
 | `mad_std(data, ignore_nan=True)`, `median_absolute_deviation(data)` | The same | Of the whole array: `axis=` and `func=` are not taken |
-| `biweight_location(data, c=6.0, M=m)`, `biweight_scale`, `biweight_midvariance` | The same | Of the whole array; `M` may be a plain float, which AstroPy 8.0.2 refuses with no axis |
+| `biweight_location(data, c=6.0, M=m)`, `biweight_scale`, `biweight_midvariance` | The same | Of the whole array; `M` may be a plain float, which AstroPy 8.0.2 refuses with no axis; with a given `M`, NaN or no data gives NaN as AstroPy 8.0.3 does, where 8.0.2 gave `M` |
 | `biweight_midcovariance`, `biweight_midcorrelation`, `bootstrap`, `poisson_conf_interval`, `jackknife_stats` and the rest of `astropy.stats` | Not yet | Roadmap 4.2.9 |
 | `bottleneck` installed | Not used | AstroPy computes medians and sums with `bottleneck` when it is installed, which can round differently; AstroBaryon matches AstroPy without it |
 

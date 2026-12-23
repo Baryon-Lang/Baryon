@@ -83,7 +83,9 @@ maximum; otherwise they are the minimum and maximum.
 
 Each stretch is called on a number, a row of values or an image, `stretch(values, clip=True)`,
 values already scaled into 0 to 1. With `clip`, values are clipped into 0 to 1 first. Each has
-an `inverse`, the stretch that undoes it.
+an `inverse`, the stretch that undoes it. A `SinhStretch` with `a` below about 0.0014 has none,
+as the inverse's own `a` would be 0: `inverse` stops the program with AstroPy's message, `a must
+be > 0`.
 
 | Stretch | Formula | Inverse |
 | --- | --- | --- |
@@ -99,8 +101,10 @@ an `inverse`, the stretch that undoes it.
 | `ContrastBiasStretch(contrast, bias)` | `(x - bias) * contrast + 0.5`, clipped after, not before | `InvertedContrastBiasStretch` |
 
 The parameter `a` must be above zero, and `PowerDistStretch`'s must not be 1; a bad one raises
-AstroPy's `ValueError`. Without `clip`, the square root, a power below 1 and the logarithm make
-NaN of a negative value; `invalid=` puts a number there instead, as AstroPy's does.
+AstroPy's `ValueError`. The `inverse` of a `LinearStretch` of slope 0 panics with `float division by
+zero`, where Python raises `ZeroDivisionError`. Without `clip`, the square root, a power below 1
+and the logarithm make NaN of a negative value; `invalid=` puts a number there instead, as
+AstroPy's does.
 
 Adding stretches chains them: `SqrtStretch() + LogStretch()` is the logarithm, then the square
 root, a `CompositeStretch`, which can also be made from a list, `CompositeStretch([first,
@@ -142,6 +146,8 @@ and finds each value by bisection.
 | `from astropy.visualization import SqrtStretch` and the rest | `from astrobaryon.visualization import SqrtStretch` | None |
 | `stretch(values, clip, out=...)` | `stretch(values, clip)` | No `out=`; a new array always. A single number works too, where AstroPy raises |
 | `SqrtStretch().inverse` | `SquaredStretch()` | AstroPy gives `PowerStretch(2)`; the values are the same |
+| `SinhStretch(0.001).inverse` | Panics | AstroPy raises `ValueError` with the same message; a property that raises is not built yet |
+| `HistEqStretch(constant).inverse(values)` | NaN | AstroPy raises NumPy's `ValueError`; the stretch itself is NaN in both |
 | `PercentileInterval(p, n_samples)` drawing | The same, with `seed=` | The draw comes from Baryon's `Philox` generator, not NumPy's global one, so the sample differs |
 | `interval + stretch` | Not built | It stretches first, then scales, which AstroPy allows but rarely means; `stretch + interval` is built |
 | `ImageNormalize(stretch=CompositeStretch(...))` | Not built | A simple stretch only |

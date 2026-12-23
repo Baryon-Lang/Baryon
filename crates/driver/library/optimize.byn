@@ -19,7 +19,7 @@ A tolerance or limit no search can use panics with SciPy's message, where SciPy 
 `ValueError` (decision 0065 point 3).
 """
 
-from math import inf, isnan
+from math import inf, isfinite, isnan
 from optimize_lbfgsb import LbfgsbResult as LbfgsbResult
 from optimize_lmdif import covariance, lmdif, message
 from optimize_least_squares import LeastSquaresResult as LeastSquaresResult
@@ -217,17 +217,21 @@ def curve_fit(
     infinities where it cannot be computed. `maxfev` 0 means `200 × (len(p0) + 1)` calls.
 
     Raises `RuntimeError` with SciPy's message when the fit stops without converging. Panics
-    when `sigma` or `p0` has a length the data cannot take."""
+    when `sigma` or `p0` has a length the data cannot take, and, with SciPy's message, when
+    `xdata` or `ydata` holds an infinity or a NaN: no fit to one means anything, and `p0` came
+    back as if it were the answer (roadmap 1.9.2037)."""
     n = len(p0)
     m = len(ydata)
     many = f"The number of func parameters={n} must not exceed the number of data points={m}"
     assert m == 1 or n <= m, many
+    finite = isfinite(xdata).all() and isfinite(ydata).all()
+    assert finite, "array must not contain infs or NaNs"
     transform: Array[f64, 1] | None = None
     if sigma is not None:
         assert len(sigma) == m, "`sigma` has incorrect shape."
         transform = 1.0 / sigma
     calls = maxfev
-    if calls == 0:
+    if calls <= 0:
         calls = 200 * (n + 1)
     tolerances = (ftol, xtol, gtol, epsfcn)
     fit, info = lmdif(f, xdata, ydata, transform, p0, tolerances, (calls, factor))

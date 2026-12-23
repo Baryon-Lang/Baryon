@@ -146,7 +146,8 @@ def main():
 
 /// Residuals that stay NaN after a finite start shrink the radius until the step is nothing,
 /// and `trf` then stops at `x0` with status -3, where `SciPy` calls `fun` with a NaN `x` and
-/// reports success (roadmap 1.9.1116, Neon's issue #1534).
+/// reports success (roadmap 1.9.1116, Neon's issue #1534). The radius shrinks to nothing in 513
+/// calls, which the default `max_nfev` of 200 would cut short with status 0.
 #[test]
 fn residuals_that_stay_nan_end_in_failure() {
     prints(
@@ -169,10 +170,10 @@ def j_id(x: Array[f64, 1]) -> Array[f64, 2]:
 
 
 def main() -> Raises[None, ValueError]:
-    r = least_squares(f_guard_nan, Array([0.0, 0.0]), jac=j_id)
+    r = least_squares(f_guard_nan, Array([0.0, 0.0]), jac=j_id, max_nfev=1000)
     print("result:", r.status, r.success, r.nfev, r.njev, r.cost, r.optimality, r.x)
 "#,
-        "result: -3 False 180 1 2.5 2.0 [0. 0.]\n",
+        "result: -3 False 513 1 2.5 2.0 [0. 0.]\n",
     )
     .unwrap();
 }
@@ -226,6 +227,78 @@ def main() -> Raises[None, ValueError]:
     print(r.status, r.success, r.nfev, r.x)
 ",
         "-3 False 2 [0. 0.]\n",
+    )
+    .unwrap();
+}
+
+/// A Jacobian that is not finite, from `jac`, from the loss of huge residuals or from a step
+/// that overflows, raises `SciPy`'s error, and `TRFLSQFitter` raises `AstroPy`'s; both said the
+/// decomposition "did not converge" (roadmap 1.9.1395, Neon's issue #2038).
+#[test]
+fn a_jacobian_that_is_not_finite_raises_scipys_error() {
+    let finite = "array must not contain infs or NaNs\n".repeat(4);
+    prints(
+        "least-squares-non-finite-jacobian",
+        r#"import math
+from astrobaryon.modeling.fitting import NonFiniteValueError, TRFLSQFitter
+from astrobaryon.modeling.models import Gaussian1D
+from optimize import least_squares
+
+
+def pair(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([x[0] - 1.0, x[0] + 1.0])
+
+
+def nan_jacobian(x: Array[f64, 1]) -> Array[f64, 2]:
+    return Array([[math.nan], [1.0]])
+
+
+def huge(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([x[0] * 1e200, x[0] - 1.0])
+
+
+def tiny(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([x[0] * 1e-308])
+
+
+def shifted(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([x[0] - 1.0])
+
+
+def fit(which: int) -> Raises[f64, ValueError]:
+    if which == 0:
+        found = least_squares(pair, Array([0.0]), jac=nan_jacobian)
+        return found.x[0]
+    if which == 1:
+        found = least_squares(huge, Array([1.0]), loss="arctan", f_scale=1.0)
+        return found.x[0]
+    if which == 2:
+        found = least_squares(
+            tiny, Array([-1e308]), bounds=(Array([-1e308]), Array([1e308]))
+        )
+        return found.x[0]
+    found = least_squares(shifted, Array([0.0]), diff_step=math.inf)
+    return found.x[0]
+
+
+def main():
+    for which in range(4):
+        try:
+            print(fit(which))
+        except ValueError as error:
+            print(error.message)
+    try:
+        fitter = TRFLSQFitter()
+        x = Array([-2.0, -1.0, 0.0, 1.0, 2.0])
+        y = Array([0.1, 1.2, 3.0, 1.2, 0.1])
+        model = Gaussian1D(amplitude=2.0, mean=0.0, stddev=1.0)
+        print(fitter(model, x, y, estimate_jacobian=True, epsilon=math.inf).amplitude)
+    except NonFiniteValueError as error:
+        print("NonFinite", error.message[:53])
+    except ValueError as error:
+        print("Value", error.message)
+"#,
+        &format!("{finite}NonFinite Objective function has encountered a non-finite value\n"),
     )
     .unwrap();
 }

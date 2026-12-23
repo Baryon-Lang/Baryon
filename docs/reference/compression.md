@@ -379,8 +379,12 @@ can name a different check than Python's, about one frame in fifty in tests of s
 bits; the error is raised either way. A damaged frame with no checksum can decode to different
 wrong bytes than Python's, as no check catches it.
 
+As in Python, the output has no limit: 2 KB of a crafted frame can give 64 MiB. Python's
+`ZstdDecompressor`, whose `max_length` sets one, is not built yet.
+
 **Cost.** One pass over `data` and one over the output. A frame that records its size, as
-`zstd.compress` writes one, is decoded into a buffer of that size; the output of a frame
+`zstd.compress` writes one, is decoded into a buffer of that size, held to 128 MiB and to what
+the frame's bytes could fill, so a frame cut short asks for little memory; the output of a frame
 without one is copied each time its buffer doubles. Decompressing a 24.3 MB frame of 43.8 MB of
 numbers and text took 0.19 s, where Python's `compression.zstd.decompress` (the C library)
 took 0.11 s, built with `--release` on a Linux x86_64 server (roadmap 3.27.14; it took 0.38 s

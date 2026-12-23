@@ -8,6 +8,7 @@ use crate::files::fits::Pixel;
 use crate::files::netcdf::{Item, SubscriptFailure};
 
 mod loops;
+mod superblock;
 mod widths;
 
 /// The path of the fixture `name`.
@@ -328,18 +329,20 @@ fn every_path_a_hard_link_gives_lists_the_object() {
         .iter()
         .map(|object| object.path.as_str())
         .collect();
-    assert_eq!(paths, ["/", "/a", "/g", "/g/a2", "/g/back"]);
+    assert_eq!(paths, ["/", "/a", "/g", "/g/a2"]);
     assert!(file.objects[3].dataset.is_some());
     assert_eq!(file.dangling, [("/outside".to_owned(), "can't open file")]);
     assert_eq!(SOFT_IN_LINKS, soft(&file));
+    assert_eq!(file.aliases, [("/g/back".to_owned(), "/".to_owned())]);
     let lines = describe(&file);
+    assert!(lines.contains(&"H\t/g/back\t/".to_owned()));
     assert!(lines.contains(&"S\t/s\t/g".to_owned()), "{lines:?}");
     assert!(lines.contains(&"L\t/outside\tcan't open file".to_owned()));
     assert!(
         file.find("s/a2")
             .is_some_and(|object| object.dataset.is_some())
     );
-    assert!(file.find("s/back/a").is_none());
+    assert_eq!(file.find("s/back/a"), file.find("a"));
     assert!(file.find("nowhere").is_none());
 }
 

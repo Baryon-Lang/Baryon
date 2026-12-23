@@ -37,7 +37,7 @@ from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, wrap_longitude
 from astrobaryon_frames_bodies import aticq_near, atciqz_near, gcrs_astrom_at, observer_posvel
 from astrobaryon_frames_dated import HALF_PI, aticq, atciqz, cirs_to_itrs, minus, observer_astrom
 from astrobaryon_frames_dated import plus
-from coordinates_dated import Air, Carried, DatedFrame, same_frame, with_air
+from coordinates_dated import Air, Carried, DatedFrame, placed_at, same_frame, with_air
 from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GALACTOCENTRIC_FRAME, GCRS_FRAME
 from coordinates_frames import HCRS_FRAME, ITRS_FRAME
 from coordinates_frames import PRECESSED_FRAME, frame_has_equinox, is_fk4, is_geocentric
@@ -141,6 +141,14 @@ def held_angles(lon: f64, lat: f64, distance: f64, like: Held[f64]) -> Held[f64]
     return held(lon, lat, 2, distance, like.in_au, False, Vec3.zeros())
 
 
+def negative_distance() -> ValueError:
+    """AstroPy's error for a distance below zero."""
+    return ValueError(
+        "Distance must be >= 0. To allow negative distance values, you must explicitly pass in "
+        + "a `Distance` object with the argument 'allow_negative=True'."
+    )
+
+
 def held_degrees(
     lon: f64, lat: f64, distance: Quantity[u.pc] | None,
 ) -> Raises[Held[f64], ValueError]:
@@ -150,10 +158,7 @@ def held_degrees(
     if distance is None:
         return held(lon, lat, 0, nan, False, False, Vec3.zeros())
     if distance.value < 0.0:
-        raise ValueError(
-            "Distance must be >= 0. To allow negative distance values, you must explicitly "
-            + "pass in a `Distance` object with the argument 'allow_negative=True'."
-        )
+        raise negative_distance()
     return held(lon, lat, 0, distance.value, False, False, Vec3.zeros())
 
 
@@ -166,6 +171,15 @@ def held_at_vector(p: Vec3, like: Held[f64]) -> Held[f64]:
     if isnan(like.distance):
         length = nan
     return held(lon, lat, 2, length, like.in_au, True, p)
+
+
+def is_direction(h: Held[f64]) -> bool:
+    """Whether `h` is a direction, a position without a distance. A position whose vector a
+    turn made NaN, as a Galactocentric frame at no distance from the Sun makes it, has no
+    distance to read but is not one: AstroPy gives its NaN x, y and z."""
+    if not isnan(h.distance):
+        return False
+    return not (h.is_vector and (isnan(h.x) or isnan(h.y) or isnan(h.z)))
 
 
 def held_radians(h: Held[f64]) -> tuple[f64, f64]:
@@ -279,10 +293,11 @@ def cirs_of(frame: DatedFrame) -> DatedFrame:
     return out
 
 
-def _cirs_at_time(gcrs: DatedFrame, source: DatedFrame) -> DatedFrame:
-    """The CIRS frame at a GCRS frame's time and an ITRS frame `source`'s place, which AstroPy's
-    path from ITRS to GCRS steps through: its composite transform takes the time from the
-    target and the place from the source. The GCRS frame has no Earth orientation table, so
+def cirs_at_time(gcrs: DatedFrame, source: DatedFrame) -> DatedFrame:
+    """The CIRS frame at the time of `gcrs`, a GCRS frame or one of `coordinates_dated_more`'s,
+    and at an ITRS frame `source`'s place, which AstroPy's path from ITRS to a frame with a time
+    steps through: its composite transform takes the time from the target and the place from the
+    source. The target has no Earth orientation table, so
     the place is seen at UT1 = UTC and no polar motion, exact for the Earth's centre."""
     out = cirs_of(source)
     if same_frame(out, _with_time(out, gcrs)):
@@ -399,9 +414,22 @@ def _cirs_at_site(frame: DatedFrame) -> DatedFrame:
     return out
 
 
-def between(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[f64]:
+def itrs_middle(source: DatedFrame, target: DatedFrame) -> DatedFrame | None:
+    """The CIRS frame `cirs_at_time` makes for the step from `source`, when that is an ITRS
+    frame, to `target`, when AstroPy's path steps through one: every position of an array moves
+    through the same one, and making it costs far more than moving a position."""
+    direct = target.code == ITRS_FRAME or target.code == CIRS_FRAME or target.code == ALTAZ_FRAME
+    if source.code != ITRS_FRAME or direct or target.code == GALACTOCENTRIC_FRAME:
+        return None
+    return cirs_at_time(target, source)
+
+
+def between(
+    h: Held[f64], source: DatedFrame, target: DatedFrame, middle: DatedFrame | None = None,
+) -> Held[f64]:
     """The position `h` in the dated frame `source` moved into the dated frame `target`, by
-    AstroPy's direct step where it has one and through ICRS where it has none."""
+    AstroPy's direct step where it has one and through ICRS where it has none. `middle` is
+    `itrs_middle` of the two when it is made already."""
     if same_frame(source, target):
         return h
     if source.code == ITRS_FRAME and target.code == ALTAZ_FRAME:
@@ -409,7 +437,7 @@ def between(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[f64]:
     if source.code == ALTAZ_FRAME and target.code == ITRS_FRAME:
         return _observed_to_itrs(h, source, target)
     if source.code == ITRS_FRAME and target.code == GCRS_FRAME:
-        cirs = _cirs_at_time(target, source)
+        cirs = middle if middle is not None else cirs_at_time(target, source)
         there = between(turn_out(h, source), cirs_of(source), cirs)
         return between(there, cirs, target)
     if source.code == ITRS_FRAME and target.code != ALTAZ_FRAME:
@@ -453,12 +481,7 @@ def merged(target: DatedFrame, carried: Carried | None) -> DatedFrame:
     if carried is None:
         return target
     if target.code == CIRS_FRAME or target.code == ITRS_FRAME:
-        out = target
-        out.place = carried.place
-        out.astrom = observer_astrom(target.when, carried.place, 0.0, 0.0)
-        moving = observer_posvel(target.when, carried.place)
-        out.paired = gcrs_astrom_at(target.when, moving)
-        return out
+        return placed_at(target, carried.place)
     mine = target.air
     theirs = carried.air
     if target.code != ALTAZ_FRAME or mine.given | theirs.given == mine.given:

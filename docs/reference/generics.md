@@ -20,8 +20,12 @@ def rk4_step[S: VectorSpace](derivative: Callable[[f64, S], S], t: f64, state: S
 ```
 
 Generics are compiled once per set of type arguments used (monomorphized), as in Rust and C++, so
-they cost nothing at run time. A type argument is never written at the call; the compiler infers it
-from the arguments:
+they cost nothing at run time. A generic function that calls itself with a larger type each time, as
+`nested((x, k), k - 1)` does inside `nested[T: Copy](x: T, k: i64)`, would need a new instance for
+ever, so the build stops with an error at the call: "`nested` is called with ever larger types".
+The limit is a type argument nested more than 64 levels deep, or made of more than 16,384 types.
+
+A type argument is never written at the call; the compiler infers it from the arguments:
 
 - **The first argument that fixes a type parameter decides it**, reading left to right and number
   literals last, so `largest(x, 0)` with `x: f32` makes the `0` an `f32`. Every other argument
@@ -131,10 +135,14 @@ def main():
 - **Where the default applies.** A bare class name in an annotation means the class with its
   defaults, and a function or constructor called through the class takes the default for each
   type parameter its arguments leave open. Arguments that fix a parameter decide it, as
-  without a default.
+  without a default, and must satisfy its bound: on `class Two[A: Copy, B]`, `Two(words)` with
+  a `list[str]` is an error whatever `B` takes.
 - **What a default may be.** Any type that names no type parameter: `f64`, `Array[f64, 1]`, a
   struct. The decorator stands outside the class, so the class's own parameters are undefined
-  names there. A list of the wrong length is an error on the class, and no default applies.
+  names there. It may not need its own class's default, as `Slot` or `list[Slot]` on `Slot`
+  would. It must satisfy its parameter's bound: `@default_types(list[str])` on
+  `class Z[A: Copy]` is an error on the class. A list of the wrong length is one too, and no
+  default applies.
 - **Written arguments.** A class written with arguments, `Slot[i64]`, takes exactly those. A
   partial list is an error, as for a class without defaults.
 
@@ -224,7 +232,8 @@ with its own type parameters, `next: Node[T] | None`, with concrete ones, `Node[
 its parameters in another order. It cannot hold itself with a type argument built from its
 parameters, as `next: Node[list[T]] | None`: a `Node[i64]` would hold a `Node[list[i64]]`, which
 holds a `Node[list[list[i64]]]`, a new type at every step that the compiler would lay out for
-ever. The error is at the class, and through another struct too:
+ever. The error is at the class, and through another struct too, however many structs it holds. A
+struct that only holds such a `Node` gets no error of its own:
 
 ```text
 error: `Node` holds itself with a larger type argument, which would make a new type at every step

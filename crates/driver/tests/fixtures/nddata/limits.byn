@@ -1,0 +1,33 @@
+"""Prints what `NDData` keeps, or the start of what it raises, for units with powers at and past
+the largest a unit's text can hold (issue #1779), and with numbers past the largest `f64`, where
+only a power raises (issue #1962)."""
+
+from astrobaryon.nddata import NDData, VarianceUncertainty
+
+
+def main():
+    image: Array[f64, 2] = Array.ones((1, 1))
+    for text in [
+        "m**9223372036854775807 m**1",
+        "m**5000000000000000000",
+        "(m**10000000000)**10000000000",
+        "m(1/1000000000) m(1/1000000001)",
+        "m2147483647 m",
+        "m(0.123456)",
+        "m2147483647",
+        "10**400 m",
+        "10**309",
+        "10+400 m",
+        "5 10**400 m",
+        "10**308 m",
+        "1e400 m",
+    ]:
+        try:
+            print(NDData(image, unit=text).unit)
+        except ValueError as error:
+            print(error.message.split(" If this is")[0])
+    try:
+        squared = NDData(image, unit="m**2000000000", uncertainty=VarianceUncertainty(image))
+        print(squared.unit)
+    except ValueError as error:
+        print(error.message.split(" If this is")[0])

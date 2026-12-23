@@ -45,6 +45,9 @@ def main() -> Raises[None, ValueError]:
   angle in any unit, `30.0 * u.arcmin` too, is converted to degrees, as AstroPy converts it.
   A name the frame does not use, such as `ra=` with `frame="galactic"`, raises AstroPy's
   `ValueError`, `Unrecognized keyword argument(s) 'ra', 'dec'`.
+- **`SkyCoord(120.0 * u.deg, 10.0 * u.deg, frame="galactic")`** takes the two in order in any
+  frame, one position or many, without their names; a distance may come third, and the rest by
+  keyword. One in order and the other by name is a compile error, where AstroPy raises.
 - **`distance=`** is a quantity of length, `pm_ra_cosdec=` and `pm_dec=` (or `pm_l_cosb=` and
   `pm_b=`, `pm_lon_coslat=` and `pm_lat=`, `pm_sgl_cossgb=` and `pm_sgb=`) a proper motion in
   any unit of angle per time, and `radial_velocity=` a speed. Each is optional; a proper
@@ -56,7 +59,7 @@ def main() -> Raises[None, ValueError]:
   [`apply_space_motion`](#moving-a-position) starts from.
 - **`SkyCoord(lon, lat)`** with two `Angle`s, or with two texts that `Angle` reads,
   `SkyCoord("0h42m44.3s", "+41d16m09s")`, takes the same `frame`, `distance`, `equinox` and
-  `obstime` after them.
+  `obstime` after them. A longitude's text may end in `E` or `W` and a latitude's in `N` or `S`.
 
 A latitude past ±90°, an unknown frame or equinox, a missing longitude or latitude and half a
 proper motion are `ValueError`s, with AstroPy's message where AstroPy has one:
@@ -306,6 +309,8 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `SkyCoord("0h42m44.3s", "+41d16m09s")`, `SkyCoord(Angle(...), Angle(...))` | The same | None |
 | `SkyCoord(10.68, 41.27, unit="deg")`, `SkyCoord("00 42 44.3 +41 16 09", unit=(u.hourangle, u.deg))` | `SkyCoord(ra=10.68 * u.deg, dec=41.27 * u.deg)`, `SkyCoord(Angle("00 42 44.3", "hourangle"), Angle("+41 16 09", "deg"))` | Numbers need their unit; one text for both angles is not read |
 | `c.ra`, `c.dec`, `c.l`, `c.b`, `c.distance`, `c.pm_ra_cosdec`, `c.radial_velocity` | The same | The distance prints in parsecs |
+| `print(c)`, `print(c.ra)` | Prints the struct's own fields | Not AstroPy's `<SkyCoord (ICRS): (ra, dec) in deg (10.68, 41.27)>` or `10d40m48s` yet (idea I.94): print `c.ra.degree` and `c.dec.degree` |
+| `c.separation(d).arcsecond`, `.arcminute` | `c.separation(d).degree * 3600.0`, `* 60.0` | An `Angle` has `degree`, `hour` and `radian` only (idea I.94) |
 | `c.transform_to(FK5(equinox="J2025.5"))`, `c.galactic`, `c.icrs` | The same | None, to the last bit |
 | `c.separation(d)`, `c.position_angle(d)` | The same | None, to the last bit |
 | `c.apply_space_motion(new_obstime=t)` | `c.apply_space_motion(t)` | ICRS positions; `dt=` is not taken |
@@ -414,6 +419,12 @@ A distance given to `SkyCoord` is held in parsecs, where AstroPy keeps the unit 
 transform rotates the position as a vector of that length, so with a distance in another unit the
 result can differ from AstroPy's in the last bits: in the example above, AstroPy gives `galactic.b`
 as -21.573308789429095 for 770 kpc and -21.57330878942908, as Baryon does, for 770,000 pc.
+
+A right ascension given in hours, as in `SkyCoord("10h00m02s", "+02d00m10s")`, is held in degrees,
+where AstroPy keeps the hours and turns them into radians in one step. A separation, position angle
+or transform can then differ from AstroPy's in the last bits of each angle: for two such positions
+31.6 arcseconds apart, `separation` differs by 7e-11 arcseconds. The same positions given in degrees
+match to the last bit.
 
 ## Cost
 

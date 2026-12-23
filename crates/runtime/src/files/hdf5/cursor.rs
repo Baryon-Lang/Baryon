@@ -20,7 +20,7 @@ pub(super) type Failure = String;
 pub(super) struct Source {
     /// The file.
     file: fs::File,
-    /// Its size in bytes, which no structure reaches past.
+    /// Its size in bytes, or where its superblock says it ends, which no structure reaches past.
     size: u64,
     /// Its path, for the messages of an I/O failure.
     path: String,
@@ -52,9 +52,27 @@ impl Source {
         })
     }
 
-    /// The file's size in bytes.
-    pub(super) fn size(&self) -> u64 {
-        self.size
+    /// The address where the file ends, counted from the base address as every address is.
+    pub(super) fn end(&self) -> u64 {
+        self.size.saturating_sub(self.base)
+    }
+
+    /// Ends the file at the position `end`, where the superblock says it does, so no structure
+    /// is read from bytes after it. False, with nothing changed, when the file is shorter.
+    pub(super) fn ends_at(&mut self, end: u64) -> bool {
+        let whole = end <= self.size;
+        if whole {
+            self.size = end;
+        }
+        whole
+    }
+
+    /// Whether `address` is undefined, or inside the file.
+    pub(super) fn holds(&self, address: u64) -> bool {
+        address == UNDEFINED
+            || address
+                .checked_add(self.base)
+                .is_some_and(|at| at < self.size)
     }
 
     /// The `OSError` for the file with the message `failure`.

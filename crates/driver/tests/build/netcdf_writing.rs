@@ -160,3 +160,46 @@ def main() -> Raises[None, OSError | KeyError | IndexError | ValueError]:
     );
     assert_eq!(bytes, fs::read(fixtures().join("rows.nc")).unwrap());
 }
+
+/// The least `i64` as a slice's start, stop or step, held in a variable, picks what any other
+/// very negative number picks, where it was read as a part left out: `a[0:least] = values` wrote
+/// over the records and added one (roadmap 1.9.1355, issue #1966). A stop far below the records
+/// writes nothing, and one a little below them counts back from the last record, where both
+/// were taken for their distance from zero (roadmap 1.9.1356, issue #1967).
+#[test]
+fn slices_at_the_least_int_pick_nothing() {
+    let program = "\
+from netCDF4 import Dataset
+
+
+def main() -> Raises[None, OSError | KeyError | IndexError | ValueError]:
+    ds = Dataset(\"out.nc\", \"w\", format=\"NETCDF3_CLASSIC\")
+    ds.createDimension(\"t\", None)
+    a = ds.createVariable(\"a\", \"i4\", (\"t\",))
+    a[:] = Array([7, -8])
+    least: i64 = -9223372036854775807 - 1
+    stop: Array[i64, 1] = a[0:least]
+    step: Array[i64, 1] = a[0:2:least]
+    start: Array[i64, 1] = a[least:0:-1]
+    begin: Array[i64, 1] = a[least:]
+    print(stop, step, start, begin)
+    try:
+        a[0:least] = Array([111, 222, 333])
+    except OSError as error:
+        print(error.strerror)
+    a[0:least] = Array.zeros(0, i64)
+    a[0:-4294967295] = Array.zeros(0, i64)
+    a[0:-5] = Array.zeros(0, i64)
+    a[0:-1] = Array([9])
+    after: Array[i64, 1] = a[:]
+    print(after)
+";
+    let (printed, _) = written("netcdf_least", program).unwrap();
+    assert_eq!(
+        printed,
+        "[] [] [] [ 7 -8]\n\
+         the values picked of the NetCDF variable a have the shape (0), which an array of shape \
+         (3) does not fill\n\
+         [ 9 -8]\n"
+    );
+}

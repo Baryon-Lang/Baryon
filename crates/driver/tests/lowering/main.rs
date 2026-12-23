@@ -238,23 +238,23 @@ fn(_1: i64, _2: i64) -> f64 {
     );
 }
 
-/// A construct outside the first slice is an error that names it, and gives no body. `str(x)`
-/// is not lowered at all; a list of `str`s is. (`in` on a tuple was the second example here; it
-/// is now an error at the check, roadmap 1.9.428.)
+/// A construct outside the first slice is an error that names it, and gives no body. `min` of
+/// `str`s is not lowered; a list of `str`s is. (`str(x)` and `in` on a tuple were the examples
+/// here; both are now errors at the check, roadmap 1.9.1420 and 1.9.428.)
 #[test]
 fn constructs_not_lowered_yet_are_errors() {
     let program = "\
-        def power(x: f64, n: i64) -> i64:\n\
-        \x20   ys = [str(x)]\n\
+        def power(names: list[str], n: i64) -> i64:\n\
+        \x20   ys = [min(names)]\n\
         \x20   return n ** 2 if n in [1, 2] else n\n";
     assert_eq!(
         lower(program, "power"),
         "\
-error: lowering does not handle the built-in `str` yet
+error: lowering does not handle `min` of a list whose elements are not numbers yet
  --> main.byn:2:11
   |
-2 |     ys = [str(x)]
-  |           ^^^^^^ not lowered yet
+2 |     ys = [min(names)]
+  |           ^^^^^^^^^^ not lowered yet
   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
     );
 }

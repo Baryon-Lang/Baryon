@@ -59,7 +59,7 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
 | `comments` | `"#"` | the text that starts a comment, which runs to the end of the line; `""` for none |
 | `delimiter` | `""` | the text between two numbers; `""` means any run of whitespace |
 | `skiprows` | `0` | how many lines to skip first, whatever they hold |
-| `max_rows` | `-1` | how many rows to read at most; a negative number means all |
+| `max_rows` | `None` | how many rows to read at most; `None` means all |
 
 `fname` and `dtype` may be given by position; the rest are given by keyword.
 
@@ -69,13 +69,19 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
   row, as NumPy squeezes it; a file of more rows and columns raises `ValueError`. NumPy decides
   the rank from the file, which a compiled program cannot know before it runs.
 - **Lines are read as NumPy reads them.** After the first `skiprows` lines, everything from
-  `comments` to the end of a line is dropped, and a line with nothing left is skipped. Each field
+  `comments` to the end of a line is dropped, and a line with nothing left is skipped, with the
+  default `delimiter` one of whitespace alone too. Any other `delimiter` splits at each place it
+  stands, so a tab or space that starts or ends a line of `delimiter="\t"` or `" "` makes an empty
+  field, which is not a number. Each field
   is read with [`float(text)`](types.md#indexing-slicing-and-methods) after its whitespace is
   stripped, so `inf`, `-Infinity` and `nan` are numbers, and `0x10` and `1_000` are not.
 - **Bad data raises `ValueError`, with NumPy's message.** A field that is not a number gives
   `could not convert string 'x' to float64 at row 1, column 2.`, counting data rows from 0 and
-  columns from 1 as NumPy does. A row with another number of columns than the first gives `the
-  number of columns changed from 3 to 2 at row 2; use ...`. A file that cannot be opened or read
+  columns from 1 as NumPy does, and quoting the field as Python's `repr` does, a tab as `\t`. A
+  row with another number of columns than the first gives `the number of columns changed from 3
+  to 2 at row 2; use ...`. A negative `skiprows` or `max_rows` gives `argument must be
+  nonnegative`, and a line break as `delimiter` or `comments` gives `control character
+  'delimiter' cannot be a newline`, a `TypeError` in NumPy. A file that cannot be opened or read
   raises [`OSError`](files-and-processes.md#errors-oserror).
 - **A file with no data** gives an array of shape `(0, 1)`, as NumPy's does, or `(0,)` at rank 1.
 - **Cost.** The file is read one line at a time. The numbers are kept in a list until the last
@@ -175,9 +181,9 @@ with the header and a new card, as the same lines with `from astropy.io import f
 
 | Call | Gives | Does |
 | --- | --- | --- |
-| `fits.getdata(filename, ext=None, *, checksum=False)` | `Array[T, rank]` | reads the image of HDU `ext` into a new array: with no `ext`, the primary HDU, or HDU 1 when the primary HDU has no data, as AstroPy chooses; with `checksum=True`, checks the file's [checksums](fits-compressed.md#checksums) first |
+| `fits.getdata(filename, ext=None, *, checksum=False)` | `Array[T, rank]` | reads the image of HDU `ext` into a new array: with no `ext`, the primary HDU, or HDU 1 when the primary HDU has no axes, as AstroPy chooses; -1 is the last HDU, -2 the one before it; with `checksum=True`, checks the file's [checksums](fits-compressed.md#checksums) first |
 | `fits.getdata(filename, ext)` | `DataFrame[S]` | reads the binary table of HDU `ext` into a frame, where the context names one: see [FITS binary tables](fits-tables.md) |
-| `fits.getheader(filename, ext=0)` | `fits.Header` | reads the cards of HDU `ext` |
+| `fits.getheader(filename, ext=0)` | `fits.Header` | reads the cards of HDU `ext`, counted from the end when it is negative |
 | `fits.writeto(filename, data, header=None, overwrite=False, *, checksum=False)` | `None` | writes `data` as the image of a new file, with `header`'s cards after the ones the image needs, and [checksum cards](fits-compressed.md#checksums) when `checksum=True` |
 | `fits.writeto(filename, frame, overwrite=False)` | `None` | writes a frame as a binary table: see [Writing a table](fits-tables.md#writing-a-table) |
 
@@ -187,10 +193,18 @@ with the header and a new card, as the same lines with `from astropy.io import f
   the pixel at `NAXIS1 = x + 1`, `NAXIS2 = y + 1`.
 - **Pixels are converted as AstroPy converts them.** A float array reads any image, with
   `BSCALE` and `BZERO` applied in its own precision: an `Array[f32, 2]` of a 16-bit image gives
-  the `float32` values AstroPy gives. An integer array reads an image stored as its type, or an
+  the `float32` values AstroPy gives, and an unsigned image gives the float nearest each whole
+  number. An integer array reads an image stored as its type, or an
   unsigned one stored with AstroPy's `BZERO` shift, as `Array[u16, 2]` reads a `uint16` image.
   An image another type cannot hold, of another rank, or an HDU with no image raises `OSError`
   with the kind `INVALID_DATA`, saying what the file holds.
+- **A missing pixel is NaN in a float array.** An integer image names the stored number of a missing
+  pixel in its `BLANK` card, and a float array gives NaN there, as AstroPy does. An integer array
+  has no NaN and gives the number itself, so read such an image as floats. `BLANK` means nothing in
+  an image of floats, where the FITS standard forbids it, so `fits.writeto` leaves a header's
+  `BLANK` out of one; AstroPy writes it and warns of an invalid keyword.
+- **An `f32` array of a scaled 32 or 64-bit image** is scaled in `f32`, where AstroPy gives
+  `float64`: read it as an `f64` array to keep small values next to a large `BZERO`.
 - **Images hold integers or floats**: `u8`, `i8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32`
   and `f64`. `fits.writeto` writes each with AstroPy's `BITPIX` and, for the unsigned types and
   `i8`, its `BZERO`, so AstroPy reads back the array that was written.
@@ -429,7 +443,8 @@ the same calls, fill values and padding included; the tests compare them.
   raises `ValueError`, as a read's does.
 - **What the format refuses raises `OSError`** with the kind `INVALID_DATA` and `netCDF4`'s
   message: a name already in use, a second unlimited dimension, or the unlimited dimension
-  anywhere but first.
+  anywhere but first. So does any write to a damaged file whose header puts one variable over
+  another, or over the header, before a byte of the file is changed.
 
 ### Not built yet
 

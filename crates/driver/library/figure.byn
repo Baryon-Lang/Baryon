@@ -18,6 +18,7 @@ from backend_svg import RendererSVG
 from colorbar import draw_colorbar
 from image import draw_image
 from legend import draw_legend
+from math import isfinite
 from byplot import Axes
 from transforms import autoscale
 
@@ -212,10 +213,12 @@ def draw_axes[R: RendererBase](
             for i in range(len(px)):
                 width = ends[i] - px[i]
                 height = base - py[i]
+                if not (isfinite(px[i]) and isfinite(width) and isfinite(height)):
+                    continue  # a bar with a NaN or infinite side draws nothing, as in matplotlib
                 renderer.draw_rectangle(
                     px[i], py[i], width, height, artist.color, 1.0, "none", 0.0, True
                 )
-        elif artist.kind == Kind.MARKERS:
+        elif artist.kind == Kind.MARKERS and artist.markersize > 0.0:
             renderer.draw_markers(px, py, artist.marker, artist.markersize, artist.color, 1.5, True)
         elif artist.kind == Kind.FILL or artist.kind == Kind.FILLED:
             renderer.draw_polygon(px, py, artist.color, artist.alpha, True)
@@ -282,9 +285,11 @@ def draw_axes[R: RendererBase](
 def _draw_text[R: RendererBase](text: Text, view: View, renderer: InOut[R]) -> None:
     """Writes `text` at its data point, aligned as `byplot`'s `Axes.text` says: its baseline is
     moved from the point by the layout box's height and descent, as matplotlib aligns one line
-    of text. It is not clipped."""
+    of text. It is not clipped, and at a point with no place on the axes it is not written."""
     at_x = view.to_x(Array([text.x]))[0]
     at_y = view.to_y(Array([text.y]))[0]
+    if not (isfinite(at_x) and isfinite(at_y)):
+        return
     _, height, descent = renderer.get_text_width_height_descent(text.text, text.size)
     if text.va == "bottom":
         at_y -= descent

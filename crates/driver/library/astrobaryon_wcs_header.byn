@@ -2,15 +2,17 @@
 FITS header, as FITS WCS papers I and II name them. Internal to `astrobaryon.wcs`.
 
 Read: `WCSAXES` or `NAXIS`, `CRPIXi`, `CDELTi`, `CRVALi`, `CTYPEi`, `CUNITi`, `PCi_j`, `CDi_j`,
-the older `CROTA2`, `LONPOLE`, `LATPOLE`, `RADESYS`, `EQUINOX` or `EPOCH`, and `PVi_m` for `m`
-up to 2. A header with `CDi_j` uses it in place of `PCi_j` and `CDELTi`; one with `CROTA2` and
-no `PCi_j` turns the rotation into a `PC` matrix as paper II's appendix does.
+the older `PC00i00j`, `CD00i00j` and `CROTAi`, `LONPOLE`, `LATPOLE`, `RADESYS` or the older
+`RADECSYS`, whichever comes last, `EQUINOX` or `EPOCH`, and `PVi_m` for `m` up to 99, SCAMP's
+distortion among them, so that one no projection takes is refused, not left out. A header
+with `CDi_j` uses it in place of `PCi_j` and `CDELTi`; one with the `CROTAi` of its latitude axis
+and no `PCi_j` turns the rotation into a `PC` matrix as paper II's appendix does.
 """
 
 import fits
 from math import nan
 
-from astrobaryon_wcs_prm import Wcsprm
+from astrobaryon_wcs_prm import Wcsprm, latitude_axis, reference_frame, takes_frame
 from astrobaryon_wcs_trig import cosd, sind
 
 
@@ -35,37 +37,66 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
         prm.ctype[i - 1] = name.strip()
         unit: str = header.get(f"CUNIT{i}", "")
         prm.cunit[i - 1] = unit.strip()
+        if prm.cunit[i - 1].lower() in ["deg", "degree", "degrees"]:
+            prm.cunit[i - 1] = "deg"
         for j in range(1, 3):
-            if f"PC{i}_{j}" in header:
+            if f"PC{i}_{j}" in header or f"PC00{i}00{j}" in header:
                 has_pc = True
-                prm.pc[i - 1, j - 1] = header[f"PC{i}_{j}"]
-            if f"CD{i}_{j}" in header:
+                prm.pc[i - 1, j - 1] = _element(header, "PC", i, j)
+            if f"CD{i}_{j}" in header or f"CD00{i}00{j}" in header:
                 has_cd = True
-        for m in range(0, 3):
+        for m in range(0, 100):
             if f"PV{i}_{m}" in header:
                 value: f64 = header[f"PV{i}_{m}"]
                 prm.pv.append((i, m, value))
     if has_cd and not has_pc:
         for i in range(1, 3):
             for j in range(1, 3):
-                prm.cd[i - 1, j - 1] = header.get(f"CD{i}_{j}", 0.0)
-    elif "CROTA2" in header and not has_pc:
-        _rotate(prm, header["CROTA2"])
+                prm.cd[i - 1, j - 1] = _element(header, "CD", i, j)
+        if prm.cd[0, 1] == 0.0 and prm.cd[1, 0] == 0.0:
+            # As wcslib, an axis no card scales has a step of 1.
+            for i in range(2):
+                if prm.cd[i, i] == 0.0:
+                    prm.cd[i, i] = 1.0
+    elif not has_pc:
+        lat = latitude_axis(prm)
+        if lat >= 0 and f"CROTA{lat + 1}" in header:
+            _rotate(prm, lat, header[f"CROTA{lat + 1}"])
     prm.lonpole = header.get("LONPOLE", nan)
     prm.latpole = header.get("LATPOLE", 90.0)
-    system: str = header.get("RADESYS", "")
-    prm.radesys = system.strip()
-    prm.equinox = header.get("EQUINOX", nan)
-    if "EQUINOX" not in header and "EPOCH" in header:
-        prm.equinox = header["EPOCH"]
+    if takes_frame(prm):
+        prm.radesys = _frame_name(header)
+        prm.equinox = header.get("EQUINOX", nan)
+        if "EQUINOX" not in header and "EPOCH" in header:
+            prm.equinox = header["EPOCH"]
+        prm.radesys, prm.equinox = reference_frame(prm)
     return prm
 
 
-def _rotate(prm: InOut[Wcsprm], rho: f64):
-    """Sets `prm.pc` from `CROTA2`, the rotation `rho` degrees of the latitude axis, as paper
-    II's appendix C does with the axes' `CDELT`s."""
-    ratio = prm.cdelt[1] / prm.cdelt[0]
-    prm.pc[0, 0] = cosd(rho)
-    prm.pc[0, 1] = -sind(rho) * ratio
-    prm.pc[1, 0] = sind(rho) / ratio
-    prm.pc[1, 1] = cosd(rho)
+def _frame_name(header: fits.Header) -> Raises[str, KeyError | ValueError]:
+    """`RADESYS`, or the older `RADECSYS` when that card comes after it or is the only one; empty
+    with neither. The last card holds even when it is blank, as in AstroPy."""
+    name = "RADESYS"
+    if "RADECSYS" in header:
+        if "RADESYS" not in header or header.index("RADECSYS") > header.index("RADESYS"):
+            name = "RADECSYS"
+    system: str = header.get(name, "")
+    return system.strip()
+
+
+def _element(header: fits.Header, name: str, i: int, j: int) -> Raises[f64, KeyError]:
+    """The element `(i, j)`, from 1, of the matrix `name`, `"PC"` or `"CD"`: from `PCi_j`, or
+    `PC00i00j` as headers wrote it before paper I, or 0 with neither."""
+    older: f64 = header.get(f"{name}00{i}00{j}", 0.0)
+    return header.get(f"{name}{i}_{j}", older)
+
+
+def _rotate(prm: InOut[Wcsprm], lat: int, rho: f64):
+    """Sets `prm.pc` from the `CROTAi` of the latitude axis `lat`, the rotation `rho` degrees, as
+    paper II's appendix C does with the axes' `CDELT`s."""
+    lng = 1 - lat
+    ratio = prm.cdelt[lat] / prm.cdelt[lng]
+    prm.pc[lng, lng] = cosd(rho)
+    prm.pc[lng, lat] = -sind(rho) * ratio
+    prm.pc[lat, lng] = sind(rho) / ratio
+    prm.pc[lat, lat] = cosd(rho)

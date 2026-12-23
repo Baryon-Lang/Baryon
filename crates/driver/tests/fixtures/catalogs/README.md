@@ -16,4 +16,11 @@ Each holds the same five bright stars: Sirius, Canopus, Arcturus, Vega and Capel
   characters 0 to 5, the right ascension in 7 to 18, the declination in 20 to 31, and the name
   and Bayer name, separated by a comma, from 33 on.
 
+`hdus.fits` holds two tables after an image: Sirius and Canopus in HDU 2, Vega and Capella in HDU
+3, each with the columns `Name`, `RAdeg` and `DEdeg`. `image.fits` holds no table.
+
 To record them again, run `python3 generate.py` in this directory.
+
+`cells.byn` is a program that reads 25 right ascension cells written in different ways, wrong ones
+among them (roadmap 1.9.1327). `cells.txt` holds what AstroPy 8.0.3's `Angle` reads from each;
+run `python3 cells.py` in this directory to record it again.

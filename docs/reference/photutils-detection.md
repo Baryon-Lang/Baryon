@@ -253,6 +253,8 @@ candidate. A kernel of `fwhm` 3 is 7 by 7 pixels.
 | `NoDetectionsWarning` | None | Baryon has no warnings yet; `None` is returned as in Photutils |
 | `DAOStarFinder(5.0, 3.0, sharpness_range=(0.3, 0.9))` | The same | None: the same stars and measures, to the bit on Linux |
 | `DAOStarFinder(threshold, fwhm, 1.0, 0.0, ...)`, the later arguments by position | By keyword only | Photutils 3 already warns when they are given by position |
+| `min_separation` past the image, `inf` too | The brightest pixel, of any separation that holds the image | Photutils raises `MemoryError`, `ValueError` or `OverflowError` |
+| A kernel past any array: `fwhm=1e20`, `sigma_radius=inf`, `fwhm=inf` | `ValueError`, `Maximum allowed dimension exceeded` | Photutils raises it, or `OverflowError`; for `fwhm=inf` it makes a kernel of NaN |
 | `sharplo=`, `sharphi=`, `roundlo=`, `roundhi=`, `minsep_fwhm=` | Not taken | Deprecated in Photutils 3; use `sharpness_range`, `roundness_range` and `min_separation` |
 | The finder's table, a `QTable` | `DataFrame[DAOStar]`, `DataFrame[IRAFStar]` | The default columns, read as `stars.flux`; `orientation` is a plain number of degrees |
 | Stars of equal flux cut by `n_brightest` | Brightest first, equal fluxes in reverse order | As for `n_peaks` |

@@ -79,6 +79,7 @@ impl<'db> Body<'db> {
                 | TypeKind::Struct(_)
                 | TypeKind::Enum(_)
                 | TypeKind::Callable { .. }
+                | TypeKind::Standard(types::StandardType::File)
         ) || (matches!(ty.kind(self.db), TypeKind::Union(_)) && self.no_arithmetic(ty));
         if none {
             let message = format!("a value of type `{}` has no length", self.show(ty));

@@ -2,8 +2,10 @@
 //! type arguments it is called at, collected by following calls from the roots, and each body
 //! made ready for a backend.
 
+use super::growing::Sizes;
 use diagnostics::Diagnostic;
 use mir::{Body, Callee, Phase, TerminatorKind};
+use source::Span;
 use syntax::{Role, SyntaxKind};
 use types::{Declaration, Item, Nominal, TypeDb, TypeKind};
 
@@ -27,6 +29,10 @@ pub(crate) struct Instances<'db> {
     seen: std::collections::HashSet<Instance<'db>>,
     /// How many of `found` [`next`](Self::next) has handed out.
     handed: usize,
+    /// How large the type arguments are, to end a chain of calls that would grow for ever.
+    sizes: Sizes<'db>,
+    /// The functions already reported for such a chain, each reported once.
+    reported: std::collections::HashSet<Item<'db>>,
 }
 
 impl<'db> Instances<'db> {
@@ -36,6 +42,8 @@ impl<'db> Instances<'db> {
             seen: roots.iter().cloned().collect(),
             found: roots,
             handed: 0,
+            sizes: Sizes::default(),
+            reported: std::collections::HashSet::new(),
         }
     }
 
@@ -50,9 +58,18 @@ impl<'db> Instances<'db> {
     /// The body is an instance's, so its type arguments are concrete. A call of a function
     /// that is not generic finds its root, already found, unless the function is one the roots
     /// leave out, such as a default's.
-    pub(crate) fn follow(&mut self, body: &Body<'db>) {
+    ///
+    /// A call at a type larger than any program needs, or at one nested type too many, is
+    /// reported in `errors` and not followed: its function calls itself for ever larger types,
+    /// and collecting would never end (roadmap 1.9.2068 and 1.9.2073, issues #2011 and #2032).
+    pub(crate) fn follow(
+        &mut self,
+        db: &'db dyn TypeDb,
+        body: &Body<'db>,
+        errors: &mut Vec<Diagnostic>,
+    ) {
         for outlined in &body.outlined {
-            self.follow(outlined);
+            self.follow(db, outlined, errors);
         }
         for block in &body.blocks {
             if let TerminatorKind::Call {
@@ -68,7 +85,15 @@ impl<'db> Instances<'db> {
                     item: *item,
                     arguments: type_arguments.clone(),
                 };
-                if self.seen.insert(instance.clone()) {
+                if !self.seen.insert(instance.clone()) {
+                    continue;
+                }
+                if self.sizes.is_endless(db, *item, type_arguments) {
+                    // Many instances may make the same call; the first report says it all.
+                    if self.reported.insert(*item) {
+                        errors.push(endless(db, *item, block.terminator.span));
+                    }
+                } else {
                     self.found.push(instance);
                 }
             }
@@ -121,6 +146,24 @@ impl<'db> Instances<'db> {
             }
         }
     }
+}
+
+/// The error for the call at `span` of the generic function `item`, at the end of a chain of
+/// calls whose types only grow.
+fn endless(db: &dyn TypeDb, item: Item<'_>, span: Span) -> Diagnostic {
+    let file = item.file(db);
+    let name = db
+        .parse(file)
+        .tree()
+        .text(item.name(db), file.source(db).text());
+    Diagnostic::error(format!(
+        "`{name}` is called with ever larger types, so compiling it would never end"
+    ))
+    .with_primary(span, "a larger type at every step")
+    .with_note(
+        "each type a generic function is called with is compiled on its own, before the program \
+         runs; pass a value of the same type at every step, such as a `list`",
+    )
 }
 
 /// The body of `instance`, ready for a backend: lowered, its type parameters replaced by the
@@ -246,22 +289,30 @@ fn defaulted_parameters<'db>(
     else {
         return Vec::new();
     };
-    let names = tree
+    let nodes = tree
         .child(function, Role::Parameters)
         .into_iter()
         .flat_map(|parameters| tree.children(parameters))
         .filter(|&parameter| tree.kind(parameter) == SyntaxKind::Parameter)
-        .filter_map(|parameter| tree.child(parameter, Role::Name));
+        .filter_map(|parameter| Some((tree.child(parameter, Role::Name)?, parameter)));
+    let typed = db.body(item);
     signature
         .parameters
         .iter()
-        .zip(names)
-        .map(|(parameter, name)| monomorphize::Defaulted {
+        .zip(nodes)
+        .map(|(parameter, (name, node))| monomorphize::Defaulted {
             default: parameter
                 .default
                 .then(|| Item::new(db, item.package(db), file, name)),
             ty: parameter.ty,
             mode: parameter.mode,
+            // A `Callable` parameter that defaults to a module-level function is passed that
+            // function itself (roadmap 1.9.1209).
+            function: tree
+                .child(node, Role::Default)
+                .filter(|_| matches!(parameter.ty.kind(db), TypeKind::Callable { .. }))
+                .and_then(|default| typed.expression(default))
+                .filter(|ty| matches!(ty.kind(db), TypeKind::Function { .. })),
         })
         .collect()
 }

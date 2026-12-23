@@ -125,12 +125,9 @@ def _rms_spec(estimator: RMSEstimator) -> tuple[BoxSpec, Estimates]:
 def _slow_location(
     values: Array[f64, 1], c: f64, M: f64 | None, clip: SigmaClip | None,
 ) -> Raises[f64, ValueError]:
-    """`BiweightLocationBackground(c, M)` called on the ring's pixels: for none, `M`, or NaN
-    without one, as `AstroPy` returns the centre when the deviation is NaN."""
+    """`BiweightLocationBackground(c, M)` called on the ring's pixels: NaN for none."""
     if len(values) == 0:
-        if M is None:
-            return nan
-        return M
+        return nan
     return location(prepared(values, clip), c, M, True)
 
 

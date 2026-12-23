@@ -22,6 +22,7 @@ Cost: the headers up to the HDU, one block of 2,880 bytes at a time; no data is 
 """
 
 import os
+from math import isfinite
 from os import ErrorKind
 
 
@@ -116,7 +117,8 @@ def whole(cards: list[str], key: str, default: int, path: str) -> Raises[int, OS
     except ValueError:
         try:
             number = float(written.replace("D", "E"))
-            if number == float(int(number)):
+            # A float that is not finite or past an `int` is no whole number.
+            if isfinite(number) and abs(number) < 9.2e18 and number == float(int(number)):
                 return int(number)
         except ValueError:
             raise damaged(path, f"the card {key} does not hold a whole number")
@@ -131,6 +133,11 @@ def _header(path: str, start: int, size: int) -> Raises[tuple[list[str], int], O
     while at + 2880 <= size:
         block = Array.fromfile(path, u8, count=2880, offset=at)
         at += 2880
+        # A byte past ASCII reads as `?`, as AstroPy reads it, so each card stays 80
+        # characters; text of several bytes a character made the cards shorter.
+        for index in range(2880):
+            if block[index] > u8(126):
+                block[index] = u8(63)
         written = ""
         try:
             written = block.decode()
@@ -144,28 +151,74 @@ def _header(path: str, start: int, size: int) -> Raises[tuple[list[str], int], O
     raise damaged(path, "the file is cut short inside a header")
 
 
+def _times(a: int, b: int, path: str) -> Raises[int, OSError]:
+    """`a` times `b`, both 0 or more, for sizes a header gives. Raises the runtime's
+    `INVALID_DATA` error when the product passes 2**62 bytes, more than any file holds, before
+    it can overflow an `int`."""
+    if b > 0 and a > (1 << 62) // b:
+        raise damaged(path, "the FITS header describes more data than a file can hold")
+    return a * b
+
+
 def _data_bytes(cards: list[str], path: str) -> Raises[int, OSError]:
     """The bytes of data after the header `cards`, before the padding to 2,880: `BITPIX`
-    over 8, times `GCOUNT`, times `PCOUNT` and the product of the axes."""
+    over 8, times `GCOUNT`, times `PCOUNT` and the product of the axes. Raises the runtime's
+    `INVALID_DATA` errors for a `NAXIS` outside 0 to 999, a count below 0, or more data than a
+    file can hold, before looping over the axes or multiplying past an `int`."""
     axes = whole(cards, "NAXIS", 0, path)
+    if axes < 0 or axes > 999:
+        raise damaged(path, f"the FITS header has NAXIS = {axes}")
     count = 0
     if axes > 0:
         count = 1
         for axis in range(1, axes + 1):
-            count *= whole(cards, f"NAXIS{axis}", 0, path)
-    elements = whole(cards, "PCOUNT", 0, path) + count
+            length = whole(cards, f"NAXIS{axis}", 0, path)
+            if length < 0:
+                raise damaged(path, f"the FITS header has NAXIS{axis} = {length}")
+            count = _times(count, length, path)
+    pcount = whole(cards, "PCOUNT", 0, path)
+    gcount = whole(cards, "GCOUNT", 1, path)
+    if pcount < 0 or pcount > 1 << 62:
+        raise damaged(path, f"the FITS header has PCOUNT = {pcount}")
+    if gcount < 0:
+        raise damaged(path, f"the FITS header has GCOUNT = {gcount}")
+    # Each may be 2**62, whose sum is past an `int` (roadmap 1.9.1342, Neon's issue #1921).
+    if pcount > (1 << 62) - count:
+        raise damaged(path, "the FITS header describes more data than a file can hold")
+    elements = pcount + count
     if count == 0 and elements == 0:
         return 0
     bits = whole(cards, "BITPIX", 8, path)
+    # The one number whose sign cannot be turned (roadmap 1.9.1340, Neon's issue #1908).
+    if bits < -9223372036854775807:
+        why = f"the FITS header has BITPIX = {bits}, which the standard does not allow"
+        raise damaged(path, why)
     size = bits // 8 if bits > 0 else -bits // 8
-    return size * whole(cards, "GCOUNT", 1, path) * elements
+    return _times(_times(size, gcount, path), elements, path)
+
+
+def first_image(path: str) -> Raises[int, OSError]:
+    """The HDU AstroPy reads an image from when a program names none: the primary HDU, 0, or
+    HDU 1 when the primary HDU has no axes, `NAXIS = 0`. 0 for a file that is not FITS, which
+    reading the image then reports.
+
+    The compiler calls it, through `<std>/fits.byn`, for a `fits.getdata` without an `ext`. A
+    number that stood for no `ext` was also one a program could give (roadmap 1.9.1344, Neon's
+    issue #1923)."""
+    size = os.path.getsize(path)
+    if size < 2880:
+        return 0
+    found = _header(path, 0, size)
+    if len(found[0]) == 0 or plain(value(found[0], "SIMPLE")) != "T":
+        return 0
+    return 1 if whole(found[0], "NAXIS", 0, path) == 0 else 0
 
 
 def _hdu(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
     """The cards of the HDU `ext` of the FITS file `path`, where its data starts and its
-    bytes. An `ext` below 0 is AstroPy's choice: the primary HDU, or HDU 1 when the primary
-    HDU has no data. A file that is not FITS or has no such HDU gives no cards, which the
-    runtime then reports with its own messages."""
+    bytes. An `ext` below 0 counts from the last HDU, -1, as AstroPy's does. A file that is not
+    FITS or has no such HDU gives no cards, which the runtime then reports with its own
+    messages."""
     size = os.path.getsize(path)
     at = 0
     index = 0
@@ -176,13 +229,13 @@ def _hdu(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
         if index == 0 and (len(cards) == 0 or plain(value(cards, "SIMPLE")) != "T"):
             break
         data = _data_bytes(cards, path)
-        if index == 0 and wanted < 0:
-            wanted = 1 if data == 0 else 0
         start = at + found[1]
         if index == wanted:
             return (cards, start, data)
         at = start + (data + 2879) // 2880 * 2880
         index += 1
+    if wanted < 0 and wanted + index >= 0:
+        return _hdu(path, wanted + index)
     empty: list[str] = []
     return (empty, 0, 0)
 
@@ -199,8 +252,12 @@ def _width(code: str) -> int:
 
 def _column(cards: list[str], name: str, path: str) -> Raises[Column, OSError]:
     """The column of the table `cards` whose `TTYPEn` is `name`, found by adding up the
-    widths of the columns before it, or a `Column` at -1 when there is none."""
+    widths of the columns before it, or a `Column` at -1 when there is none. Raises
+    `INVALID_DATA` for a `TFIELDS` outside 0 to 999, as the standard bounds it, and for a
+    `TFORMn` that names no type or a repeat past 2**40."""
     count = whole(cards, "TFIELDS", 0, path)
+    if count < 0 or count > 999:
+        raise damaged(path, f"the FITS header has TFIELDS = {count}")
     offset = 0
     for number in range(1, count + 1):
         form = text(value(cards, f"TFORM{number}"))
@@ -209,12 +266,18 @@ def _column(cards: list[str], name: str, path: str) -> Raises[Column, OSError]:
         while digits < len(form) and "0123456789".find(form[digits]) >= 0:
             repeat = 10 * repeat + "0123456789".find(form[digits])
             digits += 1
+            if repeat > 1 << 40:
+                raise damaged(path, f"the card TFORM{number} repeats a column too often")
         if digits == 0:
             repeat = 1
-        code = form[digits : digits + 1].copy()
-        if code == "":
+        # Slicing past the end of a string panics, so a form of digits only, or none at all,
+        # is refused before its type is read (roadmap 1.9.1223, Neon's issue #1742).
+        if digits >= len(form):
             raise damaged(path, f"the card TFORM{number} names no type")
-        element = form[digits + 1 : digits + 2].copy() if code == "P" or code == "Q" else ""
+        code = form[digits : digits + 1].copy()
+        element = ""
+        if (code == "P" or code == "Q") and digits + 1 < len(form):
+            element = form[digits + 1 : digits + 2].copy()
         if text(value(cards, f"TTYPE{number}")) == name:
             return Column(offset, code, element)
         offset += repeat * _width(code) if code != "X" else (repeat + 7) // 8
@@ -224,6 +287,23 @@ def _column(cards: list[str], name: str, path: str) -> Raises[Column, OSError]:
 def _none() -> Column:
     """A column the table does not have."""
     return Column(-1, "", "")
+
+
+def _inside(
+    column: Owned[Column], width: int, name: str, descriptor: bool, path: str
+) -> Raises[Column, OSError]:
+    """`column`, the table's column `name`, once checked that the decoder can read it: a
+    descriptor, `P` or `Q`, when `descriptor`, else one number, `B`, `I`, `J`, `K`, `E` or
+    `D`, lying inside a row of `width` bytes. Raises `INVALID_DATA` otherwise, so a tile is
+    never read past its row (roadmap 1.9.1217 and 1.9.1222, Neon's issues #1736 and #1741)."""
+    if column.offset < 0:
+        return column
+    sizes = {"P": 8, "Q": 16} if descriptor else {"B": 1, "I": 2, "J": 4, "K": 8, "E": 4, "D": 8}
+    if column.code not in sizes:
+        raise damaged(path, f"the compressed image's column {name} holds type {column.code}")
+    if column.offset > width - sizes[column.code]:
+        raise damaged(path, f"the compressed image's column {name} ends past its row")
+    return column
 
 
 def _setting(cards: list[str], name: str, default: int, path: str) -> Raises[int, OSError]:
@@ -240,11 +320,12 @@ def _setting(cards: list[str], name: str, default: int, path: str) -> Raises[int
 def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
     """The tile-compressed image of the HDU `ext` of the FITS file `path`, and `True`, when
     that HDU is a binary table with `ZIMAGE = T`; for any other HDU, an empty `Tiled` and
-    `False`. An `ext` below 0 is AstroPy's choice, as `getdata` makes it.
+    `False`. An `ext` below 0 counts from the end.
 
     Raises `OSError` with the kind `INVALID_DATA` when the header of a compressed image does
     not say what the convention requires: `ZBITPIX`, `ZNAXIS` and each `ZNAXISn`, a known
-    `ZCMPTYPE`, and a `COMPRESSED_DATA` column of descriptors."""
+    `ZCMPTYPE`, and a `COMPRESSED_DATA` column of descriptors; and when its sizes do not hang
+    together: a column past its row, a heap outside the data, or a size past 2**62 bytes."""
     found = _hdu(path, ext)
     cards = found[0].copy()
     axes: list[int] = []
@@ -289,12 +370,21 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
         raise damaged(path, "the compressed image has no COMPRESSED_DATA column of descriptors")
     rows = whole(cards, "NAXIS2", 0, path)
     width = whole(cards, "NAXIS1", 0, path)
+    if rows < 0 or width < 0:
+        raise damaged(path, f"the compressed image's table has {rows} rows of {width} bytes")
+    # The heap starts after the rows and inside the data, so every row and every descriptor's
+    # bytes are inside what `tiles` reads.
+    heap = whole(cards, "THEAP", _times(rows, width, path), path)
+    if heap < rows * width or heap > found[2]:
+        raise damaged(path, f"the compressed image's heap starts at {heap}, outside its data")
+    gzipped = _column(cards, "GZIP_COMPRESSED_DATA", path)
+    gzipped = _inside(gzipped, width, "GZIP_COMPRESSED_DATA", True, path)
     blank_card = "ZBLANK" if value(cards, "ZBLANK") != "" else "BLANK"
     tiled = Tiled(
         found[1],
         rows,
         width,
-        whole(cards, "THEAP", rows * width, path),
+        heap,
         found[2],
         bitpix,
         axes,
@@ -306,12 +396,12 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
         dithers[quantize],
         whole(cards, "ZDITHER0", 0, path),
         whole(cards, blank_card, 0, path),
-        compressed,
-        _column(cards, "GZIP_COMPRESSED_DATA", path),
-        _column(cards, "UNCOMPRESSED_DATA", path),
-        _column(cards, "ZSCALE", path),
-        _column(cards, "ZZERO", path),
-        _column(cards, "ZBLANK", path),
+        _inside(compressed, width, "COMPRESSED_DATA", True, path),
+        gzipped,
+        _inside(_column(cards, "UNCOMPRESSED_DATA", path), width, "UNCOMPRESSED_DATA", True, path),
+        _inside(_column(cards, "ZSCALE", path), width, "ZSCALE", False, path),
+        _inside(_column(cards, "ZZERO", path), width, "ZZERO", False, path),
+        _inside(_column(cards, "ZBLANK", path), width, "ZBLANK", False, path),
         _setting(cards, "SMOOTH", 0, path) != 0,
         value(cards, blank_card) != "",
     )

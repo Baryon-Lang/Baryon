@@ -192,6 +192,7 @@ one array of one row per parameter and one column per point: a fit of a 25 by 25
 | `print(g.amplitude)` | `print(g.amplitude.value)` | Printing a parameter shows every field, not AstroPy's `Parameter('amplitude', value=1.0)` |
 | `Polynomial1D(2, c0=1.0, c1=-2.0)`, `p.c1` | `Polynomial1D(2, coefficients=[1.0, -2.0, 0.0])`, `p.coefficients[1]` | A list of coefficients, not one attribute per coefficient ([polynomials](#polynomials)) |
 | `Polynomial1D(-1)` | The same | Stops the program with AstroPy's message, rather than raising |
+| `AiryDisk2D(radius=0.0)` | The same | Its limit, a point: `amplitude` at the centre and 0 elsewhere, where AstroPy gives NaN off the centre, since Baryon's `j1` is 0 at infinity and SciPy's NaN ([Bessel functions](special-bessel-functions.md#at-the-ends)) |
 | `Voigt1D(method="humlicek2")` | `Voigt1D()` | One method, Baryon's `wofz`; AstroPy's other method, `humlicek2`, is deprecated |
 | `g.amplitude.tied`, `Gaussian2D(cov_matrix=...)`, parameters with units, `BlackBody` | Not yet | Tied parameters are roadmap 4.2.7.2, since a parameter that holds a function needs a language change (decision 0026); `cov_matrix` is not provided; parameters with units are idea I.91, and `BlackBody`, which needs them, roadmap 4.2.7.4 |
 | `Gaussian1D() + Const1D()`, the other models of `astropy.modeling` | Not yet | Compound models and the rest of `astropy.modeling`, such as the rotations, projections and spline models, are roadmap 4.2.7 |

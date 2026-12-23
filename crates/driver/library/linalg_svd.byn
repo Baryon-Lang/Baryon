@@ -4,7 +4,7 @@ cannot import this file.
 """
 
 from math import copysign, fabs, isfinite, sqrt
-from linalg_common import LinAlgError, epsilon, scaling_power, times_power_of_two
+from linalg_common import LinAlgError, epsilon, scaling_power, split_exponent, times_power_of_two
 
 
 def svd[T: Float](
@@ -52,7 +52,16 @@ def svd[T: Float](
     for i in range(columns):
         v[i, i] = 1.0
     _jacobi_sweeps(work, v)
-    order = _descending(work)
+    # A row far shorter than the longest is taken near length 1, by the power of 2 kept in
+    # `powers`: the squares of its entries underflow, which gave `s` and `u` from a length with
+    # few digits or none (roadmap 1.9.2043).
+    powers = Array.zeros(columns, int)
+    for i in range(columns):
+        powers[i] = _power_of_short(work, i)
+        for row in range(rows):
+            if powers[i] != 0:
+                work[i, row] = times_power_of_two(work[i, row], -powers[i])
+    order = _descending(work, powers)
     k = columns
     s = Array.zeros(k, T)
     left = Array.zeros((k, rows), T)
@@ -63,7 +72,7 @@ def svd[T: Float](
         for row in range(rows):
             norm += work[column, row] * work[column, row]
         norm = sqrt(norm)
-        s[position] = times_power_of_two(norm, power)
+        s[position] = times_power_of_two(norm, power + powers[column])
         for row in range(rows):
             if norm > 0.0:
                 left[position, row] = work[column, row] / norm
@@ -94,7 +103,15 @@ def svdvals[T: Float](a: Array[T, 2]) -> Raises[Array[T, 1], LinAlgError]:
 def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) -> Raises[None, LinAlgError]:
     """Rotates pairs of rows of `work`, each a column of the matrix being decomposed, until every
     pair is orthogonal to working precision, applying the same rotations to the rows of `v`.
-    Rows are used so that each rotation reads contiguous memory.
+    Rows are used so that each rotation reads contiguous memory. A row so short that its squared
+    length has lost its digits, below 2⁻⁹⁷⁰ (2⁻¹⁰³ in `f32`), is tested on copies near length 1
+    and set to 0 if it is not orthogonal: it is nothing beside the longest, which is near 1 or
+    longer than 2⁻²⁴¹ (roadmap 1.9.1313 and 1.9.2043).
+
+    A pair is rotated while its cosine is above ε, but only a cosine above √rows · ε, the
+    tolerance of LAPACK's `dgesvj`, asks for one more sweep: a sum over the rows has a rounding
+    error near that, so an orthogonal pair can stay just above ε under rotations too small to
+    change it, and the sweeps never ended for some matrices of full rank (roadmap 1.9.2065).
     """
     columns = work.shape[0]
     rows = work.shape[1]
@@ -103,6 +120,10 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
         # 1.9.752).
         return
     machine_epsilon = epsilon(work[0, 0])
+    settled = sqrt(T(rows)) * machine_epsilon
+    # Below this a product of two squared lengths may have lost digits or underflowed to 0, as
+    # for columns scaled to 1e-150 (roadmap 1.9.1202).
+    least = _least_square(work[0, 0])
     for _ in range(60):
         rotated = False
         for p in range(columns - 1):
@@ -114,11 +135,27 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
                     alpha += work[p, row] * work[p, row]
                     beta += work[q, row] * work[q, row]
                     gamma += work[p, row] * work[q, row]
-                if gamma == 0.0 or fabs(gamma) <= machine_epsilon * sqrt(alpha * beta):
+                if alpha < least or beta < least:
+                    if not _orthogonal(work, p, q, settled):
+                        short = p if alpha < beta else q
+                        for row in range(rows):
+                            work[short, row] = 0.0
                     continue
-                rotated = True
+                product = alpha * beta
+                # Below `least` the product is taken length by length, so the test still sees
+                # how far apart the two columns are.
+                bound = sqrt(product) if product >= least else sqrt(alpha) * sqrt(beta)
+                if gamma == 0.0 or fabs(gamma) <= machine_epsilon * bound:
+                    continue
+                if fabs(gamma) > settled * bound:
+                    rotated = True
                 zeta = (beta - alpha) / (2.0 * gamma)
                 t = copysign(1.0, zeta) / (fabs(zeta) + sqrt(1.0 + zeta * zeta))
+                if t == 0.0:
+                    # `zeta * zeta` overflows between columns of very different lengths, which
+                    # left them unrotated in every sweep; t is then 1 / (2 zeta) to the last
+                    # digit (roadmap 1.9.1202 and 1.9.1313).
+                    t = gamma / (beta - alpha)
                 c = 1.0 / sqrt(1.0 + t * t)
                 s = c * t
                 for row in range(rows):
@@ -136,20 +173,71 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
     raise LinAlgError("SVD did not converge")
 
 
-def _descending[T: Float](work: Array[T, 2]) -> Array[int, 1]:
-    """The rows of `work` in descending order of their length, ties in their own order."""
+def _least_square[T: Float](like: T) -> T:
+    """The least squared length that has kept its digits, in the type of `like`: 2⁻⁹⁷⁰ in `f64`
+    and 2⁻¹⁰³ in `f32`."""
+    one: T = 1.0
+    return times_power_of_two(one, -970 if epsilon(like) < 1e-10 else -103)
+
+
+def _power_of_short[T: Float](work: Array[T, 2], row: int) -> int:
+    """The power of 2 in the largest entry of a row of `work` whose squared length has
+    lost its digits, and 0 for any other row, and for one of zeros."""
+    square: T = 0.0
+    largest: T = 0.0
+    for j in range(work.shape[1]):
+        square += work[row, j] * work[row, j]
+        largest = max(largest, fabs(work[row, j]))
+    if largest == 0.0 or square >= _least_square(largest):
+        return 0
+    _, power = split_exponent(largest)
+    return power
+
+
+def _orthogonal[T: Float](work: Array[T, 2], p: int, q: int, tolerance: T) -> bool:
+    """Whether rows `p` and `q` of `work` are orthogonal to `tolerance`, each taken near length
+    1 first where it is too short for its products to keep their digits."""
+    first = _power_of_short(work, p)
+    second = _power_of_short(work, q)
+    alpha: T = 0.0
+    beta: T = 0.0
+    gamma: T = 0.0
+    for j in range(work.shape[1]):
+        x = times_power_of_two(work[p, j], -first)
+        y = times_power_of_two(work[q, j], -second)
+        alpha += x * x
+        beta += y * y
+        gamma += x * y
+    return fabs(gamma) <= tolerance * sqrt(alpha) * sqrt(beta)
+
+
+def _descending[T: Float](work: Array[T, 2], powers: Array[int, 1]) -> Array[int, 1]:
+    """The rows of `work`, each times 2 to its power in `powers`, in descending order of their
+    length, ties in their own order. Rows are compared by their squared lengths, except that a
+    row with a power, or of zeros, is shorter than any without, and two such by their lengths.
+    """
     count = work.shape[0]
     lengths = Array.zeros(count, T)
+    short = Array.zeros(count, bool)
     order = Array.zeros(count, int)
     for i in range(count):
         order[i] = i
         for row in range(work.shape[1]):
             lengths[i] += work[i, row] * work[i, row]
+        short[i] = powers[i] != 0 or lengths[i] == 0.0
+        if short[i]:
+            lengths[i] = times_power_of_two(sqrt(lengths[i]), powers[i])
     for i in range(1, count):
         current = order[i]
         j = i - 1
-        while j >= 0 and lengths[order[j]] < lengths[current]:
-            order[j + 1] = order[j]
+        while j >= 0:
+            before = order[j]
+            if short[before] == short[current]:
+                if not lengths[before] < lengths[current]:
+                    break
+            elif short[current]:
+                break
+            order[j + 1] = before
             j -= 1
         order[j + 1] = current
     return order

@@ -269,7 +269,7 @@ def _curve(
     A curve strays at most a quarter of `|p0 - 2q + p1|` from its chord, and splitting it in
     `n` divides that by `n * n`."""
     bend = 0.25 * sqrt((x0 - 2.0 * qx + x1) ** 2 + (y0 - 2.0 * qy + y1) ** 2) * scale
-    pieces = max(1, min(16, ceil(sqrt(bend / 0.1))))
+    pieces = max(1, ceil(min(16.0, sqrt(bend / 0.1))))
     for k in range(1, pieces + 1):
         t = float(k) / float(pieces)
         u = 1.0 - t

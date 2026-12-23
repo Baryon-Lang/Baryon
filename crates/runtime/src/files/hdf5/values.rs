@@ -257,7 +257,7 @@ fn place_block(
     }
 }
 
-/// The address and stored size of each chunk of the dataset `name` of `file`, the file at
+/// The place in the file and stored size of each chunk of the dataset `name` of `file`, the file at
 /// `path`, that passed through deflate and holds a value `items` pick, in the order
 /// [`read_dataset`] hands them to its inflater: the chunks a caller inflates for it.
 ///
@@ -285,19 +285,27 @@ pub(crate) fn deflated_chunks(
         element: dataset.datatype.size(&source),
         filtered: true,
     };
-    let found = chunks(&mut source, index, &grid).map_err(|failure| {
+    let damaged = |failure: String| {
         OsFailure::new(
             ErrorKind::InvalidData,
             format!("{failure}, in the HDF5 dataset {name}"),
             path,
         )
-    })?;
-    Ok(found
+    };
+    let found = chunks(&mut source, index, &grid).map_err(&damaged)?;
+    found
         .iter()
         .filter(|piece| position >= 32 || piece.mask & (1 << position) == 0)
         .filter(|piece| inside(&axes, &piece.offset, chunk).is_some())
-        .map(|piece| (piece.address, piece.size))
-        .collect())
+        .map(|piece| {
+            // An address counts from the superblock, which a user block puts further on, as in
+            // MATLAB's files; the caller reads from the start (roadmap 1.9.2081).
+            let address = piece.address.checked_add(source.base).ok_or_else(|| {
+                damaged("the HDF5 file has a chunk past the end of any file".to_owned())
+            })?;
+            Ok((address, piece.size))
+        })
+        .collect()
 }
 
 /// Whether an array of `pixel` holds every value of `datatype`: an integer type at least as

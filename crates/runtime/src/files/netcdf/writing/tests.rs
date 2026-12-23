@@ -6,6 +6,8 @@ use super::*;
 use crate::files::netcdf::{read_header, read_variable};
 use std::fs;
 
+mod damaged;
+
 /// A path for one test's file, named after it and this process.
 fn file(test: &str) -> String {
     let path = std::env::temp_dir().join(format!(

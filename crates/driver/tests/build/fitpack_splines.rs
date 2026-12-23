@@ -110,7 +110,7 @@ fn splrep_and_splev_give_scipys_bits() {
 /// Input that does not fit panics with `SciPy`'s message, where `SciPy` raises `ValueError` or
 /// `TypeError`: each line is a statement of `main` and the report it stops with. `task=1` is
 /// not built yet.
-const BAD_INPUT: [(&str, &str); 13] = [
+const BAD_INPUT: [(&str, &str); 14] = [
     (
         "print(splrep(Array([0.0, 2.0, 1.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0]))[2])",
         "panic: assertion failed: ier != 10, \"Error on input data\"\n  \
@@ -138,7 +138,12 @@ const BAD_INPUT: [(&str, &str); 13] = [
     ),
     (
         "print(splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0]), task=1)[2])",
-        "panic: assertion failed: task != 1 or t is not None, \"splrep's task=1 is not built yet\"\n  \
+        "panic: assertion failed: task != 1, \"splrep's task=1 is not built yet\"\n  \
+         --> <std>/interpolate_splrep.byn:75:5\n",
+    ),
+    (
+        "print(splrep(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0]), task=1, t=Array([2.0, 3.0]))[2])",
+        "panic: assertion failed: task != 1, \"splrep's task=1 is not built yet\"\n  \
          --> <std>/interpolate_splrep.byn:75:5\n",
     ),
     (

@@ -48,7 +48,8 @@ positions.
 - `error` is each pixel's 1-sigma error, for `sum_err`.
 - `mask` marks pixels to leave out. NaN and infinite data pixels are always left out.
 - `sigma_clip` is an [AstroBaryon `SigmaClip`](astrobaryon-stats.md) that clips each aperture's
-  values before they are measured.
+  values before they are measured. A negative `maxiters` clips until nothing changes, as Photutils
+  reads it.
 - `sum_method` and `subpixels` weight the pixels of `sum`, `sum_err` and `sum_aper_area` by the
   fraction of each inside the aperture, as `aperture_photometry`'s `method` does.
 - `ddof` is the delta degrees of freedom of `var` and `std`.

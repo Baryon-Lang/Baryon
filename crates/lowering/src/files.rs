@@ -18,8 +18,8 @@ use crate::builder::Builder;
 use crate::loops::Pass;
 use crate::managers::Exit;
 use mir::{
-    Argument, BinaryOperator, Builtin, Callee, Constant, ConstantValue, FileMethod, Operand, Place,
-    Rvalue, StatementKind, TerminatorKind,
+    Argument, ArrayFile, BinaryOperator, Builtin, Callee, Constant, ConstantValue, FileMethod,
+    Operand, Place, Rvalue, StatementKind, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Integer, Primitive, StandardType, Type, TypeKind};
@@ -204,6 +204,32 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         self.raising_call(Builtin::File(method), arguments, place, node);
+    }
+
+    /// A call of the array file operation `method`, which gives a list of texts, and then into
+    /// `place` the struct that holds that list as its first field, a `fits.Header`, a
+    /// `netCDF4.Dataset` or an `h5by.File`, with `rest` as its other fields.
+    ///
+    /// The list is a temporary until the call has returned, and then the whole struct is
+    /// written at once. Written straight into the field, it would never be freed where nothing
+    /// binds the struct: a struct is dropped only once it has been written whole (roadmap
+    /// 1.9.1290, Neon's issue #1828).
+    pub(crate) fn wrapped_call(
+        &mut self,
+        method: ArrayFile,
+        arguments: Vec<Argument<'db>>,
+        rest: Vec<Operand<'db>>,
+        place: Place,
+        node: NodeId,
+    ) {
+        let text = Type::new(self.db, TypeKind::Str);
+        let texts = Type::new(self.db, TypeKind::List(text));
+        let texts = Place::from(self.temporary(texts, node));
+        self.raising_call(Builtin::ArrayFile(method), arguments, texts.clone(), node);
+        let mut fields = vec![Operand::Move(texts)];
+        fields.extend(rest);
+        let ty = self.ty(node);
+        self.assign(place, Rvalue::Aggregate(ty, fields), node);
     }
 
     /// A call of `builtin`, its result written into `place`, with the error edge for the errors

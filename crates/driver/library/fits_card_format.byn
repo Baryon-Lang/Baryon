@@ -14,7 +14,7 @@ so a header a program builds is the bytes `AstroPy` would write:
 A program cannot import this file; `<std>/fits.byn` and `<std>/fits_header_edit.byn` use it.
 """
 
-from fits_card_parse import card_commentary
+from fits_card_parse import card_commentary, card_marked
 
 
 def py_repr(text: str) -> str:
@@ -179,10 +179,17 @@ def card_check_comment(comment: str) -> Raises[None, ValueError]:
         )
 
 
+def _counted(at: int, size: int) -> int:
+    """The position in a text of `size` characters that a slice's bound `at` names in Python: from
+    the end when negative, and never past either end."""
+    return max(at + size, 0) if at < 0 else min(at, size)
+
+
 def words_group(text: str, width: int, first: int) -> list[str]:
     """`text` cut into parts of at most `width` characters, the first of at most `first`, each
     ending after a space where it can and cut inside a word only when one word is too long, as
-    `AstroPy`'s `_words_group` cuts it."""
+    `AstroPy`'s `_words_group` cuts it. `first` is negative where a HIERARCH keyword leaves the
+    first card no room; `AstroPy`'s slices then count from the end of the text, and so do these."""
     blanks: list[int] = []
     for at in range(len(text)):
         if text[at] == " ":
@@ -199,7 +206,8 @@ def words_group(text: str, width: int, first: int) -> list[str]:
         end = blanks[loc - 1] + 1 if loc > 0 else -1
         if end <= start:
             end = min(start + current, len(text))
-        words.append(text[start : min(end, len(text))].copy())
+        begin = _counted(start, len(text))
+        words.append(text[begin : max(begin, _counted(end, len(text)))].copy())
         if end >= len(text):
             break
         start = end
@@ -236,6 +244,8 @@ def _long_image(head: str, raw: str, comment: str) -> str:
             lead = "CONTINUE  '' / " if index == len(parts) - 1 else "CONTINUE  '&' / "
             line = lead + parts[index]
             out = out + f"{line:<80}"
+        if len(parts) > 1:
+            return card_marked(out, comment)
     return out
 
 
@@ -247,7 +257,8 @@ def card_image(
     card's text), a string value's own text `raw` when `string` is true, and `comment`. The space
     after a HIERARCH keyword goes when that alone makes the card fit; a string too long goes on
     over `CONTINUE` cards, and a commentary text over cards of its own; anything else too long is
-    cut at 80 characters, its comment first."""
+    cut at 80 characters, its comment first, and followed by the whole comment, as
+    `<std>/fits_card_parse.byn`'s `card_marked` puts it."""
     head = card_keyword_text(keyword, hierarch) if keyword != "" else "        "
     commentary = card_commentary(keyword)
     shown = value.strip() if len(keyword) > 8 else value.copy()
@@ -266,4 +277,4 @@ def card_image(
         return cards
     if string and len(shown) > 80 - len(head) - 2:
         return _long_image(card_keyword_text(keyword, hierarch), raw, comment)
-    return out[:80].copy()
+    return card_marked(out[:80], comment)

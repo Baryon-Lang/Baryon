@@ -74,13 +74,16 @@ def deviation(values: Array[f64, 1], ignore_nan: bool) -> f64:
 
 def location(values: Array[f64, 1], c: f64, centre: f64 | None, ignore_nan: bool) -> f64:
     """`AstroPy`'s biweight location of `values`, about `centre` or the median, with tuning
-    constant `c`: the centre when the median absolute deviation is 0 or NaN."""
+    constant `c`: the centre when the median absolute deviation is 0, and NaN when it is NaN,
+    as `AstroPy` 8.0.3 gives where 8.0.2 gave the centre."""
     m = _median(values, ignore_nan)
     if centre is not None:
         m = centre
     d = values - m
     mad = deviation(values, ignore_nan)
-    if mad == 0.0 or isnan(mad):
+    if isnan(mad):
+        return nan
+    if mad == 0.0:
         return m
     u = d / (c * mad)
     weights: Array[f64, 1] = Array.zeros(len(values))

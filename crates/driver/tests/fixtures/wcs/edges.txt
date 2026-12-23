@@ -1,0 +1,45 @@
+ARC 0.0 0.0 yyyyyyyyy
+ARC 0.0 90.0 yyyyyyyyy
+ARC 30.0 -20.0 yyyyyyyyy
+ZEA 0.0 0.0 yyyyyyyyy
+ZEA 0.0 90.0 yyyyyyyyy
+ZEA 30.0 -20.0 yyyyyyyyy
+AIT 0.0 0.0 yyyyyyyyy
+AIT 0.0 90.0 yyyyyyyyy
+AIT 30.0 -20.0 yyyyyyyyy
+CAR 0.0 0.0 yyyyyyyyy
+CAR 0.0 90.0 yyyyyyyyy
+CAR 30.0 -20.0 yyyyyyyyy
+CEA 0.0 0.0 yyyyyyyyy
+CEA 0.0 90.0 yyyyyyyyy
+CEA 30.0 -20.0 yyyyyyyyy
+MER 0.0 0.0 nnyynnyyy
+MER 0.0 90.0 yynnyyyyy
+MER 30.0 -20.0 yyyyyyyyy
+ARC yyyyyyyynnnnnnnnnnnn
+ZEA yyyyyyyyyyyynnnnnnnn
+AIT yyyyyyyyyyyyyyyynnnn
+CAR yyyyyyyynnnnnnnnnnnn
+CEA yyyyyyyynynynynynnnn
+MER yyyyyyyynynynynynyny
+GLON '' galactic
+GLON 'ICRS' galactic
+GLON 'FK5' galactic
+GLON 'GALACTIC' galactic
+SLON '' Could not determine celestial frame corresponding to the specified WCS object
+SLON 'ICRS' Could not determine celestial frame corresponding to the specified WCS object
+SLON 'FK5' Could not determine celestial frame corresponding to the specified WCS object
+SLON 'GALACTIC' Could not determine celestial frame corresponding to the specified WCS object
+RA-- '' icrs
+RA-- 'ICRS' icrs
+RA-- 'FK5' fk5
+RA-- 'GALACTIC' Could not determine celestial frame corresponding to the specified WCS object
+ELON '' icrs
+ELON 'ICRS' icrs
+ELON 'FK5' fk5
+ELON 'GALACTIC' Could not determine celestial frame corresponding to the specified WCS object
+True 0.000000000000
+True 0.000000000000
+False
+False
+True 6.000000000000

@@ -23,6 +23,7 @@ use super::print_array::{
 use super::string_lists::{OwnedList, TextValue, write_list};
 use super::strings::text;
 use crate::files::fits::{self, Pixel};
+use crate::files::npy::fits_memory;
 use crate::files::{ErrorKind, OsFailure};
 use crate::memory;
 use crate::panic::{Failure, panic};
@@ -123,10 +124,8 @@ pub unsafe extern "C" fn baryon_rt_fits_read(
     let path = unsafe { text(path, length) };
     // SAFETY: the caller guarantees a readable array of bytes at `decoded`.
     let decoded = unsafe { gather(decoded, 1) };
-    let result = fits::chosen(path, ext).and_then(|ext| {
-        let hdu = fits::read_hdu(path, ext)?;
-        read(path, ext, &hdu, pixel, rank, &decoded)
-    });
+    let result =
+        fits::read_hdu(path, ext).and_then(|hdu| read(path, ext, &hdu, pixel, rank, &decoded));
     // SAFETY: the caller guarantees `1 + 2 * rank` writable words at `out`, and `read` gives a
     // shape `rank` long.
     let write = |(data, shape): (*mut u8, Vec<usize>)| unsafe { write_header(out, data, &shape) };
@@ -176,6 +175,11 @@ fn read(
     // already decoded, and `read_decoded` checks that they are the image's size.
     if tiled.is_none() {
         fits::image_in_file(path, hdu)?;
+    }
+    if !fits_memory(hdu.axes.iter().map(|&length| length as u64), pixel.size()) {
+        return Err(invalid(format!(
+            "HDU {ext} of the FITS file holds an image larger than memory can hold"
+        )));
     }
     let size = pixel.size();
     let (pointer, layout) = match memory::array_layout(count, size, size)

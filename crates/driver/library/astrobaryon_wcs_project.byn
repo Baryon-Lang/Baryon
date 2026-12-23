@@ -8,7 +8,7 @@ zenithal ones and `(0, 0)` for the others. A point outside a projection's domain
 plane point past the edge of a SIN or AIT map, gives `valid` False; callers turn it into NaN.
 """
 
-from math import exp, hypot, log, sqrt
+from math import copysign, exp, hypot, isnan, log, sqrt
 
 from astrobaryon_wcs_trig import R2D, acosd, asind, atan2d, atand, cosd, sind, tand
 
@@ -21,6 +21,7 @@ CAR: Final = 6  # plate carree, cylindrical
 CEA: Final = 7  # cylindrical equal area
 MER: Final = 8  # Mercator, cylindrical
 AIT: Final = 9  # Hammer-Aitoff, all-sky
+ROUNDING: Final = 1.0e-13  # how far past a map's edge, in degrees or as a ratio, counts as on it
 
 
 
@@ -39,6 +40,16 @@ def is_zenithal(code: int) -> bool:
     return code >= TAN and code <= STG
 
 
+def _held(value: f64, limit: f64, within: f64 = ROUNDING) -> f64:
+    """`value`, or `limit` with its sign when it is past the limit by no more than `within`: the
+    edge of a map, such as a pole, projected and brought back, may land a last bit outside.
+    AstroPy takes the same distances past the same edges (roadmap 1.9.1293, Neon's issue
+    #1831)."""
+    if abs(value) > limit and abs(value) <= limit + within:
+        return copysign(limit, value)
+    return value
+
+
 def native(code: int, x: f64, y: f64, lam: f64) -> tuple[f64, f64, bool]:
     """The native `(phi, theta)` of the plane point `(x, y)` under projection `code`, and
     whether the point is inside the projection's domain. `lam` is CEA's lambda, `PV2_1`."""
@@ -55,25 +66,28 @@ def native(code: int, x: f64, y: f64, lam: f64) -> tuple[f64, f64, bool]:
                 return (phi, 0.0, False)
             return (phi, acosd(ratio), True)
         if code == ARC:
-            return (phi, 90.0 - radius, radius <= 180.0)
+            theta = _held(90.0 - radius, 90.0)
+            return (phi, theta, theta >= -90.0)
         if code == ZEA:
-            ratio = radius / (2.0 * R2D)
+            ratio = _held(radius, 2.0 * R2D, 1.0e-12) / (2.0 * R2D)
             if ratio > 1.0:
                 return (phi, 0.0, False)
             return (phi, 90.0 - 2.0 * asind(ratio), True)
         return (phi, 90.0 - 2.0 * atand(radius / (2.0 * R2D)), True)
     if code == AIT:
         return _aitoff_native(x, y)
-    if x < -180.0 or x > 180.0:
-        return (x, 0.0, False)
+    phi = _held(x, 180.0)
+    if phi < -180.0 or phi > 180.0:
+        return (phi, 0.0, False)
     if code == CAR:
-        return (x, y, y >= -90.0 and y <= 90.0)
+        theta = _held(y, 90.0)
+        return (phi, theta, theta >= -90.0 and theta <= 90.0)
     if code == CEA:
-        ratio = lam * y / R2D
+        ratio = _held(lam * y / R2D, 1.0)
         if ratio < -1.0 or ratio > 1.0:
-            return (x, 0.0, False)
-        return (x, asind(ratio), True)
-    return (x, 2.0 * atand(exp(y / R2D)) - 90.0, True)
+            return (phi, 0.0, False)
+        return (phi, asind(ratio), True)
+    return (phi, 2.0 * atand(exp(y / R2D)) - 90.0, True)
 
 
 def _aitoff_native(x: f64, y: f64) -> tuple[f64, f64, bool]:
@@ -81,11 +95,12 @@ def _aitoff_native(x: f64, y: f64) -> tuple[f64, f64, bool]:
     across = x / (4.0 * R2D)
     up = y / (2.0 * R2D)
     zz = 1.0 - across * across - up * up
-    if zz < 0.5:
+    if isnan(zz) or zz < 0.5 - ROUNDING:
         return (0.0, 0.0, False)
+    zz = max(zz, 0.5)
     z = sqrt(zz)
     phi = 2.0 * atan2d(z * x / (2.0 * R2D), 2.0 * zz - 1.0)
-    return (phi, asind(y * z / R2D), True)
+    return (phi, asind(max(-1.0, min(1.0, y * z / R2D))), True)
 
 
 def projected(code: int, phi: f64, theta: f64, lam: f64) -> tuple[f64, f64, bool]:

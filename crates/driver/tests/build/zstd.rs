@@ -210,3 +210,41 @@ def main() -> Raises[None, OSError]:
          True Unable to decompress Zstandard data: Data corruption detected\n"
     );
 }
+
+/// A frame of 9 bytes that claims 128 MiB and ends asks for no room for them (Neon's issue
+/// #1788): on Linux it is refused under a limit of 100 MB of memory, which stopped the program
+/// before.
+#[test]
+fn a_frame_cut_short_asks_for_little_memory() -> io::Result<()> {
+    let program = "\
+from compression.zstd import decompress
+
+
+def main() -> None:
+    try:
+        print(len(decompress(Array.fromfile(\"cut.zst\", u8))))
+    except OSError as error:
+        print(error.strerror)
+";
+    let directory = package("zstd-cut-short", &[("main.byn", program)])?;
+    fs::write(directory.join("cut.zst"), b"\x28\xb5\x2f\xfd\xa0\0\0\0\x08")?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let limit = if cfg!(target_os = "linux") {
+        "ulimit -v 100000 && "
+    } else {
+        ""
+    };
+    let ran = Command::new("sh")
+        .arg("-c")
+        .arg(format!("{limit}exec \"$0\""))
+        .arg(&executable)
+        .current_dir(&*directory)
+        .output()?;
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "Compressed data ended before the end-of-stream marker was reached\n",
+        "{ran:?}"
+    );
+    Ok(())
+}

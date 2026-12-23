@@ -110,3 +110,66 @@ def main() -> Raises[None, ValueError | IERSRangeError | OSError]:
     );
     Ok(())
 }
+
+/// Two quantities given in order are the longitude and the latitude of every frame, whichever
+/// names it gives them, one position or many, in any unit of angle, with the distance third and
+/// a proper motion under the frame's own names; a motion under another frame's names is refused
+/// still (issue #2085, roadmap 1.9.2092). The positions are `AstroPy` 8.0.3's, to the bit on
+/// Linux and within [`close`]'s bounds elsewhere.
+#[test]
+fn angles_in_order_are_taken_in_every_frame() -> io::Result<()> {
+    let program = r#"
+import astrobaryon.units as u
+from astrobaryon.coordinates import SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    for frame in ["icrs", "fk5", "fk4", "fk4noeterms", "galactic", "supergalactic",
+                  "barycentricmeanecliptic", "barycentrictrueecliptic",
+                  "geocentrictrueecliptic"]:
+        one = SkyCoord(120.0 * u.deg, 10.0 * u.deg, frame=frame).icrs
+        print(frame, one.ra.degree, one.dec.degree)
+        lons = Array([120.0, 1.0])
+        lats = Array([10.0, 0.0])
+        many = SkyCoord(lons * u.deg, lats * u.deg, frame=frame).icrs
+        assert many.ra.degree[0] == one.ra.degree, "the longitudes differ"
+        assert many.dec.degree[0] == one.dec.degree, "the latitudes differ"
+    minutes = SkyCoord(7200.0 * u.arcmin, 600.0 * u.arcmin, frame="galactic")
+    print(minutes.l.degree, minutes.b.degree)
+    rate = 2.0 * u.mas / u.yr
+    moving = SkyCoord(120.0 * u.deg, 10.0 * u.deg, 3.0 * u.pc, frame="galactic", pm_l_cosb=rate,
+                      pm_b=rate)
+    print(moving.l.degree, moving.b.degree, moving.distance, moving.pm_l_cosb, moving.pm_b)
+    try:
+        SkyCoord(120.0 * u.deg, 10.0 * u.deg, frame="galactic", pm_ra_cosdec=rate, pm_dec=rate)
+    except ValueError as error:
+        print(error.message)
+"#;
+    let directory = package("sky-coord-in-order", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&executable).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let printed = String::from_utf8_lossy(&ran.stdout);
+    let expected = "icrs 120.0 10.0\n\
+        fk5 119.99999374023608 10.00000605108487\n\
+        fk4 120.68263426041696 9.859382215555152\n\
+        fk4noeterms 120.68272535346287 9.85936868604404\n\
+        galactic 3.13466202372072 72.6499414619154\n\
+        supergalactic 204.33846688557605 -0.6692553332723322\n\
+        barycentricmeanecliptic 124.61357242619671 29.905473047250496\n\
+        barycentrictrueecliptic 124.61785172726333 29.90459856234436\n\
+        geocentrictrueecliptic 124.6118176219872 29.906177641207865\n\
+        120.0 10.0\n\
+        120.0 10.0 3.0 pc 2.0 mas / yr 2.0 mas / yr\n\
+        Unrecognized keyword argument(s) 'pm_ra_cosdec', 'pm_dec'\n";
+    if cfg!(target_os = "linux") {
+        assert_eq!(printed, expected);
+    } else {
+        assert_eq!(printed.lines().count(), expected.lines().count());
+        for (got, want) in printed.lines().zip(expected.lines()) {
+            close(got, want);
+        }
+    }
+    Ok(())
+}

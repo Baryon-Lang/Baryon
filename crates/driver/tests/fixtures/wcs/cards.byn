@@ -1,0 +1,34 @@
+"""`astrobaryon.wcs` reads the cards of the headers `cards.py` wrote, older and unusual ones among
+them, and prints what AstroPy 8.0.3 prints in `cards.txt` (roadmap 1.9.2017 to 1.9.2026,
+1.9.1362 and 1.9.1364)."""
+
+import fits
+
+from astrobaryon.wcs import WCS
+
+
+def number(header: fits.Header, keyword: str) -> Raises[str, KeyError]:
+    """The number `keyword` holds to nine decimals, `-` without the card."""
+    if keyword not in header:
+        return "-"
+    value: float = header[keyword]
+    return f"{value:.9f}"
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    for hdu in range(1, 43):
+        header = fits.getheader("cards.fits", hdu)
+        name: str = header["OBJECT"]
+        print(name)
+        w = WCS(header)
+        for x, y in [(0.25, 0.5), (4.5, 3.25), (9.0, 7.0)]:
+            first, second = w.pixel_to_world_values(x, y)
+            print(f"{first:.9f} {second:.9f}")
+        written = w.to_header()
+        system: str = written.get("RADESYS", "-")
+        equinox = "-"
+        if "EQUINOX" in written:
+            year: float = written["EQUINOX"]
+            equinox = f"{year}"
+        print(number(written, "LONPOLE"), number(written, "LATPOLE"), system, equinox)
+        print("-" if w.wcs.radesys == "" else w.wcs.radesys.copy(), w.wcs.equinox)

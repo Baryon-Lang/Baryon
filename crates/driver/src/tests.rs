@@ -43,6 +43,26 @@ fn an_edit_reparses_only_the_edited_file() {
     assert_eq!(parses(&log), 0);
 }
 
+/// A program compiles to the same text every time, drop flags included (roadmap 1.9.2105): they
+/// were numbered in the order of a hash map, which changes from run to run.
+#[test]
+fn a_program_compiles_to_the_same_text_every_time() {
+    let part = |name: &str| {
+        format!("    {name} = [total]\n    if total > 3:\n        total += keep({name})\n")
+    };
+    let program = format!(
+        "def keep(xs: Owned[list[int]]) -> int:\n    return len(xs)\n\n\n\
+         def main():\n    total = 0\n{}",
+        ["a", "b", "c", "d", "e", "f", "g", "h"].map(part).concat()
+    );
+    let build = || {
+        let mut session = Session::new();
+        session.add_file("main.byn", program.as_str()).unwrap();
+        session.compile(None, Profile::Release).unwrap()
+    };
+    assert_eq!(build(), build());
+}
+
 #[test]
 fn diagnostics_render_from_the_database() {
     let mut session = Session::new();

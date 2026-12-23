@@ -185,3 +185,49 @@ def main():
    = note: `Disc` defines `def scaled(self, k: str) -> f64`"
     );
 }
+
+/// A definition whose parameters stand after `*` takes none in order, so a call in order picks
+/// the other one even where both have parameters of the same type; a call that names them picks
+/// it (issue #2085).
+#[test]
+fn a_keyword_only_definition_takes_no_argument_in_order() {
+    let place = r#"
+class Place(Struct):
+    lon: f64
+
+    def __init__(self, *, ra: f64 | None = None, l: f64 | None = None):
+        self.lon = 0.0
+
+    def __init__(self, first: f64 | None):
+        self.lon = 1.0
+
+    def moved(self, *, by: f64) -> str:
+        return f"{by}"
+
+    def moved(self, to: f64 | None) -> f64:
+        return self.lon
+"#;
+    let program = format!(
+        "{place}
+
+def main():
+    x: f64 | None = 2.0
+    a = Place(x)
+    b = Place(ra=x)
+    c: f64 = a.moved(1.0)
+    d: str = b.moved(by=1.0)
+    print(c, d)
+"
+    );
+    assert_eq!(check(&program), "");
+    let program = format!("{place}\n\ndef main():\n    print(Place(1.0, 2.0).lon)\n");
+    assert_eq!(
+        check(&program),
+        r"error: no overload of `Place` takes these arguments
+  --> main.byn:18:11
+   |
+18 |     print(Place(1.0, 2.0).lon)
+   |           ^^^^^^^^^^^^^^^ no overload fits
+   = note: the overloads are `def __init__(self, *, ra: f64 | None = None, l: f64 | None = None)`, `def __init__(self, first: f64 | None)`"
+    );
+}

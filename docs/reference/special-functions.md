@@ -162,12 +162,13 @@ for those working on the library. A panic inside a function names the file it is
 | `special_hurwitz` | The Hurwitz zeta function, which `polygamma` and `zeta` sum |
 | `special_beta` | `beta`, `betaln` and `poch` |
 | `special_beta_large` | the incomplete beta function near its mean with both shapes from 100 up |
+| `special_beta_tiny` | the inverse of the incomplete beta function with both shapes at most 3e-6 |
 | `special_error` | `erf`, `erfc`, `erfcx`, `erfinv`, `erfcinv`, `ndtr`, `log_ndtr` and `dawsn` |
 | `special_faddeeva` | `wofz`, the Faddeeva function, and `faddeeva`, the same with Weideman's coefficients made once for a loop over many points, as `Voigt1D` calls it |
 | `special_ndtri` | `ndtri` and the three rational functions it is made of |
 | `special_bessel_jy` | `j0`, `j1`, `jn`, `y0`, `y1` and `yn` |
 | `special_bessel_ik` | `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` and `kn` |
-| `special_bessel_far` | `hankel_ik`, I and K far beyond the order, and `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past 2²⁴ from Debye's exponents, and `first_term`, `series_factor` and `second_overflows`, the series of J and I where Y and K overflow |
+| `special_bessel_far` | `hankel_ik`, I and K far beyond the order, and `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past 2²⁴ from Debye's exponents, and `first_term`, `series_factor` and `second_overflows`, the series of J and I where Y and K overflow, with `leading_jy`, `leading_ik`, `small_slopes` and `first_slope`, the leading terms and the derivatives there |
 | `special_bessel_steed` | `bessel_jy` and `bessel_ik`, the methods behind the functions of real order: Temme and Steed's, the power series and Hankel's expansions |
 | `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive`, `kve`, `jvp`, `yvp`, `ivp` and `kvp`, and the overloads of a complex argument |
 | `special_bessel_complex` | I e^−w and K eʷ of a complex w in the right half plane, the method behind the complex Bessel functions |
@@ -178,8 +179,11 @@ for those working on the library. A panic inside a function names the file it is
 | `special_struve` | `struve` and `modstruve` |
 | `special_hyp0f1` | `hyp0f1` |
 | `special_hyp1f1` | `hyp1f1` |
+| `special_hyp1f1_poles` | What `hyp1f1` needs next to the poles of the gamma function |
 | `special_hyperu` | `hyperu` |
 | `special_hyp2f1` | `hyp2f1` |
+| `special_hyp2f1_ends` | Where `hyp2f1`'s series ends and what it leaves out past a pole of c, its values at x = ±∞, a power times a value, the ratio of two near gamma functions, and the product of two such ratios' factors next to poles |
+| `special_hyp2f1_series` | `hyp2f1`'s series in `f64` and in double-double, and its parameters as exact sums |
 | `special_parabolic` | `pbdv`, `pbvv` and `pbwa` |
 | `special_incomplete_gamma` | `gammainc`, `gammaincc`, `gammaincinv` and `gammainccinv` |
 | `special_incomplete_beta` | `betainc`, `betaincc`, `betaincinv` and `betainccinv` |

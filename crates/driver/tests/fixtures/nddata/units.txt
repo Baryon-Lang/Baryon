@@ -74,6 +74,28 @@ m**0.5	!! 'm**0.5' did not parse as unit: Syntax error parsing unit 'm**0.5' If 
 dimensionless	!! 'dimensionless' did not parse as unit: At col 0, dimensionless is not a valid unit.  If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
 u.m	m u
 solMass/yr	solMass / yr
+.5 m	0.5 m
+2. m	2 m
+2 . m	2 m
+(m) (s)	m s
+(m)(s)	m s
+(m / s)	!! '(m / s)' did not parse as unit: Syntax error parsing unit '(m / s)' If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+((m)) s	m s
+0 m	!! '0 m' did not parse as unit: cannot create a unit with a scale of 0. If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+1e-400 m	!! '1e-400 m' did not parse as unit: cannot create a unit with a scale of 0. If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+-2 m	-2 m
+2.5e-3 m**(1/2) / (s kg)	0.0025 m(1/2) / (kg s)
+%%	!! '%%' did not parse as unit: At col 0, %% is not a valid unit.  If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+%m	!! '%m' did not parse as unit: At col 0, %m is not a valid unit.  If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+% m	m %
+mag(1/2)	!! 'mag(1/2)' did not parse as unit: Syntax error parsing unit 'mag(1/2)' If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+dB(1/2)	!! 'dB(1/2)' did not parse as unit: Syntax error parsing unit 'dB(1/2)' If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+dex(1/2)	!! 'dex(1/2)' did not parse as unit: Syntax error parsing unit 'dex(1/2)' If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+d %	d %
+erg-1 W %	W % / erg
+km %	km %
+% electron	electron %
+m2147483647	m2147483647
 A	A
 AA	Angstrom
 AB	AB
@@ -5129,3 +5151,434 @@ gigaarcsecond*petaLsun(-3/2) / yvox2*Farad^-2	F2 Garcsec / (PsolLum(3/2) yvox2)
 daSv EWb / exahenry3	EWb daSv / EH3
 hd flx**2 teraoersted3 Tℓ3	TOe3 Tl3 flx2 hd
 picoDebye-1 pF3*microradian3.uSv3	pF3 uSv3 urad3 / pD
+s.Hz	Hz s
+beam.s.Hz	beam
+s.Hz.beam	Hz beam s
+beam.Hz.s	beam
+m.(s.Hz)	m
+(s.Hz).m	m
+m/(s.Hz)	m
+(s.Hz)/m	Hz s / m
+m.s.Hz.kg	Hz kg m s
+kg.m.s.Hz	kg m
+m.(m/m)	!! 'm.(m/m)' did not parse as unit: Syntax error parsing unit 'm.(m/m)' If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+m.Bq.s	m
+m.s.Bq	m
+beam.(cm/m).(m/cm)	!! 'beam.(cm/m).(m/cm)' did not parse as unit: Syntax error parsing unit 'beam.(cm/m).(m/cm)' If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+m.lyr.lyr-1	m
+adu.s.Hz/barn	adu / barn
+m.J.erg-1	J m / erg
+s.Hz.s.Hz	Hz s
+m2.s.Hz	m2
+m.s2.Hz2	m
+m / (Hz s)	m
+m.s-1.Hz-1	m
+m.1	!! 'm.1' did not parse as unit: Syntax error parsing unit 'm.1' If this is meant to be a custom unit, define it with 'u.def_unit'. To have it recognized inside a file reader or other code, enable it with 'u.add_enabled_units'. For details, see https://docs.astropy.org/en/latest/units/combining_and_defining.html
+m.N.s2.kg-1.m-1	m
+m %	m %
+m.S.Ohm	m
+m.Ohm.S	m
+m S Ohm / s	m / s
+m.V.A.W-1	m
+min.Hz	Hz min
+m.min.Hz	Hz m min
+W-1.(erg.cm-2).beam(1/2).dyn-1.Fr2/m/s	Fr2 erg beam(1/2) / (W dyn m s cm2)
+km.km.adu(1/2).km(1/2).mm	km(5/2) mm adu(1/2)
+kg(1/2).m-3.l.Hz2.Hz-1/m/s	Hz l kg(1/2) / (s m4)
+(mm.km.Angstrom.km-1)/m/s	Angstrom mm / (m s)
+km2.d.d-1/(Hz s)	km2
+(km(1/2).d.d-1)	km(1/2)
+mS.kohm.kg-1/s	kOhm mS / (kg s)
+km.V.erg.W-1.A/(Hz s)	A V erg km / W
+Hz.Ohm.km-1.s/m/s	Hz Ohm / (km m)
+(s2.beam.mS).kohm	s2 beam kOhm mS
+ms.kHz.adu.W(1/2)/s	adu kHz ms W(1/2) / s
+m-1.(adu-1.s-1.A-1.C)	1 / (adu m)
+Angstrom.kohm.mS.Jy(1/2)/m/s	Angstrom kOhm mS Jy(1/2) / (m s)
+(min.s-1).mHz	mHz min / s
+cm-1.Jy-1.km-1.(%.%-1)/(Hz s)	1 / (Jy cm km)
+Jy.d-1.W-1.d	Jy / W
+cm.Angstrom-1.ms.kHz.W	W cm kHz ms / Angstrom
+kohm.mS.Angstrom.km.adu2/s	adu2 Angstrom kOhm km mS / s
+Jy.cm(1/2).%.%-1/s	Jy cm(1/2) / s
+C.s-1.A-1.m/(Hz s)	C m / (A s)
+S.Ohm.Ohm.Jy(1/2).s/m/s	Ohm2 S Jy(1/2) / m
+A.V.W-1.cm2/m/s	cm2 A V / (W m s)
+Jy.kohm.mS	Jy
+mm.km.Ohm2.beam.erg2/s	Ohm2 erg2 beam km mm / s
+(W-1.V.A).Hz-1.Jy(1/2)/m/s	Jy(1/2) / (Hz m s)
+m.m-3.l.erg	erg l / m2
+(mS.kohm).s-1.Ohm.km	Ohm km / s
+cm-1.(%-1.%)	1 / cm
+m-2.lx-1.W2.lm/(Hz s)	W2 lm / (lx m2)
+Hz.s.s/s	Hz s
+cm-2.Fr2.(km.dyn-1).Angstrom/(Hz s)	Fr2 Angstrom km / (dyn cm2)
+(Jy2.cm.kohm).cm.mS/m/s	Jy2 cm2 kOhm mS / (m s)
+(beam.s.Ohm-1.Hz.beam)/(Hz s)	beam2 Hz s / Ohm
+s.min.W-1.mHz.erg-1/m/s	mHz min / (W erg m)
+m-2.(Jy2.adu).lx-1.lm.adu/m/s	Jy2 adu2 lm / (lx s m3)
+Jy2.d-1.d.kg2/s	Jy2 kg2 / s
+l.(m-3.m)/(Hz s)	l / m2
+(adu2.S).Ohm	adu2 Ohm S
+C.adu.A-1.s-1.s/m/s	C adu / (A m s)
+s.Ohm.adu.S/(Hz s)	Ohm S adu s
+C.A-1.s-1.cm/(Hz s)	C cm / (A s)
+Ohm.S.m(1/2)/m/s	Ohm S / (m(1/2) s)
+km.adu.mm.erg2/(Hz s)	erg2 adu km mm
+(%.Angstrom-1).adu.%-1	adu / Angstrom
+km.mm.Jy2	Jy2 km mm
+Ohm.Angstrom2.kg.(cm-1.S)/s	Angstrom2 Ohm S kg / (cm s)
+km.mm.(W.erg.Ohm)/m/s	Ohm W erg km mm / (m s)
+W2.Hz.cm2.s/(Hz s)	W2 cm2 Hz s
+mm.(cm-1.km.Hz-1)	km mm / (Hz cm)
+m-2.lx-1.lm.Jy2	Jy2 lm / (lx m2)
+dyn-1.(cm-2.s).Jy(1/2).Fr2	Fr2 s Jy(1/2) / (dyn cm2)
+(J.Angstrom(1/2)).erg-1.m-1.W.N-1	J W Angstrom(1/2) / (N erg m)
+Fr2.dyn-1.kg2.cm-2	Fr2 kg2 / (dyn cm2)
+min.mHz.erg2/s	erg2 mHz min / s
+kHz.W2.(ms.erg).Ohm/m/s	W2 Ohm erg kHz ms / (m s)
+s.d-1.d	s
+(%-1.km).m(1/2).%	km m(1/2)
+(V.F.kg2.m2.C-1)	kg2 m2 F V / C
+s.mS.kohm/s	
+(erg2.erg2.lx-1).m-2.kg.lm	erg4 kg lm / (lx m2)
+kg(1/2).(Ohm.S.Angstrom)/m/s	Angstrom Ohm S kg(1/2) / (m s)
+m-1.cm-1.J.Hz.N-1.Hz(1/2)/m/s	Hz(3/2) J / (N cm s m2)
+(mm.km).Jy2/s	Jy2 km mm / s
+Angstrom.(Hz.s).adu/s	Angstrom adu / s
+kg2.S.Ohm/s	kg2 / s
+Ohm-1.adu2.min.mHz/s	adu2 mHz min / (Ohm s)
+Hz.m-1.N-1.J.W(1/2).Angstrom/m/s	Angstrom Hz J W(1/2) / (N s m2)
+kHz.(cm2.ms)	cm2 kHz ms
+Fr2.Ohm.dyn-1.cm.cm-2/s	Fr2 Ohm / (cm dyn s)
+Jy-1.N-1.(m-1.Angstrom2).J.Jy-1/m/s	Angstrom2 J / (N s Jy2 m2)
+Ohm2.Angstrom.cm-2.dyn-1.Fr2.adu(1/2)/m/s	Fr2 Ohm2 Angstrom adu(1/2) / (dyn m s cm2)
+adu.min.s2.mHz/m/s	adu mHz min s / m
+m.dyn-1.cm-2.Fr2.erg(1/2)	Fr2 m erg(1/2) / (dyn cm2)
+(km.Hz2).mm/(Hz s)	Hz2 km mm
+kg(1/2).s.min.mHz	mHz min s kg(1/2)
+min.Ohm.mHz.m	Ohm m mHz min
+beam.Ohm.Ohm.S/m/s	Ohm beam / (m s)
+kg2.A.Angstrom(1/2).kg2.V.W-1/(Hz s)	kg4 A V Angstrom(1/2) / W
+W.(lx-1.W2).lm.m-2	W3 lm / (lx m2)
+Hz(1/2).A.W-1.cm(1/2).V	A V Hz(1/2) cm(1/2) / W
+F.Hz2.C-1.V.km2/s	Hz2 km2 F V / (C s)
+cm2.%.%-1	cm2
+m-1.N-1.(beam.m-1.J)	J beam / (N m2)
+ms.Angstrom.kHz/(Hz s)	Angstrom kHz ms
+cm-2.dyn-1.Angstrom(1/2).Fr2.W(1/2).W-1/s	Fr2 Angstrom(1/2) / (W(1/2) dyn s cm2)
+min.mHz.m(1/2).adu/s	adu mHz min m(1/2) / s
+lx-1.m-2.erg(1/2).Ohm-1.lm.erg-1/m/s	lm / (erg(1/2) Ohm lx s m3)
+m.l.m-3.km	km l / m2
+cm.(km(1/2).kHz).ms/s	cm kHz ms km(1/2) / s
+(Jy(1/2).C.A-1.Hz(1/2).s-1).Ohm-1/m/s	C Hz(1/2) Jy(1/2) / (A Ohm m s2)
+(A.beam-1).W-1.V.m2/s	m2 A V / (W beam s)
+N-1.(beam.J.m-1.beam)/s	beam2 J / (N m s)
+cm-2.Angstrom(1/2).Fr2.dyn-1.cm-1.adu(1/2)	Fr2 Angstrom(1/2) adu(1/2) / (dyn cm3)
+(beam2.%-1.m2).%.Angstrom	beam2 m2 Angstrom
+Fr2.cm2.beam.dyn-1.cm-2	Fr2 beam / dyn
+erg-1.s.Hz	1 / erg
+km.s.kg(1/2).mm/m/s	km mm kg(1/2) / m
+erg.s.(cm2.km).Hz/(Hz s)	cm2 Hz erg km s
+l.W(1/2).m.W2.m-3/m/s	W(5/2) l / (s m3)
+adu.W2.kg.(d.d-1)	W2 adu kg
+d-1.km.(d.cm.kg2)	kg2 cm km
+cm(1/2).(cm-2.Fr2.Angstrom).dyn-1.Ohm(1/2)	Fr2 Angstrom Ohm(1/2) / (dyn cm(3/2))
+km.km(1/2).mm/s	km(3/2) mm / s
+J.Hz.m-1.W2.N-1/m/s	W2 Hz J / (N s m2)
+%-1.(Jy(1/2).%.Angstrom2).s	Angstrom2 s Jy(1/2)
+s-1.kg(1/2).W.adu(1/2).C.A-1/(Hz s)	C W adu(1/2) kg(1/2) / (A s)
+mHz.min.(kg.erg.Jy2)	Jy2 erg kg mHz min
+km.(kohm.Angstrom).mS/m/s	Angstrom kOhm km mS / (m s)
+ms.kHz.s	kHz ms s
+d.W.s-1.d-1.erg2/m/s	erg2 W / (m s2)
+km.mm.adu	adu km mm
+mm.adu2.erg(1/2).km.Hz(1/2)/m/s	adu2 km mm Hz(1/2) erg(1/2) / (m s)
+F.V.Ohm.(C-1.km(1/2))/s	F Ohm V km(1/2) / (C s)
+(mm.erg).Ohm(1/2).km.km	km2 erg mm Ohm(1/2)
+Hz.adu(1/2).km.(mm.cm2)	cm2 Hz km mm adu(1/2)
+%-1.(kg-1.cm.%)/m/s	cm / (kg m s)
+%.m(1/2).beam.%-1/m/s	beam / (m(1/2) s)
+(cm.s).Hz/(Hz s)	Hz cm s
+km.J.N-1.m-1.erg-1	J km / (N erg m)
+cm2.mm.m2.km/s	cm2 m2 km mm / s
+(Angstrom-1.m(1/2)).l.m-3.W2/m/s	W2 l / (Angstrom s m(7/2))
+(m2.kHz.km2).ms	km2 m2 kHz ms
+d.kg(1/2).d-1	kg(1/2)
+V.Angstrom.A.W-1/(Hz s)	A Angstrom V / W
+d.cm2.d-1.Ohm-1/s	cm2 / (Ohm s)
+ms.Ohm-1.kHz.Jy.erg	Jy erg kHz ms / Ohm
+N-1.m-1.m.Hz(1/2).J/s	J Hz(1/2) / (N s)
+Hz.W2.Jy.s/m/s	W2 Hz Jy / m
+kHz.adu-1.ms.Jy	Jy kHz ms / adu
+s2.kg.km.mm/m/s	kg km mm s / m
+ms.kHz.s2.Hz-1/s	kHz ms s / Hz
+Jy2.dyn-1.W-1.cm-2.Fr2/m/s	Fr2 Jy2 / (W dyn m s cm2)
+mHz.erg-1.min.m	m mHz min / erg
+m(1/2).beam.N-1.beam2.m-1.J	beam3 J / (m(1/2) N)
+cm(1/2).m-2.lm.lx-1	cm(1/2)
+mm.W.km.Hz-1.km2/(Hz s)	km3 W mm / Hz
+(m-3.cm).l.Ohm2/s	Ohm2 cm l / (s m3)
+cm.mHz.min	cm mHz min
+V.A.(m.W-1).Hz(1/2)/m/s	A V Hz(1/2) / (W s)
+(s.Hz.Ohm.adu(1/2))	Hz Ohm s adu(1/2)
+Angstrom.V.W-1.Jy.A/(Hz s)	A Angstrom Jy V / W
+cm-2.kg.(dyn-1.erg(1/2)).Fr2/(Hz s)	Fr2 kg erg(1/2) / (dyn cm2)
+s.s.Hz	s
+Ohm.km.s-1.cm.mm/m/s	Ohm cm km mm / (m s2)
+adu.(Hz.s.km)/s	Hz adu km
+C-1.km.(V.F)/m/s	F V km / (C m s)
+km.mm.adu(1/2)	km mm adu(1/2)
+(cm(1/2).N-1).W(1/2).J.m-1	J W(1/2) cm(1/2) / (N m)
+(%.%-1).kg	kg
+(V.A).s2.W-1/s	A V s / W
+kg-1.mS.kohm	1 / kg
+F.V.km.C-1/(Hz s)	F V km / C
+A.V.W-1.km-1/(Hz s)	A V / (W km)
+kHz.Jy2.(beam.ms).Jy	Jy3 beam kHz ms
+mS.beam.kohm.Jy/m/s	Jy beam kOhm mS / (m s)
+d-1.beam.d	beam
+(km(1/2).%).%-1/(Hz s)	km(1/2)
+Hz-1.m-1.N-1.s2.J/m/s	J s / (Hz N m2)
+ms.Jy-1.kHz/s	kHz ms / (Jy s)
+(Hz2.mHz.m.min)/m/s	Hz2 mHz min / s
+(km(1/2).erg2.s.Hz)/m/s	erg2 km(1/2) / (m s)
+m-1.dyn-1.Fr2.cm-2/m/s	1 / (s m2)
+s-1.A-1.Angstrom.C	Angstrom C / (A s)
+Angstrom.s.Ohm.Hz/m/s	Angstrom Hz Ohm / m
+Ohm.S.cm-1.W(1/2)	Ohm S W(1/2) / cm
+m(1/2).(m-3.Jy-1.l)/s	l / (Jy s m(5/2))
+(erg.s).km.Hz	Hz erg km s
+d.(d-1.km)/s	km / s
+(mm.erg(1/2).adu(1/2)).km.Ohm-1/s	km mm adu(1/2) erg(1/2) / (Ohm s)
+J.(N-1.m-1.s(1/2))	J s(1/2) / (N m)
+(km.m-3).Jy(1/2).l	km l Jy(1/2) / m3
+S.Ohm.W-1.adu/s	Ohm S adu / (W s)
+W2.%.(km-1.%-1)	W2 / km
+erg(1/2).(V.C-1.F)/s	erg(1/2) / s
+(Ohm(1/2).A.V).W-1.m/(Hz s)	A V m Ohm(1/2) / W
+kHz.(s(1/2).ms).W	W kHz ms s(1/2)
+lx-1.m-2.lm.adu(1/2)	lm adu(1/2) / (lx m2)
+(Hz.beam.s)/s	Hz beam
+Hz.(s.kg-1.Jy.m(1/2))/m/s	Hz Jy / (m(1/2) kg)
+W.C-1.V.F.s/(Hz s)	F V W s / C
+Fr2.(W-1.Ohm2.Jy.dyn-1.cm-2)	Fr2 Ohm2 Jy / (W dyn cm2)
+d.d-1.W.Ohm2.Hz2/m/s	Hz2 Ohm2 W / (m s)
+(m-3.adu2.Jy(1/2).Angstrom(1/2)).l	adu2 l Angstrom(1/2) Jy(1/2) / m3
+ms.(W-1.kHz)/(Hz s)	kHz ms / W
+lx-1.Jy2.lm.Angstrom2.m-2	Angstrom2 Jy2 lm / (lx m2)
+V.A.W-1.adu-1	A V / (W adu)
+ms.(kHz.s)/s	kHz ms
+s.mS.kohm/s	
+d.Jy-1.d-1	1 / Jy
+mS.kohm.adu-1/m/s	kOhm mS / (adu m s)
+m-3.W-1.W.l/s	l / (s m3)
+km.Ohm.Hz.s/m/s	Ohm km / (m s)
+V.F.cm2.C-1/(Hz s)	cm2 F V / C
+A-1.C.erg.(Ohm-1.kg-1.s-1)/(Hz s)	C erg / (A Ohm kg s)
+adu2.min.mHz	adu2 mHz min
+(Angstrom(1/2).Hz2).Jy-1.kohm.mS/m/s	Hz2 Angstrom(1/2) / (Jy m s)
+erg(1/2).Angstrom(1/2).mm.km/(Hz s)	km mm Angstrom(1/2) erg(1/2)
+m(1/2).s.Hz.m-1/(Hz s)	Hz s / m(1/2)
+d.d-1.s2	s2
+W(1/2).cm-1.kHz.ms/m/s	W(1/2) / (cm m s)
+(km2.%).%-1.Hz2	Hz2 km2
+m2.Hz.s/(Hz s)	m2
+kohm.mS.km/m/s	kOhm km mS / (m s)
+m-2.adu2.lx-1.km2.s(1/2).lm	adu2 km2 lm s(1/2) / (lx m2)
+V.erg2.Ohm2.kg.C-1.F	Ohm2 erg2 F V kg / C
+Angstrom-1.kohm.mS/(Hz s)	1 / Angstrom
+m-3.Ohm2.Jy2.beam-1.l/s	Jy2 Ohm2 l / (beam s m3)
+l.m-3.(Jy2.kg)	Jy2 kg l / m3
+%-1.Jy-1.%/(Hz s)	1 / Jy
+adu.Ohm.cm2.W.S/m/s	cm2 Ohm S W adu / (m s)
+m-2.lm.lx-1.cm	cm lm / (lx m2)
+W-1.A.(V.Jy)/(Hz s)	A Jy V / W
+(mS.kohm.km)/(Hz s)	kOhm km mS
+dyn-1.m(1/2).beam.cm-2.Fr2/m/s	Fr2 beam / (m(1/2) dyn s cm2)
+m(1/2).s(1/2).km.W2.mm/s	W2 km mm m(1/2) / s(1/2)
+Jy(1/2).Hz.s	Jy(1/2)
+lx-1.W.lm.m-2	W lm / (lx m2)
+kHz.(km(1/2).beam.ms.W-1)/(Hz s)	beam kHz ms km(1/2) / W
+mm.m-1.km.Hz-1.m2/(Hz s)	km m mm / Hz
+A.(Hz.W-1.V)	A Hz V / W
+s.Angstrom2.S.Ohm.erg-1	Angstrom2 Ohm S s / erg
+W.mm.km/(Hz s)	W km mm
+s.cm(1/2).Hz/m/s	Hz cm(1/2) / m
+C-1.Ohm(1/2).(V.F)/(Hz s)	F V Ohm(1/2) / C
+kg.(N-1.m-1.cm.W.J)/(Hz s)	J W cm kg / (N m)
+C.Hz.A-1.(adu(1/2).s-1.Angstrom2)/(Hz s)	Angstrom2 C Hz adu(1/2) / (A s)
+km.(kg2.s.mm)/(Hz s)	kg2 km mm s
+A-1.W(1/2).s-1.C.s/(Hz s)	C W(1/2) / A
+(adu(1/2).lx-1.lm).m-2/(Hz s)	lm adu(1/2) / (lx m2)
+mm.Jy.km/m/s	Jy km mm / (m s)
+km(1/2).W.%-1.kg(1/2).%/m/s	W kg(1/2) km(1/2) / (m s)
+Jy-1.W-1.m-1.A.V.Ohm-1/s	A V / (Jy Ohm W m s)
+N-1.J.(Angstrom-1.Angstrom2).m-1/m/s	Angstrom J / (N s m2)
+%-1.(%.Jy2)	Jy2
+m.(mm.km)/s	km m mm / s
+kohm.(erg.mS)/s	erg kOhm mS / s
+km.l.(km2.m-3)/(Hz s)	km3 l / m3
+erg-1.Ohm.S.Ohm	Ohm / erg
+Hz.N-1.m-1.J	Hz
+Ohm-1.(ms.Jy(1/2).kHz).kg-1/m/s	kHz ms Jy(1/2) / (Ohm kg m s)
+cm2.(W2.l.m-3).erg/(Hz s)	W2 cm2 erg l / m3
+C.A-1.s-1.Ohm/(Hz s)	C Ohm / (A s)
+km.s.m(1/2).mm.Hz	Hz km mm s m(1/2)
+d.d-1.W-1	1 / W
+Jy(1/2).l.s.Jy.m-3/m/s	Jy(3/2) l / m4
+d-1.Ohm(1/2).d.adu(1/2)/(Hz s)	Ohm(1/2) adu(1/2)
+(Angstrom.kg).erg-1.Ohm.S	Angstrom kg / erg
+W-1.Angstrom.kg2.A.V/(Hz s)	kg2 A Angstrom V / W
+m-1.Angstrom-1.(N-1.J.Ohm2.s)	Ohm2 J s / (Angstrom N m)
+(W-1.A).erg-1.Hz-1.V/s	A V / (Hz W erg s)
+kg(1/2).km.mm.erg	erg km mm kg(1/2)
+(lm.m-2.beam-1).lx-1/s	lm / (beam lx s m2)
+A-1.(m(1/2).C.km.Ohm(1/2).s-1)/s	C km Ohm(1/2) m(1/2) / (A s2)
+(adu.km(1/2)).s.Hz.erg/s	Hz adu erg km(1/2)
+Jy.min.Angstrom.mHz.erg(1/2)/(Hz s)	Angstrom Jy mHz min erg(1/2)
+cm2.cm2.S.Ohm/m/s	cm4 / (m s)
+lx-1.(m-2.W2.lm)	W2 lm / (lx m2)
+s2.A-1.(C.Ohm-1.s-1.Ohm(1/2))/(Hz s)	C s / (Ohm(1/2) A)
+erg-1.(Hz.s)/(Hz s)	1 / erg
+W-1.cm2.F.V.C-1	cm2 / W
+m.(kohm.mS)	m
+(Angstrom(1/2).mm.km)/(Hz s)	km mm Angstrom(1/2)
+adu-1.ms.kHz.Hz	Hz kHz ms / adu
+Ohm.W.S/(Hz s)	Ohm S W
+cm.kohm.s.erg-1.mS/s	cm kOhm mS / erg
+kohm.(km.mS.km).km/m/s	km3 kOhm mS / (m s)
+(adu-1.W).m2.s-1.A-1.C/(Hz s)	m2 W / adu
+m-3.l.Angstrom.s/m/s	Angstrom l / m4
+W.(mHz.adu).min	W adu mHz min
+m.s(1/2).Ohm.S/m/s	1 / s(1/2)
+W.beam.(m-3.l.cm-1)/(Hz s)	W beam l / (cm m3)
+N-1.m-1.adu-1.J/s	J / (N adu m s)
+lx-1.(m-2.lm).Hz/m/s	Hz lm / (lx s m3)
+km.(W(1/2).mm)/m/s	km mm W(1/2) / (m s)
+Hz.Fr2.dyn-1.cm-2	Hz
+cm.s(1/2).Angstrom(1/2).Hz.s	cm Angstrom(1/2) s(1/2)
+Hz-1.m-1.J.cm.N-1/m/s	J cm / (Hz N s m2)
+mm.km.Hz2.s(1/2).cm	Hz2 cm km mm s(1/2)
+%.%-1.(erg(1/2).adu(1/2)).adu	adu(3/2) erg(1/2)
+erg(1/2).s-1.erg(1/2).C.A-1/(Hz s)	C erg / (A s)
+s-1.(C.m.A-1)	C m / (A s)
+km-1.(J.Jy).N-1.Jy(1/2).m-1/m/s	Jy(3/2) J / (N km s m2)
+m-2.Jy2.lx-1.(lm.Jy.cm2)	Jy3 cm2 lm / (lx m2)
+dyn-1.cm-2.Fr2.Hz-1.beam/m/s	Fr2 beam / (Hz dyn m s cm2)
+W(1/2).(beam(1/2).Hz.s.m2)	m2 Hz s W(1/2) beam(1/2)
+erg.%.%-1/s	erg / s
+kHz.Ohm.ms	Ohm kHz ms
+(km.km).km.kg(1/2).mm/(Hz s)	km3 mm kg(1/2)
+C-1.s-1.V.m2.F.Angstrom-1/(Hz s)	m2 F V / (Angstrom C s)
+(m2.A-1.s-1.km2).C.W/(Hz s)	km2 m2 C W / (A s)
+(d.km-1.Jy(1/2).d-1)/s	Jy(1/2) / (km s)
+cm.lx-1.m-2.lm/s	cm / s
+beam.mm.km.km(1/2)/m/s	km(3/2) beam mm / (m s)
+km(1/2).Hz.s/m/s	km(1/2) / (m s)
+%-1.(Angstrom.%)	Angstrom
+W2.d.d-1.beam-1/s	W2 / (beam s)
+lm.m-2.lx-1.km	km lm / (lx m2)
+m(1/2).min.m-1.cm(1/2).mHz	mHz min cm(1/2) / m(1/2)
+m-1.N-1.Hz-1.J.m2	J m / (Hz N)
+beam-1.m-1.min.mHz.adu-1/m/s	mHz min / (adu beam s m2)
+(kg-1.m-2.lm.km-1.cm(1/2)).lx-1/(Hz s)	lm cm(1/2) / (kg km lx m2)
+(Jy.erg2.mS).kohm/m/s	erg2 Jy kOhm mS / (m s)
+Angstrom.J.m-1.N-1.Jy2/m/s	Jy2 Angstrom J / (N s m2)
+mm.(km.kg).Jy2/(Hz s)	Jy2 kg km mm
+s.d.kg-1.d-1/(Hz s)	s / kg
+A-1.C.s-1.m-1/(Hz s)	C / (A m s)
+C-1.cm2.beam-1.V.km2.F/s	cm2 km2 F V / (C beam s)
+Ohm(1/2).Fr2.cm-2.dyn-1/s	Ohm(1/2) / s
+C-1.F.V.km2	km2 F V / C
+Hz-1.adu.mS.Hz.kohm/(Hz s)	adu kOhm mS
+s.erg.mS.kohm.W-1	erg kOhm mS s / W
+Hz.Hz-1.W(1/2).m2.s/m/s	m W(1/2)
+km.Hz.mm	Hz km mm
+km.(m.mm.Jy(1/2)).s(1/2)	km m mm Jy(1/2) s(1/2)
+W-1.adu2.kg.mHz.min	adu2 kg mHz min / W
+adu-1.m-1.J.N-1/(Hz s)	1 / adu
+cm2.Ohm(1/2).s.Hz.s/m/s	cm2 Ohm(1/2) / m
+cm.adu.min.mHz/(Hz s)	adu cm mHz min
+(J.erg2).Ohm2.N-1.m-1.Hz-1	Ohm2 erg2 J / (Hz N m)
+lx-1.Hz-1.adu.m-2.Jy(1/2).lm	adu lm Jy(1/2) / (Hz lx m2)
+km.cm(1/2).mm	km mm cm(1/2)
+erg.lm.Ohm.lx-1.Angstrom.m-2/m/s	Angstrom Ohm erg lm / (lx s m3)
+J.Hz.Ohm-1.N-1.erg(1/2).m-1/m/s	Hz J erg(1/2) / (N Ohm s m2)
+mS.kohm.beam.Ohm-1/s	beam kOhm mS / (Ohm s)
+min.Angstrom.Ohm2.mHz.m(1/2)	Ohm2 Angstrom mHz min m(1/2)
+Hz-1.kohm.adu2.mS/m/s	adu2 kOhm mS / (Hz m s)
+(Ohm.beam.C).A-1.s-1	C Ohm beam / (A s)
+dyn-1.s.kg-1.Fr2.cm-2/s	Fr2 / (dyn kg cm2)
+mm.km.Jy-1	km mm / Jy
+%-1.s.cm2.%/m/s	cm2 / m
+erg2.d-1.W-1.(m.d)/s	erg2 m / (W s)
+N-1.cm.J.Ohm.m-1/(Hz s)	J Ohm cm / (N m)
+Ohm.S.Jy.km/m/s	Jy Ohm S km / (m s)
+Jy.l.m-3/m/s	Jy l / (s m4)
+(%-1.%.s2)/(Hz s)	s2
+cm-2.dyn-1.Angstrom2.beam.Fr2/m/s	Angstrom2 Fr2 beam / (dyn m s cm2)
+A-1.km(1/2).s-1.C	C km(1/2) / (A s)
+W-1.(adu.adu).A.V	adu2 A V / W
+erg(1/2).d.(Jy-1.d-1).Jy2	Jy erg(1/2)
+C.A-1.erg-1.Angstrom(1/2).s-1	C Angstrom(1/2) / (A erg s)
+mm.s.(m2.adu2.km)/(Hz s)	adu2 m2 km mm s
+(N-1.km(1/2).J.m-1.erg(1/2).beam2)	beam2 J erg(1/2) km(1/2) / (N m)
+kg-1.d-1.d/(Hz s)	1 / kg
+kg2.ms.kHz	kg2
+s-1.A-1.beam.C.s/(Hz s)	C beam / A
+s(1/2).V.beam-1.W-1.A/s	A V / (s(1/2) W beam)
+dyn-1.Angstrom(1/2).s-1.Fr2.cm-2.m/s	Fr2 m Angstrom(1/2) / (dyn cm2 s2)
+km-1.kHz.W.ms	W kHz ms / km
+W(1/2).ms.kHz/s	W(1/2) / s
+(kg.erg-1.Ohm.S)/s	kg / (erg s)
+l.(m-3.cm)	cm l / m3
+Hz.cm-1.s/s	Hz / cm
+min.mHz.m(1/2)/(Hz s)	mHz min m(1/2)
+min.mHz.(Angstrom-1.adu.Hz-1)/m/s	adu mHz min / (Angstrom Hz m s)
+Jy2.s-1.C.A-1.Jy2.cm-1	Jy4 C / (A cm s)
+F.V.km2.C-1/s	km2 F V / (C s)
+S.erg-1.kg2.Ohm/s	kg2 Ohm S / (erg s)
+S.m(1/2).Ohm.W2/s	W2 Ohm S m(1/2) / s
+m.km.J.m-1.(N-1.Hz2)/m/s	Hz2 J km / (N m s)
+%.%-1.beam.Hz2.erg(1/2)/s	Hz2 beam erg(1/2) / s
+(Jy.ms.kHz)/s	Jy / s
+Fr2.cm-2.(Ohm.dyn-1)/(Hz s)	Fr2 Ohm / (dyn cm2)
+cm2.ms.kHz.cm2.kg-1/s	cm4 kHz ms / (kg s)
+(Hz-1.Hz2).d.d-1/(Hz s)	Hz
+km(1/2).N-1.m-1.cm-1.J/s	J km(1/2) / (N cm m s)
+d.m.cm2.d-1.kg	cm2 kg m
+Ohm.m-1.S.s/(Hz s)	Ohm S s / m
+adu2.S.Ohm.kg(1/2)	adu2 Ohm S kg(1/2)
+m2.s.Ohm-1.Hz/m/s	Hz m / Ohm
+A-1.s-1.erg.adu.C.Ohm2/(Hz s)	Ohm2 C adu erg / (A s)
+m-3.l.W2.km.Angstrom-1	W2 km l / (Angstrom m3)
+(kohm.cm.mS).s2/m/s	cm kOhm mS s / m
+Angstrom.dyn-1.Fr2.cm-2.kg.erg(1/2)/s	Fr2 Angstrom kg erg(1/2) / (dyn s cm2)
+m-1.(N-1.Hz.J)/m/s	Hz J / (N s m2)
+s-1.(s-1.A-1.C)	1 / s
+Ohm.S.km-1/(Hz s)	Ohm S / km
+km.Angstrom-1.mm	km mm / Angstrom
+adu-1.d.d-1/s	1 / (adu s)
+(mS.kohm).adu	adu
+Ohm(1/2).mS.Hz(1/2).Hz2.kohm/(Hz s)	Hz(5/2) kOhm mS Ohm(1/2)
+adu(1/2).l.m-3	l adu(1/2) / m3
+(s.min.mHz.m).Jy2/s	Jy2 m mHz min
+Ohm.%-1.%/s	Ohm / s
+kHz.Ohm-1.ms/(Hz s)	kHz ms / Ohm
+%.beam-1.%-1/s	1 / (beam s)
+dyn-1.(Angstrom(1/2).Fr2.cm-2).m(1/2)/(Hz s)	Fr2 Angstrom(1/2) m(1/2) / (dyn cm2)
+erg(1/2).V.A.Ohm2.W-1.beam(1/2)/(Hz s)	Ohm2 A V beam(1/2) erg(1/2) / W
+A-1.(s-1.C).Angstrom2.cm-1.Angstrom(1/2)	Angstrom(5/2) C / (A cm s)
+W2.m-3.l.kg2.beam2/m/s	W2 beam2 kg2 l / (s m4)
+erg2.kohm.mS.erg	erg3 kOhm mS
+%.Hz.%-1/s	Hz / s
+(km.cm.mm)	cm km mm
+A-1.C.W2.W.Ohm.s-1/(Hz s)	W3 C Ohm / (A s)
+s-1.C.W(1/2).A-1.erg	C erg W(1/2) / (A s)
+S.km.Ohm.Jy/(Hz s)	Jy Ohm S km
+s-1.A-1.W.C.s.Hz	C W / (A s)
+(J.adu2.m-1).N-1.Ohm-1	adu2 J / (N Ohm m)
+s.(beam.mm).km.s	s2 beam km mm
+%.%-1.km/s	km / s
+(Hz.l).m-3/(Hz s)	Hz l / m3

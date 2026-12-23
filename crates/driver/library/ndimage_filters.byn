@@ -129,9 +129,12 @@ def _reversed(weights: Array[f64, 1]) -> Array[f64, 1]:
 
 def _turned(origin: int, size: int) -> int:
     """The origin a convolution passes to the correlation with the weights reversed: negated,
-    and one less for an even size."""
+    and one less for an even size. The smallest `int` has no negative: it gives the largest, as
+    far outside any weights (roadmap 1.9.1387)."""
     if size % 2 == 0:
-        return -origin - 1
+        return -1 - origin
+    if origin == -9223372036854775807 - 1:
+        return 9223372036854775807
     return -origin
 
 
@@ -237,15 +240,13 @@ def gaussian_kernel(sigma: f64, radius: int) -> Array[f64, 1]:
 
 def _radius(reach: f64) -> Raises[int, ValueError]:
     """`int(reach)`, the kernel's radius from `truncate * sigma + 0.5`, or `ValueError` with
-    Python's and NumPy's messages for one that is NaN, infinite or past any array, where SciPy
-    raises them (roadmap 1.9.1049)."""
+    Python's messages for one that is NaN or infinite, where SciPy raises them (roadmap
+    1.9.1049). One past `int` becomes 4.6e18, which is past any array."""
     if isnan(reach):
         raise ValueError("cannot convert float NaN to integer")
     if isinf(reach):
         raise ValueError("cannot convert float infinity to integer")
-    if not abs(reach) < 4.6e18:
-        raise ValueError("Maximum allowed size exceeded")
-    return int(reach)
+    return int(max(min(reach, 4.6e18), -4.6e18))
 
 
 def _gaussian_weights(
@@ -264,6 +265,12 @@ def _gaussian_weights(
         reach = radius
     if reach < 0:
         raise ValueError("Radius must be a nonnegative integer.")
+    if reach >= 576460752303423488:
+        # 2**59: `2 * reach + 1` numbers of 8 bytes pass the largest array (roadmap 1.9.1386).
+        raise ValueError("Maximum allowed size exceeded")
+    if sigma * sigma == 0.0:
+        # The kernel divides by it: SciPy's `ZeroDivisionError` (roadmap 1.9.1311).
+        raise ValueError("float division by zero")
     return _reversed(gaussian_kernel(sigma, reach))
 
 

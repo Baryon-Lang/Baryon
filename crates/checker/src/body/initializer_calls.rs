@@ -55,27 +55,26 @@ impl<'db> Body<'db> {
             return self.written_initialized(node, (callee, built), class, initializer, arguments);
         }
         let parameters = self.class_type_parameters(file, name);
-        let class: Vec<Type<'db>> = parameters
-            .iter()
-            .map(|&parameter| {
-                Type::new(
-                    self.db,
-                    TypeKind::Parameter {
-                        file,
-                        name: parameter,
-                    },
-                )
-            })
-            .collect();
-        let signature = Signature {
-            type_parameters: class
-                .iter()
-                .chain(&signature.type_parameters)
-                .copied()
-                .collect(),
-            ..signature.clone()
-        };
+        let class = self.type_parameters(file, &parameters);
+        let settled = self.settled_arguments((file, name), &class, signature, arguments);
+        if let Some(defaults) = settled.complete() {
+            let built = Type::new(
+                self.db,
+                TypeKind::Struct(Nominal {
+                    file,
+                    name,
+                    arguments: defaults,
+                }),
+            );
+            let class = (file, name);
+            return self.written_initialized(node, (callee, built), class, initializer, arguments);
+        }
+        let signature = settled.signature(self.db, (file, &parameters), &class, signature);
         let before = self.lowerer.diagnostics.len();
+        let entered = self
+            .lowerer
+            .has_defaults(file, name)
+            .then(|| self.entered());
         let method = Callee::Method(initializer);
         let returns = self.check_call(node, callee, &signature, None, method, arguments);
         if parameters.is_empty() {
@@ -85,28 +84,27 @@ impl<'db> Body<'db> {
             return returns;
         };
         // Lowering finds the class's type arguments in the struct the call gives.
-        let own = call
-            .type_arguments
-            .split_off(parameters.len().min(call.type_arguments.len()));
-        let found = std::mem::replace(&mut call.type_arguments, own);
+        let found = settled.take(&mut call.type_arguments);
         let unfixed = parameters
             .iter()
             .zip(&found)
             .find(|(_, ty)| relations::is_unknown(self.db, **ty));
         if unfixed.is_some()
-            && let Some(Kind::Class(written)) = outline(self.db, file).get(name).map(|e| &e.kind)
-            && let Some(defaults) = self.lowerer.default_arguments(file, name, written)
+            && let Some(filled) = self.lowerer.filled_arguments((file, name), &found)
         {
             // The class's `@default_types` say what the arguments left open (decision 0091):
-            // the call is checked again as `Class[defaults](...)`.
-            self.lowerer.diagnostics.truncate(before);
-            self.typed.calls.remove(&Key(node));
+            // the call is checked again as `Class[filled](...)`, and
+            // the first check is undone, so an `Owned` argument moves once. What the arguments
+            // fixed is checked against its bounds here, as that error is undone too.
+            self.undo_call(node, before, entered);
+            self.lowerer
+                .written_bounds(node, callee, file, &parameters, &found);
             let built = Type::new(
                 self.db,
                 TypeKind::Struct(Nominal {
                     file,
                     name,
-                    arguments: defaults,
+                    arguments: filled,
                 }),
             );
             let class = (file, name);

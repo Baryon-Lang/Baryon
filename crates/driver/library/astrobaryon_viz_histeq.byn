@@ -7,7 +7,7 @@ result is equally common: the image's finite values, sorted and scaled into 0 to
 points of a piecewise-linear map onto 0 to 1 in even steps.
 """
 
-from math import isfinite, isnan
+from math import isfinite, isnan, nan
 
 from astrobaryon_viz_apply import CompositeStretch, CompositeTransform, Stretch
 from astrobaryon_viz_apply import added, transformed, stretched, stretched_image
@@ -104,7 +104,10 @@ class InvertedHistEqStretch(Struct):
         self.values = _steps(self.data, values)
 
     def _one(self, x: f64) -> f64:
-        """The stretch of one value."""
+        """The stretch of one value, NaN without a finite point to map to, as when undoing the
+        equalization of a constant image, for which AstroPy raises NumPy's `ValueError`."""
+        if len(self.data) == 0:
+            return nan
         return interp(x, self.values, self.data)
 
     @property
@@ -157,6 +160,8 @@ def interp(x: f64, xp: Array[f64, 1], fp: Array[f64, 1]) -> f64:
             low = middle + 1
         else:
             high = middle
+    if low == 0:
+        return nan  # `xp` begins with NaN, as the scaled points of a constant image do
     j = low - 1
     if j == count - 1 or xp[j] == x:
         return fp[j]
@@ -196,7 +201,7 @@ def _steps(data: Array[f64, 1], values: Array[f64, 1] | None) -> Array[f64, 1]:
         return values.copy()
     count = len(data)
     out: Array[f64, 1] = Array.zeros(count)
-    if count == 1:
+    if count <= 1:
         return out
     step = 1.0 / f64(count - 1)
     for k in range(count):

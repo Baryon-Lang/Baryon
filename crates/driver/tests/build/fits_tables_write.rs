@@ -73,6 +73,13 @@ class Departures(Struct):
     TAKEN: i32 | None
 
 
+class Shifted(Struct):
+    I8: i8 | None
+    U16: u16 | None
+    U32: u32 | None
+    U64: u64 | None
+
+
 class Empty(Struct):
     ID: i32
 
@@ -129,6 +136,15 @@ def main() -> Raises[None, OSError | ValueError]:
         "TAKEN": Array([i32(999999), None, i32(3), i32(4)]),
     })
     fits.writeto("departures.fits", departures)
+    shifted: DataFrame[Shifted] = DataFrame({
+        "I8": Array([i8(1), None, i8(-128)]),
+        "U16": Array([u16(50000), None, u16(0)]),
+        "U32": Array([u32(4294967295), None, u32(999999)]),
+        "U64": Array([~u64(0), None, u64(999999)]),
+    })
+    fits.writeto("shifted.fits", shifted)
+    again: DataFrame[Shifted] = fits.getdata("shifted.fits", 1)
+    print(again)
     empty: DataFrame[Empty] = DataFrame({"ID": Array([i32(1)])})
     fits.writeto("empty.fits", empty[empty.ID > i32(1)])
     back: DataFrame[Departures] = fits.getdata("departures.fits", 1)
@@ -139,7 +155,9 @@ def main() -> Raises[None, OSError | ValueError]:
 /// Every file is the one `AstroPy` wrote, or, for an `i8`, a missing `bool` and a missing
 /// whole number `AstroPy` would write wrongly, the one the FITS standard describes; the
 /// departures read back as written; text that is not ASCII raises Python's `ValueError`, and
-/// writing over a file without `overwrite` raises `AstroPy`'s `OSError`.
+/// writing over a file without `overwrite` raises `AstroPy`'s `OSError`. A `u16 | None` and its
+/// kin are written in the next wider signed type, whose missing values `AstroPy` finds (roadmap
+/// 1.9.1291, Neon's issue #1829); before, `AstroPy` could not read a table with one.
 #[test]
 fn frames_are_written_as_astropy_writes_them() {
     let (output, directory) = run("fits_tables_write", PROGRAM).unwrap();
@@ -148,6 +166,7 @@ fn frames_are_written_as_astropy_writes_them() {
         "types.fits",
         "missing.fits",
         "departures.fits",
+        "shifted.fits",
         "empty.fits",
     ] {
         let written = fs::read(directory.join(file)).unwrap();
@@ -160,6 +179,10 @@ fn frames_are_written_as_astropy_writes_them() {
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         concat!(
+            "     I8    U16         U32                   U64\n",
+            "0     1  50000  4294967295  18446744073709551615\n",
+            "1  <NA>   <NA>        <NA>                  <NA>\n",
+            "2  -128      0      999999                999999\n",
             "    I8   SEEN   I16    U8   TAKEN\n",
             "0    1   True     5     1  999999\n",
             "1   -2   <NA>  <NA>  <NA>    <NA>\n",
@@ -170,6 +193,44 @@ fn frames_are_written_as_astropy_writes_them() {
             "OSError: File types.fits already exists. If you mean to replace it then use the ",
             "argument \"overwrite=True\".\n",
         )
+    );
+}
+
+/// Two columns of 200,000 consecutive row ids and one missing value, whose `TNULL` is the first
+/// number after the run: a `u64` run that takes 999999 and an `i32` run that starts at the
+/// type's least number and takes 999999 too.
+const LONG_RUNS: &str = r#"
+import fits
+
+class Ids(Struct):
+    WIDE: u64 | None
+    LEAST: i32 | None
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    count = 200000
+    wide: list[u64 | None] = [None]
+    least: list[i32 | None] = [None]
+    for k in range(count):
+        wide.append(u64(900000 + k))
+        least.append(i32(999999) if k == count - 1 else i32(k - 2147483647 - 1))
+    ids: DataFrame[Ids] = DataFrame({"WIDE": Array(wide), "LEAST": Array(least)})
+    fits.writeto("runs.fits", ids)
+    header = fits.getheader("runs.fits", 1)
+    first: int = header["TNULL1"]
+    second: int = header["TNULL2"]
+    print(first, second)
+"#;
+
+/// The `TNULL` of a long run of consecutive ids is found in one pass over the rows: a search that
+/// started again at the first row for each number in use took 100,000 passes for the `u64` column
+/// here, and hours for one of millions of rows.
+#[test]
+fn a_missing_row_id_finds_its_null_in_one_pass() {
+    let (output, _directory) = run("fits_null_runs", LONG_RUNS).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "1100000 -2147283649\n"
     );
 }
 

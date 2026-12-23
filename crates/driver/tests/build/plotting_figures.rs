@@ -75,10 +75,11 @@ def main() -> Raises[None, OSError | ValueError]:
     );
 }
 
-/// A grid of no rows, an `errorbar` format that is not one, and a `text` alignment that is not
-/// one each panic at the call, where matplotlib raises `ValueError`.
+/// A grid of no rows, an `errorbar` format that is not one, a `text` alignment or size that is
+/// not one, and a `contourf` opacity that is not a number each panic at the call, where
+/// matplotlib raises `ValueError`.
 #[test]
-fn wrong_grids_formats_and_alignments_panic() {
+fn wrong_grids_formats_sizes_and_opacities_panic() {
     let cases = [
         (
             "plotting-grid",
@@ -95,9 +96,21 @@ fn wrong_grids_formats_and_alignments_panic() {
             "plt.axes().text(0.0, 0.0, \"x\", ha=\"middle\")",
             "panic: assertion failed: across, f\"{ha!r} is not a horizontal alignment",
         ),
+        (
+            "plotting-font-size",
+            "plt.axes().text(0.0, 0.0, \"x\", fontsize=nan)",
+            "panic: assertion failed: fontsize < inf, f\"fontsize ({fontsize}) is not a size",
+        ),
+        (
+            "plotting-opacity",
+            "plt.axes().contourf(Array.zeros(2), Array.zeros(2), Array.zeros((2, 2)), \
+             alpha=nan)",
+            "panic: assertion failed: 0.0 <= alpha and alpha <= 1.0, f\"alpha ({alpha}) is",
+        ),
     ];
     for (name, call, report) in cases {
-        let program = format!("import byplot as plt\n\n\ndef main():\n    {call}\n");
+        let program =
+            format!("import byplot as plt\nfrom math import nan\n\n\ndef main():\n    {call}\n");
         let (ran, _directory) = run(name, &program).unwrap();
         assert_eq!(ran.status.code(), Some(101), "{name}");
         assert!(

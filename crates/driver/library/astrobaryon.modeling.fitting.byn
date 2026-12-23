@@ -21,7 +21,7 @@ from astrobaryon_fitting import LevMarFitInfo as LevMarFitInfo
 from astrobaryon_fitting import NonFiniteValueError as NonFiniteValueError
 from astrobaryon_fitting import TRFFitInfo as TRFFitInfo
 from astrobaryon_fitting_runs import (
-    Options, levmar_1d, levmar_2d, points_of, raveled, trf_1d, trf_2d,
+    Options, grid_raveled, levmar_1d, levmar_2d, points_of, trf_1d, trf_2d,
 )
 from astrobaryon_fitting_linear import LinearFitInfo as LinearFitInfo
 from astrobaryon_fitting_linear import linear_1d, linear_2d
@@ -75,12 +75,10 @@ class LevMarLSQFitter(Struct):
         # Errors
 
         Raises `NonFiniteValueError` with `AstroPy`'s message when a residual is not finite,
-        and `ValueError` when `filter_non_finite` leaves no point.
-
-        # Panics
-
-        Panics when `x`, `y` and `weights` differ in length, or there are fewer points than
-        free parameters."""
+        and `ValueError` when `filter_non_finite` leaves no point, when `x`, `y` and `weights`
+        differ in length (one weight serves every point), and, with SciPy's message, when there
+        are fewer points than free parameters. `maxiter` of 0 or less takes `leastsq`'s
+        default limit, and a negative `acc` stops before the first step, as in `AstroPy`."""
         points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
         fitted, info = levmar_1d(model, points, options)
@@ -109,11 +107,9 @@ class LevMarLSQFitter(Struct):
         filter_non_finite: bool = False,
     ) -> Raises[M, NonFiniteValueError | ValueError]:
         """A copy of the two-input `model` fitted to an image `z` on the grid `x`, `y`, such as
-        `mgrid` gives, with the options of the one-input form."""
-        plain: Array[f64, 1] | None = None
-        if weights is not None:
-            plain = raveled(weights)
-        arrays = (raveled(x), raveled(y), raveled(z))
+        `mgrid` gives, with the options of the one-input form. Raises `ValueError` with
+        `AstroPy`'s message when `x`, `y` and `z` differ in shape."""
+        arrays, plain = grid_raveled(x, y, z, weights)
         points = points_of(arrays, plain, filter_non_finite)
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
@@ -170,12 +166,10 @@ class TRFLSQFitter(Struct):
 
         Raises `NonFiniteValueError` with `AstroPy`'s message when a residual is not finite,
         and `ValueError` when `filter_non_finite` leaves no point or a singular value
-        decomposition fails.
-
-        # Panics
-
-        Panics when `x`, `y` and `weights` differ in length, or when a parameter starts outside
-        its bounds."""
+        decomposition fails, and with `AstroPy`'s or SciPy's message when `x`, `y` and
+        `weights` differ in length (one weight serves every point), no parameter is free, there
+        is no point, `maxiter` is below 1, a lower bound is not below its upper bound, or a
+        parameter starts outside its bounds."""
         points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
         fitted, info = trf_1d(model, points, options)
@@ -204,11 +198,9 @@ class TRFLSQFitter(Struct):
         filter_non_finite: bool = False,
     ) -> Raises[M, NonFiniteValueError | ValueError]:
         """A copy of the two-input `model` fitted to an image `z` on the grid `x`, `y`, such as
-        `mgrid` gives, with the options of the one-input form."""
-        plain: Array[f64, 1] | None = None
-        if weights is not None:
-            plain = raveled(weights)
-        arrays = (raveled(x), raveled(y), raveled(z))
+        `mgrid` gives, with the options of the one-input form. Raises `ValueError` with
+        `AstroPy`'s message when `x`, `y` and `z` differ in shape."""
+        arrays, plain = grid_raveled(x, y, z, weights)
         points = points_of(arrays, plain, filter_non_finite)
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
@@ -261,11 +253,8 @@ class LinearLSQFitter(Struct):
 
         Raises `ValueError` with `AstroPy`'s message for a parameter with bounds, which this
         fitter cannot hold, or for weights that make the equations NaN, and `LinAlgError` where
-        the solve does not converge, as for NaN data.
-
-        # Panics
-
-        Panics when `x`, `y` and `weights` differ in length."""
+        the solve does not converge, as for NaN data. Raises `ValueError` with `AstroPy`'s
+        message when `x`, `y` and `weights` differ in length, and NumPy's for no point."""
         fitted, info = linear_1d(model, x, y, weights, rcond)
         self.fit_info = info
         return fitted
@@ -285,10 +274,9 @@ class LinearLSQFitter(Struct):
         weights: Array[f64, 2] | None = None, rcond: f64 | None = None,
     ) -> Raises[M, ValueError | LinAlgError]:
         """A copy of the two-input `model` fitted to an image `z` on the grid `x`, `y`, such as
-        `mgrid` gives, with the options of the one-input form."""
-        plain: Array[f64, 1] | None = None
-        if weights is not None:
-            plain = raveled(weights)
-        fitted, info = linear_2d(model, raveled(x), raveled(y), raveled(z), plain, rcond)
+        `mgrid` gives, with the options of the one-input form. Raises `ValueError` with
+        `AstroPy`'s message when `x`, `y` and `z` differ in shape."""
+        arrays, plain = grid_raveled(x, y, z, weights)
+        fitted, info = linear_2d(model, arrays[0], arrays[1], arrays[2], plain, rcond)
         self.fit_info = info
         return fitted

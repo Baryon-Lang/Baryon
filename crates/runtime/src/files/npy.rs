@@ -151,9 +151,9 @@ fn read_fully(reader: &mut impl Read, buffer: &mut [u8]) -> io::Result<()> {
 fn parse(text: &str, offset: u64) -> Result<Header, String> {
     let unreadable = || format!("the .npy file's header is not one this reader knows: {text}");
     let descr = value(text, "descr").ok_or_else(unreadable)?;
-    let descr = descr
-        .strip_prefix('\'')
-        .and_then(|rest| rest.strip_suffix('\''))
+    let descr = ['\'', '"']
+        .into_iter()
+        .find_map(|quote| descr.strip_prefix(quote)?.strip_suffix(quote))
         .ok_or_else(|| {
             format!("the .npy file holds records or another structured type, {descr}")
         })?;
@@ -181,13 +181,15 @@ fn parse(text: &str, offset: u64) -> Result<Header, String> {
     })
 }
 
-/// The text of the value the dictionary `text` gives `key`, from just after `'key':` to the
-/// comma that ends it, outside any brackets, or to the closing brace; `None` when the key is
-/// missing.
+/// The text of the value the dictionary `text` gives `key`, from just after the key's colon to
+/// the comma that ends it, outside any brackets, or to the closing brace; `None` when the key is
+/// missing. The dictionary is Python source, so a key may be in either quotes and have spaces
+/// before its colon (roadmap 1.9.1400).
 fn value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    let quoted = format!("'{key}':");
-    let start = text.find(&quoted)? + quoted.len();
-    let rest = &text[start..];
+    let rest = ['\'', '"'].into_iter().find_map(|quote| {
+        let (_, after) = text.split_once(&format!("{quote}{key}{quote}"))?;
+        after.trim_start().strip_prefix(':')
+    })?;
     let mut depth = 0_i32;
     for (at, character) in rest.char_indices() {
         match character {
@@ -236,18 +238,25 @@ fn one_byte(descr: &str) -> bool {
         && descr.ends_with('1')
 }
 
+/// Whether an array of the axis `lengths`, with elements of `size` bytes, fits memory as `NumPy`
+/// checks it: the lengths other than 0, times `size`, fit in an `i64`. An array with an axis of 0
+/// holds nothing, but a loop over its other axes would never end, and `NumPy` refuses it too
+/// (roadmap 1.9.986 and 1.9.1319, Neon's issues #1236 and #1873).
+pub(crate) fn fits_memory(mut lengths: impl Iterator<Item = u64>, size: usize) -> bool {
+    lengths
+        .try_fold(size.max(1) as u64, |bytes, length| {
+            bytes.checked_mul(length.max(1))
+        })
+        .is_some_and(|bytes| i64::try_from(bytes).is_ok())
+}
+
 /// The number of elements of `shape`, each `size` bytes, after checking that the array fits
 /// memory as `NumPy` checks it: the lengths other than 0, times the element's size, fit in an
 /// `i64`. A shape of `(0, 2**32, 2**32)` is refused as `NumPy` refuses it, and one of
 /// `(2**32, 2**32, 0)` too, where before it asked to read `i64::MAX` elements (roadmap 1.9.986,
 /// Neon's issue #1236). The error is the message of the `INVALID_DATA` failure.
 pub(crate) fn element_count(shape: &[usize], size: usize) -> Result<i64, String> {
-    let fits = shape
-        .iter()
-        .filter(|&&length| length != 0)
-        .try_fold(size.max(1), |bytes, &length| bytes.checked_mul(length))
-        .is_some_and(|bytes| i64::try_from(bytes).is_ok());
-    if !fits {
+    if !fits_memory(shape.iter().map(|&length| length as u64), size) {
         return Err(
             "the .npy file holds an array larger than memory can hold, as NumPy refuses it"
                 .to_owned(),

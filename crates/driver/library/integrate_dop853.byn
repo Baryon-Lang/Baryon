@@ -17,7 +17,7 @@ from math import fabs, inf, isfinite, sqrt
 from integrate_dop853_tableau import ROW_B, ROW_C, ROW_D, ROW_E3, ROW_E5, STAGES
 from integrate_dop853_tableau import STAGES_EXTENDED, tableau
 from integrate_ivp import checked_times, initial_step, spacing
-from integrate_events import active_events, event_values, record_events, start_events
+from integrate_events import active_events, can_end, event_values, record_events, start_events
 from integrate_solution import DOP853_INTERPOLANT, OdeResult, OdeSolution, ode_result
 from integrate_solution import ode_solution, step_state
 
@@ -212,8 +212,9 @@ def _dop853[S: VectorSpace, E: VectorSpace, *Ts](
     t0, t_bound = t_span
     assert max_step > 0.0, "`max_step` must be positive."
     # SciPy never ends a run toward or from an infinite or NaN time (roadmap 1.9.918, Neon's
-    # issue #1263).
-    assert isfinite(t0) and isfinite(t_bound), "`t_span` must hold finite times."
+    # issue #1263), but a run toward an infinite one that a terminal event can stop.
+    if not (watching and can_end(terminal) and isfinite(t0) and fabs(t_bound) == inf):
+        assert isfinite(t0) and isfinite(t_bound), "`t_span` must hold finite times."
     assert atol >= 0.0, "`atol` must be positive."
     tolerances = (max(rtol, 100.0 * _EPSILON), atol)
     table = tableau()

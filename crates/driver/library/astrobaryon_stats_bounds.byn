@@ -119,7 +119,11 @@ def buffer_bounds(
             return lower, upper
         count = kept
         iteration += 1
-        if not clipping.unlimited and iteration >= clipping.maxiters:
+        # The C code reads a limit of -1 as no limit, and stops after one pass for any other
+        # negative one (roadmap 1.9.1379).
+        if clipping.unlimited or clipping.maxiters == -1:
+            continue
+        if iteration >= clipping.maxiters:
             return lower, upper
 
 

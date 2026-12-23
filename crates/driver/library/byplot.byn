@@ -20,13 +20,13 @@ points, colors from the `tab10` cycle, and ticks placed and labelled by `ticker`
 `MaxNLocator` and `ScalarFormatter`, as matplotlib's are.
 """
 
-from artist import Artist, Image, Kind, Text, dashes, error_bars, filled
+from artist import Artist, Image, Kind, Text, dashes, drawn_size, error_bars, filled
 from colors import to_hex
 from contour import contour_set
 from figure import Figure, save_axes
 from image import make_image
 from legend import location_code
-from math import isfinite
+from math import inf, isfinite
 from patches import Circle as Circle
 from patches import Ellipse as Ellipse
 from patches import Patch as Patch
@@ -85,17 +85,18 @@ class Axes(Struct):
         that grow with `linewidth` as matplotlib's do, or `""` or `"None"` for no line.
         `marker` puts a marker `markersize` points across at each point: `"o"`, `"."`, `"s"`,
         `"^"`, `"v"`, `"D"`, `"+"`, `"x"`, `"_"` or `"|"`. A point with a NaN or infinite
-        coordinate breaks the line there. Copies `x` and `y`, so they can change afterwards.
+        coordinate breaks the line there, and a size or width that is negative, NaN or infinite
+        draws nothing. Copies `x` and `y`, so they can change afterwards.
 
         Panics when `x` and `y` differ in length, or `color` or `linestyle` is not one of
         those, and `savefig` panics on a `marker` that is not, where matplotlib raises
         `ValueError`: a mistake in the program, not its data.
         """
         assert len(x) == len(y), "plot needs x and y of the same length"
-        width = 0.0 if linestyle == "" or linestyle == "None" else linewidth
+        width = 0.0 if linestyle == "" or linestyle == "None" else drawn_size(linewidth)
         pattern: list[f64] = []
         if width > 0.0:
-            pattern = dashes(linestyle, linewidth)
+            pattern = dashes(linestyle, width)
         self.artists.append(
             Artist(
                 Kind.LINE,
@@ -106,7 +107,7 @@ class Axes(Struct):
                 width,
                 pattern,
                 marker.copy(),
-                markersize,
+                drawn_size(markersize),
                 label.copy(),
                 1.0,
             )
@@ -123,7 +124,8 @@ class Axes(Struct):
     ) -> None:
         """Draws a marker at each point `(x[i], y[i])`, as matplotlib's `scatter`: `s` is the
         marker's area in points squared, so `s=36.0` is 6 points across, and `color` and
-        `marker` are `plot`'s. Copies `x` and `y`. Panics as `plot` does."""
+        `marker` are `plot`'s. An `s` that is negative, NaN or infinite draws nothing, where
+        matplotlib raises. Copies `x` and `y`. Panics as `plot` does."""
         assert len(x) == len(y), "scatter needs x and y of the same length"
         self.artists.append(
             Artist(
@@ -135,7 +137,7 @@ class Axes(Struct):
                 0.0,
                 [],
                 marker.copy(),
-                s**0.5,
+                drawn_size(s) ** 0.5,
                 label.copy(),
                 1.0,
             )
@@ -150,7 +152,8 @@ class Axes(Struct):
         label: str = "",
     ) -> None:
         """Draws a bar from 0 to `height[i]` centred on each `x[i]`, `width` wide, as
-        matplotlib's `bar`; a negative height hangs below 0. Copies its arguments. Panics when
+        matplotlib's `bar`; a negative height hangs below 0. A bar whose place, height or width
+        is NaN or infinite draws nothing, as in matplotlib. Copies its arguments. Panics when
         `x` and `height` differ in length, or `color` is not a color."""
         assert len(x) == len(height), "bar needs x and height of the same length"
         self.artists.append(
@@ -225,7 +228,7 @@ class Axes(Struct):
         """
         assert len(x) == len(y), "errorbar needs x and y of the same length"
         line = fmt == "" or fmt.endswith("-")
-        known = fmt == "none" or len(fmt) == 1 or (len(fmt) == 2 and line)
+        known = fmt == "" or fmt == "none" or len(fmt) == 1 or (len(fmt) == 2 and line)
         assert known, f"{fmt!r} is not a format: use '', '-', 'none', a marker or 'o-'"
         hue = self._color(color, True)
         if len(xerr) > 0:
@@ -285,12 +288,15 @@ class Axes(Struct):
         """Writes `s` at the data point `(x, y)`, `fontsize` points tall, as matplotlib's `text`:
         `ha` puts its `"left"`, `"center"` or `"right"` side at `x`, and `va` puts its
         `"baseline"`, `"bottom"`, `"center"` or `"top"` at `y`. The text is not clipped to the
-        axes and leaves the range shown alone. Panics on any other `ha` or `va`."""
+        axes and leaves the range shown alone. A size below 1 is drawn at 1, as matplotlib draws
+        it. Text at a NaN or infinite `x` or `y` draws nothing, as in matplotlib. Panics on any
+        other `ha` or `va`, or a NaN or infinite `fontsize`."""
         across = ha == "left" or ha == "center" or ha == "right"
         assert across, f"{ha!r} is not a horizontal alignment: use 'left', 'center' or 'right'"
+        assert fontsize < inf, f"fontsize ({fontsize}) is not a size"
         up = va == "baseline" or va == "bottom" or va == "center" or va == "top"
         assert up, f"{va!r} is not a vertical alignment: 'baseline', 'bottom', 'center' or 'top'"
-        self.texts.append(Text(x, y, s.copy(), fontsize, ha.copy(), va.copy()))
+        self.texts.append(Text(x, y, s.copy(), max(fontsize, 1.0), ha.copy(), va.copy()))
 
     def contour(
         self: InOut[Self],
@@ -326,7 +332,9 @@ class Axes(Struct):
         """Fills the bands between neighbouring `levels` of `Z`, as matplotlib's
         `contourf(x, y, Z)`: each band in `cmap`'s color at its middle value, at opacity `alpha`,
         with no edge; a band holds its top level, and the lowest its bottom level too. Picks the
-        levels and panics as `contour` does, and also with fewer than 2 levels."""
+        levels and panics as `contour` does, and also with fewer than 2 levels or an `alpha`
+        outside 0 to 1."""
+        assert 0.0 <= alpha and alpha <= 1.0, f"alpha ({alpha}) is outside 0-1 range"
         contour_set(x, y, Z, levels, True, "", cmap, 0.0, alpha, self.artists)
 
     def imshow(
@@ -346,7 +354,7 @@ class Axes(Struct):
         does, and `"lower"` at the bottom. `extent=(left, right, bottom, top)` stretches the
         image over that rectangle of data coordinates instead. `aspect="equal"` keeps a unit of
         x and of y the same length by narrowing the axes, and `"auto"` lets the image fill the
-        axes. Copies `X`.
+        axes. An `X` with no rows or no columns draws no image. Copies `X`.
 
         Panics on an unknown `cmap`, `origin` or `aspect`, where matplotlib raises
         `ValueError`.

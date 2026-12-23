@@ -15,7 +15,8 @@ It writes four files:
 - `table.expected`, what the same lines print in AstroPy;
 - `crates/driver/library/astrobaryon_units_names.byn`, every name AstroPy's unit registry reads
   in a unit's text, grouped under the name AstroPy writes the unit by, for units held as text
-  (roadmap 4.2.15.1, card 204).
+  (roadmap 4.2.15.1, card 204), and what each unit is in AstroPy's irreducible units (roadmap
+  1.9.2054).
 
 Units Baryon's compile-time units cannot hold yet are left out and listed in the module's
 docstring. The dimensionless ones are held (roadmap 4.2.3.3): `dimensionless_unscaled` as a
@@ -29,10 +30,12 @@ import keyword
 import pathlib
 import random
 import textwrap
+from fractions import Fraction
 
 import astropy
 import astropy.units as u
-from astropy.units.core import CompositeUnit, IrreducibleUnit, UnitBase
+from astropy.units.core import CompositeUnit, IrreducibleUnit, PrefixUnit, UnitBase
+from astropy.units.core import binary_prefixes, si_prefixes
 from astropy.units.function.core import FunctionUnitBase
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -235,6 +238,54 @@ def main():
     (HERE / "table.expected").write_text("\n".join(expected) + "\n")
 
 
+def wrapped(entries):
+    """`entries`, each starting `| `, joined into lines of at most 97 characters that each end
+    with `|`."""
+    lines = []
+    line = ""
+    for entry in entries:
+        if line and len(line) + len(entry) + 1 > 96:
+            lines.append(line + "|")
+            line = ""
+        line += entry
+    lines.append(line + "|")
+    return "\n".join(lines)
+
+
+def sizes():
+    """The entries of `unit_sizes` and of `unit_prefixes`: what each unit of the registry is in
+    AstroPy's irreducible units, and what each prefix multiplies by. A prefixed unit is left to
+    the reader, who tries one letter as its prefix and then two; one that way gives another
+    size, or none, has an entry of its own."""
+    prefixes = {}
+    for symbols, _, factor in si_prefixes + binary_prefixes:
+        for symbol in symbols:
+            prefixes[symbol] = float(factor)
+    units = {unit.to_string(): unit for unit in u.get_current_unit_registry().registry.values()}
+    entries = {}
+    for name, unit in sorted(units.items()):
+        whole = unit.decompose()
+        powers = " ".join(
+            f"{base.name} {Fraction(power)}" for base, power in zip(whole.bases, whole.powers)
+        )
+        entries[name] = (whole.scale, powers)
+    kept = {name for name, unit in units.items() if not isinstance(unit, PrefixUnit)}
+    for name in sorted(set(units) - kept):
+        read = None
+        for length in (1, 2):
+            if read is None and name[:length] in prefixes and name[length:] in kept:
+                scale, powers = entries[name[length:]]
+                read = (prefixes[name[:length]] * scale, powers)
+        if read != entries[name]:
+            entries[name] = (entries[name][0], entries[name][1] + "!")
+    written = []
+    for name in sorted(units):
+        scale, powers = entries[name]
+        if name in kept or powers.endswith("!"):
+            written.append(f"| {name} {scale!r} {powers.rstrip('!')}".rstrip())
+    return wrapped(written), wrapped(f"| {name} {prefixes[name]!r}" for name in prefixes)
+
+
 def write_names():
     """Writes `astrobaryon_units_names.byn`: every name AstroPy's unit registry reads in a
     unit's text, after the name AstroPy writes the unit by, for reading units held as text
@@ -242,16 +293,11 @@ def write_names():
     groups = {}
     for name, unit in u.get_current_unit_registry().registry.items():
         groups.setdefault(unit.to_string(), set()).add(name)
-    lines = []
-    line = ""
-    for written in sorted(groups):
-        group = "| " + " ".join([written] + sorted(groups[written] - {written}))
-        if line and len(line) + len(group) + 1 > 96:
-            lines.append(line + "|")
-            line = ""
-        line += group
-    lines.append(line + "|")
-    table = "\n".join(lines)
+    table = wrapped(
+        "| " + " ".join([written] + sorted(groups[written] - {written}))
+        for written in sorted(groups)
+    )
+    decomposed, prefixes = sizes()
     text = f'''"""AstroPy's unit names for units held as text (roadmap 4.2.15.1, card 204).
 
 `astrobaryon_units_text.byn` reads a unit's text, such as `erg/s/cm2` or a FITS file's `BUNIT`,
@@ -273,6 +319,23 @@ def unit_names() -> str:
     is never split across lines, and each line starts and ends with `|`."""
     return """
 {table}
+"""
+
+
+def unit_sizes() -> str:
+    """What each unit is in AstroPy's irreducible units, as `unit.decompose()` gives it: the name
+    AstroPy writes it by, its number, then each irreducible unit and its power, `| N 1.0 kg 1 m 1
+    s -2`. A prefixed unit, such as `kN`, is there only when it is not what the prefix, one
+    letter if that fits and else two, gives from `unit_prefixes`."""
+    return """
+{decomposed}
+"""
+
+
+def unit_prefixes() -> str:
+    """Each prefix of a unit's name and what it multiplies by, `| k 1000.0`."""
+    return """
+{prefixes}
 """
 '''
     NAMES.write_text(text)

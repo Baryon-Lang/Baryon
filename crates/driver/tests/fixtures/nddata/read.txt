@@ -4,3 +4,6 @@ electron / s | SIMPLE BITPIX NAXIS NAXIS1 NAXIS2 BUNIT | none | none | -1
 !! The Header value for the key BUNIT (furlongs) cannot be interpreted as valid unit. To successfully read the file as CCDData you can pass in a valid `unit` argument explicitly or change the header of the FITS file before reading it.
 !! a unit for CCDData must be specified.
 adu | XTENSION BITPIX NAXIS NAXIS1 NAXIS2 PCOUNT GCOUNT OBJECT BUNIT COMMENT | none | none | -1
+adu | SIMPLE BITPIX NAXIS NAXIS1 NAXIS2 EXTEND BUNIT | none | none | 3
+adu | SIMPLE BITPIX NAXIS NAXIS1 NAXIS2 EXTEND BUNIT | none | none | 3
+ | SIMPLE BITPIX NAXIS NAXIS1 NAXIS2 EXTEND BUNIT | none | std  6.0 | 2
