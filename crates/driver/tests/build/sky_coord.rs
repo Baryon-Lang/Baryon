@@ -54,8 +54,8 @@ fn matches_astropy(printed: &str, expected: &str) {
 }
 
 /// Checks a printed line against the recorded one off Linux: the same words, and each number
-/// within [`ANGLE_ELSEWHERE`], an angle in degrees, or, when the word after it is `pc` or the
-/// word before it is `secz`, within [`DISTANCE_ELSEWHERE`] of itself or of 1, whichever is
+/// within [`ANGLE_ELSEWHERE`], an angle in degrees, or, when the word after it is `pc` or `km`
+/// or the word before it is `secz`, within [`DISTANCE_ELSEWHERE`] of itself or of 1, whichever is
 /// larger, as the engine's other values are. `sky_altaz.rs` checks its lines with it too.
 ///
 /// # Panics
@@ -68,7 +68,7 @@ pub(super) fn close(got: &str, want: &str) {
     for at in 0..want.len() {
         match (got[at].parse::<f64>(), want[at].parse::<f64>()) {
             (Ok(value), Ok(recorded)) => {
-                let relative = want.get(at + 1) == Some(&"pc")
+                let relative = matches!(want.get(at + 1), Some(&("pc" | "km")))
                     || (at > 0 && want.get(at - 1) == Some(&"secz"));
                 let bound = if relative {
                     DISTANCE_ELSEWHERE * recorded.abs().max(1.0)
