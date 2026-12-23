@@ -1,0 +1,20 @@
+MEAN MEAN mean médian
+
+médian
+ mean a "quoted" one  0
+mean! mean! mean
+means? mean means m ean True False
+mean médian
+ mean None
+Mode(name='mean', other='mean') Mode(name='mean', other='médian\n') True True True
+['mean', 'mean', 'x', 'mean'] True
+5 {'mean': 5, 'a "quoted" one': 2, 'médian\n': 3} True 5
+mean True     mean|True
+lean ['m', 'an'] mean-mean True
+m e a n 
+4 1
+True
+['', 'a', 'mean'] mean {'mean': 'mean'}
+a "quoted" one
+[0, 1] ['mean', 'mean']
+meanmean

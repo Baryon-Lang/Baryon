@@ -1,0 +1,326 @@
+"""Assignments whose target reads a property or an operator of the value they move, after a check
+for `None` or not: the key or index is read before the move frees it, and where both sides hold
+such a hidden call the value runs first, as in Python (roadmap 1.9.2102)."""
+
+
+class Entry(Struct):
+    name: str
+    k: i64
+    row: list[i64]
+    next: Entry | None
+
+    @property
+    def tag(self) -> str:
+        return self.name + "!"
+
+    @property
+    def at(self) -> i64:
+        print("at")
+        return self.k
+
+    def __add__(self, other: i64) -> i64:
+        print("add")
+        return self.k + other
+
+    def __neg__(self) -> i64:
+        print("neg")
+        return self.k * 0
+
+    def __lt__(self, other: i64) -> bool:
+        return self.k < other
+
+
+class Holder(Struct):
+    held: Entry | None
+    label: str
+
+    @property
+    def lab(self) -> str:
+        return self.label + "?"
+
+
+class Counter(Struct):
+    n: i64
+
+    @property
+    def val(self) -> i64:
+        print("val")
+        return self.n
+
+
+def found(s: str, k: i64) -> Entry | None:
+    if k < 0:
+        return None
+    return Entry(s + "-long-long-long-long-long-text", k, [1, 2, 3], None)
+
+
+def entry(s: str, k: i64) -> Entry:
+    return Entry(s + "-long-long-long-long-long-text", k, [1, 2, 3], None)
+
+
+def dict_key_property_moved_narrowed():
+    d: dict[str, Entry] = {}
+    n = found("a", 1)
+    if n is not None:
+        d[n.tag] = n
+    for k, v in d.items():
+        print(k, v.name, v.k)
+
+
+def dict_key_operator_moved_narrowed():
+    d: dict[i64, Entry] = {}
+    n = found("a", 1)
+    if n is not None:
+        d[n + 4] = n
+    for k, v in d.items():
+        print(k, v.name, v.k)
+
+
+def dict_key_neg_moved_narrowed():
+    d: dict[i64, Entry] = {}
+    n = found("a", 1)
+    if n is not None:
+        d[-n] = n
+    for k, v in d.items():
+        print(k, v.name, v.k)
+
+
+def dict_plain_key_hidden_elsewhere():
+    d: dict[str, dict[str, Entry]] = {"x": {}}
+    n = found("a", 1)
+    if n is not None:
+        d["x"][n.name] = n
+    print(len(d["x"]))
+
+
+def list_index_property_moved_narrowed():
+    xs = [entry("p", 0), entry("q", 1)]
+    n = found("a", 1)
+    if n is not None:
+        xs[n.at] = n
+    print(xs[1].name, xs[0].name)
+
+
+def list_index_operator_moved_narrowed():
+    xs = [entry("p", 0), entry("q", 1), entry("r", 2)]
+    n = found("a", 1)
+    if n is not None:
+        xs[n + 1] = n
+    print(xs[1].name, xs[0].name, xs[2].name)
+
+
+def list_index_compare_moved_narrowed():
+    xs = [entry("p", 0), entry("q", 1), entry("r", 2)]
+    n = found("a", 1)
+    if n is not None:
+        xs[1 if n < 5 else 0] = n
+    print(xs[1].name, xs[0].name, xs[2].name)
+
+
+def field_of_narrowed_moved_dict():
+    d: dict[str, Entry | None] = {}
+    h: Holder | None = Holder(found("a", 1), "lab-long-long-long-long-long-long")
+    if h is not None:
+        d[h.lab] = h.held
+    print(len(d), "lab-long-long-long-long-long-long?" in d)
+
+
+def field_of_narrowed_moved_name():
+    d: dict[str, str] = {}
+    n = found("a", 1)
+    if n is not None:
+        d[n.tag] = n.name
+    print(d)
+
+
+def field_narrowed_moved_list():
+    d = ["x", "y"]
+    n = found("a", 1)
+    if n is not None:
+        d[n.at] = n.name
+    print(d)
+
+
+def unnarrowed_moved_property_key():
+    d: dict[str, Entry] = {}
+    n = entry("a", 1)
+    d[n.tag] = n
+    for k, v in d.items():
+        print(k, v.name, v.k)
+
+
+def unnarrowed_moved_property_index():
+    xs = [entry("p", 0), entry("q", 1)]
+    n = entry("a", 1)
+    xs[n.at] = n
+    print(xs[1].name, xs[0].name)
+
+
+def unnarrowed_moved_operator_index():
+    xs = [entry("p", 0), entry("q", 1), entry("r", 2)]
+    n = entry("a", 1)
+    xs[n + 1] = n
+    print(xs[1].name, xs[0].name, xs[2].name)
+
+
+def unnarrowed_field_moved_index():
+    d = ["x", "y"]
+    n = entry("a", 1)
+    d[n.at] = n.name
+    print(d)
+
+
+def unnarrowed_field_moved_tag_dict():
+    d: dict[str, str] = {}
+    n = entry("a", 1)
+    d[n.tag] = n.name
+    print(d)
+
+
+def unnarrowed_field_moved_tag_dict_row():
+    d: dict[str, list[i64]] = {}
+    n = entry("a", 1)
+    d[n.tag] = n.row
+    print(d)
+
+
+def plain_key_moved_name_with_other_property_in_target():
+    d: dict[str, list[Entry]] = {"k": [entry("p", 0), entry("q", 1)]}
+    v = Counter(1)
+    n = entry("k", 1)
+    d["k"][v.val] = n
+    print(d["k"][1].name)
+
+
+def key_moved_with_hidden_call_in_value():
+    d: dict[str, i64] = {}
+    v = Counter(1)
+    n = found("a", 1)
+    if n is not None:
+        d[n.name] = n.k + v.val
+    print(d)
+
+
+def tuple_value_holding_moved():
+    d: dict[str, tuple[Entry, i64]] = {}
+    v = Counter(1)
+    n = found("a", 1)
+    if n is not None:
+        d[n.name] = (n, v.val)
+    for k, w in d.items():
+        print(k, w[0].name, w[1])
+
+
+def tuple_value_holding_moved_prop_key():
+    d: dict[str, tuple[Entry, i64]] = {}
+    n = found("a", 1)
+    if n is not None:
+        d[n.tag] = (n, 2)
+    for k, w in d.items():
+        print(k, w[0].name, w[1])
+
+
+def list_value_holding_moved_prop_key():
+    d: dict[str, list[Entry]] = {}
+    n = found("a", 1)
+    if n is not None:
+        d[n.tag] = [n]
+    for k, w in d.items():
+        print(k, w[0].name)
+
+
+def both_plain():
+    d: dict[str, tuple[Entry, i64]] = {}
+    v = Counter(1)
+    n = entry("a", 1)
+    d[n.tag] = (n, v.val)
+    for k, w in d.items():
+        print(k, w[0].name, w[1])
+
+
+def both_plain_field():
+    d: dict[str, tuple[str, i64]] = {}
+    v = Counter(1)
+    n = entry("a", 1)
+    d[n.tag] = (n.name, v.val)
+    print(d)
+
+
+def both_plain_list():
+    xs = [(entry("p", 0), 0), (entry("q", 1), 0)]
+    v = Counter(1)
+    n = entry("a", 1)
+    xs[n.at] = (n, v.val)
+    print(xs[1][0].name, xs[1][1])
+
+
+def both_other_key():
+    xs = [(entry("p", 0), 0), (entry("q", 1), 0)]
+    v = Counter(1)
+    n = found("a", 1)
+    if n is not None:
+        xs[v.val] = (n, v.val)
+    print(xs[1][0].name, xs[1][1])
+
+
+def operator_value_and_key():
+    xs = [0, 1, 2]
+    n = found("a", 1)
+    if n is not None:
+        xs[n + 1] = -n
+    print(xs)
+
+
+def main():
+    print("dict key property moved narrowed")
+    dict_key_property_moved_narrowed()
+    print("dict key operator moved narrowed")
+    dict_key_operator_moved_narrowed()
+    print("dict key neg moved narrowed")
+    dict_key_neg_moved_narrowed()
+    print("dict plain key hidden elsewhere")
+    dict_plain_key_hidden_elsewhere()
+    print("list index property moved narrowed")
+    list_index_property_moved_narrowed()
+    print("list index operator moved narrowed")
+    list_index_operator_moved_narrowed()
+    print("list index compare moved narrowed")
+    list_index_compare_moved_narrowed()
+    print("field of narrowed moved dict")
+    field_of_narrowed_moved_dict()
+    print("field of narrowed moved name")
+    field_of_narrowed_moved_name()
+    print("field narrowed moved list")
+    field_narrowed_moved_list()
+    print("unnarrowed moved property key")
+    unnarrowed_moved_property_key()
+    print("unnarrowed moved property index")
+    unnarrowed_moved_property_index()
+    print("unnarrowed moved operator index")
+    unnarrowed_moved_operator_index()
+    print("unnarrowed field moved index")
+    unnarrowed_field_moved_index()
+    print("unnarrowed field moved tag dict")
+    unnarrowed_field_moved_tag_dict()
+    print("unnarrowed field moved tag dict row")
+    unnarrowed_field_moved_tag_dict_row()
+    print("plain key moved name with other property in target")
+    plain_key_moved_name_with_other_property_in_target()
+    print("key moved with hidden call in value")
+    key_moved_with_hidden_call_in_value()
+    print("tuple value holding moved")
+    tuple_value_holding_moved()
+    print("tuple value holding moved prop key")
+    tuple_value_holding_moved_prop_key()
+    print("list value holding moved prop key")
+    list_value_holding_moved_prop_key()
+    print("both plain")
+    both_plain()
+    print("both plain field")
+    both_plain_field()
+    print("both plain list")
+    both_plain_list()
+    print("both other key")
+    both_other_key()
+    print("operator value and key")
+    operator_value_and_key()

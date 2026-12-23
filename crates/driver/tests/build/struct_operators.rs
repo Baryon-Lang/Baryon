@@ -1,4 +1,5 @@
-//! Operators and properties on user types (roadmap 3.34 and 3.34.2, decisions 0081 and 0083),
+//! Operators and properties on user types (roadmap 3.34 and 3.34.2, decisions 0081, 0083 and
+//! 0098),
 //! built and run under Valgrind: `a + b`
 //! calls the left operand's `__add__` or the right operand's `__radd__`, comparisons mirror,
 //! `!=` falls back on `__eq__`, and `a += b` calls `__iadd__` or assigns `a + b`. The programs
@@ -29,6 +30,7 @@ fn run(name: &str, program: &str) -> io::Result<String> {
             "--quiet",
             "--error-exitcode=99",
             "--leak-check=full",
+            "--show-leak-kinds=definite",
             "--errors-for-leak-kinds=definite",
         ]);
         command.arg(&executable);
@@ -195,5 +197,126 @@ fn overlapping_definitions_pick_the_exact_operand_type() {
             "9.0\n",
             "T f64 put T put f64\n",
         )
+    );
+}
+
+/// A property or an operator of a struct in an assignment's target runs after the value, as in
+/// Python and as a call written there does (roadmap 1.9.2102, issue #2096). Before, `xs[a.index]
+/// = b.value` ran `a.index` first, which showed when the two print or panic.
+#[test]
+fn a_property_in_a_target_runs_after_the_value() {
+    let program = "\
+class Step(Struct):
+    name: str
+    at: int
+
+    @property
+    def index(self) -> int:
+        print(\"index\", self.name)
+        return self.at
+
+    @property
+    def text(self) -> str:
+        print(\"text\", self.name)
+        return self.name + \"!\"
+
+    def __add__(self, other: int) -> int:
+        print(\"add\", self.name)
+        return self.at + other
+
+
+def main():
+    a = Step(\"a\", 1)
+    b = Step(\"b\", 2)
+    numbers = [0, 0, 0]
+    numbers[a.index] = b.index
+    numbers[a + 1] = b.index
+    numbers[a.index] += b.index
+    texts = [\"x\" + a.name, \"y\" + a.name]
+    texts[a.index] = b.text
+    named = {\"k\": \"v\" + a.name}
+    named[a.text] = b.text
+    grid = Array.zeros((3,), i64)
+    grid[a.index] = b.index
+    print(numbers, texts, named, grid[1])
+";
+    let expected = "\
+index b
+index a
+index b
+add a
+index a
+index b
+text b
+index a
+text b
+text a
+index b
+index a
+[0, 4, 2] ['xa', 'b!'] {'k': 'va', 'a!': 'b!'} 2
+";
+    assert_eq!(run("operators-target-order", program).unwrap(), expected);
+}
+
+/// A target whose key or index reads a property or an operator of the value the statement moves,
+/// after a check for `None` and without one: the key is read before the move frees the value.
+/// The first fix of issue #2096 ran the value first and read the key from freed memory.
+#[test]
+fn a_key_is_read_before_its_value_moves() {
+    let printed = run(
+        "operators-moved-keys",
+        include_str!("../fixtures/operators/moved_keys.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/operators/moved_keys.txt")
+    );
+}
+
+/// Raising properties (decision 0098, roadmap 1.7.42) read in an f-string, an argument, a display,
+/// a comprehension, a loop, a condition, an `assert`, a `match`, an unpacking, a `prange` body,
+/// through another property, an embedded struct and a generic struct: a read that fails goes to
+/// the `except` that names its error, and everything the statement had built is dropped.
+#[test]
+fn a_property_that_raises_fails_as_a_call_does() {
+    let printed = run(
+        "operators-raising-properties",
+        include_str!("../fixtures/operators/raising_properties.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/operators/raising_properties.txt")
+    );
+}
+
+/// The order properties run in (decision 0098): in `xs[a.idx] = b.val` the value's comes first,
+/// as Python's, so its error is the one raised.
+#[test]
+fn properties_run_in_pythons_order() {
+    let printed = run(
+        "operators-property-order",
+        include_str!("../fixtures/operators/property_order.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/operators/property_order.txt")
+    );
+}
+
+/// A raising property of the value a statement moves, read in its key or index: the key is read
+/// first, and when it fails the value is dropped once, not moved (decision 0098).
+#[test]
+fn a_raising_key_is_read_before_its_value_moves() {
+    let printed = run(
+        "operators-raising-moved-keys",
+        include_str!("../fixtures/operators/raising_moved_keys.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/operators/raising_moved_keys.txt")
     );
 }

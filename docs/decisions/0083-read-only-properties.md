@@ -1,6 +1,7 @@
 # 0083. A struct's `@property` is a read-only computed attribute
 
-Status: Accepted, amended by [decision 0087](0087-methods-for-one-receiver-type.md)
+Status: Accepted, amended by [decision 0087](0087-methods-for-one-receiver-type.md) and
+[decision 0098](0098-properties-that-raise.md)
 Date: 2026-12-09
 Roadmap: 3.34.2
 
@@ -43,6 +44,8 @@ accepts it. This record says that rule and nothing more.
 
 2. **Reading one.** A property is read as an attribute, without parentheses: `t.jd`. The read
    calls the method, with the struct passed as `self`, and has the method's return type.
+   *Amended by [decision 0098](0098-properties-that-raise.md): a property may return
+   `Raises[T, E]`; the read then has the type `T`, under a call's rules for `E`.*
 
 3. **Recomputed on every read.** Nothing is stored or cached: each read runs the method again.
    A read costs what the method call costs.

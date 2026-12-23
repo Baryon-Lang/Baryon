@@ -1,7 +1,9 @@
 """Features combined with one another, against CPython: a struct with `__del__` and its own
 `copy`, unions, optionals, generic structs and functions, `InOut` and `Owned` parameters,
 tuples, dicts and lists of lists, `with`, a user iterator, `Callable` arguments, default
-arguments, comprehensions and errors, all mixed at random in a few functions and `main`.
+arguments, comprehensions, errors, and subscript assignments whose `@property` key or index
+reads a value moved by the same statement (including narrowed optionals), all mixed at random
+in a few functions and `main`.
 
 The prelude, [`features_prelude.byn`](features_prelude.byn), declares the types and helpers the
 programs use. The twin runs that same prelude as Python, through the shims in

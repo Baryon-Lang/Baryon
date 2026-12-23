@@ -211,7 +211,7 @@ impl<'db> Builder<'db> {
         if self.is_column(target) {
             return self.column_store(target, value);
         }
-        if self.calls_within(target) {
+        if self.value_before_target(target, value) {
             return self.store_value_first(target, value);
         }
         let Some((place, ty)) = self.target(target) else {

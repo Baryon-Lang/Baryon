@@ -442,3 +442,44 @@ error: `o` is moved by this statement, and its target reads it after the move
    = note: a statement with a call computes its value before its target, as Python does, and after a check for `None` the move takes all of `o`; read the key in a statement of its own first: `key = o.name`"
     );
 }
+
+/// The same read is refused when both the key and the value hold a property read, whose value
+/// runs first (roadmap 1.9.2102). With one in the key alone, `d[n.tag] = n`, the key is read
+/// before the move, so the statement is allowed.
+#[test]
+fn a_key_property_beside_a_value_property_is_refused_after_a_move() {
+    let program = r#"class Node(Struct):
+    name: str
+    next: Node | None
+
+    @property
+    def tag(self) -> str:
+        return self.name + "!"
+
+
+def main():
+    pairs: dict[str, tuple[Node, str]] = {}
+    nodes: dict[str, Node] = {}
+    other = Node("bb", None)
+    n: Node | None = Node("aa", None)
+    if n is not None:
+        pairs[n.tag] = (n, other.tag)
+    m: Node | None = Node("cc", None)
+    if m is not None:
+        nodes[m.tag] = m
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `n` is moved by this statement, and its target reads it after the move
+  --> main.byn:16:15
+   |
+16 |         pairs[n.tag] = (n, other.tag)
+   |               ^^^^^ `n.tag` is read here
+  ::: main.byn:16:25
+   |
+16 |         pairs[n.tag] = (n, other.tag)
+   |                         - `n` is moved here, first
+   = note: a statement with a call computes its value before its target, as Python does, and after a check for `None` the move takes all of `n`; read the key in a statement of its own first: `key = n.tag`"
+    );
+}

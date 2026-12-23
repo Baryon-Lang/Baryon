@@ -10,6 +10,17 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Added
+
+- `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
+  stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
+- A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
+  where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
+- A struct's `@property` may raise: declare `-> Raises[f64, ValueError]`, and the function that
+  reads `star.distance` catches the error or declares it, as for a call
+  ([Properties that raise](docs/reference/properties.md#properties-that-raise),
+  [decision 0098](docs/decisions/0098-properties-that-raise.md), roadmap 1.7.42).
+
 ### Changed
 
 - Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
@@ -46,9 +57,23 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Faster builds of functions with many ways out, a `raise` or a call that can fail: the code that
   frees what a function owns is written once and shared, not repeated at each exit. `clang` takes
   a third less time over a program that reads a FITS file (roadmap 2.12).
+- Changed: `d[n.tag] = (n, other.tag)`, where `tag` is a property, `n` was checked for `None` and
+  both sides read a property or a struct's operator, is a compile error: the value now runs
+  first, and moves `n` before the key reads it. Read the key first, `key = n.tag`
+  (roadmap 1.9.2102).
 - Faster builds: `baryon build`, `run`, `test` and `check` read only the standard-library files a
   program uses, where they checked all 160,000 lines each time. That took 0.6 seconds of every
   build (roadmap 2.12).
+
+### Fixed
+
+- Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call
+  after a check for `None`: `S(x.a[p], x.b[p])` was refused as moving `x`, though each makes a new
+  value (issue #2109, found by Claude, roadmap 1.9.2110).
+- Fixed: `xs[a.index] = b.value` runs a property or a struct's operator in the target after the
+  value when the value holds a call, a property or an operator too, as Python does and as a call
+  written there did; it ran before the value, which showed when the two print or panic
+  ([#2096](https://github.com/Baryon-Lang/Baryon/issues/2096), roadmap 1.9.2102).
 
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 

@@ -175,7 +175,9 @@ impl Body<'_> {
     /// Python does, and moving out of a narrowed variable takes and frees its whole value, so
     /// the key read freed memory (roadmap 1.9.1152, Neon's issue #1571). A statement with no
     /// call computes its target's keys and indices first, where no one can tell the order
-    /// apart, so `d[n.name] = n` stays allowed.
+    /// apart, so `d[n.name] = n` stays allowed. So does one whose only calls are hidden, a
+    /// property read or a struct's operator, and all on one side: `d[n.label] = n` computes the
+    /// key first (roadmap 1.9.2102). This is the rule of lowering's `value_before_target`.
     pub(super) fn key_after_narrowed_move(
         &mut self,
         (statement, calls): (NodeId, &[NodeId]),
@@ -183,7 +185,7 @@ impl Body<'_> {
         targets: &[NodeId],
         uses: &[NodeId],
     ) -> bool {
-        if calls.is_empty() {
+        if calls.is_empty() && !self.hidden_calls_on_both_sides(statement) {
             return false;
         }
         let keys: Vec<_> = self
@@ -207,11 +209,49 @@ impl Body<'_> {
                     && self.place(used).is_some_and(|(other, _)| other == root)
             });
             if let Some(used) = read {
-                self.key_after_move(argument, used);
+                let hidden = self
+                    .tree
+                    .children_with(statement, Role::Target)
+                    .find_map(|target| self.hidden_call_around(target, used));
+                self.key_after_move(argument, hidden.unwrap_or(used));
                 return true;
             }
         }
         false
+    }
+
+    /// Whether both the target and the value of the assignment `statement` hold a hidden call: a
+    /// property read, a struct's operator or a library's subscript, which the checker records as
+    /// a call though none is written.
+    fn hidden_calls_on_both_sides(&self, statement: NodeId) -> bool {
+        let mut targets = self.tree.children_with(statement, Role::Target);
+        let mut values = self.tree.children_with(statement, Role::Value);
+        targets.any(|target| self.holds_recorded_call(target))
+            && values.any(|value| self.holds_recorded_call(value))
+    }
+
+    /// Whether the checker recorded a call at `node` or anywhere inside it.
+    fn holds_recorded_call(&self, node: NodeId) -> bool {
+        self.typed.calls.contains_key(&Key(node))
+            || self
+                .tree
+                .children(node)
+                .any(|child| self.holds_recorded_call(child))
+    }
+
+    /// The outermost hidden call in `node` that reads the place `used`, `n.tag` or `n + 1` for
+    /// `n`, which an error names rather than the place alone; `None` when there is none.
+    fn hidden_call_around(&self, node: NodeId, used: NodeId) -> Option<NodeId> {
+        let (span, inner) = (self.tree.span(node), self.tree.span(used));
+        if span.start() > inner.start() || inner.end() > span.end() {
+            return None;
+        }
+        if self.tree.kind(node) != SyntaxKind::Call && self.typed.calls.contains_key(&Key(node)) {
+            return Some(node);
+        }
+        self.tree
+            .children(node)
+            .find_map(|child| self.hidden_call_around(child, used))
     }
 
     /// Reports `used`, in a key or index of the target, which reads the narrowed variable

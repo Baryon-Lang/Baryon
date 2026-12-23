@@ -75,7 +75,7 @@ impl<'db> Body<'db> {
     /// Moves the value of the expression `node`, of type `ty`, when it is not a copy type:
     /// records its variable as moved, or reports a value that cannot be moved.
     pub(super) fn consume(&mut self, node: NodeId, ty: Type<'db>) {
-        if !self.moves(ty) || self.initializer_field_moved(node) {
+        if !self.moves(ty) || self.initializer_field_moved(node) || self.reads_new_value(node, ty) {
             return;
         }
         self.claimed.push((node, false));
@@ -94,13 +94,6 @@ impl<'db> Body<'db> {
                     Some(&hint),
                 );
             }
-            // `path.name` and the other parts of a `Path` are new values each time, so reading
-            // one moves nothing, even from a path a loop borrows (roadmap 1.9.31).
-            SyntaxKind::Attribute if self.is_path_part(node) => {}
-            // A property is computed on every read, so it is a new value too (decision 0083).
-            SyntaxKind::Attribute if self.is_property_read(node) => {}
-            // So is a quantity's `value`, a copy of its number (decision 0078).
-            SyntaxKind::Attribute if self.typed.units.contains_key(&Key(node)) => {}
             SyntaxKind::Name | SyntaxKind::Attribute
                 if self.borrowed_by_loop(node, "moved")
                     || self.borrowed_by_capture(node, "moved") => {}
@@ -108,8 +101,6 @@ impl<'db> Body<'db> {
                 if !self.inside_element(node) && self.held_by_with(node, "moved") => {}
             SyntaxKind::Name => self.move_variable(node, node),
             SyntaxKind::Attribute if self.is_frame_attribute(node) => {}
-            // `df[i]` is a new struct each time it is read, so keeping it moves nothing.
-            SyntaxKind::Subscript if self.is_frame_row(node) => {}
             SyntaxKind::Attribute | SyntaxKind::Subscript if self.is_column_read(node) => {
                 self.moved_out_of_frame(node);
             }
@@ -135,32 +126,6 @@ impl<'db> Body<'db> {
                     }
                 }
             }
-            // `os.environ["HOME"]` is a new `str` each time it is read, so keeping it moves
-            // nothing out of anything.
-            SyntaxKind::Subscript
-                if self
-                    .tree
-                    .child(node, Role::Value)
-                    .is_some_and(|value| self.is_environ(value)) => {}
-            // An element of an array of text with missing values is read as a copy, a new
-            // `str | None` each time.
-            SyntaxKind::Subscript
-                if self.tree.child(node, Role::Value).is_some_and(|value| {
-                    self.typed.expression(value).is_some_and(|array| {
-                        matches!(array.kind(self.db), TypeKind::OptionalArray(_))
-                    })
-                }) => {}
-            // `header["OBJECT"]` is a call of a library function, which gives a new value.
-            SyntaxKind::Subscript if self.typed.calls.contains_key(&Key(node)) => {}
-            // A slice of a list is a new list, and a slice of a `str` a new `str`, as in
-            // Python, and a slice of a text array is a new text array, so keeping any of
-            // them moves nothing.
-            SyntaxKind::Subscript
-                if self.is_view(node)
-                    && matches!(
-                        ty.kind(self.db),
-                        TypeKind::List(_) | TypeKind::Str | TypeKind::TextArray
-                    ) => {}
             SyntaxKind::Subscript if self.is_view(node) => {
                 // A view borrows the array, and a borrow cannot be stored (reference,
                 // "Slices").
@@ -175,10 +140,52 @@ impl<'db> Body<'db> {
                     Some(&hint),
                 );
             }
-            // `a[mask]` is a new array, so keeping it moves nothing.
-            SyntaxKind::Subscript if self.is_selection(node) => {}
             SyntaxKind::Subscript => self.moved_out_of_element(node),
             _ => {}
+        }
+    }
+
+    /// Whether reading `node`, of type `ty`, gives a new value each time, as `a[mask]` does,
+    /// though it is written as a place. Keeping it moves nothing out of `a`, so it is no claim
+    /// against another use of `a` in the same call or statement: `S(x.a[mask], x.b[mask])`
+    /// was refused after a check of `x` for `None` (roadmap 1.9.2110).
+    pub(super) fn reads_new_value(&self, node: NodeId, ty: Type<'db>) -> bool {
+        match self.tree.kind(node) {
+            // The parts of a `Path`, such as `path.name`, even of a path a loop borrows (roadmap
+            // 1.9.31); a property, computed on every read (decision 0083); and a quantity's
+            // `value`, a copy of its number (decision 0078).
+            SyntaxKind::Attribute => {
+                self.is_path_part(node)
+                    || self.is_property_read(node)
+                    || self.typed.units.contains_key(&Key(node))
+            }
+            SyntaxKind::Subscript => {
+                // `df[i]` is a new struct, `a[mask]` a new array, and `header["OBJECT"]` a call
+                // of a library function.
+                if self.is_frame_row(node)
+                    || self.is_selection(node)
+                    || self.typed.calls.contains_key(&Key(node))
+                {
+                    return true;
+                }
+                // `os.environ["HOME"]` is a new `str`, and an element of an array of text with
+                // missing values is read as a copy, a new `str | None`.
+                let from_copies = self.tree.child(node, Role::Value).is_some_and(|value| {
+                    self.is_environ(value)
+                        || self.typed.expression(value).is_some_and(|array| {
+                            matches!(array.kind(self.db), TypeKind::OptionalArray(_))
+                        })
+                });
+                // A slice of a list is a new list, and of a `str` or a text array a new one of
+                // those, as in Python; a slice of any other array is a view.
+                from_copies
+                    || self.is_view(node)
+                        && matches!(
+                            ty.kind(self.db),
+                            TypeKind::List(_) | TypeKind::Str | TypeKind::TextArray
+                        )
+            }
+            _ => false,
         }
     }
 

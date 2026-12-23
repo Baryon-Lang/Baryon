@@ -208,3 +208,46 @@ def property_read():
     show(second)
     print(items[0].label, a.label == a.label)
     show(a.inner)
+
+
+# site: property_raises
+# Properties that raise (decision 0098): a read that fails while a list, an argument and a dict
+# are being built, one that fails after the value beside it was made, and an error passed on.
+class PropertyRaisesHolder(Struct):
+    item: ITEM
+    size: int
+
+    @property
+    def fresh(self) -> Raises[ITEM, Oops]:
+        if self.size > 1:
+            raise Oops(f"bad{self.size}")
+        return make(self.size)
+
+
+def property_raises_two(a: Owned[ITEM], b: Owned[ITEM]) -> int:
+    return size(a) + size(b)
+
+
+def property_raises_on(h: PropertyRaisesHolder) -> Raises[int, Oops]:
+    held = h.fresh
+    return size(held)
+
+
+def property_raises():
+    good = PropertyRaisesHolder(NEW1, 1)
+    bad = PropertyRaisesHolder(NEW2, 2)
+    for i in range(4):
+        try:
+            show(good.fresh)
+            if i == 0:
+                print(len([good.fresh, bad.fresh]))
+            elif i == 1:
+                print(property_raises_two(good.fresh, bad.fresh))
+            elif i == 2:
+                print(len({"a": good.fresh, "b": bad.fresh}))
+            else:
+                print(property_raises_on(good) + property_raises_on(bad))
+        except Oops as e:
+            print("caught", e.what)
+    show(good.item)
+    show(bad.item)
