@@ -243,8 +243,11 @@ impl<'db> Lowerer<'db> {
     /// type.
     fn wrapped_in(&self, node: NodeId, wrapper: &str) -> Option<NodeId> {
         let value = self.tree.child(node, Role::Value)?;
-        let named = self.tree.kind(node) == SyntaxKind::Subscript
-            && matches!(self.definition(value), Some(Definition::Builtin(name)) if *name == wrapper);
+        let builtin = match self.definition(value) {
+            Some(Definition::Builtin(name)) => Some(*name),
+            _ => None,
+        };
+        let named = self.tree.kind(node) == SyntaxKind::Subscript && builtin == Some(wrapper);
         match self.arguments(node)[..] {
             [inner] if named => Some(inner),
             _ => None,
