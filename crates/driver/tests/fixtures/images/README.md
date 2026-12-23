@@ -22,6 +22,9 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `clean.byn` | The program that compares the filters of `images_clean.byn` with the `clean_*.npy` files, and checks what must hold for any picture |
 | `clean_in.npy`, `clean_planes.npy`, `clean_quiet.npy`, `clean_neighbors.npy` | A picture of random numbers with a brighter block, its wavelet planes, and what noise reduction and Symmetric Nearest Neighbour make of it |
 | `clean.py` | The script that writes those four with NumPy and SciPy |
+| `noise.byn` | The program that compares the filters of `images_noise.byn` with `noise.npy`, and measures how strong the noise is |
+| `noise.npy` | What eight cases of those filters make of half of `clean_in.npy` |
+| `noise.py` | The script that writes it with NumPy, whose `Philox` gives the same draws |
 
 ## Regenerating
 
@@ -32,4 +35,5 @@ python3 record.py
 python3 record_sizes.py
 python3 record_shapes.py
 python3 clean.py
+python3 noise.py
 ```

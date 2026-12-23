@@ -101,3 +101,16 @@ remembered, so other, published methods were chosen before any code was written.
 | `quietened` | Published: Donoho (1995), with the noise of each plane as in Starck and Murtagh. Not the method of GIMP's Noise Reduction |
 | `neighbors_mean` | Published: Harwood, Subbarao, Hakalahti and Davis (1987). GIMP's second form, with groups of four pixels, is left out |
 | `deinterlaced` | Published: line averaging, de Haan and Bellers (1998). The first and last row are our own choice. GIMP's block size is left out |
+
+## Adding noise (`images_noise`)
+
+All of these follow what GIMP's manual says in words. Their draws are Baryon's own, so a pattern
+cannot be compared with GIMP's. HSV Noise and CIE LCh Noise are left out: how GIMP's Dulling draws
+its numbers is partly remembered, and the manual does not say it.
+
+| Function | Source |
+| --- | --- |
+| `noisy` | Published: the manual, which gives half the setting as the standard deviation; Box and Muller (1958). The range of the even noise is our choice |
+| `hurled` | Published: the manual |
+| `picked`, `slurred` | Published: the manual, the 80% straight above included. The edges are our choice |
+| `scattered` | Published: the manual. That a colour is taken and not swapped is our choice |

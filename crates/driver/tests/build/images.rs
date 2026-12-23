@@ -161,15 +161,41 @@ width must be >= 0
     Ok(())
 }
 
+/// Builds and runs `text` beside copies of `files`, which are internal files of the library that a
+/// program cannot import, and of the fixtures `inputs`, and gives what it prints.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+fn printed_beside(
+    name: &str,
+    text: &str,
+    files: &[(&str, &str)],
+    inputs: &[&str],
+) -> io::Result<String> {
+    let mut sources = vec![("main.byn", text)];
+    sources.extend(files);
+    let directory = package(name, &sources)?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/images");
+    for file in inputs {
+        fs::copy(fixtures.join(file), directory.join(file))?;
+    }
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
 /// The filters that clean a picture, on a picture of random numbers with a brighter block: they
 /// give what `clean.py` worked out with `SciPy`, and noise goes while an edge keeps most of its
-/// height. A program cannot import the library's internal files, so copies are beside this one.
+/// height.
 #[test]
 fn cleaning_filters_follow_their_papers() -> io::Result<()> {
-    let directory = package(
+    let found = printed_beside(
         "images-clean",
+        include_str!("../fixtures/images/clean.byn"),
         &[
-            ("main.byn", include_str!("../fixtures/images/clean.byn")),
             (
                 "images_clean.byn",
                 include_str!("../../library/images_clean.byn"),
@@ -179,19 +205,49 @@ fn cleaning_filters_follow_their_papers() -> io::Result<()> {
                 include_str!("../../library/images_blur.byn"),
             ),
         ],
+        &[
+            "clean_in.npy",
+            "clean_planes.npy",
+            "clean_quiet.npy",
+            "clean_neighbors.npy",
+        ],
     )?;
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/images");
-    for name in ["in", "planes", "quiet", "neighbors"] {
-        let file = format!("clean_{name}.npy");
-        fs::copy(fixtures.join(&file), directory.join(&file))?;
-    }
-    let (output, program) = baryon_build(&directory)?;
-    assert!(output.status.success(), "{}", stderr(&output));
-    let ran = program_command(&program).current_dir(&directory).output()?;
-    assert_eq!(stderr(&ran), "");
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), CLEAN);
+    assert_eq!(found, CLEAN);
     Ok(())
 }
+
+/// The filters that add noise give what `noise.py` worked out with `NumPy` from the same draws,
+/// and are as strong as GIMP's manual says.
+#[test]
+fn noise_follows_the_manual_and_the_seed() -> io::Result<()> {
+    let found = printed_beside(
+        "images-noise",
+        include_str!("../fixtures/images/noise.byn"),
+        &[(
+            "images_noise.byn",
+            include_str!("../../library/images_noise.byn"),
+        )],
+        &["clean_in.npy", "noise.npy"],
+    )?;
+    assert_eq!(found, NOISE);
+    Ok(())
+}
+
+/// What `noise.byn` prints.
+const NOISE: &str = "\
+case 0: equal
+case 1: equal
+case 2: equal
+case 3: equal
+case 4: equal
+case 5: equal
+case 6: equal
+case 7: equal
+settings of 0 change 0.0
+normal noise of 0.2: mean 0.50, sd 0.100
+even noise of 0.2: 0.300 to 0.700
+hurled at 0.25: 0.25 of the pixels
+";
 
 /// What `clean.byn` prints.
 const CLEAN: &str = "\
