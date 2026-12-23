@@ -143,6 +143,11 @@ pub enum Rvalue<'db> {
     /// first when it is not already known, as it does for an index. Running out of memory panics.
     /// The array is owned by the place it is assigned to, which drops it like any other array.
     NewArray(Type<'db>, Vec<Operand<'db>>),
+    /// A new `Array` as [`NewArray`](Self::NewArray) makes it, but with every byte of its elements
+    /// zero, so that nothing needs to write them. Only for elements whose zero is all zero bytes:
+    /// numbers and `bool`. A large one costs no pass over its memory, which the operating system
+    /// zeroes a page at a time as each is first used (roadmap 2.13).
+    ZeroedArray(Type<'db>, Vec<Operand<'db>>),
     /// The length of one dimension of the array at the place, as an `i64`; dimension 0 is the
     /// outermost. For a list, dimension 0 is its number of elements, and for a `dict` its number
     /// of keys.

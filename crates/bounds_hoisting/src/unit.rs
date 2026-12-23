@@ -86,7 +86,7 @@ fn allocates(body: &Body<'_>, counted: &CountedLoop<'_>) -> bool {
         body.blocks[block].statements.iter().any(|statement| {
             matches!(
                 statement.kind,
-                StatementKind::Assign(_, Rvalue::NewArray(..))
+                StatementKind::Assign(_, Rvalue::NewArray(..) | Rvalue::ZeroedArray(..))
             )
         })
     })

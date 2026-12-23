@@ -395,7 +395,8 @@ fn broken_rules_are_reported() {
 }
 
 /// `c = a * a` over a rank-2 array allocates its result with `a`'s lengths before expansion fills
-/// it; the text form shows the allocation as `new` and the array type.
+/// it; the text form shows the allocation as `new` and the array type, and as `zeroed` one whose
+/// elements need no writing, as `Array.zeros` makes.
 #[test]
 fn new_array_names_its_type_and_lengths() {
     let database = Database::default();
@@ -408,24 +409,29 @@ fn new_array_names_its_type_and_lengths() {
             rank: 2,
         },
     );
-    let mut body = Body::new(grid, span());
-    let rows = body.push_local(i64, LocalKind::Temporary, span());
-    let columns = body.push_local(i64, LocalKind::Temporary, span());
-    let entry = body.push_block(end(TerminatorKind::Return));
-    body.blocks[entry.index()].statements = vec![assign(
-        Local::RETURN,
-        Rvalue::NewArray(
-            grid,
-            vec![Operand::Copy(rows.into()), Operand::Copy(columns.into())],
-        ),
-    )];
+    for (name, rvalue) in [
+        ("new", Rvalue::NewArray as fn(_, _) -> _),
+        ("zeroed", Rvalue::ZeroedArray),
+    ] {
+        let mut body = Body::new(grid, span());
+        let rows = body.push_local(i64, LocalKind::Temporary, span());
+        let columns = body.push_local(i64, LocalKind::Temporary, span());
+        let entry = body.push_block(end(TerminatorKind::Return));
+        body.blocks[entry.index()].statements = vec![assign(
+            Local::RETURN,
+            rvalue(
+                grid,
+                vec![Operand::Copy(rows.into()), Operand::Copy(columns.into())],
+            ),
+        )];
 
-    assert_eq!(body.validate(&database), Vec::new());
-    assert!(
-        body.display(&database)
-            .to_string()
-            .contains("_0 = new Array[f64, 2](copy _1, copy _2);")
-    );
+        assert_eq!(body.validate(&database), Vec::new());
+        assert!(
+            body.display(&database)
+                .to_string()
+                .contains(&format!("_0 = {name} Array[f64, 2](copy _1, copy _2);"))
+        );
+    }
 }
 
 /// `b[:, None]`: a view whose second dimension is a new axis of length 1. It names no local, and
