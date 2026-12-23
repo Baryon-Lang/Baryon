@@ -23,7 +23,7 @@ use syntax::NodeId;
 /// decorator decision 0091 gives a generic class's default type arguments. `Warning` is the base
 /// of a warning category, as `Exception` is of an error type (decision 0082). `Borrow` marks a
 /// `__getitem__` that hands out the element itself (decision 0101).
-pub const BUILTINS: [&str; 68] = [
+pub const BUILTINS: [&str; 74] = [
     "f64",
     "f32",
     "i64",
@@ -64,6 +64,12 @@ pub const BUILTINS: [&str; 68] = [
     "min",
     "max",
     "sum",
+    "any",
+    "all",
+    "divmod",
+    "pow",
+    "chr",
+    "ord",
     "enumerate",
     "zip",
     "sorted",

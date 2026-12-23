@@ -135,10 +135,7 @@ impl<'db> Function<'_, '_, 'db> {
                 };
                 (symbol, returns, self.text_values(arguments)?)
             }
-            TextMethod::ParseInt | TextMethod::ParseFloat | TextMethod::Decode => {
-                let name = method.name();
-                return Err(Unsupported::new(format!("`{name}` with no error edge")));
-            }
+            _ => return Err(refused(method)),
         };
         self.runtime_text_call(symbol, returns, values, destination)?;
         self.line(&format!("br label %{}", block_label(target)));
@@ -276,5 +273,17 @@ impl<'db> Function<'_, '_, 'db> {
             None => self.line(&call),
         }
         Ok(())
+    }
+}
+
+/// The error for `method` where [`text_method`](Function::text_method) cannot write it: one that
+/// can fail and came with no error edge, or one the backend does not build yet.
+fn refused(method: TextMethod) -> Unsupported {
+    let name = method.name();
+    match method {
+        TextMethod::ParseInt | TextMethod::ParseFloat | TextMethod::Decode => {
+            Unsupported::new(format!("`{name}` with no error edge"))
+        }
+        _ => Unsupported::new(name),
     }
 }
