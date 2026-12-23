@@ -436,7 +436,7 @@ not a colour, and its upper left corner; pixels come from `image.to_array(u8)` r
 each to all 12 modes, and compares the samples with Pillow's for the 8-bit modes and with NumPy's
 for the others. It saves each in the 8 modes PNG holds and opens it again. All 65,536 16-bit values
 are changed to the other types and back. Pictures of noise are resized with every filter, turned,
-cropped and pasted in 473 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
+cropped and pasted in 565 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
 ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses,
 which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
 samples. Animations are read back by a second

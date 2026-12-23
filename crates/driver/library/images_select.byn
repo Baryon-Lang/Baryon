@@ -7,8 +7,8 @@ is between is partly selected, as at the rim of an ellipse. `images_masks` chang
 Sources: the share of a pixel that a shape covers is its area, by `raster`; CIEDE2000, CIE 142-2001,
 says how alike two colours are; Rosenfeld and Pfaltz, "Sequential operations in digital picture
 processing" (Journal of the ACM 13, 1966), what belongs together. GIMP 3.2's manual,
-<https://docs.gimp.org/3.2/en/>, says what its tools are for. How GIMP measures colours and softens
-the edges of what it selects is not followed, since the author remembers parts of its code for it.
+<https://docs.gimp.org/3.2/en/>, says what its tools are for. Results differ from GIMP's at the
+rims of shapes and in how alike two colours are.
 """
 
 from math import ceil, cos, floor, pi, sin, sqrt

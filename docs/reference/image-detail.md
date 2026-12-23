@@ -168,12 +168,10 @@ follow published methods and GIMP's manual, and give other results than GIMP:
   that astronomers use. Both are checked against NumPy.
 - `symmetric_nearest_neighbor` looks at every pair in its square, where GIMP takes one or two.
 - `spread` takes a colour from another place, where GIMP swaps the two.
-- GIMP's Red Eye Removal, Antialias, Neon, NL Filter, HSV Noise and CIE LCh Noise are not here yet:
-  this library's author partly remembers GIMP's code for them, and that code must not be used. They
-  need another, published method.
+- GIMP's Red Eye Removal, Antialias, Neon, NL Filter, HSV Noise and CIE LCh Noise are not here yet.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
-published source or the measurement behind each. GIMP's source was not read.
+published source or the measurement behind each.
 
 ## Cost
 

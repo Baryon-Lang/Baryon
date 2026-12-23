@@ -15,6 +15,10 @@ from PIL import Image
 
 FILTERS = ["NEAREST", "LANCZOS", "BILINEAR", "BICUBIC", "BOX", "HAMMING"]
 SIZES = [(20, 11), (90, 70), (53, 9), (7, 37), (1, 1), (53, 37)]
+# Pictures, height by width, and sizes that make Pillow weigh the columns first; and the widths of
+# lines whose new centres fall between two pixels.
+TALL = [((52, 18), (15, 42)), ((60, 40), (39, 12)), ((40, 30), (30, 36)), ((41, 30), (25, 9))]
+TIES = [((3, 32), (71, 5)), ((32, 3), (4, 71)), ((24, 48), (112, 80))]
 HEIGHT, WIDTH = 37, 53
 TOPS = {"u1": 255, "u2": 65535, "f4": 1}
 
@@ -76,6 +80,12 @@ with open("sizes.txt", "w") as out:
                 made = resized(picture(channels, kind), size, name)
                 values = " ".join(str(value) for value in made.ravel())
                 print(f"{kind}-{channels}-{name}-{size[0]}x{size[1]}", values, file=out)
+    for channels in [1, 2, 3, 4]:
+        for name in FILTERS:
+            for shape, size in TIES if name == "NEAREST" else TALL:
+                made = resized(picture(channels, "u1", *shape), size, name)
+                case = f"shape_{channels}_{name}_{shape[0]}_{shape[1]}_{size[0]}_{size[1]}"
+                print(case, check(made), file=out)
     base = Image.fromarray(picture(3, "u1"))
     for box in [(5, 6, 20, 30), (-4, -3, 10, 8), (40, 30, 60, 45), (60, 40, 70, 50)]:
         print("crop-" + ",".join(map(str, box)), check(np.asarray(base.crop(box))), file=out)
