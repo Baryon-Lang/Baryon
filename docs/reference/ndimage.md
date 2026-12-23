@@ -156,23 +156,24 @@ percentile outside the window's, `rotate` raises `ValueError` for other `axes` t
 Each filter reads every pixel once per weight or neighbour: a 2000 by 2000 image correlated with 9
 by 9 weights is about 324 million multiply-adds. Weights that are symmetric or antisymmetric take
 half the multiplies, as in SciPy. `gaussian_filter`, `uniform_filter`, `maximum_filter` and
-`minimum_filter` with a size run one axis at a time: a Gaussian of `sigma` 2 is 17 weights per axis,
-34 per pixel rather than 289. `uniform_filter1d` keeps a running sum, so its cost does not grow with
-`size`. The maximum and minimum filters of an image compare whole rows at once: a window along a row
-takes one or two more comparisons per pixel each time `size` doubles, and one down the columns one
-for each value up to 32 and then no more than along a row. A small image, a single line and an image
-with a NaN keep a ring of candidates, whose cost does not grow with `size` either. `correlate`,
-`convolve`, their `1d` forms and the Gaussian and edge filters built on them, the rank filters, the
-maximum and minimum filters of a box, `zoom`, `shift`, `rotate`, `affine_transform` the
-first round of a dilation or erosion of a mask and `distance_transform_edt` share the rows of all but a small image among every core. A rank filter of an
-image looks at the whole window for each pixel, a few times over; one of a line keeps the window
-sorted, so its cost grows far more slowly with `size`. Repeating a dilation or erosion whose structure
-holds its centre looks only at the pixels that changed in the round before, and `distance_transform_edt`
-takes a few steps per pixel however far the distances are. A `generic_filter` calls its function once per
-pixel with a fresh line of the neighbours. Interpolation of order `n` reads `(n + 1)²` coefficients
-per output pixel, after a `spline_filter` of two passes over the image per axis. Each function
-returns a new image; the filters hold one padded line of the input while they work, and the
-interpolation a padded copy of the coefficients.
+`minimum_filter` with a size run one axis at a time: a Gaussian of `sigma` 2 is 17 weights per
+axis, 34 per pixel rather than 289. `uniform_filter1d` keeps a running sum, so its cost does not
+grow with `size`. The maximum and minimum filters of an image compare whole rows at once: a window
+along a row takes one or two more comparisons per pixel each time `size` doubles, and one down the
+columns one for each value up to 32 and then no more than along a row. A small image, a single
+line and an image with a NaN keep a ring of candidates, whose cost does not grow with `size`
+either. `correlate`, `convolve`, their `1d` forms and the Gaussian and edge filters built on them,
+the rank filters, the maximum and minimum filters of a box, `zoom`, `shift`, `rotate`,
+`affine_transform`, the first round of a dilation or erosion of a mask, and
+`distance_transform_edt` share the rows of all but a small image among every core. A rank filter
+of an image looks at the whole window for each pixel, a few times over; one of a line keeps the
+window sorted, so its cost grows far more slowly with `size`. Repeating a dilation or erosion
+whose structure holds its centre looks only at the pixels that changed in the round before, and
+`distance_transform_edt` takes a few steps per pixel however far the distances are. A
+`generic_filter` calls its function once per pixel with a fresh line of the neighbours.
+Interpolation of order `n` reads `(n + 1)²` coefficients per output pixel, after a `spline_filter`
+of two passes over the image per axis. Each function returns a new image; the filters hold one
+padded line of the input while they work, and the interpolation a padded copy of the coefficients.
 
 ## For SciPy users
 

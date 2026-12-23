@@ -1,9 +1,9 @@
-//! `SciPy`'s image processing, the `ndimage` module (roadmap 3.22.1 and 3.22.4), against the filters,
-//! morphology, measurements and interpolation `SciPy` 1.18.1 recorded in
-//! `tests/fixtures/ndimage/`, and `SciPy`'s errors. The filters and splines are sums of
-//! products, so every value is `SciPy`'s to the last bit everywhere; the Gaussian weights go
-//! through the C library's `exp` and the spline filter through its `pow`, so those cases are
-//! `SciPy`'s to the last bit where the C library is glibc.
+//! `SciPy`'s image processing, the `ndimage` module (roadmap 3.22.1 and 3.22.4), against the
+//! filters, morphology, measurements and interpolation `SciPy` 1.18.1 recorded in
+//! `tests/fixtures/ndimage/`, and `SciPy`'s errors. The filters and splines are sums of products,
+//! so every value is `SciPy`'s to the last bit everywhere; the Gaussian weights go through the C
+//! library's `exp` and the spline filter through its `pow`, so those cases are `SciPy`'s to the
+//! last bit where the C library is glibc.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
