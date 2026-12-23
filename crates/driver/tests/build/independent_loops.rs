@@ -64,6 +64,8 @@ fn only_loops_with_provably_different_elements_are_marked() {
 #[test]
 fn clang_trusts_the_marks() -> io::Result<()> {
     let module = compiled("a[i, j] = 0.3 * a[i, j] + 0.7 * a[i - 1, j]").unwrap();
+    // `clang` would move a private `step` into `main`, where this test could not find it.
+    let module = module.replace("define internal", "define");
     let code = optimized("independent-marked", &module)?;
     assert!(step(&code).contains("<2 x double>"), "{code}");
     assert!(!step(&code).contains("vector.memcheck"), "{code}");
